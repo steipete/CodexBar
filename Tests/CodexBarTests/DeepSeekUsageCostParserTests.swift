@@ -872,9 +872,18 @@ extension DeepSeekUsageCostParserTests {
                     "PROMPT_CACHE_HIT_TOKEN": "100",
                     "PROMPT_CACHE_MISS_TOKEN": 50,
                     "RESPONSE_TOKEN": 25,
-                    "REQUEST": 2
+                    "REQUEST": 8675,
+                    "FUNCTION_CALL": 13
                   }
                 }]
+              }],
+              "function_series": [{
+                "model": "server-tool-search",
+                "buckets": [
+                  {"time": \(day - 86400), "usage": {"FUNCTION_CALL": 2}},
+                  {"time": \(day), "usage": {"FUNCTION_CALL": "3", "REQUEST": 3}},
+                  {"time": \(day - 30 * 86400), "usage": {"FUNCTION_CALL": 20}}
+                ]
               }]
             }
           }
@@ -904,12 +913,17 @@ extension DeepSeekUsageCostParserTests {
             calendar: self.fixtureCalendar)
         #expect(summary.todayTokens == 175)
         #expect(summary.todayCost == 0.12)
-        #expect(summary.currentMonthRequestCount == 2)
+        #expect(summary.requestCount == 8678)
+        #expect(summary.currentMonthRequestCount == 8680)
+        #expect(summary.currentMonthTokens == 175)
+        #expect(summary.currentMonthCost == 0.12)
         #expect(summary.apiKeyCount == 1)
         #expect(summary.topModel == "deepseek-chat")
-        #expect(summary.daily.count == 1)
-        #expect(summary.daily[0].totalTokens == 175)
-        #expect(summary.daily[0].cost == 0.12)
+        #expect(summary.daily.count == 2)
+        #expect(summary.daily.first?.requestCount == 2)
+        #expect(summary.daily.last?.totalTokens == 175)
+        #expect(summary.daily.last?.requestCount == 8678)
+        #expect(summary.daily.last?.cost == 0.12)
         #expect(summary.period == .last30Days)
     }
 
