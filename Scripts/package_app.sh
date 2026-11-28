@@ -373,6 +373,7 @@ cat > "$APP/Contents/Info.plist" <<PLIST
     <key>CFBundleVersion</key><string>${BUILD_NUMBER}</string>
     <key>LSMinimumSystemVersion</key><string>14.0</string>
     <key>LSUIElement</key><true/>
+    <key>LSMultipleInstancesProhibited</key><true/>
     <key>LSEnvironment</key>
     <dict>
         <key>MallocLargeCache</key><string>0</string>

@@ -2,6 +2,7 @@ import Foundation
 import Testing
 @testable import CodexBar
 
+@MainActor
 struct CodexBarLaunchModeTests {
     @Test @MainActor
     func `app allocator policy does not remain in the inherited environment`() {
@@ -47,5 +48,47 @@ struct CodexBarLaunchModeTests {
     func `similar argument still starts the application`() {
         #expect(CodexBarLaunchMode.resolve(
             arguments: ["/Applications/CodexBar", "--hook-events"]) == .application)
+    }
+
+    @Test
+    func `the first launch holds the single instance lock`() throws {
+        let directory = try Self.makeLockDirectory()
+        defer { Self.cleanup(directory) }
+        #expect(CodexBarSingleInstance.shouldContinueLaunch(
+            arguments: ["/Applications/CodexBar"],
+            lockDirectory: directory) == true)
+    }
+
+    @Test
+    func `a second launch yields to the running instance`() throws {
+        let directory = try Self.makeLockDirectory()
+        defer { Self.cleanup(directory) }
+        #expect(CodexBarSingleInstance.shouldContinueLaunch(
+            arguments: ["/Applications/CodexBar"],
+            lockDirectory: directory) == true)
+        #expect(CodexBarSingleInstance.shouldContinueLaunch(
+            arguments: ["/tmp/CodexBar"],
+            lockDirectory: directory) == false)
+    }
+
+    @Test
+    func `allow multiple instances bypasses the lock`() throws {
+        let directory = try Self.makeLockDirectory()
+        defer { Self.cleanup(directory) }
+        #expect(CodexBarSingleInstance.shouldContinueLaunch(
+            arguments: ["/tmp/CodexBar", "--allow-multiple-instances"],
+            lockDirectory: directory) == true)
+    }
+
+    private static func makeLockDirectory() throws -> URL {
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("codexbar-single-instance-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        return directory
+    }
+
+    private static func cleanup(_ directory: URL) {
+        CodexBarSingleInstance.releaseLocksForTesting()
+        try? FileManager.default.removeItem(at: directory)
     }
 }
