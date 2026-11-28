@@ -44,26 +44,35 @@ extension UsageStore {
         var completedFailedChunkCount: Int = 0
         var headRevision: UInt64 = 0
         var needsHeadProjection: Bool = false
+        var dashboardActiveScope: DeepSeekHistoryRequestScope?
+        var dashboardActivePlan: DeepSeekHistoryPlan?
+        var dashboardCompletedScope: DeepSeekHistoryRequestScope?
+        var dashboardCompletedPlan: DeepSeekHistoryPlan?
+        var dashboardCompletedFailedChunkCount: Int = 0
+        var dashboardHeadRevision: UInt64 = 0
+        var dashboardNeedsHeadProjection: Bool = false
         /// Verified UTC offset and bucket timezone identifier for every entry currently in `chunksByWindow`.
         var chunksTimeZoneSeconds: Int?
         var chunksBucketTimeZoneIdentifier: String?
         /// Compact folded chunks keyed by exact `[start, end)` window for same-owner reuse and head replacement.
         var chunksByWindow: [DeepSeekUsageWindow: DeepSeekChunkFoldResult] = [:]
 
-        fileprivate mutating func resetChunksIfTimeZoneChanged(for scope: DeepSeekHistoryRequestScope) {
+        fileprivate mutating func resetChunksIfTimeZoneChanged(for scope: DeepSeekHistoryRequestScope) -> Bool {
             guard self.chunksBucketTimeZoneIdentifier != scope.bucketTimeZoneIdentifier
                 || self.chunksTimeZoneSeconds != scope.timeZoneSeconds
-            else { return }
+            else { return false }
             self.chunksByWindow.removeAll()
             self.chunksBucketTimeZoneIdentifier = scope.bucketTimeZoneIdentifier
             self.chunksTimeZoneSeconds = scope.timeZoneSeconds
+            return true
         }
 
         fileprivate mutating func replaceRecentFold(
             _ recentFold: DeepSeekChunkFoldResult,
-            in plan: DeepSeekHistoryPlan)
+            in plan: DeepSeekHistoryPlan,
+            preserving additionalWindows: Set<DeepSeekUsageWindow> = [])
         {
-            let plannedWindows = Set(plan.chunks)
+            let plannedWindows = Set(plan.chunks).union(additionalWindows)
             self.chunksByWindow = self.chunksByWindow.filter { plannedWindows.contains($0.key) }
             self.chunksByWindow[recentFold.window] = recentFold
         }
@@ -81,19 +90,55 @@ extension UsageStore {
             self.completedPlan = nil
             self.completedFailedChunkCount = 0
         }
+
+        mutating func clearDashboardActive() {
+            self.dashboardActiveScope = nil
+            self.dashboardActivePlan = nil
+        }
+
+        mutating func clearDashboardCompleted() {
+            self.dashboardCompletedScope = nil
+            self.dashboardCompletedPlan = nil
+            self.dashboardCompletedFailedChunkCount = 0
+            self.dashboardNeedsHeadProjection = false
+        }
     }
 
-    private func cancelDeepSeekHistoryTasks() {
-        self.deepseekHistoryGeneration &+= 1
-        self.deepseekHistoryTask?.cancel()
+    struct DeepSeekDashboardWorkerOutput: Sendable {
+        let fetchedFolds: [DeepSeekUsageWindow: DeepSeekChunkFoldResult]
+        let rawFailedChunkCount: Int
+        let failedChunkCount: Int
+        let snapshot: CostUsageTokenSnapshot?
+    }
+
+    struct DeepSeekDashboardPublication {
+        let generation: UInt64
+        let scope: DeepSeekHistoryRequestScope
+        let plan: DeepSeekHistoryPlan
+        let output: DeepSeekDashboardWorkerOutput
+    }
+
+    private func retireActiveDeepSeekHistoryTaskForDrain() {
+        guard let activeTask = self.deepseekHistoryTask else { return }
+        activeTask.cancel()
+        self.deepseekDrainingHistoryTask = activeTask
+        self.deepseekDrainingHistoryGeneration = self.deepseekHistoryGeneration
         self.deepseekHistoryTask = nil
+    }
+
+    func cancelDeepSeekHistoryTasks() {
+        self.retireActiveDeepSeekHistoryTaskForDrain()
+        self.deepseekHistoryGeneration &+= 1
         self.deepseekHeadProjectionTask?.cancel()
         self.deepseekHeadProjectionTask = nil
+        self.deepseekDashboardHeadProjectionTask?.cancel()
+        self.deepseekDashboardHeadProjectionTask = nil
     }
 
     func cancelDeepSeekWideHistory() {
         self.cancelDeepSeekHistoryTasks()
         self.deepseekHistoryState = nil
+        self.clearDeepSeekDashboardPublicationIfNeeded()
     }
 
     func cancelDeepSeekWideHistoryIfNeeded(for provider: UsageProvider) {
@@ -152,19 +197,58 @@ extension UsageStore {
             return
         }
 
-        // Active is checked first; the first stale scope decides between reuse and a full reset.
-        let staleScope = [state.activeScope, state.completedScope].compactMap(\.self)
-            .first { !self.isDeepSeekHistoryScopeCurrentIgnoringGeneration($0) }
-        guard let staleScope else { return }
+        let staleMenuScope = [state.activeScope, state.completedScope].compactMap(\.self)
+            .first { !self.isDeepSeekScopeValidForCurrentDay($0, requireCurrentMenuPeriod: true) }
+        let staleDashboardScope = [state.dashboardActiveScope, state.dashboardCompletedScope].compactMap(\.self)
+            .first { !self.isDeepSeekScopeValidForCurrentDay($0, requireCurrentMenuPeriod: false) }
+
+        if let staleDashboardScope {
+            if self.isDeepSeekScopeEligibleForMidnightRolloverReuse(
+                staleDashboardScope,
+                currentZoneID: currentZoneID,
+                currentOffset: currentOffset,
+                requireCurrentMenuPeriod: false)
+            {
+                self.retireDeepSeekScopesPreservingReusableChunks(&state)
+            } else {
+                self.cancelDeepSeekWideHistory()
+            }
+            return
+        }
+
+        guard let staleMenuScope else { return }
         if self.isDeepSeekScopeEligibleForMidnightRolloverReuse(
-            staleScope,
+            staleMenuScope,
             currentZoneID: currentZoneID,
-            currentOffset: currentOffset)
+            currentOffset: currentOffset,
+            requireCurrentMenuPeriod: true)
         {
             self.retireDeepSeekScopesPreservingReusableChunks(&state)
-        } else {
-            self.cancelDeepSeekWideHistory()
+            return
         }
+
+        // If only the menu reporting period changed while dashboard state for today is still valid,
+        // retire only menu's stale state and preserve dashboard chunks/publication.
+        let hasValidDashboard = state.dashboardActiveScope != nil || state.dashboardCompletedScope != nil
+        if hasValidDashboard,
+           self.settings.costUsageSettingsRevision == staleMenuScope.costUsageSettingsRevision,
+           currentZoneID == staleMenuScope.bucketTimeZoneIdentifier,
+           currentOffset == staleMenuScope.timeZoneSeconds
+        {
+            if state.activeScope != nil {
+                self.cancelDeepSeekHistoryTasks()
+                state.clearActive()
+                state.clearDashboardActive()
+            } else {
+                self.deepseekHeadProjectionTask?.cancel()
+                self.deepseekHeadProjectionTask = nil
+            }
+            state.clearCompleted()
+            state.needsHeadProjection = false
+            self.deepseekHistoryState = state
+            return
+        }
+        self.cancelDeepSeekWideHistory()
     }
 
     /// Reconciles a freshly fetched DeepSeek snapshot (balance + recent chunk) against any active
@@ -202,32 +286,68 @@ extension UsageStore {
 
         guard var state = self.deepseekHistoryState else { return snapshot }
 
-        // Period, day, or offset change retires incompatible workers before adapting reusable chunks.
+        let tzChanged = state.resetChunksIfTimeZoneChanged(for: scope)
+        if tzChanged {
+            self.cancelDeepSeekHistoryTasks()
+            state.clearActive()
+            state.clearCompleted()
+            state.clearDashboardActive()
+            state.clearDashboardCompleted()
+            state.needsHeadProjection = false
+            self.clearDeepSeekDashboardPublicationIfNeeded()
+        } else {
+            self.retireStaleDeepSeekDashboardStateIfNeeded(in: &state, referenceScope: scope)
+        }
+
+        // Period, day, or offset change on menu retires incompatible menu workers before adapting reusable chunks.
         if let activeScope = state.activeScope, activeScope != scope {
             self.cancelDeepSeekHistoryTasks()
             state.clearActive()
+            state.clearDashboardActive()
             state.needsHeadProjection = false
         }
 
-        state.resetChunksIfTimeZoneChanged(for: scope)
-
-        if !plan.isWide {
-            // Short windows (1...30 days) already carry exact off-main projections on the snapshot.
-            if self.deepseekHistoryTask != nil || self.deepseekHeadProjectionTask != nil {
-                self.cancelDeepSeekHistoryTasks()
-            }
-            var shortState = DeepSeekHistoryRuntimeState(owner: scope.owner)
-            shortState.completedScope = scope
-            shortState.completedProjection = Self.existingDeepSeekProjection(from: snapshot, failedChunkCount: 0)
-            shortState.chunksBucketTimeZoneIdentifier = scope.bucketTimeZoneIdentifier
-            shortState.chunksTimeZoneSeconds = scope.timeZoneSeconds
-            shortState.chunksByWindow = [metadata.recentFold.window: metadata.recentFold]
-            self.deepseekHistoryState = shortState
-            return snapshot
-        }
-
+        let hasValidDashboardState = state.dashboardActiveScope != nil || state.dashboardCompletedScope != nil
         let headWindow = metadata.recentFold.window
         let headChanged = state.chunksByWindow[headWindow] != metadata.recentFold
+        if let dashPlan = state.dashboardCompletedPlan,
+           state.dashboardCompletedScope != nil,
+           headWindow == dashPlan.recentChunk,
+           headChanged
+        {
+            state.dashboardNeedsHeadProjection = true
+        }
+
+        if !plan.isWide {
+            if !hasValidDashboardState {
+                // Short windows (1...30 days) already carry exact off-main projections on the snapshot.
+                if self.deepseekHistoryTask != nil || self.deepseekHeadProjectionTask != nil {
+                    self.cancelDeepSeekHistoryTasks()
+                }
+                var shortState = DeepSeekHistoryRuntimeState(owner: scope.owner)
+                shortState.completedScope = scope
+                shortState.completedProjection = Self.existingDeepSeekProjection(from: snapshot, failedChunkCount: 0)
+                shortState.completedPlan = plan
+                shortState.chunksBucketTimeZoneIdentifier = scope.bucketTimeZoneIdentifier
+                shortState.chunksTimeZoneSeconds = scope.timeZoneSeconds
+                shortState.chunksByWindow = [metadata.recentFold.window: metadata.recentFold]
+                self.deepseekHistoryState = shortState
+                return snapshot
+            }
+            // Keep valid dashboard chunks and any dashboard-only worker alive while menu stays short.
+            self.deepseekHeadProjectionTask?.cancel()
+            self.deepseekHeadProjectionTask = nil
+            state.chunksBucketTimeZoneIdentifier = scope.bucketTimeZoneIdentifier
+            state.chunksTimeZoneSeconds = scope.timeZoneSeconds
+            state.chunksByWindow[headWindow] = metadata.recentFold
+            state.completedScope = scope
+            state.completedProjection = Self.existingDeepSeekProjection(from: snapshot, failedChunkCount: 0)
+            state.completedPlan = plan
+            state.completedFailedChunkCount = 0
+            state.needsHeadProjection = false
+            self.deepseekHistoryState = state
+            return snapshot
+        }
 
         if state.completedScope == scope {
             return self.reconcileCompletedDeepSeekWideRefresh(
@@ -247,6 +367,50 @@ extension UsageStore {
             metadata: metadata,
             headChanged: headChanged,
             state: &state)
+    }
+
+    private func retireStaleDeepSeekDashboardStateIfNeeded(
+        in state: inout DeepSeekHistoryRuntimeState,
+        referenceScope: DeepSeekHistoryRequestScope)
+    {
+        if let activeDash = state.dashboardActiveScope,
+           !self.isDeepSeekScopeValidForCurrentDay(activeDash, requireCurrentMenuPeriod: false)
+           || activeDash.anchorDayKey != referenceScope.anchorDayKey
+           || activeDash.owner != referenceScope.owner
+        {
+            if state.activeScope == nil, self.deepseekHistoryTask != nil {
+                self.cancelDeepSeekHistoryTasks()
+            }
+            state.clearDashboardActive()
+        }
+        if let completedDash = state.dashboardCompletedScope,
+           !self.isDeepSeekScopeValidForCurrentDay(completedDash, requireCurrentMenuPeriod: false)
+           || completedDash.anchorDayKey != referenceScope.anchorDayKey
+           || completedDash.owner != referenceScope.owner
+        {
+            self.deepseekDashboardHeadProjectionTask?.cancel()
+            self.deepseekDashboardHeadProjectionTask = nil
+            state.clearDashboardCompleted()
+            self.clearDeepSeekDashboardPublicationIfNeeded()
+        }
+    }
+
+    private func validDeepSeekDashboardChunkWindows(
+        in state: DeepSeekHistoryRuntimeState) -> Set<DeepSeekUsageWindow>
+    {
+        var windows = Set<DeepSeekUsageWindow>()
+        for (scope, plan) in [
+            (state.dashboardActiveScope, state.dashboardActivePlan),
+            (state.dashboardCompletedScope, state.dashboardCompletedPlan),
+        ] {
+            if let scope,
+               self.isDeepSeekScopeValidForCurrentDay(scope, requireCurrentMenuPeriod: false),
+               let plan
+            {
+                windows.formUnion(plan.chunks)
+            }
+        }
+        return windows
     }
 
     private func reconcileActiveOrRolledDeepSeekWideRefresh(
@@ -274,7 +438,10 @@ extension UsageStore {
             let reusableKeys = self.reusableDeepSeekWindowKeys(in: state, for: scope)
             effectivePlan = plan.adaptingToReusableWindows(reusableKeys)
         }
-        state.replaceRecentFold(recentFold, in: effectivePlan)
+        state.replaceRecentFold(
+            recentFold,
+            in: effectivePlan,
+            preserving: self.validDeepSeekDashboardChunkWindows(in: state))
         state.activePlan = effectivePlan
         state.clearCompleted()
         state.needsHeadProjection = false
@@ -301,7 +468,10 @@ extension UsageStore {
             let effectivePlan = (state.completedPlan.flatMap {
                 Self.isDeepSeekPlanCompatible($0, with: plan) ? $0 : nil
             } ?? plan).withAnchorDate(plan.anchorDate)
-            state.replaceRecentFold(recentFold, in: effectivePlan)
+            state.replaceRecentFold(
+                recentFold,
+                in: effectivePlan,
+                preserving: self.validDeepSeekDashboardChunkWindows(in: state))
             state.headRevision &+= 1
             state.completedPlan = effectivePlan
             state.needsHeadProjection = true
@@ -327,18 +497,40 @@ extension UsageStore {
             return snapshot
         }
 
+        let hasCurrentDashboardWorker: Bool
+        if let dashActive = state.dashboardActiveScope,
+           self.deepseekHistoryTask != nil,
+           self.isDeepSeekScopeValidForCurrentDay(dashActive, requireCurrentMenuPeriod: false)
+        {
+            hasCurrentDashboardWorker = true
+        } else {
+            state.clearDashboardActive()
+            hasCurrentDashboardWorker = false
+        }
+
+        let hasValidDashboardCompleted: Bool
+        if let dashCompleted = state.dashboardCompletedScope,
+           self.isDeepSeekScopeValidForCurrentDay(dashCompleted, requireCurrentMenuPeriod: false)
+        {
+            hasValidDashboardCompleted = true
+        } else {
+            state.clearDashboardCompleted()
+            self.clearDeepSeekDashboardPublicationIfNeeded()
+            hasValidDashboardCompleted = false
+        }
+
         let hasCurrentActiveWorker: Bool
         if let activeScope = state.activeScope, self.deepseekHistoryTask != nil {
             if activeScope.period == transientScope.period,
                activeScope.bucketTimeZoneIdentifier == transientScope.bucketTimeZoneIdentifier,
-               self.isDeepSeekHistoryScopeCurrentIgnoringGeneration(activeScope)
+               self.isDeepSeekScopeValidForCurrentDay(activeScope, requireCurrentMenuPeriod: true)
             {
                 hasCurrentActiveWorker = true
             } else {
+                self.retireActiveDeepSeekHistoryTaskForDrain()
                 self.deepseekHistoryGeneration &+= 1
-                self.deepseekHistoryTask?.cancel()
-                self.deepseekHistoryTask = nil
                 state.clearActive()
+                state.clearDashboardActive()
                 hasCurrentActiveWorker = false
             }
         } else {
@@ -368,7 +560,7 @@ extension UsageStore {
             self.deepseekHeadProjectionTask?.cancel()
             self.deepseekHeadProjectionTask = nil
             state.needsHeadProjection = false
-            if !hasCurrentActiveWorker {
+            if !hasCurrentActiveWorker, !hasCurrentDashboardWorker, !hasValidDashboardCompleted {
                 self.cancelDeepSeekWideHistory()
                 return snapshot
             }
@@ -379,113 +571,337 @@ extension UsageStore {
         return (preservedCompletedProjection ?? state.activeProjection)?.attaching(to: snapshot) ?? snapshot
     }
 
+    private struct DeepSeekHistoryStagePlan {
+        let scope: DeepSeekHistoryRequestScope
+        let plan: DeepSeekHistoryPlan
+    }
+
     func scheduleDeepSeekWideHistoryIfNeeded(
         result: ProviderFetchResult,
         account: ProviderTokenAccount?,
         isExplicitReload: Bool)
     {
         guard let continuation = result.deepseekHistoryContinuation else { return }
+        let dashboardIntent = DeepSeekDashboardRefreshContext.current
+        if let dashboardIntent {
+            self.deepseekDashboardDemandedPeriod = dashboardIntent.period
+        }
         let metadata = continuation.metadata
         let plan = metadata.plan
-        guard plan.isWide else { return }
-
         let scope = self.makeDeepSeekHistoryRequestScope(
             metadata: metadata,
             sourceLabel: result.sourceLabel,
             account: account)
-        guard self.isDeepSeekHistoryScopeCurrentIgnoringGeneration(scope) else { return }
-
-        if var state = self.deepseekHistoryState {
-            // Identical in-flight work coalesces; routine ticks must not cancel or duplicate it.
-            if state.activeScope == scope, self.deepseekHistoryTask != nil {
-                return
-            }
-            // Completed (including terminal partial) scope does not requeue older fetches on routine ticks;
-            // explicit user reloads retry missing pages, and changed heads project off MainActor.
-            if state.completedScope == scope {
-                let shouldRetryMissingPages = isExplicitReload && state.completedFailedChunkCount > 0
-                if !shouldRetryMissingPages {
-                    if state.needsHeadProjection {
-                        state.needsHeadProjection = false
-                        let headPlan = state.completedPlan ?? plan
-                        let orderedFolds = headPlan.chunks.compactMap { state.chunksByWindow[$0] }
-                        let failedChunkCount = state.completedFailedChunkCount
-                        let headRevision = state.headRevision
-                        self.deepseekHistoryState = state
-                        self.scheduleDeepSeekHeadProjection(DeepSeekHeadProjectionRequest(
-                            scope: scope,
-                            plan: headPlan,
-                            orderedFolds: orderedFolds,
-                            failedChunkCount: failedChunkCount,
-                            generation: self.deepseekHistoryGeneration,
-                            headRevision: headRevision,
-                            account: account))
-                    }
-                    return
-                }
-            }
-        }
-
-        self.deepseekHistoryGeneration &+= 1
-        let generation = self.deepseekHistoryGeneration
-        self.deepseekHistoryTask?.cancel()
-        self.deepseekHeadProjectionTask?.cancel()
-        self.deepseekHeadProjectionTask = nil
+        guard self.isDeepSeekScopeValidForCurrentDay(scope, requireCurrentMenuPeriod: true) else { return }
 
         var state = self.deepseekHistoryState?.owner == scope.owner
             ? self.deepseekHistoryState!
             : DeepSeekHistoryRuntimeState(owner: scope.owner)
-        state.resetChunksIfTimeZoneChanged(for: scope)
+        _ = state.resetChunksIfTimeZoneChanged(for: scope)
+
+        let menuExplicitRetry = isExplicitReload
+            || (dashboardIntent?.retryFailedOlderPages == true && dashboardIntent?.period == plan.period)
+        let menuResolution = self.resolveDeepSeekMenuHistoryStage(
+            state: &state,
+            scope: scope,
+            plan: plan,
+            isExplicitRetry: menuExplicitRetry,
+            account: account)
+
+        var dashboardStage = self.resolveDeepSeekDashboardHistoryStage(
+            state: &state,
+            menuScope: scope,
+            menuPlan: plan,
+            coveringMenuPlan: menuResolution.stage?.plan ?? menuResolution.alreadyRunningPlan,
+            dashboardIntent: dashboardIntent)
+
+        // If neither menu nor dashboard needs a new worker, leave any valid in-flight worker untouched.
+        if menuResolution.stage == nil, dashboardStage == nil {
+            self.deepseekHistoryState = state
+            return
+        }
+
+        // Preserve any valid in-flight sibling stage inside the single serialized worker so switching
+        // dashboard or menu never drops active work and never exceeds one older HTTP pair in flight.
+        var menuStage = menuResolution.stage
+        if menuStage == nil,
+           let activeScope = state.activeScope,
+           let activePlan = state.activePlan,
+           activeScope == scope,
+           self.deepseekHistoryTask != nil
+        {
+            menuStage = DeepSeekHistoryStagePlan(scope: activeScope, plan: activePlan)
+        }
+        if dashboardStage == nil,
+           let activeDashScope = state.dashboardActiveScope,
+           let activeDashPlan = state.dashboardActivePlan,
+           self.deepseekHistoryTask != nil,
+           self.isDeepSeekScopeValidForCurrentDay(activeDashScope, requireCurrentMenuPeriod: false),
+           self.deepseekDashboardDemandedPeriod == nil || self.deepseekDashboardDemandedPeriod == activeDashScope
+               .period,
+               !(menuStage.map { Self.deepSeekPlanCovers($0.plan, requested: activeDashPlan) } ?? false)
+        {
+            dashboardStage = DeepSeekHistoryStagePlan(scope: activeDashScope, plan: activeDashPlan)
+        }
+
+        self.retireActiveDeepSeekHistoryTaskForDrain()
+        self.deepseekHistoryGeneration &+= 1
+        let generation = self.deepseekHistoryGeneration
+        let drainingPredecessor = self.deepseekDrainingHistoryTask
+        self.deepseekDrainingHistoryTask = nil
+        self.deepseekDrainingHistoryGeneration = 0
+        if menuStage != nil {
+            self.deepseekHeadProjectionTask?.cancel()
+            self.deepseekHeadProjectionTask = nil
+        }
+        if dashboardStage != nil {
+            self.deepseekDashboardHeadProjectionTask?.cancel()
+            self.deepseekDashboardHeadProjectionTask = nil
+        }
+
+        var preservedWindows = self.validDeepSeekDashboardChunkWindows(in: state)
+        if let dashboardStage {
+            preservedWindows.formUnion(dashboardStage.plan.chunks)
+        }
+        if let menuStage {
+            state.replaceRecentFold(metadata.recentFold, in: menuStage.plan, preserving: preservedWindows)
+            state.activeScope = menuStage.scope
+            state.activePlan = menuStage.plan
+            state.needsHeadProjection = false
+        } else {
+            state.clearActive()
+            state.chunksByWindow[metadata.recentFold.window] = metadata.recentFold
+        }
+        if let dashboardStage {
+            state.dashboardActiveScope = dashboardStage.scope
+            state.dashboardActivePlan = dashboardStage.plan
+            state.dashboardNeedsHeadProjection = false
+        } else {
+            state.clearDashboardActive()
+        }
+        let initialReusableChunks = state.chunksByWindow
+        self.deepseekHistoryState = state
+
+        self.deepseekHistoryTask = self.makeDeepSeekWideHistoryTask(
+            generation: generation,
+            menuStage: menuStage,
+            dashboardStage: dashboardStage,
+            continuation: continuation,
+            context: (initialReusableChunks, account, drainingPredecessor))
+    }
+
+    private func makeDeepSeekWideHistoryTask(
+        generation: UInt64,
+        menuStage: DeepSeekHistoryStagePlan?,
+        dashboardStage: DeepSeekHistoryStagePlan?,
+        continuation: DeepSeekWideHistoryContinuation,
+        context: (
+            reusableChunks: [DeepSeekUsageWindow: DeepSeekChunkFoldResult],
+            account: ProviderTokenAccount?,
+            predecessor: Task<Void, Never>?))
+        -> Task<Void, Never>
+    {
+        let fetchChunk = continuation.fetchChunk
+        let observer = self.deepseekProjectionObserverForTesting
+        let recentFold = continuation.metadata.recentFold
+        return Task(priority: .utility) { @MainActor [weak self] in
+            defer { self?.finishDeepSeekWideHistorySlotIfCurrent(generation: generation) }
+            // Drain any cancelled predecessor off MainActor before issuing a new older HTTP pair.
+            if let predecessor = context.predecessor {
+                await predecessor.value
+            }
+            guard let self, !Task.isCancelled, self.deepseekHistoryGeneration == generation else { return }
+            var sharedReusableChunks = context.reusableChunks
+            var menuStoppedTerminally = false
+
+            if let menuStage {
+                let workerInput = DeepSeekWideWorkerInput(
+                    plan: menuStage.plan,
+                    recentFold: recentFold,
+                    reusableChunks: sharedReusableChunks,
+                    fetchChunk: fetchChunk,
+                    projectionObserver: observer)
+                let fetchResult = await Self.runDeepSeekWideHistoryWorker(
+                    workerInput,
+                    isStillValid: { [weak self] in
+                        await MainActor.run {
+                            guard let self else { return false }
+                            let isCurrent = self.isDeepSeekHistoryScopeCurrent(
+                                menuStage.scope,
+                                generation: generation)
+                            if !isCurrent, dashboardStage == nil {
+                                self.finishDeepSeekWideHistorySlotIfCurrent(generation: generation)
+                            }
+                            return isCurrent
+                        }
+                    })
+                guard !Task.isCancelled else { return }
+                if let fetchResult,
+                   self.isDeepSeekHistoryScopeCurrent(menuStage.scope, generation: generation)
+                {
+                    menuStoppedTerminally = fetchResult.stoppedTerminally
+                    for (window, fold) in fetchResult.olderFolds {
+                        sharedReusableChunks[window] = fold
+                    }
+                    sharedReusableChunks[recentFold.window] = recentFold
+                    self.publishCompletedDeepSeekWideHistory(
+                        DeepSeekWidePublication(
+                            generation: generation,
+                            scope: menuStage.scope,
+                            plan: menuStage.plan,
+                            output: fetchResult,
+                            recentFallbackFold: recentFold,
+                            account: context.account),
+                        keepTaskSlotOpen: dashboardStage != nil)
+                }
+            }
+
+            if let dashboardStage {
+                let dashOutput: DeepSeekDashboardWorkerOutput? = if menuStoppedTerminally {
+                    // Terminal 401/403/429 in menu stage stops the sibling dashboard stage without
+                    // issuing any more older HTTP pairs, settling the wider partial from cached folds.
+                    await Self.buildTerminalStoppedDashboardOutput(
+                        plan: dashboardStage.plan,
+                        reusableChunks: sharedReusableChunks,
+                        projectionObserver: observer)
+                } else {
+                    await Self.runDeepSeekDashboardHistoryWorker(
+                        plan: dashboardStage.plan,
+                        reusableChunks: sharedReusableChunks,
+                        fetchChunk: fetchChunk,
+                        projectionObserver: observer,
+                        isStillValid: { [weak self] in
+                            await MainActor.run {
+                                self?.isDeepSeekDashboardScopeCurrent(
+                                    dashboardStage.scope,
+                                    generation: generation) ?? false
+                            }
+                        })
+                }
+                guard !Task.isCancelled,
+                      let dashOutput,
+                      self.isDeepSeekDashboardScopeCurrent(dashboardStage.scope, generation: generation)
+                else { return }
+                self.publishCompletedDeepSeekDashboardHistory(DeepSeekDashboardPublication(
+                    generation: generation,
+                    scope: dashboardStage.scope,
+                    plan: dashboardStage.plan,
+                    output: dashOutput))
+            }
+        }
+    }
+
+    private func resolveDeepSeekMenuHistoryStage(
+        state: inout DeepSeekHistoryRuntimeState,
+        scope: DeepSeekHistoryRequestScope,
+        plan: DeepSeekHistoryPlan,
+        isExplicitRetry: Bool,
+        account: ProviderTokenAccount?) -> (stage: DeepSeekHistoryStagePlan?, alreadyRunningPlan: DeepSeekHistoryPlan?)
+    {
+        guard plan.isWide else { return (nil, nil) }
+        if state.activeScope == scope, self.deepseekHistoryTask != nil {
+            return (nil, state.activePlan ?? plan)
+        }
+        if state.completedScope == scope, !(isExplicitRetry && state.completedFailedChunkCount > 0) {
+            if state.needsHeadProjection {
+                state.needsHeadProjection = false
+                let headPlan = state.completedPlan ?? plan
+                let orderedFolds = headPlan.chunks.compactMap { state.chunksByWindow[$0] }
+                let failedChunkCount = state.completedFailedChunkCount
+                let headRevision = state.headRevision
+                self.deepseekHistoryState = state
+                self.scheduleDeepSeekHeadProjection(DeepSeekHeadProjectionRequest(
+                    scope: scope,
+                    plan: headPlan,
+                    orderedFolds: orderedFolds,
+                    failedChunkCount: failedChunkCount,
+                    generation: self.deepseekHistoryGeneration,
+                    headRevision: headRevision,
+                    account: account))
+            }
+            return (nil, nil)
+        }
         let effectivePlan = self.resolvedEffectiveDeepSeekPlan(
             incomingPlan: plan,
             scope: scope,
+            completed: (state.completedScope, state.completedPlan),
+            activePlan: state.activePlan,
             state: state)
-        state.replaceRecentFold(metadata.recentFold, in: effectivePlan)
-        state.activeScope = scope
-        state.activePlan = effectivePlan
-        state.needsHeadProjection = false
-        let reusableChunks = state.chunksByWindow
-        self.deepseekHistoryState = state
+        return (DeepSeekHistoryStagePlan(scope: scope, plan: effectivePlan), nil)
+    }
 
-        let workerInput = DeepSeekWideWorkerInput(
-            plan: effectivePlan,
-            recentFold: metadata.recentFold,
-            reusableChunks: reusableChunks,
-            fetchChunk: continuation.fetchChunk,
-            projectionObserver: self.deepseekProjectionObserverForTesting)
-        let task = Task(priority: .utility) { @MainActor [weak self] in
-            defer {
-                self?.finishDeepSeekWideHistorySlotIfCurrent(generation: generation)
-            }
-            guard self != nil else { return }
-            let fetchResult = await Self.runDeepSeekWideHistoryWorker(
-                workerInput,
-                isStillValid: { [weak self] in
-                    await MainActor.run {
-                        guard let self else { return false }
-                        let isCurrent = self.isDeepSeekHistoryScopeCurrent(scope, generation: generation)
-                        if !isCurrent {
-                            self.finishDeepSeekWideHistorySlotIfCurrent(generation: generation)
-                        }
-                        return isCurrent
-                    }
-                })
-            guard let self,
-                  !Task.isCancelled,
-                  self.isDeepSeekHistoryScopeCurrent(scope, generation: generation),
-                  let fetchResult
-            else {
-                return
-            }
-            self.publishCompletedDeepSeekWideHistory(DeepSeekWidePublication(
-                generation: generation,
-                scope: scope,
-                plan: effectivePlan,
-                output: fetchResult,
-                recentFallbackFold: metadata.recentFold,
-                account: account))
+    private func resolveDeepSeekDashboardHistoryStage(
+        state: inout DeepSeekHistoryRuntimeState,
+        menuScope: DeepSeekHistoryRequestScope,
+        menuPlan: DeepSeekHistoryPlan,
+        coveringMenuPlan: DeepSeekHistoryPlan?,
+        dashboardIntent: DeepSeekDashboardRefreshIntent?) -> DeepSeekHistoryStagePlan?
+    {
+        guard let demandedPeriod = dashboardIntent?.period ?? self.deepseekDashboardDemandedPeriod else { return nil }
+        let rawDashPlan = DeepSeekHistoryPlan.make(
+            period: demandedPeriod,
+            now: menuPlan.anchorDate,
+            calendar: menuPlan.fixedOffsetCalendar)
+        let dashScope = DeepSeekHistoryRequestScope(
+            owner: menuScope.owner,
+            period: rawDashPlan.period,
+            costUsageSettingsRevision: self.settings.costUsageSettingsRevision,
+            bucketTimeZoneIdentifier: self.settings.costUsageBucketTimeZoneIdentifier,
+            timeZoneSeconds: rawDashPlan.timeZoneSeconds,
+            anchorDayKey: rawDashPlan.anchorDayKey)
+        guard self.isDeepSeekScopeValidForCurrentDay(dashScope, requireCurrentMenuPeriod: false) else { return nil }
+
+        let explicitRetry = dashboardIntent?.retryFailedOlderPages == true
+        // Menu already covers or is actively loading this dashboard period.
+        if let coveringMenuPlan,
+           Self.deepSeekPlanCovers(coveringMenuPlan, requested: rawDashPlan)
+        {
+            return nil
         }
-        self.deepseekHistoryTask = task
+        if let menuSnapshot = self.snapshots[.deepseek]?.costUsage,
+           Self.deepSeekSnapshotCompletelyCovers(menuSnapshot, plan: rawDashPlan)
+        {
+            return nil
+        }
+        if state.completedScope == menuScope,
+           menuScope.period == demandedPeriod,
+           !(explicitRetry && state.completedFailedChunkCount > 0)
+        {
+            return nil
+        }
+
+        if let dashSnap = self.deepseekDashboardTokenSnapshot,
+           let completedDash = state.dashboardCompletedScope,
+           self.isDeepSeekScopeValidForCurrentDay(completedDash, requireCurrentMenuPeriod: false),
+           Self.deepSeekSnapshotCompletelyCovers(dashSnap, plan: rawDashPlan)
+        {
+            self.scheduleDeepSeekDashboardHeadProjectionIfNeeded(state: &state, scope: completedDash)
+            return nil
+        }
+
+        if state.dashboardCompletedScope == dashScope,
+           !(explicitRetry && state.dashboardCompletedFailedChunkCount > 0)
+        {
+            self.scheduleDeepSeekDashboardHeadProjectionIfNeeded(state: &state, scope: dashScope)
+            return nil
+        }
+
+        if self.deepseekHistoryTask != nil,
+           let activeDashScope = state.dashboardActiveScope,
+           let activeDashPlan = state.dashboardActivePlan,
+           self.isDeepSeekScopeValidForCurrentDay(activeDashScope, requireCurrentMenuPeriod: false),
+           Self.deepSeekPlanCovers(activeDashPlan, requested: rawDashPlan)
+        {
+            return nil
+        }
+
+        let effectiveDashPlan = self.resolvedEffectiveDeepSeekPlan(
+            incomingPlan: rawDashPlan,
+            scope: dashScope,
+            completed: (state.dashboardCompletedScope, state.dashboardCompletedPlan),
+            activePlan: state.dashboardActivePlan,
+            state: state)
+        return DeepSeekHistoryStagePlan(scope: dashScope, plan: effectiveDashPlan)
     }
 
     private func scheduleDeepSeekHeadProjection(_ request: DeepSeekHeadProjectionRequest) {
@@ -530,9 +946,14 @@ extension UsageStore {
     }
 
     private func finishDeepSeekWideHistorySlotIfCurrent(generation: UInt64) {
+        if self.deepseekDrainingHistoryGeneration == generation {
+            self.deepseekDrainingHistoryTask = nil
+            self.deepseekDrainingHistoryGeneration = 0
+        }
         guard self.deepseekHistoryGeneration == generation else { return }
         self.deepseekHistoryTask = nil
         self.deepseekHistoryState?.clearActive()
+        self.deepseekHistoryState?.clearDashboardActive()
     }
 
     private func finishDeepSeekHeadProjectionSlotIfCurrent(generation: UInt64, headRevision: UInt64) {
@@ -560,6 +981,7 @@ extension UsageStore {
     private struct DeepSeekWideWorkerOutput: Sendable {
         let olderFolds: [DeepSeekUsageWindow: DeepSeekChunkFoldResult]
         let rawFailedChunkCount: Int
+        let stoppedTerminally: Bool
         let projection: DeepSeekProjectedHistory
     }
 
@@ -582,7 +1004,7 @@ extension UsageStore {
         let account: ProviderTokenAccount?
     }
 
-    private var deepseekProjectionObserverForTesting: (@Sendable (_ isMainThread: Bool) async -> Void)? {
+    var deepseekProjectionObserverForTesting: (@Sendable (_ isMainThread: Bool) async -> Void)? {
         #if DEBUG
         self._test_deepseekProjectionObserver
         #else
@@ -601,7 +1023,7 @@ extension UsageStore {
             failedChunkCount: failedChunkCount)
     }
 
-    private nonisolated static func isExecutingOnMainThread() -> Bool {
+    nonisolated static func isExecutingOnMainThread() -> Bool {
         Thread.isMainThread
     }
 
@@ -633,11 +1055,12 @@ extension UsageStore {
         isStillValid: @escaping @Sendable () async -> Bool) async -> DeepSeekWideWorkerOutput?
     {
         let olderWindows = Array(input.plan.chunks.dropFirst())
-        guard case let .completed(olderFolds, failedChunkCount) = await DeepSeekUsageFetcher.paginateOlderChunks(
-            olderWindows: olderWindows,
-            reusableChunks: input.reusableChunks,
-            fetchChunk: input.fetchChunk,
-            isStillValid: isStillValid),
+        guard case let .completed(olderFolds, failedChunkCount, stoppedTerminally) =
+            await DeepSeekUsageFetcher.paginateOlderChunks(
+                olderWindows: olderWindows,
+                reusableChunks: input.reusableChunks,
+                fetchChunk: input.fetchChunk,
+                isStillValid: isStillValid),
             !Task.isCancelled
         else {
             return nil
@@ -655,10 +1078,81 @@ extension UsageStore {
         return DeepSeekWideWorkerOutput(
             olderFolds: olderFolds,
             rawFailedChunkCount: failedChunkCount,
+            stoppedTerminally: stoppedTerminally,
             projection: projection)
     }
 
-    private func publishCompletedDeepSeekWideHistory(_ publication: DeepSeekWidePublication) {
+    private nonisolated static func buildTerminalStoppedDashboardOutput(
+        plan: DeepSeekHistoryPlan,
+        reusableChunks: [DeepSeekUsageWindow: DeepSeekChunkFoldResult],
+        projectionObserver: (@Sendable (_ isMainThread: Bool) async -> Void)?) async -> DeepSeekDashboardWorkerOutput?
+    {
+        let fetchedFolds = Dictionary(
+            uniqueKeysWithValues: plan.chunks.compactMap { window in
+                reusableChunks[window].map { (window, $0) }
+            })
+        let orderedFolds = plan.chunks.compactMap { fetchedFolds[$0] }
+        let missingCount = max(1, plan.chunks.count - orderedFolds.count)
+        guard !orderedFolds.isEmpty else {
+            return DeepSeekDashboardWorkerOutput(
+                fetchedFolds: fetchedFolds,
+                rawFailedChunkCount: missingCount,
+                failedChunkCount: missingCount,
+                snapshot: nil)
+        }
+        guard let result = await Self.buildDeepSeekDashboardSnapshot(
+            plan: plan,
+            orderedFolds: orderedFolds,
+            failedChunkCount: missingCount,
+            projectionObserver: projectionObserver)
+        else { return nil }
+        return DeepSeekDashboardWorkerOutput(
+            fetchedFolds: fetchedFolds,
+            rawFailedChunkCount: missingCount,
+            failedChunkCount: max(1, result.failedChunkCount),
+            snapshot: result.snapshot)
+    }
+
+    private nonisolated static func runDeepSeekDashboardHistoryWorker(
+        plan: DeepSeekHistoryPlan,
+        reusableChunks: [DeepSeekUsageWindow: DeepSeekChunkFoldResult],
+        fetchChunk: @Sendable (DeepSeekUsageWindow) async throws -> DeepSeekChunkFoldResult,
+        projectionObserver: (@Sendable (_ isMainThread: Bool) async -> Void)?,
+        isStillValid: @escaping @Sendable () async -> Bool) async -> DeepSeekDashboardWorkerOutput?
+    {
+        guard case let .completed(fetchedFolds, failedChunkCount, _) = await DeepSeekUsageFetcher.paginateOlderChunks(
+            olderWindows: plan.chunks,
+            reusableChunks: reusableChunks,
+            fetchChunk: fetchChunk,
+            isStillValid: isStillValid),
+            !Task.isCancelled
+        else { return nil }
+
+        let orderedFolds = plan.chunks.compactMap { fetchedFolds[$0] }
+        guard !orderedFolds.isEmpty else {
+            return DeepSeekDashboardWorkerOutput(
+                fetchedFolds: fetchedFolds,
+                rawFailedChunkCount: max(failedChunkCount, plan.chunks.count),
+                failedChunkCount: plan.chunks.count,
+                snapshot: nil)
+        }
+        guard let result = await Self.buildDeepSeekDashboardSnapshot(
+            plan: plan,
+            orderedFolds: orderedFolds,
+            failedChunkCount: failedChunkCount,
+            projectionObserver: projectionObserver)
+        else { return nil }
+        return DeepSeekDashboardWorkerOutput(
+            fetchedFolds: fetchedFolds,
+            rawFailedChunkCount: failedChunkCount,
+            failedChunkCount: result.failedChunkCount,
+            snapshot: result.snapshot)
+    }
+
+    private func publishCompletedDeepSeekWideHistory(
+        _ publication: DeepSeekWidePublication,
+        keepTaskSlotOpen: Bool = false)
+    {
         let scope = publication.scope
         let plan = publication.plan
         let output = publication.output
@@ -668,10 +1162,13 @@ extension UsageStore {
               let liveSnapshot = self.snapshots[.deepseek]
         else { return }
 
-        // Keep the freshest head chunk if a routine balance tick refreshed it while older pages loaded.
+        // Keep the freshest head chunk if a routine balance tick refreshed it while older pages loaded,
+        // and preserve valid dashboard chunks in `chunksByWindow`.
         let headWindow = plan.recentChunk
         let latestHead = state.chunksByWindow[headWindow] ?? publication.recentFallbackFold
-        var finalChunks: [DeepSeekUsageWindow: DeepSeekChunkFoldResult] = [headWindow: latestHead]
+        let preservedDashboardWindows = self.validDeepSeekDashboardChunkWindows(in: state)
+        var finalChunks = state.chunksByWindow.filter { preservedDashboardWindows.contains($0.key) }
+        finalChunks[headWindow] = latestHead
         for (window, fold) in output.olderFolds {
             finalChunks[window] = fold
         }
@@ -684,7 +1181,9 @@ extension UsageStore {
         state.chunksBucketTimeZoneIdentifier = scope.bucketTimeZoneIdentifier
         state.chunksTimeZoneSeconds = scope.timeZoneSeconds
         state.needsHeadProjection = false
-        self.deepseekHistoryTask = nil
+        if !keepTaskSlotOpen {
+            self.deepseekHistoryTask = nil
+        }
 
         if latestHead == publication.recentFallbackFold {
             state.completedPlan = plan
@@ -809,7 +1308,7 @@ extension UsageStore {
             anchorDayKey: completedScope.anchorDayKey)
     }
 
-    private func isDeepSeekHistoryOwnerCurrent(_ owner: DeepSeekHistoryOwnerKey) -> Bool {
+    func isDeepSeekHistoryOwnerCurrent(_ owner: DeepSeekHistoryOwnerKey) -> Bool {
         self.isEnabled(.deepseek)
             && self.providerCleanupRevisions[.deepseek, default: 0] == owner.cleanupRevision
             && self.settings.providerEnablementRevision(for: .deepseek) == owner.enablementRevision
@@ -822,15 +1321,18 @@ extension UsageStore {
         _ scope: DeepSeekHistoryRequestScope,
         generation: UInt64) -> Bool
     {
-        guard self.deepseekHistoryGeneration == generation else { return false }
-        return self.isDeepSeekHistoryScopeCurrentIgnoringGeneration(scope)
+        self.deepseekHistoryGeneration == generation
+            && self.isDeepSeekScopeValidForCurrentDay(scope, requireCurrentMenuPeriod: true)
     }
 
-    private func isDeepSeekHistoryScopeCurrentIgnoringGeneration(_ scope: DeepSeekHistoryRequestScope) -> Bool {
+    func isDeepSeekScopeValidForCurrentDay(
+        _ scope: DeepSeekHistoryRequestScope,
+        requireCurrentMenuPeriod: Bool) -> Bool
+    {
         guard self.isDeepSeekHistoryOwnerCurrent(scope.owner),
               self.settings.showOptionalCreditsAndExtraUsage,
               self.settings.isCostUsageEffectivelyEnabled(for: .deepseek),
-              self.settings.costReportingPeriod == scope.period,
+              !requireCurrentMenuPeriod || self.settings.costReportingPeriod == scope.period,
               self.settings.costUsageSettingsRevision == scope.costUsageSettingsRevision,
               self.settings.costUsageBucketTimeZoneIdentifier == scope.bucketTimeZoneIdentifier
         else {
@@ -844,9 +1346,10 @@ extension UsageStore {
     private func isDeepSeekScopeEligibleForMidnightRolloverReuse(
         _ scope: DeepSeekHistoryRequestScope,
         currentZoneID: String,
-        currentOffset: Int) -> Bool
+        currentOffset: Int,
+        requireCurrentMenuPeriod: Bool) -> Bool
     {
-        self.settings.costReportingPeriod == scope.period
+        (!requireCurrentMenuPeriod || self.settings.costReportingPeriod == scope.period)
             && self.settings.costUsageSettingsRevision == scope.costUsageSettingsRevision
             && currentZoneID == scope.bucketTimeZoneIdentifier
             && currentOffset == scope.timeZoneSeconds
@@ -856,11 +1359,14 @@ extension UsageStore {
         self.cancelDeepSeekHistoryTasks()
         state.clearActive()
         state.clearCompleted()
+        state.clearDashboardActive()
+        state.clearDashboardCompleted()
         state.needsHeadProjection = false
         self.deepseekHistoryState = state
+        self.clearDeepSeekDashboardPublicationIfNeeded()
     }
 
-    private func reusableDeepSeekWindowKeys(
+    func reusableDeepSeekWindowKeys(
         in state: DeepSeekHistoryRuntimeState,
         for scope: DeepSeekHistoryRequestScope) -> Set<DeepSeekUsageWindow>
     {
@@ -879,24 +1385,25 @@ extension UsageStore {
     private func resolvedEffectiveDeepSeekPlan(
         incomingPlan: DeepSeekHistoryPlan,
         scope: DeepSeekHistoryRequestScope,
+        completed: (scope: DeepSeekHistoryRequestScope?, plan: DeepSeekHistoryPlan?),
+        activePlan: DeepSeekHistoryPlan?,
         state: DeepSeekHistoryRuntimeState) -> DeepSeekHistoryPlan
     {
-        if state.completedScope == scope,
-           let completedPlan = state.completedPlan,
+        if completed.scope == scope,
+           let completedPlan = completed.plan,
            Self.isDeepSeekPlanCompatible(completedPlan, with: incomingPlan)
         {
             return completedPlan.withAnchorDate(incomingPlan.anchorDate)
         }
-        if let activePlan = state.activePlan,
+        if let activePlan,
            Self.isDeepSeekPlanCompatible(activePlan, with: incomingPlan)
         {
             return activePlan.withAnchorDate(incomingPlan.anchorDate)
         }
-        let reusableKeys = self.reusableDeepSeekWindowKeys(in: state, for: scope)
-        return incomingPlan.adaptingToReusableWindows(reusableKeys)
+        return incomingPlan.adaptingToReusableWindows(self.reusableDeepSeekWindowKeys(in: state, for: scope))
     }
 
-    private static func isDeepSeekPlanCompatible(
+    static func isDeepSeekPlanCompatible(
         _ existing: DeepSeekHistoryPlan,
         with incoming: DeepSeekHistoryPlan) -> Bool
     {
@@ -909,7 +1416,7 @@ extension UsageStore {
             && existing.chunks.first == incoming.chunks.first
     }
 
-    private func isDeepSeekBucketDayAndOffsetCurrent(timeZoneSeconds: Int, anchorDayKey: String) -> Bool {
+    func isDeepSeekBucketDayAndOffsetCurrent(timeZoneSeconds: Int, anchorDayKey: String) -> Bool {
         let now = self.deepseekHistoryNow()
         let currentOffset = self.currentDeepSeekBucketTimeZoneOffset(at: now)
         guard currentOffset == timeZoneSeconds else { return false }
@@ -917,14 +1424,14 @@ extension UsageStore {
         return CostUsageLocalDay.key(from: now, calendar: fixedCalendar) == anchorDayKey
     }
 
-    private func currentDeepSeekBucketTimeZoneOffset(at now: Date) -> Int {
+    func currentDeepSeekBucketTimeZoneOffset(at now: Date) -> Int {
         let trimmed = self.settings.costUsageBucketTimeZoneIdentifier
             .trimmingCharacters(in: .whitespacesAndNewlines)
         let timeZone: TimeZone = trimmed.isEmpty ? .current : self.settings.costUsageBucketCalendar.timeZone
         return timeZone.secondsFromGMT(for: now)
     }
 
-    private func deepseekHistoryNow() -> Date {
+    func deepseekHistoryNow() -> Date {
         #if DEBUG
         if let provider = self._test_deepseekNowProvider {
             return provider()

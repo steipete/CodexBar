@@ -656,7 +656,7 @@ public struct DeepSeekUsageFetcher: Sendable {
         {
         case .cancelled:
             throw CancellationError()
-        case let .completed(folds, failures), let .invalidated(folds, failures):
+        case let .completed(folds, failures, _), let .invalidated(folds, failures):
             olderFolds = folds
             failedChunkCount = failures
         }
@@ -1194,7 +1194,10 @@ public struct DeepSeekUsageFetcher: Sendable {
 }
 
 package enum DeepSeekOlderChunkPaginationResult: Sendable {
-    case completed(olderFolds: [DeepSeekUsageWindow: DeepSeekChunkFoldResult], failedChunkCount: Int)
+    case completed(
+        olderFolds: [DeepSeekUsageWindow: DeepSeekChunkFoldResult],
+        failedChunkCount: Int,
+        stoppedTerminally: Bool)
     case invalidated(olderFolds: [DeepSeekUsageWindow: DeepSeekChunkFoldResult], failedChunkCount: Int)
     case cancelled
 }
@@ -1208,6 +1211,7 @@ extension DeepSeekUsageFetcher {
     {
         var olderFolds: [DeepSeekUsageWindow: DeepSeekChunkFoldResult] = [:]
         var failedChunkCount = 0
+        var stoppedTerminally = false
 
         for window in olderWindows {
             if Task.isCancelled { return .cancelled }
@@ -1231,6 +1235,7 @@ extension DeepSeekUsageFetcher {
                 if let deepSeekError = error as? DeepSeekUsageError,
                    deepSeekError == .invalidPlatformToken || deepSeekError == .rateLimited
                 {
+                    stoppedTerminally = true
                     Self.log.warning(
                         "DeepSeek wide history stopped",
                         metadata: ["reason": self.optionalSummaryFailureReason(deepSeekError)])
@@ -1244,6 +1249,9 @@ extension DeepSeekUsageFetcher {
         }
 
         if Task.isCancelled { return .cancelled }
-        return .completed(olderFolds: olderFolds, failedChunkCount: failedChunkCount)
+        return .completed(
+            olderFolds: olderFolds,
+            failedChunkCount: failedChunkCount,
+            stoppedTerminally: stoppedTerminally)
     }
 }

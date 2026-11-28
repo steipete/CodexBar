@@ -213,19 +213,21 @@ extension DeepSeekLongHistoryTests {
         }
 
         await store.refreshProvider(.deepseek)
-        await gateB.waitUntilPaused(window: planB.chunks[1])
         let generationB = store.deepseekHistoryGeneration
         let taskB = try #require(store.deepseekHistoryTask)
         let activeScopeB = try #require(store.deepseekHistoryState?.activeScope)
         #expect(generationB > generationA)
         #expect(activeScopeB.period == .rolling(days: 365))
         #expect(store.deepseekHistoryState?.activeProjection != nil)
-        #expect(await fetchCounterB.value == 1)
+        // Worker B waits for non-cooperative Worker A to drain before starting its first older pair.
+        #expect(await fetchCounterB.value == 0)
 
         // Release Worker A while Worker B is active; Worker A's cleanup must NOT touch Worker B's slot or snapshot.
         await gateA.releaseAll()
         await taskA.value
+        await gateB.waitUntilPaused(window: planB.chunks[1])
 
+        #expect(await fetchCounterB.value == 1)
         #expect(store.deepseekHistoryGeneration == generationB)
         #expect(store.deepseekHistoryTask != nil)
         #expect(store.deepseekHistoryState?.activeScope == activeScopeB)

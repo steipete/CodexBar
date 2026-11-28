@@ -286,9 +286,10 @@ extension DeepSeekUsageCostParser {
     private struct MergedCurrencyState {
         var dayCosts: [String: Double] = [:]
         var unavailableCostDays = Set<String>()
+        var incompleteCostWindowDays = Set<String>()
+        var hasIncompleteEmptyWindow = false
         var modelCosts = ModelCostTotals()
         var apiKeyIDs = Set<String>()
-        var hasIncompleteCost = false
 
         var totalSpend: Double {
             var total = 0.0
@@ -301,10 +302,17 @@ extension DeepSeekUsageCostParser {
             return total
         }
 
-        mutating func merge(_ contribution: DeepSeekCurrencyContribution) {
+        mutating func merge(_ contribution: DeepSeekCurrencyContribution, window: DeepSeekUsageWindow) {
             self.apiKeyIDs.formUnion(contribution.apiKeyIDs)
             self.unavailableCostDays.formUnion(contribution.unavailableCostDays)
-            self.hasIncompleteCost = self.hasIncompleteCost || contribution.hasIncompleteCost
+            if contribution.hasIncompleteCost {
+                let windowDays = DeepSeekUsageCostParser.dayKeys(in: window)
+                if windowDays.isEmpty {
+                    self.hasIncompleteEmptyWindow = true
+                } else {
+                    self.incompleteCostWindowDays.formUnion(windowDays)
+                }
+            }
             for (day, cost) in contribution.dayCosts where !self.unavailableCostDays.contains(day) {
                 if let next = DeepSeekUsageCostParser.checkedNonNegativeCostAdd(self.dayCosts[day] ?? 0, cost) {
                     self.dayCosts[day] = next
@@ -323,6 +331,20 @@ extension DeepSeekUsageCostParser {
                 self.modelCosts.add(cost, model: model)
             }
         }
+    }
+
+    private static func dayKeys(in window: DeepSeekUsageWindow) -> [String] {
+        guard window.start < window.end else { return [] }
+        let calendar = CostUsageLocalDay.fixedOffsetGregorianCalendar(secondsFromGMT: window.timeZoneSeconds)
+        var keys: [String] = []
+        keys.reserveCapacity(max(0, window.dayCount))
+        var cursor = calendar.startOfDay(for: window.start)
+        while cursor < window.end {
+            keys.append(CostUsageLocalDay.key(from: cursor, calendar: calendar))
+            guard let next = calendar.date(byAdding: .day, value: 1, to: cursor), next > cursor else { break }
+            cursor = next
+        }
+        return keys
     }
 
     private struct MergedByAPIKeyAccumulator {
@@ -381,7 +403,7 @@ extension DeepSeekUsageCostParser {
                     self.currencyOrder.append(contribution.currency)
                     self.currencyStates[contribution.currency] = MergedCurrencyState()
                 }
-                self.currencyStates[contribution.currency]?.merge(contribution)
+                self.currencyStates[contribution.currency]?.merge(contribution, window: chunk.window)
             }
             return true
         }
@@ -486,8 +508,10 @@ extension DeepSeekUsageCostParser {
             apiKeyIDs.formUnion(selectedKeys)
         }
         let dayCosts = selectedState?.dayCosts ?? [:]
-        let unavailableCostDays = selectedState?.unavailableCostDays ?? []
-        let hasIncompleteCost = selectedState?.hasIncompleteCost ?? false
+        // Apply incomplete-cost window days only after currency selection so spend-based selection stays unchanged.
+        let unavailableCostDays = (selectedState?.unavailableCostDays ?? [])
+            .union(selectedState?.incompleteCostWindowDays ?? [])
+        let hasIncompleteEmptyWindow = selectedState?.hasIncompleteEmptyWindow ?? false
 
         let dates = Set(merged.dayTokens.keys)
             .union(merged.dayModelRequests.keys)
@@ -502,7 +526,7 @@ extension DeepSeekUsageCostParser {
             let requests = self.checkedNonNegativeAdd(
                 merged.dayModelRequests[date, default: 0],
                 merged.dayFunctionRequests[date, default: 0]) ?? 0
-            let cost = (hasIncompleteCost || unavailableCostDays.contains(date)) ? nil : dayCosts[date]
+            let cost = (hasIncompleteEmptyWindow || unavailableCostDays.contains(date)) ? nil : dayCosts[date]
             daily.append(DeepSeekDailyUsage(
                 date: date,
                 totalTokens: tokens,
@@ -533,13 +557,13 @@ extension DeepSeekUsageCostParser {
             failedChunkCount: missingChunks)
 
         let today = daily.first { $0.date == plan.anchorDayKey }
-        let todayCost: Double? = (hasIncompleteCost || unavailableCostDays.contains(plan.anchorDayKey))
+        let todayCost: Double? = (hasIncompleteEmptyWindow || unavailableCostDays.contains(plan.anchorDayKey))
             ? nil
             : dayCosts[plan.anchorDayKey]
         let periodCost = self.summedPeriodCost(
             dayCosts: dayCosts,
             hasAdmittedChunks: !merged.admittedChunks.isEmpty,
-            hasIncompleteCost: hasIncompleteCost,
+            hasIncompleteCost: hasIncompleteEmptyWindow,
             unavailableCostDays: unavailableCostDays)
 
         return DeepSeekUsageSummary(

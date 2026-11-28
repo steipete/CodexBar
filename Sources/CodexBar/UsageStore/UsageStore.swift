@@ -433,9 +433,16 @@ final class UsageStore {
     @ObservationIgnored var claudeHistoryFallbackEligible = false
     @ObservationIgnored var deepseekProfileTransition: DeepSeekProfileTransition?
     @ObservationIgnored var deepseekHistoryTask: Task<Void, Never>?
+    @ObservationIgnored var deepseekDrainingHistoryTask: Task<Void, Never>?
+    @ObservationIgnored var deepseekDrainingHistoryGeneration: UInt64 = 0
     @ObservationIgnored var deepseekHeadProjectionTask: Task<Void, Never>?
+    @ObservationIgnored var deepseekDashboardHeadProjectionTask: Task<Void, Never>?
     @ObservationIgnored var deepseekHistoryGeneration: UInt64 = 0
     @ObservationIgnored var deepseekHistoryState: DeepSeekHistoryRuntimeState?
+    /// Observed revision bumped when DeepSeek's dashboard-scoped history projection changes.
+    var deepseekDashboardTokenPublicationRevision: UInt64 = 0
+    @ObservationIgnored var deepseekDashboardTokenSnapshot: CostUsageTokenSnapshot?
+    @ObservationIgnored var deepseekDashboardDemandedPeriod: CostReportingPeriod?
     #if DEBUG
     @ObservationIgnored var _test_deepseekNowProvider: (@Sendable () -> Date)?
     @ObservationIgnored var _test_deepseekProjectionObserver: (@Sendable (_ isMainThread: Bool) async -> Void)?
@@ -994,7 +1001,9 @@ final class UsageStore {
         self.resetBoundaryRefreshTask?.cancel()
         self.planUtilizationHistoryLoadTask?.cancel()
         self.deepseekHistoryTask?.cancel()
+        self.deepseekDrainingHistoryTask?.cancel()
         self.deepseekHeadProjectionTask?.cancel()
+        self.deepseekDashboardHeadProjectionTask?.cancel()
     }
 
     enum SessionQuotaWindowSource: String {

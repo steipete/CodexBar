@@ -203,17 +203,24 @@ enum SpendDashboardSource {
     }
 
     @MainActor
-    static func configuration(settings: SettingsStore, store: UsageStore) -> SpendDashboardConfiguration {
+    static func configuration(
+        settings: SettingsStore,
+        store: UsageStore,
+        selectedPeriod: CostReportingPeriod? = nil) -> SpendDashboardConfiguration
+    {
         store.discardSpendDashboardTokenPublicationsIfCostUsageDisabled()
         let providers = self.costCapableProviders(store: store)
         let codexSources = providers.contains(.codex)
             ? self.codexSources(settings: settings, store: store)
             : []
+        let dashboardPeriod = selectedPeriod ?? store
+            .effectiveSpendDashboardPeriod(fallback: settings.costReportingPeriod)
         return self.configuration(
             settings: settings,
             store: store,
             providers: providers,
-            codexSources: codexSources)
+            codexSources: codexSources,
+            dashboardPeriod: dashboardPeriod)
     }
 
     @MainActor
@@ -221,7 +228,8 @@ enum SpendDashboardSource {
         settings: SettingsStore,
         store: UsageStore,
         providers: [UsageProvider],
-        codexSources: [CodexSpendSourceDescriptor]) -> SpendDashboardConfiguration
+        codexSources: [CodexSpendSourceDescriptor],
+        dashboardPeriod: CostReportingPeriod) -> SpendDashboardConfiguration
     {
         let plugins = self.statisticsPlugins(store: store)
         return SpendDashboardConfiguration(
@@ -237,7 +245,11 @@ enum SpendDashboardSource {
                 "plugin/\($0.manifest.id.rawValue):\(store.userPluginStatisticsScope($0)):" +
                     "\(settings.providerConfigRevision(forInstanceID: $0.manifest.id))"
             },
-            sourceRevisions: self.sourceRevisions(providers: providers, settings: settings, store: store)
+            sourceRevisions: self.sourceRevisions(
+                providers: providers,
+                settings: settings,
+                store: store,
+                dashboardPeriod: dashboardPeriod)
                 + plugins.map { plugin in
                     let prefix = "plugin/\(plugin.manifest.id.rawValue):"
                     guard let publication = self.pluginPublication(plugin, store: store) else {
@@ -247,7 +259,13 @@ enum SpendDashboardSource {
                     return prefix + self.snapshotRevision(snapshot)
                 },
             sourcePublicationRevisions: providers.filter(UsageStore.tokenCostRequiresProviderSnapshot)
-                .map { store.tokenSnapshotPublicationRevision(for: $0) },
+                .map { provider in
+                    if provider == .deepseek {
+                        return store.tokenSnapshotPublicationRevision(for: provider)
+                            &+ store.deepseekDashboardTokenPublicationRevision
+                    }
+                    return store.tokenSnapshotPublicationRevision(for: provider)
+                },
             bucketTimeZoneIdentifier: settings.costUsageBucketTimeZoneIdentifier,
             openCodexUsageLogsEnabled: settings.openCodexUsageLogsEnabled,
             hideNativeCodexCostWhenOpenCodexPresent: settings.hideNativeCodexCostWhenOpenCodexPresent,
@@ -263,14 +281,17 @@ enum SpendDashboardSource {
         settings: SettingsStore,
         store: UsageStore,
         mode: SpendDashboardRequestBuildMode,
+        selectedPeriod: CostReportingPeriod? = nil,
         now: Date? = nil,
         nowProvider: @escaping @Sendable () -> Date = { Date() }) async -> SpendDashboardLoadRequest
     {
         store.discardSpendDashboardTokenPublicationsIfCostUsageDisabled()
+        let dashboardPeriod = selectedPeriod ?? store
+            .effectiveSpendDashboardPeriod(fallback: settings.costReportingPeriod)
         let initialProviders = self.costCapableProviders(store: store)
         guard self.spendCollectionEnabled(settings: settings, providers: initialProviders) else {
             return SpendDashboardLoadRequest(
-                configuration: self.configuration(settings: settings, store: store),
+                configuration: self.configuration(settings: settings, store: store, selectedPeriod: dashboardPeriod),
                 capturedInputs: [],
                 unavailableSourceIDs: [],
                 codexRequests: [],
@@ -280,8 +301,13 @@ enum SpendDashboardSource {
 
         let providerBaselines = initialProviders.filter { $0 != .codex }.map { provider in
             let captured = self.capturedTokenPublication(store: store, provider: provider)
-            let shouldRefresh: Bool = if mode == .refreshMissing,
-                                         UsageStore.usesSpendDashboardIndependentTokenSnapshot(provider)
+            let shouldRefresh: Bool = if provider == .deepseek {
+                store.spendDashboardDeepSeekRefreshNeeded(
+                    for: dashboardPeriod,
+                    mode: mode,
+                    publication: captured.publication)
+            } else if mode == .refreshMissing,
+                      UsageStore.usesSpendDashboardIndependentTokenSnapshot(provider)
             {
                 store.spendDashboardTokenRefreshNeeded(for: provider)
             } else {
@@ -298,11 +324,11 @@ enum SpendDashboardSource {
             await withTaskGroup(of: Void.self) { group in
                 for baseline in baselinesToRefresh {
                     group.addTask {
-                        if UsageStore.tokenCostRequiresProviderSnapshot(baseline.provider) {
-                            await store.refreshProvider(baseline.provider)
-                        } else {
-                            await store.refreshSpendDashboardTokenUsageNow(for: baseline.provider, force: true)
-                        }
+                        await Self.refreshDashboardProvider(
+                            baseline.provider,
+                            store: store,
+                            dashboardPeriod: dashboardPeriod,
+                            mode: mode)
                     }
                 }
             }
@@ -322,7 +348,8 @@ enum SpendDashboardSource {
             settings: settings,
             store: store,
             providers: providers,
-            codexSources: codexSources)
+            codexSources: codexSources,
+            dashboardPeriod: dashboardPeriod)
         guard configuration.costUsageEnabled else {
             return SpendDashboardLoadRequest(
                 configuration: configuration,
@@ -381,7 +408,8 @@ enum SpendDashboardSource {
                 store: store,
                 provider: provider,
                 publication: currentPublication,
-                piOwnsSource: piOwnsSource)
+                piOwnsSource: piOwnsSource,
+                dashboardPeriod: dashboardPeriod)
             else {
                 confirmedEmptySourceIDs.insert(provider.rawValue)
                 continue
@@ -779,7 +807,8 @@ enum SpendDashboardSource {
     private static func sourceRevisions(
         providers: [UsageProvider],
         settings: SettingsStore,
-        store: UsageStore) -> [String]
+        store: UsageStore,
+        dashboardPeriod: CostReportingPeriod) -> [String]
     {
         var revisions: [String] = []
         // Provider-specific by design: regular Codex publication is a refresh trigger; account caches remain authority.
@@ -793,6 +822,9 @@ enum SpendDashboardSource {
         revisions += providers.compactMap { provider in
             // Provider-specific by design: Codex inputs come from account caches, not provider-global snapshots.
             guard provider != .codex else { return nil }
+            if provider == .deepseek {
+                _ = store.deepseekDashboardTokenPublicationRevision
+            }
             let current: CurrentProviderConfigTokenPublication? =
                 if UsageStore.usesSpendDashboardIndependentTokenSnapshot(provider) {
                     store.spendDashboardTokenSnapshotPublicationForCurrentConfig(for: provider)
@@ -802,7 +834,11 @@ enum SpendDashboardSource {
             guard let current, !current.isUnavailable else { return "\(provider.rawValue):unavailable" }
             if UsageStore.tokenCostRequiresProviderSnapshot(provider) {
                 guard let snapshot = self.dashboardTokenSnapshot(
-                    store: store, provider: provider, publication: current, piOwnsSource: false)
+                    store: store,
+                    provider: provider,
+                    publication: current,
+                    piOwnsSource: false,
+                    dashboardPeriod: dashboardPeriod)
                 else { return "\(provider.rawValue):empty" }
                 let calendar = SpendDashboardModel.bucketCalendar(
                     for: provider.instanceID, displayCalendar: settings.costUsageBucketCalendar)
@@ -919,7 +955,8 @@ enum SpendDashboardSource {
         store: UsageStore,
         provider: UsageProvider,
         publication: CurrentProviderConfigTokenPublication,
-        piOwnsSource: Bool) -> CostUsageTokenSnapshot?
+        piOwnsSource: Bool,
+        dashboardPeriod: CostReportingPeriod) -> CostUsageTokenSnapshot?
     {
         // Provider-specific by design: Grok's catalog input is the local session scan, even when
         // the remote billing snapshot is missing.
@@ -928,6 +965,11 @@ enum SpendDashboardSource {
                 fromProviderSnapshot: store.snapshot(for: .grok),
                 provider: .grok,
                 historyDays: self.scanDays)
+        }
+        if provider == .deepseek,
+           let dashboardSnapshot = store.spendDashboardDeepSeekTokenSnapshot(for: dashboardPeriod)
+        {
+            return dashboardSnapshot
         }
         if UsageStore.tokenCostRequiresProviderSnapshot(provider),
            let usage = store.snapshot(for: provider.instanceID),
@@ -966,6 +1008,30 @@ enum SpendDashboardSource {
         return (
             store.tokenSnapshotPublicationForCurrentProviderConfig(for: provider),
             store.tokenSnapshotPublicationRevision(for: provider))
+    }
+}
+
+extension SpendDashboardSource {
+    @MainActor
+    private static func refreshDashboardProvider(
+        _ provider: UsageProvider,
+        store: UsageStore,
+        dashboardPeriod: CostReportingPeriod,
+        mode: SpendDashboardRequestBuildMode) async
+    {
+        if provider == .deepseek {
+            await DeepSeekDashboardRefreshContext.$current.withValue(
+                DeepSeekDashboardRefreshIntent(
+                    period: dashboardPeriod,
+                    retryFailedOlderPages: mode == .forceRefresh))
+            {
+                await store.refreshProvider(.deepseek)
+            }
+        } else if UsageStore.tokenCostRequiresProviderSnapshot(provider) {
+            await store.refreshProvider(provider)
+        } else {
+            await store.refreshSpendDashboardTokenUsageNow(for: provider, force: true)
+        }
     }
 
     static func codexSource(
@@ -1125,6 +1191,7 @@ final class SpendDashboardController {
     typealias Loader = @Sendable (SpendDashboardLoadRequest) async -> SpendDashboardLoadResult
     typealias CachedLoader = @Sendable (SpendDashboardLoadRequest) async -> SpendDashboardLoadResult
     typealias PublicationHandler = @MainActor @Sendable (SpendDashboardPublication) -> Void
+    typealias PeriodSelectionNeedsLoad = @MainActor @Sendable (CostReportingPeriod) -> Bool
 
     private enum ReconciliationObservation: Sendable {
         case confirmedEmpty
@@ -1254,6 +1321,7 @@ final class SpendDashboardController {
     private let loader: Loader
     private let nowProvider: @Sendable () -> Date
     private let publicationHandler: PublicationHandler?
+    private let periodSelectionNeedsLoad: PeriodSelectionNeedsLoad?
     private var loadTask: Task<Void, Never>?
     private var loadedInputs: [SpendDashboardModel.ProviderInput] = []
     private var loadedInputScopes: [String: SpendDashboardLoadedInputScope] = [:]
@@ -1272,7 +1340,8 @@ final class SpendDashboardController {
         cachedLoader: CachedLoader? = nil,
         loader: @escaping Loader = SpendDashboardSource.load,
         nowProvider: @escaping @Sendable () -> Date = { Date() },
-        publicationHandler: PublicationHandler? = nil)
+        publicationHandler: PublicationHandler? = nil,
+        periodSelectionNeedsLoad: PeriodSelectionNeedsLoad? = nil)
     {
         self.userDefaults = userDefaults
         self.requestBuilder = requestBuilder
@@ -1280,6 +1349,7 @@ final class SpendDashboardController {
         self.loader = loader
         self.nowProvider = nowProvider
         self.publicationHandler = publicationHandler
+        self.periodSelectionNeedsLoad = periodSelectionNeedsLoad
         let legacyDays = userDefaults.object(forKey: "settingsSpendDashboardDays") as? Int
         self.selectedPeriod = userDefaults.string(forKey: Self.periodDefaultsKey)
             .flatMap(CostReportingPeriod.init(rawValue:))
@@ -1714,7 +1784,14 @@ final class SpendDashboardController {
         guard period != self.selectedPeriod else { return }
         self.selectedPeriod = period
         self.userDefaults.set(period.rawValue, forKey: Self.periodDefaultsKey)
+        let needsCoverage = self.periodSelectionNeedsLoad?(period) ?? false
         self.invalidateModel(publish: false)
+        if needsCoverage,
+           let configuration = self.configuration,
+           !self.phase.manualRefreshOutstanding
+        {
+            self.startLoad(configuration: configuration, phase: .ordinary)
+        }
     }
 
     func selectDay(_ day: Date?) {

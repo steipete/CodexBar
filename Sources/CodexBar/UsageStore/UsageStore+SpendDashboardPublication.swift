@@ -22,16 +22,21 @@ extension UsageStore {
                         now: Date(),
                         force: false)
                 }
+                let selectedPeriod = self.sharedSpendDashboardControllerStorage?.selectedPeriod
                 return await SpendDashboardSource.makeRequest(
                     settings: self.settings,
                     store: self,
-                    mode: mode)
+                    mode: mode,
+                    selectedPeriod: selectedPeriod)
             },
             cachedLoader: { request in
                 await SpendDashboardSource.loadCached(request)
             },
             publicationHandler: { [weak self] publication in
                 self?.spendDashboardPublication = publication
+            },
+            periodSelectionNeedsLoad: { [weak self] period in
+                self?.noteDeepSeekDashboardPeriodSelected(period) ?? false
             })
         self.sharedSpendDashboardControllerStorage = controller
         return controller
@@ -80,9 +85,9 @@ extension UsageStore {
     func synchronizeSharedSpendDashboardAfterTokenPublication(for provider: UsageProvider) {
         guard self.sharedSpendDashboardObservationStarted else { return }
         let isIndependent = Self.usesSpendDashboardIndependentTokenSnapshot(provider)
-        // Provider-specific by design: shared dashboard handles multiple independent token sources.
-        // Token publications both drive the shared dashboard.
-        guard provider == .codex || isIndependent else { return }
+        // Provider-specific by design: shared dashboard handles multiple independent token sources
+        // plus DeepSeek's dashboard-scoped history projection.
+        guard provider == .codex || provider == .deepseek || isIndependent else { return }
         self.scheduleDebouncedTokenPublicationSync()
     }
 
