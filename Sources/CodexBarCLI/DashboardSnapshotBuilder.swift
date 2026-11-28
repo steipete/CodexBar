@@ -541,7 +541,7 @@ enum DashboardSnapshotBuilder {
             tertiary: labels.tertiary)
     }
 
-    private static func makeWindow(
+    static func makeWindow(
         kind: String,
         label: String,
         window: RateWindow,

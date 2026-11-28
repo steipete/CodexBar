@@ -20,6 +20,16 @@ struct DashboardSnapshotPayload: Encodable {
     let staleAfterSeconds: Int
     let host: DashboardHostPayload
     let providers: [DashboardProviderPayload]
+
+    func appendingPlugins(_ rows: [DashboardProviderPayload]) -> Self {
+        guard !rows.isEmpty else { return self }
+        return Self(
+            schemaVersion: self.schemaVersion,
+            generatedAt: self.generatedAt,
+            staleAfterSeconds: self.staleAfterSeconds,
+            host: self.host,
+            providers: self.providers + rows.sorted { $0.display.sortKey < $1.display.sortKey })
+    }
 }
 
 struct DashboardHostPayload: Encodable {
@@ -61,6 +71,7 @@ struct DashboardProviderPayload: Encodable {
     let accountsError: String?
     /// Additive schema-v1 data; absent unless the provider reported a partial-data condition.
     let warnings: [DashboardWarningCode]?
+    let pluginDetails: [DashboardPluginDetail]?
     private let detail: DashboardSnapshotDetail
 
     init(
@@ -79,6 +90,7 @@ struct DashboardProviderPayload: Encodable {
         accounts: [DashboardAccountPayload]?,
         accountsError: String?,
         warnings: [DashboardWarningCode]? = nil,
+        pluginDetails: [DashboardPluginDetail]? = nil,
         detail: DashboardSnapshotDetail = .full)
     {
         self.id = id
@@ -96,6 +108,7 @@ struct DashboardProviderPayload: Encodable {
         self.accounts = accounts
         self.accountsError = accountsError
         self.warnings = warnings?.isEmpty == false ? warnings : nil
+        self.pluginDetails = pluginDetails?.isEmpty == false ? pluginDetails : nil
         self.detail = detail
     }
 
@@ -115,6 +128,7 @@ struct DashboardProviderPayload: Encodable {
         case accounts
         case accountsError
         case warnings
+        case pluginDetails
     }
 
     func encode(to encoder: Encoder) throws {
@@ -135,7 +149,19 @@ struct DashboardProviderPayload: Encodable {
         try container.encodeIfPresent(self.accounts, forKey: .accounts)
         try container.encodeIfPresent(self.accountsError, forKey: .accountsError)
         try container.encodeIfPresent(self.warnings, forKey: .warnings)
+        try container.encodeIfPresent(self.pluginDetails, forKey: .pluginDetails)
     }
+}
+
+struct DashboardPluginDetail: Encodable {
+    struct Row: Encodable {
+        let label: String
+        let value: String?
+        let amount: Double?
+    }
+
+    let title: String
+    let rows: [Row]
 }
 
 /// Fixed partial-data codes; provider notice text never crosses the dashboard identity boundary.

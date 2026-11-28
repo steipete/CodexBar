@@ -1018,6 +1018,16 @@ extension CLIServeWebUI {
             metrics.append(metric("Remaining", `${amount(provider.credits.remaining)}${unit}`));
           }
           appendCostSummary(card, provider, metrics);
+          for (const section of provider.pluginDetails || []) {
+            const details = node("details", "windows");
+            details.append(node("summary", "window-label", section.title));
+            const rows = node("div", "metrics");
+            for (const row of section.rows || []) {
+              rows.append(metric(row.label, row.value ?? (row.amount == null ? "—" : amount(row.amount))));
+            }
+            details.append(rows);
+            card.append(details);
+          }
           return card;
         }
 

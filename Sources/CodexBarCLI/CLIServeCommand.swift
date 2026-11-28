@@ -44,6 +44,11 @@ struct ServeOptions: CommanderParsable {
         help: "Account identity detail: full or redacted. Expanded snapshots are private by default; " +
             "ordinary snapshots and account discovery follow the app privacy setting.")
     var identity: String?
+
+    @Option(
+        name: .long("user-plugins"),
+        help: "Include approved local plugins in the web dashboard with redacted or full labels (default: off)")
+    var userPluginIdentity: String?
 }
 
 enum CLIServeRoute: Equatable {
@@ -143,6 +148,8 @@ struct ServeRuntime {
     /// parts from authorized dashboard clients and ignores the app setting.
     let dashboardIdentityMode: DashboardIdentityMode?
     let dashboardAllAccounts: Bool
+    let dashboardPluginIdentity: DashboardIdentityMode?
+    let dashboardPluginOperations = CLIServeOperationCoordinator<DashboardProviderPayload>()
     /// True for non-loopback binds: every data route (`/accounts`, `/usage`, `/cost`,
     /// `/dashboard/v1/snapshot`) then requires the bearer token, so account data
     /// is never exposed to the network unauthenticated. `/` and `/health` stay open.
@@ -160,6 +167,7 @@ struct ServeRuntime {
         dashboardAuth: CLIServeDashboardAuth,
         dashboardIdentityMode: DashboardIdentityMode? = nil,
         dashboardAllAccounts: Bool = false,
+        dashboardPluginIdentity: DashboardIdentityMode? = nil,
         bindHost: String)
     {
         self.configStore = configStore
@@ -172,6 +180,7 @@ struct ServeRuntime {
         self.dashboardAuth = dashboardAuth
         self.dashboardIdentityMode = dashboardIdentityMode
         self.dashboardAllAccounts = dashboardAllAccounts
+        self.dashboardPluginIdentity = dashboardPluginIdentity
         self.dataRoutesRequireAuth = !CLIServeSecurity.isLoopbackHost(bindHost)
     }
 }
@@ -709,6 +718,14 @@ extension CodexBarCLI {
         let dashboardIdentityMode = Self.dashboardIdentityFlagPresent(in: values)
             ? decodedIdentityMode
             : nil
+        let pluginIdentity = values.options["userPluginIdentity"]?.last.flatMap(DashboardIdentityMode.init(rawValue:))
+        if values.options["userPluginIdentity"] != nil, pluginIdentity != .redacted, pluginIdentity != .full {
+            Self.exit(
+                code: .failure,
+                message: "--user-plugins must be redacted or full.",
+                output: output,
+                kind: .args)
+        }
         if let startupError = Self.validateServeStartup(
             host: bindHost,
             hasConfiguredBearer: dashboardBearer != nil,
@@ -739,6 +756,7 @@ extension CodexBarCLI {
             dashboardAuth: CLIServeDashboardAuth(bearer: dashboardBearer),
             dashboardIdentityMode: dashboardIdentityMode,
             dashboardAllAccounts: values.flags.contains("allAccounts"),
+            dashboardPluginIdentity: pluginIdentity,
             bindHost: bindHost)
         let server = CLILocalHTTPServer(
             host: bindHost,
@@ -774,6 +792,7 @@ extension CodexBarCLI {
         await runtime.cache.operations.shutdown()
         await runtime.providerOperations.shutdown()
         await runtime.costOperations.shutdown()
+        await runtime.dashboardPluginOperations.shutdown()
         await ProviderCLISessionLifecycle.shutdownPersistentSessions()
         TTYCommandRunner.terminateActiveProcessesForAppShutdown()
     }
@@ -1019,15 +1038,22 @@ extension CodexBarCLI {
         let operationKey: String
         let detail: DashboardSnapshotDetail
         let providers: [UsageProvider]?
+        let plugins: [DashboardLocalPlugin]
         do {
             snapshot = try Self.loadServeConfigSnapshot(configStore: runtime.configStore)
+            let enabledPlugins = DashboardLocalPlugin.enabled(
+                in: snapshot.config,
+                identityMode: runtime.dashboardPluginIdentity)
+            let selectedPlugin = enabledPlugins.first { $0.id == provider }
+            plugins = selectedPlugin.map { [$0] } ?? (provider == nil ? enabledPlugins : [])
             operationKey = try Self.serveDashboardOperationKey(
                 identityMode: identityMode,
                 usageBarsShowUsed: usageBarsShowUsed,
                 provider: provider,
-                allAccounts: runtime.dashboardAllAccounts)
+                allAccounts: runtime.dashboardAllAccounts,
+                userPluginID: selectedPlugin?.id)
             detail = try Self.dashboardSnapshotDetail(rawDetail)
-            providers = try Self.dashboardSnapshotProviders(provider)
+            providers = selectedPlugin == nil ? try Self.dashboardSnapshotProviders(provider) : []
         } catch {
             let status: CLIHTTPStatus = error is CLIServeArgumentError ? .badRequest : .internalServerError
             return Self.addingNoStore(Self.serveError(status: status, message: error.localizedDescription))
@@ -1036,6 +1062,7 @@ extension CodexBarCLI {
             return Self.addingNoStore(Self.serveDashboardShell(
                 config: snapshot.config,
                 providers: providers,
+                plugins: plugins,
                 runtime: runtime,
                 usageBarsShowUsed: usageBarsShowUsed))
         }
@@ -1072,6 +1099,8 @@ extension CodexBarCLI {
                         codexBarVersion: runtime.healthVersion),
                     identityMode: identityMode,
                     providers: providers,
+                    plugins: plugins,
+                    pluginOperations: runtime.dashboardPluginOperations,
                     usageBarsShowUsed: usageBarsShowUsed)
             }))
     }
@@ -1096,16 +1125,18 @@ extension CodexBarCLI {
     private static func serveDashboardShell(
         config: CodexBarConfig,
         providers: [UsageProvider]?,
+        plugins: [DashboardLocalPlugin],
         runtime: ServeRuntime,
         usageBarsShowUsed: Bool) -> CLILocalHTTPResponse
     {
-        self.serveJSON(DashboardSnapshotBuilder.makeShellSnapshot(
+        let shell = DashboardSnapshotBuilder.makeShellSnapshot(
             config: config,
             providers: providers,
             generatedAt: Date(),
             refreshInterval: runtime.refreshInterval,
             codexBarVersion: runtime.healthVersion,
-            usageBarsShowUsed: usageBarsShowUsed))
+            usageBarsShowUsed: usageBarsShowUsed)
+        return self.serveJSON(shell.appendingPlugins(plugins.map { $0.row(detail: .shell) }))
     }
 
     static func loadServeConfigSnapshot(
@@ -1121,12 +1152,13 @@ extension CodexBarCLI {
         identityMode: DashboardIdentityMode,
         usageBarsShowUsed: Bool,
         provider: String?,
-        allAccounts: Bool = false) throws -> String
+        allAccounts: Bool = false,
+        userPluginID: String? = nil) throws -> String
     {
-        try self.serveOperationKey(
-            kind: "dashboard-\(identityMode.rawValue)-\(usageBarsShowUsed ? "used" : "remaining")"
-                + (allAccounts ? "-all-accounts" : ""),
-            provider: provider)
+        let kind = "dashboard-\(identityMode.rawValue)-\(usageBarsShowUsed ? "used" : "remaining")"
+            + (allAccounts ? "-all-accounts" : "")
+        if let userPluginID { return "\(kind):plugin:\(userPluginID)" }
+        return try self.serveOperationKey(kind: kind, provider: provider)
     }
 
     static func serveOperationKey(kind: String, provider: String?) throws -> String {
@@ -1326,34 +1358,6 @@ extension CodexBarCLI {
         return Self.serveJSON(
             output.payload,
             usageCacheKeys: output.payload.map(\.cacheAccountKey))
-    }
-
-    /// Adapts the shared dashboard snapshot producer to the authenticated HTTP
-    /// route. Auth, response caching, and `Cache-Control: no-store` remain owned
-    /// by the surrounding serve request path.
-    private static func serveDashboardSnapshot(
-        context: DashboardSnapshotContext,
-        identityMode: DashboardIdentityMode,
-        providers: [UsageProvider]? = nil,
-        usageBarsShowUsed: Bool = false) async -> CLILocalHTTPResponse
-    {
-        var producer = DashboardSnapshotProducer.live(context: context)
-        producer.usageBarsShowUsed = { usageBarsShowUsed }
-        let result: DashboardSnapshotResult
-        do {
-            result = try await producer.collect(
-                config: context.config,
-                refreshInterval: context.usage.refreshInterval,
-                codexBarVersion: context.codexBarVersion,
-                identityMode: identityMode,
-                providers: providers)
-        } catch {
-            return Self.serveError(status: .internalServerError, message: error.localizedDescription)
-        }
-
-        return Self.serveJSON(
-            result.payload,
-            usageCacheKeys: result.usageCacheKeys)
     }
 
     /// Per-provider fetch budget for `/usage` and `/cost`. Finite provider work
