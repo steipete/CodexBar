@@ -80,6 +80,26 @@ struct CodexBarLaunchModeTests {
             lockDirectory: directory) == true)
     }
 
+    @Test
+    func `release and debug bundles hold independent locks`() throws {
+        let directory = try Self.makeLockDirectory()
+        defer { Self.cleanup(directory) }
+        let release = "com.steipete.codexbar"
+        let debug = "com.steipete.codexbar.debug"
+        #expect(CodexBarSingleInstance.shouldContinueLaunch(
+            arguments: ["/Applications/CodexBar"],
+            bundleIdentifier: release,
+            lockDirectory: directory) == true)
+        #expect(CodexBarSingleInstance.shouldContinueLaunch(
+            arguments: ["/tmp/CodexBar"],
+            bundleIdentifier: debug,
+            lockDirectory: directory) == true)
+        #expect(CodexBarSingleInstance.shouldContinueLaunch(
+            arguments: ["/tmp/CodexBar"],
+            bundleIdentifier: debug,
+            lockDirectory: directory) == false)
+    }
+
     private static func makeLockDirectory() throws -> URL {
         let directory = FileManager.default.temporaryDirectory
             .appendingPathComponent("codexbar-single-instance-\(UUID().uuidString)", isDirectory: true)
