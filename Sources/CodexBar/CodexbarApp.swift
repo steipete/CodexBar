@@ -222,7 +222,7 @@ import Sparkle
 
 @MainActor
 final class SparkleUpdaterController: NSObject, UpdaterProviding, SPUUpdaterDelegate,
-                                      SPUStandardUserDriverDelegate
+    SPUStandardUserDriverDelegate
 {
     private static let presentationTimeout: Duration = .seconds(60)
 
