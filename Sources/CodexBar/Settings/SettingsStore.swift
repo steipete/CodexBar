@@ -642,6 +642,7 @@ extension SettingsStore {
                 ?? KiroMenuBarDisplayMode.automatic.rawValue,
             historicalTrackingEnabled: userDefaults.object(forKey: "historicalTrackingEnabled") as? Bool ?? false,
             multiAccountMenuLayoutRaw: multiAccountMenuLayoutRaw,
+            codexSortAccountsByWeeklyReset: userDefaults.bool(forKey: "codexSortAccountsByWeeklyReset"),
             accountWidgetsEnabled: userDefaults.bool(forKey: "accountWidgetsEnabled"),
             menuBarMetricPreferencesRaw: resolvedPreferences,
             storedMenuBarLayout: storedMenuBarLayout,

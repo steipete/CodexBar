@@ -87,18 +87,30 @@ extension StatusItemController {
         guard let projection = self.settings.codexVisibleAccountProjectionForMenuDisplay else { return nil }
         guard projection.visibleAccounts.count > 1 else { return nil }
         let showAll = self.settings.multiAccountMenuLayout == .stacked
-        let accounts = showAll
-            ? self.store.limitedCodexVisibleAccounts(
+        let sortByWeeklyReset = self.settings.codexSortAccountsByWeeklyReset
+        let accounts: [CodexVisibleAccount]
+        if sortByWeeklyReset {
+            let ordered = CodexAccountPresentationOrdering.orderedByWeeklyReset(
+                projection.visibleAccounts, snapshots: self.store.codexAccountSnapshots)
+            accounts = showAll
+                ? self.store.limitOrderedCodexVisibleAccounts(
+                    ordered, activeVisibleAccountID: projection.activeVisibleAccountID)
+                : ordered
+        } else if showAll {
+            accounts = self.store.limitedCodexVisibleAccounts(
                 projection.visibleAccounts,
                 snapshots: self.store.codexAccountSnapshots,
                 activeVisibleAccountID: projection.activeVisibleAccountID)
-            : projection.visibleAccounts
+        } else {
+            accounts = projection.visibleAccounts
+        }
         let snapshots = showAll ? self.codexAccountSnapshots(matching: accounts) : []
         return CodexAccountMenuDisplay(
             accounts: accounts,
             snapshots: snapshots,
             activeVisibleAccountID: projection.activeVisibleAccountID,
-            layout: showAll ? .stacked : .segmented)
+            layout: showAll ? .stacked : .segmented,
+            sortByWeeklyReset: sortByWeeklyReset)
     }
 
     func scheduleCodexAccountMenuProjectionRevalidationIfNeeded(for providers: [UsageProvider]) {

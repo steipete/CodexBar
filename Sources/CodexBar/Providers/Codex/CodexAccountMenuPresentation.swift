@@ -53,6 +53,30 @@ enum CodexAccountHealth: Equatable {
 }
 
 enum CodexAccountPresentationOrdering {
+    static func orderedByWeeklyReset(
+        _ accounts: [CodexVisibleAccount],
+        snapshots: [CodexAccountUsageSnapshot],
+        now: Date = .now)
+        -> [CodexVisibleAccount]
+    {
+        let snapshotsByID = Dictionary(grouping: snapshots, by: \.id)
+        let ranked = accounts.map { account -> (account: CodexVisibleAccount, reset: Date?) in
+            let record = snapshotsByID[account.id]?.first {
+                UsageStore.codexPriorSnapshotAccountMatches($0.account, account: account)
+            }
+            let weekly = CodexConsumerProjection.sourceRateWindow(for: .weekly, snapshot: record?.snapshot)
+            guard let reset = weekly?.measured?.resetsAt,
+                  reset > now, reset.timeIntervalSinceReferenceDate.isFinite
+            else { return (account, nil) }
+            return (account, reset)
+        }
+        return ranked.sorted { lhs, rhs in
+            guard let left = lhs.reset else { return false }
+            guard let right = rhs.reset else { return true }
+            return left < right
+        }.map(\.account)
+    }
+
     static func orderedAccounts(
         _ accounts: [CodexVisibleAccount],
         snapshots: [CodexAccountUsageSnapshot],
@@ -162,12 +186,15 @@ struct CodexAccountWorkspaceSection: Equatable {
 }
 
 extension [CodexVisibleAccount] {
-    func codexWorkspaceSections() -> [CodexAccountWorkspaceSection] {
+    func codexWorkspaceSections(preservingAccountOrder: Bool = false) -> [CodexAccountWorkspaceSection] {
         guard !self.isEmpty else { return [] }
         var sections: [CodexAccountWorkspaceSection] = []
         for account in self {
             let title = account.menuWorkspaceLabel ?? "Personal"
-            if let index = sections.firstIndex(where: { $0.title == title }) {
+            let matchingSection = preservingAccountOrder
+                ? sections.indices.last.flatMap { sections[$0].title == title ? $0 : nil }
+                : sections.firstIndex(where: { $0.title == title })
+            if let index = matchingSection {
                 var accounts = sections[index].accounts
                 accounts.append(account)
                 sections[index] = CodexAccountWorkspaceSection(title: title, accounts: accounts)

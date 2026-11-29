@@ -2722,6 +2722,7 @@
 "Cached input is included in input; reasoning is included in output." = "Input cache sudah termasuk dalam input; token penalaran sudah termasuk dalam output.";
 "Recent activity" = "Aktivitas terbaru";
 "Sort by" = "Urutkan berdasarkan";
+"Weekly reset" = "Reset mingguan";
 "Ascending" = "Menaik";
 "Descending" = "Menurun";
 "Each turn includes its recorded model calls within this period. Messages sharing a turn cannot be priced separately." = "Setiap giliran mencakup permintaan model yang tercatat dalam periode ini. Pesan dalam giliran yang sama tidak dapat dihitung biayanya secara terpisah.";

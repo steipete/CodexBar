@@ -22,6 +22,11 @@ Enable **Settings → Menu Bar → Show all accounts in Overview** to include th
 cards in Overview. The existing account source and provider selection remain unchanged; see
 [Overview account rows](configuration.md#menu-bar-controls).
 
+In **Settings → Providers → Codex**, choose **Sort by → Weekly reset** to list accounts with an upcoming
+weekly reset from soonest to latest. Accounts without an upcoming reset appear at the end. The menu and
+account overviews update their order as usage refreshes. This setting enables the existing multi-account
+refresh for the segmented menu. Use **Refresh all accounts** in Codex settings to refresh a longer list.
+
 The **Plan Usage** submenu includes recorded remaining-quota burndown above utilization history,
 including saved Monthly windows. See [recorded quota burndown](widgets/burndown-proof.md)
 for capture-age semantics and the existing history retention/privacy behavior.

@@ -2727,6 +2727,7 @@
 "Cached input is included in input; reasoning is included in output." = "Cached input is included in input; reasoning is included in output.";
 "Recent activity" = "Recent activity";
 "Sort by" = "Sort by";
+"Weekly reset" = "Weekly reset";
 "Ascending" = "Ascending";
 "Descending" = "Descending";
 "Each turn includes its recorded model calls within this period. Messages sharing a turn cannot be priced separately." = "Each turn includes its recorded model calls within this period. Messages sharing a turn cannot be priced separately.";

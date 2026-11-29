@@ -2724,6 +2724,7 @@
 "Cached input is included in input; reasoning is included in output." = "ورودی حافظهٔ نهان در ورودی محاسبه می‌شود؛ توکن‌های استدلال در خروجی محاسبه می‌شوند.";
 "Recent activity" = "فعالیت اخیر";
 "Sort by" = "مرتب‌سازی بر اساس";
+"Weekly reset" = "بازنشانی هفتگی";
 "Ascending" = "صعودی";
 "Descending" = "نزولی";
 "Each turn includes its recorded model calls within this period. Messages sharing a turn cannot be priced separately." = "هر نوبت شامل درخواست‌های مدل ثبت‌شده در این بازه است. پیام‌های یک نوبت را نمی‌توان جداگانه قیمت‌گذاری کرد.";

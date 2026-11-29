@@ -132,9 +132,17 @@ struct CodexAccountsSectionView: View {
     let requestSystemVisibleAccount: (String) -> Void
     let addAccount: () -> Void
     var renameAccount: (CodexVisibleAccount, String) -> Void = { _, _ in }
+    var sortAccountsByWeeklyReset: Binding<Bool> = .constant(false)
 
     var body: some View {
         Section {
+            Picker(L("Sort by"), selection: self.sortAccountsByWeeklyReset) {
+                Text(L("Default")).tag(false)
+                Text(L("Weekly reset")).tag(true)
+            }
+            .pickerStyle(.menu)
+            .controlSize(.small)
+
             if let selection = self.activeSelectionBinding {
                 VStack(alignment: .leading, spacing: 6) {
                     HStack(alignment: .firstTextBaseline, spacing: 10) {

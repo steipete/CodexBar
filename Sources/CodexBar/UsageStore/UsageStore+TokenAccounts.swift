@@ -647,19 +647,7 @@ extension UsageStore {
             accounts,
             snapshots: snapshots,
             activeVisibleAccountID: activeVisibleAccountID)
-        let limit = Self.tokenAccountMenuSnapshotLimit
-        if accounts.count <= limit {
-            return accounts
-        }
-        var limited = Array(accounts.prefix(limit))
-        if let activeVisibleAccountID,
-           let active = accounts.first(where: { $0.id == activeVisibleAccountID }),
-           !limited.contains(where: { $0.id == activeVisibleAccountID })
-        {
-            limited.removeLast()
-            limited.append(active)
-        }
-        return limited
+        return self.limitOrderedCodexVisibleAccounts(accounts, activeVisibleAccountID: activeVisibleAccountID)
     }
 
     func fetchOutcome(

@@ -371,6 +371,14 @@ extension SettingsStore {
         set { self.setDefault(\.accountWidgetsEnabled, newValue, key: "accountWidgetsEnabled") }
     }
 
+    var codexSortAccountsByWeeklyReset: Bool {
+        get { self.defaultsState.codexSortAccountsByWeeklyReset }
+        set {
+            self.setDefault(\.codexSortAccountsByWeeklyReset, newValue, key: "codexSortAccountsByWeeklyReset")
+            self.noteBackgroundWorkSettingsChanged()
+        }
+    }
+
     var multiAccountMenuLayout: MultiAccountMenuLayout {
         get { MultiAccountMenuLayout(rawValue: self.defaultsState.multiAccountMenuLayoutRaw) ?? .segmented }
         set {

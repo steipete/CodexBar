@@ -160,6 +160,7 @@ struct CodexAccountMenuDisplay: Equatable {
     let snapshots: [CodexAccountUsageSnapshot]
     let activeVisibleAccountID: String?
     let layout: MultiAccountMenuLayout
+    var sortByWeeklyReset = false
 
     var showAll: Bool {
         self.layout == .stacked
@@ -170,7 +171,7 @@ struct CodexAccountMenuDisplay: Equatable {
     }
 
     var workspaceSections: [CodexAccountWorkspaceSection] {
-        self.accounts.codexWorkspaceSections()
+        self.accounts.codexWorkspaceSections(preservingAccountOrder: self.sortByWeeklyReset)
     }
 
     var showsWorkspaceGroups: Bool {
@@ -181,6 +182,7 @@ struct CodexAccountMenuDisplay: Equatable {
         lhs.accounts == rhs.accounts &&
             lhs.activeVisibleAccountID == rhs.activeVisibleAccountID &&
             lhs.layout == rhs.layout &&
+            lhs.sortByWeeklyReset == rhs.sortByWeeklyReset &&
             lhs.snapshotIdentity == rhs.snapshotIdentity
     }
 

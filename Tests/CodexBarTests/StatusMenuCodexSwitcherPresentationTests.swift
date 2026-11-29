@@ -44,7 +44,11 @@ struct StatusMenuCodexSwitcherPresentationTests {
         menu.items.compactMap { $0.representedObject as? String }
     }
 
-    private func snapshot(email: String, percent: Double = 12) -> UsageSnapshot {
+    private func snapshot(
+        email: String,
+        percent: Double = 12,
+        weeklyReset: Date? = Date().addingTimeInterval(86400)) -> UsageSnapshot
+    {
         UsageSnapshot(
             primary: RateWindow(
                 usedPercent: percent,
@@ -54,7 +58,7 @@ struct StatusMenuCodexSwitcherPresentationTests {
             secondary: RateWindow(
                 usedPercent: percent,
                 windowMinutes: 10080,
-                resetsAt: Date().addingTimeInterval(86400),
+                resetsAt: weeklyReset,
                 resetDescription: nil),
             updatedAt: Date(),
             identity: ProviderIdentitySnapshot(
@@ -137,7 +141,53 @@ struct StatusMenuCodexSwitcherPresentationTests {
     }
 
     @Test
-    func `codex stacked menu orders by quota and groups workspaces`() throws {
+    func `weekly reset order uses the weekly lane and preserves workspace order`() {
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        func window(_ minutes: Int?, offset: TimeInterval) -> RateWindow {
+            RateWindow(
+                usedPercent: 25,
+                windowMinutes: minutes,
+                resetsAt: now.addingTimeInterval(offset),
+                resetDescription: nil)
+        }
+
+        let entries: [(id: String, workspace: String, primary: RateWindow?, secondary: RateWindow?)] = [
+            ("monthly", "Team A", nil, window(43200, offset: 5)),
+            ("weekly-later", "Team A", nil, window(10080, offset: 120)),
+            ("weekly-soon", "Team A", window(10080, offset: 30), nil),
+            ("weekly-middle", "Team B", nil, window(nil, offset: 60)),
+            ("elapsed", "Team B", nil, window(10080, offset: -1)),
+        ]
+        let accounts = entries.map { entry in
+            let storedID = UUID()
+            return CodexVisibleAccount(
+                id: entry.id,
+                email: "\(entry.id)@example.invalid",
+                workspaceLabel: entry.workspace,
+                workspaceAccountID: entry.workspace,
+                storedAccountID: storedID,
+                selectionSource: .managedAccount(id: storedID),
+                isActive: false,
+                isLive: false,
+                canReauthenticate: true,
+                canRemove: true)
+        }
+        let snapshots = zip(accounts, entries).map { account, entry in
+            CodexAccountUsageSnapshot(
+                account: account,
+                snapshot: UsageSnapshot(primary: entry.primary, secondary: entry.secondary, updatedAt: now),
+                error: nil,
+                sourceLabel: "test")
+        }
+
+        let ordered = CodexAccountPresentationOrdering.orderedByWeeklyReset(accounts, snapshots: snapshots, now: now)
+
+        #expect(ordered.map(\.id) == ["weekly-soon", "weekly-middle", "weekly-later", "monthly", "elapsed"])
+        #expect(ordered.codexWorkspaceSections(preservingAccountOrder: true).flatMap(\.accounts) == ordered)
+    }
+
+    @Test
+    func `codex menu reorders upcoming weekly resets without changing the selected account`() throws {
         self.disableMenuCardsForTesting()
         let settings = self.makeSettings()
         settings.statusChecksEnabled = false
@@ -183,21 +233,23 @@ struct StatusMenuCodexSwitcherPresentationTests {
 
         let fetcher = UsageFetcher()
         let store = UsageStore(fetcher: fetcher, browserDetection: BrowserDetection(cacheTTL: 0), settings: settings)
-        store.codexAccountSnapshots = settings.codexVisibleAccountProjection.visibleAccounts.map { account in
-            let usedPercent = switch account.email {
-            case "high@example.com":
-                10.0
-            case "low@example.com":
-                80.0
-            default:
-                95.0
+        let now = Date()
+        func publishUsage(earlierAccountHours: TimeInterval) {
+            store.codexAccountSnapshots = settings.codexVisibleAccountProjection.visibleAccounts.map { account in
+                let (usedPercent, hours): (Double, TimeInterval) = switch account.email {
+                case "high@example.com": (10, 72)
+                case "low@example.com": (80, earlierAccountHours)
+                default: (95, 48)
+                }
+                return CodexAccountUsageSnapshot(
+                    account: account,
+                    snapshot: self.snapshot(
+                        email: account.email, percent: usedPercent, weeklyReset: now.addingTimeInterval(hours * 3600)),
+                    error: nil,
+                    sourceLabel: "test")
             }
-            return CodexAccountUsageSnapshot(
-                account: account,
-                snapshot: self.snapshot(email: account.email, percent: usedPercent),
-                error: nil,
-                sourceLabel: "test")
         }
+        publishUsage(earlierAccountHours: 6)
         let controller = StatusItemController(
             store: store,
             settings: settings,
@@ -207,13 +259,28 @@ struct StatusMenuCodexSwitcherPresentationTests {
             statusBar: .system)
         defer { controller.releaseStatusItemsForTesting() }
 
+        let defaultDisplay = try #require(controller.codexAccountMenuDisplay(for: .codex))
+        #expect(defaultDisplay.accounts.map(\.email) == ["active@example.com", "high@example.com", "low@example.com"])
+        settings.codexSortAccountsByWeeklyReset = true
         let display = try #require(controller.codexAccountMenuDisplay(for: .codex))
-        #expect(display.accounts.map(\.email) == ["active@example.com", "high@example.com", "low@example.com"])
-        #expect(display.workspaceSections.map(\.title) == ["Personal", "Team High", "Team Low"])
+        #expect(display.accounts.map(\.email) == ["low@example.com", "active@example.com", "high@example.com"])
+        #expect(display.workspaceSections.map(\.title) == ["Team Low", "Personal", "Team High"])
+        #expect(display.activeVisibleAccountID == display.accounts[1].id)
 
         let menu = controller.makeMenu(for: .codex)
         controller.menuWillOpen(menu)
         #expect(self.representedIDs(in: menu).count(where: { $0.hasPrefix("codexWorkspace-") }) == 3)
+
+        settings.multiAccountMenuLayout = .segmented
+        #expect(store.shouldFetchAllCodexVisibleAccounts())
+        let switcher = try #require(controller.codexAccountMenuDisplay(for: .codex))
+        #expect(switcher.accounts.map(\.id) == display.accounts.map(\.id))
+        publishUsage(earlierAccountHours: 120)
+        let refreshed = try #require(controller.codexAccountMenuDisplay(for: .codex))
+        #expect(refreshed.accounts.map(\.email) == ["active@example.com", "high@example.com", "low@example.com"])
+        #expect(refreshed.activeVisibleAccountID == display.activeVisibleAccountID)
+        settings.codexSortAccountsByWeeklyReset = false
+        #expect(!store.shouldFetchAllCodexVisibleAccounts())
     }
 
     @Test

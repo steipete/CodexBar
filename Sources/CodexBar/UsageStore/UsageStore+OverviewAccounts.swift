@@ -83,7 +83,11 @@ extension UsageStore {
         {
             let labels = CodexAccountSwitcherLabeling.labels(
                 for: projection.visibleAccounts, hidePersonalInfo: self.settings.hidePersonalInfo)
-            return projection.visibleAccounts.map { account in
+            let ordered = self.settings.codexSortAccountsByWeeklyReset
+                ? CodexAccountPresentationOrdering.orderedByWeeklyReset(
+                    projection.visibleAccounts, snapshots: self.codexAccountSnapshots)
+                : projection.visibleAccounts
+            return ordered.map { account in
                 let record = self.codexAccountSnapshots.first {
                     $0.id == account.id && Self.codexPriorSnapshotAccountMatches($0.account, account: account)
                 }

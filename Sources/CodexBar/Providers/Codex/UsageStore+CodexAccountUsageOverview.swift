@@ -15,7 +15,10 @@ extension UsageStore {
             for: accounts, hidePersonalInfo: self.settings.hidePersonalInfo)
         let ordinals = CodexAccountSwitcherLabeling.ordinals(for: accounts)
         let records = Self.codexAccountSnapshots(self.codexAccountSnapshots, reconciledWith: projection)
-        let rows = accounts.map { account in
+        let ordered = self.settings.codexSortAccountsByWeeklyReset
+            ? CodexAccountPresentationOrdering.orderedByWeeklyReset(accounts, snapshots: records)
+            : accounts
+        let rows = ordered.map { account in
             let matches = records.filter { $0.id == account.id }
             let record = matches.count == 1 ? matches.first : nil
             let sourceLabel = PersonalInfoRedactor.redactEmails(

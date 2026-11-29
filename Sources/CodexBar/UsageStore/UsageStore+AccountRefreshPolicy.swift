@@ -24,7 +24,27 @@ extension UsageStore {
         // every row and then reject its whoami identity against other accounts.
         guard !self.shouldUseAmbientCodexPATForUsage() else { return false }
         let projection = self.freshCodexVisibleAccountProjectionForAccountRefresh()
-        return (self.settings.multiAccountMenuLayout == .stacked || self.settings.accountWidgetsEnabled)
+        return (self.settings.multiAccountMenuLayout == .stacked || self.settings.accountWidgetsEnabled
+            || self.settings.codexSortAccountsByWeeklyReset)
             && projection.visibleAccounts.count > 1
+    }
+
+    func limitOrderedCodexVisibleAccounts(
+        _ accounts: [CodexVisibleAccount],
+        activeVisibleAccountID: String?) -> [CodexVisibleAccount]
+    {
+        let limit = Self.tokenAccountMenuSnapshotLimit
+        if accounts.count <= limit {
+            return accounts
+        }
+        var limited = Array(accounts.prefix(limit))
+        if let activeVisibleAccountID,
+           let active = accounts.first(where: { $0.id == activeVisibleAccountID }),
+           !limited.contains(where: { $0.id == activeVisibleAccountID })
+        {
+            limited.removeLast()
+            limited.append(active)
+        }
+        return limited
     }
 }

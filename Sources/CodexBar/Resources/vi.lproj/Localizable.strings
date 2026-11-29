@@ -2721,6 +2721,7 @@
 "Cached input is included in input; reasoning is included in output." = "Đầu vào được lưu đệm đã nằm trong đầu vào; token suy luận đã nằm trong đầu ra.";
 "Recent activity" = "Hoạt động gần đây";
 "Sort by" = "Sắp xếp theo";
+"Weekly reset" = "Đặt lại hằng tuần";
 "Ascending" = "Tăng dần";
 "Descending" = "Giảm dần";
 "Each turn includes its recorded model calls within this period. Messages sharing a turn cannot be priced separately." = "Mỗi lượt gồm các yêu cầu mô hình được ghi trong khoảng thời gian này. Không thể tính phí riêng từng tin nhắn trong cùng một lượt.";

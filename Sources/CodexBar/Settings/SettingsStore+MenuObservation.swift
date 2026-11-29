@@ -44,6 +44,7 @@ extension SettingsStore {
         _ = self.kiroMenuBarDisplayMode
         _ = self.historicalTrackingEnabled
         _ = self.multiAccountMenuLayout
+        _ = self.codexSortAccountsByWeeklyReset
         _ = self.accountWidgetsEnabled
         _ = self.menuBarMetricPreferencesRaw
         _ = self.menuBarLayout
