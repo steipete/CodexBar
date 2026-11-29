@@ -239,8 +239,9 @@ extension StatusItemController {
 
     func refreshMenuForOpenIfNeeded(_ menu: NSMenu, provider: UsageProvider?) {
         self.menuSession.clearNextOpenDeferral(ObjectIdentifier(menu))
-        guard self.menuNeedsRefresh(menu) else { return }
-        if self.canPreserveStaleMenuContentForInstantOpen(menu) {
+        let switcherOrderChanged = self.weeklySwitcherOrderChanged(in: menu)
+        guard switcherOrderChanged || self.menuNeedsRefresh(menu) else { return }
+        if !switcherOrderChanged, self.canPreserveStaleMenuContentForInstantOpen(menu) {
             #if DEBUG
             self.menuLogger.debug(
                 "menu open kept existing content for instant render",
@@ -260,6 +261,14 @@ extension StatusItemController {
         }
         self.populateMenu(menu, provider: provider)
         self.markMenuFresh(menu)
+    }
+
+    private func weeklySwitcherOrderChanged(in menu: NSMenu) -> Bool {
+        guard self.settings.providersSortedByWeeklyReset,
+              let switcher = menu.items.first?.view as? ProviderSwitcherView
+        else { return false }
+        return switcher.providerIDs != self.switcherProviderIDs(
+            enabledFirstPartyProviders: self.store.enabledFirstPartyProvidersForDisplay())
     }
 
     private func canPreserveStaleMenuContentForInstantOpen(_ menu: NSMenu) -> Bool {

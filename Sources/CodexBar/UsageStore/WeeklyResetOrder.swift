@@ -23,3 +23,11 @@ enum WeeklyResetOrder {
             .map(\.row)
     }
 }
+
+extension UsageStore {
+    func providersOrderedByWeeklyReset(_ providers: [ProviderInstanceID], now: Date = .now) -> [ProviderInstanceID] {
+        WeeklyResetOrder.sorted(providers) {
+            WeeklyResetOrder.nextReset(in: self.menuBarSnapshot(for: $0), now: now)
+        }
+    }
+}

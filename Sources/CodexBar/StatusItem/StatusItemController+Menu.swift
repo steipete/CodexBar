@@ -265,7 +265,8 @@ extension StatusItemController {
 
         let hasTokenSwitcher = menu.items.contains { $0.view is TokenAccountSwitcherView }
         let hasCodexSwitcher = menu.items.contains { $0.view is CodexAccountSwitcherView }
-        let switcherProvidersMatch = switcherProviderIDs == self.lastSwitcherProviders
+        let switcherView = menu.items.first?.view as? ProviderSwitcherView
+        let switcherProvidersMatch = switcherView?.providerIDs == switcherProviderIDs
         let switcherUsageBarsShowUsedMatch = self.settings.usageBarsShowUsed == self.lastSwitcherUsageBarsShowUsed
         let switcherSelectionMatches = switcherSelection == self.lastMergedSwitcherSelection
         let switcherOverviewAvailabilityMatches = includesOverview == self.lastSwitcherIncludesOverview
@@ -280,7 +281,7 @@ extension StatusItemController {
             guard let view = item.view else { return false }
             return abs(view.frame.width - menuWidth) <= 0.5
         }
-        let providerSwitcherWidthMatches = (menu.items.first?.view as? ProviderSwitcherView).map { view in
+        let providerSwitcherWidthMatches = switcherView.map { view in
             abs(view.frame.width - menuWidth) <= 0.5
         } ?? false
         let canSmartUpdate = self.shouldMergeIcons &&
@@ -366,7 +367,7 @@ extension StatusItemController {
         self.rebuildMenuContent(
             menu,
             context: MenuRebuildContext(
-                enabledProviders: enabledProviders,
+                switcherProviderIDs: switcherProviderIDs,
                 includesOverview: includesOverview,
                 switcherSelection: switcherSelection,
                 currentProvider: currentProvider,
@@ -412,31 +413,23 @@ extension StatusItemController {
             defer { self.clearMenuCardViewRecyclePool() }
             menu.removeAllItems()
             let contentSelection = context.switcherSelection ?? .provider(context.currentProvider.instanceID)
-            self.addProviderSwitcherIfNeeded(
-                to: menu,
-                enabledProviders: context.enabledProviders,
-                includesOverview: context.includesOverview,
-                selection: context.switcherSelection ?? .provider(context.currentProvider.instanceID),
-                width: context.menuWidth)
-            // Track which providers the switcher was built with for smart update detection
-            if self.shouldMergeIcons,
-               self.switcherProviderIDs(enabledFirstPartyProviders: context.enabledProviders).count > 1
-            {
-                self.rememberMergedSwitcherState(
-                    context.enabledProviders,
-                    context.switcherSelection,
-                    context.includesOverview)
-            }
-            if self.shouldMergeIcons,
-               self.switcherProviderIDs(enabledFirstPartyProviders: context.enabledProviders).count > 1,
-               self.addCachedMergedSwitcherContent(
-                   for: contentSelection,
-                   to: menu,
-                   menuWidth: context.menuWidth,
-                   codexAccountDisplay: context.codexAccountDisplay,
-                   tokenAccountDisplay: context.tokenAccountDisplay)
-            {
-                return
+            if self.shouldMergeIcons, context.switcherProviderIDs.count > 1 {
+                self.addProviderSwitcher(
+                    to: menu,
+                    providerIDs: context.switcherProviderIDs,
+                    includesOverview: context.includesOverview,
+                    selection: contentSelection,
+                    width: context.menuWidth)
+                self.rememberMergedSwitcherState(context.switcherSelection, includesOverview: context.includesOverview)
+                if self.addCachedMergedSwitcherContent(
+                    for: contentSelection,
+                    to: menu,
+                    menuWidth: context.menuWidth,
+                    codexAccountDisplay: context.codexAccountDisplay,
+                    tokenAccountDisplay: context.tokenAccountDisplay)
+                {
+                    return
+                }
             }
             self.addCodexAccountSwitcherIfNeeded(
                 to: menu,
@@ -493,18 +486,15 @@ extension StatusItemController {
             hasOpenAIWebMenuItems: hasOpenAIWebMenuItems)
     }
 
-    private func addProviderSwitcherIfNeeded(
+    private func addProviderSwitcher(
         to menu: NSMenu,
-        enabledProviders: [UsageProvider],
+        providerIDs: [ProviderInstanceID],
         includesOverview: Bool,
         selection: ProviderSwitcherSelection,
         width: CGFloat)
     {
-        guard self.shouldMergeIcons,
-              self.switcherProviderIDs(enabledFirstPartyProviders: enabledProviders).count > 1
-        else { return }
         let switcherItem = self.makeProviderSwitcherItem(
-            providers: enabledProviders,
+            providerIDs: providerIDs,
             includesOverview: includesOverview,
             selected: selection,
             menu: menu,
@@ -1001,15 +991,16 @@ extension StatusItemController {
     }
 
     private func makeProviderSwitcherItem(
-        providers: [UsageProvider],
+        providerIDs: [ProviderInstanceID],
         includesOverview: Bool,
         selected: ProviderSwitcherSelection,
         menu: NSMenu,
         width: CGFloat) -> NSMenuItem
     {
         let view = ProviderSwitcherView(
-            providers: providers,
+            providers: providerIDs.compactMap(\.firstPartyProvider),
             pluginProviders: self.topLevelUserProviderPlugins(),
+            providerOrder: providerIDs,
             selected: selected,
             includesOverview: includesOverview,
             width: width,

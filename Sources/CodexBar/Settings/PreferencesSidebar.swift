@@ -155,10 +155,9 @@ struct SettingsSidebarView: View {
         if self.settings.providersSortedByWeeklyReset {
             let ordered = self.settings.orderedFirstPartyProviders()
             let enabled = Set(self.store.enabledProvidersForDisplay())
-            let now = Date.now
-            return WeeklyResetOrder.sorted(ordered.filter { enabled.contains($0.instanceID) }) {
-                WeeklyResetOrder.nextReset(in: self.store.menuBarSnapshot(for: $0.instanceID), now: now)
-            } + ordered.filter { !enabled.contains($0.instanceID) }
+            let active = ordered.map(\.instanceID).filter(enabled.contains)
+            return self.store.providersOrderedByWeeklyReset(active).compactMap(\.firstPartyProvider)
+                + ordered.filter { !enabled.contains($0.instanceID) }
         }
         guard self.settings.providersSortedAlphabetically else {
             return self.settings.orderedFirstPartyProviders()

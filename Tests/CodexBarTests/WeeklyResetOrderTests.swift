@@ -1,3 +1,4 @@
+import AppKit
 import CodexBarCore
 import Foundation
 import Testing
@@ -5,6 +6,73 @@ import Testing
 
 @MainActor
 struct WeeklyResetOrderTests {
+    @Test
+    func `opening the menu bar popup puts the next weekly resets first in the provider tabs`() throws {
+        let settings = testSettingsStore(suiteName: #function, userDefaults: InMemoryUserDefaults())
+        settings.mergeIcons = true
+        settings.refreshFrequency = .manual
+        let manual: [ProviderInstanceID] = [.codex, .antigravity, .kimi, .deepseek]
+        enableTestProviders(Set(manual.compactMap(\.firstPartyProvider)), settings: settings)
+        settings.setProviderOrder(manual)
+        settings.selectedMenuProvider = .codex
+        let store = UsageStore(
+            fetcher: UsageFetcher(environment: [:]),
+            browserDetection: BrowserDetection(cacheTTL: 0),
+            settings: settings,
+            startupBehavior: .testing)
+        let now = Date.now
+        let weekly = 7 * 24 * 60
+        store.snapshots[.codex] = UsageSnapshot(
+            primary: nil,
+            secondary: self.window(minutes: weekly, reset: now.addingTimeInterval(3600)),
+            updatedAt: now)
+        store.snapshots[.kimi] = UsageSnapshot(
+            primary: self.window(minutes: weekly, reset: now.addingTimeInterval(7200)),
+            secondary: nil,
+            updatedAt: now)
+        store.snapshots[.antigravity] = UsageSnapshot(
+            primary: self.window(minutes: 300, reset: now.addingTimeInterval(1800)),
+            secondary: nil,
+            updatedAt: now)
+        let controller = StatusItemController(
+            store: store,
+            settings: settings,
+            account: AccountInfo(email: nil, plan: nil),
+            updater: DisabledUpdaterController(),
+            preferencesSelection: PreferencesSelection(userDefaults: InMemoryUserDefaults()),
+            statusBar: testStatusBar(),
+            menuCardRenderingEnabled: false,
+            menuRefreshEnabled: false)
+        defer { controller.releaseStatusItemsForTesting() }
+        let menu = controller.makeMenu()
+        controller.mergedMenu = menu
+
+        func openSwitcher() throws -> ProviderSwitcherView {
+            controller.menuWillOpen(menu)
+            defer { controller.menuDidClose(menu) }
+            return try #require(menu.items.first?.view as? ProviderSwitcherView)
+        }
+
+        let initial = try openSwitcher()
+        #expect(initial.providerIDs == manual)
+
+        settings.providersSortedByWeeklyReset = true
+        let sorted = try openSwitcher()
+        #expect(sorted.providerIDs == [.codex, .kimi, .antigravity, .deepseek])
+        #expect(sorted._test_segmentTitles().first == L("Overview"))
+
+        store.snapshots[.kimi] = UsageSnapshot(
+            primary: self.window(minutes: weekly, reset: now.addingTimeInterval(900)),
+            secondary: nil,
+            updatedAt: now.addingTimeInterval(30))
+        let refreshed = try openSwitcher()
+        #expect(refreshed.providerIDs == [.kimi, .codex, .antigravity, .deepseek])
+        #expect(refreshed._test_segmentTitles().first == L("Overview"))
+        #expect(refreshed.subviews.compactMap { $0 as? NSButton }.first { $0.state == .on }?.tag == 2)
+        #expect(Array(settings.orderedProviders().prefix(manual.count)) == manual)
+        try self.saveProofIfRequested(refreshed)
+    }
+
     @Test
     func `overview reorders Kimi Codex and Gemini when their next weekly reset changes`() {
         let settings = testSettingsStore(suiteName: #function, userDefaults: InMemoryUserDefaults())
@@ -78,5 +146,27 @@ struct WeeklyResetOrderTests {
             resetsAt: reset,
             resetDescription: nil,
             isSyntheticPlaceholder: isSyntheticPlaceholder)
+    }
+
+    private func saveProofIfRequested(_ switcher: ProviderSwitcherView) throws {
+        guard let directory = ProcessInfo.processInfo.environment["CODEXBAR_WEEKLY_SWITCHER_PROOF_DIR"] else { return }
+        let output = URL(fileURLWithPath: directory, isDirectory: true)
+        try FileManager.default.createDirectory(at: output, withIntermediateDirectories: true)
+        let window = NSWindow(
+            contentRect: NSRect(origin: .zero, size: switcher.intrinsicContentSize),
+            styleMask: [.borderless],
+            backing: .buffered,
+            defer: false)
+        window.isReleasedWhenClosed = false
+        window.backgroundColor = .windowBackgroundColor
+        window.contentView = switcher
+        window.orderFront(nil)
+        defer { window.close() }
+        window.layoutIfNeeded()
+        switcher.layoutSubtreeIfNeeded()
+        let bitmap = try #require(switcher.bitmapImageRepForCachingDisplay(in: switcher.bounds))
+        switcher.cacheDisplay(in: switcher.bounds, to: bitmap)
+        let png = try #require(bitmap.representation(using: .png, properties: [:]))
+        try png.write(to: output.appendingPathComponent("weekly-reset-switcher.png"), options: .atomic)
     }
 }

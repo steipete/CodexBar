@@ -21,7 +21,10 @@ extension StatusItemController {
     }
 
     func switcherProviderIDs(enabledFirstPartyProviders: [UsageProvider]) -> [ProviderInstanceID] {
-        enabledFirstPartyProviders.map(\.instanceID) + self.topLevelUserProviderPlugins().map(\.manifest.id)
+        let providers = enabledFirstPartyProviders.map(\.instanceID) + self.topLevelUserProviderPlugins()
+            .map(\.manifest.id)
+        return self.settings.providersSortedByWeeklyReset
+            ? self.store.providersOrderedByWeeklyReset(providers) : providers
     }
 
     static func resolvedSwitcherProviderID(
