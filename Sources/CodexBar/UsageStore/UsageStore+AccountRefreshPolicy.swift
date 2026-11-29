@@ -29,17 +29,23 @@ extension UsageStore {
             && projection.visibleAccounts.count > 1
     }
 
-    func limitOrderedCodexVisibleAccounts(
+    func limitedCodexVisibleAccounts(
         _ accounts: [CodexVisibleAccount],
-        activeVisibleAccountID: String?) -> [CodexVisibleAccount]
+        snapshots: [CodexAccountUsageSnapshot] = [],
+        activeVisibleAccountID: String?,
+        sortByWeeklyReset: Bool = false) -> [CodexVisibleAccount]
     {
+        let ordered = sortByWeeklyReset
+            ? CodexAccountPresentationOrdering.orderedByWeeklyReset(accounts, snapshots: snapshots)
+            : CodexAccountPresentationOrdering.orderedAccounts(
+                accounts, snapshots: snapshots, activeVisibleAccountID: activeVisibleAccountID)
         let limit = Self.tokenAccountMenuSnapshotLimit
-        if accounts.count <= limit {
-            return accounts
+        if ordered.count <= limit {
+            return ordered
         }
-        var limited = Array(accounts.prefix(limit))
+        var limited = Array(ordered.prefix(limit))
         if let activeVisibleAccountID,
-           let active = accounts.first(where: { $0.id == activeVisibleAccountID }),
+           let active = ordered.first(where: { $0.id == activeVisibleAccountID }),
            !limited.contains(where: { $0.id == activeVisibleAccountID })
         {
             limited.removeLast()

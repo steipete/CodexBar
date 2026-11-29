@@ -174,6 +174,54 @@ extension CodexAccountScopedRefreshTests {
     }
 
     @Test
+    func `weekly sorted stacked menu refreshes its displayed accounts`() async throws {
+        try await self.withSelectedAccountRetentionFixture(sameEmail: false, count: 7) { store, _, accounts in
+            let settings = store.settings
+            settings.multiAccountMenuLayout = .stacked
+            settings.codexSortAccountsByWeeklyReset = true
+            let now = Date()
+            store.codexAccountSnapshots = accounts.enumerated().map { index, account in
+                let resetsFirst = index == accounts.count - 1
+                return CodexAccountUsageSnapshot(
+                    account: account,
+                    snapshot: UsageSnapshot(
+                        primary: RateWindow(
+                            usedPercent: resetsFirst ? 100 : 20,
+                            windowMinutes: 300,
+                            resetsAt: now.addingTimeInterval(1800),
+                            resetDescription: nil),
+                        secondary: RateWindow(
+                            usedPercent: 30,
+                            windowMinutes: 10080,
+                            resetsAt: now.addingTimeInterval(resetsFirst ? 900 : Double(index + 1) * 3600),
+                            resetDescription: nil),
+                        updatedAt: now),
+                    error: nil,
+                    sourceLabel: "oauth")
+            }
+            let controller = StatusItemController(
+                store: store,
+                settings: settings,
+                account: AccountInfo(email: nil, plan: nil),
+                updater: DisabledUpdaterController(),
+                preferencesSelection: PreferencesSelection(),
+                statusBar: .system)
+            defer { controller.releaseStatusItemsForTesting() }
+            let displayed = try #require(controller.codexAccountMenuDisplay(for: .codex))
+            #expect(displayed.accounts.count == 6)
+            #expect(displayed.accounts.first?.id == accounts.last?.id)
+            let recorder = OverviewFetchRecorder()
+            self.installOverviewProvider(on: store, accounts: accounts, recorder: recorder)
+
+            await store.refreshProvider(.codex, allowDisabled: true)
+
+            let fetched = await recorder.workspaceIDs
+            #expect(fetched.count == displayed.accounts.count)
+            #expect(Set(fetched) == Set(displayed.accounts.compactMap(\.workspaceAccountID)))
+        }
+    }
+
+    @Test
     func `refresh all batches every account beyond the menu limit`() async throws {
         try await self
             .withSelectedAccountRetentionFixture(sameEmail: true, count: 8) { store, snapshotStore, accounts in

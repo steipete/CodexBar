@@ -160,10 +160,10 @@ extension UsageStore {
         let accounts = self.limitedCodexVisibleAccounts(
             projection.visibleAccounts.filter { requestedAccountIDs?.contains($0.id) ?? true },
             snapshots: self.codexAccountSnapshots,
-            activeVisibleAccountID: projection.activeVisibleAccountID)
+            activeVisibleAccountID: projection.activeVisibleAccountID,
+            sortByWeeklyReset: requestedAccountIDs == nil && self.settings.codexSortAccountsByWeeklyReset)
         guard requestedAccountIDs != nil ? !accounts.isEmpty : accounts.count > 1 else {
-            if requestedAccountIDs != nil { return }
-            self.codexAccountSnapshots = []
+            if requestedAccountIDs == nil { self.codexAccountSnapshots = [] }
             return
         }
         let managedAccountIDsWithReadableAuthAtStart = self.codexManagedAccountIDsWithReadableAuth()
@@ -636,18 +636,6 @@ extension UsageStore {
             limited.append(selected)
         }
         return limited
-    }
-
-    func limitedCodexVisibleAccounts(
-        _ accounts: [CodexVisibleAccount],
-        snapshots: [CodexAccountUsageSnapshot] = [],
-        activeVisibleAccountID: String?) -> [CodexVisibleAccount]
-    {
-        let accounts = CodexAccountPresentationOrdering.orderedAccounts(
-            accounts,
-            snapshots: snapshots,
-            activeVisibleAccountID: activeVisibleAccountID)
-        return self.limitOrderedCodexVisibleAccounts(accounts, activeVisibleAccountID: activeVisibleAccountID)
     }
 
     func fetchOutcome(
