@@ -231,8 +231,8 @@ let openAIDashboardScrapeScript = """
         if (!lower.includes('plan') && !lower.includes('tier') && !lower.includes('subscription')) return null;
         if (typeof value === 'string') return normalizePlanValue(value);
         if (value && typeof value === 'object' && !Array.isArray(value)) {
-          return normalizePlanValue(value.displayName) ||
-            normalizePlanValue(value.name) ||
+          return normalizePlanValue(value.name) ||
+            normalizePlanValue(value.displayName) ||
             normalizePlanValue(value.tier);
         }
         return null;

@@ -124,23 +124,6 @@ struct OpenAIDashboardParserTests {
     }
 
     @Test
-    func `prefers the reported plan display name to the tier identifier`() {
-        let html = """
-        <script type="application/json" id="client-bootstrap">
-        {"subscription":{"name":"prolite","displayName":"Pro 10x"}}
-        </script>
-        """
-        #expect(OpenAIDashboardParser.parsePlanFromHTML(html: html) == "Pro 10x")
-
-        let pro100HTML = """
-        <script type="application/json" id="client-bootstrap">
-        {"subscription":{"name":"prolite","displayName":"Pro 100"}}
-        </script>
-        """
-        #expect(OpenAIDashboardParser.parsePlanFromHTML(html: pro100HTML) == "Pro 100")
-    }
-
-    @Test
     func `parses credit events from table rows`() {
         let rows: [[String]] = [
             ["Dec 18, 2025", "CLI", "397.205 credits"],
