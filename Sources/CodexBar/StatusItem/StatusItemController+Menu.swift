@@ -8,7 +8,6 @@ import SwiftUI
 
 extension StatusItemController {
     static let menuCardBaseWidth: CGFloat = 310
-    private static let maxOverviewProviders = SettingsStore.mergedOverviewProviderLimit
     static let overviewRowIdentifierPrefix = "overviewRow-"
     static let persistentRefreshMenuItemID = "persistentRefreshAction"
     private static let defaultMenuOpenRefreshDelay: Duration = .seconds(1.2)
@@ -662,8 +661,7 @@ extension StatusItemController {
     func overviewProviderScopes(
         enabledProviders: [UsageProvider]) -> (visible: [ProviderInstanceID], spend: [UsageProvider])
     {
-        let visible = self.settings.reconcileMergedOverviewSelectedProviders(
-            activeProviders: self.overviewProviderIDs(enabledProviders: enabledProviders))
+        let visible = self.visibleOverviewProviderIDs(enabledProviders: enabledProviders, reconcileSelection: true)
         var seenSpendProviders = Set<UsageProvider>()
         let spend = enabledProviders.filter { provider in
             seenSpendProviders.insert(provider).inserted &&
@@ -674,10 +672,19 @@ extension StatusItemController {
             spend: spend)
     }
 
+    func visibleOverviewProviderIDs(
+        enabledProviders: [UsageProvider],
+        reconcileSelection: Bool = false) -> [ProviderInstanceID]
+    {
+        let activeProviders = self.overviewProviderIDs(enabledProviders: enabledProviders)
+        if self.settings.providersSortedByWeeklyReset { return activeProviders }
+        return reconcileSelection
+            ? self.settings.reconcileMergedOverviewSelectedProviders(activeProviders: activeProviders)
+            : self.settings.resolvedMergedOverviewProviders(activeProviders: activeProviders)
+    }
+
     private func addOverviewEmptyState(to menu: NSMenu, enabledProviders: [UsageProvider]) {
-        let resolvedProviders = self.settings.resolvedMergedOverviewProviders(
-            activeProviders: self.overviewProviderIDs(enabledProviders: enabledProviders),
-            maxVisibleProviders: Self.maxOverviewProviders)
+        let resolvedProviders = self.visibleOverviewProviderIDs(enabledProviders: enabledProviders)
         let message = resolvedProviders.isEmpty
             ? L("No providers selected for Overview.")
             : L("No overview data available.")
@@ -1275,9 +1282,7 @@ extension StatusItemController {
            switcherProviderCount > 1,
            selection == .overview
         {
-            return self.settings.resolvedMergedOverviewProviders(
-                activeProviders: self.overviewProviderIDs(enabledProviders: enabledProviders),
-                maxVisibleProviders: Self.maxOverviewProviders).compactMap(\.firstPartyProvider)
+            return self.visibleOverviewProviderIDs(enabledProviders: enabledProviders).compactMap(\.firstPartyProvider)
         }
 
         if let provider = self.menuProvider(for: menu)

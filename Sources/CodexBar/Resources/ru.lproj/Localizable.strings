@@ -2721,6 +2721,7 @@
 "Cached input is included in input; reasoning is included in output." = "Кэшированный ввод включён во ввод; токены рассуждений включены в вывод.";
 "Recent activity" = "Недавняя активность";
 "Sort by" = "Сортировать по";
+"Weekly reset" = "Еженедельный сброс";
 "Ascending" = "По возрастанию";
 "Descending" = "По убыванию";
 "Each turn includes its recorded model calls within this period. Messages sharing a turn cannot be priced separately." = "Каждый ход включает запросы к модели, записанные за этот период. Стоимость сообщений одного хода нельзя рассчитать отдельно.";

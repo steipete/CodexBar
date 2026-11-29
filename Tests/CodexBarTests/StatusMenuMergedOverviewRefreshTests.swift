@@ -7,6 +7,26 @@ import Testing
 @Suite(.serialized)
 struct StatusMenuMergedOverviewRefreshTests {
     @Test
+    func `weekly overview includes all enabled providers and retains manual selection`() {
+        let settings = self.makeSettings()
+        let activeProviders: [UsageProvider] = [.claude, .codex, .cursor, .gemini, .kimi, .opencode, .deepseek]
+        self.enableOnly(Set(activeProviders), settings: settings)
+        let controller = self.makeController(settings: settings)
+        let active = controller.store.enabledProvidersForDisplay()
+        settings.setMergedOverviewProviderSelection(provider: .codex, isSelected: false, activeProviders: active)
+        let previousSelection = controller.overviewProviderScopes(enabledProviders: activeProviders).visible
+        #expect(previousSelection.count <= SettingsStore.mergedOverviewProviderLimit)
+        #expect(!previousSelection.contains(.codex))
+
+        settings.providersSortedByWeeklyReset = true
+        #expect(controller.includesOverviewTab(enabledProviders: activeProviders))
+        #expect(controller.overviewProviderScopes(enabledProviders: activeProviders).visible == active)
+        #expect(active.count > SettingsStore.mergedOverviewProviderLimit)
+        settings.providersSortedByWeeklyReset = false
+        #expect(controller.overviewProviderScopes(enabledProviders: activeProviders).visible == previousSelection)
+    }
+
+    @Test
     func `overview stays busy for an omitted provider refresh`() async throws {
         let settings = self.makeSettings()
         settings.refreshFrequency = .manual

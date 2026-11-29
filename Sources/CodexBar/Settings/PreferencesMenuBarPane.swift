@@ -135,7 +135,7 @@ struct MenuBarPane: View {
                 Toggle(isOn: self.$settings.mergedOverviewAllAccounts) {
                     SettingsRowLabel(
                         L("Show all accounts in Overview"),
-                        subtitle: L(
+                        subtitle: self.settings.providersSortedByWeeklyReset ? nil : L(
                             "Expand cached account usage. The six-provider limit still applies."))
                 }
                 .disabled(!self.settings.mergeIcons)
@@ -176,7 +176,9 @@ struct MenuBarPane: View {
 
     private var overviewProviderRow: some View {
         LabeledContent {
-            if self.settings.mergeIcons, !self.activeProvidersInOrder.isEmpty {
+            if self.settings.mergeIcons, !self.activeProvidersInOrder.isEmpty,
+               !self.settings.providersSortedByWeeklyReset
+            {
                 Button(L("configure")) {
                     self.isOverviewProviderPopoverPresented = true
                 }
@@ -194,6 +196,8 @@ struct MenuBarPane: View {
             L("overview_enable_merge_icons_hint")
         } else if self.activeProvidersInOrder.isEmpty {
             L("overview_no_providers_hint")
+        } else if self.settings.providersSortedByWeeklyReset {
+            L("menu_bar_layout_scope_all")
         } else {
             self.overviewProviderSelectionSummary
         }

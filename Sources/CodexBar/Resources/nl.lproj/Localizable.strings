@@ -2717,6 +2717,7 @@
 "Cached input is included in input; reasoning is included in output." = "Invoer uit de cache is inbegrepen in invoer; redeneertokens zijn inbegrepen in uitvoer.";
 "Recent activity" = "Recente activiteit";
 "Sort by" = "Sorteren op";
+"Weekly reset" = "Wekelijkse reset";
 "Ascending" = "Oplopend";
 "Descending" = "Aflopend";
 "Each turn includes its recorded model calls within this period. Messages sharing a turn cannot be priced separately." = "Elke beurt bevat de modelverzoeken die in deze periode zijn vastgelegd. Berichten in dezelfde beurt kunnen niet apart worden geprijsd.";

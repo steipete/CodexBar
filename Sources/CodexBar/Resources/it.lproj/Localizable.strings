@@ -2724,6 +2724,7 @@
 "Cached input is included in input; reasoning is included in output." = "L’input nella cache è incluso nell’input; i token di ragionamento sono inclusi nell’output.";
 "Recent activity" = "Attività recente";
 "Sort by" = "Ordina per";
+"Weekly reset" = "Reimpostazione settimanale";
 "Ascending" = "Crescente";
 "Descending" = "Decrescente";
 "Each turn includes its recorded model calls within this period. Messages sharing a turn cannot be priced separately." = "Ogni turno include le richieste al modello registrate nel periodo. I messaggi nello stesso turno non possono essere valutati separatamente.";

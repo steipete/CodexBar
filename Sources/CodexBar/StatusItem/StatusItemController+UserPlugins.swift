@@ -44,9 +44,7 @@ extension StatusItemController {
 
     func includesOverviewTab(enabledProviders: [UsageProvider]) -> Bool {
         self.switcherProviderIDs(enabledFirstPartyProviders: enabledProviders).count > 1 &&
-            !self.settings.resolvedMergedOverviewProviders(
-                activeProviders: self.overviewProviderIDs(enabledProviders: enabledProviders),
-                maxVisibleProviders: SettingsStore.mergedOverviewProviderLimit).isEmpty
+            !self.visibleOverviewProviderIDs(enabledProviders: enabledProviders).isEmpty
     }
 
     func resolvedSwitcherSelection(

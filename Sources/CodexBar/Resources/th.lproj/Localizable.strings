@@ -2722,6 +2722,7 @@
 "Cached input is included in input; reasoning is included in output." = "อินพุตที่แคชรวมอยู่ในอินพุตแล้ว และโทเค็นการให้เหตุผลรวมอยู่ในเอาต์พุตแล้ว";
 "Recent activity" = "กิจกรรมล่าสุด";
 "Sort by" = "จัดเรียงตาม";
+"Weekly reset" = "รีเซ็ตรายสัปดาห์";
 "Ascending" = "น้อยไปมาก";
 "Descending" = "มากไปน้อย";
 "Each turn includes its recorded model calls within this period. Messages sharing a turn cannot be priced separately." = "แต่ละรอบรวมคำขอโมเดลที่บันทึกในช่วงเวลานี้ ไม่สามารถคำนวณค่าใช้จ่ายแยกสำหรับข้อความในรอบเดียวกันได้";
