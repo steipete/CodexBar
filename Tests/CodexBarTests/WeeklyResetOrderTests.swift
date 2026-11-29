@@ -104,6 +104,84 @@ struct WeeklyResetOrderTests {
     }
 
     @Test
+    func `reopening overview refreshes account rows when an inactive weekly reset expires`() throws {
+        let settings = testSettingsStore(suiteName: #function, userDefaults: InMemoryUserDefaults())
+        settings.mergeIcons = true
+        settings.refreshFrequency = .manual
+        settings.mergedOverviewAllAccounts = true
+        settings.providersSortedByWeeklyReset = true
+        settings.mergedMenuLastSelectedWasOverview = true
+        enableTestProviders([.claude, .codex], settings: settings)
+        settings.addTokenAccount(provider: .claude, label: "Expiring", token: "fixture-expiring")
+        settings.addTokenAccount(provider: .claude, label: "Later", token: "fixture-later")
+        let accounts = settings.tokenAccounts(for: .claude)
+        #expect(accounts.count == 2)
+        let store = UsageStore(
+            fetcher: UsageFetcher(environment: [:]),
+            browserDetection: BrowserDetection(cacheTTL: 0),
+            settings: settings,
+            startupBehavior: .testing)
+        let now = Date()
+        let weekly = 7 * 24 * 60
+
+        func accountSnapshot(account: ProviderTokenAccount, reset: Date) -> TokenAccountUsageSnapshot {
+            TokenAccountUsageSnapshot(
+                account: account,
+                snapshot: UsageSnapshot(
+                    primary: nil,
+                    secondary: self.window(minutes: weekly, reset: reset),
+                    updatedAt: now),
+                error: nil,
+                sourceLabel: "fixture",
+                cacheKey: store.tokenAccountSnapshotCacheKey(provider: .claude, account: account))
+        }
+
+        store.accountSnapshots[.claude] = [
+            accountSnapshot(account: accounts[0], reset: now.addingTimeInterval(3600)),
+            accountSnapshot(account: accounts[1], reset: now.addingTimeInterval(7200)),
+        ]
+        store.snapshots[.claude] = store.accountSnapshots[.claude]?[1].snapshot
+        store.snapshots[.codex] = UsageSnapshot(
+            primary: nil,
+            secondary: self.window(minutes: weekly, reset: now.addingTimeInterval(10800)),
+            updatedAt: now)
+        let controller = StatusItemController(
+            store: store,
+            settings: settings,
+            account: AccountInfo(email: nil, plan: nil),
+            updater: DisabledUpdaterController(),
+            preferencesSelection: PreferencesSelection(userDefaults: InMemoryUserDefaults()),
+            statusBar: testStatusBar(),
+            menuCardRenderingEnabled: false,
+            menuRefreshEnabled: false)
+        defer { controller.releaseStatusItemsForTesting() }
+        let menu = controller.makeMenu()
+        controller.mergedMenu = menu
+
+        func openOverview() {
+            controller.menuWillOpen(menu)
+            controller.menuDidClose(menu)
+        }
+
+        func overviewRowIDs() -> [String] {
+            menu.items.compactMap { $0.representedObject as? String }
+                .filter { $0.hasPrefix(StatusItemController.overviewRowIdentifierPrefix) }
+                .map { String($0.dropFirst(StatusItemController.overviewRowIdentifierPrefix.count)) }
+        }
+
+        let claudeRowIDs = accounts.map { "\(ProviderInstanceID.claude.rawValue)/account/\($0.id.uuidString)" }
+        openOverview()
+        #expect(overviewRowIDs() == [claudeRowIDs[0], claudeRowIDs[1], ProviderInstanceID.codex.rawValue])
+        #expect(try #require(menu.items.first?.view as? ProviderSwitcherView).providerIDs == [.claude, .codex])
+
+        store.accountSnapshots[.claude]?[0] = accountSnapshot(
+            account: accounts[0], reset: now.addingTimeInterval(-3600))
+        openOverview()
+        #expect(try #require(menu.items.first?.view as? ProviderSwitcherView).providerIDs == [.claude, .codex])
+        #expect(overviewRowIDs() == [claudeRowIDs[1], ProviderInstanceID.codex.rawValue, claudeRowIDs[0]])
+    }
+
+    @Test
     func `only future measured weekly windows supply a reset date`() {
         let now = Date()
         let soon = now.addingTimeInterval(60)
