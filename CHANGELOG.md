@@ -2,6 +2,10 @@
 
 ## 0.85.1 — Unreleased
 
+### Fixed
+
+- StepFun: add a web login button that reuses the signed-in browser session for Step Plan usage, refresh browser tokens before rejection, and keep Manual and Off modes isolated from browser imports.
+
 ## 0.85.0 — 2026-11-21
 
 ### Highlights

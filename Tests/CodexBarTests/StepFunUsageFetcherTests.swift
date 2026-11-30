@@ -950,6 +950,353 @@ struct StepFunTokenRefreshTests {
     }
 
     @Test
+    func `auto auth uses a logged-in StepFun browser session`() async throws {
+        CookieHeaderCache.clear(provider: .stepfun)
+        defer { CookieHeaderCache.clear(provider: .stepfun) }
+
+        try await self.withStubProtocol { recorder in
+            StepFunStubURLProtocol.handler = { request in
+                let path = request.url?.path ?? ""
+                if path.contains("QueryStepPlanRateLimit") {
+                    _ = recorder.recordUsageCall()
+                    #expect(request.value(forHTTPHeaderField: "Cookie")?
+                        .contains("browser-access...browser-refresh") == true)
+                    return Self.usageResponse(for: request)
+                }
+                if path.contains("GetStepPlanStatus") {
+                    return Self.jsonResponse(
+                        for: request,
+                        body: #"{"status":1,"subscription":{"name":"Plus","plan_type":1,"status":1}}"#)
+                }
+                return Self.jsonResponse(for: request, statusCode: 404, body: #"{"error":"unexpected"}"#)
+            }
+
+            let strategy = StepFunWebFetchStrategy(browserSessionLoader: { _ in
+                AnySequence([
+                    StepFunCookieImporter.SessionInfo(
+                        token: "browser-access...browser-refresh",
+                        sourceLabel: "Chrome"),
+                ])
+            })
+            let settings = ProviderSettingsSnapshot.make(
+                stepfun: ProviderSettingsSnapshot.StepFunProviderSettings(cookieSource: .auto))
+
+            let result = try await strategy.fetch(self.makeContext(settings: settings))
+
+            #expect(result.usage.identity?.loginMethod == "Plus")
+            #expect(recorder.usageCallCount == 1)
+            #expect(recorder.refreshCallCount == 0)
+            #expect(CookieHeaderCache.load(provider: .stepfun)?.cookieHeader == "browser-access...browser-refresh")
+        }
+    }
+
+    @Test
+    func `stale cached token recovers from a logged-in browser session`() async throws {
+        CookieHeaderCache.store(provider: .stepfun, cookieHeader: "stale-access...stale-refresh", sourceLabel: "test")
+        defer { CookieHeaderCache.clear(provider: .stepfun) }
+
+        try await self.withStubProtocol { recorder in
+            StepFunStubURLProtocol.handler = { request in
+                let path = request.url?.path ?? ""
+                if path.contains("QueryStepPlanRateLimit") {
+                    let call = recorder.recordUsageCall()
+                    if call == 1 {
+                        #expect(request.value(forHTTPHeaderField: "Cookie")?
+                            .contains("stale-access...stale-refresh") == true)
+                        return Self.jsonResponse(for: request, statusCode: 401, body: #"{"error":"unauthorized"}"#)
+                    }
+                    #expect(request.value(forHTTPHeaderField: "Cookie")?
+                        .contains("browser-access...browser-refresh") == true)
+                    return Self.usageResponse(for: request)
+                }
+                if path.contains("RefreshToken") {
+                    recorder.recordRefreshCall()
+                    return Self.jsonResponse(for: request, statusCode: 401, body: #"{"error":"expired"}"#)
+                }
+                if path.contains("GetStepPlanStatus") {
+                    return Self.jsonResponse(
+                        for: request,
+                        body: #"{"status":1,"subscription":{"name":"Plus","plan_type":1,"status":1}}"#)
+                }
+                return Self.jsonResponse(for: request, statusCode: 404, body: #"{"error":"unexpected"}"#)
+            }
+
+            let strategy = StepFunWebFetchStrategy(browserSessionLoader: { _ in
+                AnySequence([
+                    StepFunCookieImporter.SessionInfo(
+                        token: "browser-access...browser-refresh",
+                        sourceLabel: "Chrome"),
+                ])
+            })
+            let settings = ProviderSettingsSnapshot.make(
+                stepfun: ProviderSettingsSnapshot.StepFunProviderSettings(cookieSource: .auto))
+
+            let result = try await strategy.fetch(self.makeContext(settings: settings))
+
+            #expect(result.usage.identity?.loginMethod == "Plus")
+            #expect(recorder.usageCallCount == 2)
+            #expect(recorder.refreshCallCount == 1)
+            #expect(CookieHeaderCache.load(provider: .stepfun)?.cookieHeader == "browser-access...browser-refresh")
+        }
+    }
+
+    @Test
+    func `browser recovery tries the next session after an auth failure`() async throws {
+        CookieHeaderCache.clear(provider: .stepfun)
+        defer { CookieHeaderCache.clear(provider: .stepfun) }
+
+        try await self.withStubProtocol { recorder in
+            StepFunStubURLProtocol.handler = { request in
+                let path = request.url?.path ?? ""
+                if path.contains("QueryStepPlanRateLimit") {
+                    let call = recorder.recordUsageCall()
+                    if call == 1 {
+                        #expect(request.value(forHTTPHeaderField: "Cookie")?.contains("stale-browser") == true)
+                        return Self.jsonResponse(for: request, statusCode: 401, body: #"{"error":"unauthorized"}"#)
+                    }
+                    #expect(request.value(forHTTPHeaderField: "Cookie")?.contains("valid-browser") == true)
+                    return Self.usageResponse(for: request)
+                }
+                if path.contains("RefreshToken") {
+                    recorder.recordRefreshCall()
+                    #expect(request.value(forHTTPHeaderField: "Oasis-Token") == "stale-browser")
+                    return Self.jsonResponse(for: request, statusCode: 401, body: #"{"error":"expired"}"#)
+                }
+                if path.contains("GetStepPlanStatus") {
+                    return Self.jsonResponse(
+                        for: request,
+                        body: #"{"status":1,"subscription":{"name":"Plus","plan_type":1,"status":1}}"#)
+                }
+                return Self.jsonResponse(for: request, statusCode: 404, body: #"{"error":"unexpected"}"#)
+            }
+
+            let strategy = StepFunWebFetchStrategy(browserSessionLoader: { _ in
+                AnySequence([
+                    StepFunCookieImporter.SessionInfo(token: "stale-browser", sourceLabel: "Chrome"),
+                    StepFunCookieImporter.SessionInfo(token: "valid-browser", sourceLabel: "Safari"),
+                ])
+            })
+            let settings = ProviderSettingsSnapshot.make(
+                stepfun: ProviderSettingsSnapshot.StepFunProviderSettings(cookieSource: .auto))
+
+            _ = try await strategy.fetch(self.makeContext(settings: settings))
+
+            #expect(recorder.usageCallCount == 2)
+            #expect(recorder.refreshCallCount == 1)
+            #expect(CookieHeaderCache.load(provider: .stepfun)?.cookieHeader == "valid-browser")
+        }
+    }
+
+    @Test
+    func `manual token auth does not import browser sessions`() async throws {
+        let loaderCalls = LockIsolated(0)
+        try await self.withStubProtocol { recorder in
+            StepFunStubURLProtocol.handler = { request in
+                let path = request.url?.path ?? ""
+                if path.contains("QueryStepPlanRateLimit") {
+                    _ = recorder.recordUsageCall()
+                    return Self.jsonResponse(for: request, statusCode: 401, body: #"{"error":"unauthorized"}"#)
+                }
+                if path.contains("RefreshToken") {
+                    recorder.recordRefreshCall()
+                    return Self.jsonResponse(for: request, statusCode: 401, body: #"{"error":"expired"}"#)
+                }
+                return Self.jsonResponse(for: request, statusCode: 404, body: #"{"error":"unexpected"}"#)
+            }
+
+            let strategy = StepFunWebFetchStrategy(browserSessionLoader: { _ in
+                loaderCalls.setValue(loaderCalls.value + 1)
+                return AnySequence([])
+            })
+            let settings = ProviderSettingsSnapshot.make(
+                stepfun: ProviderSettingsSnapshot.StepFunProviderSettings(
+                    cookieSource: .manual,
+                    manualToken: "manual-access...manual-refresh"))
+
+            do {
+                _ = try await strategy.fetch(self.makeContext(settings: settings))
+                Issue.record("Expected manual token auth failure")
+            } catch let StepFunUsageError.apiError(message) {
+                #expect(message.contains("Refresh the Oasis-Token"))
+            }
+
+            #expect(loaderCalls.value == 0)
+        }
+    }
+
+    @Test
+    func `password login failure falls back to a browser session`() async throws {
+        CookieHeaderCache.clear(provider: .stepfun)
+        defer { CookieHeaderCache.clear(provider: .stepfun) }
+
+        try await self.withStubProtocol { recorder in
+            StepFunStubURLProtocol.handler = { request in
+                let path = request.url?.path ?? ""
+                if path.isEmpty || path == "/" {
+                    return Self.jsonResponse(
+                        for: request,
+                        body: "{}",
+                        headers: ["Set-Cookie": "INGRESSCOOKIE=ingress-cookie; Path=/"])
+                }
+                if path.contains("RegisterDevice") {
+                    return Self.jsonResponse(
+                        for: request,
+                        body: #"{"accessToken":{"raw":"anon"},"refreshToken":{"raw":"anon-refresh"}}"#)
+                }
+                if path.contains("SignInByPassword") {
+                    return Self.jsonResponse(for: request, statusCode: 401, body: #"{"error":"bad password"}"#)
+                }
+                if path.contains("QueryStepPlanRateLimit") {
+                    _ = recorder.recordUsageCall()
+                    #expect(request.value(forHTTPHeaderField: "Cookie")?
+                        .contains("browser-access...browser-refresh") == true)
+                    return Self.usageResponse(for: request)
+                }
+                if path.contains("GetStepPlanStatus") {
+                    return Self.jsonResponse(
+                        for: request,
+                        body: #"{"status":1,"subscription":{"name":"Plus","plan_type":1,"status":1}}"#)
+                }
+                return Self.jsonResponse(for: request, statusCode: 404, body: #"{"error":"unexpected"}"#)
+            }
+
+            let strategy = StepFunWebFetchStrategy(browserSessionLoader: { _ in
+                AnySequence([
+                    StepFunCookieImporter.SessionInfo(
+                        token: "browser-access...browser-refresh",
+                        sourceLabel: "Chrome"),
+                ])
+            })
+            let settings = ProviderSettingsSnapshot.make(
+                stepfun: ProviderSettingsSnapshot.StepFunProviderSettings(
+                    cookieSource: .auto,
+                    username: "user@example.com",
+                    password: "bad-password"))
+
+            let result = try await strategy.fetch(self.makeContext(settings: settings))
+
+            #expect(result.usage.identity?.loginMethod == "Plus")
+            #expect(recorder.usageCallCount == 1)
+            #expect(recorder.refreshCallCount == 0)
+            #expect(CookieHeaderCache.load(provider: .stepfun)?.cookieHeader == "browser-access...browser-refresh")
+        }
+    }
+
+    @Test
+    func `browser session refreshes an expired access token before rejection`() async throws {
+        CookieHeaderCache.clear(provider: .stepfun)
+        defer { CookieHeaderCache.clear(provider: .stepfun) }
+
+        try await self.withStubProtocol { recorder in
+            StepFunStubURLProtocol.handler = { request in
+                let path = request.url?.path ?? ""
+                if path.contains("QueryStepPlanRateLimit") {
+                    let call = recorder.recordUsageCall()
+                    if call == 1 {
+                        #expect(request.value(forHTTPHeaderField: "Cookie")?
+                            .contains("old-access...old-refresh") == true)
+                        return Self.jsonResponse(for: request, statusCode: 401, body: #"{"error":"unauthorized"}"#)
+                    }
+                    #expect(request.value(forHTTPHeaderField: "Cookie")?
+                        .contains("new-access...new-refresh") == true)
+                    return Self.usageResponse(for: request)
+                }
+                if path.contains("RefreshToken") {
+                    recorder.recordRefreshCall()
+                    #expect(request.value(forHTTPHeaderField: "Oasis-Token") == "old-access...old-refresh")
+                    return Self.jsonResponse(
+                        for: request,
+                        body: #"{"accessToken":{"raw":"new-access"},"refreshToken":{"raw":"new-refresh"}}"#)
+                }
+                if path.contains("GetStepPlanStatus") {
+                    return Self.jsonResponse(
+                        for: request,
+                        body: #"{"status":1,"subscription":{"name":"Plus","plan_type":1,"status":1}}"#)
+                }
+                return Self.jsonResponse(for: request, statusCode: 404, body: #"{"error":"unexpected"}"#)
+            }
+
+            let strategy = StepFunWebFetchStrategy(browserSessionLoader: { _ in
+                AnySequence([
+                    StepFunCookieImporter.SessionInfo(
+                        token: "old-access...old-refresh",
+                        sourceLabel: "Chrome"),
+                ])
+            })
+            let settings = ProviderSettingsSnapshot.make(
+                stepfun: ProviderSettingsSnapshot.StepFunProviderSettings(cookieSource: .auto))
+
+            let result = try await strategy.fetch(self.makeContext(settings: settings))
+
+            #expect(result.usage.identity?.loginMethod == "Plus")
+            #expect(recorder.usageCallCount == 2)
+            #expect(recorder.refreshCallCount == 1)
+            #expect(CookieHeaderCache.load(provider: .stepfun)?.cookieHeader == "new-access...new-refresh")
+        }
+    }
+
+    @Test
+    func `invalid browser sessions preserve the original credential guidance`() async throws {
+        CookieHeaderCache.clear(provider: .stepfun)
+        defer { CookieHeaderCache.clear(provider: .stepfun) }
+
+        try await self.withStubProtocol { recorder in
+            StepFunStubURLProtocol.handler = { request in
+                let path = request.url?.path ?? ""
+                if path.contains("QueryStepPlanRateLimit") {
+                    _ = recorder.recordUsageCall()
+                    return Self.jsonResponse(for: request, statusCode: 401, body: #"{"error":"unauthorized"}"#)
+                }
+                if path.contains("RefreshToken") {
+                    recorder.recordRefreshCall()
+                    return Self.jsonResponse(for: request, statusCode: 401, body: #"{"error":"expired"}"#)
+                }
+                return Self.jsonResponse(for: request, statusCode: 404, body: #"{"error":"unexpected"}"#)
+            }
+
+            let strategy = StepFunWebFetchStrategy(browserSessionLoader: { _ in
+                AnySequence([
+                    StepFunCookieImporter.SessionInfo(token: "bad-one", sourceLabel: "Chrome"),
+                    StepFunCookieImporter.SessionInfo(token: "bad-two", sourceLabel: "Safari"),
+                ])
+            })
+            let settings = ProviderSettingsSnapshot.make(
+                stepfun: ProviderSettingsSnapshot.StepFunProviderSettings(cookieSource: .auto))
+
+            do {
+                _ = try await strategy.fetch(self.makeContext(settings: settings))
+                Issue.record("Expected missing credentials after invalid browser sessions")
+            } catch StepFunUsageError.missingCredentials {
+                #expect(recorder.usageCallCount == 2)
+                #expect(recorder.refreshCallCount == 2)
+            }
+        }
+    }
+
+    @Test
+    func `off auth does not import browser sessions`() async throws {
+        let loaderCalls = LockIsolated(0)
+        try await self.withStubProtocol { _ in
+            StepFunStubURLProtocol.handler = { request in
+                Self.jsonResponse(for: request, statusCode: 500, body: #"{"error":"unexpected"}"#)
+            }
+            let strategy = StepFunWebFetchStrategy(browserSessionLoader: { _ in
+                loaderCalls.setValue(loaderCalls.value + 1)
+                return AnySequence([])
+            })
+            let settings = ProviderSettingsSnapshot.make(
+                stepfun: ProviderSettingsSnapshot.StepFunProviderSettings(cookieSource: .off))
+
+            do {
+                _ = try await strategy.fetch(self.makeContext(settings: settings))
+                Issue.record("Expected missing credentials while auth is off")
+            } catch StepFunUsageError.missingCredentials {
+                #expect(loaderCalls.value == 0)
+            }
+        }
+    }
+
+    @Test
     func `password login matches web ID to registered device`() async throws {
         let registeredDeviceID = "registered-device"
         let registeredJWT = try Self.jwt(deviceID: registeredDeviceID)

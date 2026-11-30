@@ -1,6 +1,7 @@
 import Foundation
 
 public enum StepFunProviderDescriptor {
+    public static let dashboardURLString = "https://platform.stepfun.com/account-overview"
     public static let descriptor: ProviderDescriptor = Self.makeDescriptor()
     private static let credentials = ProviderCredentialAdapter(
         tokenResolver: { kind, environment, _ in
@@ -83,8 +84,8 @@ public enum StepFunProviderDescriptor {
                 isPrimaryProvider: false,
                 usesAccountFallback: false,
                 debugLogUnavailableMessage: "StepFun debug log not yet implemented",
-                browserCookieOrder: nil,
-                dashboardURL: "https://platform.stepfun.com/plan-usage",
+                browserCookieOrder: ProviderBrowserCookieDefaults.defaultImportOrder,
+                dashboardURL: self.dashboardURLString,
                 statusPageURL: nil,
                 statusLinkURL: nil),
             branding: ProviderBranding(
@@ -119,6 +120,16 @@ public enum StepFunProviderDescriptor {
 struct StepFunWebFetchStrategy: ProviderFetchStrategy {
     let id: String = "stepfun.web"
     let kind: ProviderFetchKind = .web
+    private let browserSessionLoader: @Sendable (BrowserDetection) throws
+        -> AnySequence<StepFunCookieImporter.SessionInfo>
+
+    init(
+        browserSessionLoader: @escaping @Sendable (BrowserDetection) throws
+            -> AnySequence<StepFunCookieImporter.SessionInfo> =
+            StepFunWebFetchStrategy.defaultBrowserSessionLoader)
+    {
+        self.browserSessionLoader = browserSessionLoader
+    }
 
     func isAvailable(_ context: ProviderFetchContext) async -> Bool {
         context.settings?.stepfun?.cookieSource != .off
@@ -132,12 +143,118 @@ struct StepFunWebFetchStrategy: ProviderFetchStrategy {
                 usage: usage.toUsageSnapshot(),
                 sourceLabel: "web")
         } catch let error where Self.isAuthenticationFailure(error) {
-            return try await self.recoverFromAuthenticationFailure(context: context, originalError: error)
+            do {
+                return try await self.recoverFromAuthenticationFailure(context: context, originalError: error)
+            } catch let recoveryError where Self.shouldTryBrowserSession(after: recoveryError) {
+                return try await self.fetchBrowserSession(context: context, originalError: recoveryError)
+            }
+        } catch let error where Self.shouldTryBrowserSession(after: error) {
+            return try await self.fetchBrowserSession(context: context, originalError: error)
         }
     }
 
     func shouldFallback(on _: Error, context _: ProviderFetchContext) -> Bool {
         false
+    }
+
+    private static func defaultBrowserSessionLoader(
+        _ browserDetection: BrowserDetection) throws -> AnySequence<StepFunCookieImporter.SessionInfo>
+    {
+        #if os(macOS)
+        return try StepFunCookieImporter.sessionCandidates(browserDetection: browserDetection)
+        #else
+        _ = browserDetection
+        return AnySequence([])
+        #endif
+    }
+
+    private func fetchBrowserSession(
+        context: ProviderFetchContext,
+        originalError: Error) async throws -> ProviderFetchResult
+    {
+        guard context.settings?.stepfun?.cookieSource != .manual,
+              context.settings?.stepfun?.cookieSource != .off
+        else {
+            throw originalError
+        }
+
+        try Task.checkCancellation()
+        #if os(macOS)
+        let sessions: AnySequence<StepFunCookieImporter.SessionInfo>
+        do {
+            sessions = try self.browserSessionLoader(context.browserDetection)
+        } catch {
+            throw originalError
+        }
+        try Task.checkCancellation()
+
+        let iterator = sessions.makeIterator()
+        let uniqueSessions = AnySequence<(session: StepFunCookieImporter.SessionInfo, token: String)>(AnyIterator {
+            var seen = Set<String>()
+            while let session = iterator.next() {
+                let token = StepFunTokenNormalizer.normalize(session.token)
+                guard !token.isEmpty, seen.insert(token).inserted else { continue }
+                return (session, token)
+            }
+            return nil
+        })
+
+        do {
+            return try await ProviderCandidateRetryRunner.run(
+                uniqueSessions,
+                shouldRetry: Self.shouldTryNextBrowserSession(after:),
+                attempt: { candidate in
+                    let resolved = try await self.fetchUsageWithRefresh(token: candidate.token)
+                    CookieHeaderCache.store(
+                        provider: .stepfun,
+                        cookieHeader: resolved.token,
+                        sourceLabel: candidate.session.sourceLabel)
+                    return self.makeResult(
+                        usage: resolved.usage.toUsageSnapshot(),
+                        sourceLabel: "web")
+                })
+        } catch ProviderCandidateRetryRunnerError.noCandidates {
+            throw originalError
+        } catch let error where Self.shouldTryNextBrowserSession(after: error) {
+            throw originalError
+        }
+        #else
+        throw originalError
+        #endif
+    }
+
+    private func fetchUsageWithRefresh(
+        token: String) async throws -> (usage: StepFunUsageSnapshot, token: String)
+    {
+        do {
+            return try await (StepFunUsageFetcher.fetchUsage(token: token), token)
+        } catch let error where Self.isAuthenticationFailure(error) {
+            let refreshed = try await StepFunUsageFetcher.refreshToken(token: token)
+            return try await (StepFunUsageFetcher.fetchUsage(token: refreshed), refreshed)
+        }
+    }
+
+    private static func shouldTryBrowserSession(after error: Error) -> Bool {
+        self.isAuthenticationFailure(error) || self.isMissingCredentials(error) || self
+            .isCredentialAcquisitionFailure(error)
+    }
+
+    private static func shouldTryNextBrowserSession(after error: Error) -> Bool {
+        self.isAuthenticationFailure(error) || self.isMissingCredentials(error) || self
+            .isCredentialAcquisitionFailure(error)
+    }
+
+    private static func isMissingCredentials(_ error: Error) -> Bool {
+        if case StepFunUsageError.missingCredentials = error { return true }
+        if case StepFunUsageError.missingToken = error { return true }
+        return false
+    }
+
+    private static func isCredentialAcquisitionFailure(_ error: Error) -> Bool {
+        if case StepFunUsageError.loginFailed = error { return true }
+        if case StepFunUsageError.deviceRegistrationFailed = error { return true }
+        if case StepFunUsageError.tokenRefreshFailed = error { return true }
+        return false
     }
 
     // MARK: - Token Resolution

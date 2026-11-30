@@ -1,8 +1,10 @@
+import AppKit
 import CodexBarCore
 import Foundation
 
 struct StepFunProviderImplementation: ProviderImplementation {
     let id: UsageProvider = .stepfun
+    let supportsLoginFlow: Bool = true
 
     @MainActor
     func presentation(context _: ProviderPresentationContext) -> ProviderPresentation {
@@ -19,30 +21,28 @@ struct StepFunProviderImplementation: ProviderImplementation {
 
     @MainActor
     func isAvailable(context: ProviderAvailabilityContext) -> Bool {
-        // Available if any auth method is configured
-        if !context.settings.stepfunUsername.isEmpty, !context.settings.stepfunPassword.isEmpty {
-            return true
+        switch context.settings.stepfunCookieSource {
+        case .off:
+            false
+        case .manual:
+            !context.settings.stepfunToken.isEmpty
+        case .auto:
+            // Auto can recover from environment credentials or a validated browser session.
+            true
         }
-        if context.settings.stepfunCookieSource == .manual, !context.settings.stepfunToken.isEmpty {
-            return true
-        }
-        if CookieHeaderCache.load(provider: .stepfun) != nil {
-            return true
-        }
-        if StepFunSettingsReader.username(environment: context.environment) != nil,
-           StepFunSettingsReader.password(environment: context.environment) != nil
-        {
-            return true
-        }
-        if StepFunSettingsReader.token(environment: context.environment) != nil {
-            return true
-        }
-        return false
     }
 
     @MainActor
     func settingsSnapshot(context: ProviderSettingsSnapshotContext) -> ProviderSettingsSnapshotContribution? {
         .stepfun(context.settings.stepfunSettingsSnapshot(tokenOverride: context.tokenOverride))
+    }
+
+    @MainActor
+    func runLoginFlow(context _: ProviderLoginContext) async -> Bool {
+        if let url = URL(string: StepFunProviderDescriptor.dashboardURLString) {
+            NSWorkspace.shared.open(url)
+        }
+        return false
     }
 
     @MainActor
@@ -71,7 +71,7 @@ struct StepFunProviderImplementation: ProviderImplementation {
                 allowsOff: true,
                 subtitles: {
                     .init(
-                        auto: L("Uses username + password to login and obtain an %@ automatically.", "Oasis-Token"),
+                        auto: L("Automatically imports browser session cookie."),
                         manual: L("Manually paste an %@ from a browser session.", "Oasis-Token"),
                         off: L("%@ authentication is disabled.", "StepFun"))
                 },
@@ -82,34 +82,34 @@ struct StepFunProviderImplementation: ProviderImplementation {
         ]
     }
 
+    // MARK: - Settings Actions
+
+    @MainActor
+    func settingsActions(context: ProviderSettingsContext) -> [ProviderSettingsActionsDescriptor] {
+        [
+            ProviderSettingsActionsDescriptor(
+                id: "stepfun-web-login",
+                title: L("Open StepFun Platform"),
+                subtitle: L("Automatically imports browser session cookie."),
+                actions: [
+                    ProviderSettingsActionDescriptor(
+                        id: "stepfun-open-platform-auto",
+                        title: L("Open StepFun Platform"),
+                        style: .bordered,
+                        isVisible: nil,
+                        perform: {
+                            await context.runLoginFlow()
+                        }),
+                ],
+                isVisible: { context.settings.stepfunCookieSource == .auto }),
+        ]
+    }
+
     // MARK: - Settings Fields
 
     @MainActor
     func settingsFields(context: ProviderSettingsContext) -> [ProviderSettingsFieldDescriptor] {
-        // Auto mode: show username + password fields
-        let autoFields: [ProviderSettingsFieldDescriptor] = [
-            ProviderSettingsFieldDescriptor(
-                id: "stepfun-username",
-                title: "Username",
-                subtitle: "StepFun platform account (phone number or email).",
-                kind: .plain,
-                placeholder: "user@example.com",
-                binding: context.binding(\.stepfunUsername),
-                actions: [],
-                isVisible: { context.settings.stepfunCookieSource != .manual }),
-            ProviderSettingsFieldDescriptor(
-                id: "stepfun-password",
-                title: "Password",
-                subtitle: "Your StepFun platform password. Used to login and obtain a session token.",
-                kind: .secure,
-                placeholder: "Password",
-                binding: context.binding(\.stepfunPassword),
-                actions: [],
-                isVisible: { context.settings.stepfunCookieSource != .manual }),
-        ]
-
-        // Manual mode: show token field
-        let manualFields: [ProviderSettingsFieldDescriptor] = [
+        [
             ProviderSettingsFieldDescriptor(
                 id: "stepfun-token",
                 title: "Oasis-Token",
@@ -121,11 +121,9 @@ struct StepFunProviderImplementation: ProviderImplementation {
                     ProviderSettingsActionDescriptor.openURL(
                         id: "stepfun-open-platform",
                         title: "Open StepFun Platform",
-                        url: URL(string: "https://platform.stepfun.com/plan-usage")),
+                        url: URL(string: StepFunProviderDescriptor.dashboardURLString)),
                 ],
                 isVisible: { context.settings.stepfunCookieSource == .manual }),
         ]
-
-        return autoFields + manualFields
     }
 }

@@ -140,7 +140,7 @@ complete when the available scan window covers fewer days.
 | Command Code | Billing API via API key when configured, otherwise session cookies (`auto`); explicit `api`/`web` pins the source. |
 | ClinePass | API key from config/env or labeled API-key accounts, then the existing `cline auth` session file → 5-hour, weekly, and monthly subscription usage limits (`api`). |
 | Qoder | Browser or manual cookies → big model credit usage (`web`). |
-| StepFun | Username/password login or manual Oasis token (`web`). |
+| StepFun | Web login button and validated browser-session import, manual Oasis token, or legacy username/password configuration (`web`). |
 | AWS Bedrock | AWS credentials → Cost Explorer spend/budgets and optional CloudWatch Claude activity (`api`). |
 | Grok | `grok agent stdio` JSON-RPC `x.ai/billing` (`cli`) → grok.com billing gRPC-web via browser session cookies (`web`); local `~/.grok/sessions` signals as fallback. |
 | Groq | Browser session → console spend and usage (`web`); Enterprise API key → Prometheus metrics fallback (`api`). |
@@ -741,7 +741,7 @@ JavaScriptCore is the macOS rollback engine. The committed `.js` is generated fr
 - Details: `docs/neuralwatt.md`.
 
 ## StepFun
-- Username/password login or manual Oasis-Token.
+- Auto mode uses a web login button and validated browser-session import; manual Oasis-Token and legacy username/password configuration remain supported.
 - Reads Step Plan 5-hour and weekly rate-limit windows from `platform.stepfun.com`.
 - Shows subscription plan name when the Step Plan status API returns one.
 - Status: none yet.

@@ -9,19 +9,22 @@ read_when:
 # StepFun provider
 
 StepFun (阶跃星辰) is a web-based provider. Usage data comes from the Step Plan rate limit API,
-authenticated via an Oasis-Token obtained through a username + password login flow.
+authenticated via an Oasis-Token obtained through a username + password login flow or an existing browser session.
 
 ## Data sources
 
-1. **Authentication** — Three methods (in priority order):
-   - **Auto mode**: Username + password entered in Settings → Providers → StepFun.
-     CodexBar performs a 3-step login flow to obtain an Oasis-Token:
-       1. `GET https://platform.stepfun.com` → `INGRESSCOOKIE`
-       2. `POST …/RegisterDevice` → anonymous token
-       3. `POST …/SignInByPassword` → authenticated Oasis-Token
-     The token is cached in Keychain-backed `CookieHeaderCache` and reused until it expires.
+1. **Authentication**:
+   - **Auto mode (default UI)**: Settings shows an **Open StepFun Platform** button. The button opens
+     `https://platform.stepfun.com/account-overview`; CodexBar then imports the existing browser session cookie.
+     Auto settings do not ask for or store a StepFun password.
+   - **Legacy username/password**: Existing `STEPFUN_USERNAME` + `STEPFUN_PASSWORD` or saved configuration
+     remains supported for backward compatibility, but credential fields are no longer exposed in Auto settings.
    - **Manual mode**: Paste an Oasis-Token directly in Settings → Providers → StepFun.
    - **Environment variables**: `STEPFUN_USERNAME` + `STEPFUN_PASSWORD`, or `STEPFUN_TOKEN`.
+   - **Browser session recovery (Auto only)**: Import the `Oasis-Token` cookie for `platform.stepfun.com`
+     through the shared browser order when configured credentials are missing, stale, or fail during acquisition.
+     Each candidate is validated against the Step Plan API and uses the normal token-refresh flow before it is
+     rejected. Only validated tokens are cached. Manual and Off modes never import browser sessions.
 
 2. **Rate limit endpoint**
    - `POST https://platform.stepfun.com/api/step.openapi.devcenter.Dashboard/QueryStepPlanRateLimit`
@@ -62,16 +65,19 @@ authenticated via an Oasis-Token obtained through a username + password login fl
   - `usedPercent = (1.0 - credit_left_rate) × 100`.
 - Plan name is shown as the `loginMethod` label in the menu card (e.g. "Plus").
 - When auth source is set to **Off**, no background refreshes occur.
-- Token expiry triggers automatic re-login (cache is cleared and the 3-step flow runs again).
+- Token expiry attempts refresh first. Browser candidates use the same refresh path, and credential-acquisition failures fall through to the validated browser-session fallback.
 - The `Oasis-Webid` header/cookie must match the token's `device_id` claim. For tokens obtained
-  via Auto login the device_id is the app's own; for browser-imported (Manual) tokens it is
-  derived from the refresh-token JWT payload.
+  via Auto login the device_id is the app's own; for browser-imported tokens it is derived from
+  the refresh-token JWT payload.
 
 ## Key files
 
 - `Sources/CodexBarCore/Providers/StepFun/StepFunProviderDescriptor.swift` (descriptor + web fetch strategy)
+- `Sources/CodexBarCore/Providers/StepFun/StepFunCookieImporter.swift` (browser session import and validation)
 - `Sources/CodexBarCore/Providers/StepFun/StepFunUsageFetcher.swift` (login flow + HTTP client + JSON parser)
 - `Sources/CodexBarCore/Providers/StepFun/StepFunSettingsReader.swift` (env var resolution)
 - `Sources/CodexBar/Providers/StepFun/StepFunProviderImplementation.swift` (settings fields + activation logic)
 - `Sources/CodexBar/Providers/StepFun/StepFunSettingsStore.swift` (SettingsStore extension)
 - `Tests/CodexBarTests/StepFunUsageFetcherTests.swift`
+- `Tests/CodexBarTests/StepFunCookieImporterTests.swift`
+- `Tests/CodexBarTests/StepFunProviderImplementationTests.swift`
