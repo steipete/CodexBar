@@ -2,6 +2,10 @@
 
 ## 0.85.1 — Unreleased
 
+### Fixed
+
+- Kimi: keep the monthly Total usage detail values language-neutral, so switching the app language re-localizes them immediately instead of showing the previous language until the next refresh (#5223).
+
 ## 0.85.0 — 2026-11-21
 
 ### Highlights

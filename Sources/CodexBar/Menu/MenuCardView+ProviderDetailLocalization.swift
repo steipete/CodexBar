@@ -185,6 +185,11 @@ extension UsageMenuCardView.Model {
             return L("%@ used", String(value.dropLast(usedSuffix.count)))
         }
 
+        let leftSuffix = " left"
+        if value.hasSuffix(leftSuffix) {
+            return L("%@ left", String(value.dropLast(leftSuffix.count)))
+        }
+
         let limitSeparator = " limit · "
         let remainingSuffix = " remaining"
         if let limitRange = value.range(of: limitSeparator),

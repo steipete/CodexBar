@@ -100,6 +100,19 @@ public enum UsageFormatter {
         return self.percentText(percent, suffix: suffix)
     }
 
+    /// The usage line without the process localization provider.
+    ///
+    /// Snapshot detail values are presentation data re-localized at the card boundary, and cached
+    /// snapshots outlive a language change, so they must not freeze the app language.
+    public static func canonicalUsageLine(remaining: Double, used: Double, showUsed: Bool) -> String {
+        let percent = min(100, max(0, showUsed ? used : remaining))
+        let suffix = showUsed ? "used" : "left"
+        if percent > 0, percent < 1 {
+            return "<1% \(suffix)"
+        }
+        return String(format: "%.0f%% %@", percent, suffix)
+    }
+
     public static func percentString(_ percent: Double) -> String {
         let clamped = min(100, max(0, percent))
         if clamped > 0, clamped < 1 { return "<1%" }
