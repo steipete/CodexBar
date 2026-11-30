@@ -82,6 +82,7 @@ ApplicationWindow {
         target: desktop
         function onChanged() {
             if (window.pinned) window.capsuleNow = Date.now();
+            window.scheduleMaskUpdate();
             if (desktop.entries.length && window.selectedIndex >= desktop.entries.length)
                 window.selectedIndex = 0;
         }
@@ -89,6 +90,19 @@ ApplicationWindow {
     SystemPalette { id: nativePalette }
     readonly property int capsuleWidth: Math.max(180, capsuleRow.implicitWidth + 45)
     function fitWindow() { desktop.fitQuickView(window, pinned); }
+    // Re-publish the X11 shape after geometry settles and on the existing
+    // desktop refresh tick. Mutter can retain a stale clip until ShapeNotify.
+    function scheduleMaskUpdate() {
+        if (visible && pinned && Qt.platform.pluginName === "xcb") maskUpdate.restart();
+    }
+    Timer {
+        id: maskUpdate
+        interval: 120
+        onTriggered: if (window.visible && window.pinned) desktop.updateQuickViewMask(window, true)
+    }
+    onWidthChanged: scheduleMaskUpdate()
+    onHeightChanged: scheduleMaskUpdate()
+    onVisibleChanged: scheduleMaskUpdate()
     // X11 window managers restore the title bar asynchronously after the flag change.
     Timer { id: settleFrame; interval: 120; onTriggered: if (!window.pinned) window.fitWindow() }
     onCapsuleWidthChanged: if (pinned) {

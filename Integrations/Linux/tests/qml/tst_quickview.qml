@@ -24,6 +24,7 @@ TestCase {
         signal changed()
         function refresh() {}
         function fitQuickView(window, compact) {}
+        function updateQuickViewMask(window, compact) {}
         function showWindow(page) {}
     }
     property var view: null
