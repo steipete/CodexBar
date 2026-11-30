@@ -2840,3 +2840,14 @@
 "MiMo is rate limiting requests. Try again later." = "MiMo가 요청 빈도를 제한하고 있습니다. 나중에 다시 시도하세요.";
 "MiMo request failed. Try refreshing later." = "MiMo 요청에 실패했습니다. 나중에 다시 새로 고침하세요.";
 "Skip cost refresh" = "비용 새로 고침 건너뛰기";
+"Tailscale Aperture" = "Tailscale Aperture";
+"Aperture HTTPS URL" = "Aperture HTTPS URL";
+"Connect to Tailscale to fetch Aperture usage." = "Aperture 사용량을 가져오려면 Tailscale에 연결하세요.";
+"Today so far" = "오늘 현재까지";
+"Last 7 full days" = "최근 7일(오늘 제외)";
+"Daily average" = "일일 평균";
+"vs prior 7 days" = "이전 7일 대비";
+"Estimated personal spend" = "예상 개인 지출";
+"Daily spend (last 30d)" = "일일 지출(최근 30일)";
+"Quota buckets" = "할당량 그룹";
+"Estimated spend by provider" = "제공업체별 예상 지출";

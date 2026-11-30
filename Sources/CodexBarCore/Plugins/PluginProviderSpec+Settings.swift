@@ -18,6 +18,7 @@ extension PluginProviderSpec {
         public let resolve: @Sendable ([String: String]) -> URL?
         public let field: TextField
         public var action: (id: String, title: String)?
+        public var opensAsDashboard = false
 
         public func url(environment: [String: String]) -> URL? {
             if case let .optional(defaultURL) = self.requirement,
@@ -48,7 +49,7 @@ extension PluginProviderSpec {
     }
 
     private var credentialProjections: [ProviderCredentialEnvironmentProjection] {
-        [.apiKey(self.environmentKey)] + self.additionalProjections +
+        (self.environmentKey.isEmpty ? [] : [.apiKey(self.environmentKey)]) + self.additionalProjections +
             (self.workspaceField.map { [.workspaceID($0.environmentKey)] } ?? []) +
             (self.endpoint.map { [.enterpriseHost($0.environmentKey)] } ?? []) +
             self.toggles.map { toggle in
@@ -59,11 +60,14 @@ extension PluginProviderSpec {
     }
 
     func makeCredentials() -> ProviderCredentialAdapter? {
-        guard !self.environmentKey.isEmpty else { return nil }
+        let projections = self.credentialProjections
+        let hasAPIKey = !self.environmentKey.isEmpty
+        guard !projections.isEmpty else { return nil }
         return ProviderCredentialAdapter(
-            supportsAPIKeyOverride: true,
+            supportsAPIKeyOverride: hasAPIKey,
+            requiresAPIKeyForAPISource: self.requiresAPIKeyForFetch,
             apiKeyDebugLabel: self.apiKeyDebugLabel,
-            environmentProjections: self.credentialProjections,
+            environmentProjections: projections,
             tokenResolver: { kind, environment, _ in
                 let value: String? = switch kind {
                 case .primary: self.apiKey(environment: environment)
@@ -76,7 +80,12 @@ extension PluginProviderSpec {
                 return value.map { ProviderTokenResolution(token: $0, source: .environment) }
             },
             tokenAccountSupport: self.tokenAccountSupport,
-            authDetector: { environment, _ in self.apiKey(environment: environment) == nil ? [] : ["api"] },
+            authDetector: { environment, _ in
+                if self.apiKey(environment: environment) != nil { return ["api"] }
+                if !self.requiresAPIKeyForFetch,
+                   self.endpoint?.isAvailable(environment: environment) == true { return ["api"] }
+                return []
+            },
             configValidator: self.configValidator,
             missingCredentialMessage: self.missingCredentialMessage)
     }

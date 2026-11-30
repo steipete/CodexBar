@@ -292,6 +292,12 @@
       }
       return new Date(host.addMonths(date.getTime(), months, timeZone));
     },
+    localDate(date, timeZone) {
+      if (!(date instanceof Date) || !Number.isFinite(date.getTime()) || typeof timeZone !== "string") {
+        throw new TypeError("localDate requires a valid Date and IANA time zone");
+      }
+      return host.localDate(date.getTime(), timeZone);
+    },
   });
 
   ctx.jwt = Object.freeze({

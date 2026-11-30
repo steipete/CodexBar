@@ -2850,3 +2850,14 @@
 "MiMo is rate limiting requests. Try again later." = "MiMo 正在限制請求頻率。請稍後再試。";
 "MiMo request failed. Try refreshing later." = "MiMo 請求失敗。請稍後嘗試重新整理。";
 "Skip cost refresh" = "略過費用重新整理";
+"Tailscale Aperture" = "Tailscale Aperture";
+"Aperture HTTPS URL" = "Aperture HTTPS 網址";
+"Connect to Tailscale to fetch Aperture usage." = "連線至 Tailscale 以取得 Aperture 用量。";
+"Today so far" = "今日截至目前";
+"Last 7 full days" = "最近 7 個完整日";
+"Daily average" = "每日平均支出";
+"vs prior 7 days" = "與再前 7 天相比";
+"Estimated personal spend" = "個人預估支出";
+"Daily spend (last 30d)" = "每日支出（最近 30 天）";
+"Quota buckets" = "配額群組";
+"Estimated spend by provider" = "各供應商的預估支出";

@@ -136,6 +136,7 @@ struct ProviderArchitectureGatekeeperTests {
             .jetbrains: "JetBrains",
             .moonshot: "Moonshot",
             .nous: "Nous",
+            .aperture: "Aperture",
         ]
         for descriptor in ProviderDescriptorRegistry.all {
             let expected = overrides[descriptor.id] ?? descriptor.metadata.displayName
@@ -156,9 +157,8 @@ struct ProviderArchitectureGatekeeperTests {
             Self.hash(descriptor.branding.burnDownWidgetColor, into: &burnDownFingerprint)
         }
 
-        // TrustedRouter extends the audited palette without changing existing provider colors.
-        #expect(widgetFingerprint == 1_688_303_607_022_776_362)
-        #expect(burnDownFingerprint == 7_370_152_328_349_125_313)
+        #expect(widgetFingerprint == 11_788_896_358_250_843_044)
+        #expect(burnDownFingerprint == 4_613_680_787_694_670_889)
     }
 
     @Test
@@ -204,7 +204,7 @@ struct ProviderArchitectureGatekeeperTests {
             .perplexity,
             .warp, .kilo, .mistral, .deepseek, .deepinfra, .qoder, .chutes, .longcat, .litellm, .bifrost, .manus,
             .mimo, .neuralwatt, .abacus, .v0, .llmman, .aixy, .raycast, .workbuddy, .claudeplatform, .abliteration,
-            .googledeveloper, .trustedrouter,
+            .googledeveloper, .trustedrouter, .aperture,
         ])
         #if os(macOS)
         // Antigravity and Muse use bounded local usage readers.

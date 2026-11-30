@@ -731,15 +731,7 @@ final class JavaScriptCoreProviderPluginEngine: ProviderPluginEngine, @unchecked
         }
         host.setObject(nextDailyReset, forKeyedSubscript: "nextDailyReset" as NSString)
 
-        let addMonths: @convention(block) (Double, Double, String) -> Double = { [weak self] date, months, zone in
-            do {
-                return try ProviderPluginDate.addMonths(milliseconds: date, months: months, timeZone: zone)
-            } catch {
-                self?.context.exception = JSValue(newErrorFromMessage: error.localizedDescription, in: self?.context)
-                return .nan
-            }
-        }
-        host.setObject(addMonths, forKeyedSubscript: "addMonths" as NSString)
+        self.installCalendarDateHelpers(on: host)
 
         let http = self.makeHTTPBlock(
             settings: settings,
@@ -811,6 +803,28 @@ final class JavaScriptCoreProviderPluginEngine: ProviderPluginEngine, @unchecked
 
         _ = self.applyPrelude.call(withArguments: [ctx, host])
         return ctx
+    }
+
+    private func installCalendarDateHelpers(on host: JSValue) {
+        let addMonths: @convention(block) (Double, Double, String) -> Double = { [weak self] date, months, zone in
+            do {
+                return try ProviderPluginDate.addMonths(milliseconds: date, months: months, timeZone: zone)
+            } catch {
+                self?.context.exception = JSValue(newErrorFromMessage: error.localizedDescription, in: self?.context)
+                return .nan
+            }
+        }
+        host.setObject(addMonths, forKeyedSubscript: "addMonths" as NSString)
+
+        let localDate: @convention(block) (Double, String) -> String = { [weak self] date, zone in
+            do {
+                return try ProviderPluginDate.localDate(milliseconds: date, timeZone: zone)
+            } catch {
+                self?.context.exception = JSValue(newErrorFromMessage: error.localizedDescription, in: self?.context)
+                return ""
+            }
+        }
+        host.setObject(localDate, forKeyedSubscript: "localDate" as NSString)
     }
 
     private func installMemoryCache(on host: JSValue) {

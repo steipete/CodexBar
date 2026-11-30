@@ -2877,3 +2877,14 @@
 "MiMo is rate limiting requests. Try again later." = "MiMo is rate limiting requests. Try again later.";
 "MiMo request failed. Try refreshing later." = "MiMo request failed. Try refreshing later.";
 "Skip cost refresh" = "Skip cost refresh";
+"Tailscale Aperture" = "Tailscale Aperture";
+"Aperture HTTPS URL" = "Aperture HTTPS URL";
+"Connect to Tailscale to fetch Aperture usage." = "Connect to Tailscale to fetch Aperture usage.";
+"Today so far" = "Today so far";
+"Last 7 full days" = "Last 7 full days";
+"Daily average" = "Daily average";
+"vs prior 7 days" = "vs prior 7 days";
+"Estimated personal spend" = "Estimated personal spend";
+"Daily spend (last 30d)" = "Daily spend (last 30d)";
+"Quota buckets" = "Quota buckets";
+"Estimated spend by provider" = "Estimated spend by provider";

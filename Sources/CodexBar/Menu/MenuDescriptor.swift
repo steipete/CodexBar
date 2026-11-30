@@ -603,7 +603,12 @@ struct MenuDescriptor {
                 .appendActionMenuEntries(context: actionContext, entries: &entries)
         }
 
-        if metadata?.dashboardURL != nil {
+        let configuredDashboard = targetProvider.flatMap {
+            ProviderCatalog.implementation(for: $0)?.dashboardURL(
+                settings: store.settings,
+                environment: store.environmentBase)
+        }
+        if metadata?.dashboardURL != nil || configuredDashboard != nil {
             entries.append(.action(L("Usage Dashboard"), .dashboard))
         }
         if metadata?.statusPageURL != nil || metadata?.statusLinkURL != nil {

@@ -2873,3 +2873,14 @@
 "MiMo is rate limiting requests. Try again later." = "MiMo ограничивает частоту запросов. Повторите попытку позже.";
 "MiMo request failed. Try refreshing later." = "Запрос к MiMo не выполнен. Попробуйте обновить позже.";
 "Skip cost refresh" = "Пропустить обновление стоимости";
+"Tailscale Aperture" = "Tailscale Aperture";
+"Aperture HTTPS URL" = "URL HTTPS для Aperture";
+"Connect to Tailscale to fetch Aperture usage." = "Подключитесь к Tailscale, чтобы получить данные об использовании Aperture.";
+"Today so far" = "Сегодня к этому моменту";
+"Last 7 full days" = "Последние 7 полных дней";
+"Daily average" = "Среднее за день";
+"vs prior 7 days" = "По сравнению с предыдущими 7 днями";
+"Estimated personal spend" = "Расчётные личные расходы";
+"Daily spend (last 30d)" = "Расходы по дням (последние 30 дней)";
+"Quota buckets" = "Группы квот";
+"Estimated spend by provider" = "Расчётные расходы по поставщикам";

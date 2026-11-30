@@ -37,6 +37,11 @@ struct PluginAPIKeyProviderImplementation: ProviderImplementation {
     @MainActor
     func isAvailable(context: ProviderAvailabilityContext) -> Bool {
         if self.spec.availability == .always { return true }
+        if self.spec.availability == .configuredEndpoint {
+            return self.spec.endpoint?.isAvailable(environment: self.endpointEnvironment(
+                settings: context.settings,
+                environment: context.environment)) ?? false
+        }
         guard self.spec.endpoint?.isAvailable(environment: context.environment) ?? true else { return false }
         if self.spec.apiKey(environment: context.environment) != nil ||
             ProviderDescriptorRegistry.descriptor(for: self.id).credentials?
@@ -72,16 +77,18 @@ struct PluginAPIKeyProviderImplementation: ProviderImplementation {
 
     @MainActor
     func settingsFields(context: ProviderSettingsContext) -> [ProviderSettingsFieldDescriptor] {
-        guard let field = self.spec.apiKeyField else { return [] }
-        var fields = [ProviderSettingsFieldDescriptor(
-            id: field.id,
-            title: field.title,
-            subtitle: field.subtitle,
-            kind: .secure,
-            placeholder: field.placeholder,
-            binding: context.providerConfigBinding(.apiKey),
-            actions: field.action.map { [.openURL(id: $0.id, title: $0.title, url: URL(string: $0.url))] } ?? [],
-            isVisible: nil)]
+        var fields: [ProviderSettingsFieldDescriptor] = []
+        if let field = self.spec.apiKeyField {
+            fields.append(ProviderSettingsFieldDescriptor(
+                id: field.id,
+                title: field.title,
+                subtitle: field.subtitle,
+                kind: .secure,
+                placeholder: field.placeholder,
+                binding: context.providerConfigBinding(.apiKey),
+                actions: field.action.map { [.openURL(id: $0.id, title: $0.title, url: URL(string: $0.url))] } ?? [],
+                isVisible: nil))
+        }
         if let workspace = self.spec.workspaceField {
             fields.append(self.textField(workspace.field, binding: context.providerConfigBinding(.workspace)))
         }
@@ -96,6 +103,20 @@ struct PluginAPIKeyProviderImplementation: ProviderImplementation {
                 } ?? []))
         }
         return fields
+    }
+
+    @MainActor
+    func dashboardURL(settings: SettingsStore, environment: [String: String]) -> URL? {
+        guard let endpoint = self.spec.endpoint, endpoint.opensAsDashboard else { return nil }
+        return endpoint.url(environment: self.endpointEnvironment(settings: settings, environment: environment))
+    }
+
+    @MainActor
+    private func endpointEnvironment(settings: SettingsStore, environment: [String: String]) -> [String: String] {
+        ProviderConfigEnvironment.applyProviderConfigOverrides(
+            base: environment,
+            provider: self.id,
+            config: settings.providerConfig(for: self.id))
     }
 
     @MainActor

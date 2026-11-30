@@ -103,6 +103,39 @@ struct StatusMenuTests {
     }
 
     @Test
+    func `aperture menu offers the dashboard only for a valid endpoint`() {
+        self.disableMenuCardsForTesting()
+        let settings = self.makeSettings()
+        settings.statusChecksEnabled = false
+        settings.refreshFrequency = .manual
+        settings.mergeIcons = false
+        enableTestProviders([.aperture], settings: settings)
+
+        let fetcher = UsageFetcher()
+        let store = UsageStore(fetcher: fetcher, browserDetection: BrowserDetection(cacheTTL: 0), settings: settings)
+        let controller = StatusItemController(
+            store: store,
+            settings: settings,
+            account: fetcher.loadAccountInfo(),
+            updater: DisabledUpdaterController(),
+            preferencesSelection: PreferencesSelection(),
+            statusBar: self.makeStatusBarForTesting())
+
+        for endpoint in ["http://fixture.example.com", "https://fixture.example.com/v1"] {
+            settings.updateProviderConfig(provider: .aperture, affectsBackgroundWork: false) {
+                $0.enterpriseHost = endpoint
+            }
+            let expectedURL = endpoint.hasPrefix("https:") ? endpoint : nil
+            let menu = controller.makeMenu(for: .aperture)
+            controller.menuWillOpen(menu)
+            let action = menu.items.first { $0.action == #selector(StatusItemController.openDashboard) }
+            #expect((action != nil) == (expectedURL != nil))
+            #expect(controller.dashboardURL(for: .aperture, environment: [:])?.absoluteString == expectedURL)
+            controller.menuDidClose(menu)
+        }
+    }
+
+    @Test
     func `zai dashboard action follows selected region`() {
         self.disableMenuCardsForTesting()
         let settings = self.makeSettings()

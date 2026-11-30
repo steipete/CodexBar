@@ -2864,3 +2864,14 @@
 "MiMo is rate limiting requests. Try again later." = "MiMo 正在限制请求频率。请稍后重试。";
 "MiMo request failed. Try refreshing later." = "MiMo 请求失败。请稍后尝试刷新。";
 "Skip cost refresh" = "跳过费用刷新";
+"Tailscale Aperture" = "Tailscale Aperture";
+"Aperture HTTPS URL" = "Aperture HTTPS 网址";
+"Connect to Tailscale to fetch Aperture usage." = "连接 Tailscale 以获取 Aperture 用量。";
+"Today so far" = "今日截至目前";
+"Last 7 full days" = "最近 7 个完整日";
+"Daily average" = "日均支出";
+"vs prior 7 days" = "与再前 7 天相比";
+"Estimated personal spend" = "个人预估支出";
+"Daily spend (last 30d)" = "每日支出（最近 30 天）";
+"Quota buckets" = "配额组";
+"Estimated spend by provider" = "各提供商的预估支出";

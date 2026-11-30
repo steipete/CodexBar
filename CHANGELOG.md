@@ -2,6 +2,10 @@
 
 ## 0.85.1 — Unreleased
 
+### Added
+
+- Tailscale Aperture: show personal quota buckets and estimated spend from a configured HTTPS gateway without an API key.
+
 ## 0.85.0 — 2026-11-21
 
 ### Highlights

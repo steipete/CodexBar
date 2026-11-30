@@ -2876,3 +2876,14 @@
 "MiMo is rate limiting requests. Try again later." = "MiMo تعداد درخواست‌ها را محدود کرده است. بعداً دوباره امتحان کنید.";
 "MiMo request failed. Try refreshing later." = "درخواست MiMo ناموفق بود. بعداً دوباره تازه‌سازی کنید.";
 "Skip cost refresh" = "رد کردن به‌روزرسانی هزینه";
+"Tailscale Aperture" = "Tailscale Aperture";
+"Aperture HTTPS URL" = "نشانی HTTPS برای Aperture";
+"Connect to Tailscale to fetch Aperture usage." = "برای دریافت داده‌های مصرف Aperture به Tailscale متصل شوید.";
+"Today so far" = "امروز تا این لحظه";
+"Last 7 full days" = "۷ روز کامل گذشته";
+"Daily average" = "میانگین روزانه";
+"vs prior 7 days" = "در مقایسه با ۷ روز قبل";
+"Estimated personal spend" = "هزینهٔ شخصی برآوردشده";
+"Daily spend (last 30d)" = "هزینهٔ روزانه (۳۰ روز گذشته)";
+"Quota buckets" = "گروه‌های سهمیه";
+"Estimated spend by provider" = "هزینهٔ برآوردشده به تفکیک ارائه‌دهنده";

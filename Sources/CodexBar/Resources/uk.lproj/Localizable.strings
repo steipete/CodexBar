@@ -2873,3 +2873,14 @@
 "MiMo is rate limiting requests. Try again later." = "MiMo обмежує частоту запитів. Спробуйте пізніше.";
 "MiMo request failed. Try refreshing later." = "Запит до MiMo не виконано. Спробуйте оновити пізніше.";
 "Skip cost refresh" = "Пропустити оновлення вартості";
+"Tailscale Aperture" = "Tailscale Aperture";
+"Aperture HTTPS URL" = "URL HTTPS для Aperture";
+"Connect to Tailscale to fetch Aperture usage." = "Підключіться до Tailscale, щоб отримати дані про використання Aperture.";
+"Today so far" = "Сьогодні на цей час";
+"Last 7 full days" = "Останні 7 повних днів";
+"Daily average" = "Середнє за день";
+"vs prior 7 days" = "Порівняно з попередніми 7 днями";
+"Estimated personal spend" = "Орієнтовні особисті витрати";
+"Daily spend (last 30d)" = "Витрати за днями (останні 30 днів)";
+"Quota buckets" = "Групи квот";
+"Estimated spend by provider" = "Орієнтовні витрати за постачальниками";

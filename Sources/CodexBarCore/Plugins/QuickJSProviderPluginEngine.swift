@@ -19,6 +19,7 @@ private enum QuickJSHostFunction: Int32 {
     case log
     case nextDailyReset
     case addMonths
+    case localDate
     case pct
     case amountFromPercent
     case isDetailLabel
@@ -529,6 +530,7 @@ final class QuickJSProviderPluginEngine: ProviderPluginEngine, @unchecked Sendab
             (.log, "log", 1),
             (.nextDailyReset, "nextDailyReset", 2),
             (.addMonths, "addMonths", 3),
+            (.localDate, "localDate", 2),
             (.pct, "pct", 2),
             (.amountFromPercent, "amountFromPercent", 2),
             (.isDetailLabel, "isDetailLabel", 1),
@@ -588,6 +590,8 @@ final class QuickJSProviderPluginEngine: ProviderPluginEngine, @unchecked Sendab
                 return try self.hostNextDailyReset(values)
             case .addMonths:
                 return try self.hostAddMonths(values)
+            case .localDate:
+                return try self.hostLocalDate(values)
             case .pct:
                 return try self.hostPercentage(values)
             case .amountFromPercent:
@@ -596,17 +600,19 @@ final class QuickJSProviderPluginEngine: ProviderPluginEngine, @unchecked Sendab
                 let label = try values.first.map { try self.string(from: $0) } ?? ""
                 return JS_NewBool(self.context, (try? ProviderDetailSection.Row(label: label, value: "—")) != nil)
             case .formatCurrency:
-                var amount = 0.0
-                guard values.count == 2, JS_ToFloat64(self.context, &amount, values[0]) == 0 else {
-                    throw ProviderPluginError.script("currency requires an amount and currency code")
-                }
-                return try self.makeString(UsageFormatter.currencyString(
-                    amount,
-                    currencyCode: self.string(from: values[1])))
+                return try self.hostFormatCurrency(values)
             }
         } catch {
             return self.throwError(error)
         }
+    }
+
+    private func hostFormatCurrency(_ values: UnsafeBufferPointer<JSValue>) throws -> JSValue {
+        var amount = 0.0
+        guard values.count == 2, JS_ToFloat64(self.context, &amount, values[0]) == 0 else {
+            throw ProviderPluginError.script("currency requires an amount and currency code")
+        }
+        return try self.makeString(UsageFormatter.currencyString(amount, currencyCode: self.string(from: values[1])))
     }
 
     private func hostDefineProvider(_ values: UnsafeBufferPointer<JSValue>) throws -> JSValue {
@@ -790,6 +796,18 @@ final class QuickJSProviderPluginEngine: ProviderPluginEngine, @unchecked Sendab
         }
         return try JS_NewFloat64(self.context, ProviderPluginDate.addMonths(
             milliseconds: milliseconds, months: months, timeZone: self.string(from: arguments[2])))
+    }
+
+    private func hostLocalDate(_ arguments: UnsafeBufferPointer<JSValue>) throws -> JSValue {
+        guard arguments.count == 2, self.fetchState != nil else {
+            throw ProviderPluginError.script("local date bridge is unavailable")
+        }
+        var milliseconds = Double.nan
+        guard JS_ToFloat64(self.context, &milliseconds, arguments[0]) == 0 else {
+            throw ProviderPluginError.script("invalid local date arguments")
+        }
+        return try self.makeString(ProviderPluginDate.localDate(
+            milliseconds: milliseconds, timeZone: self.string(from: arguments[1])))
     }
 
     private func hostNextDailyReset(_ arguments: UnsafeBufferPointer<JSValue>) throws -> JSValue {

@@ -2869,3 +2869,14 @@
 "MiMo is rate limiting requests. Try again later." = "MiMo beperkt het aantal verzoeken. Probeer het later opnieuw.";
 "MiMo request failed. Try refreshing later." = "Het MiMo-verzoek is mislukt. Probeer later opnieuw te vernieuwen.";
 "Skip cost refresh" = "Vernieuwen van kosten overslaan";
+"Tailscale Aperture" = "Tailscale Aperture";
+"Aperture HTTPS URL" = "HTTPS-URL van Aperture";
+"Connect to Tailscale to fetch Aperture usage." = "Maak verbinding met Tailscale om het gebruik van Aperture op te halen.";
+"Today so far" = "Vandaag tot nu toe";
+"Last 7 full days" = "Laatste 7 volledige dagen";
+"Daily average" = "Dagelijks gemiddelde";
+"vs prior 7 days" = "Ten opzichte van de vorige 7 dagen";
+"Estimated personal spend" = "Geschatte persoonlijke uitgaven";
+"Daily spend (last 30d)" = "Dagelijkse uitgaven (laatste 30 dagen)";
+"Quota buckets" = "Quotagroepen";
+"Estimated spend by provider" = "Geschatte uitgaven per aanbieder";
