@@ -2,6 +2,10 @@
 
 ## 0.85.1 — Unreleased
 
+### Added
+
+- Morse: show the account's prepaid balance, or a limited API key's remaining spend and limit, through the official key endpoint.
+
 ## 0.85.0 — 2026-11-21
 
 ### Highlights

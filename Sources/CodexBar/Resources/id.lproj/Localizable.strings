@@ -2868,6 +2868,13 @@
 "TrustedRouter is rate limiting requests. Try again later." = "TrustedRouter membatasi frekuensi permintaan. Coba lagi nanti.";
 "TrustedRouter request failed. Try refreshing later." = "Permintaan TrustedRouter gagal. Coba segarkan lagi nanti.";
 "TrustedRouter returned an unrecognized response. Update CodexBar and try again." = "TrustedRouter mengembalikan respons yang tidak dikenali. Perbarui CodexBar dan coba lagi.";
+
+"Morse" = "Morse";
+"Show Morse usage" = "Tampilkan penggunaan Morse";
+"Morse is rate limiting requests. Try again later." = "Morse membatasi frekuensi permintaan. Coba lagi nanti.";
+"Morse request failed. Try refreshing later." = "Permintaan Morse gagal. Coba segarkan lagi nanti.";
+"Morse returned an unrecognized response. Update CodexBar and try again." = "Morse mengembalikan respons yang tidak dikenali. Perbarui CodexBar dan coba lagi.";
+
 "MiMo returned an unrecognized response. Update CodexBar and try again." = "MiMo mengembalikan respons yang tidak dikenali. Perbarui CodexBar dan coba lagi.";
 "China mainland" = "Tiongkok daratan";
 "Singapore" = "Singapura";
