@@ -438,21 +438,36 @@ struct CodexWeeklyResetConfirmation: Sendable {
         }) else {
             return .nonMonotonicCreditObservationTime
         }
-        let inventories = creditSnapshots.map { credits -> [AvailableCreditIdentity: Int]? in
+        let inventories = creditSnapshots.compactMap { credits -> [AvailableCreditIdentity: Int]? in
             let available = credits.availableCredits(at: credits.updatedAt)
-            guard credits.availableCount > 0, available.count == credits.availableCount else { return nil }
+            guard available.count == credits.availableCount else { return nil }
             return available.reduce(into: [:]) { inventory, credit in
                 let identity = AvailableCreditIdentity(
                     id: credit.id, resetType: credit.resetType, expiresAt: credit.expiresAt)
                 inventory[identity, default: 0] += 1
             }
         }
-        guard let firstInventory = inventories.first, let first = firstInventory,
-              inventories.allSatisfy({ $0 != nil })
-        else {
-            return .inconsistentAvailableCreditCount
+        guard inventories.count == creditSnapshots.count,
+              let first = inventories.first, !first.isEmpty
+        else { return .inconsistentAvailableCreditCount }
+
+        // With no historical inventory, matching fresh reads can confirm an early reset immediately.
+        // Keep that path strict because it does not require a later independent observation.
+        if previous.codexResetCredits == nil {
+            guard !inventories.contains(where: \.isEmpty) else { return .inconsistentAvailableCreditCount }
+            return inventories.allSatisfy { $0 == first } ? nil : .changedCreditInventory
         }
-        return inventories.allSatisfy { $0 == first } ? nil : .changedCreditInventory
+
+        for index in inventories.indices.dropFirst() {
+            // Compare what was still valid at the next read. An expired credit can disappear
+            // without having been redeemed, so expiry alone still requires delayed confirmation.
+            let observedAt = creditSnapshots[index].updatedAt
+            let expected = inventories[index - 1].filter { credit, _ in
+                credit.expiresAt.map { $0 > observedAt } ?? true
+            }
+            guard expected == inventories[index] else { return .changedCreditInventory }
+        }
+        return nil
     }
 
     private static func isSupportedDelayedBoundary(previous: Date, current: Date) -> Bool {

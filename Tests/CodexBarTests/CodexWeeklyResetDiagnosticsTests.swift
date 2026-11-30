@@ -49,6 +49,75 @@ struct CodexWeeklyResetDiagnosticsTests {
         }
     }
 
+    @Test(arguments: [0, 3])
+    func `natural credit expiry allows an independently confirmed weekly reset`(remainingCredits: Int) throws {
+        var fixture = Fixture()
+        fixture.previous.usedPercent = 38
+        fixture.initial.usedPercent = 1
+        fixture.confirmation.usedPercent = 1
+        fixture.previous.creditExpiry = fixture.initial.creditTime
+        fixture.previous.additionalCredits = remainingCredits
+        fixture.previous.availableCount = remainingCredits + 1
+        fixture.initial.includesBaseCredit = false
+        fixture.initial.additionalCredits = remainingCredits
+        fixture.initial.availableCount = remainingCredits
+        fixture.confirmation.includesBaseCredit = false
+        fixture.confirmation.additionalCredits = remainingCredits
+        fixture.confirmation.availableCount = remainingCredits
+
+        #expect(CodexWeeklyResetConfirmation.confirmationDecision(
+            previous: fixture.previous.snapshot,
+            initial: fixture.initial.snapshot,
+            confirmation: fixture.confirmation.snapshot) == .preservePrevious)
+
+        let candidate = try #require(fixture.creation().candidate)
+        var current = fixture.confirmation
+        current.updatedAt = fixture.observedAt.addingTimeInterval(300)
+        current.creditTime = current.updatedAt
+        let evaluation = CodexWeeklyResetConfirmation.evaluateDelayedCandidate(
+            previous: fixture.previous.snapshot,
+            candidate: candidate,
+            current: current.snapshot,
+            currentIsExactOAuth: true,
+            observedAt: current.updatedAt)
+        #expect(evaluation.decision == .publishCurrent)
+        #expect(evaluation.reason == .confirmedObservation)
+    }
+
+    @Test
+    func `a credit missing before its recorded expiry still blocks delayed confirmation`() {
+        var fixture = Fixture()
+        fixture.previous.creditExpiry = fixture.initial.creditTime.addingTimeInterval(0.5)
+        fixture.previous.additionalCredits = 3
+        fixture.previous.availableCount = 4
+        fixture.initial.includesBaseCredit = false
+        fixture.initial.additionalCredits = 3
+        fixture.initial.availableCount = 3
+        fixture.confirmation.includesBaseCredit = false
+        fixture.confirmation.additionalCredits = 3
+        fixture.confirmation.availableCount = 3
+
+        #expect(fixture.creation().reason == .changedCreditInventory)
+    }
+
+    @Test
+    func `expiry between fresh reads does not establish reset evidence without historical inventory`() {
+        var fixture = Fixture()
+        fixture.previous.hasCredits = false
+        fixture.initial.creditExpiry = fixture.confirmation.creditTime
+        fixture.initial.additionalCredits = 3
+        fixture.initial.availableCount = 4
+        fixture.confirmation.includesBaseCredit = false
+        fixture.confirmation.additionalCredits = 3
+        fixture.confirmation.availableCount = 3
+
+        #expect(CodexWeeklyResetConfirmation.confirmationDecision(
+            previous: fixture.previous.snapshot,
+            initial: fixture.initial.snapshot,
+            confirmation: fixture.confirmation.snapshot) == .preservePrevious)
+        #expect(fixture.creation().reason == .changedCreditInventory)
+    }
+
     @Test
     func `candidate diagnostics report the first failed prerequisite`() {
         var fixture = Fixture()
@@ -280,6 +349,8 @@ struct CodexWeeklyResetDiagnosticsTests {
         var hasCredits = true
         var creditTime: Date
         var availableCount = 1
+        var includesBaseCredit = true
+        var additionalCredits = 0
         var creditID = "sentinel-credit"
         var creditExpiry = expiry
 
@@ -291,17 +362,12 @@ struct CodexWeeklyResetDiagnosticsTests {
         }
 
         var snapshot: UsageSnapshot {
+            let additional = (0..<self.additionalCredits).map {
+                self.credit(id: "additional-\($0)", expiresAt: expiry)
+            }
+            let base = self.includesBaseCredit ? [self.credit(id: self.creditID, expiresAt: self.creditExpiry)] : []
             let credits = CodexRateLimitResetCreditsSnapshot(
-                credits: [CodexRateLimitResetCredit(
-                    id: self.creditID,
-                    resetType: "codex_rate_limits",
-                    status: .available,
-                    grantedAt: epoch,
-                    expiresAt: self.creditExpiry,
-                    redeemStartedAt: nil,
-                    redeemedAt: nil,
-                    title: nil,
-                    description: nil)],
+                credits: base + additional,
                 availableCount: self.availableCount,
                 updatedAt: self.creditTime)
             return UsageSnapshot(
@@ -317,6 +383,19 @@ struct CodexWeeklyResetDiagnosticsTests {
                     accountOrganization: "sentinel-workspace",
                     loginMethod: self.plan),
                 dataConfidence: self.confidence)
+        }
+
+        private func credit(id: String, expiresAt: Date) -> CodexRateLimitResetCredit {
+            CodexRateLimitResetCredit(
+                id: id,
+                resetType: "codex_rate_limits",
+                status: .available,
+                grantedAt: epoch,
+                expiresAt: expiresAt,
+                redeemStartedAt: nil,
+                redeemedAt: nil,
+                title: nil,
+                description: nil)
         }
     }
 }
