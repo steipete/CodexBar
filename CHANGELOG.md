@@ -2,6 +2,10 @@
 
 ## 0.85.1 — Unreleased
 
+### Fixed
+
+- Kimi: say when the shared monthly Total usage pool is unavailable and point to a browser or Desktop sign-in, so API-key-only cards no longer imply the Code windows are all that remains (#5221).
+
 ## 0.85.0 — 2026-11-21
 
 ### Highlights

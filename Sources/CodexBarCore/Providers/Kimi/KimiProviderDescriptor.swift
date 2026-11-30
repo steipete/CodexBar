@@ -1,6 +1,9 @@
 import Foundation
 
 public enum KimiProviderDescriptor {
+    /// Note shown when neither the Code API nor a web session reports the shared monthly pool.
+    static let monthlyUsageUnavailableNote =
+        "Total usage is unavailable. Sign in to Kimi in a browser or the Desktop app, then refresh."
     public static let sessionWindowMinutes = 5 * 60
     public static let weeklyWindowMinutes = 7 * 24 * 60
     public static let descriptor: ProviderDescriptor = Self.makeDescriptor()
@@ -118,6 +121,16 @@ public enum KimiProviderDescriptor {
                 menuBarWindowResolver: self.menuBarWindow,
                 widgetRowLimitResolver: { _, _ in 3 },
                 menuCard: ProviderMenuCardPresentation(
+                    usageNotesResolver: { context in
+                        // The shared monthly Total usage pool reaches the snapshot only through the Code
+                        // API's ratio pool or the web membership statistics, so an API-key source can
+                        // leave it unreported while the pool still refuses requests.
+                        guard let snapshot = context.snapshot,
+                              snapshot.primary != nil || snapshot.secondary != nil,
+                              snapshot.extraRateWindows?.contains(where: { $0.id == "kimi-monthly" }) != true
+                        else { return .unhandled }
+                        return .localized([KimiProviderDescriptor.monthlyUsageUnavailableNote])
+                    },
                     resetWindowUsesWeeklyPace: true,
                     blockingQuota: ("kimi-monthly", "Blocked by monthly limit"))),
             fetchPlan: ProviderFetchPlan(

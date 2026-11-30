@@ -1571,6 +1571,7 @@
 "5-hour usage" = "Uso de 5 horas";
 "7-day usage" = "Uso de 7 días";
 "Total usage" = "Uso total";
+"Total usage is unavailable. Sign in to Kimi in a browser or the Desktop app, then refresh." = "O uso total non está dispoñible. Inicia sesión en Kimi nun navegador ou na aplicación de escritorio e actualiza.";
 "claude_oauth_keychain_access_disabled" = "O acceso ao Keychain está desactivado, polo que CodexBar non pode ler os datos de inicio de sesión de Claude.";
 "claude_oauth_keychain_access_revoked" = "As credenciais OAuth de Claude non están dispoñibles actualmente para CodexBar. Preme Actualizar para tentar acceder de novo ou cambia a orixe de uso de Claude a CLI/Web.";
 "claude_showing_last_known_usage" = "Mostrando o último uso coñecido, capturado %@.";
