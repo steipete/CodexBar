@@ -25,7 +25,7 @@ struct StepFunProviderImplementation: ProviderImplementation {
         case .off:
             false
         case .manual:
-            !context.settings.stepfunToken.isEmpty
+            !context.settings.stepfunSettingsSnapshot(tokenOverride: nil).manualToken.isEmpty
         case .auto:
             // Auto can recover from environment credentials or a validated browser session.
             true

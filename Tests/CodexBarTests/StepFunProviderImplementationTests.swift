@@ -29,6 +29,20 @@ struct StepFunProviderImplementationTests {
     }
 
     @Test
+    func `manual mode resolves the selected token account`() {
+        let settings = testSettingsStore(
+            suiteName: "StepFunProviderImplementationTests-manual-account",
+            userDefaults: InMemoryUserDefaults())
+        settings.stepfunCookieSource = .manual
+        settings.stepfunToken = ""
+        settings.addTokenAccount(provider: .stepfun, label: "Saved session", token: "saved-account-token")
+
+        #expect(settings.stepfunToken.isEmpty)
+        #expect(settings.stepfunSettingsSnapshot(tokenOverride: nil).manualToken == "saved-account-token")
+        #expect(StepFunProviderImplementation().isAvailable(context: Self.context(settings: settings)))
+    }
+
+    @Test
     func `off mode stays unavailable`() {
         let settings = testSettingsStore(
             suiteName: "StepFunProviderImplementationTests-off",
