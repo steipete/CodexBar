@@ -50,4 +50,4 @@ accent is `#527BC3`.
 
 ## Operator
 
-Morse is operated by Watermark Labs, Inc., as identified in its [Terms of Service](https://trymorse.ai/terms).
+Morse is operated by Watermark Labs, Inc.
