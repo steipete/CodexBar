@@ -40,13 +40,13 @@ package enum ManagedCodexAccountLock {
     }
 
     private static func acquire(_ url: URL) throws -> Int32 {
-        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-        let descriptor = url.path.withCString { open($0, O_RDWR | O_CREAT | O_CLOEXEC | O_NOFOLLOW, mode_t(0o600)) }
-        guard descriptor >= 0 else { throw ManagedCodexAccountLockError.unavailable }
-        var status = stat()
-        guard fstat(descriptor, &status) == 0, status.st_mode & mode_t(S_IFMT) == mode_t(S_IFREG),
-              status.st_uid == getuid(), status.st_nlink == 1, fchmod(descriptor, mode_t(0o600)) == 0
-        else { _ = close(descriptor); throw ManagedCodexAccountLockError.unavailable }
+        // Directory errors propagate; open and validation failures are `.unavailable`.
+        let descriptor: Int32
+        do {
+            descriptor = try PrivateLockFile.openDescriptor(at: url)
+        } catch is POSIXError {
+            throw ManagedCodexAccountLockError.unavailable
+        }
         guard flock(descriptor, LOCK_EX | LOCK_NB) == 0 else {
             let busy = errno == EWOULDBLOCK || errno == EAGAIN
             _ = close(descriptor)
