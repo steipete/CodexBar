@@ -9,6 +9,8 @@ public enum StepFunProviderDescriptor {
     }
 
     private static let credentials = ProviderCredentialAdapter(
+        usesRegion: true,
+        usesSecretKey: true,
         tokenResolver: { kind, environment, _ in
             guard kind == .primary, let token = StepFunSettingsReader.token(environment: environment) else {
                 return nil
