@@ -24,7 +24,7 @@ extension StatusItemController {
         guard !Task.isCancelled else { return }
         self.loginPhase = .idle
         self.presentAntigravityLoginResult(result)
-        let outcome = self.describe(result.outcome)
+        let outcome = self.describe(result.outcome, accountLabel: "email")
         self.loginLogger.info("Antigravity login", metadata: ["outcome": outcome])
         if case .success = result.outcome {
             self.postLoginNotification(for: .antigravity)
