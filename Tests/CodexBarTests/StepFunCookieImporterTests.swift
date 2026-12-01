@@ -43,6 +43,21 @@ struct StepFunCookieImporterTests {
     }
 
     @Test
+    func `international cookie query and extraction target platform stepfun ai`() {
+        let query = StepFunCookieImporter.cookieQuery(region: .international)
+        let sources = [Self.source(
+            label: "Chrome",
+            records: [
+                Self.cookie(name: "Oasis-Token", value: "international-token", domain: ".platform.stepfun.ai"),
+                Self.cookie(name: "Oasis-Token", value: "china-token", domain: "platform.stepfun.com"),
+            ])]
+
+        #expect(query.domains == ["platform.stepfun.ai"])
+        #expect(StepFunCookieImporter.sessionInfos(from: sources, region: .international).map(\.token) ==
+            ["international-token"])
+    }
+
+    @Test
     func `accepts an Oasis-Token scoped to the exact API path`() {
         let path = "/api/step.openapi.devcenter.Dashboard/QueryStepPlanRateLimit"
         let sources = [Self.source(

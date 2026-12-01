@@ -1,5 +1,5 @@
 ---
-summary: "StepFun provider data sources: username + password login for Step Plan rate limits and subscription plan name."
+summary: "StepFun provider data sources and China/international routing for Step Plan rate limits and subscription plan name."
 read_when:
   - Adding or tweaking StepFun rate limit parsing
   - Updating StepFun login flow
@@ -14,20 +14,25 @@ authenticated via an Oasis-Token obtained through a username + password login fl
 ## Data sources
 
 1. **Authentication**:
-   - **Auto mode (default UI)**: Settings shows an **Open StepFun Platform** button. The button opens
-     `https://platform.stepfun.com/account-overview`; CodexBar then imports the existing browser session cookie.
+   - **Region**: Choose China mainland (`platform.stepfun.com`) or International (`platform.stepfun.ai`).
+     Existing installations default to China mainland. The selected region controls the dashboard, browser-cookie
+     domain, login/refresh endpoints, usage endpoints, and token-cache isolation.
+   - **Auto mode (default UI)**: Settings shows an **Open StepFun Platform** button. The button opens the
+     `account-overview` page on the selected region's platform; CodexBar then imports the existing browser session cookie.
    - **Legacy username/password**: Existing `STEPFUN_USERNAME` + `STEPFUN_PASSWORD` or saved configuration
      remains supported for backward compatibility. The Auto settings keep the username/password fields so existing
      users can update or clear credentials that remain active.
    - **Manual mode**: Paste an Oasis-Token directly in Settings → Providers → StepFun.
    - **Environment variables**: `STEPFUN_USERNAME` + `STEPFUN_PASSWORD`, or `STEPFUN_TOKEN`.
-   - **Browser session recovery (Auto only)**: Import the `Oasis-Token` cookie for `platform.stepfun.com`
-     through the shared browser order when configured credentials are missing, stale, or fail during acquisition.
+   - **Browser session recovery (Auto only)**: Import the `Oasis-Token` cookie for the selected region's
+     `platform.stepfun.com` or `platform.stepfun.ai` host through the shared browser order when configured credentials
+     are missing, stale, or fail during acquisition.
      Each candidate is validated against the Step Plan API and uses the normal token-refresh flow before it is
      rejected. Only validated tokens are cached. Manual and Off modes never import browser sessions.
 
 2. **Rate limit endpoint**
-   - `POST https://platform.stepfun.com/api/step.openapi.devcenter.Dashboard/QueryStepPlanRateLimit`
+   - China: `POST https://platform.stepfun.com/api/step.openapi.devcenter.Dashboard/QueryStepPlanRateLimit`
+   - International: `POST https://platform.stepfun.ai/api/step.openapi.devcenter.Dashboard/QueryStepPlanRateLimit`
    - Request headers: `Cookie: Oasis-Token=<token>`, `Content-Type: application/json`
    - Response fields:
      - `five_hour_usage_left_rate` — remaining fraction for the 5-hour window (e.g. `0.99781543`)
@@ -43,7 +48,8 @@ authenticated via an Oasis-Token obtained through a username + password login fl
        - `credit_buckets` — array of `{ credit_total, credit_residual, expire_at, next_reset_at }`
 
 3. **Plan status endpoint**
-   - `POST https://platform.stepfun.com/api/step.openapi.devcenter.Dashboard/GetStepPlanStatus`
+   - China: `POST https://platform.stepfun.com/api/step.openapi.devcenter.Dashboard/GetStepPlanStatus`
+   - International: `POST https://platform.stepfun.ai/api/step.openapi.devcenter.Dashboard/GetStepPlanStatus`
    - Same auth headers as above
    - Response → `subscription.name` → plan name (e.g. "Plus", "Mini")
    - If this request fails, usage data is still displayed without a plan name.
@@ -72,6 +78,8 @@ authenticated via an Oasis-Token obtained through a username + password login fl
 
 ## Key files
 
+- `Sources/CodexBarCore/Providers/StepFun/StepFunRegion.swift` (China/international URL and cache routing)
+- `Sources/CodexBarCore/Providers/StepFun/StepFunProviderConfig.swift` (legacy token migration and region config)
 - `Sources/CodexBarCore/Providers/StepFun/StepFunProviderDescriptor.swift` (descriptor + web fetch strategy)
 - `Sources/CodexBarCore/Providers/StepFun/StepFunCookieImporter.swift` (browser session import and validation)
 - `Sources/CodexBarCore/Providers/StepFun/StepFunUsageFetcher.swift` (login flow + HTTP client + JSON parser)
@@ -81,3 +89,4 @@ authenticated via an Oasis-Token obtained through a username + password login fl
 - `Tests/CodexBarTests/StepFunUsageFetcherTests.swift`
 - `Tests/CodexBarTests/StepFunCookieImporterTests.swift`
 - `Tests/CodexBarTests/StepFunProviderImplementationTests.swift`
+- `Tests/CodexBarTests/StepFunRegionTests.swift`

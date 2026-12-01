@@ -16,12 +16,12 @@ public enum StepFunCookieImporter {
 
     #if os(macOS)
     private static let cookieClient = BrowserCookieClient()
-    private static let cookieDomains = ["platform.stepfun.com"]
     private static let cookieImportOrder: BrowserCookieImportOrder =
         ProviderDefaults.metadata[.stepfun]?.browserCookieOrder ?? Browser.defaultImportOrder
 
     static func sessionCandidates(
         browserDetection: BrowserDetection,
+        region: StepFunRegion = .chinaMainland,
         logger: ((String) -> Void)? = nil,
         loadRecords: @escaping (Browser, BrowserCookieQuery, ((String) -> Void)?) throws
             -> [BrowserCookieStoreRecords] = { try cookieClient.codexBarRecords(matching: $1, in: $0, logger: $2) })
@@ -32,15 +32,18 @@ public enum StepFunCookieImporter {
             missingError: StepFunUsageError.missingCredentials,
             logger: { logger?("[stepfun-cookie] \($0)") },
             load: { browser in
-                let query = self.cookieQuery()
-                return try self.sessionInfos(from: loadRecords(browser, query, logger))
+                let query = self.cookieQuery(region: region)
+                return try self.sessionInfos(from: loadRecords(browser, query, logger), region: region)
             })
     }
 
-    static func sessionInfos(from sources: [BrowserCookieStoreRecords]) -> [SessionInfo] {
+    static func sessionInfos(
+        from sources: [BrowserCookieStoreRecords],
+        region: StepFunRegion = .chinaMainland) -> [SessionInfo]
+    {
         BrowserCookieProfiles.merge(sources).compactMap { profile in
             guard let record = profile.records
-                .filter({ self.isApplicable($0) && $0.name == "Oasis-Token" })
+                .filter({ self.isApplicable($0, region: region) && $0.name == "Oasis-Token" })
                 .max(by: { $0.path.count < $1.path.count })
             else {
                 return nil
@@ -51,18 +54,21 @@ public enum StepFunCookieImporter {
         }
     }
 
-    static func cookieQuery(referenceDate: Date = Date()) -> BrowserCookieQuery {
+    static func cookieQuery(
+        region: StepFunRegion = .chinaMainland,
+        referenceDate: Date = Date()) -> BrowserCookieQuery
+    {
         BrowserCookieQuery(
-            domains: self.cookieDomains,
+            domains: region.cookieDomains,
             domainMatch: .exact,
             includeExpired: false,
             referenceDate: referenceDate)
     }
 
-    private static func isApplicable(_ record: BrowserCookieRecord) -> Bool {
+    private static func isApplicable(_ record: BrowserCookieRecord, region: StepFunRegion) -> Bool {
         let domain = record.domain.lowercased()
         let host = domain.hasPrefix(".") ? String(domain.dropFirst()) : domain
-        guard host == "platform.stepfun.com" else { return false }
+        guard region.cookieDomains.contains(host) else { return false }
 
         let destination = "/api/step.openapi.devcenter.Dashboard/QueryStepPlanRateLimit"
         let path = record.path.isEmpty ? "/" : record.path

@@ -971,7 +971,7 @@ struct StepFunTokenRefreshTests {
                 return Self.jsonResponse(for: request, statusCode: 404, body: #"{"error":"unexpected"}"#)
             }
 
-            let strategy = StepFunWebFetchStrategy(browserSessionLoader: { _ in
+            let strategy = StepFunWebFetchStrategy(browserSessionLoader: { _, _ in
                 AnySequence([
                     StepFunCookieImporter.SessionInfo(
                         token: "browser-access...browser-refresh",
@@ -1021,7 +1021,7 @@ struct StepFunTokenRefreshTests {
                 return Self.jsonResponse(for: request, statusCode: 404, body: #"{"error":"unexpected"}"#)
             }
 
-            let strategy = StepFunWebFetchStrategy(browserSessionLoader: { _ in
+            let strategy = StepFunWebFetchStrategy(browserSessionLoader: { _, _ in
                 AnySequence([
                     StepFunCookieImporter.SessionInfo(
                         token: "browser-access...browser-refresh",
@@ -1057,7 +1057,7 @@ struct StepFunTokenRefreshTests {
                 return Self.jsonResponse(for: request, statusCode: 404, body: #"{"error":"unexpected"}"#)
             }
 
-            let strategy = StepFunWebFetchStrategy(browserSessionLoader: { _ in
+            let strategy = StepFunWebFetchStrategy(browserSessionLoader: { _, _ in
                 loaderCalls.setValue(loaderCalls.value + 1)
                 return AnySequence([])
             })
@@ -1113,7 +1113,7 @@ struct StepFunTokenRefreshTests {
                 return Self.jsonResponse(for: request, statusCode: 404, body: #"{"error":"unexpected"}"#)
             }
 
-            let strategy = StepFunWebFetchStrategy(browserSessionLoader: { _ in
+            let strategy = StepFunWebFetchStrategy(browserSessionLoader: { _, _ in
                 AnySequence([
                     StepFunCookieImporter.SessionInfo(
                         token: "browser-access...browser-refresh",
@@ -1169,7 +1169,7 @@ struct StepFunTokenRefreshTests {
                 return Self.jsonResponse(for: request, statusCode: 404, body: #"{"error":"unexpected"}"#)
             }
 
-            let strategy = StepFunWebFetchStrategy(browserSessionLoader: { _ in
+            let strategy = StepFunWebFetchStrategy(browserSessionLoader: { _, _ in
                 AnySequence([
                     StepFunCookieImporter.SessionInfo(
                         token: "old-access...old-refresh",
@@ -1207,7 +1207,7 @@ struct StepFunTokenRefreshTests {
                 return Self.jsonResponse(for: request, statusCode: 404, body: #"{"error":"unexpected"}"#)
             }
 
-            let strategy = StepFunWebFetchStrategy(browserSessionLoader: { _ in
+            let strategy = StepFunWebFetchStrategy(browserSessionLoader: { _, _ in
                 AnySequence([
                     StepFunCookieImporter.SessionInfo(token: "bad-one", sourceLabel: "Chrome"),
                     StepFunCookieImporter.SessionInfo(token: "bad-two", sourceLabel: "Safari"),
@@ -1237,7 +1237,7 @@ struct StepFunTokenRefreshTests {
             StepFunStubURLProtocol.handler = { request in
                 Self.jsonResponse(for: request, statusCode: 500, body: #"{"error":"unexpected"}"#)
             }
-            let strategy = StepFunWebFetchStrategy(browserSessionLoader: { _ in AnySequence([]) })
+            let strategy = StepFunWebFetchStrategy(browserSessionLoader: { _, _ in AnySequence([]) })
             let settings = ProviderSettingsSnapshot.make(
                 stepfun: ProviderSettingsSnapshot.StepFunProviderSettings(cookieSource: .auto))
 
@@ -1258,7 +1258,7 @@ struct StepFunTokenRefreshTests {
             StepFunStubURLProtocol.handler = { request in
                 Self.jsonResponse(for: request, statusCode: 500, body: #"{"error":"unexpected"}"#)
             }
-            let strategy = StepFunWebFetchStrategy(browserSessionLoader: { _ in
+            let strategy = StepFunWebFetchStrategy(browserSessionLoader: { _, _ in
                 loaderCalls.setValue(loaderCalls.value + 1)
                 return AnySequence([])
             })
@@ -1562,7 +1562,7 @@ extension StepFunTokenRefreshTests {
                 return Self.jsonResponse(for: request, statusCode: 404, body: #"{"error":"unexpected"}"#)
             }
 
-            let strategy = StepFunWebFetchStrategy(browserSessionLoader: { _ in
+            let strategy = StepFunWebFetchStrategy(browserSessionLoader: { _, _ in
                 AnySequence([
                     StepFunCookieImporter.SessionInfo(token: "stale-browser", sourceLabel: "Chrome"),
                     StepFunCookieImporter.SessionInfo(token: "stale-browser", sourceLabel: "Chrome"),
@@ -1577,6 +1577,53 @@ extension StepFunTokenRefreshTests {
             #expect(recorder.usageCallCount == 2)
             #expect(recorder.refreshCallCount == 1)
             #expect(CookieHeaderCache.load(provider: .stepfun)?.cookieHeader == "valid-browser")
+        }
+    }
+
+    @Test
+    func `international browser recovery uses international endpoints and cache scope`() async throws {
+        CookieHeaderCache.clear(provider: .stepfun)
+        CookieHeaderCache.clear(provider: .stepfun, scope: StepFunRegion.international.cookieCacheScope)
+        defer {
+            CookieHeaderCache.clear(provider: .stepfun)
+            CookieHeaderCache.clear(provider: .stepfun, scope: StepFunRegion.international.cookieCacheScope)
+        }
+
+        try await self.withStubProtocol { recorder in
+            StepFunStubURLProtocol.handler = { request in
+                #expect(request.url?.host == "platform.stepfun.ai")
+                let path = request.url?.path ?? ""
+                if path.contains("QueryStepPlanRateLimit") {
+                    _ = recorder.recordUsageCall()
+                    return Self.usageResponse(for: request)
+                }
+                if path.contains("GetStepPlanStatus") {
+                    return Self.jsonResponse(
+                        for: request,
+                        body: #"{"status":1,"subscription":{"name":"Plus","plan_type":1,"status":1}}"#)
+                }
+                return Self.jsonResponse(for: request, statusCode: 404, body: #"{"error":"unexpected"}"#)
+            }
+
+            let loadedRegion = LockIsolated<StepFunRegion?>(nil)
+            let strategy = StepFunWebFetchStrategy(browserSessionLoader: { _, region in
+                loadedRegion.setValue(region)
+                return AnySequence([
+                    StepFunCookieImporter.SessionInfo(token: "international-token", sourceLabel: "Chrome"),
+                ])
+            })
+            let settings = ProviderSettingsSnapshot.make(
+                stepfun: ProviderSettingsSnapshot.StepFunProviderSettings(
+                    cookieSource: .auto,
+                    region: .international))
+
+            _ = try await strategy.fetch(self.makeContext(settings: settings))
+
+            #expect(loadedRegion.value == .international)
+            #expect(CookieHeaderCache.load(
+                provider: .stepfun,
+                scope: StepFunRegion.international.cookieCacheScope)?.cookieHeader == "international-token")
+            #expect(CookieHeaderCache.load(provider: .stepfun) == nil)
         }
     }
 }
@@ -1632,7 +1679,7 @@ private final class StepFunStubURLProtocol: URLProtocol {
     }
 
     override static func canInit(with request: URLRequest) -> Bool {
-        request.url?.host == "platform.stepfun.com"
+        request.url?.host == "platform.stepfun.com" || request.url?.host == "platform.stepfun.ai"
     }
 
     override static func canonicalRequest(for request: URLRequest) -> URLRequest {

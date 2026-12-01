@@ -109,6 +109,25 @@ struct StepFunProviderImplementationTests {
     }
 
     @Test
+    func `region picker switches settings and dashboard routing`() throws {
+        let fixture = try ProviderSettingsDescriptorTests().makeSettingsFixture(suite: #function)
+        fixture.settings.stepfunCookieSource = .manual
+        let context = fixture.settingsContext(provider: .stepfun)
+        let implementation = StepFunProviderImplementation()
+        let picker = try #require(implementation.settingsPickers(context: context)
+            .first { $0.id == "stepfun-region" })
+
+        #expect(picker.options.map(\.id) == ["cn", "international"])
+        picker.binding.wrappedValue = "international"
+
+        #expect(fixture.settings.stepfunRegion == .international)
+        #expect(fixture.settings.stepfunSettingsSnapshot(tokenOverride: nil).region == .international)
+        let tokenField = try #require(implementation.settingsFields(context: context)
+            .first { $0.id == "stepfun-token" })
+        #expect(tokenField.subtitle.contains("platform.stepfun.ai"))
+    }
+
+    @Test
     func `dashboard URL points to the account overview page`() {
         #expect(StepFunProviderDescriptor.dashboardURLString == "https://platform.stepfun.com/account-overview")
         #expect(ProviderDescriptorRegistry.descriptor(for: .stepfun).metadata.dashboardURL ==

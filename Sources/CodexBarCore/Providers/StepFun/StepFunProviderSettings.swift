@@ -5,17 +5,20 @@ public struct StepFunProviderSettings: Sendable {
     public let manualToken: String
     public let username: String
     public let password: String
+    public let region: StepFunRegion
 
     public init(
         cookieSource: ProviderCookieSource = .auto,
         manualToken: String = "",
         username: String = "",
-        password: String = "")
+        password: String = "",
+        region: StepFunRegion = .chinaMainland)
     {
         self.cookieSource = cookieSource
         self.manualToken = manualToken
         self.username = username
         self.password = password
+        self.region = region
     }
 }
 

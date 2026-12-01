@@ -27,14 +27,24 @@ extension SettingsStore {
         }
     }
 
-    /// Manual Oasis-Token — stored in the region config field (repurposed for token).
+    /// Manual Oasis-Token — stored in the redacted secretKey field.
     var stepfunToken: String {
-        get { self.configSnapshot.providerConfig(for: .stepfun)?.region ?? "" }
+        get { self.configSnapshot.providerConfig(for: .stepfun)?.stepfunManualToken ?? "" }
         set {
             self.updateProviderConfig(provider: .stepfun) { entry in
-                entry.region = self.normalizedConfigValue(newValue)
+                entry.stepfunManualToken = self.normalizedConfigValue(newValue)
             }
             self.logSecretUpdate(provider: .stepfun, field: "token", value: newValue)
+        }
+    }
+
+    var stepfunRegion: StepFunRegion {
+        get { self.configSnapshot.providerConfig(for: .stepfun)?.stepfunRegion ?? .chinaMainland }
+        set {
+            self.updateProviderConfig(provider: .stepfun) { entry in
+                entry.stepfunRegion = newValue
+            }
+            self.logProviderModeChange(provider: .stepfun, field: "region", value: newValue.rawValue)
         }
     }
 
@@ -55,6 +65,7 @@ extension SettingsStore {
             cookieSource: cookieSettings.cookieSource,
             manualToken: cookieSettings.manualCookieHeader ?? "",
             username: self.stepfunUsername,
-            password: self.stepfunPassword)
+            password: self.stepfunPassword,
+            region: self.stepfunRegion)
     }
 }

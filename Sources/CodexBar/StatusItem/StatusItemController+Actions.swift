@@ -393,6 +393,9 @@ extension StatusItemController: StatusItemMenuPersistentActionDelegate {
         if provider == .minimax {
             return self.settings.minimaxAPIRegion.dashboardURL
         }
+        if provider == .stepfun {
+            return self.settings.stepfunRegion.dashboardURL
+        }
 
         if provider == .opencodego {
             return self.settings.opencodegoDashboardURL

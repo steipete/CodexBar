@@ -2,6 +2,10 @@
 
 ## 0.85.1 — Unreleased
 
+### Added
+
+- StepFun: support China mainland and international regions with separate platform, API, browser-cookie, and token-cache routing; migrate legacy manual tokens without losing existing credentials.
+
 ### Fixed
 
 - StepFun: add a web login button that reuses the signed-in browser session for Step Plan usage, refresh browser tokens before rejection, and keep Manual and Off modes isolated from browser imports.

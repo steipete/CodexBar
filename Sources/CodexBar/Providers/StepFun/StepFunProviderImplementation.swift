@@ -17,6 +17,7 @@ struct StepFunProviderImplementation: ProviderImplementation {
         _ = settings.stepfunUsername
         _ = settings.stepfunPassword
         _ = settings.stepfunToken
+        _ = settings.stepfunRegion
     }
 
     @MainActor
@@ -38,10 +39,8 @@ struct StepFunProviderImplementation: ProviderImplementation {
     }
 
     @MainActor
-    func runLoginFlow(context _: ProviderLoginContext) async -> Bool {
-        if let url = URL(string: StepFunProviderDescriptor.dashboardURLString) {
-            NSWorkspace.shared.open(url)
-        }
+    func runLoginFlow(context: ProviderLoginContext) async -> Bool {
+        NSWorkspace.shared.open(context.controller.settings.stepfunRegion.dashboardURL)
         return false
     }
 
@@ -64,6 +63,14 @@ struct StepFunProviderImplementation: ProviderImplementation {
     @MainActor
     func settingsPickers(context: ProviderSettingsContext) -> [ProviderSettingsPickerDescriptor] {
         [
+            ProviderSettingsPickerDescriptor(
+                id: "stepfun-region",
+                title: "Region",
+                subtitle: "",
+                binding: context.rawValueBinding(\.stepfunRegion, fallback: .chinaMainland),
+                options: StepFunRegion.allCases.map { .init(id: $0.rawValue, title: $0.displayName) },
+                isVisible: nil,
+                onChange: nil),
             ProviderCookieSourceUI.picker(
                 id: "stepfun-cookie-source",
                 context: context,
@@ -77,7 +84,9 @@ struct StepFunProviderImplementation: ProviderImplementation {
                 },
                 title: "Auth source",
                 trailingText: {
-                    ProviderCookieSourceUI.cachedTrailingText(provider: .stepfun)
+                    ProviderCookieSourceUI.cachedTrailingText(
+                        provider: .stepfun,
+                        scope: context.settings.stepfunRegion.cookieCacheScope)
                 }),
         ]
     }
@@ -109,7 +118,8 @@ struct StepFunProviderImplementation: ProviderImplementation {
 
     @MainActor
     func settingsFields(context: ProviderSettingsContext) -> [ProviderSettingsFieldDescriptor] {
-        [
+        let platformHost = context.settings.stepfunRegion.platformBaseURL.host ?? "platform.stepfun.com"
+        return [
             ProviderSettingsFieldDescriptor(
                 id: "stepfun-username",
                 title: "Username",
@@ -131,7 +141,7 @@ struct StepFunProviderImplementation: ProviderImplementation {
             ProviderSettingsFieldDescriptor(
                 id: "stepfun-token",
                 title: "Oasis-Token",
-                subtitle: "Paste the Oasis-Token from a logged-in browser session on platform.stepfun.com.",
+                subtitle: "Paste the Oasis-Token from a logged-in browser session on \(platformHost).",
                 kind: .secure,
                 placeholder: "Oasis-Token=…",
                 binding: context.binding(\.stepfunToken),
@@ -139,7 +149,7 @@ struct StepFunProviderImplementation: ProviderImplementation {
                     ProviderSettingsActionDescriptor.openURL(
                         id: "stepfun-open-platform",
                         title: "Open StepFun Platform",
-                        url: URL(string: StepFunProviderDescriptor.dashboardURLString)),
+                        url: context.settings.stepfunRegion.dashboardURL),
                 ],
                 isVisible: { context.settings.stepfunCookieSource == .manual }),
         ]
