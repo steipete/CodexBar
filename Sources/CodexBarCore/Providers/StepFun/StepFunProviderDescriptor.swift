@@ -184,13 +184,13 @@ struct StepFunWebFetchStrategy: ProviderFetchStrategy {
         do {
             sessions = try self.browserSessionLoader(context.browserDetection)
         } catch {
-            throw originalError
+            throw StepFunUsageError.browserSessionRequired
         }
         try Task.checkCancellation()
 
         let iterator = sessions.makeIterator()
+        var seen = Set<String>()
         let uniqueSessions = AnySequence<(session: StepFunCookieImporter.SessionInfo, token: String)>(AnyIterator {
-            var seen = Set<String>()
             while let session = iterator.next() {
                 let token = StepFunTokenNormalizer.normalize(session.token)
                 guard !token.isEmpty, seen.insert(token).inserted else { continue }
@@ -214,9 +214,9 @@ struct StepFunWebFetchStrategy: ProviderFetchStrategy {
                         sourceLabel: "web")
                 })
         } catch ProviderCandidateRetryRunnerError.noCandidates {
-            throw originalError
+            throw StepFunUsageError.browserSessionRequired
         } catch let error where Self.shouldTryNextBrowserSession(after: error) {
-            throw originalError
+            throw StepFunUsageError.browserSessionRequired
         }
         #else
         throw originalError

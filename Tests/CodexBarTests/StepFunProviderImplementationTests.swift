@@ -39,7 +39,7 @@ struct StepFunProviderImplementationTests {
     }
 
     @Test
-    func `auto mode shows web login action instead of credential fields`() async throws {
+    func `auto mode shows web login action and keeps legacy credential fields`() async throws {
         let fixture = try ProviderSettingsDescriptorTests().makeSettingsFixture(suite: #function)
         fixture.settings.stepfunCookieSource = .auto
         let loginCalls = LockIsolated(0)
@@ -58,7 +58,7 @@ struct StepFunProviderImplementationTests {
         #expect(loginCalls.value == 1)
 
         let visibleFields = implementation.settingsFields(context: context).filter { $0.isVisible?() ?? true }
-        #expect(visibleFields.isEmpty)
+        #expect(visibleFields.map(\.id) == ["stepfun-username", "stepfun-password"])
     }
 
     @Test
@@ -73,6 +73,25 @@ struct StepFunProviderImplementationTests {
 
         let visibleFields = implementation.settingsFields(context: context).filter { $0.isVisible?() ?? true }
         #expect(visibleFields.map(\.id) == ["stepfun-token"])
+    }
+
+    @Test
+    func `legacy credentials remain editable after browser onboarding is added`() throws {
+        let fixture = try ProviderSettingsDescriptorTests().makeSettingsFixture(suite: #function)
+        fixture.settings.stepfunCookieSource = .auto
+        fixture.settings.stepfunUsername = "legacy@example.com"
+        fixture.settings.stepfunPassword = "legacy-password"
+        let context = fixture.settingsContext(provider: .stepfun)
+        let implementation = StepFunProviderImplementation()
+
+        let snapshot = fixture.settings.stepfunSettingsSnapshot(tokenOverride: nil)
+        #expect(snapshot.username == "legacy@example.com")
+        #expect(snapshot.password == "legacy-password")
+
+        let usernameField = try #require(implementation.settingsFields(context: context)
+            .first { $0.id == "stepfun-username" })
+        usernameField.binding.wrappedValue = "updated@example.com"
+        #expect(fixture.settings.stepfunUsername == "updated@example.com")
     }
 
     @Test

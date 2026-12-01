@@ -16,9 +16,9 @@ authenticated via an Oasis-Token obtained through a username + password login fl
 1. **Authentication**:
    - **Auto mode (default UI)**: Settings shows an **Open StepFun Platform** button. The button opens
      `https://platform.stepfun.com/account-overview`; CodexBar then imports the existing browser session cookie.
-     Auto settings do not ask for or store a StepFun password.
    - **Legacy username/password**: Existing `STEPFUN_USERNAME` + `STEPFUN_PASSWORD` or saved configuration
-     remains supported for backward compatibility, but credential fields are no longer exposed in Auto settings.
+     remains supported for backward compatibility. The Auto settings keep the username/password fields so existing
+     users can update or clear credentials that remain active.
    - **Manual mode**: Paste an Oasis-Token directly in Settings → Providers → StepFun.
    - **Environment variables**: `STEPFUN_USERNAME` + `STEPFUN_PASSWORD`, or `STEPFUN_TOKEN`.
    - **Browser session recovery (Auto only)**: Import the `Oasis-Token` cookie for `platform.stepfun.com`

@@ -310,6 +310,7 @@ public struct StepFunUsageSnapshot: Sendable {
 public enum StepFunUsageError: LocalizedError, Sendable {
     case missingCredentials
     case missingToken
+    case browserSessionRequired
     case networkError(String)
     case apiError(String)
     case parseFailed(String)
@@ -323,6 +324,8 @@ public enum StepFunUsageError: LocalizedError, Sendable {
             "Missing StepFun username or password. Set STEPFUN_USERNAME and STEPFUN_PASSWORD environment variables."
         case .missingToken:
             "Missing StepFun authentication token."
+        case .browserSessionRequired:
+            "Open StepFun Platform, sign in, then refresh CodexBar to import the browser session."
         case let .networkError(message):
             "StepFun network error: \(message)"
         case let .apiError(message):
