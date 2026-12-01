@@ -91,14 +91,17 @@ struct GeminiWebPluginTests {
         #expect(await fixture.sessions == 2)
     }
 
-    @Test(arguments: BundledPluginTestSupport.engines)
+    @Test(
+        arguments: BundledPluginTestSupport.engines,
+        [#"{"code":7}"#, #"{"code":16}"#, #"{"details":[{"reason":"UNAUTHENTICATED"}]}"#])
     func `signed out GraphQL permission errors on all candidates classify as authentication expired`(
-        engine: ProviderPluginEngineKind) async
+        engine: ProviderPluginEngineKind,
+        usageStatus: String) async
     {
         let signedOut = #"""
         [{"data":{"viewer":{"rpcs":{"getUsageInfo":null}}},
           "errors":[{"message":"private-auth-error","path":["viewer","rpcs","getUsageInfo"],
-                     "extensions":{"status":{"code":7}}}]}]
+                     "extensions":{"status":\#(usageStatus)}}]}]
         """#
         let fixture = Fixture([(200, signedOut)])
         await #expect {
@@ -111,17 +114,20 @@ struct GeminiWebPluginTests {
         #expect(await fixture.sessions == 1)
     }
 
-    @Test(arguments: BundledPluginTestSupport.engines)
+    @Test(
+        arguments: BundledPluginTestSupport.engines,
+        [#"{"code":7}"#, #"{"code":16}"#, #"{"details":[{"code":"UNAUTHENTICATED"}]}"#])
     func `null getUsageInfo without usage auth error still fails as query drift`(
-        engine: ProviderPluginEngineKind) async
+        engine: ProviderPluginEngineKind,
+        unrelatedStatus: String) async
     {
         let body = #"""
         [{"data":{"viewer":{"rpcs":{"getUsageInfo":null}}},
           "errors":[
             {"message":"private-internal-error","path":["viewer","rpcs","getUsageInfo"],
              "extensions":{"status":{"code":13}}},
-            {"message":"unrelated-permission","path":["viewer","rpcs","getG1Interventions"],
-             "extensions":{"status":{"code":7}}}
+            {"message":"unrelated-auth","path":["viewer","if_workspace_upsell_enabled","rpcs","fetchRecommendations"],
+             "extensions":{"status":\#(unrelatedStatus)}}
           ]}]
         """#
         let fixture = Fixture([(200, body), (200, Self.usage)])
@@ -131,6 +137,23 @@ struct GeminiWebPluginTests {
             guard let error = error as? ProviderFetchClassifiedError else { return false }
             return error.kind == .parseFailure && !error.message.contains("private-internal-error")
         }
+        #expect(await fixture.requests == 1)
+        #expect(await fixture.sessions == 1)
+    }
+
+    @Test(arguments: BundledPluginTestSupport.engines)
+    func `usage auth errors from another batch entry do not reject the selected viewer`(
+        engine: ProviderPluginEngineKind) async
+    {
+        let body = #"""
+        [{"data":{"viewer":{"rpcs":{"getUsageInfo":null}}},
+          "errors":[{"path":["viewer","rpcs","getUsageInfo"],"extensions":{"status":{"code":13}}}]},
+         {"errors":[{"path":["viewer","rpcs","getUsageInfo"],"extensions":{"status":{"code":16}}}]}]
+        """#
+        let fixture = Fixture([(200, body), (200, Self.usage)])
+        await #expect {
+            try await Self.fetch(engine, fixture: fixture)
+        } throws: { ($0 as? ProviderFetchClassifiedError)?.kind == .parseFailure }
         #expect(await fixture.requests == 1)
         #expect(await fixture.sessions == 1)
     }

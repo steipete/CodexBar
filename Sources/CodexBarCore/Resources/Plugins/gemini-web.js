@@ -50,12 +50,12 @@ defineProvider({
       return Array.isArray(path) && path.length === expected.length && expected.every((part, i) => path[i] === part);
     };
     const isUsageAuthError = (error) => {
+      if (!hasPath(error, ["viewer", "rpcs", "getUsageInfo"])) return false;
       const status = object(
         _optionalChain([object, "call", (_) => _(error.extensions), "optionalAccess", (_2) => _2.status]),
       );
       const code = _optionalChain([status, "optionalAccess", (_3) => _3.code]);
-      if (code === 16) return true;
-      if (hasPath(error, ["viewer", "rpcs", "getUsageInfo"]) && code === 7) return true;
+      if (code === 7 || code === 16) return true;
       const details = _optionalChain([status, "optionalAccess", (_4) => _4.details]);
       if (Array.isArray(details)) {
         return details.some((detail) => {
@@ -95,9 +95,8 @@ defineProvider({
         return invalid();
       }
       if (!Array.isArray(results)) return invalid();
-      const entries = results.map(object).filter((value) => value !== undefined);
-      const viewerEntry = entries.find((entry) => {
-        const entryData = object(entry.data);
+      const viewerEntry = results.map(object).find((entry) => {
+        const entryData = object(_optionalChain([entry, "optionalAccess", (_7) => _7.data]));
         return entryData !== undefined && Object.prototype.hasOwnProperty.call(entryData, "viewer");
       });
       if (!viewerEntry) return invalid();
@@ -113,20 +112,19 @@ defineProvider({
       const rawUsage = _optionalChain([
         object,
         "call",
-        (_7) => _7(viewer.rpcs),
+        (_8) => _8(viewer.rpcs),
         "optionalAccess",
-        (_8) => _8.getUsageInfo,
+        (_9) => _9.getUsageInfo,
       ]);
-      if (rawUsage === null) {
-        const hasAuthError = entries.some((entry) => {
-          const errors = entry.errors;
-          return Array.isArray(errors) && errors.map(object).some((err) => err !== undefined && isUsageAuthError(err));
-        });
-        if (hasAuthError) {
-          ctx.browser.rejectCookie(domain, session);
-          rejected = true;
-          continue;
-        }
+      const errors = viewerEntry.errors;
+      if (
+        rawUsage === null &&
+        Array.isArray(errors) &&
+        errors.map(object).some((error) => error !== undefined && isUsageAuthError(error))
+      ) {
+        ctx.browser.rejectCookie(domain, session);
+        rejected = true;
+        continue;
       }
       const usage = object(rawUsage);
       if (!usage || !Array.isArray(usage.pools)) return invalid();
@@ -134,15 +132,15 @@ defineProvider({
       const window = (type, minutes) => {
         const pool = pools
           .map(object)
-          .find((pool) => _optionalChain([pool, "optionalAccess", (_9) => _9.poolType]) === type);
-        const percent = _optionalChain([pool, "optionalAccess", (_10) => _10.percentageUsed]);
+          .find((pool) => _optionalChain([pool, "optionalAccess", (_10) => _10.poolType]) === type);
+        const percent = _optionalChain([pool, "optionalAccess", (_11) => _11.percentageUsed]);
         if (typeof percent !== "number" || !Number.isFinite(percent) || percent < 0) return undefined;
         const rawReset = _optionalChain([
           object,
           "call",
-          (_11) => _11(_optionalChain([pool, "optionalAccess", (_12) => _12.gxu])),
+          (_12) => _12(_optionalChain([pool, "optionalAccess", (_13) => _13.gxu])),
           "optionalAccess",
-          (_13) => _13.windowRefreshesAt,
+          (_14) => _14.windowRefreshesAt,
         ]);
         let resetsAt;
         if (typeof rawReset === "string" && /^\d{4}-\d{2}-\d{2}T/.test(rawReset)) {

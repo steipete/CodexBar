@@ -31,10 +31,10 @@ defineProvider({
       return Array.isArray(path) && path.length === expected.length && expected.every((part, i) => path[i] === part);
     };
     const isUsageAuthError = (error: Record<string, unknown>): boolean => {
+      if (!hasPath(error, ["viewer", "rpcs", "getUsageInfo"])) return false;
       const status = object(object(error.extensions)?.status);
       const code = status?.code;
-      if (code === 16) return true;
-      if (hasPath(error, ["viewer", "rpcs", "getUsageInfo"]) && code === 7) return true;
+      if (code === 7 || code === 16) return true;
       const details = status?.details;
       if (Array.isArray(details)) {
         return details.some((detail) => {
@@ -71,9 +71,8 @@ defineProvider({
         return invalid();
       }
       if (!Array.isArray(results)) return invalid();
-      const entries = results.map(object).filter((value) => value !== undefined);
-      const viewerEntry = entries.find((entry) => {
-        const entryData = object(entry.data);
+      const viewerEntry = results.map(object).find((entry) => {
+        const entryData = object(entry?.data);
         return entryData !== undefined && Object.prototype.hasOwnProperty.call(entryData, "viewer");
       });
       if (!viewerEntry) return invalid();
@@ -87,16 +86,15 @@ defineProvider({
       const viewer = object(result.viewer);
       if (!viewer) return invalid();
       const rawUsage = object(viewer.rpcs)?.getUsageInfo;
-      if (rawUsage === null) {
-        const hasAuthError = entries.some((entry) => {
-          const errors = entry.errors;
-          return Array.isArray(errors) && errors.map(object).some((err) => err !== undefined && isUsageAuthError(err));
-        });
-        if (hasAuthError) {
-          ctx.browser.rejectCookie(domain, session);
-          rejected = true;
-          continue;
-        }
+      const errors = viewerEntry.errors;
+      if (
+        rawUsage === null &&
+        Array.isArray(errors) &&
+        errors.map(object).some((error) => error !== undefined && isUsageAuthError(error))
+      ) {
+        ctx.browser.rejectCookie(domain, session);
+        rejected = true;
+        continue;
       }
       const usage = object(rawUsage);
       if (!usage || !Array.isArray(usage.pools)) return invalid();
