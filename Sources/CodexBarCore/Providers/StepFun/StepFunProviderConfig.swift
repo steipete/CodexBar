@@ -19,6 +19,11 @@ extension ProviderConfig {
         set { self.secretKey = newValue }
     }
 
+    public var stepfunLegacyTokenMigrated: Bool? {
+        get { self.extensionValue(forKey: "stepfunLegacyTokenMigrated") }
+        set { self.setExtensionValue(newValue, forKey: "stepfunLegacyTokenMigrated") }
+    }
+
     public mutating func migrateStepFunLegacyTokenIfNeeded() {
         if self.sanitizedSecretKey == nil,
            let legacy = self.sanitizedRegion,
@@ -26,6 +31,7 @@ extension ProviderConfig {
         {
             self.secretKey = legacy
             self.region = StepFunRegion.chinaMainland.rawValue
+            self.stepfunLegacyTokenMigrated = true
         } else if self.sanitizedSecretKey != nil,
                   let legacy = self.sanitizedRegion,
                   StepFunRegion(rawValue: legacy) == nil

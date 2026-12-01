@@ -38,6 +38,7 @@ struct CodexBarConfigMigrator {
         let existing = try configStore.load()
         var config = (existing ?? CodexBarConfig.makeDefault()).normalized()
         var state = MigrationState()
+        self.persistStepFunLegacyTokenMigration(config: &config, state: &state)
 
         // applyLegacyCookieSources reads only UserDefaults — cheap, runs unconditionally so
         // newly-added cookie-source keys are picked up on every launch.
@@ -95,6 +96,16 @@ struct CodexBarConfigMigrator {
         }
 
         return config.normalized()
+    }
+
+    private static func persistStepFunLegacyTokenMigration(
+        config: inout CodexBarConfig,
+        state: inout MigrationState)
+    {
+        // StepFun's normalizer migrates the retired region-stored manual token during load.
+        // Persist that normalized state once so the next launch does not repeat the migration.
+        guard config.providerConfig(for: .stepfun)?.stepfunLegacyTokenMigrated == true else { return }
+        state.didUpdate = true
     }
 
     private static func preserveClaudeResetCreditVisibility(

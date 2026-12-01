@@ -86,6 +86,7 @@ struct StepFunRegionTests {
         let upgraded = try #require(loaded)
         #expect(upgraded.providerConfig(for: .stepfun)?.region == "cn")
         #expect(upgraded.providerConfig(for: .stepfun)?.secretKey == "legacy-access...legacy-refresh")
+        #expect(upgraded.providerConfig(for: .stepfun)?.stepfunLegacyTokenMigrated == true)
         try store.save(upgraded)
 
         let reloaded = try CodexBarConfigStore(fileURL: fileURL).load()
