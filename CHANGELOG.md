@@ -2,9 +2,14 @@
 
 ## 0.85.1 — Unreleased
 
+### Added
+
+- Raycast: add Raycast OAuth sign-in so AI credits refresh without browser cookies or Keychain prompts, with a Usage source picker for the account or browser cookies; Auto falls back to cookies when not signed in.
+
 ### Fixed
 
 - Perplexity: a manual Cookie header, `PERPLEXITY_COOKIE` or `PERPLEXITY_SESSION_TOKEN` now works in `codexbar usage` and `codexbar serve` on Linux instead of failing with "selected source requires web support and is only supported on macOS".
+- Antigravity: show the success page instead of a blank tab after Google sign-in, listen for the sign-in callback on 127.0.0.1 only, and ignore stray browser requests instead of failing the login.
 
 ## 0.85.0 — 2026-11-21
 
