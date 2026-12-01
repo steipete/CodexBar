@@ -7,6 +7,8 @@ import Foundation
 /// exits, including on a crash. Launches with `--allow-multiple-instances` skip the check.
 @MainActor
 enum CodexBarSingleInstance {
+    typealias RunningInstance = (pid: pid_t, bundleURL: URL?)
+
     private static var retainedLockFD: Int32 = -1
 
     static func shouldContinueLaunch(
@@ -18,10 +20,6 @@ enum CodexBarSingleInstance {
         if arguments.dropFirst().contains("--allow-multiple-instances") {
             return true
         }
-        // The installed app does not take this lock, so a local build must also see it by bundle id.
-        if lockDirectory == nil, self.anotherInstanceIsRunning(bundleIdentifier: bundleIdentifier) {
-            return false
-        }
         let directory = lockDirectory ?? FileManager.default.temporaryDirectory
             .appendingPathComponent("codexbar-\(userID)", isDirectory: true)
         let fd = self.acquireLock(in: directory, bundleIdentifier: bundleIdentifier)
@@ -30,6 +28,16 @@ enum CodexBarSingleInstance {
         }
         // Tests pass their own directory and close the descriptor themselves.
         if lockDirectory == nil {
+            // Older versions do not take this lock. They may open the replacement
+            // at the same installed path while their AppKit shutdown is still in progress.
+            guard self.permitsExistingInstances(
+                bundleURL: Bundle.main.bundleURL,
+                runningInstances: { self.runningInstances(bundleIdentifier: bundleIdentifier) },
+                waitForExit: self.waitForPredecessorExit)
+            else {
+                if fd != Int32.max { close(fd) }
+                return false
+            }
             self.retainedLockFD = fd
         } else {
             #if DEBUG
@@ -70,8 +78,41 @@ enum CodexBarSingleInstance {
         return fd
     }
 
-    private static func anotherInstanceIsRunning(bundleIdentifier: String) -> Bool {
+    static func permitsExistingInstances(
+        bundleURL: URL,
+        runningInstances: () -> [RunningInstance],
+        waitForExit: (pid_t) -> Bool) -> Bool
+    {
+        let instances = runningInstances()
+        guard let predecessor = instances.first else { return true }
+        guard instances.count == 1,
+              predecessor.bundleURL?.resolvingSymlinksInPath().standardizedFileURL.path ==
+              bundleURL.resolvingSymlinksInPath().standardizedFileURL.path,
+              waitForExit(predecessor.pid)
+        else { return false }
+        return runningInstances().isEmpty
+    }
+
+    private static func runningInstances(bundleIdentifier: String) -> [RunningInstance] {
         NSRunningApplication.runningApplications(withBundleIdentifier: bundleIdentifier)
-            .contains { $0.processIdentifier != getpid() }
+            .compactMap { app in
+                let pid = app.processIdentifier
+                guard pid > 0, pid != getpid(), self.isRunning(pid) else { return nil }
+                return (pid, app.bundleURL)
+            }
+    }
+
+    private static func waitForPredecessorExit(_ pid: pid_t) -> Bool {
+        // v0.85.0 can spend up to five seconds draining its HTTP helper during shutdown.
+        let deadline = ContinuousClock.now + .seconds(8)
+        while self.isRunning(pid) {
+            guard ContinuousClock.now < deadline else { return false }
+            Thread.sleep(forTimeInterval: 0.05)
+        }
+        return true
+    }
+
+    private static func isRunning(_ pid: pid_t) -> Bool {
+        kill(pid, 0) == 0 || errno != ESRCH
     }
 }

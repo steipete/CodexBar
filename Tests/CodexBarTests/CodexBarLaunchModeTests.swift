@@ -100,6 +100,45 @@ struct CodexBarLaunchModeTests {
             lockDirectory: directory) == false)
     }
 
+    @Test
+    func `an in-place update waits for the older process to exit`() {
+        let installed = URL(fileURLWithPath: "/Applications/CodexBar.app")
+        var running: [CodexBarSingleInstance.RunningInstance] = [(Int32(42), installed)]
+        let permitted = CodexBarSingleInstance.permitsExistingInstances(
+            bundleURL: installed,
+            runningInstances: { running },
+            waitForExit: { pid in
+                #expect(pid == 42)
+                running.removeAll()
+                return true
+            })
+        #expect(permitted)
+    }
+
+    @Test
+    func `a different installed path yields without waiting`() {
+        let installed = URL(fileURLWithPath: "/Applications/CodexBar.app")
+        let duplicate = URL(fileURLWithPath: "/tmp/CodexBar.app")
+        let permitted = CodexBarSingleInstance.permitsExistingInstances(
+            bundleURL: duplicate,
+            runningInstances: { [(Int32(42), installed)] },
+            waitForExit: { _ in
+                Issue.record("A separate copy must not wait for the installed app.")
+                return true
+            })
+        #expect(!permitted)
+    }
+
+    @Test
+    func `an old process that stays up still blocks the in-place launch`() {
+        let installed = URL(fileURLWithPath: "/Applications/CodexBar.app")
+        let permitted = CodexBarSingleInstance.permitsExistingInstances(
+            bundleURL: installed,
+            runningInstances: { [(Int32(42), installed)] },
+            waitForExit: { _ in false })
+        #expect(!permitted)
+    }
+
     private static func makeLockDirectory() throws -> URL {
         let directory = FileManager.default.temporaryDirectory
             .appendingPathComponent("codexbar-single-instance-\(UUID().uuidString)", isDirectory: true)
