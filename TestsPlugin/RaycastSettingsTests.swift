@@ -7,7 +7,7 @@ struct RaycastSettingsTests {
     func `descriptor uses shared browser cookies and script strategy`() async throws {
         let descriptor = RaycastProviderDescriptor.descriptor
         #expect(!descriptor.metadata.defaultEnabled)
-        #expect(descriptor.fetchPlan.sourceModes == [.auto, .web])
+        #expect(descriptor.fetchPlan.sourceModes == [.auto, .oauth, .web])
         #expect(descriptor.metadata.usesDetailBackedWindow)
         #expect(descriptor.credentials?.tokenAccountSupport == nil)
         #expect(descriptor.metadata.browserCookieOrder == ProviderBrowserCookieDefaults.defaultImportOrder)

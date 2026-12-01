@@ -30,6 +30,9 @@ struct PluginProviderSpecTests {
     private static let isolatedEnvironment = [
         "HF_HOME": "/__codexbar_plugin_glue_b4_fixture__/hf",
         "HERMES_HOME": "/__codexbar_plugin_glue_b4_fixture__/hermes",
+        // Keeps Raycast's OAuth check off the real ~/.codexbar/raycast.
+        RaycastOAuthConfig.credentialsPathEnvironmentKey:
+            "/__codexbar_plugin_glue_b4_fixture__/raycast/oauth_creds.json",
     ]
 
     private struct DerivedProvider: Decodable, Equatable {

@@ -19,7 +19,6 @@ struct ProviderPluginParityTests {
             (.litellm, "LITELLM_API_KEY"),
             (.llmman, "LLMMAN_API_KEY"),
             (.aixy, "AIXY_API_KEY"),
-            (.raycast, "FIXTURE_COOKIE"),
             (.xkiro, "XKIRO_API_KEY"),
             (.neuralwatt, "NEURALWATT_API_KEY"),
             (.sub2api, "SUB2API_API_KEY"),
@@ -55,6 +54,31 @@ struct ProviderPluginParityTests {
             let flagged = await descriptor.fetchPlan.pipeline.resolveStrategies(Self.context(environment: environment))
             #expect(flagged.map(\.id) == ["\(provider.rawValue).js"])
         }
+    }
+
+    @Test
+    func `raycast auto uses oauth before the website cookie script`() async {
+        let environment = [
+            RaycastOAuthConfig.credentialsPathEnvironmentKey:
+                "/__codexbar_plugin_glue_b4_fixture__/raycast/oauth_creds.json",
+        ]
+        let context = ProviderFetchContext(
+            runtime: .app,
+            sourceMode: .auto,
+            includeCredits: false,
+            webTimeout: 1,
+            webDebugDumpHTML: false,
+            verbose: false,
+            env: environment,
+            settings: nil,
+            fetcher: UsageFetcher(environment: environment),
+            claudeFetcher: ProviderPluginParityClaudeFetcher(),
+            browserDetection: BrowserDetection(cacheTTL: 0))
+        let descriptor = ProviderDescriptorRegistry.descriptor(for: .raycast)
+        let strategies = await descriptor.fetchPlan.pipeline.resolveStrategies(context)
+        #expect(strategies.map(\.id) == ["raycast.oauth", "raycast.js"])
+        #expect(await strategies[0].isAvailable(context) == false)
+        #expect(descriptor.fetchPlan.sourceModes == [.auto, .oauth, .web])
     }
 
     @Test(arguments: [UsageProvider.llmproxy, .litellm])
