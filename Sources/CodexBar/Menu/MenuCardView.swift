@@ -1436,15 +1436,17 @@ extension UsageMenuCardView.Model {
             weeklyResetText = weekly.resetDescription
         }
         if input.provider == .kiro,
-           let remainingText = input.snapshot?.detailRow(label: "Bonus credits left")?.value,
-           let totalText = input.snapshot?.detailRow(label: "Bonus credits left")?.secondaryValue?
+           let bonus = input.snapshot?.details.flatMap(\.rows).first(where: {
+               $0.id?.hasPrefix("kiro-bonus-") == true
+           }),
+           let totalText = bonus.secondaryValue?
                .split(separator: "·", maxSplits: 1)
                .first?
                .trimmingCharacters(in: .whitespacesAndNewlines)
                .replacingOccurrences(of: "of ", with: "")
         {
             paceDetail = PaceDetail(
-                leftLabel: String(format: L("%@ of %@ bonus credits left"), remainingText, totalText),
+                leftLabel: String(format: L("%@ of %@ bonus credits left"), bonus.value, totalText),
                 rightLabel: nil,
                 pacePercent: nil,
                 paceOnTop: true)

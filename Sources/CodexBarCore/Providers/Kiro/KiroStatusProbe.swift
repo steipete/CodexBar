@@ -23,6 +23,8 @@ public struct KiroUsageSnapshot: Sendable {
     public let bonusCreditsUsed: Double?
     public let bonusCreditsTotal: Double?
     public let bonusExpiryDays: Int?
+    /// Active bonus grants from the usage API; each keeps its own source and expiry.
+    public let bonusGrants: [KiroBonusGrant]
     public let overagesStatus: String?
     public let overageCreditsUsed: Double?
     public let estimatedOverageCostUSD: Double?
@@ -45,6 +47,7 @@ public struct KiroUsageSnapshot: Sendable {
         bonusCreditsUsed: Double?,
         bonusCreditsTotal: Double?,
         bonusExpiryDays: Int?,
+        bonusGrants: [KiroBonusGrant] = [],
         overagesStatus: String? = nil,
         overageCreditsUsed: Double? = nil,
         estimatedOverageCostUSD: Double? = nil,
@@ -65,6 +68,7 @@ public struct KiroUsageSnapshot: Sendable {
         self.bonusCreditsUsed = bonusCreditsUsed
         self.bonusCreditsTotal = bonusCreditsTotal
         self.bonusExpiryDays = bonusExpiryDays
+        self.bonusGrants = bonusGrants
         self.overagesStatus = overagesStatus
         self.overageCreditsUsed = overageCreditsUsed
         self.estimatedOverageCostUSD = estimatedOverageCostUSD
@@ -92,6 +96,7 @@ public struct KiroUsageSnapshot: Sendable {
             bonusCreditsUsed: self.bonusCreditsUsed,
             bonusCreditsTotal: self.bonusCreditsTotal,
             bonusExpiryDays: self.bonusExpiryDays,
+            bonusGrants: usageLimits.bonuses,
             overagesStatus: usageLimits.overageEnabled == false
                 ? "Disabled"
                 : (usageLimits.overageEnabled == true ? self.overagesStatus ?? "Enabled" : self.overagesStatus),
@@ -105,7 +110,36 @@ public struct KiroUsageSnapshot: Sendable {
             updatedAt: self.updatedAt)
     }
 
-    public func toUsageSnapshot() -> UsageSnapshot {
+    private func appendBonusDetailRows(
+        to detailRows: inout [ProviderDetailSection.Row],
+        grants: [KiroBonusGrant],
+        observedAt: Date)
+    {
+        for (index, grant) in grants.enumerated() {
+            let remaining = max(0, grant.total - grant.used)
+            let daily: String? = grant.expiresAt.flatMap { expiry in
+                let seconds = expiry.timeIntervalSince(observedAt)
+                guard seconds >= 1 else { return nil }
+                return UsageFormatter.kiroCreditNumber(remaining * 86400 / seconds)
+            }
+            detailRows.append(.makeRow(
+                id: "kiro-bonus-\(index)",
+                label: grant.source,
+                value: UsageFormatter.kiroCreditNumber(remaining),
+                secondaryValue: [
+                    "of \(UsageFormatter.kiroCreditNumber(grant.total))",
+                    grant.expiresAt.map {
+                        $0 > observedAt
+                            ? "expires \(UsageFormatter.resetCountdownDescription(from: $0, now: observedAt))"
+                            : "expired"
+                    },
+                    daily.map { "\($0) credits/day" },
+                ].compactMap(\.self).joined(separator: " · ")))
+        }
+    }
+
+    public func toUsageSnapshot(now: Date? = nil) -> UsageSnapshot {
+        let observedAt = now ?? self.updatedAt
         let primary: RateWindow? = self.hasUsageMetrics
             ? RateWindow(
                 usedPercent: self.creditsPercent,
@@ -114,21 +148,41 @@ public struct KiroUsageSnapshot: Sendable {
                 resetDescription: nil)
             : nil
 
-        var secondary: RateWindow?
-        if let bonusUsed = self.bonusCreditsUsed,
-           let bonusTotal = self.bonusCreditsTotal,
-           bonusTotal > 0
-        {
-            let bonusPercent = (bonusUsed / bonusTotal) * 100.0
-            var expiryDate: Date?
-            if let days = self.bonusExpiryDays {
-                expiryDate = Calendar.current.date(byAdding: .day, value: days, to: Date())
+        let activeGrants: [KiroBonusGrant]
+        let allGrants: [KiroBonusGrant]
+        if self.bonusGrants.isEmpty {
+            let active = self.bonusCreditsUsed.flatMap { used in
+                self.bonusCreditsTotal.map { total in
+                    KiroBonusGrant(
+                        source: "Bonus",
+                        used: used,
+                        total: total,
+                        expiresAt: self.bonusExpiryDays.flatMap {
+                            Calendar.current.date(byAdding: .day, value: $0, to: observedAt)
+                        })
+                }
+            }.map { [$0] } ?? []
+            let grants = active
+            activeGrants = grants.filter {
+                $0.total > 0 && ($0.expiresAt == nil || $0.expiresAt! > observedAt)
             }
+            allGrants = grants.filter { $0.total > 0 }
+        } else {
+            activeGrants = self.bonusGrants.filter {
+                $0.total > 0 && ($0.expiresAt == nil || $0.expiresAt! > observedAt)
+            }
+            allGrants = self.bonusGrants.filter { $0.total > 0 }
+        }
+
+        var secondary: RateWindow?
+        if let primaryBonus = activeGrants.first {
             secondary = RateWindow(
-                usedPercent: bonusPercent,
+                usedPercent: (primaryBonus.used / primaryBonus.total) * 100.0,
                 windowMinutes: nil,
-                resetsAt: expiryDate,
-                resetDescription: self.bonusExpiryDays.map { "expires in \($0)d" })
+                resetsAt: primaryBonus.expiresAt,
+                resetDescription: primaryBonus.expiresAt.map { _ in
+                    UsageFormatter.resetCountdownDescription(from: primaryBonus.expiresAt!, now: observedAt)
+                })
         }
 
         let identity = ProviderIdentitySnapshot(
@@ -147,15 +201,7 @@ public struct KiroUsageSnapshot: Sendable {
                 .makeRow(label: "Credits total", value: UsageFormatter.kiroCreditNumber(self.creditsTotal)),
             ])
         }
-        if let remaining = self.bonusCreditsRemaining, let total = self.bonusCreditsTotal {
-            detailRows.append(.makeRow(
-                label: "Bonus credits left",
-                value: UsageFormatter.kiroCreditNumber(remaining),
-                secondaryValue: [
-                    "of \(UsageFormatter.kiroCreditNumber(total))",
-                    self.bonusExpiryDays.map { "expires in \($0)d" },
-                ].compactMap(\.self).joined(separator: " · ")))
-        }
+        self.appendBonusDetailRows(to: &detailRows, grants: allGrants, observedAt: observedAt)
         if let overagesStatus = self.overagesStatus {
             detailRows.append(.makeRow(label: "Overages", value: overagesStatus))
         }

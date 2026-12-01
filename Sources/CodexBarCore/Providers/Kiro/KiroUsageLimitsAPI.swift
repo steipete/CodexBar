@@ -15,6 +15,20 @@ import CSQLite3
 /// entirely for organization accounts, so it can never show how much overage has been spent or how
 /// much remains. `GetUsageLimits` carries the overage allowance on top of the plan, which is the
 /// ceiling an account actually spends against.
+public struct KiroBonusGrant: Equatable, Sendable {
+    public let source: String
+    public let used: Double
+    public let total: Double
+    public let expiresAt: Date?
+
+    public init(source: String, used: Double, total: Double, expiresAt: Date?) {
+        self.source = source
+        self.used = used
+        self.total = total
+        self.expiresAt = expiresAt
+    }
+}
+
 public struct KiroUsageLimits: Equatable, Sendable {
     /// Credits included in the plan.
     public let planLimit: Double
@@ -32,8 +46,12 @@ public struct KiroUsageLimits: Equatable, Sendable {
     public let overageRate: Double?
     public let currencyCode: String
     public let resetsAt: Date
+    /// Active bonus grants, each with its own allowance and expiry.
+    public let bonuses: [KiroBonusGrant]
     /// True when `bonuses[]` was non-empty, so plan usage cannot be split from bonus spend.
-    public let hasUnseparatedBonus: Bool
+    public var hasUnseparatedBonus: Bool {
+        !self.bonuses.isEmpty
+    }
 
     public init(
         planLimit: Double,
@@ -45,7 +63,7 @@ public struct KiroUsageLimits: Equatable, Sendable {
         overageRate: Double?,
         currencyCode: String,
         resetsAt: Date,
-        hasUnseparatedBonus: Bool = false)
+        bonuses: [KiroBonusGrant] = [])
     {
         self.planLimit = planLimit
         self.planUsed = planUsed
@@ -56,7 +74,7 @@ public struct KiroUsageLimits: Equatable, Sendable {
         self.overageRate = overageRate
         self.currencyCode = currencyCode
         self.resetsAt = resetsAt
-        self.hasUnseparatedBonus = hasUnseparatedBonus
+        self.bonuses = bonuses
     }
 
     /// The overage budget in currency terms, used as the denominator for accrued charges.
@@ -236,9 +254,15 @@ public enum KiroUsageLimitsAPI: Sendable {
             throw KiroUsageLimitsError.parseError("overage exceeds total usage")
         }
         let planUsed = totalUsed - overageUsed
-        let hasUnseparatedBonus = !(credit.bonuses ?? []).isEmpty
+        let bonuses = (credit.bonuses ?? []).compactMap { bonus in
+            KiroBonusGrant(
+                source: bonus.displayName ?? bonus.bonusCode ?? bonus.description ?? "Bonus",
+                used: bonus.currentUsageWithPrecision ?? bonus.currentUsage ?? 0,
+                total: bonus.usageLimitWithPrecision ?? bonus.usageLimit ?? 0,
+                expiresAt: self.resetDate(bonus.expiresAt))
+        }
         // Bonus spend is folded into currentUsage, so planUsed can exceed the plan ceiling.
-        if !hasUnseparatedBonus {
+        if bonuses.isEmpty {
             guard planUsed <= planLimit else {
                 throw KiroUsageLimitsError.parseError("plan usage exceeds plan limit")
             }
@@ -266,7 +290,7 @@ public enum KiroUsageLimitsAPI: Sendable {
             overageRate: credit.overageRate.flatMap { $0.isFinite && $0 > 0 ? $0 : nil },
             currencyCode: credit.currency ?? "USD",
             resetsAt: resetsAt,
-            hasUnseparatedBonus: hasUnseparatedBonus)
+            bonuses: bonuses)
     }
 
     private static func overageAvailability(_ status: String?) -> Bool? {
@@ -325,7 +349,17 @@ public enum KiroUsageLimitsAPI: Sendable {
         let nextDateReset: Double?
         let bonuses: [BonusEntry]?
 
-        struct BonusEntry: Decodable {}
+        struct BonusEntry: Decodable {
+            let displayName: String?
+            let description: String?
+            let bonusCode: String?
+            let currentUsage: Double?
+            let currentUsageWithPrecision: Double?
+            let usageLimit: Double?
+            let usageLimitWithPrecision: Double?
+            let expiresAt: Double?
+            let status: String?
+        }
     }
 
     private struct OverageConfiguration: Decodable {
@@ -363,10 +397,14 @@ public enum KiroUsageLimitsAPI: Sendable {
         defer { sqlite3_close(db) }
         sqlite3_busy_timeout(db, 250)
 
-        let tokenJSON = try self.queryValue(
+        let tokenJSON = try self.queryOptionalValue(
             db: db,
             sql: "SELECT value FROM auth_kv WHERE key = 'kirocli:odic:token'",
             what: "token")
+            ?? self.queryValue(
+                db: db,
+                sql: "SELECT value FROM auth_kv WHERE key = 'kirocli:social:token'",
+                what: "token")
         guard let accessToken = self.jsonString(in: tokenJSON, key: "access_token") else {
             throw KiroUsageLimitsError.credentialsUnavailable("token has no access_token")
         }

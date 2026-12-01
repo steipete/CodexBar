@@ -26,11 +26,11 @@ Kiro reuses `kiro-cli` authentication for API usage reads and CLI fallback. The 
      skips the API; it never redirects an existing unsupported profile to the default region.
    - Credentials come from the CLI's own state, opened **read-only** (the CLI owns the token and its refresh):
      `~/Library/Application Support/kiro-cli/data.sqlite3`
-     - `auth_kv` key `kirocli:odic:token` → `access_token`
+     - `auth_kv` key `kirocli:odic:token` → `access_token`; Google/social logins use `kirocli:social:token`.
      - `state` key `api.codewhisperer.profile` → `arn` when the profile row exists
    - Regional endpoints follow [AWS profile-region routing](https://docs.aws.amazon.com/amazonq/latest/qdeveloper-ug/firewall.html), independently of the IAM Identity Center authentication region.
    - This is the existing private CLI service/state contract, not a documented public Kiro API.
-     Missing credentials, API failures, nonpositive allowances, or combined bonus totals fall back to the CLI.
+     Missing credentials, API failures, or nonpositive allowances fall back to the CLI. Active bonus grants are retained.
      An unavailable API is retried after the CLI attempt, which may refresh its token. Only usable plan
      metrics replace a failed CLI report; otherwise the original error remains. Login failures and cancellation
      are preserved.
@@ -89,10 +89,13 @@ the chat loop, not browser authentication; the preflight contains offline backgr
   - `windowMinutes`: the monthly sentinel when a reset date is known, so the gauge gets calendar-month pace,
     a Plan Usage history series, and the recorded quota burndown.
 - **Secondary window**: Bonus credits (when present).
-  - Parsed from `Bonus credits: X.XX/Y credits used`. Always CLI-sourced. When `GetUsageLimits` includes a
-    non-empty `bonuses[]` array, CodexBar keeps the CLI plan gauge instead of treating bonus spend as plan
-    usage; overage enrichment still applies.
-  - Expiry from `expires in N days`.
+  - Parsed from `Bonus credits: X.XX/Y credits used` on the CLI path. Each `GetUsageLimits` bonus entry
+    supplies `displayName` or `bonusCode`, `currentUsage`, `usageLimit`, and `expiresAt`; CodexBar keeps the
+    CLI plan gauge instead of treating bonus spend as plan usage. Each grant keeps its own balance and deadline.
+  - The menu shows the active grant source, remaining credits, expiry countdown, and credits per day needed
+    to spend that balance by expiry. This is a spending allowance, not a depletion forecast.
+  - Expired grants are excluded. Exhausted grants remain visible with zero remaining until their deadline.
+  - The usage API reads either the CLI `kirocli:odic:token` or its `kirocli:social:token` state row.
 - **Extra window** `kiro-overage`: overage credits spent against `overageCapWithPrecision` (API only). This
   is a second credit ceiling, not optional extra usage — the plan gauge stays plan-only so a spent plan
   still shows remaining overage headroom. The bar reuses the Credits remaining copy

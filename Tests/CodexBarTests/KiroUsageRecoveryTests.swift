@@ -341,7 +341,7 @@ struct KiroUsageRecoveryTests {
             switch self {
             case .zero: KiroUsageRecoveryTests.limits(planLimit: 0)
             case .negative: KiroUsageRecoveryTests.limits(planLimit: -1)
-            case .unseparatedBonus: KiroUsageRecoveryTests.limits(hasUnseparatedBonus: true)
+            case .unseparatedBonus: KiroUsageRecoveryTests.limits(bonuses: [KiroBonusGrant(source: "Bonus", used: 0, total: 1, expiresAt: nil)])
             }
         }
     }
@@ -371,7 +371,7 @@ struct KiroUsageRecoveryTests {
     private static func limits(
         planLimit: Double = 2000,
         planUsed: Double = 1470.38,
-        hasUnseparatedBonus: Bool = false) -> KiroUsageLimits
+        bonuses: [KiroBonusGrant] = []) -> KiroUsageLimits
     {
         KiroUsageLimits(
             planLimit: planLimit,
@@ -383,7 +383,7 @@ struct KiroUsageRecoveryTests {
             overageRate: nil,
             currencyCode: "USD",
             resetsAt: Date(timeIntervalSince1970: 1_793_491_200),
-            hasUnseparatedBonus: hasUnseparatedBonus)
+            bonuses: bonuses)
     }
 
     private struct Fixture: Sendable {
