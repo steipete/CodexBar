@@ -1,0 +1,176 @@
+warning: 'codexbar-20261201-142236': dependency 'sparkle' is not used by any target
+warning: 'codexbar-20261201-142236': dependency 'keyboardshortcuts' is not used by any target
+warning: 'codexbar-20261201-142236': dependency 'vortex' is not used by any target
+warning: 'codexbar-20261201-142236': dependency 'sparkle' is not used by any target
+warning: 'codexbar-20261201-142236': dependency 'keyboardshortcuts' is not used by any target
+warning: 'codexbar-20261201-142236': dependency 'vortex' is not used by any target
+Building for debugging...
+[Computing dependencies]
+[Pre-planning 1 / 622]
+[Planning deferred tasks]
+[7 / 75]
+[10 / 67] Logging
+[29 / 92] Logging
+[41 / 93] Commander
+[57 / 96] AdaptiveReplayKit
+[60 / 93] AdaptiveReplayKitTests-product
+[66 / 93] CodexBarCostStoreCrashProbe
+[74 / 90] AdaptiveReplayCLITests-product
+[77 / 91] CodexBarTests-product
+/Users/alecgstudio/.cursor-orchestrator/worktrees/CodexBar-20261201-142236/Package.swift: AdaptiveReplayCLITests-product: ld: warning: search path '/Library/Developer/CommandLineTools/Developer/usr/lib' not found
+/Users/alecgstudio/.cursor-orchestrator/worktrees/CodexBar-20261201-142236/Package.swift: AdaptiveReplayCLITests-product: ld: warning: search path '/Library/Developer/CommandLineTools/Developer/Library/Frameworks' not found
+[82 / 94] AdaptiveReplayCLITests-product
+[89 / 95] CodexBarTests-product
+/Users/alecgstudio/.cursor-orchestrator/worktrees/CodexBar-20261201-142236/Package.swift: CodexBarTests-product: ld: warning: duplicate -rpath '@loader_path/../../..' ignored
+/Users/alecgstudio/.cursor-orchestrator/worktrees/CodexBar-20261201-142236/Package.swift: CodexBarTests-product: ld: warning: search path '/Library/Developer/CommandLineTools/Developer/usr/lib' not found
+/Users/alecgstudio/.cursor-orchestrator/worktrees/CodexBar-20261201-142236/Package.swift: CodexBarTests-product: ld: warning: search path '/Library/Developer/CommandLineTools/Developer/Library/Frameworks' not found
+[91 / 95] CodexBarTests-product
+[93 / 95] CodexBarTests-product
+Build complete! (3.81 sec)
+◇ Test run started.
+↳ Testing Library Version: 2403
+↳ Target Platform: arm64e-apple-macos14.0
+◇ Suite CursorUsageEventsFetcherTests started.
+◇ Test "makeDailyReport groups events by local day and model with cents converted to USD" started.
+✔ Test "makeDailyReport groups events by local day and model with cents converted to USD" passed after 0.001 seconds.
+◇ Test "makeDailyReport skips events without token usage" started.
+✔ Test "makeDailyReport skips events without token usage" passed after 0.001 seconds.
+◇ Test "make daily report prices unreported cursor events from the shared catalog" started.
+✔ Test "make daily report prices unreported cursor events from the shared catalog" passed after 0.001 seconds.
+◇ Test "meteredCostUSD rejects a partial sum when an event omits chargedCents" started.
+✔ Test "meteredCostUSD rejects a partial sum when an event omits chargedCents" passed after 0.001 seconds.
+◇ Test "meteredCostUSD returns nil when no event reports chargedCents" started.
+✔ Test "meteredCostUSD returns nil when no event reports chargedCents" passed after 0.001 seconds.
+◇ Test "meteredCostUSD includes plan consumption not marked additionally chargeable" started.
+✔ Test "meteredCostUSD includes plan consumption not marked additionally chargeable" passed after 0.001 seconds.
+◇ Test "session cost tracks the current local day, not the latest entry" started.
+✔ Test "session cost tracks the current local day, not the latest entry" passed after 0.004 seconds.
+◇ Test "decodes string-encoded numbers leniently" started.
+✔ Test "decodes string-encoded numbers leniently" passed after 0.001 seconds.
+◇ Test "page decoding accepts the literal empty query response" started.
+✔ Test "page decoding accepts the literal empty query response" passed after 0.001 seconds.
+◇ Test "page decoding preserves the query count on omitted empty arrays" started.
+◇ Test case passing 1 argument count → 0 to "page decoding preserves the query count on omitted empty arrays" started.
+◇ Test case passing 1 argument count → 2 to "page decoding preserves the query count on omitted empty arrays" started.
+✔ Test "page decoding preserves the query count on omitted empty arrays" with 2 test cases passed after 0.001 seconds.
+◇ Test "page decoding rejects missing or malformed event arrays" started.
+◇ Test case passing 1 argument json → "{"totalUsageEventsCount":0,"usageEventsDisplay":{}}" to "page decoding rejects missing or malformed event arrays" started.
+◇ Test case passing 1 argument json → "{"error":"temporarily unavailable"}" to "page decoding rejects missing or malformed event arrays" started.
+◇ Test case passing 1 argument json → "{"usageEventsDisplay":null}" to "page decoding rejects missing or malformed event arrays" started.
+◇ Test case passing 1 argument json → "{"unknown":null}" to "page decoding rejects missing or malformed event arrays" started.
+◇ Test case passing 1 argument json → "{"totalUsageEventsCount":0,"error":"unavailable"}" to "page decoding rejects missing or malformed event arrays" started.
+◇ Test case passing 1 argument json → "{"totalUsageEventsCount":null}" to "page decoding rejects missing or malformed event arrays" started.
+◇ Test case passing 1 argument json → "{"totalUsageEventsCount":"Infinity"}" to "page decoding rejects missing or malformed event arrays" started.
+◇ Test case passing 1 argument json → "{"totalUsageEventsCount":true}" to "page decoding rejects missing or malformed event arrays" started.
+◇ Test case passing 1 argument json → "{"totalUsageEventsCount":-1}" to "page decoding rejects missing or malformed event arrays" started.
+◇ Test case passing 1 argument json → "[]" to "page decoding rejects missing or malformed event arrays" started.
+◇ Test case passing 1 argument json → "null" to "page decoding rejects missing or malformed event arrays" started.
+✔ Test "page decoding rejects missing or malformed event arrays" with 11 test cases passed after 0.002 seconds.
+◇ Test "page decoding rejects negative event counts" started.
+◇ Test case passing 1 argument count → "-1" to "page decoding rejects negative event counts" started.
+◇ Test case passing 1 argument count → "-9223372036854775808" to "page decoding rejects negative event counts" started.
+✔ Test "page decoding rejects negative event counts" with 2 test cases passed after 0.001 seconds.
+◇ Test "invalid and out of range numeric fields fail closed without trapping" started.
+✔ Test "invalid and out of range numeric fields fail closed without trapping" passed after 0.001 seconds.
+◇ Test "reports skip events without a valid timestamp" started.
+✔ Test "reports skip events without a valid timestamp" passed after 0.001 seconds.
+◇ Test "token totals fail closed on overflow" started.
+✔ Test "token totals fail closed on overflow" passed after 0.001 seconds.
+◇ Test "reports preserve unknown cost when a token event omits total cents" started.
+✔ Test "reports preserve unknown cost when a token event omits total cents" passed after 0.001 seconds.
+◇ Test "reports price a known model when a sibling event omits total cents" started.
+✔ Test "reports price a known model when a sibling event omits total cents" passed after 0.001 seconds.
+◇ Test "reports do not revive a model cost after an invalid cents event" started.
+✔ Test "reports do not revive a model cost after an invalid cents event" passed after 0.001 seconds.
+◇ Test "reports price a known model on a day without reported cents" started.
+✔ Test "reports price a known model on a day without reported cents" passed after 0.001 seconds.
+◇ Test "estimates price cached claude tokens without double billing" started.
+✔ Test "estimates price cached claude tokens without double billing" passed after 0.001 seconds.
+◇ Test "estimates price cursor claude alias from bundled catalog" started.
+✔ Test "estimates price cursor claude alias from bundled catalog" passed after 0.001 seconds.
+◇ Test "estimates price grok from the xai catalog when total cents are omitted" started.
+✘ Test "estimates price grok from the xai catalog when total cents are omitted" recorded an issue at CursorUsageEventsFetcherTests.swift:540:9: Expectation failed: day?.costUSD != nil
+↳ // Disjoint counters: 100 * $2/M + 200 * $0.5/M + 50 * $6/M = $0.0006.
+↳ day?.costUSD != nil → false
+↳   day?.costUSD → nil
+✘ Test "estimates price grok from the xai catalog when total cents are omitted" recorded an issue at CursorUsageEventsFetcherTests.swift:541:9: Expectation failed: Self.approxEqual(day?.costUSD, 0.0006)
+↳ Self.approxEqual(day?.costUSD, 0.0006) → false
+↳   Self → CursorUsageEventsFetcherTests
+↳   day?.costUSD → nil
+✘ Test "estimates price grok from the xai catalog when total cents are omitted" recorded an issue at CursorUsageEventsFetcherTests.swift:543:9: Expectation failed: model?.costUSD != nil
+↳ model?.costUSD != nil → false
+↳   model?.costUSD → nil
+✘ Test "estimates price grok from the xai catalog when total cents are omitted" recorded an issue at CursorUsageEventsFetcherTests.swift:544:9: Expectation failed: Self.approxEqual(model?.costUSD, 0.0006)
+↳ Self.approxEqual(model?.costUSD, 0.0006) → false
+↳   Self → CursorUsageEventsFetcherTests
+↳   model?.costUSD → nil
+✘ Test "estimates price grok from the xai catalog when total cents are omitted" recorded an issue at CursorUsageEventsFetcherTests.swift:545:9: Expectation failed: day?.estimatedRequestCount == 1
+↳ day?.estimatedRequestCount == 1 → false
+↳   day?.estimatedRequestCount → nil
+↳     some → 1
+✘ Test "estimates price grok from the xai catalog when total cents are omitted" recorded an issue at CursorUsageEventsFetcherTests.swift:546:9: Expectation failed: day?.unpricedRequestCount == nil
+↳ day?.unpricedRequestCount == nil → false
+↳   day?.unpricedRequestCount → 1
+↳     some → 1
+✘ Test "estimates price grok from the xai catalog when total cents are omitted" recorded an issue at CursorUsageEventsFetcherTests.swift:547:9: Expectation failed: Self.approxEqual(report.summary?.totalCostUSD, 0.0006)
+↳ Self.approxEqual(report.summary?.totalCostUSD, 0.0006) → false
+↳   Self → CursorUsageEventsFetcherTests
+↳   report.summary?.totalCostUSD → nil
+✘ Test "estimates price grok from the xai catalog when total cents are omitted" failed after 0.001 seconds with 7 issues.
+◇ Test "estimates price composer from cursor list prices when total cents are omitted" started.
+✘ Test "estimates price composer from cursor list prices when total cents are omitted" recorded an issue at CursorUsageEventsFetcherTests.swift:565:9: Expectation failed: day?.costUSD != nil
+↳ // Cursor list price: 100 * $0.5/M + 200 * $0.2/M + 50 * $2.5/M = $0.000215.
+↳ day?.costUSD != nil → false
+↳   day?.costUSD → nil
+✘ Test "estimates price composer from cursor list prices when total cents are omitted" recorded an issue at CursorUsageEventsFetcherTests.swift:566:9: Expectation failed: Self.approxEqual(day?.costUSD, 0.000215)
+↳ Self.approxEqual(day?.costUSD, 0.000215) → false
+↳   Self → CursorUsageEventsFetcherTests
+↳   day?.costUSD → nil
+✘ Test "estimates price composer from cursor list prices when total cents are omitted" recorded an issue at CursorUsageEventsFetcherTests.swift:568:9: Expectation failed: model?.costUSD != nil
+↳ model?.costUSD != nil → false
+↳   model?.costUSD → nil
+✘ Test "estimates price composer from cursor list prices when total cents are omitted" recorded an issue at CursorUsageEventsFetcherTests.swift:569:9: Expectation failed: Self.approxEqual(model?.costUSD, 0.000215)
+↳ Self.approxEqual(model?.costUSD, 0.000215) → false
+↳   Self → CursorUsageEventsFetcherTests
+↳   model?.costUSD → nil
+✘ Test "estimates price composer from cursor list prices when total cents are omitted" recorded an issue at CursorUsageEventsFetcherTests.swift:570:9: Expectation failed: day?.estimatedRequestCount == 1
+↳ day?.estimatedRequestCount == 1 → false
+↳   day?.estimatedRequestCount → nil
+↳     some → 1
+✘ Test "estimates price composer from cursor list prices when total cents are omitted" recorded an issue at CursorUsageEventsFetcherTests.swift:571:9: Expectation failed: day?.unpricedRequestCount == nil
+↳ day?.unpricedRequestCount == nil → false
+↳   day?.unpricedRequestCount → 1
+↳     some → 1
+✘ Test "estimates price composer from cursor list prices when total cents are omitted" recorded an issue at CursorUsageEventsFetcherTests.swift:572:9: Expectation failed: Self.approxEqual(report.summary?.totalCostUSD, 0.000215)
+↳ Self.approxEqual(report.summary?.totalCostUSD, 0.000215) → false
+↳   Self → CursorUsageEventsFetcherTests
+↳   report.summary?.totalCostUSD → nil
+✘ Test "estimates price composer from cursor list prices when total cents are omitted" failed after 0.001 seconds with 7 issues.
+◇ Test "grok and composer preserve vendor cents including zero" started.
+◇ Test case passing 2 arguments model → "grok-4.6", cents → 0.0 to "grok and composer preserve vendor cents including zero" started.
+◇ Test case passing 2 arguments model → "grok-4.6", cents → 125.0 to "grok and composer preserve vendor cents including zero" started.
+◇ Test case passing 2 arguments model → "composer-2.5", cents → 0.0 to "grok and composer preserve vendor cents including zero" started.
+◇ Test case passing 2 arguments model → "composer-2.5", cents → 125.0 to "grok and composer preserve vendor cents including zero" started.
+✔ Test "grok and composer preserve vendor cents including zero" with 4 test cases passed after 0.001 seconds.
+◇ Test "grok and composer preserve invalid vendor cents as unpriced" started.
+◇ Test case passing 1 argument model → "grok-4.6" to "grok and composer preserve invalid vendor cents as unpriced" started.
+◇ Test case passing 1 argument model → "composer-2.5" to "grok and composer preserve invalid vendor cents as unpriced" started.
+✔ Test "grok and composer preserve invalid vendor cents as unpriced" with 2 test cases passed after 0.001 seconds.
+◇ Test "mixed priced and catalog missing day counts unpriced requests" started.
+✔ Test "mixed priced and catalog missing day counts unpriced requests" passed after 0.001 seconds.
+◇ Test "mixed valid and rejected cost counts unpriced requests" started.
+✔ Test "mixed valid and rejected cost counts unpriced requests" passed after 0.001 seconds.
+◇ Test "same model valid and rejected costs preserve valid coverage" started.
+✔ Test "same model valid and rejected costs preserve valid coverage" passed after 0.001 seconds.
+◇ Test "decoded json distinguishes omitted and null total cents from invalid values" started.
+✔ Test "decoded json distinguishes omitted and null total cents from invalid values" passed after 0.001 seconds.
+◇ Test "decoded json with nonfinite negative or malformed total cents stays unpriced and fails closed" started.
+✔ Test "decoded json with nonfinite negative or malformed total cents stays unpriced and fails closed" passed after 0.001 seconds.
+◇ Test "reports preserve unknown aggregate tokens on cross event overflow" started.
+✔ Test "reports preserve unknown aggregate tokens on cross event overflow" passed after 0.001 seconds.
+◇ Test "metered totals fail closed on overflow" started.
+✔ Test "metered totals fail closed on overflow" passed after 0.001 seconds.
+✘ Suite CursorUsageEventsFetcherTests failed after 0.012 seconds with 14 issues.
+✘ Test run with 32 tests in 1 suite failed after 0.012 seconds with 14 issues.
+Note: Some test targets reported failures:
+  - CodexBarTests (Swift Testing)

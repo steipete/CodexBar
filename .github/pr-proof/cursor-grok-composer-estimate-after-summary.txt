@@ -1,0 +1,42 @@
+1079:✔ Test "makeDailyReport groups events by local day and model with cents converted to USD" passed after 0.001 seconds.
+1081:✔ Test "makeDailyReport skips events without token usage" passed after 0.001 seconds.
+1083:✔ Test "make daily report prices unreported cursor events from the shared catalog" passed after 0.001 seconds.
+1085:✔ Test "meteredCostUSD rejects a partial sum when an event omits chargedCents" passed after 0.001 seconds.
+1087:✔ Test "meteredCostUSD returns nil when no event reports chargedCents" passed after 0.001 seconds.
+1089:✔ Test "meteredCostUSD includes plan consumption not marked additionally chargeable" passed after 0.001 seconds.
+1091:✔ Test "session cost tracks the current local day, not the latest entry" passed after 0.005 seconds.
+1093:✔ Test "decodes string-encoded numbers leniently" passed after 0.001 seconds.
+1095:✔ Test "page decoding accepts the literal empty query response" passed after 0.001 seconds.
+1099:✔ Test "page decoding preserves the query count on omitted empty arrays" with 2 test cases passed after 0.001 seconds.
+1112:✔ Test "page decoding rejects missing or malformed event arrays" with 11 test cases passed after 0.002 seconds.
+1116:✔ Test "page decoding rejects negative event counts" with 2 test cases passed after 0.001 seconds.
+1118:✔ Test "invalid and out of range numeric fields fail closed without trapping" passed after 0.001 seconds.
+1120:✔ Test "reports skip events without a valid timestamp" passed after 0.001 seconds.
+1122:✔ Test "token totals fail closed on overflow" passed after 0.001 seconds.
+1124:✔ Test "reports preserve unknown cost when a token event omits total cents" passed after 0.001 seconds.
+1126:✔ Test "reports price a known model when a sibling event omits total cents" passed after 0.001 seconds.
+1128:✔ Test "reports do not revive a model cost after an invalid cents event" passed after 0.001 seconds.
+1130:✔ Test "reports price a known model on a day without reported cents" passed after 0.001 seconds.
+1132:✔ Test "estimates price cached claude tokens without double billing" passed after 0.001 seconds.
+1134:✔ Test "estimates price cursor claude alias from bundled catalog" passed after 0.001 seconds.
+1135:◇ Test "estimates price grok from the xai catalog when total cents are omitted" started.
+1136:✔ Test "estimates price grok from the xai catalog when total cents are omitted" passed after 0.001 seconds.
+1137:◇ Test "estimates price composer from cursor list prices when total cents are omitted" started.
+1138:✔ Test "estimates price composer from cursor list prices when total cents are omitted" passed after 0.001 seconds.
+1139:◇ Test "estimates price composer fast from cursor list prices when total cents are omitted" started.
+1140:✔ Test "estimates price composer fast from cursor list prices when total cents are omitted" passed after 0.001 seconds.
+1141:◇ Test "estimates price grok from bundled xai list prices when the catalog is empty" started.
+1142:✔ Test "estimates price grok from bundled xai list prices when the catalog is empty" passed after 0.001 seconds.
+1144:✔ Test "xai catalog rows take precedence over bundled grok list prices" passed after 0.001 seconds.
+1150:✔ Test "grok and composer without a published rate stay unpriced" with 4 test cases passed after 0.001 seconds.
+1156:✔ Test "grok and composer preserve vendor cents including zero" with 4 test cases passed after 0.001 seconds.
+1160:✔ Test "grok and composer preserve invalid vendor cents as unpriced" with 2 test cases passed after 0.001 seconds.
+1162:✔ Test "mixed priced and catalog missing day counts unpriced requests" passed after 0.001 seconds.
+1164:✔ Test "mixed valid and rejected cost counts unpriced requests" passed after 0.001 seconds.
+1166:✔ Test "same model valid and rejected costs preserve valid coverage" passed after 0.001 seconds.
+1168:✔ Test "decoded json distinguishes omitted and null total cents from invalid values" passed after 0.001 seconds.
+1170:✔ Test "decoded json with nonfinite negative or malformed total cents stays unpriced and fails closed" passed after 0.001 seconds.
+1172:✔ Test "reports preserve unknown aggregate tokens on cross event overflow" passed after 0.001 seconds.
+1174:✔ Test "metered totals fail closed on overflow" passed after 0.001 seconds.
+1175:✔ Suite CursorUsageEventsFetcherTests passed after 0.017 seconds.
+1176:✔ Test run with 36 tests in 1 suite passed after 0.017 seconds.
