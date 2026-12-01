@@ -152,8 +152,10 @@ struct CursorGrokComposerEstimateTests {
         ]
 
         let report = Self.makeDailyReport(from: events, calendar: Self.utcCalendar)
-        let costs = Dictionary(
-            uniqueKeysWithValues: (report.data.first?.modelBreakdowns ?? []).map { ($0.modelName, $0.costUSD) })
+        let costs = Dictionary(uniqueKeysWithValues: (report.data.first?.modelBreakdowns ?? []).compactMap {
+            guard let costUSD = $0.costUSD else { return nil }
+            return ($0.modelName, costUSD)
+        })
 
         #expect(Self.approxEqual(costs["grok-4.7"], 0.0006))
         #expect(Self.approxEqual(costs["grok-4.6"], 0.712))
