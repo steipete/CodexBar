@@ -2870,3 +2870,24 @@
 "MiMo is rate limiting requests. Try again later." = "MiMo begrenzt die Anzahl der Anfragen. Versuche es später erneut.";
 "MiMo request failed. Try refreshing later." = "Die Anfrage an MiMo ist fehlgeschlagen. Versuche es später erneut.";
 "Skip cost refresh" = "Kostenaktualisierung überspringen";
+
+"Raycast account" = "Raycast-Konto";
+"Sign in with Raycast" = "Melden Sie sich mit Raycast an";
+"Sign in again" = "Erneut anmelden";
+"Sign out" = "Abmelden";
+"Sign in to read AI credits without importing browser cookies." = "Melden Sie sich an, um KI-Credits zu lesen, ohne Browser-Cookies zu importieren.";
+"Signed in as %@. Auto uses this account before browser cookies." = "Angemeldet als %@. Der automatische Modus verwendet dieses Konto vor Browser-Cookies.";
+"Signed in. Auto uses this account before browser cookies." = "Angemeldet. Der automatische Modus verwendet dieses Konto vor Browser-Cookies.";
+"Signed in as %@." = "Angemeldet als %@.";
+"Signed in." = "Angemeldet.";
+"Signed in as %@. Usage source is set to browser cookies." = "Angemeldet als %@. Als Nutzungsquelle sind Browser-Cookies eingestellt.";
+"Signed in. Usage source is set to browser cookies." = "Angemeldet. Als Nutzungsquelle sind Browser-Cookies eingestellt.";
+"Raycast login timed out" = "Zeitüberschreitung beim Raycast-Login";
+"Could not open browser for Raycast" = "Der Browser für Raycast konnte nicht geöffnet werden";
+"Raycast login failed" = "Raycast-Anmeldung fehlgeschlagen";
+"The browser login did not complete in time. Try Raycast login again." = "Die Browseranmeldung wurde nicht rechtzeitig abgeschlossen. Versuchen Sie erneut, sich bei Raycast anzumelden.";
+"Raycast login state mismatch." = "Der Raycast-Anmeldestatus stimmt nicht überein.";
+"Raycast login did not return an authorization code." = "Die Raycast-Anmeldung hat keinen Autorisierungscode zurückgegeben.";
+"Could not build the Raycast login URL." = "Die Raycast-Anmelde-URL konnte nicht erstellt werden.";
+"Used when you're not signed in with Raycast. Automatic imports browser cookies from www.raycast.com." = "Wird verwendet, wenn Sie nicht bei Raycast angemeldet sind. Importiert automatisch Browser-Cookies von www.raycast.com.";
+"Auto uses your Raycast account when you are signed in, otherwise browser cookies." = "Auto verwendet Ihr Raycast-Konto, wenn Sie angemeldet sind, andernfalls Browser-Cookies.";

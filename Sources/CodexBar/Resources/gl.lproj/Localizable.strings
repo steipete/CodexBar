@@ -2871,3 +2871,24 @@
 "MiMo is rate limiting requests. Try again later." = "MiMo está a limitar as solicitudes. Téntao de novo máis tarde.";
 "MiMo request failed. Try refreshing later." = "Fallou a solicitude a MiMo. Tenta actualizar máis tarde.";
 "Skip cost refresh" = "Omitir a actualización do custo";
+
+"Raycast account" = "Conta de Raycast";
+"Sign in with Raycast" = "Iniciar sesión con Raycast";
+"Sign in again" = "Iniciar sesión de novo";
+"Sign out" = "Pechar sesión";
+"Sign in to read AI credits without importing browser cookies." = "Inicia sesión para ler os créditos de IA sen importar cookies do navegador.";
+"Signed in as %@. Auto uses this account before browser cookies." = "Sesión iniciada como %@. O modo automático usa esta conta antes das cookies do navegador.";
+"Signed in. Auto uses this account before browser cookies." = "Sesión iniciada. O modo automático usa esta conta antes das cookies do navegador.";
+"Signed in as %@." = "Sesión iniciada como %@.";
+"Signed in." = "Sesión iniciada.";
+"Signed in as %@. Usage source is set to browser cookies." = "Sesión iniciada como %@. A orixe de uso está definida en cookies do navegador.";
+"Signed in. Usage source is set to browser cookies." = "Sesión iniciada. A orixe de uso está definida en cookies do navegador.";
+"Raycast login timed out" = "O inicio de sesión en Raycast esgotou o tempo";
+"Could not open browser for Raycast" = "Non se puido abrir o navegador para Raycast";
+"Raycast login failed" = "Erro ao iniciar sesión en Raycast";
+"The browser login did not complete in time. Try Raycast login again." = "O inicio de sesión do navegador non rematou a tempo. Tenta iniciar sesión en Raycast de novo.";
+"Raycast login state mismatch." = "O estado do inicio de sesión de Raycast non coincide.";
+"Raycast login did not return an authorization code." = "O inicio de sesión de Raycast non devolveu un código de autorización.";
+"Could not build the Raycast login URL." = "Non se puido crear o URL de inicio de sesión de Raycast.";
+"Used when you're not signed in with Raycast. Automatic imports browser cookies from www.raycast.com." = "Úsase cando non iniciaches sesión con Raycast. O modo automático importa cookies do navegador desde www.raycast.com.";
+"Auto uses your Raycast account when you are signed in, otherwise browser cookies." = "O modo automático usa a túa conta de Raycast cando iniciaches sesión; se non, as cookies do navegador.";

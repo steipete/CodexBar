@@ -2873,3 +2873,24 @@
 "MiMo is rate limiting requests. Try again later." = "MiMo đang giới hạn tần suất yêu cầu. Hãy thử lại sau.";
 "MiMo request failed. Try refreshing later." = "Yêu cầu MiMo không thành công. Hãy thử làm mới sau.";
 "Skip cost refresh" = "Bỏ qua làm mới chi phí";
+
+"Raycast account" = "Tài khoản Raycast";
+"Sign in with Raycast" = "Đăng nhập bằng Raycast";
+"Sign in again" = "Đăng nhập lại";
+"Sign out" = "Đăng xuất";
+"Sign in to read AI credits without importing browser cookies." = "Đăng nhập để đọc tín dụng AI mà không cần nhập cookie trình duyệt.";
+"Signed in as %@. Auto uses this account before browser cookies." = "Đã đăng nhập là %@. Chế độ Tự động dùng tài khoản này trước cookie trình duyệt.";
+"Signed in. Auto uses this account before browser cookies." = "Đã đăng nhập. Chế độ Tự động dùng tài khoản này trước cookie trình duyệt.";
+"Signed in as %@." = "Đã đăng nhập là %@.";
+"Signed in." = "Đã đăng nhập.";
+"Signed in as %@. Usage source is set to browser cookies." = "Đã đăng nhập là %@. Nguồn sử dụng đang đặt là cookie trình duyệt.";
+"Signed in. Usage source is set to browser cookies." = "Đã đăng nhập. Nguồn sử dụng đang đặt là cookie trình duyệt.";
+"Raycast login timed out" = "Đã hết thời gian đăng nhập Raycast";
+"Could not open browser for Raycast" = "Không thể mở trình duyệt cho Raycast";
+"Raycast login failed" = "Đăng nhập Raycast không thành công";
+"The browser login did not complete in time. Try Raycast login again." = "Quá trình đăng nhập trình duyệt không hoàn tất kịp thời. Hãy thử đăng nhập lại bằng Raycast.";
+"Raycast login state mismatch." = "Trạng thái đăng nhập Raycast không khớp.";
+"Raycast login did not return an authorization code." = "Đăng nhập Raycast không trả về mã ủy quyền.";
+"Could not build the Raycast login URL." = "Không thể tạo URL đăng nhập Raycast.";
+"Used when you're not signed in with Raycast. Automatic imports browser cookies from www.raycast.com." = "Được dùng khi bạn chưa đăng nhập bằng Raycast. Tự động nhập cookie trình duyệt từ www.raycast.com.";
+"Auto uses your Raycast account when you are signed in, otherwise browser cookies." = "Tự động dùng tài khoản Raycast khi bạn đã đăng nhập, nếu không thì dùng cookie trình duyệt.";

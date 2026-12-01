@@ -33,6 +33,17 @@ struct RaycastSettingsTests {
             #expect(await strategy.isAvailable(context) == (source != .off))
         }
     }
+
+    @Test
+    func `usage data source round trips through the persisted source mode`() {
+        for source in RaycastUsageDataSource.allCases {
+            #expect(RaycastUsageDataSource(sourceMode: source.sourceMode) == source)
+            #expect(RaycastProviderDescriptor.descriptor.fetchPlan.sourceModes.contains(source.sourceMode))
+        }
+        #expect(RaycastUsageDataSource(sourceMode: nil) == .auto)
+        #expect(RaycastUsageDataSource(sourceMode: .cli) == .auto)
+        #expect(RaycastUsageDataSource(sourceMode: .api) == .auto)
+    }
 }
 
 private struct RaycastUnusedClaudeFetcher: ClaudeUsageFetching {

@@ -2872,3 +2872,24 @@
 "MiMo is rate limiting requests. Try again later." = "MiMo がリクエストの頻度を制限しています。後でもう一度お試しください。";
 "MiMo request failed. Try refreshing later." = "MiMo へのリクエストに失敗しました。後でもう一度更新してください。";
 "Skip cost refresh" = "コストの更新をスキップ";
+
+"Raycast account" = "Raycast アカウント";
+"Sign in with Raycast" = "Raycast でログイン";
+"Sign in again" = "再度サインイン";
+"Sign out" = "サインアウト";
+"Sign in to read AI credits without importing browser cookies." = "ブラウザの Cookie を取り込まずに AI クレジットを読むにはログインします。";
+"Signed in as %@. Auto uses this account before browser cookies." = "%@ としてログインしています。自動モードではブラウザの Cookie より先にこのアカウントを使います。";
+"Signed in. Auto uses this account before browser cookies." = "ログインしています。自動モードではブラウザの Cookie より先にこのアカウントを使います。";
+"Signed in as %@." = "%@ としてログインしています。";
+"Signed in." = "ログインしています。";
+"Signed in as %@. Usage source is set to browser cookies." = "%@ としてログインしています。使用量の取得元はブラウザ Cookie に設定されています。";
+"Signed in. Usage source is set to browser cookies." = "ログインしています。使用量の取得元はブラウザ Cookie に設定されています。";
+"Raycast login timed out" = "Raycast のログインがタイムアウトしました";
+"Could not open browser for Raycast" = "Raycast 用のブラウザを開けませんでした";
+"Raycast login failed" = "Raycast のログインに失敗しました";
+"The browser login did not complete in time. Try Raycast login again." = "ブラウザでのログインが時間内に完了しませんでした。Raycast のログインをもう一度お試しください。";
+"Raycast login state mismatch." = "Raycast のログイン状態が一致しません。";
+"Raycast login did not return an authorization code." = "Raycast のログインが認可コードを返しませんでした。";
+"Could not build the Raycast login URL." = "Raycast のログイン URL を作成できませんでした。";
+"Used when you're not signed in with Raycast. Automatic imports browser cookies from www.raycast.com." = "Raycast にログインしていないときに使用します。自動では www.raycast.com からブラウザの Cookie を読み込みます。";
+"Auto uses your Raycast account when you are signed in, otherwise browser cookies." = "自動では、ログイン中は Raycast アカウントを、それ以外はブラウザ Cookie を使用します。";

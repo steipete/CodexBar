@@ -856,6 +856,11 @@ extension StatusItemController: StatusItemMenuPersistentActionDelegate {
         self.presentLoginAlert(title: info.title, message: info.message)
     }
 
+    func presentRaycastLoginResult(_ result: RaycastLoginRunner.Result) {
+        guard let info = Self.raycastLoginAlertInfo(for: result) else { return }
+        self.presentLoginAlert(title: info.title, message: info.message)
+    }
+
     struct LoginAlertInfo: Equatable {
         let title: String
         let message: String
@@ -897,6 +902,16 @@ extension StatusItemController: StatusItemMenuPersistentActionDelegate {
                 timedOutMessage: L("The browser login did not complete in time. Try Antigravity login again."),
                 launchFailedTitle: L("Could not open browser for Antigravity"),
                 failedTitle: L("Antigravity login failed")))
+    }
+
+    nonisolated static func raycastLoginAlertInfo(for result: RaycastLoginRunner.Result) -> LoginAlertInfo? {
+        self.browserLoginAlertInfo(
+            for: result.outcome,
+            texts: BrowserLoginAlertTexts(
+                timedOutTitle: L("Raycast login timed out"),
+                timedOutMessage: L("The browser login did not complete in time. Try Raycast login again."),
+                launchFailedTitle: L("Could not open browser for Raycast"),
+                failedTitle: L("Raycast login failed")))
     }
 
     private nonisolated static func browserLoginAlertInfo(

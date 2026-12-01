@@ -2875,3 +2875,24 @@
 "MiMo is rate limiting requests. Try again later." = "MiMo istek sıklığını sınırlıyor. Daha sonra tekrar deneyin.";
 "MiMo request failed. Try refreshing later." = "MiMo isteği başarısız oldu. Daha sonra yeniden yenileyin.";
 "Skip cost refresh" = "Maliyet yenilemeyi atla";
+
+"Raycast account" = "Raycast hesabı";
+"Sign in with Raycast" = "Raycast ile giriş yap";
+"Sign in again" = "Tekrar giriş yap";
+"Sign out" = "Çıkış yap";
+"Sign in to read AI credits without importing browser cookies." = "Tarayıcı çerezlerini içe aktarmadan yapay zeka kredilerini okumak için giriş yapın.";
+"Signed in as %@. Auto uses this account before browser cookies." = "%@ olarak giriş yapıldı. Otomatik mod bu hesabı tarayıcı çerezlerinden önce kullanır.";
+"Signed in. Auto uses this account before browser cookies." = "Giriş yapıldı. Otomatik mod bu hesabı tarayıcı çerezlerinden önce kullanır.";
+"Signed in as %@." = "%@ olarak giriş yapıldı.";
+"Signed in." = "Giriş yapıldı.";
+"Signed in as %@. Usage source is set to browser cookies." = "%@ olarak giriş yapıldı. Kullanım kaynağı tarayıcı çerezleri olarak ayarlı.";
+"Signed in. Usage source is set to browser cookies." = "Giriş yapıldı. Kullanım kaynağı tarayıcı çerezleri olarak ayarlı.";
+"Raycast login timed out" = "Raycast girişi zaman aşımına uğradı";
+"Could not open browser for Raycast" = "Raycast için tarayıcı açılamadı";
+"Raycast login failed" = "Raycast girişi başarısız";
+"The browser login did not complete in time. Try Raycast login again." = "Tarayıcı girişi zamanında tamamlanmadı. Raycast girişini tekrar deneyin.";
+"Raycast login state mismatch." = "Raycast giriş durumu eşleşmiyor.";
+"Raycast login did not return an authorization code." = "Raycast girişi bir yetkilendirme kodu döndürmedi.";
+"Could not build the Raycast login URL." = "Raycast giriş URL'si oluşturulamadı.";
+"Used when you're not signed in with Raycast. Automatic imports browser cookies from www.raycast.com." = "Raycast ile giriş yapmadığınızda kullanılır. www.raycast.com adresinden tarayıcı çerezlerini otomatik olarak içe aktarır.";
+"Auto uses your Raycast account when you are signed in, otherwise browser cookies." = "Otomatik mod, giriş yaptığınızda Raycast hesabınızı, aksi halde tarayıcı çerezlerini kullanır.";

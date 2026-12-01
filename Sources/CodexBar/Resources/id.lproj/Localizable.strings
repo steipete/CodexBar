@@ -2874,3 +2874,24 @@
 "MiMo is rate limiting requests. Try again later." = "MiMo membatasi frekuensi permintaan. Coba lagi nanti.";
 "MiMo request failed. Try refreshing later." = "Permintaan MiMo gagal. Coba segarkan lagi nanti.";
 "Skip cost refresh" = "Lewati pembaruan biaya";
+
+"Raycast account" = "Akun Raycast";
+"Sign in with Raycast" = "Masuk dengan Raycast";
+"Sign in again" = "Masuk lagi";
+"Sign out" = "Keluar";
+"Sign in to read AI credits without importing browser cookies." = "Masuk untuk membaca kredit AI tanpa mengimpor cookie browser.";
+"Signed in as %@. Auto uses this account before browser cookies." = "Masuk sebagai %@. Mode otomatis memakai akun ini sebelum cookie browser.";
+"Signed in. Auto uses this account before browser cookies." = "Sudah masuk. Mode otomatis memakai akun ini sebelum cookie browser.";
+"Signed in as %@." = "Masuk sebagai %@.";
+"Signed in." = "Sudah masuk.";
+"Signed in as %@. Usage source is set to browser cookies." = "Masuk sebagai %@. Sumber penggunaan diatur ke cookie browser.";
+"Signed in. Usage source is set to browser cookies." = "Sudah masuk. Sumber penggunaan diatur ke cookie browser.";
+"Raycast login timed out" = "Login Raycast kehabisan waktu";
+"Could not open browser for Raycast" = "Tidak dapat membuka browser untuk Raycast";
+"Raycast login failed" = "Login Raycast gagal";
+"The browser login did not complete in time. Try Raycast login again." = "Login browser tidak selesai tepat waktu. Coba login Raycast lagi.";
+"Raycast login state mismatch." = "Status login Raycast tidak cocok.";
+"Raycast login did not return an authorization code." = "Login Raycast tidak mengembalikan kode otorisasi.";
+"Could not build the Raycast login URL." = "Tidak dapat membuat URL login Raycast.";
+"Used when you're not signed in with Raycast. Automatic imports browser cookies from www.raycast.com." = "Digunakan saat Anda tidak masuk dengan Raycast. Otomatis mengimpor cookie browser dari www.raycast.com.";
+"Auto uses your Raycast account when you are signed in, otherwise browser cookies." = "Otomatis menggunakan akun Raycast Anda saat Anda masuk, jika tidak menggunakan cookie browser.";

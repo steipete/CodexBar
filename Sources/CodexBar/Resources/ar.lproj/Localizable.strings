@@ -2876,3 +2876,24 @@
 "MiMo is rate limiting requests. Try again later." = "يفرض MiMo حدًا على عدد الطلبات. حاول لاحقًا.";
 "MiMo request failed. Try refreshing later." = "فشل طلب MiMo. حاول التحديث لاحقًا.";
 "Skip cost refresh" = "تخطي تحديث التكلفة";
+
+"Raycast account" = "حساب Raycast";
+"Sign in with Raycast" = "تسجيل الدخول عبر Raycast";
+"Sign in again" = "تسجيل الدخول مرة أخرى";
+"Sign out" = "تسجيل الخروج";
+"Sign in to read AI credits without importing browser cookies." = "سجّل الدخول لقراءة أرصدة الذكاء الاصطناعي دون استيراد ملفات تعريف ارتباط المتصفح.";
+"Signed in as %@. Auto uses this account before browser cookies." = "تم تسجيل الدخول باسم %@. يستخدم الوضع التلقائي هذا الحساب قبل ملفات تعريف ارتباط المتصفح.";
+"Signed in. Auto uses this account before browser cookies." = "تم تسجيل الدخول. يستخدم الوضع التلقائي هذا الحساب قبل ملفات تعريف ارتباط المتصفح.";
+"Signed in as %@." = "تم تسجيل الدخول باسم %@.";
+"Signed in." = "تم تسجيل الدخول.";
+"Signed in as %@. Usage source is set to browser cookies." = "تم تسجيل الدخول باسم %@. مصدر الاستخدام مضبوط على ملفات تعريف الارتباط في المتصفح.";
+"Signed in. Usage source is set to browser cookies." = "تم تسجيل الدخول. مصدر الاستخدام مضبوط على ملفات تعريف الارتباط في المتصفح.";
+"Raycast login timed out" = "انتهت مهلة تسجيل الدخول إلى Raycast";
+"Could not open browser for Raycast" = "تعذّر فتح المتصفح لتسجيل الدخول إلى Raycast";
+"Raycast login failed" = "فشل تسجيل الدخول إلى Raycast";
+"The browser login did not complete in time. Try Raycast login again." = "لم يكتمل تسجيل الدخول في المتصفح في الوقت المناسب. حاول تسجيل الدخول إلى Raycast مرة أخرى.";
+"Raycast login state mismatch." = "حالة تسجيل الدخول إلى Raycast غير متطابقة.";
+"Raycast login did not return an authorization code." = "لم يُرجع تسجيل الدخول إلى Raycast رمز تفويض.";
+"Could not build the Raycast login URL." = "تعذّر إنشاء عنوان تسجيل الدخول إلى Raycast.";
+"Used when you're not signed in with Raycast. Automatic imports browser cookies from www.raycast.com." = "يُستخدم عندما لا تكون مسجلا الدخول باستخدام Raycast. يستورد الوضع التلقائي ملفات تعريف الارتباط من www.raycast.com.";
+"Auto uses your Raycast account when you are signed in, otherwise browser cookies." = "يستخدم الوضع التلقائي حساب Raycast عند تسجيل الدخول، وإلا فملفات تعريف الارتباط في المتصفح.";

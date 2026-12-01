@@ -2873,3 +2873,24 @@
 "MiMo is rate limiting requests. Try again later." = "MiMo ограничивает частоту запросов. Повторите попытку позже.";
 "MiMo request failed. Try refreshing later." = "Запрос к MiMo не выполнен. Попробуйте обновить позже.";
 "Skip cost refresh" = "Пропустить обновление стоимости";
+
+"Raycast account" = "Учётная запись Raycast";
+"Sign in with Raycast" = "Войти через Raycast";
+"Sign in again" = "Войти снова";
+"Sign out" = "Выйти";
+"Sign in to read AI credits without importing browser cookies." = "Войдите, чтобы читать кредиты ИИ без импорта cookie браузера.";
+"Signed in as %@. Auto uses this account before browser cookies." = "Вы вошли как %@. Режим «Авто» использует эту учётную запись раньше cookie браузера.";
+"Signed in. Auto uses this account before browser cookies." = "Вы вошли. Режим «Авто» использует эту учётную запись раньше cookie браузера.";
+"Signed in as %@." = "Вы вошли как %@.";
+"Signed in." = "Вы вошли.";
+"Signed in as %@. Usage source is set to browser cookies." = "Вы вошли как %@. Источник использования: cookie браузера.";
+"Signed in. Usage source is set to browser cookies." = "Вы вошли. Источник использования: cookie браузера.";
+"Raycast login timed out" = "Время входа в Raycast истекло";
+"Could not open browser for Raycast" = "Не удалось открыть браузер для Raycast.";
+"Raycast login failed" = "Не удалось войти в Raycast";
+"The browser login did not complete in time. Try Raycast login again." = "Вход в браузере не завершился вовремя. Попробуйте войти в Raycast ещё раз.";
+"Raycast login state mismatch." = "Состояние входа в Raycast не совпадает.";
+"Raycast login did not return an authorization code." = "Вход в Raycast не вернул код авторизации.";
+"Could not build the Raycast login URL." = "Не удалось создать URL для входа в Raycast.";
+"Used when you're not signed in with Raycast. Automatic imports browser cookies from www.raycast.com." = "Используется, если вы не вошли через Raycast. Автоматически импортирует cookie браузера из www.raycast.com.";
+"Auto uses your Raycast account when you are signed in, otherwise browser cookies." = "В режиме «Авто» используется учётная запись Raycast, если вы вошли, иначе cookie браузера.";

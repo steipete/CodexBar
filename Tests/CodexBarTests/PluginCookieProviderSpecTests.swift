@@ -13,7 +13,7 @@ struct PluginCookieProviderSpecTests {
         for provider in [UsageProvider.museai, .raycast, .perplexity, .parallel, .opendesign] {
             let implementation = try #require(ProviderCatalog.implementation(for: provider))
             let picker = try #require(implementation.settingsPickers(
-                context: fixture.settingsContext(provider: provider)).first)
+                context: fixture.settingsContext(provider: provider)).first { $0.title == "Cookie source" })
             let browsers = ProviderDefaults.metadata[provider]?.browserCookieOrder ?? Browser.defaultImportOrder
             let names = browsers.map(\.displayName).joined(separator: ", ")
             #expect(picker.subtitle.contains("Supported browsers: \(names). Use Manual for other browsers."))
