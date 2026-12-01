@@ -150,7 +150,7 @@ public struct KiroUsageSnapshot: Sendable {
 
         let activeGrants: [KiroBonusGrant]
         let allGrants: [KiroBonusGrant]
-        if self.bonusGrants.isEmpty {
+        if self.bonusGrants.isEmpty || !self.bonusGrants.contains(where: { $0.total > 0 }) {
             let active = self.bonusCreditsUsed.flatMap { used in
                 self.bonusCreditsTotal.map { total in
                     KiroBonusGrant(
@@ -168,10 +168,14 @@ public struct KiroUsageSnapshot: Sendable {
             }
             allGrants = grants.filter { $0.total > 0 }
         } else {
-            activeGrants = self.bonusGrants.filter {
+            let activeBonusGrants = self.bonusGrants.filter {
                 $0.total > 0 && ($0.expiresAt == nil || $0.expiresAt! > observedAt)
             }
-            allGrants = self.bonusGrants.filter { $0.total > 0 }
+            let expiredBonusGrants = self.bonusGrants.filter {
+                $0.total > 0 && !($0.expiresAt == nil || $0.expiresAt! > observedAt)
+            }
+            activeGrants = activeBonusGrants
+            allGrants = activeBonusGrants + expiredBonusGrants
         }
 
         var secondary: RateWindow?
