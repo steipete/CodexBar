@@ -39,10 +39,12 @@ defineProvider({
         throw new Error("Failed to parse Venice response: balances must be an object");
       }
       // rate_limits does not report the consumption currency. Venice spends DIEM
-      // before USD, so the currency is DIEM while DIEM remains and USD otherwise.
+      // before USD, so the currency is DIEM while DIEM remains and USD otherwise,
+      // including a zero or negative USD balance.
       const diem = Number(data.balances.DIEM);
-      const usd = Number(data.balances.USD);
-      const consumptionCurrency = diem > 0 ? "DIEM" : usd > 0 ? "USD" : null;
+      const rawUSD = data.balances.USD;
+      const hasUSD = rawUSD !== null && rawUSD !== undefined && rawUSD !== "" && Number.isFinite(Number(rawUSD));
+      const consumptionCurrency = diem > 0 ? "DIEM" : hasUSD ? "USD" : null;
       return {
         canConsume: data.accessPermitted,
         consumptionCurrency,

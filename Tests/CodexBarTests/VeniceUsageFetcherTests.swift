@@ -290,6 +290,23 @@ struct VenicePluginGoldenTests {
         #expect(snapshot.primary?.resetDescription?.contains("DIEM") == false)
     }
 
+    @Test
+    func `blocked fallback keys keep a negative USD balance`() async throws {
+        let transport = ProviderHTTPTransportHandler { request in
+            if request.url?.path == "/api/v1/billing/balance" {
+                return try Self.response(request: request, status: 401, body: "{}")
+            }
+            return try Self.response(request: request, body: """
+            {"data":{"accessPermitted":false,"balances":{"USD":-0.25,"DIEM":0}}}
+            """)
+        }
+        let runtime = try ProviderPluginRuntime(bundledPlugin: "venice", transport: transport)
+        let snapshot = try await runtime.fetchUsage(secrets: ["VENICE_API_KEY": "venice-test"])
+        #expect(snapshot.primary?.usedPercent == 100)
+        #expect(snapshot.primary?.resetDescription?.contains("0.25") == true)
+        #expect(snapshot.primary?.resetDescription?.contains("DIEM") == false)
+    }
+
     @Test(arguments: [429, 503])
     func `fallback service errors report the fallback status`(status: Int) async throws {
         let transport = ProviderHTTPTransportHandler { request in
