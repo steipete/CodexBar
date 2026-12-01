@@ -7,16 +7,42 @@ defineProvider({
     {
       key: "VENICE_API_KEY",
       title: "API key",
-      subtitle: "Venice API key used for the billing balance endpoint.",
+      subtitle: "Venice API key. Admin keys read the billing balance; inference keys fall back to the key balance.",
       type: "secure",
     },
   ],
 
   async fetchUsage(ctx) {
     const response = await ctx.http.getJSON("https://api.venice.ai/api/v1/billing/balance");
-    if (response.status !== 200) throw new Error(`Venice API error: HTTP ${response.status}`);
+    let payload;
+    if (response.status === 200) {
+      payload = response.json;
+    } else if (response.status === 401 || response.status === 403) {
+      // The billing endpoint requires an Admin key. Inference keys can still read
+      // their balance from the key rate-limits endpoint.
+      payload = await fetchKeyBalance(response.status);
+    } else {
+      throw new Error(`Venice API error: HTTP ${response.status}`);
+    }
 
-    const payload = response.json;
+    async function fetchKeyBalance(billingStatus) {
+      const fallback = await ctx.http.getJSON("https://api.venice.ai/api/v1/api_keys/rate_limits");
+      if (fallback.status !== 200) throw new Error(`Venice API error: HTTP ${billingStatus}`);
+      const data = fallback.json && fallback.json.data;
+      if (!data || typeof data !== "object" || Array.isArray(data)) {
+        throw new Error("Failed to parse Venice response: data must be an object");
+      }
+      if (!data.balances || typeof data.balances !== "object" || Array.isArray(data.balances)) {
+        throw new Error("Failed to parse Venice response: balances must be an object");
+      }
+      return {
+        canConsume: data.accessPermitted,
+        consumptionCurrency: null,
+        balances: { diem: data.balances.DIEM, usd: data.balances.USD },
+        diemEpochAllocation: null,
+      };
+    }
+
     if (!payload || typeof payload !== "object" || Array.isArray(payload)) {
       throw new Error("Failed to parse Venice response: expected an object");
     }

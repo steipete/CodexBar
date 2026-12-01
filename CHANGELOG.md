@@ -2,6 +2,10 @@
 
 ## 0.85.1 — Unreleased
 
+### Fixed
+
+- Venice: show the balance for inference API keys by falling back to the key rate-limits endpoint when the billing endpoint requires an Admin key, instead of failing with HTTP 401.
+
 ## 0.85.0 — 2026-11-21
 
 ### Highlights
