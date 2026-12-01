@@ -26,6 +26,24 @@ defineProvider({
       value !== null && typeof value === "object" && !Array.isArray(value)
         ? (value as Record<string, unknown>)
         : undefined;
+    const hasPath = (error: Record<string, unknown>, expected: readonly string[]): boolean => {
+      const path = error.path;
+      return Array.isArray(path) && path.length === expected.length && expected.every((part, i) => path[i] === part);
+    };
+    const isUsageAuthError = (error: Record<string, unknown>): boolean => {
+      const status = object(object(error.extensions)?.status);
+      const code = status?.code;
+      if (code === 16) return true;
+      if (hasPath(error, ["viewer", "rpcs", "getUsageInfo"]) && code === 7) return true;
+      const details = status?.details;
+      if (Array.isArray(details)) {
+        return details.some((detail) => {
+          const item = object(detail);
+          return item?.code === "UNAUTHENTICATED" || item?.reason === "UNAUTHENTICATED";
+        });
+      }
+      return false;
+    };
     let rejected = false;
     for await (const session of ctx.browser.sessions(domain)) {
       const response = await ctx.http.get(url, {
@@ -53,9 +71,13 @@ defineProvider({
         return invalid();
       }
       if (!Array.isArray(results)) return invalid();
-      const data = results.map((result) => object(object(result)?.data)).filter((value) => value !== undefined);
-      if (data.length === 0) return invalid();
-      const result = data.find((value) => Object.prototype.hasOwnProperty.call(value, "viewer"));
+      const entries = results.map(object).filter((value) => value !== undefined);
+      const viewerEntry = entries.find((entry) => {
+        const entryData = object(entry.data);
+        return entryData !== undefined && Object.prototype.hasOwnProperty.call(entryData, "viewer");
+      });
+      if (!viewerEntry) return invalid();
+      const result = object(viewerEntry.data);
       if (!result) return invalid();
       if (result.viewer === null) {
         ctx.browser.rejectCookie(domain, session);
@@ -64,7 +86,19 @@ defineProvider({
       }
       const viewer = object(result.viewer);
       if (!viewer) return invalid();
-      const usage = object(object(viewer.rpcs)?.getUsageInfo);
+      const rawUsage = object(viewer.rpcs)?.getUsageInfo;
+      if (rawUsage === null) {
+        const hasAuthError = entries.some((entry) => {
+          const errors = entry.errors;
+          return Array.isArray(errors) && errors.map(object).some((err) => err !== undefined && isUsageAuthError(err));
+        });
+        if (hasAuthError) {
+          ctx.browser.rejectCookie(domain, session);
+          rejected = true;
+          continue;
+        }
+      }
+      const usage = object(rawUsage);
       if (!usage || !Array.isArray(usage.pools)) return invalid();
       const pools = usage.pools;
       const window = (type: string, minutes: number) => {

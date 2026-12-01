@@ -71,6 +71,71 @@ struct GeminiWebPluginTests {
     }
 
     @Test(arguments: BundledPluginTestSupport.engines)
+    func `signed out GraphQL permission errors allow the next browser candidate`(
+        engine: ProviderPluginEngineKind) async throws
+    {
+        let signedOut = #"""
+        [{"data":{"viewer":{"rpcs":{"getUsageInfo":null,"getG1Interventions":null,"id":"ViewerRpcs__viewer_rpcs_v1"}}},
+          "errors":[
+            {"message":"The caller does not have permission","errorType":"DATA_FETCHING_EXCEPTION",
+             "path":["viewer","rpcs","getUsageInfo"],"extensions":{"status":{"code":7}}},
+            {"message":"Request is missing required authentication credential.",
+             "path":["viewer","if_workspace_upsell_enabled","rpcs","fetchRecommendations"],
+             "extensions":{"status":{"code":16,"details":[{"code":"UNAUTHENTICATED"}]}}}
+          ]}]
+        """#
+        let fixture = Fixture([(200, signedOut), (200, Self.usage)])
+        let usage = try await Self.fetch(engine, fixture: fixture)
+        #expect(usage.primary?.usedPercent == 24)
+        #expect(await fixture.requests == 2)
+        #expect(await fixture.sessions == 2)
+    }
+
+    @Test(arguments: BundledPluginTestSupport.engines)
+    func `signed out GraphQL permission errors on all candidates classify as authentication expired`(
+        engine: ProviderPluginEngineKind) async
+    {
+        let signedOut = #"""
+        [{"data":{"viewer":{"rpcs":{"getUsageInfo":null}}},
+          "errors":[{"message":"private-auth-error","path":["viewer","rpcs","getUsageInfo"],
+                     "extensions":{"status":{"code":7}}}]}]
+        """#
+        let fixture = Fixture([(200, signedOut)])
+        await #expect {
+            try await Self.fetch(engine, fixture: fixture)
+        } throws: { error in
+            guard let error = error as? ProviderFetchClassifiedError else { return false }
+            return error.kind == .authenticationExpired && !error.message.contains("private-auth-error")
+        }
+        #expect(await fixture.requests == 1)
+        #expect(await fixture.sessions == 1)
+    }
+
+    @Test(arguments: BundledPluginTestSupport.engines)
+    func `null getUsageInfo without usage auth error still fails as query drift`(
+        engine: ProviderPluginEngineKind) async
+    {
+        let body = #"""
+        [{"data":{"viewer":{"rpcs":{"getUsageInfo":null}}},
+          "errors":[
+            {"message":"private-internal-error","path":["viewer","rpcs","getUsageInfo"],
+             "extensions":{"status":{"code":13}}},
+            {"message":"unrelated-permission","path":["viewer","rpcs","getG1Interventions"],
+             "extensions":{"status":{"code":7}}}
+          ]}]
+        """#
+        let fixture = Fixture([(200, body), (200, Self.usage)])
+        await #expect {
+            try await Self.fetch(engine, fixture: fixture)
+        } throws: { error in
+            guard let error = error as? ProviderFetchClassifiedError else { return false }
+            return error.kind == .parseFailure && !error.message.contains("private-internal-error")
+        }
+        #expect(await fixture.requests == 1)
+        #expect(await fixture.sessions == 1)
+    }
+
+    @Test(arguments: BundledPluginTestSupport.engines)
     func `query drift stops browser traversal without echoing the response`(engine: ProviderPluginEngineKind) async {
         let fixture = Fixture([
             (200, #"[{"data":{},"errors":[{"message":"private-response"}]}]"#),

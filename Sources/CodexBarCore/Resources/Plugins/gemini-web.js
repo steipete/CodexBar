@@ -45,6 +45,29 @@ defineProvider({
     };
     const object = (value) =>
       value !== null && typeof value === "object" && !Array.isArray(value) ? value : undefined;
+    const hasPath = (error, expected) => {
+      const path = error.path;
+      return Array.isArray(path) && path.length === expected.length && expected.every((part, i) => path[i] === part);
+    };
+    const isUsageAuthError = (error) => {
+      const status = object(
+        _optionalChain([object, "call", (_) => _(error.extensions), "optionalAccess", (_2) => _2.status]),
+      );
+      const code = _optionalChain([status, "optionalAccess", (_3) => _3.code]);
+      if (code === 16) return true;
+      if (hasPath(error, ["viewer", "rpcs", "getUsageInfo"]) && code === 7) return true;
+      const details = _optionalChain([status, "optionalAccess", (_4) => _4.details]);
+      if (Array.isArray(details)) {
+        return details.some((detail) => {
+          const item = object(detail);
+          return (
+            _optionalChain([item, "optionalAccess", (_5) => _5.code]) === "UNAUTHENTICATED" ||
+            _optionalChain([item, "optionalAccess", (_6) => _6.reason]) === "UNAUTHENTICATED"
+          );
+        });
+      }
+      return false;
+    };
     let rejected = false;
     for await (const session of ctx.browser.sessions(domain)) {
       const response = await ctx.http.get(url, {
@@ -72,11 +95,13 @@ defineProvider({
         return invalid();
       }
       if (!Array.isArray(results)) return invalid();
-      const data = results
-        .map((result) => object(_optionalChain([object, "call", (_) => _(result), "optionalAccess", (_2) => _2.data])))
-        .filter((value) => value !== undefined);
-      if (data.length === 0) return invalid();
-      const result = data.find((value) => Object.prototype.hasOwnProperty.call(value, "viewer"));
+      const entries = results.map(object).filter((value) => value !== undefined);
+      const viewerEntry = entries.find((entry) => {
+        const entryData = object(entry.data);
+        return entryData !== undefined && Object.prototype.hasOwnProperty.call(entryData, "viewer");
+      });
+      if (!viewerEntry) return invalid();
+      const result = object(viewerEntry.data);
       if (!result) return invalid();
       if (result.viewer === null) {
         ctx.browser.rejectCookie(domain, session);
@@ -85,23 +110,39 @@ defineProvider({
       }
       const viewer = object(result.viewer);
       if (!viewer) return invalid();
-      const usage = object(
-        _optionalChain([object, "call", (_3) => _3(viewer.rpcs), "optionalAccess", (_4) => _4.getUsageInfo]),
-      );
+      const rawUsage = _optionalChain([
+        object,
+        "call",
+        (_7) => _7(viewer.rpcs),
+        "optionalAccess",
+        (_8) => _8.getUsageInfo,
+      ]);
+      if (rawUsage === null) {
+        const hasAuthError = entries.some((entry) => {
+          const errors = entry.errors;
+          return Array.isArray(errors) && errors.map(object).some((err) => err !== undefined && isUsageAuthError(err));
+        });
+        if (hasAuthError) {
+          ctx.browser.rejectCookie(domain, session);
+          rejected = true;
+          continue;
+        }
+      }
+      const usage = object(rawUsage);
       if (!usage || !Array.isArray(usage.pools)) return invalid();
       const pools = usage.pools;
       const window = (type, minutes) => {
         const pool = pools
           .map(object)
-          .find((pool) => _optionalChain([pool, "optionalAccess", (_5) => _5.poolType]) === type);
-        const percent = _optionalChain([pool, "optionalAccess", (_6) => _6.percentageUsed]);
+          .find((pool) => _optionalChain([pool, "optionalAccess", (_9) => _9.poolType]) === type);
+        const percent = _optionalChain([pool, "optionalAccess", (_10) => _10.percentageUsed]);
         if (typeof percent !== "number" || !Number.isFinite(percent) || percent < 0) return undefined;
         const rawReset = _optionalChain([
           object,
           "call",
-          (_7) => _7(_optionalChain([pool, "optionalAccess", (_8) => _8.gxu])),
+          (_11) => _11(_optionalChain([pool, "optionalAccess", (_12) => _12.gxu])),
           "optionalAccess",
-          (_9) => _9.windowRefreshesAt,
+          (_13) => _13.windowRefreshesAt,
         ]);
         let resetsAt;
         if (typeof rawReset === "string" && /^\d{4}-\d{2}-\d{2}T/.test(rawReset)) {
