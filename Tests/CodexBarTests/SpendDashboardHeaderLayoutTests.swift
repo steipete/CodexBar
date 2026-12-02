@@ -57,4 +57,49 @@ final class SpendDashboardHeaderLayoutTests: XCTestCase {
             }
         }
     }
+
+    func test_rangePickerFallsBackToMenuWhenSegmentsDoNotFit() throws {
+        try CodexBarLocalizationOverride.$appLanguage.withValue("en") {
+            let settings = testSettingsStore(
+                suiteName: "SpendDashboardRangePickerFallback",
+                userDefaults: InMemoryUserDefaults(),
+                config: testConfigWithAllProvidersDisabled())
+            settings.costUsageEnabled = true
+            let store = UsageStore(
+                fetcher: UsageFetcher(environment: [:]),
+                browserDetection: BrowserDetection(cacheTTL: 0),
+                settings: settings,
+                startupBehavior: .testing,
+                environmentBase: [:])
+            store.sharedSpendDashboardControllerStorage = SpendDashboardController(
+                userDefaults: InMemoryUserDefaults(),
+                requestBuilder: { _ in fatalError("Rendering the header must not load spend data") })
+            defer {
+                store.stopSharedSpendDashboardPublication()
+                settings.configFileWatcher?.stop()
+            }
+            for (width, segmented) in [(CGFloat(372), false), (CGFloat(470), false), (CGFloat(572), true)] {
+                let hosting = NSHostingView(rootView: SpendDashboardPane(settings: settings, store: store).header
+                    .frame(width: width, alignment: .leading)
+                    .environment(\.locale, Locale(identifier: "en_US")))
+                hosting.frame = CGRect(origin: .zero, size: hosting.fittingSize)
+                let window = NSWindow(
+                    contentRect: hosting.bounds, styleMask: [.borderless], backing: .buffered, defer: false)
+                window.contentView = hosting
+                defer { window.contentView = nil }
+                window.layoutIfNeeded()
+                hosting.layoutSubtreeIfNeeded()
+                let controls = Self.subviews(of: hosting).compactMap { $0 as? NSSegmentedControl }
+                XCTAssertEqual(!controls.isEmpty, segmented, "width \(width)")
+                for control in controls {
+                    let frame = control.convert(control.bounds, to: hosting)
+                    XCTAssertLessThanOrEqual(frame.maxX, width + 0.5, "Segments must not run past the pane")
+                }
+            }
+        }
+    }
+
+    private static func subviews(of view: NSView) -> [NSView] {
+        view.subviews + view.subviews.flatMap { self.subviews(of: $0) }
+    }
 }
