@@ -778,6 +778,8 @@ struct CursorUsageEventsFetcher: Sendable {
         {
             return usd * 100
         }
+        // Provider-specific by design: Cursor Grok usage events are priced from models.dev's xAI
+        // catalog after Codex/Claude miss; this is an estimate route, not Grok provider ownership.
         if model.hasPrefix("grok-"),
            let usd = CostUsagePricing.providerCostUSD(
                providerID: "xai",
