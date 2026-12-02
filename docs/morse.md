@@ -46,7 +46,7 @@ without a percentage. HTTP failures are classified without displaying the respon
 The plugin tests use synthetic fixtures of the documented response on both plugin engines; no live account is queried.
 
 The monochrome icon uses the two-part mark from Morse's [site logo](https://trymorse.ai/brand/mark.svg); the brand
-accent is `#527BC3`.
+accent is `#44566B`.
 
 ## Operator
 
