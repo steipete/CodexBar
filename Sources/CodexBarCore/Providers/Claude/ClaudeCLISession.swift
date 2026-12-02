@@ -480,6 +480,10 @@ actor ClaudeCLISession {
         }
         // Passive status and auth probes must not mutate or update the user's Claude CLI installation.
         env["DISABLE_AUTOUPDATER"] = "1"
+        // Claude's fullscreen renderer diffs the first /usage frame against a startup screen that the capture has
+        // already dropped, so the replay loses unchanged cells such as "Current week (all models)". The classic
+        // renderer draws the panel into fresh rows. This variable overrides CLAUDE_CODE_NO_FLICKER and `tui`.
+        env["CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN"] = "1"
         return env
     }
 
