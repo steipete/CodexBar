@@ -1,0 +1,110 @@
+{
+  "_owner": {
+    "generation": "AAAAAAAA-BBBB-CCCC-DDDD-EEEEEEEEEEEE",
+    "ownerHash": "7c33e3dc37a381d6f8d6a9bc822c2cd81d57430209778b522c5e101be079ab05",
+    "version": 1
+  },
+  "_tokscale": {
+    "accountId": "synthetic-account-proof",
+    "version": 1
+  },
+  "usageEventsDisplay": [
+    {
+      "chargedCents": 0,
+      "conversationId": "synth-conversation",
+      "model": "grok-4.6",
+      "timestamp": "1796174006482",
+      "tokenUsage": {
+        "cacheReadTokens": 10000,
+        "cacheWriteTokens": 0,
+        "inputTokens": 100000,
+        "outputTokens": 20000
+      },
+      "usageEventId": "synth-grok-46"
+    },
+    {
+      "chargedCents": 0,
+      "conversationId": "synth-conversation",
+      "model": "grok-4.7",
+      "timestamp": "1796174006482",
+      "tokenUsage": {
+        "cacheReadTokens": 10000,
+        "cacheWriteTokens": 0,
+        "inputTokens": 80000,
+        "outputTokens": 10000
+      },
+      "usageEventId": "synth-grok-47"
+    },
+    {
+      "chargedCents": 0,
+      "conversationId": "synth-conversation",
+      "model": "composer-2.5",
+      "timestamp": "1796174006482",
+      "tokenUsage": {
+        "cacheReadTokens": 5000,
+        "cacheWriteTokens": 0,
+        "inputTokens": 50000,
+        "outputTokens": 10000
+      },
+      "usageEventId": "synth-composer-25"
+    },
+    {
+      "chargedCents": 0,
+      "conversationId": "synth-conversation",
+      "model": "composer-2.5-fast",
+      "timestamp": "1796174006482",
+      "tokenUsage": {
+        "cacheReadTokens": 1000,
+        "cacheWriteTokens": 0,
+        "inputTokens": 20000,
+        "outputTokens": 5000
+      },
+      "usageEventId": "synth-composer-fast"
+    },
+    {
+      "chargedCents": 0,
+      "conversationId": "synth-conversation",
+      "model": "grok-4.5",
+      "timestamp": "1796174006482",
+      "tokenUsage": {
+        "cacheReadTokens": 0,
+        "cacheWriteTokens": 0,
+        "inputTokens": 1000,
+        "outputTokens": 100,
+        "totalCents": 0
+      },
+      "usageEventId": "synth-zero"
+    },
+    {
+      "chargedCents": 12.0,
+      "conversationId": "synth-conversation",
+      "model": "gpt-5.1",
+      "timestamp": "1796174006482",
+      "tokenUsage": {
+        "cacheReadTokens": 0,
+        "cacheWriteTokens": 0,
+        "inputTokens": 30000,
+        "outputTokens": 5000,
+        "totalCents": 42.5
+      },
+      "usageEventId": "synth-metered"
+    },
+    {
+      "chargedCents": 0,
+      "conversationId": "synth-conversation",
+      "model": "claude-4.5-sonnet",
+      "timestamp": "1796174006482",
+      "tokenUsage": {
+        "cacheReadTokens": 2000,
+        "cacheWriteTokens": 0,
+        "inputTokens": 40000,
+        "outputTokens": 8000
+      },
+      "usageEventId": "synth-claude"
+    }
+  ],
+  "zzTokscaleOwner": {
+    "generation": "AAAAAAAA-BBBB-CCCC-DDDD-EEEEEEEEEEEE",
+    "version": 1
+  }
+}
