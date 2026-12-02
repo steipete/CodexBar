@@ -20,18 +20,20 @@ struct KeychainACLInspectionSubprocessTests {
     private func reply(
         _ inspection: KeychainAccessPreflight.Inspection,
         hash: String? = KeychainACLInspectionSubprocessTests.parentHash,
-        observedLockedKeychain: Bool = false) -> Data?
+        observedLockedKeychain: Bool = false) -> Subprocess.Reply?
     {
-        try? JSONEncoder().encode(Subprocess.Response(
-            inspection: inspection,
-            observedLockedKeychain: observedLockedKeychain,
-            codeDirectoryHash: hash))
+        let response = Subprocess.Response(inspection: inspection, observedLockedKeychain: observedLockedKeychain)
+        return (try? JSONEncoder().encode(response)).map { Subprocess.Reply(output: $0, codeDirectoryHash: hash) }
+    }
+
+    private func reply(output: Data) -> Subprocess.Reply {
+        Subprocess.Reply(output: output, codeDirectoryHash: Self.parentHash)
     }
 
     private func inspect(
         parentHash: String? = KeychainACLInspectionSubprocessTests.parentHash,
         requests: Requests = Requests([]),
-        reply: Data?) -> KeychainAccessPreflight.Inspection?
+        reply: Subprocess.Reply?) -> KeychainAccessPreflight.Inspection?
     {
         let override = Subprocess.Launcher(
             send: { request in
@@ -91,8 +93,8 @@ struct KeychainACLInspectionSubprocessTests {
     @Test
     func `missing or malformed reply falls back`() {
         #expect(self.inspect(reply: nil) == nil)
-        #expect(self.inspect(reply: Data()) == nil)
-        #expect(self.inspect(reply: Data("allowed".utf8)) == nil)
+        #expect(self.inspect(reply: self.reply(output: Data())) == nil)
+        #expect(self.inspect(reply: self.reply(output: Data("allowed".utf8))) == nil)
     }
 
     @Test
@@ -118,23 +120,17 @@ struct KeychainACLInspectionSubprocessTests {
     }
 
     @Test
-    func `response records the inspection, the lock observation and the code identity`() {
+    func `response records the inspection and the lock observation`() {
         let request = Subprocess.Request(service: "test-service", account: nil, requirePartition: false)
-        let locked = Subprocess.respond(to: request, codeDirectoryHash: Self.parentHash) { received in
+        let locked = Subprocess.respond(to: request) { received in
             #expect(received == request)
             KeychainLockWitness.note(errSecInteractionNotAllowed)
             return .interactionNotAllowed
         }
-        #expect(locked == Subprocess.Response(
-            inspection: .interactionNotAllowed,
-            observedLockedKeychain: true,
-            codeDirectoryHash: Self.parentHash))
+        #expect(locked == Subprocess.Response(inspection: .interactionNotAllowed, observedLockedKeychain: true))
 
-        let allowed = Subprocess.respond(to: request, codeDirectoryHash: nil) { _ in .allowed }
-        #expect(allowed == Subprocess.Response(
-            inspection: .allowed,
-            observedLockedKeychain: false,
-            codeDirectoryHash: nil))
+        let allowed = Subprocess.respond(to: request) { _ in .allowed }
+        #expect(allowed == Subprocess.Response(inspection: .allowed, observedLockedKeychain: false))
     }
 
     @Test
@@ -165,7 +161,6 @@ struct KeychainACLInspectionSubprocessTests {
         #expect(response.inspection == .interactionNotAllowed)
         // A blocked operation is not evidence of a locked keychain.
         #expect(!response.observedLockedKeychain)
-        #expect(response.codeDirectoryHash == Subprocess.currentCodeDirectoryHash)
     }
 
     @Test

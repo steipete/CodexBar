@@ -11,7 +11,7 @@ private func codexBarCSOps(_ pid: pid_t, _ operation: UInt32, _ buffer: UnsafeMu
 ///
 /// `SecKeychainItemCopyAccess` leaves about 32 KiB of `securityd` replies mapped in its caller on every call; a
 /// child process returns that memory when it exits. Nothing is cached, and a reply is accepted only when the kernel
-/// reports the same code-directory hash for parent and child.
+/// reports the parent's code-directory hash for the child.
 public enum KeychainACLInspectionSubprocess {
     public static let environmentKey = "CODEXBAR_KEYCHAIN_ACL_INSPECTION"
 
@@ -26,11 +26,15 @@ public enum KeychainACLInspectionSubprocess {
     struct Response: Codable, Equatable {
         let inspection: KeychainAccessPreflight.Inspection
         let observedLockedKeychain: Bool
+    }
+
+    struct Reply: Sendable {
+        let output: Data
         let codeDirectoryHash: String?
     }
 
     struct Launcher: Sendable {
-        let send: @Sendable (_ encodedRequest: String) -> Data?
+        let send: @Sendable (_ encodedRequest: String) -> Reply?
         let codeDirectoryHash: String?
     }
 
@@ -62,17 +66,10 @@ public enum KeychainACLInspectionSubprocess {
         return 0
     }
 
-    static func respond(
-        to request: Request,
-        codeDirectoryHash: String? = KeychainACLInspectionSubprocess.currentCodeDirectoryHash,
-        inspect: (Request) -> KeychainAccessPreflight.Inspection) -> Response
-    {
+    static func respond(to request: Request, inspect: (Request) -> KeychainAccessPreflight.Inspection) -> Response {
         let witness = KeychainLockWitness()
         let inspection = KeychainLockWitness.$current.withValue(witness) { inspect(request) }
-        return Response(
-            inspection: inspection,
-            observedLockedKeychain: witness.didObserveLockedKeychain,
-            codeDirectoryHash: codeDirectoryHash)
+        return Response(inspection: inspection, observedLockedKeychain: witness.didObserveLockedKeychain)
     }
 
     /// Call only from an entry point that also handles `isRequested()`; any other executable would start a second
@@ -91,17 +88,18 @@ public enum KeychainACLInspectionSubprocess {
             return nil
         }
         let request = Request(service: service, account: account, requirePartition: requirePartition)
-        guard let encoded = self.encodeRequest(request),
-              let data = launcher.send(encoded),
-              let response = try? JSONDecoder().decode(Response.self, from: data)
-        else {
-            self.logFallback("the subprocess returned no usable reply")
+        guard let encoded = self.encodeRequest(request), let reply = launcher.send(encoded) else {
+            self.logFallback("the subprocess returned no reply")
             return nil
         }
         // An update can replace the file on disk while this process keeps running the previous image, and one
         // executable cannot authorize access on another's behalf.
-        guard response.codeDirectoryHash == parentHash else {
+        guard reply.codeDirectoryHash == parentHash else {
             self.logFallback("the subprocess is not the running executable")
+            return nil
+        }
+        guard let response = try? JSONDecoder().decode(Response.self, from: reply.output) else {
+            self.logFallback("the subprocess returned no usable reply")
             return nil
         }
         if response.observedLockedKeychain {
@@ -135,7 +133,7 @@ public enum KeychainACLInspectionSubprocess {
         return try? JSONDecoder().decode(Request.self, from: Data(encoded.utf8))
     }
 
-    private static func launch(executableURL: URL, encodedRequest: String) -> Data? {
+    private static func launch(executableURL: URL, encodedRequest: String) -> Reply? {
         let process = Process()
         process.executableURL = executableURL
         process.arguments = []
@@ -155,13 +153,17 @@ public enum KeychainACLInspectionSubprocess {
         } catch {
             return nil
         }
+        // Read from the kernel while the child is alive; anything the child reports about itself could be forged.
+        let codeDirectoryHash = self.codeDirectoryHash(pid: process.processIdentifier)
         // The reply is far smaller than the pipe buffer, so the child never blocks waiting for a reader.
         guard exited.wait(timeout: .now() + self.timeout) == .success else {
             _ = SubprocessRunner.terminateProcess(process, processGroup: nil)
             return nil
         }
         guard process.terminationReason == .exit, process.terminationStatus == 0 else { return nil }
-        return stdoutPipe.fileHandleForReading.readDataToEndOfFile()
+        return Reply(
+            output: stdoutPipe.fileHandleForReading.readDataToEndOfFile(),
+            codeDirectoryHash: codeDirectoryHash)
     }
 
     static let currentCodeDirectoryHash: String? = KeychainACLInspectionSubprocess.codeDirectoryHash(
