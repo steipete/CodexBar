@@ -2,6 +2,10 @@
 
 ## 0.85.1 — Unreleased
 
+### Added
+
+- Nous Portal: show the subscription's daily, weekly, and monthly usage windows from `usage_window.gauges`, plus the large-model window when reported, instead of a zero legacy credit grant; accounts without usage windows keep the monthly-credit meter (#5126).
+
 ## 0.85.0 — 2026-11-21
 
 ### Highlights
