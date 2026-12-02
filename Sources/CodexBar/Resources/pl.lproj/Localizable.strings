@@ -2869,6 +2869,13 @@
 "TrustedRouter is rate limiting requests. Try again later." = "TrustedRouter ogranicza częstotliwość żądań. Spróbuj ponownie później.";
 "TrustedRouter request failed. Try refreshing later." = "Żądanie TrustedRouter nie powiodło się. Spróbuj odświeżyć później.";
 "TrustedRouter returned an unrecognized response. Update CodexBar and try again." = "TrustedRouter zwrócił nierozpoznaną odpowiedź. Zaktualizuj CodexBar i spróbuj ponownie.";
+
+"Morse" = "Morse";
+"Show Morse usage" = "Pokaż użycie Morse";
+"Morse is rate limiting requests. Try again later." = "Morse ogranicza częstotliwość żądań. Spróbuj ponownie później.";
+"Morse request failed. Try refreshing later." = "Żądanie Morse nie powiodło się. Spróbuj odświeżyć później.";
+"Morse returned an unrecognized response. Update CodexBar and try again." = "Morse zwrócił nierozpoznaną odpowiedź. Zaktualizuj CodexBar i spróbuj ponownie.";
+
 "MiMo returned an unrecognized response. Update CodexBar and try again." = "MiMo zwrócił nierozpoznaną odpowiedź. Zaktualizuj CodexBar i spróbuj ponownie.";
 "China mainland" = "Chiny kontynentalne";
 "Singapore" = "Singapur";
