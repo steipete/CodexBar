@@ -8,7 +8,7 @@ import FoundationNetworking
 struct MorsePluginTests {
     /// Redacted `GET /v1/key` response for a key with a spend limit, in the documented shape.
     private static let limitedKey = """
-    {"object":"key","id":"<key-id>","name":"example","prefix":"sk_morse_abc",\
+    {"object":"key","id":"<key-id>","name":"example","prefix":"morse-test",\
     "created_at":"2026-11-24T04:31:29.020797Z","revoked_at":null,"last_used_at":"2026-11-30T09:30:49.229605Z",\
     "expires_at":null,"status":"active",\
     "allowed_ips":[],"min_privacy":"anon","min_tier":"anon","sealed_only":false,"privacy_veil":false,\
@@ -19,7 +19,7 @@ struct MorsePluginTests {
 
     /// Redacted `GET /v1/key` response for a key without a spend limit, which reads the account balance.
     private static let unlimitedKey = """
-    {"object":"key","id":"<key-id>","name":"example","prefix":"sk_morse_abc","status":"active","spend_limit":null,\
+    {"object":"key","id":"<key-id>","name":"example","prefix":"morse-test","status":"active","spend_limit":null,\
     "account":{"balance_micros":1234567,"balance_credits":123.4567,"rate_limit_rpm":600,"concurrency_limit":10}}
     """
 
@@ -149,7 +149,7 @@ struct MorsePluginTests {
                 await calls.increment()
                 #expect(request.url?.absoluteString == "https://inference.trymorse.ai/v1/key")
                 #expect(request.httpMethod == "GET")
-                #expect(request.value(forHTTPHeaderField: "Authorization") == "Bearer sk_morse_fixture")
+                #expect(request.value(forHTTPHeaderField: "Authorization") == "Bearer morse-test-key")
                 let url = try #require(request.url)
                 let response = try #require(HTTPURLResponse(
                     url: url, statusCode: status, httpVersion: nil, headerFields: nil))
@@ -160,7 +160,7 @@ struct MorsePluginTests {
         do {
             let usage = try await runtime.fetchUsage(
                 settings: ["MESSAGES": String(decoding: JSONEncoder().encode(messages), as: UTF8.self)],
-                secrets: ["MORSE_API_KEY": "sk_morse_fixture"])
+                secrets: ["MORSE_API_KEY": "morse-test-key"])
             #expect(await calls.value == 1)
             return usage
         } catch {

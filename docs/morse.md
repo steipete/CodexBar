@@ -17,7 +17,7 @@ read_when:
 default. The key uses CodexBar's existing local provider configuration.
 
 ```sh
-export MORSE_API_KEY=sk_morse_...
+export MORSE_API_KEY=<your Morse API key>
 codexbar usage --provider morse
 ```
 

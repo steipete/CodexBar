@@ -22,11 +22,11 @@ struct MorseProviderTests {
         let credentials = try #require(descriptor.credentials)
         let environment = credentials.applyConfig(
             base: ["MORSE_API_KEY": "environment-fixture"],
-            config: ProviderConfig(id: .morse, apiKey: "sk_morse_fixture"))
-        #expect(environment["MORSE_API_KEY"] == "sk_morse_fixture")
-        #expect(credentials.resolveToken(environment: environment)?.token == "sk_morse_fixture")
+            config: ProviderConfig(id: .morse, apiKey: "morse-test-key"))
+        #expect(environment["MORSE_API_KEY"] == "morse-test-key")
+        #expect(credentials.resolveToken(environment: environment)?.token == "morse-test-key")
         let values = try #require(MorseProviderDescriptor.spec.scriptValues(
-            ProviderCutoverTestSupport.context(environment: ["MORSE_API_KEY": "sk_morse_fixture"])))
+            ProviderCutoverTestSupport.context(environment: ["MORSE_API_KEY": "morse-test-key"])))
         let encoded = try #require(values.settings["MESSAGES"]?.data(using: .utf8))
         let messages = try JSONDecoder().decode([String: String].self, from: encoded)
         #expect(Set(messages.keys) == Set(MorseProviderDescriptor.diagnosticMessages))
@@ -41,8 +41,8 @@ struct MorseProviderTests {
         let fields = implementation.settingsFields(context: fixture.settingsContext(provider: .morse))
         #expect(fields.map(\.id) == ["morse-api-key"])
         #expect(fields.map(\.kind) == [.secure])
-        fields[0].binding.wrappedValue = "sk_morse_fixture"
-        #expect(fixture.settings.providerConfig(for: .morse)?.apiKey == "sk_morse_fixture")
+        fields[0].binding.wrappedValue = "morse-test-key"
+        #expect(fixture.settings.providerConfig(for: .morse)?.apiKey == "morse-test-key")
         #expect(implementation.isAvailable(context: .init(
             provider: .morse, settings: fixture.settings, environment: [:])))
     }
