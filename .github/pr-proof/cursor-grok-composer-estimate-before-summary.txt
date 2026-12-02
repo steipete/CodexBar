@@ -15,3 +15,5 @@ Model costs:
 
 Expected: omitted-cost grok-4.6/4.7 and composer-2.5/2.5-fast stay unpriced (nil/missing cost);
 reported-zero grok-4.5 stays 0; gpt-5.1 keeps vendor cents; Claude may still estimate.
+
+Note: Cursor CLI JSON still reports source="web" even when Auto falls back to the local Tokscale cache (CLICostCommand hardcodes Cursor source). Isolation was HOME+TOKSCALE_CONFIG_DIR+CODEXBAR_CONFIG plus sandbox-exec (deny network*).

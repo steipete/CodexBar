@@ -46,3 +46,6 @@ sandbox-exec -f /tmp/cb-no-network.sb \
 
 `TOKSCALE_CONFIG_DIR` replaces `~/.config/tokscale`. Network denial makes the
 dashboard fetch fail closed so Auto mode falls back to this cache.
+
+## Caveat
+Cursor CLI JSON still labels `source` as `web` for Cursor even when the local Tokscale fallback is used (`CLICostCommand` hardcode).

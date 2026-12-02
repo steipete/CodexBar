@@ -15,3 +15,5 @@ Model costs:
 
 Expected: omitted-cost grok/composer rows gain labeled list-price estimates;
 reported-zero grok-4.5 stays 0; gpt-5.1 vendor cents + Cursor-metered 0.12 preserved.
+
+Note: Cursor CLI JSON still reports source="web" even when Auto falls back to the local Tokscale cache (CLICostCommand hardcodes Cursor source). Isolation was HOME+TOKSCALE_CONFIG_DIR+CODEXBAR_CONFIG plus sandbox-exec (deny network*).
