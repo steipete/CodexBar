@@ -27,6 +27,7 @@ enum CodexBarCLI {
             Musl.exit(CodexBarCoreResourceSmoke.run())
             #endif
         }
+        self.serveOrEnableKeychainACLInspectionSubprocess()
         self.configureLinuxTimeZoneIfNeeded()
 
         let rawArgv = Array(CommandLine.arguments.dropFirst())
@@ -397,6 +398,15 @@ enum CodexBarCLI {
               components.allSatisfy({ !$0.isEmpty && $0 != "." && $0 != ".." })
         else { return nil }
         return identifier
+    }
+
+    private static func serveOrEnableKeychainACLInspectionSubprocess() {
+        #if os(macOS)
+        if KeychainACLInspectionSubprocess.isRequested() {
+            Darwin.exit(KeychainACLInspectionSubprocess.run())
+        }
+        KeychainACLInspectionSubprocess.enableForCurrentExecutable()
+        #endif
     }
 
     private static func configureLinuxTimeZoneIfNeeded() {

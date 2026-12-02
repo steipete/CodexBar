@@ -27,6 +27,10 @@ enum CodexBarEntryPoint {
         if CodexBarCoreResourceSmoke.isRequested() {
             exit(CodexBarCoreResourceSmoke.run())
         }
+        // Keychain ACL inspection subprocess: answer one request and exit before any AppKit/UI setup.
+        if KeychainACLInspectionSubprocess.isRequested() {
+            exit(KeychainACLInspectionSubprocess.run())
+        }
         // A separate cold process exercises real maintenance, outside the test-process safety guard.
         if ProcessInfo.processInfo.environment["CODEXBAR_WEBKIT_SMOKE"] == "1" {
             Task { @MainActor in
@@ -46,6 +50,7 @@ enum CodexBarEntryPoint {
             return
         }
         TerminalLauncher().cleanUpAbandonedConfigs()
+        KeychainACLInspectionSubprocess.enableForCurrentExecutable()
         CodexBarApp.main()
     }
 

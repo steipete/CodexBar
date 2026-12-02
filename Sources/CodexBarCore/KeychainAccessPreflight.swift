@@ -262,14 +262,18 @@ public enum KeychainAccessPreflight {
         }
         #endif
         guard !KeychainAccessGate.isDisabled else { return .notFound }
-        let inspection = self.inspectGenericPassword(
+        let inspection = KeychainACLInspectionSubprocess.inspect(
             service: service,
             account: key.account,
             requirePartition: key.requirePartition)
+            ?? self.inspectGenericPassword(
+                service: service,
+                account: key.account,
+                requirePartition: key.requirePartition)
         return self.outcome(for: inspection, service: service)
     }
 
-    enum Inspection: Equatable {
+    enum Inspection: Codable, Equatable {
         case allowed
         case rejected
         case aclUninspectable
