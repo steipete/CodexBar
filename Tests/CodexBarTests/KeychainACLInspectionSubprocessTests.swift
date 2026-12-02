@@ -151,7 +151,9 @@ struct KeychainACLInspectionSubprocessTests {
         let request = Subprocess.Request(service: "test-service", account: nil, requirePartition: false)
         let encoded = try #require(Subprocess.encodeRequest(request))
         let pipe = Pipe()
-        let code = Subprocess.run(environment: [Subprocess.environmentKey: encoded], output: pipe.fileHandleForWriting)
+        let code = KeychainAccessGate.withTaskOverrideForTesting(false) {
+            Subprocess.run(environment: [Subprocess.environmentKey: encoded], output: pipe.fileHandleForWriting)
+        }
         try pipe.fileHandleForWriting.close()
 
         #expect(code == 0)
@@ -161,6 +163,20 @@ struct KeychainACLInspectionSubprocessTests {
         #expect(response.inspection == .interactionNotAllowed)
         // A blocked operation is not evidence of a locked keychain.
         #expect(!response.observedLockedKeychain)
+    }
+
+    @Test
+    func `run declines while Keychain access is disabled in the subprocess`() throws {
+        let request = Subprocess.Request(service: "test-service", account: nil, requirePartition: false)
+        let encoded = try #require(Subprocess.encodeRequest(request))
+        let pipe = Pipe()
+        let code = KeychainAccessGate.withTaskOverrideForTesting(true) {
+            Subprocess.run(environment: [Subprocess.environmentKey: encoded], output: pipe.fileHandleForWriting)
+        }
+        try pipe.fileHandleForWriting.close()
+
+        #expect(code == 1)
+        #expect(pipe.fileHandleForReading.readDataToEndOfFile().isEmpty)
     }
 
     @Test

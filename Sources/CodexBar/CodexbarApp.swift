@@ -29,6 +29,7 @@ enum CodexBarEntryPoint {
         }
         // Keychain ACL inspection subprocess: answer one request and exit before any AppKit/UI setup.
         if KeychainACLInspectionSubprocess.isRequested() {
+            KeychainAccessGate.isDisabled = SettingsStore.loadDebugDisableKeychainAccess(userDefaults: .standard)
             exit(KeychainACLInspectionSubprocess.run())
         }
         // A separate cold process exercises real maintenance, outside the test-process safety guard.

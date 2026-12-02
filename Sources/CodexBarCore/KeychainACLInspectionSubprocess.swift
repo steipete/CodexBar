@@ -54,7 +54,10 @@ public enum KeychainACLInspectionSubprocess {
         environment: [String: String] = ProcessInfo.processInfo.environment,
         output: FileHandle = .standardOutput) -> Int32
     {
-        guard let request = self.decodeRequest(environment[self.environmentKey]) else { return 1 }
+        // A child that resolves a stricter Keychain policy than its parent must not answer for it.
+        guard !KeychainAccessGate.isDisabled,
+              let request = self.decodeRequest(environment[self.environmentKey])
+        else { return 1 }
         let response = self.respond(to: request) { request in
             KeychainAccessPreflight.inspectGenericPassword(
                 service: request.service,
