@@ -50,6 +50,13 @@ public enum PerplexityProviderDescriptor {
             settingsSection: .init(
                 PerplexityProviderSettingsKey.self,
                 cookieSettings: PerplexityProviderSettings.self),
+            // A pasted Cookie header or an environment session needs no browser import,
+            // so `codexbar usage` / `serve` can use it on Linux too.
+            browserSupportExemption: { _, environment, settings in
+                if settings?.perplexity?.cookieSource == .manual { return true }
+                guard let environment else { return false }
+                return PerplexitySettingsReader.sessionCookieOverride(environment: environment) != nil
+            },
             resolveValues: { context in
                 guard context.settings?.perplexity?.cookieSource != .off else { return nil }
                 let cookie = PerplexitySettingsReader.sessionCookieOverride(environment: context.env)
