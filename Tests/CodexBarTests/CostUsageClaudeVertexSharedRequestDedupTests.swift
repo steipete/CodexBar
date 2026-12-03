@@ -53,6 +53,21 @@ struct CostUsageClaudeVertexSharedRequestDedupTests {
         #expect(reports.totalTokens == 34)
     }
 
+    @Test(arguments: ["", " \t\n"])
+    func `blank request ids stay provider local while non-blank still dedupe`(blank: String) throws {
+        let fixture = try Fixture()
+        defer { fixture.env.cleanup() }
+        _ = try fixture.write("session.jsonl", [
+            fixture.entry(vertex: false, request: blank, input: 10),
+            fixture.entry(vertex: true, request: blank, input: 20),
+        ])
+
+        let reports = try fixture.load()
+
+        Self.expect(reports, claude: 12, vertex: 22)
+        #expect(reports.totalTokens == 34)
+    }
+
     @Test(arguments: [false, true], [false, true])
     func `session fallback still deduplicates within each provider`(vertex: Bool, crossFile: Bool) throws {
         let fixture = try Fixture()

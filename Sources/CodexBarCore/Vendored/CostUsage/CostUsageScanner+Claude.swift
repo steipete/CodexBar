@@ -69,13 +69,13 @@ extension CostUsageScanner {
     }
 
     private enum ClaudeRowKey: Hashable, Comparable {
-        case request(messageId: String, requestId: String)
+        case request(messageId: String, requestId: String, providerScope: Int)
         case session(sessionId: String, messageId: String, isVertexAI: Bool)
 
         static func < (lhs: Self, rhs: Self) -> Bool {
             switch (lhs, rhs) {
-            case let (.request(lhsMessage, lhsRequest), .request(rhsMessage, rhsRequest)):
-                (lhsMessage, lhsRequest) < (rhsMessage, rhsRequest)
+            case let (.request(lhsMessage, lhsRequest, lhsScope), .request(rhsMessage, rhsRequest, rhsScope)):
+                (lhsMessage, lhsRequest, lhsScope) < (rhsMessage, rhsRequest, rhsScope)
             case let (.session(lhsSession, lhsMessage, lhsVertex), .session(rhsSession, rhsMessage, rhsVertex)):
                 (lhsSession, lhsMessage, lhsVertex ? 1 : 0) < (rhsSession, rhsMessage, rhsVertex ? 1 : 0)
             case (.request, .session):
@@ -312,10 +312,15 @@ extension CostUsageScanner {
 
     private static func claudeCanonicalRowKey(_ row: ClaudeUsageRow) -> ClaudeRowKey? {
         guard let messageId = row.messageId else { return nil }
-        // Blank/whitespace request ids are treated as missing so they keep the prior
-        // per-provider session fallback instead of joining across Claude and Vertex.
-        if let requestId = row.requestId, !requestId.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            return .request(messageId: messageId, requestId: requestId)
+        // Non-nil request ids stay request keys (including blank/whitespace for proxy identity).
+        // Cross-provider join only when both message and request ids are non-blank; otherwise
+        // scope the key to the provider so Claude and Vertex do not rejoin on a blank id.
+        if let requestId = row.requestId {
+            let hasBothIDs = [messageId, requestId].allSatisfy {
+                !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            }
+            let providerScope = hasBothIDs ? 0 : (row.isVertexAI == true ? 2 : 1)
+            return .request(messageId: messageId, requestId: requestId, providerScope: providerScope)
         }
         // Proxy responses can omit requestId while repeating usage for the same message.
         guard !messageId.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
