@@ -221,6 +221,7 @@ public enum AntigravityProviderDescriptor {
     }
 
     private static func resolveStrategies(context: ProviderFetchContext) async -> [any ProviderFetchStrategy] {
+        let native = AntigravityCLIReportFetchStrategy(command: .usage)
         let app = AntigravityStatusFetchStrategy(source: .app)
         let cli = AntigravityCLIHTTPSFetchStrategy()
         let ide = AntigravityStatusFetchStrategy(source: .ide)
@@ -229,19 +230,20 @@ public enum AntigravityProviderDescriptor {
         switch context.sourceMode {
         case .cli:
             if context.settings?[AntigravityCLIReportOnlyKey.self] == true {
-                return [AntigravityCLIReportFetchStrategy()]
+                return [native, AntigravityCLIReportFetchStrategy(command: .printUsage, deadline: native.deadline)]
             }
             return [app, cli, ide, offline]
         case .oauth:
             return [oauth]
         case .auto:
-            if context.selectedTokenAccountID != nil ||
-                context.env[AntigravityOAuthCredentialsStore.environmentCredentialsKey] != nil ||
-                self.hasSharedOAuthCredentials(context: context)
-            {
-                return [app, cli, ide, oauth, offline]
-            }
-            return [app, cli, ide, offline]
+            let accountBound = context.selectedTokenAccountID != nil ||
+                context.env[AntigravityOAuthCredentialsStore.environmentCredentialsKey] != nil
+            var strategies: [any ProviderFetchStrategy] = [app, cli, ide]
+            if accountBound || self.hasSharedOAuthCredentials(context: context) { strategies.append(oauth) }
+            strategies.append(offline)
+            // The public report omits identity. Keep account-bound fetches on their original sources.
+            if !accountBound, !context.includeAccountIdentity { strategies.insert(native, at: 0) }
+            return strategies
         case .web, .api:
             return []
         }
@@ -597,6 +599,7 @@ struct AntigravityCLIHTTPSFetchStrategy: ProviderFetchStrategy {
         binary: String,
         environment: [String: String],
         timeout: TimeInterval = 90,
+        command: AntigravityCLIReportFetchStrategy.Command = .printUsage,
         versionResolver: AgyVersionResolver = AgyVersionResolver()) async throws -> UsageSnapshot
     {
         let environment = Self.childEnvironment(environment)
@@ -610,6 +613,7 @@ struct AntigravityCLIHTTPSFetchStrategy: ProviderFetchStrategy {
             environment: environment,
             directory: directory,
             timeout: timeout,
+            command: command,
             versionResolver: versionResolver)
         return try snapshot.toUsageSnapshot()
     }
@@ -619,6 +623,7 @@ struct AntigravityCLIHTTPSFetchStrategy: ProviderFetchStrategy {
         environment: [String: String],
         directory: URL,
         timeout: TimeInterval,
+        command: AntigravityCLIReportFetchStrategy.Command = .printUsage,
         versionResolver: AgyVersionResolver = AgyVersionResolver()) async throws -> AntigravityStatusSnapshot
     {
         try Task.checkCancellation()
@@ -646,12 +651,13 @@ struct AntigravityCLIHTTPSFetchStrategy: ProviderFetchStrategy {
             }
             environment["PATH"] = directory.path + ":" + (environment["PATH"] ?? "/usr/bin:/bin")
             environment["BROWSER"] = directory.appendingPathComponent("open").path
-            // Both public commands return the same quota envelope. Only print mode accepts --print-timeout.
-            let arguments = version >= (1, 5, 22) ? ["usage", "--json"] :
-                ["-p", "/usage", "--output-format", "json", "--print-timeout", "90s"]
+            // Check again if the executable changed between discovery and launch.
+            if command == .usage, version < AntigravityCLIReportFetchStrategy.firstUsageVersion {
+                throw AntigravityStatusProbeError.cliReportFailed(.unsupportedReport)
+            }
             result = try await SubprocessRunner.run(
                 binary: binary,
-                arguments: arguments,
+                arguments: command.arguments,
                 environment: environment,
                 timeout: timeout,
                 maxOutputBytes: 1_048_576,

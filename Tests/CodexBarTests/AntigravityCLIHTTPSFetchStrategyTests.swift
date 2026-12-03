@@ -144,6 +144,7 @@ struct AntigravityCLIHTTPSFetchStrategyTests {
         let autoStrategies = await descriptor.fetchPlan.pipeline.resolveStrategies(
             self.makeFetchContext(sourceMode: .auto))
         #expect(autoStrategies.map(\.id) == [
+            "antigravity.cli-report",
             "antigravity.app-local",
             "antigravity.cli-https",
             "antigravity.ide-local",
@@ -216,6 +217,7 @@ struct AntigravityCLIHTTPSFetchStrategyTests {
             self.makeFetchContext(sourceMode: .auto, env: ["HOME": root.path]))
 
         #expect(autoStrategies.map(\.id) == [
+            "antigravity.cli-report",
             "antigravity.app-local",
             "antigravity.cli-https",
             "antigravity.ide-local",
@@ -223,7 +225,9 @@ struct AntigravityCLIHTTPSFetchStrategyTests {
             "antigravity.offline",
         ])
     }
+}
 
+extension AntigravityCLIHTTPSFetchStrategyTests {
     // MARK: - Selected-account guard
 
     @Test
@@ -1346,7 +1350,7 @@ extension AntigravityCLIHTTPSFetchStrategyTests {
     }
 }
 
-private struct AntigravityFallbackFixtureStrategy: ProviderFetchStrategy {
+struct AntigravityFallbackFixtureStrategy: ProviderFetchStrategy {
     let id: String
     let error: AntigravityStatusProbeError?
     let available: Bool

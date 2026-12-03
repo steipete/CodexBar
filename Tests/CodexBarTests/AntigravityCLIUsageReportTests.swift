@@ -204,13 +204,75 @@ extension AntigravityCLIHTTPSFetchStrategyTests {
         }
     }
 
+    @Test(arguments: ["valid", "older", "missing", "unknown version", "bad JSON", "sign-in error"])
+    func `Auto tries supported agy and otherwise continues with the original flow`(scenario: String) async throws {
+        let fixture = try Self.printExecutable("""
+        echo "$*" >> "$HOME/calls"
+        [ "$*" = 'usage --json' ] || exit 99
+        case '\(scenario)' in
+            'bad JSON') echo '{}'; exit 0 ;;
+            'sign-in error') echo 'not signed in' >&2; exit 1 ;;
+        esac
+        cat <<'REPORT'
+        \(Self.reportJSON())
+        REPORT
+        """, version: scenario == "older" ? "1.5.21" : scenario == "unknown version" ? "preview" : "1.5.22")
+        defer { try? FileManager.default.removeItem(at: fixture.directory) }
+        var environment = fixture.environment
+        if scenario ==
+            "missing" { environment["ANTIGRAVITY_CLI_PATH"] = fixture.directory.appendingPathComponent("missing").path }
+        let context = self.makeFetchContext(sourceMode: .auto, env: environment)
+        let strategies = await AntigravityProviderDescriptor.descriptor.fetchPlan.pipeline.resolveStrategies(context)
+        #expect(strategies.prefix(2).map(\.id) == ["antigravity.cli-report", "antigravity.app-local"])
+        let native = try #require(strategies.first)
+        // Stand in for the existing app probe so this test never contacts a real desktop session.
+        let original = AntigravityFallbackFixtureStrategy(id: "antigravity.app-local", error: nil)
+        let pipeline = ProviderFetchPipeline(resolveStrategies: { _ in [native, original] })
+        let outcome = await pipeline.fetch(context: context, provider: .antigravity)
+        let result = try outcome.result.get()
+        #expect(result.strategyID == (scenario == "valid" ? native.id : original.id))
+        let calls = try? String(contentsOf: fixture.directory.appendingPathComponent("calls"), encoding: .utf8)
+        #expect(calls == (["missing", "older", "unknown version"].contains(scenario) ? nil : "usage --json\n"))
+    }
+
+    @Test(arguments: ["{}", "unrecognized command"])
+    func `new agy retries the older public report after a command or format failure`(failure: String) async throws {
+        let report = try Self.reportJSON()
+        let fixture = try Self.printExecutable("""
+        echo "$*" >> "$HOME/calls"
+        if [ "$1" = usage ]; then
+            if [ '\(failure)' = 'unrecognized command' ]; then echo 'unknown command usage' >&2; exit 2; fi
+            echo '\(failure)'
+            exit 0
+        fi
+        cat <<'REPORT'
+        \(report)
+        REPORT
+        """, version: "1.5.22")
+        defer { try? FileManager.default.removeItem(at: fixture.directory) }
+        let context = self.makeFetchContext(
+            sourceMode: .cli,
+            settings: ProviderSettingsSnapshot(true, for: AntigravityCLIReportOnlyKey.self),
+            env: fixture.environment)
+        let outcome = await AntigravityProviderDescriptor.descriptor.fetchPlan.pipeline.fetch(
+            context: context,
+            provider: .antigravity)
+        let result = try outcome.result.get()
+        #expect(result.strategyID == "antigravity.cli-print-report")
+        #expect(abs((result.usage.primary?.usedPercent ?? -1) - 40) < 0.001)
+        let calls = try String(contentsOf: fixture.directory.appendingPathComponent("calls"), encoding: .utf8)
+        #expect(calls.split(separator: "\n") == ["usage --json", "-p /usage --output-format json --print-timeout 90s"])
+    }
+
     @Test(arguments: [
         "not-json",
         #"{"status":"SUCCESS","renamed_command":{}}"#,
         #"{"status":"SUCCESS","command":{"name":"usage","data":{"groups":"new format"}}}"#,
     ])
     func `official source reports an incompatible CLI response without changing sources`(report: String) async throws {
-        let fixture = try Self.printExecutable("cat <<'REPORT'\n" + report + "\nREPORT", version: "1.5.22")
+        let fixture = try Self.printExecutable(
+            "echo \"$1\" >> \"$HOME/calls\"\ncat <<'REPORT'\n" + report + "\nREPORT",
+            version: "1.5.22")
         defer { try? FileManager.default.removeItem(at: fixture.directory) }
         let context = self.makeFetchContext(
             sourceMode: .cli,
@@ -218,10 +280,12 @@ extension AntigravityCLIHTTPSFetchStrategyTests {
             env: fixture.environment)
         let outcome = await AntigravityProviderDescriptor.descriptor.fetchPlan.pipeline
             .fetch(context: context, provider: .antigravity)
-        #expect(outcome.attempts.map(\.strategyID) == ["antigravity.cli-report"])
+        #expect(outcome.attempts.map(\.strategyID) == ["antigravity.cli-report", "antigravity.cli-print-report"])
         #expect(throws: AntigravityStatusProbeError.cliReportFailed(.unsupportedReport)) {
             try outcome.result.get()
         }
+        let calls = try String(contentsOf: fixture.directory.appendingPathComponent("calls"), encoding: .utf8)
+        #expect(calls.split(separator: "\n") == ["usage", "-p"])
         let diagnostic = try #require(outcome.attempts.last?.errorDescription)
         #expect(diagnostic.contains("Update CodexBar"))
         #expect(diagnostic.contains("Settings → Providers → Antigravity"))
@@ -393,17 +457,37 @@ extension AntigravityCLIHTTPSFetchStrategyTests {
             settings: ProviderSettingsSnapshot(true, for: AntigravityCLIReportOnlyKey.self),
             env: environment)
         let pipeline = AntigravityProviderDescriptor.descriptor.fetchPlan.pipeline
-        let strategies = await pipeline.resolveStrategies(context)
-        #expect(strategies.map(\.id) == ["antigravity.cli-report"])
-        let strategy = try #require(strategies.first)
-        let result = try await strategy.fetch(context)
+        let outcome = await pipeline.fetch(context: context, provider: .antigravity)
+        let result = try outcome.result.get()
         #expect(result.sourceLabel == "official-cli")
-        #expect(!strategy.shouldFallback(on: AntigravityStatusProbeError.authenticationRequired, context: context))
         #expect(environment[AntigravityOAuthCredentialsStore.environmentCredentialsKey] ==
             "synthetic-app-owned-credential")
         #expect(abs((result.usage.primary?.usedPercent ?? -1) - 40) < 0.001)
         #expect(result.usage.identity?.accountEmail == nil)
         #expect(result.usage.identity?.loginMethod == nil)
+    }
+
+    @Test
+    func `the older report uses the time left by the first command`() async throws {
+        let fixture = try Self.printExecutable("""
+        sleep 2
+        if [ "$1" = usage ]; then exit 2; fi
+        cat <<'REPORT'
+        \(Self.reportJSON())
+        REPORT
+        """, version: "1.5.22")
+        defer { try? FileManager.default.removeItem(at: fixture.directory) }
+        let deadline = ProcessInfo.processInfo.systemUptime + 3
+        let pipeline = ProviderFetchPipeline(resolveStrategies: { _ in
+            [
+                AntigravityCLIReportFetchStrategy(command: .usage, deadline: deadline),
+                AntigravityCLIReportFetchStrategy(command: .printUsage, deadline: deadline),
+            ]
+        })
+        let outcome = await pipeline.fetch(
+            context: self.makeFetchContext(env: fixture.environment),
+            provider: .antigravity)
+        #expect(throws: AntigravityStatusProbeError.timedOut) { try outcome.result.get() }
     }
 
     @Test(arguments: ["1.1.10", "1.0.99", "running", "", "1.2.2-preview", "1.2.2.3", "+1.2.2"])

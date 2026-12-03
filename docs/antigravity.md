@@ -17,15 +17,19 @@ the Antigravity app or run `agy`, sign in, then refresh. See `docs/gemini.md` fo
 provider migration notes. CodexBar offers the handoff only after an observed Google migration
 signal and never enables or falls back to Antigravity automatically.
 
-Choose **Settings → Providers → Antigravity → Usage source → Official agy CLI** to read quota for the
-account signed in to `agy`. This source runs [`agy usage --json` on 1.5.22 and later](https://github.com/google-antigravity/antigravity-cli/releases/tag/1.5.22).
-Versions 1.1.11 through 1.5.21 use the supported `agy -p /usage --output-format json` report.
-A missing CLI, an unsupported version, or a failed report shows an error. The source never falls back
-to local server probes, stored Google accounts, or offline history. The report omits the account email and plan.
-Unknown JSON fields are ignored. An incompatible response fails the refresh without publishing a new reading.
+**Auto** first checks for [`agy usage --json` (agy 1.5.22 or later)](https://github.com/google-antigravity/antigravity-cli/releases/tag/1.5.22).
+A successful report uses the account signed in to the CLI, which can differ from the desktop account.
+If the CLI is missing, its version is unknown or too old, or the command fails, Auto continues with its
+existing app, CLI, IDE, and account-dependent OAuth/offline sources. Cancelling the refresh stops the pipeline.
+A selected or explicitly injected Google account, or a request requiring verified identity, keeps the
+original lookup order because the CLI report omits the account email and plan.
+
+Choose **Settings → Providers → Antigravity → Usage source → Official agy CLI** to keep quota fetching
+within Google's public commands. If the new command fails, this source tries
+`agy -p /usage --output-format json` once with the same CLI login while time remains. Versions 1.1.11
+through 1.5.21 go directly to the older command. If neither report works, the refresh shows an error.
 The app and `codexbar usage --provider antigravity` share this setting. To configure it directly, set
 `"source": "cli"` and `"antigravityCLIReportOnly": true` on the Antigravity provider in `config.json`.
-Existing **Auto**, **Local API / agy CLI**, and **Google OAuth** settings keep their source order.
 
 To use the `agy` CLI source without keeping the desktop app open, install the CLI first
 (`brew install --cask antigravity-cli`; use `ANTIGRAVITY_CLI_PATH` when it is not on PATH), then
@@ -63,7 +67,7 @@ and failures are retried on the next refresh. Successful warm reuse needs no ver
 CSRF-gated fallback, later refreshes launch only the usage report; a new CLI process still checks the version.
 
 For `agy` 1.2.2 and later, a failed legacy HTTPS fetch can fall back to
-the same version-appropriate CLI report described above. CodexBar checks that the same executable reports version 1.1.11
+the existing public `agy -p /usage --output-format json` report. CodexBar checks that the same executable reports version 1.1.11
 or later before using print mode; [Google introduced non-interactive usage reports in 1.1.11](https://antigravity.google/changelog).
 It requires a successful `usage` command report with known,
 enabled quota buckets, bounds the command to 90 seconds and its output to 1 MiB, and terminates the command
@@ -116,9 +120,9 @@ Provider settings show the last usage source (including CLI, OAuth, and offline)
 provider as undetected when no local language-server process is running. Antigravity does not display a Version
 row because its local detector reports process presence, not a software version.
 
-Antigravity supports four usage data sources:
+After the public CLI command, the existing source order is:
 
-1. The Antigravity 2.0 app's local `language_server` (preferred when the app is open).
+1. The Antigravity 2.0 app's local `language_server` (first in the fallback order when the app is open).
 2. The `agy` CLI's embedded HTTPS localhost server (preferred over the IDE because it exposes richer quota data).
 3. The Antigravity IDE extension `language_server` (used after `agy` CLI because current IDE local payloads only expose session/model quota data).
 4. Google OAuth-backed remote usage (explicit OAuth mode, and the account-scoped fallback used for multi-account switching). The OAuth path can store multiple Google accounts through the shared token-account switcher.
@@ -160,7 +164,7 @@ Older local payloads may only include raw Claude, GPT-OSS, Gemini tiers, account
 Current Antigravity IDE local endpoints return `GetUserStatus`, `GetAvailableModels`, and `GetCascadeModelConfigData`
 with five-hour/session reset data, but not the app/CLI `RetrieveUserQuotaSummary` weekly/session grouping. OAuth
 payloads can be less complete and may only prove model availability. Treat `auto` as the authoritative user-facing mode:
-it accepts the first account-matching source in Antigravity app -> `agy` CLI -> Antigravity IDE order, and adds OAuth
+after the public CLI command is skipped or fails, it tries Antigravity app -> `agy` CLI -> Antigravity IDE, and adds OAuth
 when CodexBar has a selected/injected Google account or an existing shared credentials file. An all-100%
 `fetchAvailableModels` payload is only accepted after `retrieveUserQuota` echoes bucket fractions; this can be an
 availability-style fallback rather than the full Antigravity quota summary.

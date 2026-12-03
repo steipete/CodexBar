@@ -145,26 +145,154 @@
       }
     ]
   },
-  "recovery_with_synthetic_responses": [
-    {
-      "input": "unknown envelope",
-      "exit_code": 1,
-      "error": {
-        "message": "Antigravity CLI usage report failed: This version of CodexBar cannot read the agy quota report. Update CodexBar or choose another usage source in Settings → Providers → Antigravity.",
-        "code": 1,
-        "kind": "provider"
+  "command_fallback": {
+    "entry_point": "CodexBarCLI usage --provider antigravity --json",
+    "captured_at_utc": "2026-12-03T02:25:35+00:00",
+    "method": "Temporary CLI fixtures and isolated CodexBar configs. In the final case only the native quota response was injected; the wrapper forwarded --version and the older quota command to the installed Google agy binary. Personal usage percentages and reset times are omitted.",
+    "cases": [
+      {
+        "case": "Auto prefers supported agy",
+        "configured_source": "Auto",
+        "command_argv": [
+          "usage --json"
+        ],
+        "exit_code": 0,
+        "published_quota": true
       },
-      "published_quota": false
-    },
-    {
-      "input": "invalid fraction",
-      "exit_code": 1,
-      "error": {
-        "code": 1,
-        "kind": "provider",
-        "message": "Antigravity CLI usage report failed: This version of CodexBar cannot read the agy quota report. Update CodexBar or choose another usage source in Settings → Providers → Antigravity."
+      {
+        "case": "healthy native command",
+        "configured_source": "Official agy CLI",
+        "command_argv": [
+          "usage --json"
+        ],
+        "exit_code": 0,
+        "published_quota": true
       },
-      "published_quota": false
-    }
-  ]
+      {
+        "case": "new command exits with an unknown option",
+        "configured_source": "Official agy CLI",
+        "command_argv": [
+          "usage --json",
+          "-p /usage --output-format json --print-timeout 90s"
+        ],
+        "exit_code": 0,
+        "published_quota": true
+      },
+      {
+        "case": "changed quota envelope",
+        "configured_source": "Official agy CLI",
+        "command_argv": [
+          "usage --json",
+          "-p /usage --output-format json --print-timeout 90s"
+        ],
+        "exit_code": 0,
+        "published_quota": true
+      },
+      {
+        "case": "invalid fraction in the new report",
+        "configured_source": "Official agy CLI",
+        "command_argv": [
+          "usage --json",
+          "-p /usage --output-format json --print-timeout 90s"
+        ],
+        "exit_code": 0,
+        "published_quota": true
+      },
+      {
+        "case": "invalid fraction in both reports",
+        "configured_source": "Official agy CLI",
+        "command_argv": [
+          "usage --json",
+          "-p /usage --output-format json --print-timeout 90s"
+        ],
+        "exit_code": 1,
+        "error": {
+          "code": 1,
+          "kind": "provider",
+          "message": "Antigravity CLI usage report failed: This version of CodexBar cannot read the agy quota report. Update CodexBar or choose another usage source in Settings → Providers → Antigravity."
+        },
+        "published_quota": false
+      },
+      {
+        "case": "both reports incompatible",
+        "configured_source": "Official agy CLI",
+        "command_argv": [
+          "usage --json",
+          "-p /usage --output-format json --print-timeout 90s"
+        ],
+        "exit_code": 1,
+        "error": {
+          "code": 1,
+          "message": "Antigravity CLI usage report failed: This version of CodexBar cannot read the agy quota report. Update CodexBar or choose another usage source in Settings → Providers → Antigravity.",
+          "kind": "provider"
+        },
+        "published_quota": false
+      },
+      {
+        "case": "both public commands require sign-in",
+        "configured_source": "Official agy CLI",
+        "command_argv": [
+          "usage --json",
+          "-p /usage --output-format json --print-timeout 90s"
+        ],
+        "exit_code": 1,
+        "error": {
+          "message": "Antigravity CLI is signed out. Run agy in a terminal to sign in, then retry.",
+          "code": 1,
+          "kind": "provider"
+        },
+        "published_quota": false
+      },
+      {
+        "case": "older CLI",
+        "configured_source": "Official agy CLI",
+        "command_argv": [
+          "-p /usage --output-format json --print-timeout 90s"
+        ],
+        "exit_code": 0,
+        "published_quota": true
+      },
+      {
+        "case": "injected new-format failure, real signed-in CLI fallback",
+        "configured_source": "Official agy CLI",
+        "command_argv": [
+          "usage --json",
+          "-p /usage --output-format json --print-timeout 90s"
+        ],
+        "exit_code": 0,
+        "redacted_returned_windows": [
+          {
+            "label": "Gemini 5-hour",
+            "minutes": 300
+          },
+          {
+            "label": "Gemini weekly",
+            "minutes": 10080
+          },
+          {
+            "label": "Claude/GPT 5-hour",
+            "minutes": 300
+          },
+          {
+            "label": "Claude/GPT weekly",
+            "minutes": 10080
+          }
+        ],
+        "installed_agy_version": "1.5.22",
+        "published_quota": true
+      }
+    ]
+  },
+  "auto_strategy_test": {
+    "test": "Auto tries supported agy and otherwise continues with the original flow",
+    "method": "Real native quota strategy with controlled CLI executables and a stand-in for the original desktop source. The production strategy order is asserted before the fetch.",
+    "passed_cases": [
+      "valid",
+      "older",
+      "missing",
+      "unknown version",
+      "bad JSON",
+      "sign-in error"
+    ]
+  }
 }
