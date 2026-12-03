@@ -133,6 +133,7 @@ extension CostUsageScanner {
         fileURL: URL,
         range: CostUsageDayRange,
         providerFilter: ClaudeLogProviderFilter,
+        filterRowsAfterDedupe: Bool = true,
         startOffset: Int64 = 0,
         pricingResolver: CostUsagePricing.ClaudeResolver,
         recordDay: ((String) -> Void)? = nil,
@@ -171,10 +172,7 @@ extension CostUsageScanner {
                     guard !line.wasTruncated else { return }
                     guard line.bytes.containsAscii(#""type":"assistant""#) else { return }
                     guard line.bytes.containsAscii(#""usage""#) else { return }
-                    let couldContainMetadata = providerFilter != .all && Self.couldContainVertexAIMetadata(line.bytes)
-                    if providerFilter == .vertexAIOnly, !couldContainMetadata,
-                       !line.bytes.containsAscii("@"), !line.bytes.containsAscii("_vrtx_")
-                    { return }
+                    let couldContainMetadata = Self.couldContainVertexAIMetadata(line.bytes)
 
                     autoreleasepool {
                         #if DEBUG
@@ -186,11 +184,8 @@ extension CostUsageScanner {
                             type == "assistant"
                         else { return }
                         let message = obj.dictionary("message")
-                        if providerFilter != .all {
-                            let isVertex = Self.isVertexAIUsageEntry(
-                                obj: obj, message: message, scanMetadata: couldContainMetadata)
-                            if isVertex != (providerFilter == .vertexAIOnly) { return }
-                        }
+                        let isVertex = Self.isVertexAIUsageEntry(
+                            obj: obj, message: message, scanMetadata: couldContainMetadata)
                         let sessionId = obj["sessionId"] as? String
                             ?? obj["session_id"] as? String
                             ?? obj.dictionary("metadata")?["sessionId"] as? String
@@ -268,7 +263,8 @@ extension CostUsageScanner {
                             output: output,
                             costNanos: costNanos ?? 0,
                             costPriced: costNanos != nil,
-                            isIncomplete: isIncomplete ? true : nil)
+                            isIncomplete: isIncomplete ? true : nil,
+                            isVertexAI: isVertex ? true : nil)
 
                         // Keep the final cumulative chunk for each response.
                         if let key = Self.claudeCanonicalRowKey(row) {
@@ -286,8 +282,22 @@ extension CostUsageScanner {
             parsedBytes = startOffset
         }
 
-        let rows = Self.orderedClaudeRows(keyed: keyedRows, unkeyed: unkeyedRows)
+        var rows = Self.orderedClaudeRows(keyed: keyedRows, unkeyed: unkeyedRows)
+        if filterRowsAfterDedupe, providerFilter != .all {
+            rows = rows.filter { Self.matchesClaudeProviderFilter($0, providerFilter: providerFilter) }
+        }
         return ClaudeParseResult(rows: rows, parsedBytes: parsedBytes)
+    }
+
+    private static func matchesClaudeProviderFilter(
+        _ row: ClaudeUsageRow,
+        providerFilter: ClaudeLogProviderFilter) -> Bool
+    {
+        switch providerFilter {
+        case .all: true
+        case .vertexAIOnly: row.isVertexAI == true
+        case .excludeVertexAI: row.isVertexAI != true
+        }
     }
 
     private static func claudeOneHourCacheCreationTokens(usage: ClaudeJSONObject, total: Int) -> Int {
@@ -378,19 +388,25 @@ extension CostUsageScanner {
     }
     #endif
 
-    static func reconciledClaudeRows(cache: CostUsageCache) -> [ClaudeUsageRow] {
-        self.reconcileClaudeRows(cache: cache, collectFileIndexes: false).rows
+    static func reconciledClaudeRows(
+        cache: CostUsageCache,
+        providerFilter: ClaudeLogProviderFilter = .all) -> [ClaudeUsageRow]
+    {
+        self.reconcileClaudeRows(cache: cache, providerFilter: providerFilter, collectFileIndexes: false).rows
     }
 
     /// Same winners and order as `reconciledClaudeRows`, plus each row's source file for session attribution.
-    static func reconciledClaudeRowsWithFiles(cache: CostUsageCache)
+    static func reconciledClaudeRowsWithFiles(
+        cache: CostUsageCache,
+        providerFilter: ClaudeLogProviderFilter = .all)
         -> (rows: [ClaudeUsageRow], fileIndexes: [Int32], filePaths: [String])
     {
-        self.reconcileClaudeRows(cache: cache, collectFileIndexes: true)
+        self.reconcileClaudeRows(cache: cache, providerFilter: providerFilter, collectFileIndexes: true)
     }
 
     private static func reconcileClaudeRows(
         cache: CostUsageCache,
+        providerFilter: ClaudeLogProviderFilter = .all,
         collectFileIndexes: Bool) -> (rows: [ClaudeUsageRow], fileIndexes: [Int32], filePaths: [String])
     {
         #if DEBUG
@@ -408,6 +424,7 @@ extension CostUsageScanner {
         for (fileIndex, file) in files.enumerated() {
             for (rowIndex, row) in file.rows.enumerated() {
                 guard let canonicalKey = Self.claudeCanonicalRowKey(row) else {
+                    guard Self.matchesClaudeProviderFilter(row, providerFilter: providerFilter) else { continue }
                     rows.append(row)
                     if collectFileIndexes { fileIndexes.append(Int32(fileIndex)) }
                     continue
@@ -427,7 +444,9 @@ extension CostUsageScanner {
         if collectFileIndexes { fileIndexes.reserveCapacity(rows.count + winners.count) }
         for key in winners.keys.sorted() {
             guard let winner = winners[key] else { continue }
-            rows.append(files[winner.file].rows[winner.row])
+            let row = files[winner.file].rows[winner.row]
+            guard Self.matchesClaudeProviderFilter(row, providerFilter: providerFilter) else { continue }
+            rows.append(row)
             if collectFileIndexes { fileIndexes.append(Int32(winner.file)) }
         }
         return (rows, fileIndexes, collectFileIndexes ? files.map(\.path) : [])
@@ -695,6 +714,7 @@ extension CostUsageScanner {
             fileURL: URL(fileURLWithPath: path),
             range: state.range,
             providerFilter: state.providerFilter,
+            filterRowsAfterDedupe: false,
             startOffset: startOffset,
             pricingResolver: state.pricingResolver,
             recordDay: { dayBounds?.include($0) },
@@ -926,8 +946,11 @@ extension CostUsageScanner {
 
         // Keep the same winner and summation order for both projections of this cache snapshot.
         let reconciled = buildsBreakdowns
-            ? Self.reconciledClaudeRowsWithFiles(cache: cache)
-            : (rows: Self.reconciledClaudeRows(cache: cache), fileIndexes: [], filePaths: [])
+            ? Self.reconciledClaudeRowsWithFiles(cache: cache, providerFilter: options.claudeLogProviderFilter)
+            : (
+                rows: Self.reconciledClaudeRows(cache: cache, providerFilter: options.claudeLogProviderFilter),
+                fileIndexes: [],
+                filePaths: [])
         let rows = reconciled.rows
         if shouldMutateCache {
             Self.rebuildClaudeDays(cache: &cache, rows: rows)

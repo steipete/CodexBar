@@ -2,6 +2,10 @@
 
 ## 0.85.1 — Unreleased
 
+### Fixed
+
+- Claude / Vertex AI: count shared local message and request IDs once across both providers, preserving the existing response winner rules.
+
 ## 0.85.0 — 2026-11-21
 
 ### Highlights

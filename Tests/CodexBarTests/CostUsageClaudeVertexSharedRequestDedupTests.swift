@@ -1,0 +1,223 @@
+import Foundation
+import Testing
+@testable import CodexBarCore
+
+@Suite(.serialized, CostUsageClaudeCacheFixtures())
+struct CostUsageClaudeVertexSharedRequestDedupTests {
+    @Test(arguments: [false, true])
+    func `same file shared request counts once in the last complete rows provider`(firstVertex: Bool) throws {
+        let fixture = try Fixture()
+        defer { fixture.env.cleanup() }
+        let source = try fixture.write("session.jsonl", [
+            fixture.entry(vertex: firstVertex, input: 10),
+            fixture.entry(vertex: !firstVertex, input: 20),
+        ])
+
+        let reports = try fixture.load()
+
+        Self.expect(reports, claude: firstVertex ? 22 : 0, vertex: firstVertex ? 0 : 22)
+        #expect(reports.totalTokens == 22)
+        let range = CostUsageScanner.CostUsageDayRange(
+            since: fixture.day, until: fixture.day, calendar: .current)
+        for (filter, expectedCount) in [
+            (CostUsageScanner.ClaudeLogProviderFilter.all, 1),
+            (.excludeVertexAI, firstVertex ? 1 : 0),
+            (.vertexAIOnly, firstVertex ? 0 : 1),
+        ] {
+            let parsed = CostUsageScanner.parseClaudeFile(
+                fileURL: source,
+                range: range,
+                providerFilter: filter,
+                modelsDevCatalog: ModelsDevCatalog(providers: [:]))
+            #expect(parsed.rows.count == expectedCount)
+            #expect(parsed.rows.first?.input == (expectedCount == 1 ? 20 : nil))
+        }
+    }
+
+    @Test(arguments: [false, true])
+    func `distinct message or request ids both count`(sameMessage: Bool) throws {
+        let fixture = try Fixture()
+        defer { fixture.env.cleanup() }
+        _ = try fixture.write("session.jsonl", [
+            fixture.entry(vertex: false, message: "shared-message", request: "shared-request", input: 10),
+            fixture.entry(
+                vertex: true,
+                message: sameMessage ? "shared-message" : "other-message",
+                request: sameMessage ? "other-request" : "shared-request",
+                input: 20),
+        ])
+
+        let reports = try fixture.load()
+
+        Self.expect(reports, claude: 12, vertex: 22)
+        #expect(reports.totalTokens == 34)
+    }
+
+    @Test(arguments: [0, 1, 2])
+    func `missing ids retain every unkeyed row in its provider`(missing: Int) throws {
+        let fixture = try Fixture()
+        defer { fixture.env.cleanup() }
+        let message: String? = missing == 2 ? "shared-message" : nil
+        let request: String? = missing == 1 ? "shared-request" : nil
+        _ = try fixture.write("session.jsonl", [
+            fixture.entry(vertex: false, message: message, request: request, input: 10),
+            fixture.entry(vertex: true, message: message, request: request, input: 20),
+            fixture.entry(vertex: false, message: message, request: request, input: 30),
+            fixture.entry(vertex: true, message: message, request: request, input: 40),
+        ])
+
+        let reports = try fixture.load()
+
+        Self.expect(reports, claude: 44, vertex: 64)
+        #expect(reports.totalTokens == 108)
+    }
+
+    @Test(arguments: [false, true], [false, true])
+    func `complete streaming row wins in its provider regardless of line order`(
+        finalVertex: Bool,
+        finalLast: Bool) throws
+    {
+        let fixture = try Fixture()
+        defer { fixture.env.cleanup() }
+        let partial = fixture.entry(vertex: !finalVertex, input: 900, incomplete: true)
+        let final = fixture.entry(vertex: finalVertex, input: 20)
+        _ = try fixture.write("session.jsonl", finalLast ? [partial, final] : [final, partial])
+
+        let reports = try fixture.load()
+
+        Self.expect(reports, claude: finalVertex ? 0 : 22, vertex: finalVertex ? 22 : 0)
+        #expect(reports.totalTokens == 22)
+        let winning = finalVertex ? reports.vertex : reports.claude
+        let losing = finalVertex ? reports.claude : reports.vertex
+        #expect(losing.data.isEmpty)
+        #expect(winning.data.first?.incompleteRequestCount == 0)
+    }
+
+    @Test(arguments: [false, true])
+    func `cross file parent beats an opposite provider subagent even when its path sorts later`(
+        parentVertex: Bool) throws
+    {
+        let fixture = try Fixture()
+        defer { fixture.env.cleanup() }
+        _ = try fixture.write("a-session/subagents/agent.jsonl", [
+            fixture.entry(vertex: !parentVertex, input: 900),
+        ])
+        _ = try fixture.write("z-parent.jsonl", [fixture.entry(vertex: parentVertex, input: 20)])
+
+        let reports = try fixture.load()
+
+        Self.expect(reports, claude: parentVertex ? 0 : 22, vertex: parentVertex ? 22 : 0)
+        #expect(reports.totalTokens == 22)
+    }
+
+    @Test(arguments: [false, true])
+    func `opposite provider append supersedes the cached row and matches a cold rescan`(
+        initialVertex: Bool) throws
+    {
+        let fixture = try Fixture()
+        defer { fixture.env.cleanup() }
+        let source = try fixture.write("session.jsonl", [fixture.entry(vertex: initialVertex, input: 10)])
+        let original = try fixture.load()
+        Self.expect(original, claude: initialVertex ? 0 : 12, vertex: initialVertex ? 12 : 0)
+        let handle = try FileHandle(forWritingTo: source)
+        try handle.seekToEnd()
+        try handle.write(contentsOf: Data(fixture.env.jsonl([
+            fixture.entry(vertex: !initialVertex, input: 20),
+        ]).utf8))
+        try handle.close()
+
+        let recorder = CostUsageScanner.ClaudeScanWorkRecorder()
+        let appended = try CostUsageScanner.withClaudeScanWorkRecorderForTesting(recorder) {
+            try fixture.load(cycle: 1)
+        }
+
+        #expect(recorder.snapshot().incrementalTranscriptParses == 2)
+        Self.expect(appended, claude: initialVertex ? 22 : 0, vertex: initialVertex ? 0 : 22)
+        #expect(appended.totalTokens == 22)
+        let cold = try fixture.load(
+            cycle: 2,
+            cacheRoot: fixture.env.root.appendingPathComponent("cold-oracle"),
+            forceRescan: true)
+        for (actual, expected) in [(appended.claude, cold.claude), (appended.vertex, cold.vertex)] {
+            #expect(actual.data == expected.data)
+            #expect(actual.summary == expected.summary)
+            #expect(actual.hourly == expected.hourly)
+            #expect(actual.quotaSlices == expected.quotaSlices)
+        }
+    }
+
+    private static func expect(_ reports: Reports, claude: Int, vertex: Int) {
+        #expect((reports.claude.summary?.totalTokens ?? 0) == claude)
+        #expect((reports.vertex.summary?.totalTokens ?? 0) == vertex)
+    }
+
+    private struct Reports {
+        let claude: CostUsageDailyReport
+        let vertex: CostUsageDailyReport
+
+        var totalTokens: Int {
+            (self.claude.summary?.totalTokens ?? 0) + (self.vertex.summary?.totalTokens ?? 0)
+        }
+    }
+
+    private struct Fixture {
+        let env: CostUsageTestEnvironment
+        let day: Date
+
+        init() throws {
+            let env = try CostUsageTestEnvironment()
+            self.env = env
+            self.day = try env.makeLocalNoon(year: 2026, month: 9, day: 30)
+        }
+
+        func entry(
+            vertex: Bool,
+            message: String? = "shared-message",
+            request: String? = "shared-request",
+            input: Int,
+            incomplete: Bool = false) -> [String: Any]
+        {
+            var payload: [String: Any] = [
+                "model": "claude-sonnet-4-20250514",
+                "usage": ["input_tokens": input, "output_tokens": incomplete ? 0 : 2],
+            ]
+            if let message { payload["id"] = message }
+            if incomplete { payload["stop_reason"] = NSNull() }
+            var object: [String: Any] = [
+                "type": "assistant", "timestamp": self.env.isoString(for: self.day), "message": payload,
+            ]
+            if let request { object["requestId"] = request }
+            if vertex { object["metadata"] = ["provider": "vertex"] }
+            return object
+        }
+
+        func write(_ path: String, _ entries: [[String: Any]]) throws -> URL {
+            try self.env.writeClaudeProjectFile(relativePath: path, contents: self.env.jsonl(entries))
+        }
+
+        func load(cycle: Int = 0, cacheRoot: URL? = nil, forceRescan: Bool = false) throws -> Reports {
+            func report(
+                provider: UsageProvider,
+                filter: CostUsageScanner.ClaudeLogProviderFilter) throws -> CostUsageDailyReport
+            {
+                var options = CostUsageScanner.Options(
+                    claudeProjectsRoots: [self.env.claudeProjectsRoot],
+                    cacheRoot: cacheRoot ?? self.env.cacheRoot)
+                options.claudeLogProviderFilter = filter
+                options.refreshMinIntervalSeconds = 0
+                options.forceRescan = forceRescan
+                return try CostUsageScanner.loadDailyReportCancellable(
+                    provider: provider,
+                    since: self.day,
+                    until: self.day,
+                    now: self.day.addingTimeInterval(Double(cycle * 900)),
+                    options: options,
+                    reportContext: .regular,
+                    checkCancellation: nil)
+            }
+            return try Reports(
+                claude: report(provider: .claude, filter: .excludeVertexAI),
+                vertex: report(provider: .vertexai, filter: .vertexAIOnly))
+        }
+    }
+}
