@@ -64,6 +64,45 @@ struct ProviderPluginDateTests {
         #expect(snapshot.primary?.resetsAt == expected)
     }
 
+    @Test(arguments: BundledPluginTestSupport.engines)
+    func `localDate formats calendar dates across offsets DST and leap days`(
+        engine: ProviderPluginEngineKind) async throws
+    {
+        for fixture in Self.localDateFixtures {
+            let runtime = try Self.localDateRuntime(
+                expression: "ctx.date.localDate(ctx.date.iso(\"\(fixture.instant)\"), \"\(fixture.zone)\")",
+                engine: engine)
+            let snapshot = try await runtime.fetchUsage(
+                now: Self.date("2026-03-08T06:00:00Z"),
+                sourceMode: .api,
+                cookieSource: .off)
+            #expect(
+                snapshot.primary?.resetDescription == fixture.expected,
+                "\(fixture.instant) in \(fixture.zone)")
+        }
+    }
+
+    @Test(arguments: BundledPluginTestSupport.engines)
+    func `localDate rejects invalid dates and time zones`(engine: ProviderPluginEngineKind) async throws {
+        let invalidExpressions = [
+            #"ctx.date.localDate(new Date("not-a-date"), "UTC")"#,
+            #"ctx.date.localDate("2026-03-08T00:00:00Z", "UTC")"#,
+            #"ctx.date.localDate(1772928000000, "UTC")"#,
+            #"ctx.date.localDate(ctx.date.iso("2026-03-08T00:00:00Z"), "")"#,
+            #"ctx.date.localDate(ctx.date.iso("2026-03-08T00:00:00Z"), "Not/A_Real_Zone")"#,
+            #"ctx.date.localDate(ctx.date.iso("2026-03-08T00:00:00Z"), null)"#,
+        ]
+        for expression in invalidExpressions {
+            let runtime = try Self.localDateRuntime(expression: expression, engine: engine)
+            await #expect(throws: ProviderPluginError.self) {
+                try await runtime.fetchUsage(
+                    now: Self.date("2026-03-08T06:00:00Z"),
+                    sourceMode: .api,
+                    cookieSource: .off)
+            }
+        }
+    }
+
     private static func date(_ value: String) throws -> Date {
         try #require(ISO8601DateFormatter().date(from: value))
     }
@@ -96,6 +135,46 @@ struct ProviderPluginDateTests {
             allowsDynamicID: true,
             engine: engine)
     }
+
+    private static func localDateRuntime(
+        expression: String,
+        engine: ProviderPluginEngineKind) throws -> ProviderPluginRuntime
+    {
+        try ProviderPluginRuntime(
+            source: """
+            defineProvider({
+              id: "local-date-fixture",
+              name: "Local date fixture",
+              endpoints: ["https://date.invalid"],
+              settings: [],
+              async fetchUsage(ctx) {
+                return { primary: {
+                  usedPercent: 0,
+                  resetDescription: \(expression)
+                } };
+              }
+            });
+            """,
+            transport: ProviderHTTPTransportHandler { _ in
+                Issue.record("Date-only plugin unexpectedly requested HTTP")
+                throw URLError(.unsupportedURL)
+            },
+            enforcesUserResponsePolicy: true,
+            allowsDynamicID: true,
+            engine: engine)
+    }
+
+    private static let localDateFixtures: [(instant: String, zone: String, expected: String)] = [
+        ("2026-04-06T00:30:00Z", "UTC", "2026-04-06"),
+        ("2026-04-06T00:30:00Z", "America/Los_Angeles", "2026-04-05"),
+        ("2026-04-06T07:00:00Z", "America/Los_Angeles", "2026-04-06"),
+        ("2026-03-08T09:59:59Z", "America/Los_Angeles", "2026-03-08"),
+        ("2026-11-01T08:30:00Z", "America/Los_Angeles", "2026-11-01"),
+        ("2026-04-05T18:30:00Z", "Asia/Kolkata", "2026-04-06"),
+        ("2026-10-03T14:30:00Z", "Australia/Lord_Howe", "2026-10-04"),
+        ("2024-02-29T07:30:00Z", "America/New_York", "2024-02-29"),
+        ("2024-03-01T04:30:00Z", "America/New_York", "2024-02-29"),
+    ]
 
     private static let resetFixtures: [(zone: String, now: String, hour: Int, expected: String)] = [
         ("UTC", "2026-03-08T06:00:00Z", 9, "2026-03-08T09:00:00Z"),

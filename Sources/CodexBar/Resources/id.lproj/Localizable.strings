@@ -2874,3 +2874,14 @@
 "MiMo is rate limiting requests. Try again later." = "MiMo membatasi frekuensi permintaan. Coba lagi nanti.";
 "MiMo request failed. Try refreshing later." = "Permintaan MiMo gagal. Coba segarkan lagi nanti.";
 "Skip cost refresh" = "Lewati pembaruan biaya";
+"Tailscale Aperture" = "Tailscale Aperture";
+"Aperture HTTPS URL" = "URL HTTPS Aperture";
+"Connect to Tailscale to fetch Aperture usage." = "Hubungkan ke Tailscale untuk mengambil data penggunaan Aperture.";
+"Today so far" = "Hari ini sejauh ini";
+"Last 7 full days" = "7 hari penuh terakhir";
+"Daily average" = "Rata-rata harian";
+"vs prior 7 days" = "Dibandingkan dengan 7 hari sebelumnya";
+"Estimated personal spend" = "Perkiraan pengeluaran pribadi";
+"Daily spend (last 30d)" = "Pengeluaran harian (30 hari terakhir)";
+"Quota buckets" = "Grup kuota";
+"Estimated spend by provider" = "Perkiraan pengeluaran per penyedia";

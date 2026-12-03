@@ -435,8 +435,9 @@ extension StatusItemController: StatusItemMenuPersistentActionDelegate {
             meta.dashboardURL
         }
 
-        guard let urlString else { return nil }
-        return URL(string: urlString)
+        return ProviderCatalog.implementation(for: provider)?.dashboardURL(
+            settings: self.settings,
+            environment: environment) ?? urlString.flatMap { URL(string: $0) }
     }
 
     @objc func openCreditsPurchase() {

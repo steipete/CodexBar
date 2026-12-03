@@ -109,6 +109,9 @@ as credits, without inferred quota windows or dollar conversions.
 [TrustedRouter](trustedrouter.md) reads the current API key's microdollar limit and spend with one fixed-origin
 bearer request. Remaining is the API's reservation-aware amount, without inferred reset dates.
 
+[Tailscale Aperture](aperture.md) reads personal quota buckets and estimated spend from the configured HTTPS
+endpoint over Tailscale. The bundled plugin does not use an API key or a browser session.
+
 [abliteration.ai](abliteration.md) uses a fixed-origin bearer request to read prepaid USD credits. It reuses the
 standard API-key field and classified errors, with no browser access or inferred reset schedule.
 
@@ -367,6 +370,8 @@ so portable third-party plugins must use the host helpers below instead of ECMA-
   IANA time zone, preserving local wall-clock time across DST and clamping month ends (January 31 plus one month is
   February 28, or February 29 in a leap year). Offsets are limited to ±120,000 months, and invalid dates, time zones,
   fractional offsets, or results outside JavaScript's Date range throw.
+- `ctx.date.localDate(date, timeZoneIdentifier)` returns the Gregorian date in the specified IANA time zone as
+  `YYYY-MM-DD`. Both engines reject invalid dates, time zones, and local years outside `0001`–`9999`.
 - `ctx.env.timeZone` is the host's current IANA time-zone identifier; zero-offset GMT aliases are normalized to `UTC`.
 - `ctx.env.supportsMenuBarItems === true` means snapshots may include a compact multi-quota menu-bar summary.
 - `ctx.env.supportsIconProvider === true` means snapshots may request built-in provider branding with `iconProvider`.

@@ -2876,3 +2876,14 @@
 "MiMo is rate limiting requests. Try again later." = "يفرض MiMo حدًا على عدد الطلبات. حاول لاحقًا.";
 "MiMo request failed. Try refreshing later." = "فشل طلب MiMo. حاول التحديث لاحقًا.";
 "Skip cost refresh" = "تخطي تحديث التكلفة";
+"Tailscale Aperture" = "Tailscale Aperture";
+"Aperture HTTPS URL" = "عنوان HTTPS لـ Aperture";
+"Connect to Tailscale to fetch Aperture usage." = "اتصل بـ Tailscale لجلب بيانات استخدام Aperture.";
+"Today so far" = "اليوم حتى الآن";
+"Last 7 full days" = "آخر 7 أيام كاملة";
+"Daily average" = "المتوسط اليومي";
+"vs prior 7 days" = "مقارنة بالأيام السبعة السابقة";
+"Estimated personal spend" = "الإنفاق الشخصي المقدّر";
+"Daily spend (last 30d)" = "الإنفاق اليومي (آخر 30 يومًا)";
+"Quota buckets" = "مجموعات الحصص";
+"Estimated spend by provider" = "الإنفاق المقدّر حسب المزوّد";

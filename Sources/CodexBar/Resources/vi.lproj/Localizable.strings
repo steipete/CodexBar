@@ -2873,3 +2873,14 @@
 "MiMo is rate limiting requests. Try again later." = "MiMo đang giới hạn tần suất yêu cầu. Hãy thử lại sau.";
 "MiMo request failed. Try refreshing later." = "Yêu cầu MiMo không thành công. Hãy thử làm mới sau.";
 "Skip cost refresh" = "Bỏ qua làm mới chi phí";
+"Tailscale Aperture" = "Tailscale Aperture";
+"Aperture HTTPS URL" = "URL HTTPS của Aperture";
+"Connect to Tailscale to fetch Aperture usage." = "Kết nối với Tailscale để lấy dữ liệu sử dụng Aperture.";
+"Today so far" = "Hôm nay đến hiện tại";
+"Last 7 full days" = "7 ngày trọn vẹn gần nhất";
+"Daily average" = "Trung bình mỗi ngày";
+"vs prior 7 days" = "So với 7 ngày trước đó";
+"Estimated personal spend" = "Chi tiêu cá nhân ước tính";
+"Daily spend (last 30d)" = "Chi tiêu theo ngày (30 ngày qua)";
+"Quota buckets" = "Nhóm hạn mức";
+"Estimated spend by provider" = "Chi tiêu ước tính theo nhà cung cấp";

@@ -67,7 +67,7 @@ for provider in "${PROVIDERS[@]}"; do
   fi
   if [[ "${#implementation_matches[@]}" -eq 0 ]] &&
     grep -qE 'public static let spec = PluginProviderSpec\(' "${descriptor_matches[0]}" &&
-    grep -qE 'apiKeyField: \.init\(' "${descriptor_matches[0]}"; then
+    grep -qE '(apiKeyField|endpoint): \.init\(' "${descriptor_matches[0]}"; then
     IMPLEMENTATION_TYPES+=("PluginAPIKeyProviderImplementation(spec: ${descriptor_type}.spec)")
     continue
   fi

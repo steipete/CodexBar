@@ -288,6 +288,8 @@ interface CodexBarPluginContext {
     nextDailyReset(timeZone: string, hour: number): Date;
     /** Gregorian calendar arithmetic with Foundation end-of-month clamping, in the given IANA zone. */
     addMonths(date: Date, months: number, timeZone: string): Date;
+    /** Proleptic Gregorian YYYY-MM-DD calendar date for `date` in the given IANA zone. */
+    localDate(date: Date, timeZone: string): string;
   };
   readonly format: {
     /** Native en_US currency formatting, including decimal half-even rounding and signed zero. */

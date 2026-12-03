@@ -46,4 +46,30 @@ enum ProviderPluginDate {
         }
         return result.timeIntervalSince1970 * 1000
     }
+
+    static func localDate(milliseconds: Double, timeZone identifier: String) throws -> String {
+        guard milliseconds.isFinite, abs(milliseconds) <= 8_640_000_000_000_000,
+              !identifier.isEmpty,
+              let timeZone = TimeZone(identifier: identifier)
+        else {
+            throw ProviderPluginError.script("invalid date or time zone")
+        }
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = timeZone
+        let components = calendar.dateComponents(
+            [.era, .year, .month, .day],
+            from: Date(timeIntervalSince1970: milliseconds / 1000))
+        guard let era = components.era,
+              let year = components.year,
+              let month = components.month,
+              let day = components.day
+        else {
+            throw ProviderPluginError.script("invalid date or time zone")
+        }
+        let prolepticYear = era == 0 ? 1 - year : year
+        let yearText = prolepticYear < 0
+            ? String(format: "-%04d", abs(prolepticYear))
+            : String(format: "%04d", prolepticYear)
+        return String(format: "%@-%02d-%02d", yearText, month, day)
+    }
 }

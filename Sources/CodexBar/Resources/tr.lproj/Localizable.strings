@@ -2875,3 +2875,14 @@
 "MiMo is rate limiting requests. Try again later." = "MiMo istek sıklığını sınırlıyor. Daha sonra tekrar deneyin.";
 "MiMo request failed. Try refreshing later." = "MiMo isteği başarısız oldu. Daha sonra yeniden yenileyin.";
 "Skip cost refresh" = "Maliyet yenilemeyi atla";
+"Tailscale Aperture" = "Tailscale Aperture";
+"Aperture HTTPS URL" = "Aperture HTTPS adresi";
+"Connect to Tailscale to fetch Aperture usage." = "Aperture kullanım verilerini almak için Tailscale’e bağlanın.";
+"Today so far" = "Bugün şu ana kadar";
+"Last 7 full days" = "Son 7 tam gün";
+"Daily average" = "Günlük ortalama";
+"vs prior 7 days" = "Önceki 7 güne göre";
+"Estimated personal spend" = "Tahmini kişisel harcama";
+"Daily spend (last 30d)" = "Günlük harcama (son 30 gün)";
+"Quota buckets" = "Kota grupları";
+"Estimated spend by provider" = "Sağlayıcıya göre tahmini harcama";

@@ -771,6 +771,7 @@ struct LocalizationLanguageCatalogTests {
             "SiliconFlow",
             "Singapore",
             "SuperGrok OAuth",
+            "Tailscale Aperture",
             "Token",
             "Trae CN",
             "Tripo",

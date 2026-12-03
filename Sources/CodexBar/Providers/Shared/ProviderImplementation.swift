@@ -101,6 +101,10 @@ protocol ProviderImplementation: Sendable {
     func appendActionMenuEntries(
         context: ProviderMenuActionContext, entries: inout [ProviderMenuEntry])
 
+    /// Optional dashboard URL resolved from current provider settings.
+    @MainActor
+    func dashboardURL(settings: SettingsStore, environment: [String: String]) -> URL?
+
     /// Optional override for the login/switch account menu action.
     @MainActor
     func loginMenuAction(context: ProviderMenuLoginContext) -> (
@@ -241,6 +245,11 @@ extension ProviderImplementation {
     @MainActor
     func appendActionMenuEntries(
         context _: ProviderMenuActionContext, entries _: inout [ProviderMenuEntry]) {}
+
+    @MainActor
+    func dashboardURL(settings _: SettingsStore, environment _: [String: String]) -> URL? {
+        nil
+    }
 
     @MainActor
     func loginMenuAction(context _: ProviderMenuLoginContext)

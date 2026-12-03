@@ -2872,3 +2872,14 @@
 "MiMo is rate limiting requests. Try again later." = "MiMo がリクエストの頻度を制限しています。後でもう一度お試しください。";
 "MiMo request failed. Try refreshing later." = "MiMo へのリクエストに失敗しました。後でもう一度更新してください。";
 "Skip cost refresh" = "コストの更新をスキップ";
+"Tailscale Aperture" = "Tailscale Aperture";
+"Aperture HTTPS URL" = "Aperture の HTTPS URL";
+"Connect to Tailscale to fetch Aperture usage." = "Tailscale に接続して Aperture の使用量を取得します。";
+"Today so far" = "今日のここまで";
+"Last 7 full days" = "直近7日間（当日を除く）";
+"Daily average" = "1日あたりの平均";
+"vs prior 7 days" = "その前の7日間との比較";
+"Estimated personal spend" = "個人の推定支出";
+"Daily spend (last 30d)" = "日別支出（過去30日間）";
+"Quota buckets" = "クォータグループ";
+"Estimated spend by provider" = "プロバイダー別の推定支出";

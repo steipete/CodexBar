@@ -78,6 +78,7 @@ public struct PluginProviderSpec: Sendable {
         case environmentKey
         case configuredKey
         case configuredKeyOrAccount
+        case configuredEndpoint
     }
 
     public var availability: Availability = .always
