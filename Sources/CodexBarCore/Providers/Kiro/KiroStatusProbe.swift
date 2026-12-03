@@ -1077,7 +1077,11 @@ public struct KiroStatusProbe: Sendable {
         var used: Double?
         var total: Double?
         var expiryDays: Int?
-        if let bonusMatch = text.range(of: #"Bonus credits:\s*(\d+\.?\d*)/(\d+)"#, options: .regularExpression) {
+        // Kiro CLI uses lowercase "bonus credits:" after a grant name and uppercase "Bonus" in older reports.
+        if let bonusMatch = text.range(
+            of: #"Bonus credits:\s*(\d+\.?\d*)/(\d+)"#,
+            options: [.regularExpression, .caseInsensitive])
+        {
             let bonusStr = String(text[bonusMatch])
             let numbers = bonusStr.matches(of: /(\d+\.?\d*)/)
             if numbers.count >= 2 {
