@@ -70,14 +70,14 @@ extension CostUsageScanner {
 
     private enum ClaudeRowKey: Hashable, Comparable {
         case request(messageId: String, requestId: String)
-        case session(sessionId: String, messageId: String)
+        case session(sessionId: String, messageId: String, isVertexAI: Bool)
 
         static func < (lhs: Self, rhs: Self) -> Bool {
             switch (lhs, rhs) {
             case let (.request(lhsMessage, lhsRequest), .request(rhsMessage, rhsRequest)):
                 (lhsMessage, lhsRequest) < (rhsMessage, rhsRequest)
-            case let (.session(lhsSession, lhsMessage), .session(rhsSession, rhsMessage)):
-                (lhsSession, lhsMessage) < (rhsSession, rhsMessage)
+            case let (.session(lhsSession, lhsMessage, lhsVertex), .session(rhsSession, rhsMessage, rhsVertex)):
+                (lhsSession, lhsMessage, lhsVertex ? 1 : 0) < (rhsSession, rhsMessage, rhsVertex ? 1 : 0)
             case (.request, .session):
                 true
             case (.session, .request):
@@ -312,7 +312,7 @@ extension CostUsageScanner {
 
     private static func claudeCanonicalRowKey(_ row: ClaudeUsageRow) -> ClaudeRowKey? {
         guard let messageId = row.messageId else { return nil }
-        if let requestId = row.requestId {
+        if let requestId = row.requestId, !requestId.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             return .request(messageId: messageId, requestId: requestId)
         }
         // Proxy responses can omit requestId while repeating usage for the same message.
@@ -320,7 +320,7 @@ extension CostUsageScanner {
               let sessionId = row.sessionId,
               !sessionId.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         else { return nil }
-        return .session(sessionId: sessionId, messageId: messageId)
+        return .session(sessionId: sessionId, messageId: messageId, isVertexAI: row.isVertexAI == true)
     }
 
     private static func shouldReplaceClaudeRow(_ existing: ClaudeUsageRow?, with row: ClaudeUsageRow) -> Bool {

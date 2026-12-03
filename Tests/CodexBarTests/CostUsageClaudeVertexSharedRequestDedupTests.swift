@@ -34,6 +34,63 @@ struct CostUsageClaudeVertexSharedRequestDedupTests {
         }
     }
 
+    @Test(arguments: [false, true], [nil, "", " \t\n"] as [String?])
+    func `session fallback without a request keeps both providers`(crossFile: Bool, request: String?) throws {
+        let fixture = try Fixture()
+        defer { fixture.env.cleanup() }
+        let claude = fixture.entry(vertex: false, request: request, session: "shared-session", input: 10)
+        let vertex = fixture.entry(vertex: true, request: request, session: "shared-session", input: 20)
+        if crossFile {
+            _ = try fixture.write("a-claude.jsonl", [claude])
+            _ = try fixture.write("z-vertex.jsonl", [vertex])
+        } else {
+            _ = try fixture.write("session.jsonl", [claude, vertex])
+        }
+
+        let reports = try fixture.load()
+
+        Self.expect(reports, claude: 12, vertex: 22)
+        #expect(reports.totalTokens == 34)
+    }
+
+    @Test(arguments: [false, true], [false, true])
+    func `session fallback still deduplicates within each provider`(vertex: Bool, crossFile: Bool) throws {
+        let fixture = try Fixture()
+        defer { fixture.env.cleanup() }
+        let first = fixture.entry(vertex: vertex, request: nil, session: "shared-session", input: 10)
+        let winner = fixture.entry(vertex: vertex, request: nil, session: "shared-session", input: 20)
+        if crossFile {
+            _ = try fixture.write("a-winner.jsonl", [winner])
+            _ = try fixture.write("z-other.jsonl", [first])
+        } else {
+            _ = try fixture.write("session.jsonl", [first, winner])
+        }
+
+        let reports = try fixture.load()
+
+        Self.expect(reports, claude: vertex ? 0 : 22, vertex: vertex ? 22 : 0)
+        #expect(reports.totalTokens == 22)
+    }
+
+    @Test(arguments: [false, true])
+    func `shared session and request still count once across providers`(crossFile: Bool) throws {
+        let fixture = try Fixture()
+        defer { fixture.env.cleanup() }
+        let claude = fixture.entry(vertex: false, session: "shared-session", input: 10)
+        let vertex = fixture.entry(vertex: true, session: "shared-session", input: 20)
+        if crossFile {
+            _ = try fixture.write("a-vertex.jsonl", [vertex])
+            _ = try fixture.write("z-claude.jsonl", [claude])
+        } else {
+            _ = try fixture.write("session.jsonl", [claude, vertex])
+        }
+
+        let reports = try fixture.load()
+
+        Self.expect(reports, claude: 0, vertex: 22)
+        #expect(reports.totalTokens == 22)
+    }
+
     @Test(arguments: [false, true])
     func `distinct message or request ids both count`(sameMessage: Bool) throws {
         let fixture = try Fixture()
@@ -174,6 +231,7 @@ struct CostUsageClaudeVertexSharedRequestDedupTests {
             vertex: Bool,
             message: String? = "shared-message",
             request: String? = "shared-request",
+            session: String? = nil,
             input: Int,
             incomplete: Bool = false) -> [String: Any]
         {
@@ -187,6 +245,7 @@ struct CostUsageClaudeVertexSharedRequestDedupTests {
                 "type": "assistant", "timestamp": self.env.isoString(for: self.day), "message": payload,
             ]
             if let request { object["requestId"] = request }
+            if let session { object["sessionId"] = session }
             if vertex { object["metadata"] = ["provider": "vertex"] }
             return object
         }
