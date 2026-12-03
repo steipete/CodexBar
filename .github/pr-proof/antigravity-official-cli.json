@@ -1,0 +1,170 @@
+{
+  "signed_in_google_cli": {
+    "captured_at_utc": "2026-12-03T02:03:37+00:00",
+    "entry_point": "CodexBarCLI usage --provider antigravity --json",
+    "installed_agy_version": "1.5.22",
+    "selected_config": {
+      "source": "cli",
+      "antigravityCLIReportOnly": true
+    },
+    "observed_installed_agy_argv": [
+      "--version",
+      "usage --json"
+    ],
+    "exit_code": 0,
+    "redacted_stdout_projection": {
+      "provider": "antigravity",
+      "source": "official-cli",
+      "usage": {
+        "extraRateWindows": [
+          {
+            "id": "antigravity-quota-summary-gemini-5h",
+            "title": "Gemini 5-hour",
+            "window": {
+              "windowMinutes": 300,
+              "usedPercent": "<redacted number>"
+            }
+          },
+          {
+            "id": "antigravity-quota-summary-gemini-weekly",
+            "title": "Gemini weekly",
+            "window": {
+              "windowMinutes": 10080,
+              "usedPercent": "<redacted number>"
+            }
+          },
+          {
+            "id": "antigravity-quota-summary-3p-5h",
+            "title": "Claude/GPT 5-hour",
+            "window": {
+              "windowMinutes": 300,
+              "usedPercent": "<redacted number>"
+            }
+          },
+          {
+            "id": "antigravity-quota-summary-3p-weekly",
+            "title": "Claude/GPT weekly",
+            "window": {
+              "windowMinutes": 10080,
+              "usedPercent": "<redacted number>"
+            }
+          }
+        ]
+      }
+    },
+    "redaction": "The projection retains the returned provider, source, window IDs, titles and durations. The capture verified a numeric usedPercent in all four rows before redaction. Account identifiers, percentages and reset times are omitted."
+  },
+  "upgrade_from_published_release": {
+    "release": "v0.85.0",
+    "release_asset": "CodexBarCLI-v0.85.0-macos-arm64.tar.gz",
+    "release_asset_sha256": "741c2d6f18c895b1c2ccf79893f287deac1d62ececb31f5a338473eb1e69f308",
+    "data": "Two synthetic saved accounts; active index 1. No existing user config was used.",
+    "setup": "v0.85.0 config set-source wrote each input. The PR CLI validated and loaded each without changing the input bytes.",
+    "replay": "Observed the disposable config.json while the PR settings picker selected Official agy CLI, a fresh SettingsStore reopened it, and the original source was restored.",
+    "cases": [
+      {
+        "old_source": "auto",
+        "v085_config_sha256": "eaf01093cd61a4c581dbefc67d658400199808c4ffdc2aa5bb24d52d08377778",
+        "observed_config_states": [
+          {
+            "source": null,
+            "antigravityCLIReportOnly": null,
+            "saved_accounts": 2,
+            "active_index": 1,
+            "complete_account_records_match_v085": true
+          },
+          {
+            "source": "cli",
+            "antigravityCLIReportOnly": true,
+            "saved_accounts": 2,
+            "active_index": 1,
+            "complete_account_records_match_v085": true
+          },
+          {
+            "source": "auto",
+            "antigravityCLIReportOnly": null,
+            "saved_accounts": 2,
+            "active_index": 1,
+            "complete_account_records_match_v085": true
+          }
+        ]
+      },
+      {
+        "old_source": "cli",
+        "v085_config_sha256": "e20530dd3bf6df174fcacda607e027b634d07be351b3e37df8106a0ad8b088ce",
+        "observed_config_states": [
+          {
+            "source": "cli",
+            "antigravityCLIReportOnly": null,
+            "saved_accounts": 2,
+            "active_index": 1,
+            "complete_account_records_match_v085": true
+          },
+          {
+            "source": "cli",
+            "antigravityCLIReportOnly": true,
+            "saved_accounts": 2,
+            "active_index": 1,
+            "complete_account_records_match_v085": true
+          },
+          {
+            "source": "cli",
+            "antigravityCLIReportOnly": null,
+            "saved_accounts": 2,
+            "active_index": 1,
+            "complete_account_records_match_v085": true
+          }
+        ]
+      },
+      {
+        "old_source": "oauth",
+        "v085_config_sha256": "14866b984fbc8c57ede8f55f29b5cd865a16f3b3044ff9a907a2142346d404a8",
+        "observed_config_states": [
+          {
+            "source": "oauth",
+            "antigravityCLIReportOnly": null,
+            "saved_accounts": 2,
+            "active_index": 1,
+            "complete_account_records_match_v085": true
+          },
+          {
+            "source": "cli",
+            "antigravityCLIReportOnly": true,
+            "saved_accounts": 2,
+            "active_index": 1,
+            "complete_account_records_match_v085": true
+          },
+          {
+            "source": "oauth",
+            "antigravityCLIReportOnly": null,
+            "saved_accounts": 2,
+            "active_index": 1,
+            "complete_account_records_match_v085": true
+          }
+        ]
+      }
+    ]
+  },
+  "recovery_with_synthetic_responses": [
+    {
+      "input": "unknown envelope",
+      "exit_code": 1,
+      "error": {
+        "message": "Antigravity CLI usage report failed: This version of CodexBar cannot read the agy quota report. Update CodexBar or choose another usage source in Settings → Providers → Antigravity.",
+        "code": 1,
+        "kind": "provider"
+      },
+      "published_quota": false
+    },
+    {
+      "input": "invalid fraction",
+      "exit_code": 1,
+      "error": {
+        "code": 1,
+        "kind": "provider",
+        "message": "Antigravity CLI usage report failed: This version of CodexBar cannot read the agy quota report. Update CodexBar or choose another usage source in Settings → Providers → Antigravity."
+      },
+      "published_quota": false
+    }
+  ]
+}

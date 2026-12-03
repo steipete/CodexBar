@@ -1,6 +1,6 @@
 import Foundation
 
-/// Maps an ``agy`` print-usage subprocess failure to a sanitized diagnostic.
+/// Maps a failed ``agy`` quota command or unsupported report to a sanitized diagnostic.
 ///
 /// Raw stderr must never reach the user: it can embed account-identifying URLs
 /// (Google profile pictures), proxy details, or local paths. Every branch below
@@ -8,6 +8,7 @@ import Foundation
 public enum AntigravityCLIPrintFailure: Sendable, Equatable {
     case executableNotFound
     case launchFailed
+    case unsupportedReport
     case exited(code: Int32, reason: ExitReason)
 
     public enum ExitReason: Sendable, Equatable {
@@ -23,6 +24,9 @@ public enum AntigravityCLIPrintFailure: Sendable, Equatable {
             return "agy executable not found"
         case .launchFailed:
             return "agy failed to launch"
+        case .unsupportedReport:
+            return "This version of CodexBar cannot read the agy quota report. " +
+                "Update CodexBar or choose another usage source in Settings → Providers → Antigravity."
         case let .exited(code, reason):
             let prefix = "agy exited \(code)"
             switch reason {

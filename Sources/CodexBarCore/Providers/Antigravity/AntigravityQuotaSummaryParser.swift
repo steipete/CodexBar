@@ -37,7 +37,7 @@ extension AntigravityStatusProbe {
             report = try decoder.decode(QuotaSummaryCLIReport.self, from: data)
         } catch is DecodingError {
             // Future agy releases may change the envelope. Never turn unreadable quota into a measured window.
-            throw AntigravityStatusProbeError.parseFailed("Unrecognized agy usage JSON format")
+            throw AntigravityStatusProbeError.cliReportFailed(.unsupportedReport)
         }
         guard report.status == "SUCCESS", report.command.name == "usage" else {
             throw AntigravityStatusProbeError.parseFailed("Unsuccessful CLI usage report")
@@ -48,7 +48,7 @@ extension AntigravityStatusProbe {
                 if let fraction = bucket.remainingFraction ?? bucket.remaining?.remainingFraction,
                    !(0...1).contains(fraction)
                 {
-                    throw AntigravityStatusProbeError.parseFailed("Invalid remaining fraction in agy usage report")
+                    throw AntigravityStatusProbeError.cliReportFailed(.unsupportedReport)
                 }
             }
         }

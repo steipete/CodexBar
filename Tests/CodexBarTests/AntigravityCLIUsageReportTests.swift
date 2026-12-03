@@ -199,7 +199,7 @@ extension AntigravityCLIHTTPSFetchStrategyTests {
     @Test(arguments: [-0.1, 60.0])
     func `a percentage cannot be mistaken for a remaining fraction`(fraction: Double) throws {
         let report = try Self.reportJSON(fraction: fraction)
-        #expect(throws: AntigravityStatusProbeError.parseFailed("Invalid remaining fraction in agy usage report")) {
+        #expect(throws: AntigravityStatusProbeError.cliReportFailed(.unsupportedReport)) {
             try AntigravityStatusProbe.parseCLIUsageReport(Data(report.utf8))
         }
     }
@@ -219,9 +219,12 @@ extension AntigravityCLIHTTPSFetchStrategyTests {
         let outcome = await AntigravityProviderDescriptor.descriptor.fetchPlan.pipeline
             .fetch(context: context, provider: .antigravity)
         #expect(outcome.attempts.map(\.strategyID) == ["antigravity.cli-report"])
-        #expect(throws: AntigravityStatusProbeError.parseFailed("Unrecognized agy usage JSON format")) {
+        #expect(throws: AntigravityStatusProbeError.cliReportFailed(.unsupportedReport)) {
             try outcome.result.get()
         }
+        let diagnostic = try #require(outcome.attempts.last?.errorDescription)
+        #expect(diagnostic.contains("Update CodexBar"))
+        #expect(diagnostic.contains("Settings → Providers → Antigravity"))
     }
 
     @Test
