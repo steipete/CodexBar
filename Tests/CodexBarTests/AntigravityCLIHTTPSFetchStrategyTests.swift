@@ -912,6 +912,7 @@ struct AntigravityCLIHTTPSFetchStrategyTests {
         sourceMode: ProviderSourceMode = .auto,
         selectedTokenAccountID: UUID? = nil,
         persistsCLISessions: Bool = false,
+        settings: ProviderSettingsSnapshot? = nil,
         env: [String: String] = [:]) -> ProviderFetchContext
     {
         var effectiveEnv = env
@@ -927,7 +928,7 @@ struct AntigravityCLIHTTPSFetchStrategyTests {
             webDebugDumpHTML: false,
             verbose: false,
             env: effectiveEnv,
-            settings: nil,
+            settings: settings,
             fetcher: UsageFetcher(environment: effectiveEnv),
             claudeFetcher: StubClaudeFetcher(),
             browserDetection: BrowserDetection(cacheTTL: 0),

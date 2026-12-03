@@ -23,16 +23,20 @@ struct AntigravityProviderImplementation: ProviderImplementation {
 
     @MainActor
     func defaultSourceLabel(context: ProviderSourceLabelContext) -> String? {
-        context.settings.antigravityUsageDataSource.rawValue
+        context.settings.antigravityUsageDataSource.sourceLabel
     }
 
     @MainActor
     func sourceMode(context: ProviderSourceModeContext) -> ProviderSourceMode {
-        switch context.settings.antigravityUsageDataSource {
-        case .auto: .auto
-        case .oauth: .oauth
-        case .cli: .cli
-        }
+        context.settings.antigravityUsageDataSource.sourceMode
+    }
+
+    @MainActor
+    func settingsSnapshot(context: ProviderSettingsSnapshotContext) -> ProviderSettingsSnapshotContribution? {
+        ProviderDescriptorRegistry.descriptor(for: self.id).settingsSection.credentialContribution(
+            context: ProviderCredentialSettingsContext(
+                config: context.settings.providerConfig(for: self.id),
+                account: nil))
     }
 
     @MainActor

@@ -1,12 +1,12 @@
-import CodexBarCore
 import Foundation
 import Testing
 @testable import CodexBar
+@testable import CodexBarCore
 
 @MainActor
 struct AntigravitySourceAccountIsolationTests {
-    @Test
-    func `local source keeps saved OAuth accounts passive without deleting them`() {
+    @Test(arguments: [AntigravityUsageDataSource.cli, .officialCLI])
+    func `CLI sources keep saved OAuth accounts passive`(source: AntigravityUsageDataSource) {
         let account = ProviderTokenAccount(
             id: UUID(), label: "selected@example.com", token: "synthetic-oauth-credentials", addedAt: 0, lastUsed: nil)
         let config = CodexBarConfig(providers: [ProviderConfig(
@@ -19,7 +19,15 @@ struct AntigravitySourceAccountIsolationTests {
             config: config)
 
         #expect(settings.effectiveSelectedTokenAccount(for: .antigravity)?.id == account.id)
-        settings.antigravityUsageDataSource = .cli
+        settings.antigravityUsageDataSource = source
+        #expect(settings.antigravityUsageDataSource == source)
+        let snapshot = ProviderRegistry.makeSettingsSnapshot(
+            provider: .antigravity,
+            settings: settings,
+            tokenOverride: nil)
+        #expect(snapshot[AntigravityCLIReportOnlyKey.self] == (source == .officialCLI))
+        #expect(settings.providerConfig(for: .antigravity)?
+            .antigravityCLIReportOnly == (source == .officialCLI ? true : nil))
         #expect(settings.effectiveSelectedTokenAccount(for: .antigravity) == nil)
         #expect(settings.selectedTokenAccount(for: .antigravity)?.id == account.id)
         #expect(settings.tokenAccounts(for: .antigravity).count == 1)
@@ -28,6 +36,7 @@ struct AntigravitySourceAccountIsolationTests {
         #expect(environment[AntigravityOAuthCredentialsStore.environmentCredentialsKey] == nil)
 
         settings.antigravityUsageDataSource = .auto
+        #expect(settings.providerConfig(for: .antigravity)?.antigravityCLIReportOnly == nil)
         #expect(settings.effectiveSelectedTokenAccount(for: .antigravity)?.id == account.id)
         settings.antigravityUsageDataSource = .oauth
         #expect(settings.effectiveSelectedTokenAccount(for: .antigravity)?.id == account.id)

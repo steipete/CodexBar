@@ -17,6 +17,16 @@ the Antigravity app or run `agy`, sign in, then refresh. See `docs/gemini.md` fo
 provider migration notes. CodexBar offers the handoff only after an observed Google migration
 signal and never enables or falls back to Antigravity automatically.
 
+Choose **Settings → Providers → Antigravity → Usage source → Official agy CLI** to read quota for the
+account signed in to `agy`. This source runs [`agy usage --json` on 1.5.22 and later](https://github.com/google-antigravity/antigravity-cli/releases/tag/1.5.22).
+Versions 1.1.11 through 1.5.21 use the supported `agy -p /usage --output-format json` report.
+A missing CLI, an unsupported version, or a failed report shows an error. The source never falls back
+to local server probes, stored Google accounts, or offline history. The report omits the account email and plan.
+Unknown JSON fields are ignored. An incompatible response fails the refresh without publishing a new reading.
+The app and `codexbar usage --provider antigravity` share this setting. To configure it directly, set
+`"source": "cli"` and `"antigravityCLIReportOnly": true` on the Antigravity provider in `config.json`.
+Existing **Auto**, **Local API / agy CLI**, and **Google OAuth** settings keep their source order.
+
 To use the `agy` CLI source without keeping the desktop app open, install the CLI first
 (`brew install --cask antigravity-cli`; use `ANTIGRAVITY_CLI_PATH` when it is not on PATH), then
 run `agy` once and sign in. An explicit `ANTIGRAVITY_CLI_PATH` is authoritative: if it is empty,
@@ -53,7 +63,7 @@ and failures are retried on the next refresh. Successful warm reuse needs no ver
 CSRF-gated fallback, later refreshes launch only the usage report; a new CLI process still checks the version.
 
 For `agy` 1.2.2 and later, a failed legacy HTTPS fetch can fall back to
-`agy -p /usage --output-format json`. CodexBar checks that the same executable reports version 1.1.11
+the same version-appropriate CLI report described above. CodexBar checks that the same executable reports version 1.1.11
 or later before using print mode; [Google introduced non-interactive usage reports in 1.1.11](https://antigravity.google/changelog).
 It requires a successful `usage` command report with known,
 enabled quota buckets, bounds the command to 90 seconds and its output to 1 MiB, and terminates the command

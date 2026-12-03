@@ -32,9 +32,25 @@ extension AntigravityStatusProbe {
     static func parseCLIUsageReport(_ data: Data) throws -> AntigravityStatusSnapshot {
         let decoder = JSONDecoder()
         decoder.keyDecodingStrategy = .convertFromSnakeCase
-        let report = try decoder.decode(QuotaSummaryCLIReport.self, from: data)
+        let report: QuotaSummaryCLIReport
+        do {
+            report = try decoder.decode(QuotaSummaryCLIReport.self, from: data)
+        } catch is DecodingError {
+            // Future agy releases may change the envelope. Never turn unreadable quota into a measured window.
+            throw AntigravityStatusProbeError.parseFailed("Unrecognized agy usage JSON format")
+        }
         guard report.status == "SUCCESS", report.command.name == "usage" else {
             throw AntigravityStatusProbeError.parseFailed("Unsuccessful CLI usage report")
+        }
+        // The UI clamps fractions for display. Catch a unit change (e.g. 60 instead of 0.6) before that happens.
+        for group in report.command.data.groups ?? [] {
+            for bucket in group.buckets ?? [] where bucket.disabled != true {
+                if let fraction = bucket.remainingFraction ?? bucket.remaining?.remainingFraction,
+                   !(0...1).contains(fraction)
+                {
+                    throw AntigravityStatusProbeError.parseFailed("Invalid remaining fraction in agy usage report")
+                }
+            }
         }
         let snapshot = try Self.quotaSummarySnapshot(report.command.data)
         guard snapshot.hasKnownQuotaSummary else {

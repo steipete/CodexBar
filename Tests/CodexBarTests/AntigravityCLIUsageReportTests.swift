@@ -194,8 +194,33 @@ extension AntigravityCLIHTTPSFetchStrategyTests {
                 try AntigravityStatusProbe.parseCLIUsageReport(Data(report.utf8))
             }
         }
-        #expect(throws: DecodingError.self) {
-            try AntigravityStatusProbe.parseCLIUsageReport(Data("not-json".utf8))
+    }
+
+    @Test(arguments: [-0.1, 60.0])
+    func `a percentage cannot be mistaken for a remaining fraction`(fraction: Double) throws {
+        let report = try Self.reportJSON(fraction: fraction)
+        #expect(throws: AntigravityStatusProbeError.parseFailed("Invalid remaining fraction in agy usage report")) {
+            try AntigravityStatusProbe.parseCLIUsageReport(Data(report.utf8))
+        }
+    }
+
+    @Test(arguments: [
+        "not-json",
+        #"{"status":"SUCCESS","renamed_command":{}}"#,
+        #"{"status":"SUCCESS","command":{"name":"usage","data":{"groups":"new format"}}}"#,
+    ])
+    func `official source reports an incompatible CLI response without changing sources`(report: String) async throws {
+        let fixture = try Self.printExecutable("cat <<'REPORT'\n" + report + "\nREPORT", version: "1.5.22")
+        defer { try? FileManager.default.removeItem(at: fixture.directory) }
+        let context = self.makeFetchContext(
+            sourceMode: .cli,
+            settings: ProviderSettingsSnapshot(true, for: AntigravityCLIReportOnlyKey.self),
+            env: fixture.environment)
+        let outcome = await AntigravityProviderDescriptor.descriptor.fetchPlan.pipeline
+            .fetch(context: context, provider: .antigravity)
+        #expect(outcome.attempts.map(\.strategyID) == ["antigravity.cli-report"])
+        #expect(throws: AntigravityStatusProbeError.parseFailed("Unrecognized agy usage JSON format")) {
+            try outcome.result.get()
         }
     }
 
@@ -286,7 +311,7 @@ extension AntigravityCLIHTTPSFetchStrategyTests {
         var environment = fixture.environment
         environment["AGY_CLI_DISABLE_AUTO_UPDATE"] = "false"
 
-        _ = try await AntigravityCLIHTTPSFetchStrategy().fetchPrintUsage(
+        _ = try await AntigravityCLIHTTPSFetchStrategy.fetchReportSnapshot(
             binary: fixture.binary.path, environment: environment)
 
         let guards = try String(contentsOf: fixture.directory.appendingPathComponent("update-guards"), encoding: .utf8)
@@ -323,7 +348,7 @@ extension AntigravityCLIHTTPSFetchStrategyTests {
         environment["BROWSER"] = fixture.directory.appendingPathComponent("browser").path
         await ProviderInteractionContext.$current.withValue(.background) {
             await #expect(throws: AntigravityStatusProbeError.authenticationRequired) {
-                try await AntigravityCLIHTTPSFetchStrategy().fetchPrintUsage(
+                try await AntigravityCLIHTTPSFetchStrategy.fetchReportSnapshot(
                     binary: fixture.binary.path, environment: environment)
             }
         }
@@ -334,11 +359,20 @@ extension AntigravityCLIHTTPSFetchStrategyTests {
         #expect(!FileManager.default.fileExists(atPath: openPath))
     }
 
-    @Test(arguments: ["1.1.11", "1.2.2", "2.0.0"])
-    func `print subprocess uses the pinned executable and supported command`(version: String) async throws {
-        let report = try Self.reportJSON()
+    @Test(arguments: [
+        ("1.1.11", "-p /usage --output-format json --print-timeout 90s"),
+        ("1.5.21", "-p /usage --output-format json --print-timeout 90s"),
+        ("1.5.22", "usage --json"),
+        ("2.0.0", "usage --json"),
+    ])
+    func `official source uses only the supported quota command`(version: String, arguments: String) async throws {
+        // Additional fields in the public envelope must not break a valid report.
+        let report = try Self.reportJSON().replacingOccurrences(
+            of: "{",
+            with: "{\"new_field\":true,",
+            options: .anchored)
         let fixture = try Self.printExecutable("""
-        [ "$*" = '-p /usage --output-format json --print-timeout 90s' ] || exit 9
+        [ "$*" = '\(arguments)' ] || exit 9
         [ "$PWD" != "$HOME" ] || exit 10
         [ -n "$CODEXBAR_PROBE_OWNER" ] || exit 12
         [ -z "${ANTIGRAVITY_OAUTH_CREDENTIALS_JSON+x}" ] || exit 11
@@ -351,8 +385,17 @@ extension AntigravityCLIHTTPSFetchStrategyTests {
         #expect(binary == fixture.binary.path)
         var environment = fixture.environment
         environment[AntigravityOAuthCredentialsStore.environmentCredentialsKey] = "synthetic-app-owned-credential"
-        let result = try await AntigravityCLIHTTPSFetchStrategy().fetchPrintUsage(
-            binary: binary, environment: environment)
+        let context = self.makeFetchContext(
+            sourceMode: .cli,
+            settings: ProviderSettingsSnapshot(true, for: AntigravityCLIReportOnlyKey.self),
+            env: environment)
+        let pipeline = AntigravityProviderDescriptor.descriptor.fetchPlan.pipeline
+        let strategies = await pipeline.resolveStrategies(context)
+        #expect(strategies.map(\.id) == ["antigravity.cli-report"])
+        let strategy = try #require(strategies.first)
+        let result = try await strategy.fetch(context)
+        #expect(result.sourceLabel == "official-cli")
+        #expect(!strategy.shouldFallback(on: AntigravityStatusProbeError.authenticationRequired, context: context))
         #expect(environment[AntigravityOAuthCredentialsStore.environmentCredentialsKey] ==
             "synthetic-app-owned-credential")
         #expect(abs((result.usage.primary?.usedPercent ?? -1) - 40) < 0.001)
@@ -367,7 +410,7 @@ extension AntigravityCLIHTTPSFetchStrategyTests {
         await #expect(throws: AntigravityStatusProbeError
             .parseFailed("CLI usage reports require agy 1.1.11 or later"))
         {
-            try await AntigravityCLIHTTPSFetchStrategy().fetchPrintUsage(
+            try await AntigravityCLIHTTPSFetchStrategy.fetchReportSnapshot(
                 binary: fixture.binary.path, environment: fixture.environment)
         }
         #expect(!FileManager.default
@@ -379,7 +422,7 @@ extension AntigravityCLIHTTPSFetchStrategyTests {
         let fixture = try Self.printExecutable("printf 'synthetic-private-diagnostic' >&2; exit 7")
         defer { try? FileManager.default.removeItem(at: fixture.directory) }
         do {
-            _ = try await AntigravityCLIHTTPSFetchStrategy().fetchPrintUsage(
+            _ = try await AntigravityCLIHTTPSFetchStrategy.fetchReportSnapshot(
                 binary: fixture.binary.path, environment: fixture.environment)
             Issue.record("Expected a classified print failure")
         } catch let error as AntigravityStatusProbeError {
@@ -418,7 +461,7 @@ extension AntigravityCLIHTTPSFetchStrategyTests {
         """)
         defer { try? FileManager.default.removeItem(at: fixture.directory) }
         do {
-            _ = try await AntigravityCLIHTTPSFetchStrategy().fetchPrintUsage(
+            _ = try await AntigravityCLIHTTPSFetchStrategy.fetchReportSnapshot(
                 binary: fixture.binary.path, environment: fixture.environment)
             Issue.record("Expected a classified print failure")
         } catch let error as AntigravityStatusProbeError {
@@ -448,7 +491,7 @@ extension AntigravityCLIHTTPSFetchStrategyTests {
         let fixture = try Self.printExecutable("/usr/bin/head -c 1100000 /dev/zero")
         defer { try? FileManager.default.removeItem(at: fixture.directory) }
         await #expect(throws: AntigravityStatusProbeError.parseFailed("CLI usage report failed")) {
-            try await AntigravityCLIHTTPSFetchStrategy().fetchPrintUsage(
+            try await AntigravityCLIHTTPSFetchStrategy.fetchReportSnapshot(
                 binary: fixture.binary.path, environment: fixture.environment)
         }
     }
@@ -460,7 +503,7 @@ extension AntigravityCLIHTTPSFetchStrategyTests {
             version: versionKnown ? "1.2.2" : nil)
         defer { try? FileManager.default.removeItem(at: fixture.directory) }
         await #expect(throws: AntigravityStatusProbeError.timedOut) {
-            try await AntigravityCLIHTTPSFetchStrategy().fetchPrintUsage(
+            try await AntigravityCLIHTTPSFetchStrategy.fetchReportSnapshot(
                 binary: fixture.binary.path, environment: fixture.environment, timeout: 3)
         }
         try Self.expectPrintProcessExited(in: fixture.directory)
@@ -473,7 +516,7 @@ extension AntigravityCLIHTTPSFetchStrategyTests {
             version: versionKnown ? "1.2.2" : nil)
         defer { try? FileManager.default.removeItem(at: fixture.directory) }
         let task = Task {
-            try await AntigravityCLIHTTPSFetchStrategy().fetchPrintUsage(
+            try await AntigravityCLIHTTPSFetchStrategy.fetchReportSnapshot(
                 binary: fixture.binary.path, environment: fixture.environment, timeout: 5)
         }
         defer { task.cancel() }

@@ -20,6 +20,9 @@ public enum AntigravityProviderDescriptor {
                     "antigravity-quota-summary-gemini-weekly": "Gemini weekly",
                     "antigravity-quota-summary-3p-weekly": "Claude/GPT weekly",
                 ]),
+            settingsSection: .init(AntigravityCLIReportOnlyKey.self, credentialSettings: { context in
+                context.config?.antigravityCLIReportOnly ?? false
+            }),
             credentials: self.credentials,
             metadata: ProviderMetadata(
                 id: .antigravity,
@@ -225,6 +228,9 @@ public enum AntigravityProviderDescriptor {
         let offline = AntigravityOfflineFetchStrategy()
         switch context.sourceMode {
         case .cli:
+            if context.settings?[AntigravityCLIReportOnlyKey.self] == true {
+                return [AntigravityCLIReportFetchStrategy()]
+            }
             return [app, cli, ide, offline]
         case .oauth:
             return [oauth]
@@ -546,8 +552,9 @@ struct AntigravityCLIHTTPSFetchStrategy: ProviderFetchStrategy {
                     })
             },
             reportFetch: {
-                try await self.fetchPrintUsage(
+                let usage = try await Self.fetchReportSnapshot(
                     binary: binary, environment: context.env, versionResolver: versionResolver)
+                return self.makeResult(usage: usage, sourceLabel: Self.sourceLabel)
             },
             scopedReportFetch: scopedReportFetch)
     }
@@ -586,11 +593,11 @@ struct AntigravityCLIHTTPSFetchStrategy: ProviderFetchStrategy {
         return try await reportFetch()
     }
 
-    func fetchPrintUsage(
+    static func fetchReportSnapshot(
         binary: String,
         environment: [String: String],
         timeout: TimeInterval = 90,
-        versionResolver: AgyVersionResolver = AgyVersionResolver()) async throws -> ProviderFetchResult
+        versionResolver: AgyVersionResolver = AgyVersionResolver()) async throws -> UsageSnapshot
     {
         let environment = Self.childEnvironment(environment)
         let directory = FileManager.default.temporaryDirectory
@@ -604,7 +611,7 @@ struct AntigravityCLIHTTPSFetchStrategy: ProviderFetchStrategy {
             directory: directory,
             timeout: timeout,
             versionResolver: versionResolver)
-        return try self.makeResult(usage: snapshot.toUsageSnapshot(), sourceLabel: Self.sourceLabel)
+        return try snapshot.toUsageSnapshot()
     }
 
     static func runPrintUsage(
@@ -639,9 +646,12 @@ struct AntigravityCLIHTTPSFetchStrategy: ProviderFetchStrategy {
             }
             environment["PATH"] = directory.path + ":" + (environment["PATH"] ?? "/usr/bin:/bin")
             environment["BROWSER"] = directory.appendingPathComponent("open").path
+            // Both public commands return the same quota envelope. Only print mode accepts --print-timeout.
+            let arguments = version >= (1, 5, 22) ? ["usage", "--json"] :
+                ["-p", "/usage", "--output-format", "json", "--print-timeout", "90s"]
             result = try await SubprocessRunner.run(
                 binary: binary,
-                arguments: ["-p", "/usage", "--output-format", "json", "--print-timeout", "90s"],
+                arguments: arguments,
                 environment: environment,
                 timeout: timeout,
                 maxOutputBytes: 1_048_576,

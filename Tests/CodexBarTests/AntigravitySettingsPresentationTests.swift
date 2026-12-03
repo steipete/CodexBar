@@ -7,7 +7,7 @@ import Testing
 @MainActor
 @Suite(.serialized)
 struct AntigravitySettingsPresentationTests {
-    @Test(arguments: ["cli", "oauth", "offline", "app", "ide"], [nil, "running"] as [String?])
+    @Test(arguments: ["cli", "official-cli", "oauth", "offline", "app", "ide"], [nil, "running"] as [String?])
     func `settings identify the successful usage source independently of process detection`(
         source: String,
         detectedVersion: String?) throws
