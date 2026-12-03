@@ -35,6 +35,9 @@ private enum AntigravityModelFamily {
     case gpt
     case geminiPro
     case geminiFlash
+    /// Gemini models whose label names neither Pro nor Flash (for example codename tiers
+    /// such as "Gemini 9 Example (High)"). They still draw from the shared Gemini pool.
+    case geminiOther
     case unknown
 }
 
@@ -477,7 +480,7 @@ public struct AntigravityStatusSnapshot: Sendable {
         _ lhs: AntigravityNormalizedModel,
         _ rhs: AntigravityNormalizedModel) -> Bool
     {
-        // 1. Family rank: claude=0, geminiPro=1, geminiFlash=2, unknown=3
+        // 1. Family rank: claude=0, gpt=1, geminiPro=2, geminiFlash=3, geminiOther=4, unknown=5
         let lhsFamilyRank = Self.familyRank(lhs.family)
         let rhsFamilyRank = Self.familyRank(rhs.family)
         if lhsFamilyRank != rhsFamilyRank {
@@ -513,7 +516,8 @@ public struct AntigravityStatusSnapshot: Sendable {
         case .gpt: 1
         case .geminiPro: 2
         case .geminiFlash: 3
-        case .unknown: 4
+        case .geminiOther: 4
+        case .unknown: 5
         }
     }
 
@@ -561,6 +565,8 @@ public struct AntigravityStatusSnapshot: Sendable {
             }
         case .geminiFlash:
             isSelectableTextModel ? 0 : nil
+        case .geminiOther:
+            isSelectableTextModel ? 1 : nil
         case .unknown:
             nil
         }
@@ -721,7 +727,7 @@ public struct AntigravityStatusSnapshot: Sendable {
 
     private static func usagePool(for model: AntigravityNormalizedModel) -> AntigravityUsagePool? {
         switch model.family {
-        case .geminiPro, .geminiFlash:
+        case .geminiPro, .geminiFlash, .geminiOther:
             .geminiAI
         case .claudeModels, .gpt:
             .claudeGPT
@@ -751,6 +757,9 @@ public struct AntigravityStatusSnapshot: Sendable {
         }
         if text.contains("gemini"), text.contains("flash") {
             return .geminiFlash
+        }
+        if text.contains("gemini") {
+            return .geminiOther
         }
         return .unknown
     }
