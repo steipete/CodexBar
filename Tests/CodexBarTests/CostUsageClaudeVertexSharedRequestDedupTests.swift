@@ -218,6 +218,66 @@ struct CostUsageClaudeVertexSharedRequestDedupTests {
         }
     }
 
+    @Test(arguments: [false, true], [false, true])
+    func `fetcher keeps an empty Vertex projection when Claude wins every shared request`(
+        crossFile: Bool,
+        appendAfterScan: Bool) async throws
+    {
+        let fixture = try Fixture()
+        defer { fixture.env.cleanup() }
+        let vertex = fixture.entry(vertex: true, input: 10)
+        let claude = fixture.entry(vertex: false, input: 20)
+        let distinct = fixture.entry(vertex: false, request: "distinct-request", input: 30)
+        let source = try fixture.write(crossFile ? "z-vertex.jsonl" : "session.jsonl", [vertex])
+        if appendAfterScan {
+            let initial = try await fixture.fetch(provider: .vertexai, cycle: 0)
+            #expect(initial.last30DaysTokens == 12)
+        }
+        if crossFile {
+            _ = try fixture.write("a-claude.jsonl", [claude, distinct])
+        } else {
+            let handle = try FileHandle(forWritingTo: source)
+            try handle.seekToEnd()
+            try handle.write(contentsOf: Data(fixture.env.jsonl([claude, distinct]).utf8))
+            try handle.close()
+        }
+
+        let expectProjection: @Sendable (Int) async throws -> Void = { cycle in
+            let vertexSnapshot = try await fixture.fetch(provider: .vertexai, cycle: cycle)
+            let claudeSnapshot = try await fixture.fetch(provider: .claude, cycle: cycle)
+            #expect(vertexSnapshot.daily.isEmpty)
+            #expect((vertexSnapshot.last30DaysTokens ?? 0) == 0)
+            #expect(claudeSnapshot.last30DaysTokens == 54)
+            #expect((vertexSnapshot.last30DaysTokens ?? 0) + (claudeSnapshot.last30DaysTokens ?? 0) == 54)
+        }
+        for cycle in 1...2 {
+            try await expectProjection(cycle)
+        }
+        try await CostUsageClaudeCacheIO.withIsolatedCachesForTesting {
+            try await expectProjection(3)
+        }
+    }
+
+    /// The fetcher retries an empty Vertex report with the `.all` filter, but the daily loader scopes Vertex back to
+    /// Vertex rows. Without that scoping the retry would report every Claude request under both providers.
+    @Test
+    func `fetcher never imports Claude rows into an empty Vertex report`() async throws {
+        let fixture = try Fixture()
+        defer { fixture.env.cleanup() }
+        _ = try fixture.write("session.jsonl", [
+            fixture.entry(vertex: false, input: 20),
+            fixture.entry(vertex: false, request: "distinct-request", input: 30),
+        ])
+
+        for cycle in 0...1 {
+            let vertex = try await fixture.fetch(provider: .vertexai, cycle: cycle)
+            let claude = try await fixture.fetch(provider: .claude, cycle: cycle)
+            #expect(vertex.daily.isEmpty)
+            #expect((vertex.last30DaysTokens ?? 0) == 0)
+            #expect(claude.last30DaysTokens == 54)
+        }
+    }
+
     private static func expect(_ reports: Reports, claude: Int, vertex: Int) {
         #expect((reports.claude.summary?.totalTokens ?? 0) == claude)
         #expect((reports.vertex.summary?.totalTokens ?? 0) == vertex)
@@ -267,6 +327,22 @@ struct CostUsageClaudeVertexSharedRequestDedupTests {
 
         func write(_ path: String, _ entries: [[String: Any]]) throws -> URL {
             try self.env.writeClaudeProjectFile(relativePath: path, contents: self.env.jsonl(entries))
+        }
+
+        func fetch(provider: UsageProvider, cycle: Int) async throws -> CostUsageTokenSnapshot {
+            var options = CostUsageScanner.Options(
+                claudeProjectsRoots: [self.env.claudeProjectsRoot],
+                cacheRoot: self.env.cacheRoot)
+            options.refreshMinIntervalSeconds = 0
+            return try await CostUsageFetcher.loadTokenSnapshot(
+                provider: provider,
+                environment: ["HOME": self.env.root.path],
+                now: self.day.addingTimeInterval(Double(cycle * 900)),
+                historyDays: 1,
+                allowPricingRefresh: false,
+                refreshPricingInBackground: false,
+                includePiSessions: false,
+                scannerOptions: options)
         }
 
         func load(cycle: Int = 0, cacheRoot: URL? = nil, forceRescan: Bool = false) throws -> Reports {
