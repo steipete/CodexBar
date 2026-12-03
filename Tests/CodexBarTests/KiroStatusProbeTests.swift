@@ -1193,6 +1193,23 @@ extension KiroStatusProbeTests {
         }
     }
 
+    @Test
+    func `parses kiro CLI 3.8.1 bonus credits format`() throws {
+        let output = """
+        Plan: KIRO FREE
+        Credits (0.00 of 50 covered in plan)
+        Bonus credits
+        Kiro re:Invent bonus credits: 0.00/10000 credits used, expires in 59 days
+        """
+
+        let probe = KiroStatusProbe()
+        let snapshot = try probe.parse(output: output)
+
+        #expect(snapshot.bonusCreditsUsed == 0)
+        #expect(snapshot.bonusCreditsTotal == 10000)
+        #expect(snapshot.bonusExpiryDays == 59)
+    }
+
     // MARK: - New Format (kiro-cli 1.24+, Q Developer)
 
     @Test

@@ -1127,7 +1127,7 @@ public struct KiroStatusProbe: Sendable {
         var used: Double?
         var total: Double?
         var expiryDays: Int?
-        if let bonusMatch = text.range(of: #"Bonus credits:\s*(\d+\.?\d*)/(\d+)"#, options: .regularExpression) {
+        if let bonusMatch = text.range(of: #"(?i)bonus credits:\s*(\d+\.?\d*)/(\d+)"#, options: .regularExpression) {
             let bonusStr = String(text[bonusMatch])
             let numbers = bonusStr.matches(of: /(\d+\.?\d*)/)
             if numbers.count >= 2 {
