@@ -34,12 +34,12 @@ struct CostUsageClaudeVertexSharedRequestDedupTests {
         }
     }
 
-    @Test(arguments: [false, true], [nil, "", " \t\n"] as [String?])
-    func `session fallback without a request keeps both providers`(crossFile: Bool, request: String?) throws {
+    @Test(arguments: [false, true])
+    func `session fallback without a request keeps both providers`(crossFile: Bool) throws {
         let fixture = try Fixture()
         defer { fixture.env.cleanup() }
-        let claude = fixture.entry(vertex: false, request: request, session: "shared-session", input: 10)
-        let vertex = fixture.entry(vertex: true, request: request, session: "shared-session", input: 20)
+        let claude = fixture.entry(vertex: false, request: nil, session: "shared-session", input: 10)
+        let vertex = fixture.entry(vertex: true, request: nil, session: "shared-session", input: 20)
         if crossFile {
             _ = try fixture.write("a-claude.jsonl", [claude])
             _ = try fixture.write("z-vertex.jsonl", [vertex])

@@ -312,7 +312,9 @@ extension CostUsageScanner {
 
     private static func claudeCanonicalRowKey(_ row: ClaudeUsageRow) -> ClaudeRowKey? {
         guard let messageId = row.messageId else { return nil }
-        if let requestId = row.requestId, !requestId.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+        // Non-nil request ids (including blank/whitespace) stay request keys, matching prior
+        // proxy-identity behavior. Only a nil requestId uses the per-provider session fallback.
+        if let requestId = row.requestId {
             return .request(messageId: messageId, requestId: requestId)
         }
         // Proxy responses can omit requestId while repeating usage for the same message.
