@@ -120,5 +120,6 @@ enum ProviderImplementationManifest {
         PluginAPIKeyProviderImplementation(spec: TripoProviderDescriptor.spec),
         PluginCookieProviderImplementation(spec: GoogleDeveloperProviderDescriptor.spec),
         PluginAPIKeyProviderImplementation(spec: TrustedRouterProviderDescriptor.spec),
+        PluginAPIKeyProviderImplementation(spec: SplitSignalProviderDescriptor.spec),
     ]
 }
