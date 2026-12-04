@@ -247,6 +247,8 @@ state can follow a read suppressed by the selected policy. Refresh retries withi
   - `Authorization: Bearer <access_token>`
   - `anthropic-beta: oauth-2025-04-20`
   - Reset inventory uses `claude-cli/<detected-version> (external, cli)`; eligibility remains server-controlled.
+    Without a detected version (the CLI never launches Claude Code for OAuth) the fixed fallback version applies; Anthropic
+    rejects too-old versions with `cli_version`, so raise the fallback when it ages out.
 - Mapping:
   - `five_hour` → session window only when it reports utilization; missing or null five-hour data leaves the session row absent.
   - `seven_day` → weekly window, with `seven_day_oauth_apps` as its fallback. Weekly data never fills the session lane.

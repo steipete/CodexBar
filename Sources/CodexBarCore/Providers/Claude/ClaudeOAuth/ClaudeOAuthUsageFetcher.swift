@@ -64,7 +64,9 @@ enum ClaudeOAuthUsageFetcher {
     private static let usagePath = "/api/oauth/usage"
     private static let profilePath = "/api/oauth/profile"
     private static let betaHeader = "oauth-2025-04-20"
-    private static let fallbackClaudeCodeVersion = "2.1.0"
+    /// Used when version detection is disabled or finds nothing. Anthropic withholds reset inventory
+    /// (`ineligible_reason: "cli_version"`) from clients below its minimum, so keep this at a current release.
+    private static let fallbackClaudeCodeVersion = "2.1.335"
 
     static func fetchUsage(
         accessToken: String,

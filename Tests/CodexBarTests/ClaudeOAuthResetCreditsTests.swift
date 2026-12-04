@@ -17,7 +17,7 @@ struct ClaudeOAuthResetCreditsTests {
             ])
             #expect(request.value(forHTTPHeaderField: "Authorization") == "Bearer synthetic-reset-token")
             #expect(request.value(forHTTPHeaderField: "anthropic-beta") == "oauth-2025-04-20")
-            #expect(request.value(forHTTPHeaderField: "User-Agent") == "claude-cli/2.1.0 (external, cli)")
+            #expect(request.value(forHTTPHeaderField: "User-Agent") == "claude-cli/2.1.335 (external, cli)")
             #expect(request.cachePolicy == .reloadIgnoringLocalCacheData)
             return try (Data(Self.payload(block: Self.eligibleBlock).utf8), #require(HTTPURLResponse(
                 url: url, statusCode: 200, httpVersion: nil, headerFields: nil)))
@@ -28,6 +28,41 @@ struct ClaudeOAuthResetCreditsTests {
         #expect(usage.resetStatus?.snapshot(updatedAt: Date())?.expirations.count == 2)
     }
 
+    @Test
+    func `OAuth without version detection sends a client version the inventory accepts`() async throws {
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("claude-oauth-fallback-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let marker = directory.appendingPathComponent("detector-ran")
+        let script = directory.appendingPathComponent("claude")
+        try "#!/bin/sh\ntouch '\(marker.path)'\necho '9.9.9 (Claude Code)'\n"
+            .write(to: script, atomically: true, encoding: .utf8)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: script.path)
+
+        // The stub mirrors the reported server behavior: a client older than the minimum gets an ineligible block.
+        let transport = ProviderHTTPTransportStub { request in
+            let url = try #require(request.url)
+            let userAgent = request.value(forHTTPHeaderField: "User-Agent") ?? ""
+            let accepted = Self.clientVersion(in: userAgent).map { Self.isAtLeastMinimumInventoryVersion($0) } ?? false
+            let block = accepted ? Self.eligibleBlock : Self.ineligibleVersionBlock
+            return try (Data(Self.payload(block: block).utf8), #require(HTTPURLResponse(
+                url: url, statusCode: 200, httpVersion: nil, headerFields: nil)))
+        }
+        // Foreground interaction lets the detector run the script, so only `detectClaudeVersion: false` stops it.
+        let usage = try await ProviderInteractionContext.$current.withValue(.userInitiated) {
+            try await ClaudeOAuthUsageFetcher.fetchUsage(
+                accessToken: "synthetic-fallback-version",
+                detectClaudeVersion: false,
+                environment: ["CLAUDE_CLI_PATH": script.path],
+                transport: transport)
+        }
+
+        #expect(usage.resetStatus?.snapshot(updatedAt: Date())?.expirations.count == 2)
+        #expect(await transport.requests().count == 1)
+        #expect(!FileManager.default.fileExists(atPath: marker.path))
+    }
+
     @Test(arguments: [400, 403])
     func `unsupported inventory query retries once with legacy identity and retains ordinary usage`(
         status: Int) async throws
@@ -36,7 +71,7 @@ struct ClaudeOAuthResetCreditsTests {
             let url = try #require(request.url)
             let inventory = url.query != nil
             if !inventory {
-                #expect(request.value(forHTTPHeaderField: "User-Agent") == "claude-code/2.1.0")
+                #expect(request.value(forHTTPHeaderField: "User-Agent") == "claude-code/2.1.335")
             }
             return try (
                 Data(inventory ? "{}".utf8 : Self.payload(block: "null").utf8),
@@ -222,6 +257,24 @@ struct ClaudeOAuthResetCreditsTests {
         await #expect(throws: CancellationError.self) { try await task.value }
         #expect(await transport.requests().count == 1)
     }
+
+    private static func clientVersion(in userAgent: String) -> [Int]? {
+        guard let range = userAgent.range(of: "claude-cli/") else { return nil }
+        let token = userAgent[range.upperBound...].prefix { $0.isNumber || $0 == "." }
+        let parts = token.split(separator: ".").compactMap { Int($0) }
+        return parts.isEmpty ? nil : parts
+    }
+
+    /// Reporter evidence for #5260: 2.1.100 is rejected with `cli_version`; 2.1.335 and 2.2.0 are accepted.
+    private static func isAtLeastMinimumInventoryVersion(_ version: [Int]) -> Bool {
+        let minimum = [2, 1, 335]
+        for (lhs, rhs) in zip(version + [0, 0, 0], minimum) where lhs != rhs {
+            return lhs > rhs
+        }
+        return true
+    }
+
+    private static let ineligibleVersionBlock = #"{"eligible":false,"ineligible_reason":"cli_version","grants":[]}"#
 
     private static let eligibleBlock = """
     {"eligible":true,"grants":[
