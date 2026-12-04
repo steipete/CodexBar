@@ -4,7 +4,7 @@
 
 ### Fixed
 
-- Cursor: estimate omitted `totalCents` usage for Grok through models.dev `xai` (with bundled public list-price fallback) and for Composer 2.5 / Composer 2.5 Fast from Cursor's published list prices, without overriding vendor-supplied cents.
+- Perplexity: a manual Cookie header, `PERPLEXITY_COOKIE` or `PERPLEXITY_SESSION_TOKEN` now works in `codexbar usage` and `codexbar serve` on Linux instead of failing with "selected source requires web support and is only supported on macOS".
 
 ## 0.85.0 — 2026-11-21
 
