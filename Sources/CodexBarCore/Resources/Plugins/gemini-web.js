@@ -39,8 +39,8 @@ defineProvider({
     });
     // One Cookie header carries every Google account signed into the browser profile, but only the
     // unprefixed URL resolves to that profile's default account. The web app reaches the other
-    // accounts through a `/u/N` prefix, so the query has to be repeated for those prefixes or a
-    // secondary account's quotas stay invisible.
+    // accounts through a `/u/N` prefix, so the same profile has to be asked under those prefixes as
+    // well. Enumeration stays inside the profile that authenticated first.
     const accountPaths = ["", "/u/1", "/u/2", "/u/3"];
     const urlFor = (prefix) =>
       `https://${domain}${prefix}/_/BardChatUi/graphql/schemas/GEMINI_WEB_GRAPHQL/executeQuery` +
@@ -50,23 +50,32 @@ defineProvider({
     };
     const object = (value) =>
       value !== null && typeof value === "object" && !Array.isArray(value) ? value : undefined;
+    const has = (value, key) => Object.prototype.hasOwnProperty.call(value, key);
     let rejected = false;
-    let emptyAccount = false;
     for await (const session of ctx.browser.sessions(domain)) {
+      let authenticated = false;
+      let emptyAccount = false;
       for (const prefix of accountPaths) {
         const response = await ctx.http.get(urlFor(prefix), {
           cookieSession: session.id,
           headers: { Accept: "application/json", Referer: `https://${domain}/usage` },
           retryPolicy: "transientIdempotent",
         });
-        if (
+        const signIn =
           response.status === 401 ||
           response.status === 403 ||
-          (response.status === 200 && response.bodyText.trimStart().startsWith("<"))
-        ) {
+          (response.status === 200 && response.bodyText.trimStart().startsWith("<"));
+        // After an account in this profile answered, a sign-in response means the profile has no such
+        // account index. Keep the proven-valid cookie and stop enumerating this profile.
+        if (signIn) {
+          if (authenticated) break;
           ctx.browser.rejectCookie(domain, session);
           rejected = true;
           break;
+        }
+        if (response.status === 302) {
+          if (authenticated) break;
+          throw ctx.fail.apiFailure("Gemini app returned HTTP 302.");
         }
         if (response.status === 429) throw ctx.fail.rateLimited("Gemini app usage is rate limited.");
         if (response.status >= 500) throw ctx.fail.providerUnavailable("Gemini app usage is temporarily unavailable.");
@@ -85,39 +94,42 @@ defineProvider({
           )
           .filter((value) => value !== undefined);
         if (data.length === 0) return invalid();
-        const result = data.find((value) => Object.prototype.hasOwnProperty.call(value, "viewer"));
+        const result = data.find((value) => has(value, "viewer"));
         if (!result) return invalid();
         if (result.viewer === null) {
-          // Signed out: no account prefix on this session will help, so try the next cookie.
+          if (authenticated) break;
           ctx.browser.rejectCookie(domain, session);
           rejected = true;
           break;
         }
+        authenticated = true;
         const viewer = object(result.viewer);
         if (!viewer) return invalid();
-        const usage = object(
-          _optionalChain([object, "call", (_3) => _3(viewer.rpcs), "optionalAccess", (_4) => _4.getUsageInfo]),
-        );
-        if (!usage) {
-          // A signed-in account without Gemini app quotas answers `getUsageInfo: null`. The cookie is
-          // still valid, so look at this profile's other accounts before leaving the session.
+        const rpcs = object(viewer.rpcs);
+        if (!rpcs) return invalid();
+        if (!has(rpcs, "getUsageInfo")) return invalid();
+        const rawUsage = rpcs.getUsageInfo;
+        // A literal null is the account's answer for "no Gemini app quota". Anything else has to be
+        // the documented object, so schema drift keeps failing as drift instead of probing accounts.
+        if (rawUsage === null) {
           emptyAccount = true;
           continue;
         }
-        if (!Array.isArray(usage.pools)) return invalid();
+        const usage = object(rawUsage);
+        if (!usage || !Array.isArray(usage.pools)) return invalid();
         const pools = usage.pools;
         const window = (type, minutes) => {
           const pool = pools
             .map(object)
-            .find((pool) => _optionalChain([pool, "optionalAccess", (_5) => _5.poolType]) === type);
-          const percent = _optionalChain([pool, "optionalAccess", (_6) => _6.percentageUsed]);
+            .find((pool) => _optionalChain([pool, "optionalAccess", (_3) => _3.poolType]) === type);
+          const percent = _optionalChain([pool, "optionalAccess", (_4) => _4.percentageUsed]);
           if (typeof percent !== "number" || !Number.isFinite(percent) || percent < 0) return undefined;
           const rawReset = _optionalChain([
             object,
             "call",
-            (_7) => _7(_optionalChain([pool, "optionalAccess", (_8) => _8.gxu])),
+            (_5) => _5(_optionalChain([pool, "optionalAccess", (_6) => _6.gxu])),
             "optionalAccess",
-            (_9) => _9.windowRefreshesAt,
+            (_7) => _7.windowRefreshesAt,
           ]);
           let resetsAt;
           if (typeof rawReset === "string" && /^\d{4}-\d{2}-\d{2}T/.test(rawReset)) {
@@ -145,11 +157,12 @@ defineProvider({
           dataConfidence: "exact",
         };
       }
+      // The first profile that authenticated owns the answer; never read quotas from another profile.
+      if (emptyAccount) {
+        throw ctx.fail.providerUnavailable("This Google account reports no Gemini app usage windows.");
+      }
     }
     if (rejected) throw ctx.fail.authenticationExpired("Sign in again at gemini.google.com/usage.");
-    if (emptyAccount) {
-      throw ctx.fail.providerUnavailable("This Google account reports no Gemini app usage windows.");
-    }
     throw ctx.fail.missingCredential(
       `Sign in at gemini.google.com/usage. Supported browsers: ${ctx.browser.supportedBrowsers}. Or paste its Cookie header.`,
     );

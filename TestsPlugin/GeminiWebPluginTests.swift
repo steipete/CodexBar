@@ -6,6 +6,14 @@ import Testing
 @testable import CodexBarCore
 
 struct GeminiWebPluginTests {
+    /// Account prefixes the plugin enumerates inside one authenticated browser profile.
+    private static let accountPaths = [
+        "/_/BardChatUi/graphql/schemas/GEMINI_WEB_GRAPHQL/executeQuery",
+        "/u/1/_/BardChatUi/graphql/schemas/GEMINI_WEB_GRAPHQL/executeQuery",
+        "/u/2/_/BardChatUi/graphql/schemas/GEMINI_WEB_GRAPHQL/executeQuery",
+        "/u/3/_/BardChatUi/graphql/schemas/GEMINI_WEB_GRAPHQL/executeQuery",
+    ]
+
     private static let usage = #"""
     )]}'
     [{"data":{"viewer":{"rpcs":{"getUsageInfo":{"subscriptionTier":"TIER1","pools":[
@@ -101,12 +109,49 @@ struct GeminiWebPluginTests {
     @Test(arguments: BundledPluginTestSupport.engines)
     func `quota-less accounts report unavailable, not drift`(engine: ProviderPluginEngineKind) async {
         let emptyAccount = #"[{"data":{"viewer":{"rpcs":{"getUsageInfo":null}}}}]"#
-        let fixture = Fixture([(200, emptyAccount)])
+        let fixture = Fixture([(200, emptyAccount)], expectedPaths: Self.accountPaths)
         await #expect {
             try await Self.fetch(engine, fixture: fixture)
         } throws: { ($0 as? ProviderFetchClassifiedError)?.kind == .providerUnavailable }
-        // Four account prefixes on one session, and the cookie is kept for the next refresh.
+        // All four account prefixes on the first profile, and the cookie is kept for the next refresh.
         #expect(await fixture.requests == 4)
+        #expect(await fixture.sessions == 1)
+    }
+
+    @Test(arguments: BundledPluginTestSupport.engines)
+    func `an authenticated profile never lends quotas from another profile`(engine: ProviderPluginEngineKind) async {
+        let emptyAccount = #"[{"data":{"viewer":{"rpcs":{"getUsageInfo":null}}}}]"#
+        // Every prefix on the first profile is quota-less; a second profile's usage must stay unused.
+        let fixture = Fixture(
+            [(200, emptyAccount), (200, emptyAccount), (200, emptyAccount), (200, emptyAccount), (200, Self.usage)],
+            expectedPaths: Self.accountPaths)
+        await #expect {
+            try await Self.fetch(engine, fixture: fixture)
+        } throws: { ($0 as? ProviderFetchClassifiedError)?.kind == .providerUnavailable }
+        #expect(await fixture.requests == 4)
+        #expect(await fixture.sessions == 1)
+    }
+
+    @Test(arguments: BundledPluginTestSupport.engines)
+    func `an account index the profile does not have ends enumeration`(engine: ProviderPluginEngineKind) async {
+        let emptyAccount = #"[{"data":{"viewer":{"rpcs":{"getUsageInfo":null}}}}]"#
+        let fixture = Fixture(
+            [(200, emptyAccount), (302, "must not be read")],
+            expectedPaths: Self.accountPaths)
+        await #expect {
+            try await Self.fetch(engine, fixture: fixture)
+        } throws: { ($0 as? ProviderFetchClassifiedError)?.kind == .providerUnavailable }
+        #expect(await fixture.requests == 2)
+        #expect(await fixture.sessions == 1)
+    }
+
+    @Test(arguments: BundledPluginTestSupport.engines)
+    func `a missing usage field is still query drift`(engine: ProviderPluginEngineKind) async {
+        let fixture = Fixture([(200, #"[{"data":{"viewer":{"rpcs":{}}}}]"#)])
+        await #expect {
+            try await Self.fetch(engine, fixture: fixture)
+        } throws: { ($0 as? ProviderFetchClassifiedError)?.kind == .parseFailure }
+        #expect(await fixture.requests == 1)
     }
 
     @Test(arguments: BundledPluginTestSupport.engines)
