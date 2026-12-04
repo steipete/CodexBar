@@ -2,6 +2,10 @@
 
 ## 0.85.1 — Unreleased
 
+### Fixed
+
+- Claude: keep the all-models weekly quota in CLI usage when Claude Code defaults to its fullscreen renderer, by launching probes with the classic renderer (#5143).
+
 ## 0.85.0 — 2026-11-21
 
 ### Highlights
