@@ -262,44 +262,77 @@ public enum KeychainAccessPreflight {
         }
         #endif
         guard !KeychainAccessGate.isDisabled else { return .notFound }
-        let query = self.makeGenericPasswordPreflightQuery(service: service, account: key.account)
+        let inspection = KeychainACLInspectionSubprocess.inspect(
+            service: service,
+            account: key.account,
+            requirePartition: key.requirePartition)
+            ?? self.inspectGenericPassword(
+                service: service,
+                account: key.account,
+                requirePartition: key.requirePartition)
+        return self.outcome(for: inspection, service: service)
+    }
+
+    enum Inspection: Codable, Equatable {
+        case allowed
+        case rejected
+        case aclUninspectable
+        case notFound
+        case interactionNotAllowed
+        case failure(Int32)
+    }
+
+    static func inspectGenericPassword(service: String, account: String?, requirePartition: Bool) -> Inspection {
+        let query = self.makeGenericPasswordPreflightQuery(service: service, account: account)
 
         var result: AnyObject?
         let status = KeychainSecurity.copyMatching(query as CFDictionary, &result)
         switch status {
         case errSecSuccess:
-            guard let item = self.keychainItem(fromPreflightResult: result) else {
-                self.log.info(
-                    "Keychain preflight could not inspect the item's decrypt ACL",
-                    metadata: ["service": service])
-                return .temporarilyUnavailable
-            }
-            switch self.evaluateDecryptACL(item: item, requirePartition: key.requirePartition) {
+            guard let item = self.keychainItem(fromPreflightResult: result) else { return .aclUninspectable }
+            switch self.evaluateDecryptACL(item: item, requirePartition: requirePartition) {
             case .allowed:
-                self.log.debug("Keychain preflight allowed", metadata: ["service": service])
                 return .allowed
             case .rejected:
-                self.log.info(
-                    "Keychain preflight requires interaction for the current process",
-                    metadata: ["service": service])
-                return .interactionRequired
+                return .rejected
             case .indeterminate:
-                self.log.info(
-                    "Keychain preflight could not inspect the item's decrypt ACL",
-                    metadata: ["service": service])
-                return .temporarilyUnavailable
+                return .aclUninspectable
             }
         case errSecItemNotFound:
+            return .notFound
+        case errSecInteractionNotAllowed:
+            return .interactionNotAllowed
+        default:
+            return .failure(status)
+        }
+    }
+
+    static func outcome(for inspection: Inspection, service: String) -> Outcome {
+        switch inspection {
+        case .allowed:
+            self.log.debug("Keychain preflight allowed", metadata: ["service": service])
+            return .allowed
+        case .rejected:
+            self.log.info(
+                "Keychain preflight requires interaction for the current process",
+                metadata: ["service": service])
+            return .interactionRequired
+        case .aclUninspectable:
+            self.log.info(
+                "Keychain preflight could not inspect the item's decrypt ACL",
+                metadata: ["service": service])
+            return .temporarilyUnavailable
+        case .notFound:
             self.log.debug(
                 "Keychain preflight not found",
                 metadata: ["service": service])
             return .notFound
-        case errSecInteractionNotAllowed:
+        case .interactionNotAllowed:
             self.log.info(
                 "Keychain preflight requires interaction",
                 metadata: ["service": service])
             return .temporarilyUnavailable
-        default:
+        case let .failure(status):
             self.log.warning(
                 "Keychain preflight failed",
                 metadata: ["service": service, "status": "\(status)"])
