@@ -19,7 +19,8 @@ defineProvider({
     // One Cookie header carries every Google account signed into the browser profile, but only the
     // unprefixed URL resolves to that profile's default account. The web app reaches the other
     // accounts through a `/u/N` prefix, so the same profile has to be asked under those prefixes as
-    // well. Enumeration stays inside the profile that authenticated first.
+    // well. A profile whose every index answers "no quota" is indistinguishable from a dead cookie,
+    // so it hands over to the next browser profile instead of claiming a limit.
     const accountPaths = ["", "/u/1", "/u/2", "/u/3"];
     const urlFor = (prefix: string) =>
       `https://${domain}${prefix}/_/BardChatUi/graphql/schemas/GEMINI_WEB_GRAPHQL/executeQuery` +
@@ -54,8 +55,8 @@ defineProvider({
       });
     };
     let rejected = false;
+    let sawQuotaLess = false;
     for await (const session of ctx.browser.sessions(domain)) {
-      let authenticated = false;
       let emptyAccount = false;
       for (const prefix of accountPaths) {
         const response = await ctx.http.get(urlFor(prefix), {
@@ -67,16 +68,16 @@ defineProvider({
           response.status === 401 ||
           response.status === 403 ||
           (response.status === 200 && response.bodyText.trimStart().startsWith("<"));
-        // After an account in this profile answered, a sign-in response means the profile has no such
-        // account index. Keep the proven-valid cookie and stop enumerating this profile.
+        // Only the unprefixed request speaks for the whole cookie. A sign-in answer on `/u/N` just
+        // means the profile has no such account index, so stop enumerating and keep the cookie.
         if (signIn) {
-          if (authenticated) break;
+          if (prefix !== "") break;
           ctx.browser.rejectCookie(domain, session);
           rejected = true;
           break;
         }
         if (response.status === 302) {
-          if (authenticated) break;
+          if (prefix !== "") break;
           throw ctx.fail.apiFailure("Gemini app returned HTTP 302.");
         }
         if (response.status === 429) throw ctx.fail.rateLimited("Gemini app usage is rate limited.");
@@ -103,12 +104,11 @@ defineProvider({
           ? entry.errors.map(object).filter((error) => error !== undefined)
           : [];
         if (result.viewer === null) {
-          if (authenticated) break;
+          if (prefix !== "") break;
           ctx.browser.rejectCookie(domain, session);
           rejected = true;
           break;
         }
-        authenticated = true;
         const viewer = object(result.viewer);
         if (!viewer) return invalid();
         const rpcs = object(viewer.rpcs);
@@ -122,7 +122,6 @@ defineProvider({
           // access answer rather than a dead cookie. Any other usage error stays real drift.
           const usageErrors = errors.filter((error) => hasPath(error, ["viewer", "rpcs", "getUsageInfo"]));
           if (!usageErrors.every(isAccessAnswer)) return invalid();
-          authenticated = true;
           emptyAccount = true;
           continue;
         }
@@ -158,12 +157,14 @@ defineProvider({
           dataConfidence: "exact",
         };
       }
-      // The first profile that authenticated owns the answer; never read quotas from another profile.
+      // Every index answered "no quota" with an access status, which is indistinguishable from a dead
+      // cookie at the RPC level: give the next browser profile a turn instead of claiming a limit.
       if (emptyAccount) {
-        throw ctx.fail.providerUnavailable("This Google account reports no Gemini app usage windows.");
+        sawQuotaLess = true;
+        continue;
       }
     }
-    if (rejected) throw ctx.fail.authenticationExpired("Sign in again at gemini.google.com/usage.");
+    if (rejected || sawQuotaLess) throw ctx.fail.authenticationExpired("Sign in again at gemini.google.com/usage.");
     throw ctx.fail.missingCredential(
       `Sign in at gemini.google.com/usage. Supported browsers: ${ctx.browser.supportedBrowsers}. Or paste its Cookie header.`,
     );

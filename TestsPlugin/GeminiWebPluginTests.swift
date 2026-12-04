@@ -105,29 +105,29 @@ struct GeminiWebPluginTests {
     }
 
     @Test(arguments: BundledPluginTestSupport.engines)
-    func `quota-less accounts report unavailable, not drift`(engine: ProviderPluginEngineKind) async {
+    func `a quota-less profile ends as authentication expired`(engine: ProviderPluginEngineKind) async {
         let emptyAccount = #"[{"data":{"viewer":{"rpcs":{"getUsageInfo":null}}}}]"#
         let fixture = Fixture([(200, emptyAccount)], expectedPaths: Self.accountPaths)
         await #expect {
             try await Self.fetch(engine, fixture: fixture)
-        } throws: { ($0 as? ProviderFetchClassifiedError)?.kind == .providerUnavailable }
-        // All four account prefixes on the first profile, and the cookie is kept for the next refresh.
+        } throws: { ($0 as? ProviderFetchClassifiedError)?.kind == .authenticationExpired }
+        // All four account prefixes on the first profile; no cookie is deleted on the way out.
         #expect(await fixture.requests == 4)
         #expect(await fixture.sessions == 1)
     }
 
     @Test(arguments: BundledPluginTestSupport.engines)
-    func `an authenticated profile never lends quotas from another profile`(engine: ProviderPluginEngineKind) async {
+    func `a quota-less profile hands over to the next browser profile`(engine: ProviderPluginEngineKind) async throws {
         let emptyAccount = #"[{"data":{"viewer":{"rpcs":{"getUsageInfo":null}}}}]"#
-        // Every prefix on the first profile is quota-less; a second profile's usage must stay unused.
+        // A profile whose every index answers "no quota" is indistinguishable from a dead cookie, so
+        // the next profile gets its turn instead of the fetch claiming a limit.
         let fixture = Fixture(
             [(200, emptyAccount), (200, emptyAccount), (200, emptyAccount), (200, emptyAccount), (200, Self.usage)],
-            expectedPaths: Self.accountPaths)
-        await #expect {
-            try await Self.fetch(engine, fixture: fixture)
-        } throws: { ($0 as? ProviderFetchClassifiedError)?.kind == .providerUnavailable }
-        #expect(await fixture.requests == 4)
-        #expect(await fixture.sessions == 1)
+            expectedPaths: Self.accountPaths + [Fixture.defaultPath])
+        let usage = try await Self.fetch(engine, fixture: fixture)
+        #expect(usage.primary?.usedPercent == 24)
+        #expect(await fixture.requests == 5)
+        #expect(await fixture.sessions == 2)
     }
 
     @Test(arguments: BundledPluginTestSupport.engines)
@@ -138,7 +138,7 @@ struct GeminiWebPluginTests {
             expectedPaths: Self.accountPaths)
         await #expect {
             try await Self.fetch(engine, fixture: fixture)
-        } throws: { ($0 as? ProviderFetchClassifiedError)?.kind == .providerUnavailable }
+        } throws: { ($0 as? ProviderFetchClassifiedError)?.kind == .authenticationExpired }
         #expect(await fixture.requests == 2)
         #expect(await fixture.sessions == 1)
     }
@@ -165,11 +165,11 @@ struct GeminiWebPluginTests {
     }
 
     @Test(arguments: BundledPluginTestSupport.engines)
-    func `permission answers everywhere report unavailable, not expired`(engine: ProviderPluginEngineKind) async {
+    func `permission answers everywhere end as authentication expired`(engine: ProviderPluginEngineKind) async {
         let fixture = Fixture([(200, Self.permissionAnswer)], expectedPaths: Self.accountPaths)
         await #expect {
             try await Self.fetch(engine, fixture: fixture)
-        } throws: { ($0 as? ProviderFetchClassifiedError)?.kind == .providerUnavailable }
+        } throws: { ($0 as? ProviderFetchClassifiedError)?.kind == .authenticationExpired }
         #expect(await fixture.requests == 4)
     }
 
