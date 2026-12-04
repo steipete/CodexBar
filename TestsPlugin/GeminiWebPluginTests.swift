@@ -133,9 +133,11 @@ struct GeminiWebPluginTests {
     @Test(arguments: BundledPluginTestSupport.engines)
     func `an account index the profile does not have ends enumeration`(engine: ProviderPluginEngineKind) async {
         let emptyAccount = #"[{"data":{"viewer":{"rpcs":{"getUsageInfo":null}}}}]"#
+        // One browser profile only: the second response is the absent account index, not a new session.
         let fixture = Fixture(
             [(200, emptyAccount), (302, "must not be read")],
-            expectedPaths: Self.accountPaths)
+            expectedPaths: Self.accountPaths,
+            maxSessions: 1)
         await #expect {
             try await Self.fetch(engine, fixture: fixture)
         } throws: { ($0 as? ProviderFetchClassifiedError)?.kind == .authenticationExpired }
@@ -237,16 +239,20 @@ struct GeminiWebPluginTests {
         static let defaultPath = "/_/BardChatUi/graphql/schemas/GEMINI_WEB_GRAPHQL/executeQuery"
         let responses: [(Int, String)]
         let expectedPaths: [String]
+        let maxSessions: Int
         var sessions = 0
         var requests = 0
 
-        init(_ responses: [(Int, String)], expectedPaths: [String] = [Fixture.defaultPath]) {
+        init(_ responses: [(Int, String)], expectedPaths: [String] = [Fixture.defaultPath],
+             maxSessions: Int = .max)
+        {
             self.responses = responses
             self.expectedPaths = expectedPaths
+            self.maxSessions = maxSessions
         }
 
         func nextSession() -> ProviderPluginCookieSession? {
-            guard self.sessions < self.responses.count else { return nil }
+            guard self.sessions < min(self.responses.count, self.maxSessions) else { return nil }
             self.sessions += 1
             return .init(
                 header: "SID=fixture-\(self.sessions)",
