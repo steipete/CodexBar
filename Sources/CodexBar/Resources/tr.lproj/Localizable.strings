@@ -1573,6 +1573,7 @@
 "5-hour usage" = "5 saatlik kullanım";
 "7-day usage" = "7 günlük kullanım";
 "Total usage" = "Toplam kullanım";
+"Total usage is unavailable. Sign in to Kimi in a browser or the Desktop app, then refresh." = "Toplam kullanım kullanılamıyor. Kimi'ye bir tarayıcıda veya masaüstü uygulamasında oturum açıp yenileyin.";
 "claude_oauth_keychain_access_disabled" = "Keychain erişimi devre dışı olduğundan CodexBar, Claude oturum açma bilgilerini okuyamıyor.";
 "claude_oauth_keychain_access_revoked" = "CodexBar şu anda Claude OAuth kimlik bilgilerine erişemiyor. Erişimi yeniden denemek için Yenile'ye tıklayın veya Claude kullanım kaynağını CLI/Web olarak değiştirin.";
 "claude_showing_last_known_usage" = "Bilinen son kullanım gösteriliyor (yakalanma zamanı: %@).";
