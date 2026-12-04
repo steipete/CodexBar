@@ -9,26 +9,19 @@ import SQLite3
 import CSQLite3
 #endif
 
+public struct KiroBonusGrant: Equatable, Sendable {
+    public let source: String
+    public let used: Double
+    public let total: Double
+    public let expiresAt: Date?
+}
+
 /// Kiro credit usage read from the service the official CLI itself calls.
 ///
 /// The CLI's `/usage` report states credits against the plan alone and omits the overage section
 /// entirely for organization accounts, so it can never show how much overage has been spent or how
 /// much remains. `GetUsageLimits` carries the overage allowance on top of the plan, which is the
 /// ceiling an account actually spends against.
-public struct KiroBonusGrant: Equatable, Sendable {
-    public let source: String
-    public let used: Double
-    public let total: Double
-    public let expiresAt: Date?
-
-    public init(source: String, used: Double, total: Double, expiresAt: Date?) {
-        self.source = source
-        self.used = used
-        self.total = total
-        self.expiresAt = expiresAt
-    }
-}
-
 public struct KiroUsageLimits: Equatable, Sendable {
     /// Credits included in the plan.
     public let planLimit: Double
@@ -46,12 +39,9 @@ public struct KiroUsageLimits: Equatable, Sendable {
     public let overageRate: Double?
     public let currencyCode: String
     public let resetsAt: Date
-    /// Active bonus grants, each with its own allowance and expiry.
-    public let bonuses: [KiroBonusGrant]
     /// True when `bonuses[]` was non-empty, so plan usage cannot be split from bonus spend.
-    public var hasUnseparatedBonus: Bool {
-        !self.bonuses.isEmpty
-    }
+    public let hasUnseparatedBonus: Bool
+    public let bonuses: [KiroBonusGrant]
 
     public init(
         planLimit: Double,
@@ -63,6 +53,7 @@ public struct KiroUsageLimits: Equatable, Sendable {
         overageRate: Double?,
         currencyCode: String,
         resetsAt: Date,
+        hasUnseparatedBonus: Bool = false,
         bonuses: [KiroBonusGrant] = [])
     {
         self.planLimit = planLimit
@@ -74,6 +65,7 @@ public struct KiroUsageLimits: Equatable, Sendable {
         self.overageRate = overageRate
         self.currencyCode = currencyCode
         self.resetsAt = resetsAt
+        self.hasUnseparatedBonus = hasUnseparatedBonus || !bonuses.isEmpty
         self.bonuses = bonuses
     }
 
@@ -254,15 +246,19 @@ public enum KiroUsageLimitsAPI: Sendable {
             throw KiroUsageLimitsError.parseError("overage exceeds total usage")
         }
         let planUsed = totalUsed - overageUsed
-        let bonuses = (credit.bonuses ?? []).compactMap { bonus in
-            KiroBonusGrant(
-                source: bonus.displayName ?? bonus.bonusCode ?? bonus.description ?? "Bonus",
-                used: bonus.currentUsageWithPrecision ?? bonus.currentUsage ?? 0,
-                total: bonus.usageLimitWithPrecision ?? bonus.usageLimit ?? 0,
-                expiresAt: self.resetDate(bonus.expiresAt))
+        let hasUnseparatedBonus = !(credit.bonuses ?? []).isEmpty
+        let bonuses = (credit.bonuses ?? []).compactMap { bonus -> KiroBonusGrant? in
+            guard let used = bonus.currentUsageWithPrecision ?? bonus.currentUsage,
+                  let total = bonus.usageLimitWithPrecision ?? bonus.usageLimit,
+                  used.isFinite, used >= 0, total.isFinite, total > 0
+            else { return nil }
+            let source = [bonus.displayName, bonus.bonusCode, bonus.description]
+                .compactMap { $0?.trimmingCharacters(in: .whitespacesAndNewlines) }
+                .first { !$0.isEmpty } ?? "Bonus"
+            return KiroBonusGrant(source: source, used: used, total: total, expiresAt: self.resetDate(bonus.expiresAt))
         }
         // Bonus spend is folded into currentUsage, so planUsed can exceed the plan ceiling.
-        if bonuses.isEmpty {
+        if !hasUnseparatedBonus {
             guard planUsed <= planLimit else {
                 throw KiroUsageLimitsError.parseError("plan usage exceeds plan limit")
             }
@@ -290,6 +286,7 @@ public enum KiroUsageLimitsAPI: Sendable {
             overageRate: credit.overageRate.flatMap { $0.isFinite && $0 > 0 ? $0 : nil },
             currencyCode: credit.currency ?? "USD",
             resetsAt: resetsAt,
+            hasUnseparatedBonus: hasUnseparatedBonus,
             bonuses: bonuses)
     }
 
@@ -358,7 +355,6 @@ public enum KiroUsageLimitsAPI: Sendable {
             let usageLimit: Double?
             let usageLimitWithPrecision: Double?
             let expiresAt: Double?
-            let status: String?
         }
     }
 

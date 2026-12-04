@@ -129,8 +129,7 @@ struct PaceVisibilityTests {
                 resetDescription: nil),
             details: [ProviderDetailSection(rows: [
                 ProviderDetailSection.Row(
-                    id: "kiro-bonus-0",
-                    label: "Bonus",
+                    label: "Bonus credits left",
                     value: "500",
                     secondaryValue: "of 1000 · extra"),
             ])],

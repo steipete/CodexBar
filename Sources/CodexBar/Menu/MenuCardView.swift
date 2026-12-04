@@ -1436,9 +1436,8 @@ extension UsageMenuCardView.Model {
             weeklyResetText = weekly.resetDescription
         }
         if input.provider == .kiro,
-           let bonus = input.snapshot?.details.flatMap(\.rows).first(where: {
-               $0.id?.hasPrefix("kiro-bonus-") == true
-           }),
+           let bonus = input.snapshot?.details.flatMap(\.rows).first(where: { $0.id == "kiro-bonus-selected" })
+           ?? input.snapshot?.detailRow(label: "Bonus credits left"),
            let totalText = bonus.secondaryValue?
                .split(separator: "·", maxSplits: 1)
                .first?

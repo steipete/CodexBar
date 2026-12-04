@@ -54,8 +54,7 @@ struct KiroMenuCardModelTests {
         #expect(model.planText == "Kiro Free")
         #expect(model.metrics.map(\.title) == ["Credits", "Bonus"])
         #expect(model.metrics.first?.detailText == "49.83 of 50 credits left")
-        #expect(model.metrics.dropFirst().first?.detailLeftText?
-            .hasPrefix("1954.47 of 2000 bonus credits left") == true)
+        #expect(model.metrics.dropFirst().first?.detailLeftText == "1954.47 of 2000 bonus credits left")
         #expect(model.usageNotes.contains("Auth: Google"))
         #expect(model.providerDetails.flatMap(\.rows).contains {
             $0.label == "Overages" && $0.value == "Enabled billed at $0.04 per request"

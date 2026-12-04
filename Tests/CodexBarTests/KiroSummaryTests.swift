@@ -92,8 +92,7 @@ struct KiroSummaryTests {
     @Test
     func `ambiguous bonus enrichment cannot invent a plan gauge`() throws {
         let snapshot = try KiroStatusProbe().parse(output: "Plan: KIRO PRO MAX | 1 usage breakdowns")
-        let usage = snapshot.withUsageLimits(Self.limits(bonuses: [KiroBonusGrant(source: "Bonus", used: 0, total: 1, expiresAt: nil)])).toUsageSnapshot()
-        #expect(usage.primary == nil)
+        Self.expectPlanOnly(snapshot.withUsageLimits(Self.limits(hasUnseparatedBonus: true)).toUsageSnapshot())
     }
 
     @Test
@@ -113,7 +112,7 @@ struct KiroSummaryTests {
         #expect(snapshot.details.flatMap(\.rows).map(\.label) == ["Plan"])
     }
 
-    private static func limits(bonuses: [KiroBonusGrant] = [], planLimit: Double = 5000) -> KiroUsageLimits {
+    private static func limits(hasUnseparatedBonus: Bool = false, planLimit: Double = 5000) -> KiroUsageLimits {
         KiroUsageLimits(
             planLimit: planLimit,
             planUsed: planLimit == 0 ? 0 : 282.49,
@@ -123,6 +122,6 @@ struct KiroSummaryTests {
             overageRate: nil,
             currencyCode: "USD",
             resetsAt: Date(timeIntervalSince1970: 1_790_812_800),
-            bonuses: bonuses)
+            hasUnseparatedBonus: hasUnseparatedBonus)
     }
 }
