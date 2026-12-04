@@ -468,14 +468,10 @@ actor ClaudeCLISession {
 
     static func launchEnvironment(baseEnv: [String: String] = ProcessInfo.processInfo.environment) -> [String: String] {
         var env = TTYCommandRunner.enrichedEnvironment(baseEnv: baseEnv)
-        let explicitKeys: [String] = [
-            ClaudeOAuthCredentialsStore.environmentTokenKey,
-            ClaudeOAuthCredentialsStore.environmentScopesKey,
-        ]
-        for key in explicitKeys {
-            env.removeValue(forKey: key)
-        }
-        for key in env.keys where key.hasPrefix("ANTHROPIC_") {
+        for key in env.keys where key.hasPrefix("ANTHROPIC_")
+            || key == ClaudeOAuthCredentialsStore.environmentTokenKey
+            || key == ClaudeOAuthCredentialsStore.environmentScopesKey
+        {
             env.removeValue(forKey: key)
         }
         // Passive status and auth probes must not mutate or update the user's Claude CLI installation.
