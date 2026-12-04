@@ -2,9 +2,9 @@
 
 ## 0.85.1 — Unreleased
 
-### Added
+### Fixed
 
-- Nous Portal: show the subscription's daily, weekly, and monthly usage windows from `usage_window.gauges`, plus the large-model window when reported, instead of a zero legacy credit grant; accounts without usage windows keep the monthly-credit meter (#5126).
+- Perplexity: a manual Cookie header, `PERPLEXITY_COOKIE` or `PERPLEXITY_SESSION_TOKEN` now works in `codexbar usage` and `codexbar serve` on Linux instead of failing with "selected source requires web support and is only supported on macOS".
 
 ## 0.85.0 — 2026-11-21
 

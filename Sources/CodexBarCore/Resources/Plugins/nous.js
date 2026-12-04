@@ -74,7 +74,11 @@ defineProvider({
       if (typeof value !== "object" || value === null || Array.isArray(value)) return undefined;
       const gauges = value.gauges;
       if (!Array.isArray(gauges)) return undefined;
-      const minutes = { day: 24 * 60, week: 7 * 24 * 60, month: 30 * 24 * 60 };
+      const minutes = new Map([
+        ["day", 24 * 60],
+        ["week", 7 * 24 * 60],
+        ["month", 30 * 24 * 60],
+      ]);
       const titles = { day: "Daily", week: "Weekly", month: "Monthly" };
       const seen = new Set();
       const all = new Map();
@@ -91,14 +95,17 @@ defineProvider({
         const resetsAtMS = gauge.resets_at_ms;
         const window = {
           usedPercent: usedBP / 100,
-          windowMinutes: _nullishCoalesce(minutes[id], () => null),
+          windowMinutes: _nullishCoalesce(minutes.get(id), () => null),
           resetsAt:
-            typeof resetsAtMS === "number" && Number.isInteger(resetsAtMS) && resetsAtMS > 0
+            typeof resetsAtMS === "number" &&
+            Number.isInteger(resetsAtMS) &&
+            resetsAtMS > 0 &&
+            resetsAtMS <= ctx.date.now().getTime() + 366 * 86400000
               ? ctx.date.unixMillis(resetsAtMS)
               : null,
         };
         const label = text(gauge.label);
-        if (scope === "all" && minutes[id] !== undefined) {
+        if (scope === "all" && minutes.has(id)) {
           all.set(id, { ...window, title: titles[id] });
         } else {
           const title = id === "top_tier" ? "Large models (monthly)" : _nullishCoalesce(label, () => id);

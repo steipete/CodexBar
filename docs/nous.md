@@ -64,7 +64,7 @@ The `nous.ts` plugin makes one bearer request per refresh: `GET {portal}/api/oau
 
 Usage windows follow Hermes Agent's parser (`agent/usage_gauges.py`): `used_bp` must be an integer from 0 to 10000 and
 `scope` must be `all` or `top_tier`; an entry with an unknown scope, repeated id, or bad percent is dropped rather than
-failing the refresh. A full weekly or monthly window also binds the daily meter. When usable windows are present, a
+failing the refresh. Reset timestamps more than a year ahead are treated as unknown, matching Hermes. A full weekly or monthly window also binds the daily meter. When usable windows are present, a
 zero legacy credit grant is hidden instead of reading "$0.00 left"; accounts without usable windows keep the legacy
 monthly-credit meter.
 

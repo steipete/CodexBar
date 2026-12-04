@@ -47,7 +47,11 @@ defineProvider({
       if (typeof value !== "object" || value === null || Array.isArray(value)) return undefined;
       const gauges = (value as Record<string, unknown>).gauges;
       if (!Array.isArray(gauges)) return undefined;
-      const minutes: Record<string, number> = { day: 24 * 60, week: 7 * 24 * 60, month: 30 * 24 * 60 };
+      const minutes = new Map([
+        ["day", 24 * 60],
+        ["week", 7 * 24 * 60],
+        ["month", 30 * 24 * 60],
+      ]);
       const titles: Record<string, string> = { day: "Daily", week: "Weekly", month: "Monthly" };
       const seen = new Set<string>();
       const all = new Map<string, CodexBarRateWindow>();
@@ -64,14 +68,17 @@ defineProvider({
         const resetsAtMS = gauge.resets_at_ms;
         const window: CodexBarRateWindow = {
           usedPercent: usedBP / 100,
-          windowMinutes: minutes[id] ?? null,
+          windowMinutes: minutes.get(id) ?? null,
           resetsAt:
-            typeof resetsAtMS === "number" && Number.isInteger(resetsAtMS) && resetsAtMS > 0
+            typeof resetsAtMS === "number" &&
+            Number.isInteger(resetsAtMS) &&
+            resetsAtMS > 0 &&
+            resetsAtMS <= ctx.date.now().getTime() + 366 * 86400000
               ? ctx.date.unixMillis(resetsAtMS)
               : null,
         };
         const label = text(gauge.label);
-        if (scope === "all" && minutes[id] !== undefined) {
+        if (scope === "all" && minutes.has(id)) {
           all.set(id, { ...window, title: titles[id] });
         } else {
           const title = id === "top_tier" ? "Large models (monthly)" : (label ?? id);

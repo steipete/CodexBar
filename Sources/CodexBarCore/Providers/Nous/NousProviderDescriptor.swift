@@ -47,6 +47,8 @@ public enum NousProviderDescriptor {
                     tertiary: metadata.opusLabel ?? "Monthly",
                     showsTertiary: metadata.supportsOpus)
             },
+            extraRateWindowSelector: { $0.extraRateWindows ?? [] },
+            semanticWindowResolver: { ProviderSemanticWindows(session: $0.primary, weekly: $0.secondary) },
             menuBarBalanceDetailLabels: ["Total usable", "Top-up credits"],
             // A full weekly or monthly window stops paid models even while today's window has room.
             primaryBindingQuotaLanes: [.secondary, .tertiary],

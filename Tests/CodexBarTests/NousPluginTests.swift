@@ -200,6 +200,32 @@ struct NousPluginTests {
         }
     }
 
+    @Test
+    func `daily and large model allowances reach presentation consumers`() {
+        let daily = RateWindow(usedPercent: 25, windowMinutes: 1440, resetsAt: nil, resetDescription: nil)
+        let weekly = RateWindow(usedPercent: 50, windowMinutes: 10080, resetsAt: nil, resetDescription: nil)
+        let extra = NamedRateWindow(id: "nous-top_tier", title: "Large models (monthly)", window: weekly)
+        let snapshot = UsageSnapshot(
+            primary: daily, secondary: weekly, extraRateWindows: [extra], updatedAt: Date())
+        let presentation = NousProviderDescriptor.descriptor.presentation
+        #expect(presentation.semanticWindows(snapshot: snapshot).session == daily)
+        #expect(presentation.semanticWindows(snapshot: snapshot).weekly == weekly)
+        #expect(presentation.extraRateWindows(snapshot: snapshot) == [extra])
+    }
+
+    @Test(arguments: BundledPluginTestSupport.engines)
+    func `unknown gauge IDs and implausible resets keep valid usage`(engine: ProviderPluginEngineKind) async throws {
+        let snapshot = try await Self.fetch(#"""
+        {"usage_window":{"gauges":[
+          {"id":"day","scope":"all","used_bp":2500,"resets_at_ms":999999999999999},
+          {"id":"constructor","scope":"top_tier","label":"Special allowance","used_bp":5000}]}}
+        """#, engine: engine)
+        #expect(snapshot.primary?.usedPercent == 25)
+        #expect(snapshot.primary?.resetsAt == nil)
+        #expect(snapshot.extraRateWindows?.first?.window.windowMinutes == nil)
+        #expect(snapshot.extraRateWindows?.first?.title == "Special allowance")
+    }
+
     static func fetch(
         _ body: String,
         engine: ProviderPluginEngineKind,
