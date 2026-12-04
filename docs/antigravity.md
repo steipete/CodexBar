@@ -462,6 +462,11 @@ named unpriced model rows from other days. These figures are not Antigravity
 charges or credit deductions, and these entry points do not expand the supported timestamp layouts described below.
 Local reads use cached or built-in prices first. Routine catalog updates run in the background; `codexbar cost --provider antigravity --refresh` may wait for a bounded pricing refresh when a recorded model has no known rate. Empty or absent history never starts a pricing download. Historical requests use prices applicable to their event timestamps.
 
+Exact numeric overrides in [custom-pricing.json](model-pricing.md#custom-pricing-overlay) take precedence over
+catalog and built-in estimates. Use the recorded model ID as a bare key or as `antigravity/<recorded-model>`.
+Each priced history scan reloads the overlay. A matching row with a missing consumed token rate stays unpriced;
+recorded model names and token counts remain unchanged.
+
 SQLite is authoritative when present. An unreadable root, malformed database, unsupported event layout, or exhausted
 budget never authorizes replacement by a smaller/stale JSONL cache. A database that describes its own tables and no
 `gen_metadata` table is not Antigravity history: the reader skips it, counts it, and leaves coverage intact.
