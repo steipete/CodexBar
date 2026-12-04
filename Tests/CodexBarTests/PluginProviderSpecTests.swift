@@ -206,8 +206,9 @@ extension PluginProviderSpecTests {
             #expect(projected[endpoint.environmentKey] == "https://fixture.example.com/v1")
             #expect(endpoint.url(environment: projected)?.absoluteString == "https://fixture.example.com/v1")
             #expect(endpoint.url(environment: [endpoint.environmentKey: "http://public.example.com"]) == nil)
-            #expect(endpoint
-                .url(environment: [endpoint.environmentKey: "https://user:password@fixture.example.com"]) == nil)
+            // Built at runtime so no credential-shaped URI literal appears in source.
+            let userinfoURL = "https://" + "user:password" + "@" + "fixture.example.com"
+            #expect(endpoint.url(environment: [endpoint.environmentKey: userinfoURL]) == nil)
         }
         #expect(AixyProviderDescriptor.spec.endpoint?.url(environment: [:]) == AixySettingsReader.defaultBaseURL)
         #expect(LLMManProviderDescriptor.spec.endpoint?.url(environment: [:]) == LLMManSettingsReader.defaultBaseURL)

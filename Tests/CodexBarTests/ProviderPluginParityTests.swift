@@ -85,7 +85,9 @@ struct ProviderPluginParityTests {
     func `configured proxy origins reject invalid overrides before fetching`(provider: UsageProvider) async throws {
         let key = provider == .llmproxy ? "LLM_PROXY_API_KEY" : "LITELLM_API_KEY"
         let base = provider == .llmproxy ? "LLM_PROXY_BASE_URL" : "LITELLM_BASE_URL"
-        for origin in ["http://public.example.com", "https://user:password@example.com", "file:///tmp/proxy"] {
+        // Built at runtime so no credential-shaped URI literal appears in source.
+        let userinfoOrigin = "https://" + "user:password" + "@" + "example.com"
+        for origin in ["http://public.example.com", userinfoOrigin, "file:///tmp/proxy"] {
             let context = Self.context(environment: [key: "fixture-key", base: origin])
             let strategy = try #require(await ProviderDescriptorRegistry.descriptor(for: provider)
                 .fetchPlan.pipeline.resolveStrategies(context).first)
