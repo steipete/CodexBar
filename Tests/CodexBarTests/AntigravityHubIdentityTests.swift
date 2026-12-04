@@ -130,7 +130,7 @@ struct AntigravityHubIdentityTests {
         #endif
         for request in cloudRequests + dailyRequests {
             #expect(request.value(forHTTPHeaderField: "User-Agent") ==
-                "antigravity/hub/2.9.1 \(platform)/\(architecture)")
+                "antigravity/hub/2.37.0 \(platform)/\(architecture)")
         }
         if account != "shared" {
             let shared = try AntigravityOAuthCredentialsStore(

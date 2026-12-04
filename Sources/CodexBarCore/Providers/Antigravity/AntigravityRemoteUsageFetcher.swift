@@ -58,7 +58,7 @@ public struct AntigravityRemoteUsageFetcher: Sendable {
         #else
         let platform = "darwin"
         #endif
-        return "antigravity/hub/2.9.1 \(platform)/\(architecture)"
+        return "antigravity/hub/2.37.0 \(platform)/\(architecture)"
     }()
 
     private struct FetchContext {
