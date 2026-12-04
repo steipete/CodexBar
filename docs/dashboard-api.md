@@ -226,6 +226,7 @@ Snapshot requests share the serve cache and coordination machinery used by `/usa
 ### Snapshot query parameters
 
 - `provider=<id>` returns a snapshot containing only the selected provider row. Provider names are validated like `/usage`; unknown providers return `400` with the normal JSON error shape.
+- With `serve --user-plugins <redacted|full>`, the default shell and full snapshots also list enabled local plugins. Their IDs can be selected with `provider=<id>`. Full plugin rows may include `pluginDetails`, an array of sections with a `title` and `rows`. Each row has a `label` and, when available, a numeric `amount`. The redacted mode provides numbered labels and keeps numerical details. The full mode includes formatted `value` strings and the plugin's own labels. This option allows authorized clients to see local labels, which may name private accounts or projects.
 - `detail=full` is the default and returns the complete snapshot. `detail=shell` returns schema-v1 host metadata plus config-derived provider rows containing only `id`, `name`, `enabled`, and `display`; it performs no provider fetches or cost scans. Other detail values return `400`.
 - `detail=shell&provider=<id>` is supported and returns the config-only shell for that provider.
 
