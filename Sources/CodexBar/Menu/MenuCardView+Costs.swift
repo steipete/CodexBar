@@ -557,7 +557,16 @@ extension UsageMenuCardView.Model {
 
         if style == .claude {
             if cost.limit <= 0 {
-                guard let balance = cost.balance else { return nil }
+                guard let balance = cost.balance else {
+                    // Uncapped Enterprise spend: show the month's total.
+                    guard cost.used > 0 else { return nil }
+                    let periodLabel = Self.localizedPeriodLabel(cost.period ?? "This month")
+                    return ProviderCostSection(
+                        title: L("Extra usage"),
+                        percentUsed: nil,
+                        spendLine: "\(periodLabel): \(formatCost(cost.used))",
+                        percentLine: nil)
+                }
                 let value = formatCost(balance)
                 return .inlineBalance(
                     title: L("Credits"),
