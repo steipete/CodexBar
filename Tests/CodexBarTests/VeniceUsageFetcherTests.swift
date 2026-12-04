@@ -234,8 +234,10 @@ struct VenicePluginGoldenTests {
         #expect(snapshot.primary?.resetDescription == "$1.00 USD remaining")
     }
 
-    @Test
-    func `inference keys fall back to the key balance when billing needs an admin key`() async throws {
+    @Test(arguments: BundledPluginTestSupport.engines)
+    func `inference keys fall back to the key balance when billing needs an admin key`(
+        engine: ProviderPluginEngineKind) async throws
+    {
         let transport = ProviderHTTPTransportHandler { request in
             switch request.url?.absoluteString {
             case "https://api.venice.ai/api/v1/billing/balance":
@@ -251,7 +253,7 @@ struct VenicePluginGoldenTests {
                 return try Self.response(request: request, status: 404, body: "{}")
             }
         }
-        let runtime = try ProviderPluginRuntime(bundledPlugin: "venice", transport: transport)
+        let runtime = try BundledPluginTestSupport.runtime("venice", engine: engine, transport: transport)
         let snapshot = try await runtime.fetchUsage(secrets: ["VENICE_API_KEY": "venice-test"])
         #expect(snapshot.primary?.usedPercent == 0)
         #expect(snapshot.primary?.resetDescription == "$12.50 USD remaining")
@@ -303,8 +305,7 @@ struct VenicePluginGoldenTests {
         let runtime = try ProviderPluginRuntime(bundledPlugin: "venice", transport: transport)
         let snapshot = try await runtime.fetchUsage(secrets: ["VENICE_API_KEY": "venice-test"])
         #expect(snapshot.primary?.usedPercent == 100)
-        #expect(snapshot.primary?.resetDescription?.contains("0.25") == true)
-        #expect(snapshot.primary?.resetDescription?.contains("DIEM") == false)
+        #expect(snapshot.primary?.resetDescription == "-$0.25")
     }
 
     @Test(arguments: [429, 503])

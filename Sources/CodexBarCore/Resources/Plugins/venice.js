@@ -7,7 +7,7 @@ defineProvider({
     {
       key: "VENICE_API_KEY",
       title: "API key",
-      subtitle: "Venice API key. Admin keys read the billing balance; inference keys fall back to the key balance.",
+      subtitle: "Venice API key used for the billing balance endpoint.",
       type: "secure",
     },
   ],
