@@ -32,6 +32,27 @@ defineProvider({
         ? (value as Record<string, unknown>)
         : undefined;
     const has = (value: Record<string, unknown>, key: string) => Object.prototype.hasOwnProperty.call(value, key);
+    const hasPath = (error: Record<string, unknown>, expected: readonly string[]): boolean => {
+      const path = error.path;
+      return Array.isArray(path) && path.length === expected.length && expected.every((part, i) => path[i] === part);
+    };
+    // gRPC 7 (permission denied) and 16 (unauthenticated) on the usage RPC are how Google answers an
+    // account index that has no Gemini app quota; they are not evidence that the cookie is dead.
+    const isAccessAnswer = (error: Record<string, unknown>): boolean => {
+      const status = object(object(error.extensions)?.status);
+      if (status?.code === 7 || status?.code === 16) return true;
+      const details = status?.details;
+      if (!Array.isArray(details)) return false;
+      return details.some((detail) => {
+        const item = object(detail);
+        return (
+          item?.code === "UNAUTHENTICATED" ||
+          item?.reason === "UNAUTHENTICATED" ||
+          item?.code === "PERMISSION_DENIED" ||
+          item?.reason === "PERMISSION_DENIED"
+        );
+      });
+    };
     let rejected = false;
     for await (const session of ctx.browser.sessions(domain)) {
       let authenticated = false;
@@ -69,10 +90,18 @@ defineProvider({
           return invalid();
         }
         if (!Array.isArray(results)) return invalid();
-        const data = results.map((result) => object(object(result)?.data)).filter((value) => value !== undefined);
-        if (data.length === 0) return invalid();
-        const result = data.find((value) => has(value, "viewer"));
+        const entry = results
+          .map(object)
+          .find((result) => {
+            const data = object(result?.data);
+            return data !== undefined && has(data, "viewer");
+          });
+        if (!entry) return invalid();
+        const result = object(entry.data);
         if (!result) return invalid();
+        const errors = Array.isArray(entry.errors)
+          ? entry.errors.map(object).filter((error) => error !== undefined)
+          : [];
         if (result.viewer === null) {
           if (authenticated) break;
           ctx.browser.rejectCookie(domain, session);
@@ -86,9 +115,14 @@ defineProvider({
         if (!rpcs) return invalid();
         if (!has(rpcs, "getUsageInfo")) return invalid();
         const rawUsage = rpcs.getUsageInfo;
-        // A literal null is the account's answer for "no Gemini app quota". Anything else has to be
+        // A literal null is the account's answer for "no Gemini app quota"; anything else has to be
         // the documented object, so schema drift keeps failing as drift instead of probing accounts.
         if (rawUsage === null) {
+          // Google answers a quota-less account index with gRPC 7/16 on the usage RPC, which is an
+          // access answer rather than a dead cookie. Any other usage error stays real drift.
+          const usageErrors = errors.filter((error) => hasPath(error, ["viewer", "rpcs", "getUsageInfo"]));
+          if (!usageErrors.every(isAccessAnswer)) return invalid();
+          authenticated = true;
           emptyAccount = true;
           continue;
         }

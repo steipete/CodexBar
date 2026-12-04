@@ -51,6 +51,33 @@ defineProvider({
     const object = (value) =>
       value !== null && typeof value === "object" && !Array.isArray(value) ? value : undefined;
     const has = (value, key) => Object.prototype.hasOwnProperty.call(value, key);
+    const hasPath = (error, expected) => {
+      const path = error.path;
+      return Array.isArray(path) && path.length === expected.length && expected.every((part, i) => path[i] === part);
+    };
+    // gRPC 7 (permission denied) and 16 (unauthenticated) on the usage RPC are how Google answers an
+    // account index that has no Gemini app quota; they are not evidence that the cookie is dead.
+    const isAccessAnswer = (error) => {
+      const status = object(
+        _optionalChain([object, "call", (_) => _(error.extensions), "optionalAccess", (_2) => _2.status]),
+      );
+      if (
+        _optionalChain([status, "optionalAccess", (_3) => _3.code]) === 7 ||
+        _optionalChain([status, "optionalAccess", (_4) => _4.code]) === 16
+      )
+        return true;
+      const details = _optionalChain([status, "optionalAccess", (_5) => _5.details]);
+      if (!Array.isArray(details)) return false;
+      return details.some((detail) => {
+        const item = object(detail);
+        return (
+          _optionalChain([item, "optionalAccess", (_6) => _6.code]) === "UNAUTHENTICATED" ||
+          _optionalChain([item, "optionalAccess", (_7) => _7.reason]) === "UNAUTHENTICATED" ||
+          _optionalChain([item, "optionalAccess", (_8) => _8.code]) === "PERMISSION_DENIED" ||
+          _optionalChain([item, "optionalAccess", (_9) => _9.reason]) === "PERMISSION_DENIED"
+        );
+      });
+    };
     let rejected = false;
     for await (const session of ctx.browser.sessions(domain)) {
       let authenticated = false;
@@ -88,14 +115,16 @@ defineProvider({
           return invalid();
         }
         if (!Array.isArray(results)) return invalid();
-        const data = results
-          .map((result) =>
-            object(_optionalChain([object, "call", (_) => _(result), "optionalAccess", (_2) => _2.data])),
-          )
-          .filter((value) => value !== undefined);
-        if (data.length === 0) return invalid();
-        const result = data.find((value) => has(value, "viewer"));
+        const entry = results.map(object).find((result) => {
+          const data = object(_optionalChain([result, "optionalAccess", (_10) => _10.data]));
+          return data !== undefined && has(data, "viewer");
+        });
+        if (!entry) return invalid();
+        const result = object(entry.data);
         if (!result) return invalid();
+        const errors = Array.isArray(entry.errors)
+          ? entry.errors.map(object).filter((error) => error !== undefined)
+          : [];
         if (result.viewer === null) {
           if (authenticated) break;
           ctx.browser.rejectCookie(domain, session);
@@ -109,9 +138,14 @@ defineProvider({
         if (!rpcs) return invalid();
         if (!has(rpcs, "getUsageInfo")) return invalid();
         const rawUsage = rpcs.getUsageInfo;
-        // A literal null is the account's answer for "no Gemini app quota". Anything else has to be
+        // A literal null is the account's answer for "no Gemini app quota"; anything else has to be
         // the documented object, so schema drift keeps failing as drift instead of probing accounts.
         if (rawUsage === null) {
+          // Google answers a quota-less account index with gRPC 7/16 on the usage RPC, which is an
+          // access answer rather than a dead cookie. Any other usage error stays real drift.
+          const usageErrors = errors.filter((error) => hasPath(error, ["viewer", "rpcs", "getUsageInfo"]));
+          if (!usageErrors.every(isAccessAnswer)) return invalid();
+          authenticated = true;
           emptyAccount = true;
           continue;
         }
@@ -121,15 +155,15 @@ defineProvider({
         const window = (type, minutes) => {
           const pool = pools
             .map(object)
-            .find((pool) => _optionalChain([pool, "optionalAccess", (_3) => _3.poolType]) === type);
-          const percent = _optionalChain([pool, "optionalAccess", (_4) => _4.percentageUsed]);
+            .find((pool) => _optionalChain([pool, "optionalAccess", (_11) => _11.poolType]) === type);
+          const percent = _optionalChain([pool, "optionalAccess", (_12) => _12.percentageUsed]);
           if (typeof percent !== "number" || !Number.isFinite(percent) || percent < 0) return undefined;
           const rawReset = _optionalChain([
             object,
             "call",
-            (_5) => _5(_optionalChain([pool, "optionalAccess", (_6) => _6.gxu])),
+            (_13) => _13(_optionalChain([pool, "optionalAccess", (_14) => _14.gxu])),
             "optionalAccess",
-            (_7) => _7.windowRefreshesAt,
+            (_15) => _15.windowRefreshesAt,
           ]);
           let resetsAt;
           if (typeof rawReset === "string" && /^\d{4}-\d{2}-\d{2}T/.test(rawReset)) {

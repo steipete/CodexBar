@@ -24,6 +24,17 @@ struct GeminiWebPluginTests {
     ]}}}},"errors":[{"message":"Unrelated upsell unavailable"}]}]
     """#
 
+    /// Recorded from a two-account Chrome profile: the default account answers null usage with gRPC 7
+    /// on the usage RPC and a separate 16 on the recommendations RPC. The cookie is still valid.
+    private static let permissionAnswer = #"""
+    [{"data":{"viewer":{"rpcs":{"getUsageInfo":null,"id":"ViewerRpcs__viewer_rpcs_v1"}}},"errors":[
+      {"message":"The caller does not have permission","errorType":"DATA_FETCHING_EXCEPTION",
+       "path":["viewer","rpcs","getUsageInfo"],"extensions":{"status":{"code":7}}},
+      {"message":"Request is missing required authentication credential.","errorType":"DATA_FETCHING_EXCEPTION",
+       "path":["viewer","if_workspace_upsell_enabled","rpcs","fetchRecommendations"],
+       "extensions":{"status":{"code":16,"details":[{"code":"UNAUTHENTICATED"}]}}}]}]
+    """#
+
     @Test(arguments: BundledPluginTestSupport.engines)
     func `Gemini app query maps fractions and stops at the first validated session`(
         engine: ProviderPluginEngineKind) async throws
@@ -152,6 +163,39 @@ struct GeminiWebPluginTests {
             try await Self.fetch(engine, fixture: fixture)
         } throws: { ($0 as? ProviderFetchClassifiedError)?.kind == .parseFailure }
         #expect(await fixture.requests == 1)
+    }
+
+    @Test(arguments: BundledPluginTestSupport.engines)
+    func `a permission answer on the default account still reaches the next account`(
+        engine: ProviderPluginEngineKind) async throws
+    {
+        let fixture = Fixture(
+            [(200, Self.permissionAnswer), (200, Self.usage)],
+            expectedPaths: Array(Self.accountPaths.prefix(2)))
+        let usage = try await Self.fetch(engine, fixture: fixture)
+        #expect(usage.primary?.usedPercent == 24)
+        #expect(await fixture.requests == 2)
+    }
+
+    @Test(arguments: BundledPluginTestSupport.engines)
+    func `permission answers everywhere report unavailable, not expired`(engine: ProviderPluginEngineKind) async {
+        let fixture = Fixture([(200, Self.permissionAnswer)], expectedPaths: Self.accountPaths)
+        await #expect {
+            try await Self.fetch(engine, fixture: fixture)
+        } throws: { ($0 as? ProviderFetchClassifiedError)?.kind == .providerUnavailable }
+        #expect(await fixture.requests == 4)
+    }
+
+    @Test(arguments: BundledPluginTestSupport.engines)
+    func `a non-access usage error stays query drift`(engine: ProviderPluginEngineKind) async {
+        let body = #"""
+        [{"data":{"viewer":{"rpcs":{"getUsageInfo":null}}},"errors":[
+          {"message":"backend failure","errorType":"DATA_FETCHING_EXCEPTION",
+           "path":["viewer","rpcs","getUsageInfo"],"extensions":{"status":{"code":13}}}]}]
+        """#
+        await #expect {
+            try await Self.fetch(engine, fixture: Fixture([(200, body)]))
+        } throws: { ($0 as? ProviderFetchClassifiedError)?.kind == .parseFailure }
     }
 
     @Test(arguments: BundledPluginTestSupport.engines)
