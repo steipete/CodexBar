@@ -204,9 +204,11 @@ reset times, pace, and optional local cost. Providers without a bundled logo use
 window, Settings, About, or Quit. `--spending` opens its Spending tab. The full Usage & Spend window retains
 generic provider details and charts. Plan labels stay on one line and use right elision when space is limited; token counts use single thousands separators, including on Qt 6.4. Unknown values stay unknown. Identity is hidden by default. Display preferences control reset countdowns,
 absolute times, pace visibility, the Omarchy bar's detail, per-model caps and provider
-count, and low-quota colors. The tray can show two quota
-meters for the first displayed provider or a static icon. Unknown meters remain
-empty tracks. The tooltip identifies the displayed providers and stale data.
+count, and low-quota colors. In meter mode, the tray shows one centered track
+when the first displayed provider reports one quota window, or two tracks for
+its first two windows. A window at 0% displays an empty track. With no reported
+windows the tray displays two empty tracks. A static icon is also available.
+The tooltip identifies the displayed providers and stale data.
 Omarchy's popup shares the quota/reset preferences. Quick View tab meters and detailed quota bars both follow the selected used/remaining preference.
 
 Start-at-login changes apply immediately from Settings. Other preferences use Save.
@@ -235,6 +237,10 @@ or use `codexbar-linux --quit`. Launching again opens the existing process.
 Preferences live in `$XDG_CONFIG_HOME/codexbar/linux.json` (normally `~/.config`),
 written atomically with user-only permissions. Invalid files are never overwritten:
 fix or remove the file and restart. Authentication remains in the CLI's stores.
+
+Pin compact keeps Quick View at its content width and a height of 40 pixels. On X11,
+the grip moves the capsule directly and fits it to the work area on release, avoiding
+edge tiling. Wayland uses the native window move. Expanding restores the saved window size and resize limits.
 
 ## Adapter interface
 
@@ -298,6 +304,9 @@ QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software /usr/lib/qt6/bin/qmltestrunn
 
 Runtime tests isolate HOME/XDG paths and use a fake CLI and offscreen Qt. Set
 `CODEXBAR_TEST_PLATFORM=xcb` to exercise X11 on a session with DISPLAY access.
+
+On X11, pinned Quick View republishes its rounded window shape after size or visibility changes
+and desktop updates. This recovers stale clipping without repositioning the capsule.
 
 To uninstall, quit CodexBar and remove `~/.local/bin/codexbar-linux`,
 `$XDG_DATA_HOME/applications/com.steipete.CodexBar.desktop`,

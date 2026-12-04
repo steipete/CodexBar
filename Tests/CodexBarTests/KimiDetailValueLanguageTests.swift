@@ -3,29 +3,7 @@ import Testing
 @testable import CodexBar
 @testable import CodexBarCore
 
-/// The card re-localizes provider detail values, so snapshot values must stay canonical English.
-@Suite(.serialized)
 struct KimiDetailValueLanguageTests {
-    private static let translatedProvider: @Sendable (String) -> String = { key in
-        switch key {
-        case "usage_percent_suffix_used": "已使用"
-        case "usage_percent_suffix_left": "剩余"
-        case "%.0f%% %@": "%2$@ %1$.0f%%"
-        case "<1%% %@": "%1$@ <1%%"
-        default: key
-        }
-    }
-
-    @Test
-    func `snapshot detail values stay canonical while a localization provider is installed`() throws {
-        UsageFormatter.setLocalizationProvider(Self.translatedProvider)
-        defer { UsageFormatter.clearLocalizationProvider() }
-
-        let usage = try Self.usage(monthlyRatio: 0.08, codeRatio: 0.08)
-        let rows = try Self.totalUsageRows(usage)
-        #expect(rows.map(\.value) == ["8% used", "0% used"])
-    }
-
     @Test(arguments: [("en", "8% used"), ("zh-Hans", "已使用 8%")])
     func `the card localizes the canonical value for the app language`(language: String, expected: String) throws {
         let details = try Self.usage(monthlyRatio: 0.08, codeRatio: 0.08).details
@@ -76,8 +54,32 @@ struct KimiDetailValueLanguageTests {
         }}
         """.utf8)).toUsageSnapshot()
     }
+}
 
-    private static func totalUsageRows(_ usage: UsageSnapshot) throws -> [ProviderDetailSection.Row] {
-        try #require(usage.details.first { $0.title == "Total usage" }?.rows)
+extension UsageFormatterTests {
+    private static let translatedProvider: @Sendable (String) -> String = { key in
+        switch key {
+        case "usage_percent_suffix_used": "已使用"
+        case "usage_percent_suffix_left": "剩余"
+        case "%.0f%% %@": "%2$@ %1$.0f%%"
+        case "<1%% %@": "%1$@ <1%%"
+        default: key
+        }
+    }
+
+    @Test
+    func `snapshot detail values stay canonical while a localization provider is installed`() throws {
+        UsageFormatter.setLocalizationProvider(Self.translatedProvider)
+        defer { UsageFormatter.clearLocalizationProvider() }
+
+        var raw = try KimiUsageFetcher.parseCodeAPIUsage(from: Data("""
+        {"usages":{"limit_month_total":{"used_ratio":0.08},"limit_month_code":{"used_ratio":0.08}}}
+        """.utf8))
+        raw.giftBalances = [.init(
+            feature: nil, type: nil, amountUsedRatio: 0.88, kimiCodeUsedRatio: nil, expireTime: nil, displayName: nil)]
+        let usage = raw.toUsageSnapshot()
+        #expect(usage.details.first { $0.title == "Bonus credits" }?.rows.first?.value == "12% left")
+        let rows = try #require(usage.details.first { $0.title == "Total usage" }?.rows)
+        #expect(rows.map(\.value) == ["8% used", "0% used"])
     }
 }
