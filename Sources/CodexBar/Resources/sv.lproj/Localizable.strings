@@ -2892,3 +2892,4 @@
 "Could not build the Raycast login URL." = "Kunde inte skapa inloggningsadressen för Raycast.";
 "Used when you're not signed in with Raycast. Automatic imports browser cookies from www.raycast.com." = "Används när du inte är inloggad med Raycast. Importerar webbläsarcookies automatiskt från www.raycast.com.";
 "Auto uses your Raycast account when you are signed in, otherwise browser cookies." = "Auto använder ditt Raycast-konto när du är inloggad, annars webbläsarcookies.";
+"Login failed, return to CodexBar and try again." = "Inloggningen misslyckades. Gå tillbaka till CodexBar och försök igen.";

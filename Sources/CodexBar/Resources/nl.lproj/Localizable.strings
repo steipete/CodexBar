@@ -2890,3 +2890,4 @@
 "Could not build the Raycast login URL." = "De aanmeld-URL voor Raycast kon niet worden gemaakt.";
 "Used when you're not signed in with Raycast. Automatic imports browser cookies from www.raycast.com." = "Wordt gebruikt wanneer u niet bent aangemeld bij Raycast. Importeert automatisch browsercookies van www.raycast.com.";
 "Auto uses your Raycast account when you are signed in, otherwise browser cookies." = "Auto gebruikt uw Raycast-account wanneer u bent aangemeld, anders browsercookies.";
+"Login failed, return to CodexBar and try again." = "Inloggen mislukt. Ga terug naar CodexBar en probeer het opnieuw.";

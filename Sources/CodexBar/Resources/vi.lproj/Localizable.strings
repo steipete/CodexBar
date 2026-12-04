@@ -2894,3 +2894,4 @@
 "Could not build the Raycast login URL." = "Không thể tạo URL đăng nhập Raycast.";
 "Used when you're not signed in with Raycast. Automatic imports browser cookies from www.raycast.com." = "Được dùng khi bạn chưa đăng nhập bằng Raycast. Tự động nhập cookie trình duyệt từ www.raycast.com.";
 "Auto uses your Raycast account when you are signed in, otherwise browser cookies." = "Tự động dùng tài khoản Raycast khi bạn đã đăng nhập, nếu không thì dùng cookie trình duyệt.";
+"Login failed, return to CodexBar and try again." = "Đăng nhập không thành công. Hãy quay lại CodexBar và thử lại.";

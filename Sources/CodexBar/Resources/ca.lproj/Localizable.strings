@@ -2895,3 +2895,4 @@
 "Could not build the Raycast login URL." = "No s'ha pogut crear l'URL d'inici de sessió de Raycast.";
 "Used when you're not signed in with Raycast. Automatic imports browser cookies from www.raycast.com." = "S'utilitza quan no heu iniciat sessió amb Raycast. El mode automàtic importa galetes del navegador des de www.raycast.com.";
 "Auto uses your Raycast account when you are signed in, otherwise browser cookies." = "El mode automàtic utilitza el vostre compte de Raycast quan heu iniciat sessió; si no, les galetes del navegador.";
+"Login failed, return to CodexBar and try again." = "Error d'inici de sessió. Torneu a CodexBar i torneu-ho a provar.";

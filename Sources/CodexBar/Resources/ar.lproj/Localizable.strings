@@ -2897,3 +2897,4 @@
 "Could not build the Raycast login URL." = "تعذّر إنشاء عنوان تسجيل الدخول إلى Raycast.";
 "Used when you're not signed in with Raycast. Automatic imports browser cookies from www.raycast.com." = "يُستخدم عندما لا تكون مسجلا الدخول باستخدام Raycast. يستورد الوضع التلقائي ملفات تعريف الارتباط من www.raycast.com.";
 "Auto uses your Raycast account when you are signed in, otherwise browser cookies." = "يستخدم الوضع التلقائي حساب Raycast عند تسجيل الدخول، وإلا فملفات تعريف الارتباط في المتصفح.";
+"Login failed, return to CodexBar and try again." = "فشل تسجيل الدخول، عد إلى CodexBar وحاول مرة أخرى.";

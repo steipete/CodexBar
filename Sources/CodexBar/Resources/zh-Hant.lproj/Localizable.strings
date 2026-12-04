@@ -2871,3 +2871,4 @@
 "Could not build the Raycast login URL." = "無法建立 Raycast 登入 URL。";
 "Used when you're not signed in with Raycast. Automatic imports browser cookies from www.raycast.com." = "未使用 Raycast 登入時使用。自動從 www.raycast.com 匯入瀏覽器 Cookie。";
 "Auto uses your Raycast account when you are signed in, otherwise browser cookies." = "自動模式在已登入時使用你的 Raycast 帳號，否則使用瀏覽器 Cookie。";
+"Login failed, return to CodexBar and try again." = "登入失敗，請返回 CodexBar 並重試。";

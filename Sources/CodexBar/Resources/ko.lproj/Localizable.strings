@@ -2861,3 +2861,4 @@
 "Could not build the Raycast login URL." = "Raycast 로그인 URL을 만들 수 없습니다.";
 "Used when you're not signed in with Raycast. Automatic imports browser cookies from www.raycast.com." = "Raycast에 로그인하지 않은 경우 사용됩니다. 자동은 www.raycast.com에서 브라우저 쿠키를 가져옵니다.";
 "Auto uses your Raycast account when you are signed in, otherwise browser cookies." = "자동은 로그인한 경우 Raycast 계정을, 그렇지 않으면 브라우저 쿠키를 사용합니다.";
+"Login failed, return to CodexBar and try again." = "로그인에 실패했습니다. CodexBar로 돌아가 다시 시도하세요.";

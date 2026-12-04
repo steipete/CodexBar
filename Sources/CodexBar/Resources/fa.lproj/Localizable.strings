@@ -2897,3 +2897,4 @@
 "Could not build the Raycast login URL." = "نشانی ورود Raycast ساخته نشد.";
 "Used when you're not signed in with Raycast. Automatic imports browser cookies from www.raycast.com." = "وقتی با Raycast وارد نشده‌اید استفاده می‌شود. کوکی‌های مرورگر را به‌طور خودکار از www.raycast.com وارد می‌کند.";
 "Auto uses your Raycast account when you are signed in, otherwise browser cookies." = "حالت خودکار وقتی وارد شده‌اید از حساب Raycast شما استفاده می‌کند، وگرنه از کوکی های مرورگر.";
+"Login failed, return to CodexBar and try again." = "ورود ناموفق بود، به CodexBar برگردید و دوباره تلاش کنید.";

@@ -2895,3 +2895,4 @@
 "Could not build the Raycast login URL." = "Tidak dapat membuat URL login Raycast.";
 "Used when you're not signed in with Raycast. Automatic imports browser cookies from www.raycast.com." = "Digunakan saat Anda tidak masuk dengan Raycast. Otomatis mengimpor cookie browser dari www.raycast.com.";
 "Auto uses your Raycast account when you are signed in, otherwise browser cookies." = "Otomatis menggunakan akun Raycast Anda saat Anda masuk, jika tidak menggunakan cookie browser.";
+"Login failed, return to CodexBar and try again." = "Gagal masuk. Kembali ke CodexBar dan coba lagi.";

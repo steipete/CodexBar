@@ -2896,3 +2896,4 @@
 "Could not build the Raycast login URL." = "Raycast giriş URL'si oluşturulamadı.";
 "Used when you're not signed in with Raycast. Automatic imports browser cookies from www.raycast.com." = "Raycast ile giriş yapmadığınızda kullanılır. www.raycast.com adresinden tarayıcı çerezlerini otomatik olarak içe aktarır.";
 "Auto uses your Raycast account when you are signed in, otherwise browser cookies." = "Otomatik mod, giriş yaptığınızda Raycast hesabınızı, aksi halde tarayıcı çerezlerini kullanır.";
+"Login failed, return to CodexBar and try again." = "Giriş başarısız oldu. CodexBar'a dönüp tekrar deneyin.";

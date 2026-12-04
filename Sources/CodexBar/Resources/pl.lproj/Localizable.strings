@@ -2896,3 +2896,4 @@
 "Could not build the Raycast login URL." = "Nie udało się utworzyć adresu URL logowania Raycast.";
 "Used when you're not signed in with Raycast. Automatic imports browser cookies from www.raycast.com." = "Używane, gdy nie jesteś zalogowany w Raycast. Automatycznie importuje pliki cookie przeglądarki z www.raycast.com.";
 "Auto uses your Raycast account when you are signed in, otherwise browser cookies." = "Tryb automatyczny używa konta Raycast, gdy jesteś zalogowany, a w przeciwnym razie plików cookie przeglądarki.";
+"Login failed, return to CodexBar and try again." = "Logowanie nie powiodło się. Wróć do CodexBar i spróbuj ponownie.";

@@ -2891,3 +2891,4 @@
 "Could not build the Raycast login URL." = "Die Raycast-Anmelde-URL konnte nicht erstellt werden.";
 "Used when you're not signed in with Raycast. Automatic imports browser cookies from www.raycast.com." = "Wird verwendet, wenn Sie nicht bei Raycast angemeldet sind. Importiert automatisch Browser-Cookies von www.raycast.com.";
 "Auto uses your Raycast account when you are signed in, otherwise browser cookies." = "Auto verwendet Ihr Raycast-Konto, wenn Sie angemeldet sind, andernfalls Browser-Cookies.";
+"Login failed, return to CodexBar and try again." = "Anmeldung fehlgeschlagen. Kehren Sie zu CodexBar zurück und versuchen Sie es erneut.";

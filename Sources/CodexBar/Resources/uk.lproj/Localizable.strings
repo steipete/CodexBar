@@ -2894,3 +2894,4 @@
 "Could not build the Raycast login URL." = "Не вдалося створити URL для входу в Raycast.";
 "Used when you're not signed in with Raycast. Automatic imports browser cookies from www.raycast.com." = "Використовується, якщо ви не ввійшли через Raycast. Автоматично імпортує файли cookie браузера з www.raycast.com.";
 "Auto uses your Raycast account when you are signed in, otherwise browser cookies." = "Режим «Авто» використовує ваш обліковий запис Raycast, якщо ви ввійшли, інакше файли cookie браузера.";
+"Login failed, return to CodexBar and try again." = "Помилка входу. Поверніться до CodexBar і спробуйте ще раз.";

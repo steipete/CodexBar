@@ -2893,3 +2893,4 @@
 "Could not build the Raycast login URL." = "Raycast のログイン URL を作成できませんでした。";
 "Used when you're not signed in with Raycast. Automatic imports browser cookies from www.raycast.com." = "Raycast にログインしていないときに使用します。自動では www.raycast.com からブラウザの Cookie を読み込みます。";
 "Auto uses your Raycast account when you are signed in, otherwise browser cookies." = "自動では、ログイン中は Raycast アカウントを、それ以外はブラウザ Cookie を使用します。";
+"Login failed, return to CodexBar and try again." = "ログインに失敗しました。CodexBar に戻ってもう一度お試しください。";

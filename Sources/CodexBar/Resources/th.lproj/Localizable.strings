@@ -2895,3 +2895,4 @@
 "Could not build the Raycast login URL." = "ไม่สามารถสร้าง URL เข้าสู่ระบบ Raycast";
 "Used when you're not signed in with Raycast. Automatic imports browser cookies from www.raycast.com." = "ใช้เมื่อคุณไม่ได้เข้าสู่ระบบด้วย Raycast นำเข้าคุกกี้เบราว์เซอร์จาก www.raycast.com โดยอัตโนมัติ";
 "Auto uses your Raycast account when you are signed in, otherwise browser cookies." = "โหมดอัตโนมัติใช้บัญชี Raycast ของคุณเมื่อเข้าสู่ระบบแล้ว มิฉะนั้นจะใช้คุกกี้เบราว์เซอร์";
+"Login failed, return to CodexBar and try again." = "การเข้าสู่ระบบล้มเหลว กลับไปที่ CodexBar แล้วลองอีกครั้ง";
