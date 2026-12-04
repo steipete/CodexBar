@@ -93,12 +93,17 @@ TestCase {
         mouseClick(pin);
         tryCompare(view, "height", 40);
         verify(view.flags & Qt.WindowStaysOnTopHint);
+        compare(view.minimumWidth, view.width);
+        compare(view.maximumWidth, view.width);
+        compare(view.minimumHeight, view.height);
+        compare(view.maximumHeight, view.height);
         verify(shown("Session") && shown("60% left"));
         desktop.settings = Object.assign({}, desktop.settings, {quotaDisplay: "used"});
         tryVerify(function() { return shown("40% used"); });
         mouseClick(findChild(view.contentItem, "expandQuickView"));
         tryCompare(view, "height", 550);
         compare(view.width, 510);
+        verify(view.maximumWidth > view.width && view.maximumHeight > view.height);
         compare(view.flags, flags);
         verify(shown("Cost across accounts"));
     }
