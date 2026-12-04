@@ -71,6 +71,45 @@ struct GeminiWebPluginTests {
     }
 
     @Test(arguments: BundledPluginTestSupport.engines)
+    func `a second Google account is read through its account prefix`(engine: ProviderPluginEngineKind) async throws {
+        let emptyAccount = #"[{"data":{"viewer":{"rpcs":{"getUsageInfo":null,"id":"ViewerRpcs__viewer_rpcs_v1"}}}}]"#
+        let fixture = Fixture(
+            [(200, emptyAccount), (200, Self.usage)],
+            expectedPaths: [
+                "/_/BardChatUi/graphql/schemas/GEMINI_WEB_GRAPHQL/executeQuery",
+                "/u/1/_/BardChatUi/graphql/schemas/GEMINI_WEB_GRAPHQL/executeQuery",
+            ])
+        let usage = try await Self.fetch(engine, fixture: fixture)
+        #expect(usage.primary?.usedPercent == 24)
+        #expect(await fixture.requests == 2)
+        #expect(await fixture.sessions == 1)
+    }
+
+    @Test(arguments: BundledPluginTestSupport.engines)
+    func `percentage-shaped quotas are not scaled twice`(engine: ProviderPluginEngineKind) async throws {
+        let body = #"""
+        [{"data":{"viewer":{"rpcs":{"getUsageInfo":{"pools":[
+          {"poolType":"GXU_FIVE_HOURLY","percentageUsed":15},
+          {"poolType":"GXU_WEEKLY","percentageUsed":4.56}
+        ]}}}}}]
+        """#
+        let usage = try await Self.fetch(engine, fixture: Fixture([(200, body)]))
+        #expect(usage.primary?.usedPercent == 15)
+        #expect(abs((usage.secondary?.usedPercent ?? -1) - 4.56) < 0.000_001)
+    }
+
+    @Test(arguments: BundledPluginTestSupport.engines)
+    func `quota-less accounts report unavailable, not drift`(engine: ProviderPluginEngineKind) async {
+        let emptyAccount = #"[{"data":{"viewer":{"rpcs":{"getUsageInfo":null}}}}]"#
+        let fixture = Fixture([(200, emptyAccount)])
+        await #expect {
+            try await Self.fetch(engine, fixture: fixture)
+        } throws: { ($0 as? ProviderFetchClassifiedError)?.kind == .providerUnavailable }
+        // Four account prefixes on one session, and the cookie is kept for the next refresh.
+        #expect(await fixture.requests == 4)
+    }
+
+    @Test(arguments: BundledPluginTestSupport.engines)
     func `query drift stops browser traversal without echoing the response`(engine: ProviderPluginEngineKind) async {
         let fixture = Fixture([
             (200, #"[{"data":{},"errors":[{"message":"private-response"}]}]"#),
@@ -119,12 +158,15 @@ struct GeminiWebPluginTests {
     }
 
     private actor Fixture: ProviderHTTPTransport {
+        static let defaultPath = "/_/BardChatUi/graphql/schemas/GEMINI_WEB_GRAPHQL/executeQuery"
         let responses: [(Int, String)]
+        let expectedPaths: [String]
         var sessions = 0
         var requests = 0
 
-        init(_ responses: [(Int, String)]) {
+        init(_ responses: [(Int, String)], expectedPaths: [String] = [Fixture.defaultPath]) {
             self.responses = responses
+            self.expectedPaths = expectedPaths
         }
 
         func nextSession() -> ProviderPluginCookieSession? {
@@ -139,7 +181,7 @@ struct GeminiWebPluginTests {
         func data(for request: URLRequest) async throws -> (Data, URLResponse) {
             let url = try #require(request.url)
             #expect(url.host == "gemini.google.com")
-            #expect(url.path == "/_/BardChatUi/graphql/schemas/GEMINI_WEB_GRAPHQL/executeQuery")
+            #expect(url.path == self.expectedPaths[min(self.requests, self.expectedPaths.count - 1)])
             #expect(request.httpMethod == "GET")
             #expect(request.value(forHTTPHeaderField: "Cookie") == "SID=fixture-\(self.sessions)")
             let query = try #require(URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems)
