@@ -345,7 +345,13 @@ extension StatusItemController {
     }
 
     @objc func refreshStatusItemContentForColorMode() {
-        guard self.settings.menuBarColorByProvider, !self.hasPreparedForAppShutdown else { return }
+        guard !self.hasPreparedForAppShutdown else { return }
+        let hasRichImage = ([self.statusItem] + Array(self.statusItems.values))
+            .contains { $0.isVisible && $0.button?.image?.isTemplate == false }
+        // Rich images capture appearance even when provider coloring is disabled.
+        guard self.settings.menuBarColorByProvider || self.shouldUseHighContrastStatusItemContent || hasRichImage else {
+            return
+        }
 
         if self.shouldMergeIcons {
             _ = self.applyIcon(phase: nil, bypassMergedMenuTrackingDeferral: true)
