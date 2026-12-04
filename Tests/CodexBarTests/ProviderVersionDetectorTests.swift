@@ -168,14 +168,13 @@ final class ProviderVersionDetectorTests: XCTestCase {
                 ClaudeOAuthKeychainPromptPreference.withTaskOverrideForTesting(.onlyOnUserAction) {
                     ProviderInteractionContext.$current.withValue(.background) {
                         ClaudeOAuthUsageFetcher._userAgentForTesting(
-                            detectClaudeVersion: true,
-                            versionDetector: { ProviderVersionDetector.claudeVersion(environment: [:]) })
+                            versionString: ProviderVersionDetector.claudeVersion(environment: [:]))
                     }
                 }
             }
         }
 
-        XCTAssertEqual(userAgent, "claude-code/2.1.335")
+        XCTAssertEqual(userAgent, "claude-code/2.1.0")
         XCTAssertEqual(state.callCount, 0)
     }
 
