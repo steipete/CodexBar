@@ -2408,7 +2408,7 @@ private final class SQLiteTestConnection: @unchecked Sendable {
 
 extension CostUsageStoreTests {
     @Test
-    func `retention replacement and budget enforcement cannot change another home`() async throws {
+    func `aggregate writes retention and budgets cannot change another home`() async throws {
         let fixture = try StoreFixture()
         defer { fixture.remove() }
         let first = CostUsageStore(cacheRoot: fixture.root, home: "/fixture/home-a/sessions")
@@ -2418,7 +2418,7 @@ extension CostUsageStoreTests {
             #expect(await store.appendTokenSnapshots([Self.snapshot(path: path, eventIndex: 0)]))
             let aggregate = Self.aggregate(day: "2026-07-01", model: "fixture-model", scale: 1)
             #expect(await store.replaceFileDayAggregates(path: path, aggregates: [aggregate]))
-            #expect(await store.replaceDayAggregates([aggregate]))
+            #expect(await store.mergeDayAggregates([aggregate]))
             #expect(await store.setDiscoveryState(Self.discoveryState(paths: [path])))
         }
         let preserved = await first.readSnapshot()
@@ -2428,7 +2428,7 @@ extension CostUsageStoreTests {
         #expect(await second.rebuildCount == 0)
         _ = await second.retainDayWindow(sinceDay: "2026-08-01", untilDay: "2026-08-01")
         #expect(await second.readSnapshot().files.isEmpty)
-        #expect(await second.replaceDayAggregates([]))
+        #expect(await second.readSnapshot().dayAggregates.isEmpty)
         _ = await second.enforceBudgets(maxRows: 0, maxFileBytes: 0)
         #expect(await first.readSnapshot() == preserved)
         #expect(await first.rebuildCount == 0)
