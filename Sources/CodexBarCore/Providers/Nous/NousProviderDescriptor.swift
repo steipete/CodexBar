@@ -28,16 +28,30 @@ public enum NousProviderDescriptor {
         id: .nous,
         displayName: "Nous Portal",
         shortDisplayName: "Nous",
-        sessionLabel: "Monthly credits",
+        sessionLabel: "Daily",
         weeklyLabel: "Weekly",
+        opusLabel: "Monthly",
         dashboardURL: "https://portal.nousresearch.com/usage",
         subscriptionDashboardURL: "https://portal.nousresearch.com/manage-subscription",
         color: ProviderColor(hex: 0xD6A55C),
         confetti: [0xD6A55C, 0x1C1B1A, 0xF3EADB],
         noDataMessage: "Nous Portal cost summary is not available.",
-        menuBarMetrics: ProviderMenuBarMetricCapabilities(supported: [.automatic, .primary]),
+        menuBarMetrics: ProviderMenuBarMetricCapabilities(supported: [.automatic, .primary, .secondary, .tertiary]),
         presentation: ProviderUsagePresentation(
+            rateWindowLabeler: { metadata, snapshot, _ in
+                // Accounts without usage windows still get one legacy monthly-credit meter with no window length.
+                let legacyCredits = snapshot.primary != nil && snapshot.primary?.windowMinutes == nil
+                return ProviderRateWindowLabels(
+                    primary: legacyCredits ? "Monthly credits" : metadata.sessionLabel,
+                    secondary: metadata.weeklyLabel,
+                    tertiary: metadata.opusLabel ?? "Monthly",
+                    showsTertiary: metadata.supportsOpus)
+            },
+            extraRateWindowSelector: { $0.extraRateWindows ?? [] },
+            semanticWindowResolver: { ProviderSemanticWindows(session: $0.primary, weekly: $0.secondary) },
             menuBarBalanceDetailLabels: ["Total usable", "Top-up credits"],
+            // A full weekly or monthly window stops paid models even while today's window has room.
+            primaryBindingQuotaLanes: [.secondary, .tertiary],
             planRow: ProviderPlanRowPresentation(label: "Plan")),
         aliases: ["nous-portal", "hermes"])
 }
