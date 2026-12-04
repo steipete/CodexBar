@@ -259,13 +259,7 @@ enum SpendDashboardSource {
                     return prefix + self.snapshotRevision(snapshot)
                 },
             sourcePublicationRevisions: providers.filter(UsageStore.tokenCostRequiresProviderSnapshot)
-                .map { provider in
-                    if provider == .deepseek {
-                        return store.tokenSnapshotPublicationRevision(for: provider)
-                            &+ store.deepseekDashboardTokenPublicationRevision
-                    }
-                    return store.tokenSnapshotPublicationRevision(for: provider)
-                },
+                .map { store.spendDashboardProviderSnapshotPublicationRevision(for: $0) },
             bucketTimeZoneIdentifier: settings.costUsageBucketTimeZoneIdentifier,
             openCodexUsageLogsEnabled: settings.openCodexUsageLogsEnabled,
             hideNativeCodexCostWhenOpenCodexPresent: settings.hideNativeCodexCostWhenOpenCodexPresent,
@@ -301,18 +295,11 @@ enum SpendDashboardSource {
 
         let providerBaselines = initialProviders.filter { $0 != .codex }.map { provider in
             let captured = self.capturedTokenPublication(store: store, provider: provider)
-            let shouldRefresh: Bool = if provider == .deepseek {
-                store.spendDashboardDeepSeekRefreshNeeded(
-                    for: dashboardPeriod,
-                    mode: mode,
-                    publication: captured.publication)
-            } else if mode == .refreshMissing,
-                      UsageStore.usesSpendDashboardIndependentTokenSnapshot(provider)
-            {
-                store.spendDashboardTokenRefreshNeeded(for: provider)
-            } else {
-                mode.shouldRefresh(hasPublication: captured.publication != nil)
-            }
+            let shouldRefresh = store.spendDashboardProviderSnapshotRefreshNeeded(
+                for: provider,
+                period: dashboardPeriod,
+                mode: mode,
+                publication: captured.publication)
             return (
                 provider: provider,
                 publicationRevision: captured.revision,
@@ -822,9 +809,7 @@ enum SpendDashboardSource {
         revisions += providers.compactMap { provider in
             // Provider-specific by design: Codex inputs come from account caches, not provider-global snapshots.
             guard provider != .codex else { return nil }
-            if provider == .deepseek {
-                _ = store.deepseekDashboardTokenPublicationRevision
-            }
+            store.observeSpendDashboardProviderHistoryRevision(for: provider)
             let current: CurrentProviderConfigTokenPublication? =
                 if UsageStore.usesSpendDashboardIndependentTokenSnapshot(provider) {
                     store.spendDashboardTokenSnapshotPublicationForCurrentConfig(for: provider)
@@ -966,8 +951,9 @@ enum SpendDashboardSource {
                 provider: .grok,
                 historyDays: self.scanDays)
         }
-        if provider == .deepseek,
-           let dashboardSnapshot = store.spendDashboardDeepSeekTokenSnapshot(for: dashboardPeriod)
+        if let dashboardSnapshot = store.spendDashboardProviderScopedTokenSnapshot(
+            for: provider,
+            period: dashboardPeriod)
         {
             return dashboardSnapshot
         }
@@ -1019,19 +1005,10 @@ extension SpendDashboardSource {
         dashboardPeriod: CostReportingPeriod,
         mode: SpendDashboardRequestBuildMode) async
     {
-        if provider == .deepseek {
-            await DeepSeekDashboardRefreshContext.$current.withValue(
-                DeepSeekDashboardRefreshIntent(
-                    period: dashboardPeriod,
-                    retryFailedOlderPages: mode == .forceRefresh))
-            {
-                await store.refreshProvider(.deepseek)
-            }
-        } else if UsageStore.tokenCostRequiresProviderSnapshot(provider) {
-            await store.refreshProvider(provider)
-        } else {
-            await store.refreshSpendDashboardTokenUsageNow(for: provider, force: true)
-        }
+        await store.refreshSpendDashboardProviderSnapshot(
+            for: provider,
+            period: dashboardPeriod,
+            mode: mode)
     }
 
     static func codexSource(
@@ -1328,6 +1305,7 @@ final class SpendDashboardController {
     private var loadedAt = Date()
     private var lastSuccessfulConfiguration: SpendDashboardConfiguration?
     private var phase = LoadPhase.ordinary
+    private var deferredPeriodCoverageLoad = false
     // Throttle high-frequency date-window refreshes (didBecomeActive bursts).
     private var lastRefreshDateWindowAt: Date?
     private var lastRefreshDateWindowDayStart: Date?
@@ -1426,6 +1404,11 @@ final class SpendDashboardController {
                 current: configuration)
         }
         self.phase = phase
+        if case .reconciling = phase {
+            // Keep any period expansion deferred during the in-flight manual refresh until reconciling settles.
+        } else {
+            self.deferredPeriodCoverageLoad = false
+        }
 
         if !invalidatedSourceIDs.isEmpty {
             self.loadedInputs.removeAll { invalidatedSourceIDs.contains($0.id) }
@@ -1456,6 +1439,7 @@ final class SpendDashboardController {
             self.isRefreshing = false
             self.lastSuccessfulConfiguration = configuration
             self.phase = .ordinary
+            self.deferredPeriodCoverageLoad = false
             self.loadTask = nil
             self.invalidateModel()
             return
@@ -1639,9 +1623,14 @@ final class SpendDashboardController {
                 invalidatedSourceIDs: outcome.invalidatedSourceIDs,
                 confirmedEmptySourceIDs: reconciled.confirmedEmptySourceIDs)
         }
+        var needsFollowUp = request.independentRefreshPending
+        if self.deferredPeriodCoverageLoad, !self.phase.manualRefreshOutstanding {
+            self.deferredPeriodCoverageLoad = false
+            needsFollowUp = needsFollowUp || (self.periodSelectionNeedsLoad?(self.selectedPeriod) ?? false)
+        }
         // Configuration is captured after suspended scans. A newer regular publication in that
         // capture still needs one ordinary follow-up; it was not incorporated by the completed scan.
-        if request.independentRefreshPending, let configuration = self.configuration {
+        if needsFollowUp, let configuration = self.configuration {
             self.startLoad(configuration: configuration, phase: .ordinary)
         }
     }
@@ -1786,10 +1775,24 @@ final class SpendDashboardController {
         self.userDefaults.set(period.rawValue, forKey: Self.periodDefaultsKey)
         let needsCoverage = self.periodSelectionNeedsLoad?(period) ?? false
         self.invalidateModel(publish: false)
-        if needsCoverage,
-           let configuration = self.configuration,
-           !self.phase.manualRefreshOutstanding
-        {
+        if needsCoverage, let configuration = self.configuration {
+            if self.phase.manualRefreshOutstanding {
+                self.deferredPeriodCoverageLoad = true
+            } else {
+                self.deferredPeriodCoverageLoad = false
+                self.startLoad(configuration: configuration, phase: .ordinary)
+            }
+        } else {
+            self.deferredPeriodCoverageLoad = false
+        }
+    }
+
+    func requestPeriodCoverageLoadIfNeeded() {
+        guard let configuration = self.configuration else { return }
+        if self.isRefreshing || self.phase.manualRefreshOutstanding {
+            self.deferredPeriodCoverageLoad = true
+        } else {
+            self.deferredPeriodCoverageLoad = false
             self.startLoad(configuration: configuration, phase: .ordinary)
         }
     }
@@ -1843,6 +1846,7 @@ final class SpendDashboardController {
         self.openCodexObservation = .disabled
         self.isRefreshing = false
         self.phase = .ordinary
+        self.deferredPeriodCoverageLoad = false
         self.lastRefreshDateWindowAt = nil
         self.lastRefreshDateWindowDayStart = nil
         self.dashboardSnapshotLoadedAt = nil
@@ -1997,7 +2001,9 @@ final class SpendDashboardController {
         relabeled.displayName = displayName
         return relabeled
     }
+}
 
+extension SpendDashboardController {
     private static func sameSourceOwnership(
         _ lhs: SpendDashboardConfiguration,
         _ rhs: SpendDashboardConfiguration) -> Bool

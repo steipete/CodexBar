@@ -158,6 +158,7 @@ struct SpendDashboardPane: View {
         .background(FocusResigningBackground())
         .onAppear {
             self.isVisible = true
+            self.store.setSpendDashboardVisible(true)
             self.controller.update(configuration: self.configuration)
             self.controller.refreshIfStale()
             if !self.controller.isRefreshing {
@@ -184,6 +185,7 @@ struct SpendDashboardPane: View {
         }
         .onDisappear {
             self.isVisible = false
+            self.store.setSpendDashboardVisible(false)
             self.synchronizeCodexCostCatchUp()
         }
         .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged)) { _ in

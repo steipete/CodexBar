@@ -1211,11 +1211,6 @@ struct ProviderArchitectureGatekeeperTests {
             expectedProviderIDs: ["codex"],
             reason: "This provider-specific app branch passes its already-selected identity to a shared helper."),
         SuppressedProviderReference(
-            path: "Sources/CodexBar/UsageStore/UsageStore+TokenAccounts.swift",
-            anchor: "from: self.presentationSnapshot(for: .deepseek))",
-            expectedProviderIDs: ["deepseek"],
-            reason: "This provider-specific app branch passes its already-selected identity to a shared helper."),
-        SuppressedProviderReference(
             path: "Sources/CodexBar/UsageStore/UsageStore+TokenCost.swift",
             anchor: "allowVertexClaudeFallback: !self.isEnabled(.claude),",
             expectedProviderIDs: ["claude"],
@@ -2249,7 +2244,7 @@ struct ProviderArchitectureGatekeeperTests {
             expectedReferenceFingerprint: ["codex@0"],
             reason: "This exact shared construct dispatches a provider-owned capability at the generic integration boundary."),
         AllowedProviderConstruct(
-            path: "Sources/CodexBar/SpendDashboard/SpendDashboardModel.swift",
+            path: "Sources/CodexBar/SpendDashboard/SpendDashboardModel+Coverage.swift",
             anchor: "guard provider == .mistral || provider == .openrouter || provider == .xai else { return displayCalendar }",
             expectedProviderIDs: ["mistral", "openrouter", "xai"],
             expectedReferenceCount: 3,
@@ -2447,7 +2442,7 @@ struct ProviderArchitectureGatekeeperTests {
             expectedProviderIDs: ["codex", "deepseek"],
             expectedReferenceCount: 6,
             expectedReferenceFingerprint: [
-                "codex@0", "codex@0", "deepseek@10", "deepseek@15", "deepseek@17", "deepseek@17",
+                "codex@0", "codex@0", "deepseek@10", "deepseek@16", "deepseek@18", "deepseek@18",
             ],
             reason: "This exact app-runtime bridge coordinates provider-owned state through the shared controller."),
         AllowedProviderConstruct(
@@ -2853,7 +2848,7 @@ struct ProviderArchitectureGatekeeperTests {
             reason: "This exact app-runtime bridge coordinates provider-owned state through the shared controller."),
         AllowedProviderConstruct(
             path: "Sources/CodexBar/UsageStore/UsageStore+TokenAccounts.swift",
-            anchor: "provider == .deepseek",
+            anchor: "let backfilled = provider == .deepseek",
             expectedProviderIDs: ["deepseek"],
             expectedReferenceCount: 1,
             expectedReferenceFingerprint: ["deepseek@0"],
@@ -3534,11 +3529,11 @@ struct ProviderArchitectureGatekeeperTests {
             reason: "This exact WidgetKit construct preserves its compile-time provider selection contract."),
         AllowedProviderConstruct(
             path: "Sources/CodexBar/UsageStore/UsageStore+SpendDashboardPublication.swift",
-            anchor: "guard provider == .codex || isIndependent else { return }",
-            expectedProviderIDs: ["codex"],
-            expectedReferenceCount: 1,
-            expectedReferenceFingerprint: ["codex@0"],
-            reason: "Shared dashboard handles multiple independent token sources."),
+            anchor: "guard provider == .codex || provider == .deepseek || isIndependent else { return }",
+            expectedProviderIDs: ["codex", "deepseek"],
+            expectedReferenceCount: 2,
+            expectedReferenceFingerprint: ["codex@0", "deepseek@0"],
+            reason: "Shared dashboard handles multiple independent token sources plus DeepSeek's dashboard-scoped history projection."),
         AllowedProviderConstruct(
             path: "Sources/CodexBarCore/Providers/Antigravity/AntigravityOfflineStore.swift",
             anchor: "return home.appendingPathComponent(\".gemini\", isDirectory: true)",

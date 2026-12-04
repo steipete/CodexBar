@@ -182,6 +182,7 @@ final class UsageStore {
     var spendDashboardPublication = SpendDashboardPublication.empty
     @ObservationIgnored var sharedSpendDashboardControllerStorage: SpendDashboardController?
     @ObservationIgnored var sharedSpendDashboardObservationStarted = false
+    @ObservationIgnored var isSpendDashboardVisible = false
     @ObservationIgnored var sharedSpendDashboardObservationDebounceTask: Task<Void, Never>?
     @ObservationIgnored var sharedSpendDashboardTokenPublicationDebounceTask: Task<Void, Never>?
     var tokenErrors: [ProviderInstanceID: String] = [:]
@@ -1455,9 +1456,7 @@ extension UsageStore {
         }
 
         if Self.tokenCostRequiresProviderSnapshot(provider) {
-            if provider == .deepseek {
-                self.reconcileDeepSeekHistoryScopeIfInvalid()
-            }
+            self.reconcileDeepSeekHistoryScopeIfInvalid(for: provider)
             if self.tokenSnapshotPublicationForCurrentProviderConfig(for: provider) != nil {
                 self.tokenErrors[provider.instanceID] = nil
                 self.tokenFailureGates[provider.instanceID]?.recordSuccess()

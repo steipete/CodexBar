@@ -18,10 +18,185 @@ extension UsageStore {
             ?? fallback
     }
 
+    func spendDashboardProviderSnapshotPublicationRevision(for provider: UsageProvider) -> UInt64 {
+        let base = self.tokenSnapshotPublicationRevision(for: provider)
+        guard provider == .deepseek else { return base }
+        return base &+ self.deepseekDashboardTokenPublicationRevision
+    }
+
+    func observeSpendDashboardProviderHistoryRevision(for provider: UsageProvider) {
+        if provider == .deepseek {
+            _ = self.deepseekDashboardTokenPublicationRevision
+        }
+    }
+
+    func spendDashboardProviderSnapshotRefreshNeeded(
+        for provider: UsageProvider,
+        period: CostReportingPeriod,
+        mode: SpendDashboardRequestBuildMode,
+        publication: CurrentProviderConfigTokenPublication?) -> Bool
+    {
+        if provider == .deepseek {
+            return self.spendDashboardDeepSeekRefreshNeeded(
+                for: period,
+                mode: mode,
+                publication: publication)
+        }
+        if mode == .refreshMissing, Self.usesSpendDashboardIndependentTokenSnapshot(provider) {
+            return self.spendDashboardTokenRefreshNeeded(for: provider)
+        }
+        return mode.shouldRefresh(hasPublication: publication != nil)
+    }
+
+    func spendDashboardProviderScopedTokenSnapshot(
+        for provider: UsageProvider,
+        period: CostReportingPeriod) -> CostUsageTokenSnapshot?
+    {
+        guard provider == .deepseek else { return nil }
+        return self.spendDashboardDeepSeekTokenSnapshot(for: period)
+    }
+
+    func refreshSpendDashboardProviderSnapshot(
+        for provider: UsageProvider,
+        period: CostReportingPeriod,
+        mode: SpendDashboardRequestBuildMode) async
+    {
+        if provider == .deepseek {
+            await ProviderInteractionContext.$current.withValue(.background) {
+                await DeepSeekDashboardRefreshContext.$current.withValue(
+                    DeepSeekDashboardRefreshIntent(
+                        period: period,
+                        retryFailedOlderPages: mode == .forceRefresh))
+                {
+                    await self.refreshProvider(.deepseek)
+                }
+            }
+        } else if Self.tokenCostRequiresProviderSnapshot(provider) {
+            await self.refreshProvider(provider)
+        } else {
+            await self.refreshSpendDashboardTokenUsageNow(for: provider, force: true)
+        }
+    }
+
+    func retireStaleDeepSeekDashboardStateIfNeeded(
+        in state: inout DeepSeekHistoryRuntimeState,
+        referenceScope: DeepSeekHistoryRequestScope)
+    {
+        if let activeDash = state.dashboardActiveScope,
+           !self.isDeepSeekScopeValidForCurrentDay(activeDash, requireCurrentMenuPeriod: false)
+           || activeDash.anchorDayKey != referenceScope.anchorDayKey
+           || activeDash.owner != referenceScope.owner
+        {
+            if state.activeScope == nil, self.deepseekHistoryTask != nil {
+                self.cancelDeepSeekHistoryTasks()
+            }
+            state.clearDashboardActive()
+        }
+        if let completedDash = state.dashboardCompletedScope,
+           !self.isDeepSeekScopeValidForCurrentDay(completedDash, requireCurrentMenuPeriod: false)
+           || completedDash.anchorDayKey != referenceScope.anchorDayKey
+           || completedDash.owner != referenceScope.owner
+        {
+            self.deepseekDashboardHeadProjectionTask?.cancel()
+            self.deepseekDashboardHeadProjectionTask = nil
+            state.clearDashboardCompleted()
+            self.clearDeepSeekDashboardPublicationIfNeeded()
+        }
+    }
+
+    func preservedDeepSeekDashboardChunkWindowsForShortMenu(
+        in state: DeepSeekHistoryRuntimeState,
+        menuScope: DeepSeekHistoryRequestScope,
+        menuPlan: DeepSeekHistoryPlan) -> Set<DeepSeekUsageWindow>
+    {
+        guard !state.chunksByWindow.isEmpty,
+              let dashPeriod = self.deepseekDashboardDemandedPeriod
+              ?? self.sharedSpendDashboardControllerStorage?.selectedPeriod
+        else { return [] }
+        let rawDashPlan = DeepSeekHistoryPlan.make(
+            period: dashPeriod,
+            now: menuPlan.anchorDate,
+            calendar: menuPlan.fixedOffsetCalendar)
+        guard rawDashPlan.isWide else { return [] }
+        let reusableKeys = self.reusableDeepSeekWindowKeys(in: state, for: menuScope)
+        guard !reusableKeys.isEmpty else { return [] }
+        let adapted = rawDashPlan.adaptingToReusableWindows(reusableKeys)
+        return Set(adapted.chunks).intersection(reusableKeys)
+    }
+
+    func validDeepSeekDashboardChunkWindows(
+        in state: DeepSeekHistoryRuntimeState) -> Set<DeepSeekUsageWindow>
+    {
+        var windows = Set<DeepSeekUsageWindow>()
+        for (scope, plan) in [
+            (state.dashboardActiveScope, state.dashboardActivePlan),
+            (state.dashboardCompletedScope, state.dashboardCompletedPlan),
+        ] {
+            if let scope,
+               self.isDeepSeekScopeValidForCurrentDay(scope, requireCurrentMenuPeriod: false),
+               let plan
+            {
+                windows.formUnion(plan.chunks)
+            }
+        }
+        return windows
+    }
+
     func clearDeepSeekDashboardPublicationIfNeeded() {
         guard self.deepseekDashboardTokenSnapshot != nil else { return }
         self.deepseekDashboardTokenSnapshot = nil
         self.deepseekDashboardTokenPublicationRevision &+= 1
+    }
+
+    func setSpendDashboardVisible(_ visible: Bool) {
+        guard self.isSpendDashboardVisible != visible else { return }
+        self.isSpendDashboardVisible = visible
+        if !visible {
+            self.handleSpendDashboardHidden()
+            return
+        }
+        self.handleSpendDashboardShown()
+    }
+
+    private func handleSpendDashboardHidden() {
+        var didCancelDashboardHeadProjection = false
+        if self.deepseekDashboardHeadProjectionTask != nil {
+            self.deepseekDashboardHeadProjectionTask?.cancel()
+            self.deepseekDashboardHeadProjectionTask = nil
+            didCancelDashboardHeadProjection = true
+        }
+        guard var state = self.deepseekHistoryState else { return }
+        if didCancelDashboardHeadProjection, state.dashboardCompletedScope != nil {
+            state.dashboardNeedsHeadProjection = true
+        }
+        if state.dashboardActiveScope != nil {
+            if state.activeScope == nil {
+                self.retireActiveDeepSeekHistoryTaskForDrain()
+                self.deepseekHistoryGeneration &+= 1
+            }
+            state.clearDashboardActive()
+        }
+        self.deepseekHistoryState = state
+    }
+
+    private func handleSpendDashboardShown() {
+        self.reconcileDeepSeekHistoryScopeIfInvalid()
+        if var state = self.deepseekHistoryState,
+           let completedScope = state.dashboardCompletedScope,
+           state.dashboardNeedsHeadProjection,
+           self.isDeepSeekScopeValidForCurrentDay(completedScope, requireCurrentMenuPeriod: false)
+        {
+            self.scheduleDeepSeekDashboardHeadProjectionIfNeeded(state: &state, scope: completedScope)
+        }
+        guard let controller = self.sharedSpendDashboardControllerStorage else { return }
+        let selectedPeriod = controller.selectedPeriod
+        self.deepseekDashboardDemandedPeriod = selectedPeriod
+        guard self.spendDashboardDeepSeekRefreshNeeded(
+            for: selectedPeriod,
+            mode: .refreshMissing,
+            publication: self.tokenSnapshotPublicationForCurrentProviderConfig(for: .deepseek))
+        else { return }
+        controller.requestPeriodCoverageLoadIfNeeded()
     }
 
     /// Records a Usage & Spend dashboard range selection and reports whether DeepSeek needs
@@ -34,11 +209,15 @@ extension UsageStore {
            activeDashboard.period != period
         {
             if state.activeScope == nil {
-                self.cancelDeepSeekHistoryTasks()
+                self.retireActiveDeepSeekHistoryTaskForDrain()
+                self.deepseekHistoryGeneration &+= 1
+                self.deepseekDashboardHeadProjectionTask?.cancel()
+                self.deepseekDashboardHeadProjectionTask = nil
             }
             state.clearDashboardActive()
             self.deepseekHistoryState = state
         }
+        guard self.isSpendDashboardVisible else { return false }
         return self.spendDashboardDeepSeekRefreshNeeded(
             for: period,
             mode: .refreshMissing,
@@ -78,12 +257,14 @@ extension UsageStore {
         case .forceRefresh: return true
         case .refreshMissing: break
         }
+        guard self.isEnabled(.deepseek),
+              self.settings.isCostUsageEffectivelyEnabled(for: .deepseek)
+        else { return false }
         guard let publication else { return true }
         // Settled unavailable or confirmed-empty analytics stay settled until config/account changes or force refresh.
-        guard !publication.isUnavailable, publication.snapshot != nil,
-              self.isEnabled(.deepseek),
-              self.settings.showOptionalCreditsAndExtraUsage,
-              self.settings.isCostUsageEffectivelyEnabled(for: .deepseek)
+        guard self.isSpendDashboardVisible,
+              !publication.isUnavailable, publication.snapshot != nil,
+              self.settings.showOptionalCreditsAndExtraUsage
         else { return false }
 
         self.reconcileDeepSeekHistoryScopeIfInvalid()
@@ -132,7 +313,8 @@ extension UsageStore {
     }
 
     func isDeepSeekDashboardScopeCurrent(_ scope: DeepSeekHistoryRequestScope, generation: UInt64) -> Bool {
-        self.deepseekHistoryGeneration == generation
+        self.isSpendDashboardVisible
+            && self.deepseekHistoryGeneration == generation
             && self.isDeepSeekScopeValidForCurrentDay(scope, requireCurrentMenuPeriod: false)
             && (self.deepseekDashboardDemandedPeriod == nil || self.deepseekDashboardDemandedPeriod == scope.period)
     }
