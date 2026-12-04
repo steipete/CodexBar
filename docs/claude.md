@@ -247,6 +247,10 @@ state can follow a read suppressed by the selected policy. Refresh retries withi
   - `Authorization: Bearer <access_token>`
   - `anthropic-beta: oauth-2025-04-20`
   - Reset inventory uses `claude-cli/<detected-version> (external, cli)`; eligibility remains server-controlled.
+    OAuth reads the version from the resolved native/Homebrew installation path or official npm package metadata,
+    including npm's native `bin/claude.exe` layout. CLI OAuth never starts Claude or a login shell to detect a version.
+    Unknown installations retain the legacy ordinary-usage identity; saved-reset inventory can remain unavailable
+    when the installed version is unknown or below Anthropic's current minimum.
 - Mapping:
   - `five_hour` → session window only when it reports utilization; missing or null five-hour data leaves the session row absent.
   - `seven_day` → weekly window, with `seven_day_oauth_apps` as its fallback. Weekly data never fills the session lane.
