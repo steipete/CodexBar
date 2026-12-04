@@ -1,6 +1,6 @@
-@testable import CodexBarCore
 import Foundation
 import Testing
+@testable import CodexBarCore
 
 struct GroqConsoleFetcherTests {
     /// A JWT whose payload carries the Groq organization claim. Signature is a
@@ -12,6 +12,24 @@ struct GroqConsoleFetcherTests {
             .replacingOccurrences(of: "/", with: "_")
             .replacingOccurrences(of: "=", with: "")
         return "header.\(encoded).signature"
+    }
+
+    @Test
+    func `stytch refresh accepts the session JWT delivered only as a cookie`() async throws {
+        let transport = ProviderHTTPTransportHandler { request in
+            let cookie = "stytch_intermediate_session_token=; Path=/; Expires=Thu, 01 Jan 1970 00:00:00 GMT; Secure, " +
+                "stytch_session=opaque; Path=/; Secure, stytch_session_jwt=cookie.jwt.value; Path=/; Secure"
+            let url = try #require(request.url)
+            let response = try #require(HTTPURLResponse(
+                url: url,
+                statusCode: 200,
+                httpVersion: nil,
+                headerFields: ["Set-Cookie": cookie]))
+            return (Data(#"{"data":{"session_jwt":""}}"#.utf8), response)
+        }
+        let jwt = try await GroqConsoleStytch.refreshSessionJWT(
+            sessionToken: "fixture-session", environment: [:], transport: transport)
+        #expect(jwt == "cookie.jwt.value")
     }
 
     @Test
