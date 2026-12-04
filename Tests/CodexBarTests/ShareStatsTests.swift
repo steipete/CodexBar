@@ -11,7 +11,7 @@ struct ShareStatsTests {
     }
 
     @Test
-    func `descriptor share plan labels preserve the legacy central table`() throws {
+    func `descriptor share plan labels match the provider contract`() throws {
         var fingerprint: UInt64 = 1_469_598_103_934_665_603
         for descriptor in ProviderDescriptorRegistry.all where !descriptor.metadata.sharePlanLabels.isEmpty {
             Self.hash(descriptor.id.rawValue, into: &fingerprint)
