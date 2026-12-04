@@ -236,6 +236,10 @@ Preferences live in `$XDG_CONFIG_HOME/codexbar/linux.json` (normally `~/.config`
 written atomically with user-only permissions. Invalid files are never overwritten:
 fix or remove the file and restart. Authentication remains in the CLI's stores.
 
+Pin compact keeps Quick View at its content width and a height of 40 pixels. On X11,
+the grip moves the capsule directly and fits it to the work area on release, avoiding
+edge tiling. Wayland uses the native window move. Expanding restores the saved window size and resize limits.
+
 ## Adapter interface
 
 ```sh
