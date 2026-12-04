@@ -438,14 +438,13 @@ struct DebugPane: View {
     #endif
 
     private static func providers(order: (ProviderDebugPaneCapabilities) -> Int?) -> [UsageProvider] {
-        let participating = ProviderDescriptorRegistry.all.compactMap { descriptor -> UsageProvider? in
-            order(descriptor.metadata.debugPane) == nil ? nil : descriptor.id
+        self.fetchStrategyProviders.filter {
+            order(ProviderDescriptorRegistry.descriptor(for: $0).metadata.debugPane) != nil
         }
-        return Self.sortedByDisplayName(participating)
     }
 
     /// Sorts providers by user-visible display name (locale-aware, case-insensitive) for the provider pickers.
-    static func sortedByDisplayName(_ providers: [UsageProvider]) -> [UsageProvider] {
+    private static func sortedByDisplayName(_ providers: [UsageProvider]) -> [UsageProvider] {
         func name(_ provider: UsageProvider) -> String {
             ProviderDescriptorRegistry.descriptor(for: provider).metadata.displayName
         }
