@@ -122,6 +122,14 @@ public enum MistralProviderDescriptor {
                     // A pasted Cookie header needs no browser import, so it works on Linux too.
                     settings?.mistral?.cookieSource == .manual &&
                         CookieHeaderNormalizer.normalize(settings?.mistral?.manualCookieHeader) != nil
+                },
+                browserlessSetupHint: { sourceMode, environment, _ in
+                    // Only reached off macOS, where these sources are refused before the fetch plan runs.
+                    if sourceMode == .web, MistralBudgetFetchStrategy.apiKey(in: environment ?? [:]) != nil {
+                        return "Mistral is configured with an API key, so use --source api (or auto) here."
+                    }
+                    return "Set MISTRAL_API_KEY (or the Mistral provider's apiKey) to read allowances here, "
+                        + "or set cookieSource to manual with a pasted cookie header."
                 }))
     }
 

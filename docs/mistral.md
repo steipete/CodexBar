@@ -110,6 +110,12 @@ existing snapshot; no additional requests are made. JSON output is unchanged: th
 
 ## Troubleshooting
 
+### "Selected source requires web support and is only supported on macOS"
+
+That error comes from the Linux/musl CLI build, which cannot import browser cookies. It names the setup that works
+instead: set `MISTRAL_API_KEY` (or the provider's `apiKey`), paste a `cookieSource: manual` header, or, when a key is
+already configured, run `codexbar usage --provider mistral --source api` rather than `--source web`.
+
 ### "No Mistral session cookies found"
 
 Sign in to [Mistral Admin](https://admin.mistral.ai/organization/usage) in a supported browser, then refresh.

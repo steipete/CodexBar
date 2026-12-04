@@ -604,6 +604,7 @@ jobs:
           "$BIN" usage --provider codex --web 2>&1 | tee /tmp/codexbarcli-stderr.txt >/dev/null || true
           grep -q "macOS" /tmp/codexbarcli-stderr.txt
           bash Scripts/check-linux-cli-codex-cost-smoke.sh "$BIN"
+          bash Scripts/check-linux-cli-mistral-smoke.sh "$BIN"
 
       - name: Verify CodexBarCLI does not link libxml2
         shell: bash
