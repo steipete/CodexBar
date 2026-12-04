@@ -350,14 +350,12 @@ struct MistralVibeUsageTests {
             throw URLError(.badURL)
         }
 
-        let report = try await MistralWebFetchStrategy.fetchUsageWithVibe(
+        let snapshot = try await MistralWebFetchStrategy.fetchUsageWithVibe(
             cookieHeader: "ory_session_test=abc; csrftoken=csrf",
             csrfToken: "csrf",
             timeout: 1,
             transport: transport)
 
-        let snapshot = report.snapshot
-        #expect(report.diagnostic == nil)
         let monthlyPlan = snapshot.extraRateWindows?.first { $0.id == "mistral-monthly-plan" }
         #expect(monthlyPlan?.window.usedPercent == 37)
         #expect(snapshot.mistralUsage?.credits == nil)
@@ -395,10 +393,8 @@ struct MistralVibeUsageTests {
             }
             return try (Data(body.utf8), Self.response(url: url, statusCode: 200))
         }
-        let report = try await MistralWebFetchStrategy.fetchUsageWithVibe(
+        let snapshot = try await MistralWebFetchStrategy.fetchUsageWithVibe(
             cookieHeader: "ory_session_test=abc; csrftoken=csrf", csrfToken: "csrf", timeout: 1, transport: transport)
-        let snapshot = report.snapshot
-        #expect(report.diagnostic == nil)
         #expect(snapshot.primary?.usedPercent == (validAPI ? 20 : nil))
         #expect(snapshot.extraRateWindows?.first { $0.id == "mistral-monthly-plan" }?.window.usedPercent == 37)
         #expect(snapshot.mistralUsage?.credits?.availableAmount == 35)

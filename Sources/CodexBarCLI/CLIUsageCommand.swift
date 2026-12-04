@@ -476,14 +476,12 @@ extension CodexBarCLI {
         #if !os(macOS)
         if await Self.sourceModeRequiresWebSupport(provider: provider, context: fetchContext) {
             return Self.webSourceUnsupportedOutput(
-                .init(
-                    provider: provider,
-                    message: Self.webUnsupportedMessage(provider: provider, context: fetchContext),
-                    account: (
-                        label: account?.label ?? codexVisibleAccount?.menuDisplayName,
-                        cacheKey: cacheAccountKey),
-                    source: effectiveSourceMode.rawValue + command.sourceLabelSuffix,
-                    status: status),
+                provider: provider,
+                account: (
+                    label: account?.label ?? codexVisibleAccount?.menuDisplayName,
+                    cacheKey: cacheAccountKey),
+                source: effectiveSourceMode.rawValue + command.sourceLabelSuffix,
+                status: status,
                 command: command)
         }
         #endif
@@ -703,37 +701,33 @@ extension CodexBarCLI {
         #endif
     }
 
-    private struct WebUnsupportedSource {
-        let provider: UsageProvider
-        let message: String
-        let account: (label: String?, cacheKey: String?)
-        let source: String
-        let status: ProviderStatusPayload?
-    }
-
     private static func webSourceUnsupportedOutput(
-        _ unsupported: WebUnsupportedSource,
+        provider: UsageProvider,
+        account: (label: String?, cacheKey: String?),
+        source: String,
+        status: ProviderStatusPayload?,
         command: UsageCommandContext) -> UsageCommandOutput
     {
         var output = UsageCommandOutput()
         let error = NSError(
             domain: "CodexBarCLI",
             code: 1,
-            userInfo: [NSLocalizedDescriptionKey: unsupported.message])
+            userInfo: [NSLocalizedDescriptionKey:
+                "Error: selected source requires web support and is only supported on macOS."])
         output.exitCode = .failure
         if command.format == .json {
             output.payload.append(Self.makeProviderErrorPayload(
-                provider: unsupported.provider,
-                account: unsupported.account.label,
-                cacheAccountKey: unsupported.account.cacheKey,
-                source: unsupported.source,
-                status: unsupported.status,
+                provider: provider,
+                account: account.label,
+                cacheAccountKey: account.cacheKey,
+                source: source,
+                status: status,
                 error: error,
                 kind: .runtime))
         } else if command.cardsLayout {
             output.cardFailures.append(CLICardFailure(
-                provider: unsupported.provider,
-                accountLabel: unsupported.account.label,
+                provider: provider,
+                accountLabel: account.label,
                 message: error.localizedDescription))
         } else if !command.jsonOnly {
             Self.writeStderr("Error: \(error.localizedDescription)\n")
@@ -769,20 +763,6 @@ extension CodexBarCLI {
             return nil
         }
         return nil
-    }
-
-    /// Body of the message a non-macOS build emits when it refuses a source that needs browser import. Providers
-    /// with a non-browser credential path append their own setup hint, so the error names a fix rather than only
-    /// the platform limit. Callers print it after their own `Error: ` prefix, so it carries none itself.
-    static func webUnsupportedMessage(provider: UsageProvider, context: ProviderFetchContext) -> String {
-        let base = "Selected source requires web support and is only supported on macOS."
-        let descriptor = ProviderDescriptorRegistry.descriptor(for: provider)
-        guard let hint = descriptor.cli.setupHintWithoutBrowserSupport(
-            sourceMode: context.sourceMode,
-            environment: context.env,
-            settings: context.settings)
-        else { return base }
-        return "\(base) \(hint)"
     }
 
     static func sourceModeRequiresWebSupport(

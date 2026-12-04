@@ -21,10 +21,6 @@ public struct ProviderCLIConfig: Sendable {
         _ sourceMode: ProviderSourceMode,
         _ environment: [String: String]?,
         _ settings: ProviderSettingsSnapshot?) -> Bool
-    public typealias BrowserlessSetupHint = @Sendable (
-        _ sourceMode: ProviderSourceMode,
-        _ environment: [String: String]?,
-        _ settings: ProviderSettingsSnapshot?) -> String?
 
     public let name: String
     public let loginCommand: String?
@@ -36,7 +32,6 @@ public struct ProviderCLIConfig: Sendable {
     public let ttyStatusCommand: String?
     public let ttyLaunch: ProviderTTYLaunchConfig?
     private let browserSupportExemption: BrowserSupportExemption
-    private let browserlessSetupHint: BrowserlessSetupHint?
 
     public init(
         name: String,
@@ -48,8 +43,7 @@ public struct ProviderCLIConfig: Sendable {
         prefersBinaryLocatorForWhich: Bool = false,
         ttyStatusCommand: String? = nil,
         ttyLaunch: ProviderTTYLaunchConfig? = nil,
-        browserSupportExemption: @escaping BrowserSupportExemption = { _, _, _ in false },
-        browserlessSetupHint: BrowserlessSetupHint? = nil)
+        browserSupportExemption: @escaping BrowserSupportExemption = { _, _, _ in false })
     {
         self.name = name
         self.loginCommand = loginCommand
@@ -61,7 +55,6 @@ public struct ProviderCLIConfig: Sendable {
         self.ttyStatusCommand = ttyStatusCommand
         self.ttyLaunch = ttyLaunch
         self.browserSupportExemption = browserSupportExemption
-        self.browserlessSetupHint = browserlessSetupHint
     }
 
     public func isBrowserSupportExempt(
@@ -70,16 +63,5 @@ public struct ProviderCLIConfig: Sendable {
         settings: ProviderSettingsSnapshot?) -> Bool
     {
         self.browserSupportExemption(sourceMode, environment, settings)
-    }
-
-    /// Actionable setup guidance for a non-macOS build that refused a browser-backed source. Providers with a
-    /// non-browser credential path name it here so the error tells the reader how to proceed, not just why. Same
-    /// inputs as the exemption, because the useful answer depends on what is already configured.
-    public func setupHintWithoutBrowserSupport(
-        sourceMode: ProviderSourceMode,
-        environment: [String: String]?,
-        settings: ProviderSettingsSnapshot?) -> String?
-    {
-        self.browserlessSetupHint?(sourceMode, environment, settings)
     }
 }

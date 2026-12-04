@@ -2,24 +2,13 @@ import Foundation
 
 public enum MistralProviderDescriptor {
     public static let descriptor: ProviderDescriptor = Self.makeDescriptor()
-    private static let credentials = ProviderCredentialAdapter(
-        supportsAPIKeyOverride: true,
-        environmentProjections: [.apiKey(MistralBudgetFetchStrategy.environmentKey)],
-        tokenAccountSupport: TokenAccountSupport(
-            title: "Session tokens",
-            subtitle: "Store multiple Mistral Cookie headers.",
-            placeholder: "Cookie: …",
-            injection: .cookieHeader,
-            requiresManualCookieSource: true,
-            cookieName: nil,
-            disabledCookiesSuppressAccount: true,
-            passiveSourceModes: [.api]),
-        authDetector: { env, _ in MistralBudgetFetchStrategy.apiKey(in: env) == nil ? [] : ["api"] },
-        accountEnvironmentOverride: { env, _ in
-            // An explicitly selected cookie account must not use another account's configured key.
-            env.removeValue(forKey: MistralBudgetFetchStrategy.environmentKey)
-        },
-        selectedAccountSourceModeResolver: { base, account, _ in account == nil ? base : .web })
+    private static let credentials = ProviderCredentialAdapter(tokenAccountSupport: TokenAccountSupport(
+        title: "Session tokens",
+        subtitle: "Store multiple Mistral Cookie headers.",
+        placeholder: "Cookie: …",
+        injection: .cookieHeader,
+        requiresManualCookieSource: true,
+        cookieName: nil))
 
     static func makeDescriptor() -> ProviderDescriptor {
         ProviderDescriptor(
@@ -78,10 +67,7 @@ public enum MistralProviderDescriptor {
                 menuBarWindowResolver: { context in
                     switch context.metric {
                     case .automatic:
-                        .resolved(context.snapshot.mistralUsage == nil
-                            ? context.snapshot.primary ?? context.snapshot.extraRateWindows?
-                            .first(where: { $0.id == "mistral-monthly-plan" })?.window
-                            : nil)
+                        .resolved(nil)
                     case .monthlyPlan:
                         .resolved(context.snapshot.extraRateWindows?.first { $0.id == "mistral-monthly-plan" }?.window)
                     default:
@@ -90,6 +76,12 @@ public enum MistralProviderDescriptor {
                 },
                 widgetRowResolver: self.widgetRows,
                 menuCard: ProviderMenuCardPresentation(
+                    usageNotesResolver: { context in
+                        guard context.showOptionalUsage, !context.isRefreshing,
+                              let snapshot = context.snapshot, snapshot.mistralUsage == nil
+                        else { return .unhandled }
+                        return .localized(["Detailed usage unavailable."])
+                    },
                     usesProviderCostHistoryAsPrimaryDashboard: true,
                     primaryCostHistoryResolver: { snapshot, tokenSnapshot in
                         if let projected = snapshot?.mistralUsage?.toCostUsageTokenSnapshot() {
@@ -103,17 +95,8 @@ public enum MistralProviderDescriptor {
                 menu: ProviderMenuDescriptorPresentation(primaryDescriptionIsDetail: { _ in true }),
                 optionalDetails: .init(hiddenTitlesWithoutOptionalUsage: [MistralWebFetchStrategy.creditDetailTitle])),
             fetchPlan: ProviderFetchPlan(
-                sourceModes: [.auto, .web, .api],
-                pipeline: ProviderFetchPipeline(
-                    resolveStrategies: { context in
-                        switch context.sourceMode {
-                        case .api: [MistralBudgetFetchStrategy()]
-                        case .web: [MistralWebFetchStrategy()]
-                        case .auto: [MistralBudgetFetchStrategy(), MistralWebFetchStrategy()]
-                        case .cli, .oauth: []
-                        }
-                    },
-                    resolveFallbackError: self.resolveFallbackError)),
+                sourceModes: [.auto, .web],
+                pipeline: ProviderFetchPipeline(resolveStrategies: { _ in [MistralWebFetchStrategy()] })),
             cli: ProviderCLIConfig(
                 name: "mistral",
                 aliases: ["mistral-ai"],
@@ -122,24 +105,7 @@ public enum MistralProviderDescriptor {
                     // A pasted Cookie header needs no browser import, so it works on Linux too.
                     settings?.mistral?.cookieSource == .manual &&
                         CookieHeaderNormalizer.normalize(settings?.mistral?.manualCookieHeader) != nil
-                },
-                browserlessSetupHint: { sourceMode, environment, _ in
-                    // Only reached off macOS, where these sources are refused before the fetch plan runs.
-                    if sourceMode == .web, MistralBudgetFetchStrategy.apiKey(in: environment ?? [:]) != nil {
-                        return "Mistral is configured with an API key, so use --source api (or auto) here."
-                    }
-                    return "Set MISTRAL_API_KEY (or the Mistral provider's apiKey) to read allowances here, "
-                        + "or set cookieSource to manual with a pasted cookie header."
                 }))
-    }
-
-    private static func resolveFallbackError(_ prior: (any Error)?, _ error: any Error) -> any Error {
-        guard let budgetError = prior as? MistralBudgetError else { return error }
-        if case MistralSettingsError.missingCookie = error { return budgetError }
-        #if os(macOS)
-        if case MistralCookieImportError.noCookies = error { return budgetError }
-        #endif
-        return error
     }
 
     private static func widgetRows(
@@ -160,16 +126,9 @@ public enum MistralProviderDescriptor {
 }
 
 struct MistralWebFetchStrategy: ProviderFetchStrategy {
-    struct BrowserUsage {
-        let snapshot: UsageSnapshot
-        let diagnostic: String?
-    }
-
     static let creditDetailTitle = "Credits"
-    private static let logger = CodexBarLog.logger(LogCategories.provider(.mistral))
     let id: String = "mistral.web"
     let kind: ProviderFetchKind = .web
-    var transport: any ProviderHTTPTransport = ProviderHTTPClient.shared
 
     func isAvailable(_ context: ProviderFetchContext) async -> Bool {
         context.settings?.mistral?.cookieSource != .off
@@ -182,9 +141,10 @@ struct MistralWebFetchStrategy: ProviderFetchStrategy {
             let usage = try await Self.fetchUsageWithVibe(
                 cookieHeader: session.cookieHeader,
                 csrfToken: session.csrfToken,
-                timeout: context.webTimeout,
-                transport: self.transport)
-            return self.makeResult(usage: usage.snapshot, sourceLabel: "web", diagnostic: usage.diagnostic)
+                timeout: context.webTimeout)
+            return self.makeResult(
+                usage: usage,
+                sourceLabel: "web")
         } catch MistralUsageError.invalidCredentials where cookieSource != .manual {
             #if os(macOS)
             CookieHeaderCache.clear(provider: .mistral)
@@ -203,13 +163,14 @@ struct MistralWebFetchStrategy: ProviderFetchStrategy {
             }
             let (usage, session) = try await Self.fetchUsageFromSessions(
                 sessions,
-                timeout: context.webTimeout,
-                transport: self.transport)
+                timeout: context.webTimeout)
             CookieHeaderCache.store(
                 provider: .mistral,
                 cookieHeader: session.cookieHeader,
                 sourceLabel: session.sourceLabel)
-            return self.makeResult(usage: usage.snapshot, sourceLabel: "web", diagnostic: usage.diagnostic)
+            return self.makeResult(
+                usage: usage,
+                sourceLabel: "web")
             #else
             throw MistralUsageError.invalidCredentials
             #endif
@@ -221,7 +182,7 @@ struct MistralWebFetchStrategy: ProviderFetchStrategy {
         _ sessions: some Sequence<MistralCookieImporter.SessionInfo>,
         timeout: TimeInterval,
         transport: ProviderHTTPTransport = ProviderHTTPClient.shared) async throws
-        -> (usage: BrowserUsage, session: MistralCookieImporter.SessionInfo)
+        -> (usage: UsageSnapshot, session: MistralCookieImporter.SessionInfo)
     {
         for session in sessions {
             do {
@@ -243,7 +204,7 @@ struct MistralWebFetchStrategy: ProviderFetchStrategy {
         cookieHeader: String,
         csrfToken: String?,
         timeout: TimeInterval,
-        transport: ProviderHTTPTransport = ProviderHTTPClient.shared) async throws -> BrowserUsage
+        transport: ProviderHTTPTransport = ProviderHTTPClient.shared) async throws -> UsageSnapshot
     {
         let now = Date()
         let deadline = now.addingTimeInterval(timeout)
@@ -257,13 +218,14 @@ struct MistralWebFetchStrategy: ProviderFetchStrategy {
         } catch let error as MistralUsageError where error.allowsPartialBilling {
             billing = .failure(error)
         }
+        try Task.checkCancellation()
         // Authorization failures still leave through the existing alternate-session recovery path.
         let snapshot = try? billing.get()
         var sessionRejection: MistralUsageError?
         var remaining = deadline.timeIntervalSinceNow
         let budgetTimeout = min(remaining, 4)
         let budgetProbe = if remaining > 0 {
-            try await Self.runOptionalProbe("subscription allowance page") {
+            try await Self.runOptionalProbe {
                 try await MistralUsageFetcher.fetchSubscriptionBudgets(
                     cookieHeader: cookieHeader,
                     timeout: budgetTimeout,
@@ -282,7 +244,7 @@ struct MistralWebFetchStrategy: ProviderFetchStrategy {
                            let csrfToken,
                            remaining > 0
         {
-            try await Self.runOptionalProbe("Vibe allowance") {
+            try await Self.runOptionalProbe {
                 try await MistralUsageFetcher.fetchVibeUsage(
                     csrfToken: csrfToken,
                     cookieHeader: cookieHeader,
@@ -297,7 +259,7 @@ struct MistralWebFetchStrategy: ProviderFetchStrategy {
         remaining = deadline.timeIntervalSinceNow
         let creditTimeout = min(remaining, 4)
         let creditProbe = if remaining > 0 {
-            try await Self.runOptionalProbe("credits") {
+            try await Self.runOptionalProbe {
                 try await MistralUsageFetcher.fetchCredits(
                     cookieHeader: cookieHeader,
                     csrfToken: csrfToken,
@@ -310,11 +272,9 @@ struct MistralWebFetchStrategy: ProviderFetchStrategy {
         let credits = creditProbe.value
         sessionRejection = sessionRejection ?? creditProbe.sessionRejection
         var result: UsageSnapshot
-        let diagnostic: String?
         switch billing {
         case let .success(billed):
             result = billed.with(credits: credits).toUsageSnapshot()
-            diagnostic = nil
         case let .failure(error):
             let details = credits.flatMap { Self.partialCreditDetail($0) }.map { [$0] } ?? []
             guard budgets != nil || !details.isEmpty else {
@@ -324,12 +284,11 @@ struct MistralWebFetchStrategy: ProviderFetchStrategy {
                 throw sessionRejection ?? error
             }
             result = UsageSnapshot(primary: nil, secondary: nil, details: details, updatedAt: now)
-            diagnostic = error.partialBillingDiagnostic
         }
         if let budgets {
             result = Self.attachSubscriptionBudgets(to: result, budgets: budgets)
         }
-        return BrowserUsage(snapshot: Self.attachVibeWindow(to: result, vibeResult: vibeResult), diagnostic: diagnostic)
+        return Self.attachVibeWindow(to: result, vibeResult: vibeResult)
     }
 
     private static func partialCreditDetail(_ credits: MistralCreditsSnapshot) -> ProviderDetailSection? {
@@ -338,9 +297,7 @@ struct MistralWebFetchStrategy: ProviderFetchStrategy {
         ])
     }
 
-    /// Result of a best-effort supplemental probe. The value is `nil` whenever the probe failed, so callers can
-    /// keep publishing whatever partial data they do have; `sessionRejection` records an authentication failure so
-    /// the fetch can still hand the session to alternate-session recovery when nothing usable came back.
+    /// Preserve rejected sessions for recovery when none of the optional probes succeeds.
     private struct OptionalProbe<Value> {
         let value: Value?
         let sessionRejection: MistralUsageError?
@@ -351,19 +308,20 @@ struct MistralWebFetchStrategy: ProviderFetchStrategy {
     }
 
     private static func runOptionalProbe<Value>(
-        _ label: String,
         _ operation: () async throws -> Value) async throws -> OptionalProbe<Value>
     {
         do {
-            return try await OptionalProbe(value: operation(), sessionRejection: nil)
-        } catch let error as MistralUsageError where error.isSessionRejection {
-            self.logOptionalFailure(label, error: error)
-            return OptionalProbe(value: nil, sessionRejection: error)
+            try Task.checkCancellation()
+            let value = try await operation()
+            try Task.checkCancellation()
+            return OptionalProbe(value: value, sessionRejection: nil)
         } catch {
             if error is CancellationError || (error as? URLError)?.code == .cancelled || Task.isCancelled {
                 throw CancellationError()
             }
-            self.logOptionalFailure(label, error: error)
+            if case MistralUsageError.invalidCredentials = error {
+                return OptionalProbe(value: nil, sessionRejection: .invalidCredentials)
+            }
             return OptionalProbe(value: nil, sessionRejection: nil)
         }
     }
@@ -374,7 +332,7 @@ struct MistralWebFetchStrategy: ProviderFetchStrategy {
         transport: ProviderHTTPTransport = ProviderHTTPClient.shared) async throws
         -> MistralSubscriptionBudgets?
     {
-        try await self.runOptionalProbe("subscription allowance page") {
+        try await self.runOptionalProbe {
             try await MistralUsageFetcher.fetchSubscriptionBudgets(
                 cookieHeader: cookieHeader,
                 timeout: timeout,
@@ -389,7 +347,7 @@ struct MistralWebFetchStrategy: ProviderFetchStrategy {
         transport: ProviderHTTPTransport = ProviderHTTPClient.shared) async throws
         -> MistralCreditsSnapshot?
     {
-        try await self.runOptionalProbe("credits") {
+        try await self.runOptionalProbe {
             try await MistralUsageFetcher.fetchCredits(
                 cookieHeader: cookieHeader,
                 csrfToken: csrfToken,
@@ -405,7 +363,7 @@ struct MistralWebFetchStrategy: ProviderFetchStrategy {
         transport: ProviderHTTPTransport = ProviderHTTPClient.shared) async throws
         -> MistralUsageFetcher.MistralVibeUsageResult?
     {
-        try await self.runOptionalProbe("Vibe allowance") {
+        try await self.runOptionalProbe {
             try await MistralUsageFetcher.fetchVibeUsage(
                 csrfToken: csrfToken,
                 cookieHeader: cookieHeader,
@@ -466,28 +424,6 @@ struct MistralWebFetchStrategy: ProviderFetchStrategy {
 
     func shouldFallback(on _: Error, context _: ProviderFetchContext) -> Bool {
         false
-    }
-
-    func diagnostic(forPriorFailure error: Error) -> String? {
-        guard let error = error as? MistralBudgetError else { return nil }
-        return error.errorDescription
-    }
-
-    /// Auto can fail over from the API key to cookies, so report both causes instead of only the browser note.
-    func combinePriorFailureDiagnostic(_ priorDiagnostic: String, with existing: String?) -> String? {
-        existing.map { "\(priorDiagnostic) \($0)" } ?? priorDiagnostic
-    }
-
-    private static func logOptionalFailure(_ source: String, error: any Error) {
-        let reason = switch error {
-        case MistralUsageError.invalidCredentials: "session rejected"
-        case MistralUsageError.parseFailed: "no usable data in response"
-        case let MistralUsageError.httpStatus(status): "HTTP \(status)"
-        case let MistralUsageError.apiError(detail): detail
-        case let error as URLError: "network error (\(error.code.rawValue))"
-        default: "request failed"
-        }
-        self.logger.debug("Mistral optional source unavailable", metadata: ["source": source, "reason": reason])
     }
 
     private static func resolveCookieSession(context: ProviderFetchContext) throws

@@ -1106,7 +1106,7 @@ struct MistralStrategyTests {
         #expect(descriptor.metadata.cliName == "mistral")
         #expect(descriptor.metadata.defaultEnabled == false)
         #expect(descriptor.cli.name == "mistral")
-        #expect(descriptor.fetchPlan.sourceModes == [.auto, .web, .api])
+        #expect(descriptor.fetchPlan.sourceModes == [.auto, .web])
         #expect(descriptor.branding.iconResourceName == "ProviderIcon-mistral")
         #expect(descriptor.tokenCost.supportsTokenCost)
     }

@@ -60,8 +60,8 @@ DesktopController::~DesktopController() {
     stop(m_usage); stop(m_cost); stop(m_catalog);
 }
 
-void DesktopController::fitQuickView(QWindow *window, bool compact) {
-    if (!window || !window->screen() || QGuiApplication::platformName() != QStringLiteral("xcb")) return;
+void DesktopController::updateQuickViewMask(QWindow *window, bool compact) {
+    if (!window || QGuiApplication::platformName() != QStringLiteral("xcb")) return;
     QRegion mask;
     if (compact) {
         QPainterPath outline;
@@ -70,6 +70,11 @@ void DesktopController::fitQuickView(QWindow *window, bool compact) {
         mask = QRegion(outline.toFillPolygon().toPolygon());
     }
     window->setMask(mask);
+}
+
+void DesktopController::fitQuickView(QWindow *window, bool compact) {
+    if (!window || !window->screen() || QGuiApplication::platformName() != QStringLiteral("xcb")) return;
+    updateQuickViewMask(window, compact);
     const auto bounds = window->screen()->availableGeometry();
     const auto frame = window->frameGeometry();
     const auto x = std::clamp(frame.x(), bounds.x(), std::max(bounds.x(), bounds.right() - frame.width() + 1));
