@@ -608,7 +608,8 @@ struct CostUsageJsonlScannerTests {
         let root = try self.makeTemporaryRoot()
         defer { try? FileManager.default.removeItem(at: root) }
         let fileURL = root.appendingPathComponent("compacted.jsonl")
-        let compacted = #"{"type":"compacted","payload":{"replacement_history":[{"text":"\#(String(repeating: "x", count: 2_000_000))"}]}}"#
+        let padding = String(repeating: "x", count: 2_000_000)
+        let compacted = #"{"type":"compacted","payload":{"replacement_history":[{"text":"\#(padding)"}]}}"#
         let tokenCount = #"{"type":"event_msg","payload":{"type":"token_count"}}"#
         let contents = compacted + "\n" + tokenCount + "\n"
         try contents.write(to: fileURL, atomically: true, encoding: .utf8)
@@ -632,7 +633,7 @@ struct CostUsageJsonlScannerTests {
         #expect(offset == Int64(contents.utf8.count))
         #expect(lines.count == 2)
         #expect(lines.first?.wasTruncated == true)
-        #expect(lines.last.map { String(decoding: $0.bytes, as: UTF8.self) } == tokenCount)
+        #expect(lines.last.flatMap { String(data: $0.bytes, encoding: .utf8) } == tokenCount)
     }
 
     private func makeTemporaryRoot() throws -> URL {
