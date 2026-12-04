@@ -238,6 +238,10 @@ Preferences live in `$XDG_CONFIG_HOME/codexbar/linux.json` (normally `~/.config`
 written atomically with user-only permissions. Invalid files are never overwritten:
 fix or remove the file and restart. Authentication remains in the CLI's stores.
 
+Pin compact keeps Quick View at its content width and a height of 40 pixels. On X11,
+the grip moves the capsule directly and fits it to the work area on release, avoiding
+edge tiling. Wayland uses the native window move. Expanding restores the saved window size and resize limits.
+
 ## Adapter interface
 
 ```sh
@@ -300,6 +304,9 @@ QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software /usr/lib/qt6/bin/qmltestrunn
 
 Runtime tests isolate HOME/XDG paths and use a fake CLI and offscreen Qt. Set
 `CODEXBAR_TEST_PLATFORM=xcb` to exercise X11 on a session with DISPLAY access.
+
+On X11, pinned Quick View republishes its rounded window shape after size or visibility changes
+and desktop updates. This recovers stale clipping without repositioning the capsule.
 
 To uninstall, quit CodexBar and remove `~/.local/bin/codexbar-linux`,
 `$XDG_DATA_HOME/applications/com.steipete.CodexBar.desktop`,
