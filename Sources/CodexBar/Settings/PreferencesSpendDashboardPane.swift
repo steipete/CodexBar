@@ -242,7 +242,7 @@ struct SpendDashboardPane: View {
             }
             ViewThatFits(in: .horizontal) {
                 self.rangePicker(.segmented)
-                    .frame(maxWidth: 480, alignment: .leading)
+                    .fixedSize(horizontal: true, vertical: false)
                 self.rangePicker(.menu)
                     .fixedSize()
             }
@@ -762,7 +762,7 @@ struct SpendDashboardCurrencySection: View {
     }
 }
 
-private struct SpendDashboardDetailPanel: View {
+struct SpendDashboardDetailPanel: View {
     let group: SpendDashboardModel.CurrencyGroup
     let hidePersonalInfo: Bool
     var supportsCodexDetails = false
@@ -774,7 +774,7 @@ private struct SpendDashboardDetailPanel: View {
                 if self.availableSections.count > 1 {
                     ViewThatFits(in: .horizontal) {
                         self.sectionPicker(.segmented)
-                            .frame(maxWidth: 460, alignment: .leading)
+                            .fixedSize(horizontal: true, vertical: false)
                         self.sectionPicker(.menu)
                             .fixedSize()
                     }
