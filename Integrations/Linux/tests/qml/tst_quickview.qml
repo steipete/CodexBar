@@ -24,8 +24,10 @@ TestCase {
         signal changed()
         function refresh() {}
         function fitQuickView(window, compact) {}
+        function updateQuickViewMask(window, compact) { testCase.maskUpdateCount++; }
         function showWindow(page) {}
     }
+    property int maskUpdateCount: 0
     property var view: null
     Component { id: viewComponent; Desktop.QuickView {} }
 
@@ -39,6 +41,7 @@ TestCase {
     }
     function shown(text) { return textItem(view.contentItem, text) !== null; }
     function init() {
+        maskUpdateCount = 0;
         desktop.settings = {showCosts: true, quotaDisplay: "remaining", resetDisplay: "countdown",
             showPace: true, warningColors: true, notifyThreshold: 10};
         desktop.spending = [{provider: "codex", today: 3, month: 12, tokens: 100, provenance: "local",
@@ -83,6 +86,21 @@ TestCase {
         desktop.settings = {showCosts: true, quotaDisplay: "used", resetDisplay: "countdown",
             showPace: true, warningColors: true, notifyThreshold: 10};
         tryCompare(fill, "width", fill.parent.width * 0.4);
+    }
+    function test_pinnedMaskRefreshDoesNotMoveWindow() {
+        view.setPinned(true);
+        tryVerify(function() { return maskUpdateCount > 0; });
+        const x = view.x;
+        const y = view.y;
+        const width = view.width;
+        const height = view.height;
+        const previousUpdates = maskUpdateCount;
+        desktop.changed();
+        tryVerify(function() { return maskUpdateCount > previousUpdates; });
+        compare(view.x, x);
+        compare(view.y, y);
+        compare(view.width, width);
+        compare(view.height, height);
     }
     function test_pinAndExpandPreservesSizeAndShowsLiveQuota() {
         view.width = 510;

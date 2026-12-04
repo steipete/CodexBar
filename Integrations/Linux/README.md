@@ -303,6 +303,9 @@ QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software /usr/lib/qt6/bin/qmltestrunn
 Runtime tests isolate HOME/XDG paths and use a fake CLI and offscreen Qt. Set
 `CODEXBAR_TEST_PLATFORM=xcb` to exercise X11 on a session with DISPLAY access.
 
+On X11, pinned Quick View republishes its rounded window shape after size or visibility changes
+and desktop updates. This recovers stale clipping without repositioning the capsule.
+
 To uninstall, quit CodexBar and remove `~/.local/bin/codexbar-linux`,
 `$XDG_DATA_HOME/applications/com.steipete.CodexBar.desktop`,
 `$XDG_DATA_HOME/icons/hicolor/scalable/apps/codexbar.svg`, and
