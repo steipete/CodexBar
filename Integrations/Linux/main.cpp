@@ -1,5 +1,6 @@
 #include "DesktopController.h"
 #include "ProviderIconProvider.h"
+#include "TrayIcon.h"
 
 #include <QApplication>
 #include <QColor>
@@ -13,7 +14,6 @@
 #include <QLocalSocket>
 #include <QLockFile>
 #include <QMenu>
-#include <QPainter>
 #include <QRegularExpression>
 #include <QQmlApplicationEngine>
 #include <QQmlContext>
@@ -168,21 +168,8 @@ int main(int argc, char **argv) {
         if (controller.settings().value("trayStyle") == "icon") { tray.setIcon(QIcon(":/icon.svg")); return; }
         QVariantList windows;
         if (!controller.entries().isEmpty()) windows = controller.entries().first().toMap().value("windows").toList();
-        QPixmap pixmap(64, 64); pixmap.fill(Qt::transparent);
-        QPainter painter(&pixmap); painter.setRenderHint(QPainter::Antialiasing);
-        painter.setPen(Qt::NoPen);
-        for (int index = 0; index < 2; ++index) {
-            const QRectF track(5, 12 + index * 25, 54, 15);
-            painter.setBrush(QColor("#777777")); painter.drawRoundedRect(track, 4, 4);
-            if (index >= windows.size()) continue;
-            const double remaining = qBound(0.0, windows[index].toMap().value("remaining").toDouble(), 100.0);
-            const bool warning = controller.settings().value("warningColors").toBool() &&
-                remaining <= controller.settings().value("notifyThreshold").toInt();
-            painter.setBrush(controller.stale() ? QColor("#aaaaaa") : warning ? QColor("#e59642") : QApplication::palette().highlight().color());
-            const double value = controller.settings().value("quotaDisplay") == "used" ? 100 - remaining : remaining;
-            painter.drawRoundedRect(QRectF(track.x(), track.y(), track.width() * value / 100, track.height()), 4, 4);
-        }
-        painter.end(); tray.setIcon(QIcon(pixmap));
+        tray.setIcon(QIcon(trayMeterPixmap(windows, controller.settings(), controller.stale(),
+                                          QApplication::palette().highlight().color())));
     };
     QObject::connect(&controller, &DesktopController::changed, &tray, updateTray);
     QObject::connect(&controller, &DesktopController::settingsChanged, &tray, updateTray);
