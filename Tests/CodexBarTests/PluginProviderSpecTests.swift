@@ -25,6 +25,7 @@ struct PluginProviderSpecTests {
         .tavily, .linkup, .tinyapi, .exa,
         .cosmic, .aerostack, .sailresearch, .sofya, .fal, .flora, .parallel, .munito, .tripo,
         .trustedrouter,
+        .splitsignal,
     ]
 
     private static let isolatedEnvironment = [

@@ -118,6 +118,7 @@ extension ProviderInstanceID {
     public static let tripo = UsageProvider.tripo.instanceID
     public static let googledeveloper = UsageProvider.googledeveloper.instanceID
     public static let trustedrouter = UsageProvider.trustedrouter.instanceID
+    public static let splitsignal = UsageProvider.splitsignal.instanceID
 }
 
 // swiftformat:enable sortDeclarations
