@@ -413,17 +413,6 @@ extension CostUsageStore {
         }
         if !inserted.isEmpty { try self.insertDayAggregates(database, aggregates: inserted, home: home) }
     }
-
-    @discardableResult
-    func replaceDayAggregates(_ aggregates: [CostUsageStoreDayAggregate]) -> Bool {
-        self.withDatabase(default: false) { database in
-            try Self.inTransaction(database) {
-                try Self.deleteHomeRows(database, table: "day_aggregates", home: self.home)
-                try Self.insertDayAggregates(database, aggregates: aggregates, home: self.home)
-            }
-            return true
-        }
-    }
 }
 
 // MARK: - Lineage, buffers, discovery, and accumulators

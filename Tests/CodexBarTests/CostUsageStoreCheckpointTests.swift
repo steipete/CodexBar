@@ -5,7 +5,7 @@ import Testing
 @Suite(.serialized)
 struct CostUsageStoreCheckpointTests {
     @Test
-    func `changed refresh updates only changed buckets without forcing a checkpoint`() async throws {
+    func `changed refresh writes only changed day model buckets`() async throws {
         let fixture = try ReadWorkFixture(fileCount: 2, rowsPerFile: 4)
         defer { fixture.remove() }
         var seed = fixture.canonical
@@ -24,12 +24,13 @@ struct CostUsageStoreCheckpointTests {
         }
         let loaded = fixture.store.syncLoadCodexScan(calendar: fixture.calendar)
         defer { loaded.release() }
+        try #require(loaded.cache.days["2026-07-01"]?.count == 100)
         var updated = loaded.cache
         updated.days["2026-07-01"]?["model-1"] = nil
         updated.days["2026-07-01"]?["model-2"] = [30, 1, 2]
         updated.days["2026-07-01"]?["new"] = [15, 0, 2]
         let candidate = updated
-        let (saved, work) = try await fixture.store.measureSQLWork { store in
+        let (saved, _) = try await fixture.store.measureSQLWork { store in
             store.saveCodexCache(
                 candidate,
                 calendar: fixture.calendar,
@@ -38,7 +39,6 @@ struct CostUsageStoreCheckpointTests {
                 receipt: loaded.receipt)
         }
         #expect(!saved.catchUpRequired)
-        #expect(work.checkpoints == 0)
         #expect(fixture.store.syncLoadCodexCache(calendar: fixture.calendar).days == updated.days)
     }
 

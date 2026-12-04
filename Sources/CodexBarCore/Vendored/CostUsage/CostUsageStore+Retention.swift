@@ -356,11 +356,9 @@ extension CostUsageStore {
                     calendar: calendar) else { break }
                 catchUpRequired = true
             }
-            // Under-budget native saves leave free pages available for the next append.
+            // Unchanged native saves use SQLite's normal WAL checkpoint policy.
             // Reclamation still checkpoints, and live page counts include uncheckpointed growth.
-            if try forceCheckpoint || (initialBytes > byteLimit || catchUpRequired)
-                && Self.scalarInt(database, "PRAGMA freelist_count") > 0
-            {
+            if try forceCheckpoint || Self.scalarInt(database, "PRAGMA freelist_count") > 0 {
                 try Self.reclaimFreePages(database)
             }
 

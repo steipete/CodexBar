@@ -192,8 +192,7 @@ extension CostUsageStore {
             maxFileBytes: fileBudgetBytes,
             requestedSinceDay: budgetProtectionWindow.sinceKey,
             requestedUntilDay: budgetProtectionWindow.untilKey,
-            calendar: calendar,
-            forceCheckpoint: false)
+            calendar: calendar)
         if result.catchUpRequired, self.fetchMetadata().previousReportPayload == nil,
            let previous = Self.previousReport(cache: cache, calendar: calendar, reportWindow: reportWindow)
         {

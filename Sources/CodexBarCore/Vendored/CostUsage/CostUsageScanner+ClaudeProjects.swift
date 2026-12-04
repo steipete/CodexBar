@@ -291,7 +291,7 @@ extension CostUsageScanner {
         if let index = components.lastIndex(of: "subagents"), index > 1 {
             return components[index - 1]
         }
-        return (Self.claudeTranscriptName(url) ?? url).deletingPathExtension().lastPathComponent
+        return url.deletingPathExtension().lastPathComponent
     }
 
     private static func claudeProjectKey(cwd: String) -> String {
