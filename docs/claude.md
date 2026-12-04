@@ -183,7 +183,7 @@ state can follow a read suppressed by the selected policy. Refresh retries withi
   The freshness probe reads only Keychain attributes with UI disabled and the credentials file's modification
   time. It never requests the Keychain credential payload, launches Claude, or grants access in the background.
   A changed timestamp can mean a login or token rotation; it does not prove the credential is valid. Custom
-  credential profiles use their own file timestamp, never the global Claude Code Keychain item. CodexBar saves
+  credential profiles use their own file and selected Keychain service timestamps, never an unrelated global item. CodexBar saves
   only the last failure time per profile so the guidance survives restarts and is shared with the bundled CLI;
   a readable credential clears it. Auto continues to configured CLI/Web sources under their existing access gates.
 - This setting only affects Claude OAuth Keychain prompting behavior; it does not switch your Claude usage source.
@@ -215,7 +215,13 @@ state can follow a read suppressed by the selected policy. Refresh retries withi
   - Explicit OAuth environment override, when configured.
   - CodexBar OAuth cache when available.
   - File fallback: `~/.claude/.credentials.json`.
-  - Claude CLI Keychain bootstrap/repair fallback: `Claude Code-credentials`.
+  - Claude CLI Keychain bootstrap/repair fallback: `Claude Code-credentials`. A nonempty `CLAUDE_CONFIG_DIR` selects
+    `Claude Code-credentials-<hash>`, where `<hash>` is the first eight SHA-256 hex digits of the NFC-normalized literal
+    directory string. `CLAUDE_SECURESTORAGE_CONFIG_DIR` takes precedence; an explicitly empty value selects the default
+    service. Paths are not expanded or resolved before hashing, matching Claude Code's service naming.
+  - Custom-profile caches and CLI session authorization also include the selected service in their ownership key, so path spellings with different
+    Keychain services cannot reuse each other's credentials or background CLI authorization. Older custom-profile caches are reloaded from the selected
+    credential source under the existing access policy. The default profile's cache identity is unchanged.
 - When a CodexBar-owned OAuth cache item's ACL rejects the current build, fresh credentials from an allowed source
   can replace that cache item using no-UI deletion and creation. A locked or inconclusive Keychain is preserved;
   failed ACL repairs back off for five minutes. This never deletes or recreates Claude Code's credential item.
@@ -228,7 +234,7 @@ state can follow a read suppressed by the selected policy. Refresh retries withi
   Rejected writes during CodexBar-owned token refresh retain the same recovery, bound to the refreshed credential;
   a delayed older write cannot replace a newer credential's recovery.
   This does not discover an external login or enable additional background reads of Claude Code's Keychain item.
-- For the default CLI profile, expired cached or file credentials can adopt a fresh CLI Keychain token after file fallback, even when its fingerprint was already observed during an earlier repair. Existing direct-read consent, prompt policy, cooldown, one-minute freshness-check throttle, and noninteractive-read checks still apply. Custom profiles are not recovered from the unscoped global item, and CLI credentials are never rewritten by this synchronization. Background recovery still requires the Always allow prompts policy; the default Only on user action policy requires an explicit Refresh.
+- Expired cached or file credentials can adopt a fresh token from the selected CLI Keychain service after file fallback, even when its fingerprint was already observed during an earlier repair. Existing direct-read consent, prompt policy, cooldown, per-service one-minute freshness-check throttle, and noninteractive-read checks still apply. Custom profiles never fall back to the default service, and CLI credentials are never rewritten by this synchronization. Background recovery still requires the Always allow prompts policy; the default Only on user action policy requires an explicit Refresh.
 - Credential selection does not rank unrelated sources by the largest `expiresAt`: expiry establishes validity,
   not account identity or issuance order. A valid profile file remains ahead of Keychain bootstrap. Keychain candidates
   are ordered by modification date (creation date as fallback); freshness sync reads only that newest item and never
@@ -650,6 +656,9 @@ mode. The additive field is omitted after recovery and from shell rows.
     visible, further Enter retries stop while the scoped weekly breakdown finishes refreshing. The existing capture
     timeout still bounds the wait; unmarked late redraws cannot be distinguished from a complete panel.
   - Extracts percent left/used and reset text near those headers.
+  - A credits-only panel with a supported `Usage credits` spent/limit line is valid. It uses the existing monthly
+    spend-cap window and leaves session and weekly quotas absent. An incomplete credits block still fails parsing;
+    usage-insight shares are never substituted for quota percentages.
   - When a reset date cannot be parsed, the menu preserves its description and normalizes leading `Reset` or `Resets` labels once, including scoped weekly limits.
   - Parses `Account:` and `Org:` lines when present.
   - Excludes the "What's contributing to your limits usage?" insights section from quota and identity parsing.
