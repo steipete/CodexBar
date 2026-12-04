@@ -17,6 +17,29 @@ enum OAuthLoopbackLoginError: Error, Equatable {
 enum OAuthLoopbackLogin {
     typealias URLOpener = @Sendable (URL) async -> Bool
 
+    /// Turns the shared callback verdict into a login outcome. `exchange` runs only for an accepted code.
+    static func finish(
+        _ callback: OAuthLoopbackCallback,
+        missingState missingStateMessage: String,
+        mismatchedState mismatchedStateMessage: String,
+        missingCode missingCodeMessage: String,
+        exchange: (_ code: String) async throws -> OAuthLoopbackLoginOutcome)
+        async throws -> OAuthLoopbackLoginOutcome
+    {
+        switch callback.verdict {
+        case let .accepted(code):
+            try await exchange(code)
+        case .rejected(.missingState):
+            .failed(missingStateMessage)
+        case .rejected(.mismatchedState):
+            .failed(mismatchedStateMessage)
+        case let .rejected(.providerError(error)):
+            error == "access_denied" ? .cancelled : .failed(error)
+        case .rejected(.missingCode):
+            .failed(missingCodeMessage)
+        }
+    }
+
     static let openInBrowser: URLOpener = { url in
         await MainActor.run {
             NSWorkspace.shared.open(url)

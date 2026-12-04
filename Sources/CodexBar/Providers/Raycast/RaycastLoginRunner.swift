@@ -37,28 +37,21 @@ enum RaycastLoginRunner {
             },
             onWaitingBrowser: { onPhaseChange?(.waitingBrowser) },
             complete: { callback, redirectURL in
-                if callback.stateMismatch {
-                    return .failed("Raycast login state mismatch.")
+                try await OAuthLoopbackLogin.finish(
+                    callback,
+                    missingState: "Raycast login state mismatch.",
+                    mismatchedState: "Raycast login state mismatch.",
+                    missingCode: "Raycast login did not return an authorization code.")
+                { code in
+                    let credentials = try await tokenClient.exchange(
+                        code: code,
+                        verifier: verifier,
+                        redirectURI: redirectURL.absoluteString)
+                    // Locked so an in-flight refresh can't overwrite this sign-in.
+                    try await store.lockedSave(credentials)
+                    onCredentialsCreated?()
+                    return .success(credentials.displayIdentity)
                 }
-                if let error = callback.error?.trimmingCharacters(in: .whitespacesAndNewlines), !error.isEmpty {
-                    return error == "access_denied" ? .cancelled : .failed(error)
-                }
-                guard callback.returnedState == state else {
-                    return .failed("Raycast login state mismatch.")
-                }
-                guard let code = callback.code?.trimmingCharacters(in: .whitespacesAndNewlines), !code.isEmpty
-                else {
-                    return .failed("Raycast login did not return an authorization code.")
-                }
-
-                let credentials = try await tokenClient.exchange(
-                    code: code,
-                    verifier: verifier,
-                    redirectURI: redirectURL.absoluteString)
-                // Locked so an in-flight refresh can't overwrite this sign-in.
-                try await store.lockedSave(credentials)
-                onCredentialsCreated?()
-                return .success(credentials.displayIdentity)
             })
         return Result(outcome: outcome)
     }

@@ -12,13 +12,20 @@ enum AntigravityLoginRunner {
         let outcome: Outcome
     }
 
+    typealias CodeExchange = @Sendable (
+        _ code: String,
+        _ redirectURL: URL,
+        _ oauthClient: AntigravityOAuthClient) async throws -> OAuthLoopbackLoginOutcome
+
     static func run(
         timeout: TimeInterval = 120,
         openURL: OAuthLoopbackLogin.URLOpener = OAuthLoopbackLogin.openInBrowser,
+        oauthClient suppliedClient: AntigravityOAuthClient? = nil,
+        exchangeCode: CodeExchange? = nil,
         onPhaseChange: (@Sendable (Phase) -> Void)? = nil,
         onCredentialsCreated: (@Sendable () -> Void)? = nil) async -> Result
     {
-        guard let oauthClient = AntigravityOAuthConfig.resolvedClient() else {
+        guard let oauthClient = suppliedClient ?? AntigravityOAuthConfig.resolvedClient() else {
             return Result(outcome: .failed(AntigravityOAuthConfig.missingCredentialsMessage))
         }
 
@@ -34,38 +41,34 @@ enum AntigravityLoginRunner {
             },
             onWaitingBrowser: { onPhaseChange?(.waitingBrowser) },
             complete: { callback, redirectURL in
-                // A state mismatch wins over any provider error.
-                if callback.stateMismatch {
-                    return .failed("State mismatch.")
+                // The page was already chosen from this same verdict.
+                try await OAuthLoopbackLogin.finish(
+                    callback,
+                    missingState: "Google login state mismatch.",
+                    mismatchedState: "State mismatch.",
+                    missingCode: "Google login did not return an authorization code.")
+                { code in
+                    if let exchangeCode {
+                        return try await exchangeCode(code, redirectURL, oauthClient)
+                    }
+                    let tokenResponse = try await Self.exchangeCodeForTokens(
+                        code: code,
+                        redirectURL: redirectURL,
+                        oauthClient: oauthClient)
+                    let email = try await Self.fetchUserEmail(accessToken: tokenResponse.accessToken)
+                    let credentials = AntigravityOAuthCredentials(
+                        accessToken: tokenResponse.accessToken,
+                        refreshToken: tokenResponse.refreshToken,
+                        expiryDate: Date().addingTimeInterval(TimeInterval(tokenResponse.expiresIn)),
+                        idToken: tokenResponse.idToken,
+                        email: email,
+                        projectID: nil,
+                        clientID: oauthClient.clientID,
+                        clientSecret: oauthClient.clientSecret)
+                    try AntigravityOAuthCredentialsStore().save(credentials)
+                    onCredentialsCreated?()
+                    return .success(email)
                 }
-                if let error = callback.error?.trimmingCharacters(in: .whitespacesAndNewlines), !error.isEmpty {
-                    return error == "access_denied" ? .cancelled : .failed(error)
-                }
-                guard callback.returnedState == state else {
-                    return .failed("Google login state mismatch.")
-                }
-                guard let code = callback.code?.trimmingCharacters(in: .whitespacesAndNewlines), !code.isEmpty
-                else {
-                    return .failed("Google login did not return an authorization code.")
-                }
-
-                let tokenResponse = try await Self.exchangeCodeForTokens(
-                    code: code,
-                    redirectURL: redirectURL,
-                    oauthClient: oauthClient)
-                let email = try await Self.fetchUserEmail(accessToken: tokenResponse.accessToken)
-                let credentials = AntigravityOAuthCredentials(
-                    accessToken: tokenResponse.accessToken,
-                    refreshToken: tokenResponse.refreshToken,
-                    expiryDate: Date().addingTimeInterval(TimeInterval(tokenResponse.expiresIn)),
-                    idToken: tokenResponse.idToken,
-                    email: email,
-                    projectID: nil,
-                    clientID: oauthClient.clientID,
-                    clientSecret: oauthClient.clientSecret)
-                try AntigravityOAuthCredentialsStore().save(credentials)
-                onCredentialsCreated?()
-                return .success(email)
             })
         return Result(outcome: outcome)
     }

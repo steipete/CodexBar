@@ -1847,6 +1847,7 @@
 "Local session cost estimates" = "Local session cost estimates";
 "Login Failed" = "Login Failed";
 "Login Successful" = "Login Successful";
+"Login failed, return to CodexBar and try again." = "Login failed, return to CodexBar and try again.";
 "Low Power Mode" = "Low Power Mode";
 "Managed Codex account data is unavailable." = "Managed Codex account data is unavailable.";
 "Managed Codex login in progress…" = "Managed Codex login in progress…";

@@ -13,18 +13,25 @@ enum OAuthLoopbackError: LocalizedError {
     }
 }
 
+/// The only accept/reject decision for a loopback callback. The browser page and every login
+/// runner read this and do not judge the query again.
+enum OAuthLoopbackVerdict: Equatable, Sendable {
+    case accepted(code: String)
+    case rejected(OAuthLoopbackRejection)
+}
+
+enum OAuthLoopbackRejection: Equatable, Sendable {
+    case missingState
+    case mismatchedState
+    case providerError(String)
+    case missingCode
+}
+
 struct OAuthLoopbackCallback: Equatable, Sendable {
     let code: String?
     let returnedState: String?
     let error: String?
-    let stateMismatch: Bool
-
-    init(code: String?, returnedState: String?, error: String?, stateMismatch: Bool = false) {
-        self.code = code
-        self.returnedState = returnedState
-        self.error = error
-        self.stateMismatch = stateMismatch
-    }
+    let verdict: OAuthLoopbackVerdict
 }
 
 /// Requests for other paths get a 404 instead of ending the wait: browsers also ask for `/favicon.ico`.
@@ -78,12 +85,51 @@ final class OAuthLoopbackServer: @unchecked Sendable {
         let code = components.queryItems?.first(where: { $0.name == "code" })?.value
         let returnedState = components.queryItems?.first(where: { $0.name == "state" })?.value
         let error = components.queryItems?.first(where: { $0.name == "error" })?.value
-        let stateMismatch = returnedState.map { $0 != expectedState } ?? false
+        let verdict = Self.verdict(
+            code: code,
+            returnedState: returnedState,
+            error: error,
+            expectedState: expectedState)
         return OAuthLoopbackCallback(
             code: code,
             returnedState: returnedState,
             error: error,
-            stateMismatch: stateMismatch)
+            verdict: verdict)
+    }
+
+    /// Accepts only a present code whose state is present and equal to `expectedState`.
+    /// A missing state is a rejection, not a match. An error param or a missing code is too.
+    static func verdict(
+        code: String?,
+        returnedState: String?,
+        error: String?,
+        expectedState: String) -> OAuthLoopbackVerdict
+    {
+        // State is checked first: a callback that is not ours is never exchanged,
+        // even when it also carries a provider error or a code.
+        guard let returnedState else {
+            return .rejected(.missingState)
+        }
+        guard Self.constantTimeEquals(Array(returnedState.utf8), Array(expectedState.utf8)) else {
+            return .rejected(.mismatchedState)
+        }
+        if let error = error?.trimmingCharacters(in: .whitespacesAndNewlines), !error.isEmpty {
+            return .rejected(.providerError(error))
+        }
+        guard let code = code?.trimmingCharacters(in: .whitespacesAndNewlines), !code.isEmpty else {
+            return .rejected(.missingCode)
+        }
+        return .accepted(code: code)
+    }
+
+    /// Same byte compare as `CLIServeDashboardAuth.constantTimeEquals`.
+    private static func constantTimeEquals(_ lhs: [UInt8], _ rhs: [UInt8]) -> Bool {
+        guard lhs.count == rhs.count else { return false }
+        var difference: UInt8 = 0
+        for index in lhs.indices {
+            difference |= lhs[index] ^ rhs[index]
+        }
+        return difference == 0
     }
 
     func start() async throws -> URL {
@@ -202,12 +248,17 @@ final class OAuthLoopbackServer: @unchecked Sendable {
 
     /// Headers are joined explicitly: browsers show a blank page if the header block lacks its final CRLF.
     static func httpResponse(for callback: OAuthLoopbackCallback) -> Data {
-        let success = !callback.stateMismatch && callback.error == nil && callback.code?.isEmpty == false
+        let success = switch callback.verdict {
+        case .accepted:
+            true
+        case .rejected:
+            false
+        }
         let status = success ? "200 OK" : "400 Bad Request"
         let title = success ? L("Login Successful") : L("Login Failed")
         let detail = success
             ? L("You can close this window and return to CodexBar.")
-            : L("You can close this window and try again.")
+            : L("Login failed, return to CodexBar and try again.")
         let html = """
         <!doctype html>
         <html>

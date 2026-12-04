@@ -58,4 +58,47 @@ struct RaycastLoginRunnerTests {
         #expect(StatusItemController.raycastLoginAlertInfo(
             for: RaycastLoginRunner.Result(outcome: .cancelled)) == nil)
     }
+
+    @Test
+    func `callback page and token exchange agree for each loopback result`() async throws {
+        let cases: [(OAuthCallbackProbe.Kind, OAuthLoopbackLoginOutcome, Bool)] = [
+            (.missingState, .failed("Raycast login state mismatch."), false),
+            (.mismatchedState, .failed("Raycast login state mismatch."), false),
+            (.providerError, .cancelled, false),
+            (.valid, .success(nil), true),
+        ]
+        for item in cases {
+            let directory = FileManager.default.temporaryDirectory
+                .appendingPathComponent("raycast-oauth-\(UUID().uuidString)", isDirectory: true)
+            defer { try? FileManager.default.removeItem(at: directory) }
+            let store = RaycastOAuthCredentialsStore(
+                fileURL: directory.appendingPathComponent("oauth_creds.json"))
+            let transport = ProviderHTTPTransportStub { request in
+                guard let http = HTTPURLResponse(
+                    url: request.url ?? RaycastOAuthConfig.tokenURL,
+                    statusCode: 200,
+                    httpVersion: nil,
+                    headerFields: nil)
+                else { throw URLError(.badServerResponse) }
+                let body = Data(
+                    #"{"access_token":"access","refresh_token":"refresh","expires_in":3600}"#.utf8)
+                return (body, http)
+            }
+            let page = OAuthLoopbackLoginHarness.PageCapture()
+            let result = await RaycastLoginRunner.run(
+                timeout: 10,
+                tokenClient: RaycastOAuthTokenClient(transport: transport),
+                credentialsStore: store,
+                openURL: OAuthLoopbackLoginHarness.open(item.0, into: page))
+            let requests = await transport.requests()
+            #expect(result.outcome == item.1)
+            OAuthLoopbackPageCopy.assert(page.load(), accepted: item.2)
+            #expect(requests.count == (item.2 ? 1 : 0))
+            if item.2 {
+                let body = try #require(requests.first?.httpBody)
+                let text = try #require(String(bytes: body, encoding: .utf8))
+                #expect(text.contains("code=abc"))
+            }
+        }
+    }
 }
