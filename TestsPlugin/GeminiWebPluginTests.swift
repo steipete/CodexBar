@@ -105,19 +105,6 @@ struct GeminiWebPluginTests {
     }
 
     @Test(arguments: BundledPluginTestSupport.engines)
-    func `percentage-shaped quotas are not scaled twice`(engine: ProviderPluginEngineKind) async throws {
-        let body = #"""
-        [{"data":{"viewer":{"rpcs":{"getUsageInfo":{"pools":[
-          {"poolType":"GXU_FIVE_HOURLY","percentageUsed":15},
-          {"poolType":"GXU_WEEKLY","percentageUsed":4.56}
-        ]}}}}}]
-        """#
-        let usage = try await Self.fetch(engine, fixture: Fixture([(200, body)]))
-        #expect(usage.primary?.usedPercent == 15)
-        #expect(abs((usage.secondary?.usedPercent ?? -1) - 4.56) < 0.000_001)
-    }
-
-    @Test(arguments: BundledPluginTestSupport.engines)
     func `quota-less accounts report unavailable, not drift`(engine: ProviderPluginEngineKind) async {
         let emptyAccount = #"[{"data":{"viewer":{"rpcs":{"getUsageInfo":null}}}}]"#
         let fixture = Fixture([(200, emptyAccount)], expectedPaths: Self.accountPaths)

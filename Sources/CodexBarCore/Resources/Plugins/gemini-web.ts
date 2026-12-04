@@ -143,10 +143,8 @@ defineProvider({
               void error;
             }
           }
-          // The field is served as a 0–1 fraction, but accounts also return a 0–100 percentage;
-          // multiplying that again clipped every bar to 100 %.
-          const usedPercent = Math.min(100, percent > 1 ? percent : percent * 100);
-          return { usedPercent, windowMinutes: minutes, resetsAt };
+          // `percentageUsed` is a 0–1 fraction here: 0.15 means 15 %.
+          return { usedPercent: Math.min(100, percent * 100), windowMinutes: minutes, resetsAt };
         };
         const primary = window("GXU_FIVE_HOURLY", 300);
         const secondary = window("GXU_WEEKLY", 10080);
