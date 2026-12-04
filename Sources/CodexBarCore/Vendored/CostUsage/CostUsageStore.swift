@@ -122,6 +122,7 @@ actor CostUsageStore {
         parserHash: CodexParserHash.value)
     static let cacheGeneration = "sqlite:\(CostUsageStore.schemaVersion)"
     static let compatiblePredecessorParserHashes: Set<String> = [
+        "ec1741e7e7d7a118", // xAI-only threshold correction preserves released native Codex accounting.
         "0e253ad335df6daa", // Preserve released rows and checkpoints while native tier evidence is reparsed.
         "51f8655d53d65b3d", // Current main before Terra and Luna Fast repricing.
         "ad011f05e9ab733a", // 0.84.0 rows and checkpoints survive Terra and Luna Fast repricing.

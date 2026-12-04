@@ -6,11 +6,11 @@ enum CursorBundledListPricing {
     private static let perMillion = 1e-6
 
     /// xAI API list prices (USD per 1M tokens). Applied only after a models.dev `xai` catalog miss.
-    /// Prompts above 200k tokens use the long-context rates.
+    /// Prompts from 200k tokens use the long-context rates.
     private static let grok: [String: CostUsagePricing.CodexPricing] = [
-        "grok-4.5": Self.rates(input: 2, cacheRead: 0.3, output: 6, above200K: (4, 0.6, 12)),
-        "grok-4.6": Self.rates(input: 2, cacheRead: 0.5, output: 6, above200K: (4, 1, 12)),
-        "grok-4.7": Self.rates(input: 2, cacheRead: 0.5, output: 6, above200K: (4, 1, 12)),
+        "grok-4.5": Self.rates(input: 2, cacheRead: 0.3, output: 6, from200K: (4, 0.6, 12)),
+        "grok-4.6": Self.rates(input: 2, cacheRead: 0.5, output: 6, from200K: (4, 1, 12)),
+        "grok-4.7": Self.rates(input: 2, cacheRead: 0.5, output: 6, from200K: (4, 1, 12)),
     ]
 
     /// Cursor's published Composer list prices (USD per 1M tokens). Cursor publishes no cache-write rate.
@@ -42,15 +42,16 @@ enum CursorBundledListPricing {
         input: Double,
         cacheRead: Double,
         output: Double,
-        above200K: (input: Double, cacheRead: Double, output: Double)? = nil) -> CostUsagePricing.CodexPricing
+        from200K: (input: Double, cacheRead: Double, output: Double)? = nil) -> CostUsagePricing.CodexPricing
     {
         CostUsagePricing.CodexPricing(
             inputCostPerToken: input * self.perMillion,
             outputCostPerToken: output * self.perMillion,
             cacheReadInputCostPerToken: cacheRead * self.perMillion,
-            thresholdTokens: above200K == nil ? nil : 200_000,
-            inputCostPerTokenAboveThreshold: above200K.map { $0.input * Self.perMillion },
-            outputCostPerTokenAboveThreshold: above200K.map { $0.output * Self.perMillion },
-            cacheReadInputCostPerTokenAboveThreshold: above200K.map { $0.cacheRead * Self.perMillion })
+            // The shared calculator uses an exclusive threshold; xAI's 200K tier is inclusive.
+            thresholdTokens: from200K == nil ? nil : 199_999,
+            inputCostPerTokenAboveThreshold: from200K.map { $0.input * Self.perMillion },
+            outputCostPerTokenAboveThreshold: from200K.map { $0.output * Self.perMillion },
+            cacheReadInputCostPerTokenAboveThreshold: from200K.map { $0.cacheRead * Self.perMillion })
     }
 }

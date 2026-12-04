@@ -48,6 +48,36 @@ struct CursorGrokComposerEstimateTests {
             from: events, calendar: calendar, modelsDevCatalog: ModelsDevCatalog(providers: [:]))
     }
 
+    @Test(arguments: [false, true])
+    func `grok long context pricing starts at 200000 prompt tokens`(catalogAvailable: Bool) {
+        let longRates = ModelsDevContextOver200KCost(input: 4, output: 12, cacheRead: 1)
+        var explicitTier = longRates
+        explicitTier.tier = .init(type: "context", size: 200_000)
+        let catalog = ModelsDevCatalog(providers: catalogAvailable ? [
+            "xai": ModelsDevProvider(id: "xai", name: "xAI", models: [
+                "grok-4.6": ModelsDevModel(
+                    id: "grok-4.6",
+                    cost: ModelsDevCost(
+                        input: 2,
+                        output: 6,
+                        cacheRead: 0.5,
+                        contextOver200K: longRates,
+                        tiers: [explicitTier])),
+            ]),
+        ] : [:])
+        let event = Self.event(
+            timestampMS: 1_700_000_000_000,
+            model: "grok-4.6",
+            input: 150_000,
+            output: 1000,
+            cacheRead: 50000,
+            totalCents: nil)
+        let report = CursorUsageEventsFetcher.makeDailyReport(
+            from: [event], calendar: Self.utcCalendar, modelsDevCatalog: catalog)
+        // xAI's inclusive 200K prompt tier counts cached reads but excludes output.
+        #expect(Self.approxEqual(report.data.first?.costUSD, 0.662))
+    }
+
     @Test
     func `estimates price grok from the xai catalog when total cents are omitted`() {
         let catalog = ModelsDevCatalog(providers: [
