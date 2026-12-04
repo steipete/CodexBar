@@ -13,11 +13,7 @@ extension URLSession: ProviderHTTPTransport {}
 
 extension URLSession {
     public func response(for request: URLRequest) async throws -> ProviderHTTPResponse {
-        let (data, response) = try await self.data(for: request)
-        guard let httpResponse = response as? HTTPURLResponse else {
-            throw URLError(.badServerResponse)
-        }
-        return ProviderHTTPResponse(data: data, response: httpResponse)
+        try await ProviderHTTPClient(session: self).response(for: request)
     }
 }
 
@@ -141,6 +137,10 @@ extension ProviderHTTPTransport {
         sleepBeforeRetry: @Sendable (TimeInterval) async throws -> Void) async throws -> ProviderHTTPResponse
     {
         var attempt = 0
+        func waitBeforeRetry(response: HTTPURLResponse?) async throws {
+            let delay = retryPolicy.delaySeconds(attempt: attempt, response: response)
+            if delay > 0 { try await sleepBeforeRetry(delay) }
+        }
 
         while true {
             do {
@@ -156,29 +156,16 @@ extension ProviderHTTPTransport {
                 else {
                     return providerResponse
                 }
-                try await Self.sleepBeforeRetry(
-                    policy: retryPolicy, attempt: attempt, response: httpResponse, sleep: sleepBeforeRetry)
+                try await waitBeforeRetry(response: httpResponse)
                 attempt += 1
             } catch {
                 guard retryPolicy.shouldRetry(request: request, attempt: attempt, error: error) else {
                     throw error
                 }
-                try await Self.sleepBeforeRetry(
-                    policy: retryPolicy, attempt: attempt, response: nil, sleep: sleepBeforeRetry)
+                try await waitBeforeRetry(response: nil)
                 attempt += 1
             }
         }
-    }
-
-    private static func sleepBeforeRetry(
-        policy: ProviderHTTPRetryPolicy,
-        attempt: Int,
-        response: HTTPURLResponse?,
-        sleep: @Sendable (TimeInterval) async throws -> Void) async throws
-    {
-        let delay = policy.delaySeconds(attempt: attempt, response: response)
-        guard delay > 0 else { return }
-        try await sleep(delay)
     }
 }
 
