@@ -122,9 +122,7 @@ public enum KimiProviderDescriptor {
                 widgetRowLimitResolver: { _, _ in 3 },
                 menuCard: ProviderMenuCardPresentation(
                     usageNotesResolver: { context in
-                        // The shared monthly Total usage pool reaches the snapshot only through the Code
-                        // API's ratio pool or the web membership statistics, so an API-key source can
-                        // leave it unreported while the pool still refuses requests.
+                        // Unused Code windows do not establish monthly headroom when Total usage is missing.
                         guard let snapshot = context.snapshot,
                               snapshot.primary != nil || snapshot.secondary != nil,
                               snapshot.extraRateWindows?.contains(where: { $0.id == "kimi-monthly" }) != true
