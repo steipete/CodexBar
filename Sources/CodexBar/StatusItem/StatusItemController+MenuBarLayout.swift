@@ -316,12 +316,18 @@ extension StatusItemController {
         for button: NSButton,
         gap: MenuBarLayoutGap) -> CGFloat
     {
-        // Eligible monochrome content uses a template; rich content retains native title rendering.
-        let title = rendered.statusImage == nil ? rendered.attributedTitle : NSAttributedString()
+        // Use one centered canvas for both monochrome and rich stacked rows.
+        let statusImage = rendered.statusImage ?? (rendered.leadingIcon == nil
+            ? MenuBarLayoutRenderer.richStackedStatusImage(
+                title: rendered.attributedTitle,
+                verticalAdjustment: rendered.verticalAdjustment,
+                appearance: button.effectiveAppearance)
+            : nil)
+        let title = statusImage == nil ? rendered.attributedTitle : NSAttributedString()
         if !button.attributedTitle.isEqual(to: title) {
             button.attributedTitle = title
         }
-        let image = rendered.statusImage ?? rendered.leadingIcon
+        let image = statusImage ?? rendered.leadingIcon
         if button.image !== image {
             button.image = image
         }
