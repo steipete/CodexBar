@@ -10,76 +10,44 @@ defineProvider({
     const domain = "gemini.google.com";
     if (ctx.browser.availability(domain) === "off")
       throw ctx.fail.missingCredential("Gemini app cookies are disabled.");
-    // UsagePageQuery from the public UsagePageSurface bundle; this is separate from Gemini CLI quotas.
+    // UsagePageQuery from the public UsagePageSurface bundle; separate from Gemini CLI quotas.
     const signature = "2/dWbCvkVB0X16r9NPnxifeOAAqdCqMf0xeWvau9yPy7g=";
     const variables = JSON.stringify({
       g1Request: { entrypoints: ["GEMINI_USAGE_SETTINGS_UPGRADE_BANNER"] },
       workspaceRequest: { recommendationsForSurfaceRequests: [] },
     });
-    // One Cookie header carries every Google account signed into the browser profile, but only the
-    // unprefixed URL resolves to that profile's default account. The web app reaches the other
-    // accounts through a `/u/N` prefix, so the same profile has to be asked under those prefixes as
-    // well. A profile whose every index answers "no quota" is indistinguishable from a dead cookie,
-    // so it hands over to the next browser profile instead of claiming a limit.
-    const accountPaths = ["", "/u/1", "/u/2", "/u/3"];
-    const urlFor = (prefix: string) =>
-      `https://${domain}${prefix}/_/BardChatUi/graphql/schemas/GEMINI_WEB_GRAPHQL/executeQuery` +
-      `?query_signature=${encodeURIComponent(signature)}&variables=${encodeURIComponent(variables)}`;
     const invalid = (): never => {
       throw ctx.fail.parseFailure("Gemini app usage response changed. Update CodexBar or report this.");
     };
-    const object = (value: unknown): Record<string, unknown> | undefined =>
-      value !== null && typeof value === "object" && !Array.isArray(value)
-        ? (value as Record<string, unknown>)
-        : undefined;
-    const has = (value: Record<string, unknown>, key: string) => Object.prototype.hasOwnProperty.call(value, key);
-    const hasPath = (error: Record<string, unknown>, expected: readonly string[]): boolean => {
-      const path = error.path;
-      return Array.isArray(path) && path.length === expected.length && expected.every((part, i) => path[i] === part);
-    };
-    // gRPC 7 (permission denied) and 16 (unauthenticated) on the usage RPC are how Google answers an
-    // account index that has no Gemini app quota; they are not evidence that the cookie is dead.
-    const isAccessAnswer = (error: Record<string, unknown>): boolean => {
-      const status = object(object(error.extensions)?.status);
-      if (status?.code === 7 || status?.code === 16) return true;
-      const details = status?.details;
-      if (!Array.isArray(details)) return false;
-      return details.some((detail) => {
-        const item = object(detail);
-        return (
-          item?.code === "UNAUTHENTICATED" ||
-          item?.reason === "UNAUTHENTICATED" ||
-          item?.code === "PERMISSION_DENIED" ||
-          item?.reason === "PERMISSION_DENIED"
-        );
-      });
-    };
-    let rejected = false;
-    let sawQuotaLess = false;
+    // Normalize object reads; required fields are validated where they are consumed.
+    const object = (value: unknown): Record<string, unknown> =>
+      value !== null && typeof value === "object" && !Array.isArray(value) ? (value as Record<string, unknown>) : {};
+    let attempted = false;
     for await (const session of ctx.browser.sessions(domain)) {
-      let emptyAccount = false;
-      for (const prefix of accountPaths) {
-        const response = await ctx.http.get(urlFor(prefix), {
+      attempted = true;
+      // A denied default account and a dead cookie have the same 7/16 response. Try this profile first.
+      for (const prefix of ["", "/u/1", "/u/2", "/u/3"]) {
+        const url =
+          `https://${domain}${prefix}/_/BardChatUi/graphql/schemas/GEMINI_WEB_GRAPHQL/executeQuery` +
+          `?query_signature=${encodeURIComponent(signature)}&variables=${encodeURIComponent(variables)}`;
+        const response = await ctx.http.get(url, {
           cookieSession: session.id,
-          headers: { Accept: "application/json", Referer: `https://${domain}/usage` },
+          headers: { Referer: `https://${domain}/usage` },
           retryPolicy: "transientIdempotent",
         });
-        const signIn =
+        const location = [301, 302, 303, 307, 308].includes(response.status) ? response.headers.location || "" : "";
+        if (/^https:\/\/(?:www\.)?google\.com\/sorry(?:\/|[?#]|$)/i.test(location)) {
+          throw ctx.fail.providerUnavailable(
+            "Google requires browser verification. Open gemini.google.com/usage in your signed-in browser, then refresh.",
+          );
+        }
+        if (
+          /^https:\/\/accounts\.google\.com(?:\/|$)/i.test(location) ||
           response.status === 401 ||
           response.status === 403 ||
-          (response.status === 200 && response.bodyText.trimStart().startsWith("<"));
-        // Only the unprefixed request speaks for the whole cookie. A sign-in answer on `/u/N` just
-        // means the profile has no such account index, so stop enumerating and keep the cookie.
-        if (signIn) {
-          if (prefix !== "") break;
-          ctx.browser.rejectCookie(domain, session);
-          rejected = true;
+          (response.status === 200 && response.bodyText.trimStart().startsWith("<"))
+        )
           break;
-        }
-        if (response.status === 302) {
-          if (prefix !== "") break;
-          throw ctx.fail.apiFailure("Gemini app returned HTTP 302.");
-        }
         if (response.status === 429) throw ctx.fail.rateLimited("Gemini app usage is rate limited.");
         if (response.status >= 500) throw ctx.fail.providerUnavailable("Gemini app usage is temporarily unavailable.");
         if (response.status !== 200) throw ctx.fail.apiFailure(`Gemini app returned HTTP ${response.status}.`);
@@ -91,58 +59,39 @@ defineProvider({
           return invalid();
         }
         if (!Array.isArray(results)) return invalid();
-        const entry = results
-          .map(object)
-          .find((result) => {
-            const data = object(result?.data);
-            return data !== undefined && has(data, "viewer");
-          });
+        const entry = results.map(object).find((entry) => Object.hasOwn(object(entry.data), "viewer"));
         if (!entry) return invalid();
-        const result = object(entry.data);
-        if (!result) return invalid();
-        const errors = Array.isArray(entry.errors)
-          ? entry.errors.map(object).filter((error) => error !== undefined)
-          : [];
-        if (result.viewer === null) {
-          if (prefix !== "") break;
-          ctx.browser.rejectCookie(domain, session);
-          rejected = true;
-          break;
-        }
-        const viewer = object(result.viewer);
-        if (!viewer) return invalid();
-        const rpcs = object(viewer.rpcs);
-        if (!rpcs) return invalid();
-        if (!has(rpcs, "getUsageInfo")) return invalid();
-        const rawUsage = rpcs.getUsageInfo;
-        // A literal null is the account's answer for "no Gemini app quota"; anything else has to be
-        // the documented object, so schema drift keeps failing as drift instead of probing accounts.
+        const viewer = object(entry.data).viewer;
+        if (viewer === null) break;
+        const rawUsage = object(object(viewer).rpcs).getUsageInfo;
         if (rawUsage === null) {
-          // Google answers a quota-less account index with gRPC 7/16 on the usage RPC, which is an
-          // access answer rather than a dead cookie. Any other usage error stays real drift.
-          const usageErrors = errors.filter((error) => hasPath(error, ["viewer", "rpcs", "getUsageInfo"]));
-          if (!usageErrors.every(isAccessAnswer)) return invalid();
-          emptyAccount = true;
+          const errors = Array.isArray(entry.errors) ? entry.errors.map(object) : [];
+          const usageErrors = errors.filter(
+            (error) => JSON.stringify(error.path) === '["viewer","rpcs","getUsageInfo"]',
+          );
+          if (
+            usageErrors.length === 0 ||
+            !usageErrors.every((error) => [7, 16].some((code) => code === object(object(error.extensions).status).code))
+          )
+            return invalid();
           continue;
         }
         const usage = object(rawUsage);
-        if (!usage || !Array.isArray(usage.pools)) return invalid();
-        const pools = usage.pools;
+        if (!Array.isArray(usage.pools)) return invalid();
+        const pools = usage.pools.map(object);
         const window = (type: string, minutes: number) => {
-          const pool = pools.map(object).find((pool) => pool?.poolType === type);
-          const percent = pool?.percentageUsed;
+          const pool = object(pools.find((pool) => pool.poolType === type));
+          const percent = pool.percentageUsed;
           if (typeof percent !== "number" || !Number.isFinite(percent) || percent < 0) return undefined;
-          const rawReset = object(pool?.gxu)?.windowRefreshesAt;
+          const rawReset = object(pool.gxu).windowRefreshesAt;
           let resetsAt: Date | undefined;
           if (typeof rawReset === "string" && /^\d{4}-\d{2}-\d{2}T/.test(rawReset)) {
             try {
-              const date = ctx.date.iso(rawReset);
-              if (Number.isFinite(date.getTime())) resetsAt = date;
+              resetsAt = ctx.date.iso(rawReset);
             } catch (error) {
-              void error;
+              void error; // Invalid resets do not hide valid usage.
             }
           }
-          // `percentageUsed` is a 0–1 fraction here: 0.15 means 15 %.
           return { usedPercent: Math.min(100, percent * 100), windowMinutes: minutes, resetsAt };
         };
         const primary = window("GXU_FIVE_HOURLY", 300);
@@ -157,14 +106,9 @@ defineProvider({
           dataConfidence: "exact",
         };
       }
-      // Every index answered "no quota" with an access status, which is indistinguishable from a dead
-      // cookie at the RPC level: give the next browser profile a turn instead of claiming a limit.
-      if (emptyAccount) {
-        sawQuotaLess = true;
-        continue;
-      }
+      ctx.browser.rejectCookie(domain, session);
     }
-    if (rejected || sawQuotaLess) throw ctx.fail.authenticationExpired("Sign in again at gemini.google.com/usage.");
+    if (attempted) throw ctx.fail.authenticationExpired("Sign in again at gemini.google.com/usage.");
     throw ctx.fail.missingCredential(
       `Sign in at gemini.google.com/usage. Supported browsers: ${ctx.browser.supportedBrowsers}. Or paste its Cookie header.`,
     );
