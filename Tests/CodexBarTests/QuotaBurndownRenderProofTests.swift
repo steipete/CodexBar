@@ -7,7 +7,7 @@ import Testing
 @MainActor
 struct QuotaBurndownRenderProofTests {
     enum Fixture: String, CaseIterable {
-        case session, weekly, monthly, claude, before, after
+        case session, weekly, monthly, claude, antigravity, before, after
     }
 
     @Test(arguments: Fixture.allCases, [false, true])
@@ -25,17 +25,48 @@ struct QuotaBurndownRenderProofTests {
                 .init(capturedAt: now.addingTimeInterval(-interval), usedPercent: 35, resetsAt: reset),
                 .init(capturedAt: now.addingTimeInterval(-interval / 2), usedPercent: 60, resetsAt: reset),
             ])
-        let histories = fixture == .claude ? [history, PlanUtilizationSeriesHistory(
-            name: .opus,
-            windowMinutes: 10080,
-            entries: [.init(capturedAt: now.addingTimeInterval(-7200), usedPercent: 30, resetsAt: reset)])] : [history]
-        let provider: UsageProvider = fixture == .claude ? .claude : .codex
+        let sessionReset = now.addingTimeInterval(2 * 3600)
+        let claudeReset = now.addingTimeInterval(4 * 86400)
+        let histories: [PlanUtilizationSeriesHistory] = switch fixture {
+        case .claude:
+            [history, PlanUtilizationSeriesHistory(
+                name: .opus,
+                windowMinutes: 10080,
+                entries: [.init(capturedAt: now.addingTimeInterval(-7200), usedPercent: 30, resetsAt: reset)])]
+        case .antigravity:
+            [
+                PlanUtilizationSeriesHistory(
+                    name: .session,
+                    windowMinutes: 300,
+                    entries: [
+                        .init(capturedAt: now.addingTimeInterval(-2 * 3600), usedPercent: 8, resetsAt: sessionReset),
+                        .init(capturedAt: now.addingTimeInterval(-3600), usedPercent: 24, resetsAt: sessionReset),
+                        .init(capturedAt: now.addingTimeInterval(-1800), usedPercent: 38, resetsAt: sessionReset),
+                    ]),
+                history,
+                PlanUtilizationSeriesHistory(
+                    name: .antigravityClaudeGPTWeekly,
+                    windowMinutes: 10080,
+                    entries: [
+                        .init(capturedAt: now.addingTimeInterval(-2 * 86400), usedPercent: 15, resetsAt: claudeReset),
+                        .init(capturedAt: now.addingTimeInterval(-86400), usedPercent: 32, resetsAt: claudeReset),
+                        .init(capturedAt: now.addingTimeInterval(-43200), usedPercent: 50, resetsAt: claudeReset),
+                    ]),
+            ]
+        default:
+            [history]
+        }
+        let provider: UsageProvider = switch fixture {
+        case .claude: .claude
+        case .antigravity: .antigravity
+        default: .codex
+        }
         let view = VStack(spacing: 0) {
             if fixture != .before {
                 QuotaBurndownChartMenuView(provider: provider, histories: histories, width: 400, referenceDate: now)
             }
-            if fixture == .after { Divider() }
-            if fixture == .before || fixture == .after {
+            if fixture == .after || fixture == .antigravity { Divider() }
+            if fixture == .before || fixture == .after || fixture == .antigravity {
                 PlanUtilizationHistoryChartMenuView(
                     provider: provider, histories: histories, width: 400, referenceDate: now)
             }

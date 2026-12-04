@@ -311,6 +311,62 @@ struct AntigravityQuotaHistoryTests {
         #expect(session.latestCapturedAt == hour.addingTimeInterval(10 * 60))
     }
 
+    @MainActor
+    @Test
+    func `structured summaries record separate Claude GPT session and weekly series`() async throws {
+        let store = UsageStorePlanUtilizationTests.makeStore()
+        let gemini5h = RateWindow(
+            usedPercent: 12,
+            windowMinutes: 300,
+            resetsAt: self.now.addingTimeInterval(3 * 3600),
+            resetDescription: nil)
+        let geminiWeekly = RateWindow(
+            usedPercent: 42,
+            windowMinutes: 10080,
+            resetsAt: self.now.addingTimeInterval(3 * 86400),
+            resetDescription: nil)
+        let claude5h = RateWindow(
+            usedPercent: 5,
+            windowMinutes: 300,
+            resetsAt: self.now.addingTimeInterval(4 * 3600),
+            resetDescription: nil)
+        let claudeWeekly = RateWindow(
+            usedPercent: 50,
+            windowMinutes: 10080,
+            resetsAt: self.now.addingTimeInterval(5 * 86400),
+            resetDescription: nil)
+        let snapshot = UsageSnapshot(
+            primary: geminiWeekly,
+            secondary: claudeWeekly,
+            extraRateWindows: [
+                .init(id: "antigravity-quota-summary-gemini-5h", title: "Gemini 5-hour", window: gemini5h),
+                .init(id: "antigravity-quota-summary-gemini-weekly", title: "Gemini weekly", window: geminiWeekly),
+                .init(id: "antigravity-quota-summary-3p-5h", title: "Claude/GPT 5-hour", window: claude5h),
+                .init(id: "antigravity-quota-summary-3p-weekly", title: "Claude/GPT weekly", window: claudeWeekly),
+            ],
+            updatedAt: self.now)
+
+        await store.recordPlanUtilizationHistorySample(provider: .antigravity, snapshot: snapshot, now: self.now)
+        let histories = store.planUtilizationHistory(for: .antigravity)
+
+        #expect(Set(histories.map(\.name)) == [
+            .session,
+            .weekly,
+            .antigravityClaudeGPTSession,
+            .antigravityClaudeGPTWeekly,
+        ])
+        #expect(histories.first { $0.name == .antigravityClaudeGPTSession }?.entries.last?.usedPercent == 5)
+        #expect(histories.first { $0.name == .antigravityClaudeGPTWeekly }?.entries.last?.usedPercent == 50)
+
+        let chart = PlanUtilizationHistoryChartMenuView._modelSnapshotForTesting(
+            histories: histories,
+            provider: .antigravity,
+            snapshot: snapshot,
+            referenceDate: self.now)
+        #expect(chart.visibleSeries == ["weekly:10080", "antigravityClaudeGPTWeekly:10080"])
+        #expect(chart.visibleSeriesTitles == ["Gemini weekly", "Claude/GPT weekly"])
+    }
+
     private func poolSnapshot() -> UsageSnapshot {
         UsageSnapshot(
             primary: .init(usedPercent: 82, windowMinutes: nil, resetsAt: self.now, resetDescription: nil),
