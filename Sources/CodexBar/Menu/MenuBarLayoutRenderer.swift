@@ -690,7 +690,7 @@ final class MenuBarLayoutRenderer {
         return image
     }
 
-    private static func prepareImageTitle(
+    static func prepareImageTitle(
         _ title: NSAttributedString, x: CGFloat = 0, verticalAdjustment: Int = 0)
         -> (title: NSAttributedString, bounds: NSRect, rect: NSRect)
     {
@@ -715,26 +715,6 @@ final class MenuBarLayoutRenderer {
         let y = floor((22 - bounds.height) / 2) - bounds.minY + CGFloat(verticalAdjustment)
         let rect = NSRect(x: x - bounds.minX, y: y, width: bounds.width, height: bounds.height)
         return (immutableTitle, bounds, rect)
-    }
-
-    /// Keep rich stacked rows on the same centered image canvas as monochrome rows.
-    /// A native multiline title can change line spacing when baselineOffset is adjusted.
-    static func richStackedStatusImage(
-        title: NSAttributedString,
-        verticalAdjustment: Int,
-        appearance: NSAppearance) -> NSImage?
-    {
-        guard title.string.filter(\.isNewline).count == 1 else { return nil }
-        let prepared = Self.prepareImageTitle(title, verticalAdjustment: verticalAdjustment)
-        let size = NSSize(width: max(1, ceil(prepared.bounds.width)), height: 22)
-        let image = NSImage(size: size, flipped: false) { _ in
-            appearance.performAsCurrentDrawingAppearance {
-                prepared.title.draw(with: prepared.rect, options: [.usesLineFragmentOrigin, .usesFontLeading])
-            }
-            return true
-        }
-        image.isTemplate = false
-        return image
     }
 
     /// nil == resolved to .hidden (render nothing, no separator). A returned .conditional
