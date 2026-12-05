@@ -415,10 +415,11 @@ Recognized Gemini 3.1 Pro product and effort aliases use the catalog’s preview
 recorded breakdown names. See [model pricing](model-pricing.md) for the supported aliases.
 
 Local history reads only the existing recognized roots: `~/.gemini/antigravity-cli/conversations/*.db`,
-`~/.gemini/antigravity/*.db`, and `~/.gemini/antigravity/conversations/*.db`. `GEMINI_CLI_HOME` replaces
+`~/.gemini/antigravity-acp/conversations/*.db`, `~/.gemini/antigravity/*.db`, and `~/.gemini/antigravity/conversations/*.db`. `GEMINI_CLI_HOME` replaces
 `~/.gemini` as the primary home. **Settings → Providers → Antigravity → Additional Gemini profile homes**
 lets you opt in to other homes with a folder picker and remove them individually. Select each profile's
 Gemini directory (usually its `.gemini` directory), not its parent HOME or its `conversations` directory.
+For T3 Code, select the profile directory containing `antigravity-acp`.
 The CLI reads the same `antigravityAdditionalProfileHomes` array from the Antigravity provider entry in
 `~/.codexbar/config.json` (or `CODEXBAR_CONFIG`):
 
@@ -434,7 +435,7 @@ The CLI reads the same `antigravityAdditionalProfileHomes` array from the Antigr
 ```
 
 Use absolute paths or `~/…` relative to the refresh environment's HOME. An empty or omitted list keeps
-single-home behavior. Each selected home contributes the same three recognized directories; CodexBar never
+single-home behavior. Each selected home contributes the same recognized directories; CodexBar never
 discovers additional homes from running processes or by traversing unrelated directories. Duplicate paths
 (including symlink aliases) are scanned once. Copied databases retaining their conversation filename are
 deduplicated by conversation and row/request identity; distinct conversations remain separate. Conflicting
@@ -461,6 +462,11 @@ they count as estimated at $0; without pricing, their cost remains absent. Named
 named unpriced model rows from other days. These figures are not Antigravity
 charges or credit deductions, and these entry points do not expand the supported timestamp layouts described below.
 Local reads use cached or built-in prices first. Routine catalog updates run in the background; `codexbar cost --provider antigravity --refresh` may wait for a bounded pricing refresh when a recorded model has no known rate. Empty or absent history never starts a pricing download. Historical requests use prices applicable to their event timestamps.
+
+Exact numeric overrides in [custom-pricing.json](model-pricing.md#custom-pricing-overlay) take precedence over
+catalog and built-in estimates. Use the recorded model ID as a bare key or as `antigravity/<recorded-model>`.
+Each priced history scan reloads the overlay. A matching row with a missing consumed token rate stays unpriced;
+recorded model names and token counts remain unchanged.
 
 SQLite is authoritative when present. An unreadable root, malformed database, unsupported event layout, or exhausted
 budget never authorizes replacement by a smaller/stale JSONL cache. A database that describes its own tables and no
