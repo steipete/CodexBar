@@ -1080,7 +1080,10 @@ public struct KiroStatusProbe: Sendable {
             (\d+(?:,\d{3})*(?:\.\d*)?)/(\d+(?:,\d{3})*(?:\.\d*)?)
         (\h+credits\h+used)?(?:,?\h+expires\h+in\h+(\d+)\h+days?)?
         /#
-        let unwrapped = text.replacingOccurrences(
+        let lines = text.split(whereSeparator: \.isNewline).map {
+            $0.trimmingCharacters(in: .whitespaces.union(CharacterSet(charactersIn: "┃│|")))
+        }
+        let unwrapped = lines.joined(separator: "\n").replacingOccurrences(
             of: #"\h*\R\h*(expires in \d+ days?)\h*(?=\R|$)"#,
             with: " $1",
             options: .regularExpression)
@@ -1099,7 +1102,7 @@ public struct KiroStatusProbe: Sendable {
             }
 
             guard let grant = line.wholeMatch(of: grantPattern),
-                  grant.1 == "Bonus credits" || (inBonusSection && grant.4 != nil),
+                  grant.1?.lowercased().hasSuffix("bonus credits") == true || (inBonusSection && grant.4 != nil),
                   let grantUsed = Double(grant.2.replacingOccurrences(of: ",", with: "")),
                   let grantTotal = Double(grant.3.replacingOccurrences(of: ",", with: ""))
             else {

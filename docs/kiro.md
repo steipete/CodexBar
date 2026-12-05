@@ -89,6 +89,9 @@ the chat loop, not browser authentication; the preflight contains offline backgr
   - `windowMinutes`: the monthly sentinel when a reset date is known, so the gauge gets calendar-month pace,
     a Plan Usage history series, and the recorded quota burndown.
 - **Secondary window**: Bonus credits (when present).
+  - CLI reports accept legacy `Bonus credits:` rows, named legacy labels, and grant rows under a
+    `Bonus credits` heading. Multiple grants are summed in the existing bonus gauge; its expiry is the
+    earliest reported grant expiry, not the expiry of the entire balance. Monthly plan credits stay separate.
   - Parsed from `Bonus credits: X.XX/Y credits used`. Always CLI-sourced. When `GetUsageLimits` includes a
     non-empty `bonuses[]` array, CodexBar keeps the CLI plan gauge instead of treating bonus spend as plan
     usage; overage enrichment still applies.
