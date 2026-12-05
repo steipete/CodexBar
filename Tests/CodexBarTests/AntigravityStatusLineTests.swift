@@ -41,6 +41,32 @@ struct AntigravityStatusLineTests {
     }
 
     @Test
+    func `epoch resets are unknown in both official events and existing snapshots`() throws {
+        let env = try GeminiTestEnvironment()
+        defer { env.cleanup() }
+        let url = AntigravityStatusLine.fileURL(home: env.homeURL)
+        let observed = Date(timeIntervalSince1970: 1_800_000_000)
+        let event = Data(#"""
+        {"quota":{"3p-5h":{"remaining_fraction":1,"reset_time":"1970-01-01T00:00:00Z","reset_in_seconds":0},
+                  "3p-weekly":{"remaining_fraction":1,"reset_time":"1970-01-01T00:00:00Z","reset_in_seconds":600}}}
+        """#.utf8)
+        try AntigravityStatusLine.capture(event, at: observed, to: url)
+        let captured = try AntigravityStatusLine.read(from: url)
+        #expect(try #require(captured.quota["3p-5h"]).reset == nil)
+        #expect(captured.quota["3p-weekly"]?.reset == observed.addingTimeInterval(600))
+
+        let old = AntigravityStatusLine.Snapshot(capturedAt: observed, quota: [
+            "3p-5h": .init(fraction: 1, amount: nil, reset: Date(timeIntervalSince1970: 0)),
+        ])
+        try JSONEncoder().encode(old).write(to: url)
+        let usage = try AntigravityStatusLine.read(from: url).usage()
+        let window = try #require(usage.extraRateWindows?.first?.window)
+        #expect(window.remainingPercent == 100)
+        #expect(window.resetsAt == nil)
+        #expect(usage.updatedAt == observed)
+    }
+
+    @Test
     func `empty malformed stale and duplicate events preserve the last valid capture`() throws {
         let env = try GeminiTestEnvironment()
         defer { env.cleanup() }
