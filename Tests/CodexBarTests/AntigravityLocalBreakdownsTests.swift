@@ -351,23 +351,62 @@ struct AntigravityLocalBreakdownsTests {
         #expect(corrupt.historyCoverageIsEstablished)
         #expect(corrupt.last30DaysTokens == 561)
 
-        // Locked conversation_summaries.db fails soft after busy timeout without failing the scan.
-        try FileManager.default.removeItem(at: cliSummaryDBURL)
-        try Self.createConversationSummariesDB(at: cliSummaryDBURL, rows: [
-            (id: "session-titled", title: "Locked title", preview: "", workspaceURIs: "[]"),
-        ])
-        let lockConn = try Fixture.open(cliSummaryDBURL)
+        // Locked conversation_summaries.db fails soft after at most one busy wait without stalling per session.
+        let lockedFixture = try Fixture()
+        let lockedSessionIDs = (1...25).map { String(format: "session-locked-%02d", $0) }
+        for sessionID in lockedSessionIDs {
+            let dbURL = try lockedFixture.database(sessionID, blobs: [Fixture.blob(model: "fixture-model-a")])
+            try Self.insertTrajectoryMetadata(
+                at: dbURL,
+                blob: Self.trajectoryMetadataBlob(field7: "file:///Users/dev/project-locked"))
+        }
+        let lockedSummaryURL = lockedFixture.root
+            .appendingPathComponent(".gemini/antigravity-cli/conversation_summaries.db", isDirectory: false)
+        try Self.createConversationSummariesDB(
+            at: lockedSummaryURL,
+            rows: lockedSessionIDs.map { (id: $0, title: "Locked title", preview: "", workspaceURIs: "[]") })
+        let lockConn = try Fixture.open(lockedSummaryURL)
         defer { sqlite3_close(lockConn) }
         try Fixture.execute(lockConn, "BEGIN EXCLUSIVE")
-        let locked = try await fixture.snapshot()
+        let clock = ContinuousClock()
+        let lockedElapsed = try await clock.measure {
+            let locked = try await lockedFixture.snapshot()
+            #expect(locked.sessions.count == 25)
+            #expect(locked.sessions.allSatisfy { $0.title == nil })
+            #expect(locked.detailsAreComplete)
+            #expect(locked.historyCoverageIsEstablished)
+            #expect(locked.last30DaysTokens == 25 * 187)
+        }
         _ = sqlite3_exec(lockConn, "ROLLBACK", nil, nil, nil)
-        #expect(locked.sessions.allSatisfy { $0.title == nil })
-        #expect(locked.detailsAreComplete)
-        #expect(locked.historyCoverageIsEstablished)
-        #expect(locked.last30DaysTokens == 561)
+        #expect(lockedElapsed < .milliseconds(1500))
 
-        // Direct AntigravityLocalBreakdowns.build also fails soft if .gemini/antigravity/conversation_summaries.db
-        // is corrupt or locked.
+        // Direct AntigravityLocalBreakdowns.build also fails soft quickly if
+        // .gemini/antigravity/conversation_summaries.db is locked or corrupt.
+        let lockedReportResult = try lockedFixture.report()
+        let lockedAllowedDays = Set(lockedReportResult.report.data.map(\.date))
+        try FileManager.default.removeItem(at: lockedSummaryURL)
+        let lockedAppSummaryURL = lockedFixture.root
+            .appendingPathComponent(".gemini/antigravity/conversation_summaries.db", isDirectory: false)
+        try Self.createConversationSummariesDB(
+            at: lockedAppSummaryURL,
+            rows: lockedSessionIDs.map { (id: $0, title: "Locked app title", preview: "", workspaceURIs: "[]") })
+        let appLockConn = try Fixture.open(lockedAppSummaryURL)
+        defer { sqlite3_close(appLockConn) }
+        try Fixture.execute(appLockConn, "BEGIN EXCLUSIVE")
+        let directLockedElapsed = clock.measure {
+            let directLocked = AntigravityLocalBreakdowns.build(
+                from: lockedReportResult,
+                allowedDays: lockedAllowedDays,
+                calendar: Fixture.calendar,
+                pricing: nil,
+                context: lockedFixture.context)
+            #expect(directLocked.isComplete)
+            #expect(directLocked.sessions.count == 25)
+            #expect(directLocked.sessions.allSatisfy { $0.title == nil })
+        }
+        _ = sqlite3_exec(appLockConn, "ROLLBACK", nil, nil, nil)
+        #expect(directLockedElapsed < .milliseconds(1000))
+
         let reportResult = try fixture.report()
         let allowedDays = Set(reportResult.report.data.map(\.date))
         try FileManager.default.removeItem(at: cliSummaryDBURL)

@@ -247,6 +247,7 @@ enum AntigravityLocalBreakdowns {
         var titles: [String: String] = [:]
         #if canImport(SQLite3) || canImport(CSQLite3)
         for databaseURL in Self.summaryDatabaseURLs(context: context) {
+            if Task.isCancelled { break }
             let missing = sessionIDs.filter { titles[$0] == nil }
             guard !missing.isEmpty else { break }
             Self.readSummaryTitles(from: databaseURL, sessionIDs: missing.sorted(), into: &titles)
@@ -308,14 +309,22 @@ enum AntigravityLocalBreakdowns {
 
         let transient = unsafeBitCast(-1, to: sqlite3_destructor_type.self)
         for sessionID in sessionIDs {
+            if Task.isCancelled { break }
             sqlite3_reset(statement)
             sqlite3_clear_bindings(statement)
             sqlite3_bind_text(statement, 1, sessionID, -1, transient)
-            guard sqlite3_step(statement) == SQLITE_ROW else { continue }
-            if let title = Self.trimmedSQLiteString(statement, column: 0)
-                ?? Self.trimmedSQLiteString(statement, column: 1)
-            {
-                titles[sessionID] = title
+            let stepResult = sqlite3_step(statement)
+            if stepResult == SQLITE_ROW {
+                if let title = Self.trimmedSQLiteString(statement, column: 0)
+                    ?? Self.trimmedSQLiteString(statement, column: 1)
+                {
+                    titles[sessionID] = title
+                }
+            } else if stepResult == SQLITE_DONE {
+                continue
+            } else {
+                // Abandon this database on SQLITE_BUSY or other step errors instead of repeating busy waits.
+                break
             }
         }
     }
