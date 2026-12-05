@@ -142,107 +142,75 @@ struct AntigravityMenuBarVisualParityTests {
     }
 
     @Test
-    func `combined primary and secondary metric resolves displays and excludes properly`() throws {
-        let descriptor = AntigravityProviderDescriptor.descriptor
-        #expect(descriptor.menuBarMetrics.supported.contains(.primaryAndSecondary))
-
+    func `menu bar layout renders antigravity combined session and weekly lanes`() {
         let now = Date(timeIntervalSince1970: 1_800_000_000)
+        let (store, settings) = Self.makeAntigravityStore(
+            suiteName: "AntigravityMenuBarVisualParityTests-layout",
+            now: now)
+        let layout = MenuBarLayout(lines: [[
+            .icon, .percent(window: .session), .separatorDot, .percent(window: .weekly),
+        ]])
+        settings.setMenuBarLayout(layout, for: .antigravity)
+        #expect(settings.menuBarLayout(for: .antigravity) == layout)
+
         let quotaSummarySnapshot = Self.quotaSummarySnapshot(
             now: now,
             gemini5hUsed: 27,
             geminiWeeklyUsed: 18,
             thirdParty5hUsed: 12,
             thirdPartyWeeklyUsed: 36)
-        let resolvedWindow = try #require(MenuBarMetricWindowResolver.rateWindow(
-            preference: .primaryAndSecondary,
+        let icon = IconRenderer.makeIcon(
+            primaryRemaining: 73,
+            weeklyRemaining: 64,
+            creditsRemaining: nil,
+            stale: false,
+            style: .antigravity)
+        let data = store.menuBarLayoutRenderData(
             provider: .antigravity,
             snapshot: quotaSummarySnapshot,
-            supportsAverage: false,
-            now: now))
-        #expect(resolvedWindow.usedPercent == 36)
-        #expect(resolvedWindow.windowMinutes == 10080)
-
-        let store = Self.makeAntigravityStore(
-            suiteName: "AntigravityMenuBarVisualParityTests-combined",
+            iconKey: "antigravity",
+            accountLabel: nil,
+            costs: MenuBarLayoutCostValues(today: nil, last30Days: nil, todayUSD: nil, last30DaysUSD: nil),
+            includeLocalDerivedData: false,
             now: now)
+        #expect(data.session?.usedPercent == 27)
+        #expect(data.weekly?.usedPercent == 36)
 
-        let percentText = StatusItemController.combinedSessionWeeklyDisplayText(
-            for: .antigravity,
-            snapshot: quotaSummarySnapshot,
-            percentWindow: resolvedWindow,
-            showUsed: true,
-            showsResetTimeWhenExhausted: true,
-            now: now)
-        #expect(percentText == "5h 27% · W 36%")
+        let renderer = MenuBarLayoutRenderer()
+        let usedRendered = renderer.render(
+            layout: settings.menuBarLayout(for: .antigravity),
+            data: data,
+            icon: icon,
+            options: MenuBarLayoutRenderOptions(
+                size: .regular,
+                highContrast: false,
+                showUsed: true,
+                conditionals: [],
+                appearanceName: NSAppearance.Name.aqua.rawValue,
+                isDebugApp: false,
+                now: now))
+        #expect(usedRendered.leadingIcon != nil)
+        #expect(usedRendered.attributedTitle.string
+            .trimmingCharacters(in: .whitespaces) == "5h 27%\u{2009}·\u{2009}W 36%")
 
-        let exhaustedSessionSnapshot = Self.quotaSummarySnapshot(
-            now: now,
-            gemini5hUsed: 100,
-            gemini5hResetsAt: now.addingTimeInterval(3600),
-            geminiWeeklyUsed: 40,
-            thirdParty5hUsed: 10,
-            thirdPartyWeeklyUsed: 25)
-        let exhaustedSessionResolved = MenuBarMetricWindowResolver.rateWindow(
-            preference: .primaryAndSecondary,
-            provider: .antigravity,
-            snapshot: exhaustedSessionSnapshot,
-            supportsAverage: false,
-            now: now)
-        let exhaustedText = StatusItemController.combinedSessionWeeklyDisplayText(
-            for: .antigravity,
-            snapshot: exhaustedSessionSnapshot,
-            percentWindow: exhaustedSessionResolved,
-            showUsed: true,
-            showsResetTimeWhenExhausted: true,
-            now: now)
-        #expect(exhaustedText == "5h ↻ in 1h · W 40%")
+        let remainingRendered = renderer.render(
+            layout: settings.menuBarLayout(for: .antigravity),
+            data: data,
+            icon: icon,
+            options: MenuBarLayoutRenderOptions(
+                size: .regular,
+                highContrast: false,
+                showUsed: false,
+                conditionals: [],
+                appearanceName: NSAppearance.Name.darkAqua.rawValue,
+                isDebugApp: false,
+                now: now))
+        #expect(remainingRendered.leadingIcon != nil)
+        #expect(
+            remainingRendered.attributedTitle.string.trimmingCharacters(in: .whitespaces)
+                == "5h 73%\u{2009}·\u{2009}W 64%")
 
-        // Only Gemini 5h exhausted while Gemini weekly and Claude/GPT remain available -> stays eligible.
-        store._setSnapshotForTesting(exhaustedSessionSnapshot, provider: .antigravity)
-        let partialExhaustion = store.providerWithHighestUsage(candidateProviders: [.antigravity], now: now)
-        #expect(partialExhaustion?.provider == .antigravity)
-
-        // Gemini family 100%/100% exhausted while Claude/GPT family is 10%/20% -> stays eligible.
-        let oneFamilyBlockedSnapshot = Self.quotaSummarySnapshot(
-            now: now,
-            gemini5hUsed: 100,
-            gemini5hResetsAt: now.addingTimeInterval(3600),
-            geminiWeeklyUsed: 100,
-            geminiWeeklyResetsAt: now.addingTimeInterval(86400),
-            thirdParty5hUsed: 10,
-            thirdPartyWeeklyUsed: 20)
-        store._setSnapshotForTesting(oneFamilyBlockedSnapshot, provider: .antigravity)
-        #expect(store.providerWithHighestUsage(candidateProviders: [.antigravity], now: now)?.provider == .antigravity)
-
-        // One binding cadence exhausted in every family (Gemini 5h = 100%, Claude/GPT weekly = 100%) -> excluded.
-        let eachFamilyBlockedSnapshot = Self.quotaSummarySnapshot(
-            now: now,
-            gemini5hUsed: 100,
-            gemini5hResetsAt: now.addingTimeInterval(3600),
-            geminiWeeklyUsed: 10,
-            thirdParty5hUsed: 20,
-            thirdPartyWeeklyUsed: 100,
-            thirdPartyWeeklyResetsAt: now.addingTimeInterval(86400))
-        store._setSnapshotForTesting(eachFamilyBlockedSnapshot, provider: .antigravity)
-        #expect(store.providerWithHighestUsage(candidateProviders: [.antigravity], now: now) == nil)
-
-        // All lanes across all families exhausted -> Antigravity is excluded.
-        let fullyExhaustedSnapshot = Self.quotaSummarySnapshot(
-            now: now,
-            gemini5hUsed: 100,
-            gemini5hResetsAt: now.addingTimeInterval(3600),
-            geminiWeeklyUsed: 100,
-            thirdParty5hUsed: 100,
-            thirdPartyWeeklyUsed: 100)
-        store._setSnapshotForTesting(fullyExhaustedSnapshot, provider: .antigravity)
-        #expect(store.providerWithHighestUsage(candidateProviders: [.antigravity], now: now) == nil)
-    }
-
-    @Test
-    func `primary and secondary metric handles partial lanes compact fallback and legacy snapshots`() throws {
-        let now = Date(timeIntervalSince1970: 1_800_000_000)
-
-        // 1. Weekly-only quota summary -> resolves to weekly window and renders weekly lane only.
+        // Partial weekly-only quota summary leaves session unavailable while rendering weekly lane.
         let weeklyOnly = UsageSnapshot(
             primary: nil,
             secondary: nil,
@@ -264,161 +232,28 @@ struct AntigravityMenuBarVisualParityTests {
                 accountEmail: nil,
                 accountOrganization: nil,
                 loginMethod: "Pro"))
-        let weeklyResolved = try #require(MenuBarMetricWindowResolver.rateWindow(
-            preference: .primaryAndSecondary,
+        let weeklyOnlyData = store.menuBarLayoutRenderData(
             provider: .antigravity,
             snapshot: weeklyOnly,
-            supportsAverage: false,
-            now: now))
-        #expect(weeklyResolved.usedPercent == 42)
-        #expect(weeklyResolved.windowMinutes == 10080)
-
-        // 2. Session-only quota summary -> resolves to session window.
-        let sessionOnly = UsageSnapshot(
-            primary: nil,
-            secondary: nil,
-            tertiary: nil,
-            extraRateWindows: [
-                NamedRateWindow(
-                    id: "antigravity-quota-summary-gemini-5h",
-                    title: "Gemini Models Five Hour Limit",
-                    window: RateWindow(
-                        usedPercent: 33,
-                        windowMinutes: 300,
-                        resetsAt: now.addingTimeInterval(3600),
-                        resetDescription: nil),
-                    usageKnown: true),
-            ],
-            updatedAt: now,
-            identity: ProviderIdentitySnapshot(
-                providerID: .antigravity,
-                accountEmail: nil,
-                accountOrganization: nil,
-                loginMethod: "Pro"))
-        let sessionResolved = try #require(MenuBarMetricWindowResolver.rateWindow(
-            preference: .primaryAndSecondary,
-            provider: .antigravity,
-            snapshot: sessionOnly,
-            supportsAverage: false,
-            now: now))
-        #expect(sessionResolved.usedPercent == 33)
-        #expect(sessionResolved.windowMinutes == 300)
-
-        // 3. Compact-fallback-only extra windows -> resolves to most constrained known fallback window.
-        let compactOnly = UsageSnapshot(
-            primary: nil,
-            secondary: nil,
-            tertiary: nil,
-            extraRateWindows: [
-                NamedRateWindow(
-                    id: "antigravity-compact-fallback-a",
-                    title: "Model A",
-                    window: RateWindow(usedPercent: 20, windowMinutes: nil, resetsAt: nil, resetDescription: nil),
-                    usageKnown: true),
-                NamedRateWindow(
-                    id: "antigravity-compact-fallback-b",
-                    title: "Model B",
-                    window: RateWindow(usedPercent: 64, windowMinutes: nil, resetsAt: nil, resetDescription: nil),
-                    usageKnown: true),
-            ],
-            updatedAt: now,
-            identity: ProviderIdentitySnapshot(
-                providerID: .antigravity,
-                accountEmail: nil,
-                accountOrganization: nil,
-                loginMethod: nil))
-        let compactResolved = try #require(MenuBarMetricWindowResolver.rateWindow(
-            preference: .primaryAndSecondary,
-            provider: .antigravity,
-            snapshot: compactOnly,
-            supportsAverage: false,
-            now: now))
-        #expect(compactResolved.usedPercent == 64)
-        #expect(StatusItemController.combinedSessionWeeklyDisplayText(
-            for: .antigravity,
-            snapshot: compactOnly,
-            percentWindow: compactResolved,
-            showUsed: false,
-            showsResetTimeWhenExhausted: true,
-            now: now) == "36%")
-    }
-
-    @Test
-    func `primary and secondary metric handles exhausted weekly and legacy snapshots`() throws {
-        let now = Date(timeIntervalSince1970: 1_800_000_000)
-
-        // Available session (25% used) + exhausted weekly (100% used) in percent & remaining modes.
-        let exhaustedWeeklySnapshot = Self.quotaSummarySnapshot(
-            now: now,
-            gemini5hUsed: 25,
-            gemini5hResetsAt: now.addingTimeInterval(3600),
-            geminiWeeklyUsed: 10,
-            thirdParty5hUsed: 15,
-            thirdPartyWeeklyUsed: 100,
-            thirdPartyWeeklyResetsAt: now.addingTimeInterval(7200))
-        let exhaustedWeeklyResolved = MenuBarMetricWindowResolver.rateWindow(
-            preference: .primaryAndSecondary,
-            provider: .antigravity,
-            snapshot: exhaustedWeeklySnapshot,
-            supportsAverage: false,
+            iconKey: "antigravity",
+            accountLabel: nil,
+            costs: MenuBarLayoutCostValues(today: nil, last30Days: nil, todayUSD: nil, last30DaysUSD: nil),
+            includeLocalDerivedData: false,
             now: now)
-        let store = Self.makeAntigravityStore(
-            suiteName: "AntigravityMenuBarVisualParityTests-exhausted-weekly-used",
-            now: now)
-        #expect(StatusItemController.combinedSessionWeeklyDisplayText(
-            for: .antigravity,
-            snapshot: exhaustedWeeklySnapshot,
-            percentWindow: exhaustedWeeklyResolved,
-            showUsed: true,
-            showsResetTimeWhenExhausted: true,
-            now: now) == "5h 25% · W ↻ in 2h")
-        store._setSnapshotForTesting(exhaustedWeeklySnapshot, provider: .antigravity)
-        #expect(store.providerWithHighestUsage(candidateProviders: [.antigravity], now: now)?.provider
-            == .antigravity)
-
-        #expect(StatusItemController.combinedSessionWeeklyDisplayText(
-            for: .antigravity,
-            snapshot: exhaustedWeeklySnapshot,
-            percentWindow: exhaustedWeeklyResolved,
-            showUsed: false,
-            showsResetTimeWhenExhausted: true,
-            now: now) == "5h 75% · W ↻ in 2h")
-
-        // Legacy modelQuotas primary/secondary fallback (windowMinutes == nil).
-        let legacySnapshot = UsageSnapshot(
-            primary: RateWindow(
-                usedPercent: 100,
-                windowMinutes: nil,
-                resetsAt: now.addingTimeInterval(3600),
-                resetDescription: nil),
-            secondary: RateWindow(
-                usedPercent: 30,
-                windowMinutes: nil,
-                resetsAt: now.addingTimeInterval(7200),
-                resetDescription: nil),
-            updatedAt: now,
-            identity: ProviderIdentitySnapshot(
-                providerID: .antigravity,
-                accountEmail: nil,
-                accountOrganization: nil,
-                loginMethod: "Pro"))
-        let legacyResolved = try #require(MenuBarMetricWindowResolver.rateWindow(
-            preference: .primaryAndSecondary,
-            provider: .antigravity,
-            snapshot: legacySnapshot,
-            supportsAverage: false,
-            now: now))
-        #expect(legacyResolved.usedPercent == 100)
-        #expect(StatusItemController.combinedSessionWeeklyDisplayText(
-            for: .antigravity,
-            snapshot: legacySnapshot,
-            percentWindow: legacyResolved,
-            showUsed: true,
-            showsResetTimeWhenExhausted: true,
-            now: now) == "↻ in 1h")
-        store._setSnapshotForTesting(legacySnapshot, provider: .antigravity)
-        #expect(store.providerWithHighestUsage(candidateProviders: [.antigravity], now: now)?.provider
-            == .antigravity)
+        let weeklyOnlyRendered = renderer.render(
+            layout: settings.menuBarLayout(for: .antigravity),
+            data: weeklyOnlyData,
+            icon: icon,
+            options: MenuBarLayoutRenderOptions(
+                size: .regular,
+                highContrast: false,
+                showUsed: true,
+                conditionals: [],
+                appearanceName: NSAppearance.Name.aqua.rawValue,
+                isDebugApp: false,
+                now: now))
+        #expect(weeklyOnlyRendered.attributedTitle.string
+            .trimmingCharacters(in: .whitespaces) == "S \u{2013}\u{2009}·\u{2009}W 42%")
     }
 
     @Test
@@ -746,21 +581,45 @@ struct AntigravityMenuBarVisualParityTests {
                 enabledProviders: [.antigravity],
                 generatedAt: now)
 
-            let combinedPercentWindow = MenuBarMetricWindowResolver.rateWindow(
-                preference: .primaryAndSecondary,
+            let (proofStore, proofSettings) = Self.makeAntigravityStore(
+                suiteName: "AntigravityMenuBarVisualParityTests-proof",
+                now: now)
+            let combinedLayout = MenuBarLayout(lines: [[
+                .icon, .percent(window: .session), .separatorDot, .percent(window: .weekly),
+            ]])
+            proofSettings.setMenuBarLayout(combinedLayout, for: .antigravity)
+            let layoutData = proofStore.menuBarLayoutRenderData(
                 provider: .antigravity,
                 snapshot: quotaSnapshot,
-                supportsAverage: false,
+                iconKey: "antigravity",
+                accountLabel: nil,
+                costs: MenuBarLayoutCostValues(today: nil, last30Days: nil, todayUSD: nil, last30DaysUSD: nil),
+                includeLocalDerivedData: false,
                 now: now)
-            let combinedPillText = try #require(StatusItemController.combinedSessionWeeklyDisplayText(
-                for: .antigravity,
-                snapshot: quotaSnapshot,
-                percentWindow: combinedPercentWindow,
-                showUsed: true,
-                showsResetTimeWhenExhausted: true,
-                now: now))
+            let renderer = MenuBarLayoutRenderer()
+            let proofIcon = IconRenderer.makeIcon(
+                primaryRemaining: 73,
+                weeklyRemaining: 64,
+                creditsRemaining: nil,
+                stale: false,
+                style: .antigravity,
+                hideCritters: false)
 
             for isDark in [false, true] {
+                let renderedTitle = renderer.render(
+                    layout: proofSettings.menuBarLayout(for: .antigravity),
+                    data: layoutData,
+                    icon: proofIcon,
+                    options: MenuBarLayoutRenderOptions(
+                        size: .regular,
+                        highContrast: false,
+                        showUsed: true,
+                        conditionals: [],
+                        appearanceName: (isDark ? NSAppearance.Name.darkAqua : .aqua).rawValue,
+                        isDebugApp: false,
+                        now: now))
+                let combinedPillText = renderedTitle.attributedTitle.string
+                    .trimmingCharacters(in: .whitespaces)
                 let png = try Self.renderProofSheet(
                     isDark: isDark,
                     combinedPillText: combinedPillText,
@@ -990,7 +849,7 @@ extension AntigravityMenuBarVisualParityTests {
 
     private static func makeAntigravityStore(
         suiteName: String,
-        now: Date) -> UsageStore
+        now: Date) -> (store: UsageStore, settings: SettingsStore)
     {
         let settings = testSettingsStore(
             suiteName: suiteName,
@@ -1000,16 +859,12 @@ extension AntigravityMenuBarVisualParityTests {
         settings.refreshFrequency = .manual
         settings.mergeIcons = true
         settings.selectedMenuProvider = .antigravity
-        settings.menuBarDisplayMode = .percent
-        settings.usageBarsShowUsed = true
-        settings.menuBarShowsResetTimeWhenExhausted = true
-        settings.setMenuBarMetricPreference(.primaryAndSecondary, for: .antigravity)
 
         if let metadata = ProviderRegistry.shared.metadata[.antigravity] {
             settings.setProviderEnabled(provider: .antigravity, metadata: metadata, enabled: true)
         }
 
-        return UsageStore(
+        let store = UsageStore(
             fetcher: UsageFetcher(environment: [:]),
             browserDetection: BrowserDetection(
                 homeDirectory: "/synthetic-antigravity-visual-parity",
@@ -1018,6 +873,7 @@ extension AntigravityMenuBarVisualParityTests {
                 fileExists: { _ in false },
                 directoryContents: { _ in [] }),
             settings: settings)
+        return (store, settings)
     }
 
     private static func wcagContrastRatio(_ lhs: ProviderColor, _ rhs: ProviderColor) -> Double {

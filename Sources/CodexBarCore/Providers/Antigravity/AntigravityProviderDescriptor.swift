@@ -15,7 +15,7 @@ public enum AntigravityProviderDescriptor {
         ProviderDescriptor(
             id: .antigravity,
             menuBarMetrics: ProviderMenuBarMetricCapabilities(
-                supported: [.automatic, .primary, .secondary, .primaryAndSecondary],
+                supported: [.automatic, .primary, .secondary],
                 namedExtras: [
                     "antigravity-quota-summary-gemini-weekly": "Gemini weekly",
                     "antigravity-quota-summary-3p-weekly": "Claude/GPT weekly",
@@ -166,18 +166,6 @@ public enum AntigravityProviderDescriptor {
             return .resolved(ProviderUsagePresentation.window(
                 in: context.snapshot,
                 following: [.primary, .secondary, .tertiary]))
-        case .primaryAndSecondary:
-            let semantic = self.semanticWindows(snapshot: context.snapshot)
-            return .resolved(
-                ProviderUsagePresentation.mostConstrained(semantic.session, semantic.weekly)
-                    ?? self.mostConstrainedExtraWindow(snapshot: context.snapshot, prefix: self.quotaSummaryPrefix)
-                    ?? ProviderUsagePresentation.mostConstrained(
-                        context.snapshot.primary,
-                        context.snapshot.secondary,
-                        context.snapshot.tertiary)
-                    ?? self.mostConstrainedExtraWindow(
-                        snapshot: context.snapshot,
-                        prefix: self.compactFallbackPrefix))
         case .automatic:
             if context.prioritizesExhaustedQuotas,
                let ranked = self.rankedQuotaSummaryWindow(snapshot: context.snapshot, now: context.now)
