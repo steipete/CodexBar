@@ -65,6 +65,12 @@ executable, enclosing app bundle metadata, bundle version, or main executable in
 Outside the explicit operation memo, the current Keychain ACL and prompt selector are read on every preflight, and
 background secret reads remain non-interactive.
 
+Reading a legacy ACL leaks about 32 KiB in the calling process on every call, so the app and the bundled
+CLI run each ACL inspection in a short-lived copy of their own executable. Nothing is cached: every preflight still
+reads the current ACL, prompt selector, and partition list without UI. A reply is accepted only when the kernel
+reports the same valid code-directory hash for both processes; any other result, including a launch failure or a
+five-second timeout, falls back to the in-process inspection.
+
 Muse Code also checks the item's explicit signing-team partition list before reading its login token. A missing
 team uses the same explained manual-refresh allowance; unreadable partition metadata or signing identity stops
 before the secret read. The Muse CLI can reset that list on token refresh; see [Muse authentication](muse.md#authentication).
