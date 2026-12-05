@@ -90,11 +90,11 @@ struct MuseCredentialsTests {
     }
 
     @Test
-    func `not-granted Keychain error names the Keychain Access grant for the Muse item`() throws {
+    func `not-granted Keychain error omits ineffective application grants`() throws {
         let message = try #require(MuseUsageError.keychainAccessNotGranted.errorDescription)
-        #expect(message.contains("Keychain Access"))
-        #expect(message.contains(MuseCredentials.keychainService))
-        #expect(message.contains("CodexBarCLI"))
+        #expect(message.contains("not allowed to read"))
+        #expect(!message.contains("Access Control"))
+        #expect(!message.contains("CodexBarCLI"))
         #expect(!message.contains("Disable Keychain access"))
     }
 
