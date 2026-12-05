@@ -799,6 +799,24 @@ struct AntigravityAccountIdentityTests {
                 "HOME": emptyDir.path,
             ],
             loginPATH: []))
+
+        // Other providers with `binaryLocator` (such as Codex) must keep locator rejections terminal
+        // even when an executable launcher sits on PATH.
+        let codexDir = tempDir.appendingPathComponent("codex-bin", isDirectory: true)
+        try FileManager.default.createDirectory(at: codexDir, withIntermediateDirectories: true)
+        let rejectedCodexLauncher = codexDir.appendingPathComponent("codex")
+        try "#!/bin/sh\nexit 1\n".write(to: rejectedCodexLauncher, atomically: true, encoding: .utf8)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: rejectedCodexLauncher.path)
+        let codexConfig = ProviderConfig(id: .codex, source: .cli)
+        let nilCodexResolver: @Sendable ([String: String]) -> String? = { _ in nil }
+        let codexCanEnable = BinaryLocator.$codexBinaryResolverOverrideForTesting.withValue(nilCodexResolver) {
+            SettingsStore.canEnableProviderFromSync(
+                .codex,
+                localConfig: codexConfig,
+                environment: ["PATH": codexDir.path, "HOME": emptyDir.path],
+                loginPATH: [])
+        }
+        #expect(!codexCanEnable)
     }
 
     private struct StubClaudeFetcher: ClaudeUsageFetching {

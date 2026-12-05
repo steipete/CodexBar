@@ -132,13 +132,15 @@ extension SettingsStore {
             if binaryLocator(environment) != nil {
                 return true
             }
-            guard descriptor.cli.prefersBinaryLocatorForWhich,
+            // Provider-specific by design: Antigravity `.cli` also supports the desktop launcher
+            // and local app/IDE probes when standalone `agy` is absent, whereas other providers
+            // keep `binaryLocator` rejections terminal.
+            guard provider == .antigravity,
+                  descriptor.cli.prefersBinaryLocatorForWhich,
                   !descriptor.nativeAppBundleIdentifiers.isEmpty
             else {
                 return false
             }
-            // Desktop-only local sources (such as a desktop app launcher on PATH)
-            // may be present even when the standalone CLI binary is absent.
             let resolvedLoginPATH = loginPATH
                 ?? LoginShellPathCache.shared.currentOrCapture(shell: environment["SHELL"])
             let path = PathBuilder.effectivePATH(
