@@ -43,7 +43,9 @@ public struct ClaudeWeeklyProductBreakdown: Decodable, Equatable, Sendable {
         self.products = try container.decode([Product].self, forKey: .rows)
         // Any malformed row drops the whole breakdown rather than showing shares that no longer add up.
         let sum = self.products.reduce(0) { $0 + $1.sharePercent }
-        guard abs(sum - 100) <= Self.compositionTolerancePercent else {
+        guard Set(self.products.map(\.key)).count == self.products.count,
+              abs(sum - 100) <= Self.compositionTolerancePercent
+        else {
             throw DecodingError.dataCorruptedError(
                 forKey: .rows, in: container, debugDescription: "Product shares do not compose the week")
         }

@@ -2,9 +2,9 @@
 
 ## 0.85.1 — Unreleased
 
-### Added
+### Fixed
 
-- Claude: show this week's usage share by product (Claude Code, Chats, Cowork) beneath the weekly bar from the existing usage response (#4123).
+- Perplexity: a manual Cookie header, `PERPLEXITY_COOKIE` or `PERPLEXITY_SESSION_TOKEN` now works in `codexbar usage` and `codexbar serve` on Linux instead of failing with "selected source requires web support and is only supported on macOS".
 
 ## 0.85.0 — 2026-11-21
 

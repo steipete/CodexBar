@@ -453,6 +453,8 @@ Changing a cap changes the percentage, not its rollover. A stale observation doe
   CLI output. Shares are not separate quotas and never change the weekly percentage.
 - The section needs the weekly window from the same response. A malformed row, or shares that do not add up to about
   100%, drops the whole breakdown and leaves the weekly window intact.
+- The combined `seven_day` window owns this split; an OAuth-app-only weekly fallback never borrows it. Duplicate
+  product keys also omit the breakdown, preserving distinct row identities.
 
 ## Cloud-session credits
 

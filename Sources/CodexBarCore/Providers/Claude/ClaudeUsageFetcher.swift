@@ -1016,7 +1016,7 @@ extension ClaudeUsageFetcher {
             providerCost: providerCost,
             resetCredits: usage.resetStatus?.snapshot(updatedAt: updatedAt),
             cloudCredits: usage.cloudCredits,
-            weeklyProductBreakdown: usage.weeklyProductBreakdown,
+            weeklyProductBreakdown: usage.sevenDay?.utilization == nil ? nil : usage.weeklyProductBreakdown,
             updatedAt: updatedAt,
             accountEmail: nil,
             accountOrganization: nil,

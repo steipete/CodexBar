@@ -51,6 +51,7 @@ struct ClaudeWeeklyProductBreakdownTests {
         #"{"rows":[{"key":"chat","display_name":"Chats","percent":101}]}"#,
         #"{"rows":[{"key":"chat","percent":104},{"key":"cowork","percent":-4}]}"#,
         #"{"rows":[{"key":"chat","percent":60},{"key":"cowork","percent":30}]}"#,
+        #"{"rows":[{"key":"chat","percent":50},{"key":"chat","percent":50}]}"#,
         #"{"rows":[{"key":"chat","percent":0},{"key":"cowork","percent":0}]}"#,
     ] as [String?])
     func `absent or malformed breakdowns leave the weekly window alone`(block: String?) throws {
@@ -78,6 +79,18 @@ struct ClaudeWeeklyProductBreakdownTests {
             loginMethod: nil,
             rawText: nil))
         #expect(snapshot.details.isEmpty)
+    }
+
+    @Test
+    func `app only weekly fallback cannot borrow combined product shares`() throws {
+        let data = Data(#"""
+        {"five_hour":{"utilization":7},"seven_day":null,"seven_day_oauth_apps":{"utilization":71},
+         "seven_day_breakdown":\#(Self.fixture)}
+        """#.utf8)
+        let usage = try ClaudeUsageFetcher._mapOAuthUsageForTesting(data)
+        #expect(usage.secondary?.usedPercent == 71)
+        #expect(usage.weeklyProductBreakdown == nil)
+        #expect(ClaudeOAuthFetchStrategy._snapshotForTesting(from: usage).details.isEmpty)
     }
 
     @MainActor
