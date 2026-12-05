@@ -2841,3 +2841,15 @@
 "MiMo is rate limiting requests. Try again later." = "MiMo가 요청 빈도를 제한하고 있습니다. 나중에 다시 시도하세요.";
 "MiMo request failed. Try refreshing later." = "MiMo 요청에 실패했습니다. 나중에 다시 새로 고침하세요.";
 "Skip cost refresh" = "비용 새로 고침 건너뛰기";
+
+/* Exclusive local cost attribution and API-price cache counterfactual. */
+"cache_savings_title" = "API 정가 기준 캐시 절감액";
+"cache_savings_help" = "동일한 프롬프트를 일반 입력으로 API 정가에 따라 청구했을 때의 추정치이며 구독 요금과는 별개입니다. 캐시 쓰기 기간을 모르면 1시간 요금을 적용합니다. 가격이 없거나 API 가격 대상이 아닌 요청은 제외합니다.";
+"cache_savings_ratio" = "절감액 / 동일 요청의 API 추정 비용: %@배.";
+"claude_cost_directories_title" = "로컬 비용 폴더: %@";
+"claude_cost_directories_help" = "이 Mac에서 이미 스캔하는 Claude 설정 폴더를 선택하세요. 계정 간에 겹치는 선언은 거부됩니다.";
+"claude_cost_directories_invalid" = "다른 계정과 겹치지 않는 스캔 대상 폴더를 선택하세요.";
+"claude_cost_symlink" = "이 projects 폴더는 심볼릭 링크입니다. 소유권은 연결 대상 경로를 따릅니다.";
+"Shared" = "공유";
+"Unassigned" = "미할당";
+"claude_cost_unlisted_account" = "목록에 없는 계정 %@";

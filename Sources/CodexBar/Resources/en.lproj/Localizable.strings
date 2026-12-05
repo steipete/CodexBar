@@ -2878,3 +2878,15 @@
 "MiMo is rate limiting requests. Try again later." = "MiMo is rate limiting requests. Try again later.";
 "MiMo request failed. Try refreshing later." = "MiMo request failed. Try refreshing later.";
 "Skip cost refresh" = "Skip cost refresh";
+
+/* Exclusive local cost attribution and API-price cache counterfactual. */
+"cache_savings_title" = "Cache savings at API list prices";
+"cache_savings_help" = "Estimate for the same prompts billed as plain input at API list prices, separate from subscription charges. Unknown cache-write durations use the one-hour rate. Unpriced and non-API-priced requests are excluded.";
+"cache_savings_ratio" = "Savings / matching API-priced cost: %@×.";
+"claude_cost_directories_title" = "Local cost directories: %@";
+"claude_cost_directories_help" = "Choose Claude config directories already scanned in This Mac. Overlapping account declarations are rejected.";
+"claude_cost_directories_invalid" = "Choose a scanned directory that does not overlap another account.";
+"claude_cost_symlink" = "This projects directory is a symlink. Ownership follows its resolved path.";
+"Shared" = "Shared";
+"Unassigned" = "Unassigned";
+"claude_cost_unlisted_account" = "Unlisted account %@";

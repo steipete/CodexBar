@@ -2851,3 +2851,15 @@
 "MiMo is rate limiting requests. Try again later." = "MiMo 正在限制請求頻率。請稍後再試。";
 "MiMo request failed. Try refreshing later." = "MiMo 請求失敗。請稍後嘗試重新整理。";
 "Skip cost refresh" = "略過費用重新整理";
+
+/* Exclusive local cost attribution and API-price cache counterfactual. */
+"cache_savings_title" = "依 API 牌價估算的快取節省";
+"cache_savings_help" = "估算相同提示詞作為一般輸入依 API 牌價計費的差額，與訂閱費用分開。快取寫入時長不明時使用一小時費率。未定價或不適用 API 價格的請求不計入。";
+"cache_savings_ratio" = "節省額 / 同批請求的 API 估算費用：%@ 倍。";
+"claude_cost_directories_title" = "本機費用目錄：%@";
+"claude_cost_directories_help" = "選擇「這部 Mac」中已掃描的 Claude 設定目錄。不允許不同帳號的宣告互相重疊。";
+"claude_cost_directories_invalid" = "請選擇已掃描且不與其他帳號重疊的目錄。";
+"claude_cost_symlink" = "此 projects 目錄是符號連結。歸屬依據解析後的路徑。";
+"Shared" = "共用";
+"Unassigned" = "未指派";
+"claude_cost_unlisted_account" = "未列出的帳號 %@";

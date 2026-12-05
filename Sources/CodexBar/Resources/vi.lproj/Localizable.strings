@@ -2874,3 +2874,15 @@
 "MiMo is rate limiting requests. Try again later." = "MiMo đang giới hạn tần suất yêu cầu. Hãy thử lại sau.";
 "MiMo request failed. Try refreshing later." = "Yêu cầu MiMo không thành công. Hãy thử làm mới sau.";
 "Skip cost refresh" = "Bỏ qua làm mới chi phí";
+
+/* Exclusive local cost attribution and API-price cache counterfactual. */
+"cache_savings_title" = "Tiết kiệm bộ nhớ đệm theo giá niêm yết API";
+"cache_savings_help" = "Ước tính cùng các lời nhắc được tính phí như đầu vào thường theo giá niêm yết API, tách biệt với phí đăng ký. Thời hạn ghi bộ nhớ đệm không rõ dùng mức giá một giờ. Loại trừ yêu cầu chưa có giá hoặc không được định giá API.";
+"cache_savings_ratio" = "Tiết kiệm / chi phí API của cùng các yêu cầu: %@×.";
+"claude_cost_directories_title" = "Thư mục chi phí cục bộ: %@";
+"claude_cost_directories_help" = "Chọn thư mục cấu hình Claude đã được quét trong Máy Mac này. Từ chối khai báo tài khoản chồng lấn.";
+"claude_cost_directories_invalid" = "Chọn thư mục đã quét không chồng lấn với tài khoản khác.";
+"claude_cost_symlink" = "Thư mục projects này là liên kết tượng trưng. Quyền sở hữu theo đường dẫn đích.";
+"Shared" = "Dùng chung";
+"Unassigned" = "Chưa gán";
+"claude_cost_unlisted_account" = "Tài khoản không có trong danh sách %@";

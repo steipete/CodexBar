@@ -2870,3 +2870,15 @@
 "MiMo is rate limiting requests. Try again later." = "MiMo beperkt het aantal verzoeken. Probeer het later opnieuw.";
 "MiMo request failed. Try refreshing later." = "Het MiMo-verzoek is mislukt. Probeer later opnieuw te vernieuwen.";
 "Skip cost refresh" = "Vernieuwen van kosten overslaan";
+
+/* Exclusive local cost attribution and API-price cache counterfactual. */
+"cache_savings_title" = "Cachebesparing tegen API-catalogusprijzen";
+"cache_savings_help" = "Schatting voor dezelfde prompts als gewone invoer tegen API-catalogusprijzen, los van abonnementskosten. Bij onbekende schrijfduren geldt het uurtarief. Verzoeken zonder prijs of zonder API-prijs worden uitgesloten.";
+"cache_savings_ratio" = "Besparing / API-kosten van dezelfde verzoeken: %@×.";
+"claude_cost_directories_title" = "Mappen voor lokale kosten: %@";
+"claude_cost_directories_help" = "Kies Claude-configuratiemappen die al onder Deze Mac worden gescand. Overlappende accounttoewijzingen worden geweigerd.";
+"claude_cost_directories_invalid" = "Kies een gescande map die niet overlapt met een ander account.";
+"claude_cost_symlink" = "Deze projects-map is een symbolische koppeling. Toewijzing volgt het opgeloste pad.";
+"Shared" = "Gedeeld";
+"Unassigned" = "Niet toegewezen";
+"claude_cost_unlisted_account" = "Niet-vermeld account %@";

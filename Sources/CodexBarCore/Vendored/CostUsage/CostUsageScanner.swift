@@ -183,6 +183,7 @@ enum CostUsageScanner {
         /// provenance-labelled regardless.
         var includeOpenCodeLocalHistory = false
         var claudeProjectsRoots: [URL]?
+        var claudeCostDeclarations: [ClaudeCostDeclaration] = []
         var cacheRoot: URL?
         var codexTraceDatabaseURL: URL?
         var codexScanBudgetForTesting: CodexScanBudget?
@@ -2169,6 +2170,7 @@ enum CostUsageScanner {
         let costNanos: Int
         let costPriced: Bool?
         var isIncomplete: Bool?
+        var cacheCreateUnknown: Int?
     }
 
     static func loadDailyReport(

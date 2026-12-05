@@ -2875,3 +2875,15 @@
 "MiMo is rate limiting requests. Try again later." = "MiMo limita la freqüència de les sol·licituds. Torna-ho a provar més tard.";
 "MiMo request failed. Try refreshing later." = "La sol·licitud a MiMo ha fallat. Torna a actualitzar més tard.";
 "Skip cost refresh" = "Omet l’actualització dels costos";
+
+/* Exclusive local cost attribution and API-price cache counterfactual. */
+"cache_savings_title" = "Estalvi de memòria cau a preus de catàleg de l’API";
+"cache_savings_help" = "Estimació dels mateixos prompts facturats com a entrada normal a preus de catàleg de l’API, separada de la subscripció. Si es desconeix la durada d’escriptura, s’aplica la tarifa d’una hora. Se n’exclouen les sol·licituds sense preu o sense preu d’API.";
+"cache_savings_ratio" = "Estalvi / cost API de les mateixes sol·licituds: %@×.";
+"claude_cost_directories_title" = "Carpetes de costos locals: %@";
+"claude_cost_directories_help" = "Tria carpetes de configuració del Claude ja analitzades a Aquest Mac. Es rebutgen les declaracions de comptes que se superposin.";
+"claude_cost_directories_invalid" = "Tria una carpeta analitzada que no se superposi amb un altre compte.";
+"claude_cost_symlink" = "Aquesta carpeta projects és un enllaç simbòlic. L’atribució segueix el camí resolt.";
+"Shared" = "Compartit";
+"Unassigned" = "Sense assignar";
+"claude_cost_unlisted_account" = "Compte no llistat %@";

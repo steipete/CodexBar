@@ -2872,3 +2872,15 @@
 "MiMo is rate limiting requests. Try again later." = "MiMo begränsar antalet förfrågningar. Försök igen senare.";
 "MiMo request failed. Try refreshing later." = "MiMo-förfrågan misslyckades. Försök uppdatera senare.";
 "Skip cost refresh" = "Hoppa över kostnadsuppdatering";
+
+/* Exclusive local cost attribution and API-price cache counterfactual. */
+"cache_savings_title" = "Cachebesparing till API-listpriser";
+"cache_savings_help" = "Uppskattning för samma promptar som vanlig indata till API-listpriser, separat från abonnemangsavgifter. Okänd skrivtid använder entimmespriset. Förfrågningar utan pris eller API-pris undantas.";
+"cache_savings_ratio" = "Besparing / API-kostnad för samma förfrågningar: %@×.";
+"claude_cost_directories_title" = "Mappar för lokala kostnader: %@";
+"claude_cost_directories_help" = "Välj Claude-konfigurationsmappar som redan skannas under Denna Mac. Överlappande kontotilldelningar avvisas.";
+"claude_cost_directories_invalid" = "Välj en skannad mapp som inte överlappar ett annat konto.";
+"claude_cost_symlink" = "Denna projects-mapp är en symbolisk länk. Tilldelningen följer den upplösta sökvägen.";
+"Shared" = "Delat";
+"Unassigned" = "Ej tilldelat";
+"claude_cost_unlisted_account" = "Konto som inte listas %@";

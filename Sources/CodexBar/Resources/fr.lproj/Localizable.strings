@@ -2872,3 +2872,15 @@
 "MiMo is rate limiting requests. Try again later." = "MiMo limite la fréquence des requêtes. Réessayez plus tard.";
 "MiMo request failed. Try refreshing later." = "La requête MiMo a échoué. Réessayez d’actualiser plus tard.";
 "Skip cost refresh" = "Ignorer l’actualisation des coûts";
+
+/* Exclusive local cost attribution and API-price cache counterfactual. */
+"cache_savings_title" = "Économies de cache aux tarifs catalogue API";
+"cache_savings_help" = "Estimation des mêmes prompts facturés comme entrée normale aux tarifs catalogue API, indépendamment des frais d’abonnement. Une durée d’écriture inconnue utilise le tarif d’une heure. Les requêtes sans prix ou sans tarification API sont exclues.";
+"cache_savings_ratio" = "Économies / coût API des mêmes requêtes : %@×.";
+"claude_cost_directories_title" = "Dossiers de coûts locaux : %@";
+"claude_cost_directories_help" = "Choisissez des dossiers de configuration Claude déjà analysés dans Ce Mac. Les déclarations de comptes qui se chevauchent sont refusées.";
+"claude_cost_directories_invalid" = "Choisissez un dossier analysé qui ne chevauche pas celui d’un autre compte.";
+"claude_cost_symlink" = "Ce dossier projects est un lien symbolique. L’attribution suit son chemin résolu.";
+"Shared" = "Partagé";
+"Unassigned" = "Non attribué";
+"claude_cost_unlisted_account" = "Compte non répertorié %@";

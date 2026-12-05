@@ -2876,3 +2876,15 @@
 "MiMo is rate limiting requests. Try again later." = "MiMo istek sıklığını sınırlıyor. Daha sonra tekrar deneyin.";
 "MiMo request failed. Try refreshing later." = "MiMo isteği başarısız oldu. Daha sonra yeniden yenileyin.";
 "Skip cost refresh" = "Maliyet yenilemeyi atla";
+
+/* Exclusive local cost attribution and API-price cache counterfactual. */
+"cache_savings_title" = "API liste fiyatlarıyla önbellek tasarrufu";
+"cache_savings_help" = "Aynı istemlerin API liste fiyatlarıyla normal girdi olarak ücretlendirilme tahmini; abonelik ücretlerinden ayrıdır. Bilinmeyen önbellek yazma süreleri için bir saatlik tarife kullanılır. Fiyatı veya API fiyatı olmayan istekler hariç tutulur.";
+"cache_savings_ratio" = "Tasarruf / aynı isteklerin API maliyeti: %@×.";
+"claude_cost_directories_title" = "Yerel maliyet klasörleri: %@";
+"claude_cost_directories_help" = "Bu Mac’te zaten taranan Claude yapılandırma klasörlerini seçin. Çakışan hesap bildirimleri reddedilir.";
+"claude_cost_directories_invalid" = "Başka bir hesapla çakışmayan, taranan bir klasör seçin.";
+"claude_cost_symlink" = "Bu projects klasörü sembolik bağlantıdır. Sahiplik, çözümlenen yolu izler.";
+"Shared" = "Paylaşılan";
+"Unassigned" = "Atanmamış";
+"claude_cost_unlisted_account" = "Listelenmeyen hesap %@";

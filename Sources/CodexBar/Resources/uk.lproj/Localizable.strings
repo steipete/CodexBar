@@ -2874,3 +2874,15 @@
 "MiMo is rate limiting requests. Try again later." = "MiMo обмежує частоту запитів. Спробуйте пізніше.";
 "MiMo request failed. Try refreshing later." = "Запит до MiMo не виконано. Спробуйте оновити пізніше.";
 "Skip cost refresh" = "Пропустити оновлення вартості";
+
+/* Exclusive local cost attribution and API-price cache counterfactual. */
+"cache_savings_title" = "Економія кешу за прайс-листом API";
+"cache_savings_help" = "Оцінка тих самих запитів як звичайного вводу за прайс-листом API, окремо від передплати. Для невідомого строку запису кешу застосовується годинний тариф. Запити без ціни або без тарифу API виключено.";
+"cache_savings_ratio" = "Економія / вартість API тих самих запитів: %@×.";
+"claude_cost_directories_title" = "Папки локальних витрат: %@";
+"claude_cost_directories_help" = "Виберіть папки конфігурації Claude, які вже скануються в «Цей Mac». Призначення облікових записів, що перекриваються, відхиляються.";
+"claude_cost_directories_invalid" = "Виберіть скановану папку, яка не перекривається з іншим обліковим записом.";
+"claude_cost_symlink" = "Ця папка projects — символічне посилання. Належність визначається його кінцевим шляхом.";
+"Shared" = "Спільні";
+"Unassigned" = "Не призначено";
+"claude_cost_unlisted_account" = "Обліковий запис поза списком %@";

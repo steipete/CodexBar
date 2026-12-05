@@ -2877,3 +2877,15 @@
 "MiMo is rate limiting requests. Try again later." = "يفرض MiMo حدًا على عدد الطلبات. حاول لاحقًا.";
 "MiMo request failed. Try refreshing later." = "فشل طلب MiMo. حاول التحديث لاحقًا.";
 "Skip cost refresh" = "تخطي تحديث التكلفة";
+
+/* Exclusive local cost attribution and API-price cache counterfactual. */
+"cache_savings_title" = "توفير التخزين المؤقت بأسعار قائمة API";
+"cache_savings_help" = "تقدير للمطالبات نفسها عند احتسابها كإدخال عادي بأسعار قائمة API، منفصل عن رسوم الاشتراك. تُستخدم تعرفة الساعة الواحدة عند جهل مدة كتابة التخزين المؤقت. تُستبعد الطلبات غير المسعّرة أو التي لا ينطبق عليها تسعير API.";
+"cache_savings_ratio" = "التوفير / تكلفة API للطلبات نفسها: %@×.";
+"claude_cost_directories_title" = "مجلدات التكلفة المحلية: %@";
+"claude_cost_directories_help" = "اختر مجلدات إعداد Claude التي يجري فحصها بالفعل على هذا الـ Mac. تُرفض تعريفات الحسابات المتداخلة.";
+"claude_cost_directories_invalid" = "اختر مجلدًا مفحوصًا لا يتداخل مع حساب آخر.";
+"claude_cost_symlink" = "مجلد projects هذا رابط رمزي. تتبع الملكية مساره النهائي.";
+"Shared" = "مشترك";
+"Unassigned" = "غير معيّن";
+"claude_cost_unlisted_account" = "حساب غير مُدرج %@";
