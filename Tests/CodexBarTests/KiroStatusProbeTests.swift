@@ -1097,13 +1097,13 @@ extension KiroStatusProbeTests {
         return cliURL
     }
 
-    @Test
-    func `parses output with bonus credits`() throws {
+    @Test(arguments: [" ", "\n"])
+    func `parses legacy bonus credits on the same or following line`(separator: String) throws {
         let output = """
         | KIRO PRO                                           |
         ████████████████████████████████████████████████████ 80%
         (40.00 of 50 covered in plan), resets on 02/01
-        Bonus credits: 5.00/10 credits used, expires in 7 days
+        Bonus credits:\(separator)5.00/10 credits used, expires in 7 days
         """
 
         let probe = KiroStatusProbe()
@@ -1165,6 +1165,7 @@ extension KiroStatusProbeTests {
         Launch grant: 3.25/20 credits used, expires in 8 days
         Other grant: 1/5 credits used
         Credits (0.00 of 50 covered in plan), 0.0%
+        1/100 credits used, expires in 1 day
         Unrelated usage: 10/100 credits used, expires in 1 day
         """
 

@@ -1076,7 +1076,7 @@ public struct KiroStatusProbe: Sendable {
     private static func parseBonusCredits(in text: String) -> (used: Double?, total: Double?, expiryDays: Int?) {
         let headerPattern = /(?:🎁\h*)?Bonus credits:?/.ignoresCase()
         let grantPattern = #/
-        (?:🎁\h*)?(.+?):\h*
+        (?:(?:🎁\h*)?(.+?):\h*)?
             (\d+(?:,\d{3})*(?:\.\d*)?)/(\d+(?:,\d{3})*(?:\.\d*)?)
         (\h+credits\h+used)?(?:,?\h+expires\h+in\h+(\d+)\h+days?)?
         /#
