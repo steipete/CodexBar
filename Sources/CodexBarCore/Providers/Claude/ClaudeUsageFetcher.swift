@@ -1000,7 +1000,7 @@ extension ClaudeUsageFetcher {
             treatAsSpendLimit: treatAsSpendLimit)
 
         guard hasUsageWindow || providerCost?.spendLimitWindow != nil
-            || (treatAsSpendLimit && providerCost != nil)
+            || (treatAsSpendLimit && usage.extraUsage?.monthlyLimit == nil && providerCost != nil)
         else {
             throw ClaudeUsageError.parseFailed("missing session data")
         }
@@ -1030,7 +1030,6 @@ extension ClaudeUsageFetcher {
         treatAsSpendLimit: Bool = false) -> ProviderCostSnapshot?
     {
         guard let extra, extra.isEnabled == true else { return nil }
-        // Uncapped Enterprise spend reports a null limit; 0 marks "no cap".
         guard let used = extra.usedCredits,
               let limit = extra.monthlyLimit ?? (treatAsSpendLimit ? 0 : nil)
         else { return nil }
@@ -1042,7 +1041,8 @@ extension ClaudeUsageFetcher {
             used: used / 100,
             limit: limit / 100,
             currencyCode: code,
-            period: limit <= 0 ? "This month" : (isSpendLimit ? "Spend limit" : "Monthly cap"),
+            period: treatAsSpendLimit && extra.monthlyLimit == nil
+                ? "This month" : (isSpendLimit ? "Spend limit" : "Monthly cap"),
             resetsAt: nil,
             updatedAt: Date())
     }
