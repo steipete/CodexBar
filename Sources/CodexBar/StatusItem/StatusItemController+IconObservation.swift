@@ -230,11 +230,32 @@ extension StatusItemController {
     {
         guard !self.menuBarUsageSource(for: provider).isFleet else { return nil }
         let resolution = self.renderedMenuBarLayoutResolution(for: provider)
+        return Self.storedMenuBarLayoutPaceSignature(
+            for: provider,
+            snapshot: snapshot,
+            resolution: resolution,
+            store: self.store)
+        { now in
+            self.menuBarLayoutWindows(provider: provider, snapshot: snapshot, now: now)
+        }
+    }
+
+    static func storedMenuBarLayoutPaceSignature(
+        for provider: UsageProvider,
+        snapshot: UsageSnapshot?,
+        resolution: MenuBarLayoutResolution,
+        store: UsageStore,
+        windows: (Date) -> MenuBarLayoutWindows)
+        -> String?
+    {
         guard !resolution.usesLegacyRendering else { return nil }
 
-        let metrics = self.referencedConditionalMetrics(resolution: resolution)
-        var paceWindows = Set(resolution.layout
-            .flattenedTokens(conditionals: self.settings.menuBarLayoutConditionals)
+        let conditionals = store.settings.menuBarLayoutConditionals
+        let metrics = Set(resolution.layout
+            .referencedConditionalPredicates(conditionals: conditionals)
+            .map(\.metric))
+        let tokens = resolution.layout.flattenedTokens(conditionals: conditionals)
+        var paceWindows = Set(tokens
             .compactMap { token -> PercentWindow? in
                 guard case let .pace(window) = token else { return nil }
                 return window
@@ -251,26 +272,29 @@ extension StatusItemController {
         if metrics.contains(.spendPace) {
             paceWindows.insert(.spend)
         }
-        let tokens = resolution.layout.flattenedTokens(conditionals: self.settings.menuBarLayoutConditionals)
+        let extraPaceIDs = Set(tokens.compactMap { token -> String? in
+            guard case let .extraPace(id) = token else { return nil }
+            return id
+        })
         let needsRunsOut = metrics.contains(.runsOutIn) || tokens.contains(.runsOut) || tokens.contains(.runsOutCompact)
-        guard !paceWindows.isEmpty || needsRunsOut else { return nil }
+        guard !paceWindows.isEmpty || !extraPaceIDs.isEmpty || needsRunsOut else { return nil }
 
         let now = Date()
-        let windows = self.menuBarLayoutWindows(provider: provider, snapshot: snapshot, now: now)
+        let windows = (!paceWindows.isEmpty || needsRunsOut) ? windows(now) : nil
         var components = PercentWindow.allCases
             .filter(paceWindows.contains)
             .map { percentWindow in
                 let window: RateWindow? = switch percentWindow {
-                case .session: windows.session
-                case .weekly: windows.weekly
+                case .session: windows?.session
+                case .weekly: windows?.weekly
                 case .scopedWeekly, .spend: nil
-                case .automatic: windows.automatic
+                case .automatic: windows?.automatic
                 }
                 if percentWindow == .spend {
-                    let spendPace = self.store.menuBarLayoutSpend(provider: provider, snapshot: snapshot, now: now).pace
+                    let spendPace = store.menuBarLayoutSpend(provider: provider, snapshot: snapshot, now: now).pace
                     return "\(percentWindow.rawValue)=\(spendPace ?? "nil")"
                 }
-                let pace = self.store.menuBarLayoutPaceText(
+                let pace = store.menuBarLayoutPaceText(
                     provider: provider,
                     window: window,
                     dataConfidence: snapshot?.dataConfidence ?? .unknown,
@@ -279,8 +303,8 @@ extension StatusItemController {
                 return "\(percentWindow.rawValue)=\(pace ?? "nil")"
             }
         if needsRunsOut {
-            let runsOutMinutes = (windows.weekly ?? windows.automatic)
-                .flatMap { self.store.weeklyPace(
+            let runsOutMinutes = (windows?.weekly ?? windows?.automatic)
+                .flatMap { store.weeklyPace(
                     provider: provider,
                     window: $0,
                     dataConfidence: snapshot?.dataConfidence ?? .unknown,
@@ -288,6 +312,16 @@ extension StatusItemController {
                 .flatMap(\.etaSeconds)
                 .map { Int(($0 / 60).rounded()) }
             components.append("runsOut=\(runsOutMinutes.map { String($0) } ?? "nil")")
+        }
+        for extra in MenuBarLayoutNamedExtra.windows(provider: provider, snapshot: snapshot)
+            where extraPaceIDs.contains(extra.id)
+        {
+            let pace = store.menuBarLayoutPaceText(
+                provider: provider,
+                window: extra.window,
+                dataConfidence: snapshot?.dataConfidence ?? .unknown,
+                now: now)
+            components.append("\(extra.id)=\(pace ?? "nil")")
         }
         return components.joined(separator: ",")
     }

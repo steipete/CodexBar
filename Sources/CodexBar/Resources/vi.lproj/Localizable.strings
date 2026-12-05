@@ -2873,3 +2873,9 @@
 "MiMo is rate limiting requests. Try again later." = "MiMo đang giới hạn tần suất yêu cầu. Hãy thử lại sau.";
 "MiMo request failed. Try refreshing later." = "Yêu cầu MiMo không thành công. Hãy thử làm mới sau.";
 "Skip cost refresh" = "Bỏ qua làm mới chi phí";
+"G W" = "G tuần";
+"C/G W" = "C/G tuần";
+"Gemini weekly" = "Gemini hằng tuần";
+"Claude/GPT weekly" = "Claude/GPT hằng tuần";
+"Gemini 5-hour" = "Gemini 5 giờ";
+"Claude/GPT 5-hour" = "Claude/GPT 5 giờ";

@@ -2873,3 +2873,9 @@
 "MiMo is rate limiting requests. Try again later." = "MiMo ограничивает частоту запросов. Повторите попытку позже.";
 "MiMo request failed. Try refreshing later." = "Запрос к MiMo не выполнен. Попробуйте обновить позже.";
 "Skip cost refresh" = "Пропустить обновление стоимости";
+"G W" = "G Н";
+"C/G W" = "C/G Н";
+"Gemini weekly" = "Gemini за неделю";
+"Claude/GPT weekly" = "Claude/GPT за неделю";
+"Gemini 5-hour" = "Gemini за 5 часов";
+"Claude/GPT 5-hour" = "Claude/GPT за 5 часов";

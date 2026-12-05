@@ -2877,3 +2877,9 @@
 "MiMo is rate limiting requests. Try again later." = "MiMo is rate limiting requests. Try again later.";
 "MiMo request failed. Try refreshing later." = "MiMo request failed. Try refreshing later.";
 "Skip cost refresh" = "Skip cost refresh";
+"G W" = "G W";
+"C/G W" = "C/G W";
+"Gemini weekly" = "Gemini weekly";
+"Claude/GPT weekly" = "Claude/GPT weekly";
+"Gemini 5-hour" = "Gemini 5-hour";
+"Claude/GPT 5-hour" = "Claude/GPT 5-hour";

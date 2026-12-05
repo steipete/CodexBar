@@ -2872,3 +2872,9 @@
 "MiMo is rate limiting requests. Try again later." = "MiMo がリクエストの頻度を制限しています。後でもう一度お試しください。";
 "MiMo request failed. Try refreshing later." = "MiMo へのリクエストに失敗しました。後でもう一度更新してください。";
 "Skip cost refresh" = "コストの更新をスキップ";
+"G W" = "G 週";
+"C/G W" = "C/G 週";
+"Gemini weekly" = "Gemini 週間";
+"Claude/GPT weekly" = "Claude/GPT 週間";
+"Gemini 5-hour" = "Gemini 5時間";
+"Claude/GPT 5-hour" = "Claude/GPT 5時間";
