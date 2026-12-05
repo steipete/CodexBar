@@ -494,6 +494,7 @@ of fields 9/10.
 Historical model IDs are retained; missing models stay unknown unless an unambiguous raw label maps to a
 model within the same session.
 Conflicting mappings remain unresolved. Every repeated known protobuf envelope is validated and merged.
+Each daily entry records `modelsUsed` alongside sorted `modelBreakdowns`, and the report populates full summary token totals (input, output, cache read, cache creation, reasoning, and total tokens), hour-aligned `hourly` buckets, and exact event-time `quotaSlices` for reset-day splitting.
 The supported database layout is an ordinary `gen_metadata` table with stored `idx` and `data` columns.
 Extra ordinary columns and `WITHOUT ROWID` tables are supported; views, virtual tables, and generated/hidden columns
 are rejected before querying payloads. Schema inspection and the payload scan share one read transaction.

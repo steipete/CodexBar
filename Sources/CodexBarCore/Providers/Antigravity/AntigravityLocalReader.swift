@@ -215,6 +215,8 @@ enum AntigravityLocalReader {
         var rows: [RowIdentity: Event] = [:]
         var responses: [ResponseIdentity: Event] = [:]
         var entries: [String: CostUsageDailyReport.Entry] = [:]
+        var hourlyBuckets: [Date: CostUsageTemporalTotals] = [:]
+        var quotaSliceBuckets: [Date: CostUsageTemporalTotals] = [:]
         for event in source.events {
             try budget.check()
             let row = RowIdentity(session: event.session, row: event.row)
@@ -255,25 +257,105 @@ enum AntigravityLocalReader {
                 next = entry
             }
             entries[entry.date] = next
+            if let timestampMs = event.turn.timestampMs {
+                let timestamp = Date(timeIntervalSince1970: Double(timestampMs) / 1000)
+                let hour = calendar.dateInterval(of: .hour, for: timestamp)?.start ?? timestamp
+                hourlyBuckets[hour, default: CostUsageTemporalTotals()].add(
+                    totalTokens: entry.totalTokens,
+                    costUSD: entry.costUSD)
+                quotaSliceBuckets[timestamp, default: CostUsageTemporalTotals()].add(
+                    totalTokens: entry.totalTokens,
+                    costUSD: entry.costUSD)
+            }
             // Failed validation or aggregation must never reserve identity.
             rows[row] = event
             if let response { responses[response] = event }
         }
-        let daily = entries.values.sorted { $0.date < $1.date }
-        let total = CheckedSum.integers(daily.compactMap(\.totalTokens))
-        let costs = daily.compactMap(\.costUSD)
+        let daily = entries.values
+            .sorted { $0.date < $1.date }
+            .map(Self.finalizedEntry)
+        let hourly = hourlyBuckets
+            .sorted { $0.key < $1.key }
+            .map { $0.value.hourlyEntry(hour: $0.key) }
+        let quotaSlices = quotaSliceBuckets
+            .sorted { $0.key < $1.key }
+            .map { $0.value.timedEntry(timestamp: $0.key) }
+        let summary = Self.makeSummary(from: daily)
         return DailyReportResult(
             report: .init(
                 data: daily,
-                summary: daily.isEmpty ? nil : .init(
-                    totalInputTokens: nil,
-                    totalOutputTokens: nil,
-                    totalTokens: total,
-                    totalCostUSD: costs.isEmpty ? nil : costs.reduce(0, +))),
+                summary: summary,
+                hourly: hourly,
+                quotaSlices: quotaSlices),
             coverage: isComplete ? .complete : .partial,
             statistics: budget.statistics,
             evidenceIsContradicted: contradicted,
             evidenceIsUnstable: source.evidenceIsUnstable)
+    }
+
+    private static func finalizedEntry(_ entry: CostUsageDailyReport.Entry) -> CostUsageDailyReport.Entry {
+        let sortedBreakdowns = entry.modelBreakdowns.map(Self.sortedModelBreakdowns)
+        let modelsUsed: [String]? = sortedBreakdowns.flatMap { breakdowns in
+            let names = breakdowns.map(\.modelName)
+            return names.isEmpty ? nil : names
+        }
+        return CostUsageDailyReport.Entry(
+            date: entry.date,
+            inputTokens: entry.inputTokens,
+            outputTokens: entry.outputTokens,
+            cacheReadTokens: entry.cacheReadTokens,
+            cacheCreationTokens: entry.cacheCreationTokens,
+            reasoningTokens: entry.reasoningTokens,
+            totalTokens: entry.totalTokens,
+            requestCount: entry.requestCount,
+            costUSD: entry.costUSD,
+            modelsUsed: modelsUsed,
+            modelBreakdowns: sortedBreakdowns,
+            unpricedRequestCount: entry.unpricedRequestCount,
+            unmeteredRequestCount: entry.unmeteredRequestCount,
+            estimatedRequestCount: entry.estimatedRequestCount,
+            pricedRequestCount: entry.pricedRequestCount)
+    }
+
+    private static func sortedModelBreakdowns(
+        _ breakdowns: [CostUsageDailyReport.ModelBreakdown]) -> [CostUsageDailyReport.ModelBreakdown]
+    {
+        breakdowns.enumerated().sorted { lhs, rhs in
+            let lhsCost = lhs.element.costUSD ?? -1
+            let rhsCost = rhs.element.costUSD ?? -1
+            if lhsCost != rhsCost {
+                return lhsCost > rhsCost
+            }
+
+            let lhsTokens = lhs.element.totalTokens ?? -1
+            let rhsTokens = rhs.element.totalTokens ?? -1
+            if lhsTokens != rhsTokens {
+                return lhsTokens > rhsTokens
+            }
+
+            return lhs.offset < rhs.offset
+        }.map(\.element)
+    }
+
+    private static func makeSummary(from daily: [CostUsageDailyReport.Entry]) -> CostUsageDailyReport.Summary? {
+        guard !daily.isEmpty else { return nil }
+        let inputValues = daily.compactMap(\.inputTokens)
+        let outputValues = daily.compactMap(\.outputTokens)
+        let cacheReadValues = daily.compactMap(\.cacheReadTokens)
+        let cacheCreationValues = daily.compactMap(\.cacheCreationTokens)
+        let reasoningValues = daily.compactMap(\.reasoningTokens)
+        let totalValues = daily.compactMap(\.totalTokens)
+        let costs = daily.compactMap(\.costUSD)
+        return CostUsageDailyReport.Summary(
+            totalInputTokens: inputValues.count == daily.count ? CheckedSum.integers(inputValues) : nil,
+            totalOutputTokens: outputValues.count == daily.count ? CheckedSum.integers(outputValues) : nil,
+            cacheReadTokens: cacheReadValues.count == daily.count ? CheckedSum.integers(cacheReadValues) : nil,
+            cacheCreationTokens: cacheCreationValues.count == daily.count
+                ? CheckedSum.integers(cacheCreationValues)
+                : nil,
+            reasoningTokens: reasoningValues.count == daily.count ? CheckedSum.integers(reasoningValues) : nil,
+            totalTokens: totalValues.count == daily.count ? CheckedSum.integers(totalValues) : nil,
+            totalCostUSD: costs.isEmpty ? nil : costs.reduce(0, +))
     }
 
     private static func entry(

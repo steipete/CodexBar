@@ -1828,14 +1828,33 @@ public struct CostUsageFetcher: Sendable {
     private static func windowedDailyReport(
         _ report: CostUsageDailyReport, historyDays: Int, now: Date, calendar: Calendar) -> CostUsageDailyReport
     {
-        let entries = CostReportingPeriod.rolling(days: historyDays).entries(report.data, now: now, calendar: calendar)
+        let period = CostReportingPeriod.rolling(days: historyDays)
+        let entries = period.entries(report.data, now: now, calendar: calendar)
+        let allowedDays = Set(entries.map(\.date))
+        let hourly = report.hourly.filter { entry in
+            allowedDays.contains(CostUsageLocalDay.key(from: entry.hour, calendar: calendar))
+        }
+        let quotaSlices = report.quotaSlices.filter { slice in
+            allowedDays.contains(CostUsageLocalDay.key(from: slice.timestamp, calendar: calendar))
+        }
+        let inputValues = entries.compactMap(\.inputTokens)
+        let outputValues = entries.compactMap(\.outputTokens)
+        let cacheReadValues = entries.compactMap(\.cacheReadTokens)
+        let cacheCreationValues = entries.compactMap(\.cacheCreationTokens)
+        let reasoningValues = entries.compactMap(\.reasoningTokens)
+        let totalValues = entries.compactMap(\.totalTokens)
         let costs = entries.compactMap(\.costUSD)
         let summary: CostUsageDailyReport.Summary? = entries.isEmpty ? nil : .init(
-            totalInputTokens: nil,
-            totalOutputTokens: nil,
-            totalTokens: CheckedSum.integers(entries.compactMap(\.totalTokens)),
+            totalInputTokens: inputValues.count == entries.count ? CheckedSum.integers(inputValues) : nil,
+            totalOutputTokens: outputValues.count == entries.count ? CheckedSum.integers(outputValues) : nil,
+            cacheReadTokens: cacheReadValues.count == entries.count ? CheckedSum.integers(cacheReadValues) : nil,
+            cacheCreationTokens: cacheCreationValues.count == entries.count
+                ? CheckedSum.integers(cacheCreationValues)
+                : nil,
+            reasoningTokens: reasoningValues.count == entries.count ? CheckedSum.integers(reasoningValues) : nil,
+            totalTokens: totalValues.count == entries.count ? CheckedSum.integers(totalValues) : nil,
             totalCostUSD: costs.isEmpty ? nil : costs.reduce(0, +))
-        return CostUsageDailyReport(data: entries, summary: summary)
+        return CostUsageDailyReport(data: entries, summary: summary, hourly: hourly, quotaSlices: quotaSlices)
     }
 
     static func tokenSnapshot(
