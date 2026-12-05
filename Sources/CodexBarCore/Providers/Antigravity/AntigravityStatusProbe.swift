@@ -1117,7 +1117,8 @@ public struct AntigravityStatusProbe: Sendable {
             let command = DarwinProcessEnumerator.commandLine(pid: pid) ?? executablePath
             return ProcessEntry(pid: Int(pid), command: command, executablePath: executablePath)
         }
-        return try self.processInfos(fromEntries: entries, scope: scope)
+        return try self.processInfos(
+            fromEntries: entries, scope: scope, desktopCSRFToken: Self.desktopCSRFToken(for:))
         #else
         let env = ProcessInfo.processInfo.environment
         let result = try await SubprocessRunner.run(
@@ -1155,20 +1156,20 @@ public struct AntigravityStatusProbe: Sendable {
 
     static func processInfos(
         fromEntries entries: [ProcessEntry],
-        scope: ProcessScope = .ideAndCLI) throws -> [ProcessInfoResult]
+        scope: ProcessScope = .ideAndCLI,
+        desktopCSRFToken: (ProcessEntry) -> String? = { _ in nil }) throws -> [ProcessInfoResult]
     {
-        var sawTokenlessIDE = false
+        var sawTokenlessDesktop = false
         var results: [ProcessInfoResult] = []
         for entry in entries {
             guard let kind = Self.antigravityProcessKind(entry.command) else { continue }
             if !Self.processKind(kind, matches: scope) { continue }
-            // The IDE language server authenticates local requests with a
-            // `--csrf_token` and must keep requiring it: skip a tokenless IDE
-            // or app match so a later valid server can still be found (and surface
-            // `missingCSRFToken` if none is). The CLI's language server exposes
-            // no token flag and needs none, so an empty token is allowed there.
-            guard let token = Self.resolvedCSRFToken(forKind: kind, command: entry.command) else {
-                sawTokenlessIDE = true
+            // Current Hub launchers pass CSRF through the child environment, independently
+            // of the host-bridge token on stdin. Legacy argv tokens take precedence.
+            let token = Self.resolvedCSRFToken(forKind: kind, command: entry.command)
+                ?? (kind == .app ? desktopCSRFToken(entry)?.trimmedNonEmpty : nil)
+            guard let token else {
+                sawTokenlessDesktop = true
                 continue
             }
             let port = Self.extractPort("--extension_server_port", from: entry.command)
@@ -1185,7 +1186,7 @@ public struct AntigravityStatusProbe: Sendable {
         if !results.isEmpty {
             return results
         }
-        if sawTokenlessIDE {
+        if sawTokenlessDesktop {
             throw AntigravityStatusProbeError.missingCSRFToken
         }
         throw AntigravityStatusProbeError.notRunning
@@ -1205,11 +1206,11 @@ public struct AntigravityStatusProbe: Sendable {
     }
 
     enum AntigravityProcessKind: Equatable {
-        /// Antigravity 2.0 app language server. Requires a `--csrf_token`.
+        /// Desktop app language server. Uses an argv or environment CSRF token.
         case app
         /// Antigravity IDE extension language server. Requires a `--csrf_token`.
         case ide
-        /// CLI language server (`agy` / `antigravity-cli`). Needs no CSRF token.
+        /// CLI process (`agy` / `antigravity-cli`). Permits legacy tokenless discovery.
         case cli
     }
 
@@ -1243,10 +1244,8 @@ public struct AntigravityStatusProbe: Sendable {
         }
     }
 
-    /// Resolve the CSRF token to use for a matched process, or `nil` when the
-    /// match must be skipped. IDE matches keep requiring `--csrf_token`
-    /// (tokenless IDE matches are skipped). CLI matches accept an empty token
-    /// because the CLI's language server requires none.
+    /// Resolve argv credentials; process discovery handles the app's environment fallback.
+    /// IDE matches require an argv token, while CLI discovery permits an empty token.
     static func resolvedCSRFToken(forKind kind: AntigravityProcessKind, command: String) -> String? {
         if let token = extractFlag("--csrf_token", from: command) {
             return token
@@ -1276,7 +1275,7 @@ public struct AntigravityStatusProbe: Sendable {
     }
 
     private static func isAntigravityCommandLine(_ command: String) -> Bool {
-        if command.contains("--app_data_dir") && command.contains("antigravity") { return true }
+        if command.contains("--app_data_dir"), command.contains("antigravity") { return true }
         if command.contains("antigravity.app/") || command.contains("antigravity.app\\") { return true }
         // The renamed Gemini desktop app (#2836). Require a leading path
         // separator so unrelated names like "notgemini.app" cannot match.
