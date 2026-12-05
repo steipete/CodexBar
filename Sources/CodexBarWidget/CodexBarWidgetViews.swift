@@ -369,7 +369,7 @@ struct WidgetUsageRow: Identifiable, Equatable {
     {
         // Provider-specific by design: DeepSeek exposes no quota denominator, so a 100% bar would be misleading.
         guard entry.provider != .deepseek else { return [] }
-        let rows: [WidgetUsageRow]
+        var rows: [WidgetUsageRow]
         if let usageRows = entry.usageRows {
             let resolvedSnapshots = usageRows.map { row in
                 guard row.window == nil,
@@ -426,6 +426,15 @@ struct WidgetUsageRow: Identifiable, Equatable {
                     resetDescription: entry.tertiary?.resetDescription))
             }
             rows = defaultRows.filter { $0.percentLeft != nil }
+        }
+        if let provider = entry.provider.firstPartyProvider {
+            let presentation = ProviderDescriptorRegistry.descriptor(for: provider).presentation.menuCard
+            for index in rows.indices where
+                (rows[index].id == "primary" && presentation.showsPrimaryBalanceDescription) ||
+                (rows[index].id == "secondary" && presentation.showsSecondaryBalanceDescription)
+            {
+                rows[index].resetDescription = nil
+            }
         }
         guard let limit else { return rows }
         // Provider-specific by design: Antigravity medium widgets select one constrained row per model family.

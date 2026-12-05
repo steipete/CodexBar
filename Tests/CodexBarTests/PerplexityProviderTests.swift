@@ -3,6 +3,23 @@ import Testing
 @testable import CodexBarCore
 
 struct PerplexityProviderTests {
+    @Test
+    func `manual cookie or environment session exempts Linux CLI from browser support`() {
+        let cli = PerplexityProviderDescriptor.descriptor.cli
+        let manual = ProviderSettingsSnapshot.make(
+            perplexity: .init(cookieSource: .manual, manualCookieHeader: "__Secure-next-auth.session-token=abc"))
+        let automatic = ProviderSettingsSnapshot.make(
+            perplexity: .init(cookieSource: .auto, manualCookieHeader: nil))
+
+        #expect(cli.isBrowserSupportExempt(sourceMode: .auto, environment: nil, settings: manual))
+        #expect(cli.isBrowserSupportExempt(
+            sourceMode: .auto,
+            environment: ["PERPLEXITY_SESSION_TOKEN": "abc"],
+            settings: automatic))
+        #expect(!cli.isBrowserSupportExempt(sourceMode: .auto, environment: [:], settings: automatic))
+        #expect(!cli.isBrowserSupportExempt(sourceMode: .auto, environment: nil, settings: nil))
+    }
+
     @Test(arguments: [UsageProvider.perplexity, .qoder])
     func `cookie cutovers are authoritative without prototype flag and availability never imports`(
         provider: UsageProvider) async

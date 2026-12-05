@@ -60,6 +60,25 @@ struct ProviderWidgetAvailabilityTests {
     }
 
     @Test
+    func `Claude Platform credit descriptions are not reset captions`() {
+        let entry = WidgetSnapshot.ProviderEntry(
+            provider: .claudeplatform,
+            updatedAt: Date(timeIntervalSince1970: 1_700_000_000),
+            primary: RateWindow(
+                usedPercent: 15, windowMinutes: nil, resetsAt: nil, resetDescription: "$42.50 of $50.00 left"),
+            secondary: nil,
+            tertiary: nil,
+            creditsRemaining: nil,
+            codeReviewRemainingPercent: nil,
+            tokenUsage: nil,
+            dailyUsage: [],
+            balanceText: "$42.50")
+        let rows = WidgetUsageRow.rows(for: entry)
+        #expect(rows.first?.percentLeft == 85)
+        #expect(rows.first?.resetDescription == nil)
+    }
+
+    @Test
     func `OpenRouter retains its real quota alongside the credit balance`() {
         let entry = WidgetSnapshot.ProviderEntry(
             provider: .openrouter,

@@ -377,6 +377,7 @@ struct WidgetEmptyProjectionTests {
         await store.widgetSnapshotPersistTask?.value
         let entry = try #require(saved?.entries.first { $0.provider == .claudeplatform })
         #expect(entry.balanceText == (showsCredits ? "$42.50" : nil))
+        #expect(WidgetUsageRow.rows(for: entry).first?.resetDescription == nil)
     }
 
     @Test(arguments: [
