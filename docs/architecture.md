@@ -76,6 +76,7 @@ Ordinary GUI launches admit one process per user and bundle identifier. Release 
 - Token-cost publications own their snapshots, revisions, and source scope in one store. Raw and current-config readers
   select from that same state while retaining confirmed-empty and unpublished distinctions. Provider settings and
   plugin edits reuse Core's config upsert; their defaults and notification policies remain explicit.
+- Two-line menu bar images normalize text and attachment baselines before centering the complete block on a 22-point canvas. The vertical adjustment is applied once; rich rows keep their colors on a non-template image.
 - The native status-item controller owns menu composition. Persistent refresh-row metrics are independent of menu
   rendering, and screenshot fixtures exercise the active card views. Legacy menu-layout resolution retains its
   rendering mode and projected layout without copying unused settings into a second state object.
