@@ -115,10 +115,22 @@ public enum AntigravityProviderDescriptor {
     static let quotaWindowNoteKey = "antigravity_quota_window_note"
     static let noDataMessageKey = "antigravity_no_priced_token_history"
 
-    static func detectCLIVersion(environment: [String: String] = ProcessInfo.processInfo.environment) -> String? {
+    static func detectCLIVersion(
+        environment: [String: String] = ProcessInfo.processInfo.environment,
+        versionCache: AntigravityCLIHTTPSFetchStrategy.AgyVersionCache = .shared) -> String?
+    {
         guard let binary = BinaryLocator.resolveAntigravityBinary(env: environment) else { return nil }
+        if let cached = versionCache.cachedVersionString(forBinary: binary) {
+            return cached
+        }
         let childEnv = AntigravityCLIHTTPSFetchStrategy.childEnvironment(environment)
-        return ProviderVersionDetector.run(path: binary, args: ["--version"], environment: childEnv)
+        guard let version = ProviderVersionDetector.run(path: binary, args: ["--version"], environment: childEnv) else {
+            return nil
+        }
+        if let parsed = AntigravityCLIHTTPSFetchStrategy.parseVersion(version) {
+            versionCache.store(version: parsed, forBinary: binary)
+        }
+        return version
     }
 
     private static let quotaSummaryPrefix = "antigravity-quota-summary-"
@@ -739,7 +751,7 @@ struct AntigravityCLIHTTPSFetchStrategy: ProviderFetchStrategy {
     }
 
     /// The executable version is account-independent; retain only the most recently used binary.
-    actor AgyVersionCache {
+    final class AgyVersionCache: @unchecked Sendable {
         static let shared = AgyVersionCache()
         private struct ExecutableIdentity: Equatable {
             let path: String
@@ -748,24 +760,58 @@ struct AntigravityCLIHTTPSFetchStrategy: ProviderFetchStrategy {
             let inode: UInt64
         }
 
+        private let lock = NSLock()
         private var cached: (identity: ExecutableIdentity, version: (UInt, UInt, UInt))?
 
-        func resolve(
-            binary: String,
-            probe: @Sendable () async throws -> (UInt, UInt, UInt)?) async throws -> (UInt, UInt, UInt)?
-        {
+        private static func executableIdentity(for binary: String) -> ExecutableIdentity? {
             let path = URL(fileURLWithPath: binary).resolvingSymlinksInPath().path
             guard FileManager.default.isExecutableFile(atPath: path),
                   let attributes = try? FileManager.default.attributesOfItem(atPath: path),
                   let modified = attributes[.modificationDate] as? Date,
                   let size = (attributes[.size] as? NSNumber)?.uint64Value,
                   let inode = (attributes[.systemFileNumber] as? NSNumber)?.uint64Value
-            else { return try await probe() }
-            let identity = ExecutableIdentity(path: path, modified: modified, size: size, inode: inode)
-            if let cached, cached.identity == identity { return cached.version }
+            else { return nil }
+            return ExecutableIdentity(path: path, modified: modified, size: size, inode: inode)
+        }
+
+        private func cachedVersion(for identity: ExecutableIdentity) -> (UInt, UInt, UInt)? {
+            self.lock.withLock {
+                guard let cached = self.cached, cached.identity == identity else { return nil }
+                return cached.version
+            }
+        }
+
+        func cachedVersionString(forBinary binary: String) -> String? {
+            guard let identity = Self.executableIdentity(for: binary),
+                  let version = self.cachedVersion(for: identity)
+            else { return nil }
+            return "\(version.0).\(version.1).\(version.2)"
+        }
+
+        func store(version: (UInt, UInt, UInt), forBinary binary: String) {
+            guard let identity = Self.executableIdentity(for: binary) else { return }
+            self.lock.withLock {
+                self.cached = (identity, version)
+            }
+        }
+
+        func resolve(
+            binary: String,
+            probe: @Sendable () async throws -> (UInt, UInt, UInt)?) async throws -> (UInt, UInt, UInt)?
+        {
+            guard let identity = Self.executableIdentity(for: binary) else {
+                return try await probe()
+            }
+            if let hit = self.cachedVersion(for: identity) {
+                return hit
+            }
             let version = try await probe()
             try Task.checkCancellation()
-            if let version { self.cached = (identity, version) }
+            if let version {
+                self.lock.withLock {
+                    self.cached = (identity, version)
+                }
+            }
             return version
         }
     }

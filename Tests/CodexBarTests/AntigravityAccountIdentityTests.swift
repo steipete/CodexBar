@@ -950,6 +950,65 @@ extension AntigravityAccountIdentityTests {
         #expect(!codexCanEnable)
     }
 
+    @Test
+    func `detectCLIVersion reuses fingerprinted AgyVersionCache across calls and invalidates on change`() async throws {
+        let tempDir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("agy-version-cache-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: tempDir) }
+
+        let countFile = tempDir.appendingPathComponent("calls")
+        let versionFile = tempDir.appendingPathComponent("version")
+        try "1.5.25".write(to: versionFile, atomically: true, encoding: .utf8)
+
+        let fakeBinary = tempDir.appendingPathComponent("agy")
+        let script = """
+        #!/bin/sh
+        printf x >> "\(countFile.path)"
+        /bin/cat "\(versionFile.path)"
+        echo ""
+        """
+        try script.write(to: fakeBinary, atomically: true, encoding: .utf8)
+        try FileManager.default.setAttributes(
+            [.modificationDate: Date(timeIntervalSince1970: 1_700_000_000), .posixPermissions: 0o755],
+            ofItemAtPath: fakeBinary.path)
+
+        let env = [
+            "ANTIGRAVITY_CLI_PATH": fakeBinary.path,
+            "PATH": tempDir.path,
+        ]
+
+        // 1. Calling detectCLIVersion twice against an unchanged binary spawns only one subprocess.
+        let directCache = AntigravityCLIHTTPSFetchStrategy.AgyVersionCache()
+        #expect(AntigravityProviderDescriptor.detectCLIVersion(environment: env, versionCache: directCache) == "1.5.25")
+        #expect(AntigravityProviderDescriptor.detectCLIVersion(environment: env, versionCache: directCache) == "1.5.25")
+        let directCalls = try String(contentsOf: countFile, encoding: .utf8).count
+        #expect(directCalls == 1)
+
+        // 2. Populating via agyVersion allows subsequent detectCLIVersion calls to reuse the cached version.
+        try "".write(to: countFile, atomically: true, encoding: .utf8)
+        let sharedCache = AntigravityCLIHTTPSFetchStrategy.AgyVersionCache()
+        let parsed = try await AntigravityCLIHTTPSFetchStrategy.agyVersion(
+            binary: fakeBinary.path,
+            environment: env,
+            versionCache: sharedCache)
+        #expect(parsed?.0 == 1 && parsed?.1 == 5 && parsed?.2 == 25)
+        #expect(AntigravityProviderDescriptor.detectCLIVersion(environment: env, versionCache: sharedCache) == "1.5.25")
+        let sharedCalls = try String(contentsOf: countFile, encoding: .utf8).count
+        #expect(sharedCalls == 1)
+
+        // 3. Replacing / updating the executable invalidates the fingerprint and detects the new version.
+        try "1.5.26".write(to: versionFile, atomically: true, encoding: .utf8)
+        let binaryData = try Data(contentsOf: fakeBinary)
+        try binaryData.write(to: fakeBinary, options: .atomic)
+        try FileManager.default.setAttributes(
+            [.modificationDate: Date(timeIntervalSince1970: 1_700_000_100), .posixPermissions: 0o755],
+            ofItemAtPath: fakeBinary.path)
+        #expect(AntigravityProviderDescriptor.detectCLIVersion(environment: env, versionCache: sharedCache) == "1.5.26")
+        let invalidatedCalls = try String(contentsOf: countFile, encoding: .utf8).count
+        #expect(invalidatedCalls == 2)
+    }
+
     private struct StubClaudeFetcher: ClaudeUsageFetching {
         func loadLatestUsage(model _: String) async throws -> ClaudeUsageSnapshot {
             throw ClaudeUsageError.parseFailed("stub")
