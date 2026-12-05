@@ -5,7 +5,7 @@ public enum CursorProviderDescriptor {
     public static let descriptor: ProviderDescriptor = Self.makeDescriptor()
     private static let credentials = ProviderCredentialAdapter(tokenAccountSupport: TokenAccountSupport(
         title: "Session tokens",
-        subtitle: "Store multiple Cursor Cookie headers.",
+        subtitle: "Store multiple Grok Build Cookie headers.",
         placeholder: "Cookie: …",
         injection: .cookieHeader,
         requiresManualCookieSource: true,
@@ -36,14 +36,14 @@ public enum CursorProviderDescriptor {
             credentials: self.credentials,
             metadata: ProviderMetadata(
                 id: .cursor,
-                displayName: "Cursor",
+                displayName: "Grok Build",
                 sessionLabel: "Total",
                 weeklyLabel: "Cursor",
                 opusLabel: "Third Party",
                 supportsOpus: true,
                 supportsCredits: false,
                 creditsHint: "",
-                toggleTitle: "Show Cursor usage",
+                toggleTitle: "Show Grok Build usage",
                 cliName: "cursor",
                 defaultEnabled: false,
                 isPrimaryProvider: false,
@@ -74,11 +74,13 @@ public enum CursorProviderDescriptor {
                 ]),
             tokenCost: ProviderTokenCostConfig(
                 supportsTokenCost: true,
-                noDataMessage: { "No Cursor cost usage found. Sign in to Cursor in your browser or the Cursor app." },
+                noDataMessage: {
+                    "No Grok Build cost usage found. Sign in to Grok Build in your browser or the Grok Build app."
+                },
                 menuHintLines: [.estimate],
                 supportsTokenSnapshot: self.supportsCostCommand,
                 settingsStatusOrder: 2,
-                estimateDisclaimer: "From Cursor's usage dashboard at vendor token rates; may differ from your " +
+                estimateDisclaimer: "From Grok Build's usage dashboard at vendor token rates; may differ from your " +
                     "invoice."),
             pace: ProviderPaceCapability(resetWindowPace: .windowDurationPresent),
             presentation: ProviderUsagePresentation(
@@ -107,6 +109,7 @@ public enum CursorProviderDescriptor {
                 pipeline: ProviderFetchPipeline(resolveStrategies: { _ in [CursorStatusFetchStrategy()] })),
             cli: ProviderCLIConfig(
                 name: "cursor",
+                aliases: ["grok-build", "grokbuild"],
                 versionDetector: nil,
                 supportsCostCommand: self.supportsCostCommand,
                 browserSupportExemption: { sourceMode, _, settings in

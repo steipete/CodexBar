@@ -51,7 +51,7 @@ struct CursorUsageEventsPage: Decodable, Sendable {
             throw DecodingError.dataCorruptedError(
                 forKey: .totalUsageEventsCount,
                 in: container,
-                debugDescription: "Cursor usage event count cannot be negative")
+                debugDescription: "Grok Build usage event count cannot be negative")
         }
         self.totalUsageEventsCount = decodedCount
         if decodedCount != nil,
@@ -543,8 +543,7 @@ struct CursorUsageEventsFetcher: Sendable {
         for event in events {
             guard event.validTimestampMS != nil else { continue }
             sawValidEvent = true
-            guard let cents = event.chargedCents else { return nil }
-            guard cents >= 0 else { return nil }
+            guard let cents = event.chargedCents, cents >= 0 else { return nil }
             let nextTotal = totalCents + cents
             guard nextTotal.isFinite else { return nil }
             totalCents = nextTotal

@@ -178,8 +178,8 @@
 "Individual credits" = "Individuella krediter";
 "Workspace" = "Arbetsyta";
 "Credits history" = "Kredithistorik";
-"Cursor app session expired — open Cursor to sign in again, or sign in to cursor.com in your browser." = "Sessionen i Cursor-appen har gått ut — öppna Cursor för att logga in igen eller logga in på cursor.com i webbläsaren.";
-"Cursor login failed" = "Cursor-inloggning misslyckades";
+"Grok Build app session expired — open Grok Build to sign in again, or sign in to cursor.com in your browser." = "Sessionen i Grok Build-appen har gått ut — öppna Grok Build för att logga in igen eller logga in på cursor.com i webbläsaren.";
+"Grok Build login failed" = "Grok Build-inloggning misslyckades";
 "Custom" = "Anpassat";
 "Custom Path" = "Anpassad sökväg";
 "Daily Routines" = "Dagliga rutiner";
@@ -367,7 +367,7 @@
 "Store Claude sessionKey cookies or OAuth access tokens." = "Spara Claude-sessionKey-cookies eller OAuth-åtkomsttoken.";
 "Store multiple Abacus AI Cookie headers." = "Spara flera Cookie-headers för Abacus AI.";
 "Store multiple Augment Cookie headers." = "Spara flera Cookie-headers för Augment.";
-"Store multiple Cursor Cookie headers." = "Spara flera Cookie-headers för Cursor.";
+"Store multiple Grok Build Cookie headers." = "Spara flera Cookie-headers för Grok Build.";
 "Store multiple Factory Cookie headers." = "Spara flera Cookie-headers för Factory.";
 "Store multiple MiniMax Cookie headers." = "Spara flera Cookie-headers för MiniMax.";
 "Store multiple Mistral Cookie headers." = "Spara flera Cookie-headers för Mistral.";
@@ -1059,7 +1059,7 @@
 "credits" = "krediter";
 "CodexBar will ask macOS Keychain for “%@” so it can decrypt browser cookies and authenticate your account. Click OK to continue." = "CodexBar kommer att be macOS Nyckelring om ”%@” så att webbläsarcookies kan dekrypteras och ditt konto autentiseras. Klicka på OK för att fortsätta.";
 "StepFun platform account (phone number or email)." = "StepFun-plattformskonto (telefonnummer eller e-post).";
-"Timed out waiting for Cursor login. %@" = "Tidsgränsen nåddes i väntan på Cursor-inloggning. %@";
+"Timed out waiting for Grok Build login. %@" = "Tidsgränsen nåddes i väntan på Grok Build-inloggning. %@";
 "CodexBar will ask macOS Keychain for your %@ cookie header so it can fetch usage. Click OK to continue." = "CodexBar kommer att be macOS Nyckelring om din %@-cookie-header så att användning kan hämtas. Klicka på OK för att fortsätta.";
 "Stored in ~/.codexbar/config.json." = "Sparas i ~/.codexbar/config.json.";
 "Reported by Mistral billing usage." = "Rapporteras av Mistrals debiteringsanvändning.";
@@ -1115,7 +1115,7 @@
 "Workspace ID" = "Arbetsyte-ID";
 "Refresh Session" = "Uppdatera session";
 "Today cash" = "Dagens kontanter";
-"Sign in to cursor.com in your browser, then refresh Cursor in CodexBar." = "Logga in på cursor.com i webbläsaren och uppdatera sedan Cursor i CodexBar.";
+"Sign in to cursor.com in your browser, then refresh Grok Build in CodexBar." = "Logga in på cursor.com i webbläsaren och uppdatera sedan Grok Build i CodexBar.";
 "Extra usage spent" = "Extra användning förbrukad";
 "5 days" = "5 dagar";
 "T3 Chat cookie" = "T3 Chat-cookie";
@@ -1182,7 +1182,7 @@
 "Copy error" = "Kopieringsfel";
 "CodexBar will ask macOS Keychain for your MiniMax API token so it can fetch usage. Click OK to continue." = "CodexBar kommer att be macOS Nyckelring om din MiniMax-API-token så att användning kan hämtas. Klicka på OK för att fortsätta.";
 "Project ID" = "Projekt-ID";
-"Timed out waiting for Cursor login. %@ Last error: %@" = "Tidsgränsen nåddes i väntan på Cursor-inloggning. %@ Senaste fel: %@";
+"Timed out waiting for Grok Build login. %@ Last error: %@" = "Tidsgränsen nåddes i väntan på Grok Build-inloggning. %@ Senaste fel: %@";
 "codex_login_output" = "utdata från codex login:";
 "Stored in ~/.codexbar/config.json. Get your API key from the Volcengine Ark console." = "Sparas i ~/.codexbar/config.json. Hämta API-nyckeln från Volcengine Ark-konsolen.";
 "Overage cost" = "Kostnad för överförbrukning";
@@ -1268,7 +1268,7 @@
 "Usage breakdown chart" = "Diagram över användningsfördelning";
 "Could not open browser for Antigravity" = "Kunde inte öppna webbläsare för Antigravity";
 "Stored in ~/.codexbar/config.json. AZURE_OPENAI_API_KEY is also supported." = "Sparas i ~/.codexbar/config.json. AZURE_OPENAI_API_KEY stöds också.";
-"Could not open Cursor login in your browser." = "Kunde inte öppna Cursor-inloggning i webbläsaren.";
+"Could not open Grok Build login in your browser." = "Kunde inte öppna Grok Build-inloggning i webbläsaren.";
 "Latest" = "Senaste";
 "Azure OpenAI resource endpoint. AZURE_OPENAI_ENDPOINT is also supported." = "Azure OpenAI-resursens slutpunkt. AZURE_OPENAI_ENDPOINT stöds också.";
 "No organizations loaded. Click Refresh after setting your API key." = "Inga organisationer har lästs in. Klicka på Uppdatera efter att du har angett API-nyckeln.";
@@ -1354,14 +1354,14 @@
 "%@: %@" = "%@: %@";
 "Alternatively, set a custom path in Settings." = "Alternativt kan du ange en anpassad sökväg i Inställningar.";
 "Choose a supported browser so CodexBar can read the matching account." = "Välj en webbläsare som stöds så att CodexBar kan läsa det matchande kontot.";
-"Choose Cursor account" = "Välj Cursor-konto";
-"Choose which Cursor account CodexBar should use." = "Välj vilket Cursor-konto CodexBar ska använda.";
-"Finish switching to a different Cursor account in your browser, then try again." = "Slutför bytet till ett annat Cursor-konto i webbläsaren och försök igen.";
+"Choose Grok Build account" = "Välj Grok Build-konto";
+"Choose which Grok Build account CodexBar should use." = "Välj vilket Grok Build-konto CodexBar ska använda.";
+"Finish switching to a different Grok Build account in your browser, then try again." = "Slutför bytet till ett annat Grok Build-konto i webbläsaren och försök igen.";
 "Install a JetBrains IDE with AI Assistant enabled, then refresh CodexBar." = "Installera en JetBrains IDE med AI Assistant aktiverad och uppdatera sedan CodexBar.";
 "Request quota: %@ / %@" = "Begäranskvot: %@ / %@";
 "Sign in with Claude Code..." = "Logga in med Claude Code...";
-"Timed out waiting for Cursor account switch. %@" = "Tidsgränsen överskreds i väntan på byte av Cursor-konto. %@";
-"Timed out waiting for Cursor account switch. %@ Last error: %@" = "Tidsgränsen överskreds i väntan på byte av Cursor-konto. %@ Senaste fel: %@";
+"Timed out waiting for Grok Build account switch. %@" = "Tidsgränsen överskreds i väntan på byte av Grok Build-konto. %@";
+"Timed out waiting for Grok Build account switch. %@ Last error: %@" = "Tidsgränsen överskreds i väntan på byte av Grok Build-konto. %@ Senaste fel: %@";
 "Use Account" = "Använd konto";
 /* Spend dashboard */
 "tab_usage_spend" = "Användning och utgifter";
@@ -1793,8 +1793,8 @@
 "Create a key at app.fireworks.ai/settings. The same key authorizes billing reads." = "Skapa en nyckel på app.fireworks.ai/settings. Samma nyckel tillåter faktureringsläsning.";
 "Credits + percent" = "Krediter och procentsats kvar";
 "Credits left" = "Återstående Krediter";
-"Cursor-metered" = "Uppmätt användning i Cursor";
-"Cursor-metered: %@ (%@)" = "Cursor mätt: %1$@ (%2$@)";
+"Grok Build-metered" = "Uppmätt användning i Grok Build";
+"Grok Build-metered: %@ (%@)" = "Grok Build mätt: %1$@ (%2$@)";
 "DATA THROUGH %@" = "Data till %@";
 "Daily usage" = "Daglig användning";
 "Default uses AZURE_OPENAI_API_VERSION when set." = "Standard använder AZURE_OPENAI_API_VERSION när den är inställd.";
@@ -2872,5 +2872,8 @@
 "MiMo is rate limiting requests. Try again later." = "MiMo begränsar antalet förfrågningar. Försök igen senare.";
 "MiMo request failed. Try refreshing later." = "MiMo-förfrågan misslyckades. Försök uppdatera senare.";
 "Skip cost refresh" = "Hoppa över kostnadsuppdatering";
+"Grok Build" = "Grok Build";
+"No Grok Build cost usage found. Sign in to Grok Build in your browser or the Grok Build app." = "Inga kostnadsdata för Grok Build hittades. Logga in på Grok Build i webbläsaren eller Grok Build-appen.";
+"Show Grok Build usage" = "Visa Grok Build-användning";
 
 "≈ %@ credits/day" = "≈ %@ krediter/dag";

@@ -27,7 +27,8 @@ struct LocalizationLanguageCatalogTests {
             "By model and reasoning effort",
             "CodexBar follows",
             "Color by provider",
-            "Cursor app session expired — open Cursor to sign in again, or sign in to cursor.com in your browser.",
+            "Grok Build app session expired — open Grok Build to sign in again, "
+                + "or sign in to cursor.com in your browser.",
             "Pace sign",
             "Ahead of pace is +",
             "Reserve is +",
@@ -754,6 +755,7 @@ struct LocalizationLanguageCatalogTests {
             "GitHub cookies",
             "Google Developer Program",
             "Google OAuth",
+            "Grok Build",
             "Grok CLI",
             "Helmcode Cloud",
             "Input",

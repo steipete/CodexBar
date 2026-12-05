@@ -125,7 +125,7 @@ struct CLICardsRendererTests {
         let output = CLICardsRenderer.render(cards: [], failures: failures, terminalWidth: 80, useColor: false)
 
         #expect(output.contains("Failed providers:"))
-        #expect(output.contains("Cursor: not configured"))
+        #expect(output.contains("Grok Build: not configured"))
     }
 
     @Test

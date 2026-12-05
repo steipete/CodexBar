@@ -109,14 +109,14 @@
 "Check provider status" = "وضعیت ارائه دهنده را بررسی کنید";
 "Choose a supported browser so CodexBar can read the matching account." = "یک مرورگر پشتیبانی‌شده انتخاب کنید تا CodexBar بتواند حساب منطبق را بخواند.";
 "Choose Codex workspace" = "فضای کاری Codex را انتخاب کنید";
-"Choose Cursor account" = "حساب Cursor را انتخاب کنید";
+"Choose Grok Build account" = "حساب Grok Build را انتخاب کنید";
 "Choose the MiniMax host (global .io or China mainland .com)." = "میزبان MiniMax را انتخاب کنید (جهانی .io یا .com سرزمین اصلی چین).";
 "Choose up to " = "تا   انتخاب کنید";
 "Choose up to \\(Self.maxOverviewProviders) providers" = "تا \\(Self.maxOverviewProviders) ارائه دهنده را انتخاب کنید";
 "Choose up to \\(count) providers" = "تا \\(count) ارائه دهنده را انتخاب کنید";
 "Choose what to show in the menu bar (Pace shows usage vs. expected)." = "انتخاب کنید که در نوار منو چه چیزی نمایش داده شود (Pace میزان مصرف در مقابل مورد انتظار را نشان می دهد).";
 "Choose which Codex account CodexBar should follow." = "انتخاب کنید که کدام حساب Codex را دنبال CodexBar.";
-"Choose which Cursor account CodexBar should use." = "انتخاب کنید CodexBar از کدام حساب Cursor استفاده کند.";
+"Choose which Grok Build account CodexBar should use." = "انتخاب کنید CodexBar از کدام حساب Grok Build استفاده کند.";
 "Choose which window drives the menu bar percent." = "انتخاب کنید کدام پنجره درصد نوار منو را تنظیم کند.";
 "Chrome" = "Chrome";
 "Claude CLI not found" = "Claude CLI پیدا نشد";
@@ -161,8 +161,8 @@
 "Individual credits" = "اعتبارات فردی";
 "Workspace" = "فضای کاری";
 "Credits history" = "تاریخچه اعتبارها";
-"Cursor app session expired — open Cursor to sign in again, or sign in to cursor.com in your browser." = "نشست برنامهٔ Cursor منقضی شده است — Cursor را باز کنید و دوباره وارد شوید، یا در مرورگر خود وارد cursor.com شوید.";
-"Cursor login failed" = "ورود Cursor ناموفق";
+"Grok Build app session expired — open Grok Build to sign in again, or sign in to cursor.com in your browser." = "نشست برنامهٔ Grok Build منقضی شده است — Grok Build را باز کنید و دوباره وارد شوید، یا در مرورگر خود وارد cursor.com شوید.";
+"Grok Build login failed" = "ورود Grok Build ناموفق";
 "Custom" = "عرف";
 "Custom Path" = "مسیر سفارشی";
 "Daily Routines" = "روال روزانه";
@@ -351,7 +351,7 @@
 "Store Claude sessionKey cookies or OAuth access tokens." = "کوکی های sessionKey Claude یا توکن های دسترسی OAuth را ذخیره کنید.";
 "Store multiple Abacus AI Cookie headers." = "چندین هدر Abacus AI کوکی را ذخیره کنید.";
 "Store multiple Augment Cookie headers." = "چندین هدر Augment کوکی را ذخیره کنید.";
-"Store multiple Cursor Cookie headers." = "چندین هدر Cursor کوکی را ذخیره کنید.";
+"Store multiple Grok Build Cookie headers." = "چندین هدر Grok Build کوکی را ذخیره کنید.";
 "Store multiple Factory Cookie headers." = "چندین هدر Factory کوکی را ذخیره کنید.";
 "Store multiple MiniMax Cookie headers." = "چندین هدر MiniMax کوکی را ذخیره کنید.";
 "Store multiple Mistral Cookie headers." = "چندین هدر Mistral کوکی را ذخیره کنید.";
@@ -1192,7 +1192,7 @@
 "CodexBar will ask macOS Keychain for your OpenAI cookie header so it can fetch Codex dashboard extras. Click OK to continue." = "CodexBar از macOS Keychain OpenAI هدر کوکی تان را می خواهید تا اضافه های داشبورد Codex را دریافت کند. برای ادامه روی OK کلیک کنید.";
 "CodexBar will ask macOS Keychain for your Synthetic API key so it can fetch usage. Click OK to continue." = "CodexBar از macOS Keychain کلید Synthetic API می خواهید تا بتواند استفاده را دریافت کند. برای ادامه روی OK کلیک کنید.";
 "CodexBar will ask macOS Keychain for your z.ai API token so it can fetch usage. Click OK to continue." = "CodexBar از macOS Keychain توکن z.ai API شما را درخواست می کند تا بتواند استفاده را دریافت کند. برای ادامه روی OK کلیک کنید.";
-"Could not open Cursor login in your browser." = "نتوانستم مرورگر Cursor ورود را باز کنم.";
+"Could not open Grok Build login in your browser." = "نتوانستم مرورگر Grok Build ورود را باز کنم.";
 "Could not open browser for Antigravity" = "برای مدت Antigravity نتوانستم مرورگر را باز کنم";
 "Credits used" = "اعتبارات استفاده شده";
 "Day" = "روز";
@@ -1270,7 +1270,7 @@
 "Service" = "خدمت";
 "Show or hide Kiro credits, percent, or both next to the menu bar icon." = "Kiro اعتبار، درصد یا هر دو را کنار آیکون نوار منو نمایش یا پنهان کنید.";
 "Show usage for organizations you belong to. Personal account is always shown." = "استفاده از سازمان هایی که عضو آن هستید را نشان دهید. حساب شخصی همیشه نمایش داده می شود.";
-"Sign in to cursor.com in your browser, then refresh Cursor in CodexBar." = "در مرورگر خود وارد cursor.com شوید، سپس Cursor را در CodexBar تازه سازی کنید.";
+"Sign in to cursor.com in your browser, then refresh Grok Build in CodexBar." = "در مرورگر خود وارد cursor.com شوید، سپس Grok Build را در CodexBar تازه سازی کنید.";
 "Simulated error text" = "متن خطای شبیه سازی شده";
 "StepFun platform account (phone number or email)." = "StepFun حساب پلتفرم (شماره تلفن یا ایمیل).";
 "Stored in ~/.codexbar/config.json." = "ذخیره شده در ~/.codexbar/config.json.";
@@ -1292,8 +1292,8 @@
 "Team mode" = "حالت تیم";
 "That account is no longer available in CodexBar. Refresh the account list and try again." = "آن حساب دیگر در CodexBar در دسترس نیست. لیست حساب ها را تازه کنید و دوباره تلاش کنید.";
 "The browser login did not complete in time. Try Antigravity login again." = "ورود به مرورگر به موقع کامل نشد. دوباره Antigravity حساب کاربری امتحان کن.";
-"Timed out waiting for Cursor login. %@" = "زمان خروج منتظر ورود Cursor هستم. %@";
-"Timed out waiting for Cursor login. %@ Last error: %@" = "زمان خروج منتظر ورود Cursor هستم. %@ آخرین خطا: %@";
+"Timed out waiting for Grok Build login. %@" = "زمان خروج منتظر ورود Grok Build هستم. %@";
+"Timed out waiting for Grok Build login. %@ Last error: %@" = "زمان خروج منتظر ورود Grok Build هستم. %@ آخرین خطا: %@";
 "Today requests" = "درخواست های امروز";
 "Total (30d): %@ credits" = "مجموع (30d): %@ اعتبار";
 "Username" = "نام کاربری";
@@ -1364,9 +1364,9 @@
 "Share AI Usage" = "اشتراک‌گذاری مصرف هوش مصنوعی";
 "Share Stats…" = "اشتراک‌گذاری آمار…";
 "Stats copied" = "آمار کپی شد";
-"Finish switching to a different Cursor account in your browser, then try again." = "تغییر به یک حساب Cursor دیگر را در مرورگر کامل کنید، سپس دوباره تلاش کنید.";
-"Timed out waiting for Cursor account switch. %@" = "مهلت انتظار برای تغییر حساب Cursor به پایان رسید. %@";
-"Timed out waiting for Cursor account switch. %@ Last error: %@" = "مهلت انتظار برای تغییر حساب Cursor به پایان رسید. %@ آخرین خطا: %@";
+"Finish switching to a different Grok Build account in your browser, then try again." = "تغییر به یک حساب Grok Build دیگر را در مرورگر کامل کنید، سپس دوباره تلاش کنید.";
+"Timed out waiting for Grok Build account switch. %@" = "مهلت انتظار برای تغییر حساب Grok Build به پایان رسید. %@";
+"Timed out waiting for Grok Build account switch. %@ Last error: %@" = "مهلت انتظار برای تغییر حساب Grok Build به پایان رسید. %@ آخرین خطا: %@";
 
 /* Spend dashboard */
 "tab_usage_spend" = "مصرف و هزینه";
@@ -1798,8 +1798,8 @@
 "Create a key at app.fireworks.ai/settings. The same key authorizes billing reads." = "یک کلید در app.fireworks.ai/settings. ایجاد کنید همین کلید اجازه خواندن صورتحساب را می دهد.";
 "Credits + percent" = "اعتبارات و درصد باقیمانده";
 "Credits left" = "باقیمانده اعتبارات";
-"Cursor-metered" = "میزان استفاده در Cursor";
-"Cursor-metered: %@ (%@)" = "Cursor-metered: %1$@ (%2$@)";
+"Grok Build-metered" = "میزان استفاده در Grok Build";
+"Grok Build-metered: %@ (%@)" = "Grok Build-metered: %1$@ (%2$@)";
 "DATA THROUGH %@" = "داده‌ها تا %@";
 "Daily usage" = "استفاده روزانه";
 "Default uses AZURE_OPENAI_API_VERSION when set." = "پیش‌فرض هنگام تنظیم از AZURE_OPENAI_API_VERSION استفاده می‌کند.";
@@ -2877,5 +2877,8 @@
 "MiMo is rate limiting requests. Try again later." = "MiMo تعداد درخواست‌ها را محدود کرده است. بعداً دوباره امتحان کنید.";
 "MiMo request failed. Try refreshing later." = "درخواست MiMo ناموفق بود. بعداً دوباره تازه‌سازی کنید.";
 "Skip cost refresh" = "رد کردن به‌روزرسانی هزینه";
+"Grok Build" = "Grok Build";
+"No Grok Build cost usage found. Sign in to Grok Build in your browser or the Grok Build app." = "داده‌ای از هزینهٔ Grok Build پیدا نشد. در مرورگر یا برنامهٔ Grok Build وارد حساب Grok Build شوید.";
+"Show Grok Build usage" = "نمایش مصرف Grok Build";
 
 "≈ %@ credits/day" = "حدود %@ اعتبار در روز";

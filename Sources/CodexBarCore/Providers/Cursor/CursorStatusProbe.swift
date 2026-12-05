@@ -578,26 +578,27 @@ public enum CursorStatusProbeError: LocalizedError, Sendable {
         switch self {
         case .notLoggedIn:
             #if os(macOS)
-            "Not logged in to Cursor. Please log in via the CodexBar menu."
+            "Not logged in to Grok Build. Please log in via the CodexBar menu."
             #else
-            "Not logged in to Cursor. Paste a Cookie header copied from cursor.com into "
+            "Not logged in to Grok Build. Paste a Cookie header copied from cursor.com into "
                 + "~/.config/codexbar/config.json (legacy: ~/.codexbar/config.json)."
             #endif
         case let .networkError(msg):
-            "Cursor API error: \(msg)"
+            "Grok Build API error: \(msg)"
         case .costRequestForbidden:
-            "Cursor API error: HTTP 403"
+            "Grok Build API error: HTTP 403"
         case let .parseFailed(msg):
-            "Could not parse Cursor usage: \(msg)"
+            "Could not parse Grok Build usage: \(msg)"
         case .appSessionExpired:
-            "Cursor app session expired — open Cursor to sign in again, or sign in to cursor.com in your browser."
+            "Grok Build app session expired — open Grok Build to sign in again, "
+                + "or sign in to cursor.com in your browser."
         case .noSessionCookie:
             #if os(macOS)
-            "No Cursor session found. \(Self.safariFullDiskAccessHint) "
+            "No Grok Build session found. \(Self.safariFullDiskAccessHint) "
                 + "Please log in to cursor.com in \(cursorCookieImportOrder.loginHint). "
-                + "You can also sign in to Cursor from the CodexBar menu (Add / switch account)."
+                + "You can also sign in to Grok Build from the CodexBar menu (Add / switch account)."
             #else
-            "No Cursor session found. Paste a Cookie header copied from cursor.com into "
+            "No Grok Build session found. Paste a Cookie header copied from cursor.com into "
                 + "~/.config/codexbar/config.json (legacy: ~/.codexbar/config.json)."
             #endif
         }
@@ -977,7 +978,7 @@ public struct CursorStatusProbe: Sendable {
             case let .succeeded(snapshot):
                 guard Self.hasAccountIdentity(snapshot) else {
                     firstRecoverableError = firstRecoverableError ?? .parseFailed(
-                        "Cursor session from \(session.sourceLabel) did not include an account identity")
+                        "Grok Build session from \(session.sourceLabel) did not include an account identity")
                     continue
                 }
                 results.append(BrowserLoginResult(snapshot: snapshot, session: session))
@@ -1136,7 +1137,7 @@ public struct CursorStatusProbe: Sendable {
         }
         guard let replacement = CookieHeaderCache.load(provider: .cursor) else {
             context.log("Cursor session from \(context.sourceLabel) lost cache ownership without a replacement")
-            throw CursorStatusProbeError.networkError("Cursor session changed during refresh")
+            throw CursorStatusProbeError.networkError("Grok Build session changed during refresh")
         }
         let fetchedFingerprint = CookieHeaderCache.credentialFingerprint(context.cookieHeader)
         let replacementFingerprint = CookieHeaderCache.credentialFingerprint(replacement.cookieHeader)
@@ -1261,7 +1262,7 @@ public struct CursorStatusProbe: Sendable {
 
         guard let usageSummaryResult else {
             try Self.checkBrowserLoginDeadline(deadline)
-            throw CursorStatusProbeError.networkError("Cursor usage summary fetch did not complete")
+            throw CursorStatusProbeError.networkError("Grok Build usage summary fetch did not complete")
         }
 
         let (usageSummary, rawJSON) = usageSummaryResult
@@ -1415,7 +1416,7 @@ public struct CursorStatusProbe: Sendable {
     }
 
     private static func browserLoginTimeoutError() -> CursorStatusProbeError {
-        .networkError("Timed out while validating Cursor browser sessions")
+        .networkError("Timed out while validating Grok Build browser sessions")
     }
 
     #if os(macOS)
@@ -1433,7 +1434,7 @@ public enum CursorStatusProbeError: LocalizedError, Sendable {
     case notSupported
 
     public var errorDescription: String? {
-        "Cursor is only supported on macOS."
+        "Grok Build is only supported on macOS."
     }
 }
 

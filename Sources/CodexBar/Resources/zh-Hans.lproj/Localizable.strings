@@ -181,8 +181,8 @@
 "Individual credits" = "个人额度";
 "Workspace" = "工作区";
 "Credits history" = "额度记录";
-"Cursor app session expired — open Cursor to sign in again, or sign in to cursor.com in your browser." = "Cursor 应用会话已过期 — 请打开 Cursor 重新登录，或在浏览器中登录 cursor.com。";
-"Cursor login failed" = "Cursor 登录失败";
+"Grok Build app session expired — open Grok Build to sign in again, or sign in to cursor.com in your browser." = "Grok Build 应用会话已过期 — 请打开 Grok Build 重新登录，或在浏览器中登录 cursor.com。";
+"Grok Build login failed" = "Grok Build 登录失败";
 "Custom" = "自定义";
 "Custom Path" = "自定义路径";
 "Daily Routines" = "日常任务";
@@ -379,7 +379,7 @@
 "Store Claude sessionKey cookies or OAuth access tokens." = "存储 Claude sessionKey Cookie 或 OAuth 访问令牌。";
 "Store multiple Abacus AI Cookie headers." = "存储多个 Abacus AI Cookie 标头。";
 "Store multiple Augment Cookie headers." = "存储多个 Augment Cookie 标头。";
-"Store multiple Cursor Cookie headers." = "存储多个 Cursor Cookie 标头。";
+"Store multiple Grok Build Cookie headers." = "存储多个 Grok Build Cookie 标头。";
 "Store multiple Factory Cookie headers." = "存储多个 Factory Cookie 标头。";
 "Store multiple MiniMax Cookie headers." = "存储多个 MiniMax Cookie 标头。";
 "Store multiple Mistral Cookie headers." = "存储多个 Mistral Cookie 标头。";
@@ -1156,7 +1156,7 @@
 "CodexBar will ask macOS Keychain for your OpenAI cookie header so it can fetch Codex dashboard extras. Click OK to continue." = "CodexBar 将向 macOS 钥匙串请求你的 OpenAI Cookie 标头，以获取 Codex 仪表盘额外数据。点击“确定”继续。";
 "CodexBar will ask macOS Keychain for your Synthetic API key so it can fetch usage. Click OK to continue." = "CodexBar 将向 macOS 钥匙串请求你的 Synthetic API 密钥，以获取用量。点击“确定”继续。";
 "CodexBar will ask macOS Keychain for your z.ai API token so it can fetch usage. Click OK to continue." = "CodexBar 将向 macOS 钥匙串请求你的 z.ai API token，以获取用量。点击“确定”继续。";
-"Could not open Cursor login in your browser." = "无法在浏览器中打开 Cursor 登录。";
+"Could not open Grok Build login in your browser." = "无法在浏览器中打开 Grok Build 登录。";
 "Could not open browser for Antigravity" = "无法为 Antigravity 打开浏览器";
 "Credits used" = "已用额度";
 "Day" = "日期";
@@ -1234,7 +1234,7 @@
 "Service" = "服务";
 "Show or hide Kiro credits, percent, or both next to the menu bar icon." = "在菜单栏图标旁显示或隐藏 Kiro 额度、百分比，或两者都显示。";
 "Show usage for organizations you belong to. Personal account is always shown." = "显示你所属组织的用量。个人账号始终显示。";
-"Sign in to cursor.com in your browser, then refresh Cursor in CodexBar." = "请在浏览器中登录 cursor.com，然后在 CodexBar 刷新 Cursor。";
+"Sign in to cursor.com in your browser, then refresh Grok Build in CodexBar." = "请在浏览器中登录 cursor.com，然后在 CodexBar 刷新 Grok Build。";
 "Simulated error text" = "模拟错误文字";
 "StepFun platform account (phone number or email)." = "StepFun 平台账号（手机号或电子邮件）。";
 "Stored in ~/.codexbar/config.json." = "存储在 ~/.codexbar/config.json 中。";
@@ -1256,8 +1256,8 @@
 "Team mode" = "团队模式";
 "That account is no longer available in CodexBar. Refresh the account list and try again." = "该账号已无法在 CodexBar 中使用。请刷新账号列表后再试。";
 "The browser login did not complete in time. Try Antigravity login again." = "浏览器登录未在时限内完成。请再次尝试 Antigravity 登录。";
-"Timed out waiting for Cursor login. %@" = "等待 Cursor 登录超时。%@";
-"Timed out waiting for Cursor login. %@ Last error: %@" = "等待 Cursor 登录超时。%@ 最后错误：%@";
+"Timed out waiting for Grok Build login. %@" = "等待 Grok Build 登录超时。%@";
+"Timed out waiting for Grok Build login. %@ Last error: %@" = "等待 Grok Build 登录超时。%@ 最后错误：%@";
 "Today requests" = "今日请求";
 "Total (30d): %@ credits" = "总计（30 天）：%@ 额度";
 "Username" = "用户名";
@@ -1339,13 +1339,13 @@
 "%@: %@" = "%@：%@";
 "Alternatively, set a custom path in Settings." = "或者在“设置”中指定自定义路径。";
 "Choose a supported browser so CodexBar can read the matching account." = "选择一个受支持的浏览器，以便 CodexBar 读取对应账户。";
-"Choose Cursor account" = "选择 Cursor 账户";
-"Choose which Cursor account CodexBar should use." = "选择 CodexBar 应使用的 Cursor 账户。";
-"Finish switching to a different Cursor account in your browser, then try again." = "在浏览器中完成切换到其他 Cursor 账户，然后重试。";
+"Choose Grok Build account" = "选择 Grok Build 账户";
+"Choose which Grok Build account CodexBar should use." = "选择 CodexBar 应使用的 Grok Build 账户。";
+"Finish switching to a different Grok Build account in your browser, then try again." = "在浏览器中完成切换到其他 Grok Build 账户，然后重试。";
 "Install a JetBrains IDE with AI Assistant enabled, then refresh CodexBar." = "安装并启用 JetBrains IDE 的 AI Assistant，然后刷新 CodexBar。";
 "Sign in with Claude Code..." = "使用 Claude Code 登录...";
-"Timed out waiting for Cursor account switch. %@" = "等待切换 Cursor 账户超时。%@";
-"Timed out waiting for Cursor account switch. %@ Last error: %@" = "等待切换 Cursor 账户超时。%@ 最近错误：%@";
+"Timed out waiting for Grok Build account switch. %@" = "等待切换 Grok Build 账户超时。%@";
+"Timed out waiting for Grok Build account switch. %@ Last error: %@" = "等待切换 Grok Build 账户超时。%@ 最近错误：%@";
 "Use Account" = "使用此账户";
 /* Spend dashboard */
 "tab_usage_spend" = "用量与支出";
@@ -1802,8 +1802,8 @@
 "Create a key at app.fireworks.ai/settings. The same key authorizes billing reads." = "在 app.fireworks.ai/settings. 创建密钥 相同的密钥授权计费读取。";
 "Credits + percent" = "额度与百分比";
 "Credits left" = "剩余额度";
-"Cursor-metered" = "Cursor 按量计费用量";
-"Cursor-metered: %@ (%@)" = "Cursor 按量计费：%1$@（%2$@）";
+"Grok Build-metered" = "Grok Build 按量计费用量";
+"Grok Build-metered: %@ (%@)" = "Grok Build 按量计费：%1$@（%2$@）";
 "DATA THROUGH %@" = "数据截至 %@";
 "Daily usage" = "每日用量";
 "Default uses AZURE_OPENAI_API_VERSION when set." = "如果设置了 AZURE_OPENAI_API_VERSION，将默认使用该版本。";
@@ -2865,5 +2865,8 @@
 "MiMo is rate limiting requests. Try again later." = "MiMo 正在限制请求频率。请稍后重试。";
 "MiMo request failed. Try refreshing later." = "MiMo 请求失败。请稍后尝试刷新。";
 "Skip cost refresh" = "跳过费用刷新";
+"Grok Build" = "Grok Build";
+"No Grok Build cost usage found. Sign in to Grok Build in your browser or the Grok Build app." = "未找到 Grok Build 费用数据。请在浏览器或 Grok Build 应用中登录 Grok Build。";
+"Show Grok Build usage" = "显示 Grok Build 用量";
 
 "≈ %@ credits/day" = "每天约 %@ 额度";

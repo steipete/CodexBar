@@ -6,7 +6,17 @@ read_when:
   - Adjusting Cursor provider UI/menu behavior
 ---
 
-# Cursor provider
+# Grok Build provider (formerly Cursor)
+
+Cursor is now [Grok Build](https://grok.com/news/cursor-is-now-grok-build). CodexBar uses the new display
+name in the menu, settings, widgets, and CLI. `--provider grok-build` and `--provider grokbuild` are aliases
+for `--provider cursor`; configuration and JSON output retain the `cursor` identifier. The separate
+[Grok provider](grok.md) is unchanged.
+
+Existing sessions and integrations need no migration. Cursor plan names and quota-lane labels remain
+unchanged, as do `cursor.com` endpoints, `Cursor.app`, its bundle identifier, local data paths,
+`Cursor Safe Storage`, credential names, and `cursor-agent`. Technical diagnostics can retain those
+external names. The existing implementation and data-source details below use the stable Cursor names.
 
 The opt-in **Frontmost provider app** merged-icon source recognizes Cursor.app (`com.todesktop.230313mzl4w4u92`) when Cursor is enabled. It changes only the collapsed icon, preserving menu and account selection.
 
