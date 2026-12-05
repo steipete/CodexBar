@@ -400,7 +400,7 @@ struct CursorUsageEventsPaginationTests {
             Issue.record("Expected a cost-only permission rejection")
             return
         }
-        #expect(error?.localizedDescription == "Cursor API error: HTTP 403")
+        #expect(error?.localizedDescription == "Grok Build API error: HTTP 403")
     }
 
     @Test

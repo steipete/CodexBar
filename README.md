@@ -10,7 +10,7 @@
 [![License: MIT](https://img.shields.io/badge/license-MIT-6e5aff?style=flat-square)](LICENSE)
 [![Site](https://img.shields.io/badge/site-codexbar.app-16d3b4?style=flat-square)](https://codexbar.app)
 
-<a href="https://codexbar.app"><img src="docs/social.png?v=b34db92095031795" alt="CodexBar — every AI coding limit in your menu bar. 115 providers." width="100%" /></a>
+<a href="https://codexbar.app"><img src="docs/social.png?v=b1642b7ef5071e5f" alt="CodexBar — every AI coding limit in your menu bar. 115 providers." width="100%" /></a>
 
 Tiny macOS 14+ menu bar app that keeps **AI coding-provider limits visible** and shows when each window resets. See the [supported providers](#providers) below. One status item per provider, or Merge Icons mode with a provider switcher. No Dock icon, minimal UI, dynamic bar icons.
 
@@ -97,7 +97,7 @@ See [CLI configuration](docs/cli-configuration.md) for the full flow.
 - [Azure OpenAI](docs/azure-openai.md) — API key, endpoint, and deployment validation probe.
 - [Claude](docs/claude.md) — OAuth API, browser cookies, or CLI PTY fallback; session and weekly usage where available.
 - [ClinePass](docs/clinepass.md) — API key for five-hour, weekly, and monthly subscription limits.
-- [Cursor](docs/cursor.md) — Browser session cookies for plan + usage + billing resets.
+- [Grok Build](docs/cursor.md) — Browser session cookies for plan + usage + billing resets. The provider id remains `cursor`.
 - [OpenCode](docs/opencode.md) — Browser cookies for workspace subscription usage.
 - [OpenCode Go](docs/opencodego.md) — Usage API, browser fallback, and local SQLite cost history.
 - [Alibaba Coding Plan](docs/alibaba-coding-plan.md) — Web cookies or API key for coding-plan quotas.

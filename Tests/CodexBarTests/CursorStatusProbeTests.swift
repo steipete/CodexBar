@@ -489,6 +489,7 @@ struct CursorStatusProbeTests {
             ("custom", "Cursor custom"),
             ("custom_plan", "Cursor custom_plan"),
             ("custom-tier", "Cursor custom-tier"),
+            ("unified_ultra", "Cursor unified_ultra"),
             ("Custom_Plan", "Cursor Custom_Plan"),
         ]
 
@@ -995,7 +996,7 @@ extension CursorStatusProbeTests {
 
         #expect(label == "app@example.com")
         #expect(logs.snapshot().contains(where: {
-            $0.contains("Cursor.app account app@example.com differs from browser session web@example.com")
+            $0.contains("Grok Build app account app@example.com differs from browser session web@example.com")
         }))
     }
 
@@ -1259,7 +1260,7 @@ extension CursorStatusProbeTests {
             _ = try await probe.fetch(allowCachedSessions: false)
             Issue.record("Expected the expired app session diagnostic")
         } catch {
-            #expect(error.localizedDescription == "Cursor app session expired — open Cursor to sign in again, "
+            #expect(error.localizedDescription == "Grok Build app session expired — open Grok Build to sign in again, "
                 + "or sign in to cursor.com in your browser.")
         }
         #expect(testSession.requestCount == 0)

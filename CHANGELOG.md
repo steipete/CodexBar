@@ -6,6 +6,10 @@
 
 - Perplexity: a manual Cookie header, `PERPLEXITY_COOKIE` or `PERPLEXITY_SESSION_TOKEN` now works in `codexbar usage` and `codexbar serve` on Linux instead of failing with "selected source requires web support and is only supported on macOS".
 
+### Changed
+
+- Grok Build: show the former Cursor provider under its new name, including in diagnostics and docs. Existing sessions, cookies, and `--provider cursor` keep working, and `--provider grok-build` or `grokbuild` select the same provider.
+
 ## 0.85.0 — 2026-11-21
 
 ### Highlights

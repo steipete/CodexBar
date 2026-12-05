@@ -209,9 +209,9 @@ final class CursorLoginRunner {
 
     private func runUserInitiated(onPhaseChange: @escaping @MainActor (Phase) -> Void) async -> Result {
         onPhaseChange(.loading)
-        self.logger.info("Cursor login started")
+        self.logger.info("Grok Build login started")
         guard !Task.isCancelled else {
-            self.logger.info("Cursor login cancelled before cache ownership")
+            self.logger.info("Grok Build login cancelled before cache ownership")
             return Result(outcome: .cancelled, email: nil)
         }
 
@@ -236,9 +236,9 @@ final class CursorLoginRunner {
             return self.cancelAfterTaskCancellation()
         }
         guard launched else {
-            let message = L("Could not open Cursor login in your browser.")
+            let message = L("Could not open Grok Build login in your browser.")
             onPhaseChange(.failed(message))
-            self.logger.error("Cursor login browser launch failed")
+            self.logger.error("Grok Build login browser launch failed")
             return Result(outcome: .failed(message), email: nil)
         }
 
@@ -282,7 +282,7 @@ final class CursorLoginRunner {
         }
         let message = self.timeoutMessage(lastError: lastError)
         onPhaseChange(.failed(message))
-        self.logger.warning("Cursor login timed out", metadata: ["error": message])
+        self.logger.warning("Grok Build login timed out", metadata: ["error": message])
         return Result(outcome: .failed(message), email: nil)
     }
 
@@ -304,12 +304,12 @@ final class CursorLoginRunner {
                 launchURL: loginURL,
                 browserApplicationURL: resolvedRoute.browserApplicationURL)
         case .cancelled:
-            self.logger.info("Cursor login browser selection cancelled")
+            self.logger.info("Grok Build login browser selection cancelled")
             return .terminal(Result(outcome: .cancelled, email: nil))
         case .unavailable:
             let message = Self.unsupportedBrowserMessage(applicationURL: handlerApplicationURL)
             onPhaseChange(.failed(message))
-            self.logger.error("Cursor login browser unavailable", metadata: ["error": message])
+            self.logger.error("Grok Build login browser unavailable", metadata: ["error": message])
             return .terminal(Result(outcome: .failed(message), email: nil))
         }
 
@@ -324,7 +324,7 @@ final class CursorLoginRunner {
         case .none:
             return nil
         case .cancelled:
-            self.logger.info("Cursor login account selection cancelled")
+            self.logger.info("Grok Build login account selection cancelled")
             return Result(outcome: .cancelled, email: nil)
         case let .selected(candidate):
             guard !Task.isCancelled else {
@@ -413,19 +413,19 @@ final class CursorLoginRunner {
         let snapshot = loaded.snapshot
         if let session = loaded.session {
             guard await self.replaceSessionCache(session) else {
-                let message = L("Cursor login failed")
+                let message = L("Grok Build login failed")
                 onPhaseChange(.failed(message))
-                self.logger.error("Cursor login session cache commit failed")
+                self.logger.error("Grok Build login session cache commit failed")
                 return Result(outcome: .failed(message), email: nil)
             }
         }
         onPhaseChange(.success)
-        self.logger.info("Cursor login completed", metadata: ["outcome": "success"])
+        self.logger.info("Grok Build login completed", metadata: ["outcome": "success"])
         return Result(outcome: .success, email: snapshot.accountEmail)
     }
 
     private func cancelAfterTaskCancellation() -> Result {
-        self.logger.info("Cursor login cancelled")
+        self.logger.info("Grok Build login cancelled")
         return Result(outcome: .cancelled, email: nil)
     }
 
@@ -485,28 +485,28 @@ final class CursorLoginRunner {
 
     private func timeoutMessage(lastError: Error?) -> String {
         if self.priorAccount != nil {
-            let hint = L("Finish switching to a different Cursor account in your browser, then try again.")
+            let hint = L("Finish switching to a different Grok Build account in your browser, then try again.")
             guard let lastError else {
-                return String(format: L("Timed out waiting for Cursor account switch. %@"), hint)
+                return String(format: L("Timed out waiting for Grok Build account switch. %@"), hint)
             }
             return String(
-                format: L("Timed out waiting for Cursor account switch. %@ Last error: %@"),
+                format: L("Timed out waiting for Grok Build account switch. %@ Last error: %@"),
                 hint,
                 lastError.localizedDescription)
         }
 
-        let hint = L("Sign in to cursor.com in your browser, then refresh Cursor in CodexBar.")
+        let hint = L("Sign in to cursor.com in your browser, then refresh Grok Build in CodexBar.")
         guard let lastError else {
-            return String(format: L("Timed out waiting for Cursor login. %@"), hint)
+            return String(format: L("Timed out waiting for Grok Build login. %@"), hint)
         }
         return String(
-            format: L("Timed out waiting for Cursor login. %@ Last error: %@"),
+            format: L("Timed out waiting for Grok Build login. %@ Last error: %@"),
             hint,
             lastError.localizedDescription)
     }
 
     private static func unsupportedBrowserMessage(applicationURL: URL?) -> String {
-        let headline = L("Could not open Cursor login in your browser.")
+        let headline = L("Could not open Grok Build login in your browser.")
         let manualFallback = String(
             format: L("Paste a Cookie header from %@."),
             "cursor.com")

@@ -179,8 +179,8 @@
 "Individual credits" = "Индивидуальные кредиты";
 "Workspace" = "Рабочая область";
 "Credits history" = "История кредитов";
-"Cursor app session expired — open Cursor to sign in again, or sign in to cursor.com in your browser." = "Срок действия сеанса приложения Cursor истёк — откройте Cursor, чтобы войти снова, или войдите на cursor.com в браузере.";
-"Cursor login failed" = "Не удалось войти в Cursor";
+"Grok Build app session expired — open Grok Build to sign in again, or sign in to cursor.com in your browser." = "Срок действия сеанса приложения Grok Build истёк — откройте Grok Build, чтобы войти снова, или войдите на cursor.com в браузере.";
+"Grok Build login failed" = "Не удалось войти в Grok Build";
 "Custom" = "Пользовательский";
 "Custom Path" = "Пользовательский путь";
 "Daily Routines" = "Ежедневные задачи";
@@ -369,7 +369,7 @@
 "Store Claude sessionKey cookies or OAuth access tokens." = "Хранить cookie sessionKey Claude или OAuth-токены доступа.";
 "Store multiple Abacus AI Cookie headers." = "Хранить несколько Cookie-заголовков Abacus AI.";
 "Store multiple Augment Cookie headers." = "Хранить несколько Cookie-заголовков Augment.";
-"Store multiple Cursor Cookie headers." = "Хранить несколько Cookie-заголовков Cursor.";
+"Store multiple Grok Build Cookie headers." = "Хранить несколько Cookie-заголовков Grok Build.";
 "Store multiple Factory Cookie headers." = "Хранить несколько Cookie-заголовков Factory.";
 "Store multiple MiniMax Cookie headers." = "Хранить несколько Cookie-заголовков MiniMax.";
 "Store multiple Mistral Cookie headers." = "Хранить несколько Cookie-заголовков Mistral.";
@@ -1183,7 +1183,7 @@
 "CodexBar will ask macOS Keychain for your OpenAI cookie header so it can fetch Codex dashboard extras. Click OK to continue." = "CodexBar запросит у macOS Keychain Cookie-заголовок OpenAI, чтобы получить дополнительные данные дашборда Codex. Нажмите OK, чтобы продолжить.";
 "CodexBar will ask macOS Keychain for your Synthetic API key so it can fetch usage. Click OK to continue." = "CodexBar запросит у macOS Keychain API-ключ Synthetic, чтобы получить данные об использовании. Нажмите OK, чтобы продолжить.";
 "CodexBar will ask macOS Keychain for your z.ai API token so it can fetch usage. Click OK to continue." = "CodexBar запросит у macOS Keychain API-токен z.ai, чтобы получить данные об использовании. Нажмите OK, чтобы продолжить.";
-"Could not open Cursor login in your browser." = "Не удалось открыть вход в Cursor в браузере.";
+"Could not open Grok Build login in your browser." = "Не удалось открыть вход в Grok Build в браузере.";
 "Could not open browser for Antigravity" = "Не удалось открыть браузер для Antigravity.";
 "Credits used" = "Использовано кредитов";
 "Day" = "День";
@@ -1261,7 +1261,7 @@
 "Service" = "Сервис";
 "Show or hide Kiro credits, percent, or both next to the menu bar icon." = "Показывать или скрывать кредиты Kiro, процент или оба значения рядом со значком в строке меню.";
 "Show usage for organizations you belong to. Personal account is always shown." = "Показывать использование организаций, в которых вы состоите. Личный аккаунт отображается всегда.";
-"Sign in to cursor.com in your browser, then refresh Cursor in CodexBar." = "Войдите в cursor.com в браузере, затем обновите Cursor в CodexBar.";
+"Sign in to cursor.com in your browser, then refresh Grok Build in CodexBar." = "Войдите в cursor.com в браузере, затем обновите Grok Build в CodexBar.";
 "Simulated error text" = "Имитированный текст ошибки";
 "StepFun platform account (phone number or email)." = "Аккаунт платформы StepFun (номер телефона или адрес электронной почты).";
 "Stored in ~/.codexbar/config.json." = "Хранится в ~/.codexbar/config.json.";
@@ -1283,8 +1283,8 @@
 "Team mode" = "Командный режим";
 "That account is no longer available in CodexBar. Refresh the account list and try again." = "Этот аккаунт больше недоступен в CodexBar. Обновите список аккаунтов и повторите попытку.";
 "The browser login did not complete in time. Try Antigravity login again." = "Вход в браузере не завершился вовремя. Попробуйте войти в Antigravity ещё раз.";
-"Timed out waiting for Cursor login. %@" = "Истекло время ожидания входа в Cursor. %@";
-"Timed out waiting for Cursor login. %@ Last error: %@" = "Истекло время ожидания входа в Cursor. %@ Последняя ошибка: %@";
+"Timed out waiting for Grok Build login. %@" = "Истекло время ожидания входа в Grok Build. %@";
+"Timed out waiting for Grok Build login. %@ Last error: %@" = "Истекло время ожидания входа в Grok Build. %@ Последняя ошибка: %@";
 "Today requests" = "Запросы сегодня";
 "Total (30d): %@ credits" = "Итого (30д): %@ кредитов";
 "Username" = "Имя пользователя";
@@ -1360,11 +1360,11 @@
 "Select profile…" = "Выбрать профиль…";
 
 "Choose a supported browser so CodexBar can read the matching account." = "Выберите поддерживаемый браузер, чтобы CodexBar мог прочитать соответствующую учетную запись.";
-"Choose Cursor account" = "Выберите учетную запись Cursor";
-"Choose which Cursor account CodexBar should use." = "Выберите, какую учетную запись Cursor следует использовать CodexBar.";
-"Finish switching to a different Cursor account in your browser, then try again." = "Завершите переключение на другую учетную запись Cursor в браузере, а затем повторите попытку.";
-"Timed out waiting for Cursor account switch. %@" = "Истекло время ожидания переключения учетной записи Cursor. %@";
-"Timed out waiting for Cursor account switch. %@ Last error: %@" = "Истекло время ожидания переключения учетной записи Cursor. %@ Последняя ошибка: %@";
+"Choose Grok Build account" = "Выберите учетную запись Grok Build";
+"Choose which Grok Build account CodexBar should use." = "Выберите, какую учетную запись Grok Build следует использовать CodexBar.";
+"Finish switching to a different Grok Build account in your browser, then try again." = "Завершите переключение на другую учетную запись Grok Build в браузере, а затем повторите попытку.";
+"Timed out waiting for Grok Build account switch. %@" = "Истекло время ожидания переключения учетной записи Grok Build. %@";
+"Timed out waiting for Grok Build account switch. %@ Last error: %@" = "Истекло время ожидания переключения учетной записи Grok Build. %@ Последняя ошибка: %@";
 "Use Account" = "Использовать учетную запись";
 /* Spend dashboard */
 "tab_usage_spend" = "Использование и расходы";
@@ -1795,8 +1795,8 @@
 "Create a key at app.fireworks.ai/settings. The same key authorizes billing reads." = "Создайте ключ по адресу app.fireworks.ai/settings.. Тот же ключ разрешает чтение счетов.";
 "Credits + percent" = "Кредиты и остаток в процентах";
 "Credits left" = "Осталось Кредиты";
-"Cursor-metered" = "Измеренное использование в Cursor";
-"Cursor-metered: %@ (%@)" = "Cursor-измеренный: %1$@ (%2$@)";
+"Grok Build-metered" = "Измеренное использование в Grok Build";
+"Grok Build-metered: %@ (%@)" = "Grok Build-измеренный: %1$@ (%2$@)";
 "DATA THROUGH %@" = "Данные на %@";
 "Daily usage" = "Ежедневное использование";
 "Default uses AZURE_OPENAI_API_VERSION when set." = "По умолчанию при установке используется AZURE_OPENAI_API_VERSION.";
@@ -2873,3 +2873,6 @@
 "MiMo is rate limiting requests. Try again later." = "MiMo ограничивает частоту запросов. Повторите попытку позже.";
 "MiMo request failed. Try refreshing later." = "Запрос к MiMo не выполнен. Попробуйте обновить позже.";
 "Skip cost refresh" = "Пропустить обновление стоимости";
+"Grok Build" = "Grok Build";
+"No Grok Build cost usage found. Sign in to Grok Build in your browser or the Grok Build app." = "No Grok Build cost usage found. Sign in to Grok Build in your browser or the Grok Build app.";
+"Show Grok Build usage" = "Show Grok Build usage";

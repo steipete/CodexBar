@@ -109,14 +109,14 @@
 "Check provider status" = "Periksa status penyedia";
 "Choose a supported browser so CodexBar can read the matching account." = "Pilih browser yang didukung agar CodexBar dapat membaca akun yang sesuai.";
 "Choose Codex workspace" = "Pilih workspace Codex";
-"Choose Cursor account" = "Pilih akun Cursor";
+"Choose Grok Build account" = "Pilih akun Grok Build";
 "Choose the MiniMax host (global .io or China mainland .com)." = "Pilih host MiniMax (global .io atau Tiongkok daratan .com).";
 "Choose up to " = "Pilih hingga ";
 "Choose up to \\(Self.maxOverviewProviders) providers" = "Pilih hingga \\(Self.maxOverviewProviders) penyedia";
 "Choose up to \\(count) providers" = "Pilih hingga \\(count) penyedia";
 "Choose what to show in the menu bar (Pace shows usage vs. expected)." = "Pilih apa yang ditampilkan di menu bar (Pace menampilkan penggunaan vs. perkiraan).";
 "Choose which Codex account CodexBar should follow." = "Pilih akun Codex mana yang harus diikuti CodexBar.";
-"Choose which Cursor account CodexBar should use." = "Pilih akun Cursor yang harus digunakan CodexBar.";
+"Choose which Grok Build account CodexBar should use." = "Pilih akun Grok Build yang harus digunakan CodexBar.";
 "Choose which window drives the menu bar percent." = "Pilih jendela mana yang menggerakkan persentase menu bar.";
 "Chrome" = "Chrome";
 "Claude CLI not found" = "Claude CLI tidak ditemukan";
@@ -161,8 +161,8 @@
 "Individual credits" = "Kredit individual";
 "Workspace" = "Ruang kerja";
 "Credits history" = "Riwayat kredit";
-"Cursor app session expired — open Cursor to sign in again, or sign in to cursor.com in your browser." = "Sesi aplikasi Cursor telah kedaluwarsa — buka Cursor untuk masuk kembali, atau masuk ke cursor.com di browser Anda.";
-"Cursor login failed" = "Login Cursor gagal";
+"Grok Build app session expired — open Grok Build to sign in again, or sign in to cursor.com in your browser." = "Sesi aplikasi Grok Build telah kedaluwarsa — buka Grok Build untuk masuk kembali, atau masuk ke cursor.com di browser Anda.";
+"Grok Build login failed" = "Login Grok Build gagal";
 "Custom" = "Kustom";
 "Custom Path" = "Path Kustom";
 "Daily Routines" = "Rutinitas Harian";
@@ -351,7 +351,7 @@
 "Store Claude sessionKey cookies or OAuth access tokens." = "Simpan cookie sessionKey Claude atau token akses OAuth.";
 "Store multiple Abacus AI Cookie headers." = "Simpan beberapa header Cookie Abacus AI.";
 "Store multiple Augment Cookie headers." = "Simpan beberapa header Cookie Augment.";
-"Store multiple Cursor Cookie headers." = "Simpan beberapa header Cookie Cursor.";
+"Store multiple Grok Build Cookie headers." = "Simpan beberapa header Cookie Grok Build.";
 "Store multiple Factory Cookie headers." = "Simpan beberapa header Cookie Factory.";
 "Store multiple MiniMax Cookie headers." = "Simpan beberapa header Cookie MiniMax.";
 "Store multiple Mistral Cookie headers." = "Simpan beberapa header Cookie Mistral.";
@@ -1195,7 +1195,7 @@
 "CodexBar will ask macOS Keychain for your OpenAI cookie header so it can fetch Codex dashboard extras. Click OK to continue." = "CodexBar akan meminta Keychain macOS untuk header cookie OpenAI Anda agar dapat mengambil ekstra dasbor Codex. Klik OK untuk melanjutkan.";
 "CodexBar will ask macOS Keychain for your Synthetic API key so it can fetch usage. Click OK to continue." = "CodexBar akan meminta Keychain macOS untuk kunci API Synthetic Anda agar dapat mengambil penggunaan. Klik OK untuk melanjutkan.";
 "CodexBar will ask macOS Keychain for your z.ai API token so it can fetch usage. Click OK to continue." = "CodexBar akan meminta Keychain macOS untuk token API z.ai Anda agar dapat mengambil penggunaan. Klik OK untuk melanjutkan.";
-"Could not open Cursor login in your browser." = "Tidak dapat membuka login Cursor di browser Anda.";
+"Could not open Grok Build login in your browser." = "Tidak dapat membuka login Grok Build di browser Anda.";
 "Could not open browser for Antigravity" = "Tidak dapat membuka browser untuk Antigravity";
 "Credits used" = "Kredit terpakai";
 "Day" = "Hari";
@@ -1273,7 +1273,7 @@
 "Service" = "Layanan";
 "Show or hide Kiro credits, percent, or both next to the menu bar icon." = "Tampilkan atau sembunyikan kredit Kiro, persen, atau keduanya di sebelah ikon menu bar.";
 "Show usage for organizations you belong to. Personal account is always shown." = "Tampilkan penggunaan untuk organisasi yang Anda ikuti. Akun pribadi selalu ditampilkan.";
-"Sign in to cursor.com in your browser, then refresh Cursor in CodexBar." = "Masuk ke cursor.com di browser Anda, lalu segarkan Cursor di CodexBar.";
+"Sign in to cursor.com in your browser, then refresh Grok Build in CodexBar." = "Masuk ke cursor.com di browser Anda, lalu segarkan Grok Build di CodexBar.";
 "Simulated error text" = "Teks error simulasi";
 "StepFun platform account (phone number or email)." = "Akun platform StepFun (nomor telepon atau email).";
 "Stored in ~/.codexbar/config.json." = "Disimpan di ~/.codexbar/config.json.";
@@ -1295,8 +1295,8 @@
 "Team mode" = "Mode tim";
 "That account is no longer available in CodexBar. Refresh the account list and try again." = "Akun tersebut tidak lagi tersedia di CodexBar. Segarkan daftar akun dan coba lagi.";
 "The browser login did not complete in time. Try Antigravity login again." = "Login browser tidak selesai tepat waktu. Coba login Antigravity lagi.";
-"Timed out waiting for Cursor login. %@" = "Kehabisan waktu menunggu login Cursor. %@";
-"Timed out waiting for Cursor login. %@ Last error: %@" = "Kehabisan waktu menunggu login Cursor. %@ Error terakhir: %@";
+"Timed out waiting for Grok Build login. %@" = "Kehabisan waktu menunggu login Grok Build. %@";
+"Timed out waiting for Grok Build login. %@ Last error: %@" = "Kehabisan waktu menunggu login Grok Build. %@ Error terakhir: %@";
 "Today requests" = "Permintaan hari ini";
 "Total (30d): %@ credits" = "Total (30 hari): %@ kredit";
 "Username" = "Nama pengguna";
@@ -1365,9 +1365,9 @@
 "Share AI Usage" = "Bagikan Penggunaan AI";
 "Share Stats…" = "Bagikan Statistik…";
 "Stats copied" = "Statistik disalin";
-"Finish switching to a different Cursor account in your browser, then try again." = "Selesaikan peralihan ke akun Cursor lain di browser Anda, lalu coba lagi.";
-"Timed out waiting for Cursor account switch. %@" = "Waktu tunggu untuk beralih akun Cursor habis. %@";
-"Timed out waiting for Cursor account switch. %@ Last error: %@" = "Waktu tunggu untuk beralih akun Cursor habis. %@ Kesalahan terakhir: %@";
+"Finish switching to a different Grok Build account in your browser, then try again." = "Selesaikan peralihan ke akun Grok Build lain di browser Anda, lalu coba lagi.";
+"Timed out waiting for Grok Build account switch. %@" = "Waktu tunggu untuk beralih akun Grok Build habis. %@";
+"Timed out waiting for Grok Build account switch. %@ Last error: %@" = "Waktu tunggu untuk beralih akun Grok Build habis. %@ Kesalahan terakhir: %@";
 
 /* Spend dashboard */
 "tab_usage_spend" = "Penggunaan & Pengeluaran";
@@ -1798,8 +1798,8 @@
 "Create a key at app.fireworks.ai/settings. The same key authorizes billing reads." = "Buat kunci di app.fireworks.ai/settings. Kunci yang sama mengizinkan pembacaan tagihan.";
 "Credits + percent" = "Kredit dan persentase tersisa";
 "Credits left" = "Sisa Kredit";
-"Cursor-metered" = "Penggunaan terukur di Cursor";
-"Cursor-metered: %@ (%@)" = "Cursor bermeter: %1$@ (%2$@)";
+"Grok Build-metered" = "Penggunaan terukur di Grok Build";
+"Grok Build-metered: %@ (%@)" = "Grok Build bermeter: %1$@ (%2$@)";
 "DATA THROUGH %@" = "Data per %@";
 "Daily usage" = "Penggunaan sehari-hari";
 "Default uses AZURE_OPENAI_API_VERSION when set." = "Default menggunakan AZURE_OPENAI_API_VERSION saat disetel.";
@@ -2874,3 +2874,6 @@
 "MiMo is rate limiting requests. Try again later." = "MiMo membatasi frekuensi permintaan. Coba lagi nanti.";
 "MiMo request failed. Try refreshing later." = "Permintaan MiMo gagal. Coba segarkan lagi nanti.";
 "Skip cost refresh" = "Lewati pembaruan biaya";
+"Grok Build" = "Grok Build";
+"No Grok Build cost usage found. Sign in to Grok Build in your browser or the Grok Build app." = "No Grok Build cost usage found. Sign in to Grok Build in your browser or the Grok Build app.";
+"Show Grok Build usage" = "Show Grok Build usage";

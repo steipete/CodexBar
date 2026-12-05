@@ -130,7 +130,7 @@ enum BurnProviderChoice: String, AppEnum {
         .azureopenai: DisplayRepresentation(title: "Azure OpenAI"),
         .claude: DisplayRepresentation(title: "Claude"),
         .clinepass: DisplayRepresentation(title: "ClinePass"),
-        .cursor: DisplayRepresentation(title: "Cursor"),
+        .cursor: DisplayRepresentation(title: "Grok Build"),
         .opencode: DisplayRepresentation(title: "OpenCode"),
         .opencodego: DisplayRepresentation(title: "OpenCode Go"),
         .alibaba: DisplayRepresentation(title: "Alibaba"),

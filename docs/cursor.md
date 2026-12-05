@@ -1,39 +1,79 @@
 ---
-summary: "Cursor provider data sources, external-browser account switching, and cursor.com APIs."
+summary: "Grok Build provider data sources, external-browser account switching, and cursor.com APIs."
 read_when:
-  - Debugging Cursor usage parsing
-  - Updating Cursor cookie import or session storage
-  - Adjusting Cursor provider UI/menu behavior
+  - Debugging Grok Build (formerly Cursor) usage parsing
+  - Updating Grok Build cookie import or session storage
+  - Adjusting Grok Build provider UI/menu behavior
 ---
 
-# Cursor provider
+# Grok Build provider (formerly Cursor)
 
-The opt-in **Frontmost provider app** merged-icon source recognizes Cursor.app (`com.todesktop.230313mzl4w4u92`) when Cursor is enabled. It changes only the collapsed icon, preserving menu and account selection.
+Cursor is now [Grok Build](https://grok.com/news/cursor-is-now-grok-build). CodexBar shows this provider as
+Grok Build in Settings, the menu, widgets, share cards, and CLI output. It is the same provider as before, not a new
+one, and it is separate from the [Grok provider](grok.md), which tracks xAI Grok credits.
 
-Cursor can reuse Cursor.app's local session or a cursor.com browser session. On macOS, automatic mode prefers a usable
-Cursor.app session and falls back to cookies when the app token is missing, expired, invalid, or rejected. On Linux,
-automatic mode uses cached or stored cookies when available, then falls back to the signed-in Cursor app token, then to
-`cursor-agent`'s, because browser import is unavailable.
+## Names that stay `cursor`
+
+The rename changes what CodexBar displays. Identifiers that are stored, scripted, or owned by Grok Build itself keep
+their existing names, so upgrades need no migration:
+
+| Kept as is | Why |
+| --- | --- |
+| Provider id `cursor` (config files, `--provider cursor`, JSON `provider` fields) | Existing configs, scripts, and API consumers keep working. |
+| Keychain cache account `cookie.cursor` and `cursor-session.json` | Stored sessions and cookies survive the upgrade. |
+| `Cursor.app`, bundle id `com.todesktop.230313mzl4w4u92`, `~/Library/Application Support/Cursor`, `~/.cursor` | Grok Build still installs and stores its data under these names. |
+| `Cursor Safe Storage` Keychain item, `cursorAuth/accessToken`, `cursor-agent` | Grok Build's own credential names. |
+| `cursor.com` endpoints and cookie domains | The dashboard API still lives on cursor.com. |
+| Usage lanes **Total**, **Cursor**, and **Third Party** | They match the labels on the Grok Build dashboard. |
+
+The Grok Build app also installs a `grok-build` shell command that opens the editor. CodexBar does not use it to
+read usage. The Homebrew cask named `grok-build` installs xAI's `grok` CLI, which belongs to the Grok provider.
+
+## CLI names
+
+`--provider cursor`, `--provider grok-build`, and `--provider grokbuild` all select this provider, case-insensitively.
+The aliases work everywhere the CLI accepts a provider, including `usage`, `cost`, `config`, `cookie`, and `hooks`:
+
+```bash
+codexbar usage --provider grok-build --source auto --verbose
+codexbar cost --provider grokbuild
+```
+
+Output still reports the provider id `cursor`. The aliases are CLI input only; config files keep the `cursor` id.
+Settings search also finds the provider by "Grok Build", "grok-build", or "cursor".
+
+## App recognition
+
+The opt-in **Frontmost provider app** merged-icon source recognizes the Grok Build app (`Cursor.app`,
+`com.todesktop.230313mzl4w4u92`) when Grok Build is enabled. It changes only the collapsed icon, preserving menu and
+account selection.
+
+Grok Build can reuse the Grok Build app's local session or a cursor.com browser session. On macOS, automatic mode
+prefers a usable app session and falls back to cookies when the app token is missing, expired, invalid, or rejected.
+On Linux, automatic mode uses cached or stored cookies when available, then falls back to the signed-in Grok Build
+app token, then to `cursor-agent`'s, because browser import is unavailable.
 
 Settings omits the Version row because this provider reads web APIs and does not detect a local app or CLI version.
 
 ## Data sources + fallback order
 
 Manual cookie configuration is always the explicit override. An empty or whitespace-only Manual header fails without
-trying app credentials, cached sessions, or browser imports. The automatic order is Cursor.app → cached cookie → browser
-cookie import → stored session on macOS, and cached cookie → stored session → Cursor.app token → `cursor-agent` token on
-Linux. Explicit `web` mode never reads local Cursor credentials; macOS uses its cookie ladder, while Linux requires a configured manual cookie.
+trying app credentials, cached sessions, or browser imports. The automatic order is Grok Build app → cached cookie →
+browser cookie import → stored session on macOS, and cached cookie → stored session → Grok Build app token →
+`cursor-agent` token on Linux. Explicit `web` mode never reads local Grok Build credentials; macOS uses its cookie
+ladder, while Linux requires a configured manual cookie.
 
-1) **Cursor.app local auth** (first automatic source on macOS; Linux fallback)
-   - Reads Cursor.app's VS Code-style global state DB for `ItemTable` key `cursorAuth/accessToken`.
-   - On macOS, supports both plain JWTs and Cursor 3.27's `cursor-safe-storage:v1:` encrypted tokens. Encrypted
+1) **Grok Build app local auth** (first automatic source on macOS; Linux fallback)
+   - Reads the app's VS Code-style global state DB for `ItemTable` key `cursorAuth/accessToken`.
+   - On macOS, supports both plain JWTs and the `cursor-safe-storage:v1:` encrypted tokens introduced in Cursor
+     3.27. Encrypted
      tokens use the `Cursor Safe Storage` Keychain item, trying account `Cursor Key` first and legacy account
      `Cursor` if the first key cannot decrypt the token. Plain token decoding performs no Keychain reads.
      Background and settings refreshes never prompt. An explicit manual refresh may request access once, sharing
      that action's prompt allowance with browser imports. Choose **Always Allow** to permit future refreshes without
      another prompt; denying access keeps the six-hour cooldown, including subsequent manual refreshes.
      Unreadable or malformed encrypted tokens fall through to the existing cookie sources without reusing an older
-     persisted Cursor.app identity. JWT user ID and expiry validation still run after decryption.
+     persisted Grok Build app identity. JWT user ID and expiry validation still run after decryption.
    - BLOB decoding recognizes BOM-less ASCII UTF-16LE tokens before UTF-8, which would otherwise keep interleaved
      NUL bytes. Other encodings retain the existing UTF-8/UTF-16LE fallback; tokens are not normalized, and malformed
      nonempty values remain distinct from a missing session so they cannot enable stale cached-account fallback.
@@ -42,15 +82,15 @@ Linux. Explicit `web` mode never reads local Cursor credentials; macOS uses its 
      - Linux main DB: absolute `$XDG_CONFIG_HOME/.../state.vscdb`, else absolute `$HOME/.config/...`, else account-home `.config/...`
      - Active WAL sidecars when present: `state.vscdb-wal` and `state.vscdb-shm`
    - The database is opened read-only. Active WAL state is read normally; an idle WAL-mode main file with no
-     sidecars uses SQLite immutable mode so CodexBar does not recreate files in Cursor's directory.
+     sidecars uses SQLite immutable mode so CodexBar does not recreate files in the app's `Cursor` directory.
    - The token is used only while its JWT expiry is more than 60 seconds away. CodexBar never refreshes it.
-     If the app token has expired and no fallback session works, CodexBar reports that the Cursor app session expired:
-     open Cursor to sign in again, or sign in to cursor.com in your browser. An available browser session still wins.
+     If the app token has expired and no fallback session works, CodexBar reports that the Grok Build app session expired:
+     open Grok Build to sign in again, or sign in to cursor.com in your browser. An available browser session still wins.
    - On macOS, a validated derived session is also persisted owner-only at
      `~/Library/Application Support/CodexBar/cursor-session.json` through the standard credential-file writer. Linux
-     reads the Cursor database directly and does not persist the app token.
+     reads the app database directly and does not persist the app token.
    - When an already-cached cookie exposes a different email or subject, CodexBar logs the mismatch and keeps the
-     chosen Cursor.app identity on the usage snapshot/card. It does not combine app usage with browser identity.
+     chosen Grok Build app identity on the usage snapshot/card. It does not combine app usage with browser identity.
    - Temporary transport failures keep the previous usage measurement and its timestamp for an unchanged account,
      including when the network message is localized. The same policy applies to stored sessions; rejected sessions
      still follow the normal sign-in recovery path.
@@ -75,12 +115,12 @@ Linux. Explicit `web` mode never reads local Cursor credentials; macOS uses its 
    - Stored in the platform Application Support directory: `~/Library/Application Support/CodexBar/cursor-session.json` on
      macOS, or `$XDG_DATA_HOME/CodexBar/cursor-session.json` on Linux (default: `~/.local/share/CodexBar/cursor-session.json`).
 
-On macOS, explicit `--source web` skips Cursor.app local auth and uses only the cookie ladder. On Linux, explicit `web`
+On macOS, explicit `--source web` skips Grok Build app local auth and uses only the cookie ladder. On Linux, explicit `web`
 requires a configured Manual cookie and never reads the app token. `codexbar usage --provider cursor --source auto --verbose`
-prints the selected automatic path and is the quickest live-read check after Cursor login.
+prints the selected automatic path and is the quickest live-read check after signing in to Grok Build.
 
 Manual option:
-- Preferences → Providers → Cursor → Cookie source → Manual.
+- Preferences → Providers → Grok Build → Cookie source → Manual.
 - Paste the `Cookie:` header from a cursor.com request.
 
 ## Add and switch account
@@ -88,35 +128,35 @@ Manual option:
 - Aside, Opera, and Opera Neon are supported with SweetCookieKit 0.5.5. The selected application's bundle identifier pins login to that browser's cookie store.
 - SweetCookieKit 0.5.11 adds Brave Origin cookie imports and Add/Switch Account support. Its `com.brave.Browser.origin` bundle identifier pins login to the separate `BraveSoftware/Brave-Origin` profile store, using the shared browser import order and Keychain prompt safeguards.
 - SweetCookieKit 0.5.6 adds Ego Lite cookie imports. Add/Switch Account does not offer Ego Lite until its application has a verified, unambiguous bundle-identifier mapping; display names and storage paths are insufficient for interactive login.
-- **Switch Account** opens the same Cursor login route and waits for a different stable account ID when available, falling back to normalized email when IDs are unavailable.
+- **Switch Account** opens the same Grok Build login route and waits for a different stable account ID when available, falling back to normalized email when IDs are unavailable.
 - When the system's HTTPS handler is a supported browser, CodexBar opens the route there automatically. When the handler is an intermediary app, CodexBar asks the user to choose a concrete supported browser before opening the route.
-- CodexBar pins the original HTTPS route to that concrete browser and polls cookies only from the same application. Interactive login never falls back to another browser, a stored session, or Cursor.app; cancelling browser selection or the absence of a supported browser stops before login opens.
+- CodexBar pins the original HTTPS route to that concrete browser and polls cookies only from the same application. Interactive login never falls back to another browser, a stored session, or the Grok Build app; cancelling browser selection or the absence of a supported browser stops before login opens.
 - Login polls every two seconds with a two-minute deadline, and API requests are capped by the remaining time. The timeout
   reports the last validation error. A Switch waits for a different account, even if the current account is signed in.
-- Firefox imports persistent cookies from each profile, but does not expose container/partition identity to Cursor.
+- Firefox imports persistent cookies from each profile, but does not expose container/partition identity to Grok Build.
   Session-only recovery files support only the default, unpartitioned context. If login is not detected,
   try a regular Firefox window outside a container and include the exact timeout error when reporting the problem;
   never share cookie values, tokens, or the browser database.
 - An installed non-Safari browser remains eligible before its first profile or cookie database exists, and CodexBar detects the store created during login. Browsers with access-blocked profile data remain unavailable, while Safari still requires an existing readable cookie source.
-- CodexBar preserves its cached and legacy stored Cursor sessions while login is in progress. An accepted browser session must be durably cached before the legacy session is cleared, so cancellation or failure leaves the previous session intact. Add completes only after the authenticated response includes a Cursor account identity. Switch compares stable account IDs when both sides provide them and otherwise compares normalized email.
+- CodexBar preserves its cached and legacy stored Grok Build sessions while login is in progress. An accepted browser session must be durably cached before the legacy session is cleared, so cancellation or failure leaves the previous session intact. Add completes only after the authenticated response includes a Grok Build account identity. Switch compares stable account IDs when both sides provide them and otherwise compares normalized email.
 - CodexBar checks all available profiles in the selected browser. Add accepts a sole unambiguous account automatically, while Switch always asks for confirmation before replacing the current account, even when only one eligible alternative is found. Multiple eligible accounts always require an explicit choice, and CodexBar caches only the chosen session.
 - A successful add or switch selects the Automatic cookie source. Saved manual headers and token accounts remain
   stored but passive: they do not override browser fetching, cached usage, quota warnings, or utilization/reset
-  ownership. Explicitly selecting a saved token account switches Cursor back to Manual and reactivates it.
+  ownership. Explicitly selecting a saved token account switches Grok Build back to Manual and reactivates it.
 
-## Cursor and Grok account boundaries
+## Grok Build and Grok account boundaries
 
 - [Shared xAI sign-in](https://docs.x.ai/x-subscription/sign-in) does not merge accounts, change plans, or cancel
-  subscriptions. CodexBar opens Cursor's login route and validates the resulting Cursor session; a Grok credential
-  is not substituted for a Cursor cookie.
+  subscriptions. CodexBar opens Grok Build's login route and validates the resulting cursor.com session; a Grok credential
+  is not substituted for a Grok Build cookie.
 - [Account unification](https://docs.x.ai/x-subscription/unify-accounts) is a separate user decision. CodexBar never
   initiates it or infers it from matching email addresses, plan names, or seven-day billing cycles.
-- A usable weekly window becomes Cursor's primary shared allowance only when Cursor explicitly reports `isUnified`.
+- A usable weekly window becomes Grok Build's primary shared allowance only when Grok Build explicitly reports `isUnified`.
   This classification survives snapshot caching and supplemental cost updates. Older caches without that evidence
-  remain unclassified until refresh. The marker applies only to Cursor snapshots and does not establish a common
-  billing owner or pool identifier across separate Cursor and Grok accounts.
+  remain unclassified until refresh. The marker applies only to Grok Build snapshots and does not establish a common
+  billing owner or pool identifier across separate Grok Build and Grok accounts.
 - [Legacy SuperGrok/X Premium+ links](https://cursor.com/help/grok-bot/supergrok) grant Grok Bot access without
-  replacing a Cursor subscription. Independent Cursor and Grok Bot percentages remain separate.
+  replacing a Cursor subscription. Independent Grok Build and Grok Bot percentages remain separate.
 
 ## API endpoints
 - `GET https://cursor.com/api/usage-summary`
@@ -129,7 +169,7 @@ Manual option:
   - Optional monthly additional spend for unified personal memberships; failures retain usage-summary data.
 - `POST https://cursor.com/api/dashboard/get-sand-usage-status`
   - Grok Bot weekly included usage (`usagePercent`, `nextResetTimestampUtc`). Same session cookie;
-    requires `Origin: https://cursor.com`. Best-effort: a failure leaves Cursor's monthly bars intact.
+    requires `Origin: https://cursor.com`. Best-effort: a failure leaves the monthly Total/Cursor/Third Party bars intact.
   - `isUnified: true` marks The X Subscription's shared weekly pool. When no valid request quota is present,
     a usable pool with a current reset becomes the primary **Weekly** bar and replaces the stale monthly
     Total/Cursor/Third Party bars; on-demand spend stays in the cost section.
@@ -140,13 +180,13 @@ Manual option:
 - Firefox: `~/Library/Application Support/Firefox/Profiles/*/cookies.sqlite`
 
 ## Linux CLI
-- Automatic usage (`codexbar usage --provider cursor`) supports the signed-in Cursor app and `cursor-agent` on Linux after
+- Automatic usage (`codexbar usage --provider cursor`) supports the signed-in Grok Build app and `cursor-agent` on Linux after
   manual, cached, and stored sessions have been considered.
-- Authentication order: manual cookie header → cached session → stored session → Cursor app access token →
+- Authentication order: manual cookie header → cached session → stored session → Grok Build app access token →
   `cursor-agent` access token.
 - The `cursor-agent` token is the `accessToken` that `cursor-agent login` keeps in `cursor/auth.json` under the same
   config home as the app database (absolute `$XDG_CONFIG_HOME`, else `~/.config`). It is used when the app has no usable
-  token or cursor.com rejects that token with HTTP 401/403, so a machine with only the Cursor CLI gets usage too. A missing,
+  token or cursor.com rejects that token with HTTP 401/403, so a machine with only the Grok Build CLI (`cursor-agent`) gets usage too. A missing,
   unreadable, or malformed local store does not hide the next login. Other API failures stop the fetch without switching
   accounts. The file is read-only; CodexBar never refreshes tokens, changes permissions, or writes either credential store.
   Owner-readable files (including mode 0600) and symlinked auth files are supported. Missing or empty `accessToken` values
@@ -155,7 +195,7 @@ Manual option:
   replace an expired agent login.
 - Linux requests use a reusable HTTP session with automatic cookie storage disabled, so a long-running `serve` process cannot replace the selected credential with cookies left by earlier responses.
 - The app token is read from absolute `$XDG_CONFIG_HOME/Cursor/User/globalStorage/state.vscdb`, then `$HOME/.config/...` when `HOME` is absolute, then the account home’s `.config/...`. Relative `XDG_CONFIG_HOME` / `HOME` values are ignored. The database is read-only; expired app tokens are not refreshed by CodexBar.
-- Cursor usage includes the Grok Bot weekly allowance and reset time when the account exposes it. Grok Bot endpoint failures do not hide Cursor usage.
+- Grok Build usage includes the Grok Bot weekly allowance and reset time when the account exposes it. Grok Bot endpoint failures do not hide Grok Build usage.
 - Explicit `--source web` requires a manual cookie and never reads the app token.
 - Automatic browser cookie import and the external-browser Add/Switch flow remain macOS app features.
 - Manual cookie headers from `~/.config/codexbar/config.json` (or legacy `~/.codexbar/config.json`) work on Linux.
@@ -171,30 +211,30 @@ When **Settings → Advanced → Track provider local storage** is enabled on ma
 - `~/Library/Caches/cursor-compile-cache`
 - `~/Library/HTTPStorages/com.todesktop.230313mzl4w4u92`
 
-The storage detail lists measured paths and their sizes. CodexBar does not delete Cursor data.
+The storage detail lists measured paths and their sizes. CodexBar does not delete Grok Build data.
 
 ## Token cost (dashboard API)
-The cost summary's Cursor section is opt-in: it only fetches when **Show cost summary** is enabled and the Cursor provider is on.
-Unlike Claude and Codex cost (scanned from local session logs on this machine), Cursor cost normally uses remote, account-wide data from the cursor.com dashboard, so it covers usage from every machine on the account.
+The cost summary's Grok Build section is opt-in: it only fetches when **Show cost summary** is enabled and the Grok Build provider is on.
+Unlike Claude and Codex cost (scanned from local session logs on this machine), Grok Build cost normally uses remote, account-wide data from the cursor.com dashboard, so it covers usage from every machine on the account.
 
 Auth reuses the exact status-probe session resolution and cookie-source policy:
-- **Auto**: Cursor.app local auth → cached cookie header → browser cookie import → stored session.
+- **Auto**: Grok Build app local auth → cached cookie header → browser cookie import → stored session.
 - **Manual**: a non-empty pasted cookie header is required and forwarded as-is, so cost and status share the same session; an empty header fails closed instead of falling back to another account.
 - **Off**: the fetch is skipped in the app; `codexbar cost --provider cursor` fails explicitly and `/cost` returns a provider error row.
 
 Fetch behavior:
 - `POST https://cursor.com/api/dashboard/get-filtered-usage-events` (cookie-authenticated; requires a matching `Origin` for CSRF).
-- Pages of 1000 events (up to 200 pages), with exact page-boundary overlap removed before aggregation. Reaching the safety cap or otherwise receiving fewer events than Cursor reports fails the refresh instead of publishing a partial total.
+- Pages of 1000 events (up to 200 pages), with exact page-boundary overlap removed before aggregation. Reaching the safety cap or otherwise receiving fewer events than Grok Build reports fails the refresh instead of publishing a partial total.
 - Empty query windows return `{}`; empty terminal pages omit the event array but retain `totalUsageEventsCount`. Both shapes were verified against populated pages from the same live session. The decoder accepts only these exact omitted-array shapes, preserves the query count, and rejects malformed arrays or ambiguous envelopes; a terminal `{}` contradicting an earlier positive count still fails.
 - The window start is snapped to the local day boundary so a 1-day window covers all of today and wider windows keep their full first day.
-- All-history requests clamp the lower bound to the Unix epoch for the dashboard API, preserving all Cursor history without sending the shared period model's pre-epoch sentinel. Rolling and month-to-date windows retain their selected cost-bucketing time zone.
+- All-history requests clamp the lower bound to the Unix epoch for the dashboard API, preserving all Grok Build history without sending the shared period model's pre-epoch sentinel. Rolling and month-to-date windows retain their selected cost-bucketing time zone.
 
 Two totals are reported from the same events:
-- **API-rate estimate**: reported `tokenUsage.totalCents`, with an API-list-price fallback only when the field is missing or null. Fallbacks use the existing cached models.dev catalog or bundled rates at the event date, preserve Cursor's disjoint input/cache counters, and do not read native Codex custom pricing or refresh prices over the network. Reported zero remains zero; malformed, negative, nonfinite, or otherwise invalid costs stay unpriced and fail the same-model sum closed. Unknown models remain unpriced. Reported, estimated, and unpriced request counts remain visible even when a rejected cost invalidates a model total.
-- **Cursor-metered** (`meteredCostUSD`): what Cursor's plan actually deducts over the window, shown as its own "Cursor-metered:" line.
-- Metered-only request events remain visible even when Cursor does not include token details; cookie/config resolution failures stop the fetch instead of falling back to another session.
+- **API-rate estimate**: reported `tokenUsage.totalCents`, with an API-list-price fallback only when the field is missing or null. Fallbacks use the existing cached models.dev catalog or bundled rates at the event date, preserve Grok Build's disjoint input/cache counters, and do not read native Codex custom pricing or refresh prices over the network. Reported zero remains zero; malformed, negative, nonfinite, or otherwise invalid costs stay unpriced and fail the same-model sum closed. Unknown models remain unpriced. Reported, estimated, and unpriced request counts remain visible even when a rejected cost invalidates a model total.
+- **Grok Build-metered** (`meteredCostUSD`): what the plan actually deducts over the window, shown as its own "Grok Build-metered:" line.
+- Metered-only request events remain visible even when Grok Build does not include token details; cookie/config resolution failures stop the fetch instead of falling back to another session.
 
-API-list-price estimates are not estimates of actual Cursor charges: they do not apply plan-specific Cursor Token Rates, regional adjustments, or legacy billing rules. `chargedCents` and Cursor-metered totals remain separate and unchanged. In Overview, history coverage describes the included sources' established history; a selected subscription without spend still makes amounts partial and remains disclosed in the subscription count, without erasing another source's known history days.
+API-list-price estimates are not estimates of actual Grok Build charges: they do not apply plan-specific token rates, regional adjustments, or legacy billing rules. `chargedCents` and Grok Build-metered totals remain separate and unchanged. In Overview, history coverage describes the included sources' established history; a selected subscription without spend still makes amounts partial and remains disclosed in the subscription count, without erasing another source's known history days.
 
 Caching: automatic cost refreshes follow the app's token-cost cadence, with a minimum interval of 15 minutes (30 minutes in Low Power Mode). Snapshots are scoped to the history window, cookie source, and resolved account (manual-cookie hash or auto-mode account fingerprint), so switching accounts or pasting a new cookie invalidates them immediately.
 
@@ -214,8 +254,8 @@ they do not authenticate a selected CodexBar account. Manual credentials and Off
 Once `usage.json` exists, it takes precedence over CSV, including when it is malformed, unreadable, empty, or outside the
 requested history window. The fallback never combines JSON with migration CSVs or substitutes CSV after rejecting the
 canonical JSON. A missing canonical JSON retains CSV-only compatibility. Rejected event rows leave usable history marked
-partial and withhold the Cursor-metered total; invalid reported amounts stay unpriced rather than becoming zero.
-Reported API-rate amounts and Cursor-metered charges remain separate, and both use the requested history window.
+partial and withhold the Grok Build-metered total; invalid reported amounts stay unpriced rather than becoming zero.
+Reported API-rate amounts and Grok Build-metered charges remain separate, and both use the requested history window.
 
 The producer schema and snapshot rules are documented in
 [Tokscale's pinned Cursor parser](https://github.com/junhoyeo/tokscale/blob/5569a0397b52c6c445e346814747a772fc3c0a11/crates/tokscale-core/src/sessions/cursor.rs)
@@ -232,7 +272,7 @@ If Auto fetches usage with a cookie that the app still cannot confirm for the cu
 
 ## Snapshot mapping
 - Primary: a valid legacy request quota takes precedence. Otherwise, use plan usage percent (included plan), or the shared weekly pool for `isUnified: true` accounts with a current weekly reset. Missing or expired timing retains the prior monthly layout.
-- Secondary: Cursor (Cursor models) usage percent on legacy plans; unified weekly accounts omit the stale monthly breakdown.
+- Secondary: **Cursor** lane (Cursor's own models) usage percent on legacy plans; unified weekly accounts omit the stale monthly breakdown.
 - Tertiary: Third Party usage percent.
 - Extra: Grok Bot usage from `get-sand-usage-status` when the account has a paid allowance or an unexpired trial. The current `includedLimitZero` field takes precedence over the older allowance flag. Exhausted active trials remain visible; missing, malformed, or expired trial dates do not grant an allowance. Grok Bot is not the semantic weekly window, so monthly Cursor Auto pace stays on the Cursor bar when this extra 7-day window is present. Paid 7-day Grok Bot extras still show weekly pace on that extra bar; trial extras without a recurring reset do not. Paid Grok Bot allowances with a valid reset use the documented 7-day cadence regardless of `currentPeriodStart`, so pace covers the full week even when that field starts mid-week or is missing. Missing or malformed reset dates leave pace unavailable.
 - Provider cost: Extra usage USD. A capped individual budget wins; team accounts without a user cap use the shared team on-demand budget.
@@ -240,8 +280,8 @@ If Auto fetches usage with a cookie that the app still cannot confirm for the cu
 
 ## Menu-bar layout
 
-In Icon and Percent mode, choose **Providers → Cursor → Menu bar metric → Grok Bot** to replace the
-ordinary percentage in Cursor's layout. This saves a Cursor-only override. The layout editor also offers
+In Icon and Percent mode, choose **Providers → Grok Build → Menu bar metric → Grok Bot** to replace the
+ordinary percentage in Grok Build's layout. This saves a Grok Build-only override. The layout editor also offers
 **Grok Bot %** in the usage palette when an allowance is available, for layouts with multiple percentages.
 Saved Grok Bot selections continue to read the same allowance after it becomes the unified primary pool.
 Both paths show the allowance's short tag, for example `GB 42%`, and follow the used/remaining
@@ -276,7 +316,7 @@ downgrade preserves the full layout on return, while edits made in an older rele
 For team plans with a fresh nonempty email from `/api/auth/me`, the usage probe also checks `/api/dashboard/teams` and
 `/api/dashboard/get-team-spend`. It prefers `portal-selected-team-id` over `team_id`,
 verifies the selection against the authenticated account's teams, and uses a sole
-team when no selection cookie is present (including Cursor.app authentication).
+team when no selection cookie is present (including Grok Build app authentication).
 Multiple teams without a selection remain on the usage-summary fallback.
 
 The authenticated member's `overallSpendCents` and `effectivePerUserLimitDollars`
@@ -291,12 +331,12 @@ team response dates and other members' details are not retained. Caller cancella
 
 ## Cost reporting period
 
-The shared [cost reporting period](cost-reporting-periods.md) supports month-to-date in the pinned cost time zone. Cursor-metered spend and daily estimates use the same event window. Quota bars continue to follow Cursor’s billing-cycle start/end dates, which can fall mid-month.
+The shared [cost reporting period](cost-reporting-periods.md) supports month-to-date in the pinned cost time zone. Grok Build-metered spend and daily estimates use the same event window. Quota bars continue to follow Grok Build’s billing-cycle start/end dates, which can fall mid-month.
 
-## Unified Cursor/Grok additional spend
+## Unified Grok Build/Grok additional spend
 
 Unified personal memberships with `limitType: "user"` read monthly additional spend from
-`GET /api/dashboard/v2/usage-status?scope=user`, using the existing Cursor session. The legacy usage summary can
+`GET /api/dashboard/v2/usage-status?scope=user`, using the existing Grok Build session. The legacy usage summary can
 report zero after account unification. A valid, available monthly response supplies `usedCents`, `limitCents`,
 `periodStart`, and `resetsAt`; amounts convert from cents to USD. Separate `creditsUsedCents` consumption is not
 added to additional spend. See the [affected-account response](https://github.com/steipete/CodexBar/pull/4593#issuecomment-6261700483).

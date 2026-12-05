@@ -131,7 +131,7 @@ public enum CursorCookieImporter {
                 let httpCookies = BrowserCookieClient.makeHTTPCookies(source.records, origin: query.origin)
                 let hasNamedSession = httpCookies.contains(where: { Self.sessionCookieNames.contains($0.name) })
                 if hasNamedSession {
-                    log("Found \(httpCookies.count) Cursor cookies in \(source.label)")
+                    log("Found \(httpCookies.count) cursor.com cookies in \(source.label)")
                     if requireKnownSessionName {
                         sessions.append(SessionInfo(cookies: httpCookies, sourceLabel: source.label))
                     }
@@ -139,14 +139,14 @@ public enum CursorCookieImporter {
                 }
                 if !requireKnownSessionName, !httpCookies.isEmpty {
                     log(
-                        "Found \(httpCookies.count) Cursor domain cookies in \(source.label) "
+                        "Found \(httpCookies.count) cursor.com domain cookies in \(source.label) "
                             + "(no known session name); will validate via API")
                     sessions.append(SessionInfo(
                         cookies: httpCookies,
                         sourceLabel: "\(source.label) (domain cookies)"))
                     continue
                 }
-                log("\(source.label) cookies found, but no Cursor session cookie present")
+                log("\(source.label) cookies found, but no cursor.com session cookie present")
             }
             return sessions
         } catch {
@@ -578,26 +578,27 @@ public enum CursorStatusProbeError: LocalizedError, Sendable {
         switch self {
         case .notLoggedIn:
             #if os(macOS)
-            "Not logged in to Cursor. Please log in via the CodexBar menu."
+            "Not logged in to Grok Build. Please log in via the CodexBar menu."
             #else
-            "Not logged in to Cursor. Paste a Cookie header copied from cursor.com into "
+            "Not logged in to Grok Build. Paste a Cookie header copied from cursor.com into "
                 + "~/.config/codexbar/config.json (legacy: ~/.codexbar/config.json)."
             #endif
         case let .networkError(msg):
-            "Cursor API error: \(msg)"
+            "Grok Build API error: \(msg)"
         case .costRequestForbidden:
-            "Cursor API error: HTTP 403"
+            "Grok Build API error: HTTP 403"
         case let .parseFailed(msg):
-            "Could not parse Cursor usage: \(msg)"
+            "Could not parse Grok Build usage: \(msg)"
         case .appSessionExpired:
-            "Cursor app session expired — open Cursor to sign in again, or sign in to cursor.com in your browser."
+            "Grok Build app session expired — open Grok Build to sign in again, "
+                + "or sign in to cursor.com in your browser."
         case .noSessionCookie:
             #if os(macOS)
-            "No Cursor session found. \(Self.safariFullDiskAccessHint) "
+            "No Grok Build session found. \(Self.safariFullDiskAccessHint) "
                 + "Please log in to cursor.com in \(cursorCookieImportOrder.loginHint). "
-                + "You can also sign in to Cursor from the CodexBar menu (Add / switch account)."
+                + "You can also sign in to Grok Build from the CodexBar menu (Add / switch account)."
             #else
-            "No Cursor session found. Paste a Cookie header copied from cursor.com into "
+            "No Grok Build session found. Paste a Cookie header copied from cursor.com into "
                 + "~/.config/codexbar/config.json (legacy: ~/.codexbar/config.json)."
             #endif
         }
@@ -977,7 +978,7 @@ public struct CursorStatusProbe: Sendable {
             case let .succeeded(snapshot):
                 guard Self.hasAccountIdentity(snapshot) else {
                     firstRecoverableError = firstRecoverableError ?? .parseFailed(
-                        "Cursor session from \(session.sourceLabel) did not include an account identity")
+                        "Grok Build session from \(session.sourceLabel) did not include an account identity")
                     continue
                 }
                 results.append(BrowserLoginResult(snapshot: snapshot, session: session))
@@ -1089,19 +1090,19 @@ public struct CursorStatusProbe: Sendable {
         cacheObservation: CookieHeaderCache.ConditionalMutationObservation) async throws
         -> ResolvedSessionFetchOutcome<Value>
     {
-        log("Trying Cursor session from \(session.sourceLabel)")
+        log("Trying Grok Build session from \(session.sourceLabel)")
         let value: Value
         do {
             value = try await perform(session.cookieHeader, nil)
         } catch let error as CursorStatusProbeError {
             if case .notLoggedIn = error {
-                log("Cursor API rejected cookies from \(session.sourceLabel); trying next browser if any")
+                log("Grok Build API rejected cookies from \(session.sourceLabel); trying next browser if any")
                 return .tryNextBrowser
             }
-            log("Cursor fetch failed using \(session.sourceLabel): \(error.localizedDescription)")
+            log("Grok Build fetch failed using \(session.sourceLabel): \(error.localizedDescription)")
             throw error
         } catch {
-            log("Cursor fetch failed using \(session.sourceLabel): \(error.localizedDescription)")
+            log("Grok Build fetch failed using \(session.sourceLabel): \(error.localizedDescription)")
             throw error
         }
         let context = ResolvedSessionReconciliationContext(
@@ -1129,22 +1130,22 @@ public struct CursorStatusProbe: Sendable {
         case .storageUnavailable:
             // The API already validated this session. Publishing its result is safe while the
             // unchanged mutation generation prevents an interactive account switch from reaching here.
-            context.log("Cursor session cache is temporarily unavailable; using the validated result")
+            context.log("Grok Build session cache is temporarily unavailable; using the validated result")
             return value
         case .rejected:
             break
         }
         guard let replacement = CookieHeaderCache.load(provider: .cursor) else {
-            context.log("Cursor session from \(context.sourceLabel) lost cache ownership without a replacement")
-            throw CursorStatusProbeError.networkError("Cursor session changed during refresh")
+            context.log("Grok Build session from \(context.sourceLabel) lost cache ownership without a replacement")
+            throw CursorStatusProbeError.networkError("Grok Build session changed during refresh")
         }
         let fetchedFingerprint = CookieHeaderCache.credentialFingerprint(context.cookieHeader)
         let replacementFingerprint = CookieHeaderCache.credentialFingerprint(replacement.cookieHeader)
         guard replacementFingerprint != fetchedFingerprint else {
-            context.log("Cursor session from \(context.sourceLabel) was cached concurrently; accepting its result")
+            context.log("Grok Build session from \(context.sourceLabel) was cached concurrently; accepting its result")
             return value
         }
-        context.log("Cursor session changed while \(context.sourceLabel) was in flight; retrying current cache")
+        context.log("Grok Build session changed while \(context.sourceLabel) was in flight; retrying current cache")
         return try await context.perform(replacement.cookieHeader, nil)
     }
 
@@ -1157,7 +1158,7 @@ public struct CursorStatusProbe: Sendable {
         cacheAcceptedSession: (@Sendable (CursorCookieImporter.SessionInfo) -> Void)? = nil) async
         -> ImportedSessionFetchOutcome
     {
-        log("Trying Cursor session from \(session.sourceLabel)")
+        log("Trying Grok Build session from \(session.sourceLabel)")
         do {
             let snapshot: CursorStatusSnapshot = if let fetchSnapshot {
                 try await fetchSnapshot(session.cookieHeader)
@@ -1165,7 +1166,7 @@ public struct CursorStatusProbe: Sendable {
                 try await self.fetchWithCookieHeader(session.cookieHeader)
             }
             guard acceptSnapshot?(snapshot) != false else {
-                log("Cursor session from \(session.sourceLabel) did not match the requested account; trying next")
+                log("Grok Build session from \(session.sourceLabel) did not match the requested account; trying next")
                 return .tryNextBrowser
             }
             if let cacheAcceptedSession {
@@ -1177,7 +1178,7 @@ public struct CursorStatusProbe: Sendable {
                     cookieHeader: session.cookieHeader,
                     sourceLabel: session.sourceLabel)
                 guard stored else {
-                    log("Cursor session from \(session.sourceLabel) lost cache ownership; discarding snapshot")
+                    log("Grok Build session from \(session.sourceLabel) lost cache ownership; discarding snapshot")
                     return .tryNextBrowser
                 }
             } else {
@@ -1189,13 +1190,13 @@ public struct CursorStatusProbe: Sendable {
             return .succeeded(snapshot)
         } catch let error as CursorStatusProbeError {
             if case .notLoggedIn = error {
-                log("Cursor API rejected cookies from \(session.sourceLabel); trying next browser if any")
+                log("Grok Build API rejected cookies from \(session.sourceLabel); trying next browser if any")
                 return .tryNextBrowser
             }
-            log("Cursor fetch failed using \(session.sourceLabel): \(error.localizedDescription)")
+            log("Grok Build fetch failed using \(session.sourceLabel): \(error.localizedDescription)")
             return .failed(error)
         } catch {
-            log("Cursor fetch failed using \(session.sourceLabel): \(error.localizedDescription)")
+            log("Grok Build fetch failed using \(session.sourceLabel): \(error.localizedDescription)")
             return .failed(.networkError(error.localizedDescription))
         }
     }
@@ -1261,7 +1262,7 @@ public struct CursorStatusProbe: Sendable {
 
         guard let usageSummaryResult else {
             try Self.checkBrowserLoginDeadline(deadline)
-            throw CursorStatusProbeError.networkError("Cursor usage summary fetch did not complete")
+            throw CursorStatusProbeError.networkError("Grok Build usage summary fetch did not complete")
         }
 
         let (usageSummary, rawJSON) = usageSummaryResult
@@ -1415,7 +1416,7 @@ public struct CursorStatusProbe: Sendable {
     }
 
     private static func browserLoginTimeoutError() -> CursorStatusProbeError {
-        .networkError("Timed out while validating Cursor browser sessions")
+        .networkError("Timed out while validating Grok Build browser sessions")
     }
 
     #if os(macOS)
@@ -1433,7 +1434,7 @@ public enum CursorStatusProbeError: LocalizedError, Sendable {
     case notSupported
 
     public var errorDescription: String? {
-        "Cursor is only supported on macOS."
+        "Grok Build is only supported on macOS."
     }
 }
 

@@ -46,7 +46,7 @@ struct ShareStatsTests {
                 coveredDayCount: 0,
                 isPartial: true),
         ])
-        #expect(payload.providers.map(\.providerName) == ["Claude", "Codex · #1", "Cursor"])
+        #expect(payload.providers.map(\.providerName) == ["Claude", "Codex · #1", "Grok Build"])
         #expect(payload.providers.map(\.subscriptionName) == ["Max", "Pro 20x", "Cursor Pro"])
         #expect(payload.providers.last?.estimatedCost == nil)
         #expect(payload.topModels.map(\.modelName).prefix(2) == ["Claude", "GPT"])
@@ -56,7 +56,7 @@ struct ShareStatsTests {
         #expect(text.contains("Claude · Max: 300 tokens · ~£12.00 est · 10/30 days"))
         #expect(text.contains("USD: $4.00 estimated (partial) · coverage 0/30 days"))
         #expect(text.contains("~500 tracked tokens (partial)"))
-        #expect(text.contains("Cursor · Cursor Pro: Spend unavailable"))
+        #expect(text.contains("Grok Build · Cursor Pro: Spend unavailable"))
         #expect(!text.contains("£12.00 +"))
     }
 
@@ -122,6 +122,7 @@ struct ShareStatsTests {
         #expect(Self.subscriptionName(provider: .codex, rawName: "pro")?.displayName == "Pro 20x")
         #expect(Self.subscriptionName(provider: .codex, rawName: "Plus Plan")?.displayName == "Plus")
         #expect(Self.subscriptionName(provider: .cursor, rawName: "Cursor Pro")?.displayName == "Cursor Pro")
+        #expect(Self.subscriptionName(provider: .cursor, rawName: "Grok Build Pro") == nil)
         #expect(Self.subscriptionName(provider: .gemini, rawName: "Paid")?.displayName == "Paid")
         #expect(Self.subscriptionName(provider: .copilot, rawName: "Business")?.displayName == "Business")
         #expect(Self.subscriptionName(provider: .perplexity, rawName: "Max")?.displayName == "Max")
@@ -545,7 +546,7 @@ struct ShareStatsTests {
                         id: "cursor",
                         rank: 2,
                         provider: .cursor,
-                        displayName: "Cursor",
+                        displayName: "Grok Build",
                         totalTokens: nil,
                         totalCost: nil,
                         coveredDayCount: 0),

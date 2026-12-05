@@ -109,14 +109,14 @@
 "Check provider status" = "ตรวจสอบสถานะผู้ให้บริการ";
 "Choose a supported browser so CodexBar can read the matching account." = "เลือกเบราว์เซอร์ที่รองรับเพื่อให้ CodexBar อ่านบัญชีที่ตรงกันได้";
 "Choose Codex workspace" = "เลือกพื้นที่ทํางาน Codex";
-"Choose Cursor account" = "เลือกบัญชี Cursor";
+"Choose Grok Build account" = "เลือกบัญชี Grok Build";
 "Choose the MiniMax host (global .io or China mainland .com)." = "เลือกโฮสต์ MiniMax (.io ทั่วโลกหรือจีนแผ่นดินใหญ่ .com)";
 "Choose up to " = "เลือกได้ถึง  ";
 "Choose up to \\(Self.maxOverviewProviders) providers" = "เลือกผู้ให้บริการได้สูงสุด \\(Self.maxOverviewProviders) ราย";
 "Choose up to \\(count) providers" = "เลือกผู้ให้บริการได้สูงสุด \\(count) ราย";
 "Choose what to show in the menu bar (Pace shows usage vs. expected)." = "เลือกสิ่งที่จะแสดงในแถบเมนู (อัตราก้าวแสดงการใช้งานเทียบกับที่คาดไว้)";
 "Choose which Codex account CodexBar should follow." = "เลือกบัญชี Codex CodexBar ควรติดตาม";
-"Choose which Cursor account CodexBar should use." = "เลือกบัญชี Cursor ที่ CodexBar ควรใช้";
+"Choose which Grok Build account CodexBar should use." = "เลือกบัญชี Grok Build ที่ CodexBar ควรใช้";
 "Choose which window drives the menu bar percent." = "เลือกหน้าต่างที่จะขับเคลื่อนเปอร์เซ็นต์ของแถบเมนู";
 "Chrome" = "Chrome";
 "Claude CLI not found" = "ไม่พบ Claude CLI";
@@ -161,8 +161,8 @@
 "Individual credits" = "หน่วยกิตส่วนบุคคล";
 "Workspace" = "พื้นที่ทํางาน";
 "Credits history" = "ประวัติเครดิต";
-"Cursor app session expired — open Cursor to sign in again, or sign in to cursor.com in your browser." = "เซสชันของแอป Cursor หมดอายุแล้ว — เปิด Cursor เพื่อเข้าสู่ระบบอีกครั้ง หรือเข้าสู่ระบบที่ cursor.com ในเบราว์เซอร์ของคุณ";
-"Cursor login failed" = "การเข้าสู่ระบบ Cursor ล้มเหลว";
+"Grok Build app session expired — open Grok Build to sign in again, or sign in to cursor.com in your browser." = "เซสชันของแอป Grok Build หมดอายุแล้ว — เปิด Grok Build เพื่อเข้าสู่ระบบอีกครั้ง หรือเข้าสู่ระบบที่ cursor.com ในเบราว์เซอร์ของคุณ";
+"Grok Build login failed" = "การเข้าสู่ระบบ Grok Build ล้มเหลว";
 "Custom" = "กําหนดเอง";
 "Custom Path" = "เส้นทางที่กําหนดเอง";
 "Daily Routines" = "กิจวัตรประจําวัน";
@@ -351,7 +351,7 @@
 "Store Claude sessionKey cookies or OAuth access tokens." = "จัดเก็บคุกกี้ sessionKey Claude หรือโทเค็นการเข้าถึง OAuth";
 "Store multiple Abacus AI Cookie headers." = "จัดเก็บส่วนหัว Abacus AI Cookie หลายรายการ";
 "Store multiple Augment Cookie headers." = "จัดเก็บส่วนหัว Augment Cookie หลายรายการ";
-"Store multiple Cursor Cookie headers." = "จัดเก็บส่วนหัว Cursor Cookie หลายรายการ";
+"Store multiple Grok Build Cookie headers." = "จัดเก็บส่วนหัว Grok Build Cookie หลายรายการ";
 "Store multiple Factory Cookie headers." = "จัดเก็บส่วนหัว Factory Cookie หลายรายการ";
 "Store multiple MiniMax Cookie headers." = "จัดเก็บส่วนหัว MiniMax Cookie หลายรายการ";
 "Store multiple Mistral Cookie headers." = "จัดเก็บส่วนหัว Mistral Cookie หลายรายการ";
@@ -1192,7 +1192,7 @@
 "CodexBar will ask macOS Keychain for your OpenAI cookie header so it can fetch Codex dashboard extras. Click OK to continue." = "CodexBar จะขอให้ macOS Keychain ป้อนส่วนหัวของคุกกี้ OpenAI ของคุณเพื่อให้สามารถดึงข้อมูลพิเศษ Codex แดชบอร์ดได้ คลิก ตกลง เพื่อดําเนินการต่อ";
 "CodexBar will ask macOS Keychain for your Synthetic API key so it can fetch usage. Click OK to continue." = "CodexBar จะขอคีย์ Synthetic API macOS Keychain เพื่อให้สามารถดึงข้อมูลการใช้งานได้ คลิก ตกลง เพื่อดําเนินการต่อ";
 "CodexBar will ask macOS Keychain for your z.ai API token so it can fetch usage. Click OK to continue." = "CodexBar จะขอโทเค็น z.ai API ของคุณจาก macOS Keychain เพื่อให้สามารถดึงข้อมูลการใช้งานได้ คลิก ตกลง เพื่อดําเนินการต่อ";
-"Could not open Cursor login in your browser." = "ไม่สามารถเปิด Cursor เข้าสู่ระบบในเบราว์เซอร์ของคุณ";
+"Could not open Grok Build login in your browser." = "ไม่สามารถเปิด Grok Build เข้าสู่ระบบในเบราว์เซอร์ของคุณ";
 "Could not open browser for Antigravity" = "ไม่สามารถเปิดเบราว์เซอร์สําหรับ Antigravity";
 "Credits used" = "เครดิตที่ใช้";
 "Day" = "วัน";
@@ -1270,7 +1270,7 @@
 "Service" = "บริการ";
 "Show or hide Kiro credits, percent, or both next to the menu bar icon." = "แสดงหรือซ่อนเครดิต เปอร์เซ็นต์ หรือทั้งสองอย่าง Kiro ถัดจากไอคอนแถบเมนู";
 "Show usage for organizations you belong to. Personal account is always shown." = "แสดงการใช้งานสําหรับองค์กรที่คุณเป็นสมาชิก บัญชีส่วนตัวจะแสดงอยู่เสมอ";
-"Sign in to cursor.com in your browser, then refresh Cursor in CodexBar." = "ลงชื่อเข้าใช้ cursor.com ในเบราว์เซอร์ แล้วรีเฟรช Cursor ใน CodexBar";
+"Sign in to cursor.com in your browser, then refresh Grok Build in CodexBar." = "ลงชื่อเข้าใช้ cursor.com ในเบราว์เซอร์ แล้วรีเฟรช Grok Build ใน CodexBar";
 "Simulated error text" = "ข้อความแสดงข้อผิดพลาดจําลอง";
 "StepFun platform account (phone number or email)." = "StepFun บัญชีแพลตฟอร์ม (หมายเลขโทรศัพท์หรืออีเมล)";
 "Stored in ~/.codexbar/config.json." = "เก็บไว้ใน ~/.codexbar/config.json.";
@@ -1292,8 +1292,8 @@
 "Team mode" = "โหมดทีม";
 "That account is no longer available in CodexBar. Refresh the account list and try again." = "บัญชีนั้นไม่พร้อมใช้งานใน CodexBar อีกต่อไป รีเฟรชรายการบัญชีแล้วลองอีกครั้ง";
 "The browser login did not complete in time. Try Antigravity login again." = "การเข้าสู่ระบบเบราว์เซอร์ไม่เสร็จสมบูรณ์ทันเวลา ลองเข้าสู่ระบบ Antigravity อีกครั้ง";
-"Timed out waiting for Cursor login. %@" = "หมดเวลารอการเข้าสู่ระบบ Cursor %@";
-"Timed out waiting for Cursor login. %@ Last error: %@" = "หมดเวลารอการเข้าสู่ระบบ Cursor %@ ข้อผิดพลาดล่าสุด: %@";
+"Timed out waiting for Grok Build login. %@" = "หมดเวลารอการเข้าสู่ระบบ Grok Build %@";
+"Timed out waiting for Grok Build login. %@ Last error: %@" = "หมดเวลารอการเข้าสู่ระบบ Grok Build %@ ข้อผิดพลาดล่าสุด: %@";
 "Today requests" = "คําขอวันนี้";
 "Total (30d): %@ credits" = "รวม (30d): %@ หน่วยกิต";
 "Username" = "ชื่อผู้ใช้";
@@ -1364,9 +1364,9 @@
 "Share AI Usage" = "แชร์การใช้งาน AI";
 "Share Stats…" = "แชร์สถิติ…";
 "Stats copied" = "คัดลอกสถิติแล้ว";
-"Finish switching to a different Cursor account in your browser, then try again." = "สลับไปยังบัญชี Cursor อื่นในเบราว์เซอร์ให้เสร็จ แล้วลองอีกครั้ง";
-"Timed out waiting for Cursor account switch. %@" = "หมดเวลารอการสลับบัญชี Cursor %@";
-"Timed out waiting for Cursor account switch. %@ Last error: %@" = "หมดเวลารอการสลับบัญชี Cursor %@ ข้อผิดพลาดล่าสุด: %@";
+"Finish switching to a different Grok Build account in your browser, then try again." = "สลับไปยังบัญชี Grok Build อื่นในเบราว์เซอร์ให้เสร็จ แล้วลองอีกครั้ง";
+"Timed out waiting for Grok Build account switch. %@" = "หมดเวลารอการสลับบัญชี Grok Build %@";
+"Timed out waiting for Grok Build account switch. %@ Last error: %@" = "หมดเวลารอการสลับบัญชี Grok Build %@ ข้อผิดพลาดล่าสุด: %@";
 
 /* Spend dashboard */
 "tab_usage_spend" = "การใช้งานและค่าใช้จ่าย";
@@ -1798,8 +1798,8 @@
 "Create a key at app.fireworks.ai/settings. The same key authorizes billing reads." = "สร้างคีย์ที่ app.fireworks.ai/settings. คีย์เดียวกันนี้อนุญาตให้อ่านการเรียกเก็บเงิน";
 "Credits + percent" = "เครดิต และเปอร์เซ็นต์ที่เหลืออยู่";
 "Credits left" = "เครดิต ที่เหลือ";
-"Cursor-metered" = "การใช้งานแบบมิเตอร์ใน Cursor";
-"Cursor-metered: %@ (%@)" = "มิเตอร์ Cursor: %1$@ (%2$@)";
+"Grok Build-metered" = "การใช้งานแบบมิเตอร์ใน Grok Build";
+"Grok Build-metered: %@ (%@)" = "มิเตอร์ Grok Build: %1$@ (%2$@)";
 "DATA THROUGH %@" = "ข้อมูลถึง %@";
 "Daily usage" = "การใช้งานรายวัน";
 "Default uses AZURE_OPENAI_API_VERSION when set." = "ค่าเริ่มต้นจะใช้ AZURE_OPENAI_API_VERSION เมื่อตั้งค่า";
@@ -2874,3 +2874,6 @@
 "MiMo is rate limiting requests. Try again later." = "MiMo กำลังจำกัดความถี่ของคำขอ ลองอีกครั้งในภายหลัง";
 "MiMo request failed. Try refreshing later." = "คำขอ MiMo ล้มเหลว ลองรีเฟรชอีกครั้งในภายหลัง";
 "Skip cost refresh" = "ข้ามการรีเฟรชค่าใช้จ่าย";
+"Grok Build" = "Grok Build";
+"No Grok Build cost usage found. Sign in to Grok Build in your browser or the Grok Build app." = "No Grok Build cost usage found. Sign in to Grok Build in your browser or the Grok Build app.";
+"Show Grok Build usage" = "Show Grok Build usage";
