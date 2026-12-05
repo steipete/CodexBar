@@ -657,6 +657,11 @@ specific payloads). Rendering is limited to generic snapshots and declarative de
 downloaded plugins/assets, custom SVGs, imports, arbitrary local I/O, or compatibility fallback from an unknown ID to a
 built-in provider.
 
+The authenticated web dashboard can explicitly opt into local plugin usage with `codexbar serve --user-plugins redacted`
+or `--user-plugins full`. Sharing is off by default and independent of `--identity`; redacted mode uses opaque IDs and
+numbered labels, while full mode also discloses plugin names and formatted text. Existing network approval remains
+required. See [the dashboard disclosure contract](dashboard-api.md#optional-local-plugin-disclosure).
+
 ## Provider switcher tabs
 
 Enabled user plugins get their own tab by default when **Merge Icons** is enabled; the manifest can omit `topLevel`.
