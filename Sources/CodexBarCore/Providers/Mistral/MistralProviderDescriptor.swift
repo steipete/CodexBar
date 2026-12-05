@@ -2,13 +2,16 @@ import Foundation
 
 public enum MistralProviderDescriptor {
     public static let descriptor: ProviderDescriptor = Self.makeDescriptor()
-    private static let credentials = ProviderCredentialAdapter(tokenAccountSupport: TokenAccountSupport(
-        title: "Session tokens",
-        subtitle: "Store multiple Mistral Cookie headers.",
-        placeholder: "Cookie: …",
-        injection: .cookieHeader,
-        requiresManualCookieSource: true,
-        cookieName: nil))
+    private static let credentials = ProviderCredentialAdapter(
+        environmentProjections: [.apiKey(MistralBudgetFetchStrategy.environmentKey)],
+        tokenAccountSupport: TokenAccountSupport(
+            title: "Session tokens",
+            subtitle: "Store multiple Mistral Cookie headers.",
+            placeholder: "Cookie: …",
+            injection: .cookieHeader,
+            requiresManualCookieSource: true,
+            cookieName: nil,
+            passiveSourceModes: [.api]))
 
     static func makeDescriptor() -> ProviderDescriptor {
         ProviderDescriptor(
@@ -87,8 +90,14 @@ public enum MistralProviderDescriptor {
                     extraRateWindowUsesResetDescriptionAsDetail: { $0.id == "mistral-monthly-plan" }),
                 menu: ProviderMenuDescriptorPresentation(primaryDescriptionIsDetail: { _ in true })),
             fetchPlan: ProviderFetchPlan(
-                sourceModes: [.auto, .web],
-                pipeline: ProviderFetchPipeline(resolveStrategies: { _ in [MistralWebFetchStrategy()] })),
+                sourceModes: [.auto, .web, .api],
+                pipeline: ProviderFetchPipeline(resolveStrategies: { context in
+                    switch context.sourceMode {
+                    case .api: [MistralBudgetFetchStrategy()]
+                    case .auto, .web: [MistralWebFetchStrategy()]
+                    case .cli, .oauth: []
+                    }
+                })),
             cli: ProviderCLIConfig(
                 name: "mistral",
                 aliases: ["mistral-ai"],
