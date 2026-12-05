@@ -144,7 +144,8 @@ enum AntigravityLocalBreakdowns {
             if !merged.isComplete { isComplete = false }
             let costs = merged.entries.compactMap(\.costUSD)
             let costUSD = costs.isEmpty ? nil : costs.reduce(0, +)
-            let modelBreakdowns = Self.sessionModelBreakdowns(from: merged.entries)
+            let summaries = CostUsageDailyReport.modelCostSummaries(from: merged.entries, includeActivity: true)
+            let modelBreakdowns = CostUsageDailyReport.sortedModelBreakdowns(summaries)
 
             let projectPath = Self.normalizedProjectPath(projectPathsBySession[sessionID])
             let projectName = projectPath.map { Self.projectDisplayName(path: $0) }
@@ -171,100 +172,6 @@ enum AntigravityLocalBreakdowns {
             return lhs.sessionID > rhs.sessionID
         }
         return (sessions, isComplete)
-    }
-
-    private struct SessionModelBreakdownAccumulator {
-        var modelName = ""
-        var sourceRecorded = false
-        var tokenMix = CostUsageTokenMix()
-        var requestCount = CostUsageDailyReport.OptionalCountAccumulator()
-        var totalTokens = CostUsageDailyReport.OptionalCountAccumulator()
-        var totalTokensAreComplete = true
-        var costUSD: Double = 0
-        var sawCost = false
-        var costIsValid = true
-        var standardCostUSD: Double = 0
-        var sawStandardCost = false
-        var priorityCostUSD: Double = 0
-        var sawPriorityCost = false
-        var standardTokens = CostUsageDailyReport.OptionalCountAccumulator()
-        var priorityTokens = CostUsageDailyReport.OptionalCountAccumulator()
-        var incompleteRequestCount = 0
-
-        mutating func add(_ breakdown: CostUsageDailyReport.ModelBreakdown) {
-            self.modelName = breakdown.modelName
-            self.sourceRecorded = self.sourceRecorded || breakdown.sourceRecorded == true
-            self.tokenMix.merge(CostUsageTokenMix(
-                inputTokens: breakdown.inputTokens,
-                outputTokens: breakdown.outputTokens,
-                cacheReadTokens: breakdown.cacheReadTokens,
-                cacheCreationTokens: breakdown.cacheCreationTokens,
-                reasoningTokens: breakdown.reasoningTokens))
-            self.requestCount.add(breakdown.requestCount)
-            self.incompleteRequestCount = CostUsageIncompleteRequests.sum([
-                self.incompleteRequestCount, breakdown.incompleteRequestCount ?? 0,
-            ])
-            self.totalTokens.add(breakdown.totalTokens)
-            if let totalTokens = breakdown.totalTokens {
-                self.totalTokensAreComplete = self.totalTokensAreComplete && totalTokens >= 0
-            } else if (breakdown.requestCount ?? 0) > 0 || (breakdown.costUSD ?? 0) > 0 {
-                self.totalTokensAreComplete = false
-            }
-            if let costUSD = breakdown.costUSD {
-                if !costUSD.isFinite || costUSD < 0 {
-                    self.costIsValid = false
-                } else {
-                    let sum = self.costUSD + costUSD
-                    if sum.isFinite {
-                        self.costUSD = sum
-                        self.sawCost = true
-                    } else {
-                        self.costIsValid = false
-                    }
-                }
-            }
-            if let standardCostUSD = breakdown.standardCostUSD {
-                self.standardCostUSD += standardCostUSD
-                self.sawStandardCost = true
-            }
-            if let priorityCostUSD = breakdown.priorityCostUSD {
-                self.priorityCostUSD += priorityCostUSD
-                self.sawPriorityCost = true
-            }
-            self.standardTokens.add(breakdown.standardTokens)
-            self.priorityTokens.add(breakdown.priorityTokens)
-        }
-
-        func build() -> CostUsageDailyReport.ModelBreakdown {
-            CostUsageDailyReport.ModelBreakdown(
-                modelName: self.modelName,
-                costUSD: self.sawCost && self.costIsValid ? self.costUSD : nil,
-                totalTokens: self.totalTokensAreComplete ? self.totalTokens.value : nil,
-                requestCount: self.requestCount.value,
-                inputTokens: self.tokenMix.inputTokens,
-                outputTokens: self.tokenMix.outputTokens,
-                cacheReadTokens: self.tokenMix.cacheReadTokens,
-                cacheCreationTokens: self.tokenMix.cacheCreationTokens,
-                reasoningTokens: self.tokenMix.reasoningTokens,
-                standardCostUSD: self.sawStandardCost ? self.standardCostUSD : nil,
-                priorityCostUSD: self.sawPriorityCost ? self.priorityCostUSD : nil,
-                standardTokens: self.standardTokens.value,
-                priorityTokens: self.priorityTokens.value,
-                incompleteRequestCount: self.incompleteRequestCount > 0 ? self.incompleteRequestCount : nil,
-                sourceRecorded: self.sourceRecorded ? true : nil)
-        }
-    }
-
-    private static func sessionModelBreakdowns(
-        from entries: [CostUsageDailyReport.Entry]) -> [CostUsageDailyReport.ModelBreakdown]
-    {
-        var accumulators: [String: SessionModelBreakdownAccumulator] = [:]
-        for entry in entries {
-            for breakdown in entry.modelBreakdowns ?? [] {
-                accumulators[breakdown.provenanceKey, default: SessionModelBreakdownAccumulator()].add(breakdown)
-            }
-        }
-        return CostUsageDailyReport.sortedModelBreakdowns(accumulators.values.map { $0.build() })
     }
 
     private static func buildProjects(

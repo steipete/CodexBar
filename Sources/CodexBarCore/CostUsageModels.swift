@@ -883,7 +883,7 @@ public struct CostUsageDailyReport: Sendable, Codable {
 }
 
 extension CostUsageDailyReport {
-    static func modelCostSummaries(from entries: [Entry]) -> [ModelBreakdown] {
+    static func modelCostSummaries(from entries: [Entry], includeActivity: Bool = false) -> [ModelBreakdown] {
         var accumulators: [String: BreakdownAccumulator] = [:]
         for entry in entries {
             for breakdown in entry.modelBreakdowns ?? [] {
@@ -891,7 +891,7 @@ extension CostUsageDailyReport {
             }
         }
         return accumulators
-            .map { _, accumulator in accumulator.build(includeActivity: false) }
+            .map { _, accumulator in accumulator.build(includeActivity: includeActivity) }
     }
 
     struct OptionalCountAccumulator {
