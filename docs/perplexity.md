@@ -73,6 +73,10 @@ Large finite credit counts retain their whole-number descriptions; nonfinite agg
 codexbar usage --provider perplexity --verbose
 ```
 
+On Linux, configure a manual Cookie header with `codexbar config set-cookie --provider perplexity --stdin`,
+or supply `PERPLEXITY_COOKIE` or `PERPLEXITY_SESSION_TOKEN`. Both `usage` and `serve` use these sessions
+without browser import. Cookie source **Off** continues to disable cookie fetching.
+
 ## Troubleshooting
 
 ### "Perplexity session token is missing"
