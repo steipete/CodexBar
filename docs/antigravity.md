@@ -193,6 +193,11 @@ be polled within the readiness deadline.
 - `POST https://daily-cloudcode-pa.googleapis.com/v1internal:retrieveUserQuotaSummary` (preferred when it returns measured
   groups; older model-bucket responses use the model-endpoint fallback)
 
+OAuth uses the shared compatibility identity `antigravity/hub/2.38.0 <platform>/<architecture>`, matching
+the product and version supplied by Google's official Hub 2.38.0 launcher. Setup, onboarding, and quota
+requests use the same identity; OAuth client selection remains separate. All returned quota groups are
+preserved, including versioned Gemini groups. Missing groups are not inferred from model availability.
+
 ## Data sources + fallback order
 
 ### 1) Antigravity app local probe
@@ -200,7 +205,7 @@ be polled within the readiness deadline.
 When the Antigravity 2.0 app is running:
 
 1. **Process detection**
-   - Command: `ps -ax -o pid=,command=`.
+   - macOS uses kernel process enumeration; other platforms use `ps -ax -o pid=,command=`.
    - The app local strategy scopes detection to the **Antigravity app** language server only
      (`AntigravityStatusProbe(processScope: .appOnly)`). It deliberately does **not**
      attach to an IDE or `agy` CLI process: a lower-information IDE payload should not mask
@@ -221,9 +226,13 @@ When the Antigravity 2.0 app is running:
      two-pool fallback.
    - Extract CLI flags:
      - `--csrf_token <token>`. Requirement depends on the match kind:
-       - **App/IDE** matches still require it - a tokenless desktop language-server match is
-         skipped so a later valid server can be found, otherwise `missingCSRFToken`
-         is reported (unchanged behavior).
+       - **App** matches on macOS can also obtain the token from the same-user language server's
+         `ANTIGRAVITY_SERVER_CSRF_TOKEN` environment variable. Google's signed Hub 2.34.0 and 2.38.0
+         launchers pass the CSRF token there instead of in argv. CodexBar selects only that variable,
+         rechecks process identity, and uses the existing `X-Codeium-Csrf-Token` header without saving
+         the token. The separate host-bridge token passed through stdin is not used for quota requests.
+       - **IDE** matches still require the argv token. App/IDE candidates without an obtainable token
+         are skipped so a later valid server can be found; otherwise `missingCSRFToken` is reported.
        - **CLI** matches accept an empty token, because the CLI's language server
          exposes no `--csrf_token` flag and requires none.
      - `--extension_server_port <port>` (HTTP fallback; app/IDE only).

@@ -46,7 +46,7 @@ public struct AntigravityRemoteUsageFetcher: Sendable {
         "pluginType": "GEMINI",
     ]
 
-    /// Cloud Code requires the Hub client family for quota access; pin a shared compatibility identity.
+    /// Match the product/version supplied by the official Hub 2.38.0 launcher for quota access.
     private static let userAgent: String = {
         #if arch(arm64)
         let architecture = "arm64"
@@ -58,7 +58,7 @@ public struct AntigravityRemoteUsageFetcher: Sendable {
         #else
         let platform = "darwin"
         #endif
-        return "antigravity/hub/2.9.1 \(platform)/\(architecture)"
+        return "antigravity/hub/2.38.0 \(platform)/\(architecture)"
     }()
 
     private struct FetchContext {
