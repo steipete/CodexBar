@@ -741,21 +741,20 @@ final class MenuBarLayoutRenderer {
         guard Set(windows).count > 1 else { return nil }
         // Match the complete selected window, never its percentage or formatted pace alone.
         let matches = semantic.filter { self.window($0, data: data) == automatic }
-        let laneMatches = lanes.filter { self.laneWindow($0, data: data) == automatic }
-        let extraMatches = extras.filter { $0.window == automatic }
-        guard laneMatches.count + extraMatches.count <= 1 else { return nil }
         if matches.count == 1, let selected = matches.first {
             return (self.windowPrefix(selected, data: data), self.windowAccessibilityLabel(selected, data: data))
         }
         guard matches.isEmpty else { return nil }
-        if laneMatches.count == 1, let lane = laneMatches.first {
+        let laneMatches = lanes.filter { self.laneWindow($0, data: data) == automatic }
+        let extraMatches = extras.filter { $0.window == automatic }
+        if laneMatches.count == 1, extraMatches.count <= 1, let lane = laneMatches.first {
             let title = data.laneLabels.label(for: lane)
             return (self.laneShortLabel(lane, data: data) ?? String(title.prefix(1)).uppercased(), title)
         }
         guard laneMatches.isEmpty, extraMatches.count == 1, let extra = extraMatches.first,
               let title = data.extraTitle(extra.id)
         else { return nil }
-        let short = data.descriptor?.menuBarMetrics.namedExtraShortLabels[extra.id] ?? title
+        let short = data.descriptor?.menuBarMetrics.namedExtraShortLabels[extra.id].map(L) ?? title
         return (short, title)
     }
 
@@ -1125,7 +1124,7 @@ final class MenuBarLayoutRenderer {
         let accessibility = resolvedValue.isAvailable
             ? L("%@ %@", title, resolvedValue.text)
             : L("%@ unavailable", title)
-        let shortLabel = data.descriptor?.menuBarMetrics.namedExtraShortLabels[id]
+        let shortLabel = data.descriptor?.menuBarMetrics.namedExtraShortLabels[id].map(L)
         return self.textToken(
             L("%@ %@", shortLabel ?? title, resolvedValue.text),
             accessibilityText: accessibility,
