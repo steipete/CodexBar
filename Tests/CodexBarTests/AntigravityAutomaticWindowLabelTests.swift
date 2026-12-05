@@ -16,6 +16,27 @@ struct AntigravityAutomaticWindowLabelTests {
         remaining: [Double],
         expected: String) throws
     {
+        let output = try self.renderAutomatic(remaining: remaining)
+        #expect(output.attributedTitle.string == expected)
+    }
+
+    @Test(arguments: [
+        ([0.0, 0.9, 0.2, 0.8], "C 20%", "Claude and GPT"),
+        ([0.2, 0.9, 0.0, 0.8], "G 20%", "Gemini Models"),
+        ([0.9, 0.2, 0.8, 0.0], "G 20%", "Gemini Models"),
+        ([0.0, 0.2, 0.9, 0.0], "G W 20%", "Gemini weekly"),
+    ])
+    func `automatic window keeps its label when skipping an exhausted family quota`(
+        remaining: [Double],
+        expectedTitle: String,
+        expectedFamily: String) throws
+    {
+        let output = try self.renderAutomatic(remaining: remaining)
+        #expect(output.attributedTitle.string == expectedTitle)
+        #expect(output.accessibilityLabel.contains(expectedFamily))
+    }
+
+    private func renderAutomatic(remaining: [Double]) throws -> MenuBarLayoutRenderedTitle {
         let json = antigravityQuotaSummaryJSON(
             geminiSession: remaining[0],
             geminiWeekly: remaining[1],
@@ -51,7 +72,7 @@ struct AntigravityAutomaticWindowLabelTests {
             costToday: nil,
             cost30d: nil,
             metrics: .unavailable)
-        let output = MenuBarLayoutRenderer().render(
+        return MenuBarLayoutRenderer().render(
             layout: MenuBarLayout(lines: [[.percent(window: .automatic)]]),
             data: data,
             icon: nil,
@@ -63,6 +84,5 @@ struct AntigravityAutomaticWindowLabelTests {
                 appearanceName: NSAppearance.Name.aqua.rawValue,
                 isDebugApp: false,
                 now: Date()))
-        #expect(output.attributedTitle.string == expected)
     }
 }
