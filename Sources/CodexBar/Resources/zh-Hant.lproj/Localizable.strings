@@ -1833,6 +1833,7 @@
 "Gemini CLI login is no longer supported" = "Gemini CLI 不再支援登入";
 "Gemini CLI migration" = "Gemini CLI 遷移";
 "Gemini app" = "Gemini 應用程式";
+"Google requires browser verification. Open gemini.google.com/usage in your signed-in browser, then refresh." = "Google 要求進行瀏覽器驗證。請在已登入的瀏覽器中開啟 gemini.google.com/usage，然後重新整理。";
 "Gemini CLI" = "Gemini CLI";
 "Gemini app limits use your browser account and are separate from Gemini CLI quotas." = "Gemini 應用程式的限額適用於你在瀏覽器中登入的帳號，與 Gemini CLI 配額相互獨立。";
 "Generated locally by CodexBar · Data through %@" = "由 CodexBar 本地生成 · 數據截至 %@";

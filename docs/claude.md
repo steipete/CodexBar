@@ -247,6 +247,10 @@ state can follow a read suppressed by the selected policy. Refresh retries withi
   - `Authorization: Bearer <access_token>`
   - `anthropic-beta: oauth-2025-04-20`
   - Reset inventory uses `claude-cli/<detected-version> (external, cli)`; eligibility remains server-controlled.
+    OAuth reads the version from the resolved native/Homebrew installation path or official npm package metadata,
+    including npm's native `bin/claude.exe` layout. CLI OAuth never starts Claude or a login shell to detect a version.
+    Unknown installations retain the legacy ordinary-usage identity; saved-reset inventory can remain unavailable
+    when the installed version is unknown or below Anthropic's current minimum.
 - Mapping:
   - `five_hour` → session window only when it reports utilization; missing or null five-hour data leaves the session row absent.
   - `seven_day` → weekly window, with `seven_day_oauth_apps` as its fallback. Weekly data never fills the session lane.
@@ -618,6 +622,10 @@ mode. The additive field is omitted after recovery and from shell rows.
 - Runs `claude` in a PTY session (`ClaudeCLISession`).
 - The PTY and replay screen share a 160-column, 200-row viewport so tall inline `/usage` panels retain their session,
   weekly, and model-specific quotas alongside session statistics and usage insights. Erased content remains discarded.
+- All Claude probes set `CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN=1`, which overrides `CLAUDE_CODE_NO_FLICKER` and the `tui`
+  setting. Claude's fullscreen renderer redraws only changed cells relative to a startup screen that the capture has
+  already discarded, so the replay loses headings such as "Current week (all models)" (#5143). The classic renderer
+  draws `/usage` into fresh rows. The variable affects only the probe process.
 - The bundled watchdog is discovered only in the running executable's resolved app bundle; launching through a CLI symlink preserves that association.
 - Default behavior: exit after each probe; Debug → "Keep CLI sessions alive" keeps it running between probes.
 - Both PTY probes and the non-PTY `/usage` fallback pass `--settings '{"remoteControlAtStartup":false,"disableAllHooks":true}'` to disable Remote Control startup and user hooks for the probe process. This process-local override leaves the user's saved settings unchanged; Claude's managed-settings policy still applies.

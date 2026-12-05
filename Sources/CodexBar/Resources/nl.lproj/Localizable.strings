@@ -1818,6 +1818,7 @@
 "Gemini CLI login is no longer supported" = "Inloggen met Gemini CLI wordt niet langer ondersteund";
 "Gemini CLI migration" = "Gemini CLI-migratie";
 "Gemini app" = "Gemini-app";
+"Google requires browser verification. Open gemini.google.com/usage in your signed-in browser, then refresh." = "Google vereist verificatie in de browser. Open gemini.google.com/usage in de browser waarin je bent ingelogd en vernieuw daarna.";
 "Gemini CLI" = "Gemini CLI";
 "Gemini app limits use your browser account and are separate from Gemini CLI quotas." = "De limieten van de Gemini-app gelden voor je browseraccount en staan los van de quota van Gemini CLI.";
 "Generated locally by CodexBar · Data through %@" = "Lokaal gegenereerd door CodexBar · Gegevens tot %@";
