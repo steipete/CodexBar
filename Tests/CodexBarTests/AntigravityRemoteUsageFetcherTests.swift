@@ -53,7 +53,11 @@ struct AntigravityRemoteUsageFetcherTests {
                 url: url.absoluteString, status: status, body: GeminiAPITestHelpers.jsonData(body))
         }
         let fetcher = AntigravityRemoteUsageFetcher(environment: environment, dataLoader: loader)
-        if scenario == "different" || scenario == "unauthorized" {
+        if scenario == "unauthorized" {
+            await #expect(throws: AntigravityRemoteFetchError.notLoggedIn) {
+                _ = try await fetcher.fetch(verifyAccount: true)
+            }
+        } else if scenario == "different" {
             await #expect(throws: AntigravityStatusProbeError.self) {
                 _ = try await fetcher.fetch(verifyAccount: true)
             }
