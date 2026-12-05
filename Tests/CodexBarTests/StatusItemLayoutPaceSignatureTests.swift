@@ -7,6 +7,52 @@ import Testing
 @Suite(.serialized)
 struct StatusItemLayoutPaceSignatureTests {
     @Test
+    func `named pace observes its own reset even without a generic quota`() {
+        let id = "antigravity-quota-summary-gemini-weekly"
+        let settings = testSettingsStore(suiteName: #function, userDefaults: InMemoryUserDefaults())
+        settings.refreshFrequency = .manual
+        settings.statusChecksEnabled = false
+        settings.menuBarShowsBrandIconWithPercent = true
+        settings.menuBarLayout = MenuBarLayout(lines: [[.extraPace(id: id)]])
+        enableTestProviders([.antigravity], settings: settings)
+        let store = UsageStore(
+            fetcher: UsageFetcher(environment: [:]),
+            browserDetection: BrowserDetection(cacheTTL: 0),
+            settings: settings,
+            startupBehavior: .testing)
+        let controller = StatusItemController(
+            store: store,
+            settings: settings,
+            account: AccountInfo(email: nil, plan: nil),
+            updater: DisabledUpdaterController(),
+            preferencesSelection: PreferencesSelection(userDefaults: InMemoryUserDefaults()),
+            statusBar: testStatusBar(),
+            menuCardRenderingEnabled: false,
+            menuRefreshEnabled: false)
+        defer { controller.releaseStatusItemsForTesting() }
+        let now = Date()
+        func snapshot(days: Double) -> UsageSnapshot {
+            UsageSnapshot(
+                primary: nil,
+                secondary: nil,
+                extraRateWindows: [NamedRateWindow(
+                    id: id,
+                    title: "Gemini weekly",
+                    window: RateWindow(
+                        usedPercent: 20,
+                        windowMinutes: 10080,
+                        resetsAt: now.addingTimeInterval(days * 86400),
+                        resetDescription: nil))],
+                updatedAt: now)
+        }
+        store._setSnapshotForTesting(snapshot(days: 3), provider: .antigravity)
+        let first = controller.storeIconObservationSignature()
+        #expect(first.contains("layoutPace=\(id)="))
+        store._setSnapshotForTesting(snapshot(days: 6), provider: .antigravity)
+        #expect(controller.storeIconObservationSignature() != first)
+    }
+
+    @Test
     func `selected weekly reset date changes icon signature without usage changes`() {
         let settings = testSettingsStore(suiteName: "StatusItemLayoutPaceSignatureTests-weekly-reset")
         settings.statusChecksEnabled = false

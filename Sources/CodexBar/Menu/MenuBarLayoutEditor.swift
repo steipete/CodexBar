@@ -1157,10 +1157,10 @@ extension MenuBarLayoutToken {
             return self.laneEditorLabel(lane: lane, provider: provider, snapshot: snapshot)
         }
         if case let .extraPercent(id) = self, let title = MenuBarLayoutNamedExtra.title(id: id) {
-            return L("%@ %@", title, "%")
+            return L("%@ %@", L(title), "%")
         }
         if case let .extraPace(id) = self, let title = MenuBarLayoutNamedExtra.title(id: id) {
-            return L("%@ %@", title, L("display_mode_pace").lowercased())
+            return L("%@ %@", L(title), L("display_mode_pace").lowercased())
         }
         if let providerLabel = self.providerEditorLabel(provider: provider, snapshot: snapshot) {
             return providerLabel
