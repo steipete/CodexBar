@@ -1030,6 +1030,127 @@ extension AntigravityLocalBreakdownsTests {
         #expect(blockedWithWal["session-wal-ok"] == nil)
     }
 
+    @Test
+    func `session model breakdowns preserve per model token activity across merged requests and models`()
+        throws
+    {
+        let fixture = try Fixture()
+        let dayOne: UInt64 = 1_787_832_000
+        let dayTwo: UInt64 = dayOne - 86400
+        try fixture.database("session-models", blobs: [
+            Fixture.blob(
+                model: "gemini-fixture-a",
+                input: 100,
+                output: 30,
+                cacheRead: 50,
+                reasoning: 7,
+                response: "r1",
+                seconds: dayOne),
+            Fixture.blob(
+                model: "gemini-fixture-a",
+                input: 200,
+                output: 40,
+                cacheRead: 80,
+                reasoning: 10,
+                response: "r2",
+                seconds: dayTwo),
+            Fixture.blob(
+                model: "gemini-fixture-b",
+                input: 50,
+                output: 20,
+                cacheRead: 10,
+                reasoning: 5,
+                response: "r3",
+                seconds: dayOne),
+        ])
+
+        let reportResult = try fixture.report()
+        let allowedDays = Set(reportResult.report.data.map(\.date))
+        let breakdowns = try AntigravityLocalBreakdowns.build(
+            from: reportResult,
+            allowedDays: allowedDays,
+            calendar: Fixture.calendar,
+            pricing: nil,
+            context: fixture.context)
+
+        let session = try #require(breakdowns.sessions.first { $0.sessionID == "session-models" })
+        #expect(session.modelBreakdowns.count == 2)
+        let modelA = try #require(session.modelBreakdowns.first { $0.modelName == "gemini-fixture-a" })
+        #expect(modelA.inputTokens == 300)
+        #expect(modelA.outputTokens == 70)
+        #expect(modelA.cacheReadTokens == 130)
+        #expect(modelA.cacheCreationTokens == 0)
+        #expect(modelA.reasoningTokens == 17)
+        #expect(modelA.totalTokens == 517)
+        #expect(modelA.requestCount == 2)
+
+        let modelB = try #require(session.modelBreakdowns.first { $0.modelName == "gemini-fixture-b" })
+        #expect(modelB.inputTokens == 50)
+        #expect(modelB.outputTokens == 20)
+        #expect(modelB.cacheReadTokens == 10)
+        #expect(modelB.cacheCreationTokens == 0)
+        #expect(modelB.reasoningTokens == 5)
+        #expect(modelB.totalTokens == 85)
+        #expect(modelB.requestCount == 1)
+    }
+
+    @Test
+    func `summary lookup progress handler interrupts expensive views on cancellation and timeout`() throws {
+        let fixture = try Fixture()
+        let summaryURL = fixture.root
+            .appendingPathComponent(".gemini/antigravity/conversation_summaries.db", isDirectory: false)
+        try FileManager.default.createDirectory(
+            at: summaryURL.deletingLastPathComponent(),
+            withIntermediateDirectories: true)
+        do {
+            let db = try Fixture.open(summaryURL)
+            defer { sqlite3_close(db) }
+            try Fixture.execute(
+                db,
+                """
+                CREATE VIEW conversation_summaries AS
+                WITH RECURSIVE cnt(x) AS (
+                    SELECT 1
+                    UNION ALL
+                    SELECT x + 1 FROM cnt WHERE x < 50000000
+                )
+                SELECT
+                    'session-cte' AS conversation_id,
+                    'CTE Title' AS title,
+                    '' AS preview,
+                    '[]' AS workspace_uris
+                FROM cnt
+                WHERE x = 50000000
+                """)
+        }
+
+        let clock = ContinuousClock()
+        let cancelAfter = ProcessInfo.processInfo.systemUptime + 0.05
+        let cancelElapsed = clock.measure {
+            #expect(throws: CancellationError.self) {
+                _ = try AntigravityLocalBreakdowns.readSummaryTitles(
+                    for: ["session-cte"],
+                    context: fixture.context,
+                    maxDuration: 5.0)
+                {
+                    if ProcessInfo.processInfo.systemUptime >= cancelAfter {
+                        throw CancellationError()
+                    }
+                }
+            }
+        }
+        #expect(cancelElapsed < .seconds(1))
+
+        let timeoutElapsed = try clock.measure {
+            let titles = try AntigravityLocalBreakdowns.readSummaryTitles(
+                for: ["session-cte"],
+                context: fixture.context,
+                maxDuration: 0.05)
+            #expect(titles.isEmpty)
+        }
+        #expect(timeoutElapsed < .seconds(1))
+    }
+
     private static func snapshot(in fixture: Fixture, historyDays: Int) async throws -> CostUsageTokenSnapshot {
         var options = CostUsageScanner.Options()
         options.calendar = Fixture.calendar

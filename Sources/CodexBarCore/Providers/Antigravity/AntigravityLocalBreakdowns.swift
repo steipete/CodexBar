@@ -6,6 +6,8 @@ import CSQLite3
 #endif
 
 enum AntigravityLocalBreakdowns {
+    static let defaultSummaryMaxDuration: TimeInterval = 2.0
+
     struct Result: Sendable {
         let projects: [CostUsageProjectBreakdown]
         let sessions: [CostUsageSessionBreakdown]
@@ -142,8 +144,7 @@ enum AntigravityLocalBreakdowns {
             if !merged.isComplete { isComplete = false }
             let costs = merged.entries.compactMap(\.costUSD)
             let costUSD = costs.isEmpty ? nil : costs.reduce(0, +)
-            let summaries = CostUsageDailyReport.modelCostSummaries(from: merged.entries)
-            let modelBreakdowns = CostUsageDailyReport.sortedModelBreakdowns(summaries)
+            let modelBreakdowns = Self.sessionModelBreakdowns(from: merged.entries)
 
             let projectPath = Self.normalizedProjectPath(projectPathsBySession[sessionID])
             let projectName = projectPath.map { Self.projectDisplayName(path: $0) }
@@ -170,6 +171,100 @@ enum AntigravityLocalBreakdowns {
             return lhs.sessionID > rhs.sessionID
         }
         return (sessions, isComplete)
+    }
+
+    private struct SessionModelBreakdownAccumulator {
+        var modelName = ""
+        var sourceRecorded = false
+        var tokenMix = CostUsageTokenMix()
+        var requestCount = CostUsageDailyReport.OptionalCountAccumulator()
+        var totalTokens = CostUsageDailyReport.OptionalCountAccumulator()
+        var totalTokensAreComplete = true
+        var costUSD: Double = 0
+        var sawCost = false
+        var costIsValid = true
+        var standardCostUSD: Double = 0
+        var sawStandardCost = false
+        var priorityCostUSD: Double = 0
+        var sawPriorityCost = false
+        var standardTokens = CostUsageDailyReport.OptionalCountAccumulator()
+        var priorityTokens = CostUsageDailyReport.OptionalCountAccumulator()
+        var incompleteRequestCount = 0
+
+        mutating func add(_ breakdown: CostUsageDailyReport.ModelBreakdown) {
+            self.modelName = breakdown.modelName
+            self.sourceRecorded = self.sourceRecorded || breakdown.sourceRecorded == true
+            self.tokenMix.merge(CostUsageTokenMix(
+                inputTokens: breakdown.inputTokens,
+                outputTokens: breakdown.outputTokens,
+                cacheReadTokens: breakdown.cacheReadTokens,
+                cacheCreationTokens: breakdown.cacheCreationTokens,
+                reasoningTokens: breakdown.reasoningTokens))
+            self.requestCount.add(breakdown.requestCount)
+            self.incompleteRequestCount = CostUsageIncompleteRequests.sum([
+                self.incompleteRequestCount, breakdown.incompleteRequestCount ?? 0,
+            ])
+            self.totalTokens.add(breakdown.totalTokens)
+            if let totalTokens = breakdown.totalTokens {
+                self.totalTokensAreComplete = self.totalTokensAreComplete && totalTokens >= 0
+            } else if (breakdown.requestCount ?? 0) > 0 || (breakdown.costUSD ?? 0) > 0 {
+                self.totalTokensAreComplete = false
+            }
+            if let costUSD = breakdown.costUSD {
+                if !costUSD.isFinite || costUSD < 0 {
+                    self.costIsValid = false
+                } else {
+                    let sum = self.costUSD + costUSD
+                    if sum.isFinite {
+                        self.costUSD = sum
+                        self.sawCost = true
+                    } else {
+                        self.costIsValid = false
+                    }
+                }
+            }
+            if let standardCostUSD = breakdown.standardCostUSD {
+                self.standardCostUSD += standardCostUSD
+                self.sawStandardCost = true
+            }
+            if let priorityCostUSD = breakdown.priorityCostUSD {
+                self.priorityCostUSD += priorityCostUSD
+                self.sawPriorityCost = true
+            }
+            self.standardTokens.add(breakdown.standardTokens)
+            self.priorityTokens.add(breakdown.priorityTokens)
+        }
+
+        func build() -> CostUsageDailyReport.ModelBreakdown {
+            CostUsageDailyReport.ModelBreakdown(
+                modelName: self.modelName,
+                costUSD: self.sawCost && self.costIsValid ? self.costUSD : nil,
+                totalTokens: self.totalTokensAreComplete ? self.totalTokens.value : nil,
+                requestCount: self.requestCount.value,
+                inputTokens: self.tokenMix.inputTokens,
+                outputTokens: self.tokenMix.outputTokens,
+                cacheReadTokens: self.tokenMix.cacheReadTokens,
+                cacheCreationTokens: self.tokenMix.cacheCreationTokens,
+                reasoningTokens: self.tokenMix.reasoningTokens,
+                standardCostUSD: self.sawStandardCost ? self.standardCostUSD : nil,
+                priorityCostUSD: self.sawPriorityCost ? self.priorityCostUSD : nil,
+                standardTokens: self.standardTokens.value,
+                priorityTokens: self.priorityTokens.value,
+                incompleteRequestCount: self.incompleteRequestCount > 0 ? self.incompleteRequestCount : nil,
+                sourceRecorded: self.sourceRecorded ? true : nil)
+        }
+    }
+
+    private static func sessionModelBreakdowns(
+        from entries: [CostUsageDailyReport.Entry]) -> [CostUsageDailyReport.ModelBreakdown]
+    {
+        var accumulators: [String: SessionModelBreakdownAccumulator] = [:]
+        for entry in entries {
+            for breakdown in entry.modelBreakdowns ?? [] {
+                accumulators[breakdown.provenanceKey, default: SessionModelBreakdownAccumulator()].add(breakdown)
+            }
+        }
+        return CostUsageDailyReport.sortedModelBreakdowns(accumulators.values.map { $0.build() })
     }
 
     private static func buildProjects(
@@ -261,6 +356,7 @@ enum AntigravityLocalBreakdowns {
     static func readSummaryTitles(
         for sessionIDs: Set<String>,
         context: AntigravityLocalReader.Context,
+        maxDuration: TimeInterval = AntigravityLocalBreakdowns.defaultSummaryMaxDuration,
         checkCancellation: () throws -> Void = {}) throws -> [String: String]
     {
         try checkCancellation()
@@ -268,15 +364,18 @@ enum AntigravityLocalBreakdowns {
         guard !sessionIDs.isEmpty else { return [:] }
         var titles: [String: String] = [:]
         #if canImport(SQLite3) || canImport(CSQLite3)
+        let deadline = ProcessInfo.processInfo.systemUptime + max(0, maxDuration)
         for databaseURL in Self.summaryDatabaseURLs(context: context) {
             try checkCancellation()
             try Task.checkCancellation()
+            guard ProcessInfo.processInfo.systemUptime < deadline else { break }
             let missing = sessionIDs.filter { titles[$0] == nil }
             guard !missing.isEmpty else { break }
             try Self.readSummaryTitles(
                 from: databaseURL,
                 sessionIDs: missing.sorted(),
                 into: &titles,
+                deadline: deadline,
                 checkCancellation: checkCancellation)
         }
         #endif
@@ -309,6 +408,7 @@ enum AntigravityLocalBreakdowns {
     #if canImport(SQLite3) || canImport(CSQLite3)
     private enum SummaryLimits {
         static let valueBytes: Int32 = 64 * 1024
+        static let progressIntervalOps: Int32 = 64
     }
 
     private enum SummaryOpenMode {
@@ -319,20 +419,56 @@ enum AntigravityLocalBreakdowns {
     private struct SummaryAttempt {
         let titles: [String: String]
         let cannotOpen: Bool
+        let timedOut: Bool
+    }
+
+    private final class SummaryProgressState: @unchecked Sendable {
+        let deadline: TimeInterval
+        let checkCancellation: () throws -> Void
+        var cancelled = false
+        var timedOut = false
+        var cancellationError: Error?
+
+        init(deadline: TimeInterval, checkCancellation: @escaping () throws -> Void) {
+            self.deadline = deadline
+            self.checkCancellation = checkCancellation
+        }
+
+        func advance() -> Int32 {
+            if Task.isCancelled {
+                self.cancelled = true
+                self.cancellationError = CancellationError()
+                return 1
+            }
+            do {
+                try self.checkCancellation()
+            } catch {
+                self.cancelled = true
+                self.cancellationError = error
+                return 1
+            }
+            if ProcessInfo.processInfo.systemUptime >= self.deadline {
+                self.timedOut = true
+                return 1
+            }
+            return 0
+        }
     }
 
     private static func readSummaryTitles(
         from databaseURL: URL,
         sessionIDs: [String],
         into titles: inout [String: String],
+        deadline: TimeInterval,
         checkCancellation: () throws -> Void) throws
     {
         let attempt = try Self.readSummaryTitles(
             from: databaseURL,
             mode: .readOnly,
             sessionIDs: sessionIDs,
+            deadline: deadline,
             checkCancellation: checkCancellation)
-        if !attempt.cannotOpen {
+        if !attempt.cannotOpen || attempt.timedOut {
             for (sessionID, title) in attempt.titles where titles[sessionID] == nil {
                 titles[sessionID] = title
             }
@@ -344,6 +480,7 @@ enum AntigravityLocalBreakdowns {
             from: databaseURL,
             mode: .immutable,
             sessionIDs: sessionIDs,
+            deadline: deadline,
             checkCancellation: checkCancellation)
         guard SQLiteIdleDatabaseState.read(at: databaseURL) == before else { return }
         for (sessionID, title) in fallback.titles where titles[sessionID] == nil {
@@ -351,14 +488,30 @@ enum AntigravityLocalBreakdowns {
         }
     }
 
+    private enum SummaryStepOutcome {
+        case row(String?)
+        case done
+        case tooBig
+        case stop(cannotOpen: Bool, timedOut: Bool)
+    }
+
+    private enum SummaryPrepareOutcome {
+        case prepared(OpaquePointer)
+        case stop(cannotOpen: Bool, timedOut: Bool)
+    }
+
     private static func readSummaryTitles(
         from databaseURL: URL,
         mode: SummaryOpenMode,
         sessionIDs: [String],
+        deadline: TimeInterval,
         checkCancellation: () throws -> Void) throws -> SummaryAttempt
     {
         try checkCancellation()
         try Task.checkCancellation()
+        guard ProcessInfo.processInfo.systemUptime < deadline else {
+            return SummaryAttempt(titles: [:], cannotOpen: false, timedOut: true)
+        }
         var database: OpaquePointer?
         let openStatus: Int32 = switch mode {
         case .readOnly:
@@ -375,90 +528,173 @@ enum AntigravityLocalBreakdowns {
             sqlite3_close(database)
             let cannotOpen = openStatus == SQLITE_CANTOPEN || openStatus == SQLITE_READONLY
                 || errCode == SQLITE_CANTOPEN || errCode == SQLITE_READONLY
-            return SummaryAttempt(titles: [:], cannotOpen: cannotOpen)
+            return SummaryAttempt(titles: [:], cannotOpen: cannotOpen, timedOut: false)
         }
         defer { sqlite3_close(database) }
         sqlite3_busy_timeout(database, 100)
         sqlite3_limit(database, SQLITE_LIMIT_LENGTH, SummaryLimits.valueBytes)
 
-        let titleQuery = """
-        SELECT substr(title, 1, 256)
-        FROM conversation_summaries
-        WHERE conversation_id = ?1
-        LIMIT 1
-        """
-        var titleStatement: OpaquePointer?
-        let titlePrepare = sqlite3_prepare_v2(database, titleQuery, -1, &titleStatement, nil)
-        guard titlePrepare == SQLITE_OK, let titleStatement else {
-            let errCode = sqlite3_errcode(database)
-            let cannotOpen = titlePrepare == SQLITE_CANTOPEN || titlePrepare == SQLITE_READONLY
-                || errCode == SQLITE_CANTOPEN || errCode == SQLITE_READONLY
-            return SummaryAttempt(titles: [:], cannotOpen: cannotOpen)
-        }
-        defer { sqlite3_finalize(titleStatement) }
+        return try withoutActuallyEscaping(checkCancellation) { escapingCheckCancellation in
+            let progressState = SummaryProgressState(
+                deadline: deadline,
+                checkCancellation: escapingCheckCancellation)
+            sqlite3_progress_handler(
+                database,
+                SummaryLimits.progressIntervalOps,
+                { pointer in
+                    guard let pointer else { return 1 }
+                    return Unmanaged<SummaryProgressState>.fromOpaque(pointer)
+                        .takeUnretainedValue()
+                        .advance()
+                },
+                Unmanaged.passUnretained(progressState).toOpaque())
+            defer {
+                withExtendedLifetime(progressState) {
+                    sqlite3_progress_handler(database, 0, nil, nil)
+                }
+            }
 
-        let previewQuery = """
-        SELECT substr(preview, 1, 256)
-        FROM conversation_summaries
-        WHERE conversation_id = ?1
-        LIMIT 1
-        """
-        var previewStatement: OpaquePointer?
-        let previewPrepare = sqlite3_prepare_v2(database, previewQuery, -1, &previewStatement, nil)
-        guard previewPrepare == SQLITE_OK, let previewStatement else {
-            let errCode = sqlite3_errcode(database)
-            let cannotOpen = previewPrepare == SQLITE_CANTOPEN || previewPrepare == SQLITE_READONLY
-                || errCode == SQLITE_CANTOPEN || errCode == SQLITE_READONLY
-            return SummaryAttempt(titles: [:], cannotOpen: cannotOpen)
-        }
-        defer { sqlite3_finalize(previewStatement) }
+            let titleQuery = """
+            SELECT substr(title, 1, 256)
+            FROM conversation_summaries
+            WHERE conversation_id = ?1
+            LIMIT 1
+            """
+            let titleStatement: OpaquePointer
+            switch try Self.prepareSummaryStatement(
+                database: database, query: titleQuery, progressState: progressState)
+            {
+            case let .prepared(statement):
+                titleStatement = statement
+            case let .stop(cannotOpen, timedOut):
+                return SummaryAttempt(titles: [:], cannotOpen: cannotOpen, timedOut: timedOut)
+            }
+            defer { sqlite3_finalize(titleStatement) }
 
-        var localTitles: [String: String] = [:]
-        let transient = unsafeBitCast(-1, to: sqlite3_destructor_type.self)
-        for sessionID in sessionIDs {
-            try checkCancellation()
-            try Task.checkCancellation()
-            sqlite3_reset(titleStatement)
-            sqlite3_clear_bindings(titleStatement)
-            sqlite3_bind_text(titleStatement, 1, sessionID, -1, transient)
-            let titleStep = sqlite3_step(titleStatement)
-            if titleStep == SQLITE_ROW {
-                if let title = Self.trimmedSQLiteString(titleStatement, column: 0) {
-                    localTitles[sessionID] = title
+            let previewQuery = """
+            SELECT substr(preview, 1, 256)
+            FROM conversation_summaries
+            WHERE conversation_id = ?1
+            LIMIT 1
+            """
+            let previewStatement: OpaquePointer
+            switch try Self.prepareSummaryStatement(
+                database: database, query: previewQuery, progressState: progressState)
+            {
+            case let .prepared(statement):
+                previewStatement = statement
+            case let .stop(cannotOpen, timedOut):
+                return SummaryAttempt(titles: [:], cannotOpen: cannotOpen, timedOut: timedOut)
+            }
+            defer { sqlite3_finalize(previewStatement) }
+
+            var localTitles: [String: String] = [:]
+            for sessionID in sessionIDs {
+                switch try Self.stepSummaryValue(
+                    database: database,
+                    statement: titleStatement,
+                    sessionID: sessionID,
+                    localTitlesEmpty: localTitles.isEmpty,
+                    progressState: progressState)
+                {
+                case let .row(title):
+                    if let title {
+                        localTitles[sessionID] = title
+                        continue
+                    }
+                case .done:
                     continue
+                case .tooBig:
+                    break
+                case let .stop(cannotOpen, timedOut):
+                    return SummaryAttempt(titles: localTitles, cannotOpen: cannotOpen, timedOut: timedOut)
                 }
-            } else if titleStep == SQLITE_DONE {
-                continue
-            } else if titleStep != SQLITE_TOOBIG {
-                let errCode = sqlite3_errcode(database)
-                let cannotOpen = localTitles.isEmpty && (
-                    titleStep == SQLITE_CANTOPEN || titleStep == SQLITE_READONLY
-                        || errCode == SQLITE_CANTOPEN || errCode == SQLITE_READONLY)
-                // Abandon this database on SQLITE_BUSY or other step errors instead of repeating busy waits.
-                return SummaryAttempt(titles: localTitles, cannotOpen: cannotOpen)
-            }
 
-            try checkCancellation()
-            try Task.checkCancellation()
-            sqlite3_reset(previewStatement)
-            sqlite3_clear_bindings(previewStatement)
-            sqlite3_bind_text(previewStatement, 1, sessionID, -1, transient)
-            let previewStep = sqlite3_step(previewStatement)
-            if previewStep == SQLITE_ROW {
-                if let preview = Self.trimmedSQLiteString(previewStatement, column: 0) {
-                    localTitles[sessionID] = preview
+                switch try Self.stepSummaryValue(
+                    database: database,
+                    statement: previewStatement,
+                    sessionID: sessionID,
+                    localTitlesEmpty: localTitles.isEmpty,
+                    progressState: progressState)
+                {
+                case let .row(preview):
+                    if let preview {
+                        localTitles[sessionID] = preview
+                    }
+                case .done, .tooBig:
+                    continue
+                case let .stop(cannotOpen, timedOut):
+                    return SummaryAttempt(titles: localTitles, cannotOpen: cannotOpen, timedOut: timedOut)
                 }
-            } else if previewStep == SQLITE_DONE || previewStep == SQLITE_TOOBIG {
-                continue
-            } else {
-                let errCode = sqlite3_errcode(database)
-                let cannotOpen = localTitles.isEmpty && (
-                    previewStep == SQLITE_CANTOPEN || previewStep == SQLITE_READONLY
-                        || errCode == SQLITE_CANTOPEN || errCode == SQLITE_READONLY)
-                return SummaryAttempt(titles: localTitles, cannotOpen: cannotOpen)
             }
+            return SummaryAttempt(titles: localTitles, cannotOpen: false, timedOut: false)
         }
-        return SummaryAttempt(titles: localTitles, cannotOpen: false)
+    }
+
+    private static func prepareSummaryStatement(
+        database: OpaquePointer,
+        query: String,
+        progressState: SummaryProgressState) throws -> SummaryPrepareOutcome
+    {
+        var statement: OpaquePointer?
+        let status = sqlite3_prepare_v2(database, query, -1, &statement, nil)
+        if progressState.cancelled {
+            sqlite3_finalize(statement)
+            throw progressState.cancellationError ?? CancellationError()
+        }
+        if progressState.timedOut || status == SQLITE_INTERRUPT {
+            sqlite3_finalize(statement)
+            return .stop(cannotOpen: false, timedOut: true)
+        }
+        guard status == SQLITE_OK, let statement else {
+            let errCode = sqlite3_errcode(database)
+            let cannotOpen = status == SQLITE_CANTOPEN || status == SQLITE_READONLY
+                || errCode == SQLITE_CANTOPEN || errCode == SQLITE_READONLY
+            return .stop(cannotOpen: cannotOpen, timedOut: false)
+        }
+        return .prepared(statement)
+    }
+
+    private static func stepSummaryValue(
+        database: OpaquePointer,
+        statement: OpaquePointer,
+        sessionID: String,
+        localTitlesEmpty: Bool,
+        progressState: SummaryProgressState) throws -> SummaryStepOutcome
+    {
+        try progressState.checkCancellation()
+        try Task.checkCancellation()
+        guard ProcessInfo.processInfo.systemUptime < progressState.deadline else {
+            return .stop(cannotOpen: false, timedOut: true)
+        }
+        let transient = unsafeBitCast(-1, to: sqlite3_destructor_type.self)
+        sqlite3_reset(statement)
+        sqlite3_clear_bindings(statement)
+        sqlite3_bind_text(statement, 1, sessionID, -1, transient)
+        let stepStatus = sqlite3_step(statement)
+        if progressState.cancelled {
+            throw progressState.cancellationError ?? CancellationError()
+        }
+        if progressState.timedOut || stepStatus == SQLITE_INTERRUPT {
+            return .stop(cannotOpen: false, timedOut: true)
+        }
+        try progressState.checkCancellation()
+        try Task.checkCancellation()
+        if stepStatus == SQLITE_ROW {
+            return .row(Self.trimmedSQLiteString(statement, column: 0))
+        }
+        if stepStatus == SQLITE_DONE {
+            return .done
+        }
+        if stepStatus == SQLITE_TOOBIG {
+            return .tooBig
+        }
+        let errCode = sqlite3_errcode(database)
+        let cannotOpen = localTitlesEmpty && (
+            stepStatus == SQLITE_CANTOPEN || stepStatus == SQLITE_READONLY
+                || errCode == SQLITE_CANTOPEN || errCode == SQLITE_READONLY)
+        // Abandon this database on SQLITE_BUSY or other step errors instead of repeating busy waits.
+        return .stop(cannotOpen: cannotOpen, timedOut: false)
     }
 
     private static func trimmedSQLiteString(_ statement: OpaquePointer?, column: Int32) -> String? {
