@@ -130,10 +130,6 @@ struct DevinWebFetchStrategy: ProviderFetchStrategy {
             sourceLabel: "web")
     }
 
-    func shouldFallback(on _: Error, context _: ProviderFetchContext) -> Bool {
-        false
-    }
-
     private static func organizationOverride(context: ProviderFetchContext) -> String? {
         context.env["DEVIN_ORGANIZATION"]
             ?? context.env["DEVIN_ORG"]

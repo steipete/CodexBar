@@ -211,8 +211,4 @@ struct CursorStatusFetchStrategy: ProviderFetchStrategy {
             usage: snap.toUsageSnapshot(),
             sourceLabel: "web")
     }
-
-    func shouldFallback(on _: Error, context _: ProviderFetchContext) -> Bool {
-        false
-    }
 }
