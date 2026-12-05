@@ -2722,6 +2722,7 @@
 "Cached input is included in input; reasoning is included in output." = "L’entrada en memòria cau està inclosa en l’entrada; els tokens de raonament estan inclosos en la sortida.";
 "Recent activity" = "Activitat recent";
 "Sort by" = "Ordena per";
+"Weekly reset" = "Restabliment setmanal";
 "Ascending" = "Ascendent";
 "Descending" = "Descendent";
 "Each turn includes its recorded model calls within this period. Messages sharing a turn cannot be priced separately." = "Cada torn inclou les peticions al model registrades en aquest període. Els missatges del mateix torn no es poden valorar per separat.";

@@ -2723,6 +2723,7 @@
 "Cached input is included in input; reasoning is included in output." = "Dane wejściowe z pamięci podręcznej są zawarte w danych wejściowych; tokeny rozumowania są zawarte w danych wyjściowych.";
 "Recent activity" = "Ostatnia aktywność";
 "Sort by" = "Sortuj według";
+"Weekly reset" = "Reset tygodniowy";
 "Ascending" = "Rosnąco";
 "Descending" = "Malejąco";
 "Each turn includes its recorded model calls within this period. Messages sharing a turn cannot be priced separately." = "Każda tura obejmuje żądania modelu zapisane w tym okresie. Wiadomości z tej samej tury nie można wycenić osobno.";
