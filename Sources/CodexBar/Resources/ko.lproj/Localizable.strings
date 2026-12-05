@@ -679,6 +679,8 @@
 "agent_session_unknown_project" = "알 수 없는 프로젝트";
 "section_keyboard_shortcut" = "키보드 단축키";
 "open_menu_shortcut_title" = "메뉴 열기";
+"cycle_provider_shortcut_title" = "제공업체 순환";
+"cycle_provider_shortcut_subtitle" = "아이콘 통합 및 현재 선택을 사용할 때 접힌 아이콘을 전환합니다. 메뉴를 닫힌 상태로 유지하고 앱 포커스를 유지합니다.";
 "open_menu_shortcut_subtitle" = "어디서나 메뉴 막대 메뉴를 실행합니다.";
 "record_shortcut" = "단축키 등록";
 "press_shortcut" = "단축키 입력";

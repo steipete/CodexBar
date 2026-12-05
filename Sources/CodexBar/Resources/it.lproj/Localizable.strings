@@ -699,6 +699,8 @@
 /* Advanced Pane */
 "section_keyboard_shortcut" = "Scorciatoia tastiera";
 "open_menu_shortcut_title" = "Apri menu";
+"cycle_provider_shortcut_title" = "Passa al fornitore successivo";
+"cycle_provider_shortcut_subtitle" = "Cambia l’icona compressa con le icone unite e la selezione attuale. Mantiene il menu chiuso e il focus sulla tua app.";
 "open_menu_shortcut_subtitle" = "Attiva il menu della barra da qualsiasi punto.";
 "record_shortcut" = "Registra scorciatoia";
 "press_shortcut" = "Premi scorciatoia";

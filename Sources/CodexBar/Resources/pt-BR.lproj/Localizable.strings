@@ -688,6 +688,8 @@
 /* Advanced Pane */
 "section_keyboard_shortcut" = "Atalho de teclado";
 "open_menu_shortcut_title" = "Abrir menu";
+"cycle_provider_shortcut_title" = "Alternar provedor";
+"cycle_provider_shortcut_subtitle" = "Alterna o ícone recolhido com os ícones mesclados e a seleção atual. Mantém o menu fechado e o foco no seu app.";
 "open_menu_shortcut_subtitle" = "Aciona o menu da barra de menus de qualquer lugar.";
 "record_shortcut" = "Gravar Atalho";
 "press_shortcut" = "Digite o Atalho";

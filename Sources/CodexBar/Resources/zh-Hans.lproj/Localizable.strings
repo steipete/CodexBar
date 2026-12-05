@@ -659,6 +659,8 @@
 "agent_session_unknown_project" = "未知项目";
 "section_keyboard_shortcut" = "快捷键";
 "open_menu_shortcut_title" = "打开菜单";
+"cycle_provider_shortcut_title" = "循环切换提供商";
+"cycle_provider_shortcut_subtitle" = "使用合并图标和当前选择时，循环切换收起的图标。菜单保持关闭，焦点仍在当前应用中。";
 "open_menu_shortcut_subtitle" = "从任意位置触发菜单栏菜单。";
 "record_shortcut" = "设置快捷键";
 "press_shortcut" = "按下快捷键";

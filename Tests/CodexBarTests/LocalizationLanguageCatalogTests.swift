@@ -21,6 +21,8 @@ struct LocalizationLanguageCatalogTests {
         let english = try #require(NSDictionary(contentsOf: resources
                 .appendingPathComponent("en.lproj/Localizable.strings")) as? [String: String])
         let keys = [
+            "cycle_provider_shortcut_title",
+            "cycle_provider_shortcut_subtitle",
             "Skip cost refresh",
             "%@ accounts",
             "All accounts",

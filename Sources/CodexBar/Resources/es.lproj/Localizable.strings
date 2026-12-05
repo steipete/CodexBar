@@ -678,6 +678,8 @@
 /* Advanced Pane */
 "section_keyboard_shortcut" = "Atajo de teclado";
 "open_menu_shortcut_title" = "Abrir menú";
+"cycle_provider_shortcut_title" = "Alternar proveedor";
+"cycle_provider_shortcut_subtitle" = "Cambia el icono contraído con los iconos combinados y la selección actual. Mantiene el menú cerrado y el foco en tu aplicación.";
 "open_menu_shortcut_subtitle" = "Abrir el menú de la barra de menús desde cualquier lugar.";
 "record_shortcut" = "Grabar atajo";
 "press_shortcut" = "Pulsar atajo";

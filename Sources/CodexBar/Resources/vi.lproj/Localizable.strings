@@ -687,6 +687,8 @@
 /* Advanced Pane */
 "section_keyboard_shortcut" = "Phím tắt";
 "open_menu_shortcut_title" = "Mở menu";
+"cycle_provider_shortcut_title" = "Chuyển nhà cung cấp";
+"cycle_provider_shortcut_subtitle" = "Chuyển biểu tượng thu gọn khi dùng Gộp biểu tượng và Lựa chọn hiện tại. Giữ menu đóng và ứng dụng của bạn được tập trung.";
 "open_menu_shortcut_subtitle" = "Kích hoạt menu thanh menu từ mọi nơi.";
 "record_shortcut" = "Ghi phím tắt";
 "press_shortcut" = "Nhấn phím tắt";

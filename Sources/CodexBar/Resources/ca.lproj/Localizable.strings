@@ -674,6 +674,8 @@
 /* Advanced Pane */
 "section_keyboard_shortcut" = "Drecera de teclat";
 "open_menu_shortcut_title" = "Obriu el menú";
+"cycle_provider_shortcut_title" = "Canvieu de proveïdor";
+"cycle_provider_shortcut_subtitle" = "Alterna la icona de la barra de menús amb les icones combinades i la selecció actual. Manté el menú tancat i el focus a la vostra aplicació.";
 "open_menu_shortcut_subtitle" = "Obriu el menú de la barra de menús des de qualsevol lloc.";
 "record_shortcut" = "Enregistra la drecera";
 "press_shortcut" = "Premeu la drecera";

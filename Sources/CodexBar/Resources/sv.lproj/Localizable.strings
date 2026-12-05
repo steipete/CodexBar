@@ -690,6 +690,8 @@
 /* Advanced Pane */
 "section_keyboard_shortcut" = "Kortkommando";
 "open_menu_shortcut_title" = "Öppna meny";
+"cycle_provider_shortcut_title" = "Växla leverantör";
+"cycle_provider_shortcut_subtitle" = "Växlar den hopfällda ikonen med sammanslagna ikoner och aktuellt val. Menyn förblir stängd och din app behåller fokus.";
 "open_menu_shortcut_subtitle" = "Öppna menyradsmenyn var du än är.";
 "record_shortcut" = "Spela in kortkommando";
 "press_shortcut" = "Tryck på kortkommandot";

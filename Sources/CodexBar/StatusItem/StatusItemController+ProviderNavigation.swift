@@ -2,6 +2,24 @@ import AppKit
 import CodexBarCore
 
 extension StatusItemController {
+    func cycleProviderFromShortcut() {
+        let context = UnifiedIconContext(
+            source: self.settings.unifiedIconSource,
+            focusedProvider: nil,
+            isMergedMenuOpen: self.isMergedMenuOpen,
+            isStacked: self.stackedMergeIconProvidersIfActive() != nil)
+        let current = self.settings.mergedMenuLastSelectedWasOverview ? nil : self.selectedMenuProvider
+        guard let provider = context.nextProvider(
+            after: current ?? self.primaryProviderForUnifiedIcon(),
+            mergeIcons: self.shouldMergeIcons,
+            enabledProviders: self.store.enabledProvidersForDisplay()) else { return }
+        self.settings.mergedMenuLastSelectedWasOverview = false
+        self.selectedMenuProvider = provider
+        self.lastMenuProvider = provider
+        self.lastMergedSwitcherSelection = .provider(provider)
+        self.refreshProviderSelectionDependentUI()
+    }
+
     func refreshProviderSelectionDependentUI(
         refreshOpenMenus: Bool = false,
         deferRendering: Bool = false)

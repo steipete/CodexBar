@@ -697,6 +697,8 @@
 /* Advanced Pane */
 "section_keyboard_shortcut" = "แป้นพิมพ์ลัด";
 "open_menu_shortcut_title" = "เปิดเมนู";
+"cycle_provider_shortcut_title" = "สลับผู้ให้บริการ";
+"cycle_provider_shortcut_subtitle" = "สลับไอคอนที่ย่ออยู่เมื่อใช้การรวมไอคอนและการเลือกปัจจุบัน เมนูจะยังปิดอยู่และโฟกัสจะคงอยู่ที่แอปของคุณ";
 "open_menu_shortcut_subtitle" = "ทริกเกอร์เมนูแถบเมนูได้จากทุกที่";
 "record_shortcut" = "บันทึกปุ่มลัด";
 "press_shortcut" = "กดปุ่มลัด";
