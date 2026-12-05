@@ -39,6 +39,24 @@ struct AntigravityWeeklyLayoutTests {
     }
 
     @Test
+    func `named allowance labels follow the selected language`() throws {
+        try CodexBarLocalizationOverride.$appLanguage.withValue("it") {
+            let fixture = MenuBarLayoutRendererTests()
+            let extras = try (self.snapshot().extraRateWindows ?? []).map(MenuBarLayoutRenderExtra.init)
+            let rendered = MenuBarLayoutRenderer().render(
+                layout: MenuBarLayout(lines: [self.tokens]),
+                data: fixture.data(provider: .antigravity, extraRateWindows: extras),
+                icon: nil,
+                options: fixture.options(showUsed: false))
+            #expect(rendered.attributedTitle.string == "G S 80%\u{2009}C/G S 40%")
+            #expect(rendered.accessibilityLabel == "Gemini settimanale 80%, Claude/GPT settimanale 40%")
+            #expect(self.tokens.map { $0.editorLabel(provider: .antigravity) } == [
+                "Gemini settimanale %", "Claude/GPT settimanale %",
+            ])
+        }
+    }
+
+    @Test
     func `synthetic family weekly before and after proof`() throws {
         guard let directory = ProcessInfo.processInfo.environment["CODEXBAR_WEEKLY_LAYOUT_PROOF_DIR"] else { return }
         let extras = try (self.snapshot().extraRateWindows ?? []).map(MenuBarLayoutRenderExtra.init)

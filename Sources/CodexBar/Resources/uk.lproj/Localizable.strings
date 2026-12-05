@@ -2873,3 +2873,7 @@
 "MiMo is rate limiting requests. Try again later." = "MiMo обмежує частоту запитів. Спробуйте пізніше.";
 "MiMo request failed. Try refreshing later." = "Запит до MiMo не виконано. Спробуйте оновити пізніше.";
 "Skip cost refresh" = "Пропустити оновлення вартості";
+"G W" = "G Т";
+"C/G W" = "C/G Т";
+"Gemini weekly" = "Gemini за тиждень";
+"Claude/GPT weekly" = "Claude/GPT за тиждень";

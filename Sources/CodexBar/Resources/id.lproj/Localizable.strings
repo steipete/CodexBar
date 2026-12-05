@@ -2874,3 +2874,7 @@
 "MiMo is rate limiting requests. Try again later." = "MiMo membatasi frekuensi permintaan. Coba lagi nanti.";
 "MiMo request failed. Try refreshing later." = "Permintaan MiMo gagal. Coba segarkan lagi nanti.";
 "Skip cost refresh" = "Lewati pembaruan biaya";
+"G W" = "G M";
+"C/G W" = "C/G M";
+"Gemini weekly" = "Gemini mingguan";
+"Claude/GPT weekly" = "Claude/GPT mingguan";
