@@ -1162,7 +1162,7 @@ extension UsageMenuCardView.Model {
     {
         if let lastError, !lastError.isEmpty {
             let message = lastError.trimmingCharacters(in: .whitespacesAndNewlines)
-            return (message, .error)
+            return (L(message), .error)
         }
 
         if isRefreshing {
