@@ -212,6 +212,11 @@ struct PlanUtilizationHistoryChartMenuView: View {
             }
         }
 
+        // Provider-specific by design: Antigravity weekly history is Gemini-pinned only once a session series exists.
+        let hasAntigravityGeminiPinnedPair = provider == .antigravity && histories.contains {
+            $0.name == .session && $0.hasSupportedCadence && !$0.entries.isEmpty
+        }
+
         return historiesBySelection.values
             .sorted { lhs, rhs in
                 let lhsOrder = self.seriesSortOrder(lhs.name)
@@ -230,7 +235,8 @@ struct PlanUtilizationHistoryChartMenuView: View {
                     title: self.seriesTitle(
                         name: history.name,
                         metadata: metadata,
-                        windowMinutes: history.windowMinutes),
+                        windowMinutes: history.windowMinutes,
+                        hasAntigravityGeminiPinnedPair: hasAntigravityGeminiPinnedPair),
                     history: history)
             }
     }
@@ -625,7 +631,8 @@ struct PlanUtilizationHistoryChartMenuView: View {
     private nonisolated static func seriesTitle(
         name: PlanUtilizationSeriesName,
         metadata: ProviderMetadata?,
-        windowMinutes: Int) -> String
+        windowMinutes: Int,
+        hasAntigravityGeminiPinnedPair: Bool = false) -> String
     {
         switch name {
         case .antigravityGemini:
@@ -642,9 +649,9 @@ struct PlanUtilizationHistoryChartMenuView: View {
                 ? "Gemini 5h"
                 : localizedSessionQuotaLabel(metadata?.sessionLabel ?? "Session", windowMinutes: windowMinutes)
         case .weekly:
-            // Provider-specific by design: Antigravity's structured weekly lane tracks Gemini weekly quota.
+            // Provider-specific by design: Antigravity weekly is Gemini-pinned only once a session lane exists.
             metadata?.id == .antigravity
-                ? "Gemini weekly"
+                ? (hasAntigravityGeminiPinnedPair ? "Gemini weekly" : L("Weekly"))
                 : L(metadata?.weeklyLabel ?? "Weekly")
         case .monthly:
             metadata?.opusLabel ?? "Monthly"
