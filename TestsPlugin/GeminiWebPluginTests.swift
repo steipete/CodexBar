@@ -6,6 +6,14 @@ import Testing
 @testable import CodexBarCore
 
 struct GeminiWebPluginTests {
+    /// Account prefixes tried before rejecting an ambiguous permission response.
+    private static let accountPaths = [
+        "/_/BardChatUi/graphql/schemas/GEMINI_WEB_GRAPHQL/executeQuery",
+        "/u/1/_/BardChatUi/graphql/schemas/GEMINI_WEB_GRAPHQL/executeQuery",
+        "/u/2/_/BardChatUi/graphql/schemas/GEMINI_WEB_GRAPHQL/executeQuery",
+        "/u/3/_/BardChatUi/graphql/schemas/GEMINI_WEB_GRAPHQL/executeQuery",
+    ]
+
     private static let usage = #"""
     )]}'
     [{"data":{"viewer":{"rpcs":{"getUsageInfo":{"subscriptionTier":"TIER1","pools":[
@@ -14,6 +22,17 @@ struct GeminiWebPluginTests {
       {"poolType":"GXU_WEEKLY","percentageUsed":0.01786011,
        "gxu":{"windowRefreshesAt":"2026-10-21T04:43:53.558273Z"}}
     ]}}}},"errors":[{"message":"Unrelated upsell unavailable"}]}]
+    """#
+
+    /// Sanitized response shape reported in #5238 and #5270: the default account answers null usage with gRPC 7
+    /// on the usage RPC and a separate 16 on the recommendations RPC. The cookie is still valid.
+    private static let permissionAnswer = #"""
+    [{"data":{"viewer":{"rpcs":{"getUsageInfo":null,"getUserStatus":{"featureGates":["CAN_ENROLL_IN_AUREUS"]}}}},"errors":[
+      {"message":"The caller does not have permission","errorType":"DATA_FETCHING_EXCEPTION",
+       "path":["viewer","rpcs","getUsageInfo"],"extensions":{"status":{"code":7}}},
+      {"message":"Request is missing required authentication credential.","errorType":"DATA_FETCHING_EXCEPTION",
+       "path":["viewer","if_workspace_upsell_enabled","rpcs","fetchRecommendations"],
+       "extensions":{"status":{"code":16,"details":[{"code":"UNAUTHENTICATED"}]}}}]}]
     """#
 
     @Test(arguments: BundledPluginTestSupport.engines)
@@ -71,6 +90,173 @@ struct GeminiWebPluginTests {
     }
 
     @Test(arguments: BundledPluginTestSupport.engines)
+    func `a quota-less profile hands over to the next browser profile`(engine: ProviderPluginEngineKind) async throws {
+        let emptyAccount = Self.permissionAnswer
+        // A profile whose every index answers "no quota" is indistinguishable from a dead cookie, so
+        // the next profile gets its turn instead of the fetch claiming a limit.
+        let fixture = Fixture(
+            [(200, emptyAccount), (200, emptyAccount), (200, emptyAccount), (200, emptyAccount), (200, Self.usage)],
+            expectedPaths: Self.accountPaths + [Fixture.defaultPath])
+        let usage = try await Self.fetch(engine, fixture: fixture)
+        #expect(usage.primary?.usedPercent == 24)
+        #expect(await fixture.requests == 5)
+        #expect(await fixture.sessions == 2)
+    }
+
+    @Test(arguments: BundledPluginTestSupport.engines)
+    func `an unrelated redirect on a secondary account still stops traversal`(engine: ProviderPluginEngineKind) async {
+        let emptyAccount = Self.permissionAnswer
+        // One browser profile only: the second response is the absent account index, not a new session.
+        let fixture = Fixture(
+            [(200, emptyAccount), (302, "must not be read")],
+            expectedPaths: Self.accountPaths,
+            maxSessions: 1,
+            redirectLocation: "https://unrelated.example/")
+        await #expect {
+            try await Self.fetch(engine, fixture: fixture)
+        } throws: { ($0 as? ProviderFetchClassifiedError)?.kind == .apiFailure }
+        #expect(await fixture.requests == 2)
+        #expect(await fixture.sessions == 1)
+    }
+
+    @Test(arguments: BundledPluginTestSupport.engines)
+    func `a missing usage field is still query drift`(engine: ProviderPluginEngineKind) async {
+        let fixture = Fixture([(200, #"[{"data":{"viewer":{"rpcs":{}}}}]"#)])
+        await #expect {
+            try await Self.fetch(engine, fixture: fixture)
+        } throws: { ($0 as? ProviderFetchClassifiedError)?.kind == .parseFailure }
+        #expect(await fixture.requests == 1)
+    }
+
+    @Test(arguments: BundledPluginTestSupport.engines)
+    func `a permission answer on the default account still reaches the next account`(
+        engine: ProviderPluginEngineKind) async throws
+    {
+        let fixture = Fixture(
+            [(200, Self.permissionAnswer), (200, Self.usage)],
+            expectedPaths: Array(Self.accountPaths.prefix(2)))
+        let usage = try await Self.fetch(engine, fixture: fixture)
+        #expect(usage.primary?.usedPercent == 24)
+        #expect(await fixture.requests == 2)
+    }
+
+    @Test(arguments: BundledPluginTestSupport.engines)
+    func `permission answers everywhere end as authentication expired`(engine: ProviderPluginEngineKind) async {
+        let fixture = Fixture([(200, Self.permissionAnswer)], expectedPaths: Self.accountPaths)
+        await #expect {
+            try await Self.fetch(engine, fixture: fixture)
+        } throws: { ($0 as? ProviderFetchClassifiedError)?.kind == .authenticationExpired }
+        #expect(await fixture.requests == 4)
+    }
+
+    @Test(arguments: BundledPluginTestSupport.engines)
+    func `a non-access usage error stays query drift`(engine: ProviderPluginEngineKind) async {
+        let body = #"""
+        [{"data":{"viewer":{"rpcs":{"getUsageInfo":null}}},"errors":[
+          {"message":"backend failure","errorType":"DATA_FETCHING_EXCEPTION",
+           "path":["viewer","rpcs","getUsageInfo"],"extensions":{"status":{"code":13}}}]}]
+        """#
+        await #expect {
+            try await Self.fetch(engine, fixture: Fixture([(200, body)]))
+        } throws: { ($0 as? ProviderFetchClassifiedError)?.kind == .parseFailure }
+    }
+
+    @Test(arguments: BundledPluginTestSupport.engines)
+    func `Google sign in redirects allow the next browser candidate`(engine: ProviderPluginEngineKind) async throws {
+        let fixture = Fixture(
+            [(302, ""), (200, Self.usage)], redirectLocation: "https://accounts.google.com/ServiceLogin")
+        let usage = try await Self.fetch(engine, fixture: fixture)
+        #expect(usage.primary?.usedPercent == 24)
+        #expect(await fixture.requests == 2)
+    }
+
+    @Test(arguments: BundledPluginTestSupport.engines)
+    func `unrelated redirects do not change browser identity`(engine: ProviderPluginEngineKind) async {
+        let fixture = Fixture(
+            [(302, ""), (200, Self.usage)], redirectLocation: "https://unrelated.example/")
+        await #expect(throws: (any Error).self) { try await Self.fetch(engine, fixture: fixture) }
+        #expect(await fixture.requests == 1)
+        #expect(await fixture.sessions == 1)
+    }
+
+    @Test(arguments: BundledPluginTestSupport.engines)
+    func `Google verification redirects stop without rejecting the account`(
+        engine: ProviderPluginEngineKind) async throws
+    {
+        let fixture = Fixture(
+            [(302, ""), (200, Self.usage)], redirectLocation: "https://www.google.com/sorry/index?private=query")
+        let runtime = try BundledPluginTestSupport.runtime("gemini-web", engine: engine, transport: fixture)
+        let rejected = Counter()
+        await #expect {
+            try await runtime.fetchUsage(
+                cookieSessionResolver: { _, _ in await fixture.nextSession() },
+                cookieSessionInvalidator: { _, _ in rejected.increment() })
+        } throws: { error in
+            guard let error = error as? ProviderFetchClassifiedError else { return false }
+            return error.kind == .providerUnavailable && error.message.contains("browser verification")
+                && !error.message.contains("private=query")
+        }
+        #expect(await fixture.requests == 1)
+        #expect(await fixture.sessions == 1)
+        #expect(rejected.value == 0)
+    }
+
+    @Test(
+        arguments: BundledPluginTestSupport.engines,
+        [#"{"code":7}"#, #"{"code":16}"#, #"{"details":[{"code":"UNAUTHENTICATED"}]}"#])
+    func `null getUsageInfo without usage auth error still fails as query drift`(
+        engine: ProviderPluginEngineKind,
+        unrelatedStatus: String) async
+    {
+        let body = #"""
+        [{"data":{"viewer":{"rpcs":{"getUsageInfo":null}}},
+          "errors":[
+            {"message":"private-internal-error","path":["viewer","rpcs","getUsageInfo"],
+             "extensions":{"status":{"code":13}}},
+            {"message":"unrelated-auth","path":["viewer","if_workspace_upsell_enabled","rpcs","fetchRecommendations"],
+             "extensions":{"status":\#(unrelatedStatus)}}
+          ]}]
+        """#
+        let fixture = Fixture([(200, body), (200, Self.usage)])
+        await #expect {
+            try await Self.fetch(engine, fixture: fixture)
+        } throws: { error in
+            guard let error = error as? ProviderFetchClassifiedError else { return false }
+            return error.kind == .parseFailure && !error.message.contains("private-internal-error")
+        }
+        #expect(await fixture.requests == 1)
+        #expect(await fixture.sessions == 1)
+    }
+
+    @Test(arguments: BundledPluginTestSupport.engines)
+    func `usage auth errors from another batch entry do not reject the selected viewer`(
+        engine: ProviderPluginEngineKind) async
+    {
+        let body = #"""
+        [{"data":{"viewer":{"rpcs":{"getUsageInfo":null}}},
+          "errors":[{"path":["viewer","rpcs","getUsageInfo"],"extensions":{"status":{"code":13}}}]},
+         {"errors":[{"path":["viewer","rpcs","getUsageInfo"],"extensions":{"status":{"code":16}}}]}]
+        """#
+        let fixture = Fixture([(200, body), (200, Self.usage)])
+        await #expect {
+            try await Self.fetch(engine, fixture: fixture)
+        } throws: { ($0 as? ProviderFetchClassifiedError)?.kind == .parseFailure }
+        #expect(await fixture.requests == 1)
+        #expect(await fixture.sessions == 1)
+    }
+
+    @Test(arguments: BundledPluginTestSupport.engines)
+    func `null usage without a permission error remains drift`(engine: ProviderPluginEngineKind) async {
+        let body = #"[{"data":{"viewer":{"rpcs":{"getUsageInfo":null}}}}]"#
+        let fixture = Fixture([(200, body), (200, Self.usage)])
+        await #expect {
+            try await Self.fetch(engine, fixture: fixture)
+        } throws: { ($0 as? ProviderFetchClassifiedError)?.kind == .parseFailure }
+        #expect(await fixture.requests == 1)
+        #expect(await fixture.sessions == 1)
+    }
+
+    @Test(arguments: BundledPluginTestSupport.engines)
     func `query drift stops browser traversal without echoing the response`(engine: ProviderPluginEngineKind) async {
         let fixture = Fixture([
             (200, #"[{"data":{},"errors":[{"message":"private-response"}]}]"#),
@@ -119,16 +305,28 @@ struct GeminiWebPluginTests {
     }
 
     private actor Fixture: ProviderHTTPTransport {
+        static let defaultPath = "/_/BardChatUi/graphql/schemas/GEMINI_WEB_GRAPHQL/executeQuery"
         let responses: [(Int, String)]
+        let expectedPaths: [String]
+        let maxSessions: Int
+        let redirectLocation: String?
         var sessions = 0
         var requests = 0
 
-        init(_ responses: [(Int, String)]) {
+        init(
+            _ responses: [(Int, String)],
+            expectedPaths: [String] = [Fixture.defaultPath],
+            maxSessions: Int = .max,
+            redirectLocation: String? = nil)
+        {
             self.responses = responses
+            self.expectedPaths = expectedPaths
+            self.maxSessions = maxSessions
+            self.redirectLocation = redirectLocation
         }
 
         func nextSession() -> ProviderPluginCookieSession? {
-            guard self.sessions < self.responses.count else { return nil }
+            guard self.sessions < min(self.responses.count, self.maxSessions) else { return nil }
             self.sessions += 1
             return .init(
                 header: "SID=fixture-\(self.sessions)",
@@ -139,7 +337,7 @@ struct GeminiWebPluginTests {
         func data(for request: URLRequest) async throws -> (Data, URLResponse) {
             let url = try #require(request.url)
             #expect(url.host == "gemini.google.com")
-            #expect(url.path == "/_/BardChatUi/graphql/schemas/GEMINI_WEB_GRAPHQL/executeQuery")
+            #expect(url.path == self.expectedPaths[min(self.requests, self.expectedPaths.count - 1)])
             #expect(request.httpMethod == "GET")
             #expect(request.value(forHTTPHeaderField: "Cookie") == "SID=fixture-\(self.sessions)")
             let query = try #require(URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems)
@@ -154,8 +352,10 @@ struct GeminiWebPluginTests {
             #expect(actual == expected)
             let (code, body) = self.responses[min(self.requests, self.responses.count - 1)]
             self.requests += 1
+            var headers = ["Retry-After": "0"]
+            if code == 302, let redirectLocation { headers["Location"] = redirectLocation }
             return try (Data(body.utf8), #require(HTTPURLResponse(
-                url: url, statusCode: code, httpVersion: nil, headerFields: ["Retry-After": "0"])))
+                url: url, statusCode: code, httpVersion: nil, headerFields: headers)))
         }
     }
 }
