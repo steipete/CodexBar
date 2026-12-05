@@ -2873,3 +2873,5 @@
 "Skip cost refresh" = "Hoppa över kostnadsuppdatering";
 
 "Large models (monthly)" = "Stora modeller (månadsvis)";
+"Google requires browser verification. Open gemini.google.com/usage in your signed-in browser, then refresh." = "Google kräver verifiering i webbläsaren. Öppna gemini.google.com/usage i webbläsaren där du är inloggad och uppdatera sedan.";
+"≈ %@ credits/day" = "≈ %@ krediter/dag";

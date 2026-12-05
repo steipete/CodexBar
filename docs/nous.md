@@ -38,7 +38,8 @@ The bearer token only ever goes to one origin, resolved in this order:
 3. `https://portal.nousresearch.com`.
 
 A stored host outside `nousresearch.com` is ignored, logged as a warning, and reported in the verbose trace as
-`rejectedStoredHost=<host>`; the request then goes to the default portal. Expired tokens, whether from the auth file or
+`rejectedStoredHost=<host>`; the request then goes to the default portal. Successful connection traces stay in verbose
+app logs and verbose CLI diagnostics; they do not appear as warnings on a healthy menu card. Expired tokens, whether from the auth file or
 from `NOUS_PORTAL_ACCESS_TOKEN`, are rejected before any request is made.
 
 ### Why CodexBar never refreshes the token

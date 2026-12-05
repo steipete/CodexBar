@@ -2873,3 +2873,5 @@
 "Skip cost refresh" = "Ignorer l’actualisation des coûts";
 
 "Large models (monthly)" = "Grands modèles (mensuel)";
+"Google requires browser verification. Open gemini.google.com/usage in your signed-in browser, then refresh." = "Google exige une vérification dans le navigateur. Ouvrez gemini.google.com/usage dans le navigateur où vous êtes connecté, puis actualisez.";
+"≈ %@ credits/day" = "≈ %@ crédits/jour";

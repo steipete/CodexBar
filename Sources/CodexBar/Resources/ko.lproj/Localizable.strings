@@ -2842,3 +2842,5 @@
 "Skip cost refresh" = "비용 새로 고침 건너뛰기";
 
 "Large models (monthly)" = "대형 모델(월간)";
+"Google requires browser verification. Open gemini.google.com/usage in your signed-in browser, then refresh." = "Google에서 브라우저 확인을 요구합니다. 로그인한 브라우저에서 gemini.google.com/usage를 연 다음 새로고침하세요.";
+"≈ %@ credits/day" = "하루 약 %@ 크레딧";
