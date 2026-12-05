@@ -9,6 +9,7 @@ import QuartzCore
 protocol StatusItemControlling: AnyObject {
     func setSettingsOpenHandler(_ handler: @escaping @MainActor (SettingsPane?) -> Void)
     func openMenuFromShortcut()
+    func cycleProviderFromShortcut()
     func runLoginFlowFromSettings(provider: UsageProvider) async
     func celebrationOriginPoint(for provider: UsageProvider?) -> CGPoint?
     func trimRebuildableCachesForMemoryPressure() -> MemoryPressureCacheTrimSummary

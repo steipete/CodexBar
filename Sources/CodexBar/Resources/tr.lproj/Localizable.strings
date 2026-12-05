@@ -697,6 +697,8 @@
 /* Advanced Pane */
 "section_keyboard_shortcut" = "Klavye kısayolu";
 "open_menu_shortcut_title" = "Menüyü aç";
+"cycle_provider_shortcut_title" = "Sağlayıcılar arasında geçiş yap";
+"cycle_provider_shortcut_subtitle" = "Simgeleri Birleştir ve Geçerli seçim kullanılırken daraltılmış simgeyi değiştirir. Menü kapalı kalır ve uygulamanız odağı korur.";
 "open_menu_shortcut_subtitle" = "Menü çubuğu menüsünü herhangi bir yerden tetikleyin.";
 "record_shortcut" = "Kısayolu kaydet";
 "press_shortcut" = "Kısayola basın";

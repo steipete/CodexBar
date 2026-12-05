@@ -688,6 +688,8 @@
 /* Advanced Pane */
 "section_keyboard_shortcut" = "キーボードショートカット";
 "open_menu_shortcut_title" = "メニューを開く";
+"cycle_provider_shortcut_title" = "プロバイダーを順に切り替え";
+"cycle_provider_shortcut_subtitle" = "アイコンの統合と現在の選択を使用しているとき、閉じたメニューのアイコンを切り替えます。メニューは開かず、アプリのフォーカスを維持します。";
 "open_menu_shortcut_subtitle" = "どこからでもメニューバーのメニューを開きます。";
 "record_shortcut" = "キーを記録";
 "press_shortcut" = "キーを押してください";

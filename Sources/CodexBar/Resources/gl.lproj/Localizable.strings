@@ -665,6 +665,8 @@
 /* Advanced Pane */
 "section_keyboard_shortcut" = "Atallo de teclado";
 "open_menu_shortcut_title" = "Abrir o menú";
+"cycle_provider_shortcut_title" = "Alternar provedor";
+"cycle_provider_shortcut_subtitle" = "Cambia a icona contraída coas iconas combinadas e a selección actual. Mantén o menú pechado e o foco na túa aplicación.";
 "open_menu_shortcut_subtitle" = "Abre o menú da barra de menús desde calquera lugar.";
 "record_shortcut" = "Gravar atallo";
 "press_shortcut" = "Preme o atallo";

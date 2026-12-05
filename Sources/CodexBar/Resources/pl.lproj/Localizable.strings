@@ -699,6 +699,8 @@
 /* Advanced Pane */
 "section_keyboard_shortcut" = "Skrót klawiaturowy";
 "open_menu_shortcut_title" = "Skrót otwierania menu";
+"cycle_provider_shortcut_title" = "Przełącz dostawcę";
+"cycle_provider_shortcut_subtitle" = "Zmienia zwiniętą ikonę przy scalonych ikonach i bieżącym wyborze. Menu pozostaje zamknięte, a aplikacja zachowuje fokus.";
 "open_menu_shortcut_subtitle" = "Skrót klawiaturowy do otwierania menu CodexBar.";
 "record_shortcut" = "Nagraj skrót";
 "press_shortcut" = "Naciśnij skrót";

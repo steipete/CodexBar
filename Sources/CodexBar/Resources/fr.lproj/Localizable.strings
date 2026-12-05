@@ -691,6 +691,8 @@
 /* Advanced Pane */
 "section_keyboard_shortcut" = "Raccourci clavier";
 "open_menu_shortcut_title" = "Ouvrir le menu";
+"cycle_provider_shortcut_title" = "Passer au fournisseur suivant";
+"cycle_provider_shortcut_subtitle" = "Change l’icône repliée lorsque les icônes sont fusionnées et la sélection actuelle est utilisée. Le menu reste fermé et votre application garde le focus.";
 "open_menu_shortcut_subtitle" = "Déclenchez le menu de la barre de menus depuis n'importe où.";
 "record_shortcut" = "Enregistrer le raccourci";
 "press_shortcut" = "Saisir un raccourci";
