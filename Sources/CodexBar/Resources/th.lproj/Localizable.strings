@@ -1707,6 +1707,7 @@
 "%d DAYS" = "%d วัน";
 "%d days" = "%d วัน";
 "%d more accounts ready" = "%d มีบัญชีเพิ่มเติมพร้อมแล้ว";
+"Show fewer accounts" = "แสดงบัญชีน้อยลง";
 "%d percent" = "%d เปอร์เซ็นต์";
 "%d subscriptions" = "%d การสมัครสมาชิก";
 "%d-DAY SPEND" = "การใช้จ่าย %d วัน";

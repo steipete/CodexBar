@@ -1672,6 +1672,7 @@
 "%d DAYS" = "%d 일";
 "%d days" = "%d일";
 "%d more accounts ready" = "%d 더 많은 계정 준비됨";
+"Show fewer accounts" = "계정 간략히 보기";
 "%d percent" = "%d퍼센트";
 "%d subscriptions" = "%d 개의 구독";
 "%d-DAY SPEND" = "%d-일 지출";

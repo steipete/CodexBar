@@ -524,8 +524,9 @@ The accepted multi-account design in
   card, inactive accounts become one-line rows sorted by remaining headroom (most constrained first, red/amber below
   50%/10% left, a star on the healthiest activatable account), and healthy rows fold behind a "N more accounts ready"
   summary row. Clicking a compact row expands that account's full card; clicking an inactive card collapses it again.
-  This choice is remembered locally across menu opens and app restarts. The summary row reveals the hidden rows for
-  the current menu session. `codexbar cards` keeps the full per-account output. The same compact layout applies to
+  This choice is remembered locally across menu opens and app restarts. The summary row reveals the hidden rows and
+  remembers that choice per provider across menu opens until you select **Show fewer accounts** (or quit the app).
+  `codexbar cards` keeps the full per-account output. The same compact layout applies to
   every stacked multi-account list (token accounts on any provider, and flat Codex account lists; workspace-grouped
   Codex lists keep their sectioned stacked layout). To use this
   presentation with one account, enable “Show account card when only one account is available” or set

@@ -1712,6 +1712,7 @@
 "%d DAYS" = "%d 天";
 "%d days" = "%d天";
 "%d more accounts ready" = "另有 %d 个账户可用";
+"Show fewer accounts" = "显示更少账户";
 "%d percent" = "%d 百分比";
 "%d subscriptions" = "%d 个订阅";
 "%d-DAY SPEND" = "%d 天支出";
