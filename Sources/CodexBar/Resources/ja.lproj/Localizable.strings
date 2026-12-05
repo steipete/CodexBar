@@ -1818,7 +1818,6 @@
 "Gemini CLI login is no longer supported" = "Gemini CLI ログインはサポートされなくなりました";
 "Gemini CLI migration" = "Gemini CLI の移行";
 "Gemini app" = "Gemini アプリ";
-"Google requires browser verification. Open gemini.google.com/usage in your signed-in browser, then refresh." = "Google によるブラウザでの確認が必要です。ログイン済みのブラウザで gemini.google.com/usage を開き、その後更新してください。";
 "Gemini CLI" = "Gemini CLI";
 "Gemini app limits use your browser account and are separate from Gemini CLI quotas." = "Gemini アプリの上限はブラウザのアカウントに適用され、Gemini CLI のクォータとは別です。";
 "Generated locally by CodexBar · Data through %@" = "CodexBar によってローカルに生成 · %@ 時点のデータ";
@@ -2874,4 +2873,6 @@
 "MiMo request failed. Try refreshing later." = "MiMo へのリクエストに失敗しました。後でもう一度更新してください。";
 "Skip cost refresh" = "コストの更新をスキップ";
 
+"Large models (monthly)" = "大規模モデル（月間）";
+"Google requires browser verification. Open gemini.google.com/usage in your signed-in browser, then refresh." = "Google によるブラウザでの確認が必要です。ログイン済みのブラウザで gemini.google.com/usage を開き、その後更新してください。";
 "≈ %@ credits/day" = "1日あたり約%@クレジット";

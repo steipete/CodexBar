@@ -1822,7 +1822,6 @@
 "Gemini CLI login is no longer supported" = "L'accesso Gemini CLI non è più supportato";
 "Gemini CLI migration" = "Migrazione Gemini CLI";
 "Gemini app" = "Gemini app";
-"Google requires browser verification. Open gemini.google.com/usage in your signed-in browser, then refresh." = "Google richiede una verifica nel browser. Apri gemini.google.com/usage nel browser in cui hai effettuato l’accesso, quindi aggiorna.";
 "Gemini CLI" = "Gemini CLI";
 "Gemini app limits use your browser account and are separate from Gemini CLI quotas." = "I limiti dell’app Gemini si riferiscono al tuo account nel browser e sono separati dalle quote di Gemini CLI.";
 "Generated locally by CodexBar · Data through %@" = "Generato localmente da CodexBar · Dati al %@";
@@ -2878,4 +2877,6 @@
 "MiMo request failed. Try refreshing later." = "La richiesta a MiMo non è riuscita. Riprova ad aggiornare più tardi.";
 "Skip cost refresh" = "Salta l’aggiornamento dei costi";
 
+"Large models (monthly)" = "Modelli grandi (mensile)";
+"Google requires browser verification. Open gemini.google.com/usage in your signed-in browser, then refresh." = "Google richiede una verifica nel browser. Apri gemini.google.com/usage nel browser in cui hai effettuato l’accesso, quindi aggiorna.";
 "≈ %@ credits/day" = "≈ %@ crediti/giorno";
