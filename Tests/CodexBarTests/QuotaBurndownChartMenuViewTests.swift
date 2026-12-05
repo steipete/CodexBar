@@ -222,9 +222,9 @@ struct QuotaBurndownChartMenuViewTests {
             referenceDate: now)
 
         #expect(view._seriesTitlesForTesting == [
-            "session:300": "Gemini 5h",
-            "weekly:10080": "Gemini weekly",
-            "antigravityClaudeGPTWeekly:10080": "Claude/GPT weekly",
+            "session:300": "5h",
+            "weekly:10080": L("Weekly"),
+            "antigravityClaudeGPTWeekly:10080": "Claude/GPT",
         ])
         #expect(view._seriesRemainingForTesting == [
             "session:300": 75,

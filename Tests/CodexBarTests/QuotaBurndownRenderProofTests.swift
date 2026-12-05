@@ -61,17 +61,22 @@ struct QuotaBurndownRenderProofTests {
         case .antigravity: .antigravity
         default: .codex
         }
+        let renderWidth: CGFloat = fixture == .antigravity ? StatusItemController.menuCardBaseWidth : 400
         let view = VStack(spacing: 0) {
             if fixture != .before {
-                QuotaBurndownChartMenuView(provider: provider, histories: histories, width: 400, referenceDate: now)
+                QuotaBurndownChartMenuView(
+                    provider: provider,
+                    histories: histories,
+                    width: renderWidth,
+                    referenceDate: now)
             }
             if fixture == .after || fixture == .antigravity { Divider() }
             if fixture == .before || fixture == .after || fixture == .antigravity {
                 PlanUtilizationHistoryChartMenuView(
-                    provider: provider, histories: histories, width: 400, referenceDate: now)
+                    provider: provider, histories: histories, width: renderWidth, referenceDate: now)
             }
         }
-        .frame(width: 400)
+        .frame(width: renderWidth)
         .padding(12)
         .background(dark ? Color.black : Color.white)
         .environment(\.colorScheme, dark ? .dark : .light)
@@ -82,7 +87,7 @@ struct QuotaBurndownRenderProofTests {
         appearance.performAsCurrentDrawingAppearance {
             hosting.frame = CGRect(origin: .zero, size: hosting.fittingSize)
             hosting.layoutSubtreeIfNeeded()
-            #expect(hosting.bounds.width == 424)
+            #expect(hosting.bounds.width == renderWidth + 24)
             #expect(hosting.bounds.height > 150)
             bitmap = hosting.bitmapImageRepForCachingDisplay(in: hosting.bounds)
             if let bitmap { hosting.cacheDisplay(in: hosting.bounds, to: bitmap) }

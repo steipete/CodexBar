@@ -364,7 +364,7 @@ struct AntigravityQuotaHistoryTests {
             snapshot: snapshot,
             referenceDate: self.now)
         #expect(chart.visibleSeries == ["weekly:10080", "antigravityClaudeGPTWeekly:10080"])
-        #expect(chart.visibleSeriesTitles == ["Gemini weekly", "Claude/GPT weekly"])
+        #expect(chart.visibleSeriesTitles == [L("Weekly"), "Claude/GPT"])
     }
 
     @MainActor
@@ -426,7 +426,7 @@ struct AntigravityQuotaHistoryTests {
             snapshot: weeklyOnlySnapshot,
             referenceDate: self.now)
         #expect(neutralChart.visibleSeries == ["weekly:10080", "antigravityClaudeGPTWeekly:10080"])
-        #expect(neutralChart.visibleSeriesTitles == [L("Weekly"), "Claude/GPT weekly"])
+        #expect(neutralChart.visibleSeriesTitles == [L("Weekly"), "Claude/GPT"])
 
         let neutralBurndown = QuotaBurndownChartMenuView(
             provider: .antigravity,
@@ -436,7 +436,7 @@ struct AntigravityQuotaHistoryTests {
             referenceDate: self.now)
         #expect(neutralBurndown._seriesTitlesForTesting == [
             "weekly:10080": L("Weekly"),
-            "antigravityClaudeGPTWeekly:10080": "Claude/GPT weekly",
+            "antigravityClaudeGPTWeekly:10080": "Claude/GPT",
         ])
 
         let gemini5h = RateWindow(
@@ -476,9 +476,9 @@ struct AntigravityQuotaHistoryTests {
             width: 400,
             referenceDate: self.now.addingTimeInterval(3600))
         #expect(migratedBurndown._seriesTitlesForTesting == [
-            "session:300": "Gemini 5h",
-            "weekly:10080": "Gemini weekly",
-            "antigravityClaudeGPTWeekly:10080": "Claude/GPT weekly",
+            "session:300": "5h",
+            "weekly:10080": L("Weekly"),
+            "antigravityClaudeGPTWeekly:10080": "Claude/GPT",
         ])
     }
 

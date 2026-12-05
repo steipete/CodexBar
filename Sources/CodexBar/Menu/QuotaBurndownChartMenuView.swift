@@ -78,6 +78,7 @@ struct QuotaBurndownChartMenuView: View {
                 }
                 .labelsHidden()
                 .pickerStyle(.segmented)
+                .controlSize(self.series.count > 3 ? .small : .regular)
             }
 
             if let selected {

@@ -212,11 +212,6 @@ struct PlanUtilizationHistoryChartMenuView: View {
             }
         }
 
-        // Provider-specific by design: Antigravity weekly history is Gemini-pinned only once a session series exists.
-        let hasAntigravityGeminiPinnedPair = provider == .antigravity && histories.contains {
-            $0.name == .session && $0.hasSupportedCadence && !$0.entries.isEmpty
-        }
-
         return historiesBySelection.values
             .sorted { lhs, rhs in
                 let lhsOrder = self.seriesSortOrder(lhs.name)
@@ -235,8 +230,7 @@ struct PlanUtilizationHistoryChartMenuView: View {
                     title: self.seriesTitle(
                         name: history.name,
                         metadata: metadata,
-                        windowMinutes: history.windowMinutes,
-                        hasAntigravityGeminiPinnedPair: hasAntigravityGeminiPinnedPair),
+                        windowMinutes: history.windowMinutes),
                     history: history)
             }
     }
@@ -631,8 +625,7 @@ struct PlanUtilizationHistoryChartMenuView: View {
     private nonisolated static func seriesTitle(
         name: PlanUtilizationSeriesName,
         metadata: ProviderMetadata?,
-        windowMinutes: Int,
-        hasAntigravityGeminiPinnedPair: Bool = false) -> String
+        windowMinutes: Int) -> String
     {
         switch name {
         case .antigravityGemini:
@@ -642,16 +635,16 @@ struct PlanUtilizationHistoryChartMenuView: View {
         case .antigravityClaudeGPTSession:
             "Claude/GPT 5h"
         case .antigravityClaudeGPTWeekly:
-            "Claude/GPT weekly"
+            "Claude/GPT"
         case .session:
-            // Provider-specific by design: Antigravity's structured session lane tracks Gemini 5-hour quota.
+            // Provider-specific by design: Antigravity's structured session lane uses a compact 5h tab label.
             metadata?.id == .antigravity
-                ? "Gemini 5h"
+                ? "5h"
                 : localizedSessionQuotaLabel(metadata?.sessionLabel ?? "Session", windowMinutes: windowMinutes)
         case .weekly:
-            // Provider-specific by design: Antigravity weekly is Gemini-pinned only once a session lane exists.
+            // Provider-specific by design: Antigravity uses a neutral compact Weekly tab label matching Codex/Claude.
             metadata?.id == .antigravity
-                ? (hasAntigravityGeminiPinnedPair ? "Gemini weekly" : L("Weekly"))
+                ? L("Weekly")
                 : L(metadata?.weeklyLabel ?? "Weekly")
         case .monthly:
             metadata?.opusLabel ?? "Monthly"
