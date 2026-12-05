@@ -14,25 +14,15 @@ struct StatusItemLayoutPaceSignatureTests {
         settings.statusChecksEnabled = false
         settings.menuBarShowsBrandIconWithPercent = true
         settings.menuBarLayout = MenuBarLayout(lines: [[.extraPace(id: id)]])
-        enableTestProviders([.antigravity], settings: settings)
         let store = UsageStore(
             fetcher: UsageFetcher(environment: [:]),
             browserDetection: BrowserDetection(cacheTTL: 0),
             settings: settings,
             startupBehavior: .testing)
-        let controller = StatusItemController(
-            store: store,
-            settings: settings,
-            account: AccountInfo(email: nil, plan: nil),
-            updater: DisabledUpdaterController(),
-            preferencesSelection: PreferencesSelection(userDefaults: InMemoryUserDefaults()),
-            statusBar: testStatusBar(),
-            menuCardRenderingEnabled: false,
-            menuRefreshEnabled: false)
-        defer { controller.releaseStatusItemsForTesting() }
         let now = Date()
-        func snapshot(days: Double) -> UsageSnapshot {
-            UsageSnapshot(
+        let resolution = settings.menuBarLayoutResolution(for: .antigravity)
+        func signature(days: Double) -> String? {
+            let snapshot = UsageSnapshot(
                 primary: nil,
                 secondary: nil,
                 extraRateWindows: [NamedRateWindow(
@@ -44,12 +34,26 @@ struct StatusItemLayoutPaceSignatureTests {
                         resetsAt: now.addingTimeInterval(days * 86400),
                         resetDescription: nil))],
                 updatedAt: now)
+            return StatusItemController.storedMenuBarLayoutPaceSignature(
+                for: .antigravity,
+                snapshot: snapshot,
+                resolution: resolution,
+                store: store)
+            { _ in
+                MenuBarLayoutWindows(
+                    primary: nil,
+                    secondary: nil,
+                    tertiary: nil,
+                    session: nil,
+                    weekly: nil,
+                    automatic: nil,
+                    spend: nil)
+            }
         }
-        store._setSnapshotForTesting(snapshot(days: 3), provider: .antigravity)
-        let first = controller.storeIconObservationSignature()
-        #expect(first.contains("layoutPace=\(id)="))
-        store._setSnapshotForTesting(snapshot(days: 6), provider: .antigravity)
-        #expect(controller.storeIconObservationSignature() != first)
+        let first = signature(days: 3)
+        #expect(first?.hasPrefix("\(id)=") == true)
+        #expect(first != "\(id)=nil")
+        #expect(signature(days: 6) != first)
     }
 
     @Test
