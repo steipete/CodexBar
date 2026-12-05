@@ -1702,6 +1702,7 @@
 "%d DAYS" = "%d JOURS";
 "%d days" = "%d jours";
 "%d more accounts ready" = "%d plus de comptes prêts";
+"Show fewer accounts" = "Afficher moins de comptes";
 "%d percent" = "%d pourcentage";
 "%d subscriptions" = "%d abonnements";
 "%d-DAY SPEND" = "DÉPENSES SUR %d JOURS";

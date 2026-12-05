@@ -1705,6 +1705,7 @@
 "%d DAYS" = "%d TAGE";
 "%d days" = "%d Tage";
 "%d more accounts ready" = "%d weitere Konten bereit";
+"Show fewer accounts" = "Weniger Konten anzeigen";
 "%d percent" = "%d Prozent";
 "%d subscriptions" = "%d Abonnements";
 "%d-DAY SPEND" = "%d-TAGESAUSGABEN";

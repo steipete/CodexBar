@@ -178,7 +178,6 @@ extension StatusItemController {
             self.cancelMergedSwitcherSiblingWarmup()
             self.resetClaudeSwapAccountInspection()
         }
-        self.resetCompactAccountMenuExpansionStateIfIdle()
     }
 
     func forgetClosedMenu(_ menu: NSMenu) {

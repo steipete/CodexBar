@@ -46,6 +46,7 @@ struct LocalizationLanguageCatalogTests {
             "Refresh all accounts",
             "Refreshes up to %@ accounts at a time.",
             "Show OpenDesign usage",
+            "Show fewer accounts",
             "Sign in to OpenDesign, then refresh CodexBar.",
             "Speed range needs 4 completed turns.",
             "Unknown model",
