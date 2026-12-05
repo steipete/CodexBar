@@ -2873,3 +2873,25 @@
 "MiMo is rate limiting requests. Try again later." = "MiMo обмежує частоту запитів. Спробуйте пізніше.";
 "MiMo request failed. Try refreshing later." = "Запит до MiMo не виконано. Спробуйте оновити пізніше.";
 "Skip cost refresh" = "Пропустити оновлення вартості";
+
+"Raycast account" = "Обліковий запис Raycast";
+"Sign in with Raycast" = "Увійти через Raycast";
+"Sign in again" = "Увійти знову";
+"Sign out" = "Вийти";
+"Sign in to read AI credits without importing browser cookies." = "Увійдіть, щоб читати кредити ШІ без імпорту файлів cookie браузера.";
+"Signed in as %@. Auto uses this account before browser cookies." = "Ви ввійшли як %@. Режим «Авто» використовує цей обліковий запис раніше за файли cookie браузера.";
+"Signed in. Auto uses this account before browser cookies." = "Ви ввійшли. Режим «Авто» використовує цей обліковий запис раніше за файли cookie браузера.";
+"Signed in as %@." = "Ви ввійшли як %@.";
+"Signed in." = "Ви ввійшли.";
+"Signed in as %@. Usage source is set to browser cookies." = "Ви ввійшли як %@. Джерелом використання вибрано файли cookie браузера.";
+"Signed in. Usage source is set to browser cookies." = "Ви ввійшли. Джерелом використання вибрано файли cookie браузера.";
+"Raycast login timed out" = "Час очікування входу в Raycast минув";
+"Could not open browser for Raycast" = "Не вдалося відкрити браузер для Raycast";
+"Raycast login failed" = "Помилка входу в Raycast";
+"The browser login did not complete in time. Try Raycast login again." = "Не вдалося вчасно завершити вхід через браузер. Спробуйте знову ввійти в Raycast.";
+"Raycast login state mismatch." = "Стан входу в Raycast не збігається.";
+"Raycast login did not return an authorization code." = "Вхід у Raycast не повернув код авторизації.";
+"Could not build the Raycast login URL." = "Не вдалося створити URL для входу в Raycast.";
+"Used when you're not signed in with Raycast. Automatic imports browser cookies from www.raycast.com." = "Використовується, якщо ви не ввійшли через Raycast. Автоматично імпортує файли cookie браузера з www.raycast.com.";
+"Auto uses your Raycast account when you are signed in, otherwise browser cookies." = "Режим «Авто» використовує ваш обліковий запис Raycast, якщо ви ввійшли, інакше файли cookie браузера.";
+"Login failed, return to CodexBar and try again." = "Помилка входу. Поверніться до CodexBar і спробуйте ще раз.";

@@ -2871,3 +2871,25 @@
 "MiMo is rate limiting requests. Try again later." = "MiMo begränsar antalet förfrågningar. Försök igen senare.";
 "MiMo request failed. Try refreshing later." = "MiMo-förfrågan misslyckades. Försök uppdatera senare.";
 "Skip cost refresh" = "Hoppa över kostnadsuppdatering";
+
+"Raycast account" = "Raycast-konto";
+"Sign in with Raycast" = "Logga in med Raycast";
+"Sign in again" = "Logga in igen";
+"Sign out" = "Logga ut";
+"Sign in to read AI credits without importing browser cookies." = "Logga in för att läsa AI-krediter utan att importera webbläsarcookies.";
+"Signed in as %@. Auto uses this account before browser cookies." = "Inloggad som %@. Auto använder det här kontot före webbläsarcookies.";
+"Signed in. Auto uses this account before browser cookies." = "Inloggad. Auto använder det här kontot före webbläsarcookies.";
+"Signed in as %@." = "Inloggad som %@.";
+"Signed in." = "Inloggad.";
+"Signed in as %@. Usage source is set to browser cookies." = "Inloggad som %@. Användningskällan är inställd på webbläsarcookies.";
+"Signed in. Usage source is set to browser cookies." = "Inloggad. Användningskällan är inställd på webbläsarcookies.";
+"Raycast login timed out" = "Raycast-inloggning tog för lång tid";
+"Could not open browser for Raycast" = "Kunde inte öppna webbläsare för Raycast";
+"Raycast login failed" = "Raycast-inloggning misslyckades";
+"The browser login did not complete in time. Try Raycast login again." = "Webbläsarinloggningen blev inte klar i tid. Försök logga in i Raycast igen.";
+"Raycast login state mismatch." = "Raycast-inloggningens tillstånd stämmer inte.";
+"Raycast login did not return an authorization code." = "Raycast-inloggningen returnerade ingen auktoriseringskod.";
+"Could not build the Raycast login URL." = "Kunde inte skapa inloggningsadressen för Raycast.";
+"Used when you're not signed in with Raycast. Automatic imports browser cookies from www.raycast.com." = "Används när du inte är inloggad med Raycast. Importerar webbläsarcookies automatiskt från www.raycast.com.";
+"Auto uses your Raycast account when you are signed in, otherwise browser cookies." = "Auto använder ditt Raycast-konto när du är inloggad, annars webbläsarcookies.";
+"Login failed, return to CodexBar and try again." = "Inloggningen misslyckades. Gå tillbaka till CodexBar och försök igen.";

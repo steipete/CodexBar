@@ -2874,3 +2874,25 @@
 "MiMo is rate limiting requests. Try again later." = "MiMo limita la freqüència de les sol·licituds. Torna-ho a provar més tard.";
 "MiMo request failed. Try refreshing later." = "La sol·licitud a MiMo ha fallat. Torna a actualitzar més tard.";
 "Skip cost refresh" = "Omet l’actualització dels costos";
+
+"Raycast account" = "Compte de Raycast";
+"Sign in with Raycast" = "Inicieu sessió amb Raycast";
+"Sign in again" = "Torneu a iniciar sessió";
+"Sign out" = "Tanca la sessió";
+"Sign in to read AI credits without importing browser cookies." = "Inicieu sessió per llegir els crèdits d'IA sense importar galetes del navegador.";
+"Signed in as %@. Auto uses this account before browser cookies." = "Sessió iniciada com a %@. El mode automàtic fa servir aquest compte abans que les galetes del navegador.";
+"Signed in. Auto uses this account before browser cookies." = "Sessió iniciada. El mode automàtic fa servir aquest compte abans que les galetes del navegador.";
+"Signed in as %@." = "Sessió iniciada com a %@.";
+"Signed in." = "Sessió iniciada.";
+"Signed in as %@. Usage source is set to browser cookies." = "Sessió iniciada com a %@. L'origen de l'ús està definit a les galetes del navegador.";
+"Signed in. Usage source is set to browser cookies." = "Sessió iniciada. L'origen de l'ús està definit a les galetes del navegador.";
+"Raycast login timed out" = "L'inici de sessió de Raycast ha esgotat el temps";
+"Could not open browser for Raycast" = "No s'ha pogut obrir el navegador per a Raycast";
+"Raycast login failed" = "L'inici de sessió de Raycast ha fallat";
+"The browser login did not complete in time. Try Raycast login again." = "L'inici de sessió del navegador no s'ha completat a temps. Torneu a provar l'inici de sessió de Raycast.";
+"Raycast login state mismatch." = "L'estat de l'inici de sessió de Raycast no coincideix.";
+"Raycast login did not return an authorization code." = "L'inici de sessió de Raycast no ha retornat un codi d'autorització.";
+"Could not build the Raycast login URL." = "No s'ha pogut crear l'URL d'inici de sessió de Raycast.";
+"Used when you're not signed in with Raycast. Automatic imports browser cookies from www.raycast.com." = "S'utilitza quan no heu iniciat sessió amb Raycast. El mode automàtic importa galetes del navegador des de www.raycast.com.";
+"Auto uses your Raycast account when you are signed in, otherwise browser cookies." = "El mode automàtic utilitza el vostre compte de Raycast quan heu iniciat sessió; si no, les galetes del navegador.";
+"Login failed, return to CodexBar and try again." = "Error d'inici de sessió. Torneu a CodexBar i torneu-ho a provar.";

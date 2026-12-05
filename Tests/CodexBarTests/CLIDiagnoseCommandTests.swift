@@ -155,4 +155,38 @@ struct CLIDiagnoseCommandTests {
         #expect(!summary.configured)
         #expect(summary.modes.isEmpty)
     }
+
+    @Test
+    func `diagnose auth summary reports a stored Raycast sign-in`() throws {
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent("CodexBarDiagnoseRaycast-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let credentialsURL = root.appendingPathComponent("oauth_creds.json")
+        let environment = [RaycastOAuthConfig.credentialsPathEnvironmentKey: credentialsURL.path]
+        let cookieConfig = ProviderConfig(id: .raycast, cookieHeader: "__raycast_session=fixture")
+
+        let signedOut = CodexBarCLI._diagnosticAuthSummaryForTesting(
+            provider: .raycast, account: nil, config: nil, environment: environment, settings: nil)
+        #expect(!signedOut.configured)
+        #expect(signedOut.modes.isEmpty)
+        let cookieOnly = CodexBarCLI._diagnosticAuthSummaryForTesting(
+            provider: .raycast, account: nil, config: cookieConfig, environment: environment, settings: nil)
+        #expect(cookieOnly.modes == ["web"])
+
+        try RaycastOAuthCredentialsStore(fileURL: credentialsURL).save(RaycastOAuthCredentials(
+            accessToken: "fixture-access",
+            refreshToken: "fixture-refresh",
+            expiresAt: nil,
+            scope: nil,
+            username: nil,
+            email: nil,
+            name: nil))
+        let signedIn = CodexBarCLI._diagnosticAuthSummaryForTesting(
+            provider: .raycast, account: nil, config: nil, environment: environment, settings: nil)
+        #expect(signedIn.configured)
+        #expect(signedIn.modes == ["oauth"])
+        let both = CodexBarCLI._diagnosticAuthSummaryForTesting(
+            provider: .raycast, account: nil, config: cookieConfig, environment: environment, settings: nil)
+        #expect(both.modes == ["oauth", "web"])
+    }
 }

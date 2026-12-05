@@ -2869,3 +2869,25 @@
 "MiMo is rate limiting requests. Try again later." = "MiMo beperkt het aantal verzoeken. Probeer het later opnieuw.";
 "MiMo request failed. Try refreshing later." = "Het MiMo-verzoek is mislukt. Probeer later opnieuw te vernieuwen.";
 "Skip cost refresh" = "Vernieuwen van kosten overslaan";
+
+"Raycast account" = "Raycast-account";
+"Sign in with Raycast" = "Inloggen met Raycast";
+"Sign in again" = "Opnieuw aanmelden";
+"Sign out" = "Afmelden";
+"Sign in to read AI credits without importing browser cookies." = "Meld u aan om AI-tegoed te lezen zonder browsercookies te importeren.";
+"Signed in as %@. Auto uses this account before browser cookies." = "Aangemeld als %@. De automatische modus gebruikt dit account vóór browsercookies.";
+"Signed in. Auto uses this account before browser cookies." = "Aangemeld. De automatische modus gebruikt dit account vóór browsercookies.";
+"Signed in as %@." = "Aangemeld als %@.";
+"Signed in." = "Aangemeld.";
+"Signed in as %@. Usage source is set to browser cookies." = "Aangemeld als %@. De gebruiksbron is ingesteld op browsercookies.";
+"Signed in. Usage source is set to browser cookies." = "Aangemeld. De gebruiksbron is ingesteld op browsercookies.";
+"Raycast login timed out" = "Time-out bij het aanmelden bij Raycast";
+"Could not open browser for Raycast" = "Kan browser voor Raycast niet openen";
+"Raycast login failed" = "Raycast-aanmelding mislukt";
+"The browser login did not complete in time. Try Raycast login again." = "De browseraanmelding is niet op tijd voltooid. Probeer opnieuw aan te melden bij Raycast.";
+"Raycast login state mismatch." = "De Raycast-aanmeldstatus komt niet overeen.";
+"Raycast login did not return an authorization code." = "De Raycast-aanmelding heeft geen autorisatiecode teruggegeven.";
+"Could not build the Raycast login URL." = "De aanmeld-URL voor Raycast kon niet worden gemaakt.";
+"Used when you're not signed in with Raycast. Automatic imports browser cookies from www.raycast.com." = "Wordt gebruikt wanneer u niet bent aangemeld bij Raycast. Importeert automatisch browsercookies van www.raycast.com.";
+"Auto uses your Raycast account when you are signed in, otherwise browser cookies." = "Auto gebruikt uw Raycast-account wanneer u bent aangemeld, anders browsercookies.";
+"Login failed, return to CodexBar and try again." = "Inloggen mislukt. Ga terug naar CodexBar en probeer het opnieuw.";

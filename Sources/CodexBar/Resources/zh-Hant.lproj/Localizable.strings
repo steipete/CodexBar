@@ -2850,3 +2850,25 @@
 "MiMo is rate limiting requests. Try again later." = "MiMo 正在限制請求頻率。請稍後再試。";
 "MiMo request failed. Try refreshing later." = "MiMo 請求失敗。請稍後嘗試重新整理。";
 "Skip cost refresh" = "略過費用重新整理";
+
+"Raycast account" = "Raycast 帳號";
+"Sign in with Raycast" = "使用 Raycast 登入";
+"Sign in again" = "再次登入";
+"Sign out" = "登出";
+"Sign in to read AI credits without importing browser cookies." = "登入即可讀取 AI 額度，不必匯入瀏覽器 Cookie。";
+"Signed in as %@. Auto uses this account before browser cookies." = "已登入為 %@。自動模式會先使用此帳號，再使用瀏覽器 Cookie。";
+"Signed in. Auto uses this account before browser cookies." = "已登入。自動模式會先使用此帳號，再使用瀏覽器 Cookie。";
+"Signed in as %@." = "已登入為 %@。";
+"Signed in." = "已登入。";
+"Signed in as %@. Usage source is set to browser cookies." = "已登入為 %@。使用量來源已設為瀏覽器 Cookie。";
+"Signed in. Usage source is set to browser cookies." = "已登入。使用量來源已設為瀏覽器 Cookie。";
+"Raycast login timed out" = "Raycast 登入逾時";
+"Could not open browser for Raycast" = "無法為 Raycast 開啟瀏覽器";
+"Raycast login failed" = "Raycast 登入失敗";
+"The browser login did not complete in time. Try Raycast login again." = "瀏覽器登入未在時限內完成。請再次嘗試 Raycast 登入。";
+"Raycast login state mismatch." = "Raycast 登入狀態不符。";
+"Raycast login did not return an authorization code." = "Raycast 登入未傳回授權碼。";
+"Could not build the Raycast login URL." = "無法建立 Raycast 登入 URL。";
+"Used when you're not signed in with Raycast. Automatic imports browser cookies from www.raycast.com." = "未使用 Raycast 登入時使用。自動從 www.raycast.com 匯入瀏覽器 Cookie。";
+"Auto uses your Raycast account when you are signed in, otherwise browser cookies." = "自動模式在已登入時使用你的 Raycast 帳號，否則使用瀏覽器 Cookie。";
+"Login failed, return to CodexBar and try again." = "登入失敗，請返回 CodexBar 並重試。";

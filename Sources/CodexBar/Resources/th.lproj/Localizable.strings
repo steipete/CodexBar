@@ -2874,3 +2874,25 @@
 "MiMo is rate limiting requests. Try again later." = "MiMo กำลังจำกัดความถี่ของคำขอ ลองอีกครั้งในภายหลัง";
 "MiMo request failed. Try refreshing later." = "คำขอ MiMo ล้มเหลว ลองรีเฟรชอีกครั้งในภายหลัง";
 "Skip cost refresh" = "ข้ามการรีเฟรชค่าใช้จ่าย";
+
+"Raycast account" = "บัญชี Raycast";
+"Sign in with Raycast" = "เข้าสู่ระบบด้วย Raycast";
+"Sign in again" = "เข้าสู่ระบบอีกครั้ง";
+"Sign out" = "ออกจากระบบ";
+"Sign in to read AI credits without importing browser cookies." = "เข้าสู่ระบบเพื่ออ่านเครดิต AI โดยไม่ต้องนำเข้าคุกกี้เบราว์เซอร์";
+"Signed in as %@. Auto uses this account before browser cookies." = "เข้าสู่ระบบในชื่อ %@. โหมดอัตโนมัติใช้บัญชีนี้ก่อนคุกกี้เบราว์เซอร์";
+"Signed in. Auto uses this account before browser cookies." = "เข้าสู่ระบบแล้ว. โหมดอัตโนมัติใช้บัญชีนี้ก่อนคุกกี้เบราว์เซอร์";
+"Signed in as %@." = "เข้าสู่ระบบในชื่อ %@.";
+"Signed in." = "เข้าสู่ระบบแล้ว.";
+"Signed in as %@. Usage source is set to browser cookies." = "เข้าสู่ระบบในชื่อ %@. ตั้งค่าแหล่งที่มาของการใช้งานเป็นคุกกี้เบราว์เซอร์แล้ว";
+"Signed in. Usage source is set to browser cookies." = "เข้าสู่ระบบแล้ว. ตั้งค่าแหล่งที่มาของการใช้งานเป็นคุกกี้เบราว์เซอร์แล้ว";
+"Raycast login timed out" = "การเข้าสู่ระบบ Raycast หมดเวลา";
+"Could not open browser for Raycast" = "ไม่สามารถเปิดเบราว์เซอร์สำหรับ Raycast";
+"Raycast login failed" = "การเข้าสู่ระบบ Raycast ล้มเหลว";
+"The browser login did not complete in time. Try Raycast login again." = "การเข้าสู่ระบบเบราว์เซอร์ไม่เสร็จสมบูรณ์ทันเวลา ลองเข้าสู่ระบบ Raycast อีกครั้ง";
+"Raycast login state mismatch." = "สถานะการเข้าสู่ระบบ Raycast ไม่ตรงกัน";
+"Raycast login did not return an authorization code." = "การเข้าสู่ระบบ Raycast ไม่ได้ส่งคืนรหัสการอนุญาต";
+"Could not build the Raycast login URL." = "ไม่สามารถสร้าง URL เข้าสู่ระบบ Raycast";
+"Used when you're not signed in with Raycast. Automatic imports browser cookies from www.raycast.com." = "ใช้เมื่อคุณไม่ได้เข้าสู่ระบบด้วย Raycast นำเข้าคุกกี้เบราว์เซอร์จาก www.raycast.com โดยอัตโนมัติ";
+"Auto uses your Raycast account when you are signed in, otherwise browser cookies." = "โหมดอัตโนมัติใช้บัญชี Raycast ของคุณเมื่อเข้าสู่ระบบแล้ว มิฉะนั้นจะใช้คุกกี้เบราว์เซอร์";
+"Login failed, return to CodexBar and try again." = "การเข้าสู่ระบบล้มเหลว กลับไปที่ CodexBar แล้วลองอีกครั้ง";

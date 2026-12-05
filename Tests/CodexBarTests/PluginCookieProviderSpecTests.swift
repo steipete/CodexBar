@@ -13,7 +13,7 @@ struct PluginCookieProviderSpecTests {
         for provider in [UsageProvider.museai, .raycast, .perplexity, .parallel, .opendesign] {
             let implementation = try #require(ProviderCatalog.implementation(for: provider))
             let picker = try #require(implementation.settingsPickers(
-                context: fixture.settingsContext(provider: provider)).first)
+                context: fixture.settingsContext(provider: provider)).first { $0.title == "Cookie source" })
             let browsers = ProviderDefaults.metadata[provider]?.browserCookieOrder ?? Browser.defaultImportOrder
             let names = browsers.map(\.displayName).joined(separator: ", ")
             #expect(picker.subtitle.contains("Supported browsers: \(names). Use Manual for other browsers."))
@@ -84,7 +84,10 @@ struct PluginCookieProviderSpecTests {
                 (provider == .hyper ? .auto : .manual))
             #expect(implementation.tokenAccountsVisibility(context: context, support: support))
         }
-        #expect(RaycastProviderDescriptor.descriptor.credentials == nil)
+        let raycast = try #require(RaycastProviderDescriptor.descriptor.credentials)
+        #expect(raycast.supportsAPIKeyOverride == false)
+        #expect(raycast.tokenAccountSupport == nil)
+        #expect(raycast.environmentProjections.isEmpty)
         #expect(T3ChatProviderDescriptor.descriptor.credentials == nil)
     }
 
@@ -100,9 +103,10 @@ struct PluginCookieProviderSpecTests {
             #expect(await strategy.isAvailable(context))
         }
         // SiliconFlow keeps Auto/API on the configured key; SiliconFlowProviderTests covers its routing.
-        for provider in Self.providers where ![UsageProvider.hyper, .siliconflow].contains(provider) {
+        for provider in Self.providers where ![UsageProvider.hyper, .siliconflow, .raycast].contains(provider) {
             #expect(ProviderDescriptorRegistry.descriptor(for: provider).fetchPlan.sourceModes == [.auto, .web])
         }
+        #expect(ProviderDescriptorRegistry.descriptor(for: .raycast).fetchPlan.sourceModes == [.auto, .oauth, .web])
     }
 
     @Test

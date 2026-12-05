@@ -70,3 +70,31 @@ struct AntigravityLoginAlertTests {
         #expect(info == nil)
     }
 }
+
+struct AntigravityLoginRunnerTests {
+    @Test
+    func `callback page and code exchange agree for each loopback result`() async {
+        let cases: [(OAuthCallbackProbe.Kind, OAuthLoopbackLoginOutcome, Bool)] = [
+            (.missingState, .failed("Google login state mismatch."), false),
+            (.mismatchedState, .failed("State mismatch."), false),
+            (.providerError, .cancelled, false),
+            (.valid, .success("user@example.com"), true),
+        ]
+        let client = AntigravityOAuthClient(clientID: "client", clientSecret: "secret")
+        for item in cases {
+            let exchanged = CodeCapture()
+            let page = OAuthLoopbackLoginHarness.PageCapture()
+            let result = await AntigravityLoginRunner.run(
+                timeout: 10,
+                openURL: OAuthLoopbackLoginHarness.open(item.0, into: page),
+                oauthClient: client,
+                exchangeCode: { code, _, _ in
+                    exchanged.add(code)
+                    return .success("user@example.com")
+                })
+            #expect(result.outcome == item.1)
+            OAuthLoopbackPageCopy.assert(page.load(), accepted: item.2)
+            #expect(exchanged.codes == (item.2 ? ["abc"] : []))
+        }
+    }
+}

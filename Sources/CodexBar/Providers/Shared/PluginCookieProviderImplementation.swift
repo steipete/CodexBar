@@ -6,6 +6,7 @@ struct PluginCookieProviderImplementation: ProviderImplementation {
     let spec: PluginProviderSpec
     var fieldActions: (@MainActor @Sendable (ProviderSettingsContext) -> [ProviderSettingsActionDescriptor])?
     var trailingText: (@MainActor @Sendable () -> String?)?
+    var cookieControlsVisible: (@MainActor @Sendable (ProviderSettingsContext) -> Bool)?
     var id: UsageProvider {
         self.spec.id
     }
@@ -113,14 +114,17 @@ struct PluginCookieProviderImplementation: ProviderImplementation {
                 }),
             options: ProviderCookieSourceUI.options(
                 allowsOff: picker.allowsOff, keychainDisabled: context.settings.debugDisableKeychainAccess),
-            isVisible: nil,
+            isVisible: self.cookieControlsVisible.map { visible in { visible(context) } },
             onChange: nil,
             trailingText: self.trailingText ?? (picker.showsRefreshAction ? {
                 ProviderCookieRefreshAction.trailingText(
                     provider: self.id, cookieSource: self.source(context.settings), context: context)
             } : nil),
             trailingActions: picker.showsRefreshAction ? [ProviderCookieRefreshAction.descriptor(
-                provider: self.id, cookieSource: { self.source(context.settings) }, context: context)] : [])]
+                provider: self.id,
+                cookieSource: { self.source(context.settings) },
+                additionalVisibility: { self.cookieControlsVisible?(context) ?? true },
+                context: context)] : [])]
     }
 
     @MainActor
@@ -137,7 +141,9 @@ struct PluginCookieProviderImplementation: ProviderImplementation {
             actions: self.fieldActions?(context) ?? field.action.map {
                 [.openURL(id: $0.id, title: $0.title, url: URL(string: $0.url))]
             } ?? [],
-            isVisible: self.web.picker == nil ? nil : { self.source(context.settings) == .manual })]
+            isVisible: self.web.picker == nil ? self.cookieControlsVisible.map { visible in { visible(context) } } : {
+                self.source(context.settings) == .manual && (self.cookieControlsVisible?(context) ?? true)
+            })]
             + PluginAPIKeyProviderImplementation(spec: self.spec).settingsFields(context: context)
     }
 }

@@ -822,10 +822,10 @@ extension StatusItemController: StatusItemMenuPersistentActionDelegate {
         }
     }
 
-    func describe(_ outcome: AntigravityLoginRunner.Result.Outcome) -> String {
+    func describe(_ outcome: OAuthLoopbackLoginOutcome, accountLabel: String) -> String {
         switch outcome {
-        case let .success(email):
-            "success(email: \(email ?? "nil"))"
+        case let .success(account):
+            "success(\(accountLabel): \(account ?? "nil"))"
         case .cancelled:
             "cancelled"
         case .timedOut:
@@ -856,6 +856,11 @@ extension StatusItemController: StatusItemMenuPersistentActionDelegate {
         self.presentLoginAlert(title: info.title, message: info.message)
     }
 
+    func presentRaycastLoginResult(_ result: RaycastLoginRunner.Result) {
+        guard let info = Self.raycastLoginAlertInfo(for: result) else { return }
+        self.presentLoginAlert(title: info.title, message: info.message)
+    }
+
     struct LoginAlertInfo: Equatable {
         let title: String
         let message: String
@@ -882,20 +887,48 @@ extension StatusItemController: StatusItemMenuPersistentActionDelegate {
         }
     }
 
+    struct BrowserLoginAlertTexts {
+        let timedOutTitle: String
+        let timedOutMessage: String
+        let launchFailedTitle: String
+        let failedTitle: String
+    }
+
     nonisolated static func antigravityLoginAlertInfo(for result: AntigravityLoginRunner.Result) -> LoginAlertInfo? {
-        switch result.outcome {
+        self.browserLoginAlertInfo(
+            for: result.outcome,
+            texts: BrowserLoginAlertTexts(
+                timedOutTitle: L("Antigravity login timed out"),
+                timedOutMessage: L("The browser login did not complete in time. Try Antigravity login again."),
+                launchFailedTitle: L("Could not open browser for Antigravity"),
+                failedTitle: L("Antigravity login failed")))
+    }
+
+    nonisolated static func raycastLoginAlertInfo(for result: RaycastLoginRunner.Result) -> LoginAlertInfo? {
+        self.browserLoginAlertInfo(
+            for: result.outcome,
+            texts: BrowserLoginAlertTexts(
+                timedOutTitle: L("Raycast login timed out"),
+                timedOutMessage: L("The browser login did not complete in time. Try Raycast login again."),
+                launchFailedTitle: L("Could not open browser for Raycast"),
+                failedTitle: L("Raycast login failed")))
+    }
+
+    private nonisolated static func browserLoginAlertInfo(
+        for outcome: OAuthLoopbackLoginOutcome,
+        texts: BrowserLoginAlertTexts) -> LoginAlertInfo?
+    {
+        switch outcome {
         case .success, .cancelled:
             nil
         case .timedOut:
-            LoginAlertInfo(
-                title: L("Antigravity login timed out"),
-                message: L("The browser login did not complete in time. Try Antigravity login again."))
+            LoginAlertInfo(title: texts.timedOutTitle, message: texts.timedOutMessage)
         case let .launchFailed(message):
             LoginAlertInfo(
-                title: L("Could not open browser for Antigravity"),
+                title: texts.launchFailedTitle,
                 message: String(format: L("Open this URL manually to continue login:\n\n%@"), message))
         case let .failed(message):
-            LoginAlertInfo(title: L("Antigravity login failed"), message: message)
+            LoginAlertInfo(title: texts.failedTitle, message: message)
         }
     }
 

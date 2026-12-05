@@ -744,8 +744,8 @@ struct ProviderSettingsDescriptorTests {
         let context = fixture.settingsContext(provider: .raycast)
         let implementation = try #require(ProviderCatalog.implementation(for: .raycast))
         let pickers = implementation.settingsPickers(context: context)
-        #expect(pickers.contains(where: { $0.id == "raycast-cookie-source" }))
-        #expect(pickers.first?.options.contains(where: { $0.id == "off" }) == true)
+        let cookiePicker = try #require(pickers.first { $0.id == "raycast-cookie-source" })
+        #expect(cookiePicker.options.contains(where: { $0.id == "off" }))
 
         fixture.settings.setCookieSource(.auto, provider: .raycast)
         let automaticHeader = try #require(

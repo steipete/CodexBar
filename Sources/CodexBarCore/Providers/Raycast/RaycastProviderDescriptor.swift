@@ -1,5 +1,12 @@
 public enum RaycastProviderDescriptor {
-    public static let descriptor: ProviderDescriptor = Self.spec.makeDescriptor()
+    public static let descriptor = Self.spec.makeDescriptor(credentials: Self.credentials, fetchPlan: Self.fetchPlan())
+
+    private static let credentials = ProviderCredentialAdapter(
+        requiresAPIKeyForAPISource: false,
+        authDetector: { environment, _ in
+            let credentials = try? RaycastOAuthCredentialsStore.store(environment: environment).load()
+            return credentials?.hasAccessToken == true ? ["oauth"] : []
+        })
     public static let spec = PluginProviderSpec(
         id: .raycast,
         displayName: "Raycast",
@@ -41,10 +48,45 @@ public enum RaycastProviderDescriptor {
             picker: .init(
                 id: "raycast-cookie-source",
                 allowsOff: true,
-                auto: .localized("Automatic imports browser cookies from www.raycast.com."),
+                auto: .localized(
+                    "Used when you're not signed in with Raycast. " +
+                        "Automatic imports browser cookies from www.raycast.com."),
                 manual: .localized("Paste a Cookie header captured from %@.", argument: "the account settings page"),
                 off: .localized("%@ cookies are disabled.", argument: "Raycast"),
                 showsRefreshAction: true),
             detailLine: "web",
             showsVersionInSettings: false))
+
+    private static func fetchPlan() -> ProviderFetchPlan {
+        ProviderFetchPlan(
+            sourceModes: [.auto, .oauth, .web],
+            pipeline: ProviderFetchPipeline(
+                resolveStrategies: { context in
+                    switch context.sourceMode {
+                    case .oauth:
+                        [RaycastOAuthFetchStrategy()]
+                    case .web:
+                        Self.cookieStrategies(context: context)
+                    case .auto:
+                        [RaycastOAuthFetchStrategy()] + Self.cookieStrategies(context: context)
+                    case .api, .cli:
+                        []
+                    }
+                },
+                resolveFallbackError: self.resolveFallbackError))
+    }
+
+    private static func cookieStrategies(context: ProviderFetchContext) -> [any ProviderFetchStrategy] {
+        guard let webSource = spec.webSource else { return [] }
+        return [Self.spec.webStrategy(webSource, context: context)]
+    }
+
+    /// A revoked sign-in followed by no cookies reports the sign-in expiry; other errors pass through.
+    static func resolveFallbackError(_ previous: Error?, _ current: Error) -> Error {
+        guard let previous = previous as? ProviderFetchClassifiedError,
+              previous.kind == .authenticationExpired,
+              (current as? ProviderFetchClassifiedError)?.kind == .missingCredential
+        else { return current }
+        return previous
+    }
 }

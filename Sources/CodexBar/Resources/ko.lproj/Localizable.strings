@@ -2840,3 +2840,25 @@
 "MiMo is rate limiting requests. Try again later." = "MiMo가 요청 빈도를 제한하고 있습니다. 나중에 다시 시도하세요.";
 "MiMo request failed. Try refreshing later." = "MiMo 요청에 실패했습니다. 나중에 다시 새로 고침하세요.";
 "Skip cost refresh" = "비용 새로 고침 건너뛰기";
+
+"Raycast account" = "Raycast 계정";
+"Sign in with Raycast" = "Raycast로 로그인";
+"Sign in again" = "다시 로그인";
+"Sign out" = "로그아웃";
+"Sign in to read AI credits without importing browser cookies." = "브라우저 쿠키를 가져오지 않고 AI 크레딧을 읽으려면 로그인하세요.";
+"Signed in as %@. Auto uses this account before browser cookies." = "%@(으)로 로그인했습니다. 자동 모드는 브라우저 쿠키보다 이 계정을 먼저 사용합니다.";
+"Signed in. Auto uses this account before browser cookies." = "로그인했습니다. 자동 모드는 브라우저 쿠키보다 이 계정을 먼저 사용합니다.";
+"Signed in as %@." = "%@(으)로 로그인했습니다.";
+"Signed in." = "로그인했습니다.";
+"Signed in as %@. Usage source is set to browser cookies." = "%@(으)로 로그인했습니다. 사용량 소스가 브라우저 쿠키로 설정되어 있습니다.";
+"Signed in. Usage source is set to browser cookies." = "로그인했습니다. 사용량 소스가 브라우저 쿠키로 설정되어 있습니다.";
+"Raycast login timed out" = "Raycast 로그인 시간 초과";
+"Could not open browser for Raycast" = "Raycast용 브라우저를 열 수 없습니다";
+"Raycast login failed" = "Raycast 로그인 실패";
+"The browser login did not complete in time. Try Raycast login again." = "브라우저 로그인이 제때 완료되지 않았습니다. Raycast 로그인을 다시 시도하세요.";
+"Raycast login state mismatch." = "Raycast 로그인 상태가 일치하지 않습니다.";
+"Raycast login did not return an authorization code." = "Raycast 로그인이 인증 코드를 반환하지 않았습니다.";
+"Could not build the Raycast login URL." = "Raycast 로그인 URL을 만들 수 없습니다.";
+"Used when you're not signed in with Raycast. Automatic imports browser cookies from www.raycast.com." = "Raycast에 로그인하지 않은 경우 사용됩니다. 자동은 www.raycast.com에서 브라우저 쿠키를 가져옵니다.";
+"Auto uses your Raycast account when you are signed in, otherwise browser cookies." = "자동은 로그인한 경우 Raycast 계정을, 그렇지 않으면 브라우저 쿠키를 사용합니다.";
+"Login failed, return to CodexBar and try again." = "로그인에 실패했습니다. CodexBar로 돌아가 다시 시도하세요.";

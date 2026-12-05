@@ -2875,3 +2875,25 @@
 "MiMo is rate limiting requests. Try again later." = "MiMo ogranicza częstotliwość żądań. Spróbuj ponownie później.";
 "MiMo request failed. Try refreshing later." = "Żądanie MiMo nie powiodło się. Spróbuj odświeżyć później.";
 "Skip cost refresh" = "Pomiń odświeżanie kosztów";
+
+"Raycast account" = "Konto Raycast";
+"Sign in with Raycast" = "Zaloguj się przez Raycast";
+"Sign in again" = "Zaloguj się ponownie";
+"Sign out" = "Wyloguj się";
+"Sign in to read AI credits without importing browser cookies." = "Zaloguj się, aby odczytać kredyty AI bez importowania ciasteczek przeglądarki.";
+"Signed in as %@. Auto uses this account before browser cookies." = "Zalogowano jako %@. Tryb automatyczny używa tego konta przed ciasteczkami przeglądarki.";
+"Signed in. Auto uses this account before browser cookies." = "Zalogowano. Tryb automatyczny używa tego konta przed ciasteczkami przeglądarki.";
+"Signed in as %@." = "Zalogowano jako %@.";
+"Signed in." = "Zalogowano.";
+"Signed in as %@. Usage source is set to browser cookies." = "Zalogowano jako %@. Źródło użycia jest ustawione na pliki cookie przeglądarki.";
+"Signed in. Usage source is set to browser cookies." = "Zalogowano. Źródło użycia jest ustawione na pliki cookie przeglądarki.";
+"Raycast login timed out" = "Przekroczono limit czasu logowania do Raycast";
+"Could not open browser for Raycast" = "Nie udało się otworzyć przeglądarki dla Raycast";
+"Raycast login failed" = "Logowanie do Raycast nie powiodło się";
+"The browser login did not complete in time. Try Raycast login again." = "Logowanie w przeglądarce nie zostało ukończone na czas. Spróbuj ponownie zalogować się do Raycast.";
+"Raycast login state mismatch." = "Stan logowania Raycast się nie zgadza.";
+"Raycast login did not return an authorization code." = "Logowanie Raycast nie zwróciło kodu autoryzacji.";
+"Could not build the Raycast login URL." = "Nie udało się utworzyć adresu URL logowania Raycast.";
+"Used when you're not signed in with Raycast. Automatic imports browser cookies from www.raycast.com." = "Używane, gdy nie jesteś zalogowany w Raycast. Automatycznie importuje pliki cookie przeglądarki z www.raycast.com.";
+"Auto uses your Raycast account when you are signed in, otherwise browser cookies." = "Tryb automatyczny używa konta Raycast, gdy jesteś zalogowany, a w przeciwnym razie plików cookie przeglądarki.";
+"Login failed, return to CodexBar and try again." = "Logowanie nie powiodło się. Wróć do CodexBar i spróbuj ponownie.";

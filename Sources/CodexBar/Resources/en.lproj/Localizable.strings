@@ -1847,6 +1847,7 @@
 "Local session cost estimates" = "Local session cost estimates";
 "Login Failed" = "Login Failed";
 "Login Successful" = "Login Successful";
+"Login failed, return to CodexBar and try again." = "Login failed, return to CodexBar and try again.";
 "Low Power Mode" = "Low Power Mode";
 "Managed Codex account data is unavailable." = "Managed Codex account data is unavailable.";
 "Managed Codex login in progress…" = "Managed Codex login in progress…";
@@ -2877,3 +2878,24 @@
 "MiMo is rate limiting requests. Try again later." = "MiMo is rate limiting requests. Try again later.";
 "MiMo request failed. Try refreshing later." = "MiMo request failed. Try refreshing later.";
 "Skip cost refresh" = "Skip cost refresh";
+
+"Raycast account" = "Raycast account";
+"Sign in with Raycast" = "Sign in with Raycast";
+"Sign in again" = "Sign in again";
+"Sign out" = "Sign out";
+"Sign in to read AI credits without importing browser cookies." = "Sign in to read AI credits without importing browser cookies.";
+"Signed in as %@. Auto uses this account before browser cookies." = "Signed in as %@. Auto uses this account before browser cookies.";
+"Signed in. Auto uses this account before browser cookies." = "Signed in. Auto uses this account before browser cookies.";
+"Signed in as %@." = "Signed in as %@.";
+"Signed in." = "Signed in.";
+"Signed in as %@. Usage source is set to browser cookies." = "Signed in as %@. Usage source is set to browser cookies.";
+"Signed in. Usage source is set to browser cookies." = "Signed in. Usage source is set to browser cookies.";
+"Raycast login timed out" = "Raycast login timed out";
+"Could not open browser for Raycast" = "Could not open browser for Raycast";
+"Raycast login failed" = "Raycast login failed";
+"The browser login did not complete in time. Try Raycast login again." = "The browser login did not complete in time. Try Raycast login again.";
+"Raycast login state mismatch." = "Raycast login state mismatch.";
+"Raycast login did not return an authorization code." = "Raycast login did not return an authorization code.";
+"Could not build the Raycast login URL." = "Could not build the Raycast login URL.";
+"Used when you're not signed in with Raycast. Automatic imports browser cookies from www.raycast.com." = "Used when you're not signed in with Raycast. Automatic imports browser cookies from www.raycast.com.";
+"Auto uses your Raycast account when you are signed in, otherwise browser cookies." = "Auto uses your Raycast account when you are signed in, otherwise browser cookies.";

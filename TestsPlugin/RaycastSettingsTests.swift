@@ -7,7 +7,7 @@ struct RaycastSettingsTests {
     func `descriptor uses shared browser cookies and script strategy`() async throws {
         let descriptor = RaycastProviderDescriptor.descriptor
         #expect(!descriptor.metadata.defaultEnabled)
-        #expect(descriptor.fetchPlan.sourceModes == [.auto, .web])
+        #expect(descriptor.fetchPlan.sourceModes == [.auto, .oauth, .web])
         #expect(descriptor.metadata.usesDetailBackedWindow)
         #expect(descriptor.credentials?.tokenAccountSupport == nil)
         #expect(descriptor.metadata.browserCookieOrder == ProviderBrowserCookieDefaults.defaultImportOrder)
@@ -32,6 +32,17 @@ struct RaycastSettingsTests {
             #expect(strategy.kind == .web)
             #expect(await strategy.isAvailable(context) == (source != .off))
         }
+    }
+
+    @Test
+    func `usage data source round trips through the persisted source mode`() {
+        for source in RaycastUsageDataSource.allCases {
+            #expect(RaycastUsageDataSource(sourceMode: source.sourceMode) == source)
+            #expect(RaycastProviderDescriptor.descriptor.fetchPlan.sourceModes.contains(source.sourceMode))
+        }
+        #expect(RaycastUsageDataSource(sourceMode: nil) == .auto)
+        #expect(RaycastUsageDataSource(sourceMode: .cli) == .auto)
+        #expect(RaycastUsageDataSource(sourceMode: .api) == .auto)
     }
 }
 

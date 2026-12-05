@@ -84,7 +84,7 @@ enum ProviderImplementationManifest {
         CodeRabbitProviderImplementation(),
         ReplicateProviderImplementation(),
         PluginAPIKeyProviderImplementation(spec: HuggingFaceProviderDescriptor.spec),
-        PluginCookieProviderImplementation(spec: RaycastProviderDescriptor.spec),
+        RaycastProviderImplementation(),
         PiProviderImplementation(),
         PluginAPIKeyProviderImplementation(spec: V0ProviderDescriptor.spec),
         TypeSafeProviderImplementation(),

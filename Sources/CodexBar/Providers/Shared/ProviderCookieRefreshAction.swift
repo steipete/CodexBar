@@ -1,6 +1,11 @@
 import CodexBarCore
 import Foundation
 
+/// The provider whose cookie Refresh is running, so `sourceMode(context:)` can force the web source.
+enum ProviderCookieRefreshScope {
+    @TaskLocal static var provider: UsageProvider?
+}
+
 @MainActor
 enum ProviderCookieRefreshAction {
     enum Outcome: Equatable {
@@ -60,7 +65,9 @@ enum ProviderCookieRefreshAction {
         context.setStatusText(self.statusID(provider), L("Refreshing"))
         let previousUpdatedAt = context.store.snapshot(for: provider.instanceID)?.updatedAt
         let outcome = await self.refresh(provider: provider) {
-            await context.store.refreshProvider(provider, allowDisabled: true)
+            await ProviderCookieRefreshScope.$provider.withValue(provider) {
+                await context.store.refreshProvider(provider, allowDisabled: true)
+            }
             guard context.store.error(for: provider) == nil,
                   context.store.lastSourceLabels[provider.instanceID] == "web",
                   let updatedAt = context.store.snapshot(for: provider.instanceID)?.updatedAt
@@ -70,7 +77,11 @@ enum ProviderCookieRefreshAction {
         context.setStatusText(self.statusID(provider), outcome == .refreshed ? nil : L("Failed"))
     }
 
-    private static func statusID(_ provider: UsageProvider) -> String {
+    static func clearStatus(provider: UsageProvider, context: ProviderSettingsContext) {
+        context.setStatusText(self.statusID(provider), nil)
+    }
+
+    static func statusID(_ provider: UsageProvider) -> String {
         "\(provider.rawValue)-cookie-refresh-status"
     }
 }

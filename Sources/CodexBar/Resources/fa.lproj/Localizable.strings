@@ -2876,3 +2876,25 @@
 "MiMo is rate limiting requests. Try again later." = "MiMo تعداد درخواست‌ها را محدود کرده است. بعداً دوباره امتحان کنید.";
 "MiMo request failed. Try refreshing later." = "درخواست MiMo ناموفق بود. بعداً دوباره تازه‌سازی کنید.";
 "Skip cost refresh" = "رد کردن به‌روزرسانی هزینه";
+
+"Raycast account" = "حساب Raycast";
+"Sign in with Raycast" = "با Raycast وارد شوید";
+"Sign in again" = "دوباره وارد شوید";
+"Sign out" = "خروج";
+"Sign in to read AI credits without importing browser cookies." = "برای خواندن اعتبار هوش مصنوعی بدون وارد کردن کوکی مرورگر وارد شوید.";
+"Signed in as %@. Auto uses this account before browser cookies." = "به‌عنوان %@ وارد شده‌اید. حالت خودکار این حساب را پیش از کوکی مرورگر به کار می‌برد.";
+"Signed in. Auto uses this account before browser cookies." = "وارد شده‌اید. حالت خودکار این حساب را پیش از کوکی مرورگر به کار می‌برد.";
+"Signed in as %@." = "به‌عنوان %@ وارد شده‌اید.";
+"Signed in." = "وارد شده‌اید.";
+"Signed in as %@. Usage source is set to browser cookies." = "به‌عنوان %@ وارد شده‌اید. منبع استفاده روی کوکی های مرورگر تنظیم شده است.";
+"Signed in. Usage source is set to browser cookies." = "وارد شده‌اید. منبع استفاده روی کوکی های مرورگر تنظیم شده است.";
+"Raycast login timed out" = "مهلت ورود Raycast به پایان رسید";
+"Could not open browser for Raycast" = "مرورگر برای Raycast باز نشد";
+"Raycast login failed" = "ورود Raycast ناموفق بود";
+"The browser login did not complete in time. Try Raycast login again." = "ورود از مرورگر به‌موقع کامل نشد. دوباره ورود Raycast را امتحان کنید.";
+"Raycast login state mismatch." = "وضعیت ورود Raycast مطابقت ندارد.";
+"Raycast login did not return an authorization code." = "ورود Raycast کد مجوز برنگرداند.";
+"Could not build the Raycast login URL." = "نشانی ورود Raycast ساخته نشد.";
+"Used when you're not signed in with Raycast. Automatic imports browser cookies from www.raycast.com." = "وقتی با Raycast وارد نشده‌اید استفاده می‌شود. کوکی‌های مرورگر را به‌طور خودکار از www.raycast.com وارد می‌کند.";
+"Auto uses your Raycast account when you are signed in, otherwise browser cookies." = "حالت خودکار وقتی وارد شده‌اید از حساب Raycast شما استفاده می‌کند، وگرنه از کوکی های مرورگر.";
+"Login failed, return to CodexBar and try again." = "ورود ناموفق بود، به CodexBar برگردید و دوباره تلاش کنید.";
