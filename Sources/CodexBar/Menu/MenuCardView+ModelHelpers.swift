@@ -1231,16 +1231,16 @@ extension UsageMenuCardView.Model {
         }
         let percent = input.usageBarsShowUsed ? window.usedPercent : window.remainingPercent
         let paceDetail = Self.antigravityMetricPaceDetail(window: window, input: input)
-        let lane: QuotaWarningWindow? = if window.windowMinutes == 10080 {
-            .weekly
-        } else if window.windowMinutes == 300 {
-            .session
-        } else if id == "secondary" {
-            .weekly
-        } else if id == "primary" {
-            .session
+        let lane: QuotaWarningWindow? = if let minutes = window.windowMinutes {
+            if minutes >= 7 * 24 * 60 {
+                .weekly
+            } else if minutes == 300 {
+                .session
+            } else {
+                nil
+            }
         } else {
-            nil
+            .session
         }
         let warningMarkerPercents = lane.map {
             Self.warningMarkerPercents(

@@ -118,15 +118,18 @@ extension UsageStore {
             if provider == .claude, MenuBarMetricWindowResolver.claudeSpendLimitWindow(snapshot: snapshot) != nil {
                 return true
             }
+            if provider == .antigravity, Self.hasAntigravityQuotaSummaryWindows(snapshot) {
+                return MenuBarMetricWindowResolver.antigravityQuotaSummaryFamiliesAreAllBlocked(snapshot: snapshot)
+            }
             // Ignore synthesized placeholder lanes (e.g. Claude web's null `five_hour` 0% session) so a
             // fully exhausted weekly-only account is excluded rather than kept eligible by a phantom 0%.
-            let semantic = (provider == .codex || provider == .claude) ? nil : ProviderDescriptorRegistry
-                .descriptor(for: provider).presentation.semanticWindows(snapshot: snapshot)
+            let semantic = (provider == .codex || provider == .claude || provider == .antigravity) ? nil :
+                ProviderDescriptorRegistry.descriptor(for: provider).presentation.semanticWindows(snapshot: snapshot)
             let semanticLanes = [semantic?.session, semantic?.weekly]
                 .compactMap(\.self).filter { !$0.isSyntheticPlaceholder }
-            let fallbackLanes = [snapshot.primary, snapshot.secondary]
-                .compactMap(\.self).filter { !$0.isSyntheticPlaceholder }
-            let percents = (semanticLanes.isEmpty ? fallbackLanes : semanticLanes).map(\.usedPercent)
+            let fallback = [snapshot.primary, snapshot.secondary].compactMap(\.self)
+                .filter { !$0.isSyntheticPlaceholder }
+            let percents = (semanticLanes.isEmpty ? fallback : semanticLanes).map(\.usedPercent)
             guard !percents.isEmpty else { return true }
             return percents.allSatisfy { $0 >= 100 }
         }
@@ -192,5 +195,9 @@ extension UsageStore {
     {
         let windows = IconRemainingResolver.resolvedWindows(snapshot: snapshot, style: .antigravity)
         return [windows.primary, windows.secondary].compactMap(\.self)
+    }
+
+    private nonisolated static func hasAntigravityQuotaSummaryWindows(_ snapshot: UsageSnapshot) -> Bool {
+        snapshot.extraRateWindows?.contains(where: { AntigravityStatusSnapshot.isQuotaSummaryWindowID($0.id) }) == true
     }
 }

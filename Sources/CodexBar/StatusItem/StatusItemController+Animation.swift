@@ -815,16 +815,13 @@ extension StatusItemController {
             snapshotOverride: snapshot,
             now: now)
 
-        // The combined "Session + Weekly" metric (Codex and Claude) shows both lanes in percent mode
-        // ("5h 12% · W 45%") and, in pace/both modes, pairs the session usage with the weekly pace.
-        let combinedLanes = self.combinedSessionWeeklyLanes(
-            for: provider, snapshot: snapshot, projection: codexProjection)
-
         let pace: UsagePace?
         switch mode {
-        case .percent:
+        case .percent, .resetTime:
             pace = nil
         case .pace, .both:
+            let combinedLanes = self.combinedSessionWeeklyLanes(
+                for: provider, snapshot: snapshot, projection: codexProjection)
             let paceWindow = self.menuBarPaceWindow(
                 for: provider,
                 snapshot: snapshot,
@@ -838,14 +835,6 @@ extension StatusItemController {
                     dataConfidence: snapshot?.dataConfidence ?? .unknown,
                     now: now)
             }
-        case .resetTime:
-            return MenuBarDisplayText.displayText(
-                mode: mode,
-                percentWindow: percentWindow,
-                showUsed: self.settings.usageBarsShowUsed,
-                estimated: snapshot?.dataConfidence == .estimated,
-                resetTimeDisplayStyle: self.settings.resetTimeDisplayStyle,
-                now: now)
         }
         if mode == .percent,
            !self.settings.usageBarsShowUsed,
@@ -858,12 +847,55 @@ extension StatusItemController {
                     .creditsString(from: creditsRemaining)
                     .replacingOccurrences(of: " left", with: "")
         }
-        if let combinedLanes, mode == .percent, let combinedText = MenuBarDisplayText.combinedSessionWeeklyPercentText(
-            sessionWindow: combinedLanes.session,
-            weeklyWindow: combinedLanes.weekly,
+        return Self.combinedSessionWeeklyDisplayText(
+            for: provider,
+            metricPreference: preference,
+            mode: mode,
+            snapshot: snapshot,
+            projection: codexProjection,
+            percentWindow: percentWindow,
+            pace: pace,
+            paceReservePositive: self.settings.menuBarPaceReservePositive,
             showUsed: self.settings.usageBarsShowUsed,
             resetTimeDisplayStyle: self.settings.resetTimeDisplayStyle,
             showsResetTimeWhenExhausted: self.settings.menuBarShowsResetTimeWhenExhausted,
+            now: now)
+    }
+
+    nonisolated static func combinedSessionWeeklyDisplayText(
+        for provider: UsageProvider,
+        metricPreference: MenuBarMetricPreference = .primaryAndSecondary,
+        mode: MenuBarDisplayMode = .percent,
+        snapshot: UsageSnapshot?,
+        projection: CodexConsumerProjection? = nil,
+        percentWindow: RateWindow?,
+        pace: UsagePace? = nil,
+        paceReservePositive: Bool = false,
+        showUsed: Bool,
+        resetTimeDisplayStyle: ResetTimeDisplayStyle = .countdown,
+        showsResetTimeWhenExhausted: Bool = false,
+        now: Date = .init()) -> String?
+    {
+        if mode == .resetTime {
+            return MenuBarDisplayText.displayText(
+                mode: mode,
+                percentWindow: percentWindow,
+                showUsed: showUsed,
+                estimated: snapshot?.dataConfidence == .estimated,
+                resetTimeDisplayStyle: resetTimeDisplayStyle,
+                now: now)
+        }
+        let combinedLanes = Self.combinedSessionWeeklyLanes(
+            for: provider,
+            metricPreference: metricPreference,
+            snapshot: snapshot,
+            projection: projection)
+        if let combinedLanes, mode == .percent, let combinedText = MenuBarDisplayText.combinedSessionWeeklyPercentText(
+            sessionWindow: combinedLanes.session,
+            weeklyWindow: combinedLanes.weekly,
+            showUsed: showUsed,
+            resetTimeDisplayStyle: resetTimeDisplayStyle,
+            showsResetTimeWhenExhausted: showsResetTimeWhenExhausted,
             now: now)
         {
             return combinedText
@@ -878,11 +910,11 @@ extension StatusItemController {
             mode: mode,
             percentWindow: displayPercentWindow,
             pace: pace,
-            paceReservePositive: self.settings.menuBarPaceReservePositive,
-            showUsed: self.settings.usageBarsShowUsed,
+            paceReservePositive: paceReservePositive,
+            showUsed: showUsed,
             estimated: snapshot?.dataConfidence == .estimated,
-            resetTimeDisplayStyle: self.settings.resetTimeDisplayStyle,
-            showsResetTimeWhenExhausted: self.settings.menuBarShowsResetTimeWhenExhausted,
+            resetTimeDisplayStyle: resetTimeDisplayStyle,
+            showsResetTimeWhenExhausted: showsResetTimeWhenExhausted,
             now: now)
     }
 
@@ -1042,9 +1074,22 @@ extension StatusItemController {
         snapshot: UsageSnapshot?,
         projection: CodexConsumerProjection?) -> (session: RateWindow?, weekly: RateWindow?)?
     {
+        Self.combinedSessionWeeklyLanes(
+            for: provider,
+            metricPreference: self.settings.menuBarMetricPreference(for: provider, snapshot: snapshot),
+            snapshot: snapshot,
+            projection: projection)
+    }
+
+    nonisolated static func combinedSessionWeeklyLanes(
+        for provider: UsageProvider,
+        metricPreference: MenuBarMetricPreference,
+        snapshot: UsageSnapshot?,
+        projection: CodexConsumerProjection? = nil) -> (session: RateWindow?, weekly: RateWindow?)?
+    {
         let descriptor = ProviderDescriptorRegistry.descriptor(for: provider)
         guard descriptor.menuBarMetrics.supports(.primaryAndSecondary),
-              self.settings.menuBarMetricPreference(for: provider, snapshot: snapshot) == .primaryAndSecondary
+              metricPreference == .primaryAndSecondary
         else { return nil }
         // Provider-specific by design: Codex uses its consumer projection (or primary/secondary cadence in fleet
         // mode), and Claude suppresses spend-limit-only snapshots while classifying primary/secondary cadence.
@@ -1132,7 +1177,7 @@ extension StatusItemController {
     /// absent session — Claude web's null `five_hour` placeholder, flagged at the boundary — is dropped so a
     /// weekly-only account falls back to its weekly lane instead of rendering a phantom `5h 0%`/`5h 100%`
     /// session. A genuine session (even one freshly reset to 0%) is not flagged, so it is kept.
-    private static func combinedSessionLane(
+    private nonisolated static func combinedSessionLane(
         snapshot: UsageSnapshot?,
         projection: CodexConsumerProjection?) -> RateWindow?
     {
@@ -1177,7 +1222,7 @@ extension StatusItemController {
     /// session lane exists (the five_hour OAuth fallback or Claude web's filtered null-session
     /// placeholder), and surface the weekly lane when it is exhausted
     /// — it is then the binding cap with no pace to show, and a roomy session number would hide it.
-    private static func combinedDisplayPercentWindow(
+    private nonisolated static func combinedDisplayPercentWindow(
         lanes: (session: RateWindow?, weekly: RateWindow?),
         fallback: RateWindow?) -> RateWindow?
     {
@@ -1187,13 +1232,16 @@ extension StatusItemController {
         return lanes.session ?? lanes.weekly ?? fallback
     }
 
-    private static let sessionWindowMinutes = 5 * 60
-    private static let weeklyWindowMinutes = 7 * 24 * 60
+    private nonisolated static let sessionWindowMinutes = 5 * 60
+    private nonisolated static let weeklyWindowMinutes = 7 * 24 * 60
 
     /// Returns the first session/weekly snapshot lane whose window cadence matches `minutes`.
     /// Used by the combined Session + Weekly metric for providers without a Codex consumer
     /// projection so a fallback weekly window parked in `primary` is not mislabeled as a session lane.
-    private static func rateWindow(in snapshot: UsageSnapshot?, matchingCadenceMinutes minutes: Int) -> RateWindow? {
+    private nonisolated static func rateWindow(
+        in snapshot: UsageSnapshot?,
+        matchingCadenceMinutes minutes: Int) -> RateWindow?
+    {
         [snapshot?.primary, snapshot?.secondary]
             .compactMap(\.self)
             .first { $0.windowMinutes == minutes }

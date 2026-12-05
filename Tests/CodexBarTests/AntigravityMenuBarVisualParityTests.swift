@@ -162,15 +162,17 @@ struct AntigravityMenuBarVisualParityTests {
         #expect(resolvedWindow.usedPercent == 36)
         #expect(resolvedWindow.windowMinutes == 10080)
 
-        let (controller, store) = Self.makeAntigravityController(
+        let store = Self.makeAntigravityStore(
             suiteName: "AntigravityMenuBarVisualParityTests-combined",
-            displayMode: .percent,
-            showUsed: true,
-            showsResetTimeWhenExhausted: true)
-        defer { controller.releaseStatusItemsForTesting() }
+            now: now)
 
-        store._setSnapshotForTesting(quotaSummarySnapshot, provider: .antigravity)
-        let percentText = controller.menuBarDisplayText(for: .antigravity, snapshot: quotaSummarySnapshot, now: now)
+        let percentText = StatusItemController.combinedSessionWeeklyDisplayText(
+            for: .antigravity,
+            snapshot: quotaSummarySnapshot,
+            percentWindow: resolvedWindow,
+            showUsed: true,
+            showsResetTimeWhenExhausted: true,
+            now: now)
         #expect(percentText == "5h 27% · W 36%")
 
         let exhaustedSessionSnapshot = Self.quotaSummarySnapshot(
@@ -180,18 +182,51 @@ struct AntigravityMenuBarVisualParityTests {
             geminiWeeklyUsed: 40,
             thirdParty5hUsed: 10,
             thirdPartyWeeklyUsed: 25)
-        let exhaustedText = controller.menuBarDisplayText(
+        let exhaustedSessionResolved = MenuBarMetricWindowResolver.rateWindow(
+            preference: .primaryAndSecondary,
+            provider: .antigravity,
+            snapshot: exhaustedSessionSnapshot,
+            supportsAverage: false,
+            now: now)
+        let exhaustedText = StatusItemController.combinedSessionWeeklyDisplayText(
             for: .antigravity,
             snapshot: exhaustedSessionSnapshot,
+            percentWindow: exhaustedSessionResolved,
+            showUsed: true,
+            showsResetTimeWhenExhausted: true,
             now: now)
         #expect(exhaustedText == "5h ↻ in 1h · W 40%")
 
-        // Only one lane exhausted -> Antigravity stays eligible for highest usage.
+        // Only Gemini 5h exhausted while Gemini weekly and Claude/GPT remain available -> stays eligible.
         store._setSnapshotForTesting(exhaustedSessionSnapshot, provider: .antigravity)
         let partialExhaustion = store.providerWithHighestUsage(candidateProviders: [.antigravity], now: now)
         #expect(partialExhaustion?.provider == .antigravity)
 
-        // Both session and weekly lanes exhausted -> Antigravity is excluded.
+        // Gemini family 100%/100% exhausted while Claude/GPT family is 10%/20% -> stays eligible.
+        let oneFamilyBlockedSnapshot = Self.quotaSummarySnapshot(
+            now: now,
+            gemini5hUsed: 100,
+            gemini5hResetsAt: now.addingTimeInterval(3600),
+            geminiWeeklyUsed: 100,
+            geminiWeeklyResetsAt: now.addingTimeInterval(86400),
+            thirdParty5hUsed: 10,
+            thirdPartyWeeklyUsed: 20)
+        store._setSnapshotForTesting(oneFamilyBlockedSnapshot, provider: .antigravity)
+        #expect(store.providerWithHighestUsage(candidateProviders: [.antigravity], now: now)?.provider == .antigravity)
+
+        // One binding cadence exhausted in every family (Gemini 5h = 100%, Claude/GPT weekly = 100%) -> excluded.
+        let eachFamilyBlockedSnapshot = Self.quotaSummarySnapshot(
+            now: now,
+            gemini5hUsed: 100,
+            gemini5hResetsAt: now.addingTimeInterval(3600),
+            geminiWeeklyUsed: 10,
+            thirdParty5hUsed: 20,
+            thirdPartyWeeklyUsed: 100,
+            thirdPartyWeeklyResetsAt: now.addingTimeInterval(86400))
+        store._setSnapshotForTesting(eachFamilyBlockedSnapshot, provider: .antigravity)
+        #expect(store.providerWithHighestUsage(candidateProviders: [.antigravity], now: now) == nil)
+
+        // All lanes across all families exhausted -> Antigravity is excluded.
         let fullyExhaustedSnapshot = Self.quotaSummarySnapshot(
             now: now,
             gemini5hUsed: 100,
@@ -299,8 +334,20 @@ struct AntigravityMenuBarVisualParityTests {
             supportsAverage: false,
             now: now))
         #expect(compactResolved.usedPercent == 64)
+        #expect(StatusItemController.combinedSessionWeeklyDisplayText(
+            for: .antigravity,
+            snapshot: compactOnly,
+            percentWindow: compactResolved,
+            showUsed: false,
+            showsResetTimeWhenExhausted: true,
+            now: now) == "36%")
+    }
 
-        // 4. Available session (25% used) + exhausted weekly (100% used) in percent & remaining modes.
+    @Test
+    func `primary and secondary metric handles exhausted weekly and legacy snapshots`() throws {
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+
+        // Available session (25% used) + exhausted weekly (100% used) in percent & remaining modes.
         let exhaustedWeeklySnapshot = Self.quotaSummarySnapshot(
             now: now,
             gemini5hUsed: 25,
@@ -309,30 +356,35 @@ struct AntigravityMenuBarVisualParityTests {
             thirdParty5hUsed: 15,
             thirdPartyWeeklyUsed: 100,
             thirdPartyWeeklyResetsAt: now.addingTimeInterval(7200))
-        let (usedController, usedStore) = Self.makeAntigravityController(
+        let exhaustedWeeklyResolved = MenuBarMetricWindowResolver.rateWindow(
+            preference: .primaryAndSecondary,
+            provider: .antigravity,
+            snapshot: exhaustedWeeklySnapshot,
+            supportsAverage: false,
+            now: now)
+        let store = Self.makeAntigravityStore(
             suiteName: "AntigravityMenuBarVisualParityTests-exhausted-weekly-used",
-            displayMode: .percent,
+            now: now)
+        #expect(StatusItemController.combinedSessionWeeklyDisplayText(
+            for: .antigravity,
+            snapshot: exhaustedWeeklySnapshot,
+            percentWindow: exhaustedWeeklyResolved,
             showUsed: true,
-            showsResetTimeWhenExhausted: true)
-        defer { usedController.releaseStatusItemsForTesting() }
-        #expect(usedController.menuBarDisplayText(
-            for: .antigravity, snapshot: exhaustedWeeklySnapshot, now: now) == "5h 25% · W ↻ in 2h")
-        usedStore._setSnapshotForTesting(exhaustedWeeklySnapshot, provider: .antigravity)
-        #expect(usedStore.providerWithHighestUsage(candidateProviders: [.antigravity], now: now)?.provider
+            showsResetTimeWhenExhausted: true,
+            now: now) == "5h 25% · W ↻ in 2h")
+        store._setSnapshotForTesting(exhaustedWeeklySnapshot, provider: .antigravity)
+        #expect(store.providerWithHighestUsage(candidateProviders: [.antigravity], now: now)?.provider
             == .antigravity)
 
-        let (remController, _) = Self.makeAntigravityController(
-            suiteName: "AntigravityMenuBarVisualParityTests-exhausted-weekly-rem",
-            displayMode: .percent,
+        #expect(StatusItemController.combinedSessionWeeklyDisplayText(
+            for: .antigravity,
+            snapshot: exhaustedWeeklySnapshot,
+            percentWindow: exhaustedWeeklyResolved,
             showUsed: false,
-            showsResetTimeWhenExhausted: true)
-        defer { remController.releaseStatusItemsForTesting() }
-        #expect(remController.menuBarDisplayText(
-            for: .antigravity, snapshot: exhaustedWeeklySnapshot, now: now) == "5h 75% · W ↻ in 2h")
-        #expect(remController.menuBarDisplayText(
-            for: .antigravity, snapshot: compactOnly, now: now) == "36%")
+            showsResetTimeWhenExhausted: true,
+            now: now) == "5h 75% · W ↻ in 2h")
 
-        // 5. Legacy modelQuotas primary/secondary fallback (windowMinutes == nil).
+        // Legacy modelQuotas primary/secondary fallback (windowMinutes == nil).
         let legacySnapshot = UsageSnapshot(
             primary: RateWindow(
                 usedPercent: 100,
@@ -357,10 +409,15 @@ struct AntigravityMenuBarVisualParityTests {
             supportsAverage: false,
             now: now))
         #expect(legacyResolved.usedPercent == 100)
-        #expect(usedController.menuBarDisplayText(
-            for: .antigravity, snapshot: legacySnapshot, now: now) == "↻ in 1h")
-        usedStore._setSnapshotForTesting(legacySnapshot, provider: .antigravity)
-        #expect(usedStore.providerWithHighestUsage(candidateProviders: [.antigravity], now: now)?.provider
+        #expect(StatusItemController.combinedSessionWeeklyDisplayText(
+            for: .antigravity,
+            snapshot: legacySnapshot,
+            percentWindow: legacyResolved,
+            showUsed: true,
+            showsResetTimeWhenExhausted: true,
+            now: now) == "↻ in 1h")
+        store._setSnapshotForTesting(legacySnapshot, provider: .antigravity)
+        #expect(store.providerWithHighestUsage(candidateProviders: [.antigravity], now: now)?.provider
             == .antigravity)
     }
 
@@ -576,6 +633,51 @@ struct AntigravityMenuBarVisualParityTests {
             percentStyle: .left)
         #expect(nilMetric.warningMarkerPercents.isEmpty)
         #expect(nilMetric.workdayMarkerPercents.isEmpty)
+
+        // Nil-duration legacy family windows (primary = Gemini, secondary = Claude/GPT) are session quotas.
+        let nilDurationLegacySnapshot = UsageSnapshot(
+            primary: RateWindow(
+                usedPercent: 30,
+                windowMinutes: nil,
+                resetsAt: now.addingTimeInterval(3600),
+                resetDescription: nil),
+            secondary: RateWindow(
+                usedPercent: 50,
+                windowMinutes: nil,
+                resetsAt: now.addingTimeInterval(7200),
+                resetDescription: nil),
+            updatedAt: now,
+            identity: ProviderIdentitySnapshot(
+                providerID: .antigravity,
+                accountEmail: nil,
+                accountOrganization: nil,
+                loginMethod: "Pro"))
+        let nilDurationModel = UsageMenuCardView.Model.make(.init(
+            provider: .antigravity,
+            metadata: metadata,
+            snapshot: nilDurationLegacySnapshot,
+            credits: nil,
+            creditsError: nil,
+            dashboardError: nil,
+            tokenSnapshot: nil,
+            tokenError: nil,
+            account: AccountInfo(email: nil, plan: nil),
+            isRefreshing: false,
+            lastError: nil,
+            usageBarsShowUsed: false,
+            resetTimeDisplayStyle: .countdown,
+            tokenCostUsageEnabled: false,
+            showOptionalCreditsAndExtraUsage: false,
+            hidePersonalInfo: false,
+            quotaWarningThresholds: thresholds,
+            workDaysPerWeek: 5,
+            workdayTickAppearance: .highContrast,
+            now: now))
+        #expect(nilDurationModel.metrics.count == 2)
+        #expect(nilDurationModel.metrics[0].warningMarkerPercents == [60])
+        #expect(nilDurationModel.metrics[0].workdayMarkerPercents.isEmpty)
+        #expect(nilDurationModel.metrics[1].warningMarkerPercents == [60])
+        #expect(nilDurationModel.metrics[1].workdayMarkerPercents.isEmpty)
     }
 
     @Test
@@ -644,9 +746,24 @@ struct AntigravityMenuBarVisualParityTests {
                 enabledProviders: [.antigravity],
                 generatedAt: now)
 
+            let combinedPercentWindow = MenuBarMetricWindowResolver.rateWindow(
+                preference: .primaryAndSecondary,
+                provider: .antigravity,
+                snapshot: quotaSnapshot,
+                supportsAverage: false,
+                now: now)
+            let combinedPillText = try #require(StatusItemController.combinedSessionWeeklyDisplayText(
+                for: .antigravity,
+                snapshot: quotaSnapshot,
+                percentWindow: combinedPercentWindow,
+                showUsed: true,
+                showsResetTimeWhenExhausted: true,
+                now: now))
+
             for isDark in [false, true] {
                 let png = try Self.renderProofSheet(
                     isDark: isDark,
+                    combinedPillText: combinedPillText,
                     cardModel: cardModel,
                     widgetSnapshot: widgetSnapshot,
                     now: now)
@@ -660,6 +777,7 @@ struct AntigravityMenuBarVisualParityTests {
 extension AntigravityMenuBarVisualParityTests {
     private static func renderProofSheet(
         isDark: Bool,
+        combinedPillText: String,
         cardModel: UsageMenuCardView.Model,
         widgetSnapshot: WidgetSnapshot,
         now: Date) throws -> Data
@@ -733,7 +851,7 @@ extension AntigravityMenuBarVisualParityTests {
                         .interpolation(.none)
                         .resizable()
                         .frame(width: 24, height: 24)
-                    Text("5h 27% · W 36%")
+                    Text(combinedPillText)
                         .font(.system(size: 13, weight: .medium).monospacedDigit())
                         .foregroundStyle(fg)
                 }
@@ -870,39 +988,36 @@ extension AntigravityMenuBarVisualParityTests {
                 loginMethod: "Pro"))
     }
 
-    private static func makeAntigravityController(
+    private static func makeAntigravityStore(
         suiteName: String,
-        displayMode: MenuBarDisplayMode,
-        showUsed: Bool,
-        showsResetTimeWhenExhausted: Bool) -> (controller: StatusItemController, store: UsageStore)
+        now: Date) -> UsageStore
     {
-        let settings = SettingsStore(
-            configStore: testConfigStore(suiteName: suiteName),
-            zaiTokenStore: NoopZaiTokenStore(),
-            syntheticTokenStore: NoopSyntheticTokenStore())
+        let settings = testSettingsStore(
+            suiteName: suiteName,
+            userDefaults: InMemoryUserDefaults(),
+            keychainAccessPolicy: .init(setDisabled: { _ in }, isExplicitlyDisabled: { true }))
         settings.statusChecksEnabled = false
         settings.refreshFrequency = .manual
         settings.mergeIcons = true
         settings.selectedMenuProvider = .antigravity
-        settings.menuBarDisplayMode = displayMode
-        settings.usageBarsShowUsed = showUsed
-        settings.menuBarShowsResetTimeWhenExhausted = showsResetTimeWhenExhausted
+        settings.menuBarDisplayMode = .percent
+        settings.usageBarsShowUsed = true
+        settings.menuBarShowsResetTimeWhenExhausted = true
         settings.setMenuBarMetricPreference(.primaryAndSecondary, for: .antigravity)
 
         if let metadata = ProviderRegistry.shared.metadata[.antigravity] {
             settings.setProviderEnabled(provider: .antigravity, metadata: metadata, enabled: true)
         }
 
-        let fetcher = UsageFetcher()
-        let store = UsageStore(fetcher: fetcher, browserDetection: BrowserDetection(cacheTTL: 0), settings: settings)
-        let controller = StatusItemController(
-            store: store,
-            settings: settings,
-            account: fetcher.loadAccountInfo(),
-            updater: DisabledUpdaterController(),
-            preferencesSelection: PreferencesSelection(),
-            statusBar: .system)
-        return (controller, store)
+        return UsageStore(
+            fetcher: UsageFetcher(environment: [:]),
+            browserDetection: BrowserDetection(
+                homeDirectory: "/synthetic-antigravity-visual-parity",
+                cacheTTL: 0,
+                now: { now },
+                fileExists: { _ in false },
+                directoryContents: { _ in [] }),
+            settings: settings)
     }
 
     private static func wcagContrastRatio(_ lhs: ProviderColor, _ rhs: ProviderColor) -> Double {
