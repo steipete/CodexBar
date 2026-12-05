@@ -962,6 +962,74 @@ extension AntigravityLocalBreakdownsTests {
         #expect(cancelChecks > 0)
     }
 
+    @Test
+    func `summary title lookup bounds oversized column values and isolates short usable titles`() throws {
+        let fixture = try Fixture()
+        let summaryURL = fixture.root
+            .appendingPathComponent(".gemini/antigravity/conversation_summaries.db", isDirectory: false)
+        let oversizedTitle = String(repeating: "t", count: 128 * 1024)
+        let oversizedPreview = String(repeating: "p", count: 2 * 1024 * 1024)
+        try Self.createConversationSummariesDB(at: summaryURL, rows: [
+            (id: "session-a", title: "Usable Title", preview: oversizedPreview, workspaceURIs: "[]"),
+            (id: "session-b", title: oversizedTitle, preview: "Usable Preview Fallback", workspaceURIs: "[]"),
+            (id: "session-c", title: oversizedTitle, preview: oversizedPreview, workspaceURIs: "[]"),
+            (id: "session-d", title: "Neighbor Title", preview: "", workspaceURIs: "[]"),
+        ])
+
+        let titles = try AntigravityLocalBreakdowns.readSummaryTitles(
+            for: ["session-a", "session-b", "session-c", "session-d"],
+            context: fixture.context)
+        #expect(titles["session-a"] == "Usable Title")
+        #expect(titles["session-b"] == "Usable Preview Fallback")
+        #expect(titles["session-c"] == nil)
+        #expect(titles["session-d"] == "Neighbor Title")
+    }
+
+    @Test
+    func `idle WAL conversation summaries in read only directory recover via immutable fallback unless WAL is active`()
+        throws
+    {
+        let fixture = try Fixture()
+        let summaryDir = fixture.root.appendingPathComponent(".gemini/antigravity", isDirectory: true)
+        let summaryURL = summaryDir.appendingPathComponent("conversation_summaries.db", isDirectory: false)
+        try Self.createConversationSummariesDB(at: summaryURL, rows: [
+            (id: "session-wal-ok", title: "Recovered WAL Title", preview: "", workspaceURIs: "[]"),
+        ])
+
+        do {
+            let walConn = try Fixture.open(summaryURL)
+            defer { sqlite3_close(walConn) }
+            try Fixture.execute(walConn, "PRAGMA journal_mode=WAL")
+        }
+        // An idle WAL database created without an uncommitted transaction leaves no -wal or -shm sidecars.
+        #expect(!FileManager.default.fileExists(atPath: summaryURL.path + "-wal"))
+        #expect(!FileManager.default.fileExists(atPath: summaryURL.path + "-shm"))
+
+        let activeWalURL = URL(fileURLWithPath: summaryURL.path + "-wal")
+        defer {
+            try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: summaryDir.path)
+            try? FileManager.default.setAttributes([.posixPermissions: 0o644], ofItemAtPath: activeWalURL.path)
+        }
+        try FileManager.default.setAttributes([.posixPermissions: 0o555], ofItemAtPath: summaryDir.path)
+
+        let recovered = try AntigravityLocalBreakdowns.readSummaryTitles(
+            for: ["session-wal-ok"],
+            context: fixture.context)
+        #expect(recovered["session-wal-ok"] == "Recovered WAL Title")
+
+        // When a -wal sidecar exists alongside a declined read-only open, SQLiteIdleDatabaseState rejects
+        // immutable fallback so potentially active/uncheckpointed WAL state is not trusted blindly.
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: summaryDir.path)
+        #expect(FileManager.default.createFile(atPath: activeWalURL.path, contents: Data()))
+        try FileManager.default.setAttributes([.posixPermissions: 0], ofItemAtPath: activeWalURL.path)
+        try FileManager.default.setAttributes([.posixPermissions: 0o555], ofItemAtPath: summaryDir.path)
+
+        let blockedWithWal = try AntigravityLocalBreakdowns.readSummaryTitles(
+            for: ["session-wal-ok"],
+            context: fixture.context)
+        #expect(blockedWithWal["session-wal-ok"] == nil)
+    }
+
     private static func snapshot(in fixture: Fixture, historyDays: Int) async throws -> CostUsageTokenSnapshot {
         var options = CostUsageScanner.Options()
         options.calendar = Fixture.calendar

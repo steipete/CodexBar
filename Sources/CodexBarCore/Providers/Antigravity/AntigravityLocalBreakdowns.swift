@@ -307,57 +307,158 @@ enum AntigravityLocalBreakdowns {
     }
 
     #if canImport(SQLite3) || canImport(CSQLite3)
+    private enum SummaryLimits {
+        static let valueBytes: Int32 = 64 * 1024
+    }
+
+    private enum SummaryOpenMode {
+        case readOnly
+        case immutable
+    }
+
+    private struct SummaryAttempt {
+        let titles: [String: String]
+        let cannotOpen: Bool
+    }
+
     private static func readSummaryTitles(
         from databaseURL: URL,
         sessionIDs: [String],
         into titles: inout [String: String],
         checkCancellation: () throws -> Void) throws
     {
+        let attempt = try Self.readSummaryTitles(
+            from: databaseURL,
+            mode: .readOnly,
+            sessionIDs: sessionIDs,
+            checkCancellation: checkCancellation)
+        if !attempt.cannotOpen {
+            for (sessionID, title) in attempt.titles where titles[sessionID] == nil {
+                titles[sessionID] = title
+            }
+            return
+        }
+        // Only fall back to immutable when no -wal sidecar is present and the file stays unchanged throughout.
+        guard let before = SQLiteIdleDatabaseState.read(at: databaseURL) else { return }
+        let fallback = try Self.readSummaryTitles(
+            from: databaseURL,
+            mode: .immutable,
+            sessionIDs: sessionIDs,
+            checkCancellation: checkCancellation)
+        guard SQLiteIdleDatabaseState.read(at: databaseURL) == before else { return }
+        for (sessionID, title) in fallback.titles where titles[sessionID] == nil {
+            titles[sessionID] = title
+        }
+    }
+
+    private static func readSummaryTitles(
+        from databaseURL: URL,
+        mode: SummaryOpenMode,
+        sessionIDs: [String],
+        checkCancellation: () throws -> Void) throws -> SummaryAttempt
+    {
         try checkCancellation()
         try Task.checkCancellation()
         var database: OpaquePointer?
-        guard sqlite3_open_v2(databaseURL.path, &database, SQLITE_OPEN_READONLY, nil) == SQLITE_OK,
-              let database
-        else {
+        let openStatus: Int32 = switch mode {
+        case .readOnly:
+            sqlite3_open_v2(databaseURL.path, &database, SQLITE_OPEN_READONLY, nil)
+        case .immutable:
+            if let uri = SQLiteIdleDatabaseState.immutableURI(for: databaseURL) {
+                sqlite3_open_v2(uri, &database, SQLITE_OPEN_READONLY | SQLITE_OPEN_URI, nil)
+            } else {
+                SQLITE_ERROR
+            }
+        }
+        guard openStatus == SQLITE_OK, let database else {
+            let errCode = database.map { sqlite3_errcode($0) } ?? openStatus
             sqlite3_close(database)
-            return
+            let cannotOpen = openStatus == SQLITE_CANTOPEN || openStatus == SQLITE_READONLY
+                || errCode == SQLITE_CANTOPEN || errCode == SQLITE_READONLY
+            return SummaryAttempt(titles: [:], cannotOpen: cannotOpen)
         }
         defer { sqlite3_close(database) }
         sqlite3_busy_timeout(database, 100)
+        sqlite3_limit(database, SQLITE_LIMIT_LENGTH, SummaryLimits.valueBytes)
 
-        let query = """
-        SELECT substr(title, 1, 256), substr(preview, 1, 256)
+        let titleQuery = """
+        SELECT substr(title, 1, 256)
         FROM conversation_summaries
         WHERE conversation_id = ?1
         LIMIT 1
         """
-        var statement: OpaquePointer?
-        guard sqlite3_prepare_v2(database, query, -1, &statement, nil) == SQLITE_OK,
-              let statement
-        else { return }
-        defer { sqlite3_finalize(statement) }
+        var titleStatement: OpaquePointer?
+        let titlePrepare = sqlite3_prepare_v2(database, titleQuery, -1, &titleStatement, nil)
+        guard titlePrepare == SQLITE_OK, let titleStatement else {
+            let errCode = sqlite3_errcode(database)
+            let cannotOpen = titlePrepare == SQLITE_CANTOPEN || titlePrepare == SQLITE_READONLY
+                || errCode == SQLITE_CANTOPEN || errCode == SQLITE_READONLY
+            return SummaryAttempt(titles: [:], cannotOpen: cannotOpen)
+        }
+        defer { sqlite3_finalize(titleStatement) }
 
+        let previewQuery = """
+        SELECT substr(preview, 1, 256)
+        FROM conversation_summaries
+        WHERE conversation_id = ?1
+        LIMIT 1
+        """
+        var previewStatement: OpaquePointer?
+        let previewPrepare = sqlite3_prepare_v2(database, previewQuery, -1, &previewStatement, nil)
+        guard previewPrepare == SQLITE_OK, let previewStatement else {
+            let errCode = sqlite3_errcode(database)
+            let cannotOpen = previewPrepare == SQLITE_CANTOPEN || previewPrepare == SQLITE_READONLY
+                || errCode == SQLITE_CANTOPEN || errCode == SQLITE_READONLY
+            return SummaryAttempt(titles: [:], cannotOpen: cannotOpen)
+        }
+        defer { sqlite3_finalize(previewStatement) }
+
+        var localTitles: [String: String] = [:]
         let transient = unsafeBitCast(-1, to: sqlite3_destructor_type.self)
         for sessionID in sessionIDs {
             try checkCancellation()
             try Task.checkCancellation()
-            sqlite3_reset(statement)
-            sqlite3_clear_bindings(statement)
-            sqlite3_bind_text(statement, 1, sessionID, -1, transient)
-            let stepResult = sqlite3_step(statement)
-            if stepResult == SQLITE_ROW {
-                if let title = Self.trimmedSQLiteString(statement, column: 0)
-                    ?? Self.trimmedSQLiteString(statement, column: 1)
-                {
-                    titles[sessionID] = title
+            sqlite3_reset(titleStatement)
+            sqlite3_clear_bindings(titleStatement)
+            sqlite3_bind_text(titleStatement, 1, sessionID, -1, transient)
+            let titleStep = sqlite3_step(titleStatement)
+            if titleStep == SQLITE_ROW {
+                if let title = Self.trimmedSQLiteString(titleStatement, column: 0) {
+                    localTitles[sessionID] = title
+                    continue
                 }
-            } else if stepResult == SQLITE_DONE {
+            } else if titleStep == SQLITE_DONE {
+                continue
+            } else if titleStep != SQLITE_TOOBIG {
+                let errCode = sqlite3_errcode(database)
+                let cannotOpen = localTitles.isEmpty && (
+                    titleStep == SQLITE_CANTOPEN || titleStep == SQLITE_READONLY
+                        || errCode == SQLITE_CANTOPEN || errCode == SQLITE_READONLY)
+                // Abandon this database on SQLITE_BUSY or other step errors instead of repeating busy waits.
+                return SummaryAttempt(titles: localTitles, cannotOpen: cannotOpen)
+            }
+
+            try checkCancellation()
+            try Task.checkCancellation()
+            sqlite3_reset(previewStatement)
+            sqlite3_clear_bindings(previewStatement)
+            sqlite3_bind_text(previewStatement, 1, sessionID, -1, transient)
+            let previewStep = sqlite3_step(previewStatement)
+            if previewStep == SQLITE_ROW {
+                if let preview = Self.trimmedSQLiteString(previewStatement, column: 0) {
+                    localTitles[sessionID] = preview
+                }
+            } else if previewStep == SQLITE_DONE || previewStep == SQLITE_TOOBIG {
                 continue
             } else {
-                // Abandon this database on SQLITE_BUSY or other step errors instead of repeating busy waits.
-                break
+                let errCode = sqlite3_errcode(database)
+                let cannotOpen = localTitles.isEmpty && (
+                    previewStep == SQLITE_CANTOPEN || previewStep == SQLITE_READONLY
+                        || errCode == SQLITE_CANTOPEN || errCode == SQLITE_READONLY)
+                return SummaryAttempt(titles: localTitles, cannotOpen: cannotOpen)
             }
         }
+        return SummaryAttempt(titles: localTitles, cannotOpen: false)
     }
 
     private static func trimmedSQLiteString(_ statement: OpaquePointer?, column: Int32) -> String? {
