@@ -186,11 +186,11 @@ let openAIDashboardScrapeScript = """
         if (!trimmed) return null;
         const lower = trimmed.toLowerCase();
         const exact = {
-          pro: 'Pro 20x',
-          prolite: 'Pro 5x',
-          'pro_lite': 'Pro 5x',
-          'pro-lite': 'Pro 5x',
-          'pro lite': 'Pro 5x'
+          pro: 'Pro',
+          prolite: 'Pro Lite',
+          'pro_lite': 'Pro Lite',
+          'pro-lite': 'Pro Lite',
+          'pro lite': 'Pro Lite'
         };
         if (exact[lower]) return exact[lower];
         const cleaned = cleanPlanName(trimmed);
