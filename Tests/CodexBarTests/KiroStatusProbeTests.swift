@@ -1151,13 +1151,18 @@ extension KiroStatusProbeTests {
         })
     }
 
-    @Test
-    func `sums grants in the bonus section and uses the soonest expiry`() throws {
+    @Test(
+        arguments: ["Bonus credits", "Bonus Credits", "bonus credits", "Bonus credits:", "🎁 Bonus Credits:"],
+        [" ", "\n    "])
+    func `sums grants in the bonus section and uses the soonest expiry`(
+        header: String,
+        expirySeparator: String) throws
+    {
         let output = """
         Estimated Usage | resets on 2027-01-01 | KIRO FREE
-        Bonus credits
-        Kiro re:Invent bonus credits: 2.50/10 credits used, expires in 8 days
-        Launch grant: 3.25/20 credits used, expires in 3 days
+        \(header)
+        Kiro re:Invent bonus credits: 1,234.5/4,000 credits used,\(expirySeparator)expires in 3 days
+        Launch grant: 3.25/20 credits used, expires in 8 days
         Other grant: 1/5 credits used
         Credits (0.00 of 50 covered in plan), 0.0%
         Unrelated usage: 10/100 credits used, expires in 1 day
@@ -1165,8 +1170,8 @@ extension KiroStatusProbeTests {
 
         let snapshot = try KiroStatusProbe().parse(output: output)
 
-        #expect(snapshot.bonusCreditsUsed == 6.75)
-        #expect(snapshot.bonusCreditsTotal == 35)
+        #expect(snapshot.bonusCreditsUsed == 1238.75)
+        #expect(snapshot.bonusCreditsTotal == 4025)
         #expect(snapshot.bonusExpiryDays == 3)
     }
 
@@ -1325,12 +1330,12 @@ extension KiroStatusProbeTests {
         #expect(snapshot.resetsAt != nil)
     }
 
-    @Test
-    func `parses kiro cli two usage format`() throws {
+    @Test(arguments: [" ", "\n    "])
+    func `parses kiro cli two usage format`(expirySeparator: String) throws {
         let output = """
         \u{001B}[1mEstimated Usage\u{001B}[0m | resets on 2026-06-01 | \u{001B}[mKIRO FREE\u{001B}[0m
 
-        🎁 Bonus credits: 45.53/2000 credits used, expires in 19 days
+        🎁 Bonus credits: 45.53/2000 credits used,\(expirySeparator)expires in 19 days
 
         \u{001B}[1mCredits\u{001B}[0m (0.17 of 50 covered in plan)
         ████████████████████████████████████████████████████████████████████████████████ 0%
