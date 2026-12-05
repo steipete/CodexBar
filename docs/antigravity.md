@@ -381,9 +381,11 @@ Quota values, account ownership, and family selection remain unchanged.
   metrics retain their existing selection policies.
 - To pin both weekly allowances, open **Settings → Display → Menu Bar → Layout**, select **Antigravity**,
   and add **Gemini weekly %** and **Claude/GPT weekly %** from Usage. Add a **Line break** between them for
-  a stacked display. These choices appear when the corresponding known quota-summary windows are available;
-  a missing or unknown family allowance hides only its token, without substituting its session quota or the
-  other family's weekly quota. The existing **Weekly %** token still shows the most constrained family.
+  a stacked display. In English, the menu bar uses `G W` and `C/G W`, respectively; labels are localized and
+  VoiceOver keeps the full titles. These choices appear when the corresponding known quota-summary windows
+  are available. A saved token shows a dash for a missing or unknown family allowance, without substituting
+  its session quota or the other family's weekly quota. The existing **Weekly %** token still shows the most
+  constrained family.
 - Antigravity reports every model family the plan covers, so an account that only uses Gemini still receives a
   Claude/GPT pair pinned at 0%. Menu cards and widgets hide a family once every lane in it reports known zero usage.
   A family with unknown usage stays visible, and every family remains visible when all are untouched, for example

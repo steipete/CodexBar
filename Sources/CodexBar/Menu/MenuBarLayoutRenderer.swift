@@ -755,7 +755,7 @@ final class MenuBarLayoutRenderer {
         guard laneMatches.isEmpty, extraMatches.count == 1, let extra = extraMatches.first,
               let title = data.extraTitle(extra.id)
         else { return nil }
-        let short = data.descriptor?.menuBarMetrics.namedExtraShortLabels[extra.id] ?? title
+        let short = data.descriptor?.menuBarMetrics.namedExtraShortLabels[extra.id].map(L) ?? title
         return (short, title)
     }
 
@@ -1125,7 +1125,7 @@ final class MenuBarLayoutRenderer {
         let accessibility = resolvedValue.isAvailable
             ? L("%@ %@", title, resolvedValue.text)
             : L("%@ unavailable", title)
-        let shortLabel = data.descriptor?.menuBarMetrics.namedExtraShortLabels[id]
+        let shortLabel = data.descriptor?.menuBarMetrics.namedExtraShortLabels[id].map(L)
         return self.textToken(
             L("%@ %@", shortLabel ?? title, resolvedValue.text),
             accessibilityText: accessibility,
