@@ -495,6 +495,7 @@ jobs:
           BIN="$BIN_DIR/CodexBarCLI"
           file "$BIN"
           bash Scripts/check-linux-cli-codex-cost-smoke.sh "$BIN"
+          python3 Scripts/check-linux-plugin-http-smoke.py "$BIN"
 
   build-linux-cli:
     needs: changes

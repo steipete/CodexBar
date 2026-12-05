@@ -1,9 +1,25 @@
 #include "../ProviderIconProvider.h"
+#include "../TrayIcon.h"
 #include <QtTest>
 
 class ProviderIconsTest : public QObject {
     Q_OBJECT
 private slots:
+    void trayMetersDistinguishAbsentWindowsFromZeroRemaining() {
+        const QVariantMap settings{{"quotaDisplay", "remaining"}, {"warningColors", false}};
+        const QVariantMap quota{{"remaining", 52.0}};
+        const QColor highlight("#318ac7");
+        const auto single = trayMeterPixmap({quota}, settings, false, highlight).toImage();
+        QVERIFY(single.pixelColor(32, 32).alpha() > 0);
+        QCOMPARE(single.pixelColor(32, 16).alpha(), 0);
+        const auto two = trayMeterPixmap({quota, QVariantMap{{"remaining", 0.0}}},
+                                         settings, false, highlight).toImage();
+        QVERIFY(two.pixelColor(32, 16).alpha() > 0);
+        QCOMPARE(two.pixelColor(32, 44), QColor("#777777"));
+        const auto missing = trayMeterPixmap({}, settings, false, highlight).toImage();
+        QCOMPARE(missing.pixelColor(32, 16), QColor("#777777"));
+        QCOMPARE(missing.pixelColor(32, 44), QColor("#777777"));
+    }
     void missingAssetUsesVisibleMonogram() {
         ProviderIconProvider provider;
         for (const auto &name : {"openai", "azure-openai", "alibabatokenplan", "moonshot"}) {
