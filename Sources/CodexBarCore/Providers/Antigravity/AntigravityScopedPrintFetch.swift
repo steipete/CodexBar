@@ -232,7 +232,9 @@ enum AntigravityScopedAgyStaging {
             let (data, response) = try await (dataLoader ?? { try await session.data(for: $0) })(request)
             try Task.checkCancellation()
             guard let http = response as? HTTPURLResponse, http.statusCode == 200,
-                  let json = try JSONSerialization.jsonObject(with: data) as? [String: Any]
+                  let json = try JSONSerialization.jsonObject(with: data) as? [String: Any],
+                  !AntigravityOAuthCredentials.isEmailVerifiedFalse(json["verified_email"]),
+                  !AntigravityOAuthCredentials.isEmailVerifiedFalse(json["email_verified"])
             else { return nil }
             return self.normalizedEmail(json["email"] as? String)
         } catch {

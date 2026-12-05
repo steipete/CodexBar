@@ -1438,6 +1438,88 @@ extension AntigravityAccountIdentityTests {
         #expect(kill(childPID, 0) != 0)
     }
 
+    #if os(macOS)
+    @Test
+    func `scoped print rejects unverified userinfo email before persisting or emitting widget owner`() async throws {
+        let tempDir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("agy-scoped-unverified-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: tempDir) }
+
+        let tokenOnlyCredentials = AntigravityOAuthCredentials(
+            accessToken: "initial-access",
+            refreshToken: "initial-refresh",
+            expiryDate: Date().addingTimeInterval(3600),
+            idToken: nil,
+            email: "dev@example.com")
+        let tokenValue = try AntigravityOAuthCredentialsStore.tokenAccountValue(for: tokenOnlyCredentials)
+        let refreshedIDToken = try Self.makeIDToken(payload: [
+            "sub": "sub-scoped-1",
+            "email": "dev@example.com",
+            "email_verified": true,
+        ])
+        let fakeBinary = try Self.writeScopedRefreshFakeAgy(
+            in: tempDir,
+            refreshedIDToken: refreshedIDToken,
+            remainingFraction: 0.7)
+        let environment = [
+            "PATH": "/usr/bin:/bin",
+            AntigravityOAuthCredentialsStore.environmentCredentialsKey: tokenValue,
+        ]
+
+        let rejectedPayloads: [[String: Any]] = [
+            ["email": "dev@example.com", "verified_email": false],
+            ["email": "dev@example.com", "email_verified": "false"],
+        ]
+        for payload in rejectedPayloads {
+            let bodyData = try JSONSerialization.data(withJSONObject: payload)
+            actor PersistTracker {
+                var called = false
+                func markCalled() {
+                    self.called = true
+                }
+            }
+            let tracker = PersistTracker()
+            await #expect(throws: AntigravityScopedStagingError.identityUnverifiable) {
+                _ = try await AntigravityCLIHTTPSFetchStrategy().fetchScopedPrintUsage(
+                    binary: fakeBinary.path,
+                    environment: environment,
+                    dataLoader: { request in
+                        let url = try #require(request.url)
+                        let response = HTTPURLResponse(
+                            url: url, statusCode: 200, httpVersion: nil, headerFields: nil)!
+                        return (bodyData, response)
+                    },
+                    credentialsUpdateHandler: { _ in
+                        await tracker.markCalled()
+                    })
+            }
+            #expect(await !tracker.called)
+        }
+
+        let acceptedPayloads: [[String: Any]] = [
+            ["email": "dev@example.com", "verified_email": true],
+            ["email": "dev@example.com"],
+        ]
+        let expectedOwner = AntigravityVerifiedAccountOwner.ownerID(subject: nil, email: "dev@example.com")
+        for payload in acceptedPayloads {
+            let bodyData = try JSONSerialization.data(withJSONObject: payload)
+            let result = try await AntigravityCLIHTTPSFetchStrategy().fetchScopedPrintUsage(
+                binary: fakeBinary.path,
+                environment: environment,
+                dataLoader: { request in
+                    let url = try #require(request.url)
+                    let response = HTTPURLResponse(
+                        url: url, statusCode: 200, httpVersion: nil, headerFields: nil)!
+                    return (bodyData, response)
+                })
+            let identity = try #require(result.usage.identity(for: .antigravity))
+            #expect(identity.accountID == nil)
+            #expect(identity.widgetAccountOwnerID == expectedOwner)
+        }
+    }
+    #endif
+
     private struct StubClaudeFetcher: ClaudeUsageFetching {
         func loadLatestUsage(model _: String) async throws -> ClaudeUsageSnapshot {
             throw ClaudeUsageError.parseFailed("stub")
