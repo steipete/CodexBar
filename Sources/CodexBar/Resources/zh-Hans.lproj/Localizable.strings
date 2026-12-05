@@ -2859,6 +2859,13 @@
 "TrustedRouter is rate limiting requests. Try again later." = "TrustedRouter 正在限制请求频率。请稍后重试。";
 "TrustedRouter request failed. Try refreshing later." = "TrustedRouter 请求失败。请稍后尝试刷新。";
 "TrustedRouter returned an unrecognized response. Update CodexBar and try again." = "TrustedRouter 返回了无法识别的响应。请更新 CodexBar 后重试。";
+
+"Morse" = "Morse";
+"Show Morse usage" = "显示 Morse 用量";
+"Morse is rate limiting requests. Try again later." = "Morse 正在限制请求频率。请稍后重试。";
+"Morse request failed. Try refreshing later." = "Morse 请求失败。请稍后尝试刷新。";
+"Morse returned an unrecognized response. Update CodexBar and try again." = "Morse 返回了无法识别的响应。请更新 CodexBar 后重试。";
+
 "MiMo returned an unrecognized response. Update CodexBar and try again." = "MiMo 返回了无法识别的响应。请更新 CodexBar 后重试。";
 "China mainland" = "中国大陆";
 "Singapore" = "新加坡";

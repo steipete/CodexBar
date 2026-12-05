@@ -2872,6 +2872,13 @@
 "TrustedRouter is rate limiting requests. Try again later." = "TrustedRouter is rate limiting requests. Try again later.";
 "TrustedRouter request failed. Try refreshing later." = "TrustedRouter request failed. Try refreshing later.";
 "TrustedRouter returned an unrecognized response. Update CodexBar and try again." = "TrustedRouter returned an unrecognized response. Update CodexBar and try again.";
+
+"Morse" = "Morse";
+"Show Morse usage" = "Show Morse usage";
+"Morse is rate limiting requests. Try again later." = "Morse is rate limiting requests. Try again later.";
+"Morse request failed. Try refreshing later." = "Morse request failed. Try refreshing later.";
+"Morse returned an unrecognized response. Update CodexBar and try again." = "Morse returned an unrecognized response. Update CodexBar and try again.";
+
 "MiMo returned an unrecognized response. Update CodexBar and try again." = "MiMo returned an unrecognized response. Update CodexBar and try again.";
 "China mainland" = "China mainland";
 "Singapore" = "Singapore";
