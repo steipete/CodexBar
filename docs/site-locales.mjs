@@ -98,7 +98,7 @@ export const localeCatalog = [
 export const localeMessages = {
   "en": {
     "meta.title": "CodexBar — every AI coding limit in your menu bar",
-    "meta.description": "A tiny macOS menu bar app that tracks AI coding-provider usage windows, credits, costs, and resets across 115 providers — Codex, OpenAI, Claude, Grok Build, Gemini, Copilot, LiteLLM, Helmcode, v0, TypeSafe, and more.",
+    "meta.description": "A tiny macOS menu bar app that tracks AI coding-provider usage windows, credits, costs, and resets across 115 providers — Codex, OpenAI, Claude, Cursor, Gemini, Copilot, LiteLLM, Helmcode, v0, TypeSafe, and more.",
     "meta.ogDescription": "Track usage windows, credits, and resets across 115 AI coding providers from your macOS menu bar.",
     "nav.primary": "Primary",
     "nav.language": "Language",
@@ -238,7 +238,7 @@ export const localeMessages = {
   },
   "zh-CN": {
     "meta.title": "CodexBar — 菜单栏中的每个 AI 编码限制",
-    "meta.description": "一个微小的 macOS 菜单栏应用程序，可跟踪 115 个提供商（Codex、OpenAI、Claude、Grok Build、Gemini、Copilot、LiteLLM、Helmcode、v0、TypeSafe 等）的 AI 编码提供商使用窗口、积分、成本和重置。",
+    "meta.description": "一个微小的 macOS 菜单栏应用程序，可跟踪 115 个提供商（Codex、OpenAI、Claude、Cursor、Gemini、Copilot、LiteLLM、Helmcode、v0、TypeSafe 等）的 AI 编码提供商使用窗口、积分、成本和重置。",
     "meta.ogDescription": "从您的 macOS 菜单栏跟踪 115 个 AI 编码提供商的使用窗口、积分和重置。",
     "nav.primary": "基本的",
     "nav.language": "语言",
@@ -378,7 +378,7 @@ export const localeMessages = {
   },
   "zh-TW": {
     "meta.title": "CodexBar — 功能表列中的每個 AI 編碼限制",
-    "meta.description": "一個微小的 macOS 功能表列應用程序，可追蹤 115 個提供者（Codex、OpenAI、Claude、Grok Build、Gemini、Copilot、LiteLLM、Helmcode、v0、TypeSafe 等）的 AI 編碼提供者使用視窗、積分、成本和重設。",
+    "meta.description": "一個微小的 macOS 功能表列應用程序，可追蹤 115 個提供者（Codex、OpenAI、Claude、Cursor、Gemini、Copilot、LiteLLM、Helmcode、v0、TypeSafe 等）的 AI 編碼提供者使用視窗、積分、成本和重設。",
     "meta.ogDescription": "從您的 macOS 功能表列追蹤 115 個 AI 編碼提供者的使用視窗、積分和重設。",
     "nav.primary": "基本的",
     "nav.language": "語言",
@@ -518,7 +518,7 @@ export const localeMessages = {
   },
   "ja-JP": {
     "meta.title": "CodexBar — メニュー バーのすべての AI コーディング制限",
-    "meta.description": "小さな macOS メニュー バー アプリ。Codex、OpenAI、Claude、Grok Build、Gemini、Copilot、LiteLLM、Helmcode、v0、TypeSafe など、115 のプロバイダーにわたる AI コーディング プロバイダーの使用期間、クレジット、コスト、リセットを追跡します。",
+    "meta.description": "小さな macOS メニュー バー アプリ。Codex、OpenAI、Claude、Cursor、Gemini、Copilot、LiteLLM、Helmcode、v0、TypeSafe など、115 のプロバイダーにわたる AI コーディング プロバイダーの使用期間、クレジット、コスト、リセットを追跡します。",
     "meta.ogDescription": "macOS メニュー バーから、115 の AI コーディング プロバイダーにわたる使用期間、クレジット、リセットを追跡します。",
     "nav.primary": "主要な",
     "nav.language": "言語",
@@ -658,7 +658,7 @@ export const localeMessages = {
   },
   "es": {
     "meta.title": "CodexBar: cada límite de codificación de IA en tu barra de menú",
-    "meta.description": "Una pequeña aplicación de barra de menú macOS que rastrea las ventanas de uso, los créditos, los costos y los restablecimientos de los proveedores de codificación de IA en 115 proveedores: Codex, OpenAI, Claude, Grok Build, Gemini, Copilot, LiteLLM, Helmcode, v0, TypeSafe y más.",
+    "meta.description": "Una pequeña aplicación de barra de menú macOS que rastrea las ventanas de uso, los créditos, los costos y los restablecimientos de los proveedores de codificación de IA en 115 proveedores: Codex, OpenAI, Claude, Cursor, Gemini, Copilot, LiteLLM, Helmcode, v0, TypeSafe y más.",
     "meta.ogDescription": "Realice un seguimiento de las ventanas de uso, los créditos y los restablecimientos en 115 proveedores de codificación de IA desde su barra de menú macOS.",
     "nav.primary": "Primario",
     "nav.language": "Idioma",
@@ -798,7 +798,7 @@ export const localeMessages = {
   },
   "pt-BR": {
     "meta.title": "CodexBar — todos os limites de codificação de IA na sua barra de menu",
-    "meta.description": "Um pequeno aplicativo de barra de menu macOS que rastreia janelas de uso, créditos, custos e redefinições do provedor de codificação de IA em 115 provedores — Codex, OpenAI, Claude, Grok Build, Gemini, Copilot, LiteLLM, Helmcode, v0, TypeSafe e muito mais.",
+    "meta.description": "Um pequeno aplicativo de barra de menu macOS que rastreia janelas de uso, créditos, custos e redefinições do provedor de codificação de IA em 115 provedores — Codex, OpenAI, Claude, Cursor, Gemini, Copilot, LiteLLM, Helmcode, v0, TypeSafe e muito mais.",
     "meta.ogDescription": "Rastreie janelas de uso, créditos e redefinições em 115 provedores de codificação de IA na barra de menu macOS.",
     "nav.primary": "Primário",
     "nav.language": "Linguagem",
@@ -938,7 +938,7 @@ export const localeMessages = {
   },
   "ko": {
     "meta.title": "CodexBar — 메뉴 표시줄의 모든 AI 코딩 제한",
-    "meta.description": "Codex, OpenAI, Claude, Grok Build, Gemini, Copilot, LiteLLM, Helmcode, v0, TypeSafe 등 115개 제공자 전체에서 AI 코딩 제공자 사용 창, 크레딧, 비용 및 재설정을 추적하는 작은 macOS 메뉴 표시줄 앱입니다.",
+    "meta.description": "Codex, OpenAI, Claude, Cursor, Gemini, Copilot, LiteLLM, Helmcode, v0, TypeSafe 등 115개 제공자 전체에서 AI 코딩 제공자 사용 창, 크레딧, 비용 및 재설정을 추적하는 작은 macOS 메뉴 표시줄 앱입니다.",
     "meta.ogDescription": "macOS 메뉴 표시줄에서 115개 AI 코딩 제공업체의 사용 기간, 크레딧 및 재설정을 추적하세요.",
     "nav.primary": "주요한",
     "nav.language": "언어",
@@ -1078,7 +1078,7 @@ export const localeMessages = {
   },
   "de": {
     "meta.title": "CodexBar – alle Limits Ihrer KI-Coding-Tools in der Menüleiste",
-    "meta.description": "Eine kleine macOS-Menüleisten-App, die Nutzungslimits, Guthaben, Kosten und Resets von 115 KI-Coding-Anbietern im Blick behält – Codex, OpenAI, Claude, Grok Build, Gemini, Copilot, LiteLLM, Helmcode, v0, TypeSafe und mehr.",
+    "meta.description": "Eine kleine macOS-Menüleisten-App, die Nutzungslimits, Guthaben, Kosten und Resets von 115 KI-Coding-Anbietern im Blick behält – Codex, OpenAI, Claude, Cursor, Gemini, Copilot, LiteLLM, Helmcode, v0, TypeSafe und mehr.",
     "meta.ogDescription": "Nutzungslimits, Guthaben und Resets von 115 KI-Coding-Anbietern direkt in Ihrer macOS-Menüleiste.",
     "nav.primary": "Primär",
     "nav.language": "Sprache",
@@ -1218,7 +1218,7 @@ export const localeMessages = {
   },
   "fr": {
     "meta.title": "CodexBar — chaque limite de codage IA dans votre barre de menus",
-    "meta.description": "Une petite application de barre de menus macOS qui suit les fenêtres d'utilisation, les crédits, les coûts et les réinitialisations des fournisseurs de codage d'IA sur 115 fournisseurs : Codex, OpenAI, Claude, Grok Build, Gemini, Copilot, LiteLLM, Helmcode, v0, TypeSafe, et plus encore.",
+    "meta.description": "Une petite application de barre de menus macOS qui suit les fenêtres d'utilisation, les crédits, les coûts et les réinitialisations des fournisseurs de codage d'IA sur 115 fournisseurs : Codex, OpenAI, Claude, Cursor, Gemini, Copilot, LiteLLM, Helmcode, v0, TypeSafe, et plus encore.",
     "meta.ogDescription": "Suivez les fenêtres d'utilisation, les crédits et les réinitialisations auprès de 115 fournisseurs de codage d'IA à partir de votre barre de menus macOS.",
     "nav.primary": "Primaire",
     "nav.language": "Langue",
@@ -1358,7 +1358,7 @@ export const localeMessages = {
   },
   "ar": {
     "meta.title": "CodexBar — كل حد لترميز الذكاء الاصطناعي في شريط القائمة",
-    "meta.description": "تطبيق شريط قوائم macOS صغير الحجم يتتبع نوافذ استخدام موفر ترميز الذكاء الاصطناعي، والائتمانات، والتكاليف، وعمليات إعادة التعيين عبر 115 موفرًا - Codex، وOpenAI، وClaude، وGrok Build، وGemini، وCopilot، وLiteLLM، Helmcode، v0، TypeSafe، والمزيد.",
+    "meta.description": "تطبيق شريط قوائم macOS صغير الحجم يتتبع نوافذ استخدام موفر ترميز الذكاء الاصطناعي، والائتمانات، والتكاليف، وعمليات إعادة التعيين عبر 115 موفرًا - Codex، وOpenAI، وClaude، وCursor، وGemini، وCopilot، وLiteLLM، Helmcode، v0، TypeSafe، والمزيد.",
     "meta.ogDescription": "تتبع نوافذ الاستخدام والأرصدة وعمليات إعادة التعيين عبر 115 موفرًا لترميز الذكاء الاصطناعي من شريط القائمة macOS.",
     "nav.primary": "أساسي",
     "nav.language": "لغة",
@@ -1498,7 +1498,7 @@ export const localeMessages = {
   },
   "it": {
     "meta.title": "CodexBar: ogni limite di codifica AI nella barra dei menu",
-    "meta.description": "Una piccola app della barra dei menu macOS che tiene traccia delle finestre di utilizzo, dei crediti, dei costi e dei ripristini del fornitore di codifica AI tra 115 fornitori: Codex, OpenAI, Claude, Grok Build, Gemini, Copilot, LiteLLM, Helmcode, v0, TypeSafe e altri.",
+    "meta.description": "Una piccola app della barra dei menu macOS che tiene traccia delle finestre di utilizzo, dei crediti, dei costi e dei ripristini del fornitore di codifica AI tra 115 fornitori: Codex, OpenAI, Claude, Cursor, Gemini, Copilot, LiteLLM, Helmcode, v0, TypeSafe e altri.",
     "meta.ogDescription": "Tieni traccia delle finestre di utilizzo, dei crediti e dei ripristini tra 115 fornitori di codifica AI dalla barra dei menu macOS.",
     "nav.primary": "Primario",
     "nav.language": "Lingua",
@@ -1638,7 +1638,7 @@ export const localeMessages = {
   },
   "vi": {
     "meta.title": "CodexBar — mọi giới hạn mã hóa AI trong thanh menu của bạn",
-    "meta.description": "Một ứng dụng thanh menu macOS nhỏ theo dõi khoảng thời gian sử dụng, tín dụng, chi phí và đặt lại của nhà cung cấp mã hóa AI trên 115 nhà cung cấp — Codex, OpenAI, Claude, Grok Build, Gemini, Copilot, LiteLLM, Helmcode, v0, TypeSafe, v.v.",
+    "meta.description": "Một ứng dụng thanh menu macOS nhỏ theo dõi khoảng thời gian sử dụng, tín dụng, chi phí và đặt lại của nhà cung cấp mã hóa AI trên 115 nhà cung cấp — Codex, OpenAI, Claude, Cursor, Gemini, Copilot, LiteLLM, Helmcode, v0, TypeSafe, v.v.",
     "meta.ogDescription": "Theo dõi khoảng thời gian sử dụng, tín dụng và đặt lại trên 115 nhà cung cấp mã hóa AI từ thanh menu macOS của bạn.",
     "nav.primary": "Sơ đẳng",
     "nav.language": "Ngôn ngữ",
@@ -1778,7 +1778,7 @@ export const localeMessages = {
   },
   "nl": {
     "meta.title": "CodexBar — elke AI-coderingslimiet in uw menubalk",
-    "meta.description": "Een kleine macOS menubalk-app die gebruiksperioden, tegoeden, kosten en resets van AI-coderingsproviders bijhoudt bij 115 providers: Codex, OpenAI, Claude, Grok Build, Gemini, Copilot, LiteLLM, Helmcode, v0, TypeSafe en meer.",
+    "meta.description": "Een kleine macOS menubalk-app die gebruiksperioden, tegoeden, kosten en resets van AI-coderingsproviders bijhoudt bij 115 providers: Codex, OpenAI, Claude, Cursor, Gemini, Copilot, LiteLLM, Helmcode, v0, TypeSafe en meer.",
     "meta.ogDescription": "Houd gebruiksvensters, tegoeden en resets bij van 115 leveranciers van AI-codering via uw macOS-menubalk.",
     "nav.primary": "Primair",
     "nav.language": "Taal",
@@ -1918,7 +1918,7 @@ export const localeMessages = {
   },
   "tr": {
     "meta.title": "CodexBar — menü çubuğunuzdaki tüm AI kodlama limitleri",
-    "meta.description": "AI kodlama sağlayıcısı kullanım pencerelerini, kredilerini, maliyetlerini izleyen ve Codex, OpenAI, Claude, Grok Build, Gemini, Copilot, LiteLLM, Helmcode, v0, TypeSafe ve daha fazlası olmak üzere 115 sağlayıcı genelinde sıfırlamaları izleyen küçük bir macOS menü çubuğu uygulaması.",
+    "meta.description": "AI kodlama sağlayıcısı kullanım pencerelerini, kredilerini, maliyetlerini izleyen ve Codex, OpenAI, Claude, Cursor, Gemini, Copilot, LiteLLM, Helmcode, v0, TypeSafe ve daha fazlası olmak üzere 115 sağlayıcı genelinde sıfırlamaları izleyen küçük bir macOS menü çubuğu uygulaması.",
     "meta.ogDescription": "macOS menü çubuğunu kullanarak 115 AI kodlama sağlayıcısındaki kullanım pencerelerini, kredileri ve sıfırlamaları izleyin.",
     "nav.primary": "Öncelik",
     "nav.language": "Dil",
@@ -2058,7 +2058,7 @@ export const localeMessages = {
   },
   "uk": {
     "meta.title": "CodexBar — кожне обмеження кодування AI у вашій панелі меню",
-    "meta.description": "Маленький додаток macOS на панелі меню, який відстежує вікна використання постачальників кодування штучного інтелекту, кредити, витрати та скидання 115 постачальників — Codex, OpenAI, Claude, Grok Build, Gemini, Copilot, LiteLLM, Helmcode, v0, TypeSafe тощо.",
+    "meta.description": "Маленький додаток macOS на панелі меню, який відстежує вікна використання постачальників кодування штучного інтелекту, кредити, витрати та скидання 115 постачальників — Codex, OpenAI, Claude, Cursor, Gemini, Copilot, LiteLLM, Helmcode, v0, TypeSafe тощо.",
     "meta.ogDescription": "Відстежуйте вікна використання, кредити та скидання 115 постачальників кодування ШІ за допомогою панелі меню macOS.",
     "nav.primary": "Первинний",
     "nav.language": "Мова",
@@ -2198,7 +2198,7 @@ export const localeMessages = {
   },
   "ru": {
     "meta.title": "CodexBar — все лимиты AI-кодинга в вашей строке меню",
-    "meta.description": "Небольшое приложение для строки меню macOS, которое отслеживает окна использования, кредиты, расходы и сбросы лимитов у 115 AI-провайдеров для кодинга — Codex, OpenAI, Claude, Grok Build, Gemini, Copilot, LiteLLM, Helmcode, v0, TypeSafe и других.",
+    "meta.description": "Небольшое приложение для строки меню macOS, которое отслеживает окна использования, кредиты, расходы и сбросы лимитов у 115 AI-провайдеров для кодинга — Codex, OpenAI, Claude, Cursor, Gemini, Copilot, LiteLLM, Helmcode, v0, TypeSafe и других.",
     "meta.ogDescription": "Отслеживайте окна использования, кредиты и сбросы лимитов у 115 AI-провайдеров для кодинга прямо из строки меню macOS.",
     "nav.primary": "Основная навигация",
     "nav.language": "Язык",
@@ -2338,7 +2338,7 @@ export const localeMessages = {
   },
   "id": {
     "meta.title": "CodexBar — setiap batas pengkodean AI di bilah menu Anda",
-    "meta.description": "Aplikasi bilah menu macOS kecil yang melacak periode penggunaan, kredit, biaya, dan penyetelan ulang penyedia pengkodean AI di 115 penyedia — Codex, OpenAI, Claude, Grok Build, Gemini, Copilot, LiteLLM, Helmcode, v0, TypeSafe, dan banyak lagi.",
+    "meta.description": "Aplikasi bilah menu macOS kecil yang melacak periode penggunaan, kredit, biaya, dan penyetelan ulang penyedia pengkodean AI di 115 penyedia — Codex, OpenAI, Claude, Cursor, Gemini, Copilot, LiteLLM, Helmcode, v0, TypeSafe, dan banyak lagi.",
     "meta.ogDescription": "Lacak jangka waktu penggunaan, kredit, dan penyetelan ulang di 115 penyedia pengkodean AI dari bilah menu macOS Anda.",
     "nav.primary": "Utama",
     "nav.language": "Bahasa",
@@ -2478,7 +2478,7 @@ export const localeMessages = {
   },
   "pl": {
     "meta.title": "CodexBar — każdy limit kodowania AI na pasku menu",
-    "meta.description": "Mała aplikacja z paskiem menu macOS, która śledzi okna użycia dostawcy kodowania AI, kredyty, koszty i resety u 115 dostawców — Codex, OpenAI, Claude, Grok Build, Gemini, Copilot, LiteLLM, Helmcode, v0, TypeSafe i nie tylko.",
+    "meta.description": "Mała aplikacja z paskiem menu macOS, która śledzi okna użycia dostawcy kodowania AI, kredyty, koszty i resety u 115 dostawców — Codex, OpenAI, Claude, Cursor, Gemini, Copilot, LiteLLM, Helmcode, v0, TypeSafe i nie tylko.",
     "meta.ogDescription": "Śledź okresy użytkowania, kredyty i resety u 115 dostawców kodowania AI za pomocą paska menu macOS.",
     "nav.primary": "Podstawowy",
     "nav.language": "Język",
@@ -2618,7 +2618,7 @@ export const localeMessages = {
   },
   "fa": {
     "meta.title": "CodexBar - هر محدودیت کدنویسی هوش مصنوعی در نوار منو شما",
-    "meta.description": "یک برنامه نوار منو کوچک macOS که پنجره‌های استفاده از ارائه‌دهنده کدنویسی هوش مصنوعی، اعتبارات، هزینه‌ها، و بازنشانی را در بین 115 ارائه‌دهنده - Codex، OpenAI، Claude، Grok Build، Gemini، Copilot، LiteLLM، Helmcode، v0، TypeSafe و موارد دیگر بازنشانی می‌کند.",
+    "meta.description": "یک برنامه نوار منو کوچک macOS که پنجره‌های استفاده از ارائه‌دهنده کدنویسی هوش مصنوعی، اعتبارات، هزینه‌ها، و بازنشانی را در بین 115 ارائه‌دهنده - Codex، OpenAI، Claude، Cursor، Gemini، Copilot، LiteLLM، Helmcode، v0، TypeSafe و موارد دیگر بازنشانی می‌کند.",
     "meta.ogDescription": "پنجره‌های استفاده، اعتبارات و بازنشانی‌ها را در بین 115 ارائه‌دهنده کدنویسی هوش مصنوعی از نوار منوی macOS خود ردیابی کنید.",
     "nav.primary": "اولیه",
     "nav.language": "زبان",
@@ -2758,7 +2758,7 @@ export const localeMessages = {
   },
   "th": {
     "meta.title": "CodexBar — ทุกขีดจำกัดการเข้ารหัส AI ในแถบเมนูของคุณ",
-    "meta.description": "แอปแถบเมนู macOS ขนาดเล็กที่ติดตามกรอบเวลาการใช้งานของผู้ให้บริการเข้ารหัส AI เครดิต ต้นทุน และการรีเซ็ตในผู้ให้บริการ 115 ราย — Codex, OpenAI, Claude, Grok Build, Gemini, Copilot, LiteLLM, Helmcode, v0, TypeSafe และอีกมากมาย",
+    "meta.description": "แอปแถบเมนู macOS ขนาดเล็กที่ติดตามกรอบเวลาการใช้งานของผู้ให้บริการเข้ารหัส AI เครดิต ต้นทุน และการรีเซ็ตในผู้ให้บริการ 115 ราย — Codex, OpenAI, Claude, Cursor, Gemini, Copilot, LiteLLM, Helmcode, v0, TypeSafe และอีกมากมาย",
     "meta.ogDescription": "ติดตามกรอบเวลาการใช้งาน เครดิต และการรีเซ็ตในผู้ให้บริการการเข้ารหัส AI 115 รายจากแถบเมนู macOS",
     "nav.primary": "หลัก",
     "nav.language": "ภาษา",
@@ -2898,7 +2898,7 @@ export const localeMessages = {
   },
   "gl": {
     "meta.title": "CodexBar — todos os límites de programación con IA na túa barra de menús",
-    "meta.description": "Unha pequena aplicación de barra de menús para macOS que controla as xanelas de uso, os créditos, os custos e os restablecementos de 115 provedores de programación con IA — Codex, OpenAI, Claude, Grok Build, Gemini, Copilot, LiteLLM, Helmcode, v0, TypeSafe e máis.",
+    "meta.description": "Unha pequena aplicación de barra de menús para macOS que controla as xanelas de uso, os créditos, os custos e os restablecementos de 115 provedores de programación con IA — Codex, OpenAI, Claude, Cursor, Gemini, Copilot, LiteLLM, Helmcode, v0, TypeSafe e máis.",
     "meta.ogDescription": "Controla as xanelas de uso, os créditos e os restablecementos de 115 provedores de programación con IA desde a barra de menús de macOS.",
     "nav.primary": "Principal",
     "nav.language": "Idioma",
@@ -3038,7 +3038,7 @@ export const localeMessages = {
   },
   "ca": {
     "meta.title": "CodexBar: tots els límits de la programació amb IA a la barra de menús",
-    "meta.description": "Una petita aplicació de barra de menús per a macOS que fa un seguiment de les finestres d'ús, els crèdits, els costos i els restabliments dels proveïdors de programació amb IA: 115 proveïdors, entre els quals Codex, OpenAI, Claude, Grok Build, Gemini, Copilot, LiteLLM, Helmcode, v0, TypeSafe i més.",
+    "meta.description": "Una petita aplicació de barra de menús per a macOS que fa un seguiment de les finestres d'ús, els crèdits, els costos i els restabliments dels proveïdors de programació amb IA: 115 proveïdors, entre els quals Codex, OpenAI, Claude, Cursor, Gemini, Copilot, LiteLLM, Helmcode, v0, TypeSafe i més.",
     "meta.ogDescription": "Feu el seguiment de les finestres d'ús, els crèdits i els restabliments de 115 proveïdors de programació amb IA des de la barra de menús del macOS.",
     "nav.primary": "Navegació principal",
     "nav.language": "Llengua",
@@ -3178,7 +3178,7 @@ export const localeMessages = {
   },
   "sv": {
     "meta.title": "CodexBar — varje AI-kodningsgräns i din menyrad",
-    "meta.description": "En liten macOS menyradsapp som spårar AI-kodningsleverantörers användningsfönster, krediter, kostnader och återställningar hos 115 leverantörer – Codex, OpenAI, Claude, Grok Build, Gemini, Copilot, LiteLLM, Helmcode, v0, TypeSafe och mer.",
+    "meta.description": "En liten macOS menyradsapp som spårar AI-kodningsleverantörers användningsfönster, krediter, kostnader och återställningar hos 115 leverantörer – Codex, OpenAI, Claude, Cursor, Gemini, Copilot, LiteLLM, Helmcode, v0, TypeSafe och mer.",
     "meta.ogDescription": "Spåra användningsfönster, krediter och återställningar hos 115 AI-kodningsleverantörer från din macOS-menyrad.",
     "nav.primary": "Primär",
     "nav.language": "Språk",

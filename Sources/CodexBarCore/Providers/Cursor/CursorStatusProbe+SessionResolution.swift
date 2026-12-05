@@ -239,7 +239,7 @@ extension CursorStatusProbe {
             loadedAppSession = try self.appAuthStore.loadSession()
         } catch {
             loadedAppSession = nil
-            context.log("Grok Build app local auth read failed: \(error.localizedDescription)")
+            context.log("Cursor.app local auth read failed: \(error.localizedDescription)")
         }
 
         // A session read directly from Cursor owns freshness. Only use CodexBar's persisted copy when the
@@ -254,7 +254,7 @@ extension CursorStatusProbe {
         }
         guard appSession.isUsable else {
             if loadedAppSession != nil {
-                context.log("Grok Build app local auth is expired or invalid; falling back to browser cookies")
+                context.log("Cursor.app local auth is expired or invalid; falling back to browser cookies")
             }
             let storedCookies = Self.removingPersistedAppSessions(from: context.storedCookies)
             await self.sessionStore.setCookies(storedCookies)
@@ -269,7 +269,7 @@ extension CursorStatusProbe {
             cachedEntry: context.cachedEntry,
             storedCookies: context.storedCookies,
             log: context.log)
-        context.log("Using Grok Build app local auth")
+        context.log("Using Cursor.app local auth")
         let cookieHeader = try appSession.cookieHeader()
         do {
             let value = try await context.perform(cookieHeader, appIdentity)
@@ -284,7 +284,7 @@ extension CursorStatusProbe {
             return .succeeded(reconciled)
         } catch let error as CursorStatusProbeError {
             guard case .notLoggedIn = error else { throw error }
-            context.log("Grok Build app local auth was rejected; falling back to browser cookies")
+            context.log("Cursor.app local auth was rejected; falling back to browser cookies")
             let storedCookies = Self.removingPersistedAppSessions(from: context.storedCookies)
             await self.sessionStore.setCookies(storedCookies)
             return .resumeFallback(storedCookies: storedCookies)
@@ -337,8 +337,8 @@ extension CursorStatusProbe {
 
         let appLabel = appIdentity.displayLabel ?? "unknown account"
         let browserLabel = browserIdentity.displayLabel ?? "unknown account"
-        let message = "Grok Build app account \(appLabel) differs from browser session \(browserLabel); "
-            + "using Grok Build app account \(appLabel)"
+        let message = "Cursor.app account \(appLabel) differs from browser session \(browserLabel); "
+            + "using Cursor.app account \(appLabel)"
         CodexBarLog.logger(LogCategories.provider(.cursor)).warning(message)
         log(message)
     }

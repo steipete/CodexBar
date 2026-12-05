@@ -8,9 +8,11 @@ import Testing
 
 struct MuseKeychainAccessTests {
     @Test
-    func `missing Muse grant names the Keychain Access recovery without reading secrets`() throws {
+    func `missing Muse grant omits ineffective ACL edits without reading secrets`() throws {
         let run = try Self.fetchToken(outcome: .interactionRequired, interaction: .background)
-        #expect(run.error?.errorDescription?.contains("Keychain Access") == true)
+        let message = try #require(run.error?.errorDescription)
+        #expect(message.contains("not allowed to read"))
+        #expect(!message.contains("Access Control"))
         #expect(run.events == ["preflight"])
     }
 

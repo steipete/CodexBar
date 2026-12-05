@@ -473,8 +473,7 @@ extension StatusItemController: StatusItemMenuPersistentActionDelegate {
     }
 
     static func sanitizedCreditsPurchaseURL(_ raw: String?) -> String? {
-        guard let raw, let url = URL(string: raw) else { return nil }
-        guard Self.isAllowedChatGPTPurchaseHost(url) else { return nil }
+        guard let raw, let url = URL(string: raw), isAllowedChatGPTPurchaseHost(url) else { return nil }
         let pathComponents = url.pathComponents.map { $0.lowercased() }
         let allowed = ["settings", "usage", "billing", "credits"]
         guard pathComponents.contains(where: { allowed.contains($0) }) else { return nil }
@@ -485,8 +484,7 @@ extension StatusItemController: StatusItemMenuPersistentActionDelegate {
     }
 
     private static func isAllowedChatGPTPurchaseHost(_ url: URL) -> Bool {
-        guard url.scheme?.lowercased() == "https" else { return false }
-        guard let host = url.host?.lowercased() else { return false }
+        guard url.scheme?.lowercased() == "https", let host = url.host?.lowercased() else { return false }
         return host == "chatgpt.com" || host.hasSuffix(".chatgpt.com")
     }
 

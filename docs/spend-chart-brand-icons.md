@@ -14,7 +14,7 @@ OpenCodex sources retain their branch symbol.
 
 All production Usage & Spend provider icons share a 20-point square slot, including chart legends,
 amount inspectors, provider headings, account/source rows, model rows and subscription summaries.
-Rendering tests can enlarge the slot for pixel inspection. Codex, Antigravity and Grok Build
+Rendering tests can enlarge the slot for pixel inspection. Codex, Antigravity and Cursor
 use display scales of 1.17, 1.38 and 1.25 to compensate for transparent padding. The monochrome Codex and Antigravity SVGs use scales of 1.24 and 1.14.
 Bedrock, Muse and Vertex AI retain the optical corrections documented in
 [provider-brand-icons.md](provider-brand-icons.md).
@@ -24,7 +24,7 @@ locations use the same 8-point account swatch.
 Brand and monochrome images have independent cache entries. Curated assets are keyed by product
 identity, so OpenAI API and Azure OpenAI do not inherit Codex artwork from their shared legacy
 monochrome resource. Providers without curated artwork fall back to the existing adaptive template,
-including the Grok Build cube mark. Grok Build's official
+including Cursor's cube mark. Cursor's official
 [brand guidelines](https://cursor.com/brand) provide light and dark variants of its monochrome mark;
 the orange chart swatch must not recolor the logo.
 

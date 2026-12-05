@@ -1826,6 +1826,7 @@
 "Gemini CLI login is no longer supported" = "Gemini CLI 不再支持登录";
 "Gemini CLI migration" = "Gemini CLI 迁移";
 "Gemini app" = "Gemini 应用";
+"Google requires browser verification. Open gemini.google.com/usage in your signed-in browser, then refresh." = "Google 要求进行浏览器验证。请在已登录的浏览器中打开 gemini.google.com/usage，然后刷新。";
 "Gemini CLI" = "Gemini CLI";
 "Gemini app limits use your browser account and are separate from Gemini CLI quotas." = "Gemini 应用的限额适用于你在浏览器中登录的账户，与 Gemini CLI 配额相互独立。";
 "Generated locally by CodexBar · Data through %@" = "由 CodexBar 本地生成 · 数据截至 %@";
@@ -2865,5 +2866,7 @@
 "MiMo request failed. Try refreshing later." = "MiMo 请求失败。请稍后尝试刷新。";
 "Skip cost refresh" = "跳过费用刷新";
 "Grok Build" = "Grok Build";
-"No Grok Build cost usage found. Sign in to Grok Build in your browser or the Grok Build app." = "No Grok Build cost usage found. Sign in to Grok Build in your browser or the Grok Build app.";
-"Show Grok Build usage" = "Show Grok Build usage";
+"No Grok Build cost usage found. Sign in to Grok Build in your browser or the Grok Build app." = "未找到 Grok Build 费用数据。请在浏览器或 Grok Build 应用中登录 Grok Build。";
+"Show Grok Build usage" = "显示 Grok Build 用量";
+
+"≈ %@ credits/day" = "每天约 %@ 额度";

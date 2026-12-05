@@ -76,7 +76,7 @@ struct CursorSessionIdentity: Equatable, Sendable {
     static func payload(jwt: String) throws -> [String: Any] {
         let parts = jwt.split(separator: ".", omittingEmptySubsequences: false)
         guard parts.count >= 2 else {
-            throw CursorStatusProbeError.parseFailed("Grok Build app access token is not a JWT")
+            throw CursorStatusProbeError.parseFailed("Cursor.app access token is not a JWT")
         }
 
         var payload = String(parts[1])
@@ -87,7 +87,7 @@ struct CursorSessionIdentity: Equatable, Sendable {
         guard let data = Data(base64Encoded: payload),
               let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
         else {
-            throw CursorStatusProbeError.parseFailed("Grok Build app access token has an invalid payload")
+            throw CursorStatusProbeError.parseFailed("Cursor.app access token has an invalid payload")
         }
         return json
     }
@@ -147,12 +147,12 @@ struct CursorAppAuthSession: Equatable, Sendable {
               let userID = subject.split(separator: "|", omittingEmptySubsequences: true).last.map(String.init),
               !userID.isEmpty
         else {
-            throw CursorStatusProbeError.parseFailed("Grok Build app access token is missing a user ID")
+            throw CursorStatusProbeError.parseFailed("Cursor.app access token is missing a user ID")
         }
 
         let allowed = CharacterSet.alphanumerics.union(CharacterSet(charactersIn: "._-"))
         guard userID.unicodeScalars.allSatisfy(allowed.contains) else {
-            throw CursorStatusProbeError.parseFailed("Grok Build app access token has an invalid user ID")
+            throw CursorStatusProbeError.parseFailed("Cursor.app access token has an invalid user ID")
         }
         return userID
     }
@@ -160,7 +160,7 @@ struct CursorAppAuthSession: Equatable, Sendable {
     func expiresAt() throws -> Date {
         let json = try CursorSessionIdentity.payload(jwt: self.accessToken)
         guard let expiration = json["exp"] as? NSNumber else {
-            throw CursorStatusProbeError.parseFailed("Grok Build app access token is missing an expiration")
+            throw CursorStatusProbeError.parseFailed("Cursor.app access token is missing an expiration")
         }
         return Date(timeIntervalSince1970: expiration.doubleValue)
     }
@@ -176,7 +176,7 @@ struct CursorAppAuthSession: Equatable, Sendable {
             .comment: Self.persistedCookieMarker,
         ]
         guard let cookie = HTTPCookie(properties: properties) else {
-            throw CursorStatusProbeError.parseFailed("Grok Build app session cookie could not be created")
+            throw CursorStatusProbeError.parseFailed("Cursor.app session cookie could not be created")
         }
         return cookie
     }
@@ -285,14 +285,13 @@ struct CursorAppAuthStore: CursorAppAuthSessionProviding {
             // Immutable mode reads that main file without recreating sidecars. Never use it while a WAL exists,
             // because doing so would ignore live, uncheckpointed Cursor state.
             guard failure.code == SQLITE_CANTOPEN, self.walSidecarsAreMissing else {
-                throw CursorStatusProbeError.networkError(
-                    "SQLite error reading Grok Build app auth: \(failure.message)")
+                throw CursorStatusProbeError.networkError("SQLite error reading Cursor app auth: \(failure.message)")
             }
             do {
                 return try self.accessToken(immutable: true)
             } catch let fallbackFailure as SQLiteReadFailure {
                 throw CursorStatusProbeError.networkError(
-                    "SQLite error reading Grok Build app auth: \(fallbackFailure.message)")
+                    "SQLite error reading Cursor app auth: \(fallbackFailure.message)")
             }
         }
     }

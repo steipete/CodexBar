@@ -996,7 +996,7 @@ extension CursorStatusProbeTests {
 
         #expect(label == "app@example.com")
         #expect(logs.snapshot().contains(where: {
-            $0.contains("Grok Build app account app@example.com differs from browser session web@example.com")
+            $0.contains("Cursor.app account app@example.com differs from browser session web@example.com")
         }))
     }
 

@@ -1290,7 +1290,7 @@ extension UsageStore {
                 }
 
                 lines.append("")
-                lines.append("Grok Build Status Summary:")
+                lines.append("Cursor Status Summary:")
                 lines.append("membershipType=\(snapshot.membershipType ?? "nil")")
                 lines.append("accountEmail=\(snapshot.accountEmail ?? "nil")")
                 lines.append("planPercentUsed=\(snapshot.planPercentUsed)%")
@@ -1315,7 +1315,7 @@ extension UsageStore {
                 return lines.joined(separator: "\n")
             } catch {
                 lines.append("")
-                lines.append("Grok Build probe failed: \(error.localizedDescription)")
+                lines.append("Cursor probe failed: \(error.localizedDescription)")
                 return lines.joined(separator: "\n")
             }
         }

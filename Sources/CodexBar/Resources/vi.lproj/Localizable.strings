@@ -1819,6 +1819,7 @@
 "Gemini CLI login is no longer supported" = "Đăng nhập Gemini CLI không còn được hỗ trợ";
 "Gemini CLI migration" = "Di chuyển Gemini CLI";
 "Gemini app" = "Ứng dụng Gemini";
+"Google requires browser verification. Open gemini.google.com/usage in your signed-in browser, then refresh." = "Google yêu cầu xác minh trong trình duyệt. Mở gemini.google.com/usage trong trình duyệt đã đăng nhập, rồi làm mới.";
 "Gemini CLI" = "Gemini CLI";
 "Gemini app limits use your browser account and are separate from Gemini CLI quotas." = "Giới hạn của ứng dụng Gemini áp dụng cho tài khoản của bạn trong trình duyệt và tách biệt với hạn mức của Gemini CLI.";
 "Generated locally by CodexBar · Data through %@" = "Được tạo cục bộ bởi CodexBar · Dữ liệu đến %@";
@@ -2874,5 +2875,7 @@
 "MiMo request failed. Try refreshing later." = "Yêu cầu MiMo không thành công. Hãy thử làm mới sau.";
 "Skip cost refresh" = "Bỏ qua làm mới chi phí";
 "Grok Build" = "Grok Build";
-"No Grok Build cost usage found. Sign in to Grok Build in your browser or the Grok Build app." = "No Grok Build cost usage found. Sign in to Grok Build in your browser or the Grok Build app.";
-"Show Grok Build usage" = "Show Grok Build usage";
+"No Grok Build cost usage found. Sign in to Grok Build in your browser or the Grok Build app." = "Không tìm thấy dữ liệu chi phí Grok Build. Hãy đăng nhập vào Grok Build trong trình duyệt hoặc ứng dụng Grok Build.";
+"Show Grok Build usage" = "Hiển thị mức sử dụng Grok Build";
+
+"≈ %@ credits/day" = "≈ %@ tín dụng/ngày";

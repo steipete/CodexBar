@@ -1822,6 +1822,7 @@
 "Gemini CLI login is no longer supported" = "لم يعد تسجيل الدخول Gemini CLI مدعومًا";
 "Gemini CLI migration" = "ترحيل Gemini CLI";
 "Gemini app" = "تطبيق Gemini";
+"Google requires browser verification. Open gemini.google.com/usage in your signed-in browser, then refresh." = "تطلب Google التحقق عبر المتصفح. افتح gemini.google.com/usage في المتصفح الذي سجلت الدخول إليه، ثم حدّث البيانات.";
 "Gemini CLI" = "Gemini CLI";
 "Gemini app limits use your browser account and are separate from Gemini CLI quotas." = "تنطبق حدود تطبيق Gemini على حسابك في المتصفح، وهي منفصلة عن حصص Gemini CLI.";
 "Generated locally by CodexBar · Data through %@" = "تم إنشاؤها محليًا بواسطة CodexBar · البيانات حتى %@";
@@ -2877,5 +2878,7 @@
 "MiMo request failed. Try refreshing later." = "فشل طلب MiMo. حاول التحديث لاحقًا.";
 "Skip cost refresh" = "تخطي تحديث التكلفة";
 "Grok Build" = "Grok Build";
-"No Grok Build cost usage found. Sign in to Grok Build in your browser or the Grok Build app." = "No Grok Build cost usage found. Sign in to Grok Build in your browser or the Grok Build app.";
-"Show Grok Build usage" = "Show Grok Build usage";
+"No Grok Build cost usage found. Sign in to Grok Build in your browser or the Grok Build app." = "لم يتم العثور على بيانات تكلفة Grok Build. سجّل الدخول إلى Grok Build في متصفحك أو في تطبيق Grok Build.";
+"Show Grok Build usage" = "عرض استخدام Grok Build";
+
+"≈ %@ credits/day" = "نحو %@ رصيد/يوم";

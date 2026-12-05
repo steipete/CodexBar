@@ -105,7 +105,7 @@ JSON compatibility does not prove installed WidgetKit upgrade/rollback behavior.
 
 ## Provider picker support
 The configurable provider widgets currently expose:
-Codex, Claude, Gemini, Alibaba, Alibaba Token Plan, Qwen Cloud, Antigravity, Grok Build, z.ai / GLM,
+Codex, Claude, Gemini, Alibaba, Alibaba Token Plan, Qwen Cloud, Antigravity, Cursor, z.ai / GLM,
 Copilot, Devin, MiniMax, Kilo, OpenCode, OpenCode Go, Mistral, Kimi Code, DeepSeek, OpenRouter, and Pi.
 
 DeepSeek shows its credit balance without a quota bar because it reports no quota denominator.
@@ -121,19 +121,19 @@ only report balances, unknown durations, or unknown resets do not appear. Refres
 configuring a newly enabled provider. Custom plugin instance IDs are not part of the AppEnum catalog.
 
 For **Burn Down**, select **Provider**, then **Usage window**. The choices use the snapshot's quota names:
-Devin offers **Daily** and **Weekly**; Grok Build offers **Total**, **Cursor**, and **Third Party** when those
+Devin offers **Daily** and **Weekly**; Cursor offers **Total**, **Cursor**, and **Third Party** when those
 billing-cycle quotas are present. Each chart uses that quota's actual duration and reset, including
-Grok Build's billing cycle. The choice stays pinned to its quota slot: missing data shows the empty state,
+Cursor's billing cycle. The choice stays pinned to its quota slot: missing data shows the empty state,
 never another quota. Provider titles in the snapshot take precedence over descriptor defaults.
 
 **Burn Down (Combined)** shows the first two quota lanes with their own names and durations, such as
-Devin's **Daily & Weekly** or Grok Build's **Total & Cursor**. A missing lane shows **No data** under its own
+Devin's **Daily & Weekly** or Cursor's **Total & Cursor**. A missing lane shows **No data** under its own
 name. The single widget also offers the third quota when available. Combined requires a compatible first or
 second quota; a provider with only a compatible third quota appears in the single widget picker.
 
 Saved Codex/Claude intents retain their types, raw values, defaults, and exact **Session (5-hour)** / **Weekly (7-day)** meanings. Combined keeps those lanes and weekly-cap behavior; quota-slot choices and Combined use actual durations when different. Additive cases require no widget reconfiguration and preserve snapshot/empty-data handling and the 5–30-minute timeline schedule. This does not prevent Homebrew removing widget placements (#3627).
 
-Include a non-default Claude/Weekly widget in native upgrade verification, then check Devin/Grok Build choices in the editor. Synthetic renders prove layout only, not installed WidgetKit behavior.
+Include a non-default Claude/Weekly widget in native upgrade verification, then check Devin/Cursor choices in the editor. Synthetic renders prove layout only, not installed WidgetKit behavior.
 
 ## Visibility troubleshooting (macOS 14+)
 When widgets do not appear in the gallery at all, the issue is almost always
