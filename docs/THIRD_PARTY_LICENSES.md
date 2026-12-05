@@ -27,7 +27,7 @@ python3 Scripts/acknowledgements.py --verify-upstream
 The generator reads immutable revisions from both lockfiles, retrieves exact LICENSE and NOTICE files,
 and keeps their text and SHA-256 hashes. It includes Sparkle's external notices and ed25519 license,
 Swift Crypto's BoringSSL/Fiat and XKCP notices for Linux, and every distinct copyright/permission header
-in vendored QuickJS, including the Unicode tables. QuickJS is quickjs-ng 0.17.0; see
+in vendored QuickJS, including the Unicode tables. QuickJS is quickjs-ng 0.18.0; see
 `Sources/CQuickJS/README.md` for its source archive and checksum.
 
 Sucrase 3.35.1 bundles seven npm packages: Sucrase, `@jridgewell/gen-mapping`,

@@ -129,6 +129,14 @@ bare-key precedence below. Use full keys such as `openrouter/openai/gpt-5.4` to 
 Claude's local scanner and Cursor do not read this file. A key such as `anthropic/claude-…` does not change
 Claude scanner list prices.
 
+Antigravity local history also reads this overlay at the start of each priced scan. Use a bare recorded model ID
+or `antigravity/<recorded-model>`; bare keys retain precedence. Matching overrides apply before exact catalog
+prices, built-in prices, or provider-local alias fallbacks. The override must match the recorded ID itself:
+an override for a base model does not price its variants. Missing rates for consumed token classes keep the
+request unpriced. Input, cache reads, and cache writes are independent counts; visible and reasoning output
+use the output rate. Recorded model names and list-price-estimate provenance are preserved. Editing the file
+takes effect on the next local-history scan, without changing Antigravity login or quota tracking.
+
 Keys are case-insensitive and may be a bare model id (`gpt-5.4`) or `provider/model` (`openai/gpt-5.4`). Only an exact normalized key matches; there is no prefix or family glob. If both forms exist for the same model, the **bare key wins** and the provider-qualified row is ignored. Do not define both unless the bare override is the one you want.
 
 ```json

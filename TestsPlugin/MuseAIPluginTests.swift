@@ -159,6 +159,23 @@ struct MuseAIPluginTests {
     }
 
     @Test(arguments: BundledPluginTestSupport.engines)
+    func `a logged out landing page tries the next browser before discovering actions`(
+        engine: ProviderPluginEngineKind) async throws
+    {
+        // Public muse.ai response on December 4: HTTP 200 with nested, escaped React flight data.
+        let page = #"""
+        <script>self.__next_f.push([1,"{\\"prelude\\":{\\"user\\":{\\"kind\\":\\"loggedOut\\"}}}"])</script>
+        """#
+        let result = try await Self.fetch(
+            engine: engine, storedID: nil, action: Self.free,
+            cookies: ["hatch_sess=fixture-rejected-session-value", "hatch_sess=fixture"], expiredPage: page)
+        #expect(result.snapshot.primary?.usedPercent == 28)
+        #expect(result.rejected == ["hatch_sess=fixture-rejected-session-value"])
+        #expect(Array(result.requests.prefix(2)) == ["GET /", "GET /"])
+        #expect(result.storedID == Self.actionID)
+    }
+
+    @Test(arguments: BundledPluginTestSupport.engines)
     func `discovery caps page chunk requests`(engine: ProviderPluginEngineKind) async {
         let page = (0..<120).map { "<script src=\"/_next/static/chunks/chunk\($0).js\"></script>" }.joined()
         do {
@@ -269,6 +286,7 @@ struct MuseAIPluginTests {
         staleStatus: Int = 404,
         cookies: [String] = ["hatch_sess=fixture"],
         cookieSource: ProviderCookieSource = .auto,
+        expiredPage: String? = nil,
         chunks: [String: String] = Self.chunks,
         observe: @Sendable ([String], String?) -> Void = { _, _ in }) async throws
         -> (snapshot: UsageSnapshot, requests: [String], storedID: String?, rejected: [String])
@@ -306,6 +324,7 @@ struct MuseAIPluginTests {
                         : actionHeader == Self.actionID ? (actionStatus, action) : (staleStatus, "Action unavailable.")
                 } else if path == "/" {
                     status = pageStatus
+                    if expired, let expiredPage { body = expiredPage }
                     if pageStatus == 307 {
                         headers["Location"] = "https://auth.muse.ai/aymh/?origin=https%3A%2F%2Fmuse.ai"
                     }
