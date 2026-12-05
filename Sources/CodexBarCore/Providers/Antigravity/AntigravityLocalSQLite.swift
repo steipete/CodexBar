@@ -7,18 +7,28 @@ import CSQLite3
 
 extension AntigravityLocalReader.Limits {
     static let metadataBlobBytes = 1024 * 1024
+    static let metadataCorpusBytes = 128 * 1024 * 1024
 }
 
 extension AntigravityLocalReader {
-    static func readDatabases(_ paths: [URL], budget: Budget) throws -> SourceResult {
+    static func readDatabases(
+        _ paths: [URL],
+        budget: Budget,
+        metadataCorpusBytes: Int = Limits.metadataCorpusBytes) throws -> SourceResult
+    {
         var result = SourceResult()
+        var metadataBytesRead = 0
         for url in paths {
             do {
                 try budget.check()
                 budget.statistics.files += 1
                 guard budget.statistics.files <= budget.limits.databases else { throw ScanFailure.exhausted }
                 budget.beginDatabase()
-                let source = try self.readDatabase(url, budget: budget)
+                let source = try self.readDatabase(
+                    url,
+                    budget: budget,
+                    metadataBytesRead: &metadataBytesRead,
+                    metadataCorpusBytes: metadataCorpusBytes)
                 result.events.append(contentsOf: source.events)
                 for (session, projectPath) in source.projectPathsBySession
                     where result.projectPathsBySession[session] == nil
@@ -41,9 +51,11 @@ extension AntigravityLocalReader {
     #if canImport(SQLite3) || canImport(CSQLite3)
     private final class SQLProgress {
         let budget: Budget
+        let metadataCorpusBytes: Int
         var failure: Error?
         var databaseBytes = 0
         var databaseRows = 0
+        var metadataBytesRead: Int
 
         var payloadLimit: Int {
             guard self.budget.statistics.rows < self.budget.limits.rows,
@@ -58,12 +70,13 @@ extension AntigravityLocalReader {
             max(0, min(
                 Limits.metadataBlobBytes,
                 self.budget.limits.blobBytes,
-                self.budget.limits.databaseBytes - self.databaseBytes,
-                self.budget.limits.bytes - self.budget.statistics.attemptedBytes))
+                self.metadataCorpusBytes - self.metadataBytesRead))
         }
 
-        init(budget: Budget) {
+        init(budget: Budget, metadataBytesRead: Int, metadataCorpusBytes: Int) {
             self.budget = budget
+            self.metadataBytesRead = metadataBytesRead
+            self.metadataCorpusBytes = metadataCorpusBytes
         }
 
         func advance() -> Int32 {
@@ -96,15 +109,30 @@ extension AntigravityLocalReader {
         }
     }
 
-    private static func readDatabase(_ url: URL, budget: Budget) throws -> SourceResult {
-        let attempt = try self.readDatabase(url, budget: budget, mode: .readOnly)
+    private static func readDatabase(
+        _ url: URL,
+        budget: Budget,
+        metadataBytesRead: inout Int,
+        metadataCorpusBytes: Int) throws -> SourceResult
+    {
+        let attempt = try self.readDatabase(
+            url,
+            budget: budget,
+            mode: .readOnly,
+            metadataBytesRead: &metadataBytesRead,
+            metadataCorpusBytes: metadataCorpusBytes)
         // Some SQLite builds (Apple's system library among them) decline read-only access to a WAL database
         // whose -wal and -shm sidecars are absent, because a read-only connection may not create them.
         // A cleanly closed conversation is exactly that file. An absent -wal also means no WAL connection
         // holds the database, so the main file alone carries the checkpointed state.
         guard attempt.cannotOpen, let before = SQLiteIdleDatabaseState.read(at: url) else { return attempt.source }
         budget.statistics.immutableFallbacks += 1
-        var source = try self.readDatabase(url, budget: budget, mode: .immutable).source
+        var source = try self.readDatabase(
+            url,
+            budget: budget,
+            mode: .immutable,
+            metadataBytesRead: &metadataBytesRead,
+            metadataCorpusBytes: metadataCorpusBytes).source
         // An immutable connection neither locks nor detects changes. A writer that appeared during the read
         // could have checkpointed pages into the main file, so the result is trusted only when the file and
         // its sidecar state are unchanged afterwards. Anything else stays incomplete, as before.
@@ -147,7 +175,13 @@ extension AntigravityLocalReader {
     }
     #endif
 
-    private static func readDatabase(_ url: URL, budget: Budget, mode: OpenMode) throws -> DatabaseAttempt {
+    private static func readDatabase(
+        _ url: URL,
+        budget: Budget,
+        mode: OpenMode,
+        metadataBytesRead: inout Int,
+        metadataCorpusBytes: Int) throws -> DatabaseAttempt
+    {
         #if canImport(SQLite3) || canImport(CSQLite3)
         let opened = self.openDatabase(url, mode: mode, budget: budget)
         guard let database = opened.database else {
@@ -158,7 +192,10 @@ extension AntigravityLocalReader {
                 budget.statistics.sqliteHandlesClosed += 1
             }
         }
-        let progress = SQLProgress(budget: budget)
+        let progress = SQLProgress(
+            budget: budget,
+            metadataBytesRead: metadataBytesRead,
+            metadataCorpusBytes: metadataCorpusBytes)
         // Also bound SQLite's own intermediate values, before step can materialize a hostile record/view.
         let maximumValueBytes = min(budget.limits.blobBytes, 16 * 1024 * 1024) + 1024
         sqlite3_limit(database, SQLITE_LIMIT_LENGTH, Int32(min(maximumValueBytes, 64 * 1024)))
@@ -243,10 +280,11 @@ extension AntigravityLocalReader {
         sqlite3_finalize(activeStatement)
         statement = nil
         try self.recoverPendingStepTimestamps(&rows, session: session, database: database, progress: progress)
-        if !rows.source.events.isEmpty,
-           let projectPath = try self.readTrajectoryProjectPath(database, progress: progress)
-        {
-            rows.source.projectPathsBySession[session] = projectPath
+        if !rows.source.events.isEmpty {
+            if let projectPath = try self.readTrajectoryProjectPath(database, progress: progress) {
+                rows.source.projectPathsBySession[session] = projectPath
+            }
+            metadataBytesRead = progress.metadataBytesRead
         }
         return DatabaseAttempt(rows.source)
         #else
@@ -308,7 +346,8 @@ extension AntigravityLocalReader {
                 table: "trajectory_metadata_blob",
                 idColumn: "id",
                 payloadColumn: "data",
-                budget: progress.budget)
+                budget: progress.budget,
+                chargeBudget: false)
         } catch ScanFailure.schemaExhausted {
             return nil
         }
@@ -365,18 +404,15 @@ extension AntigravityLocalReader {
         }
         guard step == SQLITE_ROW else { return nil }
         let payload = SQLitePayload(statement: statement)
-        progress.budget.statistics.materializedPayloadBytes += payload.byteCount
         let limit = progress.metadataPayloadLimit
         guard sqlite3_column_type(statement, 1) == SQLITE_INTEGER else { return nil }
         let declaredBytes = Int(sqlite3_column_int64(statement, 1))
         guard declaredBytes > 0, declaredBytes <= limit else { return nil }
         let attemptedBytes = max(declaredBytes, payload.byteCount)
         guard attemptedBytes <= limit,
-              attemptedBytes <= progress.budget.limits.databaseBytes - progress.databaseBytes,
-              attemptedBytes <= progress.budget.limits.bytes - progress.budget.statistics.attemptedBytes
+              attemptedBytes <= progress.metadataCorpusBytes - progress.metadataBytesRead
         else { return nil }
-        try progress.budget.chargeBytes(attemptedBytes)
-        progress.databaseBytes += attemptedBytes
+        progress.metadataBytesRead += attemptedBytes
         guard let bytes = payload.copy(declaredCount: declaredBytes, limit: limit) else { return nil }
         return try AntigravityProtoReader.parseTrajectoryProjectPath(
             bytes,

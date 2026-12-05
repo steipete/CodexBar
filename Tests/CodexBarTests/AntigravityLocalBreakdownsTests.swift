@@ -280,7 +280,8 @@ struct AntigravityLocalBreakdownsTests {
         #expect(report.projectPathsBySession["session-text-meta"] == nil)
         #expect(report.projectPathsBySession["session-oversized"] == nil)
 
-        // 3. Tight databaseBytes budget clamping metadataPayloadLimit below metadata size fails soft.
+        // 3. Tight blobBytes clamps metadataPayloadLimit below metadata size and fails soft without exhausting,
+        // while tight databaseBytes for required usage never starves optional metadata.
         let tightFixture = try Fixture()
         let genBlob = Fixture.blob(model: "fixture-model-a")
         let tightDB = try tightFixture.database("session-tight-budget", blobs: [genBlob])
@@ -288,11 +289,61 @@ struct AntigravityLocalBreakdownsTests {
             + Self.trajectoryMetadataBlob(field7: "file:///Users/dev/tight-budget")
         try Self.insertTrajectoryMetadata(at: tightDB, blob: paddedMeta)
 
-        var tightLimits = AntigravityLocalReader.Limits()
-        tightLimits.databaseBytes = genBlob.count + 64
-        let tightReport = try tightFixture.report(limits: tightLimits)
-        #expect(tightReport.coverage == .complete)
-        #expect(tightReport.projectPathsBySession["session-tight-budget"] == nil)
+        var tightBlobLimits = AntigravityLocalReader.Limits()
+        tightBlobLimits.blobBytes = max(genBlob.count, 128)
+        let tightBlobReport = try tightFixture.report(limits: tightBlobLimits)
+        #expect(tightBlobReport.coverage == .complete)
+        #expect(tightBlobReport.projectPathsBySession["session-tight-budget"] == nil)
+
+        var tightDBLimits = AntigravityLocalReader.Limits()
+        tightDBLimits.databaseBytes = genBlob.count
+        let tightDBReport = try tightFixture.report(limits: tightDBLimits)
+        #expect(tightDBReport.coverage == .complete)
+        #expect(tightDBReport.projectPathsBySession["session-tight-budget"] == "/Users/dev/tight-budget")
+    }
+
+    @Test
+    func `optional trajectory metadata does not starve required usage reads across multiple databases`() throws {
+        let fixture = try Fixture()
+        let genBlob = Fixture.blob(model: "fixture-model-a", label: "label-000001a")
+        #expect(genBlob.count == 64)
+        let metaBlob = Self.trajectoryMetadataBlob(field7: "file:///Users/dev/project-alpha-00000")
+        #expect(metaBlob.count == 39)
+
+        let firstDB = try fixture.database("session-first", blobs: [genBlob])
+        try Self.insertTrajectoryMetadata(at: firstDB, blob: metaBlob)
+        let secondDB = try fixture.database("session-second", blobs: [genBlob])
+        try Self.insertTrajectoryMetadata(at: secondDB, blob: metaBlob)
+
+        // Required usage is 64 + 64 = 128 <= 144, whereas charging metadata (64 + 39 + 64 = 167 > 144) would exhaust.
+        var limits = AntigravityLocalReader.Limits()
+        limits.bytes = 144
+        let report = try fixture.report(limits: limits)
+        #expect(report.coverage == .complete)
+        #expect(report.report.summary?.totalTokens == 374)
+        #expect(report.statistics.attemptedBytes == 128)
+        #expect(report.projectPathsBySession["session-first"] == "/Users/dev/project-alpha-00000")
+        #expect(report.projectPathsBySession["session-second"] == "/Users/dev/project-alpha-00000")
+
+        let breakdowns = AntigravityLocalBreakdowns.build(
+            from: report,
+            allowedDays: Set(report.report.data.map(\.date)),
+            calendar: Fixture.calendar,
+            pricing: nil)
+        #expect(breakdowns.isComplete)
+        #expect(breakdowns.sessions.count == 2)
+        #expect(breakdowns.projects.compactMap(\.totalTokens).reduce(0, +) == 374)
+
+        // Exhausting the separate metadata corpus allowance fails soft for later DB metadata while keeping usage.
+        let budget = AntigravityLocalReader.Budget(limits: limits, cancellation: {})
+        let cappedSource = try AntigravityLocalReader.readDatabases(
+            [firstDB, secondDB],
+            budget: budget,
+            metadataCorpusBytes: 40)
+        #expect(cappedSource.isComplete)
+        #expect(cappedSource.events.count == 2)
+        #expect(cappedSource.projectPathsBySession["session-first"] == "/Users/dev/project-alpha-00000")
+        #expect(cappedSource.projectPathsBySession["session-second"] == nil)
     }
 
     @Test
