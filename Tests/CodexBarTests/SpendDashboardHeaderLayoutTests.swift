@@ -57,4 +57,107 @@ final class SpendDashboardHeaderLayoutTests: XCTestCase {
             }
         }
     }
+
+    func test_rangePickerFallsBackToMenuWhenSegmentsDoNotFit() throws {
+        try CodexBarLocalizationOverride.$appLanguage.withValue("en") {
+            let settings = testSettingsStore(
+                suiteName: "SpendDashboardRangePickerFallback",
+                userDefaults: InMemoryUserDefaults(),
+                config: testConfigWithAllProvidersDisabled())
+            settings.costUsageEnabled = true
+            let store = UsageStore(
+                fetcher: UsageFetcher(environment: [:]),
+                browserDetection: BrowserDetection(cacheTTL: 0),
+                settings: settings,
+                startupBehavior: .testing,
+                environmentBase: [:])
+            store.sharedSpendDashboardControllerStorage = SpendDashboardController(
+                userDefaults: InMemoryUserDefaults(),
+                requestBuilder: { _ in fatalError("Rendering the header must not load spend data") })
+            defer {
+                store.stopSharedSpendDashboardPublication()
+                settings.configFileWatcher?.stop()
+            }
+            for (width, segmented) in [
+                (CGFloat(372), false),
+                (CGFloat(470), false),
+                (CGFloat(492), false),
+                (CGFloat(572), true),
+            ] {
+                let hosting = NSHostingView(rootView: SpendDashboardPane(settings: settings, store: store).header
+                    .frame(width: width, alignment: .leading)
+                    .environment(\.locale, Locale(identifier: "en_US")))
+                hosting.frame = CGRect(origin: .zero, size: hosting.fittingSize)
+                let window = NSWindow(
+                    contentRect: hosting.bounds, styleMask: [.borderless], backing: .buffered, defer: false)
+                window.contentView = hosting
+                defer { window.contentView = nil }
+                window.layoutIfNeeded()
+                hosting.layoutSubtreeIfNeeded()
+
+                let controls = Self.subviews(of: hosting).compactMap { $0 as? NSSegmentedControl }
+                XCTAssertEqual(!controls.isEmpty, segmented, "width \(width)")
+                for control in controls {
+                    let frame = control.convert(control.bounds, to: hosting)
+                    XCTAssertLessThanOrEqual(frame.maxX, width + 0.5, "Segments must not run past the pane")
+                }
+            }
+        }
+    }
+
+    func test_detailPickerFallsBackWhenSegmentsDoNotFit() {
+        CodexBarLocalizationOverride.$appLanguage.withValue("en") {
+            let now = Date(timeIntervalSince1970: 1_700_000_000)
+            let group = SpendDashboardModel.CurrencyGroup(
+                currencyCode: "USD",
+                providers: [],
+                models: [.init(
+                    rank: 1,
+                    provider: .codex,
+                    providerName: "Codex",
+                    modelName: "example-model",
+                    totalTokens: 10,
+                    totalCost: 0.01)],
+                dailyPoints: [],
+                totalTokens: 10,
+                totalCost: 0.01,
+                coveredDayCount: 1,
+                chartDomain: now...now,
+                modelHistoryCompleteness: .complete)
+            for width in [CGFloat(372), 492, 700] {
+                let selection = SpendDashboardDetailSection.sessions
+                let hosting = NSHostingView(rootView: SpendDashboardDetailPanel(
+                    group: group,
+                    hidePersonalInfo: true,
+                    supportsCodexDetails: true,
+                    selection: .constant(selection))
+                    .frame(width: width, alignment: .leading)
+                    .environment(\.locale, Locale(identifier: "en_US")))
+                hosting.frame = CGRect(origin: .zero, size: hosting.fittingSize)
+                let window = NSWindow(
+                    contentRect: hosting.bounds, styleMask: [.borderless], backing: .buffered, defer: false)
+                window.contentView = hosting
+                defer { window.contentView = nil }
+                window.layoutIfNeeded()
+                hosting.layoutSubtreeIfNeeded()
+
+                let segments = Self.subviews(of: hosting).compactMap { $0 as? NSSegmentedControl }
+                XCTAssertEqual(!segments.isEmpty, width == 700, "width \(width)")
+                if let control = segments.first {
+                    XCTAssertEqual(control.segmentCount, 5)
+                    XCTAssertEqual(control.selectedSegment, 4)
+                    XCTAssertEqual(control.label(forSegment: 4), selection.title)
+                }
+                for control in segments {
+                    let frame = control.convert(control.bounds, to: hosting)
+                    XCTAssertGreaterThanOrEqual(frame.minX, -0.5)
+                    XCTAssertLessThanOrEqual(frame.maxX, width + 0.5)
+                }
+            }
+        }
+    }
+
+    private static func subviews(of view: NSView) -> [NSView] {
+        view.subviews + view.subviews.flatMap { self.subviews(of: $0) }
+    }
 }
