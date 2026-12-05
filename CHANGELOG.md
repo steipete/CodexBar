@@ -4,7 +4,8 @@
 
 ### Fixed
 
-- Antigravity: when Gemini and Claude/GPT have used the same share of a limit, such as 0% after a reset, the session and weekly menu bar chips, pace and reset times now follow Gemini instead of switching to Claude/GPT.
+- Perplexity: a manual Cookie header, `PERPLEXITY_COOKIE` or `PERPLEXITY_SESSION_TOKEN` now works in `codexbar usage` and `codexbar serve` on Linux instead of failing with "selected source requires web support and is only supported on macOS".
+- Claude: keep the all-models weekly quota in CLI usage when Claude Code defaults to its fullscreen renderer, by launching probes with the classic renderer (#5143).
 
 ## 0.85.0 — 2026-11-21
 

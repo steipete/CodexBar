@@ -96,6 +96,17 @@ struct AntigravityQuotaSummaryTests {
     }
 
     @Test
+    func `more consumed third party quotas still own the semantic cadences`() throws {
+        let json = antigravityQuotaSummaryJSON(geminiSession: 1, geminiWeekly: 1, claudeSession: 0.5, claudeWeekly: 0.4)
+        let usage = try AntigravityStatusProbe.parseQuotaSummaryResponse(Data(json.utf8)).toUsageSnapshot()
+        let rows = try #require(usage.extraRateWindows)
+        let windows = MenuBarLayoutSemanticWindowResolver.windows(provider: .antigravity, snapshot: usage)
+
+        #expect(windows.session == rows[2].window)
+        #expect(windows.weekly == rows[3].window)
+    }
+
+    @Test
     func `parses quota summary response into two model groups with session before weekly windows`() throws {
         let snapshot = try AntigravityStatusProbe.parseQuotaSummaryResponse(
             Data(antigravityQuotaSummaryJSON().utf8))
