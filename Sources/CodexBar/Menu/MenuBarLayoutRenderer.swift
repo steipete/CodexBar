@@ -747,8 +747,7 @@ final class MenuBarLayoutRenderer {
         guard matches.isEmpty else { return nil }
         let laneMatches = lanes.filter { self.laneWindow($0, data: data) == automatic }
         let extraMatches = extras.filter { $0.window == automatic }
-        guard laneMatches.count + extraMatches.count <= 1 else { return nil }
-        if laneMatches.count == 1, let lane = laneMatches.first {
+        if laneMatches.count == 1, extraMatches.count <= 1, let lane = laneMatches.first {
             let title = data.laneLabels.label(for: lane)
             return (self.laneShortLabel(lane, data: data) ?? String(title.prefix(1)).uppercased(), title)
         }
