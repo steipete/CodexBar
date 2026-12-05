@@ -54,7 +54,7 @@ extension UsageStore {
                 for: provider, inspectedAccountID: claudeSwapInspectedAccountID, now: now)
             if !accounts.isEmpty { return accounts }
             let model = self.menuCardModel(for: provider)
-            guard sortByWeeklyReset || !model.isOverviewErrorOnly else { return [] }
+            guard !model.isOverviewErrorOnly else { return [] }
             return [MergedOverviewRow(
                 provider: instanceID,
                 accountID: nil,

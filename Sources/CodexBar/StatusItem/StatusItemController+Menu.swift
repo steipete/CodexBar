@@ -667,7 +667,6 @@ extension StatusItemController {
         reconcileSelection: Bool = false) -> [ProviderInstanceID]
     {
         let activeProviders = self.overviewProviderIDs(enabledProviders: enabledProviders)
-        if self.settings.providersSortedByWeeklyReset { return activeProviders }
         return reconcileSelection
             ? self.settings.reconcileMergedOverviewSelectedProviders(activeProviders: activeProviders)
             : self.settings.resolvedMergedOverviewProviders(activeProviders: activeProviders)

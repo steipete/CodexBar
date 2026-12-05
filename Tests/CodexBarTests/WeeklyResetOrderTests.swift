@@ -55,6 +55,7 @@ struct WeeklyResetOrderTests {
 
         let initial = try openSwitcher()
         #expect(initial.providerIDs == manual)
+        try self.saveProofIfRequested(initial, name: "before")
 
         settings.providersSortedByWeeklyReset = true
         let sorted = try openSwitcher()
@@ -70,7 +71,7 @@ struct WeeklyResetOrderTests {
         #expect(refreshed._test_segmentTitles().first == L("Overview"))
         #expect(refreshed.subviews.compactMap { $0 as? NSButton }.first { $0.state == .on }?.tag == 2)
         #expect(Array(settings.orderedProviders().prefix(manual.count)) == manual)
-        try self.saveProofIfRequested(refreshed)
+        try self.saveProofIfRequested(refreshed, name: "after")
     }
 
     @Test
@@ -94,13 +95,13 @@ struct WeeklyResetOrderTests {
         #expect(store.mergedOverviewRows(for: providers, now: now).map(\.provider) == [.codex, .gemini, .kimi])
         settings.providersSortedByWeeklyReset = true
         #expect(store.mergedOverviewRows(for: providers, now: now).map(\.provider) ==
-            [.kimi, .codex, .gemini, .deepseek])
+            [.kimi, .codex, .gemini])
 
         store.snapshots[.gemini] = UsageSnapshot(primary: day, secondary: week, updatedAt: now)
         #expect(store.mergedOverviewRows(for: providers, now: now).map(\.provider) ==
-            [.gemini, .kimi, .codex, .deepseek])
+            [.gemini, .kimi, .codex])
         #expect(store.mergedOverviewRows(for: providers, now: now.addingTimeInterval(3600)).map(\.provider) ==
-            [.codex, .gemini, .kimi, .deepseek])
+            [.codex, .gemini, .kimi])
     }
 
     @Test
@@ -226,7 +227,7 @@ struct WeeklyResetOrderTests {
             isSyntheticPlaceholder: isSyntheticPlaceholder)
     }
 
-    private func saveProofIfRequested(_ switcher: ProviderSwitcherView) throws {
+    private func saveProofIfRequested(_ switcher: ProviderSwitcherView, name: String) throws {
         guard let directory = ProcessInfo.processInfo.environment["CODEXBAR_WEEKLY_SWITCHER_PROOF_DIR"] else { return }
         let output = URL(fileURLWithPath: directory, isDirectory: true)
         try FileManager.default.createDirectory(at: output, withIntermediateDirectories: true)
@@ -236,15 +237,15 @@ struct WeeklyResetOrderTests {
             backing: .buffered,
             defer: false)
         window.isReleasedWhenClosed = false
+        window.appearance = NSAppearance(named: .aqua)
         window.backgroundColor = .windowBackgroundColor
         window.contentView = switcher
-        window.orderFront(nil)
         defer { window.close() }
         window.layoutIfNeeded()
         switcher.layoutSubtreeIfNeeded()
         let bitmap = try #require(switcher.bitmapImageRepForCachingDisplay(in: switcher.bounds))
         switcher.cacheDisplay(in: switcher.bounds, to: bitmap)
         let png = try #require(bitmap.representation(using: .png, properties: [:]))
-        try png.write(to: output.appendingPathComponent("weekly-reset-switcher.png"), options: .atomic)
+        try png.write(to: output.appendingPathComponent("weekly-reset-switcher-\(name).png"), options: .atomic)
     }
 }
