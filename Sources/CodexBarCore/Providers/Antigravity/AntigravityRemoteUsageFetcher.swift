@@ -662,7 +662,7 @@ public struct AntigravityRemoteUsageFetcher: Sendable {
             let owner = AntigravityVerifiedAccountOwner.ownerID(
                 subject: claims.subject ?? bearerSubject,
                 email: bearerEmail)
-            return BearerIdentityResult(accountEmail: bearerEmail, verifiedOwner: owner)
+            return BearerIdentityResult(accountEmail: claims.email, verifiedOwner: owner)
         }
         if let bearerSubject {
             let owner = AntigravityVerifiedAccountOwner.ownerID(subject: bearerSubject, email: nil)

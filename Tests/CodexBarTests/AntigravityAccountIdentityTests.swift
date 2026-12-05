@@ -1306,6 +1306,7 @@ extension AntigravityAccountIdentityTests {
         try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: fakeBinary.path)
         return fakeBinary
     }
+    #endif
 
     private static func makeContinuityOAuthLoader(
         subject: String,
@@ -1332,7 +1333,6 @@ extension AntigravityAccountIdentityTests {
                 body: GeminiAPITestHelpers.jsonData(body))
         }
     }
-    #endif
 
     @Test
     func `detectCLIVersion captures pre probe identity before executable replacement`() async throws {
@@ -1519,6 +1519,76 @@ extension AntigravityAccountIdentityTests {
         }
     }
     #endif
+
+    @MainActor
+    @Test
+    func `remote fetch preserves missing general email for v0_85_0 label fallback while emitting bearer widget owner`()
+        async throws
+    {
+        let env = try GeminiTestEnvironment()
+        defer { env.cleanup() }
+        let savedCredentials = AntigravityOAuthCredentials(
+            accessToken: "token-missing-email",
+            refreshToken: nil,
+            expiryDate: Date().addingTimeInterval(3600),
+            idToken: nil,
+            email: nil,
+            projectID: "test-project")
+        let tokenValue = try AntigravityOAuthCredentialsStore.tokenAccountValue(for: savedCredentials)
+
+        let snapshot = try await AntigravityRemoteUsageFetcher(
+            timeout: 1,
+            homeDirectory: env.homeURL.path,
+            environment: [AntigravityOAuthCredentialsStore.environmentCredentialsKey: tokenValue],
+            dataLoader: Self.makeContinuityOAuthLoader(subject: "sub-missing-1", email: "dev@example.com")).fetch()
+        #expect(snapshot.accountEmail == nil)
+        let expectedWidgetOwner = try #require(AntigravityVerifiedAccountOwner.ownerID(
+            subject: nil,
+            email: "dev@example.com"))
+        #expect(snapshot.accountID == expectedWidgetOwner)
+
+        let labeledUsage = try snapshot.toUsageSnapshot().withAccountLabel("Google Account 1", for: .antigravity)
+        let identity = try #require(labeledUsage.identity(for: .antigravity))
+        #expect(identity.accountEmail == "Google Account 1")
+        #expect(identity.accountID == nil)
+        #expect(identity.widgetAccountOwnerID == expectedWidgetOwner)
+
+        let settings = testSettingsStore(
+            suiteName: "AntigravityMissingEmailUpgradeCompatTests",
+            userDefaults: InMemoryUserDefaults())
+        settings.providerDetectionCompleted = true
+        settings.refreshFrequency = .manual
+        settings.statusChecksEnabled = false
+        settings.iCloudSyncDeviceID = "device-a"
+        enableTestProviders([.antigravity], settings: settings)
+        settings.addTokenAccount(provider: .antigravity, label: "Google Account 1", token: tokenValue)
+        let account = settings.tokenAccounts(for: .antigravity)[0]
+
+        let store = UsageStore(
+            fetcher: UsageFetcher(environment: [:]),
+            browserDetection: BrowserDetection(cacheTTL: 0),
+            settings: settings,
+            startupBehavior: .testing,
+            environmentBase: [:],
+            widgetTimelineReloader: {})
+        store.cacheTokenAccountSnapshot(
+            provider: .antigravity,
+            account: account,
+            snapshot: labeledUsage,
+            sourceLabel: "oauth")
+
+        let expectedEmailKey = AccountSnapshotSyncPayload.accountKey(for: "Google Account 1")
+        let expectedRecordName = "snap-antigravity-\(expectedEmailKey)-device-a"
+        let payloads = store.cloudSyncAccountSnapshots().filter { $0.provider == .antigravity }
+        #expect(payloads.map(\.accountKey) == [expectedEmailKey])
+        #expect(payloads.map(\.recordName) == [expectedRecordName])
+        #expect(UsageStore.hookAccountDiscriminator(provider: .antigravity, snapshot: labeledUsage) ==
+            "email:google account 1")
+        #expect(UsageStore.widgetTokenAccountID(
+            provider: .antigravity,
+            account: account,
+            snapshot: labeledUsage) != nil)
+    }
 
     private struct StubClaudeFetcher: ClaudeUsageFetching {
         func loadLatestUsage(model _: String) async throws -> ClaudeUsageSnapshot {
