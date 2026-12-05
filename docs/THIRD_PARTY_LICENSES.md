@@ -34,7 +34,7 @@ Sucrase 3.35.1 bundles seven npm packages: Sucrase, `@jridgewell/gen-mapping`,
 `@jridgewell/resolve-uri`, `@jridgewell/sourcemap-codec`, `@jridgewell/trace-mapping`,
 `lines-and-columns`, and `ts-interface-checker`. Their exact versions are pinned in both the notice
 generator and `Scripts/regenerate-sucrase-bundle.sh`. The resulting bundle must retain SHA-256
-`4d997e15b72cbc9ccf6e743c30c6eb48bf4533f6709852367b40766be5eba70b`.
+`011fb5bce68258f26f17a51a1777cc9a652b06730b7308b381a13402f73bd872`.
 
 `make check` checks both lockfiles, required vendored notices, source-text hashes and the Sucrase bundle
 without network access. Adding a SwiftPM dependency requires adding its license source to the generator.
