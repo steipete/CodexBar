@@ -603,15 +603,21 @@ extension UsageStore {
         }
     }
 
-    /// Reproject the last published source without changing its measurement time.
+    /// Apply current visibility and metric settings without changing the measurement time.
     private func preservedWidgetEntryForCurrentMetric(
         _ entry: WidgetSnapshot.ProviderEntry) -> WidgetSnapshot.ProviderEntry
     {
+        var entry = entry
+        if !self.settings.showOptionalCreditsAndExtraUsage,
+           let provider = entry.provider.firstPartyProvider,
+           ProviderDescriptorRegistry.descriptor(for: provider).presentation.menuBarBalanceUsesPrepaidCost
+        {
+            entry.balanceText = nil
+        }
         guard let provider = entry.provider.firstPartyProvider,
               ProviderDescriptorRegistry.descriptor(for: provider).presentation.widgetRowsFollowMenuBarMetric,
               let snapshot = self.lastWidgetSourceSnapshots[entry.provider]
         else { return entry }
-        var entry = entry
         entry.usageRows = self.widgetUsageRows(provider: provider, snapshot: snapshot, now: entry.updatedAt)
         return entry
     }

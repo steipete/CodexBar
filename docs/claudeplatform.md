@@ -93,6 +93,7 @@ Claude Platform is selectable in provider widgets. Its prepaid dollar balance ap
 when **Show credits and extra usage** is enabled; grant percentages keep their quota headlines. The compact **Credits
 left** metric shows the same balance. Small tiles may keep the grant lane and overflow count when space is limited.
 Grant balance descriptions are not reset captions; reported reset dates retain their normal presentation.
+Hiding optional credits also clears the balance from retained readings after a refresh error, keeping grant usage intact.
 
 Grants whose expiry is at or before the refresh time are dropped; an unparseable expiry is treated as unknown. Credit
 grants expire instead of resetting, so their expiry dates are UTC calendar dates shown as detail text rather than reset

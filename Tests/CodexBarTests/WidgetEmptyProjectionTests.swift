@@ -378,6 +378,16 @@ struct WidgetEmptyProjectionTests {
         let entry = try #require(saved?.entries.first { $0.provider == .claudeplatform })
         #expect(entry.balanceText == (showsCredits ? "$42.50" : nil))
         #expect(WidgetUsageRow.rows(for: entry).first?.resetDescription == nil)
+
+        settings.showOptionalCreditsAndExtraUsage = false
+        store.snapshots.removeAll()
+        store.errors[.claudeplatform] = "Synthetic offline failure"
+        store.persistWidgetSnapshot(reason: "synthetic-hidden-offline-balance")
+        await store.widgetSnapshotPersistTask?.value
+        let retained = try #require(saved?.entries.first { $0.provider == .claudeplatform })
+        #expect(retained.balanceText == nil)
+        #expect(retained.primary == entry.primary)
+        #expect(retained.updatedAt == entry.updatedAt)
     }
 
     @Test(arguments: [
