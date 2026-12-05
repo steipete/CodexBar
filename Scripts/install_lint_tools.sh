@@ -8,9 +8,8 @@ BIN_DIR="${TOOLS_DIR}/bin"
 
 SWIFTFORMAT_VERSION="0.63.0"
 SWIFTLINT_VERSION="0.65.1"
-OXLINT_VERSION="1.82.0"
-OXFMT_VERSION="0.67.0"
-OXC_APPS_RELEASE="1.82.0"
+OXLINT_VERSION="1.96.0"
+OXFMT_VERSION="0.81.0"
 TYPESCRIPT_VERSION="7.0.2"
 
 SWIFTFORMAT_SHA256_DARWIN="28c7802e11fa5ae113d903066439c6bb1be20a8ac1ad9709c42616a7e273fb0f"
@@ -19,14 +18,14 @@ SWIFTFORMAT_SHA256_LINUX_X86_64="b4a3cbb8c852a0baaf9adf853e221ff1dabf921a3d8957a
 SWIFTLINT_SHA256_LINUX_X86_64="caeed6f4a679c35539ffaf124f6c4ab4a8416917f7d8796279dc52b74026059d"
 SWIFTFORMAT_SHA256_LINUX_ARM64="b0335af32e2c5944a17b3e6d916ff4552eb757ed88f68b80fd19415824850717"
 SWIFTLINT_SHA256_LINUX_ARM64="9ffa52f478e6d8eb485d37d14715ffac90abc81c58f3370d598bf75be05605f8"
-OXLINT_SHA256_DARWIN_X86_64="42206a631be5a65e4f32de5983e9e8991197ef2756870c257a5db2e6f493a86f"
-OXLINT_SHA256_DARWIN_ARM64="e420b7f67fc1ec5426c932a7e5b07e546c67c661c9b7116ba6c8c9648ff96074"
-OXLINT_SHA256_LINUX_X86_64="2284a516360c42166b9f0b1c1aa6920322d3385d93a7ff7061d2d8ed77ec1e35"
-OXLINT_SHA256_LINUX_ARM64="0c59db096ce59b5d690b3e7c75d5b729e565e730634f067d352ce7eb857d944a"
-OXFMT_SHA256_DARWIN_X86_64="20e82289d7f41399a4d9670a0d78135e14dbe04f421163be2cc0c120d3ad4fa1"
-OXFMT_SHA256_DARWIN_ARM64="2c0a483844922828a8b9b78684cb01e9283242250cad5d7303eb2cce0e027175"
-OXFMT_SHA256_LINUX_X86_64="7fcda58499e25a261069022f3c6b9827da4bcc729a6181214c0645b3e30d1603"
-OXFMT_SHA256_LINUX_ARM64="b738733446781432fc6874b9e9328def0c5cd1c69335bcf258078e429e4887e1"
+OXLINT_SHA256_DARWIN_X86_64="c0b91af9c9956cda3ccb06356d6e05e1ece6821bc4d5ebbfb8d64cc981d44b05"
+OXLINT_SHA256_DARWIN_ARM64="de7912ef4965037145a36e20f64afbadd234e8913a824d2740cd372ab8e4d7e1"
+OXLINT_SHA256_LINUX_X86_64="267b10565670f459d33fcb9978800e404f4a1e2393061a513d83e2bbe4e57978"
+OXLINT_SHA256_LINUX_ARM64="6671370b54984d174fc27f3f40c52db9a8d6710407276b344ca75ca63af05acc"
+OXFMT_SHA256_DARWIN_X86_64="ee2d9642b55248b4f289a4aef817d489e6a98f52b81931451a47247c0316af66"
+OXFMT_SHA256_DARWIN_ARM64="4bc75fd3da9637d4a63ac692f91cf5b6d80157a835dff14c3a3f01e2a9b8ad7c"
+OXFMT_SHA256_LINUX_X86_64="89872089d23a5dead28cccae65ebb3c370c2b4b32e75db43212b8e4730921d40"
+OXFMT_SHA256_LINUX_ARM64="96c53506fcc9cdded4af60079101fe391331b4335fd83b9eb0b9833f0e764089"
 TYPESCRIPT_SHA256="da2513f4b95176d6dde8b51aab7afe8a927656c9d277369793f77f7e59371c08"
 TYPESCRIPT_SHA256_DARWIN_ARM64="902e2fe1cf0799198ef902c6b8c310a450fef629a6baba41d45641ef75c04ebd"
 TYPESCRIPT_SHA256_DARWIN_X64="eba158cb54050f723d5ff781438f33de5640054440bb4f2bd170cfe9bc2eb551"
@@ -291,11 +290,11 @@ case "$OS" in
       install_zip_binary "SwiftLint ${SWIFTLINT_VERSION}" "$SWIFTLINT_URL" "$SWIFTLINT_SHA256_DARWIN" "swiftlint"
     fi
     if [[ "$INSTALL_OXLINT" == true ]] && ! oxlint_installed; then
-      OXLINT_URL="https://github.com/oxc-project/oxc/releases/download/apps_v${OXC_APPS_RELEASE}/oxlint-${OXC_TARGET}.tar.gz"
+      OXLINT_URL="https://github.com/oxc-project/oxc/releases/download/oxlint_v${OXLINT_VERSION}/oxlint-${OXC_TARGET}.tar.gz"
       install_tar_binary "oxlint ${OXLINT_VERSION}" "$OXLINT_URL" "$OXLINT_SHA256" "oxlint-${OXC_TARGET}" "oxlint"
     fi
     if [[ "$INSTALL_OXFMT" == true ]] && ! oxfmt_installed; then
-      OXFMT_URL="https://github.com/oxc-project/oxc/releases/download/apps_v${OXC_APPS_RELEASE}/oxfmt-${OXC_TARGET}.tar.gz"
+      OXFMT_URL="https://github.com/oxc-project/oxc/releases/download/oxfmt_v${OXFMT_VERSION}/oxfmt-${OXC_TARGET}.tar.gz"
       install_tar_binary "oxfmt ${OXFMT_VERSION}" "$OXFMT_URL" "$OXFMT_SHA256" "oxfmt-${OXC_TARGET}" "oxfmt"
     fi
     ;;
@@ -338,11 +337,11 @@ case "$OS" in
       install_zip_binary "SwiftLint ${SWIFTLINT_VERSION}" "$SWIFTLINT_URL" "$SWIFTLINT_SHA256" "swiftlint"
     fi
     if [[ "$INSTALL_OXLINT" == true ]] && ! oxlint_installed; then
-      OXLINT_URL="https://github.com/oxc-project/oxc/releases/download/apps_v${OXC_APPS_RELEASE}/oxlint-${OXC_TARGET}.tar.gz"
+      OXLINT_URL="https://github.com/oxc-project/oxc/releases/download/oxlint_v${OXLINT_VERSION}/oxlint-${OXC_TARGET}.tar.gz"
       install_tar_binary "oxlint ${OXLINT_VERSION}" "$OXLINT_URL" "$OXLINT_SHA256" "oxlint-${OXC_TARGET}" "oxlint"
     fi
     if [[ "$INSTALL_OXFMT" == true ]] && ! oxfmt_installed; then
-      OXFMT_URL="https://github.com/oxc-project/oxc/releases/download/apps_v${OXC_APPS_RELEASE}/oxfmt-${OXC_TARGET}.tar.gz"
+      OXFMT_URL="https://github.com/oxc-project/oxc/releases/download/oxfmt_v${OXFMT_VERSION}/oxfmt-${OXC_TARGET}.tar.gz"
       install_tar_binary "oxfmt ${OXFMT_VERSION}" "$OXFMT_URL" "$OXFMT_SHA256" "oxfmt-${OXC_TARGET}" "oxfmt"
     fi
     ;;

@@ -153,6 +153,18 @@ extension UsageMenuCardView.Model {
     }
 
     private static func localizedKiroCapPhrase(_ value: String) -> String {
+        if value.contains(" · ") {
+            return value.components(separatedBy: " · ").map(self.localizedKiroCapPhrase).joined(separator: " · ")
+        }
+        if value == "Expired" { return L("Expired") }
+        let expiryPrefix = "Expires "
+        if value.hasPrefix(expiryPrefix) {
+            return L("Expires %@", self.localizedZaiCountdown(String(value.dropFirst(expiryPrefix.count))))
+        }
+        let dailySuffix = " credits/day"
+        if value.hasPrefix("≈ "), value.hasSuffix(dailySuffix) {
+            return L("≈ %@ credits/day", String(value.dropFirst(2).dropLast(dailySuffix.count)))
+        }
         let prefix = "of "
         if value.hasPrefix(prefix) {
             return L("of %@", String(value.dropFirst(prefix.count)))
