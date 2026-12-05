@@ -470,7 +470,7 @@ struct AntigravityScopedPrintFetchTests {
     }
 
     @Test
-    func `scoped print rejects a report when the effective account cannot be verified`() async throws {
+    func `scoped print rejects a report when Google rejects its bearer`() async throws {
         let report = try self.reportJSON()
         let fixture = try self.scopedPrintFixture(body: """
         /bin/cat <<'REPORT'
@@ -482,7 +482,7 @@ struct AntigravityScopedPrintFetchTests {
         var environment = self.accountEnv(email: "scoped@example.com")
         environment.merge(fixture.environment) { _, new in new }
 
-        await #expect(throws: AntigravityScopedStagingError.identityUnverifiable) {
+        await #expect(throws: AntigravityStatusProbeError.authenticationRequired) {
             try await AntigravityCLIHTTPSFetchStrategy().fetchScopedPrintUsage(
                 binary: fixture.binary.path,
                 environment: environment,
