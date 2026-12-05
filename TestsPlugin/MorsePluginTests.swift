@@ -80,6 +80,23 @@ struct MorsePluginTests {
     }
 
     @Test(arguments: BundledPluginTestSupport.engines)
+    func `limited keys require the reported remaining amount`(engine: ProviderPluginEngineKind) async {
+        let body = #"{"spend_limit":{"limit_micros":3000000,"spent_micros":1000000,"reset":"never"}}"#
+        await #expect {
+            try await Self.fetch(engine, body: body)
+        } throws: { error in
+            (error as? ProviderFetchClassifiedError)?.kind == .parseFailure
+        }
+    }
+
+    @Test(arguments: BundledPluginTestSupport.engines)
+    func `account debt remains a negative balance`(engine: ProviderPluginEngineKind) async throws {
+        let usage = try await Self.fetch(engine, body: Self.balance("-1250000"))
+        #expect(usage.detailRow(label: "Balance")?.value == "-$1.25")
+        #expect(usage.primary == nil)
+    }
+
+    @Test(arguments: BundledPluginTestSupport.engines)
     func `malformed key responses fail closed without disclosing the response`(
         engine: ProviderPluginEngineKind) async
     {
@@ -87,7 +104,6 @@ struct MorsePluginTests {
             "not-json", "[]", "{}", #"{"spend_limit":null,"account":{}}"#,
             #"{"spend_limit":[],"account":{"balance_micros":1000000}}"#,
             Self.balance("\"1000000\""),
-            Self.balance("-1"),
             Self.balance("1000000.5"),
             Self.balance("1e309"),
             Self.key(limit: "null", spent: "0", remaining: "0"),
@@ -157,9 +173,11 @@ struct MorsePluginTests {
             })
         #expect(runtime.manifest.endpoints == [.fixed("https://inference.trymorse.ai")])
         #expect(runtime.manifest.capabilities == [.httpStatus])
+        let encodedMessages = try JSONEncoder().encode(messages)
+        let settingsMessages = try #require(String(bytes: encodedMessages, encoding: .utf8))
         do {
             let usage = try await runtime.fetchUsage(
-                settings: ["MESSAGES": String(decoding: JSONEncoder().encode(messages), as: UTF8.self)],
+                settings: ["MESSAGES": settingsMessages],
                 secrets: ["MORSE_API_KEY": "morse-test-key"])
             #expect(await calls.value == 1)
             return usage

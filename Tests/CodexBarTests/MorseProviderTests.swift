@@ -1,6 +1,4 @@
-import AppKit
 import Foundation
-import SwiftUI
 import Testing
 @testable import CodexBar
 @testable import CodexBarCLI
@@ -94,17 +92,5 @@ struct MorseProviderTests {
             now: now)
         #expect(text.contains("$1.25 / $5.00"))
         #expect(!text.contains("Resets $"))
-        guard let directory = ProcessInfo.processInfo.environment["CODEXBAR_MORSE_PROOF_DIR"] else { return }
-        for after in [false, true] {
-            let preview = try card(after ? snapshot : nil)
-            let renderer = ImageRenderer(content: UsageMenuCardView(model: preview, width: 380)
-                .environment(\.locale, Locale(identifier: "en_US_POSIX"))
-                .environment(\.colorScheme, .light).background(Color.white))
-            renderer.scale = 2
-            let bitmap = try NSBitmapImageRep(cgImage: #require(renderer.cgImage))
-            try #require(bitmap.representation(using: .png, properties: [:])).write(
-                to: URL(fileURLWithPath: directory)
-                    .appendingPathComponent(after ? "morse-after.png" : "morse-before.png"))
-        }
     }
 }

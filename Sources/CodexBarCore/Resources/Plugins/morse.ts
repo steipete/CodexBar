@@ -34,19 +34,18 @@ defineProvider({
     const key = record(decoded);
     if (!key) return fail();
     // Money fields are integer micro-dollars (1 USD = 1,000,000); the credit fields are display copies.
-    const dollars = (value: unknown): number =>
-      typeof value === "number" && Number.isSafeInteger(value) && value >= 0 ? value / 1000000 : fail();
-    const optionalDollars = (value: unknown): number | undefined =>
-      value === undefined || value === null ? undefined : dollars(value);
+    const dollars = (value: unknown, allowsDebt = false): number =>
+      typeof value === "number" && Number.isSafeInteger(value) && (allowsDebt || value >= 0) ? value / 1000000 : fail();
     // A key without a spend limit reads the account balance; a key with one reads only its own remaining spend.
-    const balance = optionalDollars(record(key.account)?.balance_micros);
+    const balanceMicros = record(key.account)?.balance_micros;
+    const balance = balanceMicros == null ? undefined : dollars(balanceMicros, true);
     const spendLimit =
       key.spend_limit === undefined || key.spend_limit === null ? undefined : (record(key.spend_limit) ?? fail());
     let keyLimit: { limit: number; spent: number; remaining: number; resetsAt?: Date } | undefined;
     if (spendLimit) {
       const limit = dollars(spendLimit.limit_micros);
       const spent = dollars(spendLimit.spent_micros);
-      const remaining = optionalDollars(record(key.spend_remaining)?.micros) ?? Math.max(0, limit - spent);
+      const remaining = dollars(record(key.spend_remaining)?.micros);
       const resetsAt =
         spendLimit.reset !== "never" && typeof spendLimit.resets_at === "string"
           ? new Date(spendLimit.resets_at)

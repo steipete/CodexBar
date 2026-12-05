@@ -61,13 +61,17 @@ defineProvider({
     const key = record(decoded);
     if (!key) return fail();
     // Money fields are integer micro-dollars (1 USD = 1,000,000); the credit fields are display copies.
-    const dollars = (value) =>
-      typeof value === "number" && Number.isSafeInteger(value) && value >= 0 ? value / 1000000 : fail();
-    const optionalDollars = (value) => (value === undefined || value === null ? undefined : dollars(value));
+    const dollars = (value, allowsDebt = false) =>
+      typeof value === "number" && Number.isSafeInteger(value) && (allowsDebt || value >= 0) ? value / 1000000 : fail();
     // A key without a spend limit reads the account balance; a key with one reads only its own remaining spend.
-    const balance = optionalDollars(
-      _optionalChain([record, "call", (_) => _(key.account), "optionalAccess", (_2) => _2.balance_micros]),
-    );
+    const balanceMicros = _optionalChain([
+      record,
+      "call",
+      (_) => _(key.account),
+      "optionalAccess",
+      (_2) => _2.balance_micros,
+    ]);
+    const balance = balanceMicros == null ? undefined : dollars(balanceMicros, true);
     const spendLimit =
       key.spend_limit === undefined || key.spend_limit === null
         ? undefined
@@ -76,11 +80,8 @@ defineProvider({
     if (spendLimit) {
       const limit = dollars(spendLimit.limit_micros);
       const spent = dollars(spendLimit.spent_micros);
-      const remaining = _nullishCoalesce(
-        optionalDollars(
-          _optionalChain([record, "call", (_3) => _3(key.spend_remaining), "optionalAccess", (_4) => _4.micros]),
-        ),
-        () => Math.max(0, limit - spent),
+      const remaining = dollars(
+        _optionalChain([record, "call", (_3) => _3(key.spend_remaining), "optionalAccess", (_4) => _4.micros]),
       );
       const resetsAt =
         spendLimit.reset !== "never" && typeof spendLimit.resets_at === "string"

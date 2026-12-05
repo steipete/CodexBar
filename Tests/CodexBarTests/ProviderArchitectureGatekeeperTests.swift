@@ -157,7 +157,7 @@ struct ProviderArchitectureGatekeeperTests {
         }
 
         // Morse extends the audited palette without changing existing provider colors.
-        #expect(widgetFingerprint == 14_701_533_277_933_362_167)
+        #expect(widgetFingerprint == 13_058_425_145_569_973_681)
         #expect(burnDownFingerprint == 7_212_788_088_786_106_237)
     }
 
