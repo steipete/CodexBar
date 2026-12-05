@@ -21,6 +21,8 @@ read_when:
 - Status items are created on the main actor from `applicationDidFinishLaunching`; see
   [status-item startup diagnostics](status-item-diagnostics.md) for opt-in lifecycle and Control Center traces.
 
+Ordinary GUI launches admit one process per user and bundle identifier. Release and debug bundle identifiers remain independent. `--allow-multiple-instances` bypasses the guard for isolated validation; packaging uses it only for the AppKit smoke phase. Homebrew relaunches wait for the outgoing process, including the first upgrade from an older version that did not acquire the lock.
+
 ## Data flow
 - Background refresh → `UsageFetcher`/provider probes → `UsageStore` → menu/icon/widgets.
 - Settings toggles feed `SettingsStore` → `UsageStore` refresh cadence + feature flags.
