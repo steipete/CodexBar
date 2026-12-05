@@ -247,6 +247,27 @@ struct UsageStoreMenuCardModelTests {
     }
 
     @Test
+    func `Antigravity statusLine menu displays full families alongside partially used ones`() throws {
+        let store = self.makeStore()
+        let env = try GeminiTestEnvironment()
+        defer { env.cleanup() }
+        let url = AntigravityStatusLine.fileURL(home: env.homeURL)
+        let event = Data(#"""
+        {"quota":{"gemini-5h":{"remaining_fraction":1},"gemini-weekly":{"remaining_fraction":0.91},
+                  "3p-5h":{"remaining_fraction":1},"3p-weekly":{"remaining_fraction":1}}}
+        """#.utf8)
+        try AntigravityStatusLine.capture(event, at: Date(), to: url)
+        store.snapshots[.antigravity] = try AntigravityStatusLine.read(from: url).usage()
+
+        #expect(store.menuCardModel(for: .antigravity).metrics.count == 2)
+        store.settings.antigravityUsageDataSource = .statusline
+        #expect(store.menuCardModel(for: .antigravity).metrics.map(\.id) == [
+            "antigravity-quota-summary-gemini-5h", "antigravity-quota-summary-gemini-weekly",
+            "antigravity-quota-summary-3p-5h", "antigravity-quota-summary-3p-weekly",
+        ])
+    }
+
+    @Test
     func `menu and settings share live quota presentation preferences`() {
         let store = self.makeStore()
         store.snapshots[.claude] = self.snapshot()

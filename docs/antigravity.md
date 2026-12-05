@@ -37,6 +37,7 @@ Only quota values, reset times and the capture timestamp are saved to
 snapshot. Saved Google accounts are inactive in this mode. Menu and timer refreshes read that file
 and preserve its timestamp, even after agy exits. Empty events leave the last reading in place.
 The source waits for its first quota-bearing event and has no network or CLI-probe fallback.
+The macOS menu shows each reported family, including families with their full quota remaining.
 Other providers keep their configured refresh cadence.
 
 ## Local and OAuth sources
@@ -417,7 +418,7 @@ Quota values, account ownership, and family selection remain unchanged.
   a missing or unknown family allowance hides only its token, without substituting its session quota or the
   other family's weekly quota. The existing **Weekly %** token still shows the most constrained family.
 - Antigravity reports every model family the plan covers, so an account that only uses Gemini still receives a
-  Claude/GPT pair pinned at 0%. Menu cards and widgets hide a family once every lane in it reports known zero usage.
+  Claude/GPT pair pinned at 0%. Widgets and menus using the local-probe or OAuth sources hide a family once every lane in it reports known zero usage.
   A family with unknown usage stays visible, and every family remains visible when all are untouched, for example
   right after a weekly reset. Provider details is the diagnostic surface and always lists every family, the same
   principle it already applies to cost data. The filter is display-only: the snapshot, raw CLI JSON, and menu-bar
