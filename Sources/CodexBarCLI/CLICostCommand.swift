@@ -187,7 +187,7 @@ extension CodexBarCLI {
     }
 
     /// Providers whose local session ledgers publish project and session rows.
-    static let costGroupingProviders: Set<UsageProvider> = [.codex, .claude, .pi]
+    static let costGroupingProviders: Set<UsageProvider> = [.codex, .claude, .pi, .antigravity]
 
     static func renderCostText(
         provider: UsageProvider,
@@ -204,13 +204,15 @@ extension CodexBarCLI {
         // Other providers keep the cost shape and render their unknown values as dashes.
         let costIsEntirelyUnknown = provider == .antigravity
             && (snapshot.last30DaysCostUSD == nil || (snapshot.daily.isEmpty && snapshot.last30DaysCostUSD == 0))
-        if descriptor.tokenCost.presentation == .tokensOnly || costIsEntirelyUnknown {
+        let isTokensOnly = descriptor.tokenCost.presentation == .tokensOnly || costIsEntirelyUnknown
+        if isTokensOnly && (!groupBy.requiresLocalSessionData || !Self.costGroupingProviders.contains(provider)) {
             return Self.renderLocalTokenHistoryText(name: name, snapshot: snapshot, useColor: useColor)
         }
         // Provider-specific by design: Codex cost is explicitly an API-equivalent local-session estimate.
-        let title = provider == .codex
+        let costTitle = provider == .codex
             ? "\(name) API-equivalent estimate (not billed)"
             : "\(name) Cost (API-rate estimate)"
+        let title = isTokensOnly ? "\(name) Token History" : costTitle
         let header = Self.costHeaderLine(title, useColor: useColor)
         let historyNotice = snapshot.historyIsFullyScanned ? nil : "Partial local history · recorded token subtotal"
         let incomplete = CostUsageIncompleteRequests.sum(snapshot.daily.map(\.incompleteRequestCount))
@@ -220,18 +222,23 @@ extension CodexBarCLI {
             notices
                 .append("Incomplete: \(incomplete) requests lacked final usage and were excluded from tokens and cost.")
         }
-        if unpriced > 0 {
+        if !isTokensOnly, unpriced > 0 {
             notices.append("Partial estimate: \(unpriced) recorded request\(unpriced == 1 ? "" : "s") had no price.")
         }
+        let footerHint = isTokensOnly
+            ? "Local token history · dollar costs unavailable"
+            : Self.costEstimateHint(provider: provider)
         if groupBy == .project, Self.costGroupingProviders.contains(provider) {
             return Self.renderProjectCostText(
-                provider: provider,
                 header: ([header, historyNotice].compactMap(\.self) + notices).joined(separator: "\n"),
-                snapshot: snapshot)
+                snapshot: snapshot,
+                footerHint: footerHint)
         }
         if groupBy == .session, Self.costGroupingProviders.contains(provider) {
             return Self.renderSessionCostText(
-                provider: provider, header: ([header] + notices).joined(separator: "\n"), snapshot: snapshot)
+                header: ([header] + notices).joined(separator: "\n"),
+                snapshot: snapshot,
+                footerHint: footerHint)
         }
 
         let todayIncomplete = snapshot.summary(forLastDays: 1, calendar: calendar).incompleteRequestCount
@@ -485,15 +492,15 @@ extension CodexBarCLI {
     }
 
     private static func renderProjectCostText(
-        provider: UsageProvider,
         header: String,
-        snapshot: CostUsageTokenSnapshot) -> String
+        snapshot: CostUsageTokenSnapshot,
+        footerHint: String) -> String
     {
         let historyLabel = snapshot.periodLabel
         var lines = [header, "Projects (\(historyLabel)):"]
         guard !snapshot.projects.isEmpty else {
             lines.append("—")
-            lines.append(Self.costEstimateHint(provider: provider))
+            lines.append(footerHint)
             return lines.joined(separator: "\n")
         }
         for project in snapshot.projects {
@@ -519,14 +526,14 @@ extension CodexBarCLI {
                 }
             }
         }
-        lines.append(Self.costEstimateHint(provider: provider))
+        lines.append(footerHint)
         return lines.joined(separator: "\n")
     }
 
     private static func renderSessionCostText(
-        provider: UsageProvider,
         header: String,
-        snapshot: CostUsageTokenSnapshot) -> String
+        snapshot: CostUsageTokenSnapshot,
+        footerHint: String) -> String
     {
         let historyLabel = snapshot.periodLabel
         var lines = [header, "Conversations (\(historyLabel)):"]
@@ -538,7 +545,7 @@ extension CodexBarCLI {
             if !historyIncomplete {
                 lines.append("—")
             }
-            lines.append(Self.costEstimateHint(provider: provider))
+            lines.append(footerHint)
             return lines.joined(separator: "\n")
         }
         for session in snapshot.sessions {
@@ -555,7 +562,7 @@ extension CodexBarCLI {
             let modelLabel = Self.sessionModelLabel(session.modelBreakdowns.map(\.modelName))
             lines.append("\(modelLabel) · \(Self.sessionTimestampString(session.lastActivity))")
         }
-        lines.append(Self.costEstimateHint(provider: provider))
+        lines.append(footerHint)
         return lines.joined(separator: "\n")
     }
 
@@ -663,8 +670,8 @@ extension CodexBarCLI {
             + "Use the default cost view for merged totals."
     }
 
-    /// Provider-specific by design: only Codex, Claude, and Pi transcripts carry local project/session indexes,
-    /// so text-mode grouping skips other providers with a concise stderr notice.
+    /// Provider-specific by design: only Codex, Claude, Pi, and Antigravity local ledgers carry project/session
+    /// indexes, so text-mode grouping skips other providers with a concise stderr notice.
     static func warnSkippedGroupingProviders(
         groupBy: CostGroupBy,
         providers: [UsageProvider],

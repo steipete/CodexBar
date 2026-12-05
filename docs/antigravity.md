@@ -528,6 +528,14 @@ Response IDs deduplicate only within a session, after successful validation and 
 coverage partial. Arbitrarily renamed copies cannot be identified by this schema and are not supported as copies;
 the reader never guesses identity from equal token payloads.
 
+Per-project and per-session breakdowns partition the reconciled in-window events so project and session totals match
+the daily report. Workspace paths are extracted fail-soft from each database's optional `trajectory_metadata_blob`
+table (`id = 'main'`, capped at 1 MiB per blob within the remaining database and job byte budgets), checking protobuf
+paths `#1.#1`, `#7`, and `#1.#2` in order and accepting only local `file://` URIs. Missing, non-blob, oversized,
+malformed, or workspace-less metadata leaves coverage intact and rolls those sessions into `Unknown project` (`path: nil`).
+Session titles are enriched best-effort and read-only from sibling `conversation_summaries.db` (`title` or `preview`,
+bounded to 256 characters), and missing, locked, or corrupt summary databases never affect token totals or completeness.
+
 The [separate JSONL producer](https://github.com/junhoyeo/tokscale/blob/62ca1eb1677556972ba963fdfa3a41ab23c1eb4b/crates/tokscale-cli/src/antigravity.rs)
 records `sessionId`, retry `outputTokens` as `output`, and `thinkingOutputTokens` as `reasoning`. These recorded buckets
 do not establish whether output already includes thinking. JSONL with nonzero reasoning therefore remains unsupported

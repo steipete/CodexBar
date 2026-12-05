@@ -247,6 +247,63 @@ struct AntigravityProtoReader {
         }
     }
 
+    static func parseTrajectoryProjectPath(
+        _ bytes: [UInt8],
+        checkCancellation: () throws -> Void = {}) throws -> String?
+    {
+        var primaryWorkspacePath: String?
+        var rootWorkspacePath: String?
+        var repositoryPath: String?
+        do {
+            try self.fields(bytes[...], checkCancellation: checkCancellation) { field in
+                switch field.number {
+                case 1:
+                    guard field.wire == 2 else { return }
+                    try self.fields(field.message(), checkCancellation: checkCancellation) { subfield in
+                        switch subfield.number {
+                        case 1:
+                            guard subfield.wire == 2, primaryWorkspacePath == nil else { return }
+                            if let raw = try? subfield.string() {
+                                primaryWorkspacePath = self.localFilePath(from: raw)
+                            }
+                        case 2:
+                            guard subfield.wire == 2, repositoryPath == nil else { return }
+                            if let raw = try? subfield.string() {
+                                repositoryPath = self.localFilePath(from: raw)
+                            }
+                        default:
+                            break
+                        }
+                    }
+                case 7:
+                    guard field.wire == 2, rootWorkspacePath == nil else { return }
+                    if let raw = try? field.string() {
+                        rootWorkspacePath = self.localFilePath(from: raw)
+                    }
+                default:
+                    break
+                }
+            }
+            return primaryWorkspacePath ?? rootWorkspacePath ?? repositoryPath
+        } catch AntigravityLocalReader.ScanFailure.invalid {
+            return nil
+        }
+    }
+
+    static func localFilePath(from rawURI: String) -> String? {
+        let trimmed = rawURI.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty,
+              let url = URL(string: trimmed),
+              url.isFileURL
+        else { return nil }
+        if let host = url.host, !host.isEmpty, host.caseInsensitiveCompare("localhost") != .orderedSame {
+            return nil
+        }
+        guard !url.path.isEmpty else { return nil }
+        let standardized = url.standardizedFileURL.path
+        return standardized.isEmpty ? nil : standardized
+    }
+
     private static func parseChat(
         _ bytes: ArraySlice<UInt8>,
         turn: inout ParsedTurn,

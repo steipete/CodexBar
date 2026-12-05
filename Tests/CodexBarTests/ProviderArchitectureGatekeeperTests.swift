@@ -3129,11 +3129,11 @@ struct ProviderArchitectureGatekeeperTests {
             reason: "This exact CLI construct preserves the provider-specific command and output contract."),
         AllowedProviderConstruct(
             path: "Sources/CodexBarCLI/CLICostCommand.swift",
-            anchor: "static let costGroupingProviders: Set<UsageProvider> = [.codex, .claude, .pi]",
-            expectedProviderIDs: ["claude", "codex", "pi"],
-            expectedReferenceCount: 3,
-            expectedReferenceFingerprint: ["claude@0", "codex@0", "pi@0"],
-            reason: "Only the Codex, Claude, and Pi local ledgers currently publish project and session attribution."),
+            anchor: "static let costGroupingProviders: Set<UsageProvider> = [.codex, .claude, .pi, .antigravity]",
+            expectedProviderIDs: ["antigravity", "claude", "codex", "pi"],
+            expectedReferenceCount: 4,
+            expectedReferenceFingerprint: ["antigravity@0", "claude@0", "codex@0", "pi@0"],
+            reason: "Only the Codex, Claude, Pi, and Antigravity local ledgers currently publish project and session attribution."),
         AllowedProviderConstruct(
             path: "Sources/CodexBarCLI/CLICostCommand.swift",
             anchor: "guard provider == .cursor else { return nil }",

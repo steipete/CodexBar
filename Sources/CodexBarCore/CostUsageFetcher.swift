@@ -1791,28 +1791,41 @@ public struct CostUsageFetcher: Sendable {
         calendar: Calendar = .current,
         pricingCacheRoot: URL?) async throws -> CostUsageTokenSnapshot?
     {
-        let reportResult = try await CostUsageScanExecutor.run { checkCancellation in
-            try AntigravityLocalReader.makeDailyReportWithStatus(
+        let scan: (
+            reportResult: AntigravityLocalReader.DailyReportResult,
+            daily: CostUsageDailyReport,
+            breakdowns: AntigravityLocalBreakdowns.Result)? = try await CostUsageScanExecutor.run { checkCancellation in
+            let pricing = AntigravityLocalReader.Pricing(
+                resolver: .init(now: Date(), cacheRoot: pricingCacheRoot),
+                custom: .load())
+            let reportResult = try AntigravityLocalReader.makeDailyReportWithStatus(
                 context: context,
                 calendar: calendar,
-                estimateCost: true,
-                pricingCacheRoot: pricingCacheRoot,
+                pricing: pricing,
                 checkCancellation: checkCancellation)
+            // A scan can be partial when an old Antigravity database has a missing WAL sidecar or the
+            // safety budget stops early. Those rows are a trustworthy subset, so keep them as a marked
+            // lower bound. Contradicted evidence is different in kind (the surviving rows may be
+            // wrong, not merely incomplete) and stays unpublishable. The same applies to an
+            // immutable SQLite read whose underlying files changed during the read.
+            guard reportResult.isAvailable
+                || (!reportResult.report.data.isEmpty && !reportResult.evidenceIsContradicted
+                    && !reportResult.evidenceIsUnstable)
+            else { return nil }
+            let report = reportResult.report
+            guard !report.data.isEmpty || reportResult.isComplete else { return nil }
+            let daily = Self.windowedDailyReport(report, historyDays: historyDays, now: now, calendar: calendar)
+            let breakdowns = AntigravityLocalBreakdowns.build(
+                from: reportResult,
+                allowedDays: Set(daily.data.map(\.date)),
+                calendar: calendar,
+                pricing: pricing,
+                context: context)
+            return (reportResult, daily, breakdowns)
         }
-        // A scan can be partial when an old Antigravity database has a missing WAL sidecar or the
-        // safety budget stops early. Those rows are a trustworthy subset, so keep them as a marked
-        // lower bound. Contradicted evidence is different in kind — the surviving rows may be
-        // wrong, not merely incomplete — and stays unpublishable. The same applies to an
-        // immutable SQLite read whose underlying files changed during the read.
-        guard reportResult.isAvailable
-            || (!reportResult.report.data.isEmpty && !reportResult.evidenceIsContradicted
-                && !reportResult.evidenceIsUnstable)
-        else { return nil }
-        let report = reportResult.report
-        guard !report.data.isEmpty || reportResult.isComplete else { return nil }
-        let daily = Self.windowedDailyReport(report, historyDays: historyDays, now: now, calendar: calendar)
+        guard let scan else { return nil }
         return Self.tokenSnapshot(
-            from: daily,
+            from: scan.daily,
             now: now,
             historyDays: historyDays,
             useCurrentLocalDayForSession: true,
@@ -1820,9 +1833,12 @@ public struct CostUsageFetcher: Sendable {
             // A truncated scan must not claim the window: absence of a row is not proof of a zero
             // day. `historyScanIsPartial` keeps the rows it did read usable as a marked lower
             // bound, which is what separates "read part of it" from "could not read it".
-            historyCoverageIsEstablished: reportResult.isComplete,
-            historyScanIsPartial: !reportResult.isComplete,
-            costProvenance: daily.summary?.totalCostUSD == nil ? .unknown : .listPriceEstimate)
+            historyCoverageIsEstablished: scan.reportResult.isComplete,
+            historyScanIsPartial: !scan.reportResult.isComplete,
+            costProvenance: scan.daily.summary?.totalCostUSD == nil ? .unknown : .listPriceEstimate,
+            projects: scan.breakdowns.projects,
+            sessions: scan.breakdowns.sessions,
+            detailsAreComplete: scan.reportResult.isComplete && scan.breakdowns.isComplete)
     }
 
     private static func windowedDailyReport(

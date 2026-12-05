@@ -18,19 +18,31 @@ enum AntigravityLocalReader {
         /// An immutable SQLite read observed the database change beneath it, so its rows cannot
         /// be established as one valid snapshot and must not be published.
         let evidenceIsUnstable: Bool
+        let reconciledEvents: [Event]
+        let labelModels: [LabelIdentity: String]
+        let labelConflicts: Set<LabelIdentity>
+        let projectPathsBySession: [String: String]
 
         init(
             report: CostUsageDailyReport,
             coverage: Coverage,
             statistics: Statistics,
             evidenceIsContradicted: Bool = false,
-            evidenceIsUnstable: Bool = false)
+            evidenceIsUnstable: Bool = false,
+            reconciledEvents: [Event] = [],
+            labelModels: [LabelIdentity: String] = [:],
+            labelConflicts: Set<LabelIdentity> = [],
+            projectPathsBySession: [String: String] = [:])
         {
             self.report = report
             self.coverage = coverage
             self.statistics = statistics
             self.evidenceIsContradicted = evidenceIsContradicted
             self.evidenceIsUnstable = evidenceIsUnstable
+            self.reconciledEvents = reconciledEvents
+            self.labelModels = labelModels
+            self.labelConflicts = labelConflicts
+            self.projectPathsBySession = projectPathsBySession
         }
 
         var isComplete: Bool {
@@ -42,7 +54,7 @@ enum AntigravityLocalReader {
         }
     }
 
-    struct Event: Equatable {
+    struct Event: Equatable, Sendable {
         let session: String
         let row: Int64
         let turn: AntigravityProtoReader.ParsedTurn
@@ -66,6 +78,7 @@ enum AntigravityLocalReader {
 
     struct SourceResult {
         var events: [Event] = []
+        var projectPathsBySession: [String: String] = [:]
         var isComplete = true
         var containsHistorySource = false
         var evidenceIsUnstable = false
@@ -81,12 +94,12 @@ enum AntigravityLocalReader {
         let response: String
     }
 
-    private struct LabelIdentity: Hashable {
+    struct LabelIdentity: Hashable, Sendable {
         let session: String
         let label: String
     }
 
-    private struct Pricing {
+    struct Pricing {
         let resolver: CostUsagePricing.ClaudeResolver
         let custom: CostUsageCustomPricing
     }
@@ -158,10 +171,27 @@ enum AntigravityLocalReader {
         clock: @escaping () -> TimeInterval = { ProcessInfo.processInfo.systemUptime },
         checkCancellation: @escaping () throws -> Void = {}) throws -> DailyReportResult
     {
-        let budget = Budget(limits: limits, clock: clock, cancellation: checkCancellation)
         let pricing = estimateCost ? Pricing(
             resolver: .init(now: Date(), cacheRoot: pricingCacheRoot),
             custom: customPricing ?? .load()) : nil
+        return try self.makeDailyReportWithStatus(
+            context: context,
+            calendar: calendar,
+            pricing: pricing,
+            limits: limits,
+            clock: clock,
+            checkCancellation: checkCancellation)
+    }
+
+    static func makeDailyReportWithStatus(
+        context: Context,
+        calendar: Calendar = .current,
+        pricing: Pricing?,
+        limits: Limits = Limits(),
+        clock: @escaping () -> TimeInterval = { ProcessInfo.processInfo.systemUptime },
+        checkCancellation: @escaping () throws -> Void = {}) throws -> DailyReportResult
+    {
+        let budget = Budget(limits: limits, clock: clock, cancellation: checkCancellation)
         do {
             let databases = try self.discover(roots: context.databaseRoots, extension: "db", budget: budget)
             // A discovery error is not absence and never authorizes a cache replacement.
@@ -223,6 +253,8 @@ enum AntigravityLocalReader {
         var rows: [RowIdentity: Event] = [:]
         var responses: [ResponseIdentity: Event] = [:]
         var entries: [String: CostUsageDailyReport.Entry] = [:]
+        var reconciledEvents: [Event] = []
+        reconciledEvents.reserveCapacity(source.events.count)
         for event in source.events {
             try budget.check()
             let row = RowIdentity(session: event.session, row: event.row)
@@ -266,6 +298,7 @@ enum AntigravityLocalReader {
             // Failed validation or aggregation must never reserve identity.
             rows[row] = event
             if let response { responses[response] = event }
+            reconciledEvents.append(event)
         }
         let daily = entries.values.sorted { $0.date < $1.date }
         let total = CheckedSum.integers(daily.compactMap(\.totalTokens))
@@ -281,10 +314,14 @@ enum AntigravityLocalReader {
             coverage: isComplete ? .complete : .partial,
             statistics: budget.statistics,
             evidenceIsContradicted: contradicted,
-            evidenceIsUnstable: source.evidenceIsUnstable)
+            evidenceIsUnstable: source.evidenceIsUnstable,
+            reconciledEvents: reconciledEvents,
+            labelModels: models,
+            labelConflicts: conflicts,
+            projectPathsBySession: source.projectPathsBySession)
     }
 
-    private static func entry(
+    static func entry(
         _ event: Event,
         models: [LabelIdentity: String],
         conflicts: Set<LabelIdentity>,
@@ -370,7 +407,7 @@ enum AntigravityLocalReader {
         return resolve(entry.modelID, providerID: entry.providerID)
     }
 
-    private static func checkedMergeEntry(
+    static func checkedMergeEntry(
         _ existing: CostUsageDailyReport.Entry,
         _ new: CostUsageDailyReport.Entry) -> CostUsageDailyReport.Entry?
     {

@@ -21,6 +21,7 @@ extension AntigravityLocalReader {
     static func inspectSQLiteTableSupport(
         _ database: OpaquePointer,
         table: String = "gen_metadata",
+        idColumn: String = "idx",
         payloadColumn: String = "data",
         budget: Budget) throws -> SQLiteTableSupport
     {
@@ -47,17 +48,22 @@ extension AntigravityLocalReader {
             guard let name = try self.schemaText(statement, column: 0, budget: budget),
                   let type = try self.schemaText(statement, column: 1, budget: budget)
             else { return .unsupported }
-            guard name.lowercased() == table else { continue }
+            guard name.lowercased() == table.lowercased() else { continue }
             guard type == "table", sqlite3_column_type(statement, 2) == SQLITE_INTEGER,
                   sqlite3_column_int64(statement, 2) > 0 else { return .unsupported }
             return try self.hasStoredSQLiteColumns(
-                database, table: table, payloadColumn: payloadColumn, budget: budget) ? .supported : .unsupported
+                database,
+                table: table,
+                idColumn: idColumn,
+                payloadColumn: payloadColumn,
+                budget: budget) ? .supported : .unsupported
         }
     }
 
     private static func hasStoredSQLiteColumns(
         _ database: OpaquePointer,
         table: String,
+        idColumn: String,
         payloadColumn: String,
         budget: Budget) throws -> Bool
     {
@@ -71,7 +77,9 @@ extension AntigravityLocalReader {
         while true {
             try budget.check()
             let step = sqlite3_step(statement)
-            if step == SQLITE_DONE { return columns.isSuperset(of: ["idx", payloadColumn]) }
+            if step == SQLITE_DONE {
+                return columns.isSuperset(of: [idColumn.lowercased(), payloadColumn.lowercased()])
+            }
             guard step == SQLITE_ROW else { return false }
             count += 1
             budget.statistics.schemaColumns += 1

@@ -5,6 +5,10 @@ import SQLite3
 import CSQLite3
 #endif
 
+extension AntigravityLocalReader.Limits {
+    static let metadataBlobBytes = 1024 * 1024
+}
+
 extension AntigravityLocalReader {
     static func readDatabases(_ paths: [URL], budget: Budget) throws -> SourceResult {
         var result = SourceResult()
@@ -16,6 +20,11 @@ extension AntigravityLocalReader {
                 budget.beginDatabase()
                 let source = try self.readDatabase(url, budget: budget)
                 result.events.append(contentsOf: source.events)
+                for (session, projectPath) in source.projectPathsBySession
+                    where result.projectPathsBySession[session] == nil
+                {
+                    result.projectPathsBySession[session] = projectPath
+                }
                 result.isComplete = result.isComplete && source.isComplete
                 result.containsHistorySource = result.containsHistorySource || source.containsHistorySource
                 result.evidenceIsUnstable = result.evidenceIsUnstable || source.evidenceIsUnstable
@@ -43,6 +52,14 @@ extension AntigravityLocalReader {
                 self.budget.limits.blobBytes,
                 self.budget.limits.databaseBytes - self.databaseBytes,
                 self.budget.limits.bytes - self.budget.statistics.attemptedBytes)
+        }
+
+        var metadataPayloadLimit: Int {
+            max(0, min(
+                Limits.metadataBlobBytes,
+                self.budget.limits.blobBytes,
+                self.budget.limits.databaseBytes - self.databaseBytes,
+                self.budget.limits.bytes - self.budget.statistics.attemptedBytes))
         }
 
         init(budget: Budget) {
@@ -223,49 +240,149 @@ extension AntigravityLocalReader {
         sqlite3_bind_int64(activeStatement, 1, Int64(min(budget.limits.rowsPerDatabase, 10000) + 1))
         let session = url.deletingPathExtension().lastPathComponent
         var rows = try self.readRows(activeStatement, session: session, progress: progress)
-        if !rows.pendingTimestampRows.isEmpty {
-            // Positional recovery is safe only when every generation row participated in the occurrence list.
-            // A malformed row can still carry a reused step UUID, so partial primary scans must not realign later rows.
-            guard rows.source.isComplete else { return DatabaseAttempt(rows.source) }
-            // Release the gen_metadata cursor before the optional steps pass reuses the same snapshot.
-            sqlite3_finalize(activeStatement)
-            statement = nil
-            let hasSteps = try self.inspectSQLiteTableSupport(
-                database, table: "steps", payloadColumn: "metadata", budget: budget) == .supported
-            if let failure = progress.failure {
-                throw failure
-            }
-            if hasSteps {
-                var neededStepOccurrences: [String: [StepOccurrence]] = [:]
-                for stepUUID in Set(rows.pendingTimestampRows.map(\.stepUUID)) {
-                    neededStepOccurrences[stepUUID] = rows.stepOccurrences[stepUUID] ?? []
-                }
-                let stepScan = try self.readStepTimestamps(
-                    database,
-                    neededStepOccurrences: neededStepOccurrences,
-                    progress: progress)
-                guard stepScan.isComplete,
-                      self.embeddedTimestampsAgree(neededStepOccurrences, with: stepScan, botIDUses: rows.botIDUses)
-                else {
-                    rows.source.isComplete = false
-                    return DatabaseAttempt(rows.source)
-                }
-                let recoveredCount = self.appendRecoveredEvents(
-                    to: &rows,
-                    session: session,
-                    stepScan: stepScan)
-                if recoveredCount < rows.pendingTimestampRows.count {
-                    rows.source.isComplete = false
-                }
-            } else {
-                rows.source.isComplete = false
-            }
+        sqlite3_finalize(activeStatement)
+        statement = nil
+        try self.recoverPendingStepTimestamps(&rows, session: session, database: database, progress: progress)
+        if !rows.source.events.isEmpty,
+           let projectPath = try self.readTrajectoryProjectPath(database, progress: progress)
+        {
+            rows.source.projectPathsBySession[session] = projectPath
         }
         return DatabaseAttempt(rows.source)
         #else
         return DatabaseAttempt(SourceResult(isComplete: false))
         #endif
     }
+
+    #if canImport(SQLite3) || canImport(CSQLite3)
+    private static func recoverPendingStepTimestamps(
+        _ rows: inout ParsedRows,
+        session: String,
+        database: OpaquePointer,
+        progress: SQLProgress) throws
+    {
+        guard !rows.pendingTimestampRows.isEmpty, rows.source.isComplete else { return }
+        // Positional recovery is safe only when every generation row participated in the occurrence list.
+        // A malformed row can still carry a reused step UUID, so partial primary scans must not realign later rows.
+        let hasSteps = try self.inspectSQLiteTableSupport(
+            database, table: "steps", payloadColumn: "metadata", budget: progress.budget) == .supported
+        if let failure = progress.failure {
+            throw failure
+        }
+        guard hasSteps else {
+            rows.source.isComplete = false
+            return
+        }
+        var neededStepOccurrences: [String: [StepOccurrence]] = [:]
+        for stepUUID in Set(rows.pendingTimestampRows.map(\.stepUUID)) {
+            neededStepOccurrences[stepUUID] = rows.stepOccurrences[stepUUID] ?? []
+        }
+        let stepScan = try self.readStepTimestamps(
+            database,
+            neededStepOccurrences: neededStepOccurrences,
+            progress: progress)
+        guard stepScan.isComplete,
+              self.embeddedTimestampsAgree(neededStepOccurrences, with: stepScan, botIDUses: rows.botIDUses)
+        else {
+            rows.source.isComplete = false
+            return
+        }
+        let recoveredCount = self.appendRecoveredEvents(
+            to: &rows,
+            session: session,
+            stepScan: stepScan)
+        if recoveredCount < rows.pendingTimestampRows.count {
+            rows.source.isComplete = false
+        }
+    }
+
+    private static func readTrajectoryProjectPath(
+        _ database: OpaquePointer,
+        progress: SQLProgress) throws -> String?
+    {
+        try progress.budget.check()
+        let support: SQLiteTableSupport
+        do {
+            support = try self.inspectSQLiteTableSupport(
+                database,
+                table: "trajectory_metadata_blob",
+                idColumn: "id",
+                payloadColumn: "data",
+                budget: progress.budget)
+        } catch ScanFailure.schemaExhausted {
+            return nil
+        }
+        if let failure = progress.failure {
+            throw failure
+        }
+        guard support == .supported else { return nil }
+        let registered = sqlite3_create_function_v2(
+            database,
+            "antigravity_metadata_payload_limit",
+            0,
+            SQLITE_UTF8,
+            Unmanaged.passUnretained(progress).toOpaque(),
+            { context, _, _ in
+                guard let context, let pointer = sqlite3_user_data(context) else { return }
+                let progress = Unmanaged<SQLProgress>.fromOpaque(pointer).takeUnretainedValue()
+                sqlite3_result_int64(context, Int64(progress.metadataPayloadLimit))
+            },
+            nil,
+            nil,
+            nil)
+        guard registered == SQLITE_OK else { return nil }
+        var statement: OpaquePointer?
+        defer {
+            withExtendedLifetime(progress) {
+                sqlite3_finalize(statement)
+                sqlite3_create_function_v2(
+                    database,
+                    "antigravity_metadata_payload_limit",
+                    0,
+                    SQLITE_UTF8,
+                    nil,
+                    nil,
+                    nil,
+                    nil,
+                    nil)
+            }
+        }
+        let query = """
+        SELECT id, CASE WHEN typeof(data) = 'blob' THEN length(data) END,
+            CASE WHEN typeof(data) = 'blob'
+                AND length(data) <= antigravity_metadata_payload_limit() THEN data END
+        FROM main.trajectory_metadata_blob NOT INDEXED WHERE id = 'main' LIMIT 1
+        """
+        let prepared = sqlite3_prepare_v2(database, query, -1, &statement, nil)
+        if let failure = progress.failure {
+            throw failure
+        }
+        guard prepared == SQLITE_OK, let statement else { return nil }
+        try progress.budget.check()
+        let step = sqlite3_step(statement)
+        if let failure = progress.failure {
+            throw failure
+        }
+        guard step == SQLITE_ROW else { return nil }
+        let payload = SQLitePayload(statement: statement)
+        progress.budget.statistics.materializedPayloadBytes += payload.byteCount
+        let limit = progress.metadataPayloadLimit
+        guard sqlite3_column_type(statement, 1) == SQLITE_INTEGER else { return nil }
+        let declaredBytes = Int(sqlite3_column_int64(statement, 1))
+        guard declaredBytes > 0, declaredBytes <= limit else { return nil }
+        let attemptedBytes = max(declaredBytes, payload.byteCount)
+        guard attemptedBytes <= limit,
+              attemptedBytes <= progress.budget.limits.databaseBytes - progress.databaseBytes,
+              attemptedBytes <= progress.budget.limits.bytes - progress.budget.statistics.attemptedBytes
+        else { return nil }
+        try progress.budget.chargeBytes(attemptedBytes)
+        progress.databaseBytes += attemptedBytes
+        guard let bytes = payload.copy(declaredCount: declaredBytes, limit: limit) else { return nil }
+        return try AntigravityProtoReader.parseTrajectoryProjectPath(
+            bytes,
+            checkCancellation: progress.budget.check)
+    }
+    #endif
 
     #if canImport(SQLite3) || canImport(CSQLite3)
     private struct PendingTimestampRow {
