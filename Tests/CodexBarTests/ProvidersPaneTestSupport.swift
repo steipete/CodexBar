@@ -1,25 +1,9 @@
-#if DEBUG
 import CodexBarCore
 import SwiftUI
+@testable import CodexBar
 
 extension ProvidersPane {
-    func _test_binding(for provider: UsageProvider) -> Binding<Bool> {
-        self.binding(for: provider)
-    }
-
-    func _test_providerSubtitle(_ provider: UsageProvider) -> String {
-        self.providerSubtitle(provider)
-    }
-
-    func _test_providerSidebarSubtitle(_ provider: UsageProvider) -> String {
-        self.providerSidebarSubtitle(provider)
-    }
-
-    func _test_moveProviders(fromOffsets: IndexSet, toOffset: Int) {
-        self.moveProviders(fromOffsets: fromOffsets, toOffset: toOffset)
-    }
-
-    func _test_settingsPickers(for provider: UsageProvider) -> [ProviderSettingsPickerDescriptor] {
+    func settingsPickersForTesting(for provider: UsageProvider) -> [ProviderSettingsPickerDescriptor] {
         guard let impl = ProviderCatalog.implementation(for: provider) else { return [] }
         var statusTextByID: [String: String] = [:]
         var lastAppActiveRunAtByID: [String: Date] = [:]
@@ -51,42 +35,6 @@ extension ProvidersPane {
             runLoginFlow: {})
         return impl.settingsPickers(context: context)
             .filter { $0.isVisible?() ?? true }
-    }
-
-    func _test_tokenAccountDescriptor(for provider: UsageProvider) -> ProviderSettingsTokenAccountsDescriptor? {
-        self.tokenAccountDescriptor(for: provider)
-    }
-
-    func _test_menuCardModel(for provider: UsageProvider) -> UsageMenuCardView.Model {
-        self.store.menuCardModel(for: provider, context: .settings)
-    }
-
-    func _test_openAIWebDiagnostic(for provider: UsageProvider) -> String? {
-        self.openAIWebDiagnostic(for: provider)
-    }
-
-    func _test_providerErrorDisplay(for provider: UsageProvider) -> ProviderErrorDisplay? {
-        self.providerErrorDisplay(provider)
-    }
-
-    func _test_codexAccountsSectionState() -> CodexAccountsSectionState? {
-        self.codexAccountsSectionState(for: .codex)
-    }
-
-    func _test_selectCodexVisibleAccount(id: String) async {
-        await self.selectCodexVisibleAccount(id: id)
-    }
-
-    func _test_addManagedCodexAccount() async {
-        await self.addManagedCodexAccount()
-    }
-
-    func _test_reauthenticateCodexAccount(_ account: CodexVisibleAccount) async {
-        await self.reauthenticateCodexAccount(account)
-    }
-
-    func _test_requestCodexSystemVisibleAccount(id: String) async {
-        await self.requestCodexSystemVisibleAccount(id: id)
     }
 }
 
@@ -125,19 +73,14 @@ enum ProvidersPaneTestHarness {
     }
 
     private static func exercisePaneBasics(pane: ProvidersPane) {
-        _ = pane._test_binding(for: .codex).wrappedValue
-        _ = pane._test_providerSubtitle(.codex)
-        _ = pane._test_providerSubtitle(.claude)
-        _ = pane._test_providerSubtitle(.cursor)
-        _ = pane._test_providerSubtitle(.opencode)
-        _ = pane._test_providerSubtitle(.opencodego)
-        _ = pane._test_providerSubtitle(.zai)
-        _ = pane._test_providerSubtitle(.synthetic)
-        _ = pane._test_providerSubtitle(.minimax)
-        _ = pane._test_providerSubtitle(.kimi)
-        _ = pane._test_providerSubtitle(.gemini)
+        _ = pane.binding(for: .codex).wrappedValue
+        for provider: UsageProvider in [
+            .codex, .claude, .cursor, .opencode, .opencodego, .zai, .synthetic, .minimax, .kimi, .gemini,
+        ] {
+            _ = pane.providerSubtitle(provider)
+        }
 
-        if let descriptor = pane._test_tokenAccountDescriptor(for: .claude) {
+        if let descriptor = pane.tokenAccountDescriptor(for: .claude) {
             _ = descriptor.isVisible?()
             _ = descriptor.accounts()
         }
@@ -147,7 +90,7 @@ enum ProvidersPaneTestHarness {
         var isEnabled = true
         let enabledBinding = Binding(get: { isEnabled }, set: { isEnabled = $0 })
         let pane = ProvidersPane(settings: store.settings, store: store)
-        let model = pane._test_menuCardModel(for: .codex)
+        let model = store.menuCardModel(for: .codex, context: .settings)
         var expanded = false
         let expandedBinding = Binding(get: { expanded }, set: { expanded = $0 })
 
@@ -157,7 +100,7 @@ enum ProvidersPaneTestHarness {
             isEnabled: enabledBinding,
             subtitle: "Subtitle",
             model: model,
-            openAIWebDiagnostic: pane._test_openAIWebDiagnostic(for: .codex),
+            openAIWebDiagnostic: pane.openAIWebDiagnostic(for: .codex),
             settingsPickers: [descriptors.picker],
             settingsToggles: [descriptors.toggle],
             settingsFields: [descriptors.fieldPlain, descriptors.fieldSecure],
@@ -266,4 +209,3 @@ private struct ProviderListTestDescriptors {
     let fieldSecure: ProviderSettingsFieldDescriptor
     let tokenAccountsEmpty: ProviderSettingsTokenAccountsDescriptor
 }
-#endif
