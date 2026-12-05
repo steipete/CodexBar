@@ -178,8 +178,8 @@
 "Individual credits" = "Crédits individuels";
 "Workspace" = "Espace de travail";
 "Credits history" = "Historique des crédits";
-"Cursor app session expired — open Cursor to sign in again, or sign in to cursor.com in your browser." = "La session de l’app Cursor a expiré — ouvrez Cursor pour vous reconnecter ou connectez-vous à cursor.com dans votre navigateur.";
-"Cursor login failed" = "La connexion au curseur a échoué";
+"Grok Build app session expired — open Grok Build to sign in again, or sign in to cursor.com in your browser." = "La session de l’app Grok Build a expiré — ouvrez Grok Build pour vous reconnecter ou connectez-vous à cursor.com dans votre navigateur.";
+"Grok Build login failed" = "La connexion à Grok Build a échoué";
 "Custom" = "Personnalisé";
 "Custom Path" = "Chemin personnalisé";
 "Daily Routines" = "Routines quotidiennes";
@@ -366,7 +366,7 @@
 "Store Claude sessionKey cookies or OAuth access tokens." = "Stockez les cookies sessionKey de Claude ou les jetons d'accès OAuth.";
 "Store multiple Abacus AI Cookie headers." = "Stockez plusieurs en-têtes Abacus AI Cookie.";
 "Store multiple Augment Cookie headers." = "Stockez plusieurs en-têtes de cookies d’augmentation.";
-"Store multiple Cursor Cookie headers." = "Stockez plusieurs en-têtes de cookies de curseur.";
+"Store multiple Grok Build Cookie headers." = "Stockez plusieurs en-têtes de cookies de Grok Build.";
 "Store multiple Factory Cookie headers." = "Stockez plusieurs en-têtes Factory Cookie.";
 "Store multiple MiniMax Cookie headers." = "Stockez plusieurs en-têtes MiniMax Cookie.";
 "Store multiple Mistral Cookie headers." = "Stockez plusieurs en-têtes Mistral Cookie.";
@@ -1178,7 +1178,7 @@
 "CodexBar will ask macOS Keychain for your OpenAI cookie header so it can fetch Codex dashboard extras. Click OK to continue." = "CodexBar demandera au Trousseau macOS votre en-tête de cookie OpenAI afin de pouvoir récupérer les extras du tableau de bord Codex. Cliquez sur OK pour continuer.";
 "CodexBar will ask macOS Keychain for your Synthetic API key so it can fetch usage. Click OK to continue." = "CodexBar demandera au Trousseau macOS votre clé API synthétique afin de pouvoir récupérer son utilisation. Cliquez sur OK pour continuer.";
 "CodexBar will ask macOS Keychain for your z.ai API token so it can fetch usage. Click OK to continue." = "CodexBar demandera au Trousseau macOS votre jeton API z.ai afin de pouvoir récupérer son utilisation. Cliquez sur OK pour continuer.";
-"Could not open Cursor login in your browser." = "Impossible d'ouvrir la connexion par curseur dans votre navigateur.";
+"Could not open Grok Build login in your browser." = "Impossible d'ouvrir la connexion à Grok Build dans votre navigateur.";
 "Could not open browser for Antigravity" = "Impossible d'ouvrir le navigateur pour Antigravity";
 "Credits used" = "Crédits utilisés";
 "Day" = "Jour";
@@ -1256,7 +1256,7 @@
 "Service" = "Service";
 "Show or hide Kiro credits, percent, or both next to the menu bar icon." = "Affichez ou masquez les crédits Kiro, le pourcentage ou les deux à côté de l'icône de la barre de menu.";
 "Show usage for organizations you belong to. Personal account is always shown." = "Afficher l'utilisation des organisations auxquelles vous appartenez. Le compte personnel est toujours affiché.";
-"Sign in to cursor.com in your browser, then refresh Cursor in CodexBar." = "Connectez-vous à cursor.com dans votre navigateur, puis actualisez Cursor dans CodexBar.";
+"Sign in to cursor.com in your browser, then refresh Grok Build in CodexBar." = "Connectez-vous à cursor.com dans votre navigateur, puis actualisez Grok Build dans CodexBar.";
 "Simulated error text" = "Texte d'erreur simulé";
 "StepFun platform account (phone number or email)." = "Compte de la plateforme StepFun (numéro de téléphone ou email).";
 "Stored in ~/.codexbar/config.json." = "Stocké dans ~/.codexbar/config.json.";
@@ -1278,8 +1278,8 @@
 "Team mode" = "Mode équipe";
 "That account is no longer available in CodexBar. Refresh the account list and try again." = "Ce compte n'est plus disponible dans CodexBar. Actualisez la liste des comptes et réessayez.";
 "The browser login did not complete in time. Try Antigravity login again." = "La connexion au navigateur ne s'est pas terminée à temps. Essayez à nouveau de vous connecter à Antigravity.";
-"Timed out waiting for Cursor login. %@" = "Le délai d'attente pour la connexion au curseur a expiré. %@";
-"Timed out waiting for Cursor login. %@ Last error: %@" = "Le délai d'attente pour la connexion au curseur a expiré. %@ Dernière erreur : %@";
+"Timed out waiting for Grok Build login. %@" = "Le délai d'attente pour la connexion à Grok Build a expiré. %@";
+"Timed out waiting for Grok Build login. %@ Last error: %@" = "Le délai d'attente pour la connexion à Grok Build a expiré. %@ Dernière erreur : %@";
 "Today requests" = "Demandes d'aujourd'hui";
 "Total (30d): %@ credits" = "Total (30j) : %@ crédits";
 "Username" = "Nom d’utilisateur";
@@ -1355,14 +1355,14 @@
 "%@: %@" = "%@ : %@";
 "Alternatively, set a custom path in Settings." = "Vous pouvez également définir un chemin personnalisé dans Paramètres.";
 "Choose a supported browser so CodexBar can read the matching account." = "Choisissez un navigateur pris en charge pour que CodexBar puisse lire le compte correspondant.";
-"Choose Cursor account" = "Choisissez le compte Cursor";
-"Choose which Cursor account CodexBar should use." = "Choisissez le compte Cursor que CodexBar doit utiliser.";
-"Finish switching to a different Cursor account in your browser, then try again." = "Terminez de passer à un autre compte Cursor dans votre navigateur, puis réessayez.";
+"Choose Grok Build account" = "Choisissez le compte Grok Build";
+"Choose which Grok Build account CodexBar should use." = "Choisissez le compte Grok Build que CodexBar doit utiliser.";
+"Finish switching to a different Grok Build account in your browser, then try again." = "Terminez de passer à un autre compte Grok Build dans votre navigateur, puis réessayez.";
 "Install a JetBrains IDE with AI Assistant enabled, then refresh CodexBar." = "Installez un IDE JetBrains avec AI Assistant activé, puis actualisez CodexBar.";
 "Request quota: %@ / %@" = "Quota de requêtes : %@ / %@";
 "Sign in with Claude Code..." = "Connectez-vous avec Claude Code...";
-"Timed out waiting for Cursor account switch. %@" = "Le délai d'attente pour le changement de compte Cursor a expiré. %@";
-"Timed out waiting for Cursor account switch. %@ Last error: %@" = "Le délai d'attente pour le changement de compte Cursor a expiré. %@ Dernière erreur : %@";
+"Timed out waiting for Grok Build account switch. %@" = "Le délai d'attente pour le changement de compte Grok Build a expiré. %@";
+"Timed out waiting for Grok Build account switch. %@ Last error: %@" = "Le délai d'attente pour le changement de compte Grok Build a expiré. %@ Dernière erreur : %@";
 "Use Account" = "Utiliser le compte";
 /* Spend dashboard */
 "tab_usage_spend" = "Utilisation et dépenses";
@@ -1793,8 +1793,8 @@
 "Create a key at app.fireworks.ai/settings. The same key authorizes billing reads." = "Créer une clé à app.fireworks.ai/settings. La même clé autorise les lectures de facturation.";
 "Credits + percent" = "Crédits et pourcentage restant";
 "Credits left" = "Crédits restants";
-"Cursor-metered" = "Utilisation mesurée dans Cursor";
-"Cursor-metered: %@ (%@)" = "Compteur Cursor : %1$@ (%2$@)";
+"Grok Build-metered" = "Utilisation mesurée dans Grok Build";
+"Grok Build-metered: %@ (%@)" = "Compteur Grok Build : %1$@ (%2$@)";
 "DATA THROUGH %@" = "Données au %@";
 "Daily usage" = "Utilisation quotidienne";
 "Default uses AZURE_OPENAI_API_VERSION when set." = "La valeur par défaut utilise AZURE_OPENAI_API_VERSION lorsqu'elle est définie.";
@@ -2871,3 +2871,6 @@
 "MiMo is rate limiting requests. Try again later." = "MiMo limite la fréquence des requêtes. Réessayez plus tard.";
 "MiMo request failed. Try refreshing later." = "La requête MiMo a échoué. Réessayez d’actualiser plus tard.";
 "Skip cost refresh" = "Ignorer l’actualisation des coûts";
+"Grok Build" = "Grok Build";
+"No Grok Build cost usage found. Sign in to Grok Build in your browser or the Grok Build app." = "No Grok Build cost usage found. Sign in to Grok Build in your browser or the Grok Build app.";
+"Show Grok Build usage" = "Show Grok Build usage";

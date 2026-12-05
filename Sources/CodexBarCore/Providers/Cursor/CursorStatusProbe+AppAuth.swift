@@ -48,16 +48,16 @@ extension CursorStatusProbe {
             do {
                 appSession = try store.loadSession()
             } catch {
-                log("Cursor local auth read failed: \(error.localizedDescription)")
+                log("Grok Build local auth read failed: \(error.localizedDescription)")
                 continue
             }
             guard let appSession, appSession.isUsable else { continue }
-            log("Using Cursor local auth fallback")
+            log("Using Grok Build local auth fallback")
             do {
                 return try await perform(appSession.cookieHeader(), appSession.identity)
             } catch let error as CursorStatusProbeError {
                 guard case .notLoggedIn = error else { throw error }
-                log("Cursor local auth was rejected; trying the next local login")
+                log("Grok Build local auth was rejected; trying the next local login")
             } catch {
                 throw ProviderTransportError.preservingIdentity(
                     of: error,
