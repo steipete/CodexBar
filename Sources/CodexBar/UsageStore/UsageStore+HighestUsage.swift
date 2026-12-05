@@ -100,7 +100,9 @@ extension UsageStore {
         let effectivePreference = self.settings.menuBarMetricPreference(for: provider, snapshot: snapshot)
         guard metricPercent >= 100 else { return false }
         // Provider-specific by design: exclusion mirrors each provider's multi-lane resolver and optional quotas.
-        if provider == .codex || provider == .claude, effectivePreference == .primaryAndSecondary {
+        if ProviderDescriptorRegistry.descriptor(for: provider).menuBarMetrics.supports(.primaryAndSecondary),
+           effectivePreference == .primaryAndSecondary
+        {
             if provider == .codex,
                self.codexConsumerProjection(
                    surface: includeLocalDerivedData ? .menuBar : .overrideCard,
@@ -118,10 +120,13 @@ extension UsageStore {
             }
             // Ignore synthesized placeholder lanes (e.g. Claude web's null `five_hour` 0% session) so a
             // fully exhausted weekly-only account is excluded rather than kept eligible by a phantom 0%.
-            let percents = [snapshot.primary, snapshot.secondary]
-                .compactMap(\.self)
-                .filter { !$0.isSyntheticPlaceholder }
-                .map(\.usedPercent)
+            let semantic = (provider == .codex || provider == .claude) ? nil : ProviderDescriptorRegistry
+                .descriptor(for: provider).presentation.semanticWindows(snapshot: snapshot)
+            let semanticLanes = [semantic?.session, semantic?.weekly]
+                .compactMap(\.self).filter { !$0.isSyntheticPlaceholder }
+            let fallbackLanes = [snapshot.primary, snapshot.secondary]
+                .compactMap(\.self).filter { !$0.isSyntheticPlaceholder }
+            let percents = (semanticLanes.isEmpty ? fallbackLanes : semanticLanes).map(\.usedPercent)
             guard !percents.isEmpty else { return true }
             return percents.allSatisfy { $0 >= 100 }
         }

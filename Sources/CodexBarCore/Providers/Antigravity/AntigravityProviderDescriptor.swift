@@ -15,7 +15,7 @@ public enum AntigravityProviderDescriptor {
         ProviderDescriptor(
             id: .antigravity,
             menuBarMetrics: ProviderMenuBarMetricCapabilities(
-                supported: [.automatic, .primary, .secondary],
+                supported: [.automatic, .primary, .secondary, .primaryAndSecondary],
                 namedExtras: [
                     "antigravity-quota-summary-gemini-weekly": "Gemini weekly",
                     "antigravity-quota-summary-3p-weekly": "Claude/GPT weekly",
@@ -49,12 +49,13 @@ public enum AntigravityProviderDescriptor {
             branding: ProviderBranding(
                 iconStyle: .init(provider: .antigravity),
                 iconResourceName: "ProviderIcon-antigravity",
-                color: ProviderColor(red: 96 / 255, green: 186 / 255, blue: 126 / 255),
+                color: ProviderColor(hex: 0x60BA7E),
                 confettiPalette: [
                     ProviderColor(hex: 0x4285F4),
                     ProviderColor(hex: 0x34A853),
                     ProviderColor(hex: 0xFBBC04),
-                ]),
+                ],
+                burnDownWidgetColor: ProviderColor(hex: 0x269253)),
             tokenCost: ProviderTokenCostConfig(
                 supportsTokenCost: true,
                 noDataMessage: { Self.noDataMessageKey },
@@ -71,8 +72,8 @@ public enum AntigravityProviderDescriptor {
             history: .alwaysTracked,
             presentation: ProviderUsagePresentation(
                 iconWindowResolver: self.iconWindows,
-                // Provider-specific by design: Antigravity decorates its mixed-model usage with the Gemini badge.
-                iconDecorations: [.gemini, .antigravity],
+                // Standalone monochrome template critter; does not inherit Gemini's sparkle decoration.
+                iconDecorations: [.antigravity],
                 semanticWindowResolver: self.semanticWindows,
                 requestedMenuBarLaneOrders: [
                     .primary: [.primary, .secondary, .tertiary],
@@ -90,6 +91,7 @@ public enum AntigravityProviderDescriptor {
                 menuCard: ProviderMenuCardPresentation(
                     supportsInlineTokenCostDashboard: true,
                     showsQuotaWeekCost: true,
+                    showsQuotaMarkersOnExtraWindows: true,
                     // Antigravity has no single account-wide weekly quota: it reports a weekly bucket
                     // per model family, and `semanticWindows` surfaces whichever family is most
                     // constrained, while the cost bucketed into it spans every model.
@@ -164,6 +166,18 @@ public enum AntigravityProviderDescriptor {
             return .resolved(ProviderUsagePresentation.window(
                 in: context.snapshot,
                 following: [.primary, .secondary, .tertiary]))
+        case .primaryAndSecondary:
+            let semantic = self.semanticWindows(snapshot: context.snapshot)
+            return .resolved(
+                ProviderUsagePresentation.mostConstrained(semantic.session, semantic.weekly)
+                    ?? self.mostConstrainedExtraWindow(snapshot: context.snapshot, prefix: self.quotaSummaryPrefix)
+                    ?? ProviderUsagePresentation.mostConstrained(
+                        context.snapshot.primary,
+                        context.snapshot.secondary,
+                        context.snapshot.tertiary)
+                    ?? self.mostConstrainedExtraWindow(
+                        snapshot: context.snapshot,
+                        prefix: self.compactFallbackPrefix))
         case .automatic:
             if context.prioritizesExhaustedQuotas,
                let ranked = self.rankedQuotaSummaryWindow(snapshot: context.snapshot, now: context.now)

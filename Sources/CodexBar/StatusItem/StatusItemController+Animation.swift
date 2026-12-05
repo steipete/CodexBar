@@ -1042,25 +1042,34 @@ extension StatusItemController {
         snapshot: UsageSnapshot?,
         projection: CodexConsumerProjection?) -> (session: RateWindow?, weekly: RateWindow?)?
     {
-        // Provider-specific by design: only Codex and Claude expose the combined session-and-weekly menu metric.
-        guard provider == .codex || provider == .claude,
+        let descriptor = ProviderDescriptorRegistry.descriptor(for: provider)
+        guard descriptor.menuBarMetrics.supports(.primaryAndSecondary),
               self.settings.menuBarMetricPreference(for: provider, snapshot: snapshot) == .primaryAndSecondary
         else { return nil }
-        // A Claude account that only exposes an enterprise/extra-usage spend limit has no real
-        // session/weekly lanes; defer to the resolver's spend-limit routing instead of rendering an
-        // empty or 0% placeholder lane under the combined metric.
-        if provider == .claude,
-           let snapshot,
-           MenuBarMetricWindowResolver.claudeSpendLimitWindow(snapshot: snapshot) != nil
-        {
-            return nil
+        // Provider-specific by design: Codex uses its consumer projection (or primary/secondary cadence in fleet
+        // mode), and Claude suppresses spend-limit-only snapshots while classifying primary/secondary cadence.
+        if provider == .codex || provider == .claude {
+            // A Claude account that only exposes an enterprise/extra-usage spend limit has no real
+            // session/weekly lanes; defer to the resolver's spend-limit routing instead of rendering an
+            // empty or 0% placeholder lane under the combined metric.
+            if provider == .claude,
+               let snapshot,
+               MenuBarMetricWindowResolver.claudeSpendLimitWindow(snapshot: snapshot) != nil
+            {
+                return nil
+            }
+            let session = Self.combinedSessionLane(snapshot: snapshot, projection: projection)
+            let weekly: RateWindow? = if let projection {
+                projection.menuBarSelectableRateWindow(for: .weekly)
+            } else {
+                Self.rateWindow(in: snapshot, matchingCadenceMinutes: Self.weeklyWindowMinutes)
+            }
+            return (session, weekly)
         }
-        let session = Self.combinedSessionLane(snapshot: snapshot, projection: projection)
-        let weekly: RateWindow? = if let projection {
-            projection.menuBarSelectableRateWindow(for: .weekly)
-        } else {
-            Self.rateWindow(in: snapshot, matchingCadenceMinutes: Self.weeklyWindowMinutes)
-        }
+        guard let snapshot else { return (nil, nil) }
+        let semantic = descriptor.presentation.semanticWindows(snapshot: snapshot)
+        let session = semantic.session.flatMap { $0.isSyntheticPlaceholder ? nil : $0 }
+        let weekly = semantic.weekly.flatMap { $0.isSyntheticPlaceholder ? nil : $0 }
         return (session, weekly)
     }
 

@@ -158,7 +158,7 @@ struct ProviderArchitectureGatekeeperTests {
 
         // TrustedRouter extends the audited palette without changing existing provider colors.
         #expect(widgetFingerprint == 1_688_303_607_022_776_362)
-        #expect(burnDownFingerprint == 7_370_152_328_349_125_313)
+        #expect(burnDownFingerprint == 3_544_752_179_739_901_426)
     }
 
     @Test

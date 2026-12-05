@@ -295,6 +295,7 @@ public struct ProviderMenuCardPresentation: Sendable {
     public let supportsInlineTokenCostDashboard: Bool
     /// Codex and Claude local cost dashboards split spend by live Weekly quota windows.
     public let showsQuotaWeekCost: Bool
+    public let showsQuotaMarkersOnExtraWindows: Bool
     /// Appended under the quota-window rows when the window shown does not span the same scope as
     /// the spend bucketed into it — e.g. a per-model-family quota beside all-model spend.
     public let quotaWindowNote: String?
@@ -327,6 +328,7 @@ public struct ProviderMenuCardPresentation: Sendable {
         primaryCostHistoryResolver: @escaping PrimaryCostHistoryResolver = { _, tokenSnapshot in tokenSnapshot },
         supportsInlineTokenCostDashboard: Bool = false,
         showsQuotaWeekCost: Bool = false,
+        showsQuotaMarkersOnExtraWindows: Bool = false,
         quotaWindowNote: String? = nil,
         ignoresObservedQuotaResetBoundaries: Bool = false,
         primaryDescriptionPlacement: ProviderPrimaryDescriptionPlacement = .standard,
@@ -353,6 +355,7 @@ public struct ProviderMenuCardPresentation: Sendable {
         self.primaryCostHistoryResolver = primaryCostHistoryResolver
         self.supportsInlineTokenCostDashboard = supportsInlineTokenCostDashboard
         self.showsQuotaWeekCost = showsQuotaWeekCost
+        self.showsQuotaMarkersOnExtraWindows = showsQuotaMarkersOnExtraWindows
         self.quotaWindowNote = quotaWindowNote
         self.ignoresObservedQuotaResetBoundaries = ignoresObservedQuotaResetBoundaries
         self.primaryDescriptionPlacement = primaryDescriptionPlacement

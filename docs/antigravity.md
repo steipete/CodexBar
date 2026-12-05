@@ -366,6 +366,12 @@ Quota values, account ownership, and family selection remain unchanged.
 - Provider metadata:
   - Display: `Antigravity`
   - Labels: `Gemini` (primary), `Claude + GPT` (secondary)
+- Menu bar icon and colors:
+  - Antigravity renders a standalone monochrome template critter (upward delta eyes, hovering uplift fin, and swept side winglets) on the 36x36 (`2x`) menu bar grid rather than inheriting Gemini's sparkle decoration. Setting `hideCritters` hides the decoration cleanly, matching the plain capsule bars.
+  - Brand accent uses `ProviderColor(hex: 0x60BA7E)` (`#60BA7E`), and burndown charts use `ProviderColor(hex: 0x269253)` (`#269253`) for >= 3:1 WCAG contrast on both light and dark surfaces.
+- Menu bar metrics and card markers:
+  - Antigravity supports the combined Session + Weekly (`.primaryAndSecondary`) menu bar metric, resolving the most constrained known 5-hour session and 7-day weekly lanes for percent/reset display and highest-usage account eligibility.
+  - Menu card bars display configured quota warning markers on 5-hour and weekly lanes (and weekly workday boundary ticks when enabled) for known quota-summary windows and legacy windows, leaving unavailable or placeholder bars marker-free.
 - Status badge: Google Workspace incidents for the Gemini product.
 - Antigravity exposes many model rows, but current local payloads show them collapsing into two real usage pools:
   Gemini and Claude/GPT. Detailed usage should not list every raw Gemini tier unless a future source exposes a genuinely

@@ -492,17 +492,97 @@ enum IconRenderer {
                         }
                     }
 
+                    // Antigravity twist: standalone monochrome uplift glider with upward delta eyes,
+                    // a hovering top fin, and swept side winglets.
                     if addAntigravityTwist {
-                        let dotSizePx = 3
-                        let dotOffsetXPx = rectPx.x + rectPx.w + 2
-                        let dotOffsetYPx = rectPx.y + rectPx.h - 2
+                        let ctx = NSGraphicsContext.current?.cgContext
+                        let centerXPx = rectPx.midXPx
+                        let eyeCenterYPx = rectPx.y + rectPx.h / 2
+
+                        ctx?.saveGState()
+                        ctx?.setShouldAntialias(true)
+
+                        // Upward delta eyes: two 6x6 px triangle cutouts centered at +/- 7 px.
+                        let eyeWidthPx = 6
+                        let eyeHeightPx = 6
+                        let eyeOffsetPx = 7
+                        let eyeHalfW = Self.grid.pt(eyeWidthPx / 2)
+                        let eyeBottomY = Self.grid.pt(eyeCenterYPx - eyeHeightPx / 2)
+                        let eyeTopY = Self.grid.pt(eyeCenterYPx + eyeHeightPx / 2)
+
+                        func deltaEyePath(cx: CGFloat) -> NSBezierPath {
+                            let path = NSBezierPath()
+                            path.move(to: NSPoint(x: cx - eyeHalfW, y: eyeBottomY))
+                            path.line(to: NSPoint(x: cx, y: eyeTopY))
+                            path.line(to: NSPoint(x: cx + eyeHalfW, y: eyeBottomY))
+                            path.close()
+                            return path
+                        }
+
+                        let leftEye = deltaEyePath(cx: Self.grid.pt(centerXPx - eyeOffsetPx))
+                        let rightEye = deltaEyePath(cx: Self.grid.pt(centerXPx + eyeOffsetPx))
+
+                        ctx?.setBlendMode(.clear)
+                        leftEye.fill()
+                        rightEye.fill()
+                        ctx?.setBlendMode(.normal)
+
+                        // Blink: refill the delta eyes from the top down within the eye cutouts.
+                        if blink > 0.001 {
+                            let clamped = max(0, min(blink, 1))
+                            let blinkHeight = Self.grid.pt(eyeHeightPx) * clamped
+                            fillColor.withAlphaComponent(alpha).setFill()
+                            let blinkRect = CGRect(
+                                x: 0,
+                                y: eyeTopY - blinkHeight,
+                                width: Self.baseSize.width,
+                                height: blinkHeight)
+                            for eyePath in [leftEye, rightEye] {
+                                ctx?.saveGState()
+                                eyePath.addClip()
+                                NSBezierPath(rect: blinkRect).fill()
+                                ctx?.restoreGState()
+                            }
+                        }
+
+                        // Hovering uplift crest above the bar (10x3 px, clear of the bottom-right status badge).
                         fillColor.withAlphaComponent(alpha).setFill()
-                        let dotRect = Self.grid.rect(
-                            x: dotOffsetXPx - dotSizePx / 2,
-                            y: dotOffsetYPx - dotSizePx / 2,
-                            w: dotSizePx,
-                            h: dotSizePx)
-                        NSBezierPath(ovalIn: dotRect).fill()
+                        let finHalfWPx = 5
+                        let finHeightPx = 3
+                        let finBaseYPx = rectPx.y + rectPx.h + 1
+                        let finBaseY = Self.grid.pt(finBaseYPx)
+                        let finPeakY = Self.grid.pt(finBaseYPx + finHeightPx)
+                        let finPath = NSBezierPath()
+                        finPath.move(to: NSPoint(x: Self.grid.pt(centerXPx - finHalfWPx), y: finBaseY))
+                        finPath.line(to: NSPoint(x: Self.grid.pt(centerXPx), y: finPeakY))
+                        finPath.line(to: NSPoint(x: Self.grid.pt(centerXPx + finHalfWPx), y: finBaseY))
+                        finPath.close()
+                        finPath.fill()
+
+                        // Twin swept-up side winglet tabs (2 px wide, within 1...35 canvas bounds).
+                        let midYPx = rectPx.midYPx
+                        let innerBottomY = Self.grid.pt(midYPx - 1)
+                        let innerTopY = Self.grid.pt(midYPx + 1)
+                        let outerBottomY = Self.grid.pt(midYPx + 1)
+                        let outerTopY = Self.grid.pt(midYPx + 4)
+
+                        let leftWing = NSBezierPath()
+                        leftWing.move(to: NSPoint(x: Self.grid.pt(rectPx.x), y: innerBottomY))
+                        leftWing.line(to: NSPoint(x: Self.grid.pt(rectPx.x - 2), y: outerBottomY))
+                        leftWing.line(to: NSPoint(x: Self.grid.pt(rectPx.x - 2), y: outerTopY))
+                        leftWing.line(to: NSPoint(x: Self.grid.pt(rectPx.x), y: innerTopY))
+                        leftWing.close()
+                        leftWing.fill()
+
+                        let rightWing = NSBezierPath()
+                        rightWing.move(to: NSPoint(x: Self.grid.pt(rectPx.x + rectPx.w), y: innerBottomY))
+                        rightWing.line(to: NSPoint(x: Self.grid.pt(rectPx.x + rectPx.w + 2), y: outerBottomY))
+                        rightWing.line(to: NSPoint(x: Self.grid.pt(rectPx.x + rectPx.w + 2), y: outerTopY))
+                        rightWing.line(to: NSPoint(x: Self.grid.pt(rectPx.x + rectPx.w), y: innerTopY))
+                        rightWing.close()
+                        rightWing.fill()
+
+                        ctx?.restoreGState()
                     }
 
                     // Factory twist: 8-pointed asterisk/gear-like eyes with cog teeth accents

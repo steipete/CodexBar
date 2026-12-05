@@ -230,6 +230,7 @@ struct SettingsStoreAdditionalTests {
         let overrides: [UsageProvider: Set<MenuBarMetricPreference>] = [
             .codex: standard.union([.primaryAndSecondary, .extraUsage]),
             .claude: standard.union([.primaryAndSecondary, .extraUsage]),
+            .antigravity: standard.union([.primaryAndSecondary]),
             .cursor: standard.union([.tertiary, .extraUsage]),
             .munito: standard.union([.extraUsage]),
             .gemini: standard.union([.average]),

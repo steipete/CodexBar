@@ -1027,6 +1027,32 @@ extension UsageMenuCardView.Model {
             } else {
                 nil
             }
+            let warningMarkerPercents: [Double]
+            let workdayMarkerPercents: [Double]
+            if menuCard.showsQuotaMarkersOnExtraWindows, usageKnown {
+                switch namedWindow.window.windowMinutes {
+                case 300:
+                    warningMarkerPercents = Self.warningMarkerPercents(
+                        thresholds: input.quotaWarningThresholds[.session],
+                        showUsed: input.usageBarsShowUsed)
+                    workdayMarkerPercents = []
+                case 10080:
+                    warningMarkerPercents = Self.warningMarkerPercents(
+                        thresholds: input.quotaWarningThresholds[.weekly],
+                        showUsed: input.usageBarsShowUsed)
+                    workdayMarkerPercents = input.workdayTickAppearance == .hidden
+                        ? []
+                        : workDayMarkerPercents(
+                            workDays: input.workDaysPerWeek,
+                            windowMinutes: namedWindow.window.windowMinutes)
+                default:
+                    warningMarkerPercents = []
+                    workdayMarkerPercents = []
+                }
+            } else {
+                warningMarkerPercents = []
+                workdayMarkerPercents = []
+            }
             var metric = Metric(
                 id: namedWindow.id,
                 title: title,
@@ -1043,6 +1069,11 @@ extension UsageMenuCardView.Model {
                 pacePercent: usageKnown ? paceDetail?.pacePercent : nil,
                 detailIsPaceDerived: paceDetail?.isPaceDerived ?? false,
                 paceOnTop: paceDetail?.paceOnTop ?? true,
+                warningMarkerPercents: warningMarkerPercents,
+                workdayMarkerPercents: workdayMarkerPercents,
+                workdayTickAppearance: menuCard.showsQuotaMarkersOnExtraWindows
+                    ? input.workdayTickAppearance
+                    : .subtle,
                 sessionEquivalentDetail: usageKnown
                     ? Self.sessionEquivalentDetail(
                         input: input,
@@ -1200,6 +1231,29 @@ extension UsageMenuCardView.Model {
         }
         let percent = input.usageBarsShowUsed ? window.usedPercent : window.remainingPercent
         let paceDetail = Self.antigravityMetricPaceDetail(window: window, input: input)
+        let lane: QuotaWarningWindow? = if window.windowMinutes == 10080 {
+            .weekly
+        } else if window.windowMinutes == 300 {
+            .session
+        } else if id == "secondary" {
+            .weekly
+        } else if id == "primary" {
+            .session
+        } else {
+            nil
+        }
+        let warningMarkerPercents = lane.map {
+            Self.warningMarkerPercents(
+                thresholds: input.quotaWarningThresholds[$0],
+                showUsed: input.usageBarsShowUsed)
+        } ?? []
+        let workdayMarkerPercents: [Double] = if lane == .weekly, input.workdayTickAppearance != .hidden {
+            workDayMarkerPercents(
+                workDays: input.workDaysPerWeek,
+                windowMinutes: window.windowMinutes)
+        } else {
+            []
+        }
         return Metric(
             id: id,
             title: title,
@@ -1211,7 +1265,10 @@ extension UsageMenuCardView.Model {
             detailRightText: paceDetail?.rightLabel,
             pacePercent: paceDetail?.pacePercent,
             detailIsPaceDerived: paceDetail?.isPaceDerived ?? false,
-            paceOnTop: paceDetail?.paceOnTop ?? true)
+            paceOnTop: paceDetail?.paceOnTop ?? true,
+            warningMarkerPercents: warningMarkerPercents,
+            workdayMarkerPercents: workdayMarkerPercents,
+            workdayTickAppearance: input.workdayTickAppearance)
     }
 
     static func syntheticRegenDetail(
