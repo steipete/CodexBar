@@ -325,8 +325,17 @@ extension AntigravityCLIHTTPSFetchStrategy {
             }
         }
         try Task.checkCancellation()
+        let accountSubject = AntigravityOAuthCredentials.subject(fromIDToken: payload.idToken)
+            ?? credentials.resolvedAccountSubject
+        let accountID = AntigravityVerifiedAccountOwner.ownerID(
+            subject: accountSubject,
+            email: expectedAccountEmail)
         let snapshot = parsed.withIdentity(from: AntigravityStatusSnapshot(
-            modelQuotas: [], accountEmail: expectedAccountEmail, accountPlan: nil, source: parsed.source))
+            modelQuotas: [],
+            accountEmail: expectedAccountEmail,
+            accountPlan: nil,
+            accountID: accountID,
+            source: parsed.source))
         return try self.makeResult(usage: snapshot.toUsageSnapshot(), sourceLabel: Self.sourceLabel)
     }
 }

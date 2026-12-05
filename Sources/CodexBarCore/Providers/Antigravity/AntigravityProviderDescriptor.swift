@@ -104,14 +104,22 @@ public enum AntigravityProviderDescriptor {
                     resolveFallbackError: self.resolveFallbackError)),
             cli: ProviderCLIConfig(
                 name: "antigravity",
-                versionDetector: nil,
-                supportsCostCommand: true),
+                binaryLocator: { environment in BinaryLocator.resolveAntigravityBinary(env: environment) },
+                versionDetector: { _ in Self.detectCLIVersion() },
+                supportsCostCommand: true,
+                prefersBinaryLocatorForWhich: true),
             nativeAppBundleIdentifiers: ["com.google.antigravity"])
     }
 
     static let estimateHintKey = "antigravity_cost_estimate_hint"
     static let quotaWindowNoteKey = "antigravity_quota_window_note"
     static let noDataMessageKey = "antigravity_no_priced_token_history"
+
+    static func detectCLIVersion(environment: [String: String] = ProcessInfo.processInfo.environment) -> String? {
+        guard let binary = BinaryLocator.resolveAntigravityBinary(env: environment) else { return nil }
+        let childEnv = AntigravityCLIHTTPSFetchStrategy.childEnvironment(environment)
+        return ProviderVersionDetector.run(path: binary, args: ["--version"], environment: childEnv)
+    }
 
     private static let quotaSummaryPrefix = "antigravity-quota-summary-"
     private static let compactFallbackPrefix = "antigravity-compact-fallback-"
@@ -277,14 +285,20 @@ struct AntigravityStatusFetchStrategy: ProviderFetchStrategy {
     }
 
     let source: Source
+    let fetchSnapshot: (@Sendable (String?) async throws -> AntigravityStatusSnapshot)?
+
     var id: String {
         self.source.id
     }
 
     let kind: ProviderFetchKind = .localProbe
 
-    init(source: Source = .app) {
+    init(
+        source: Source = .app,
+        fetchSnapshot: (@Sendable (String?) async throws -> AntigravityStatusSnapshot)? = nil)
+    {
         self.source = source
+        self.fetchSnapshot = fetchSnapshot
     }
 
     func isAvailable(_: ProviderFetchContext) async -> Bool {
@@ -292,13 +306,19 @@ struct AntigravityStatusFetchStrategy: ProviderFetchStrategy {
     }
 
     func fetch(_ context: ProviderFetchContext) async throws -> ProviderFetchResult {
-        let probe = AntigravityStatusProbe(processScope: self.source.processScope)
         let selectedAccountEmail: String? = if context.sourceMode == .auto, context.selectedTokenAccountID != nil {
             AntigravitySelectedAccountGuard.selectedAccountEmail(context: context)
         } else {
             nil
         }
-        let snap = try await probe.fetch(matchingAccountEmail: selectedAccountEmail)
+        let rawSnapshot: AntigravityStatusSnapshot
+        if let fetchSnapshot {
+            rawSnapshot = try await fetchSnapshot(selectedAccountEmail)
+        } else {
+            let probe = AntigravityStatusProbe(processScope: self.source.processScope)
+            rawSnapshot = try await probe.fetch(matchingAccountEmail: selectedAccountEmail)
+        }
+        let snap = AntigravityVerifiedAccountOwner.resolvedSnapshot(rawSnapshot, environment: context.env)
         let usage = try snap.toUsageSnapshot()
         try AntigravitySelectedAccountGuard.validate(usage, context: context)
         return self.makeResult(
@@ -494,7 +514,14 @@ struct AntigravityCLIHTTPSFetchStrategy: ProviderFetchStrategy {
         try await self.fetch(
             context,
             warmDependencies: Self.liveWarmAgyDependencies(),
-            spawnFetch: self.fetchBySpawning)
+            spawnFetch: { binary, idleWindow, resetAfterFetch, expectedAccountEmail in
+                try await self.fetchBySpawning(
+                    binary: binary,
+                    idleWindow: idleWindow,
+                    resetAfterFetch: resetAfterFetch,
+                    expectedAccountEmail: expectedAccountEmail,
+                    environment: context.env)
+            })
     }
 
     func fetch(
@@ -535,6 +562,7 @@ struct AntigravityCLIHTTPSFetchStrategy: ProviderFetchStrategy {
                     idleWindow: context.persistentCLISessionIdleWindow,
                     resetAfterFetch: Self.shouldResetSessionAfterFetch(context),
                     expectedAccountEmail: expectedAccountEmail,
+                    environment: context.env,
                     warmDependencies: warmDependencies,
                     spawnFetch: { binary, idleWindow, resetAfterFetch in
                         let version = try? await Self.agyVersion(
@@ -785,6 +813,7 @@ struct AntigravityCLIHTTPSFetchStrategy: ProviderFetchStrategy {
         idleWindow: TimeInterval?,
         resetAfterFetch: Bool,
         expectedAccountEmail: String? = nil,
+        environment: [String: String] = [:],
         warmDependencies: WarmAgyDependencies,
         spawnFetch: @Sendable (String, TimeInterval?, Bool) async throws -> ProviderFetchResult)
         async throws -> ProviderFetchResult
@@ -799,7 +828,10 @@ struct AntigravityCLIHTTPSFetchStrategy: ProviderFetchStrategy {
         {
             // `tryWarmAgyFetch` only returns a snapshot whose `toUsageSnapshot()`
             // already succeeded, so this conversion must not silently fail.
-            let warmUsage = try warmSnapshot.toUsageSnapshot()
+            let resolvedSnapshot = AntigravityVerifiedAccountOwner.resolvedSnapshot(
+                warmSnapshot,
+                environment: environment)
+            let warmUsage = try resolvedSnapshot.toUsageSnapshot()
             return self.makeResult(
                 usage: warmUsage,
                 sourceLabel: Self.sourceLabel)
@@ -815,7 +847,8 @@ struct AntigravityCLIHTTPSFetchStrategy: ProviderFetchStrategy {
         binary: String,
         idleWindow: TimeInterval?,
         resetAfterFetch: Bool,
-        expectedAccountEmail: String?) async throws -> ProviderFetchResult
+        expectedAccountEmail: String?,
+        environment: [String: String] = [:]) async throws -> ProviderFetchResult
     {
         let session = AntigravityCLISession.shared
         let pid = try await session.beginProbe(binary: binary, idleWindow: idleWindow)
@@ -824,7 +857,7 @@ struct AntigravityCLIHTTPSFetchStrategy: ProviderFetchStrategy {
         let snap: AntigravityStatusSnapshot
         let usage: UsageSnapshot
         do {
-            snap = try await Self.waitForSnapshot(
+            let rawSnapshot = try await Self.waitForSnapshot(
                 pid: pid,
                 deadline: deadline,
                 expectedAccountEmail: expectedAccountEmail,
@@ -842,6 +875,7 @@ struct AntigravityCLIHTTPSFetchStrategy: ProviderFetchStrategy {
                             .fetchFromPorts(ports, deadline: deadline)
                     },
                     now: Date.init))
+            snap = AntigravityVerifiedAccountOwner.resolvedSnapshot(rawSnapshot, environment: environment)
             usage = try snap.toUsageSnapshot()
             await session.finishProbe(success: true, resetAfterFetch: resetAfterFetch)
         } catch {
@@ -991,6 +1025,8 @@ struct AntigravityOAuthFetchStrategy: ProviderFetchStrategy {
         updatedAt: Date = Date()) throws -> UsageSnapshot
     {
         if snapshot.modelQuotas.isEmpty, snapshot.quotaSummary == nil {
+            let verifiedOwner = snapshot.accountID ?? AntigravityVerifiedAccountOwner.ownerID(
+                subject: nil, email: snapshot.accountEmail)
             return UsageSnapshot(
                 primary: nil,
                 secondary: nil,
@@ -1000,7 +1036,9 @@ struct AntigravityOAuthFetchStrategy: ProviderFetchStrategy {
                     providerID: .antigravity,
                     accountEmail: snapshot.accountEmail,
                     accountOrganization: nil,
-                    loginMethod: snapshot.accountPlan))
+                    loginMethod: snapshot.accountPlan,
+                    accountID: verifiedOwner,
+                    widgetAccountOwnerID: verifiedOwner))
         }
         return try snapshot.toUsageSnapshot()
     }

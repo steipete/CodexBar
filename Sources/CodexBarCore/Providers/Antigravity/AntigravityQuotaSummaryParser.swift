@@ -47,6 +47,7 @@ extension AntigravityStatusProbe {
         _ payload: QuotaSummaryPayload,
         accountEmail: String? = nil,
         accountPlan: String? = nil,
+        accountID: String? = nil,
         source: AntigravityModelQuotaSource = .local) throws -> AntigravityStatusSnapshot
     {
         let groups = (payload.groups ?? []).compactMap(self.quotaSummaryGroup(from:))
@@ -57,6 +58,7 @@ extension AntigravityStatusProbe {
             quotaSummary: AntigravityQuotaSummary(description: payload.description, groups: groups),
             accountEmail: accountEmail,
             accountPlan: accountPlan,
+            accountID: accountID,
             source: source)
     }
 
@@ -111,6 +113,7 @@ struct AntigravityQuotaSummaryResponse: Decodable {
     func snapshot(
         accountEmail: String? = nil,
         accountPlan: String? = nil,
+        accountID: String? = nil,
         source: AntigravityModelQuotaSource = .local) throws -> AntigravityStatusSnapshot
     {
         if let invalid = AntigravityStatusProbe.invalidCode(self.code) {
@@ -121,7 +124,11 @@ struct AntigravityQuotaSummaryResponse: Decodable {
             throw AntigravityStatusProbeError.parseFailed("Missing quota summary")
         }
         return try AntigravityStatusProbe.quotaSummarySnapshot(
-            payload, accountEmail: accountEmail, accountPlan: accountPlan, source: source)
+            payload,
+            accountEmail: accountEmail,
+            accountPlan: accountPlan,
+            accountID: accountID,
+            source: source)
     }
 }
 

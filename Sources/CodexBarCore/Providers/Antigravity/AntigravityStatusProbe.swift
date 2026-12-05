@@ -86,6 +86,7 @@ public struct AntigravityStatusSnapshot: Sendable {
     public let modelQuotas: [AntigravityModelQuota]
     public let accountEmail: String?
     public let accountPlan: String?
+    public let accountID: String?
     public let source: AntigravityModelQuotaSource
     let quotaSummary: AntigravityQuotaSummary?
 
@@ -99,11 +100,13 @@ public struct AntigravityStatusSnapshot: Sendable {
         modelQuotas: [AntigravityModelQuota],
         accountEmail: String?,
         accountPlan: String?,
+        accountID: String? = nil,
         source: AntigravityModelQuotaSource = .remote)
     {
         self.modelQuotas = modelQuotas
         self.accountEmail = accountEmail
         self.accountPlan = accountPlan
+        self.accountID = accountID
         self.source = source
         self.quotaSummary = nil
     }
@@ -112,11 +115,13 @@ public struct AntigravityStatusSnapshot: Sendable {
         quotaSummary: AntigravityQuotaSummary,
         accountEmail: String?,
         accountPlan: String?,
+        accountID: String? = nil,
         source: AntigravityModelQuotaSource = .local)
     {
         self.modelQuotas = []
         self.accountEmail = accountEmail
         self.accountPlan = accountPlan
+        self.accountID = accountID
         self.source = source
         self.quotaSummary = quotaSummary
     }
@@ -126,7 +131,8 @@ public struct AntigravityStatusSnapshot: Sendable {
             return try Self.usageSnapshot(
                 from: quotaSummary,
                 accountEmail: self.accountEmail,
-                accountPlan: self.accountPlan)
+                accountPlan: self.accountPlan,
+                accountID: self.accountID)
         }
 
         guard !self.modelQuotas.isEmpty else {
@@ -161,11 +167,15 @@ public struct AntigravityStatusSnapshot: Sendable {
             representedQuotas: [.geminiAI: primaryQuota, .claudeGPT: secondaryQuota].compactMapValues(\.self),
             source: self.source)
 
+        let verifiedOwner = self.accountID ?? AntigravityVerifiedAccountOwner.ownerID(
+            subject: nil, email: self.accountEmail)
         let identity = ProviderIdentitySnapshot(
             providerID: .antigravity,
             accountEmail: self.accountEmail,
             accountOrganization: nil,
-            loginMethod: self.accountPlan)
+            loginMethod: self.accountPlan,
+            accountID: verifiedOwner,
+            widgetAccountOwnerID: verifiedOwner)
         return UsageSnapshot(
             primary: primary,
             secondary: secondary,
@@ -175,28 +185,50 @@ public struct AntigravityStatusSnapshot: Sendable {
             identity: identity)
     }
 
+    func withAccountID(_ accountID: String?) -> AntigravityStatusSnapshot {
+        guard let accountID, self.accountID == nil else { return self }
+        if let quotaSummary {
+            return AntigravityStatusSnapshot(
+                quotaSummary: quotaSummary,
+                accountEmail: self.accountEmail,
+                accountPlan: self.accountPlan,
+                accountID: accountID,
+                source: self.source)
+        }
+        return AntigravityStatusSnapshot(
+            modelQuotas: self.modelQuotas,
+            accountEmail: self.accountEmail,
+            accountPlan: self.accountPlan,
+            accountID: accountID,
+            source: self.source)
+    }
+
     func withIdentity(from snapshot: AntigravityStatusSnapshot?) -> AntigravityStatusSnapshot {
         guard let snapshot else { return self }
         let accountEmail = snapshot.accountEmail ?? self.accountEmail
         let accountPlan = snapshot.accountPlan ?? self.accountPlan
+        let accountID = snapshot.accountID ?? self.accountID
         if let quotaSummary {
             return AntigravityStatusSnapshot(
                 quotaSummary: quotaSummary,
                 accountEmail: accountEmail,
                 accountPlan: accountPlan,
+                accountID: accountID,
                 source: self.source)
         }
         return AntigravityStatusSnapshot(
             modelQuotas: self.modelQuotas,
             accountEmail: accountEmail,
             accountPlan: accountPlan,
+            accountID: accountID,
             source: self.source)
     }
 
     private static func usageSnapshot(
         from quotaSummary: AntigravityQuotaSummary,
         accountEmail: String?,
-        accountPlan: String?) throws -> UsageSnapshot
+        accountPlan: String?,
+        accountID: String? = nil) throws -> UsageSnapshot
     {
         let namedWindows = Self.quotaSummaryWindows(from: quotaSummary)
         guard !namedWindows.isEmpty else {
@@ -210,11 +242,14 @@ public struct AntigravityStatusSnapshot: Sendable {
             matching: .claudeGPT,
             in: namedWindows)
 
+        let verifiedOwner = accountID ?? AntigravityVerifiedAccountOwner.ownerID(subject: nil, email: accountEmail)
         let identity = ProviderIdentitySnapshot(
             providerID: .antigravity,
             accountEmail: accountEmail,
             accountOrganization: nil,
-            loginMethod: accountPlan)
+            loginMethod: accountPlan,
+            accountID: verifiedOwner,
+            widgetAccountOwnerID: verifiedOwner)
         return UsageSnapshot(
             primary: primary,
             secondary: secondary,

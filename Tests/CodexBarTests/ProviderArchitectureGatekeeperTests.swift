@@ -217,7 +217,7 @@ struct ProviderArchitectureGatekeeperTests {
         ])
         #endif
         #expect(Set(descriptors.filter { $0.cli.binaryLocator != nil }.map(\.id)) == [
-            .codex, .claude, .gemini,
+            .codex, .claude, .gemini, .antigravity,
         ])
         #expect(descriptors.compactMap { descriptor in
             descriptor.credentials?.apiKeyDebugLabel.map { (descriptor.id, $0) }

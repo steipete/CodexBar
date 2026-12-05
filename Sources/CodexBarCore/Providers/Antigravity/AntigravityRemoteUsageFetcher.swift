@@ -154,6 +154,7 @@ public struct AntigravityRemoteUsageFetcher: Sendable {
             }
         }
         let plan = Self.resolvePlan(response: codeAssist, claims: claims)
+        let accountID = AntigravityVerifiedAccountOwner.ownerID(subject: claims.subject, email: claims.email)
         do {
             let response: AntigravityQuotaSummaryResponse = try await Self.fetchQuotaResponse(
                 endpoint: "https://daily-cloudcode-pa.googleapis.com/v1internal:retrieveUserQuotaSummary",
@@ -162,14 +163,21 @@ public struct AntigravityRemoteUsageFetcher: Sendable {
                 timeout: min(self.timeout, 2),
                 dataLoader: self.dataLoader)
             try Task.checkCancellation()
-            let summary = try response.snapshot(accountEmail: claims.email, accountPlan: plan, source: .remote)
+            let summary = try response.snapshot(
+                accountEmail: claims.email,
+                accountPlan: plan,
+                accountID: accountID,
+                source: .remote)
             if summary.hasKnownQuotaSummary {
                 if plan?.lowercased() == "free",
                    try summary.toUsageSnapshot().extraRateWindows?.contains(where: {
                        $0.usageKnown && $0.window.windowMinutes == 300
                    }) == true
                 {
-                    return try response.snapshot(accountEmail: claims.email, source: .remote)
+                    return try response.snapshot(
+                        accountEmail: claims.email,
+                        accountID: accountID,
+                        source: .remote)
                 }
                 return summary
             }
@@ -191,6 +199,7 @@ public struct AntigravityRemoteUsageFetcher: Sendable {
             modelQuotas: models,
             accountEmail: claims.email,
             accountPlan: plan,
+            accountID: accountID,
             source: .remote)
     }
 
@@ -587,14 +596,19 @@ public struct AntigravityRemoteUsageFetcher: Sendable {
     }
 
     private struct TokenClaims {
+        let subject: String?
         let email: String?
         let hostedDomain: String?
     }
 
     private static func extractClaims(from credentials: AntigravityOAuthCredentials) -> TokenClaims {
         let claims = AntigravityOAuthCredentials.claims(fromIDToken: credentials.idToken)
+        let emailVerifiedExplicitlyFalse = AntigravityOAuthCredentials.isEmailVerifiedFalse(claims?["email_verified"])
+        let idTokenEmail = AntigravityOAuthCredentials.email(fromIDToken: credentials.idToken)
+        let email = emailVerifiedExplicitlyFalse ? nil : (idTokenEmail ?? credentials.email?.trimmedNonEmpty)
         return TokenClaims(
-            email: (claims?["email"] as? String)?.trimmedNonEmpty ?? credentials.email?.trimmedNonEmpty,
+            subject: (claims?["sub"] as? String)?.trimmedNonEmpty,
+            email: email,
             hostedDomain: (claims?["hd"] as? String)?.trimmedNonEmpty)
     }
 }

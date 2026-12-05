@@ -107,6 +107,19 @@ extension SettingsStore {
     }
 
     func canEnableProviderFromSync(_ provider: UsageProvider, localConfig: ProviderConfig) -> Bool {
+        Self.canEnableProviderFromSync(
+            provider,
+            localConfig: localConfig,
+            environment: ProcessInfo.processInfo.environment)
+    }
+
+    nonisolated static func canEnableProviderFromSync(
+        _ provider: UsageProvider,
+        localConfig: ProviderConfig,
+        environment: [String: String],
+        loginPATH: [String]? = nil,
+        fileManager: FileManager = .default) -> Bool
+    {
         let descriptor = ProviderDescriptorRegistry.descriptor(for: provider)
         let source = localConfig.source ?? .auto
         let nonCLIModes: Set<ProviderSourceMode> = [.web, .oauth, .api]
@@ -116,8 +129,35 @@ extension SettingsStore {
                 && descriptor.fetchPlan.sourceModes.isDisjoint(with: nonCLIModes))
         guard requiresCLI else { return true }
         if let binaryLocator = descriptor.cli.binaryLocator {
-            return binaryLocator(ProcessInfo.processInfo.environment) != nil
+            if binaryLocator(environment) != nil {
+                return true
+            }
+            guard descriptor.cli.prefersBinaryLocatorForWhich,
+                  !descriptor.nativeAppBundleIdentifiers.isEmpty
+            else {
+                return false
+            }
+            // Desktop-only local sources (such as a desktop app launcher on PATH)
+            // may be present even when the standalone CLI binary is absent.
+            let resolvedLoginPATH = loginPATH
+                ?? LoginShellPathCache.shared.currentOrCapture(shell: environment["SHELL"])
+            let path = PathBuilder.effectivePATH(
+                purposes: [.tty, .nodeTooling],
+                env: environment,
+                loginPATH: resolvedLoginPATH)
+            let searchDirs = path.split(separator: ":").map(String.init)
+            let names = [descriptor.cli.name] + descriptor.cli.aliases
+            return names.contains { name in
+                guard !name.isEmpty else { return false }
+                return searchDirs.contains { dir in
+                    guard dir.hasPrefix("/") else { return false }
+                    let candidate = "\(dir.hasSuffix("/") ? String(dir.dropLast()) : dir)/\(name)"
+                    return fileManager.isExecutableFile(atPath: candidate)
+                }
+            }
         }
-        return ([descriptor.cli.name] + descriptor.cli.aliases).contains { TTYCommandRunner.which($0) != nil }
+        return ([descriptor.cli.name] + descriptor.cli.aliases).contains {
+            TTYCommandRunner.which($0, environment: environment) != nil
+        }
     }
 }

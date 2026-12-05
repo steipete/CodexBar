@@ -1,3 +1,4 @@
+import Crypto
 import Foundation
 
 public struct AntigravityOAuthCredentials: Codable, Sendable, Equatable {
@@ -40,11 +41,40 @@ public struct AntigravityOAuthCredentials: Codable, Sendable, Equatable {
     /// back to the stored `email` field. Used to verify that an ambient local/CLI
     /// Antigravity snapshot belongs to the account the user explicitly selected.
     public var resolvedAccountEmail: String? {
-        Self.email(fromIDToken: self.idToken) ?? self.email?.trimmedNonEmpty
+        let claims = Self.claims(fromIDToken: self.idToken)
+        if Self.isEmailVerifiedFalse(claims?["email_verified"]) {
+            return nil
+        }
+        return Self.email(fromClaims: claims) ?? self.email?.trimmedNonEmpty
+    }
+
+    public var resolvedAccountSubject: String? {
+        Self.subject(fromIDToken: self.idToken)
+    }
+
+    static func isEmailVerifiedFalse(_ raw: Any?) -> Bool {
+        if let boolValue = raw as? Bool {
+            return !boolValue
+        }
+        if let stringValue = raw as? String {
+            return stringValue.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() == "false"
+        }
+        return false
     }
 
     static func email(fromIDToken idToken: String?) -> String? {
-        (self.claims(fromIDToken: idToken)?["email"] as? String)?.trimmedNonEmpty
+        self.email(fromClaims: self.claims(fromIDToken: idToken))
+    }
+
+    private static func email(fromClaims claims: [String: Any]?) -> String? {
+        guard let claims, !Self.isEmailVerifiedFalse(claims["email_verified"]) else {
+            return nil
+        }
+        return (claims["email"] as? String)?.trimmedNonEmpty
+    }
+
+    static func subject(fromIDToken idToken: String?) -> String? {
+        (self.claims(fromIDToken: idToken)?["sub"] as? String)?.trimmedNonEmpty
     }
 
     static func claims(fromIDToken idToken: String?) -> [String: Any]? {
@@ -130,6 +160,63 @@ public struct AntigravityOAuthClient: Sendable, Equatable {
     public init(clientID: String, clientSecret: String) {
         self.clientID = clientID
         self.clientSecret = clientSecret
+    }
+}
+
+enum AntigravityVerifiedAccountOwner {
+    static func ownerID(subject: String?, email: String?) -> String? {
+        let principal: [String]
+        if let subject = Self.normalizeSubject(subject) {
+            principal = ["sub", subject]
+        } else if let email = Self.normalizeEmail(email) {
+            principal = ["email", email]
+        } else {
+            return nil
+        }
+        guard let data = try? JSONEncoder().encode(principal) else { return nil }
+        let digest = SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
+        return "antigravity-owner-v1:" + digest
+    }
+
+    static func resolvedSnapshot(
+        _ snapshot: AntigravityStatusSnapshot,
+        environment: [String: String],
+        homeDirectory: URL? = nil) -> AntigravityStatusSnapshot
+    {
+        guard snapshot.accountID == nil,
+              let snapshotEmail = snapshot.accountEmail?.trimmedNonEmpty
+        else {
+            return snapshot
+        }
+        let credentials: AntigravityOAuthCredentials?
+        if let tokenValue = environment[AntigravityOAuthCredentialsStore.environmentCredentialsKey] {
+            credentials = AntigravityOAuthCredentialsStore.credentials(fromTokenAccountValue: tokenValue)
+        } else {
+            let homeURL = homeDirectory
+                ?? environment["HOME"]
+                .flatMap { $0.isEmpty ? nil : URL(fileURLWithPath: $0, isDirectory: true) }
+                ?? FileManager.default.homeDirectoryForCurrentUser
+            let store = AntigravityOAuthCredentialsStore(
+                fileURL: AntigravityOAuthCredentialsStore.defaultURL(home: homeURL))
+            credentials = try? store.load()
+        }
+        guard let credentials,
+              let credentialEmail = credentials.resolvedAccountEmail,
+              credentialEmail.caseInsensitiveCompare(snapshotEmail) == .orderedSame,
+              let subject = credentials.resolvedAccountSubject,
+              let ownerID = Self.ownerID(subject: subject, email: snapshotEmail)
+        else {
+            return snapshot
+        }
+        return snapshot.withAccountID(ownerID)
+    }
+
+    private static func normalizeSubject(_ subject: String?) -> String? {
+        subject?.trimmedNonEmpty
+    }
+
+    private static func normalizeEmail(_ email: String?) -> String? {
+        email?.trimmedNonEmpty?.lowercased()
     }
 }
 
