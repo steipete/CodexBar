@@ -746,12 +746,7 @@ enum MenuBarLayoutNamedExtra {
     }
 
     static func availableTokens(provider: UsageProvider?, snapshot: UsageSnapshot?) -> [MenuBarLayoutToken] {
-        guard let provider else { return [] }
-        let definitions = ProviderDescriptorRegistry.descriptor(for: provider).menuBarMetrics.namedExtras
-        // Dynamic families remain selectable through the family picker. Keep the advanced palette
-        // constrained to provider-declared entries, with its established labels and cadence contract.
-        return self.windows(provider: provider, snapshot: snapshot)
-            .filter { definitions[$0.id] != nil }.map { .extraPercent(id: $0.id) }
+        self.windows(provider: provider, snapshot: snapshot).map { .extraPercent(id: $0.id) }
     }
 }
 

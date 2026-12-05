@@ -49,6 +49,7 @@ struct AntigravityBarSelectionTests {
         let option = MenuBarPercentWindowPreference.extra(id: self.fableID)
         #expect(picker.available.contains(option))
         #expect(option.label(for: .antigravity, snapshot: snapshot) == selected.title)
+        #expect(option.label(for: .antigravity, snapshot: nil) == "fictional fable weekly")
         #expect(MenuBarPercentWindowPreference.current(in: option.applied(to: layout)) == option)
         #expect(StatusItemController.switcherWeeklyMetricPercent(
             for: .antigravity, snapshot: snapshot, showUsed: false, percentWindowPreference: option) == 88)
