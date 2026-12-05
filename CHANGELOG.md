@@ -2,9 +2,9 @@
 
 ## 0.85.1 — Unreleased
 
-### Added
+### Fixed
 
-- Antigravity: offer the Gemini and Claude/GPT 5-hour allowances as menu bar layout choices beside the weekly ones, so the menu bar can show one family's 5-hour and weekly limits without the other family. The Gemini chips show the short tags "5h" and "W".
+- Perplexity: a manual Cookie header, `PERPLEXITY_COOKIE` or `PERPLEXITY_SESSION_TOKEN` now works in `codexbar usage` and `codexbar serve` on Linux instead of failing with "selected source requires web support and is only supported on macOS".
 
 ## 0.85.0 — 2026-11-21
 

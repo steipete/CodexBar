@@ -19,8 +19,8 @@ struct AntigravityWeeklyLayoutTests {
             icon: nil,
             options: fixture.options(showUsed: showUsed))
         #expect(rendered.attributedTitle.string == (showUsed
-                ? "5h 90%\u{2009}W 20%\u{2009}Claude/GPT weekly 60%"
-                : "5h 10%\u{2009}W 80%\u{2009}Claude/GPT weekly 40%"))
+                ? "5h 90%\u{2009}G W 20%\u{2009}C/G W 60%"
+                : "5h 10%\u{2009}G W 80%\u{2009}C/G W 40%"))
         #expect(rendered.accessibilityLabel == (showUsed
                 ? "Gemini 5-hour 90%, Gemini weekly 20%, Claude/GPT weekly 60%"
                 : "Gemini 5-hour 10%, Gemini weekly 80%, Claude/GPT weekly 40%"))
@@ -32,13 +32,32 @@ struct AntigravityWeeklyLayoutTests {
             icon: nil,
             options: fixture.options(showUsed: showUsed))
         #expect(missing.attributedTitle.string == (showUsed
-                ? "5h 90%\u{2009}W –\u{2009}Claude/GPT weekly 60%" : "5h 10%\u{2009}W –\u{2009}Claude/GPT weekly 40%"))
+                ? "5h 90%\u{2009}G W –\u{2009}C/G W 60%" : "5h 10%\u{2009}G W –\u{2009}C/G W 40%"))
         let otherProvider = renderer.render(
             layout: MenuBarLayout(lines: [[.lanePercent(lane: .primary)] + tokens]),
             data: fixture.data(provider: .claude, extraRateWindows: extras),
             icon: nil,
             options: fixture.options(showUsed: showUsed))
         #expect(otherProvider.attributedTitle.string == (showUsed ? "10%" : "90%"))
+    }
+
+    @Test
+    func `named allowance labels follow the selected language`() throws {
+        try CodexBarLocalizationOverride.$appLanguage.withValue("it") {
+            let fixture = MenuBarLayoutRendererTests()
+            let extras = try (self.snapshot().extraRateWindows ?? []).map(MenuBarLayoutRenderExtra.init)
+            let rendered = MenuBarLayoutRenderer().render(
+                layout: MenuBarLayout(lines: [self.tokens]),
+                data: fixture.data(provider: .antigravity, extraRateWindows: extras),
+                icon: nil,
+                options: fixture.options(showUsed: false))
+            #expect(rendered.attributedTitle.string == "5 ore 10%\u{2009}G S 80%\u{2009}C/G S 40%")
+            #expect(rendered
+                .accessibilityLabel == "Gemini 5 ore 10%, Gemini settimanale 80%, Claude/GPT settimanale 40%")
+            #expect(self.tokens.map { $0.editorLabel(provider: .antigravity) } == [
+                "Gemini 5 ore %", "Gemini settimanale %", "Claude/GPT settimanale %",
+            ])
+        }
     }
 
     @Test

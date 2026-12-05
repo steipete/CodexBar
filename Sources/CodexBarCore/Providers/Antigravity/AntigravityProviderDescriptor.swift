@@ -24,8 +24,10 @@ public enum AntigravityProviderDescriptor {
                 ],
                 namedExtraShortLabels: [
                     "antigravity-quota-summary-gemini-5h": "5h",
-                    "antigravity-quota-summary-gemini-weekly": "W",
-                ]),
+                    "antigravity-quota-summary-gemini-weekly": "G W",
+                    "antigravity-quota-summary-3p-weekly": "C/G W",
+                ],
+                pickerLabels: [.primary: "Session", .secondary: "Weekly"]),
             credentials: self.credentials,
             metadata: ProviderMetadata(
                 id: .antigravity,

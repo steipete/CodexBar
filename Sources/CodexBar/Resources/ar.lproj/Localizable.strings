@@ -2876,3 +2876,9 @@
 "MiMo is rate limiting requests. Try again later." = "يفرض MiMo حدًا على عدد الطلبات. حاول لاحقًا.";
 "MiMo request failed. Try refreshing later." = "فشل طلب MiMo. حاول التحديث لاحقًا.";
 "Skip cost refresh" = "تخطي تحديث التكلفة";
+"G W" = "G أ";
+"C/G W" = "C/G أ";
+"Gemini weekly" = "Gemini الأسبوعي";
+"Claude/GPT weekly" = "Claude/GPT الأسبوعي";
+"Gemini 5-hour" = "Gemini لمدة 5 ساعات";
+"Claude/GPT 5-hour" = "Claude/GPT لمدة 5 ساعات";

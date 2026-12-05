@@ -276,20 +276,20 @@ struct MenuBarLayoutRendererTests {
 
     @Test
     func `named extras without short labels keep their full title`() {
-        let id = "antigravity-quota-summary-3p-weekly"
+        let id = "org-credits"
         let output = MenuBarLayoutRenderer().render(
             layout: MenuBarLayout(lines: [[.extraPercent(id: id)]]),
             data: self.data(
-                provider: .antigravity,
+                provider: .perplexity,
                 extraRateWindows: [MenuBarLayoutRenderExtra(NamedRateWindow(
                     id: id,
-                    title: "Claude/GPT weekly",
+                    title: "Organization",
                     window: RateWindow(usedPercent: 30, windowMinutes: nil, resetsAt: nil, resetDescription: nil)))]),
             icon: nil,
             options: self.options())
 
-        #expect(output.attributedTitle.string == "Claude/GPT weekly 30%")
-        #expect(output.accessibilityLabel == "Claude/GPT weekly 30%")
+        #expect(output.attributedTitle.string == "Organization 30%")
+        #expect(output.accessibilityLabel == "Organization 30%")
     }
 
     @Test
