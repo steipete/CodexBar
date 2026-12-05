@@ -647,6 +647,9 @@ public struct AntigravityStatusSnapshot: Sendable {
     private static func sharedUnclassifiedGeminiRepresentative(
         in models: [AntigravityNormalizedModel]) -> AntigravityModelQuota?
     {
+        guard !models.contains(where: { Self.usagePool(for: $0) == .geminiAI && Self.isSummaryCandidate($0) }) else {
+            return nil
+        }
         let candidates = models.filter {
             $0.family == .unknown &&
                 Self.isSelectableTextModel($0) &&
@@ -714,7 +717,9 @@ public struct AntigravityStatusSnapshot: Sendable {
                 let matchingPoolQuotas: [AntigravityModelQuota] = if model.family == .unknown,
                                                                      Self.isSelectableTextModel(model)
                 {
-                    Array(representedQuotas.values)
+                    Self.isUnclassifiedGeminiModel(model)
+                        ? representedQuotas[.geminiAI].map { [$0] } ?? []
+                        : Array(representedQuotas.values)
                 } else if source == .remote {
                     pool.flatMap { representedQuotas[$0] }.map { [$0] } ?? []
                 } else {
@@ -1318,7 +1323,7 @@ public struct AntigravityStatusProbe: Sendable {
     }
 
     private static func isAntigravityCommandLine(_ command: String) -> Bool {
-        if command.contains("--app_data_dir") && command.contains("antigravity") { return true }
+        if command.contains("--app_data_dir"), command.contains("antigravity") { return true }
         if command.contains("antigravity.app/") || command.contains("antigravity.app\\") { return true }
         // The renamed Gemini desktop app (#2836). Require a leading path
         // separator so unrelated names like "notgemini.app" cannot match.

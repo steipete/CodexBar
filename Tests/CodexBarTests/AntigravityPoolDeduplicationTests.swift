@@ -144,19 +144,21 @@ struct AntigravityPoolDeduplicationTests {
         let usage = try Self.usage([
             Self.quota("gemini-3-flash", fraction: 0.88, label: "Gemini 3 Flash"),
             Self.quota("MODEL_PLACEHOLDER_M901", fraction: 0.88, label: "Gemini 4 Test Alpha (High)"),
+            Self.quota("claude-test-model", fraction: 0.20, reset: separateReset),
             Self.quota(
                 "MODEL_PLACEHOLDER_M909",
                 fraction: 0.20,
                 reset: separateReset,
-                label: "Gemini 4 Argon"),
+                label: "Gemini 9 Example Separate"),
         ], source: source)
 
         #expect(usage.primary?.remainingPercent.rounded() == 88)
         #expect(usage.primary?.resetsAt == Self.reset)
+        #expect(usage.secondary?.remainingPercent.rounded() == 20)
         let separateRow = try #require(usage.extraRateWindows?.first)
         #expect(usage.extraRateWindows?.count == 1)
         #expect(separateRow.id == "MODEL_PLACEHOLDER_M909")
-        #expect(separateRow.title == "Gemini 4 Argon")
+        #expect(separateRow.title == "Gemini 9 Example Separate")
         #expect(separateRow.window.remainingPercent.rounded() == 20)
         #expect(separateRow.window.resetsAt == separateReset)
     }
@@ -172,12 +174,31 @@ struct AntigravityPoolDeduplicationTests {
                 "MODEL_PLACEHOLDER_M909",
                 fraction: 0.20,
                 reset: separateReset,
-                label: "Gemini 4 Argon"),
+                label: "Gemini 9 Example Separate"),
         ], source: source)
 
         #expect(usage.primary == nil)
         #expect(usage.extraRateWindows?.count == 2)
-        #expect(Set(usage.extraRateWindows?.map(\.title) ?? []) == ["Gemini 4 Test Alpha (High)", "Gemini 4 Argon"])
+        #expect(Set(usage.extraRateWindows?.map(\.title) ?? []) == [
+            "Gemini 4 Test Alpha (High)", "Gemini 9 Example Separate",
+        ])
+    }
+
+    @Test
+    func `reset only ordinary Gemini keeps an independent unnamed allowance separate`() throws {
+        let usage = try Self.usage([
+            Self.quota("gemini-test-flash", fraction: nil),
+            Self.quota(
+                "MODEL_PLACEHOLDER_SEPARATE",
+                fraction: 0.2,
+                reset: Self.reset.addingTimeInterval(3600),
+                label: "Gemini 9 Example Separate"),
+        ])
+
+        #expect(usage.primary == nil)
+        let rows = try #require(usage.extraRateWindows)
+        #expect(rows.map(\.id) == ["antigravity-gemini", "MODEL_PLACEHOLDER_SEPARATE"])
+        #expect(rows.map(\.usageKnown) == [false, true])
     }
 
     @Test(arguments: [AntigravityModelQuotaSource.local, .remote])
