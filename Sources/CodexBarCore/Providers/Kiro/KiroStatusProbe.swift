@@ -1074,24 +1074,38 @@ public struct KiroStatusProbe: Sendable {
     }
 
     private static func parseBonusCredits(in text: String) -> (used: Double?, total: Double?, expiryDays: Int?) {
-        var used: Double?
-        var total: Double?
+        let grantPattern = /(?:🎁\s*)?(.+?):\s*(\d+\.?\d*)\/(\d+\.?\d*)( credits used)?(?:,? expires in (\d+) days?)?/
+        var used = 0.0
+        var total = 0.0
         var expiryDays: Int?
-        if let bonusMatch = text.range(of: #"Bonus credits:\s*(\d+\.?\d*)/(\d+)"#, options: .regularExpression) {
-            let bonusStr = String(text[bonusMatch])
-            let numbers = bonusStr.matches(of: /(\d+\.?\d*)/)
-            if numbers.count >= 2 {
-                used = Double(String(numbers[0].output.1))
-                total = Double(String(numbers[1].output.1))
+        var foundGrant = false
+        var inBonusSection = false
+
+        for rawLine in text.split(whereSeparator: \.isNewline) {
+            let line = rawLine.trimmingCharacters(in: .whitespaces)
+            if line.isEmpty { continue }
+            if line == "Bonus credits" || line == "🎁 Bonus credits" {
+                inBonusSection = true
+                continue
+            }
+
+            guard let grant = line.wholeMatch(of: grantPattern),
+                  grant.1 == "Bonus credits" || (inBonusSection && grant.4 != nil),
+                  let grantUsed = Double(grant.2), let grantTotal = Double(grant.3)
+            else {
+                inBonusSection = false
+                continue
+            }
+
+            foundGrant = true
+            used += grantUsed
+            total += grantTotal
+            if let days = grant.5.flatMap({ Int($0) }) {
+                expiryDays = min(expiryDays ?? days, days)
             }
         }
-        if let expiryMatch = text.range(of: #"expires in (\d+) days?"#, options: .regularExpression) {
-            let expiryStr = String(text[expiryMatch])
-            if let numMatch = expiryStr.range(of: #"\d+"#, options: .regularExpression) {
-                expiryDays = Int(String(expiryStr[numMatch]))
-            }
-        }
-        return (used, total, expiryDays)
+
+        return foundGrant ? (used, total, expiryDays) : (nil, nil, nil)
     }
 
     private static func parseResetDate(_ dateStr: String) -> Date? {
