@@ -1815,12 +1815,13 @@ public struct CostUsageFetcher: Sendable {
             let report = reportResult.report
             guard !report.data.isEmpty || reportResult.isComplete else { return nil }
             let daily = Self.windowedDailyReport(report, historyDays: historyDays, now: now, calendar: calendar)
-            let breakdowns = AntigravityLocalBreakdowns.build(
+            let breakdowns = try AntigravityLocalBreakdowns.build(
                 from: reportResult,
                 allowedDays: Set(daily.data.map(\.date)),
                 calendar: calendar,
                 pricing: pricing,
-                context: context)
+                context: context,
+                checkCancellation: checkCancellation)
             return (reportResult, daily, breakdowns)
         }
         guard let scan else { return nil }
@@ -1838,7 +1839,9 @@ public struct CostUsageFetcher: Sendable {
             costProvenance: scan.daily.summary?.totalCostUSD == nil ? .unknown : .listPriceEstimate,
             projects: scan.breakdowns.projects,
             sessions: scan.breakdowns.sessions,
-            detailsAreComplete: scan.reportResult.isComplete && scan.breakdowns.isComplete)
+            detailsAreComplete: scan.reportResult.isComplete
+                && scan.reportResult.metadataIsComplete
+                && scan.breakdowns.isComplete)
     }
 
     private static func windowedDailyReport(

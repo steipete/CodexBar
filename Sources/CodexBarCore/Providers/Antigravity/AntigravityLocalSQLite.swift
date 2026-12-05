@@ -8,16 +8,41 @@ import CSQLite3
 extension AntigravityLocalReader.Limits {
     static let metadataBlobBytes = 1024 * 1024
     static let metadataCorpusBytes = 128 * 1024 * 1024
+    static let metadataDuration: TimeInterval = 5.0
 }
 
 extension AntigravityLocalReader {
+    private struct MetadataState {
+        var bytesRead = 0
+        let corpusBytes: Int
+        let budget: Budget
+        let pauseRequiredClock: () -> Void
+        let resumeRequiredClock: () -> Void
+        var isComplete = true
+        var timedOut = false
+    }
+
     static func readDatabases(
         _ paths: [URL],
         budget: Budget,
-        metadataCorpusBytes: Int = Limits.metadataCorpusBytes) throws -> SourceResult
+        metadataCorpusBytes: Int = Limits.metadataCorpusBytes,
+        metadataDuration: TimeInterval = Limits.metadataDuration,
+        metadataClock: (() -> TimeInterval)? = nil,
+        pauseRequiredClock: @escaping () -> Void = {},
+        resumeRequiredClock: @escaping () -> Void = {}) throws -> SourceResult
     {
         var result = SourceResult()
-        var metadataBytesRead = 0
+        var metadataLimits = budget.limits
+        metadataLimits.duration = max(0, min(budget.limits.duration, metadataDuration))
+        let metadataBudget = Budget(
+            limits: metadataLimits,
+            clock: metadataClock ?? budget.clock,
+            cancellation: budget.cancellation)
+        var metadataState = MetadataState(
+            corpusBytes: metadataCorpusBytes,
+            budget: metadataBudget,
+            pauseRequiredClock: pauseRequiredClock,
+            resumeRequiredClock: resumeRequiredClock)
         for url in paths {
             do {
                 try budget.check()
@@ -27,8 +52,7 @@ extension AntigravityLocalReader {
                 let source = try self.readDatabase(
                     url,
                     budget: budget,
-                    metadataBytesRead: &metadataBytesRead,
-                    metadataCorpusBytes: metadataCorpusBytes)
+                    metadataState: &metadataState)
                 result.events.append(contentsOf: source.events)
                 for (session, projectPath) in source.projectPathsBySession
                     where result.projectPathsBySession[session] == nil
@@ -36,6 +60,7 @@ extension AntigravityLocalReader {
                     result.projectPathsBySession[session] = projectPath
                 }
                 result.isComplete = result.isComplete && source.isComplete
+                result.metadataIsComplete = result.metadataIsComplete && source.metadataIsComplete
                 result.containsHistorySource = result.containsHistorySource || source.containsHistorySource
                 result.evidenceIsUnstable = result.evidenceIsUnstable || source.evidenceIsUnstable
             } catch ScanFailure.schemaExhausted {
@@ -51,11 +76,9 @@ extension AntigravityLocalReader {
     #if canImport(SQLite3) || canImport(CSQLite3)
     private final class SQLProgress {
         let budget: Budget
-        let metadataCorpusBytes: Int
         var failure: Error?
         var databaseBytes = 0
         var databaseRows = 0
-        var metadataBytesRead: Int
 
         var payloadLimit: Int {
             guard self.budget.statistics.rows < self.budget.limits.rows,
@@ -66,7 +89,28 @@ extension AntigravityLocalReader {
                 self.budget.limits.bytes - self.budget.statistics.attemptedBytes)
         }
 
-        var metadataPayloadLimit: Int {
+        init(budget: Budget) {
+            self.budget = budget
+        }
+
+        func advance() -> Int32 {
+            do {
+                try self.budget.check()
+                return 0
+            } catch {
+                self.failure = error
+                return 1
+            }
+        }
+    }
+
+    private final class MetadataProgress {
+        let budget: Budget
+        let metadataBytesRead: Int
+        let metadataCorpusBytes: Int
+        var failure: Error?
+
+        var payloadLimit: Int {
             max(0, min(
                 Limits.metadataBlobBytes,
                 self.budget.limits.blobBytes,
@@ -112,15 +156,13 @@ extension AntigravityLocalReader {
     private static func readDatabase(
         _ url: URL,
         budget: Budget,
-        metadataBytesRead: inout Int,
-        metadataCorpusBytes: Int) throws -> SourceResult
+        metadataState: inout MetadataState) throws -> SourceResult
     {
         let attempt = try self.readDatabase(
             url,
             budget: budget,
             mode: .readOnly,
-            metadataBytesRead: &metadataBytesRead,
-            metadataCorpusBytes: metadataCorpusBytes)
+            metadataState: &metadataState)
         // Some SQLite builds (Apple's system library among them) decline read-only access to a WAL database
         // whose -wal and -shm sidecars are absent, because a read-only connection may not create them.
         // A cleanly closed conversation is exactly that file. An absent -wal also means no WAL connection
@@ -131,8 +173,7 @@ extension AntigravityLocalReader {
             url,
             budget: budget,
             mode: .immutable,
-            metadataBytesRead: &metadataBytesRead,
-            metadataCorpusBytes: metadataCorpusBytes).source
+            metadataState: &metadataState).source
         // An immutable connection neither locks nor detects changes. A writer that appeared during the read
         // could have checkpointed pages into the main file, so the result is trusted only when the file and
         // its sidecar state are unchanged afterwards. Anything else stays incomplete, as before.
@@ -179,8 +220,7 @@ extension AntigravityLocalReader {
         _ url: URL,
         budget: Budget,
         mode: OpenMode,
-        metadataBytesRead: inout Int,
-        metadataCorpusBytes: Int) throws -> DatabaseAttempt
+        metadataState: inout MetadataState) throws -> DatabaseAttempt
     {
         #if canImport(SQLite3) || canImport(CSQLite3)
         let opened = self.openDatabase(url, mode: mode, budget: budget)
@@ -192,10 +232,7 @@ extension AntigravityLocalReader {
                 budget.statistics.sqliteHandlesClosed += 1
             }
         }
-        let progress = SQLProgress(
-            budget: budget,
-            metadataBytesRead: metadataBytesRead,
-            metadataCorpusBytes: metadataCorpusBytes)
+        let progress = SQLProgress(budget: budget)
         // Also bound SQLite's own intermediate values, before step can materialize a hostile record/view.
         let maximumValueBytes = min(budget.limits.blobBytes, 16 * 1024 * 1024) + 1024
         sqlite3_limit(database, SQLITE_LIMIT_LENGTH, Int32(min(maximumValueBytes, 64 * 1024)))
@@ -281,10 +318,20 @@ extension AntigravityLocalReader {
         statement = nil
         try self.recoverPendingStepTimestamps(&rows, session: session, database: database, progress: progress)
         if !rows.source.events.isEmpty {
-            if let projectPath = try self.readTrajectoryProjectPath(database, progress: progress) {
-                rows.source.projectPathsBySession[session] = projectPath
+            if metadataState.timedOut {
+                rows.source.metadataIsComplete = false
+            } else {
+                if let projectPath = try self.readTrajectoryProjectPath(
+                    database,
+                    requiredProgress: progress,
+                    metadataState: &metadataState)
+                {
+                    rows.source.projectPathsBySession[session] = projectPath
+                }
+                if !metadataState.isComplete {
+                    rows.source.metadataIsComplete = false
+                }
             }
-            metadataBytesRead = progress.metadataBytesRead
         }
         return DatabaseAttempt(rows.source)
         #else
@@ -336,87 +383,118 @@ extension AntigravityLocalReader {
 
     private static func readTrajectoryProjectPath(
         _ database: OpaquePointer,
-        progress: SQLProgress) throws -> String?
+        requiredProgress: SQLProgress,
+        metadataState: inout MetadataState) throws -> String?
     {
-        try progress.budget.check()
-        let support: SQLiteTableSupport
+        metadataState.pauseRequiredClock()
+        defer { metadataState.resumeRequiredClock() }
+        let metadataProgress = MetadataProgress(
+            budget: metadataState.budget,
+            metadataBytesRead: metadataState.bytesRead,
+            metadataCorpusBytes: metadataState.corpusBytes)
+        sqlite3_progress_handler(
+            database,
+            1000,
+            { pointer in
+                guard let pointer else { return 1 }
+                return Unmanaged<MetadataProgress>.fromOpaque(pointer).takeUnretainedValue().advance()
+            },
+            Unmanaged.passUnretained(metadataProgress).toOpaque())
+        defer {
+            withExtendedLifetime(metadataProgress) {
+                sqlite3_progress_handler(
+                    database,
+                    1000,
+                    { pointer in
+                        guard let pointer else { return 1 }
+                        return Unmanaged<SQLProgress>.fromOpaque(pointer).takeUnretainedValue().advance()
+                    },
+                    Unmanaged.passUnretained(requiredProgress).toOpaque())
+            }
+        }
         do {
-            support = try self.inspectSQLiteTableSupport(
+            try metadataState.budget.check()
+            let support = try self.inspectSQLiteTableSupport(
                 database,
                 table: "trajectory_metadata_blob",
                 idColumn: "id",
                 payloadColumn: "data",
-                budget: progress.budget,
+                budget: metadataState.budget,
                 chargeBudget: false)
+            if let failure = metadataProgress.failure {
+                throw failure
+            }
+            guard support == .supported else { return nil }
+            let registered = sqlite3_create_function_v2(
+                database,
+                "antigravity_metadata_payload_limit",
+                0,
+                SQLITE_UTF8,
+                Unmanaged.passUnretained(metadataProgress).toOpaque(),
+                { context, _, _ in
+                    guard let context, let pointer = sqlite3_user_data(context) else { return }
+                    let progress = Unmanaged<MetadataProgress>.fromOpaque(pointer).takeUnretainedValue()
+                    sqlite3_result_int64(context, Int64(progress.payloadLimit))
+                },
+                nil,
+                nil,
+                nil)
+            guard registered == SQLITE_OK else { return nil }
+            var statement: OpaquePointer?
+            defer {
+                withExtendedLifetime(metadataProgress) {
+                    sqlite3_finalize(statement)
+                    sqlite3_create_function_v2(
+                        database,
+                        "antigravity_metadata_payload_limit",
+                        0,
+                        SQLITE_UTF8,
+                        nil,
+                        nil,
+                        nil,
+                        nil,
+                        nil)
+                }
+            }
+            let query = """
+            SELECT id, CASE WHEN typeof(data) = 'blob' THEN length(data) END,
+                CASE WHEN typeof(data) = 'blob'
+                    AND length(data) <= antigravity_metadata_payload_limit() THEN data END
+            FROM main.trajectory_metadata_blob NOT INDEXED WHERE id = 'main' LIMIT 1
+            """
+            let prepared = sqlite3_prepare_v2(database, query, -1, &statement, nil)
+            if let failure = metadataProgress.failure {
+                throw failure
+            }
+            guard prepared == SQLITE_OK, let statement else { return nil }
+            try metadataState.budget.check()
+            let step = sqlite3_step(statement)
+            if let failure = metadataProgress.failure {
+                throw failure
+            }
+            guard step == SQLITE_ROW else { return nil }
+            let payload = SQLitePayload(statement: statement)
+            let limit = metadataProgress.payloadLimit
+            guard sqlite3_column_type(statement, 1) == SQLITE_INTEGER else { return nil }
+            let declaredBytes = Int(sqlite3_column_int64(statement, 1))
+            guard declaredBytes > 0, declaredBytes <= limit else { return nil }
+            let attemptedBytes = max(declaredBytes, payload.byteCount)
+            guard attemptedBytes <= limit,
+                  attemptedBytes <= metadataState.corpusBytes - metadataState.bytesRead
+            else { return nil }
+            metadataState.bytesRead += attemptedBytes
+            guard let bytes = payload.copy(declaredCount: declaredBytes, limit: limit) else { return nil }
+            return try AntigravityProtoReader.parseTrajectoryProjectPath(
+                bytes,
+                checkCancellation: metadataState.budget.check)
+        } catch ScanFailure.exhausted {
+            metadataState.timedOut = true
+            metadataState.isComplete = false
+            return nil
         } catch ScanFailure.schemaExhausted {
+            metadataState.isComplete = false
             return nil
         }
-        if let failure = progress.failure {
-            throw failure
-        }
-        guard support == .supported else { return nil }
-        let registered = sqlite3_create_function_v2(
-            database,
-            "antigravity_metadata_payload_limit",
-            0,
-            SQLITE_UTF8,
-            Unmanaged.passUnretained(progress).toOpaque(),
-            { context, _, _ in
-                guard let context, let pointer = sqlite3_user_data(context) else { return }
-                let progress = Unmanaged<SQLProgress>.fromOpaque(pointer).takeUnretainedValue()
-                sqlite3_result_int64(context, Int64(progress.metadataPayloadLimit))
-            },
-            nil,
-            nil,
-            nil)
-        guard registered == SQLITE_OK else { return nil }
-        var statement: OpaquePointer?
-        defer {
-            withExtendedLifetime(progress) {
-                sqlite3_finalize(statement)
-                sqlite3_create_function_v2(
-                    database,
-                    "antigravity_metadata_payload_limit",
-                    0,
-                    SQLITE_UTF8,
-                    nil,
-                    nil,
-                    nil,
-                    nil,
-                    nil)
-            }
-        }
-        let query = """
-        SELECT id, CASE WHEN typeof(data) = 'blob' THEN length(data) END,
-            CASE WHEN typeof(data) = 'blob'
-                AND length(data) <= antigravity_metadata_payload_limit() THEN data END
-        FROM main.trajectory_metadata_blob NOT INDEXED WHERE id = 'main' LIMIT 1
-        """
-        let prepared = sqlite3_prepare_v2(database, query, -1, &statement, nil)
-        if let failure = progress.failure {
-            throw failure
-        }
-        guard prepared == SQLITE_OK, let statement else { return nil }
-        try progress.budget.check()
-        let step = sqlite3_step(statement)
-        if let failure = progress.failure {
-            throw failure
-        }
-        guard step == SQLITE_ROW else { return nil }
-        let payload = SQLitePayload(statement: statement)
-        let limit = progress.metadataPayloadLimit
-        guard sqlite3_column_type(statement, 1) == SQLITE_INTEGER else { return nil }
-        let declaredBytes = Int(sqlite3_column_int64(statement, 1))
-        guard declaredBytes > 0, declaredBytes <= limit else { return nil }
-        let attemptedBytes = max(declaredBytes, payload.byteCount)
-        guard attemptedBytes <= limit,
-              attemptedBytes <= progress.metadataCorpusBytes - progress.metadataBytesRead
-        else { return nil }
-        progress.metadataBytesRead += attemptedBytes
-        guard let bytes = payload.copy(declaredCount: declaredBytes, limit: limit) else { return nil }
-        return try AntigravityProtoReader.parseTrajectoryProjectPath(
-            bytes,
-            checkCancellation: progress.budget.check)
     }
     #endif
 

@@ -214,7 +214,7 @@ struct AntigravityLocalBreakdownsTests {
             reconciledEvents: [event1, event2],
             projectPathsBySession: ["session-overflow": "/Users/dev/project-overflow"])
 
-        let breakdowns = AntigravityLocalBreakdowns.build(
+        let breakdowns = try AntigravityLocalBreakdowns.build(
             from: reportResult,
             allowedDays: ["2026-08-27", "2026-08-26"],
             calendar: Fixture.calendar,
@@ -325,7 +325,7 @@ struct AntigravityLocalBreakdownsTests {
         #expect(report.projectPathsBySession["session-first"] == "/Users/dev/project-alpha-00000")
         #expect(report.projectPathsBySession["session-second"] == "/Users/dev/project-alpha-00000")
 
-        let breakdowns = AntigravityLocalBreakdowns.build(
+        let breakdowns = try AntigravityLocalBreakdowns.build(
             from: report,
             allowedDays: Set(report.report.data.map(\.date)),
             calendar: Fixture.calendar,
@@ -444,8 +444,8 @@ struct AntigravityLocalBreakdownsTests {
         let appLockConn = try Fixture.open(lockedAppSummaryURL)
         defer { sqlite3_close(appLockConn) }
         try Fixture.execute(appLockConn, "BEGIN EXCLUSIVE")
-        let directLockedElapsed = clock.measure {
-            let directLocked = AntigravityLocalBreakdowns.build(
+        let directLockedElapsed = try clock.measure {
+            let directLocked = try AntigravityLocalBreakdowns.build(
                 from: lockedReportResult,
                 allowedDays: lockedAllowedDays,
                 calendar: Fixture.calendar,
@@ -462,7 +462,7 @@ struct AntigravityLocalBreakdownsTests {
         let allowedDays = Set(reportResult.report.data.map(\.date))
         try FileManager.default.removeItem(at: cliSummaryDBURL)
         try Data("not-a-sqlite-database".utf8).write(to: summaryDBURL, options: .atomic)
-        let directCorrupt = AntigravityLocalBreakdowns.build(
+        let directCorrupt = try AntigravityLocalBreakdowns.build(
             from: reportResult,
             allowedDays: allowedDays,
             calendar: Fixture.calendar,
@@ -757,6 +757,209 @@ struct AntigravityLocalBreakdownsTests {
         #expect(pricedSessionText.contains("Conversations ("))
         #expect(pricedSessionText.contains("Session sess...n-priced: $"))
         #expect(!pricedSessionText.contains("dollar costs unavailable"))
+    }
+}
+
+extension AntigravityLocalBreakdownsTests {
+    @Test
+    func `executor cancellation aborts breakdown summary lookup when Task has no cancellation`() async throws {
+        let fixture = try Fixture()
+        let sessionCount = 20
+        var summaryRows: [(id: String, title: String, preview: String, workspaceURIs: String)] = []
+        var sessionIDs = Set<String>()
+        for index in 1...sessionCount {
+            let sessionID = String(format: "session-cancel-%03d", index)
+            sessionIDs.insert(sessionID)
+            try fixture.database(sessionID, blobs: [Fixture.blob(model: "fixture-model-a")])
+            summaryRows.append((
+                id: sessionID,
+                title: "Summary \(index)",
+                preview: "",
+                workspaceURIs: "[]"))
+        }
+        let summaryURL = fixture.root
+            .appendingPathComponent(".gemini/antigravity/conversation_summaries.db", isDirectory: false)
+        try Self.createConversationSummariesDB(at: summaryURL, rows: summaryRows)
+
+        let reportResult = try fixture.report()
+        let allowedDays = Set(reportResult.report.data.map(\.date))
+
+        // 1. On an executor GCD queue (where Task.isCancelled is false), checkCancellation stops readSummaryTitles
+        // before querying all sessions and propagates CancellationError.
+        final class CancellationState: @unchecked Sendable {
+            private let lock = NSLock()
+            private var _checks = 0
+            private var _taskIsCancelledOnQueue = true
+
+            var checks: Int {
+                self.lock.withLock { self._checks }
+            }
+
+            var taskIsCancelledOnQueue: Bool {
+                self.lock.withLock { self._taskIsCancelledOnQueue }
+            }
+
+            func recordQueueState(_ value: Bool) {
+                self.lock.withLock { self._taskIsCancelledOnQueue = value }
+            }
+
+            func incrementAndCheck(limit: Int) throws {
+                let count = self.lock.withLock {
+                    self._checks += 1
+                    return self._checks
+                }
+                if count >= limit {
+                    throw CancellationError()
+                }
+            }
+        }
+        let immutableSessionIDs = sessionIDs
+        let unitState = CancellationState()
+        await #expect(throws: CancellationError.self) {
+            try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
+                DispatchQueue(label: "com.codexbar.test.antigravity.cancellation").async {
+                    do {
+                        unitState.recordQueueState(Task.isCancelled)
+                        _ = try AntigravityLocalBreakdowns.readSummaryTitles(
+                            for: immutableSessionIDs,
+                            context: fixture.context)
+                        {
+                            try unitState.incrementAndCheck(limit: 3)
+                        }
+                        continuation.resume()
+                    } catch {
+                        continuation.resume(throwing: error)
+                    }
+                }
+            }
+        }
+        #expect(!unitState.taskIsCancelledOnQueue)
+        #expect(unitState.checks == 3)
+
+        // 2. Cancelling the enclosing Task around CostUsageScanExecutor.run propagates into
+        // AntigravityLocalBreakdowns.build even though CostUsageScanExecutor executes off-Task on GCD.
+        let (enteredStream, enteredContinuation) = AsyncStream<Void>.makeStream()
+        let allowBuild = DispatchSemaphore(value: 0)
+        let executorState = CancellationState()
+        let task = Task {
+            try await CostUsageScanExecutor.run { checkCancellation in
+                let scanned = try AntigravityLocalReader.makeDailyReportWithStatus(
+                    context: fixture.context,
+                    calendar: Fixture.calendar,
+                    pricing: nil,
+                    checkCancellation: checkCancellation)
+                enteredContinuation.yield()
+                enteredContinuation.finish()
+                allowBuild.wait()
+                executorState.recordQueueState(Task.isCancelled)
+                _ = try AntigravityLocalBreakdowns.build(
+                    from: scanned,
+                    allowedDays: allowedDays,
+                    calendar: Fixture.calendar,
+                    pricing: nil,
+                    context: fixture.context,
+                    checkCancellation: checkCancellation)
+            }
+        }
+        for await _ in enteredStream {
+            break
+        }
+        task.cancel()
+        allowBuild.signal()
+        await #expect(throws: CancellationError.self) {
+            _ = try await task.value
+        }
+        #expect(!executorState.taskIsCancelledOnQueue)
+    }
+
+    @Test
+    func `tight scan deadline isolates metadata timeout from required usage report`() throws {
+        let fixture = try Fixture()
+        let dbURL = try fixture.database("session-timeout", blobs: [Fixture.blob(model: "fixture-model-a")])
+        try Self.insertTrajectoryMetadata(
+            at: dbURL,
+            blob: Self.trajectoryMetadataBlob(field1Sub1: "file:///Users/dev/project-timeout"))
+
+        // Under a 20 ms scan deadline, hitting a metadata timeout must fail soft on metadata without
+        // throwing ScanFailure.exhausted or dropping the 187-token required daily usage report.
+        var limits = AntigravityLocalReader.Limits()
+        limits.duration = 0.020
+        let fullResult = try AntigravityLocalReader.makeDailyReportWithStatus(
+            context: fixture.context,
+            calendar: Fixture.calendar,
+            pricing: nil,
+            limits: limits,
+            metadataDuration: 0)
+        #expect(fullResult.coverage == .complete)
+        #expect(fullResult.isComplete)
+        #expect(!fullResult.metadataIsComplete)
+        #expect(fullResult.report.summary?.totalTokens == 187)
+        #expect(fullResult.projectPathsBySession.isEmpty)
+
+        // When metadata consumes 25 ms after required reads finished in 5 ms under a 20 ms deadline,
+        // MetadataPausedClock keeps required reads within budget while metadata times out cleanly.
+        var now = 0.0
+        var pausedAt: TimeInterval?
+        var pausedTotal = 0.0
+        var metadataElapsed = 0.0
+        let requiredBudget = AntigravityLocalReader.Budget(
+            limits: limits,
+            clock: {
+                if let pausedAt {
+                    return pausedAt - pausedTotal
+                }
+                return now - pausedTotal
+            },
+            cancellation: {})
+        now = 0.005
+        let cappedSource = try AntigravityLocalReader.readDatabases(
+            [dbURL],
+            budget: requiredBudget,
+            metadataDuration: limits.duration,
+            metadataClock: {
+                if let pausedAt {
+                    return metadataElapsed + max(0, now - pausedAt)
+                }
+                return metadataElapsed
+            },
+            pauseRequiredClock: {
+                pausedAt = now
+                now += 0.025
+            },
+            resumeRequiredClock: {
+                if let start = pausedAt {
+                    let delta = max(0, now - start)
+                    pausedTotal += delta
+                    metadataElapsed += delta
+                    pausedAt = nil
+                }
+            })
+        try requiredBudget.check()
+        #expect(cappedSource.isComplete)
+        #expect(!cappedSource.metadataIsComplete)
+        #expect(cappedSource.events.count == 1)
+        #expect(cappedSource.projectPathsBySession.isEmpty)
+
+        // Real cancellation (CancellationError) inside metadata must still propagate, not fail soft.
+        struct ProbeCancelError: Error {}
+        var cancelChecks = 0
+        let cancelBudget = AntigravityLocalReader.Budget(
+            limits: limits,
+            cancellation: {
+                cancelChecks += 1
+                if pausedAt != nil {
+                    throw ProbeCancelError()
+                }
+            })
+        pausedAt = nil
+        #expect(throws: ProbeCancelError.self) {
+            _ = try AntigravityLocalReader.readDatabases(
+                [dbURL],
+                budget: cancelBudget,
+                pauseRequiredClock: { pausedAt = 1.0 },
+                resumeRequiredClock: { pausedAt = nil })
+        }
+        #expect(cancelChecks > 0)
     }
 
     private static func snapshot(in fixture: Fixture, historyDays: Int) async throws -> CostUsageTokenSnapshot {

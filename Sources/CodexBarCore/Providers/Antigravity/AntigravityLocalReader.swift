@@ -22,6 +22,7 @@ enum AntigravityLocalReader {
         let labelModels: [LabelIdentity: String]
         let labelConflicts: Set<LabelIdentity>
         let projectPathsBySession: [String: String]
+        let metadataIsComplete: Bool
 
         init(
             report: CostUsageDailyReport,
@@ -32,7 +33,8 @@ enum AntigravityLocalReader {
             reconciledEvents: [Event] = [],
             labelModels: [LabelIdentity: String] = [:],
             labelConflicts: Set<LabelIdentity> = [],
-            projectPathsBySession: [String: String] = [:])
+            projectPathsBySession: [String: String] = [:],
+            metadataIsComplete: Bool = true)
         {
             self.report = report
             self.coverage = coverage
@@ -43,6 +45,7 @@ enum AntigravityLocalReader {
             self.labelModels = labelModels
             self.labelConflicts = labelConflicts
             self.projectPathsBySession = projectPathsBySession
+            self.metadataIsComplete = metadataIsComplete
         }
 
         var isComplete: Bool {
@@ -80,8 +83,48 @@ enum AntigravityLocalReader {
         var events: [Event] = []
         var projectPathsBySession: [String: String] = [:]
         var isComplete = true
+        var metadataIsComplete = true
         var containsHistorySource = false
         var evidenceIsUnstable = false
+    }
+
+    /// Isolates optional workspace metadata duration from the required usage scan budget.
+    private final class MetadataPausedClock {
+        private let baseClock: () -> TimeInterval
+        private var pausedTotal: TimeInterval = 0
+        private var pauseStart: TimeInterval?
+        private var metadataAccumulated: TimeInterval = 0
+
+        init(baseClock: @escaping () -> TimeInterval) {
+            self.baseClock = baseClock
+        }
+
+        func requiredTime() -> TimeInterval {
+            if let pauseStart = self.pauseStart {
+                return pauseStart - self.pausedTotal
+            }
+            return self.baseClock() - self.pausedTotal
+        }
+
+        func metadataTime() -> TimeInterval {
+            if let pauseStart = self.pauseStart {
+                return self.metadataAccumulated + max(0, self.baseClock() - pauseStart)
+            }
+            return self.metadataAccumulated
+        }
+
+        func beginMetadata() {
+            guard self.pauseStart == nil else { return }
+            self.pauseStart = self.baseClock()
+        }
+
+        func endMetadata() {
+            guard let pauseStart = self.pauseStart else { return }
+            let delta = max(0, self.baseClock() - pauseStart)
+            self.pausedTotal += delta
+            self.metadataAccumulated += delta
+            self.pauseStart = nil
+        }
     }
 
     private struct RowIdentity: Hashable {
@@ -188,15 +231,23 @@ enum AntigravityLocalReader {
         calendar: Calendar = .current,
         pricing: Pricing?,
         limits: Limits = Limits(),
+        metadataDuration: TimeInterval = Limits.metadataDuration,
         clock: @escaping () -> TimeInterval = { ProcessInfo.processInfo.systemUptime },
         checkCancellation: @escaping () throws -> Void = {}) throws -> DailyReportResult
     {
-        let budget = Budget(limits: limits, clock: clock, cancellation: checkCancellation)
+        let metadataClock = MetadataPausedClock(baseClock: clock)
+        let budget = Budget(limits: limits, clock: metadataClock.requiredTime, cancellation: checkCancellation)
         do {
             let databases = try self.discover(roots: context.databaseRoots, extension: "db", budget: budget)
             // A discovery error is not absence and never authorizes a cache replacement.
             if !databases.paths.isEmpty || !databases.isComplete {
-                let source = try self.readDatabases(databases.paths, budget: budget)
+                let source = try self.readDatabases(
+                    databases.paths,
+                    budget: budget,
+                    metadataDuration: metadataDuration,
+                    metadataClock: metadataClock.metadataTime,
+                    pauseRequiredClock: metadataClock.beginMetadata,
+                    resumeRequiredClock: metadataClock.endMetadata)
                 return try self.aggregate(
                     source,
                     discoveryComplete: databases.isComplete,
@@ -318,7 +369,8 @@ enum AntigravityLocalReader {
             reconciledEvents: reconciledEvents,
             labelModels: models,
             labelConflicts: conflicts,
-            projectPathsBySession: source.projectPathsBySession)
+            projectPathsBySession: source.projectPathsBySession,
+            metadataIsComplete: source.metadataIsComplete)
     }
 
     static func entry(

@@ -25,8 +25,11 @@ enum AntigravityLocalBreakdowns {
         calendar: Calendar,
         pricing: AntigravityLocalReader.Pricing?,
         context: AntigravityLocalReader.Context? = nil,
-        summaryTitlesForSessions: ((Set<String>) -> [String: String])? = nil) -> Result
+        checkCancellation: () throws -> Void = {},
+        summaryTitlesForSessions: ((Set<String>) throws -> [String: String])? = nil) throws -> Result
     {
+        try checkCancellation()
+        try Task.checkCancellation()
         guard !allowedDays.isEmpty, !reportResult.reconciledEvents.isEmpty else {
             return Result(projects: [], sessions: [], isComplete: true)
         }
@@ -35,6 +38,8 @@ enum AntigravityLocalBreakdowns {
         var inWindow: [WindowedEvent] = []
         inWindow.reserveCapacity(reportResult.reconciledEvents.count)
         for event in reportResult.reconciledEvents {
+            try checkCancellation()
+            try Task.checkCancellation()
             guard let timestampMs = event.turn.timestampMs else {
                 isComplete = false
                 continue
@@ -62,6 +67,8 @@ enum AntigravityLocalBreakdowns {
         var eventsBySession: [String: [WindowedEvent]] = [:]
         var eventsByProject: [String: [WindowedEvent]] = [:]
         for item in inWindow {
+            try checkCancellation()
+            try Task.checkCancellation()
             eventsBySession[item.event.session, default: []].append(item)
             let projectKey = Self.normalizedProjectPath(reportResult.projectPathsBySession[item.event.session]) ?? ""
             eventsByProject[projectKey, default: []].append(item)
@@ -69,18 +76,21 @@ enum AntigravityLocalBreakdowns {
 
         let sessionIDs = Set(eventsBySession.keys)
         let summaryTitles: [String: String] = if let summaryTitlesForSessions {
-            summaryTitlesForSessions(sessionIDs)
+            try summaryTitlesForSessions(sessionIDs)
         } else if let context {
-            Self.readSummaryTitles(for: sessionIDs, context: context)
+            try Self.readSummaryTitles(for: sessionIDs, context: context, checkCancellation: checkCancellation)
         } else {
             [:]
         }
 
-        let sessionBuild = Self.buildSessions(
+        let sessionBuild = try Self.buildSessions(
             eventsBySession: eventsBySession,
             projectPathsBySession: reportResult.projectPathsBySession,
-            summaryTitles: summaryTitles)
-        let projectBuild = Self.buildProjects(eventsByProject: eventsByProject)
+            summaryTitles: summaryTitles,
+            checkCancellation: checkCancellation)
+        let projectBuild = try Self.buildProjects(
+            eventsByProject: eventsByProject,
+            checkCancellation: checkCancellation)
 
         return Result(
             projects: projectBuild.projects,
@@ -91,13 +101,16 @@ enum AntigravityLocalBreakdowns {
     private static func buildSessions(
         eventsBySession: [String: [WindowedEvent]],
         projectPathsBySession: [String: String],
-        summaryTitles: [String: String]) -> (sessions: [CostUsageSessionBreakdown], isComplete: Bool)
+        summaryTitles: [String: String],
+        checkCancellation: () throws -> Void) throws -> (sessions: [CostUsageSessionBreakdown], isComplete: Bool)
     {
         var isComplete = true
         var sessions: [CostUsageSessionBreakdown] = []
         sessions.reserveCapacity(eventsBySession.count)
 
         for (sessionID, items) in eventsBySession {
+            try checkCancellation()
+            try Task.checkCancellation()
             guard !items.isEmpty else { continue }
             let maxTimestampMs = items.map(\.timestampMs).max() ?? 0
             let lastActivity = Date(timeIntervalSince1970: Double(maxTimestampMs) / 1000)
@@ -125,7 +138,7 @@ enum AntigravityLocalBreakdowns {
                 isComplete = false
             }
 
-            let merged = Self.mergedDailyEntries(for: items)
+            let merged = try Self.mergedDailyEntries(for: items, checkCancellation: checkCancellation)
             if !merged.isComplete { isComplete = false }
             let costs = merged.entries.compactMap(\.costUSD)
             let costUSD = costs.isEmpty ? nil : costs.reduce(0, +)
@@ -160,14 +173,17 @@ enum AntigravityLocalBreakdowns {
     }
 
     private static func buildProjects(
-        eventsByProject: [String: [WindowedEvent]]) -> (projects: [CostUsageProjectBreakdown], isComplete: Bool)
+        eventsByProject: [String: [WindowedEvent]],
+        checkCancellation: () throws -> Void) throws -> (projects: [CostUsageProjectBreakdown], isComplete: Bool)
     {
         var isComplete = true
         var projects: [CostUsageProjectBreakdown] = []
         projects.reserveCapacity(eventsByProject.count)
 
         for (projectKey, items) in eventsByProject {
-            let merged = Self.mergedDailyEntries(for: items)
+            try checkCancellation()
+            try Task.checkCancellation()
+            let merged = try Self.mergedDailyEntries(for: items, checkCancellation: checkCancellation)
             if !merged.isComplete { isComplete = false }
             guard !merged.entries.isEmpty else { continue }
 
@@ -209,11 +225,14 @@ enum AntigravityLocalBreakdowns {
     }
 
     private static func mergedDailyEntries(
-        for items: [WindowedEvent]) -> (entries: [CostUsageDailyReport.Entry], isComplete: Bool)
+        for items: [WindowedEvent],
+        checkCancellation: () throws -> Void) throws -> (entries: [CostUsageDailyReport.Entry], isComplete: Bool)
     {
         var entriesByDay: [String: CostUsageDailyReport.Entry] = [:]
         var isComplete = true
         for item in items {
+            try checkCancellation()
+            try Task.checkCancellation()
             if let existing = entriesByDay[item.day] {
                 guard let merged = AntigravityLocalReader.checkedMergeEntry(existing, item.entry) else {
                     isComplete = false
@@ -241,16 +260,24 @@ enum AntigravityLocalBreakdowns {
 
     static func readSummaryTitles(
         for sessionIDs: Set<String>,
-        context: AntigravityLocalReader.Context) -> [String: String]
+        context: AntigravityLocalReader.Context,
+        checkCancellation: () throws -> Void = {}) throws -> [String: String]
     {
+        try checkCancellation()
+        try Task.checkCancellation()
         guard !sessionIDs.isEmpty else { return [:] }
         var titles: [String: String] = [:]
         #if canImport(SQLite3) || canImport(CSQLite3)
         for databaseURL in Self.summaryDatabaseURLs(context: context) {
-            if Task.isCancelled { break }
+            try checkCancellation()
+            try Task.checkCancellation()
             let missing = sessionIDs.filter { titles[$0] == nil }
             guard !missing.isEmpty else { break }
-            Self.readSummaryTitles(from: databaseURL, sessionIDs: missing.sorted(), into: &titles)
+            try Self.readSummaryTitles(
+                from: databaseURL,
+                sessionIDs: missing.sorted(),
+                into: &titles,
+                checkCancellation: checkCancellation)
         }
         #endif
         return titles
@@ -283,8 +310,11 @@ enum AntigravityLocalBreakdowns {
     private static func readSummaryTitles(
         from databaseURL: URL,
         sessionIDs: [String],
-        into titles: inout [String: String])
+        into titles: inout [String: String],
+        checkCancellation: () throws -> Void) throws
     {
+        try checkCancellation()
+        try Task.checkCancellation()
         var database: OpaquePointer?
         guard sqlite3_open_v2(databaseURL.path, &database, SQLITE_OPEN_READONLY, nil) == SQLITE_OK,
               let database
@@ -309,7 +339,8 @@ enum AntigravityLocalBreakdowns {
 
         let transient = unsafeBitCast(-1, to: sqlite3_destructor_type.self)
         for sessionID in sessionIDs {
-            if Task.isCancelled { break }
+            try checkCancellation()
+            try Task.checkCancellation()
             sqlite3_reset(statement)
             sqlite3_clear_bindings(statement)
             sqlite3_bind_text(statement, 1, sessionID, -1, transient)
