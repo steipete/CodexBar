@@ -72,7 +72,7 @@ struct AntigravityAccountIdentityTests {
             source: .remote)
         let usage = try verified.toUsageSnapshot()
         let identity = try #require(usage.identity(for: .antigravity))
-        #expect(identity.accountID == verified.accountID)
+        #expect(identity.accountID == nil)
         #expect(identity.widgetAccountOwnerID == verified.accountID)
 
         let widgetID = UsageStore.widgetTokenAccountID(
@@ -92,6 +92,8 @@ struct AntigravityAccountIdentityTests {
                 accountEmail: nil,
                 accountOrganization: nil,
                 loginMethod: "offline"))
+        #expect(offline.identity(for: .antigravity)?.accountID == nil)
+        #expect(offline.identity(for: .antigravity)?.widgetAccountOwnerID == nil)
         #expect(UsageStore.widgetTokenAccountID(provider: .antigravity, account: account, snapshot: offline) == nil)
     }
 
@@ -250,7 +252,7 @@ struct AntigravityAccountIdentityTests {
 
     #if os(macOS)
     @Test
-    func `scoped print fetch emits identical accountID and widgetAccountOwnerID for subject`() async throws {
+    func `scoped print fetch keeps accountID nil and emits verified widgetAccountOwnerID for subject`() async throws {
         let tempDir = FileManager.default.temporaryDirectory
             .appendingPathComponent("agy-scoped-id-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
@@ -320,7 +322,7 @@ struct AntigravityAccountIdentityTests {
             subject: "sub-shared-123",
             email: "scoped@example.com")
         let identity = try #require(result.usage.identity(for: .antigravity))
-        #expect(identity.accountID == expectedOwner)
+        #expect(identity.accountID == nil)
         #expect(identity.widgetAccountOwnerID == expectedOwner)
     }
     #endif
@@ -680,7 +682,7 @@ struct AntigravityAccountIdentityTests {
             persistsCLISessions: false)
         let selectedResult = try await strategy.fetch(selectedContext)
         let selectedIdentity = try #require(selectedResult.usage.identity(for: .antigravity))
-        #expect(selectedIdentity.accountID == expectedOwner)
+        #expect(selectedIdentity.accountID == nil)
         #expect(selectedIdentity.widgetAccountOwnerID == expectedOwner)
 
         let tokenAccount = ProviderTokenAccount(
@@ -723,7 +725,9 @@ struct AntigravityAccountIdentityTests {
             selectedTokenAccountID: nil,
             persistsCLISessions: false)
         let sharedResult = try await strategy.fetch(sharedContext)
-        #expect(sharedResult.usage.identity(for: .antigravity)?.accountID == expectedOwner)
+        let sharedIdentity = try #require(sharedResult.usage.identity(for: .antigravity))
+        #expect(sharedIdentity.accountID == nil)
+        #expect(sharedIdentity.widgetAccountOwnerID == expectedOwner)
 
         // 3. Different email falls back to email-based owner instead of reusing another account's subject.
         let otherSnapshot = AntigravityStatusSnapshot(
@@ -734,9 +738,136 @@ struct AntigravityAccountIdentityTests {
         let otherResult = try await AntigravityStatusFetchStrategy(
             source: .ide,
             fetchSnapshot: { _ in otherSnapshot }).fetch(sharedContext)
-        #expect(otherResult.usage.identity(for: .antigravity)?.accountID == AntigravityVerifiedAccountOwner.ownerID(
+        let otherIdentity = try #require(otherResult.usage.identity(for: .antigravity))
+        #expect(otherIdentity.accountID == nil)
+        #expect(otherIdentity.widgetAccountOwnerID == AntigravityVerifiedAccountOwner.ownerID(
             subject: nil,
             email: "other@example.com"))
+    }
+}
+
+extension AntigravityAccountIdentityTests {
+    @MainActor
+    @Test
+    func `widget ownership preserves v0_85_0 cloud sync record names and hook discriminators`() throws {
+        let settings = testSettingsStore(
+            suiteName: "AntigravityCloudSyncCompatTests",
+            userDefaults: InMemoryUserDefaults())
+        settings.providerDetectionCompleted = true
+        settings.refreshFrequency = .manual
+        settings.statusChecksEnabled = false
+        settings.iCloudSyncDeviceID = "device-a"
+        enableTestProviders([.antigravity], settings: settings)
+        settings.addTokenAccount(
+            provider: .antigravity,
+            label: "Primary",
+            token: "{\"access_token\":\"fixture-access\"}")
+        let account = settings.tokenAccounts(for: .antigravity)[0]
+
+        let store = UsageStore(
+            fetcher: UsageFetcher(environment: [:]),
+            browserDetection: BrowserDetection(cacheTTL: 0),
+            settings: settings,
+            startupBehavior: .testing,
+            environmentBase: [:],
+            widgetTimelineReloader: {})
+
+        let verifiedOwner = try #require(AntigravityVerifiedAccountOwner.ownerID(
+            subject: "sub-upgrade-1",
+            email: "dev@example.com"))
+        let emailOnlyOwner = try #require(AntigravityVerifiedAccountOwner.ownerID(
+            subject: nil,
+            email: "dev@example.com"))
+        #expect(verifiedOwner != emailOnlyOwner)
+
+        let v085Baseline = UsageSnapshot(
+            primary: RateWindow(usedPercent: 25, windowMinutes: 300, resetsAt: nil, resetDescription: nil),
+            secondary: nil,
+            updatedAt: Date(timeIntervalSince1970: 1_782_000_000),
+            identity: ProviderIdentitySnapshot(
+                providerID: .antigravity,
+                accountEmail: "dev@example.com",
+                accountOrganization: nil,
+                loginMethod: "Pro"))
+        let modelQuotaUsage = try AntigravityStatusSnapshot(
+            modelQuotas: [
+                AntigravityModelQuota(
+                    label: "Gemini 2.5 Pro",
+                    modelId: "gemini-2.5-pro",
+                    remainingFraction: 0.75,
+                    resetTime: nil,
+                    resetDescription: nil),
+            ],
+            accountEmail: "dev@example.com",
+            accountPlan: "Pro",
+            accountID: verifiedOwner,
+            source: .remote).toUsageSnapshot()
+        let quotaSummaryUsage = try AntigravityStatusSnapshot(
+            quotaSummary: AntigravityQuotaSummary(
+                description: nil,
+                groups: [
+                    AntigravityQuotaSummaryGroup(
+                        displayName: "Gemini",
+                        description: nil,
+                        buckets: [
+                            AntigravityQuotaSummaryBucket(
+                                bucketId: "gemini-5h",
+                                displayName: "Five Hour",
+                                remainingFraction: 0.75,
+                                resetTime: nil,
+                                resetDescription: nil,
+                                disabled: false,
+                                window: "5h"),
+                        ]),
+                ]),
+            accountEmail: "dev@example.com",
+            accountPlan: "Pro",
+            accountID: verifiedOwner,
+            source: .remote).toUsageSnapshot()
+        let emptyOAuthUsage = try AntigravityOAuthFetchStrategy.usageSnapshot(
+            from: AntigravityStatusSnapshot(
+                modelQuotas: [],
+                accountEmail: "dev@example.com",
+                accountPlan: "Pro",
+                accountID: verifiedOwner,
+                source: .remote),
+            updatedAt: Date(timeIntervalSince1970: 1_782_000_000))
+
+        let expectedEmailKey = AccountSnapshotSyncPayload.accountKey(for: "dev@example.com")
+        let expectedRecordName = "snap-antigravity-\(expectedEmailKey)-device-a"
+
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = .sortedKeys
+        let baselineIdentityJSON = try encoder.encode(v085Baseline.identity)
+
+        for candidate in [modelQuotaUsage, quotaSummaryUsage, emptyOAuthUsage] {
+            let identity = try #require(candidate.identity(for: .antigravity))
+            #expect(identity.accountID == nil)
+            #expect(identity.widgetAccountOwnerID == verifiedOwner)
+            #expect(try encoder.encode(candidate.identity) == baselineIdentityJSON)
+            #expect(UsageStore.hookAccountDiscriminator(provider: .antigravity, snapshot: candidate) ==
+                "email:dev@example.com")
+
+            store.cacheTokenAccountSnapshot(
+                provider: .antigravity,
+                account: account,
+                snapshot: candidate,
+                sourceLabel: "oauth")
+            let payloads = store.cloudSyncAccountSnapshots().filter { $0.provider == .antigravity }
+            #expect(payloads.map(\.accountKey) == [expectedEmailKey])
+            #expect(payloads.map(\.recordName) == [expectedRecordName])
+
+            let widgetID = UsageStore.widgetTokenAccountID(
+                provider: .antigravity,
+                account: account,
+                snapshot: candidate)
+            let baselineWidgetID = UsageStore.widgetTokenAccountID(
+                provider: .antigravity,
+                account: account,
+                snapshot: v085Baseline)
+            #expect(widgetID != nil)
+            #expect(baselineWidgetID == nil)
+        }
     }
 
     @Test

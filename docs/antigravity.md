@@ -568,7 +568,7 @@ and source-linked, not private captures or proof of live installation/UI behavio
 - Linux local/CLI port detection requires working `lsof` output or readable process-scoped `/proc` socket metadata;
   macOS uses kernel process-socket enumeration.
 - Local HTTPS uses a self-signed cert; the probe allows insecure TLS only for loopback hosts.
-- Verified OAuth (`id_token` `sub` or verified email, rejecting `email_verified: false`), scoped `agy` CLI print mode, and local RPC snapshots populate `ProviderIdentitySnapshot.accountID` / `widgetAccountOwnerID` so Antigravity participates in Account Widgets; offline conversation-count snapshots keep `accountID` nil.
+- Verified OAuth (`id_token` `sub` or verified email, rejecting `email_verified: false`), scoped `agy` CLI print mode, and local RPC snapshots populate `ProviderIdentitySnapshot.widgetAccountOwnerID` for Account Widgets while leaving `ProviderIdentitySnapshot.accountID` nil for Cloud Sync and hook compatibility; offline conversation-count snapshots keep `widgetAccountOwnerID` nil.
 - `ProviderCLIConfig` wires `BinaryLocator.resolveAntigravityBinary` and `--version` detection for `agy` (using the sanitized child environment).
 
 ## Key files

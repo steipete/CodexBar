@@ -174,7 +174,7 @@ public struct AntigravityStatusSnapshot: Sendable {
             accountEmail: self.accountEmail,
             accountOrganization: nil,
             loginMethod: self.accountPlan,
-            accountID: verifiedOwner,
+            accountID: nil,
             widgetAccountOwnerID: verifiedOwner)
         return UsageSnapshot(
             primary: primary,
@@ -248,7 +248,7 @@ public struct AntigravityStatusSnapshot: Sendable {
             accountEmail: accountEmail,
             accountOrganization: nil,
             loginMethod: accountPlan,
-            accountID: verifiedOwner,
+            accountID: nil,
             widgetAccountOwnerID: verifiedOwner)
         return UsageSnapshot(
             primary: primary,

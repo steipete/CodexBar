@@ -1037,7 +1037,7 @@ struct AntigravityOAuthFetchStrategy: ProviderFetchStrategy {
                     accountEmail: snapshot.accountEmail,
                     accountOrganization: nil,
                     loginMethod: snapshot.accountPlan,
-                    accountID: verifiedOwner,
+                    accountID: nil,
                     widgetAccountOwnerID: verifiedOwner))
         }
         return try snapshot.toUsageSnapshot()
