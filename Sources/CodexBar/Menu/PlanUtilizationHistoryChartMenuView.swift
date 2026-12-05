@@ -242,7 +242,9 @@ struct PlanUtilizationHistoryChartMenuView: View {
         provider: UsageProvider,
         history: PlanUtilizationSeriesHistory) -> PlanUtilizationSeriesName
     {
-        if history.name.isQuotaObservation { return history.name }
+        if history.name.isQuotaObservation || history.name.isAntigravityStructuredSecondary {
+            return history.name
+        }
         let presentation = ProviderDescriptorRegistry.descriptor(for: provider).presentation
         let normalized = presentation.normalizePlanUtilizationSeries(
             self.providerSeries(history.name),
@@ -265,9 +267,14 @@ struct PlanUtilizationHistoryChartMenuView: View {
     {
         guard let snapshot else { return nil }
 
-        return ProviderDescriptorRegistry.descriptor(for: provider).presentation
+        var names = ProviderDescriptorRegistry.descriptor(for: provider).presentation
             .planUtilizationSeries(snapshot: snapshot)
             .map { Set($0.map(self.historySeries)) }
+        // Provider-specific by design: Antigravity exposes a separate Claude/GPT weekly lane alongside Gemini.
+        if provider == .antigravity, UsageStore.antigravityHasStructuredClaudeGPTWeekly(snapshot) {
+            names?.insert(.antigravityClaudeGPTWeekly)
+        }
+        return names
     }
 
     private nonisolated static func providerSeries(
@@ -625,10 +632,20 @@ struct PlanUtilizationHistoryChartMenuView: View {
             metadata?.sessionLabel ?? "Gemini"
         case .antigravityClaudeGPT:
             metadata?.weeklyLabel ?? "Claude + GPT"
+        case .antigravityClaudeGPTSession:
+            "Claude/GPT 5h"
+        case .antigravityClaudeGPTWeekly:
+            "Claude/GPT"
         case .session:
-            localizedSessionQuotaLabel(metadata?.sessionLabel ?? "Session", windowMinutes: windowMinutes)
+            // Provider-specific by design: Antigravity's structured session lane uses a compact 5h tab label.
+            metadata?.id == .antigravity
+                ? "5h"
+                : localizedSessionQuotaLabel(metadata?.sessionLabel ?? "Session", windowMinutes: windowMinutes)
         case .weekly:
-            L(metadata?.weeklyLabel ?? "Weekly")
+            // Provider-specific by design: Antigravity uses a neutral compact Weekly tab label matching Codex/Claude.
+            metadata?.id == .antigravity
+                ? L("Weekly")
+                : L(metadata?.weeklyLabel ?? "Weekly")
         case .monthly:
             metadata?.opusLabel ?? "Monthly"
         case .opus:
@@ -651,6 +668,10 @@ struct PlanUtilizationHistoryChartMenuView: View {
             0
         case .weekly, .antigravityClaudeGPT:
             1
+        case .antigravityClaudeGPTSession:
+            2
+        case .antigravityClaudeGPTWeekly:
+            3
         case .monthly:
             2
         case .opus:

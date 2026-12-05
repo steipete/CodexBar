@@ -431,6 +431,91 @@ struct StatusMenuHostedSubmenuRefreshTests {
     }
 
     @Test
+    func `antigravity plan usage submenu renders burndown for structured quota and suppresses pool observations`()
+        async throws
+    {
+        let previousMenuCardRendering = StatusItemController.menuCardRenderingEnabled
+        StatusItemController.menuCardRenderingEnabled = true
+        defer { StatusItemController.menuCardRenderingEnabled = previousMenuCardRendering }
+        let settings = Self.makeSettings()
+        settings.statusChecksEnabled = false
+        settings.refreshFrequency = .manual
+        for provider in UsageProvider.allCases {
+            settings.setProviderEnabled(
+                provider: provider,
+                metadata: ProviderDescriptorRegistry.metadata[provider]!,
+                enabled: provider == .antigravity)
+        }
+        let fetcher = UsageFetcher(environment: [:])
+        let store = UsageStore(fetcher: fetcher, browserDetection: BrowserDetection(cacheTTL: 0), settings: settings)
+        store.planUtilizationHistoryLoaded = true
+        let now = Date()
+        let gemini5h = RateWindow(
+            usedPercent: 14,
+            windowMinutes: 300,
+            resetsAt: now.addingTimeInterval(3 * 3600),
+            resetDescription: nil)
+        let geminiWeekly = RateWindow(
+            usedPercent: 42,
+            windowMinutes: 10080,
+            resetsAt: now.addingTimeInterval(3 * 86400),
+            resetDescription: nil)
+        let claudeWeekly = RateWindow(
+            usedPercent: 50,
+            windowMinutes: 10080,
+            resetsAt: now.addingTimeInterval(5 * 86400),
+            resetDescription: nil)
+        let structured = UsageSnapshot(
+            primary: geminiWeekly,
+            secondary: claudeWeekly,
+            extraRateWindows: [
+                .init(id: "antigravity-quota-summary-gemini-5h", title: "Gemini 5-hour", window: gemini5h),
+                .init(id: "antigravity-quota-summary-gemini-weekly", title: "Gemini weekly", window: geminiWeekly),
+                .init(id: "antigravity-quota-summary-3p-weekly", title: "Claude/GPT weekly", window: claudeWeekly),
+            ],
+            updatedAt: now)
+        store.snapshots[.antigravity] = structured
+        await store.recordPlanUtilizationHistorySample(provider: .antigravity, snapshot: structured, now: now)
+
+        let controller = StatusItemController(
+            store: store,
+            settings: settings,
+            account: AccountInfo(email: nil, plan: nil),
+            updater: DisabledUpdaterController(),
+            preferencesSelection: PreferencesSelection(),
+            statusBar: .system)
+        defer { controller.releaseStatusItemsForTesting() }
+
+        let submenu = try #require(controller.makeUsageHistorySubmenu(
+            provider: .antigravity,
+            width: StatusItemController.menuCardBaseWidth))
+        controller.menuWillOpen(submenu)
+
+        #expect(submenu.items.count == 3)
+        #expect(submenu.items.first?.view is NSHostingView<QuotaBurndownChartMenuView>)
+        #expect(submenu.items[1].isSeparatorItem)
+        #expect(submenu.items.last?.view is NSHostingView<PlanUtilizationHistoryChartMenuView>)
+
+        let poolSnapshot = UsageSnapshot(
+            primary: .init(
+                usedPercent: 35,
+                windowMinutes: nil,
+                resetsAt: now.addingTimeInterval(3600),
+                resetDescription: nil),
+            secondary: nil,
+            updatedAt: now.addingTimeInterval(60))
+        store.snapshots[.antigravity] = poolSnapshot
+        await store.recordPlanUtilizationHistorySample(
+            provider: .antigravity,
+            snapshot: poolSnapshot,
+            now: now.addingTimeInterval(60))
+        controller.refreshHostedSubviewMenu(submenu)
+
+        #expect(submenu.items.count == 1)
+        #expect(submenu.items.first?.view is NSHostingView<PlanUtilizationHistoryChartMenuView>)
+    }
+
+    @Test
     func `plan usage submenu follows the presented claude swap account`() async throws {
         let settings = Self.makeSettings()
         settings.statusChecksEnabled = false
