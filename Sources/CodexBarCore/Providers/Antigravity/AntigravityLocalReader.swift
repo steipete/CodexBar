@@ -86,6 +86,11 @@ enum AntigravityLocalReader {
         let label: String
     }
 
+    private struct Pricing {
+        let resolver: CostUsagePricing.ClaudeResolver
+        let custom: CostUsageCustomPricing
+    }
+
     static func normalizeModelID(_ raw: String) -> String {
         let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         return trimmed.isEmpty ? "unknown" : trimmed
@@ -148,12 +153,15 @@ enum AntigravityLocalReader {
         calendar: Calendar = .current,
         estimateCost: Bool = false,
         pricingCacheRoot: URL? = nil,
+        customPricing: CostUsageCustomPricing? = nil,
         limits: Limits = Limits(),
         clock: @escaping () -> TimeInterval = { ProcessInfo.processInfo.systemUptime },
         checkCancellation: @escaping () throws -> Void = {}) throws -> DailyReportResult
     {
         let budget = Budget(limits: limits, clock: clock, cancellation: checkCancellation)
-        let pricing = estimateCost ? CostUsagePricing.ClaudeResolver(now: Date(), cacheRoot: pricingCacheRoot) : nil
+        let pricing = estimateCost ? Pricing(
+            resolver: .init(now: Date(), cacheRoot: pricingCacheRoot),
+            custom: customPricing ?? .load()) : nil
         do {
             let databases = try self.discover(roots: context.databaseRoots, extension: "db", budget: budget)
             // A discovery error is not absence and never authorizes a cache replacement.
@@ -189,7 +197,7 @@ enum AntigravityLocalReader {
         discoveryComplete: Bool,
         calendar: Calendar,
         budget: Budget,
-        pricing: CostUsagePricing.ClaudeResolver?) throws -> DailyReportResult
+        pricing: Pricing?) throws -> DailyReportResult
     {
         var isComplete = discoveryComplete && source.isComplete
             && budget.statistics.sqliteHandlesOpened == budget.statistics.sqliteHandlesClosed
@@ -280,7 +288,7 @@ enum AntigravityLocalReader {
         let quotaSlices = quotaSliceBuckets
             .sorted { $0.key < $1.key }
             .map { $0.value.timedEntry(timestamp: $0.key) }
-        let summary = Self.makeSummary(from: daily)
+        let summary = daily.isEmpty ? nil : CostUsageDailyReport.summary(for: daily)
         return DailyReportResult(
             report: .init(
                 data: daily,
@@ -294,7 +302,7 @@ enum AntigravityLocalReader {
     }
 
     private static func finalizedEntry(_ entry: CostUsageDailyReport.Entry) -> CostUsageDailyReport.Entry {
-        let sortedBreakdowns = entry.modelBreakdowns.map(Self.sortedModelBreakdowns)
+        let sortedBreakdowns = entry.modelBreakdowns.map(CostUsageDailyReport.sortedModelBreakdowns)
         let modelsUsed: [String]? = sortedBreakdowns.flatMap { breakdowns in
             let names = breakdowns.map(\.modelName)
             return names.isEmpty ? nil : names
@@ -317,53 +325,12 @@ enum AntigravityLocalReader {
             pricedRequestCount: entry.pricedRequestCount)
     }
 
-    private static func sortedModelBreakdowns(
-        _ breakdowns: [CostUsageDailyReport.ModelBreakdown]) -> [CostUsageDailyReport.ModelBreakdown]
-    {
-        breakdowns.enumerated().sorted { lhs, rhs in
-            let lhsCost = lhs.element.costUSD ?? -1
-            let rhsCost = rhs.element.costUSD ?? -1
-            if lhsCost != rhsCost {
-                return lhsCost > rhsCost
-            }
-
-            let lhsTokens = lhs.element.totalTokens ?? -1
-            let rhsTokens = rhs.element.totalTokens ?? -1
-            if lhsTokens != rhsTokens {
-                return lhsTokens > rhsTokens
-            }
-
-            return lhs.offset < rhs.offset
-        }.map(\.element)
-    }
-
-    private static func makeSummary(from daily: [CostUsageDailyReport.Entry]) -> CostUsageDailyReport.Summary? {
-        guard !daily.isEmpty else { return nil }
-        let inputValues = daily.compactMap(\.inputTokens)
-        let outputValues = daily.compactMap(\.outputTokens)
-        let cacheReadValues = daily.compactMap(\.cacheReadTokens)
-        let cacheCreationValues = daily.compactMap(\.cacheCreationTokens)
-        let reasoningValues = daily.compactMap(\.reasoningTokens)
-        let totalValues = daily.compactMap(\.totalTokens)
-        let costs = daily.compactMap(\.costUSD)
-        return CostUsageDailyReport.Summary(
-            totalInputTokens: inputValues.count == daily.count ? CheckedSum.integers(inputValues) : nil,
-            totalOutputTokens: outputValues.count == daily.count ? CheckedSum.integers(outputValues) : nil,
-            cacheReadTokens: cacheReadValues.count == daily.count ? CheckedSum.integers(cacheReadValues) : nil,
-            cacheCreationTokens: cacheCreationValues.count == daily.count
-                ? CheckedSum.integers(cacheCreationValues)
-                : nil,
-            reasoningTokens: reasoningValues.count == daily.count ? CheckedSum.integers(reasoningValues) : nil,
-            totalTokens: totalValues.count == daily.count ? CheckedSum.integers(totalValues) : nil,
-            totalCostUSD: costs.isEmpty ? nil : costs.reduce(0, +))
-    }
-
     private static func entry(
         _ event: Event,
         models: [LabelIdentity: String],
         conflicts: Set<LabelIdentity>,
         calendar: Calendar,
-        pricing: CostUsagePricing.ClaudeResolver?) -> CostUsageDailyReport.Entry?
+        pricing: Pricing?) -> CostUsageDailyReport.Entry?
     {
         guard let usage = event.turn.usage, let timestamp = event.turn.timestampMs
         else { return nil }
@@ -408,18 +375,28 @@ enum AntigravityLocalReader {
             estimatedRequestCount: cost == nil ? 0 : 1)
     }
 
-    /// Prices the exact recorded model ID first so an explicitly catalogued variant keeps its own
-    /// price, then falls back to the base model of a known routing variant, then to an explicit
-    /// catalog entry for a model that no first-party vendor prices.
+    /// Applies exact user overrides first, then the recorded model's catalog or built-in price,
+    /// then a known routing variant's base model, then an explicit catalog entry for a model
+    /// that no first-party vendor prices.
     private static func costUSD(
-        pricing: CostUsagePricing.ClaudeResolver,
+        pricing: Pricing,
         model: String,
         date: Date,
         usage: AntigravityProtoReader.ParsedUsage,
         cacheWrite: Int) -> Double?
     {
+        // A matching partial override must not borrow missing rates from the catalog or an alias.
+        if pricing.custom.rates(providerID: "antigravity", model: model) != nil {
+            return pricing.custom.costUSD(
+                providerID: "antigravity",
+                model: model,
+                inputTokens: usage.newInput,
+                outputTokens: usage.output + usage.reasoning,
+                cacheReadTokens: usage.cacheRead,
+                cacheWriteTokens: cacheWrite)
+        }
         func resolve(_ candidate: String, providerID: String? = nil) -> Double? {
-            pricing.costUSD(
+            pricing.resolver.costUSD(
                 model: candidate,
                 providerID: providerID,
                 inputTokens: usage.newInput,

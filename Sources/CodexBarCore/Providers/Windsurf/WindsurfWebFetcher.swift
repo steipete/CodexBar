@@ -31,33 +31,6 @@ public struct WindsurfGetPlanStatusResponse: Sendable, Equatable {
 
 extension WindsurfGetPlanStatusResponse {
     public func toUsageSnapshot() -> UsageSnapshot {
-        var primary: RateWindow?
-        var secondary: RateWindow?
-
-        if let status = self.planStatus {
-            if let daily = status.dailyQuotaRemainingPercent {
-                let resetDate = status.dailyQuotaResetAtUnix.map {
-                    Date(timeIntervalSince1970: TimeInterval($0))
-                }
-                primary = RateWindow(
-                    usedPercent: max(0, min(100, 100 - Double(daily))),
-                    windowMinutes: nil,
-                    resetsAt: resetDate,
-                    resetDescription: UsageFormatter.compactResetDescription(resetDate))
-            }
-
-            if let weekly = status.weeklyQuotaRemainingPercent {
-                let resetDate = status.weeklyQuotaResetAtUnix.map {
-                    Date(timeIntervalSince1970: TimeInterval($0))
-                }
-                secondary = RateWindow(
-                    usedPercent: max(0, min(100, 100 - Double(weekly))),
-                    windowMinutes: nil,
-                    resetsAt: resetDate,
-                    resetDescription: UsageFormatter.compactResetDescription(resetDate))
-            }
-        }
-
         var orgDescription: String?
         if let endDate = self.planStatus?.planEnd {
             let formatter = DateFormatter()
@@ -73,10 +46,26 @@ extension WindsurfGetPlanStatusResponse {
             loginMethod: self.planStatus?.planInfo?.planName)
 
         return UsageSnapshot(
-            primary: primary,
-            secondary: secondary,
+            primary: Self.quotaWindow(
+                remainingPercent: self.planStatus?.dailyQuotaRemainingPercent,
+                resetAtUnix: self.planStatus?.dailyQuotaResetAtUnix),
+            secondary: Self.quotaWindow(
+                remainingPercent: self.planStatus?.weeklyQuotaRemainingPercent,
+                resetAtUnix: self.planStatus?.weeklyQuotaResetAtUnix),
             updatedAt: Date(),
             identity: identity)
+    }
+
+    private static func quotaWindow(remainingPercent: Int?, resetAtUnix: Int64?) -> RateWindow? {
+        let reset = resetAtUnix.flatMap { $0 > 0 ? Date(timeIntervalSince1970: TimeInterval($0)) : nil }
+        // Protobuf can omit a zero remaining percentage. The reset for this specific window tells us it
+        // exists even when exhausted. Plans that report neither field should still omit the window.
+        guard remainingPercent != nil || reset != nil else { return nil }
+        return RateWindow(
+            usedPercent: max(0, min(100, 100 - Double(remainingPercent ?? 0))),
+            windowMinutes: nil,
+            resetsAt: reset,
+            resetDescription: UsageFormatter.compactResetDescription(reset))
     }
 }
 

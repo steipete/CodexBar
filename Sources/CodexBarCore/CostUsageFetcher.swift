@@ -1837,23 +1837,7 @@ public struct CostUsageFetcher: Sendable {
         let quotaSlices = report.quotaSlices.filter { slice in
             allowedDays.contains(CostUsageLocalDay.key(from: slice.timestamp, calendar: calendar))
         }
-        let inputValues = entries.compactMap(\.inputTokens)
-        let outputValues = entries.compactMap(\.outputTokens)
-        let cacheReadValues = entries.compactMap(\.cacheReadTokens)
-        let cacheCreationValues = entries.compactMap(\.cacheCreationTokens)
-        let reasoningValues = entries.compactMap(\.reasoningTokens)
-        let totalValues = entries.compactMap(\.totalTokens)
-        let costs = entries.compactMap(\.costUSD)
-        let summary: CostUsageDailyReport.Summary? = entries.isEmpty ? nil : .init(
-            totalInputTokens: inputValues.count == entries.count ? CheckedSum.integers(inputValues) : nil,
-            totalOutputTokens: outputValues.count == entries.count ? CheckedSum.integers(outputValues) : nil,
-            cacheReadTokens: cacheReadValues.count == entries.count ? CheckedSum.integers(cacheReadValues) : nil,
-            cacheCreationTokens: cacheCreationValues.count == entries.count
-                ? CheckedSum.integers(cacheCreationValues)
-                : nil,
-            reasoningTokens: reasoningValues.count == entries.count ? CheckedSum.integers(reasoningValues) : nil,
-            totalTokens: totalValues.count == entries.count ? CheckedSum.integers(totalValues) : nil,
-            totalCostUSD: costs.isEmpty ? nil : costs.reduce(0, +))
+        let summary = entries.isEmpty ? nil : CostUsageDailyReport.summary(for: entries)
         return CostUsageDailyReport(data: entries, summary: summary, hourly: hourly, quotaSlices: quotaSlices)
     }
 

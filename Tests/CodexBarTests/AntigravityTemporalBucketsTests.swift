@@ -6,6 +6,25 @@ struct AntigravityTemporalBucketsTests {
     private typealias Fixture = AntigravityLocalFixture
 
     @Test
+    func `copied session rows deduplicate without dropping legitimate ID-less rows or cross-session IDs`() throws {
+        let fixture = try Fixture()
+        let blobs = [Fixture.blob(), Fixture.blob(), Fixture.blob(response: "same"), Fixture.blob(response: "same")]
+        let original = try fixture.database(blobs: blobs)
+        let root = fixture.context.databaseRoots[1]
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        try FileManager.default.copyItem(at: original, to: root.appendingPathComponent(original.lastPathComponent))
+        try fixture.database("session-b", rootIndex: 2, blobs: [Fixture.blob(response: "same")])
+        let report = try fixture.report()
+        #expect(report.coverage == .complete)
+        #expect(report.report.summary?.totalTokens == 748)
+        #expect(report.report.data.first?.requestCount == 4)
+        #expect(report.report.hourly.count == 1)
+        #expect(report.report.hourly.first?.totalTokens == 748)
+        #expect(report.report.quotaSlices.count == 1)
+        #expect(report.report.quotaSlices.first?.totalTokens == 748)
+    }
+
+    @Test
     func `local report populates hourly buckets quota slices modelsUsed and summary totals`() throws {
         let fixture = try Fixture()
         let calendar = Fixture.calendar
@@ -64,7 +83,7 @@ struct AntigravityTemporalBucketsTests {
         #expect(summary.totalTokens == 470)
 
         // Two distinct hours: 10:00Z (135 + 270 = 405 tokens) and 13:00Z (65 tokens, unpriced).
-        #expect(result.report.hourly.count == 2)
+        try #require(result.report.hourly.count == 2)
         #expect(result.report.hourly[0].totalTokens == 405)
         #expect(result.report.hourly[0].tokensAreComplete == true)
         #expect(result.report.hourly[1].totalTokens == 65)
@@ -148,7 +167,7 @@ struct AntigravityTemporalBucketsTests {
             weekCount: 2,
             now: now,
             calendar: calendar)
-        #expect(weeks.count == 2)
+        try #require(weeks.count == 2)
         #expect(weeks[0].offset == 0)
         #expect(weeks[0].totalTokens == 270)
         #expect(weeks[0].tokensAreComplete == true)
@@ -184,7 +203,7 @@ struct AntigravityTemporalBucketsTests {
             weekCount: 2,
             now: now,
             calendar: calendar)
-        #expect(legacyWeeks.count == 2)
+        try #require(legacyWeeks.count == 2)
         #expect(legacyWeeks[0].totalTokens == nil)
         #expect(legacyWeeks[0].tokensAreComplete == false)
         #expect(legacyWeeks[1].totalTokens == nil)
@@ -241,7 +260,7 @@ struct AntigravityTemporalBucketsTests {
             estimateCost: true,
             pricingCacheRoot: pricingRoot)
         #expect(result.coverage == .complete)
-        #expect(result.report.data.count == 2)
+        try #require(result.report.data.count == 2)
 
         let day1 = result.report.data[0]
         #expect(day1.costUSD == nil)
@@ -259,7 +278,7 @@ struct AntigravityTemporalBucketsTests {
         // Day 1 hour (09:00Z): unpriced only -> costUSD == nil, costIsComplete == false.
         // Day 2 hour (10:00Z): priced + unpriced -> retains priced subtotal, costIsComplete == false.
         // Day 2 hour (13:00Z): unattributed zero -> costUSD == 0, costIsComplete == true.
-        #expect(result.report.hourly.count == 3)
+        try #require(result.report.hourly.count == 3)
         #expect(result.report.hourly[0].costUSD == nil)
         #expect(result.report.hourly[0].costIsComplete == false)
         #expect(try abs(#require(result.report.hourly[1].costUSD) - expectedDay2Cost) < 1e-12)
@@ -278,7 +297,7 @@ struct AntigravityTemporalBucketsTests {
             weekCount: 1,
             now: Fixture.now,
             calendar: calendar)
-        #expect(weeks.count == 1)
+        try #require(weeks.count == 1)
         #expect(try abs(#require(weeks[0].totalCostUSD) - expectedDay2Cost) < 1e-12)
         #expect(weeks[0].costIsComplete == false)
         #expect(weeks[0].tokensAreComplete == true)
@@ -325,7 +344,7 @@ struct AntigravityTemporalBucketsTests {
         #expect(zeroEntry.modelsUsed == nil)
         #expect(zeroReport.report.summary?.totalTokens == 0)
         #expect(zeroReport.report.summary?.totalCostUSD == 0)
-        #expect(zeroReport.report.hourly.count == 1)
+        try #require(zeroReport.report.hourly.count == 1)
         #expect(zeroReport.report.hourly[0].totalTokens == 0)
         #expect(zeroReport.report.hourly[0].costUSD == 0)
         #expect(zeroReport.report.hourly[0].tokensAreComplete == true)
@@ -436,7 +455,7 @@ struct AntigravityTemporalBucketsTests {
             weekCount: 2,
             now: boundaryDate.addingTimeInterval(60),
             calendar: calendar)
-        #expect(futureWeeks.count == 2)
+        try #require(futureWeeks.count == 2)
         #expect(futureWeeks[0].totalTokens == 250)
         #expect(futureWeeks[1].totalTokens == 100)
 
@@ -447,7 +466,7 @@ struct AntigravityTemporalBucketsTests {
             weekCount: 2,
             now: boundaryDate,
             calendar: calendar)
-        #expect(elapsedWeeks.count == 2)
+        try #require(elapsedWeeks.count == 2)
         #expect(elapsedWeeks[0].totalTokens == 250)
         #expect(elapsedWeeks[1].totalTokens == 100)
 
@@ -458,7 +477,7 @@ struct AntigravityTemporalBucketsTests {
             weekCount: 1,
             now: boundaryDate.addingTimeInterval(-60),
             calendar: calendar)
-        #expect(preResetWeeks.count == 1)
+        try #require(preResetWeeks.count == 1)
         #expect(preResetWeeks[0].totalTokens == 100)
     }
 
