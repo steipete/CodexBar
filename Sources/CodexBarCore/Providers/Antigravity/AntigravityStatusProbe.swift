@@ -193,10 +193,11 @@ public struct AntigravityStatusSnapshot: Sendable {
             source: self.source)
     }
 
-    private static func usageSnapshot(
+    static func usageSnapshot(
         from quotaSummary: AntigravityQuotaSummary,
         accountEmail: String?,
-        accountPlan: String?) throws -> UsageSnapshot
+        accountPlan: String?,
+        updatedAt: Date = Date()) throws -> UsageSnapshot
     {
         let namedWindows = Self.quotaSummaryWindows(from: quotaSummary)
         guard !namedWindows.isEmpty else {
@@ -220,7 +221,7 @@ public struct AntigravityStatusSnapshot: Sendable {
             secondary: secondary,
             tertiary: nil,
             extraRateWindows: namedWindows,
-            updatedAt: Date(),
+            updatedAt: updatedAt,
             identity: identity)
     }
 

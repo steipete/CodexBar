@@ -289,7 +289,7 @@ a second identifier is an error. For an option value beginning with a dash, use 
   - `--pretty` (pretty-print JSON).
   - `--status` (fetch provider status pages and include them in output).
   - `--antigravity-plan-debug` (debug: print Antigravity planInfo fields to stderr).
-- `--source <auto|web|cli|oauth|api>` (default: `auto`).
+- `--source <auto|web|cli|oauth|api|statusline>` (default: `auto`).
     - `auto`: provider-specific fallback order from `docs/providers.md`.
     - `web`: web-only where that provider exposes an explicit web source; no CLI/API fallback. Browser import is macOS-only, while supported providers can use configured manual cookies on Linux.
     - `cli`: CLI/local-helper source where the provider exposes one (for example Codex RPC/PTy, Claude PTY, Kilo CLI fallback, Kiro CLI, local probes).

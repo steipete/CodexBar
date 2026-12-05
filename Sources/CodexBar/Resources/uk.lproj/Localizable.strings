@@ -2873,3 +2873,5 @@
 "MiMo is rate limiting requests. Try again later." = "MiMo обмежує частоту запитів. Спробуйте пізніше.";
 "MiMo request failed. Try refreshing later." = "Запит до MiMo не виконано. Спробуйте оновити пізніше.";
 "Skip cost refresh" = "Пропустити оновлення вартості";
+"CLI statusLine (local snapshot)" = "statusLine CLI (локальний знімок)";
+"Set agy’s statusLine command to codexbar antigravity-statusline. The menu shows the last quota received from the CLI." = "Вкажіть codexbar antigravity-statusline як команду statusLine в agy. У меню з’явиться остання квота, отримана від CLI.";

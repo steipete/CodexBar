@@ -9,6 +9,38 @@ read_when:
 
 # Antigravity provider
 
+## Read the official CLI status line offline
+
+Choose **Settings → Providers → Antigravity → Usage source → CLI statusLine (local snapshot)**.
+In the [official Antigravity CLI status line](https://antigravity.google/docs/cli/statusline/),
+configure the bundled CodexBar CLI as the capture command. For a standard macOS installation,
+merge this field into `~/.gemini/antigravity-cli/settings.json`:
+
+```json
+{
+  "statusLine": {
+    "type": "command",
+    "command": "/Applications/CodexBar.app/Contents/Helpers/CodexBarCLI antigravity-statusline",
+    "enabled": true,
+    "stack_with_default": true
+  }
+}
+```
+
+Open an interactive `agy` session. The capture command reads the event on stdin and prints nothing.
+If you have your own renderer, pass it and the capture command the same stdin and keep the renderer's
+normal stdout. A standalone CodexBar CLI installation can use its own absolute binary path.
+To read the result from a terminal, run `codexbar usage --provider antigravity --source statusline`.
+
+Only quota values, reset times and the capture timestamp are saved to
+`~/.codexbar/antigravity/statusline.json` (owner-only). The most recent local session supplies the
+snapshot. Saved Google accounts are inactive in this mode. Menu and timer refreshes read that file
+and preserve its timestamp, even after agy exits. Empty events leave the last reading in place.
+The source waits for its first quota-bearing event and has no network or CLI-probe fallback.
+Other providers keep their configured refresh cadence.
+
+## Local and OAuth sources
+
 The CLI launch lock lives in the user application-support directory under `CodexBar/antigravity/agy-session.lock` (`~/Library/Application Support` on macOS). Config-file overrides do not split this lock. Existing credential and session-record paths, and legacy lock files, are unchanged.
 
 For Google individual, AI Pro, and Ultra accounts blocked by the June 2026 Gemini CLI OAuth

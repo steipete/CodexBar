@@ -2874,3 +2874,5 @@
 "MiMo is rate limiting requests. Try again later." = "MiMo กำลังจำกัดความถี่ของคำขอ ลองอีกครั้งในภายหลัง";
 "MiMo request failed. Try refreshing later." = "คำขอ MiMo ล้มเหลว ลองรีเฟรชอีกครั้งในภายหลัง";
 "Skip cost refresh" = "ข้ามการรีเฟรชค่าใช้จ่าย";
+"CLI statusLine (local snapshot)" = "statusLine ของ CLI (ข้อมูลที่บันทึกในเครื่อง)";
+"Set agy’s statusLine command to codexbar antigravity-statusline. The menu shows the last quota received from the CLI." = "ตั้งคำสั่ง statusLine ของ agy เป็น codexbar antigravity-statusline เมนูจะแสดงโควตาล่าสุดที่ได้รับจาก CLI";

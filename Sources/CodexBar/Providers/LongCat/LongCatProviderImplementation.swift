@@ -27,7 +27,7 @@ struct LongCatProviderImplementation: ProviderImplementation {
     func sourceMode(context: ProviderSourceModeContext) -> ProviderSourceMode {
         switch context.settings.longcatUsageDataSource {
         case .web: .web
-        case .auto, .api, .cli, .oauth: .auto
+        case .auto, .api, .cli, .oauth, .statusline: .auto
         }
     }
 

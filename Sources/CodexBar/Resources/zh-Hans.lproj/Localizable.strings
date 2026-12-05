@@ -2864,3 +2864,5 @@
 "MiMo is rate limiting requests. Try again later." = "MiMo 正在限制请求频率。请稍后重试。";
 "MiMo request failed. Try refreshing later." = "MiMo 请求失败。请稍后尝试刷新。";
 "Skip cost refresh" = "跳过费用刷新";
+"CLI statusLine (local snapshot)" = "CLI statusLine（本地快照）";
+"Set agy’s statusLine command to codexbar antigravity-statusline. The menu shows the last quota received from the CLI." = "将 agy 的 statusLine 命令设为 codexbar antigravity-statusline。菜单会显示最近一次从 CLI 收到的剩余额度。";

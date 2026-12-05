@@ -2875,3 +2875,5 @@
 "MiMo is rate limiting requests. Try again later." = "MiMo istek sıklığını sınırlıyor. Daha sonra tekrar deneyin.";
 "MiMo request failed. Try refreshing later." = "MiMo isteği başarısız oldu. Daha sonra yeniden yenileyin.";
 "Skip cost refresh" = "Maliyet yenilemeyi atla";
+"CLI statusLine (local snapshot)" = "CLI statusLine (yerel anlık görüntü)";
+"Set agy’s statusLine command to codexbar antigravity-statusline. The menu shows the last quota received from the CLI." = "agy için statusLine komutunu codexbar antigravity-statusline olarak ayarlayın. Menüde CLI tarafından bildirilen son kota gösterilir.";

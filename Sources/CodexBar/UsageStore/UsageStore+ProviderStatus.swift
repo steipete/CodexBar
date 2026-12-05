@@ -4,6 +4,12 @@ import Foundation
 extension UsageStore {
     func refreshProviderStatus(_ provider: UsageProvider) async {
         guard self.settings.statusChecksEnabled else { return }
+        // The statusLine source is explicitly offline, including the public Google status dashboard.
+        if provider == .antigravity, self.settings.antigravityUsageDataSource == .statusline {
+            self.statuses.removeValue(forKey: provider.instanceID)
+            self.statusComponents.removeValue(forKey: provider.instanceID)
+            return
+        }
         guard let meta = self.providerMetadata[provider] else { return }
         let publicationRevision = self.providerPublicationRevision(for: provider)
         self.providerStatusRequestGeneration &+= 1

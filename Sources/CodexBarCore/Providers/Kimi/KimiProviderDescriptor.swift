@@ -157,7 +157,7 @@ public enum KimiProviderDescriptor {
             [KimiWebFetchStrategy()]
         case .auto:
             [KimiAPIFetchStrategy(), KimiCLICredentialFetchStrategy(), KimiWebFetchStrategy()]
-        case .cli, .oauth:
+        case .cli, .oauth, .statusline:
             []
         }
     }
