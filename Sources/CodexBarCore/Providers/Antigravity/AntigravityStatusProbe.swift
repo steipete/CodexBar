@@ -132,7 +132,8 @@ public struct AntigravityStatusSnapshot: Sendable {
                 from: quotaSummary,
                 accountEmail: self.accountEmail,
                 accountPlan: self.accountPlan,
-                accountID: self.accountID)
+                accountID: self.accountID,
+                source: self.source)
         }
 
         guard !self.modelQuotas.isEmpty else {
@@ -167,8 +168,12 @@ public struct AntigravityStatusSnapshot: Sendable {
             representedQuotas: [.geminiAI: primaryQuota, .claudeGPT: secondaryQuota].compactMapValues(\.self),
             source: self.source)
 
-        let verifiedOwner = self.accountID ?? AntigravityVerifiedAccountOwner.ownerID(
-            subject: nil, email: self.accountEmail)
+        let verifiedOwner: String? = switch self.source {
+        case .remote:
+            self.accountID
+        case .local:
+            self.accountID ?? AntigravityVerifiedAccountOwner.ownerID(subject: nil, email: self.accountEmail)
+        }
         let identity = ProviderIdentitySnapshot(
             providerID: .antigravity,
             accountEmail: self.accountEmail,
@@ -228,7 +233,8 @@ public struct AntigravityStatusSnapshot: Sendable {
         from quotaSummary: AntigravityQuotaSummary,
         accountEmail: String?,
         accountPlan: String?,
-        accountID: String? = nil) throws -> UsageSnapshot
+        accountID: String? = nil,
+        source: AntigravityModelQuotaSource = .local) throws -> UsageSnapshot
     {
         let namedWindows = Self.quotaSummaryWindows(from: quotaSummary)
         guard !namedWindows.isEmpty else {
@@ -242,7 +248,12 @@ public struct AntigravityStatusSnapshot: Sendable {
             matching: .claudeGPT,
             in: namedWindows)
 
-        let verifiedOwner = accountID ?? AntigravityVerifiedAccountOwner.ownerID(subject: nil, email: accountEmail)
+        let verifiedOwner: String? = switch source {
+        case .remote:
+            accountID
+        case .local:
+            accountID ?? AntigravityVerifiedAccountOwner.ownerID(subject: nil, email: accountEmail)
+        }
         let identity = ProviderIdentitySnapshot(
             providerID: .antigravity,
             accountEmail: accountEmail,

@@ -117,18 +117,26 @@ public enum AntigravityProviderDescriptor {
 
     static func detectCLIVersion(
         environment: [String: String] = ProcessInfo.processInfo.environment,
+        timeout: TimeInterval = 2.0,
         versionCache: AntigravityCLIHTTPSFetchStrategy.AgyVersionCache = .shared) -> String?
     {
         guard let binary = BinaryLocator.resolveAntigravityBinary(env: environment) else { return nil }
-        if let cached = versionCache.cachedVersionString(forBinary: binary) {
+        let preProbeIdentity = versionCache.executableIdentity(forBinary: binary)
+        if let preProbeIdentity, let cached = versionCache.cachedVersionString(for: preProbeIdentity) {
             return cached
         }
         let childEnv = AntigravityCLIHTTPSFetchStrategy.childEnvironment(environment)
-        guard let version = ProviderVersionDetector.run(path: binary, args: ["--version"], environment: childEnv) else {
+        guard let version = ProviderVersionDetector.run(
+            path: binary,
+            args: ["--version"],
+            timeout: timeout,
+            environment: childEnv,
+            reapProcessTree: true)
+        else {
             return nil
         }
-        if let parsed = AntigravityCLIHTTPSFetchStrategy.parseVersion(version) {
-            versionCache.store(version: parsed, forBinary: binary)
+        if let preProbeIdentity, let parsed = AntigravityCLIHTTPSFetchStrategy.parseVersion(version) {
+            versionCache.store(version: parsed, forIdentity: preProbeIdentity)
         }
         return version
     }
@@ -753,7 +761,7 @@ struct AntigravityCLIHTTPSFetchStrategy: ProviderFetchStrategy {
     /// The executable version is account-independent; retain only the most recently used binary.
     final class AgyVersionCache: @unchecked Sendable {
         static let shared = AgyVersionCache()
-        private struct ExecutableIdentity: Equatable {
+        struct ExecutableIdentity: Equatable, Sendable {
             let path: String
             let modified: Date
             let size: UInt64
@@ -763,7 +771,7 @@ struct AntigravityCLIHTTPSFetchStrategy: ProviderFetchStrategy {
         private let lock = NSLock()
         private var cached: (identity: ExecutableIdentity, version: (UInt, UInt, UInt))?
 
-        private static func executableIdentity(for binary: String) -> ExecutableIdentity? {
+        func executableIdentity(forBinary binary: String) -> ExecutableIdentity? {
             let path = URL(fileURLWithPath: binary).resolvingSymlinksInPath().path
             guard FileManager.default.isExecutableFile(atPath: path),
                   let attributes = try? FileManager.default.attributesOfItem(atPath: path),
@@ -781,15 +789,12 @@ struct AntigravityCLIHTTPSFetchStrategy: ProviderFetchStrategy {
             }
         }
 
-        func cachedVersionString(forBinary binary: String) -> String? {
-            guard let identity = Self.executableIdentity(for: binary),
-                  let version = self.cachedVersion(for: identity)
-            else { return nil }
+        func cachedVersionString(for identity: ExecutableIdentity) -> String? {
+            guard let version = self.cachedVersion(for: identity) else { return nil }
             return "\(version.0).\(version.1).\(version.2)"
         }
 
-        func store(version: (UInt, UInt, UInt), forBinary binary: String) {
-            guard let identity = Self.executableIdentity(for: binary) else { return }
+        func store(version: (UInt, UInt, UInt), forIdentity identity: ExecutableIdentity) {
             self.lock.withLock {
                 self.cached = (identity, version)
             }
@@ -799,7 +804,7 @@ struct AntigravityCLIHTTPSFetchStrategy: ProviderFetchStrategy {
             binary: String,
             probe: @Sendable () async throws -> (UInt, UInt, UInt)?) async throws -> (UInt, UInt, UInt)?
         {
-            guard let identity = Self.executableIdentity(for: binary) else {
+            guard let identity = self.executableIdentity(forBinary: binary) else {
                 return try await probe()
             }
             if let hit = self.cachedVersion(for: identity) {
@@ -808,9 +813,7 @@ struct AntigravityCLIHTTPSFetchStrategy: ProviderFetchStrategy {
             let version = try await probe()
             try Task.checkCancellation()
             if let version {
-                self.lock.withLock {
-                    self.cached = (identity, version)
-                }
+                self.store(version: version, forIdentity: identity)
             }
             return version
         }
@@ -1071,8 +1074,13 @@ struct AntigravityOAuthFetchStrategy: ProviderFetchStrategy {
         updatedAt: Date = Date()) throws -> UsageSnapshot
     {
         if snapshot.modelQuotas.isEmpty, snapshot.quotaSummary == nil {
-            let verifiedOwner = snapshot.accountID ?? AntigravityVerifiedAccountOwner.ownerID(
-                subject: nil, email: snapshot.accountEmail)
+            let verifiedOwner: String? = switch snapshot.source {
+            case .remote:
+                snapshot.accountID
+            case .local:
+                snapshot.accountID ?? AntigravityVerifiedAccountOwner.ownerID(
+                    subject: nil, email: snapshot.accountEmail)
+            }
             return UsageSnapshot(
                 primary: nil,
                 secondary: nil,

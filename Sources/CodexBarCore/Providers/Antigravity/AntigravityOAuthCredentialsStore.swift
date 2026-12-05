@@ -166,10 +166,10 @@ public struct AntigravityOAuthClient: Sendable, Equatable {
 enum AntigravityVerifiedAccountOwner {
     static func ownerID(subject: String?, email: String?) -> String? {
         let principal: [String]
-        if let subject = Self.normalizeSubject(subject) {
-            principal = ["sub", subject]
-        } else if let email = Self.normalizeEmail(email) {
+        if let email = Self.normalizeEmail(email) {
             principal = ["email", email]
+        } else if let subject = Self.normalizeSubject(subject) {
+            principal = ["sub", subject]
         } else {
             return nil
         }

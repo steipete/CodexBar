@@ -284,12 +284,20 @@ public enum ProviderVersionDetector {
         args: [String],
         timeout: TimeInterval = 2.0,
         environment: [String: String]? = nil,
-        mergeStandardError: Bool = false) -> String?
+        mergeStandardError: Bool = false,
+        reapProcessTree: Bool = false) -> String?
     {
         let proc = Process()
         proc.executableURL = URL(fileURLWithPath: path)
         proc.arguments = args
-        proc.environment = environment
+        let ownership = reapProcessTree ? ProcessOwnershipReaper() : nil
+        if let ownership {
+            var launchEnvironment = environment ?? ProcessInfo.processInfo.environment
+            launchEnvironment[ProcessOwnershipReaper.environmentKey] = ownership.marker
+            proc.environment = launchEnvironment
+        } else {
+            proc.environment = environment
+        }
         let out = Pipe()
         proc.standardOutput = out
         proc.standardError = mergeStandardError ? out : FileHandle.nullDevice
@@ -310,8 +318,21 @@ public enum ProviderVersionDetector {
         }
         defer { ProcessExitRelease.afterExit(proc) }
 
+        let pid = proc.processIdentifier
+        let processGroup: pid_t? = if reapProcessTree, setpgid(pid, pid) == 0 || getpgid(pid) == pid {
+            pid
+        } else {
+            nil
+        }
+        defer { ownership?.reap(processGroup: processGroup) }
+
         let didExit = exitSemaphore.wait(timeout: .now() + timeout) == .success
-        if !didExit, !Self.forceExit(proc, exitSemaphore: exitSemaphore) {
+        if !didExit {
+            _ = Self.forceExit(
+                proc,
+                exitSemaphore: exitSemaphore,
+                processGroup: processGroup,
+                reapProcessTree: reapProcessTree)
             outputCapture.stop()
             return nil
         }
@@ -325,8 +346,21 @@ public enum ProviderVersionDetector {
         return trimmed.isEmpty ? nil : trimmed
     }
 
-    private static func forceExit(_ proc: Process, exitSemaphore: DispatchSemaphore) -> Bool {
+    private static func forceExit(
+        _ proc: Process,
+        exitSemaphore: DispatchSemaphore,
+        processGroup: pid_t?,
+        reapProcessTree: Bool) -> Bool
+    {
         guard proc.isRunning else { return true }
+        if reapProcessTree {
+            _ = SubprocessRunner.terminateProcess(proc, processGroup: processGroup)
+            if !proc.isRunning {
+                _ = exitSemaphore.wait(timeout: .now() + 0.5)
+                return true
+            }
+            return exitSemaphore.wait(timeout: .now() + 0.5) == .success
+        }
 
         proc.terminate()
         if exitSemaphore.wait(timeout: .now() + 0.5) == .success {

@@ -4,6 +4,11 @@ import WidgetKit
 @testable import CodexBar
 @testable import CodexBarCore
 @testable import CodexBarWidget
+#if canImport(Darwin)
+import Darwin
+#else
+import Glibc
+#endif
 
 struct AntigravityAccountIdentityTests {
     private static func makeIDToken(payload: [String: Any]) throws -> String {
@@ -34,16 +39,21 @@ struct AntigravityAccountIdentityTests {
         #expect(creds.resolvedAccountSubject == "109876543210987654321")
         #expect(creds.resolvedAccountEmail == "User@Example.COM")
 
-        let ownerFromSub = AntigravityVerifiedAccountOwner.ownerID(
+        let ownerFromSubAndEmail = AntigravityVerifiedAccountOwner.ownerID(
             subject: creds.resolvedAccountSubject,
             email: creds.resolvedAccountEmail)
         let ownerFromEmail = AntigravityVerifiedAccountOwner.ownerID(
             subject: nil,
             email: "user@example.com")
-        #expect(ownerFromSub != nil)
-        #expect(ownerFromSub?.hasPrefix("antigravity-owner-v1:") == true)
+        let ownerFromSubOnly = AntigravityVerifiedAccountOwner.ownerID(
+            subject: creds.resolvedAccountSubject,
+            email: nil)
+        #expect(ownerFromSubAndEmail != nil)
+        #expect(ownerFromSubAndEmail?.hasPrefix("antigravity-owner-v1:") == true)
         #expect(ownerFromEmail != nil)
-        #expect(ownerFromSub != ownerFromEmail)
+        #expect(ownerFromSubAndEmail == ownerFromEmail)
+        #expect(ownerFromSubOnly != nil)
+        #expect(ownerFromSubOnly != ownerFromEmail)
         #expect(AntigravityVerifiedAccountOwner.ownerID(subject: nil, email: nil) == nil)
     }
 
@@ -160,11 +170,26 @@ struct AntigravityAccountIdentityTests {
 
         let dataLoader = GeminiAPITestHelpers.dataLoader { request in
             let url = try #require(request.url)
-            let body: [String: Any] = switch url.path {
+            let body: [String: Any]
+            switch url.path {
+            case "/oauth2/v2/userinfo":
+                let auth = request.value(forHTTPHeaderField: "Authorization") ?? ""
+                switch auth {
+                case "Bearer token-unverified":
+                    body = ["sub": "sub-unverified", "email": "spoofed@example.com", "verified_email": false]
+                case "Bearer token-string-false":
+                    body = ["sub": "sub-string-false", "email": "spoofed-string@example.com", "verified_email": "false"]
+                case "Bearer token-verified":
+                    body = ["sub": "sub-verified", "email": "verified@example.com", "verified_email": true]
+                case "Bearer token-omitted":
+                    body = ["sub": "sub-omitted", "email": "omitted@example.com"]
+                default:
+                    throw URLError(.userAuthenticationRequired)
+                }
             case "/v1internal:loadCodeAssist":
-                ["currentTier": ["id": "free-tier", "name": "Free"]]
+                body = ["currentTier": ["id": "free-tier", "name": "Free"]]
             case "/v1internal:retrieveUserQuotaSummary":
-                ["groups": [[
+                body = ["groups": [[
                     "displayName": "Gemini Models",
                     "buckets": [["bucketId": "gemini-5h", "window": "5h", "remainingFraction": 0.5]],
                 ]]]
@@ -180,7 +205,7 @@ struct AntigravityAccountIdentityTests {
         let unverifiedEnv = try GeminiTestEnvironment()
         defer { unverifiedEnv.cleanup() }
         try unverifiedEnv.writeAntigravityCredentials(
-            accessToken: "token",
+            accessToken: "token-unverified",
             refreshToken: nil,
             expiry: Date().addingTimeInterval(3600),
             idToken: unverifiedToken,
@@ -191,14 +216,13 @@ struct AntigravityAccountIdentityTests {
             homeDirectory: unverifiedEnv.homeURL.path,
             dataLoader: dataLoader).fetch()
         #expect(unverifiedSnapshot.accountEmail == nil)
-        #expect(unverifiedSnapshot.accountID == AntigravityVerifiedAccountOwner.ownerID(
-            subject: "sub-unverified",
-            email: nil))
+        #expect(unverifiedSnapshot.accountID == nil)
+        #expect(try unverifiedSnapshot.toUsageSnapshot().identity(for: .antigravity)?.widgetAccountOwnerID == nil)
 
         let stringFalseEnv = try GeminiTestEnvironment()
         defer { stringFalseEnv.cleanup() }
         try stringFalseEnv.writeAntigravityCredentials(
-            accessToken: "token",
+            accessToken: "token-string-false",
             refreshToken: nil,
             expiry: Date().addingTimeInterval(3600),
             idToken: stringFalseToken,
@@ -209,14 +233,13 @@ struct AntigravityAccountIdentityTests {
             homeDirectory: stringFalseEnv.homeURL.path,
             dataLoader: dataLoader).fetch()
         #expect(stringFalseSnapshot.accountEmail == nil)
-        #expect(stringFalseSnapshot.accountID == AntigravityVerifiedAccountOwner.ownerID(
-            subject: "sub-string-false",
-            email: nil))
+        #expect(stringFalseSnapshot.accountID == nil)
+        #expect(try stringFalseSnapshot.toUsageSnapshot().identity(for: .antigravity)?.widgetAccountOwnerID == nil)
 
         let verifiedEnv = try GeminiTestEnvironment()
         defer { verifiedEnv.cleanup() }
         try verifiedEnv.writeAntigravityCredentials(
-            accessToken: "token",
+            accessToken: "token-verified",
             refreshToken: nil,
             expiry: Date().addingTimeInterval(3600),
             idToken: verifiedToken,
@@ -234,7 +257,7 @@ struct AntigravityAccountIdentityTests {
         let omittedEnv = try GeminiTestEnvironment()
         defer { omittedEnv.cleanup() }
         try omittedEnv.writeAntigravityCredentials(
-            accessToken: "token",
+            accessToken: "token-omitted",
             refreshToken: nil,
             expiry: Date().addingTimeInterval(3600),
             idToken: omittedToken,
@@ -520,12 +543,18 @@ struct AntigravityAccountIdentityTests {
         #expect(subjectSameAsEmail != nil)
         #expect(subjectSameAsEmail != canonicalEmailOwner)
 
-        // Subject takes precedence over email and remains case-sensitive.
-        let subLowerA = AntigravityVerifiedAccountOwner.ownerID(subject: "sub-1", email: "a@example.com")
-        let subLowerB = AntigravityVerifiedAccountOwner.ownerID(subject: "sub-1", email: "b@example.com")
-        let subUpper = AntigravityVerifiedAccountOwner.ownerID(subject: "Sub-1", email: "a@example.com")
-        #expect(subLowerA == subLowerB)
-        #expect(subLowerA != subUpper)
+        // Verified email takes precedence over subject so token-only and ID-token credentials share one owner;
+        // subject-only (nil email) remains supported and case-sensitive.
+        let emailAndSubA = AntigravityVerifiedAccountOwner.ownerID(subject: "sub-1", email: "a@example.com")
+        let emailAndSubB = AntigravityVerifiedAccountOwner.ownerID(subject: "sub-2", email: "A@Example.com ")
+        let emailOnly = AntigravityVerifiedAccountOwner.ownerID(subject: nil, email: "a@example.com")
+        #expect(emailAndSubA == emailOnly)
+        #expect(emailAndSubB == emailOnly)
+
+        let subLower = AntigravityVerifiedAccountOwner.ownerID(subject: "sub-1", email: nil)
+        let subUpper = AntigravityVerifiedAccountOwner.ownerID(subject: "Sub-1", email: nil)
+        #expect(subLower != nil)
+        #expect(subLower != subUpper)
 
         #expect(AntigravityVerifiedAccountOwner.ownerID(subject: "   ", email: "  \n ") == nil)
     }
@@ -778,7 +807,11 @@ extension AntigravityAccountIdentityTests {
         let emailOnlyOwner = try #require(AntigravityVerifiedAccountOwner.ownerID(
             subject: nil,
             email: "dev@example.com"))
-        #expect(verifiedOwner != emailOnlyOwner)
+        let subjectOnlyOwner = try #require(AntigravityVerifiedAccountOwner.ownerID(
+            subject: "sub-upgrade-1",
+            email: nil))
+        #expect(verifiedOwner == emailOnlyOwner)
+        #expect(verifiedOwner != subjectOnlyOwner)
 
         let v085Baseline = UsageSnapshot(
             primary: RateWindow(usedPercent: 25, windowMinutes: 300, resetsAt: nil, resetDescription: nil),
@@ -1007,6 +1040,402 @@ extension AntigravityAccountIdentityTests {
         #expect(AntigravityProviderDescriptor.detectCLIVersion(environment: env, versionCache: sharedCache) == "1.5.26")
         let invalidatedCalls = try String(contentsOf: countFile, encoding: .utf8).count
         #expect(invalidatedCalls == 2)
+    }
+
+    @Test
+    func `remote fetch verifies quota bearer and fails closed on mismatch or failed userinfo`() async throws {
+        enum Scenario: CaseIterable {
+            case mismatchedEmail
+            case unverifiedUserInfo
+            case unauthorizedUserInfo
+            case transportError
+        }
+
+        for scenario in Scenario.allCases {
+            let env = try GeminiTestEnvironment()
+            defer { env.cleanup() }
+            try env.writeAntigravityCredentials(
+                accessToken: "bearer-token",
+                refreshToken: nil,
+                expiry: Date().addingTimeInterval(3600),
+                idToken: Self.makeIDToken(payload: [
+                    "sub": "sub-account-a",
+                    "email": "account-a@example.com",
+                    "email_verified": true,
+                ]),
+                email: "account-a@example.com",
+                projectID: "test-project")
+
+            let dataLoader = GeminiAPITestHelpers.dataLoader { request in
+                let url = try #require(request.url)
+                switch url.path {
+                case "/oauth2/v2/userinfo":
+                    switch scenario {
+                    case .mismatchedEmail:
+                        return GeminiAPITestHelpers.response(
+                            url: url.absoluteString,
+                            status: 200,
+                            body: GeminiAPITestHelpers.jsonData([
+                                "sub": "sub-account-b",
+                                "email": "account-b@example.com",
+                                "verified_email": true,
+                            ]))
+                    case .unverifiedUserInfo:
+                        return GeminiAPITestHelpers.response(
+                            url: url.absoluteString,
+                            status: 200,
+                            body: GeminiAPITestHelpers.jsonData([
+                                "sub": "sub-account-a",
+                                "email": "account-a@example.com",
+                                "verified_email": false,
+                            ]))
+                    case .unauthorizedUserInfo:
+                        return GeminiAPITestHelpers.response(
+                            url: url.absoluteString,
+                            status: 401,
+                            body: Data())
+                    case .transportError:
+                        throw URLError(.timedOut)
+                    }
+                case "/v1internal:loadCodeAssist":
+                    return GeminiAPITestHelpers.response(
+                        url: url.absoluteString,
+                        status: 200,
+                        body: GeminiAPITestHelpers.jsonData(["currentTier": ["id": "free-tier", "name": "Free"]]))
+                case "/v1internal:retrieveUserQuotaSummary":
+                    return GeminiAPITestHelpers.response(
+                        url: url.absoluteString,
+                        status: 200,
+                        body: GeminiAPITestHelpers.jsonData(["groups": [[
+                            "displayName": "Gemini Models",
+                            "buckets": [["bucketId": "gemini-5h", "window": "5h", "remainingFraction": 0.5]],
+                        ]]]))
+                default:
+                    throw URLError(.unsupportedURL)
+                }
+            }
+
+            let snapshot = try await AntigravityRemoteUsageFetcher(
+                timeout: 1,
+                homeDirectory: env.homeURL.path,
+                dataLoader: dataLoader).fetch()
+            let usage = try snapshot.toUsageSnapshot()
+            #expect(snapshot.accountID == nil)
+            #expect(usage.identity(for: .antigravity)?.widgetAccountOwnerID == nil)
+            switch scenario {
+            case .mismatchedEmail, .unverifiedUserInfo, .unauthorizedUserInfo:
+                #expect(snapshot.accountEmail == nil)
+            case .transportError:
+                #expect(snapshot.accountEmail == "account-a@example.com")
+            }
+        }
+    }
+
+    #if os(macOS)
+    @MainActor
+    @Test
+    func `pinned widget keeps owner when token gains sub via scoped refresh`() async throws {
+        let now = Date(timeIntervalSince1970: 1_782_000_000)
+        let settings = testSettingsStore(
+            suiteName: "AntigravityPinnedWidgetContinuityTests",
+            userDefaults: InMemoryUserDefaults())
+        settings.providerDetectionCompleted = true
+        settings.refreshFrequency = .manual
+        settings.statusChecksEnabled = false
+        enableTestProviders([.antigravity], settings: settings)
+        settings.accountWidgetsEnabled = true
+
+        let initialCredentials = AntigravityOAuthCredentials(
+            accessToken: "initial-access",
+            refreshToken: "initial-refresh",
+            expiryDate: Date().addingTimeInterval(3600),
+            idToken: nil,
+            email: "dev@example.com")
+        let initialToken = try AntigravityOAuthCredentialsStore.tokenAccountValue(for: initialCredentials)
+        settings.addTokenAccount(provider: .antigravity, label: "Primary", token: initialToken)
+        let account = settings.tokenAccounts(for: .antigravity)[0]
+        let store = UsageStore(
+            fetcher: UsageFetcher(environment: [:]),
+            browserDetection: BrowserDetection(cacheTTL: 0),
+            settings: settings,
+            startupBehavior: .testing,
+            environmentBase: [:],
+            widgetTimelineReloader: {})
+
+        let tokenOnlyOwner = try #require(AntigravityVerifiedAccountOwner.ownerID(
+            subject: nil,
+            email: "dev@example.com"))
+        let tokenOnlyUsage = try AntigravityStatusSnapshot(
+            modelQuotas: [
+                AntigravityModelQuota(
+                    label: "Gemini 2.5 Pro",
+                    modelId: "gemini-2.5-pro",
+                    remainingFraction: 0.8,
+                    resetTime: nil,
+                    resetDescription: nil),
+            ],
+            accountEmail: "dev@example.com",
+            accountPlan: "Pro",
+            accountID: tokenOnlyOwner,
+            source: .remote).toUsageSnapshot()
+        store.cacheTokenAccountSnapshot(
+            provider: .antigravity,
+            account: account,
+            snapshot: tokenOnlyUsage,
+            sourceLabel: "oauth")
+        let pinnedAccountID = try #require(store.makeWidgetAccountEntries(now: now).first?.id)
+
+        let tempDir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("agy-pinned-continuity-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: tempDir) }
+
+        let refreshedIDToken = try Self.makeIDToken(payload: [
+            "sub": "sub-new-999",
+            "email": "dev@example.com",
+            "email_verified": true,
+        ])
+        let fakeBinary = try Self.writeScopedRefreshFakeAgy(
+            in: tempDir,
+            refreshedIDToken: refreshedIDToken,
+            remainingFraction: 0.65)
+        let scopedResult = try await AntigravityCLIHTTPSFetchStrategy().fetchScopedPrintUsage(
+            binary: fakeBinary.path,
+            environment: [
+                "PATH": "/usr/bin:/bin",
+                AntigravityOAuthCredentialsStore.environmentCredentialsKey: initialToken,
+            ],
+            dataLoader: { request in
+                let url = try #require(request.url)
+                let body = try JSONSerialization.data(withJSONObject: ["email": "dev@example.com"])
+                let response = HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil)!
+                return (body, response)
+            })
+        store.cacheTokenAccountSnapshot(
+            provider: .antigravity,
+            account: account,
+            snapshot: scopedResult.usage,
+            sourceLabel: "cli")
+        #expect(store.makeWidgetAccountEntries(now: now).map(\.id) == [pinnedAccountID])
+
+        let oauthToken = try AntigravityOAuthCredentialsStore.tokenAccountValue(
+            for: AntigravityOAuthCredentials(
+                accessToken: "refreshed-access",
+                refreshToken: "refreshed-refresh",
+                expiryDate: Date().addingTimeInterval(3600),
+                idToken: refreshedIDToken,
+                email: "dev@example.com",
+                projectID: "test-project"))
+        let oauthRemote = try await AntigravityRemoteUsageFetcher(
+            timeout: 1,
+            homeDirectory: tempDir.path,
+            environment: [AntigravityOAuthCredentialsStore.environmentCredentialsKey: oauthToken],
+            dataLoader: Self.makeContinuityOAuthLoader(subject: "sub-new-999", email: "dev@example.com")).fetch()
+        try store.cacheTokenAccountSnapshot(
+            provider: .antigravity,
+            account: account,
+            snapshot: oauthRemote.toUsageSnapshot(),
+            sourceLabel: "oauth")
+        let oauthEntries = store.makeWidgetAccountEntries(now: now)
+        #expect(oauthEntries.map(\.id) == [pinnedAccountID])
+
+        let widgetSnapshot = WidgetSnapshot(
+            entries: [],
+            accounts: oauthEntries,
+            enabledProviders: [.antigravity],
+            generatedAt: now)
+        let timelineEntry = CodexBarAccountTimelineProvider.makeEntry(
+            snapshot: widgetSnapshot,
+            provider: .antigravity,
+            accountID: pinnedAccountID,
+            now: now)
+        #expect(timelineEntry.accountLabel == "Primary")
+        #expect(timelineEntry.usageEntry.snapshot.entries.first?.primary?.usedPercent == 55)
+    }
+
+    private static func writeScopedRefreshFakeAgy(
+        in directory: URL,
+        refreshedIDToken: String,
+        remainingFraction: Double) throws -> URL
+    {
+        let report: [String: Any] = [
+            "status": "SUCCESS",
+            "response": "Synthetic quota report",
+            "command": [
+                "name": "usage",
+                "data": [
+                    "groups": [[
+                        "name": "Gemini Models",
+                        "buckets": [[
+                            "id": "gemini-5h",
+                            "name": "Five Hour Limit Remaining",
+                            "window": "5h",
+                            "remaining_fraction": remainingFraction,
+                        ]],
+                    ]],
+                ],
+            ],
+        ]
+        let reportJSON = try #require(try String(
+            bytes: JSONSerialization.data(withJSONObject: report),
+            encoding: .utf8))
+        let refreshedPayload = AntigravityAgyFileTokenPayload(
+            token: .init(
+                accessToken: "refreshed-access",
+                tokenType: "Bearer",
+                refreshToken: "refreshed-refresh",
+                expiry: Date().addingTimeInterval(3600).ISO8601Format()),
+            authMethod: "consumer",
+            idToken: refreshedIDToken)
+        let refreshedPayloadJSON = try #require(try String(
+            bytes: JSONEncoder().encode(refreshedPayload),
+            encoding: .utf8))
+        let fakeBinary = directory.appendingPathComponent("agy")
+        let script = """
+        #!/bin/sh
+        set -eu
+        if [ "${1:-}" = --version ]; then echo "1.5.25"; exit 0; fi
+        /bin/cat <<'TOKEN' > "$HOME/\(AntigravityScopedAgyStaging.tokenRelativePath)"
+        \(refreshedPayloadJSON)
+        TOKEN
+        /bin/cat <<'REPORT'
+        \(reportJSON)
+        REPORT
+        """
+        try script.write(to: fakeBinary, atomically: true, encoding: .utf8)
+        try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: fakeBinary.path)
+        return fakeBinary
+    }
+
+    private static func makeContinuityOAuthLoader(
+        subject: String,
+        email: String) -> (@Sendable (URLRequest) async throws -> (Data, URLResponse))
+    {
+        GeminiAPITestHelpers.dataLoader { request in
+            let url = try #require(request.url)
+            let body: [String: Any] = switch url.path {
+            case "/oauth2/v2/userinfo":
+                ["sub": subject, "email": email, "verified_email": true]
+            case "/v1internal:loadCodeAssist":
+                ["currentTier": ["id": "free-tier", "name": "Free"]]
+            case "/v1internal:retrieveUserQuotaSummary":
+                ["groups": [[
+                    "displayName": "Gemini Models",
+                    "buckets": [["bucketId": "gemini-5h", "window": "5h", "remainingFraction": 0.45]],
+                ]]]
+            default:
+                throw URLError(.unsupportedURL)
+            }
+            return GeminiAPITestHelpers.response(
+                url: url.absoluteString,
+                status: 200,
+                body: GeminiAPITestHelpers.jsonData(body))
+        }
+    }
+    #endif
+
+    @Test
+    func `detectCLIVersion captures pre probe identity before executable replacement`() async throws {
+        let tempDir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("agy-preprobe-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: tempDir) }
+
+        let startedFile = tempDir.appendingPathComponent("started")
+        let fakeBinary = tempDir.appendingPathComponent("agy")
+        let slowOldScript = """
+        #!/bin/sh
+        printf started > "\(startedFile.path)"
+        /bin/sleep 0.35
+        echo "1.1.10"
+        """
+        try slowOldScript.write(to: fakeBinary, atomically: true, encoding: .utf8)
+        try FileManager.default.setAttributes(
+            [.modificationDate: Date(timeIntervalSince1970: 1_700_000_000), .posixPermissions: 0o755],
+            ofItemAtPath: fakeBinary.path)
+
+        let env = [
+            "ANTIGRAVITY_CLI_PATH": fakeBinary.path,
+            "PATH": tempDir.path,
+        ]
+        let versionCache = AntigravityCLIHTTPSFetchStrategy.AgyVersionCache()
+        let firstTask = Task.detached {
+            AntigravityProviderDescriptor.detectCLIVersion(
+                environment: env,
+                timeout: 2.0,
+                versionCache: versionCache)
+        }
+
+        let deadline = Date().addingTimeInterval(2.0)
+        while !FileManager.default.fileExists(atPath: startedFile.path), Date() < deadline {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        #expect(FileManager.default.fileExists(atPath: startedFile.path))
+
+        let newScript = """
+        #!/bin/sh
+        echo "1.5.25"
+        """
+        let replacementURL = tempDir.appendingPathComponent("agy.new")
+        try newScript.write(to: replacementURL, atomically: true, encoding: .utf8)
+        try FileManager.default.setAttributes(
+            [.modificationDate: Date(timeIntervalSince1970: 1_700_000_200), .posixPermissions: 0o755],
+            ofItemAtPath: replacementURL.path)
+        _ = try FileManager.default.replaceItemAt(fakeBinary, withItemAt: replacementURL)
+
+        let firstResult = await firstTask.value
+        #expect(firstResult == "1.1.10")
+        let secondResult = AntigravityProviderDescriptor.detectCLIVersion(
+            environment: env,
+            timeout: 2.0,
+            versionCache: versionCache)
+        #expect(secondResult == "1.5.25")
+    }
+
+    @Test
+    func `detectCLIVersion terminates descendant child processes on timeout`() async throws {
+        let tempDir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("agy-timeout-reap-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: tempDir) }
+
+        let childPIDFile = tempDir.appendingPathComponent("child.pid")
+        let fakeBinary = tempDir.appendingPathComponent("agy")
+        let script = """
+        #!/bin/sh
+        /bin/sleep 30 &
+        child=$!
+        printf '%s' "$child" > "\(childPIDFile.path)"
+        /bin/sleep 30
+        """
+        try script.write(to: fakeBinary, atomically: true, encoding: .utf8)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: fakeBinary.path)
+
+        var recordedChildPID: pid_t?
+        defer {
+            if let pid = recordedChildPID {
+                _ = kill(pid, SIGKILL)
+            }
+        }
+
+        let env = [
+            "ANTIGRAVITY_CLI_PATH": fakeBinary.path,
+            "PATH": tempDir.path,
+        ]
+        let detected = AntigravityProviderDescriptor.detectCLIVersion(
+            environment: env,
+            timeout: 0.25,
+            versionCache: AntigravityCLIHTTPSFetchStrategy.AgyVersionCache())
+        #expect(detected == nil)
+
+        let text = try String(contentsOf: childPIDFile, encoding: .utf8)
+        let childPID = try #require(pid_t(text.trimmingCharacters(in: .whitespacesAndNewlines)))
+        recordedChildPID = childPID
+        let reapDeadline = Date().addingTimeInterval(1.0)
+        while kill(childPID, 0) == 0, Date() < reapDeadline {
+            try await Task.sleep(for: .milliseconds(25))
+        }
+        #expect(kill(childPID, 0) != 0)
     }
 
     private struct StubClaudeFetcher: ClaudeUsageFetching {

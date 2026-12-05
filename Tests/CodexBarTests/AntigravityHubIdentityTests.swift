@@ -52,6 +52,13 @@ struct AntigravityHubIdentityTests {
                 payload = GeminiAPITestHelpers.jsonData([
                     "access_token": "\(account)-refreshed", "expires_in": 3600,
                 ])
+            } else if url.host == "www.googleapis.com" {
+                #expect(request.value(forHTTPHeaderField: "User-Agent") == nil)
+                #expect(request.value(forHTTPHeaderField: "Authorization") == "Bearer \(account)-refreshed")
+                payload = GeminiAPITestHelpers.jsonData([
+                    "email": "\(account)@example.com",
+                    "verified_email": true,
+                ])
             } else {
                 #expect(url.host == "cloudcode-pa.googleapis.com" ||
                     url.host == "daily-cloudcode-pa.googleapis.com")

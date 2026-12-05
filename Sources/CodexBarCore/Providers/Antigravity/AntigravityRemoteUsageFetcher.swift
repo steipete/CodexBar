@@ -153,8 +153,14 @@ public struct AntigravityRemoteUsageFetcher: Sendable {
                 Self.log.warning("Could not persist Antigravity project ID: \(error.localizedDescription)")
             }
         }
+        let bearer = try await Self.verifyBearerIdentity(
+            accessToken: accessToken,
+            claims: claims,
+            timeout: min(self.timeout, 2),
+            dataLoader: self.dataLoader)
         let plan = Self.resolvePlan(response: codeAssist, claims: claims)
-        let accountID = AntigravityVerifiedAccountOwner.ownerID(subject: claims.subject, email: claims.email)
+        let accountID = bearer.verifiedOwner
+        let effectiveEmail = bearer.accountEmail
         do {
             let response: AntigravityQuotaSummaryResponse = try await Self.fetchQuotaResponse(
                 endpoint: "https://daily-cloudcode-pa.googleapis.com/v1internal:retrieveUserQuotaSummary",
@@ -164,7 +170,7 @@ public struct AntigravityRemoteUsageFetcher: Sendable {
                 dataLoader: self.dataLoader)
             try Task.checkCancellation()
             let summary = try response.snapshot(
-                accountEmail: claims.email,
+                accountEmail: effectiveEmail,
                 accountPlan: plan,
                 accountID: accountID,
                 source: .remote)
@@ -175,7 +181,7 @@ public struct AntigravityRemoteUsageFetcher: Sendable {
                    }) == true
                 {
                     return try response.snapshot(
-                        accountEmail: claims.email,
+                        accountEmail: effectiveEmail,
                         accountID: accountID,
                         source: .remote)
                 }
@@ -197,7 +203,7 @@ public struct AntigravityRemoteUsageFetcher: Sendable {
 
         return AntigravityStatusSnapshot(
             modelQuotas: models,
-            accountEmail: claims.email,
+            accountEmail: effectiveEmail,
             accountPlan: plan,
             accountID: accountID,
             source: .remote)
@@ -593,6 +599,76 @@ public struct AntigravityRemoteUsageFetcher: Sendable {
             credentials.idToken = idToken
         }
         return credentials
+    }
+
+    private struct BearerIdentityResult {
+        let accountEmail: String?
+        let verifiedOwner: String?
+    }
+
+    private static func verifyBearerIdentity(
+        accessToken: String,
+        claims: TokenClaims,
+        timeout: TimeInterval,
+        dataLoader: @escaping @Sendable (URLRequest) async throws -> (Data, URLResponse)) async throws
+        -> BearerIdentityResult
+    {
+        var request = URLRequest(url: AntigravityOAuthConfig.userInfoURL)
+        request.httpMethod = "GET"
+        request.setValue("Bearer \(accessToken)", forHTTPHeaderField: "Authorization")
+        request.timeoutInterval = timeout
+        let data: Data
+        let response: URLResponse
+        do {
+            try Task.checkCancellation()
+            (data, response) = try await dataLoader(request)
+            try Task.checkCancellation()
+        } catch {
+            try Task.checkCancellation()
+            if error is CancellationError || (error as? URLError)?.code == .cancelled {
+                throw error
+            }
+            // Fail closed on verified widget ownership; preserve stored email only when transport fails.
+            return BearerIdentityResult(accountEmail: claims.email, verifiedOwner: nil)
+        }
+
+        guard let httpResponse = response as? HTTPURLResponse else {
+            return BearerIdentityResult(accountEmail: claims.email, verifiedOwner: nil)
+        }
+        if httpResponse.statusCode == 401 || httpResponse.statusCode == 403 {
+            return BearerIdentityResult(accountEmail: nil, verifiedOwner: nil)
+        }
+        guard httpResponse.statusCode == 200,
+              let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
+        else {
+            return BearerIdentityResult(accountEmail: claims.email, verifiedOwner: nil)
+        }
+
+        let unverified = AntigravityOAuthCredentials.isEmailVerifiedFalse(json["verified_email"])
+            || AntigravityOAuthCredentials.isEmailVerifiedFalse(json["email_verified"])
+        let bearerEmail = unverified ? nil : (json["email"] as? String)?.trimmedNonEmpty
+        let bearerSubject = ((json["sub"] as? String) ?? (json["id"] as? String))?.trimmedNonEmpty
+        let emailConflict = claims.email != nil && bearerEmail != nil
+            && claims.email!.caseInsensitiveCompare(bearerEmail!) != .orderedSame
+        let subjectConflict = claims.subject != nil && bearerSubject != nil && claims.subject != bearerSubject
+        if emailConflict || subjectConflict {
+            Self.log.warning("Antigravity OAuth bearer identity conflicts with saved credential claims")
+            return BearerIdentityResult(accountEmail: nil, verifiedOwner: nil)
+        }
+        if unverified {
+            return BearerIdentityResult(accountEmail: nil, verifiedOwner: nil)
+        }
+        if let bearerEmail {
+            let owner = AntigravityVerifiedAccountOwner.ownerID(
+                subject: claims.subject ?? bearerSubject,
+                email: bearerEmail)
+            return BearerIdentityResult(accountEmail: bearerEmail, verifiedOwner: owner)
+        }
+        if let bearerSubject {
+            let owner = AntigravityVerifiedAccountOwner.ownerID(subject: bearerSubject, email: nil)
+            return BearerIdentityResult(accountEmail: claims.email, verifiedOwner: owner)
+        }
+        return BearerIdentityResult(accountEmail: claims.email, verifiedOwner: nil)
     }
 
     private struct TokenClaims {
