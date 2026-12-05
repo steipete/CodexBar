@@ -383,7 +383,8 @@ Quota values, account ownership, and family selection remain unchanged.
   and add **Gemini weekly %** and **Claude/GPT weekly %** from Usage. Add a **Line break** between them for
   a stacked display. These choices appear when the corresponding known quota-summary windows are available;
   a missing or unknown family allowance hides only its token, without substituting its session quota or the
-  other family's weekly quota. The existing **Weekly %** token still shows the most constrained family.
+  other family's weekly quota. The existing **Weekly %** token still shows the most constrained family. When usage ties,
+  the session and weekly menu-bar chips, reset times, and pace follow Gemini; higher usage still takes priority.
 - Antigravity reports every model family the plan covers, so an account that only uses Gemini still receives a
   Claude/GPT pair pinned at 0%. Menu cards and widgets hide a family once every lane in it reports known zero usage.
   A family with unknown usage stays visible, and every family remains visible when all are untouched, for example
