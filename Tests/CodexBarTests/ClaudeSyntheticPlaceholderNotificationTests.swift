@@ -8,70 +8,28 @@ import Testing
 struct ClaudeSyntheticPlaceholderNotificationTests {
     private let start = Date(timeIntervalSince1970: 1_780_000_000)
 
-    @Test
-    func `placeholder preserves depleted state without a reset boundary`() {
+    @Test(arguments: [(false, false), (true, false), (false, true)])
+    func `placeholder preserves depletion across missing elapsed and disabled notification states`(
+        elapsedBoundary: Bool,
+        toggleNotifications: Bool)
+    {
         let notifier = NotifierSpy()
         let store = self.makeStore(
-            suiteName: "ClaudeSyntheticPlaceholderNotificationTests-depleted-no-boundary",
+            suiteName: "ClaudeSyntheticPlaceholderNotificationTests-depleted-\(elapsedBoundary)-\(toggleNotifications)",
             notifier: notifier)
-
-        store.handleSessionQuotaTransition(provider: .claude, snapshot: self.snapshot(sessionUsed: 20))
-        store.handleSessionQuotaTransition(provider: .claude, snapshot: self.snapshot(sessionUsed: 100))
-        store.handleSessionQuotaTransition(
-            provider: .claude,
-            snapshot: self.snapshot(sessionUsed: 0, sessionIsSyntheticPlaceholder: true))
-        store.handleSessionQuotaTransition(provider: .claude, snapshot: self.snapshot(sessionUsed: 100))
-
-        #expect(notifier.transitions == [.depleted])
-        #expect(store.sessionQuotaTransitionStates[.claude]?.remaining == 0)
-    }
-
-    @Test
-    func `placeholder stays non authoritative after the prior boundary elapses`() {
-        let notifier = NotifierSpy()
-        let store = self.makeStore(
-            suiteName: "ClaudeSyntheticPlaceholderNotificationTests-depleted-elapsed-boundary",
-            notifier: notifier)
-        let boundary = self.start.addingTimeInterval(5 * 60)
-
-        store.handleSessionQuotaTransition(
-            provider: .claude,
-            snapshot: self.snapshot(sessionUsed: 20, sessionReset: boundary))
-        store.handleSessionQuotaTransition(
-            provider: .claude,
-            snapshot: self.snapshot(sessionUsed: 100, sessionReset: boundary, secondsAfterStart: 60))
-        store.handleSessionQuotaTransition(
-            provider: .claude,
-            snapshot: self.snapshot(
-                sessionUsed: 0,
-                sessionReset: boundary,
-                sessionIsSyntheticPlaceholder: true,
-                secondsAfterStart: 6 * 60))
-        store.handleSessionQuotaTransition(
-            provider: .claude,
-            snapshot: self.snapshot(sessionUsed: 100, sessionReset: boundary, secondsAfterStart: 7 * 60))
-
-        #expect(notifier.transitions == [.depleted])
-        #expect(store.sessionQuotaTransitionStates[.claude]?.remaining == 0)
-    }
-
-    @Test
-    func `placeholder cannot rearm depletion while notifications are disabled`() {
-        let notifier = NotifierSpy()
-        let store = self.makeStore(
-            suiteName: "ClaudeSyntheticPlaceholderNotificationTests-disabled",
-            notifier: notifier)
-
-        store.handleSessionQuotaTransition(provider: .claude, snapshot: self.snapshot(sessionUsed: 20))
-        store.handleSessionQuotaTransition(provider: .claude, snapshot: self.snapshot(sessionUsed: 100))
-
-        store.settings.sessionQuotaNotificationsEnabled = false
-        store.handleSessionQuotaTransition(
-            provider: .claude,
-            snapshot: self.snapshot(sessionUsed: 0, sessionIsSyntheticPlaceholder: true))
-        store.settings.sessionQuotaNotificationsEnabled = true
-        store.handleSessionQuotaTransition(provider: .claude, snapshot: self.snapshot(sessionUsed: 100))
-
+        let boundary = elapsedBoundary ? self.start.addingTimeInterval(5 * 60) : nil
+        let times: [TimeInterval] = elapsedBoundary ? [0, 60, 6 * 60, 7 * 60] : [0, 0, 0, 0]
+        for (index, used) in [20.0, 100, 0, 100].enumerated() {
+            if toggleNotifications, index == 2 { store.settings.sessionQuotaNotificationsEnabled = false }
+            if toggleNotifications, index == 3 { store.settings.sessionQuotaNotificationsEnabled = true }
+            store.handleSessionQuotaTransition(
+                provider: .claude,
+                snapshot: self.snapshot(
+                    sessionUsed: used,
+                    sessionReset: boundary,
+                    sessionIsSyntheticPlaceholder: index == 2,
+                    secondsAfterStart: times[index]))
+        }
         #expect(notifier.transitions == [.depleted])
         #expect(store.sessionQuotaTransitionStates[.claude]?.remaining == 0)
     }

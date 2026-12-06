@@ -25,16 +25,21 @@ struct ClaudeSwapMenuBarSnapshotTests {
         #expect(store.tokenCostScope(for: .claude).signature == "claude")
     }
 
-    @Test
-    func `two swap accounts drive the menu bar from the active account snapshot`() throws {
-        let store = Self.makeUsageStore(suite: "ClaudeSwapMenuBarSnapshotTests-two")
-        store.claudeSwapAccountSnapshots = Self.swapAccounts(count: 2, activeNumber: 1)
+    @Test(arguments: [(2, 1, 25.0), (4, 3, 27.0)])
+    func `multiple swap accounts drive the bar from the active account`(
+        count: Int,
+        activeNumber: Int,
+        expected: Double) throws
+    {
+        let store = Self.makeUsageStore(suite: "ClaudeSwapMenuBarSnapshotTests-\(count)")
+        store.claudeSwapAccountSnapshots = Self.swapAccounts(count: count, activeNumber: activeNumber)
 
-        // The reported shape: adapter has usage for both accounts, ambient Claude has none.
         #expect(store.snapshot(for: .claude) == nil)
         let snapshot = try #require(store.menuBarSnapshot(for: UsageProvider.claude.instanceID))
-        #expect(snapshot.primary?.usedPercent == 25)
-        #expect(snapshot.secondary?.usedPercent == 60)
+        #expect(snapshot.primary?.usedPercent == expected)
+        if count == 2 {
+            #expect(snapshot.secondary?.usedPercent == 60)
+        }
     }
 
     @Test
@@ -48,63 +53,20 @@ struct ClaudeSwapMenuBarSnapshotTests {
         #expect(snapshot.primary?.usedPercent == 26)
     }
 
-    @Test
-    func `single swap account keeps the ambient snapshot without opt in`() throws {
-        let store = Self.makeUsageStore(suite: "ClaudeSwapMenuBarSnapshotTests-one")
+    @Test(arguments: [false, true])
+    func `single swap account drives the bar only with opt in`(optIn: Bool) throws {
+        let store = Self.makeUsageStore(suite: "ClaudeSwapMenuBarSnapshotTests-one-\(optIn)")
+        store.settings.claudeSwapShowSingleAccount = optIn
         store.claudeSwapAccountSnapshots = Self.swapAccounts(count: 1, activeNumber: 1)
         store._setSnapshotForTesting(Self.ambientSnapshot(usedPercent: 42), provider: .claude)
 
         let snapshot = try #require(store.menuBarSnapshot(for: UsageProvider.claude.instanceID))
-        #expect(snapshot.primary?.usedPercent == 42)
+        #expect(snapshot.primary?.usedPercent == (optIn ? 25 : 42))
     }
 
-    @Test
-    func `single swap account drives the menu bar when opted in`() throws {
-        let store = Self.makeUsageStore(suite: "ClaudeSwapMenuBarSnapshotTests-one-optin")
-        store.settings.claudeSwapShowSingleAccount = true
-        store.claudeSwapAccountSnapshots = Self.swapAccounts(count: 1, activeNumber: 1)
-        store._setSnapshotForTesting(Self.ambientSnapshot(usedPercent: 42), provider: .claude)
-
-        let snapshot = try #require(store.menuBarSnapshot(for: UsageProvider.claude.instanceID))
-        #expect(snapshot.primary?.usedPercent == 25)
-    }
-
-    @Test
-    func `four swap accounts drive the menu bar from the active account snapshot`() throws {
-        let store = Self.makeUsageStore(suite: "ClaudeSwapMenuBarSnapshotTests-four")
-        store.claudeSwapAccountSnapshots = Self.swapAccounts(count: 4, activeNumber: 3)
-
-        let snapshot = try #require(store.menuBarSnapshot(for: UsageProvider.claude.instanceID))
-        #expect(snapshot.primary?.usedPercent == 27)
-    }
-
-    @Test
-    func `active account without usable usage falls back to the ambient snapshot`() throws {
-        let store = Self.makeUsageStore(suite: "ClaudeSwapMenuBarSnapshotTests-fallback")
-        var rows = Self.swapRows(count: 2, activeNumber: 1)
-        rows[0] = ClaudeSwapAccountRow(
-            number: 1,
-            email: "active@example.com",
-            isActive: true,
-            usageStatus: .tokenExpired,
-            fiveHour: nil,
-            sevenDay: nil,
-            scoped: [])
-        store.claudeSwapAccountSnapshots = ClaudeSwapAccountProjection.accountSnapshots(
-            from: ClaudeSwapAccountList(activeAccountNumber: 1, accounts: rows),
-            now: Self.now)
-        store._setSnapshotForTesting(Self.ambientSnapshot(usedPercent: 55), provider: .claude)
-
-        let snapshot = try #require(store.menuBarSnapshot(for: UsageProvider.claude.instanceID))
-        #expect(snapshot.primary?.usedPercent == 55)
-    }
-
-    /// The account card shows last-known bars and states their age; the bar icon
-    /// has no age affordance and `isStale` tracks provider errors rather than
-    /// measurement age, so last-known data must not reach it.
-    @Test
-    func `active account with only last known usage still falls back on the bar`() throws {
-        let store = Self.makeUsageStore(suite: "ClaudeSwapMenuBarSnapshotTests-lastknown")
+    @Test(arguments: [false, true])
+    func `active account without live usage falls back on the bar`(hasLastGood: Bool) throws {
+        let store = Self.makeUsageStore(suite: "ClaudeSwapMenuBarSnapshotTests-fallback-\(hasLastGood)")
         var rows = Self.swapRows(count: 2, activeNumber: 1)
         rows[0] = ClaudeSwapAccountRow(
             number: 1,
@@ -114,23 +76,22 @@ struct ClaudeSwapMenuBarSnapshotTests {
             fiveHour: nil,
             sevenDay: nil,
             scoped: [],
-            lastGoodUsage: ClaudeSwapLastGoodUsage(
+            lastGoodUsage: hasLastGood ? ClaudeSwapLastGoodUsage(
                 measurement: ClaudeSwapUsageMeasurement(
                     fiveHour: ClaudeSwapUsageWindow(usedPercent: 71, resetsAt: nil),
                     sevenDay: nil),
-                fetchedAt: Self.now.addingTimeInterval(-3600)))
+                fetchedAt: Self.now.addingTimeInterval(-3600)) : nil)
         store.claudeSwapAccountSnapshots = ClaudeSwapAccountProjection.accountSnapshots(
             from: ClaudeSwapAccountList(activeAccountNumber: 1, accounts: rows),
             now: Self.now)
         store._setSnapshotForTesting(Self.ambientSnapshot(usedPercent: 55), provider: .claude)
 
-        // The card keeps the last known measurement...
-        let activeAccount = store.claudeSwapAccountSnapshots.first(where: \.isActive)
-        let active = try #require(activeAccount)
-        #expect(active.usesLastKnownUsage)
-        #expect(active.snapshot?.primary?.usedPercent == 71)
-
-        // ...while the bar icon still renders the ambient snapshot.
+        if hasLastGood {
+            let activeAccount = store.claudeSwapAccountSnapshots.first(where: \.isActive)
+            let active = try #require(activeAccount)
+            #expect(active.usesLastKnownUsage)
+            #expect(active.snapshot?.primary?.usedPercent == 71)
+        }
         let snapshot = try #require(store.menuBarSnapshot(for: UsageProvider.claude.instanceID))
         #expect(snapshot.primary?.usedPercent == 55)
     }
@@ -195,25 +156,7 @@ struct ClaudeSwapMenuBarSnapshotTests {
     }
 
     private static func makeUsageStore(suite: String) -> UsageStore {
-        let defaults = UserDefaults(suiteName: suite)!
-        defaults.removePersistentDomain(forName: suite)
-        let settings = SettingsStore(
-            userDefaults: defaults,
-            configStore: testConfigStore(suiteName: suite),
-            zaiTokenStore: NoopZaiTokenStore(),
-            syntheticTokenStore: NoopSyntheticTokenStore(),
-            codexCookieStore: InMemoryCookieHeaderStore(),
-            claudeCookieStore: InMemoryCookieHeaderStore(),
-            cursorCookieStore: InMemoryCookieHeaderStore(),
-            opencodeCookieStore: InMemoryCookieHeaderStore(),
-            factoryCookieStore: InMemoryCookieHeaderStore(),
-            minimaxCookieStore: InMemoryMiniMaxCookieStore(),
-            minimaxAPITokenStore: InMemoryMiniMaxAPITokenStore(),
-            kimiTokenStore: InMemoryKimiTokenStore(),
-            augmentCookieStore: InMemoryCookieHeaderStore(),
-            ampCookieStore: InMemoryCookieHeaderStore(),
-            copilotTokenStore: InMemoryCopilotTokenStore(),
-            tokenAccountStore: InMemoryTokenAccountStore())
+        let settings = testSettingsStore(suiteName: suite)
         settings.providerDetectionCompleted = true
         settings.refreshFrequency = .manual
         settings.statusChecksEnabled = false
