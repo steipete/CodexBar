@@ -105,6 +105,7 @@ final class CostUsageClaudeReportMemo: @unchecked Sendable {
         let breakdowns: ClaudeReportBreakdowns?
         /// Established by a full rebuild or continuation of certified rows for this memo's scan window.
         let hasWindowScopedRows: Bool
+        var persistedStamp: CostUsageClaudeFileStamp?
 
         func certifiesWindow(reportKey: CostUsageClaudeReportMemoKey, cache: CostUsageCache) -> Bool {
             self.certifiesStoredWindow(reportKey: reportKey, cache: cache)
@@ -210,8 +211,23 @@ final class CostUsageClaudeReportMemo: @unchecked Sendable {
             report: report,
             breakdowns: breakdowns,
             hasWindowScopedRows: hasWindowScopedRows)
-        let shared = self.lock.withLock { self.installUnlocked(key: key, entry: entry) }
-        Self.persist(shared, canonicalCachePath: canonicalCachePath)
+        let url = Self.reportMemoFileURL(cacheFileURL: URL(fileURLWithPath: canonicalCachePath))
+        let shared = self.lock.withLock {
+            // This is the scanner's complete report-input fingerprint, including optional enrichment.
+            // Check it before serializing the large aggregate header and its base64 manifest.
+            if let prior = self.entries.first(where: { $0.key == key })?.entry,
+               prior.sourceInventory == entry.sourceInventory,
+               prior.reportKey == entry.reportKey,
+               prior.hasWindowScopedRows == entry.hasWindowScopedRows,
+               entry.breakdowns == nil || prior.breakdowns != nil,
+               let stamp = prior.persistedStamp, stamp == CostUsageClaudeFileStamp.read(at: url)
+            {
+                return prior
+            }
+            var persisted = entry
+            persisted.persistedStamp = Self.persist(entry, canonicalCachePath: canonicalCachePath)
+            return self.installUnlocked(key: key, entry: persisted)
+        }
         CostUsageClaudeFragments.shared.evict(at: URL(fileURLWithPath: canonicalCachePath))
         return shared
     }
@@ -246,7 +262,8 @@ final class CostUsageClaudeReportMemo: @unchecked Sendable {
                     hourly: entry.report.hourly,
                     quotaSlices: prior.report.quotaSlices),
                 breakdowns: entry.breakdowns,
-                hasWindowScopedRows: entry.hasWindowScopedRows)
+                hasWindowScopedRows: entry.hasWindowScopedRows,
+                persistedStamp: entry.persistedStamp)
         }
         self.entries.removeAll { $0.key == key }
         self.entries.append((key: key, entry: shared))
@@ -260,6 +277,7 @@ final class CostUsageClaudeReportMemo: @unchecked Sendable {
 
     private static func loadPersisted(canonicalCachePath: String) -> Entry? {
         let url = Self.reportMemoFileURL(cacheFileURL: URL(fileURLWithPath: canonicalCachePath))
+        let stamp = CostUsageClaudeFileStamp.read(at: url)
         guard let loaded = try? CostUsageClaudeFragments.shared.load(at: url, legacy: { data in
             var envelope = try JSONDecoder().decode(PersistedEnvelope.self, from: data)
             let inventory = envelope.sourceInventory
@@ -271,7 +289,8 @@ final class CostUsageClaudeReportMemo: @unchecked Sendable {
         envelope.sourceInventory = loaded.1
         guard envelope.version == Self.persistedVersion,
               envelope.reportSemanticsVersion == Self.reportSemanticsVersion,
-              Self.hasValidIncompleteCounts(envelope.report)
+              Self.hasValidIncompleteCounts(envelope.report),
+              stamp == CostUsageClaudeFileStamp.read(at: url)
         else { return nil }
         return Entry(
             sourceInventory: envelope.sourceInventory,
@@ -282,7 +301,8 @@ final class CostUsageClaudeReportMemo: @unchecked Sendable {
                 hourly: (envelope.hourly ?? []).map(\.hourlyValue),
                 quotaSlices: envelope.quotaSlices?.values ?? []),
             breakdowns: envelope.breakdowns,
-            hasWindowScopedRows: envelope.hasWindowScopedRows == true)
+            hasWindowScopedRows: envelope.hasWindowScopedRows == true,
+            persistedStamp: stamp)
     }
 
     private static func hasValidIncompleteCounts(_ report: CostUsageDailyReport) -> Bool {
@@ -290,7 +310,7 @@ final class CostUsageClaudeReportMemo: @unchecked Sendable {
         return counts.allSatisfy { $0 >= 0 } && CheckedSum.integers(counts) != nil
     }
 
-    private static func persist(_ entry: Entry, canonicalCachePath: String) {
+    private static func persist(_ entry: Entry, canonicalCachePath: String) -> CostUsageClaudeFileStamp? {
         let url = Self.reportMemoFileURL(cacheFileURL: URL(fileURLWithPath: canonicalCachePath))
         let envelope = PersistedEnvelope(
             version: Self.persistedVersion,
@@ -302,7 +322,7 @@ final class CostUsageClaudeReportMemo: @unchecked Sendable {
             quotaSlices: QuotaSlices(values: entry.report.quotaSlices),
             hasWindowScopedRows: entry.hasWindowScopedRows,
             breakdowns: entry.breakdowns)
-        _ = try? CostUsageClaudeFragments.shared.save(
+        return try? CostUsageClaudeFragments.shared.save(
             header: envelope, values: entry.sourceInventory, at: url)
     }
 }
