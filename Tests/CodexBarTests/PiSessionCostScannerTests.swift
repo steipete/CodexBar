@@ -578,71 +578,74 @@ struct PiSessionCostScannerTests {
         #expect(abs((report.data.first?.modelBreakdowns?.first?.costUSD ?? 0) - expectedCost) < 0.000001)
     }
 
-    @Test
-    func `pi scanner ignores v3 cache with stale codex cached input pricing`() throws {
+    @Test(arguments: [3, 4])
+    func `pi scanner rebuilds caches with obsolete token pricing`(version: Int) throws {
         let env = try CostUsageTestEnvironment()
         defer { env.cleanup() }
-
-        let day = try env.makeLocalNoon(year: 2026, month: 5, day: 10)
-        let model = "gpt-5.4"
+        let cacheWrites = version == 4
+        let day = try env.makeLocalNoon(year: 2026, month: cacheWrites ? 7 : 5, day: 10)
+        let dayKey = cacheWrites ? "2026-07-10" : "2026-05-10"
+        let model = cacheWrites ? "gpt-5.6-sol" : "gpt-5.4"
+        let input = cacheWrites ? 70 : 180_000
+        let cached = cacheWrites ? 10 : 60000
+        let written: Int? = cacheWrites ? 20 : nil
+        let output = cacheWrites ? 5 : 0
+        let totalInput = input + cached + (written ?? 0)
+        let total = totalInput + output
+        var usage: [String: Any] = [
+            "input": input, "cacheRead": cached, "output": output, "totalTokens": total,
+        ]
+        usage["cacheWrite"] = written
         let assistant: [String: Any] = [
             "type": "message",
             "timestamp": env.isoString(for: day),
             "message": [
-                "role": "assistant",
-                "provider": "openai-codex",
-                "model": model,
-                "timestamp": Int(day.timeIntervalSince1970 * 1000),
-                "usage": [
-                    "input": 180_000,
-                    "cacheRead": 60000,
-                    "output": 0,
-                    "totalTokens": 240_000,
-                ],
+                "role": "assistant", "provider": "openai-codex", "model": model,
+                "timestamp": Int(day.timeIntervalSince1970 * 1000), "usage": usage,
             ],
         ]
-
         let fileURL = try env.writePiSessionFile(
-            relativePath: "2026-05-10T10-00-00-000Z_cache-read.jsonl",
+            relativePath: cacheWrites
+                ? "2026-07-10T10-00-00-000Z_cache-write.jsonl"
+                : "2026-05-10T10-00-00-000Z_cache-read.jsonl",
             contents: env.jsonl([assistant]))
         let attrs = try FileManager.default.attributesOfItem(atPath: fileURL.path)
         let mtime = try #require(attrs[.modificationDate] as? Date)
         let size = try #require((attrs[.size] as? NSNumber)?.int64Value)
-
         let expectedCost = CostUsagePricing.codexCostUSD(
             model: model,
-            inputTokens: 240_000,
-            cachedInputTokens: 60000,
-            outputTokens: 0) ?? 0
+            inputTokens: totalInput,
+            cachedInputTokens: cached,
+            outputTokens: output,
+            cacheWriteInputTokens: written ?? 0,
+            pricingDate: cacheWrites ? day : nil,
+            modelsDevCacheRoot: cacheWrites ? env.cacheRoot : nil) ?? 0
+        // v3 subtracted cached reads twice; v4 folded cache writes into ordinary input.
         let staleCost = CostUsagePricing.codexCostUSD(
             model: model,
-            inputTokens: 180_000,
-            cachedInputTokens: 60000,
-            outputTokens: 0,
+            inputTokens: cacheWrites ? totalInput : input,
+            cachedInputTokens: cached,
+            outputTokens: output,
+            pricingDate: cacheWrites ? day : nil,
             modelsDevCacheRoot: env.cacheRoot) ?? 0
+        #expect(abs(expectedCost - staleCost) > 0.000001)
         let stalePacked = PiPackedUsage(
-            inputTokens: 180_000,
-            cacheReadTokens: 60000,
-            outputTokens: 0,
-            totalTokens: 240_000,
+            inputTokens: input,
+            cacheReadTokens: cached,
+            cacheWriteTokens: written ?? 0,
+            outputTokens: output,
+            totalTokens: total,
             costNanos: Int64((staleCost * 1_000_000_000).rounded()),
             costSampleCount: 1,
             usageSampleCount: 1)
-        let dayKey = "2026-05-10"
-        let contributions = [
-            UsageProvider.codex.rawValue: [
-                dayKey: [
-                    model: stalePacked,
-                ],
-            ],
-        ]
+        let contributions = [UsageProvider.codex.rawValue: [dayKey: [model: stalePacked]]]
         let oldFileUsage = PiSessionFileUsage(
             mtimeUnixMs: Int64(mtime.timeIntervalSince1970 * 1000),
             size: size,
             parsedBytes: size,
             lastModelContext: nil,
             contributions: contributions)
-        var oldCache = PiSessionCostCache(version: 3)
+        var oldCache = PiSessionCostCache(version: version)
         oldCache.lastScanUnixMs = Int64(day.timeIntervalSince1970 * 1000)
         oldCache.scanSinceKey = dayKey
         oldCache.scanUntilKey = dayKey
@@ -650,12 +653,10 @@ struct PiSessionCostScannerTests {
         oldCache.files = [fileURL.path: oldFileUsage]
         let oldCacheURL = env.cacheRoot
             .appendingPathComponent("cost-usage", isDirectory: true)
-            .appendingPathComponent("pi-sessions-v3.json", isDirectory: false)
+            .appendingPathComponent("pi-sessions-v\(version).json", isDirectory: false)
         try FileManager.default.createDirectory(
-            at: oldCacheURL.deletingLastPathComponent(),
-            withIntermediateDirectories: true)
+            at: oldCacheURL.deletingLastPathComponent(), withIntermediateDirectories: true)
         try JSONEncoder().encode(oldCache).write(to: oldCacheURL)
-
         let report = PiSessionCostScanner.loadDailyReport(
             provider: .codex,
             since: day,
@@ -665,12 +666,10 @@ struct PiSessionCostScannerTests {
                 piSessionsRoot: env.piSessionsRoot,
                 cacheRoot: env.cacheRoot,
                 refreshMinIntervalSeconds: 3600))
-
         #expect(report.data.count == 1)
-        #expect(report.data.first?.totalTokens == 240_000)
+        #expect(report.data.first?.totalTokens == total)
         #expect(abs((report.data.first?.costUSD ?? 0) - expectedCost) < 0.000001)
         #expect(abs((report.data.first?.costUSD ?? 0) - staleCost) > 0.000001)
-
         let newCacheURL = PiSessionCostCacheIO.cacheFileURL(cacheRoot: env.cacheRoot)
         #expect(FileManager.default.fileExists(atPath: newCacheURL.path))
         let newCache = PiSessionCostCacheIO.load(cacheRoot: env.cacheRoot)
@@ -679,114 +678,6 @@ struct PiSessionCostScannerTests {
         #expect(newCache.version == 10)
         #expect(rebuilt?.usageSampleCount == 1)
         #expect(rebuilt?.costSampleCount == 1)
-        #expect(rebuilt?.costNanos == Int64((expectedCost * 1_000_000_000).rounded()))
-    }
-
-    @Test
-    func `pi scanner ignores v4 cache with stale gpt56 cache write pricing`() throws {
-        // v4 stored complete costNanos before cache-write rates existed; v7 must reprice.
-        let env = try CostUsageTestEnvironment()
-        defer { env.cleanup() }
-
-        let day = try env.makeLocalNoon(year: 2026, month: 7, day: 10)
-        let model = "gpt-5.6-sol"
-        let assistant: [String: Any] = [
-            "type": "message",
-            "timestamp": env.isoString(for: day),
-            "message": [
-                "role": "assistant",
-                "provider": "openai-codex",
-                "model": model,
-                "timestamp": Int(day.timeIntervalSince1970 * 1000),
-                "usage": [
-                    "input": 70,
-                    "cacheRead": 10,
-                    "cacheWrite": 20,
-                    "output": 5,
-                    "totalTokens": 105,
-                ],
-            ],
-        ]
-
-        let fileURL = try env.writePiSessionFile(
-            relativePath: "2026-07-10T10-00-00-000Z_cache-write.jsonl",
-            contents: env.jsonl([assistant]))
-        let attrs = try FileManager.default.attributesOfItem(atPath: fileURL.path)
-        let mtime = try #require(attrs[.modificationDate] as? Date)
-        let size = try #require((attrs[.size] as? NSNumber)?.int64Value)
-
-        let expectedCost = CostUsagePricing.codexCostUSD(
-            model: model,
-            inputTokens: 100,
-            cachedInputTokens: 10,
-            outputTokens: 5,
-            cacheWriteInputTokens: 20,
-            pricingDate: day,
-            modelsDevCacheRoot: env.cacheRoot) ?? 0
-        // Stale: writes folded into uncached input at 1× (pre-v5 behavior).
-        let staleCost = CostUsagePricing.codexCostUSD(
-            model: model,
-            inputTokens: 100,
-            cachedInputTokens: 10,
-            outputTokens: 5,
-            pricingDate: day,
-            modelsDevCacheRoot: env.cacheRoot) ?? 0
-        #expect(abs(expectedCost - staleCost) > 0.000001)
-
-        let stalePacked = PiPackedUsage(
-            inputTokens: 70,
-            cacheReadTokens: 10,
-            cacheWriteTokens: 20,
-            outputTokens: 5,
-            totalTokens: 105,
-            costNanos: Int64((staleCost * 1_000_000_000).rounded()),
-            costSampleCount: 1,
-            usageSampleCount: 1)
-        let dayKey = "2026-07-10"
-        let contributions = [
-            UsageProvider.codex.rawValue: [
-                dayKey: [
-                    model: stalePacked,
-                ],
-            ],
-        ]
-        let oldFileUsage = PiSessionFileUsage(
-            mtimeUnixMs: Int64(mtime.timeIntervalSince1970 * 1000),
-            size: size,
-            parsedBytes: size,
-            lastModelContext: nil,
-            contributions: contributions)
-        var oldCache = PiSessionCostCache(version: 4)
-        oldCache.lastScanUnixMs = Int64(day.timeIntervalSince1970 * 1000)
-        oldCache.scanSinceKey = dayKey
-        oldCache.scanUntilKey = dayKey
-        oldCache.daysByProvider = contributions
-        oldCache.files = [fileURL.path: oldFileUsage]
-        let oldCacheURL = env.cacheRoot
-            .appendingPathComponent("cost-usage", isDirectory: true)
-            .appendingPathComponent("pi-sessions-v4.json", isDirectory: false)
-        try FileManager.default.createDirectory(
-            at: oldCacheURL.deletingLastPathComponent(),
-            withIntermediateDirectories: true)
-        try JSONEncoder().encode(oldCache).write(to: oldCacheURL)
-
-        let report = PiSessionCostScanner.loadDailyReport(
-            provider: .codex,
-            since: day,
-            until: day,
-            now: day,
-            options: PiSessionCostScanner.Options(
-                piSessionsRoot: env.piSessionsRoot,
-                cacheRoot: env.cacheRoot,
-                refreshMinIntervalSeconds: 3600))
-
-        #expect(report.data.count == 1)
-        #expect(abs((report.data.first?.costUSD ?? 0) - expectedCost) < 0.000001)
-        #expect(abs((report.data.first?.costUSD ?? 0) - staleCost) > 0.000001)
-
-        let newCache = PiSessionCostCacheIO.load(cacheRoot: env.cacheRoot)
-        let rebuilt = newCache.daysByProvider[UsageProvider.codex.rawValue]?[dayKey]?[model]
-        #expect(newCache.version == 10)
         #expect(rebuilt?.costNanos == Int64((expectedCost * 1_000_000_000).rounded()))
     }
 }
@@ -1121,13 +1012,13 @@ extension PiSessionCostScannerTests {
         #expect(abs((secondReport.data.first?.costUSD ?? 0) - (historical ? 1.5 : 2.4)) < 0.0000001)
     }
 
-    @Test
-    func `pi scanner reprices unchanged claude files when anthropic rates change`() throws {
+    @Test(arguments: [false, true])
+    func `pi scanner reprices unchanged claude files when catalog rates change`(vendor: Bool) throws {
         let env = try CostUsageTestEnvironment()
         defer { env.cleanup() }
 
         let day = try env.makeLocalNoon(year: 2026, month: 7, day: 10)
-        let model = "claude-fable-5"
+        let model = vendor ? "deepseek-v4-flash" : "claude-fable-5"
         func assistant(at timestamp: Date) -> [String: Any] {
             [
                 "type": "message",
@@ -1146,13 +1037,16 @@ extension PiSessionCostScannerTests {
             ]
         }
         _ = try env.writePiSessionFile(
-            relativePath: "2026-07-10T10-00-00-000Z_anthropic-catalog-change.jsonl",
+            relativePath: vendor
+                ? "2026-07-10T10-00-00-000Z_claude-vendor-catalog-change.jsonl"
+                : "2026-07-10T10-00-00-000Z_anthropic-catalog-change.jsonl",
             contents: env.jsonl([
                 assistant(at: day.addingTimeInterval(-1)),
                 assistant(at: day),
             ]))
 
-        let firstCatalog = try Self.anthropicModelsDevCatalog(inputCostPerMillion: 4)
+        let catalog = vendor ? Self.deepSeekModelsDevCatalog : Self.anthropicModelsDevCatalog
+        let firstCatalog = try catalog(4)
         #expect(ModelsDevCache.save(catalog: firstCatalog, fetchedAt: day, cacheRoot: env.cacheRoot))
         let options = PiSessionCostScanner.Options(
             piSessionsRoot: env.piSessionsRoot,
@@ -1169,79 +1063,7 @@ extension PiSessionCostScannerTests {
         #expect(firstReport.data.first?.totalTokens == 300_000)
         #expect(abs((firstReport.data.first?.costUSD ?? 0) - 1.2) < 0.0000001)
 
-        let secondCatalog = try Self.anthropicModelsDevCatalog(inputCostPerMillion: 8)
-        #expect(ModelsDevCache.save(
-            catalog: secondCatalog,
-            fetchedAt: day.addingTimeInterval(1),
-            cacheRoot: env.cacheRoot))
-        #expect(PiSessionCostScanner.loadCachedDailyReport(
-            provider: .claude,
-            since: day,
-            until: day,
-            now: day.addingTimeInterval(1),
-            cacheRoot: env.cacheRoot) == nil)
-
-        let secondReport = PiSessionCostScanner.loadDailyReport(
-            provider: .claude,
-            since: day,
-            until: day,
-            now: day.addingTimeInterval(2),
-            options: options)
-        let secondCache = PiSessionCostCacheIO.load(cacheRoot: env.cacheRoot)
-        #expect(secondCache.pricingKey != firstPricingKey)
-        #expect(secondReport.data.first?.totalTokens == 300_000)
-        #expect(abs((secondReport.data.first?.costUSD ?? 0) - 2.4) < 0.0000001)
-    }
-
-    @Test
-    func `pi scanner reprices unchanged claude files when vendor rates change`() throws {
-        let env = try CostUsageTestEnvironment()
-        defer { env.cleanup() }
-
-        let day = try env.makeLocalNoon(year: 2026, month: 7, day: 10)
-        let model = "deepseek-v4-flash"
-        func assistant(at timestamp: Date) -> [String: Any] {
-            [
-                "type": "message",
-                "timestamp": env.isoString(for: timestamp),
-                "message": [
-                    "role": "assistant",
-                    "provider": "anthropic",
-                    "model": model,
-                    "timestamp": Int(timestamp.timeIntervalSince1970 * 1000),
-                    "usage": [
-                        "input": 150_000,
-                        "output": 0,
-                        "totalTokens": 150_000,
-                    ],
-                ],
-            ]
-        }
-        _ = try env.writePiSessionFile(
-            relativePath: "2026-07-10T10-00-00-000Z_claude-vendor-catalog-change.jsonl",
-            contents: env.jsonl([
-                assistant(at: day.addingTimeInterval(-1)),
-                assistant(at: day),
-            ]))
-
-        let firstCatalog = try Self.deepSeekModelsDevCatalog(inputCostPerMillion: 4)
-        #expect(ModelsDevCache.save(catalog: firstCatalog, fetchedAt: day, cacheRoot: env.cacheRoot))
-        let options = PiSessionCostScanner.Options(
-            piSessionsRoot: env.piSessionsRoot,
-            cacheRoot: env.cacheRoot,
-            refreshMinIntervalSeconds: 3600)
-        let firstReport = PiSessionCostScanner.loadDailyReport(
-            provider: .claude,
-            since: day,
-            until: day,
-            now: day,
-            options: options)
-        let firstCache = PiSessionCostCacheIO.load(cacheRoot: env.cacheRoot)
-        let firstPricingKey = try #require(firstCache.pricingKey)
-        #expect(firstReport.data.first?.totalTokens == 300_000)
-        #expect(abs((firstReport.data.first?.costUSD ?? 0) - 1.2) < 0.0000001)
-
-        let secondCatalog = try Self.deepSeekModelsDevCatalog(inputCostPerMillion: 8)
+        let secondCatalog = try catalog(8)
         #expect(ModelsDevCache.save(
             catalog: secondCatalog,
             fetchedAt: day.addingTimeInterval(1),
