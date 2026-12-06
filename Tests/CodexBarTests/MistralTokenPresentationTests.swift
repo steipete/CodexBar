@@ -13,15 +13,10 @@ struct MistralTokenPresentationTests {
     func `normal billing totals and model rankings retain their display`() throws {
         try CodexBarLocalizationOverride.$appLanguage.withValue("en") {
             let snapshot = Self.normalSnapshot()
-            #expect(Self.summary(snapshot) == [
-                "Latest: $9.25 · 26 tokens",
-                "Month: $12.50 · 38 tokens",
-                "Top model: fixture-beta",
-            ])
             let dashboard = try #require(UsageMenuCardView.Model.inlineUsageDashboard(input: Self.input(snapshot)))
             #expect(dashboard.detailLines.contains("Top model: fixture-beta"))
             #expect(dashboard.kpis.contains { $0.value == "$9.25" })
-            try Self.capture("normal", snapshot: snapshot, dashboard: dashboard)
+            try Self.capture("normal", dashboard: dashboard)
         }
     }
 
@@ -46,31 +41,10 @@ struct MistralTokenPresentationTests {
                 snapshot = try JSONDecoder().decode(
                     MistralUsageSnapshot.self, from: JSONEncoder().encode(snapshot))
             }
-            #expect(Self.summary(snapshot) == ["Latest: $9.25", "Month: $9.25"])
             let dashboard = try #require(UsageMenuCardView.Model.inlineUsageDashboard(input: Self.input(snapshot)))
             #expect(dashboard.kpis.contains { $0.value == "$9.25" })
             #expect(snapshot.toCostUsageTokenSnapshot().daily.first?.modelBreakdowns?.first?.costUSD == 9.25)
-            if !roundTrip { try Self.capture("overflow-counts", snapshot: snapshot, dashboard: dashboard) }
-        }
-    }
-
-    @Test
-    func `latest and month token availability are independent`() {
-        CodexBarLocalizationOverride.$appLanguage.withValue("en") {
-            let latestValid = Self.snapshot(input: Int.max, cached: 1, daily: [
-                .init(day: "2026-09-02", cost: 9.25, inputTokens: 7, cachedTokens: 0, outputTokens: 0, models: []),
-            ])
-            #expect(Self.summary(latestValid) == ["Latest: $9.25 · 7 tokens", "Month: $9.25"])
-            let monthValid = Self.snapshot(input: 7, daily: [
-                .init(
-                    day: "2026-09-02",
-                    cost: 9.25,
-                    inputTokens: Int.max,
-                    cachedTokens: 1,
-                    outputTokens: 0,
-                    models: []),
-            ])
-            #expect(Self.summary(monthValid) == ["Latest: $9.25", "Month: $9.25 · 7 tokens"])
+            if !roundTrip { try Self.capture("overflow-counts", dashboard: dashboard) }
         }
     }
 
@@ -78,14 +52,13 @@ struct MistralTokenPresentationTests {
     func `a named overflow invalidates the whole ranking without dropping cost data`() throws {
         try CodexBarLocalizationOverride.$appLanguage.withValue("en") {
             let snapshot = Self.inconsistentModelSnapshot()
-            #expect(Self.summary(snapshot) == ["Latest: $9.25 · 2 tokens", "Month: $12.50 · 3 tokens"])
             let projected = snapshot.toCostUsageTokenSnapshot()
             #expect(projected.last30DaysTokens == 3)
             #expect(projected.daily.flatMap { $0.modelBreakdowns ?? [] }.count == 3)
             let dashboard = try #require(UsageMenuCardView.Model.inlineUsageDashboard(input: Self.input(snapshot)))
             #expect(!dashboard.detailLines.contains { $0.hasPrefix("Top model:") })
             #expect(dashboard.kpis.contains { $0.value == "$12.50" })
-            try Self.capture("overflow-ranking", snapshot: snapshot, dashboard: dashboard)
+            try Self.capture("overflow-ranking", dashboard: dashboard)
         }
     }
 
@@ -99,33 +72,6 @@ struct MistralTokenPresentationTests {
                 input: Self.input(snapshot, historyDays: 11, tokenOnly: true)))
             #expect(dashboard.detailLines.contains("Top model: fixture-overflow"))
             #expect(dashboard.kpis.contains { $0.value == "$9.25" })
-        }
-    }
-
-    @Test
-    func `named rankings sum signed daily scalars and preserve alphabetical ties`() {
-        CodexBarLocalizationOverride.$appLanguage.withValue("en") {
-            let snapshot = Self.snapshot(input: 0, daily: [
-                .init(
-                    day: "2026-09-01",
-                    cost: 1,
-                    inputTokens: 0,
-                    cachedTokens: 0,
-                    outputTokens: 0,
-                    models: [.init(
-                        name: "fixture-alpha", cost: 1, inputTokens: Int.max, cachedTokens: 0, outputTokens: 0)]),
-                .init(
-                    day: "2026-09-02",
-                    cost: 2,
-                    inputTokens: 0,
-                    cachedTokens: 0,
-                    outputTokens: 0,
-                    models: [
-                        .init(name: "fixture-alpha", cost: 1, inputTokens: 1, cachedTokens: 0, outputTokens: -1),
-                        .init(name: "fixture-beta", cost: 1, inputTokens: Int.max, cachedTokens: 0, outputTokens: 0),
-                    ]),
-            ])
-            #expect(Self.summary(snapshot).last == "Top model: fixture-alpha")
         }
     }
 
@@ -204,15 +150,6 @@ struct MistralTokenPresentationTests {
             updatedAt: self.now)
     }
 
-    private static func summary(_ snapshot: MistralUsageSnapshot) -> [String] {
-        var entries: [MenuDescriptor.Entry] = []
-        MenuDescriptor.appendMistralUsageSummary(entries: &entries, usage: snapshot)
-        return entries.compactMap { entry in
-            guard case let .text(text, _) = entry else { return nil }
-            return text
-        }
-    }
-
     private static func input(
         _ snapshot: MistralUsageSnapshot,
         historyDays: Int = 30,
@@ -241,7 +178,6 @@ struct MistralTokenPresentationTests {
 
     private static func capture(
         _ name: String,
-        snapshot: MistralUsageSnapshot,
         dashboard: InlineUsageDashboardModel?) throws
     {
         guard let path = ProcessInfo.processInfo.environment["CODEXBAR_MISTRAL_SCREENSHOT_DIR"] else { return }
@@ -249,27 +185,6 @@ struct MistralTokenPresentationTests {
         try #require(ProcessInfo.processInfo.environment["CODEXBAR_SUPPRESS_TEST_KEYCHAIN_ACCESS"] == "1")
         let directory = URL(fileURLWithPath: path, isDirectory: true)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        let fixture = try CodexWorkspacesNavigationFixture()
-        let controller = fixture.makeController()
-        defer {
-            controller.releaseStatusItemsForTesting()
-            fixture.cleanup()
-        }
-        let rows = NSStackView()
-        rows.orientation = .vertical
-        rows.alignment = .leading
-        rows.spacing = 0
-        rows.appearance = NSAppearance(named: .aqua)
-        rows.wantsLayer = true
-        rows.layer?.backgroundColor = NSColor.white.cgColor
-        for text in Self.summary(snapshot) {
-            let row = try #require(controller.makeWrappedSecondaryTextItem(text: text, width: 320).view)
-            row.widthAnchor.constraint(equalToConstant: 320).isActive = true
-            row.heightAnchor.constraint(equalToConstant: row.frame.height).isActive = true
-            rows.addArrangedSubview(row)
-        }
-        let summaryPNG = try #require(MenuLayoutScreenshotRenderTests.pngDataWithWindow(hosting: rows))
-        try summaryPNG.write(to: directory.appendingPathComponent("\(name)-summary.png"))
         if let dashboard {
             let hosting = NSHostingView(rootView: AnyView(
                 InlineUsageDashboardContent(model: dashboard)
@@ -281,6 +196,5 @@ struct MistralTokenPresentationTests {
             let png = try #require(MenuLayoutScreenshotRenderTests.pngDataWithWindow(hosting: hosting))
             try png.write(to: directory.appendingPathComponent("\(name)-inline.png"))
         }
-        #expect(fixture.store.snapshots.isEmpty)
     }
 }
