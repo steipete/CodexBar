@@ -106,6 +106,11 @@ Mistral's [Beta Billing API](https://docs.mistral.ai/api/endpoint/beta/billing).
 `see_org_inference_usage`. API mode does not report billed spend, credit balance, or token history and
 cannot be combined with a saved cookie account. Auto and Web retain the existing browser-session path.
 
+Store the key with `codexbar config set-api-key --provider mistral --stdin`. A command-line `--source api`
+override applies only to that command. Persisting `"source": "api"` in Mistral's shared config also selects API
+allowances in the app and leaves saved cookie accounts inactive. Selecting a saved cookie account in the app
+returns to Web; editing an inactive saved account does not change the selected source.
+
 ## Troubleshooting
 
 ### "No Mistral session cookies found"
@@ -125,8 +130,11 @@ again. If every browser session is expired too, sign in to Mistral Admin again.
 
 ### Included allowance, credits, or Vibe plan usage are missing
 
-The billing usage request is required. Subscription allowances, credits, and Vibe usage are best-effort; if an
-optional source fails or does not expose data for the account, CodexBar keeps the main Mistral usage result.
+Subscription allowances, credits, and Vibe usage are best-effort; if an optional source fails, CodexBar keeps
+valid billing usage. If billing returns an unavailable endpoint (404/410), a server error, or an unreadable report,
+CodexBar keeps usable allowances or credits from the same browser session instead. Missing spend and token history
+stay unavailable, never zero. If no supplemental data is usable, the refresh still fails; rejected sessions retain
+normal browser recovery. Authentication and rate-limit errors do not trigger these supplemental requests.
 
 ## Related Files
 

@@ -72,7 +72,7 @@ enum MistralBudgetError: LocalizedError, Equatable {
         case .rejectedKey: "Mistral rejected the API key. Check that it grants see_org_inference_usage."
         case .noBudget: "Mistral's billing API did not return usable allowances."
         case .network: "Could not reach the Mistral billing API."
-        case let .http(status): "Mistral billing budget request failed (HTTP \(status))."
+        case .http: "Mistral billing budget request failed."
         }
     }
 }
