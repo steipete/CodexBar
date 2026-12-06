@@ -64,6 +64,11 @@ the refresh before any CLI command starts and preserves last-good usage through 
 Any HTTP response establishes reachability. Manual refreshes skip this preflight. `--no-interactive` disables
 the chat loop, not browser authentication; the preflight contains offline background sign-in attempts.
 
+Every CodexBar-owned `kiro-cli` child (version detection, `whoami`, CLI `/usage` and `/context` fallbacks across pipe
+and PTY transports, and login flows) receives `KIRO_NO_AUTO_UPDATE=1`, preventing passive refreshes or bounded probes
+from starting background CLI self-updates. This per-child override leaves user-launched terminal sessions and saved
+`app.disableAutoupdates` settings unchanged.
+
 ## Output format (example)
 
 ```

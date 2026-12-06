@@ -357,7 +357,18 @@ public struct KiroStatusProbe: Sendable {
     private let contextProbeTimeout: TimeInterval
     private let pipeTimeoutCap: TimeInterval
     private let pipeProcessRegistry: PipeProcessRegistry
+    @ProcessEnvironment private var baseEnvironment: [String: String]?
     private let usageLimitsFetcher: @Sendable () async throws -> KiroUsageLimits
+
+    public static let disableAutoUpdateEnvironmentKey = "KIRO_NO_AUTO_UPDATE"
+
+    public static func childEnvironment(
+        _ environment: [String: String] = ProcessInfo.processInfo.environment) -> [String: String]
+    {
+        var environment = environment
+        environment[self.disableAutoUpdateEnvironmentKey] = "1"
+        return environment
+    }
 
     public init() {
         self.init(
@@ -372,6 +383,7 @@ public struct KiroStatusProbe: Sendable {
         contextProbeTimeout: TimeInterval = 8.0,
         pipeTimeoutCap: TimeInterval = 5.0,
         pipeProcessRegistry: PipeProcessRegistry = .live,
+        baseEnvironment: [String: String]? = nil,
         usageLimitsFetcher: @escaping @Sendable () async throws -> KiroUsageLimits = {
             throw KiroUsageLimitsError.credentialsUnavailable("not configured in tests")
         })
@@ -382,16 +394,31 @@ public struct KiroStatusProbe: Sendable {
         self.contextProbeTimeout = contextProbeTimeout
         self.pipeTimeoutCap = pipeTimeoutCap
         self.pipeProcessRegistry = pipeProcessRegistry
+        self.baseEnvironment = baseEnvironment
         self.usageLimitsFetcher = usageLimitsFetcher
+    }
+
+    private func resolvedBaseEnvironment() -> [String: String] {
+        Self.childEnvironment(self.baseEnvironment ?? ProcessInfo.processInfo.environment)
     }
 
     private static let logger = CodexBarLog.logger(LogCategories.provider(.kiro))
 
     public static func detectVersion() -> String? {
-        guard let path = TTYCommandRunner.which("kiro-cli"),
+        self.detectVersion(
+            binaryResolver: { TTYCommandRunner.which("kiro-cli") },
+            environment: ProcessInfo.processInfo.environment)
+    }
+
+    static func detectVersion(
+        binaryResolver: () -> String?,
+        environment: [String: String] = ProcessInfo.processInfo.environment) -> String?
+    {
+        guard let path = binaryResolver(),
               let output = ProviderVersionDetector.run(
                   path: path,
                   args: ["--version"],
+                  environment: self.childEnvironment(environment),
                   mergeStandardError: true)
         else {
             self.logger.debug("kiro-cli version detection failed")
@@ -692,7 +719,10 @@ public struct KiroStatusProbe: Sendable {
         let stdoutPipe = Pipe()
         let stderrPipe = Pipe()
 
-        var env = TTYCommandRunner.enrichedEnvironment()
+        let baseEnv = self.resolvedBaseEnvironment()
+        var env = TTYCommandRunner.enrichedEnvironment(
+            baseEnv: baseEnv,
+            home: baseEnv["HOME"] ?? NSHomeDirectory())
         env["TERM"] = "xterm-256color"
 
         guard self.pipeProcessRegistry.beginLaunch() else {
@@ -824,6 +854,7 @@ public struct KiroStatusProbe: Sendable {
             throw KiroStatusProbeError.cliNotFound
         }
         do {
+            let baseEnv = self.resolvedBaseEnvironment()
             let result = try TTYCommandRunner().run(
                 binary: binary,
                 send: "",
@@ -833,6 +864,7 @@ public struct KiroStatusProbe: Sendable {
                     timeout: timeout,
                     idleTimeout: idleTimeout,
                     extraArgs: arguments,
+                    baseEnvironment: baseEnv,
                     returnOnEmptyProcessExit: true,
                     cancellationCheck: {
                         cancellationState.isCancelled || Task<Never, Never>.isCancelled

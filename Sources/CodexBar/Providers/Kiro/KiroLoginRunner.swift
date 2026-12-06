@@ -9,7 +9,7 @@ enum KiroLoginRunner {
         loginPATH: [String]? = LoginShellPathCache.shared.current,
         onProgress: (@Sendable (String) -> Void)? = nil) async -> CLILoginRunner.Result
     {
-        var env = environment
+        var env = KiroStatusProbe.childEnvironment(environment)
         env["PATH"] = PathBuilder.effectivePATH(
             purposes: [.rpc, .tty, .nodeTooling],
             env: env,

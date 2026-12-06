@@ -199,6 +199,83 @@ extension KiroStatusProbeTests {
         #expect(kill(processID, 0) == -1)
     }
 
+    @Test
+    func `child environment sets KIRO_NO_AUTO_UPDATE without dropping ambient keys`() {
+        let child = KiroStatusProbe.childEnvironment([
+            "AWS_REGION": "us-east-1",
+            "KIRO_NO_AUTO_UPDATE": "0",
+        ])
+
+        #expect(child["KIRO_NO_AUTO_UPDATE"] == "1")
+        #expect(child["AWS_REGION"] == "us-east-1")
+    }
+
+    @Test
+    func `version detection passes KIRO_NO_AUTO_UPDATE to kiro-cli`() throws {
+        let cliURL = try self.makeTTYCLI(
+            """
+            #!/bin/sh
+            [ "${KIRO_NO_AUTO_UPDATE:-}" = "1" ] || exit 42
+            if [ "$1" = "--version" ]; then
+              printf 'kiro-cli 3.8.1\\n'
+              exit 0
+            fi
+            exit 1
+            """)
+        defer { self.removeTTYFixture(cliURL: cliURL, files: []) }
+
+        let version = KiroStatusProbe.detectVersion(
+            binaryResolver: { cliURL.path },
+            environment: ["KIRO_NO_AUTO_UPDATE": "0", "PATH": "/usr/bin:/bin"])
+
+        #expect(version == "3.8.1")
+    }
+
+    @Test
+    func `pipe and PTY probes pass KIRO_NO_AUTO_UPDATE to kiro-cli`() async throws {
+        let guardLog = Self.temporaryMarker("update-guard", pathExtension: "log")
+        let cliURL = try self.makeTTYCLI(
+            """
+            #!/bin/sh
+            [ "${KIRO_NO_AUTO_UPDATE:-}" = "1" ] || exit 42
+            if [ "$1" = "whoami" ]; then
+              if [ ! -t 1 ]; then
+                printf 'pipe-whoami:%s\\n' "${KIRO_NO_AUTO_UPDATE:-missing}" >> '\(guardLog.path)'
+                exit 1
+              fi
+              printf 'pty-whoami:%s\\n' "${KIRO_NO_AUTO_UPDATE:-missing}" >> '\(guardLog.path)'
+              printf 'Logged in with Google\\nEmail: person@example.com\\n'
+              exit 0
+            fi
+            if [ "$1" = "chat" ] && [ "$3" = "/usage" ]; then
+              printf 'pipe-usage:%s\\n' "${KIRO_NO_AUTO_UPDATE:-missing}" >> '\(guardLog.path)'
+              printf 'Estimated Usage | resets on 2026-06-01 | KIRO FREE\\n'
+              printf 'Credits (12.50 of 50 covered in plan)\\n'
+              printf '████████████████████ 25%%\\n'
+              exit 0
+            fi
+            if [ "$1" = "chat" ] && [ "$3" = "/context" ]; then
+              exit 0
+            fi
+            exit 1
+            """)
+        defer { self.removeTTYFixture(cliURL: cliURL, files: [guardLog]) }
+
+        var env = ProcessInfo.processInfo.environment
+        env["KIRO_NO_AUTO_UPDATE"] = "0"
+        let probe = KiroStatusProbe(
+            cliBinaryResolver: { cliURL.path },
+            baseEnvironment: env)
+        let snapshot = try await probe.fetch()
+
+        #expect(snapshot.planName == "KIRO FREE")
+        #expect(snapshot.accountEmail == "person@example.com")
+        let recorded = try String(contentsOf: guardLog, encoding: .utf8)
+        #expect(recorded.contains("pipe-whoami:1"))
+        #expect(recorded.contains("pty-whoami:1"))
+        #expect(recorded.contains("pipe-usage:1"))
+    }
+
     private static func temporaryMarker(_ name: String, pathExtension: String = "started") -> URL {
         FileManager.default.temporaryDirectory
             .appendingPathComponent("codexbar-kiro-\(name)-\(UUID().uuidString)")

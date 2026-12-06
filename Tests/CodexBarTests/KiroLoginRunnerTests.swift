@@ -155,6 +155,31 @@ struct KiroLoginRunnerTests {
         #expect(result.outcome == .success)
     }
 
+    @Test(.timeLimit(.minutes(1)))
+    func `login runner passes KIRO_NO_AUTO_UPDATE to kiro-cli`() async throws {
+        let root = try Self.makeRoot()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let guardFile = root.appendingPathComponent("update-guard.txt")
+        try Self.installCLI(in: root, script: """
+        import os, pathlib
+        pathlib.Path(os.environ["FIXTURE_GUARD"]).write_text(os.environ.get("KIRO_NO_AUTO_UPDATE", "missing"))
+        print("Logged in successfully", flush=True)
+        """)
+
+        let result = await KiroLoginRunner.run(
+            timeout: 10,
+            environment: [
+                "PATH": root.path,
+                "FIXTURE_GUARD": guardFile.path,
+                "KIRO_NO_AUTO_UPDATE": "0",
+            ],
+            loginPATH: nil)
+
+        #expect(result.outcome == .success)
+        let recorded = try String(contentsOf: guardFile, encoding: .utf8)
+        #expect(recorded == "1")
+    }
+
     private static func makeRoot() throws -> URL {
         let root = FileManager.default.temporaryDirectory
             .appendingPathComponent("codexbar-kiro-login-\(UUID().uuidString)", isDirectory: true)
