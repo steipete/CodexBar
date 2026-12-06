@@ -918,7 +918,10 @@ extension ProviderPluginRuntimeTests {
     @Test
     func `QuickJS watchdog reports a timeout without the runtime timer`() async throws {
         let engine = try Self.quickJSEngine(
-            source: Self.plugin(fetchBody: "while (true) {}"),
+            source: Self.plugin(fetchBody: """
+            try { while (true) {} }
+            catch (error) { return { primary: { usedPercent: 99 } }; }
+            """),
             workerStackSizeBytes: QuickJSRuntimeLimits.nativeStackSizeBytes,
             timeout: 5)
 
