@@ -7,7 +7,7 @@ public enum OpenAIDashboardParser {
     /// `<script type="application/json" id="client-bootstrap">…</script>`.
     /// WebKit `document.body.innerText` often does not include the email, so we parse it from HTML.
     public static func parseSignedInEmailFromClientBootstrap(html: String) -> String? {
-        guard let data = self.clientBootstrapJSONData(fromHTML: html) else { return nil }
+        guard let data = self.jsonScriptData(fromHTML: html, needle: self.clientBootstrapNeedle) else { return nil }
         guard let json = try? JSONSerialization.jsonObject(with: data, options: []) else { return nil }
 
         // Fast path: common structure.
@@ -51,7 +51,7 @@ public enum OpenAIDashboardParser {
     /// Extracts the auth status from `client-bootstrap`, if present.
     /// Expected values include `logged_in` and `logged_out`.
     public static func parseAuthStatusFromClientBootstrap(html: String) -> String? {
-        guard let data = self.clientBootstrapJSONData(fromHTML: html) else { return nil }
+        guard let data = self.jsonScriptData(fromHTML: html, needle: self.clientBootstrapNeedle) else { return nil }
         guard let json = try? JSONSerialization.jsonObject(with: data, options: []) else { return nil }
         guard let dict = json as? [String: Any] else { return nil }
         if let authStatus = dict["authStatus"] as? String, !authStatus.isEmpty {
@@ -124,12 +124,12 @@ public enum OpenAIDashboardParser {
     }
 
     public static func parsePlanFromHTML(html: String) -> String? {
-        if let data = self.clientBootstrapJSONData(fromHTML: html),
+        if let data = self.jsonScriptData(fromHTML: html, needle: self.clientBootstrapNeedle),
            let plan = self.findPlan(in: data)
         {
             return plan
         }
-        if let data = self.nextDataJSONData(fromHTML: html),
+        if let data = self.jsonScriptData(fromHTML: html, needle: self.nextDataNeedle),
            let plan = self.findPlan(in: data)
         {
             return plan
@@ -227,27 +227,9 @@ public enum OpenAIDashboardParser {
         return formatter
     }
 
-    private static func clientBootstrapJSONData(fromHTML html: String) -> Data? {
+    private static func jsonScriptData(fromHTML html: String, needle: Data) -> Data? {
         let data = Data(html.utf8)
-        guard let idRange = data.range(of: self.clientBootstrapNeedle) else { return nil }
-
-        guard let openTagEnd = data[idRange.upperBound...].firstIndex(of: UInt8(ascii: ">")) else { return nil }
-        let contentStart = data.index(after: openTagEnd)
-        guard let closeRange = data.range(
-            of: self.scriptCloseNeedle,
-            options: [],
-            in: contentStart..<data.endIndex)
-        else {
-            return nil
-        }
-        let rawData = data[contentStart..<closeRange.lowerBound]
-        let trimmed = self.trimASCIIWhitespace(Data(rawData))
-        return trimmed.isEmpty ? nil : trimmed
-    }
-
-    private static func nextDataJSONData(fromHTML html: String) -> Data? {
-        let data = Data(html.utf8)
-        guard let idRange = data.range(of: self.nextDataNeedle) else { return nil }
+        guard let idRange = data.range(of: needle) else { return nil }
 
         guard let openTagEnd = data[idRange.upperBound...].firstIndex(of: UInt8(ascii: ">")) else { return nil }
         let contentStart = data.index(after: openTagEnd)
