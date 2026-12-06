@@ -5,14 +5,6 @@ struct OllamaProviderImplementation: ProviderImplementation {
     let id: UsageProvider = .ollama
 
     @MainActor
-    func observeSettings(_ settings: SettingsStore) {
-        _ = settings.ollamaUsageDataSource
-        _ = settings.ollamaAPIToken
-        _ = settings.ollamaCookieSource
-        _ = settings.ollamaCookieHeader
-    }
-
-    @MainActor
     func sourceMode(context: ProviderSourceModeContext) -> ProviderSourceMode {
         context.settings.ollamaUsageDataSource
     }

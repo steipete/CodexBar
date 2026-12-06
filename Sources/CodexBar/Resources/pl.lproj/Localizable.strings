@@ -2890,3 +2890,8 @@
 "claude_cost_unlisted_account" = "Konto spoza listy %@";
 "Total usage is unavailable. Sign in to Kimi in a browser or the Desktop app, then refresh." = "Łączne użycie jest niedostępne. Zaloguj się do Kimi w przeglądarce lub aplikacji desktopowej, a następnie odśwież.";
 "≈ %@ credits/day" = "≈ %@ kredytów/dzień";
+"Weekly reset" = "Reset tygodniowy";
+"G W" = "G T";
+"C/G W" = "C/G T";
+"Gemini weekly" = "Gemini tygodniowo";
+"Claude/GPT weekly" = "Claude/GPT tygodniowo";

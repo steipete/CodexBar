@@ -5,11 +5,6 @@ struct WarpProviderImplementation: ProviderImplementation {
     let id: UsageProvider = .warp
 
     @MainActor
-    func observeSettings(_ settings: SettingsStore) {
-        _ = settings[providerConfig: .warp, field: .apiKey]
-    }
-
-    @MainActor
     func settingsFields(context: ProviderSettingsContext) -> [ProviderSettingsFieldDescriptor] {
         [
             ProviderSettingsFieldDescriptor(

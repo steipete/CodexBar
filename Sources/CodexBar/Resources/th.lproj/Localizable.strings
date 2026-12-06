@@ -2889,3 +2889,8 @@
 "claude_cost_unlisted_account" = "บัญชีที่ไม่อยู่ในรายการ %@";
 "Total usage is unavailable. Sign in to Kimi in a browser or the Desktop app, then refresh." = "ไม่สามารถดูการใช้งานทั้งหมดได้ ลงชื่อเข้าใช้ Kimi ในเบราว์เซอร์หรือแอปเดสก์ท็อปแล้วรีเฟรช";
 "≈ %@ credits/day" = "ประมาณ %@ เครดิต/วัน";
+"Weekly reset" = "รีเซ็ตรายสัปดาห์";
+"G W" = "G สัปดาห์";
+"C/G W" = "C/G สัปดาห์";
+"Gemini weekly" = "Gemini รายสัปดาห์";
+"Claude/GPT weekly" = "Claude/GPT รายสัปดาห์";

@@ -432,6 +432,10 @@ Enterprise spend details depend on the selected source. Auto stops at the first 
 it does not import a missing monthly spend cap from a different session. Select **Web API (cookies)** for
 browser-only billing details, and enable **Show credits and extra usage** to display them.
 
+OAuth spend-only responses with a null monthly limit show **Extra usage → This month** in dollars, including zero
+spend. Their JSON cost has `limit: 0` and `period: "This month"` to represent uncapped spend; the menu has no quota
+meter and CLI text omits the cap denominator. Existing extra-usage visibility controls apply.
+
 ## Extra usage rollover
 
 For Claude spend-only accounts, positive monthly caps use the shared usage-window presentation: one Meter bar,
@@ -448,6 +452,17 @@ observation, applying [Anthropic's documented spend-limit period](https://platfo
 to all Claude monthly caps. Reset text uses local time (November 1 UTC can appear as October 31 in the Americas);
 the metric tooltip identifies the inference. Shared calendar-month pace uses the actual 28–31-day month.
 Changing a cap changes the percentage, not its rollover. A stale observation does not advance into a new month.
+
+## Weekly usage by product
+
+- Web usage responses carry `seven_day_breakdown.rows`, each with `key`, `display_name`, and `percent`: that
+  product's share of this week's usage (Claude Code, Chats, Cowork, Other). OAuth responses use the same decoder.
+- CodexBar lists nonzero shares, largest first, in a **Usage breakdown** detail section beneath the weekly bar and in
+  CLI output. Shares are not separate quotas and never change the weekly percentage.
+- The section needs the weekly window from the same response. A malformed row, or shares that do not add up to about
+  100%, drops the whole breakdown and leaves the weekly window intact.
+- The combined `seven_day` window owns this split; an OAuth-app-only weekly fallback never borrows it. Duplicate
+  product keys also omit the breakdown, preserving distinct row identities.
 
 ## Cloud-session credits
 
@@ -482,7 +497,7 @@ The accepted multi-account design in
   [`cswap`](https://github.com/realiti4/claude-swap) executable (for example `~/.local/bin/cswap`) in the field
   directly beneath the enabled toggle. The path field and its help are hidden while the integration is off.
 - tcr source: [tcr](https://github.com/dhkts1/teamclaude-rs) prints the same list schema v1 from `tcr list --json`.
-  Pick "tcr" in the Source picker shown while the integration is on (config key `claudeSwapSource: "tcr"`) and set
+  Pick "tcr" in the Source picker above the executable field (config key `claudeSwapSource: "tcr"`) and set
   the path to the `tcr` executable. CodexBar then runs `tcr list --json` and `tcr --version` with the same bounds,
   parser and isolation rules; cards are labelled `tcr` and identity is `tcr:<slot>`. tcr pools its accounts and
   routes each request itself, so its list reports no active account and `supportsAccountSwitching: false`: no row

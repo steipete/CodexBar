@@ -2855,3 +2855,8 @@
 "claude_cost_unlisted_account" = "목록에 없는 계정 %@";
 "Total usage is unavailable. Sign in to Kimi in a browser or the Desktop app, then refresh." = "총 사용량을 확인할 수 없습니다. 브라우저나 데스크톱 앱에서 Kimi에 로그인한 후 새로 고치세요.";
 "≈ %@ credits/day" = "하루 약 %@ 크레딧";
+"Weekly reset" = "주간 초기화";
+"G W" = "G 주";
+"C/G W" = "C/G 주";
+"Gemini weekly" = "Gemini 주간";
+"Claude/GPT weekly" = "Claude/GPT 주간";

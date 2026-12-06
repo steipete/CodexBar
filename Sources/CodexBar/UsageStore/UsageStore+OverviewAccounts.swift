@@ -5,6 +5,7 @@ struct MergedOverviewRow {
     let provider: ProviderInstanceID
     let accountID: String?
     let model: UsageMenuCardView.Model?
+    let weeklyResetAt: Date?
 
     var id: String {
         self.provider.rawValue + (self.accountID.map { "/account/" + $0 } ?? "")
@@ -33,28 +34,42 @@ extension UsageStore {
                 tokenAccountID: accountSnapshot.account.id)))
     }
 
-    /// Expand only the already-selected providers; account rows do not consume provider slots.
+    /// Expand the visible providers; account rows do not consume provider slots.
     func mergedOverviewRows(
         for providers: [ProviderInstanceID],
-        claudeSwapInspectedAccountID: ProviderAccountIdentity? = nil) -> [MergedOverviewRow]
+        claudeSwapInspectedAccountID: ProviderAccountIdentity? = nil,
+        now: Date = .now) -> [MergedOverviewRow]
     {
-        providers.flatMap { instanceID -> [MergedOverviewRow] in
+        let sortByWeeklyReset = self.settings.providersSortedByWeeklyReset
+        let rows = providers.flatMap { instanceID -> [MergedOverviewRow] in
             guard let provider = instanceID.firstPartyProvider else {
-                return UserProviderPluginRegistry.plugin(for: instanceID) == nil
-                    ? [] : [MergedOverviewRow(provider: instanceID, accountID: nil, model: nil)]
+                guard UserProviderPluginRegistry.plugin(for: instanceID) != nil else { return [] }
+                return [MergedOverviewRow(
+                    provider: instanceID,
+                    accountID: nil,
+                    model: nil,
+                    weeklyResetAt: WeeklyResetOrder.nextReset(in: self.snapshot(for: instanceID), now: now))]
             }
             let accounts = self.mergedOverviewAccountRows(
-                for: provider, inspectedAccountID: claudeSwapInspectedAccountID)
+                for: provider, inspectedAccountID: claudeSwapInspectedAccountID, now: now)
             if !accounts.isEmpty { return accounts }
             let model = self.menuCardModel(for: provider)
-            return model.isOverviewErrorOnly ? [] : [MergedOverviewRow(
-                provider: instanceID, accountID: nil, model: model)]
+            guard !model.isOverviewErrorOnly else { return [] }
+            return [MergedOverviewRow(
+                provider: instanceID,
+                accountID: nil,
+                model: model,
+                weeklyResetAt: sortByWeeklyReset
+                    ? WeeklyResetOrder.nextReset(in: self.presentationSnapshot(for: provider), now: now)
+                    : nil)]
         }
+        return sortByWeeklyReset ? WeeklyResetOrder.sorted(rows, nextReset: \.weeklyResetAt) : rows
     }
 
     private func mergedOverviewAccountRows(
         for provider: UsageProvider,
-        inspectedAccountID: ProviderAccountIdentity?) -> [MergedOverviewRow]
+        inspectedAccountID: ProviderAccountIdentity?,
+        now: Date) -> [MergedOverviewRow]
     {
         let allAccounts = self.settings.mergedOverviewAllAccounts
         if let display = self.claudeSwapMenuDisplay(for: provider, inspectedAccountID: inspectedAccountID) {
@@ -72,7 +87,8 @@ extension UsageStore {
                 return MergedOverviewRow(
                     provider: provider.instanceID,
                     accountID: allAccounts ? account.id.source + ":" + account.id.opaqueID : nil,
-                    model: model)
+                    model: model,
+                    weeklyResetAt: WeeklyResetOrder.nextReset(in: account.snapshot, now: now))
             }
         }
         guard allAccounts else { return [] }
@@ -89,7 +105,11 @@ extension UsageStore {
                 }
                 var model = self.codexAccountMenuCardModel(for: account, accountSnapshot: record)
                 if let label = labels[account.id] { model?.email = label }
-                return MergedOverviewRow(provider: provider.instanceID, accountID: account.id, model: model)
+                return MergedOverviewRow(
+                    provider: provider.instanceID,
+                    accountID: account.id,
+                    model: model,
+                    weeklyResetAt: WeeklyResetOrder.nextReset(in: record?.snapshot, now: now))
             }
         }
         let accounts = self.settings.tokenAccounts(for: provider)
@@ -101,7 +121,8 @@ extension UsageStore {
             return MergedOverviewRow(
                 provider: provider.instanceID,
                 accountID: account.id.uuidString,
-                model: self.tokenAccountMenuCardModel(for: provider, accountSnapshot: record))
+                model: self.tokenAccountMenuCardModel(for: provider, accountSnapshot: record),
+                weeklyResetAt: WeeklyResetOrder.nextReset(in: record.snapshot, now: now))
         }
     }
 }

@@ -2888,3 +2888,8 @@
 "claude_cost_unlisted_account" = "Обліковий запис поза списком %@";
 "Total usage is unavailable. Sign in to Kimi in a browser or the Desktop app, then refresh." = "Загальне використання недоступне. Увійдіть у Kimi у браузері або в застосунку для комп'ютера й оновіть.";
 "≈ %@ credits/day" = "≈ %@ кредитів/день";
+"Weekly reset" = "Щотижневе скидання";
+"G W" = "G Т";
+"C/G W" = "C/G Т";
+"Gemini weekly" = "Gemini за тиждень";
+"Claude/GPT weekly" = "Claude/GPT за тиждень";

@@ -2886,3 +2886,8 @@
 "claude_cost_unlisted_account" = "Compte non répertorié %@";
 "Total usage is unavailable. Sign in to Kimi in a browser or the Desktop app, then refresh." = "L'utilisation totale est indisponible. Connectez-vous à Kimi dans un navigateur ou dans l'app de bureau, puis actualisez.";
 "≈ %@ credits/day" = "≈ %@ crédits/jour";
+"Weekly reset" = "Réinitialisation hebdomadaire";
+"G W" = "G S";
+"C/G W" = "C/G S";
+"Gemini weekly" = "Gemini hebdomadaire";
+"Claude/GPT weekly" = "Claude/GPT hebdomadaire";

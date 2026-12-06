@@ -390,9 +390,11 @@ Quota values, account ownership, and family selection remain unchanged.
   metrics retain their existing selection policies.
 - To pin both weekly allowances, open **Settings → Display → Menu Bar → Layout**, select **Antigravity**,
   and add **Gemini weekly %** and **Claude/GPT weekly %** from Usage. Add a **Line break** between them for
-  a stacked display. These choices appear when the corresponding known quota-summary windows are available;
-  a missing or unknown family allowance hides only its token, without substituting its session quota or the
-  other family's weekly quota. The existing **Weekly %** token still shows the most constrained family.
+  a stacked display. In English, the menu bar uses `G W` and `C/G W`, respectively; labels are localized and
+  VoiceOver keeps the full titles. These choices appear when the corresponding known quota-summary windows
+  are available. A saved token shows a dash for a missing or unknown family allowance, without substituting
+  its session quota or the other family's weekly quota. The existing **Weekly %** token still shows the most
+  constrained family.
 - Antigravity reports every model family the plan covers, so an account that only uses Gemini still receives a
   Claude/GPT pair pinned at 0%. Menu cards and widgets hide a family once every lane in it reports known zero usage.
   A family with unknown usage stays visible, and every family remains visible when all are untouched, for example
@@ -494,7 +496,15 @@ Incomplete reads that return validated rows may publish those rows, with their t
 the menu, Usage & Spend, exported JSON, and the CLI; they never establish empty history. A partial refresh preserves any previously complete report for the same source and history scope, independently for the menu and dashboard. A pricing rescan also preserves a complete first scan if the files become partial meanwhile. Neither regular refresh nor the dashboard publishes unavailable results as confirmed
 zero. Failed or retained-partial dashboard attempts do not acknowledge successful incorporation of a refresh trigger. Overflowed aggregate
 totals remain unknown rather than becoming saturated or wrapping.
-Hard database-count, row-count, cumulative-byte, or duration budget exhaustion does not publish a newly truncated report; it remains unavailable and preserves prior complete history.
+SQLite database-count, row-count, cumulative-byte, and duration limits bound each refresh batch. Validated conversations
+are cached using the cost scanner's atomic fragment/manifest storage, so later refreshes resume unfinished work instead
+of decoding the same prefix again. A batch that stops early publishes the validated conversations as partial history,
+subject to the same lower-bound labeling and prior-complete-report rules. Coverage becomes complete only after
+discovery and every conversation finish successfully. Database and WAL file identity, size, and nanosecond modification
+time are checked before reuse and after reading; changes discard that conversation's cached result. SHM read marks do
+not invalidate usage. Parser/cache-version changes start a fresh scan. The cache contains typed usage metadata,
+not prompts or conversation text, and is stored under the refresh environment's HOME cache directory.
+JSONL fallback retains its existing hard-exhaustion behavior.
 Schema-budget exhaustion withholds only the database whose schema exceeded a limit. Validated rows from the other databases remain partial history, subject to the same lower-bound labeling and prior-complete-report rules.
 
 The schema evidence is [Tokscale's pinned SQLite parser](https://github.com/junhoyeo/tokscale/blob/62ca1eb1677556972ba963fdfa3a41ab23c1eb4b/crates/tokscale-core/src/sessions/antigravity_cli.rs),
@@ -551,10 +561,13 @@ explicit usage timestamps, including equality with session start: equality does 
 generation from the producer's fallback. Identical session/line
 copies deduplicate, while contradictory copies remain partial.
 
-One cancellable job on `CostUsageScanExecutor` owns discovery, SQL, decoding, and fallback. Limits are 500 files,
+One cancellable job on `CostUsageScanExecutor` owns discovery, SQL, decoding, and fallback. Limits are 500 newly read files per batch,
 10,000 directory entries, 10,000 rows per file, 100,000 rows overall, 16 MiB per record, 64 MiB per file,
 512 MiB of attempted payload bytes overall, and a 30-second cooperative scan deadline. Rejected rows consume the budget;
-exactly 500 complete databases are accepted. Discovery is incremental and JSONL is read in bounded chunks.
+unchanged cached conversations do not consume the SQL row/byte/file allowances. Discovery still inspects every immediate
+directory entry (up to its safety limit) rather than filtering history by file mtime. JSONL is read in bounded chunks.
+A single conversation must fit the per-file and per-batch safeguards; an oversized or malformed conversation remains
+incomplete without preventing later conversations from being scanned.
 Schema inspection bounds each catalogue walk to 128 entries and each table to 64 columns (one additional row detects
 truncation), with a shared 64 KiB allowance per database for inspected schema text and the same cooperative deadline/cancellation.
 An ordinary conversation database uses a few hundred bytes of that allowance. A job-wide allowance let a long history of

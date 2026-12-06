@@ -2890,3 +2890,8 @@
 "claude_cost_unlisted_account" = "Listelenmeyen hesap %@";
 "Total usage is unavailable. Sign in to Kimi in a browser or the Desktop app, then refresh." = "Toplam kullanım kullanılamıyor. Kimi'ye bir tarayıcıda veya masaüstü uygulamasında oturum açıp yenileyin.";
 "≈ %@ credits/day" = "≈ %@ kredi/gün";
+"Weekly reset" = "Haftalık sıfırlama";
+"G W" = "G H";
+"C/G W" = "C/G H";
+"Gemini weekly" = "Gemini haftalık";
+"Claude/GPT weekly" = "Claude/GPT haftalık";
