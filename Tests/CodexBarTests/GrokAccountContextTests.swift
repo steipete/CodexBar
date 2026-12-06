@@ -400,16 +400,11 @@ private struct GrokAccountFixture: Sendable {
             "GROK_CLI_PATH": self.home.appendingPathComponent("missing-grok").path,
             "PATH": self.home.path,
         ]
-        return ProviderFetchContext(
+        return ProviderFetchTestFixture.make(
             runtime: .cli,
             sourceMode: sourceMode,
             includeCredits: true,
-            webTimeout: 1,
-            webDebugDumpHTML: false,
-            verbose: false,
             env: environment,
-            settings: nil,
-            fetcher: UsageFetcher(environment: environment),
             claudeFetcher: ClaudeUsageFetcher(browserDetection: browserDetection),
             browserDetection: browserDetection)
     }

@@ -225,21 +225,17 @@ struct GrokRemainingResetsRoutingTests {
         let home = grokHome ?? FileManager.default.temporaryDirectory
             .appendingPathComponent("CodexBar-GrokResetRouting-\(UUID().uuidString)", isDirectory: true)
         let browserDetection = BrowserDetection(cacheTTL: 0)
-        return ProviderFetchContext(
+        return ProviderFetchTestFixture.make(
             runtime: .cli,
             sourceMode: .web,
             includeCredits: true,
             includeOptionalUsage: includeOptionalUsage,
             requiresOptionalUsageCompleteness: requiresOptionalUsageCompleteness,
-            webTimeout: 1,
-            webDebugDumpHTML: false,
-            verbose: false,
             env: [
                 "GROK_HOME": home.path,
                 "GROK_CLI_PATH": home.appendingPathComponent("missing-grok").path,
                 "PATH": home.path,
             ],
-            settings: nil,
             fetcher: UsageFetcher(),
             claudeFetcher: ClaudeUsageFetcher(browserDetection: browserDetection),
             browserDetection: browserDetection)

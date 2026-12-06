@@ -32,17 +32,11 @@ struct BifrostSettingsTests {
             (["BIFROST_API_KEY": "fixture-key", "BIFROST_BASE_URL": "https://bifrost.example.com"], true),
             (["BIFROST_API_KEY": "fixture-key", "BIFROST_BASE_URL": "http://public.example.com"], true),
         ] {
-            let context = ProviderFetchContext(
+            let context = ProviderFetchTestFixture.make(
                 runtime: .cli,
                 sourceMode: .api,
-                includeCredits: false,
-                webTimeout: 1,
-                webDebugDumpHTML: false,
-                verbose: false,
                 env: environment,
-                settings: nil,
-                fetcher: UsageFetcher(environment: environment),
-                claudeFetcher: BifrostUnusedClaudeFetcher(),
+                claudeFetcher: ProviderTestClaudeFetcher(error: CancellationError(), debug: "unused"),
                 browserDetection: BrowserDetection(
                     homeDirectory: "/nonexistent/bifrost-fixture",
                     fileExists: { _ in false },
@@ -77,10 +71,4 @@ struct BifrostSettingsTests {
             }
         }
     }
-}
-
-private struct BifrostUnusedClaudeFetcher: ClaudeUsageFetching {
-    func detectVersion() -> String? { nil }
-    func loadLatestUsage(model _: String) async throws -> ClaudeUsageSnapshot { throw CancellationError() }
-    func debugRawProbe(model _: String) async -> String { "unused" }
 }

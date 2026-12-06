@@ -9,20 +9,6 @@ import SweetCookieKit
 
 @Suite(.serialized)
 struct MiMoProviderTests {
-    private struct StubClaudeFetcher: ClaudeUsageFetching {
-        func loadLatestUsage(model _: String) async throws -> ClaudeUsageSnapshot {
-            throw ClaudeUsageError.parseFailed("stub")
-        }
-
-        func debugRawProbe(model _: String) async -> String {
-            "stub"
-        }
-
-        func detectVersion() -> String? {
-            nil
-        }
-    }
-
     @Test
     func `cookie header normalizer keeps required mimo cookies`() {
         let raw = """
@@ -1604,17 +1590,12 @@ extension MiMoProviderTests {
         environment: [String: String] = [:]) -> ProviderFetchContext
     {
         let browserDetection = BrowserDetection(cacheTTL: 0)
-        return ProviderFetchContext(
+        return ProviderFetchTestFixture.make(
             runtime: .app,
             sourceMode: sourceMode,
-            includeCredits: false,
-            webTimeout: 1,
-            webDebugDumpHTML: false,
-            verbose: false,
             env: environment,
             settings: settings,
             fetcher: UsageFetcher(environment: [:]),
-            claudeFetcher: StubClaudeFetcher(),
             browserDetection: browserDetection)
     }
 

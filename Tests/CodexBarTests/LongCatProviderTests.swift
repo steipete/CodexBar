@@ -49,13 +49,9 @@ struct LongCatProviderTests {
     func `manual takes precedence over environment and invalid manual does not fall back`() {
         for header in ["session=manual", "not a cookie"] {
             var context = self.context(env: ["LONGCAT_MANUAL_COOKIE": "session=env"], cookieSource: .manual)
-            context = ProviderFetchContext(
+            context = ProviderFetchTestFixture.make(
                 runtime: context.runtime,
                 sourceMode: context.sourceMode,
-                includeCredits: false,
-                webTimeout: 1,
-                webDebugDumpHTML: false,
-                verbose: false,
                 env: context.env,
                 settings: .make(longcat: .init(cookieSource: .manual, manualCookieHeader: header)),
                 fetcher: context.fetcher,
@@ -91,13 +87,9 @@ struct LongCatProviderTests {
         runtime: ProviderRuntime = .app) -> ProviderFetchContext
     {
         let browserDetection = BrowserDetection(cacheTTL: 0)
-        return ProviderFetchContext(
+        return ProviderFetchTestFixture.make(
             runtime: runtime,
             sourceMode: .web,
-            includeCredits: false,
-            webTimeout: 1,
-            webDebugDumpHTML: false,
-            verbose: false,
             env: env,
             settings: ProviderSettingsSnapshot.make(
                 longcat: .init(cookieSource: cookieSource, manualCookieHeader: nil)),

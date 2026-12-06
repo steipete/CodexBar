@@ -3,20 +3,6 @@ import Testing
 @testable import CodexBarCore
 
 struct OpenCodeGoProviderStrategyTests {
-    private struct StubClaudeFetcher: ClaudeUsageFetching {
-        func loadLatestUsage(model _: String) async throws -> ClaudeUsageSnapshot {
-            throw ClaudeUsageError.parseFailed("stub")
-        }
-
-        func debugRawProbe(model _: String) async -> String {
-            "stub"
-        }
-
-        func detectVersion() -> String? {
-            nil
-        }
-    }
-
     private func makeContext(
         runtime: ProviderRuntime = .app,
         sourceMode: ProviderSourceMode = .auto,
@@ -25,19 +11,12 @@ struct OpenCodeGoProviderStrategyTests {
         settings: ProviderSettingsSnapshot? = nil,
         selectedTokenAccountID: UUID? = nil) -> ProviderFetchContext
     {
-        ProviderFetchContext(
+        ProviderFetchTestFixture.make(
             runtime: runtime,
             sourceMode: sourceMode,
-            includeCredits: false,
             requiresOptionalUsageCompleteness: requiresOptionalUsageCompleteness,
-            webTimeout: 1,
-            webDebugDumpHTML: false,
-            verbose: false,
             env: env,
             settings: settings,
-            fetcher: UsageFetcher(environment: env),
-            claudeFetcher: StubClaudeFetcher(),
-            browserDetection: BrowserDetection(cacheTTL: 0),
             selectedTokenAccountID: selectedTokenAccountID)
     }
 
