@@ -32,8 +32,4 @@ public enum GrokSettingsReader {
         }
         return nil
     }
-
-    public static func normalizedOAuthToken(_ raw: String?) -> String? {
-        GrokCredentialRouting.normalizedOAuthToken(raw)
-    }
 }
