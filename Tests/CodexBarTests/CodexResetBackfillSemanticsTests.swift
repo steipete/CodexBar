@@ -10,21 +10,14 @@ struct CodexResetBackfillSemanticsTests {
         let now = Date(timeIntervalSince1970: 1_800_000_000)
         let sessionReset = now.addingTimeInterval(4 * 60 * 60)
         let weeklyReset = now.addingTimeInterval(4 * 24 * 60 * 60)
-        let canonicalSessionCache = UsageSnapshot(
-            primary: RateWindow(
-                usedPercent: 17,
-                windowMinutes: 300,
-                resetsAt: sessionReset,
-                resetDescription: nil),
-            secondary: nil,
+        let canonicalSessionCache = CodexAccountTestFixtures.usage(
+            usedPercent: 17,
+            resetsAt: sessionReset,
             updatedAt: now.addingTimeInterval(-20))
-        let swappedWeeklyCache = UsageSnapshot(
-            primary: RateWindow(
-                usedPercent: 63,
-                windowMinutes: 10080,
-                resetsAt: weeklyReset,
-                resetDescription: nil),
-            secondary: nil,
+        let swappedWeeklyCache = CodexAccountTestFixtures.usage(
+            usedPercent: 63,
+            windowMinutes: 10080,
+            resetsAt: weeklyReset,
             updatedAt: now.addingTimeInterval(-10))
 
         let merged = try #require(UsageStore.codexMergedResetBackfillSnapshot(
@@ -44,20 +37,17 @@ struct CodexResetBackfillSemanticsTests {
         let now = Date(timeIntervalSince1970: 1_800_000_000)
         let monthlyReset = now.addingTimeInterval(11 * 24 * 60 * 60)
         let weeklyReset = now.addingTimeInterval(3 * 24 * 60 * 60)
-        let fresh = UsageSnapshot(
-            primary: RateWindow(
-                usedPercent: 41,
-                windowMinutes: 43200,
-                resetsAt: monthlyReset,
-                resetDescription: nil),
+        let fresh = CodexAccountTestFixtures.usage(
+            usedPercent: 41,
+            windowMinutes: 43200,
+            resetsAt: monthlyReset,
             secondary: RateWindow(
                 usedPercent: 12,
                 windowMinutes: 10080,
                 resetsAt: nil,
                 resetDescription: nil),
             updatedAt: now)
-        let cached = UsageSnapshot(
-            primary: nil,
+        let cached = CodexAccountTestFixtures.usage(
             secondary: RateWindow(
                 usedPercent: 12,
                 windowMinutes: 10080,
@@ -78,21 +68,14 @@ struct CodexResetBackfillSemanticsTests {
     func `reset backfill does not overwrite a monthly primary with a stale cached session window`() {
         let now = Date(timeIntervalSince1970: 1_800_000_000)
         let monthlyReset = now.addingTimeInterval(11 * 24 * 60 * 60)
-        let fresh = UsageSnapshot(
-            primary: RateWindow(
-                usedPercent: 41,
-                windowMinutes: 43200,
-                resetsAt: monthlyReset,
-                resetDescription: nil),
-            secondary: nil,
+        let fresh = CodexAccountTestFixtures.usage(
+            usedPercent: 41,
+            windowMinutes: 43200,
+            resetsAt: monthlyReset,
             updatedAt: now)
-        let cached = UsageSnapshot(
-            primary: RateWindow(
-                usedPercent: 88,
-                windowMinutes: 300,
-                resetsAt: now.addingTimeInterval(2 * 60 * 60),
-                resetDescription: nil),
-            secondary: nil,
+        let cached = CodexAccountTestFixtures.usage(
+            usedPercent: 88,
+            resetsAt: now.addingTimeInterval(2 * 60 * 60),
             updatedAt: now.addingTimeInterval(-60))
 
         let backfilled = UsageStore.codexBackfillingResetWindows(fresh, from: cached)
@@ -106,22 +89,12 @@ struct CodexResetBackfillSemanticsTests {
     func `merged reset cache keeps a monthly reset for a fresh reset-less monthly primary`() throws {
         let now = Date(timeIntervalSince1970: 1_800_000_000)
         let monthlyReset = now.addingTimeInterval(11 * 24 * 60 * 60)
-        let cached = UsageSnapshot(
-            primary: RateWindow(
-                usedPercent: 41,
-                windowMinutes: 43200,
-                resetsAt: monthlyReset,
-                resetDescription: nil),
-            secondary: nil,
+        let cached = CodexAccountTestFixtures.usage(
+            usedPercent: 41,
+            windowMinutes: 43200,
+            resetsAt: monthlyReset,
             updatedAt: now.addingTimeInterval(-60))
-        let fresh = UsageSnapshot(
-            primary: RateWindow(
-                usedPercent: 41,
-                windowMinutes: 43200,
-                resetsAt: nil,
-                resetDescription: nil),
-            secondary: nil,
-            updatedAt: now)
+        let fresh = CodexAccountTestFixtures.usage(usedPercent: 41, windowMinutes: 43200, updatedAt: now)
 
         let merged = try #require(UsageStore.codexMergedResetBackfillSnapshot([cached, fresh], now: now))
         let backfilled = UsageStore.codexBackfillingResetWindows(fresh, from: merged)
@@ -137,20 +110,14 @@ struct CodexResetBackfillSemanticsTests {
         let now = Date(timeIntervalSince1970: 1_800_000_000)
         let monthlyReset = now.addingTimeInterval(11 * 24 * 60 * 60)
         let weeklyReset = now.addingTimeInterval(3 * 24 * 60 * 60)
-        let staleSession = UsageSnapshot(
-            primary: RateWindow(
-                usedPercent: 17,
-                windowMinutes: 300,
-                resetsAt: now.addingTimeInterval(4 * 60 * 60),
-                resetDescription: nil),
-            secondary: nil,
+        let staleSession = CodexAccountTestFixtures.usage(
+            usedPercent: 17,
+            resetsAt: now.addingTimeInterval(4 * 60 * 60),
             updatedAt: now.addingTimeInterval(-100))
-        let monthlyShape = UsageSnapshot(
-            primary: RateWindow(
-                usedPercent: 41,
-                windowMinutes: 43200,
-                resetsAt: monthlyReset,
-                resetDescription: nil),
+        let monthlyShape = CodexAccountTestFixtures.usage(
+            usedPercent: 41,
+            windowMinutes: 43200,
+            resetsAt: monthlyReset,
             secondary: RateWindow(
                 usedPercent: 12,
                 windowMinutes: 10080,
@@ -289,22 +256,16 @@ extension CodexAccountScopedRefreshTests {
             plan: "Pro")
         let targetFingerprint = try #require(CodexAuthFingerprint.fingerprint(homePath: targetHome.path))
         let siblingFingerprint = try #require(CodexAuthFingerprint.fingerprint(homePath: siblingHome.path))
-        let targetAccount = ManagedCodexAccount(
+        let targetAccount = CodexAccountTestFixtures.managed(
             id: targetID,
             email: "email-only-target@example.com",
             authFingerprint: targetFingerprint,
-            managedHomePath: targetHome.path,
-            createdAt: 1,
-            updatedAt: 2,
-            lastAuthenticatedAt: 2)
-        let siblingAccount = ManagedCodexAccount(
+            managedHomePath: targetHome.path)
+        let siblingAccount = CodexAccountTestFixtures.managed(
             id: siblingID,
             email: "email-only-sibling@example.com",
             authFingerprint: siblingFingerprint,
-            managedHomePath: siblingHome.path,
-            createdAt: 1,
-            updatedAt: 2,
-            lastAuthenticatedAt: 2)
+            managedHomePath: siblingHome.path)
         let accountStoreURL = try self.makeManagedAccountStoreURL(accounts: [targetAccount, siblingAccount])
         settings._test_managedCodexAccountStoreURL = accountStoreURL
         settings.codexActiveSource = .managedAccount(id: targetID)
