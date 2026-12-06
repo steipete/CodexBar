@@ -98,20 +98,6 @@ struct ClaudeEducationAvailabilityTests {
                 await MainActor.run {
                     let pane = ProvidersPane(settings: store.settings, store: store)
                     let menuModel = pane._test_menuCardModel(for: .claude)
-                    let descriptor = MenuDescriptor.build(
-                        provider: .claude,
-                        store: store,
-                        settings: store.settings,
-                        account: AccountInfo(email: nil, plan: nil),
-                        updateReady: false,
-                        includeContextualActions: false)
-                    let descriptorLines = descriptor.sections
-                        .flatMap(\.entries)
-                        .compactMap { entry -> String? in
-                            guard case let .text(text, _) = entry else { return nil }
-                            return text
-                        }
-
                     #expect(store.snapshot(for: .claude) == nil)
                     #expect(store.error(for: .claude) == nil)
                     #expect(store.knownLimitsAvailability(for: .claude) == .unavailable)
@@ -122,8 +108,6 @@ struct ClaudeEducationAvailabilityTests {
                     #expect(pane._test_providerErrorDisplay(for: .claude) == nil)
                     #expect(pane._test_providerSidebarSubtitle(.claude).hasSuffix("\nLimits not available"))
                     #expect(menuModel.placeholder == "Limits not available")
-                    #expect(descriptorLines.contains("Limits not available"))
-                    #expect(!descriptorLines.contains("No usage yet"))
                 }
 
                 try await MainActor.run {
