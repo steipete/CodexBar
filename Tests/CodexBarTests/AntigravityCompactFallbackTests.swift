@@ -24,71 +24,32 @@ struct AntigravityCompactFallbackTests {
         #expect(usage.primary?.resetsAt == resetTime)
     }
 
-    @Test
-    func `local unclassified model remains available as compact fallback`() throws {
+    @Test(arguments: [
+        (AntigravityModelQuotaSource.local, 0.36, "antigravity-compact-fallback-MODEL_PLACEHOLDER_NEW", 64.0),
+        (.remote, 0.36, "MODEL_PLACEHOLDER_NEW", 64.0),
+        (.local, 1.0, "antigravity-compact-fallback-MODEL_PLACEHOLDER_NEW", 0.0),
+    ])
+    func `unclassified models retain source specific fallback identity`(
+        source: AntigravityModelQuotaSource, remaining: Double, expectedID: String, used: Double) throws
+    {
         let snapshot = AntigravityStatusSnapshot(
-            modelQuotas: [
-                AntigravityModelQuota(
-                    label: "Experimental Model",
-                    modelId: "MODEL_PLACEHOLDER_NEW",
-                    remainingFraction: 0.36,
-                    resetTime: nil,
-                    resetDescription: nil),
-            ],
+            modelQuotas: [AntigravityModelQuota(
+                label: "Experimental Model",
+                modelId: "MODEL_PLACEHOLDER_NEW",
+                remainingFraction: remaining,
+                resetTime: nil,
+                resetDescription: nil)],
             accountEmail: nil,
             accountPlan: nil,
-            source: .local)
+            source: source)
 
         let usage = try snapshot.toUsageSnapshot()
 
         #expect(usage.primary == nil)
         #expect(usage.secondary == nil)
         #expect(usage.tertiary == nil)
-        #expect(usage.extraRateWindows?.map(\.id) == ["antigravity-compact-fallback-MODEL_PLACEHOLDER_NEW"])
+        #expect(usage.extraRateWindows?.map(\.id) == [expectedID])
         #expect(usage.extraRateWindows?.map(\.title) == ["Experimental Model"])
-        #expect(usage.extraRateWindows?.map(\.window.usedPercent) == [64])
-    }
-
-    @Test
-    func `remote unclassified model remains detail only`() throws {
-        let snapshot = AntigravityStatusSnapshot(
-            modelQuotas: [
-                AntigravityModelQuota(
-                    label: "Experimental Model",
-                    modelId: "MODEL_PLACEHOLDER_NEW",
-                    remainingFraction: 0.36,
-                    resetTime: nil,
-                    resetDescription: nil),
-            ],
-            accountEmail: nil,
-            accountPlan: nil,
-            source: .remote)
-
-        let usage = try snapshot.toUsageSnapshot()
-
-        #expect(usage.primary == nil)
-        #expect(usage.secondary == nil)
-        #expect(usage.extraRateWindows?.map(\.id) == ["MODEL_PLACEHOLDER_NEW"])
-    }
-
-    @Test
-    func `fully unused local model remains available as compact fallback`() throws {
-        let snapshot = AntigravityStatusSnapshot(
-            modelQuotas: [
-                AntigravityModelQuota(
-                    label: "Experimental Model",
-                    modelId: "MODEL_PLACEHOLDER_NEW",
-                    remainingFraction: 1,
-                    resetTime: nil,
-                    resetDescription: nil),
-            ],
-            accountEmail: nil,
-            accountPlan: nil,
-            source: .local)
-
-        let usage = try snapshot.toUsageSnapshot()
-
-        #expect(usage.extraRateWindows?.map(\.id) == ["antigravity-compact-fallback-MODEL_PLACEHOLDER_NEW"])
-        #expect(usage.extraRateWindows?.map(\.window.usedPercent) == [0])
+        #expect(usage.extraRateWindows?.map(\.window.usedPercent) == [used])
     }
 }
