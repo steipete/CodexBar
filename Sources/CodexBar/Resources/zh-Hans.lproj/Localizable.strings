@@ -1383,8 +1383,6 @@
 
 /* Provider usage details */
 "Detailed usage" = "用量明细";
-"Cache-hit input" = "缓存命中输入";
-"Cache-miss input" = "缓存未命中输入";
 "Daily tokens" = "每日 token";
 "Quota details" = "配额详情";
 "Token quota" = "Token 配额";
