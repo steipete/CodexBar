@@ -2880,3 +2880,6 @@
 "C/G W" = "C/G S";
 "Gemini weekly" = "Gemini settimanale";
 "Claude/GPT weekly" = "Claude/GPT settimanale";
+"Total usage is unavailable. Sign in to Kimi in a browser or the Desktop app, then refresh." = "L'utilizzo totale non è disponibile. Accedi a Kimi in un browser o nell'app desktop, poi aggiorna.";
+"Google requires browser verification. Open gemini.google.com/usage in your signed-in browser, then refresh." = "Google richiede una verifica nel browser. Apri gemini.google.com/usage nel browser in cui hai effettuato l’accesso, quindi aggiorna.";
+"≈ %@ credits/day" = "≈ %@ crediti/giorno";

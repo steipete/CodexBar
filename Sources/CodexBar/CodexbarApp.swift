@@ -45,6 +45,11 @@ enum CodexBarEntryPoint {
         guard CodexBarLaunchMode.resolve(arguments: CommandLine.arguments) == .application else {
             return
         }
+        // A second copy (installed app plus a local build) otherwise draws another menu bar.
+        // Return before AppKit starts; terminating here would create the application just to quit it.
+        guard CodexBarSingleInstance.shouldContinueLaunch(arguments: CommandLine.arguments) else {
+            return
+        }
         TerminalLauncher().cleanUpAbandonedConfigs()
         CodexBarApp.main()
     }

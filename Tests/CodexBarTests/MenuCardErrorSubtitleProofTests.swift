@@ -86,6 +86,30 @@ struct MenuCardErrorSubtitleProofTests {
     }
 
     @Test
+    func `Gemini verification errors use the selected language`() throws {
+        let message = "Google requires browser verification. Open gemini.google.com/usage in your signed-in browser, then refresh."
+        try CodexBarLocalizationOverride.$appLanguage.withValue("it") {
+            let model = try Self.model(now: Date(), capturedAt: nil, error: message, provider: .gemini)
+            let expected = "Google richiede una verifica nel browser. Apri gemini.google.com/usage "
+                + "nel browser in cui hai effettuato l’accesso, quindi aggiorna."
+            #expect(model.subtitleText == expected)
+            let unknown = try Self.model(now: Date(), capturedAt: nil, error: "Synthetic provider error.")
+            #expect(unknown.subtitleText == "Synthetic provider error.")
+        }
+        guard let directory = ProcessInfo.processInfo.environment["CODEXBAR_GEMINI_PROOF"] else { return }
+        try CodexBarLocalizationOverride.$appLanguage.withValue("en") {
+            let before = try Self.model(
+                now: Date(),
+                capturedAt: nil,
+                error: "Gemini app returned HTTP 302.",
+                provider: .gemini)
+            let after = try Self.model(now: Date(), capturedAt: nil, error: message, provider: .gemini)
+            try Self.render(before, name: "gemini-before", directory: directory)
+            try Self.render(after, name: "gemini-after", directory: directory)
+        }
+    }
+
+    @Test
     func `manual refresh keeps the hosted stale notice while refreshing`() {
         let monitor = MenuCardRefreshMonitor(resolveModel: { _ in nil }, isProviderRefreshActive: { _ in false })
         monitor.beginManualRefresh(frozenModels: [:], provider: .claude)
@@ -113,11 +137,12 @@ struct MenuCardErrorSubtitleProofTests {
         capturedAt: Date?,
         error: String?,
         lastKnownUsageCapturedAt: Date? = nil,
-        usesLiveSubtitle: Bool = false) throws -> UsageMenuCardView.Model
+        usesLiveSubtitle: Bool = false,
+        provider: UsageProvider = .claude) throws -> UsageMenuCardView.Model
     {
         try UsageMenuCardView.Model.make(.init(
-            provider: .claude,
-            metadata: #require(ProviderDefaults.metadata[.claude]),
+            provider: provider,
+            metadata: #require(ProviderDefaults.metadata[provider]),
             snapshot: capturedAt.map { UsageSnapshot(primary: nil, secondary: nil, updatedAt: $0) },
             credits: nil,
             creditsError: nil,

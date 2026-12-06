@@ -42,7 +42,7 @@ enum AntigravityLocalReader {
         }
     }
 
-    struct Event: Equatable {
+    struct Event: Equatable, Codable {
         let session: String
         let row: Int64
         let turn: AntigravityProtoReader.ParsedTurn
@@ -64,7 +64,7 @@ enum AntigravityLocalReader {
         }
     }
 
-    struct SourceResult {
+    struct SourceResult: Codable, Equatable {
         var events: [Event] = []
         var isComplete = true
         var containsHistorySource = false
@@ -84,6 +84,11 @@ enum AntigravityLocalReader {
     private struct LabelIdentity: Hashable {
         let session: String
         let label: String
+    }
+
+    private struct Pricing {
+        let resolver: CostUsagePricing.ClaudeResolver
+        let custom: CostUsageCustomPricing
     }
 
     static func normalizeModelID(_ raw: String) -> String {
@@ -148,36 +153,41 @@ enum AntigravityLocalReader {
         calendar: Calendar = .current,
         estimateCost: Bool = false,
         pricingCacheRoot: URL? = nil,
+        customPricing: CostUsageCustomPricing? = nil,
         limits: Limits = Limits(),
         clock: @escaping () -> TimeInterval = { ProcessInfo.processInfo.systemUptime },
         checkCancellation: @escaping () throws -> Void = {}) throws -> DailyReportResult
     {
         let budget = Budget(limits: limits, clock: clock, cancellation: checkCancellation)
-        let pricing = estimateCost ? CostUsagePricing.ClaudeResolver(now: Date(), cacheRoot: pricingCacheRoot) : nil
+        let pricing = estimateCost ? Pricing(
+            resolver: .init(now: Date(), cacheRoot: pricingCacheRoot),
+            custom: customPricing ?? .load()) : nil
         do {
             let databases = try self.discover(roots: context.databaseRoots, extension: "db", budget: budget)
             // A discovery error is not absence and never authorizes a cache replacement.
             if !databases.paths.isEmpty || !databases.isComplete {
-                let source = try self.readDatabases(databases.paths, budget: budget)
+                var source = try self.readDatabasesIncrementally(databases.paths, context: context, budget: budget)
+                source.isComplete = source.isComplete && databases.isComplete
                 return try self.aggregate(
                     source,
-                    discoveryComplete: databases.isComplete,
                     calendar: calendar,
                     budget: budget,
-                    pricing: pricing)
+                    pricing: pricing,
+                    checkCancellation: budget.cancellation)
             }
             let cache = try self.discover(roots: [context.cacheRoot], extension: "jsonl", budget: budget)
             guard !cache.paths.isEmpty || !cache.isComplete else {
                 return DailyReportResult(
                     report: .init(data: [], summary: nil), coverage: .unavailable, statistics: budget.statistics)
             }
-            let source = try self.readJSONL(cache.paths, budget: budget)
+            var source = try self.readJSONL(cache.paths, budget: budget)
+            source.isComplete = source.isComplete && cache.isComplete
             return try self.aggregate(
                 source,
-                discoveryComplete: cache.isComplete,
                 calendar: calendar,
                 budget: budget,
-                pricing: pricing)
+                pricing: pricing,
+                checkCancellation: budget.check)
         } catch ScanFailure.exhausted, ScanFailure.schemaExhausted {
             return DailyReportResult(
                 report: .init(data: [], summary: nil), coverage: .partial, statistics: budget.statistics)
@@ -186,12 +196,12 @@ enum AntigravityLocalReader {
 
     private static func aggregate(
         _ source: SourceResult,
-        discoveryComplete: Bool,
         calendar: Calendar,
         budget: Budget,
-        pricing: CostUsagePricing.ClaudeResolver?) throws -> DailyReportResult
+        pricing: Pricing?,
+        checkCancellation: () throws -> Void) throws -> DailyReportResult
     {
-        var isComplete = discoveryComplete && source.isComplete
+        var isComplete = source.isComplete
             && budget.statistics.sqliteHandlesOpened == budget.statistics.sqliteHandlesClosed
         var contradicted = false
         if isComplete, !source.containsHistorySource {
@@ -201,7 +211,8 @@ enum AntigravityLocalReader {
         var models: [LabelIdentity: String] = [:]
         var conflicts = Set<LabelIdentity>()
         for event in source.events {
-            try budget.check()
+            // Rebuilding validated cached rows must survive an exhausted source-read allowance.
+            try checkCancellation()
             if let label = event.turn.label, let model = event.turn.model {
                 let key = LabelIdentity(session: event.session, label: label)
                 if let prior = models[key], prior != model {
@@ -216,7 +227,7 @@ enum AntigravityLocalReader {
         var responses: [ResponseIdentity: Event] = [:]
         var entries: [String: CostUsageDailyReport.Entry] = [:]
         for event in source.events {
-            try budget.check()
+            try checkCancellation()
             let row = RowIdentity(session: event.session, row: event.row)
             guard let entry = self.entry(
                 event, models: models, conflicts: conflicts, calendar: calendar, pricing: pricing)
@@ -281,7 +292,7 @@ enum AntigravityLocalReader {
         models: [LabelIdentity: String],
         conflicts: Set<LabelIdentity>,
         calendar: Calendar,
-        pricing: CostUsagePricing.ClaudeResolver?) -> CostUsageDailyReport.Entry?
+        pricing: Pricing?) -> CostUsageDailyReport.Entry?
     {
         guard let usage = event.turn.usage, let timestamp = event.turn.timestampMs
         else { return nil }
@@ -326,18 +337,28 @@ enum AntigravityLocalReader {
             estimatedRequestCount: cost == nil ? 0 : 1)
     }
 
-    /// Prices the exact recorded model ID first so an explicitly catalogued variant keeps its own
-    /// price, then falls back to the base model of a known routing variant, then to an explicit
-    /// catalog entry for a model that no first-party vendor prices.
+    /// Applies exact user overrides first, then the recorded model's catalog or built-in price,
+    /// then a known routing variant's base model, then an explicit catalog entry for a model
+    /// that no first-party vendor prices.
     private static func costUSD(
-        pricing: CostUsagePricing.ClaudeResolver,
+        pricing: Pricing,
         model: String,
         date: Date,
         usage: AntigravityProtoReader.ParsedUsage,
         cacheWrite: Int) -> Double?
     {
+        // A matching partial override must not borrow missing rates from the catalog or an alias.
+        if pricing.custom.rates(providerID: "antigravity", model: model) != nil {
+            return pricing.custom.costUSD(
+                providerID: "antigravity",
+                model: model,
+                inputTokens: usage.newInput,
+                outputTokens: usage.output + usage.reasoning,
+                cacheReadTokens: usage.cacheRead,
+                cacheWriteTokens: cacheWrite)
+        }
         func resolve(_ candidate: String, providerID: String? = nil) -> Double? {
-            pricing.costUSD(
+            pricing.resolver.costUSD(
                 model: candidate,
                 providerID: providerID,
                 inputTokens: usage.newInput,
