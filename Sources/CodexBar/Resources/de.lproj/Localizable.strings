@@ -297,6 +297,7 @@
 "Options" = "Optionen";
 "Override auto-detection with a custom IDE base path" = "Überschreiben Sie die automatische Erkennung mit einem benutzerdefinierten IDE-Basispfad";
 "Overview" = "Überblick";
+"Overall" = "Gesamt";
 "Overview rows always follow provider order." = "Übersichtszeilen folgen immer der Anbieterreihenfolge.";
 "Overview tab providers" = "Anbieter von Übersichtsregisterkarten";
 "Paste API key…" = "API-Schlüssel einfügen…";

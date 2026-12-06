@@ -283,6 +283,7 @@
 "Options" = "Opzioni";
 "Override auto-detection with a custom IDE base path" = "Sostituisci il rilevamento automatico con un percorso base IDE personalizzato";
 "Overview" = "Panoramica";
+"Overall" = "Complessivo";
 "Overview rows always follow provider order." = "Le righe della Panoramica seguono sempre l'ordine dei provider.";
 "Overview tab providers" = "Provider scheda Panoramica";
 "Paste API key…" = "Incolla chiave API…";

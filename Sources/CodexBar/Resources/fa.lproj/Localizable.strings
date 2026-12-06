@@ -283,6 +283,7 @@
 "Options" = "گزینه ها";
 "Override auto-detection with a custom IDE base path" = "لغو تشخیص خودکار با یک مسیر پایه سفارشی IDE";
 "Overview" = "بررسی اجمالی";
+"Overall" = "کلی";
 "Overview rows always follow provider order." = "ردیف های نمای کلی همیشه مطابق با ترتیب ارائه دهنده انجام می شوند.";
 "Overview tab providers" = "ارائه دهندگان تب مرور کلی";
 "Paste API key…" = "کلید API بچسبان...";

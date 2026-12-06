@@ -56,10 +56,12 @@ extension StatusItemController {
         guard accounts.count > 1 else { return nil }
         let activeIndex = self.settings.tokenAccountsData(for: provider)?.clampedActiveIndex() ?? 0
         let showAll = self.settings.multiAccountMenuLayout != .segmented
+        self.resetAccountOverviewIfAccountsChanged(for: provider, accountIDs: accounts.map(\.id.uuidString))
+        let overviewSelected = self.isAccountOverviewSelected(for: provider)
         let displayAccounts = showAll
             ? self.store.limitedTokenAccounts(accounts, selected: self.settings.selectedTokenAccount(for: provider))
             : accounts
-        let snapshots = showAll
+        let snapshots = showAll || overviewSelected
             ? self.tokenAccountSnapshots(for: provider, matching: displayAccounts)
             : []
         return TokenAccountMenuDisplay(
@@ -67,7 +69,8 @@ extension StatusItemController {
             accounts: displayAccounts,
             snapshots: snapshots,
             activeIndex: activeIndex,
-            layout: self.settings.multiAccountMenuLayout)
+            layout: self.settings.multiAccountMenuLayout,
+            overviewSelected: overviewSelected)
     }
 
     private func tokenAccountSnapshots(
@@ -93,12 +96,54 @@ extension StatusItemController {
                 snapshots: self.store.codexAccountSnapshots,
                 activeVisibleAccountID: projection.activeVisibleAccountID)
             : projection.visibleAccounts
-        let snapshots = showAll ? self.codexAccountSnapshots(matching: accounts) : []
+        self.resetAccountOverviewIfAccountsChanged(for: .codex, accountIDs: projection.visibleAccounts.map(\.id))
+        let overviewSelected = self.isAccountOverviewSelected(for: .codex)
+        let snapshots = showAll || overviewSelected ? self.codexAccountSnapshots(matching: accounts) : []
         return CodexAccountMenuDisplay(
             accounts: accounts,
             snapshots: snapshots,
             activeVisibleAccountID: projection.activeVisibleAccountID,
-            layout: self.settings.multiAccountMenuLayout)
+            layout: self.settings.multiAccountMenuLayout,
+            overviewSelected: overviewSelected)
+    }
+
+    /// Overall is remembered per provider until its account list changes (added, removed or reordered).
+    func resetAccountOverviewIfAccountsChanged(for provider: UsageProvider, accountIDs: [String]) {
+        guard self.store.accountOverviewProviders.contains(provider) else { return }
+        guard let known = self.store.accountOverviewAccountIDs[provider] else {
+            self.store.accountOverviewAccountIDs[provider] = accountIDs
+            return
+        }
+        guard known != accountIDs else { return }
+        self.store.accountOverviewProviders.remove(provider)
+        self.store.accountOverviewAccountIDs[provider] = nil
+    }
+
+    /// The segmented switcher's Overall tab; other layouts already list every account.
+    func isAccountOverviewSelected(for provider: UsageProvider) -> Bool {
+        self.settings.multiAccountMenuLayout == .segmented && self.store.accountOverviewProviders.contains(provider)
+    }
+
+    /// Shared by the Overall chip and the account chips of every segmented switcher.
+    func setAccountOverviewSelected(_ selected: Bool, for provider: UsageProvider, menu: NSMenu?) {
+        guard self.store.accountOverviewProviders.contains(provider) != selected else { return }
+        self.advanceMenuInteraction(for: menu)
+        if selected {
+            self.store.accountOverviewProviders.insert(provider)
+            // Fetch the accounts the segmented layout skipped so the summary rows fill in.
+            Task { @MainActor [weak self, weak menu] in
+                guard let self else { return }
+                await ProviderInteractionContext.$current.withValue(.userInitiated) {
+                    await self.store.refreshProvider(provider)
+                }
+                guard let menu else { return }
+                self.deferSwitcherMenuRebuildIfStillVisible(menu, provider: provider)
+            }
+        } else {
+            self.store.accountOverviewProviders.remove(provider)
+            self.store.accountOverviewAccountIDs[provider] = nil
+        }
+        self.invalidateMenus(refreshOpenMenus: true)
     }
 
     func scheduleCodexAccountMenuProjectionRevalidationIfNeeded(for providers: [UsageProvider]) {

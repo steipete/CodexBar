@@ -162,6 +162,11 @@ final class UsageStore {
     @ObservationIgnored let widgetAccountSnapshotStore: (any WidgetAccountSnapshotStoring)?
     var tokenAccountLiveStateProviders: Set<ProviderInstanceID> = []
     var codexAccountSnapshots: [CodexAccountUsageSnapshot] = []
+    /// Providers whose segmented account switcher shows the Overall tab; their refreshes
+    /// fetch every account so the Overall rows have data. Kept across menu rebuilds.
+    @ObservationIgnored var accountOverviewProviders: Set<UsageProvider> = []
+    /// Account IDs seen while Overall was selected; a different list clears the selection.
+    @ObservationIgnored var accountOverviewAccountIDs: [UsageProvider: [String]] = [:]
     var codexSettingsRefreshingAccountIDs: Set<String> = []
     var kiloScopeSnapshots: [KiloScopeSnapshot] = []
     var claudeSwapAccountSnapshots: [ProviderAccountUsageSnapshot] = []

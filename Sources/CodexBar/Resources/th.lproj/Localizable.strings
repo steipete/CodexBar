@@ -283,6 +283,7 @@
 "Options" = "ตัวเลือก";
 "Override auto-detection with a custom IDE base path" = "แทนที่การตรวจหาอัตโนมัติด้วยเส้นทางพื้นฐาน IDE แบบกําหนดเอง";
 "Overview" = "ภาพรวม";
+"Overall" = "ทั้งหมด";
 "Overview rows always follow provider order." = "แถวภาพรวมจะเป็นไปตามลําดับของผู้ให้บริการเสมอ";
 "Overview tab providers" = "ผู้ให้บริการแท็บภาพรวม";
 "Paste API key…" = "วาง API คีย์...";

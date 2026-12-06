@@ -299,6 +299,7 @@
 "Options" = "Possibilités";
 "Override auto-detection with a custom IDE base path" = "Remplacer la détection automatique par un chemin de base IDE personnalisé";
 "Overview" = "Aperçu";
+"Overall" = "Global";
 "Overview rows always follow provider order." = "Les lignes de présentation suivent toujours l’ordre des fournisseurs.";
 "Overview tab providers" = "Fournisseurs d'onglets de présentation";
 "Paste API key…" = "Coller la clé API…";

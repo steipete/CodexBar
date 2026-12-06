@@ -287,6 +287,7 @@
 "Options" = "Opcions";
 "Override auto-detection with a custom IDE base path" = "Substituïu la detecció automàtica amb un camí base d'IDE personalitzat";
 "Overview" = "Resum";
+"Overall" = "Global";
 "Overview rows always follow provider order." = "Les files del Resum sempre segueixen l'ordre dels proveïdors.";
 "Overview tab providers" = "Proveïdors de la pestanya Resum";
 "Paste API key…" = "Enganxeu la clau d'API…";

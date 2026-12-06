@@ -1185,9 +1185,29 @@ extension ProviderSwitcherView {
     }
 }
 
+/// Leading "Overall" chip shared by the segmented account switchers; styled like their account chips.
+@MainActor
+func makeAccountOverviewChip(target: AnyObject, action: Selector) -> NSButton {
+    let button = PaddedToggleButton(title: L("Overall"), target: target, action: action)
+    button.toolTip = L("Overall")
+    button.isBordered = false
+    button.setButtonType(.toggle)
+    button.controlSize = .small
+    button.font = NSFont.systemFont(ofSize: NSFont.smallSystemFontSize)
+    button.cell?.lineBreakMode = .byTruncatingTail
+    button.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+    button.wantsLayer = true
+    button.layer?.cornerRadius = 6
+    return button
+}
+
 final class TokenAccountSwitcherView: NSView {
+    /// Tag of the leading Overview chip; account chips use their index.
+    static let overviewTag = -1
     private let accounts: [ProviderTokenAccount]
     private let onSelect: (Int) -> Task<Void, Never>?
+    private let onSelectOverview: (() -> Void)?
+    private var overviewSelected: Bool
     private var selectedIndex: Int
     private var buttons: [NSButton] = []
     private let preferredSize: NSSize
@@ -1202,12 +1222,16 @@ final class TokenAccountSwitcherView: NSView {
         accounts: [ProviderTokenAccount],
         selectedIndex: Int,
         width: CGFloat,
+        overviewSelected: Bool = false,
+        onSelectOverview: (() -> Void)? = nil,
         onSelect: @escaping (Int) -> Task<Void, Never>?)
     {
         self.accounts = accounts
         self.onSelect = onSelect
+        self.onSelectOverview = onSelectOverview
+        self.overviewSelected = overviewSelected && onSelectOverview != nil
         self.selectedIndex = min(max(selectedIndex, 0), max(0, accounts.count - 1))
-        let useTwoRows = accounts.count > 3
+        let useTwoRows = accounts.count + (onSelectOverview == nil ? 0 : 1) > 3
         let rows = useTwoRows ? 2 : 1
         let height = self.rowHeight * CGFloat(rows) + (useTwoRows ? self.rowSpacing : 0)
         self.preferredSize = NSSize(width: width, height: height)
@@ -1246,13 +1270,20 @@ final class TokenAccountSwitcherView: NSView {
         stack.translatesAutoresizingMaskIntoConstraints = false
 
         var globalIndex = 0
-        for rowAccounts in rows {
+        for (rowIndex, rowAccounts) in rows.enumerated() {
             let row = NSStackView()
             row.orientation = .horizontal
             row.alignment = .centerY
             row.distribution = .fillEqually
             row.spacing = self.rowSpacing
             row.translatesAutoresizingMaskIntoConstraints = false
+
+            if rowIndex == 0, self.onSelectOverview != nil {
+                let button = makeAccountOverviewChip(target: self, action: #selector(self.handleSelect))
+                button.tag = Self.overviewTag
+                row.addArrangedSubview(button)
+                self.buttons.append(button)
+            }
 
             for account in rowAccounts {
                 let button = PaddedToggleButton(
@@ -1290,8 +1321,10 @@ final class TokenAccountSwitcherView: NSView {
     }
 
     private func updateButtonStyles() {
-        for (index, button) in self.buttons.enumerated() {
-            let selected = index == self.selectedIndex
+        for button in self.buttons {
+            let selected = self.overviewSelected
+                ? button.tag == Self.overviewTag
+                : button.tag == self.selectedIndex
             button.state = selected ? .on : .off
             button.layer?.backgroundColor = selected ? self.selectedBackground : self.unselectedBackground
             button.contentTintColor = selected ? self.selectedTextColor : self.unselectedTextColor
@@ -1304,7 +1337,14 @@ final class TokenAccountSwitcherView: NSView {
 
     @discardableResult
     private func select(index: Int) -> Task<Void, Never>? {
+        if index == Self.overviewTag, let onSelectOverview = self.onSelectOverview {
+            self.overviewSelected = true
+            self.updateButtonStyles()
+            onSelectOverview()
+            return nil
+        }
         guard index >= 0, index < self.accounts.count else { return nil }
+        self.overviewSelected = false
         self.selectedIndex = index
         self.updateButtonStyles()
         return self.onSelect(index)

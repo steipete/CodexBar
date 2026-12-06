@@ -10,11 +10,15 @@ extension StatusItemController {
         for provider: UsageProvider,
         accounts: [ProviderAccountUsageSnapshot]) -> AccountMenuLayoutPlanner.Plan
     {
-        AccountMenuLayoutPlanner.plan(
+        let hiddenMetricIDs = Set(self.settings.hiddenUsageItemIDs(for: provider).compactMap(\.metricID))
+        if self.isAccountOverviewSelected(for: provider) {
+            return AccountMenuLayoutPlanner.overviewPlan(accounts: accounts, hiddenMetricIDs: hiddenMetricIDs)
+        }
+        return AccountMenuLayoutPlanner.plan(
             accounts: accounts,
             expandedAccountIDs: self.compactAccountExpandedIDs,
             healthyTailExpanded: self.compactAccountExpandedHealthyTailProviders.contains(provider.instanceID),
-            hiddenMetricIDs: Set(self.settings.hiddenUsageItemIDs(for: provider).compactMap(\.metricID)),
+            hiddenMetricIDs: hiddenMetricIDs,
             minimumAccountCount: self.settings.multiAccountMenuLayout == .compact
                 ? 2
                 : AccountMenuLayoutPlanner.compactLayoutMinimumAccountCount)
@@ -94,7 +98,7 @@ extension StatusItemController {
         captureMenu: NSMenu,
         context: MenuCardContext) -> Bool
     {
-        guard !display.showsWorkspaceGroups else { return false }
+        guard display.overviewSelected || !display.showsWorkspaceGroups else { return false }
         let projected = Self.projectedCodexAccounts(
             display: display,
             includeOptionalCredits: self.settings.showOptionalCreditsAndExtraUsage)
@@ -163,6 +167,24 @@ extension StatusItemController {
             case let .compact(compactRow):
                 if previousRowWasCard {
                     menu.addItem(.separator())
+                }
+                if self.isAccountOverviewSelected(for: provider) {
+                    guard let account = accountsByID[compactRow.accountID],
+                          let model = cardModel(account).map(MenuCardOverallAccountView.trimmed) else { continue }
+                    let label = PersonalInfoRedactor.redactAccountLabel(
+                        compactRow.label,
+                        isEnabled: self.settings.hidePersonalInfo,
+                        ordinal: rendering.privacyOrdinal?(account))
+                    if index > 0 {
+                        menu.addItem(.separator())
+                    }
+                    menu.addItem(self.makeMenuCardItem(
+                        MenuCardOverallAccountView(label: label, model: model, width: context.menuWidth),
+                        id: "\(idPrefix)Overall-\(compactRow.accountID.opaqueID)",
+                        width: context.menuWidth,
+                        heightCacheScope: "\(idPrefix)-overall-\(compactRow.accountID.opaqueID)",
+                        heightCacheFingerprint: model.heightFingerprint(section: "overall", additional: [label])))
+                    continue
                 }
                 let rowModel = MenuCardCompactAccountRowView.Model(
                     row: compactRow,

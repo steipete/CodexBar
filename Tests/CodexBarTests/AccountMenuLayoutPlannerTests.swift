@@ -149,6 +149,19 @@ struct AccountMenuLayoutPlannerTests {
     }
 
     @Test
+    func `overall plan lists every account in order without cards or collapsed tail`() {
+        let accounts = self.screenshotFixture()
+
+        let plan = AccountMenuLayoutPlanner.overviewPlan(accounts: accounts)
+
+        #expect(plan.usesCompactLayout)
+        // No full card and no collapsed tail: one compact row per account, active included.
+        #expect(plan.rows.count == accounts.count)
+        let compacts = self.compactRows(in: plan)
+        #expect(compacts.map(\.accountID) == accounts.map(\.id))
+    }
+
+    @Test
     func `compact layout can engage for two accounts`() {
         let accounts = [
             self.account(slot: 1, email: "a@example.com", isActive: true, sessionUsed: 10, weeklyUsed: 40),

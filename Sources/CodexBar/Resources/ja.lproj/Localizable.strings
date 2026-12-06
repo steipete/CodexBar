@@ -299,6 +299,7 @@
 "Options" = "オプション";
 "Override auto-detection with a custom IDE base path" = "カスタムの IDE ベースパスで自動検出を上書き";
 "Overview" = "概要";
+"Overall" = "全体";
 "Overview rows always follow provider order." = "概要の行は常にプロバイダの順序に従います。";
 "Overview tab providers" = "概要タブのプロバイダ";
 "Paste API key…" = "API キーを貼り付け…";

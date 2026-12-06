@@ -191,7 +191,7 @@ struct UsageMenuCardView: View {
         var providerDetailRawTitles: [String?] = []
         var throughput: ProviderThroughputSection?
         let openAIAPIUsage: OpenAIAPIUsageSnapshot?
-        let inlineUsageDashboard: InlineUsageDashboardModel?
+        var inlineUsageDashboard: InlineUsageDashboardModel?
         var creditsText: String?
         var creditsRemaining: Double?
         var creditsShowProgress = true

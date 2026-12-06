@@ -9,6 +9,7 @@ extension StatusItemController {
     {
         defer { self.addAccountAgnosticCostMenuSection(to: menu, context: context) }
         let accounts = self.store.claudeSwapAccountSnapshots
+        self.resetAccountOverviewIfAccountsChanged(for: .claude, accountIDs: accounts.map(\.id.opaqueID))
         guard let display = self.store.claudeSwapMenuDisplay(
             for: .claude, inspectedAccountID: self.claudeSwapInspectedAccountID)
         else { return }
@@ -25,12 +26,30 @@ extension StatusItemController {
                 display: display,
                 hidePersonalInfo: self.settings.hidePersonalInfo,
                 width: context.menuWidth,
+                overviewSelected: self.isAccountOverviewSelected(for: .claude),
+                onSelectOverview: { [weak self, weak captureMenu] in
+                    self?.setAccountOverviewSelected(true, for: .claude, menu: captureMenu)
+                },
                 onSelect: { [weak self, weak captureMenu] id in
+                    self?.setAccountOverviewSelected(false, for: .claude, menu: captureMenu)
                     self?.handleClaudeSwapAccountSelection(id, menu: captureMenu)
                 })
             item.isEnabled = false
             menu.addItem(item)
             menu.addItem(.separator())
+            if self.isAccountOverviewSelected(for: .claude) {
+                self.addCompactAccountMenuRows(
+                    CompactAccountMenuRendering(
+                        plan: self.compactAccountPlan(for: .claude, accounts: accounts),
+                        accounts: accounts,
+                        idPrefix: "claudeSwap",
+                        cardModel: { [weak self] account in self?.claudeSwapCardModel(for: account) },
+                        privacyOrdinal: ClaudeSwapAccountMenuDisplay.privacyOrdinal),
+                    to: menu,
+                    captureMenu: captureMenu,
+                    context: context)
+                return
+            }
             if !readsFromTcr, !accounts.contains(where: \.isActive) {
                 let notice = NSMenuItem(title: L("No active account"), action: nil, keyEquivalent: "")
                 notice.isEnabled = false

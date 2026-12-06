@@ -300,6 +300,7 @@
 "Options" = "Alternativ";
 "Override auto-detection with a custom IDE base path" = "Ersätt automatisk identifiering med en anpassad bas-sökväg till IDE:n";
 "Overview" = "Översikt";
+"Overall" = "Totalt";
 "Overview rows always follow provider order." = "Översiktsrader följer alltid leverantörsordningen.";
 "Overview tab providers" = "Leverantörer på översiktsfliken";
 "Paste API key…" = "Klistra in API-nyckel…";

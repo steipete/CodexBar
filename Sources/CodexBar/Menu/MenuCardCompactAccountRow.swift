@@ -193,3 +193,48 @@ struct MenuCardCollapsedAccountsRowView: View {
         .accessibilityHint(L("Shows the hidden accounts"))
     }
 }
+
+/// One account in the switcher's Overall tab: a small account label over just the
+/// account's Session and Weekly bars (reset, pace and projection lines included).
+struct MenuCardOverallAccountView: View {
+    let label: String
+    let model: UsageMenuCardView.Model
+    let width: CGFloat
+    @Environment(\.menuItemHighlighted) private var isHighlighted
+
+    /// Keeps only the Session/Weekly windows and drops every non-quota section.
+    static func trimmed(_ model: UsageMenuCardView.Model) -> UsageMenuCardView.Model {
+        var trimmed = model
+        trimmed.usesLiveSubtitle = false
+        let quota = model.metrics.filter { $0.id == "primary" || $0.id == "secondary" }
+        trimmed.metrics = quota.isEmpty ? Array(model.metrics.prefix(2)) : quota
+        trimmed.usageNotes = []
+        trimmed.subscriptionNotes = []
+        trimmed.providerDetails = []
+        trimmed.throughput = nil
+        trimmed.inlineUsageDashboard = nil
+        trimmed.limitResetCredits = nil
+        trimmed.cloudCredits = nil
+        return trimmed
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Text(self.label)
+                .font(.footnote.weight(.semibold))
+                .foregroundStyle(MenuHighlightStyle.secondary(self.isHighlighted))
+                .lineLimit(1)
+                .truncationMode(.middle)
+                .padding(.horizontal, UsageMenuCardLayout.horizontalPadding)
+                .padding(.top, 6)
+            UsageMenuCardUsageSectionView(
+                model: self.model,
+                layoutModel: self.model,
+                showBottomDivider: false,
+                bottomPadding: 6,
+                width: self.width,
+                showsSectionDividers: false)
+        }
+        .frame(width: self.width, alignment: .leading)
+    }
+}

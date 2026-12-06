@@ -283,6 +283,7 @@
 "Options" = "الخيارات";
 "Override auto-detection with a custom IDE base path" = "تجاوز الكشف التلقائي باستخدام مسار IDE الأساسي المخصص";
 "Overview" = "نظرة عامة";
+"Overall" = "الكل";
 "Overview rows always follow provider order." = "الصفوف العامة دائما تتبع ترتيب مقدم الخدمة.";
 "Overview tab providers" = "نظرة عامة على مزودي تبويب";
 "Paste API key…" = "الصق API المفتاح...";

@@ -300,6 +300,7 @@
 "Options" = "옵션";
 "Override auto-detection with a custom IDE base path" = "사용자 설정 IDE 기본 경로로 자동 감지 재정의";
 "Overview" = "개요";
+"Overall" = "전체";
 "Overview rows always follow provider order." = "개요 행은 항상 공급자 순서를 따릅니다.";
 "Overview tab providers" = "개요 탭 공급자";
 "Paste API key…" = "API 키 붙여넣기…";

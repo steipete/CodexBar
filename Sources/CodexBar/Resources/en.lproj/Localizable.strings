@@ -265,6 +265,7 @@
 "Options" = "Options";
 "Override auto-detection with a custom IDE base path" = "Override auto-detection with a custom IDE base path";
 "Overview" = "Overview";
+"Overall" = "Overall";
 "Overview rows always follow provider order." = "Overview rows always follow provider order.";
 "Overview tab providers" = "Overview tab providers";
 "Paste API key…" = "Paste API key…";

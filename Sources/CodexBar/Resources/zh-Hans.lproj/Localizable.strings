@@ -307,6 +307,7 @@
 "Options" = "选项";
 "Override auto-detection with a custom IDE base path" = "使用自定义 IDE 基础路径覆盖自动检测";
 "Overview" = "概览";
+"Overall" = "全部";
 "Overview rows always follow provider order." = "概览行始终遵循提供商顺序。";
 "Overview tab providers" = "概览标签提供商";
 "Paste API key…" = "粘贴 API 密钥…";

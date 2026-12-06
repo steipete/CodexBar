@@ -283,6 +283,7 @@
 "Options" = "Opsi";
 "Override auto-detection with a custom IDE base path" = "Timpa deteksi otomatis dengan path dasar IDE kustom";
 "Overview" = "Ikhtisar";
+"Overall" = "Keseluruhan";
 "Overview rows always follow provider order." = "Baris ikhtisar selalu mengikuti urutan penyedia.";
 "Overview tab providers" = "Penyedia tab ikhtisar";
 "Paste API key…" = "Tempel kunci API…";

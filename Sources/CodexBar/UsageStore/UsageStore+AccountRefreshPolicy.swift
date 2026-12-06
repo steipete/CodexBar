@@ -16,7 +16,8 @@ extension UsageStore {
         guard TokenAccountSupportCatalog.support(for: provider) != nil else { return false }
         guard self.settings.effectiveSelectedTokenAccount(for: provider) != nil else { return false }
         return self.settings.accountWidgetsEnabled && !accounts.isEmpty
-            || self.settings.multiAccountMenuLayout != .segmented && accounts.count > 1
+            || (self.settings.multiAccountMenuLayout != .segmented || self.accountOverviewProviders.contains(provider))
+            && accounts.count > 1
     }
 
     func shouldFetchAllCodexVisibleAccounts() -> Bool {
@@ -24,7 +25,8 @@ extension UsageStore {
         // every row and then reject its whoami identity against other accounts.
         guard !self.shouldUseAmbientCodexPATForUsage() else { return false }
         let projection = self.freshCodexVisibleAccountProjectionForAccountRefresh()
-        return (self.settings.multiAccountMenuLayout != .segmented || self.settings.accountWidgetsEnabled)
+        return (self.settings.multiAccountMenuLayout != .segmented || self.settings.accountWidgetsEnabled
+            || self.accountOverviewProviders.contains(.codex))
             && projection.visibleAccounts.count > 1
     }
 }

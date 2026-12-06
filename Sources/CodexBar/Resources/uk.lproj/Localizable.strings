@@ -299,6 +299,7 @@
 "Options" = "Параметри";
 "Override auto-detection with a custom IDE base path" = "Використовувати власний базовий шлях до IDE замість автовизначеного";
 "Overview" = "Огляд";
+"Overall" = "Загалом";
 "Overview rows always follow provider order." = "Порядок рядків в «Огляді» завжди відповідає порядку постачальників.";
 "Overview tab providers" = "Постачальники вкладки «Огляд»";
 "Paste API key…" = "Вставити ключ API…";

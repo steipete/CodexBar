@@ -4,8 +4,9 @@ import CodexBarCore
 final class ClaudeSwapAccountSwitcherView: NSView {
     private let accounts: [ProviderAccountUsageSnapshot]
     private let onSelect: (ProviderAccountIdentity) -> Void
+    private let onSelectOverview: (() -> Void)?
     private var buttons: [NSButton] = []
-    private var pressedAccountID: ProviderAccountIdentity?
+    private var pressedTag: Int?
     private var selectionPending: Bool
     private let preferredSize: NSSize
 
@@ -13,12 +14,16 @@ final class ClaudeSwapAccountSwitcherView: NSView {
         display: ClaudeSwapAccountMenuDisplay,
         hidePersonalInfo: Bool,
         width: CGFloat,
+        overviewSelected: Bool = false,
+        onSelectOverview: (() -> Void)? = nil,
         onSelect: @escaping (ProviderAccountIdentity) -> Void)
     {
         self.accounts = display.accounts.sorted { (Int($0.id.opaqueID) ?? 0) < (Int($1.id.opaqueID) ?? 0) }
         self.onSelect = onSelect
+        self.onSelectOverview = onSelectOverview
         self.selectionPending = display.switchingAccountID != nil
-        let rows = display.accounts.count > 3 ? 2 : 1
+        let showsOverview = onSelectOverview != nil
+        let rows = display.accounts.count + (showsOverview ? 1 : 0) > 3 ? 2 : 1
         self.preferredSize = NSSize(width: width, height: CGFloat(rows * 26 + (rows - 1) * 4))
         super.init(frame: NSRect(origin: .zero, size: self.preferredSize))
 
@@ -27,14 +32,29 @@ final class ClaudeSwapAccountSwitcherView: NSView {
         stack.alignment = .width
         stack.spacing = 4
         stack.translatesAutoresizingMaskIntoConstraints = false
-        let columns = max(1, (self.accounts.count + rows - 1) / rows)
-        for start in stride(from: 0, to: self.accounts.count, by: columns) {
+        // Chip slot -1 is the leading Overview chip.
+        let firstSlot = showsOverview ? -1 : 0
+        let chipCount = self.accounts.count - firstSlot
+        let columns = max(1, (chipCount + rows - 1) / rows)
+        for start in stride(from: firstSlot, to: self.accounts.count, by: columns) {
             let row = NSStackView()
             row.orientation = .horizontal
             row.distribution = .fillEqually
             row.spacing = 4
             for index in start..<min(start + columns, self.accounts.count) {
+                guard index >= 0 else {
+                    let button = makeAccountOverviewChip(target: self, action: #selector(self.handleSelect))
+                    button.tag = index
+                    button.state = overviewSelected ? .on : .off
+                    button.layer?.backgroundColor = overviewSelected ? NSColor.controlAccentColor.cgColor : nil
+                    button.contentTintColor = overviewSelected ? .white : .secondaryLabelColor
+                    button.isEnabled = !self.selectionPending
+                    row.addArrangedSubview(button)
+                    self.buttons.append(button)
+                    continue
+                }
                 let account = self.accounts[index]
+                let isSelected = account.isActive && !overviewSelected
                 let label = ClaudeSwapAccountMenuDisplay.label(for: account, hidePersonalInfo: hidePersonalInfo)
                 let button = PaddedToggleButton(title: label, target: self, action: #selector(self.handleSelect))
                 button.tag = index
@@ -49,9 +69,9 @@ final class ClaudeSwapAccountSwitcherView: NSView {
                 button.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
                 button.wantsLayer = true
                 button.layer?.cornerRadius = 6
-                button.state = account.isActive ? .on : .off
-                button.layer?.backgroundColor = account.isActive ? NSColor.controlAccentColor.cgColor : nil
-                button.contentTintColor = account.isActive ? .white : .secondaryLabelColor
+                button.state = isSelected ? .on : .off
+                button.layer?.backgroundColor = isSelected ? NSColor.controlAccentColor.cgColor : nil
+                button.contentTintColor = isSelected ? .white : .secondaryLabelColor
                 button.isEnabled = !self.selectionPending
                 row.addArrangedSubview(button)
                 self.buttons.append(button)
@@ -97,26 +117,31 @@ final class ClaudeSwapAccountSwitcherView: NSView {
     }
 
     override func mouseDown(with event: NSEvent) {
-        self.pressedAccountID = self.accountID(at: self.convert(event.locationInWindow, from: nil))
+        self.pressedTag = self.tag(at: self.convert(event.locationInWindow, from: nil))
     }
 
     override func mouseUp(with event: NSEvent) {
-        defer { self.pressedAccountID = nil }
-        guard let id = self.pressedAccountID,
-              self.accountID(at: self.convert(event.locationInWindow, from: nil)) == id
+        defer { self.pressedTag = nil }
+        guard let tag = self.pressedTag,
+              self.tag(at: self.convert(event.locationInWindow, from: nil)) == tag
         else { return }
-        self.select(id)
+        self.select(tag: tag)
     }
 
-    private func accountID(at point: NSPoint) -> ProviderAccountIdentity? {
-        guard let button = self.buttons.first(where: { self.convert($0.bounds, from: $0).contains(point) })
-        else { return nil }
-        return self.accounts[button.tag].id
+    private func tag(at point: NSPoint) -> Int? {
+        self.buttons.first(where: { self.convert($0.bounds, from: $0).contains(point) })?.tag
     }
 
     @objc private func handleSelect(_ sender: NSButton) {
-        guard self.accounts.indices.contains(sender.tag) else { return }
-        self.select(self.accounts[sender.tag].id)
+        self.select(tag: sender.tag)
+    }
+
+    private func select(tag: Int) {
+        if self.accounts.indices.contains(tag) {
+            self.select(self.accounts[tag].id)
+        } else if !self.selectionPending {
+            self.onSelectOverview?()
+        }
     }
 
     private func select(_ id: ProviderAccountIdentity) {

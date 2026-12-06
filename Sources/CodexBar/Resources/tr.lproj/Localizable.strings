@@ -283,6 +283,7 @@
 "Options" = "Seçenekler";
 "Override auto-detection with a custom IDE base path" = "Otomatik algılamayı özel bir IDE temel yoluyla geçersiz kıl";
 "Overview" = "Genel Bakış";
+"Overall" = "Genel";
 "Overview rows always follow provider order." = "Genel Bakış satırları her zaman sağlayıcı sırasını takip eder.";
 "Overview tab providers" = "Genel Bakış sekmesi sağlayıcıları";
 "Paste API key…" = "API anahtarı yapıştır…";

@@ -281,6 +281,7 @@
 "Options" = "Opcións";
 "Override auto-detection with a custom IDE base path" = "Substituír a detección automática por unha ruta base de IDE personalizada";
 "Overview" = "Resumo";
+"Overall" = "Global";
 "Overview rows always follow provider order." = "As filas de Resumo sempre seguen a orde dos provedores.";
 "Overview tab providers" = "Provedores da lapela Resumo";
 "Paste API key…" = "Pegar chave de API…";

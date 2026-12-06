@@ -108,6 +108,22 @@ public enum AccountMenuLayoutPlanner {
         return Plan(rows: rows, usesCompactLayout: true)
     }
 
+    /// Every account at once (the segmented switcher's Overall tab): one row per
+    /// account in the given order, with no full card and no collapsed tail.
+    public static func overviewPlan(
+        accounts: [ProviderAccountUsageSnapshot],
+        hiddenMetricIDs: Set<String> = []) -> Plan
+    {
+        let bestCandidateID = self.bestCandidateID(in: accounts)
+        let rows: [Row] = accounts.map { account in
+            .compact(self.compactRow(
+                for: account,
+                isBestCandidate: account.id == bestCandidateID,
+                hiddenMetricIDs: hiddenMetricIDs))
+        }
+        return Plan(rows: rows, usesCompactLayout: true)
+    }
+
     public static func severity(forHeadroom headroom: Double) -> Severity {
         if headroom <= self.criticalHeadroomPercent {
             return .critical

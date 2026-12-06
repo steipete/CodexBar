@@ -299,6 +299,7 @@
 "Options" = "Tùy chọn";
 "Override auto-detection with a custom IDE base path" = "Ghi đè tính năng tự động phát hiện bằng đường dẫn cơ sở IDE tùy chỉnh";
 "Overview" = "Tổng quan";
+"Overall" = "Tổng thể";
 "Overview rows always follow provider order." = "Các hàng tổng quan luôn tuân theo thứ tự Nhà cung cấp.";
 "Overview tab providers" = "Nhà cung cấp tab tổng quan";
 "Paste API key…" = "Dán API key…";

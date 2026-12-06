@@ -7,6 +7,8 @@ final class CodexAccountSwitcherView: NSView {
     private let switcherLabels: [String: String]
     private let accountOrdinals: [String: Int]
     private let onSelect: (CodexVisibleAccount) -> Void
+    private let onSelectOverview: (() -> Void)?
+    private static let overviewID = "codexbar.accountOverview"
     private var selectedAccountID: String
     private var pressedAccountID: String?
     private var buttons: [NSButton] = []
@@ -26,16 +28,22 @@ final class CodexAccountSwitcherView: NSView {
         selectedAccountID: String?,
         width: CGFloat,
         hidePersonalInfo: Bool = false,
+        overviewSelected: Bool = false,
+        onSelectOverview: (() -> Void)? = nil,
         onSelect: @escaping (CodexVisibleAccount) -> Void)
     {
+        self.onSelectOverview = onSelectOverview
         self.accounts = accounts
         self.hidePersonalInfo = hidePersonalInfo
         self.accountOrdinals = CodexAccountSwitcherLabeling.ordinals(for: accounts)
         self.switcherLabels = CodexAccountSwitcherLabeling.labels(
             for: accounts, hidePersonalInfo: hidePersonalInfo)
         self.onSelect = onSelect
-        self.selectedAccountID = selectedAccountID ?? accounts.first?.id ?? ""
-        var columns = max(1, accounts.count > 3 ? Int(ceil(Double(accounts.count) / 2)) : accounts.count)
+        self.selectedAccountID = overviewSelected && onSelectOverview != nil
+            ? Self.overviewID
+            : selectedAccountID ?? accounts.first?.id ?? ""
+        let chipCount = accounts.count + (onSelectOverview == nil ? 0 : 1)
+        var columns = max(1, chipCount > 3 ? Int(ceil(Double(chipCount) / 2)) : chipCount)
         let font = self.buttonFont
         let discriminatorWidth = accounts.compactMap(\.displayDiscriminator).map {
             ceil(($0 as NSString).size(withAttributes: [.font: font]).width)
@@ -46,7 +54,7 @@ final class CodexAccountSwitcherView: NSView {
             let fittingColumns = Int((contentWidth + self.rowSpacing) / (minimumButtonWidth + self.rowSpacing))
             columns = min(columns, max(1, fittingColumns))
         }
-        let rows = max(1, Int(ceil(Double(accounts.count) / Double(columns))))
+        let rows = max(1, Int(ceil(Double(chipCount) / Double(columns))))
         let height = self.rowHeight * CGFloat(rows) + self.rowSpacing * CGFloat(rows - 1)
         self.preferredSize = NSSize(width: width, height: height)
         super.init(frame: NSRect(x: 0, y: 0, width: width, height: height))
@@ -69,9 +77,11 @@ final class CodexAccountSwitcherView: NSView {
     }
 
     private func buildButtons(columns: Int) {
-        let rows: [[CodexVisibleAccount]] = self.accounts.isEmpty ? [[]] : stride(
-            from: 0, to: self.accounts.count, by: columns).map { start in
-            Array(self.accounts[start..<min(start + columns, self.accounts.count)])
+        // nil = the leading Overview chip.
+        let chips: [CodexVisibleAccount?] = (self.onSelectOverview == nil ? [] : [nil]) + self.accounts.map { Optional($0) }
+        let rows: [[CodexVisibleAccount?]] = chips.isEmpty ? [[]] : stride(
+            from: 0, to: chips.count, by: columns).map { start in
+            Array(chips[start..<min(start + columns, chips.count)])
         }
         let stack = NSStackView()
         stack.orientation = .vertical
@@ -88,7 +98,14 @@ final class CodexAccountSwitcherView: NSView {
             row.translatesAutoresizingMaskIntoConstraints = false
 
             let buttonWidth = self.buttonWidth(for: rowAccounts.count)
-            for account in rowAccounts {
+            for chip in rowAccounts {
+                guard let account = chip else {
+                    let button = makeAccountOverviewChip(target: self, action: #selector(self.handleSelect))
+                    button.identifier = NSUserInterfaceItemIdentifier(Self.overviewID)
+                    row.addArrangedSubview(button)
+                    self.buttons.append(button)
+                    continue
+                }
                 let title = self.compactButtonTitle(for: account, buttonWidth: buttonWidth)
                 let button = PaddedToggleButton(
                     title: title,
@@ -309,8 +326,12 @@ final class CodexAccountSwitcherView: NSView {
         guard let pressedAccountID = self.pressedAccountID else { return }
         let location = self.convert(event.locationInWindow, from: nil)
         guard let releasedAccountID = self.accountID(at: location),
-              releasedAccountID == pressedAccountID,
-              let account = self.accounts.first(where: { $0.id == pressedAccountID })
+              releasedAccountID == pressedAccountID
+        else {
+            return
+        }
+        if self.selectOverviewIfNeeded(pressedAccountID) { return }
+        guard let account = self.accounts.first(where: { $0.id == pressedAccountID })
         else {
             return
         }
@@ -322,9 +343,18 @@ final class CodexAccountSwitcherView: NSView {
     }
 
     @objc private func handleSelect(_ sender: NSButton) {
-        guard let accountID = sender.identifier?.rawValue,
-              let account = self.accounts.first(where: { $0.id == accountID }) else { return }
+        guard let accountID = sender.identifier?.rawValue else { return }
+        if self.selectOverviewIfNeeded(accountID) { return }
+        guard let account = self.accounts.first(where: { $0.id == accountID }) else { return }
         self.applySelection(account)
+    }
+
+    private func selectOverviewIfNeeded(_ id: String) -> Bool {
+        guard id == Self.overviewID, let onSelectOverview = self.onSelectOverview else { return false }
+        self.selectedAccountID = id
+        self.updateButtonStyles()
+        onSelectOverview()
+        return true
     }
 
     private func applySelection(_ account: CodexVisibleAccount) {

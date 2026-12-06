@@ -306,6 +306,7 @@
 "Options" = "選項";
 "Override auto-detection with a custom IDE base path" = "使用自訂 IDE 基礎路徑覆蓋自動偵測";
 "Overview" = "概覽";
+"Overall" = "全部";
 "Overview rows always follow provider order." = "概覽列一律依提供者順序排列。";
 "Overview tab providers" = "概覽標籤提供者";
 "Paste API key…" = "貼上 API 金鑰…";

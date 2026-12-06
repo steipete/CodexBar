@@ -1055,8 +1055,13 @@ extension StatusItemController {
             accounts: display.accounts,
             selectedIndex: display.activeIndex,
             width: width,
+            overviewSelected: display.overviewSelected,
+            onSelectOverview: { [weak self, weak menu] in
+                self?.setAccountOverviewSelected(true, for: display.provider, menu: menu)
+            },
             onSelect: { [weak self, weak menu] index -> Task<Void, Never>? in
                 guard let self, display.accounts.indices.contains(index) else { return nil }
+                self.setAccountOverviewSelected(false, for: display.provider, menu: menu)
                 return self.activateTokenAccount(display.accounts[index], provider: display.provider, menu: menu)
             })
         let item = NSMenuItem()
@@ -1105,8 +1110,13 @@ extension StatusItemController {
             selectedAccountID: display.activeVisibleAccountID,
             width: width,
             hidePersonalInfo: self.settings.hidePersonalInfo,
+            overviewSelected: display.overviewSelected,
+            onSelectOverview: { [weak self, weak menu] in
+                self?.setAccountOverviewSelected(true, for: .codex, menu: menu)
+            },
             onSelect: { [weak self, weak menu] account in
                 guard let self else { return }
+                self.setAccountOverviewSelected(false, for: .codex, menu: menu)
                 self.handleCodexVisibleAccountSelection(account, menu: menu)
             })
         let item = NSMenuItem()

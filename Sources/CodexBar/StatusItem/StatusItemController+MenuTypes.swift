@@ -99,9 +99,11 @@ struct TokenAccountMenuDisplay: Equatable {
     let snapshots: [TokenAccountUsageSnapshot]
     let activeIndex: Int
     let layout: MultiAccountMenuLayout
+    /// Segmented layout only: the switcher's Overview tab is selected, so every account renders as a summary row.
+    var overviewSelected = false
 
     var showAll: Bool {
-        self.layout != .segmented
+        self.layout != .segmented || self.overviewSelected
     }
 
     var showSwitcher: Bool {
@@ -113,6 +115,7 @@ struct TokenAccountMenuDisplay: Equatable {
             lhs.accountIdentity == rhs.accountIdentity &&
             lhs.activeIndex == rhs.activeIndex &&
             lhs.layout == rhs.layout &&
+            lhs.overviewSelected == rhs.overviewSelected &&
             lhs.snapshotIdentity == rhs.snapshotIdentity
     }
 
@@ -160,9 +163,11 @@ struct CodexAccountMenuDisplay: Equatable {
     let snapshots: [CodexAccountUsageSnapshot]
     let activeVisibleAccountID: String?
     let layout: MultiAccountMenuLayout
+    /// Segmented layout only: the switcher's Overview tab is selected, so every account renders as a summary row.
+    var overviewSelected = false
 
     var showAll: Bool {
-        self.layout != .segmented
+        self.layout != .segmented || self.overviewSelected
     }
 
     var showSwitcher: Bool {
@@ -181,6 +186,7 @@ struct CodexAccountMenuDisplay: Equatable {
         lhs.accounts == rhs.accounts &&
             lhs.activeVisibleAccountID == rhs.activeVisibleAccountID &&
             lhs.layout == rhs.layout &&
+            lhs.overviewSelected == rhs.overviewSelected &&
             lhs.snapshotIdentity == rhs.snapshotIdentity
     }
 

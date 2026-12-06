@@ -301,6 +301,7 @@
 "Options" = "Параметры";
 "Override auto-detection with a custom IDE base path" = "Переопределить автоопределение собственным базовым путём IDE.";
 "Overview" = "Обзор";
+"Overall" = "Общее";
 "Overview rows always follow provider order." = "Строки обзора всегда следуют порядку провайдеров.";
 "Overview tab providers" = "Провайдеры вкладки «Обзор»";
 "Paste API key…" = "Вставьте API-ключ…";
