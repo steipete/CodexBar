@@ -75,23 +75,6 @@ final class CursorLoginRunner {
         let email: String?
     }
 
-    struct SnapshotLoadResult: Sendable {
-        let snapshot: CursorStatusSnapshot
-        let session: CursorStatusProbe.BrowserLoginSession?
-        let sourceLabel: String?
-
-        init(
-            snapshot: CursorStatusSnapshot,
-            session: CursorStatusProbe.BrowserLoginSession?,
-            sourceLabel: String? = nil)
-        {
-            self.snapshot = snapshot
-            self.session = session
-            self.sourceLabel = sourceLabel
-        }
-    }
-
-    typealias SnapshotLoader = @Sendable () async throws -> CursorStatusSnapshot
     typealias BrowserLoginCandidatesLoader = @Sendable (URL, TimeInterval) async throws
         -> [CursorStatusProbe.BrowserLoginResult]
     typealias Sleeper = @Sendable (UInt64) async throws -> Void
@@ -103,7 +86,7 @@ final class CursorLoginRunner {
 
     private enum CandidateSelection {
         case none
-        case selected(SnapshotLoadResult)
+        case selected(CursorStatusProbe.BrowserLoginResult)
         case cancelled
     }
 
@@ -112,7 +95,7 @@ final class CursorLoginRunner {
         case terminal(Result)
     }
 
-    private let loadBrowserLoginCandidates: @Sendable (URL, TimeInterval) async throws -> [SnapshotLoadResult]
+    private let loadBrowserLoginCandidates: BrowserLoginCandidatesLoader
     private let launchRoute: RouteLauncher
     private let sleeper: Sleeper
     private let replaceSessionCache: SessionCacheReplacer
@@ -135,7 +118,6 @@ final class CursorLoginRunner {
         timeout: TimeInterval = 120,
         pollInterval: TimeInterval = 2,
         launchRoute: @escaping RouteLauncher = { route in await CursorLoginRunner.launch(route) },
-        loadSnapshot: SnapshotLoader? = nil,
         loadBrowserLoginCandidates: BrowserLoginCandidatesLoader? = nil,
         sleeper: @escaping Sleeper = { try await Task.sleep(nanoseconds: $0) },
         browserApplicationResolver: @escaping BrowserApplicationResolver = {
@@ -168,34 +150,13 @@ final class CursorLoginRunner {
         self.launchRoute = launchRoute
         self.sleeper = sleeper
         self.replaceSessionCache = replaceSessionCache
-        if let loadBrowserLoginCandidates {
-            self.loadBrowserLoginCandidates = { browserApplicationURL, timeout in
-                try await loadBrowserLoginCandidates(browserApplicationURL, timeout).map { result in
-                    SnapshotLoadResult(
-                        snapshot: result.snapshot,
-                        session: result.session,
-                        sourceLabel: result.sourceLabel)
-                }
-            }
-        } else if let loadSnapshot {
-            self.loadBrowserLoginCandidates = { _, _ in
-                let snapshot = try await loadSnapshot()
-                return [SnapshotLoadResult(snapshot: snapshot, session: nil)]
-            }
-        } else {
-            self.loadBrowserLoginCandidates = { browserApplicationURL, timeout in
-                let probe = CursorStatusProbe(
-                    browserDetection: browserDetection,
-                    conditionalMutationCoordinator: conditionalMutationCoordinator)
-                return try await probe.fetchBrowserLoginCandidates(
-                    browserApplicationURL: browserApplicationURL,
-                    timeout: timeout).map { result in
-                    SnapshotLoadResult(
-                        snapshot: result.snapshot,
-                        session: result.session,
-                        sourceLabel: result.sourceLabel)
-                }
-            }
+        self.loadBrowserLoginCandidates = loadBrowserLoginCandidates ?? { browserApplicationURL, timeout in
+            let probe = CursorStatusProbe(
+                browserDetection: browserDetection,
+                conditionalMutationCoordinator: conditionalMutationCoordinator)
+            return try await probe.fetchBrowserLoginCandidates(
+                browserApplicationURL: browserApplicationURL,
+                timeout: timeout)
         }
     }
 
@@ -317,7 +278,7 @@ final class CursorLoginRunner {
     }
 
     private func completeLoadedCandidates(
-        _ loaded: [SnapshotLoadResult],
+        _ loaded: [CursorStatusProbe.BrowserLoginResult],
         onPhaseChange: @MainActor (Phase) -> Void) async -> Result?
     {
         switch self.selectCandidate(from: loaded) {
@@ -336,7 +297,7 @@ final class CursorLoginRunner {
         }
     }
 
-    private func selectCandidate(from loaded: [SnapshotLoadResult]) -> CandidateSelection {
+    private func selectCandidate(from loaded: [CursorStatusProbe.BrowserLoginResult]) -> CandidateSelection {
         let candidates = self.deduplicatedCandidates(from: loaded)
 
         guard !candidates.isEmpty else { return .none }
@@ -351,7 +312,7 @@ final class CursorLoginRunner {
                 selectionID: "cursor-candidate-\(index)",
                 name: candidate.snapshot.accountName,
                 email: candidate.snapshot.accountEmail,
-                sourceLabel: candidate.sourceLabel ?? L("Browser"))
+                sourceLabel: candidate.sourceLabel)
         }
         let selectedID: String? = if let accountChooser {
             CursorLoginAccountSelector.selectCandidateID(
@@ -368,8 +329,9 @@ final class CursorLoginRunner {
         return .selected(candidates[selectedIndex])
     }
 
-    private func deduplicatedCandidates(from loaded: [SnapshotLoadResult]) -> [SnapshotLoadResult] {
-        var candidates: [SnapshotLoadResult] = []
+    private func deduplicatedCandidates(from loaded: [CursorStatusProbe.BrowserLoginResult])
+    -> [CursorStatusProbe.BrowserLoginResult] {
+        var candidates: [CursorStatusProbe.BrowserLoginResult] = []
 
         for candidate in loaded where Self.isAcceptableAccount(candidate.snapshot, priorAccount: self.priorAccount) {
             let accountID = normalizedCursorAccountID(candidate.snapshot.accountID)
@@ -407,17 +369,15 @@ final class CursorLoginRunner {
     }
 
     private func completeAcceptedLogin(
-        _ loaded: SnapshotLoadResult,
+        _ loaded: CursorStatusProbe.BrowserLoginResult,
         onPhaseChange: @MainActor (Phase) -> Void) async -> Result
     {
         let snapshot = loaded.snapshot
-        if let session = loaded.session {
-            guard await self.replaceSessionCache(session) else {
-                let message = L("Cursor login failed")
-                onPhaseChange(.failed(message))
-                self.logger.error("Cursor login session cache commit failed")
-                return Result(outcome: .failed(message), email: nil)
-            }
+        guard await self.replaceSessionCache(loaded.session) else {
+            let message = L("Cursor login failed")
+            onPhaseChange(.failed(message))
+            self.logger.error("Cursor login session cache commit failed")
+            return Result(outcome: .failed(message), email: nil)
         }
         onPhaseChange(.success)
         self.logger.info("Cursor login completed", metadata: ["outcome": "success"])
