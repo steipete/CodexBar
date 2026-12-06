@@ -16,6 +16,7 @@ struct MenuBarLayoutRenderExtra: Hashable {
     func projectedLane(for provider: UsageProvider?) -> MenuBarLayoutLane? {
         guard MenuBarLayoutNamedExtra.isDynamicAntigravityQuota(id: self.id, provider: provider) else { return nil }
         return switch AntigravityQuotaFamilyVisibility.knownFamily(windowID: self.id, title: self.title) {
+        // Provider-specific by design: these are Antigravity quota families, not the Gemini provider.
         case .gemini: .primary
         case .claudeGPT: .secondary
         case nil: nil
