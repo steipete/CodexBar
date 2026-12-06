@@ -11,7 +11,7 @@ struct ProviderPresentationPolicyCharacterizationTests {
     @Test
     func `automatic exhaustion priority is pinned for every provider`() {
         let optOut: Set<UsageProvider> = [
-            .antigravity, .perplexity, .zai, .copilot, .cursor, .minimax, .claude, .codex, .warp,
+            .antigravity, .perplexity, .zai, .copilot, .cursor, .minimax, .claude, .codex, .warp, .qoder,
         ]
 
         for provider in UsageProvider.allCases {
@@ -20,7 +20,7 @@ struct ProviderPresentationPolicyCharacterizationTests {
                     == !optOut.contains(provider),
                 "Unexpected exhaustion priority for \(provider.rawValue)")
             #expect(ProviderDescriptorRegistry.descriptor(for: provider).presentation.switcherUsesAutomaticMenuBarWindow
-                == [.warp, .opencodego].contains(provider))
+                == [.warp, .opencodego, .qoder].contains(provider))
         }
     }
 
