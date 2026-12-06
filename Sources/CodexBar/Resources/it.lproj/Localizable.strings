@@ -2889,3 +2889,5 @@
 "Shared" = "Condiviso";
 "Unassigned" = "Non assegnato";
 "claude_cost_unlisted_account" = "Account non elencato %@";
+"Total usage is unavailable. Sign in to Kimi in a browser or the Desktop app, then refresh." = "L'utilizzo totale non è disponibile. Accedi a Kimi in un browser o nell'app desktop, poi aggiorna.";
+"≈ %@ credits/day" = "≈ %@ crediti/giorno";

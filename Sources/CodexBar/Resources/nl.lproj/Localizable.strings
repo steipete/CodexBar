@@ -2882,3 +2882,5 @@
 "Shared" = "Gedeeld";
 "Unassigned" = "Niet toegewezen";
 "claude_cost_unlisted_account" = "Niet-vermeld account %@";
+"Total usage is unavailable. Sign in to Kimi in a browser or the Desktop app, then refresh." = "Totaal gebruik is niet beschikbaar. Log in bij Kimi in een browser of de desktopapp en ververs daarna.";
+"≈ %@ credits/day" = "≈ %@ credits/dag";

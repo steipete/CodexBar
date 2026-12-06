@@ -2887,3 +2887,5 @@
 "Shared" = "Bersama";
 "Unassigned" = "Belum ditetapkan";
 "claude_cost_unlisted_account" = "Akun tidak terdaftar %@";
+"Total usage is unavailable. Sign in to Kimi in a browser or the Desktop app, then refresh." = "Total penggunaan tidak tersedia. Masuk ke Kimi di browser atau aplikasi desktop, lalu segarkan.";
+"≈ %@ credits/day" = "≈ %@ kredit/hari";

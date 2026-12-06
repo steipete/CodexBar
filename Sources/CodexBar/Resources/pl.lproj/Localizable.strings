@@ -2888,3 +2888,5 @@
 "Shared" = "Wspólne";
 "Unassigned" = "Nieprzypisane";
 "claude_cost_unlisted_account" = "Konto spoza listy %@";
+"Total usage is unavailable. Sign in to Kimi in a browser or the Desktop app, then refresh." = "Łączne użycie jest niedostępne. Zaloguj się do Kimi w przeglądarce lub aplikacji desktopowej, a następnie odśwież.";
+"≈ %@ credits/day" = "≈ %@ kredytów/dzień";

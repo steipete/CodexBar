@@ -507,13 +507,14 @@ extension CostUsageScanner.ClaudeUsageRow {
         case costNanos = "c"
         case costPriced = "priced"
         case isIncomplete = "partial"
+        case isVertexAI = "v"
     }
 }
 
 /// Claude and Vertex retain their transcript cache. Codex deliberately has no route
 /// through this JSON I/O boundary; its only persistence authority is `CostUsageStore`.
 enum CostUsageClaudeCacheIO {
-    /// v8 preserves unknown cache-write durations; older artifacts rebuild from source transcripts.
+    /// v8 retains provider identity and unknown cache-write durations; older artifacts rebuild from transcripts.
     private static let schemaVersion = 8
 
     #if DEBUG

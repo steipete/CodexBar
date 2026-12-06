@@ -2889,3 +2889,5 @@
 "Shared" = "مشترک";
 "Unassigned" = "تخصیص‌نیافته";
 "claude_cost_unlisted_account" = "حساب فهرست‌نشدهٔ %@";
+"Total usage is unavailable. Sign in to Kimi in a browser or the Desktop app, then refresh." = "مصرف کل در دسترس نیست. در مرورگر یا برنامه دسکتاپ به Kimi وارد شوید و سپس به‌روزرسانی کنید.";
+"≈ %@ credits/day" = "حدود %@ اعتبار در روز";

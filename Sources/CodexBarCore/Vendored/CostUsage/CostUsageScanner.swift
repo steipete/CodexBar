@@ -2171,6 +2171,7 @@ enum CostUsageScanner {
         let costPriced: Bool?
         var isIncomplete: Bool?
         var cacheCreateUnknown: Int?
+        var isVertexAI: Bool?
     }
 
     static func loadDailyReport(

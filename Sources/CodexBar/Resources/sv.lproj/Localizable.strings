@@ -2884,3 +2884,5 @@
 "Shared" = "Delat";
 "Unassigned" = "Ej tilldelat";
 "claude_cost_unlisted_account" = "Konto som inte listas %@";
+"Total usage is unavailable. Sign in to Kimi in a browser or the Desktop app, then refresh." = "Total användning är inte tillgänglig. Logga in på Kimi i en webbläsare eller i skrivbordsappen och uppdatera sedan.";
+"≈ %@ credits/day" = "≈ %@ krediter/dag";

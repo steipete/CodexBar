@@ -2885,3 +2885,5 @@
 "Shared" = "共有";
 "Unassigned" = "未割り当て";
 "claude_cost_unlisted_account" = "一覧にないアカウント %@";
+"Total usage is unavailable. Sign in to Kimi in a browser or the Desktop app, then refresh." = "合計使用量を取得できません。ブラウザまたはデスクトップアプリで Kimi にサインインしてから更新してください。";
+"≈ %@ credits/day" = "1日あたり約%@クレジット";

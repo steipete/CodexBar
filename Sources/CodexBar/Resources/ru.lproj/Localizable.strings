@@ -2886,3 +2886,5 @@
 "Shared" = "Общие";
 "Unassigned" = "Без назначения";
 "claude_cost_unlisted_account" = "Аккаунт вне списка %@";
+"Total usage is unavailable. Sign in to Kimi in a browser or the Desktop app, then refresh." = "Общее использование недоступно. Войдите в Kimi в браузере или в приложении для компьютера и обновите.";
+"≈ %@ credits/day" = "≈ %@ кредитов/день";

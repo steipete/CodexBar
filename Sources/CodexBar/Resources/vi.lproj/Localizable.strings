@@ -2886,3 +2886,5 @@
 "Shared" = "Dùng chung";
 "Unassigned" = "Chưa gán";
 "claude_cost_unlisted_account" = "Tài khoản không có trong danh sách %@";
+"Total usage is unavailable. Sign in to Kimi in a browser or the Desktop app, then refresh." = "Tổng mức sử dụng không khả dụng. Đăng nhập Kimi trên trình duyệt hoặc ứng dụng máy tính rồi làm mới.";
+"≈ %@ credits/day" = "≈ %@ tín dụng/ngày";

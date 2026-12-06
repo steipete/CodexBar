@@ -2877,3 +2877,5 @@
 "Shared" = "共享";
 "Unassigned" = "未分配";
 "claude_cost_unlisted_account" = "未列出的账户 %@";
+"Total usage is unavailable. Sign in to Kimi in a browser or the Desktop app, then refresh." = "无法获取总用量。请在浏览器或桌面应用中登录 Kimi，然后刷新。";
+"≈ %@ credits/day" = "每天约 %@ 额度";
