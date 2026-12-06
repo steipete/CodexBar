@@ -2718,7 +2718,6 @@
 "Cached input is included in input; reasoning is included in output." = "La entrada en caché está incluida en la entrada; los tokens de razonamiento están incluidos en la salida.";
 "Recent activity" = "Actividad reciente";
 "Sort by" = "Ordenar por";
-"Weekly reset" = "Restablecimiento semanal";
 "Ascending" = "Ascendente";
 "Descending" = "Descendente";
 "Each turn includes its recorded model calls within this period. Messages sharing a turn cannot be priced separately." = "Cada turno incluye sus solicitudes al modelo registradas en este período. Los mensajes del mismo turno no pueden valorarse por separado.";
@@ -2875,6 +2874,9 @@
 "C/G W" = "C/G S";
 "Gemini weekly" = "Gemini semanal";
 "Claude/GPT weekly" = "Claude/GPT semanal";
+"Gemini 5-hour" = "Gemini de 5 horas";
+"Claude/GPT 5-hour" = "Claude/GPT de 5 horas";
+"Weekly reset" = "Restablecimiento semanal";
 "Total usage is unavailable. Sign in to Kimi in a browser or the Desktop app, then refresh." = "El uso total no está disponible. Inicia sesión en Kimi en un navegador o en la app de escritorio y actualiza.";
 "Google requires browser verification. Open gemini.google.com/usage in your signed-in browser, then refresh." = "Google requiere una verificación en el navegador. Abre gemini.google.com/usage en el navegador donde has iniciado sesión y luego actualiza.";
 "≈ %@ credits/day" = "≈ %@ créditos/día";
