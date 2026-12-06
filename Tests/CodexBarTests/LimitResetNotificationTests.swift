@@ -60,31 +60,24 @@ struct LimitResetNotificationTests {
         #expect(Self.makeSettings(defaults: defaults).limitResetNotificationsEnabled == true)
     }
 
-    @Test
-    func `weekly reset notice names provider window and account`() async {
+    @Test(arguments: [
+        (20.0, 60.0, 20.0, 0.0, QuotaWarningWindow.weekly),
+        (65.0, 20.0, 0.0, 20.0, .session)
+    ])
+    func `reset notice names provider window and account`(
+        sessionBefore: Double,
+        weeklyBefore: Double,
+        sessionAfter: Double,
+        weeklyAfter: Double,
+        window: QuotaWarningWindow) async
+    {
         let notifier = NotifierSpy()
         let store = Self.makeStore(notifier: notifier)
         store.settings.limitResetNotificationsEnabled = true
-
-        await Self.record(store, sessionUsed: 20, weeklyUsed: 60, offset: 0)
-        await Self.record(store, sessionUsed: 20, weeklyUsed: 0, offset: 60 * 60)
-
+        await Self.record(store, sessionUsed: sessionBefore, weeklyUsed: weeklyBefore, offset: 0)
+        await Self.record(store, sessionUsed: sessionAfter, weeklyUsed: weeklyAfter, offset: 60 * 60)
         #expect(notifier.limitResetPosts == [
-            LimitResetPost(provider: .claude, window: .weekly, accountDisplayName: Self.accountEmail),
-        ])
-    }
-
-    @Test
-    func `session reset notice names the session window`() async {
-        let notifier = NotifierSpy()
-        let store = Self.makeStore(notifier: notifier)
-        store.settings.limitResetNotificationsEnabled = true
-
-        await Self.record(store, sessionUsed: 65, weeklyUsed: 20, offset: 0)
-        await Self.record(store, sessionUsed: 0, weeklyUsed: 20, offset: 60 * 60)
-
-        #expect(notifier.limitResetPosts == [
-            LimitResetPost(provider: .claude, window: .session, accountDisplayName: Self.accountEmail),
+            LimitResetPost(provider: .claude, window: window, accountDisplayName: Self.accountEmail),
         ])
     }
 
