@@ -51,48 +51,21 @@ struct CLIOutputTests {
         #expect(output.format == .json)
     }
 
-    @Test
-    func `argv bootstrap preferences recognize toon before Commander parsing`() {
-        // This is the scanner CLIEntry uses to render a Program.resolve parse failure (an unknown
-        // option, before ParsedValues exists), so it has to recognize --format toon independently
-        // of the post-parse resolveUsageOutputPreferences path.
-        let spaceForm = CLIOutputPreferences.from(argv: ["usage", "--format", "toon"])
-        #expect(spaceForm.toonRequested)
-        #expect(spaceForm.format == .json)
-        #expect(spaceForm.usesJSONOutput)
-
-        let equalsForm = CLIOutputPreferences.from(argv: ["usage", "--format=toon"])
-        #expect(equalsForm.toonRequested)
-        #expect(equalsForm.format == .json)
-
-        let notRequested = CLIOutputPreferences.from(argv: ["usage", "--format", "json"])
-        #expect(!notRequested.toonRequested)
-        #expect(notRequested.format == .json)
-    }
-
-    @Test
-    func `explicit toon format wins over a json shortcut in argv bootstrap`() {
-        let toonThenJSON = CLIOutputPreferences.from(argv: ["usage", "--format", "toon", "--json"])
-        #expect(toonThenJSON.toonRequested)
-        #expect(toonThenJSON.format == .json)
-
-        let jsonThenToon = CLIOutputPreferences.from(argv: ["usage", "--json", "--format", "toon"])
-        #expect(jsonThenToon.toonRequested)
-        #expect(jsonThenToon.format == .json)
-    }
-
-    @Test
-    func `a later explicit format overrides an earlier toon request`() {
-        let output = CLIOutputPreferences.from(argv: ["usage", "--format", "toon", "--format", "json"])
-        #expect(!output.toonRequested)
+    @Test(arguments: [
+        (["usage", "--format", "toon"], true),
+        (["usage", "--format=toon"], true),
+        (["usage", "--format", "json"], false),
+        (["usage", "--format", "toon", "--json"], true),
+        (["usage", "--json", "--format", "toon"], true),
+        (["usage", "--format", "toon", "--format", "json"], false),
+        (["usage", "--format", "toon", "--json", "--bogus"], true),
+        (["--format", "toon"], true),
+    ])
+    func `argv bootstrap preserves explicit format precedence`(arguments: [String], toonRequested: Bool) {
+        let output = CLIOutputPreferences.from(argv: arguments)
+        #expect(output.toonRequested == toonRequested)
         #expect(output.format == .json)
-    }
-
-    @Test
-    func `parse failure argv bootstrap matches explicit format precedence for toon plus json`() {
-        let output = CLIOutputPreferences.from(argv: ["usage", "--format", "toon", "--json", "--bogus"])
-        #expect(output.toonRequested)
-        #expect(output.format == .json)
+        #expect(output.usesJSONOutput)
     }
 
     @Test
@@ -136,11 +109,6 @@ struct CLIOutputTests {
             #expect(!equalsForm.toonRequested, "\(command) must not accept --format=toon")
             #expect(equalsForm.format == .json, "\(command) must still honor --json")
         }
-
-        // `effectiveArgv` routes a bare `codexbar --format toon` to the implicit usage command.
-        let implicitUsage = CLIOutputPreferences.from(argv: ["--format", "toon"])
-        #expect(implicitUsage.toonRequested)
-        #expect(implicitUsage.format == .json)
     }
 
     @Test
