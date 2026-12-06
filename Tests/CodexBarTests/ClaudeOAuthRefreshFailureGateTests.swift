@@ -21,17 +21,25 @@ struct ClaudeOAuthRefreshFailureGateTests {
         return base + ".profile." + profileIdentifier
     }
 
+    private static func fingerprint(
+        _ timestamp: Int,
+        reference: String,
+        file: String) -> ClaudeOAuthRefreshFailureGate.AuthFingerprint
+    {
+        ClaudeOAuthRefreshFailureGate.AuthFingerprint(
+            keychain: ClaudeOAuthCredentialsStore.ClaudeKeychainFingerprint(
+                modifiedAt: timestamp,
+                createdAt: timestamp,
+                persistentRefHash: reference),
+            credentialsFile: file)
+    }
+
     @Test
     func `blocks indefinitely when fingerprint unchanged`() {
         ClaudeOAuthRefreshFailureGate.resetForTesting()
         defer { ClaudeOAuthRefreshFailureGate.resetForTesting() }
 
-        var fingerprint = ClaudeOAuthRefreshFailureGate.AuthFingerprint(
-            keychain: ClaudeOAuthCredentialsStore.ClaudeKeychainFingerprint(
-                modifiedAt: 1,
-                createdAt: 1,
-                persistentRefHash: "ref1"),
-            credentialsFile: "file1")
+        var fingerprint = Self.fingerprint(1, reference: "ref1", file: "file1")
         ClaudeOAuthRefreshFailureGate.withFingerprintProviderOverrideForTesting {
             fingerprint
         } operation: {
@@ -41,12 +49,7 @@ struct ClaudeOAuthRefreshFailureGateTests {
             #expect(ClaudeOAuthRefreshFailureGate.shouldAttempt(now: start.addingTimeInterval(60)) == false)
 
             // Ensure we do not get unblocked unless fingerprint changes.
-            fingerprint = ClaudeOAuthRefreshFailureGate.AuthFingerprint(
-                keychain: ClaudeOAuthCredentialsStore.ClaudeKeychainFingerprint(
-                    modifiedAt: 1,
-                    createdAt: 1,
-                    persistentRefHash: "ref1"),
-                credentialsFile: "file1")
+            fingerprint = Self.fingerprint(1, reference: "ref1", file: "file1")
             #expect(ClaudeOAuthRefreshFailureGate.shouldAttempt(now: start.addingTimeInterval(60 * 4)) == false)
             #expect(ClaudeOAuthRefreshFailureGate.shouldAttempt(now: start.addingTimeInterval(60 * 60 * 24)) == false)
         }
@@ -57,24 +60,14 @@ struct ClaudeOAuthRefreshFailureGateTests {
         ClaudeOAuthRefreshFailureGate.resetForTesting()
         defer { ClaudeOAuthRefreshFailureGate.resetForTesting() }
 
-        var fingerprint = ClaudeOAuthRefreshFailureGate.AuthFingerprint(
-            keychain: ClaudeOAuthCredentialsStore.ClaudeKeychainFingerprint(
-                modifiedAt: 1,
-                createdAt: 1,
-                persistentRefHash: "profile-a-global-ref"),
-            credentialsFile: "profile-a-file")
+        var fingerprint = Self.fingerprint(1, reference: "profile-a-global-ref", file: "profile-a-file")
         ClaudeOAuthRefreshFailureGate.withFingerprintProviderOverrideForTesting {
             fingerprint
         } operation: {
             let start = Date(timeIntervalSince1970: 1500)
             ClaudeOAuthRefreshFailureGate.recordTerminalAuthFailure(now: start)
 
-            fingerprint = ClaudeOAuthRefreshFailureGate.AuthFingerprint(
-                keychain: ClaudeOAuthCredentialsStore.ClaudeKeychainFingerprint(
-                    modifiedAt: 2,
-                    createdAt: 2,
-                    persistentRefHash: "profile-b-global-ref"),
-                credentialsFile: "profile-a-file")
+            fingerprint = Self.fingerprint(2, reference: "profile-b-global-ref", file: "profile-a-file")
 
             #expect(!ClaudeOAuthRefreshFailureGate.shouldAttempt(now: start.addingTimeInterval(20)))
         }
@@ -103,12 +96,7 @@ struct ClaudeOAuthRefreshFailureGateTests {
 
         let now = Date(timeIntervalSince1970: 20000)
 
-        let fingerprint = ClaudeOAuthRefreshFailureGate.AuthFingerprint(
-            keychain: ClaudeOAuthCredentialsStore.ClaudeKeychainFingerprint(
-                modifiedAt: 1,
-                createdAt: 1,
-                persistentRefHash: "ref1"),
-            credentialsFile: "file1")
+        let fingerprint = Self.fingerprint(1, reference: "ref1", file: "file1")
         try ClaudeOAuthRefreshFailureGate.withFingerprintProviderOverrideForTesting {
             fingerprint
         } operation: {
@@ -147,41 +135,30 @@ struct ClaudeOAuthRefreshFailureGateTests {
             #expect(ClaudeOAuthRefreshFailureGate.shouldAttempt(now: start.addingTimeInterval(20)) == false)
 
             // Once fingerprint becomes available, the sentinel differs and we unblock.
-            fingerprint = ClaudeOAuthRefreshFailureGate.AuthFingerprint(
-                keychain: ClaudeOAuthCredentialsStore.ClaudeKeychainFingerprint(
-                    modifiedAt: 1,
-                    createdAt: 1,
-                    persistentRefHash: "ref1"),
-                credentialsFile: "file1")
+            fingerprint = Self.fingerprint(1, reference: "ref1", file: "file1")
             #expect(ClaudeOAuthRefreshFailureGate.shouldAttempt(now: start.addingTimeInterval(40)) == true)
         }
     }
 
-    @Test
-    func `unblocks immediately when fingerprint changes`() {
+    @Test(arguments: [false, true])
+    func `fingerprint changes unblock terminal and transient failures`(transient: Bool) {
         ClaudeOAuthRefreshFailureGate.resetForTesting()
         defer { ClaudeOAuthRefreshFailureGate.resetForTesting() }
 
-        var fingerprint = ClaudeOAuthRefreshFailureGate.AuthFingerprint(
-            keychain: ClaudeOAuthCredentialsStore.ClaudeKeychainFingerprint(
-                modifiedAt: 1,
-                createdAt: 1,
-                persistentRefHash: "ref1"),
-            credentialsFile: "file1")
+        var fingerprint = Self.fingerprint(1, reference: "ref1", file: "file1")
         ClaudeOAuthRefreshFailureGate.withFingerprintProviderOverrideForTesting {
             fingerprint
         } operation: {
-            let start = Date(timeIntervalSince1970: 2000)
-            ClaudeOAuthRefreshFailureGate.recordTerminalAuthFailure(now: start)
-            #expect(ClaudeOAuthRefreshFailureGate.shouldAttempt(now: start.addingTimeInterval(60)) == false)
+            let start = Date(timeIntervalSince1970: transient ? 80000 : 2000)
+            if transient {
+                ClaudeOAuthRefreshFailureGate.recordTransientFailure(now: start)
+            } else {
+                ClaudeOAuthRefreshFailureGate.recordTerminalAuthFailure(now: start)
+            }
+            #expect(!ClaudeOAuthRefreshFailureGate.shouldAttempt(now: start.addingTimeInterval(transient ? 20 : 60)))
 
-            fingerprint = ClaudeOAuthRefreshFailureGate.AuthFingerprint(
-                keychain: ClaudeOAuthCredentialsStore.ClaudeKeychainFingerprint(
-                    modifiedAt: 2,
-                    createdAt: 2,
-                    persistentRefHash: "ref2"),
-                credentialsFile: "file2")
-            #expect(ClaudeOAuthRefreshFailureGate.shouldAttempt(now: start.addingTimeInterval(60 * 2)) == true)
+            fingerprint = Self.fingerprint(2, reference: "ref2", file: "file2")
+            #expect(ClaudeOAuthRefreshFailureGate.shouldAttempt(now: start.addingTimeInterval(transient ? 40 : 120)))
         }
     }
 
@@ -191,12 +168,7 @@ struct ClaudeOAuthRefreshFailureGateTests {
         defer { ClaudeOAuthRefreshFailureGate.resetForTesting() }
 
         var calls = 0
-        let fingerprint = ClaudeOAuthRefreshFailureGate.AuthFingerprint(
-            keychain: ClaudeOAuthCredentialsStore.ClaudeKeychainFingerprint(
-                modifiedAt: 1,
-                createdAt: 1,
-                persistentRefHash: "ref1"),
-            credentialsFile: "file1")
+        let fingerprint = Self.fingerprint(1, reference: "ref1", file: "file1")
         ClaudeOAuthRefreshFailureGate.withFingerprintProviderOverrideForTesting {
             calls += 1
             return fingerprint
@@ -224,12 +196,7 @@ struct ClaudeOAuthRefreshFailureGateTests {
         ClaudeOAuthRefreshFailureGate.resetForTesting()
         defer { ClaudeOAuthRefreshFailureGate.resetForTesting() }
 
-        let fingerprint = ClaudeOAuthRefreshFailureGate.AuthFingerprint(
-            keychain: ClaudeOAuthCredentialsStore.ClaudeKeychainFingerprint(
-                modifiedAt: 1,
-                createdAt: 1,
-                persistentRefHash: "ref1"),
-            credentialsFile: "file1")
+        let fingerprint = Self.fingerprint(1, reference: "ref1", file: "file1")
         ClaudeOAuthRefreshFailureGate.withFingerprintProviderOverrideForTesting {
             fingerprint
         } operation: {
@@ -303,12 +270,7 @@ struct ClaudeOAuthRefreshFailureGateTests {
         ClaudeOAuthRefreshFailureGate.resetForTesting()
         defer { ClaudeOAuthRefreshFailureGate.resetForTesting() }
 
-        let fingerprint = ClaudeOAuthRefreshFailureGate.AuthFingerprint(
-            keychain: ClaudeOAuthCredentialsStore.ClaudeKeychainFingerprint(
-                modifiedAt: 1,
-                createdAt: 1,
-                persistentRefHash: "ref1"),
-            credentialsFile: "file1")
+        let fingerprint = Self.fingerprint(1, reference: "ref1", file: "file1")
         ClaudeOAuthRefreshFailureGate.withFingerprintProviderOverrideForTesting {
             fingerprint
         } operation: {
@@ -399,12 +361,7 @@ struct ClaudeOAuthRefreshFailureGateTests {
         ClaudeOAuthRefreshFailureGate.resetForTesting()
         defer { ClaudeOAuthRefreshFailureGate.resetForTesting() }
 
-        let fingerprint = ClaudeOAuthRefreshFailureGate.AuthFingerprint(
-            keychain: ClaudeOAuthCredentialsStore.ClaudeKeychainFingerprint(
-                modifiedAt: 1,
-                createdAt: 1,
-                persistentRefHash: "ref1"),
-            credentialsFile: "file1")
+        let fingerprint = Self.fingerprint(1, reference: "ref1", file: "file1")
         ClaudeOAuthRefreshFailureGate.withFingerprintProviderOverrideForTesting {
             fingerprint
         } operation: {
@@ -422,12 +379,7 @@ struct ClaudeOAuthRefreshFailureGateTests {
         ClaudeOAuthRefreshFailureGate.resetForTesting()
         defer { ClaudeOAuthRefreshFailureGate.resetForTesting() }
 
-        let fingerprint = ClaudeOAuthRefreshFailureGate.AuthFingerprint(
-            keychain: ClaudeOAuthCredentialsStore.ClaudeKeychainFingerprint(
-                modifiedAt: 1,
-                createdAt: 1,
-                persistentRefHash: "ref1"),
-            credentialsFile: "file1")
+        let fingerprint = Self.fingerprint(1, reference: "ref1", file: "file1")
         ClaudeOAuthRefreshFailureGate.withFingerprintProviderOverrideForTesting {
             fingerprint
         } operation: {
@@ -452,48 +404,16 @@ struct ClaudeOAuthRefreshFailureGateTests {
         }
     }
 
-    @Test
-    func `transient backoff unblocks early when fingerprint changes`() {
+    @Test(arguments: [nil, "hash-old-lineage"] as [String?])
+    func `new lineage transient failure replaces legacy or old lineage terminal blocks`(oldLineage: String?) {
         ClaudeOAuthRefreshFailureGate.resetForTesting()
         defer { ClaudeOAuthRefreshFailureGate.resetForTesting() }
 
-        var fingerprint = ClaudeOAuthRefreshFailureGate.AuthFingerprint(
-            keychain: ClaudeOAuthCredentialsStore.ClaudeKeychainFingerprint(
-                modifiedAt: 1,
-                createdAt: 1,
-                persistentRefHash: "ref1"),
-            credentialsFile: "file1")
-        ClaudeOAuthRefreshFailureGate.withFingerprintProviderOverrideForTesting {
-            fingerprint
-        } operation: {
-            let start = Date(timeIntervalSince1970: 80000)
-            ClaudeOAuthRefreshFailureGate.recordTransientFailure(now: start)
-
-            // Still blocked while timer is active and fingerprint unchanged.
-            #expect(ClaudeOAuthRefreshFailureGate.shouldAttempt(now: start.addingTimeInterval(20)) == false)
-
-            fingerprint = ClaudeOAuthRefreshFailureGate.AuthFingerprint(
-                keychain: ClaudeOAuthCredentialsStore.ClaudeKeychainFingerprint(
-                    modifiedAt: 2,
-                    createdAt: 2,
-                    persistentRefHash: "ref2"),
-                credentialsFile: "file2")
-
-            // Even though the 5-minute cooldown window hasn't elapsed, a fingerprint change should unblock.
-            #expect(ClaudeOAuthRefreshFailureGate.shouldAttempt(now: start.addingTimeInterval(40)) == true)
-        }
-    }
-
-    @Test
-    func `legacy terminal block transitions into transient backoff on new lineage transient failure`() {
-        ClaudeOAuthRefreshFailureGate.resetForTesting()
-        defer { ClaudeOAuthRefreshFailureGate.resetForTesting() }
-
-        let start = Date(timeIntervalSince1970: 90000)
+        let start = Date(timeIntervalSince1970: oldLineage == nil ? 90000 : 91000)
         ClaudeOAuthRefreshFailureGate.withFingerprintProviderOverrideForTesting {
             ClaudeOAuthRefreshFailureGate.AuthFingerprint(keychain: nil, credentialsFile: nil)
         } operation: {
-            ClaudeOAuthRefreshFailureGate.recordTerminalAuthFailure(now: start)
+            ClaudeOAuthRefreshFailureGate.recordTerminalAuthFailure(now: start, refreshTokenHash: oldLineage)
 
             ClaudeOAuthRefreshFailureGate.recordTransientFailure(
                 now: start.addingTimeInterval(1),
@@ -512,35 +432,6 @@ struct ClaudeOAuthRefreshFailureGateTests {
                 refreshTokenHash: "hash-new-lineage"))
             #expect(ClaudeOAuthRefreshFailureGate.shouldAttempt(
                 now: start.addingTimeInterval(1 + 60 * 5 + 1),
-                refreshTokenHash: "hash-new-lineage"))
-        }
-    }
-
-    @Test
-    func `terminal block for old lineage yields to new lineage transient backoff`() {
-        ClaudeOAuthRefreshFailureGate.resetForTesting()
-        defer { ClaudeOAuthRefreshFailureGate.resetForTesting() }
-
-        let start = Date(timeIntervalSince1970: 91000)
-        ClaudeOAuthRefreshFailureGate.withFingerprintProviderOverrideForTesting {
-            ClaudeOAuthRefreshFailureGate.AuthFingerprint(keychain: nil, credentialsFile: nil)
-        } operation: {
-            ClaudeOAuthRefreshFailureGate.recordTerminalAuthFailure(
-                now: start,
-                refreshTokenHash: "hash-old-lineage")
-
-            ClaudeOAuthRefreshFailureGate.recordTransientFailure(
-                now: start.addingTimeInterval(1),
-                refreshTokenHash: "hash-new-lineage")
-
-            guard case .transient = ClaudeOAuthRefreshFailureGate.currentBlockStatus(
-                now: start.addingTimeInterval(2))
-            else {
-                Issue.record("Expected transient backoff after new-lineage transient failure")
-                return
-            }
-            #expect(!ClaudeOAuthRefreshFailureGate.shouldAttempt(
-                now: start.addingTimeInterval(2),
                 refreshTokenHash: "hash-new-lineage"))
         }
     }

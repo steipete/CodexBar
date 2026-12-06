@@ -25,56 +25,28 @@ struct ClaudeProbeWorkingDirectoryTests {
         #expect(transcriptSurvives)
     }
 
-    @Test
-    func `probe working directory disables deep link registration`() throws {
+    @Test(arguments: [nil, #"{"permissions":{"allow":["Bash(*)"]}}"#, "{"] as [String?])
+    func `probe directory disables deep links while preserving valid local settings`(existing: String?) throws {
         let directory = try Self.makeTemporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        if let existing {
+            let settingsURL = directory
+                .appendingPathComponent(".claude", isDirectory: true)
+                .appendingPathComponent("settings.local.json")
+            try FileManager.default.createDirectory(
+                at: settingsURL.deletingLastPathComponent(),
+                withIntermediateDirectories: true)
+            try Data(existing.utf8).write(to: settingsURL)
+        }
 
         try ClaudeStatusProbe.prepareProbeWorkingDirectory(at: directory)
 
         let settings = try Self.readSettings(from: directory)
         #expect(settings["disableDeepLinkRegistration"] as? String == "disable")
-    }
-
-    @Test
-    func `probe working directory preserves existing local settings`() throws {
-        let directory = try Self.makeTemporaryDirectory()
-        let settingsURL = directory
-            .appendingPathComponent(".claude", isDirectory: true)
-            .appendingPathComponent("settings.local.json")
-        try FileManager.default.createDirectory(
-            at: settingsURL.deletingLastPathComponent(),
-            withIntermediateDirectories: true)
-        let existing: [String: Any] = [
-            "permissions": [
-                "allow": ["Bash(*)"],
-            ],
-        ]
-        let data = try JSONSerialization.data(withJSONObject: existing)
-        try data.write(to: settingsURL)
-
-        try ClaudeStatusProbe.prepareProbeWorkingDirectory(at: directory)
-
-        let settings = try Self.readSettings(from: directory)
-        #expect(settings["disableDeepLinkRegistration"] as? String == "disable")
-        let permissions = try #require(settings["permissions"] as? [String: Any])
-        #expect(permissions["allow"] as? [String] == ["Bash(*)"])
-    }
-
-    @Test
-    func `probe working directory overwrites invalid local settings`() throws {
-        let directory = try Self.makeTemporaryDirectory()
-        let settingsURL = directory
-            .appendingPathComponent(".claude", isDirectory: true)
-            .appendingPathComponent("settings.local.json")
-        try FileManager.default.createDirectory(
-            at: settingsURL.deletingLastPathComponent(),
-            withIntermediateDirectories: true)
-        try Data("{".utf8).write(to: settingsURL)
-
-        try ClaudeStatusProbe.prepareProbeWorkingDirectory(at: directory)
-
-        let settings = try Self.readSettings(from: directory)
-        #expect(settings["disableDeepLinkRegistration"] as? String == "disable")
+        if existing?.contains("permissions") == true {
+            let permissions = try #require(settings["permissions"] as? [String: Any])
+            #expect(permissions["allow"] as? [String] == ["Bash(*)"])
+        }
     }
 
     @Test

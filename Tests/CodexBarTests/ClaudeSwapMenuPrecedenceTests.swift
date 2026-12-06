@@ -3,35 +3,20 @@ import Testing
 @testable import CodexBar
 
 struct ClaudeSwapMenuPrecedenceTests {
-    @Test
-    func `multiple Claude swap accounts take precedence by default`() {
+    @Test(arguments: [
+        (UsageProvider.claude, 2, false, true),
+        (.claude, 1, false, false),
+        (.claude, 1, true, true),
+        (.claude, 0, true, false),
+        (.openai, 2, true, false),
+    ])
+    func `swap precedence requires Claude and multiple accounts or single account opt in`(
+        provider: UsageProvider,
+        count: Int,
+        showSingle: Bool,
+        expected: Bool)
+    {
         #expect(ClaudeSwapMenuPrecedence.prefersClaudeSwap(
-            provider: .claude,
-            accountCount: 2,
-            showSingleAccount: false))
-    }
-
-    @Test
-    func `single Claude swap account requires opt in`() {
-        #expect(!ClaudeSwapMenuPrecedence.prefersClaudeSwap(
-            provider: .claude,
-            accountCount: 1,
-            showSingleAccount: false))
-        #expect(ClaudeSwapMenuPrecedence.prefersClaudeSwap(
-            provider: .claude,
-            accountCount: 1,
-            showSingleAccount: true))
-    }
-
-    @Test
-    func `precedence requires Claude and at least one swap account`() {
-        #expect(!ClaudeSwapMenuPrecedence.prefersClaudeSwap(
-            provider: .claude,
-            accountCount: 0,
-            showSingleAccount: true))
-        #expect(!ClaudeSwapMenuPrecedence.prefersClaudeSwap(
-            provider: .openai,
-            accountCount: 2,
-            showSingleAccount: true))
+            provider: provider, accountCount: count, showSingleAccount: showSingle) == expected)
     }
 }

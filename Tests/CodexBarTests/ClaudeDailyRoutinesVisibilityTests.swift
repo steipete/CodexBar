@@ -7,23 +7,6 @@ import Testing
 @Suite(.serialized)
 @MainActor
 struct ClaudeDailyRoutinesSettingsTests {
-    private final class ObservationFlag: @unchecked Sendable {
-        private let lock = NSLock()
-        private var value = false
-
-        func set() {
-            self.lock.lock()
-            self.value = true
-            self.lock.unlock()
-        }
-
-        func get() -> Bool {
-            self.lock.lock()
-            defer { self.lock.unlock() }
-            return self.value
-        }
-    }
-
     @Test
     func `visibility defaults on persists and refreshes only menus`() async throws {
         let suite = "ClaudeDailyRoutinesSettingsTests-visibility"
@@ -38,16 +21,16 @@ struct ClaudeDailyRoutinesSettingsTests {
 
         #expect(store.claudeDailyRoutinesUsageVisible)
         let backgroundRevision = store.backgroundWorkSettingsRevision
-        let menuDidChange = ObservationFlag()
+        let menuDidChange = LockIsolated(false)
         withObservationTracking {
             _ = store.menuObservationToken
         } onChange: {
-            menuDidChange.set()
+            menuDidChange.setValue(true)
         }
         store.claudeDailyRoutinesUsageVisible = false
         try? await Task.sleep(nanoseconds: 50_000_000)
         #expect(store.backgroundWorkSettingsRevision == backgroundRevision)
-        #expect(menuDidChange.get())
+        #expect(menuDidChange.value)
 
         let reloaded = SettingsStore(
             userDefaults: defaults,
