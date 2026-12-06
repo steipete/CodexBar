@@ -66,9 +66,6 @@ struct CostUsageStoreReadWorkTests {
             #expect(work.tokenSnapshotRows == 0)
             #expect(work.integrityChecks == 2)
             #expect(work.usageRowDecodeAttempts == fixture.rowCount * (retainedReport ? 1 : 2))
-            print("[pending-report-read-proof] state=\(state) rows=\(fixture.rowCount) " +
-                "cached_decoded=\(cachedWork.usageRowDecodeAttempts) cached_checks=\(cachedWork.integrityChecks) " +
-                "fresh_decoded=\(work.usageRowDecodeAttempts) fresh_checks=\(work.integrityChecks)")
         }
     }
 
@@ -98,44 +95,37 @@ struct CostUsageStoreReadWorkTests {
         let fixture = try ReadWorkFixture(fileCount: fileCount, rowsPerFile: fileCount == 2 ? 4 : 64)
         defer { fixture.remove() }
         let persisted = await fixture.store.readSnapshot()
-        let configuration = try #require(await fixture.store.configuration())
-        let fileBytes = await fixture.store.fileSizeBytes()
+        _ = try #require(await fixture.store.configuration())
         #expect(persisted.files.count == fileCount)
         #expect(persisted.usageRows.count == fixture.rowCount)
         #expect(persisted.tokenSnapshots.count == fixture.rowCount)
         #expect(persisted.fileDayAggregates.count == fileCount)
         #expect(persisted.dayAggregates.count == 1)
-        print("[cost-store-read-proof] files=\(fileCount) rows=\(fixture.rowCount) " +
-            "schema=\(configuration.userVersion) db_bytes=\(fileBytes)")
 
         let recorder = CostUsageStoreReadWorkRecorder(databaseURL: fixture.store.databaseURL)
         var recordingHooks = CostUsageStoreTestHooks.current
         recordingHooks.readWorkRecorder = recorder
         try await CostUsageStoreTestHooks.$current.withValue(recordingHooks) {
-            let (sameStore, _) = await Self.measure("same-store-load", fixture: fixture, recorder: recorder) {
+            let (sameStore, _) = await Self.measure(recorder: recorder) {
                 fixture.store.syncLoadCodexCache(calendar: fixture.calendar)
             }
             #expect(sameStore == fixture.canonical)
-            let (freshStore, _) = await Self.measure("fresh-access-read", fixture: fixture, recorder: recorder) {
+            let (freshStore, _) = await Self.measure(recorder: recorder) {
                 CostUsageStoreAccess.read(
                     cacheRoot: fixture.env.cacheRoot,
                     home: fixture.env.codexStoreHome,
                     calendar: fixture.calendar)
             }
             #expect(freshStore == fixture.canonical)
-            let (status, _) = await Self.measure("status-only", fixture: fixture, recorder: recorder) {
+            let (status, _) = await Self.measure(recorder: recorder) {
                 await CostUsageFetcher(scannerOptions: fixture.options).codexScanCatchUpStatus()
             }
             fixture.expectStatus(status)
-            let (cached, _) = await Self.measure("cached-totals", fixture: fixture, recorder: recorder) {
+            let (cached, _) = await Self.measure(recorder: recorder) {
                 await fixture.cachedSnapshot()
             }
             try fixture.expectSnapshot(cached)
-            let (detailed, detailedWork) = await Self.measure(
-                "cached-default-details",
-                fixture: fixture,
-                recorder: recorder)
-            {
+            let (detailed, detailedWork) = await Self.measure(recorder: recorder) {
                 await fixture.cachedSnapshot(details: true)
             }
             try fixture.expectSnapshot(detailed, details: true)
@@ -143,9 +133,7 @@ struct CostUsageStoreReadWorkTests {
             #expect(detailedWork.usagePayloadBytes > 0)
             #expect(detailedWork.tokenSnapshotRows == 0)
             #expect(detailedWork.accumulatorRows == 0)
-            let (fullDetailed, _) = await Self.measure(
-                "full-load-details-baseline", fixture: fixture, recorder: recorder)
-            {
+            let (fullDetailed, _) = await Self.measure(recorder: recorder) {
                 fixture.fullCachedSnapshot()
             }
             #expect(detailed?.snapshot == fullDetailed)
@@ -153,11 +141,7 @@ struct CostUsageStoreReadWorkTests {
             var refreshed = fixture.canonical
             refreshed.lastScanUnixMs += 1000
             let before = await fixture.store.persistenceWriteMetricsForTesting()
-            let (unchanged, unchangedWork) = await Self.measure(
-                "unchanged-save-without-receipt",
-                fixture: fixture,
-                recorder: recorder)
-            {
+            let (unchanged, unchangedWork) = await Self.measure(recorder: recorder) {
                 fixture.save(refreshed)
             }
             let after = await fixture.store.persistenceWriteMetricsForTesting()
@@ -171,15 +155,13 @@ struct CostUsageStoreReadWorkTests {
 
             var changed = refreshed
             changed.codexProjectMetadataVersion = (changed.codexProjectMetadataVersion ?? 0) + 1
-            let (metadataSave, _) = await Self.measure("metadata-only-save", fixture: fixture, recorder: recorder) {
+            let (metadataSave, _) = await Self.measure(recorder: recorder) {
                 fixture.save(changed)
             }
             let changedWrites = await fixture.store.persistenceWriteMetricsForTesting()
             #expect(!metadataSave.catchUpRequired)
             #expect(metadataSave.deletedRows == 0)
             #expect(fixture.store.syncLoadCodexCache(calendar: fixture.calendar) == changed)
-            print("[cost-store-read-proof] files=\(fileCount) unchanged_row_writes=\(after.rows - before.rows) " +
-                "metadata_only_row_writes=\(changedWrites.rows - after.rows)")
         }
     }
 
@@ -388,31 +370,8 @@ struct CostUsageStoreReadWorkTests {
     }
     #endif
 
-    @Test
-    func `debounced scanner refresh skips file histories end to end`() throws {
-        let fixture = try ReadWorkFixture(fileCount: 16, rowsPerFile: 64)
-        defer { fixture.remove() }
-        let recorder = CostUsageStoreReadWorkRecorder(databaseURL: fixture.store.databaseURL)
-        var recordingHooks = CostUsageStoreTestHooks.current
-        recordingHooks.readWorkRecorder = recorder
-        try CostUsageStoreTestHooks.$current.withValue(recordingHooks) {
-            let report = CostUsageScanner.loadDailyReport(
-                provider: .codex,
-                since: fixture.now,
-                until: fixture.now,
-                now: fixture.now.addingTimeInterval(1),
-                options: fixture.options)
-            let work = recorder.snapshot()
-            #expect(report.summary?.totalTokens == fixture.rowCount * 13)
-            #expect(work.scannerSnapshotReads == 1)
-            #expect(work.tokenSnapshotRows == 0)
-            #expect(work.usageRows == fixture.rowCount)
-            #expect(work.usageRowDecodeAttempts == fixture.rowCount)
-        }
-    }
-
-    @Test
-    func `routine scanner refresh skips unchanged file histories end to end`() throws {
+    @Test(arguments: [false, true])
+    func `warm scanner refresh skips file histories with and without debounce`(bypassDebounce: Bool) throws {
         let fixture = try ReadWorkFixture(fileCount: 16, rowsPerFile: 64)
         defer { fixture.remove() }
         let recorder = CostUsageStoreReadWorkRecorder(databaseURL: fixture.store.databaseURL)
@@ -420,8 +379,7 @@ struct CostUsageStoreReadWorkTests {
         recordingHooks.readWorkRecorder = recorder
         try CostUsageStoreTestHooks.$current.withValue(recordingHooks) {
             var options = fixture.options
-            options.refreshMinIntervalSeconds = 0
-
+            if bypassDebounce { options.refreshMinIntervalSeconds = 0 }
             let report = CostUsageScanner.loadDailyReport(
                 provider: .codex,
                 since: fixture.now,
@@ -702,7 +660,7 @@ struct CostUsageStoreReadWorkTests {
         var recordingHooks = CostUsageStoreTestHooks.current
         recordingHooks.readWorkRecorder = recorder
         try await CostUsageStoreTestHooks.$current.withValue(recordingHooks) {
-            let (status, work) = await Self.measure("status-contract", fixture: fixture, recorder: recorder) {
+            let (status, work) = await Self.measure(recorder: recorder) {
                 await CostUsageFetcher(scannerOptions: fixture.options).codexScanCatchUpStatus()
             }
             fixture.expectStatus(status)
@@ -729,7 +687,7 @@ struct CostUsageStoreReadWorkTests {
         var recordingHooks = CostUsageStoreTestHooks.current
         recordingHooks.readWorkRecorder = recorder
         try await CostUsageStoreTestHooks.$current.withValue(recordingHooks) {
-            let (cached, work) = await Self.measure("report-contract", fixture: fixture, recorder: recorder) {
+            let (cached, work) = await Self.measure(recorder: recorder) {
                 await fixture.cachedSnapshot()
             }
             try fixture.expectSnapshot(cached)
@@ -750,23 +708,12 @@ struct CostUsageStoreReadWorkTests {
     }
 
     private static func measure<Value>(
-        _ operation: String,
-        fixture: ReadWorkFixture,
         recorder: CostUsageStoreReadWorkRecorder,
         work: () async -> Value) async -> (Value, CostUsageStoreReadWorkMetrics)
     {
         recorder.reset()
-        let started = ContinuousClock.now
         let value = await work()
-        let elapsed = (ContinuousClock.now - started).components
-        let milliseconds = Double(elapsed.seconds) * 1000 + Double(elapsed.attoseconds) / 1e15
-        let metrics = recorder.snapshot()
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = .sortedKeys
-        let json = (try? encoder.encode(metrics)).flatMap { String(data: $0, encoding: .utf8) } ?? "encoding-failed"
-        print("[cost-store-read-proof] files=\(fixture.fileCount) rows=\(fixture.rowCount) " +
-            "incomplete=\(fixture.incomplete) op=\(operation) elapsed_ms=\(milliseconds) metrics=\(json)")
-        return (value, metrics)
+        return (value, recorder.snapshot())
     }
 }
 
