@@ -407,6 +407,12 @@ Quota values, account ownership, and family selection remain unchanged.
 - CLI text and `cards` render quota-summary buckets once, using the same idle-family visibility rule. Missing or disabled quota stays unavailable, including in brief cards, while reset context remains visible. Raw JSON retains every bucket.
 - Linux and Omarchy list each measured quota-summary bucket once with its family title. Each family's selected representative stays first for the tray meters; stable bucket IDs preserve row and notification identity when titles change or quota values match.
 
+When a single model-family quota is selected in the menu-bar layout, the merged switcher uses that same
+allowance. Missing, unknown, nonfinite, or placeholder readings stay unavailable instead of switching to
+another family's quota. The existing percentage-window picker also offers reported Antigravity family
+buckets and retains a saved family choice while its reading is unavailable; mixed multi-window layouts
+remain under the layout editor's control.
+
 ## Quota observation history
 
 Pool balances without a recognized session/weekly quota summary retain separate, account-scoped Gemini and
