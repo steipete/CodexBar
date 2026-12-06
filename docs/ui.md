@@ -237,13 +237,18 @@ model-generic token label while the rendered menu-bar prefix and accessibility l
   range, cost, and tokens (Current window, Previous window, N windows ago), split at official and banked resets.
   Inferred boundaries are labeled estimated; incomplete local subtotals show ≥ and a partial-estimate note.
   Without weekly reset metadata, the existing calendar cost history remains visible.
-- Token accounts: optional account switcher bar or stacked account cards (up to 6) when multiple manual tokens exist.
+- Token accounts: segmented switcher chips, stacked account cards (up to 6), or a Compact layout that keeps the
+  active account's card and lists the other accounts as compact rows from two accounts on.
+- The segmented switcher leads with an Overall chip for Claude and Codex. It shows one block per account with just
+  that account's Session and Weekly bars, so every account's quota is readable without switching.
 - At four or more accounts, compact stacked rows show each constrained quota (up to two) with its own reset time.
   Healthy rows show the quota with the least remaining capacity. Percentages and resets stay scoped to the same
   account and window; a sooner reset on another quota does not replace the limiting quota's reset.
 - Compact rows use the existing Reset times countdown/absolute preference and shared formatter. Missing reset data
   leaves the quota label and percentage visible without inventing a time. Long localized details wrap, and VoiceOver
-  includes the reset. Click a row to expand its full card; segmented cards keep their existing reset presentation.
+  includes the reset. Click a row to expand its full card. In the Compact layout a row (and a token-account card's
+  Active/Switch Account... slot) switches to that account instead; segmented cards keep their existing reset
+  presentation.
 - Primary compact quotas honor the provider's menu-card reset policy: balance descriptions are not presented as
   reset times, suppressed resets stay hidden, and provider-owned display text does not gain a reset prefix.
 - Token/cost, credit-usage breakdown, credits-history, and plan-history chart date labels retain their full text width
