@@ -3,38 +3,18 @@ import Foundation
 import Testing
 @testable import CodexBar
 
+@MainActor
 extension SessionEquivalentForecastTests {
-    @MainActor
     @Test
     func `generic account adoption migrates matching legacy pair identity`() async throws {
         let store = UsageStorePlanUtilizationTests.makeStore()
         store.settings.historicalTrackingEnabled = true
         let now = Date(timeIntervalSince1970: 1_900_000_000)
-        let snapshot = UsageSnapshot(
-            primary: RateWindow(
-                usedPercent: 20,
-                windowMinutes: 300,
-                resetsAt: now.addingTimeInterval(3600),
-                resetDescription: nil),
-            secondary: RateWindow(
-                usedPercent: 40,
-                windowMinutes: 10080,
-                resetsAt: now.addingTimeInterval(3 * 24 * 3600),
-                resetDescription: nil),
-            updatedAt: now)
+        let snapshot = Self.standardSnapshot(now: now)
         let identity = try #require(store.sessionEquivalentWindows(
             provider: .zai,
             snapshot: snapshot)?.historyIdentity)
-        store.planUtilizationHistory[.zai] = PlanUtilizationHistoryBuckets(unscoped: [
-            planSeries(
-                name: .session,
-                windowMinutes: 300,
-                entries: [planEntry(at: now.addingTimeInterval(-3600), usedPercent: 10)]),
-            planSeries(
-                name: .weekly,
-                windowMinutes: 10080,
-                entries: [planEntry(at: now.addingTimeInterval(-3600), usedPercent: 30)]),
-        ])
+        store.planUtilizationHistory[.zai] = PlanUtilizationHistoryBuckets(unscoped: Self.priorPairHistory(now: now))
         let unrelatedKey = "cursor|\(UsageStore.planUtilizationUnscopedPreferredKey)"
         store.settings.userDefaults.set(
             [
@@ -42,12 +22,7 @@ extension SessionEquivalentForecastTests {
                 unrelatedKey: "unrelated-pair",
             ],
             forKey: UsageStore.legacySessionEquivalentHistoryIdentityDefaultsKey)
-        let account = ProviderTokenAccount(
-            id: UUID(),
-            label: "Zai test",
-            token: "fixture",
-            addedAt: 0,
-            lastUsed: nil)
+        let account = Self.zaiAccount()
         let accountKey = try #require(UsageStore._planUtilizationTokenAccountKeyForTesting(
             provider: .zai,
             account: account))
@@ -69,59 +44,29 @@ extension SessionEquivalentForecastTests {
         #expect(findSeries(histories, name: .weekly, windowMinutes: 10080)?.entries.map(\.usedPercent) == [30, 40])
     }
 
-    @MainActor
     @Test
     func `generic account adoption preserves compatible session history across a legacy weekly change`() async throws {
         let store = UsageStorePlanUtilizationTests.makeStore()
         store.settings.historicalTrackingEnabled = true
         let now = Date(timeIntervalSince1970: 1_900_000_000)
-        let snapshot = UsageSnapshot(
-            primary: RateWindow(
-                usedPercent: 20,
-                windowMinutes: 300,
-                resetsAt: now.addingTimeInterval(3600),
-                resetDescription: nil),
-            secondary: RateWindow(
-                usedPercent: 40,
-                windowMinutes: 10080,
-                resetsAt: now.addingTimeInterval(3 * 24 * 3600),
-                resetDescription: nil),
-            updatedAt: now)
+        let snapshot = Self.standardSnapshot(now: now)
         let identity = try #require(store.sessionEquivalentWindows(
             provider: .zai,
             snapshot: snapshot)?.historyIdentity)
         let legacySnapshot = UsageSnapshot(
             primary: snapshot.primary,
             secondary: nil,
-            tertiary: RateWindow(
-                usedPercent: 30,
-                windowMinutes: 10080,
-                resetsAt: now.addingTimeInterval(3 * 24 * 3600),
-                resetDescription: nil),
+            tertiary: paceWindow(30, minutes: 10080, resetsAt: now.addingTimeInterval(3 * 24 * 3600)),
             updatedAt: now)
         let legacyIdentity = try #require(store.sessionEquivalentWindows(
             provider: .zai,
             snapshot: legacySnapshot)?.historyIdentity)
         #expect(legacyIdentity != identity)
-        store.planUtilizationHistory[.zai] = PlanUtilizationHistoryBuckets(unscoped: [
-            planSeries(
-                name: .session,
-                windowMinutes: 300,
-                entries: [planEntry(at: now.addingTimeInterval(-3600), usedPercent: 10)]),
-            planSeries(
-                name: .weekly,
-                windowMinutes: 10080,
-                entries: [planEntry(at: now.addingTimeInterval(-3600), usedPercent: 30)]),
-        ])
+        store.planUtilizationHistory[.zai] = PlanUtilizationHistoryBuckets(unscoped: Self.priorPairHistory(now: now))
         store.settings.userDefaults.set(
             ["zai|\(UsageStore.planUtilizationUnscopedPreferredKey)": legacyIdentity],
             forKey: UsageStore.legacySessionEquivalentHistoryIdentityDefaultsKey)
-        let account = ProviderTokenAccount(
-            id: UUID(),
-            label: "Zai test",
-            token: "fixture",
-            addedAt: 0,
-            lastUsed: nil)
+        let account = Self.zaiAccount()
         let accountKey = try #require(UsageStore._planUtilizationTokenAccountKeyForTesting(
             provider: .zai,
             account: account))
@@ -142,60 +87,30 @@ extension SessionEquivalentForecastTests {
         #expect(findSeries(histories, name: .weekly, windowMinutes: 10080)?.entries.map(\.usedPercent) == [40])
     }
 
-    @MainActor
     @Test
     func `generic account adoption invalidates conflicting legacy source and target identities`() async throws {
         let store = UsageStorePlanUtilizationTests.makeStore()
         store.settings.historicalTrackingEnabled = true
         let now = Date(timeIntervalSince1970: 1_900_000_000)
-        let snapshot = UsageSnapshot(
-            primary: RateWindow(
-                usedPercent: 20,
-                windowMinutes: 300,
-                resetsAt: now.addingTimeInterval(3600),
-                resetDescription: nil),
-            secondary: RateWindow(
-                usedPercent: 40,
-                windowMinutes: 10080,
-                resetsAt: now.addingTimeInterval(3 * 24 * 3600),
-                resetDescription: nil),
-            updatedAt: now)
+        let snapshot = Self.standardSnapshot(now: now)
         let sourceIdentity = try #require(store.sessionEquivalentWindows(
             provider: .zai,
             snapshot: snapshot)?.historyIdentity)
         let targetSnapshot = UsageSnapshot(
             primary: snapshot.primary,
             secondary: nil,
-            tertiary: RateWindow(
-                usedPercent: 35,
-                windowMinutes: 10080,
-                resetsAt: now.addingTimeInterval(3 * 24 * 3600),
-                resetDescription: nil),
+            tertiary: paceWindow(35, minutes: 10080, resetsAt: now.addingTimeInterval(3 * 24 * 3600)),
             updatedAt: now)
         let targetIdentity = try #require(store.sessionEquivalentWindows(
             provider: .zai,
             snapshot: targetSnapshot)?.historyIdentity)
         #expect(targetIdentity != sourceIdentity)
-        let account = ProviderTokenAccount(
-            id: UUID(),
-            label: "Zai test",
-            token: "fixture",
-            addedAt: 0,
-            lastUsed: nil)
+        let account = Self.zaiAccount()
         let accountKey = try #require(UsageStore._planUtilizationTokenAccountKeyForTesting(
             provider: .zai,
             account: account))
         store.planUtilizationHistory[.zai] = PlanUtilizationHistoryBuckets(
-            unscoped: [
-                planSeries(
-                    name: .session,
-                    windowMinutes: 300,
-                    entries: [planEntry(at: now.addingTimeInterval(-3600), usedPercent: 10)]),
-                planSeries(
-                    name: .weekly,
-                    windowMinutes: 10080,
-                    entries: [planEntry(at: now.addingTimeInterval(-3600), usedPercent: 30)]),
-            ],
+            unscoped: Self.priorPairHistory(now: now),
             accounts: [
                 accountKey: [
                     planSeries(
@@ -227,59 +142,29 @@ extension SessionEquivalentForecastTests {
         #expect(findSeries(histories, name: .weekly, windowMinutes: 10080)?.entries.map(\.usedPercent) == [40])
     }
 
-    @MainActor
     @Test
     func `generic account adoption ignores stale target legacy identity without target history`() async throws {
         let store = UsageStorePlanUtilizationTests.makeStore()
         store.settings.historicalTrackingEnabled = true
         let now = Date(timeIntervalSince1970: 1_900_000_000)
-        let snapshot = UsageSnapshot(
-            primary: RateWindow(
-                usedPercent: 20,
-                windowMinutes: 300,
-                resetsAt: now.addingTimeInterval(3600),
-                resetDescription: nil),
-            secondary: RateWindow(
-                usedPercent: 40,
-                windowMinutes: 10080,
-                resetsAt: now.addingTimeInterval(3 * 24 * 3600),
-                resetDescription: nil),
-            updatedAt: now)
+        let snapshot = Self.standardSnapshot(now: now)
         let sourceIdentity = try #require(store.sessionEquivalentWindows(
             provider: .zai,
             snapshot: snapshot)?.historyIdentity)
         let staleTargetSnapshot = UsageSnapshot(
             primary: snapshot.primary,
             secondary: nil,
-            tertiary: RateWindow(
-                usedPercent: 35,
-                windowMinutes: 10080,
-                resetsAt: now.addingTimeInterval(3 * 24 * 3600),
-                resetDescription: nil),
+            tertiary: paceWindow(35, minutes: 10080, resetsAt: now.addingTimeInterval(3 * 24 * 3600)),
             updatedAt: now)
         let staleTargetIdentity = try #require(store.sessionEquivalentWindows(
             provider: .zai,
             snapshot: staleTargetSnapshot)?.historyIdentity)
         #expect(staleTargetIdentity != sourceIdentity)
-        let account = ProviderTokenAccount(
-            id: UUID(),
-            label: "Zai test",
-            token: "fixture",
-            addedAt: 0,
-            lastUsed: nil)
+        let account = Self.zaiAccount()
         let accountKey = try #require(UsageStore._planUtilizationTokenAccountKeyForTesting(
             provider: .zai,
             account: account))
-        store.planUtilizationHistory[.zai] = PlanUtilizationHistoryBuckets(unscoped: [
-            planSeries(
-                name: .session,
-                windowMinutes: 300,
-                entries: [planEntry(at: now.addingTimeInterval(-3600), usedPercent: 10)]),
-            planSeries(
-                name: .weekly,
-                windowMinutes: 10080,
-                entries: [planEntry(at: now.addingTimeInterval(-3600), usedPercent: 30)]),
-        ])
+        store.planUtilizationHistory[.zai] = PlanUtilizationHistoryBuckets(unscoped: Self.priorPairHistory(now: now))
         store.settings.userDefaults.set(
             [
                 "zai|\(UsageStore.planUtilizationUnscopedPreferredKey)": sourceIdentity,
@@ -303,34 +188,18 @@ extension SessionEquivalentForecastTests {
         #expect(findSeries(histories, name: .weekly, windowMinutes: 10080)?.entries.map(\.usedPercent) == [30, 40])
     }
 
-    @MainActor
     @Test
     func `persisted generic adoption retains matching and clears conflicting legacy history`() async throws {
         let identityStore = UsageStorePlanUtilizationTests.makeStore()
         let now = Date(timeIntervalSince1970: 1_900_000_000)
-        let snapshot = UsageSnapshot(
-            primary: RateWindow(
-                usedPercent: 20,
-                windowMinutes: 300,
-                resetsAt: now.addingTimeInterval(3600),
-                resetDescription: nil),
-            secondary: RateWindow(
-                usedPercent: 40,
-                windowMinutes: 10080,
-                resetsAt: now.addingTimeInterval(3 * 24 * 3600),
-                resetDescription: nil),
-            updatedAt: now)
+        let snapshot = Self.standardSnapshot(now: now)
         let sourceIdentity = try #require(identityStore.sessionEquivalentWindows(
             provider: .zai,
             snapshot: snapshot)?.historyIdentity)
         let targetSnapshot = UsageSnapshot(
             primary: snapshot.primary,
             secondary: nil,
-            tertiary: RateWindow(
-                usedPercent: 35,
-                windowMinutes: 10080,
-                resetsAt: now.addingTimeInterval(3 * 24 * 3600),
-                resetDescription: nil),
+            tertiary: paceWindow(35, minutes: 10080, resetsAt: now.addingTimeInterval(3 * 24 * 3600)),
             updatedAt: now)
         let targetIdentity = try #require(identityStore.sessionEquivalentWindows(
             provider: .zai,
@@ -338,25 +207,11 @@ extension SessionEquivalentForecastTests {
         #expect(targetIdentity != sourceIdentity)
 
         for targetHasHistory in [false, true] {
-            let account = ProviderTokenAccount(
-                id: UUID(),
-                label: "Zai test",
-                token: "fixture",
-                addedAt: 0,
-                lastUsed: nil)
+            let account = Self.zaiAccount()
             let accountKey = try #require(UsageStore._planUtilizationTokenAccountKeyForTesting(
                 provider: .zai,
                 account: account))
-            var initialBuckets = PlanUtilizationHistoryBuckets(unscoped: [
-                planSeries(
-                    name: .session,
-                    windowMinutes: 300,
-                    entries: [planEntry(at: now.addingTimeInterval(-3600), usedPercent: 10)]),
-                planSeries(
-                    name: .weekly,
-                    windowMinutes: 10080,
-                    entries: [planEntry(at: now.addingTimeInterval(-3600), usedPercent: 30)]),
-            ])
+            var initialBuckets = PlanUtilizationHistoryBuckets(unscoped: Self.priorPairHistory(now: now))
             if targetHasHistory {
                 initialBuckets.setHistories([
                     planSeries(

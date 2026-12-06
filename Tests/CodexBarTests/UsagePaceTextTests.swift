@@ -31,11 +31,7 @@ struct UsagePaceTextTests {
     @Test
     func `weekly pace detail provides left right labels`() throws {
         let now = Date(timeIntervalSince1970: 0)
-        let window = RateWindow(
-            usedPercent: 50,
-            windowMinutes: 10080,
-            resetsAt: now.addingTimeInterval(4 * 24 * 3600),
-            resetDescription: nil)
+        let window = paceWindow(50, minutes: 10080, resetsAt: now.addingTimeInterval(4 * 24 * 3600))
         let pace = try #require(UsagePace.weekly(window: window, now: now))
 
         let detail = UsagePaceText.weeklyDetail(provider: .codex, pace: pace, now: now)
@@ -63,11 +59,7 @@ struct UsagePaceTextTests {
     @Test
     func `weekly pace detail reports lasts until reset`() throws {
         let now = Date(timeIntervalSince1970: 0)
-        let window = RateWindow(
-            usedPercent: 10,
-            windowMinutes: 10080,
-            resetsAt: now.addingTimeInterval(4 * 24 * 3600),
-            resetDescription: nil)
+        let window = paceWindow(10, minutes: 10080, resetsAt: now.addingTimeInterval(4 * 24 * 3600))
         let pace = try #require(UsagePace.weekly(window: window, now: now))
 
         let detail = UsagePaceText.weeklyDetail(provider: .codex, pace: pace, now: now)
@@ -79,11 +71,7 @@ struct UsagePaceTextTests {
     @Test
     func `weekly pace summary formats single line text`() throws {
         let now = Date(timeIntervalSince1970: 0)
-        let window = RateWindow(
-            usedPercent: 50,
-            windowMinutes: 10080,
-            resetsAt: now.addingTimeInterval(4 * 24 * 3600),
-            resetDescription: nil)
+        let window = paceWindow(50, minutes: 10080, resetsAt: now.addingTimeInterval(4 * 24 * 3600))
         let pace = try #require(UsagePace.weekly(window: window, now: now))
 
         let summary = UsagePaceText.weeklySummary(provider: .codex, pace: pace, now: now)
@@ -94,11 +82,7 @@ struct UsagePaceTextTests {
     @Test
     func `weekly pace detail reports capped speed headroom when under pace`() throws {
         let now = Date(timeIntervalSince1970: 0)
-        let window = RateWindow(
-            usedPercent: 20,
-            windowMinutes: 10080,
-            resetsAt: now.addingTimeInterval(3 * 24 * 3600),
-            resetDescription: nil)
+        let window = paceWindow(20, minutes: 10080, resetsAt: now.addingTimeInterval(3 * 24 * 3600))
         let pace = try #require(UsagePace.weekly(window: window, now: now))
 
         let detail = UsagePaceText.weeklyDetail(provider: .codex, pace: pace, now: now)
@@ -110,11 +94,7 @@ struct UsagePaceTextTests {
     @Test
     func `weekly pace detail limits headroom hint to Codex`() throws {
         let now = Date(timeIntervalSince1970: 0)
-        let window = RateWindow(
-            usedPercent: 20,
-            windowMinutes: 10080,
-            resetsAt: now.addingTimeInterval(3 * 24 * 3600),
-            resetDescription: nil)
+        let window = paceWindow(20, minutes: 10080, resetsAt: now.addingTimeInterval(3 * 24 * 3600))
         let pace = try #require(UsagePace.weekly(window: window, now: now))
 
         let detail = UsagePaceText.weeklyDetail(provider: .claude, pace: pace, now: now)
@@ -125,11 +105,7 @@ struct UsagePaceTextTests {
     @Test
     func `weekly pace detail reports remaining headroom late in window`() throws {
         let now = Date(timeIntervalSince1970: 0)
-        let window = RateWindow(
-            usedPercent: 70,
-            windowMinutes: 10080,
-            resetsAt: now.addingTimeInterval(0.7 * 24 * 3600),
-            resetDescription: nil)
+        let window = paceWindow(70, minutes: 10080, resetsAt: now.addingTimeInterval(0.7 * 24 * 3600))
         let pace = try #require(UsagePace.weekly(window: window, now: now))
 
         let detail = UsagePaceText.weeklyDetail(provider: .codex, pace: pace, now: now)
@@ -141,11 +117,7 @@ struct UsagePaceTextTests {
     @Test
     func `reported weekly state renders deficit and run out headline`() throws {
         let now = Date(timeIntervalSince1970: 0)
-        let window = RateWindow(
-            usedPercent: 88,
-            windowMinutes: 10080,
-            resetsAt: now.addingTimeInterval((2 * 24 + 19) * 3600),
-            resetDescription: nil)
+        let window = paceWindow(88, minutes: 10080, resetsAt: now.addingTimeInterval((2 * 24 + 19) * 3600))
         let pace = try #require(UsagePace.weekly(window: window, now: now, workDays: nil))
 
         let detail = UsagePaceText.weeklyDetail(provider: .codex, pace: pace, now: now)
@@ -232,11 +204,7 @@ struct UsagePaceTextTests {
         let now = Date(timeIntervalSince1970: 0)
         // 300-minute window, 2h remaining => 3h elapsed out of 5h
         // expected = 60%, actual = 80% => 20% ahead (in deficit)
-        let window = RateWindow(
-            usedPercent: 80,
-            windowMinutes: 300,
-            resetsAt: now.addingTimeInterval(2 * 3600),
-            resetDescription: nil)
+        let window = paceWindow(80, minutes: 300, resetsAt: now.addingTimeInterval(2 * 3600))
 
         let detail = UsagePaceText.sessionDetail(provider: .claude, window: window, now: now)
 
@@ -251,11 +219,7 @@ struct UsagePaceTextTests {
         let now = Date(timeIntervalSince1970: 0)
         // 300-minute window, 2h remaining => 3h elapsed
         // expected = 60%, actual = 10% => far behind (in reserve)
-        let window = RateWindow(
-            usedPercent: 10,
-            windowMinutes: 300,
-            resetsAt: now.addingTimeInterval(2 * 3600),
-            resetDescription: nil)
+        let window = paceWindow(10, minutes: 300, resetsAt: now.addingTimeInterval(2 * 3600))
 
         let detail = UsagePaceText.sessionDetail(provider: .claude, window: window, now: now)
 
@@ -267,11 +231,7 @@ struct UsagePaceTextTests {
     @Test
     func `Codex session pace shows conservative headroom`() {
         let now = Date(timeIntervalSince1970: 0)
-        let window = RateWindow(
-            usedPercent: 10,
-            windowMinutes: 300,
-            resetsAt: now.addingTimeInterval(2 * 3600),
-            resetDescription: nil)
+        let window = paceWindow(10, minutes: 300, resetsAt: now.addingTimeInterval(2 * 3600))
 
         let detail = UsagePaceText.sessionDetail(provider: .codex, window: window, now: now)
 
@@ -282,11 +242,7 @@ struct UsagePaceTextTests {
     func `Codex session pace suppressed for weekly and monthly durations but kept for fallback shapes`() {
         let now = Date(timeIntervalSince1970: 0)
         func window(minutes: Int?) -> RateWindow {
-            RateWindow(
-                usedPercent: 50,
-                windowMinutes: minutes,
-                resetsAt: now.addingTimeInterval(2 * 3600),
-                resetDescription: nil)
+            paceWindow(50, minutes: minutes, resetsAt: now.addingTimeInterval(2 * 3600))
         }
 
         #expect(UsagePaceText.sessionPace(provider: .codex, window: window(minutes: 10080), now: now) == nil)
@@ -300,115 +256,35 @@ struct UsagePaceTextTests {
     @Test
     func `session pace summary formats single line text`() {
         let now = Date(timeIntervalSince1970: 0)
-        let window = RateWindow(
-            usedPercent: 80,
-            windowMinutes: 300,
-            resetsAt: now.addingTimeInterval(2 * 3600),
-            resetDescription: nil)
+        let window = paceWindow(80, minutes: 300, resetsAt: now.addingTimeInterval(2 * 3600))
 
         let summary = UsagePaceText.sessionSummary(provider: .claude, window: window, now: now)
 
         #expect(summary == "Pace: 20% in deficit · Projected empty in 45m")
     }
 
-    @Test
-    func `session pace detail supports Ollama five hour window`() {
+    @Test(arguments: [UsageProvider.ollama, .antigravity])
+    func `session pace detail supports five hour windows`(provider: UsageProvider) {
         let now = Date(timeIntervalSince1970: 0)
-        let window = RateWindow(
-            usedPercent: 80,
-            windowMinutes: 300,
-            resetsAt: now.addingTimeInterval(2 * 3600),
-            resetDescription: nil)
-
-        let detail = UsagePaceText.sessionDetail(provider: .ollama, window: window, now: now)
-
+        let window = paceWindow(80, minutes: 300, resetsAt: now.addingTimeInterval(2 * 3600))
+        let detail = UsagePaceText.sessionDetail(provider: provider, window: window, now: now)
         #expect(detail?.leftLabel == "20% in deficit")
         #expect(detail?.rightLabel == "Projected empty in 45m")
     }
 
-    @Test
-    func `session pace detail supports Antigravity five hour window`() {
+    @Test(arguments: [
+        (UsageProvider.antigravity, 80.0, 10080 as Int?, 2 * 24 * 3600.0 as TimeInterval?, false),
+        (.ollama, 80, nil, 2 * 3600, false),
+        (.deepseek, 50, 300, 2 * 3600, false),
+        (.zai, 50, 300, 2 * 3600, true),
+        (.claude, 50, 300, nil, false),
+    ])
+    func `session pace detail requires a supported provider duration and reset`(
+        provider: UsageProvider, used: Double, minutes: Int?, resetOffset: TimeInterval?, visible: Bool)
+    {
         let now = Date(timeIntervalSince1970: 0)
-        let window = RateWindow(
-            usedPercent: 80,
-            windowMinutes: 300,
-            resetsAt: now.addingTimeInterval(2 * 3600),
-            resetDescription: nil)
-
-        let detail = UsagePaceText.sessionDetail(provider: .antigravity, window: window, now: now)
-
-        #expect(detail?.leftLabel == "20% in deficit")
-        #expect(detail?.rightLabel == "Projected empty in 45m")
-    }
-
-    @Test
-    func `session pace detail hides Antigravity weekly window`() {
-        let now = Date(timeIntervalSince1970: 0)
-        let window = RateWindow(
-            usedPercent: 80,
-            windowMinutes: 10080,
-            resetsAt: now.addingTimeInterval(2 * 24 * 3600),
-            resetDescription: nil)
-
-        let detail = UsagePaceText.sessionDetail(provider: .antigravity, window: window, now: now)
-
-        #expect(detail == nil)
-    }
-
-    @Test
-    func `session pace detail hides Ollama window without explicit duration`() {
-        let now = Date(timeIntervalSince1970: 0)
-        let window = RateWindow(
-            usedPercent: 80,
-            windowMinutes: nil,
-            resetsAt: now.addingTimeInterval(2 * 3600),
-            resetDescription: nil)
-
-        let detail = UsagePaceText.sessionDetail(provider: .ollama, window: window, now: now)
-
-        #expect(detail == nil)
-    }
-
-    @Test
-    func `session pace detail hides for unsupported provider`() {
-        let now = Date(timeIntervalSince1970: 0)
-        let window = RateWindow(
-            usedPercent: 50,
-            windowMinutes: 300,
-            resetsAt: now.addingTimeInterval(2 * 3600),
-            resetDescription: nil)
-
-        let detail = UsagePaceText.sessionDetail(provider: .deepseek, window: window, now: now)
-
-        #expect(detail == nil)
-    }
-
-    @Test
-    func `session pace detail shows for zai five-hour window`() {
-        let now = Date(timeIntervalSince1970: 0)
-        let window = RateWindow(
-            usedPercent: 50,
-            windowMinutes: 300,
-            resetsAt: now.addingTimeInterval(2 * 3600),
-            resetDescription: nil)
-
-        let detail = UsagePaceText.sessionDetail(provider: .zai, window: window, now: now)
-
-        #expect(detail != nil)
-    }
-
-    @Test
-    func `session pace detail hides when reset is missing`() {
-        let now = Date(timeIntervalSince1970: 0)
-        let window = RateWindow(
-            usedPercent: 50,
-            windowMinutes: 300,
-            resetsAt: nil,
-            resetDescription: nil)
-
-        let detail = UsagePaceText.sessionDetail(provider: .claude, window: window, now: now)
-
-        #expect(detail == nil)
+        let window = paceWindow(used, minutes: minutes, resetsAt: resetOffset.map(now.addingTimeInterval))
+        #expect((UsagePaceText.sessionDetail(provider: provider, window: window, now: now) != nil) == visible)
     }
 
     @Test

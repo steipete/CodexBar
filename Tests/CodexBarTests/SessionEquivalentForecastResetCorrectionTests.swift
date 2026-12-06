@@ -31,16 +31,8 @@ struct SessionEquivalentForecastResetCorrectionTests {
             #expect(burn.medianWeeklyPercentPerWindow == 6)
             let weekly = try #require(histories[1].entries.last)
             let forecast = try #require(SessionEquivalentForecast.make(
-                sessionWindow: RateWindow(
-                    usedPercent: 20,
-                    windowMinutes: 300,
-                    resetsAt: fixture.currentSessionReset,
-                    resetDescription: nil),
-                weeklyWindow: RateWindow(
-                    usedPercent: weekly.usedPercent,
-                    windowMinutes: 10080,
-                    resetsAt: weekly.resetsAt,
-                    resetDescription: nil),
+                sessionWindow: paceWindow(20, minutes: 300, resetsAt: fixture.currentSessionReset),
+                weeklyWindow: paceWindow(weekly.usedPercent, minutes: 10080, resetsAt: weekly.resetsAt),
                 burnEstimate: burn,
                 now: now,
                 workDays: nil))

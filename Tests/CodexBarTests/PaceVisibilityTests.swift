@@ -13,16 +13,8 @@ struct PaceVisibilityTests {
         hidePersonalInfo: Bool = false) -> UsageMenuCardView.Model.Input
     {
         let snapshot = UsageSnapshot(
-            primary: RateWindow(
-                usedPercent: 60,
-                windowMinutes: 300,
-                resetsAt: now.addingTimeInterval(4 * 3600),
-                resetDescription: nil),
-            secondary: RateWindow(
-                usedPercent: 70,
-                windowMinutes: 10080,
-                resetsAt: now.addingTimeInterval(5 * 86400),
-                resetDescription: nil),
+            primary: paceWindow(60, minutes: 300, resetsAt: now.addingTimeInterval(4 * 3600)),
+            secondary: paceWindow(70, minutes: 10080, resetsAt: now.addingTimeInterval(5 * 86400)),
             updatedAt: now,
             identity: ProviderIdentitySnapshot(
                 providerID: .claude,
@@ -117,16 +109,8 @@ struct PaceVisibilityTests {
         let now = Date()
         let metadata = try #require(ProviderDefaults.metadata[.kiro])
         let snapshot = try UsageSnapshot(
-            primary: RateWindow(
-                usedPercent: 40,
-                windowMinutes: 300,
-                resetsAt: now.addingTimeInterval(3600),
-                resetDescription: nil),
-            secondary: RateWindow(
-                usedPercent: 30,
-                windowMinutes: 10080,
-                resetsAt: now.addingTimeInterval(86400),
-                resetDescription: nil),
+            primary: paceWindow(40, minutes: 300, resetsAt: now.addingTimeInterval(3600)),
+            secondary: paceWindow(30, minutes: 10080, resetsAt: now.addingTimeInterval(86400)),
             details: [ProviderDetailSection(rows: [
                 ProviderDetailSection.Row(
                     label: "Bonus credits left",
@@ -165,11 +149,7 @@ struct PaceVisibilityTests {
         let now = Date()
         let metadata = try #require(ProviderDefaults.metadata[.zenmux])
         let snapshot = UsageSnapshot(
-            primary: RateWindow(
-                usedPercent: 40,
-                windowMinutes: 300,
-                resetsAt: now.addingTimeInterval(3600),
-                resetDescription: nil),
+            primary: paceWindow(40, minutes: 300, resetsAt: now.addingTimeInterval(3600)),
             secondary: RateWindow(
                 usedPercent: 30,
                 windowMinutes: 10080,
