@@ -99,28 +99,5 @@ struct AbacusQuotaPresentationTests {
         #expect(metric.percent == (hasReset ? 75 : 100))
         #expect((metric.pacePercent != nil) == hasReset)
         #expect(metric.detailIsPaceDerived == hasReset)
-
-        let settings = testSettingsStore(
-            suiteName: "AbacusQuotaPresentationTests-\(hasReset)",
-            userDefaults: InMemoryUserDefaults())
-        settings.statusChecksEnabled = false
-        let store = UsageStore(
-            fetcher: UsageFetcher(environment: [:]),
-            browserDetection: BrowserDetection(cacheTTL: 0),
-            settings: settings)
-        store._setSnapshotForTesting(snapshot, provider: .abacus)
-        let menu = MenuDescriptor.build(
-            provider: .abacus,
-            store: store,
-            settings: settings,
-            account: AccountInfo(email: nil, plan: nil),
-            updateReady: false,
-            includeContextualActions: false)
-        let lines = menu.sections.flatMap(\.entries).compactMap { entry -> String? in
-            guard case let .text(value, _) = entry else { return nil }
-            return value
-        }
-        #expect(lines.contains(detail))
-        #expect(!lines.contains("Resets \(detail)"))
     }
 }

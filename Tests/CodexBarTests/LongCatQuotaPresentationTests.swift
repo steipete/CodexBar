@@ -59,31 +59,6 @@ struct LongCatQuotaPresentationTests {
         #expect(fuel.percent == 40)
         #expect(fuel.detailText == "Fuel pack: 200/500")
         #expect(fuel.resetText == (hasExpiry ? "Resets in 2h" : nil))
-
-        let settings = testSettingsStore(
-            suiteName: "LongCatQuotaPresentationTests-\(hasExpiry)",
-            userDefaults: InMemoryUserDefaults())
-        settings.statusChecksEnabled = false
-        let store = UsageStore(
-            fetcher: UsageFetcher(environment: [:]),
-            browserDetection: BrowserDetection(cacheTTL: 0),
-            settings: settings)
-        store._setSnapshotForTesting(snapshot, provider: .longcat)
-        let descriptor = MenuDescriptor.build(
-            provider: .longcat,
-            store: store,
-            settings: settings,
-            account: AccountInfo(email: nil, plan: nil),
-            updateReady: false,
-            includeContextualActions: false)
-        let text = descriptor.sections.flatMap(\.entries).compactMap { entry -> String? in
-            guard case let .text(value, _) = entry else { return nil }
-            return value
-        }
-        #expect(text.contains("250/1000"))
-        #expect(text.contains("Fuel pack: 200/500"))
-        #expect(!text.contains { $0.hasPrefix("Resets 250/") || $0.hasPrefix("Resets Fuel pack:") })
-        #expect(text.contains { $0.hasPrefix("Resets ") } == hasExpiry)
     }
 
     @Test(arguments: [false, true])

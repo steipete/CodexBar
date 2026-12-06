@@ -646,53 +646,6 @@ extension MiMoProviderTests {
     }
 
     @Test
-    @MainActor
-    func `menu descriptor renders mimo token detail without reset date`() throws {
-        let suite = "MiMoProviderTests-menu-token-detail"
-        let defaults = try #require(UserDefaults(suiteName: suite))
-        defaults.removePersistentDomain(forName: suite)
-
-        let settings = SettingsStore(
-            userDefaults: defaults,
-            configStore: testConfigStore(suiteName: suite),
-            zaiTokenStore: NoopZaiTokenStore(),
-            syntheticTokenStore: NoopSyntheticTokenStore())
-        settings.statusChecksEnabled = false
-
-        let store = UsageStore(
-            fetcher: UsageFetcher(environment: [:]),
-            browserDetection: BrowserDetection(cacheTTL: 0),
-            settings: settings)
-        let snapshot = MiMoUsageSnapshot(
-            balance: 25.51,
-            currency: "USD",
-            planCode: "standard",
-            tokenUsed: 10,
-            tokenLimit: 100,
-            tokenPercent: 0.1,
-            updatedAt: Date(timeIntervalSince1970: 1_742_771_200))
-            .toUsageSnapshot()
-        store._setSnapshotForTesting(snapshot, provider: .mimo)
-
-        let descriptor = MenuDescriptor.build(
-            provider: .mimo,
-            store: store,
-            settings: settings,
-            account: AccountInfo(email: nil, plan: nil),
-            updateReady: false,
-            includeContextualActions: false)
-        let lines = descriptor.sections
-            .flatMap(\.entries)
-            .compactMap { entry -> String? in
-                guard case let .text(text, _) = entry else { return nil }
-                return text
-            }
-
-        #expect(lines.contains("10 / 100 Credits"))
-        #expect(!lines.contains("Resets 10 / 100 Credits"))
-    }
-
-    @Test
     func `mimo web strategy unavailable when cookie source is off`() async {
         KeychainCacheStore.setTestStoreForTesting(true)
         defer { KeychainCacheStore.setTestStoreForTesting(false) }

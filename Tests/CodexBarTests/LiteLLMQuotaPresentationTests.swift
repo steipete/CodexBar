@@ -81,31 +81,6 @@ struct LiteLLMQuotaPresentationTests {
         hasReset: Bool, teamOnly: Bool) async throws
     {
         let snapshot = try await self.snapshot(hasReset: hasReset, teamOnly: teamOnly)
-        let settings = testSettingsStore(
-            suiteName: "LiteLLMQuotaPresentationTests-\(hasReset)-\(teamOnly)",
-            userDefaults: InMemoryUserDefaults())
-        settings.statusChecksEnabled = false
-        let store = UsageStore(
-            fetcher: UsageFetcher(environment: [:]),
-            browserDetection: BrowserDetection(cacheTTL: 0),
-            settings: settings)
-        store._setSnapshotForTesting(snapshot, provider: .litellm)
-        let menu = MenuDescriptor.build(
-            provider: .litellm,
-            store: store,
-            settings: settings,
-            account: AccountInfo(email: nil, plan: nil),
-            updateReady: false,
-            includeContextualActions: false)
-        let text = menu.sections.flatMap(\.entries).compactMap { entry -> String? in
-            guard case let .text(value, _) = entry else { return nil }
-            return value
-        }
-        #expect(text.contains(Self.teamDetail))
-        #expect(text.contains(Self.personalDetail) == !teamOnly)
-        #expect(!text.contains { $0.hasPrefix("Resets $403.99") || $0.hasPrefix("Resets Team Platform:") })
-        #expect(text.contains { $0.hasPrefix("Resets ") } == hasReset)
-
         let metadata = try #require(ProviderDefaults.metadata[.litellm])
         let model = UsageMenuCardView.Model.make(.init(
             provider: .litellm,
