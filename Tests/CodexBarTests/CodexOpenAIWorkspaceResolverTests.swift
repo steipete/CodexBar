@@ -4,8 +4,13 @@ import Testing
 
 @Suite(.serialized)
 struct CodexOpenAIWorkspaceResolverTests {
-    @Test
-    func `resolver returns workspace identity and sends expected headers`() async throws {
+    @Test(arguments: [
+        ("Team Alpha", " account-live ", "Team Alpha"),
+        ("   ", "account-live", "Personal"),
+    ])
+    func `resolver normalizes workspace identity and sends expected headers`(
+        name: String, accountID: String, expectedLabel: String) async throws
+    {
         defer {
             CodexOpenAIWorkspaceStubURLProtocol.handler = nil
             CodexOpenAIWorkspaceStubURLProtocol.requests = []
@@ -22,7 +27,7 @@ struct CodexOpenAIWorkspaceResolverTests {
             let data = Data("""
             {
               "items": [
-                { "id": "account-live", "name": "Team Alpha" }
+                { "id": "account-live", "name": "\(name)" }
               ]
             }
             """.utf8)
@@ -36,14 +41,14 @@ struct CodexOpenAIWorkspaceResolverTests {
             accessToken: "access-token",
             refreshToken: "refresh-token",
             idToken: nil,
-            accountId: " account-live ",
+            accountId: accountID,
             lastRefresh: nil)
 
         let identity = try await CodexOpenAIWorkspaceResolver.resolve(credentials: credentials, session: session)
 
         #expect(identity == CodexOpenAIWorkspaceIdentity(
             workspaceAccountID: "account-live",
-            workspaceLabel: "Team Alpha"))
+            workspaceLabel: expectedLabel))
         #expect(CodexOpenAIWorkspaceStubURLProtocol.requests.count == 1)
         #expect(CodexOpenAIWorkspaceStubURLProtocol.requests.first?.value(forHTTPHeaderField: "Authorization")
             == "Bearer access-token")
@@ -78,46 +83,6 @@ struct CodexOpenAIWorkspaceResolverTests {
 
         #expect(identity?.workspaceLabel == "Team Alpha")
         #expect(await transport.requests().count == 1)
-    }
-
-    @Test
-    func `resolver returns personal when account name is empty`() async throws {
-        defer {
-            CodexOpenAIWorkspaceStubURLProtocol.handler = nil
-            CodexOpenAIWorkspaceStubURLProtocol.requests = []
-        }
-        CodexOpenAIWorkspaceStubURLProtocol.requests = []
-
-        CodexOpenAIWorkspaceStubURLProtocol.handler = { request in
-            let requestURL = try #require(request.url)
-            let response = HTTPURLResponse(
-                url: requestURL,
-                statusCode: 200,
-                httpVersion: nil,
-                headerFields: nil)!
-            let data = Data("""
-            {
-              "items": [
-                { "id": "account-live", "name": "   " }
-              ]
-            }
-            """.utf8)
-            return (response, data)
-        }
-
-        let config = URLSessionConfiguration.ephemeral
-        config.protocolClasses = [CodexOpenAIWorkspaceStubURLProtocol.self]
-        let session = URLSession(configuration: config)
-        let credentials = CodexOAuthCredentials(
-            accessToken: "access-token",
-            refreshToken: "refresh-token",
-            idToken: nil,
-            accountId: "account-live",
-            lastRefresh: nil)
-
-        let identity = try await CodexOpenAIWorkspaceResolver.resolve(credentials: credentials, session: session)
-
-        #expect(identity?.workspaceLabel == "Personal")
     }
 
     @Test

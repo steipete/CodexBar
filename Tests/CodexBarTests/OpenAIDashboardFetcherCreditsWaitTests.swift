@@ -27,165 +27,81 @@ struct OpenAIDashboardFetcherCreditsWaitTests {
         #expect(enriched.subscriptionExpiresAt == nil)
     }
 
-    @Test
-    func `waits after scroll request`() {
-        let now = Date()
-        let shouldWait = OpenAIDashboardFetcher.shouldWaitForCreditsHistory(.init(
-            now: now,
-            anyDashboardSignalAt: now.addingTimeInterval(-10),
-            creditsHeaderVisibleAt: nil,
-            creditsHeaderPresent: false,
-            creditsHeaderInViewport: false,
-            didScrollToCredits: true))
-        #expect(shouldWait == true)
+    struct CreditsReadinessCase: Sendable {
+        let name: String
+        let signalOffset: TimeInterval
+        var headerOffset: TimeInterval?
+        var didScroll = false
+        let expected: Bool
     }
 
-    @Test
-    func `waits briefly when header visible but table empty`() {
-        let now = Date()
-        let visibleAt = now.addingTimeInterval(-1.0)
-        let shouldWait = OpenAIDashboardFetcher.shouldWaitForCreditsHistory(.init(
+    @Test(arguments: [
+        CreditsReadinessCase(name: "scroll request", signalOffset: -10, didScroll: true, expected: true),
+        .init(name: "empty visible table", signalOffset: -10, headerOffset: -1, expected: true),
+        .init(name: "visible header grace expired", signalOffset: -10, headerOffset: -3, expected: false),
+        .init(name: "first dashboard signal", signalOffset: -2, expected: true),
+        .init(name: "header never appears", signalOffset: -7, expected: false),
+    ])
+    func `credits history readiness`(testCase: CreditsReadinessCase) {
+        let now = Date(timeIntervalSinceReferenceDate: 1000)
+        #expect(OpenAIDashboardFetcher.shouldWaitForCreditsHistory(.init(
             now: now,
-            anyDashboardSignalAt: now.addingTimeInterval(-10),
-            creditsHeaderVisibleAt: visibleAt,
-            creditsHeaderPresent: true,
-            creditsHeaderInViewport: true,
-            didScrollToCredits: false))
-        #expect(shouldWait == true)
+            anyDashboardSignalAt: now.addingTimeInterval(testCase.signalOffset),
+            creditsHeaderVisibleAt: testCase.headerOffset.map { now.addingTimeInterval($0) },
+            creditsHeaderPresent: testCase.headerOffset != nil,
+            creditsHeaderInViewport: testCase.headerOffset != nil,
+            didScrollToCredits: testCase.didScroll)) == testCase.expected, Comment(rawValue: testCase.name))
     }
 
-    @Test
-    func `stops waiting after header has been visible long enough`() {
-        let now = Date()
-        let visibleAt = now.addingTimeInterval(-3.0)
-        let shouldWait = OpenAIDashboardFetcher.shouldWaitForCreditsHistory(.init(
-            now: now,
-            anyDashboardSignalAt: now.addingTimeInterval(-10),
-            creditsHeaderVisibleAt: visibleAt,
-            creditsHeaderPresent: true,
-            creditsHeaderInViewport: true,
-            didScrollToCredits: false))
-        #expect(shouldWait == false)
+    @Test(arguments: [(1.0, true), (5.0, false)])
+    func `usage breakdown recovery grace`(age: TimeInterval, expected: Bool) {
+        let now = Date(timeIntervalSinceReferenceDate: 1000)
+        #expect(OpenAIDashboardFetcher.shouldWaitForUsageBreakdownRecovery(.init(
+            now: now, errorFirstSeenAt: now.addingTimeInterval(-age))) == expected)
     }
 
-    @Test
-    func `waits briefly after first dashboard signal even when header not present yet`() {
-        let now = Date()
-        let startedAt = now.addingTimeInterval(-2.0)
-        let shouldWait = OpenAIDashboardFetcher.shouldWaitForCreditsHistory(.init(
-            now: now,
-            anyDashboardSignalAt: startedAt,
-            creditsHeaderVisibleAt: nil,
-            creditsHeaderPresent: false,
-            creditsHeaderInViewport: false,
-            didScrollToCredits: false))
-        #expect(shouldWait == true)
+    struct ProbeReadinessCase: Sendable {
+        let name: String
+        let routeOffset: TimeInterval
+        var signalOffset: TimeInterval?
+        var email: String?
+        let expected: Bool
     }
 
-    @Test
-    func `stops waiting eventually when header never appears`() {
-        let now = Date()
-        let startedAt = now.addingTimeInterval(-7.0)
-        let shouldWait = OpenAIDashboardFetcher.shouldWaitForCreditsHistory(.init(
+    @Test(arguments: [
+        ProbeReadinessCase(name: "route without signals", routeOffset: -1, expected: true),
+        .init(name: "signal without email", routeOffset: -3, signalOffset: -1, expected: true),
+        .init(
+            name: "signed in email",
+            routeOffset: -0.2,
+            signalOffset: -0.2,
+            email: "user@example.com",
+            expected: false),
+        .init(name: "reloaded route", routeOffset: 0, expected: true),
+    ])
+    func `probe readiness`(testCase: ProbeReadinessCase) {
+        let now = Date(timeIntervalSinceReferenceDate: 1000)
+        #expect(OpenAIDashboardFetcher.shouldWaitForProbeReadiness(.init(
             now: now,
-            anyDashboardSignalAt: startedAt,
-            creditsHeaderVisibleAt: nil,
-            creditsHeaderPresent: false,
-            creditsHeaderInViewport: false,
-            didScrollToCredits: false))
-        #expect(shouldWait == false)
+            usageRouteSeenAt: now.addingTimeInterval(testCase.routeOffset),
+            dashboardSignalSeenAt: testCase.signalOffset.map { now.addingTimeInterval($0) },
+            signedInEmail: testCase.email,
+            hasDashboardSignal: testCase.signalOffset != nil)) == testCase.expected, Comment(rawValue: testCase.name))
     }
 
-    @Test
-    func `usage breakdown recovery waits briefly after chart classification error`() {
-        let now = Date()
-        let shouldWait = OpenAIDashboardFetcher.shouldWaitForUsageBreakdownRecovery(.init(
-            now: now,
-            errorFirstSeenAt: now.addingTimeInterval(-1.0)))
-        #expect(shouldWait == true)
-    }
-
-    @Test
-    func `usage breakdown recovery stops blocking partial snapshots`() {
-        let now = Date()
-        let shouldWait = OpenAIDashboardFetcher.shouldWaitForUsageBreakdownRecovery(.init(
-            now: now,
-            errorFirstSeenAt: now.addingTimeInterval(-5.0)))
-        #expect(shouldWait == false)
-    }
-
-    @Test
-    func `probe waits briefly after reaching usage route without email or dashboard signals`() {
-        let now = Date()
-        let shouldWait = OpenAIDashboardFetcher.shouldWaitForProbeReadiness(.init(
-            now: now,
-            usageRouteSeenAt: now.addingTimeInterval(-1.0),
-            dashboardSignalSeenAt: nil,
-            signedInEmail: nil,
-            hasDashboardSignal: false))
-        #expect(shouldWait == true)
-    }
-
-    @Test
-    func `probe waits briefly for email after dashboard signals appear`() {
-        let now = Date()
-        let shouldWait = OpenAIDashboardFetcher.shouldWaitForProbeReadiness(.init(
-            now: now,
-            usageRouteSeenAt: now.addingTimeInterval(-3.0),
-            dashboardSignalSeenAt: now.addingTimeInterval(-1.0),
-            signedInEmail: nil,
-            hasDashboardSignal: true))
-        #expect(shouldWait == true)
-    }
-
-    @Test
-    func `probe stops waiting once signed in email is available`() {
-        let now = Date()
-        let shouldWait = OpenAIDashboardFetcher.shouldWaitForProbeReadiness(.init(
-            now: now,
-            usageRouteSeenAt: now.addingTimeInterval(-0.2),
-            dashboardSignalSeenAt: now.addingTimeInterval(-0.2),
-            signedInEmail: "user@example.com",
-            hasDashboardSignal: true))
-        #expect(shouldWait == false)
-    }
-
-    @Test
-    func `probe handoff preserves page only after confirmed signed in email`() {
+    @Test(arguments: [
+        ("user@example.com", "Credits remaining 42", true),
+        (nil, "Codex Analytics", false),
+    ] as [(String?, String, Bool)])
+    func `probe handoff requires confirmed email`(email: String?, body: String, expected: Bool) {
         let result = OpenAIDashboardFetcher.ProbeResult(
             href: "https://chatgpt.com/codex/cloud/settings/analytics#usage",
             loginRequired: false,
             workspacePicker: false,
             cloudflareInterstitial: false,
-            signedInEmail: "user@example.com",
-            bodyText: "Credits remaining 42")
-
-        #expect(OpenAIDashboardFetcher.shouldPreserveLoadedPageAfterProbe(result))
-    }
-
-    @Test
-    func `probe handoff does not preserve timed out usage page without email`() {
-        let result = OpenAIDashboardFetcher.ProbeResult(
-            href: "https://chatgpt.com/codex/cloud/settings/analytics#usage",
-            loginRequired: false,
-            workspacePicker: false,
-            cloudflareInterstitial: false,
-            signedInEmail: nil,
-            bodyText: "Codex Analytics")
-
-        #expect(!OpenAIDashboardFetcher.shouldPreserveLoadedPageAfterProbe(result))
-    }
-
-    @Test
-    func `probe grace restarts after route reload resets readiness timestamps`() {
-        let now = Date()
-        let shouldWait = OpenAIDashboardFetcher.shouldWaitForProbeReadiness(.init(
-            now: now,
-            usageRouteSeenAt: now,
-            dashboardSignalSeenAt: nil,
-            signedInEmail: nil,
-            hasDashboardSignal: false))
-        #expect(shouldWait == true)
+            signedInEmail: email,
+            bodyText: body)
+        #expect(OpenAIDashboardFetcher.shouldPreserveLoadedPageAfterProbe(result) == expected)
     }
 
     @Test
