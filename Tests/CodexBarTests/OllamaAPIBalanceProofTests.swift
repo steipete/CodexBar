@@ -12,11 +12,7 @@ struct OllamaAPIBalanceProofTests {
         guard let path = environment["CODEXBAR_OLLAMA_API_PROOF_PATH"] else { return }
         try #require(environment["CODEXBAR_SUPPRESS_TEST_KEYCHAIN_ACCESS"] == "1")
         let now = try #require(ISO8601DateFormatter().date(from: "2026-10-09T12:00:00Z"))
-        let transport = ProviderHTTPTransportHandler { request in
-            let response = try #require(HTTPURLResponse(
-                url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil))
-            return (Data(OllamaAPIBalanceTests.fixture.utf8), response)
-        }
+        let transport = OllamaAPIBalanceTests.transport(OllamaAPIBalanceTests.fixture)
         let runtime = try ProviderPluginRuntime(bundledPlugin: "ollama-api", transport: transport)
         let snapshot = try await runtime.fetchUsage(secrets: ["OLLAMA_API_KEY": "fixture-key"], now: now)
         let model = try UsageMenuCardView.Model.make(.init(
