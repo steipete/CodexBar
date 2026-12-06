@@ -49,54 +49,6 @@ struct SpendTrendHourlyDaysTests {
     }
 
     @Test
-    @MainActor
-    func `synthetic navigation benchmark`() throws {
-        guard ProcessInfo.processInfo.environment["CODEXBAR_HOURLY_DAYS_BENCHMARK"] == "1" else { return }
-        let start = try Self.date("2025-10-06T00:00:00Z")
-        let points = (0..<35020).map { index in
-            Self.point(start.addingTimeInterval(Double(index / 4) * 3600), sourceID: "demo-\(index % 4)")
-        }
-        let bounds = start...start.addingTimeInterval(365 * 86400)
-        let group = Self.group(points: points, bounds: bounds)
-        func measure(iterations: Int, read: () -> [Date]) -> [String: Double] {
-            let cpu = clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID)
-            let wall = clock_gettime_nsec_np(CLOCK_UPTIME_RAW)
-            var count = 0
-            for _ in 0..<iterations {
-                count += read().count
-            }
-            let cpuMS = Double(clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID) - cpu) / 1_000_000
-            let wallMS = Double(clock_gettime_nsec_np(CLOCK_UPTIME_RAW) - wall) / 1_000_000
-            #expect(count == iterations * 365)
-            return ["cpu_ms": cpuMS, "wall_ms": wallMS]
-        }
-        /// Retain the original main implementation as the reference, including its per-point calendar.
-        func baseline() -> [Date] {
-            Set(group.hourlyPoints.filter {
-                $0.hour >= group.chartDomain.lowerBound && $0.hour < group.chartDomain.upperBound
-            }.map { group.calendar.startOfDay(for: $0.hour) }).sorted()
-        }
-        let cold = measure(iterations: 1) { SpendTrendChartModel.hourlyDays(group) }
-        #expect(SpendTrendChartModel.hourlyDays(group) == baseline())
-        var records: [[String: Any]] = []
-        for cached in [false, true, true, false] {
-            records.append([
-                "cached": cached,
-                "iterations": 15,
-                "duration": measure(iterations: 15) {
-                    cached ? SpendTrendChartModel.hourlyDays(group) : baseline()
-                },
-            ])
-        }
-        let data = try JSONSerialization.data(withJSONObject: [
-            "points": points.count, "days": 365, "synthetic_only": true,
-            "main_thread": Thread.isMainThread, "cold_read": cold, "reads": records,
-        ], options: [.sortedKeys])
-        let json = try #require(String(data: data, encoding: .utf8))
-        print("HOURLY_DAYS_BENCHMARK \(json)")
-    }
-
-    @Test
     func `repeated navigation shares the immutable date array`() throws {
         let start = try Self.date("2025-10-06T00:00:00Z")
         let points = (0..<35020).map { index in
