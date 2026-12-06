@@ -117,23 +117,30 @@ defineProvider({
         // A per-account RPC error has no string payload, so try the next account.
         if (typeof result[2] !== "string") continue;
         const list = array(json(result[2]))[0];
-        // Benefit type 19 is the monthly Gen AI & Cloud credit of Google AI Pro and Ultra.
-        const credit = array(list ?? [])
+        // Benefit type 19 is the monthly Gen AI & Cloud credit of Google AI Pro and Ultra. Every monthly grant stays
+        // valid for 12 months, so after the first renewal the list holds one entry per grant, oldest first.
+        const credits = array(list ?? [])
           .map((benefit) => array(benefit))
-          .find((benefit) => benefit[0] === 19);
-        if (!credit) continue;
-        const offer = array(credit[9] ?? []);
-        // A credit that is not applied to a billing account yet has no billing details, or has a granted amount with no
-        // remaining amount.
-        if (offer[6] === null || offer[6] === undefined) {
+          .filter((benefit) => benefit[0] === 19);
+        if (credits.length === 0) continue;
+        // Only the current monthly grant is shown: the newest one applied to a billing account. A credit that is not
+        // applied yet has no billing details, or has a granted amount with no remaining amount.
+        let current: { offer: unknown[]; billing: unknown[]; grantedAt: Date | undefined } | undefined;
+        for (const credit of credits) {
+          const offer = array(credit[9] ?? []);
+          if (offer[6] === null || offer[6] === undefined) continue;
+          const billing = array(offer[6]);
+          if (billing[1] === null || billing[1] === undefined) continue;
+          const grantedAt = date(offer[16]);
+          // A later entry wins unless both grant dates are known and it is older.
+          if (current?.grantedAt && grantedAt && grantedAt.getTime() < current.grantedAt.getTime()) continue;
+          current = { offer, billing, grantedAt };
+        }
+        if (!current) {
           unapplied ??= email;
           continue;
         }
-        const billing = array(offer[6]);
-        if (billing[1] === null || billing[1] === undefined) {
-          unapplied ??= email;
-          continue;
-        }
+        const { offer, billing, grantedAt } = current;
         const granted = money(billing[0]);
         const remaining = money(billing[1]);
         if (granted.amount <= 0) return invalid();
@@ -141,7 +148,6 @@ defineProvider({
         const currency = granted.currency;
         const left = Math.max(0, remaining.amount);
         const expiresAt = date(offer[1]);
-        const grantedAt = date(offer[16]);
         const amounts = message(
           "%@ of %@ left",
           ctx.format.currency(left, currency),

@@ -16,9 +16,10 @@ be applied to a Google Cloud billing account (Google AI Pro grants $10 a month, 
 currency). Each monthly grant stays valid for 12 months; see the [official benefits guide](https://developers.google.com/profile/help/benefits). Google offers no public API for the remaining balance, so
 CodexBar reads the same data the benefits page at <https://me.developers.google.com/benefits> shows.
 
-This provider covers only the current monthly grant shown on the benefits page. Older grants that are still valid
-are not part of that response, so the balance is not the total credit of the Cloud Billing account. Check
-<https://console.cloud.google.com/billing/credits> for every grant.
+This provider covers only the current monthly grant. Every grant is its own entry in the benefits response, oldest
+first, and stays there for its 12 months; CodexBar shows the newest one applied to a billing account (by grant date,
+else response order). Older grants that still have credit are not added, so the balance is not the total credit of the
+Cloud Billing account. Check <https://console.cloud.google.com/billing/credits> for every grant.
 
 ## Authentication
 

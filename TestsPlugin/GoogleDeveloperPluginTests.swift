@@ -243,6 +243,56 @@ struct GoogleDeveloperPluginTests {
         #expect(usage.detailRow(label: "Granted") == nil)
     }
 
+    private static func grant(left: String, expiry: String, granted: String) -> String {
+        let billing = #"[["USD",100],\#(left),"billingAccounts/000000-AAAAAA-BBBBBB"]"#
+        return "[19,2,null,null,null,null,null,null,[1],[null,\(expiry),0,2,\"\",null,\(billing)," +
+            "null,null,null,null,null,null,null,null,null,\(granted)]]"
+    }
+
+    @Test(arguments: BundledPluginTestSupport.engines)
+    func `after a renewal the newest applied grant is shown, not the exhausted older one`(
+        engine: ProviderPluginEngineKind) async throws
+    {
+        // Oldest first, as on the benefits page after a renewal.
+        let exhausted = Self.grant(left: #"["USD"]"#, expiry: "[1825588800,0]", granted: "[1794052800,0]")
+        let current = Self.grant(
+            left: #"["USD",87,500000000]"#, expiry: "[1828180800,0]", granted: "[1796644800,0]")
+        let usage = try await Self.fetch(
+            engine,
+            fixture: Fixture([[Account(benefits: Self.benefits(Self.otherBenefit, exhausted, current))]]))
+        let primary = try #require(usage.primary)
+        #expect(abs(primary.usedPercent - 12.5) < 0.000_001)
+        #expect(primary.resetDescription == "$87.50 of $100.00 left · Expires 2027-12-07")
+        #expect(usage.providerCost?.balance == 87.5)
+        #expect(usage.detailRow(label: "Granted")?.value == "2026-12-07")
+    }
+
+    @Test(arguments: BundledPluginTestSupport.engines)
+    func `a known grant date picks the newest grant whatever the response order`(
+        engine: ProviderPluginEngineKind) async throws
+    {
+        let current = Self.grant(
+            left: #"["USD",87,500000000]"#, expiry: "[1828180800,0]", granted: "[1796644800,0]")
+        let exhausted = Self.grant(left: #"["USD"]"#, expiry: "[1825588800,0]", granted: "[1794052800,0]")
+        let usage = try await Self.fetch(
+            engine,
+            fixture: Fixture([[Account(benefits: Self.benefits(current, exhausted))]]))
+        #expect(usage.providerCost?.balance == 87.5)
+        #expect(usage.detailRow(label: "Granted")?.value == "2026-12-07")
+    }
+
+    @Test(arguments: BundledPluginTestSupport.engines)
+    func `an unapplied grant next to an applied one still shows the applied balance`(
+        engine: ProviderPluginEngineKind) async throws
+    {
+        let usage = try await Self.fetch(
+            engine,
+            fixture: Fixture([[Account(benefits: Self.benefits(Self.appliedCredit, Self.unappliedCredit))]]))
+        #expect(usage.providerCost?.balance == 87.5)
+        #expect(usage.primary?.resetDescription == "$87.50 of $100.00 left · Expires 2027-11-07")
+        #expect(usage.detailRow(label: "Status") == nil)
+    }
+
     @Test(arguments: BundledPluginTestSupport.engines)
     func `cookie policy allows background refresh and disabled cookies never call the broker`(
         engine: ProviderPluginEngineKind) async throws
