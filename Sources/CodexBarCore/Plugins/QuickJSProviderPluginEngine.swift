@@ -234,6 +234,7 @@ final class QuickJSProviderPluginEngine: ProviderPluginEngine, @unchecked Sendab
     private var fetchUsage: JSValue?
     private var loadedManifest: ProviderPluginManifest?
     private var fetchState: FetchState?
+    private var hostCallDepth = 0
     private var cache: [String: CacheEntry] = [:]
 
     var manifest: ProviderPluginManifest {
@@ -547,6 +548,8 @@ final class QuickJSProviderPluginEngine: ProviderPluginEngine, @unchecked Sendab
         arguments: UnsafeMutablePointer<JSValue>?,
         count: Int) -> JSValue
     {
+        self.hostCallDepth += 1
+        defer { self.hostCallDepth -= 1 }
         do {
             let values = UnsafeBufferPointer(start: arguments, count: count)
             switch function {
@@ -872,6 +875,7 @@ final class QuickJSProviderPluginEngine: ProviderPluginEngine, @unchecked Sendab
     }
 
     private func call(_ function: JSValue, arguments: [JSValue]) throws -> JSValue {
+        guard !JS_HasException(self.context) else { throw self.scriptErrorFromException() }
         JS_UpdateStackTop(self.runtime)
         var mutableArguments = arguments
         let result = mutableArguments.withUnsafeMutableBufferPointer { buffer in
@@ -899,7 +903,14 @@ final class QuickJSProviderPluginEngine: ProviderPluginEngine, @unchecked Sendab
 
     private func scriptErrorFromException() -> Error {
         let exception = JS_GetException(self.context)
-        defer { cqjs_free_value(self.context, exception) }
+        defer {
+            if self.hostCallDepth > 0, JS_IsUncatchableError(exception) {
+                // The C callback must rethrow engine failures even if a Swift host handler catches them.
+                _ = JS_Throw(self.context, exception)
+            } else {
+                cqjs_free_value(self.context, exception)
+            }
+        }
         if let watchdog = self.watchdog, cqjs_watchdog_is_interrupted(watchdog) {
             return ProviderPluginError.timedOut
         }
