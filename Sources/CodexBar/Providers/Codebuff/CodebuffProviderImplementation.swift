@@ -5,11 +5,6 @@ struct CodebuffProviderImplementation: ProviderImplementation {
     let id: UsageProvider = .codebuff
 
     @MainActor
-    func observeSettings(_ settings: SettingsStore) {
-        _ = settings[providerConfig: .codebuff, field: .apiKey]
-    }
-
-    @MainActor
     func settingsFields(context: ProviderSettingsContext) -> [ProviderSettingsFieldDescriptor] {
         [
             ProviderSettingsFieldDescriptor(
