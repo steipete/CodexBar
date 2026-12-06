@@ -117,12 +117,7 @@ struct UsageStorePiHistoryScopeTests {
                 metadata: metadata,
                 enabled: provider == .codex || provider == .claude)
         }
-        return UsageStore(
-            fetcher: UsageFetcher(environment: [:]),
-            browserDetection: BrowserDetection(cacheTTL: 0),
-            settings: settings,
-            startupBehavior: .testing,
-            environmentBase: [:])
+        return testUsageStore(settings: settings, fetcherEnvironment: [:], environmentBase: [:])
     }
 }
 
