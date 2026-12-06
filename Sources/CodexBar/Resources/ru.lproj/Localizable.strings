@@ -1573,6 +1573,7 @@
 "5-hour usage" = "Использование за 5 часов";
 "7-day usage" = "Использование за 7 дней";
 "Total usage" = "Общее использование";
+"Total usage is unavailable. Sign in to Kimi in a browser or the Desktop app, then refresh." = "Общее использование недоступно. Войдите в Kimi в браузере или в приложении для компьютера и обновите.";
 "claude_oauth_keychain_access_disabled" = "Доступ к Keychain отключён, поэтому CodexBar не может прочитать данные входа в Claude.";
 "claude_oauth_keychain_access_revoked" = "Учётные данные OAuth Claude сейчас недоступны для CodexBar. Нажмите «Обновить», чтобы повторить попытку доступа, или переключите источник использования Claude на CLI/Web.";
 "claude_showing_last_known_usage" = "Показаны последние известные данные об использовании (получены %@).";
@@ -1819,6 +1820,7 @@
 "Gemini CLI login is no longer supported" = "Логин Gemini CLI больше не поддерживается.";
 "Gemini CLI migration" = "Миграция Gemini CLI";
 "Gemini app" = "Приложение Gemini";
+"Google requires browser verification. Open gemini.google.com/usage in your signed-in browser, then refresh." = "Google требует проверки в браузере. Откройте gemini.google.com/usage в браузере, где выполнен вход в аккаунт, затем обновите данные.";
 "Gemini CLI" = "Gemini CLI";
 "Gemini app limits use your browser account and are separate from Gemini CLI quotas." = "Лимиты приложения Gemini применяются к вашему аккаунту в браузере и учитываются отдельно от квот Gemini CLI.";
 "Generated locally by CodexBar · Data through %@" = "Создано локально с помощью CodexBar · Данные на %@";
@@ -2873,3 +2875,5 @@
 "MiMo is rate limiting requests. Try again later." = "MiMo ограничивает частоту запросов. Повторите попытку позже.";
 "MiMo request failed. Try refreshing later." = "Запрос к MiMo не выполнен. Попробуйте обновить позже.";
 "Skip cost refresh" = "Пропустить обновление стоимости";
+
+"≈ %@ credits/day" = "≈ %@ кредитов/день";

@@ -603,6 +603,39 @@ struct CostUsageJsonlScannerTests {
         #expect(completed.committedOffset == Int64(Data("\(first)\n\(second)\n".utf8).count))
     }
 
+    @Test
+    func `capped reads cross a multi megabyte compacted line after persisted resumes`() throws {
+        let root = try self.makeTemporaryRoot()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let fileURL = root.appendingPathComponent("compacted.jsonl")
+        let padding = String(repeating: "x", count: 2_000_000)
+        let compacted = #"{"type":"compacted","payload":{"replacement_history":[{"text":"\#(padding)"}]}}"#
+        let tokenCount = #"{"type":"event_msg","payload":{"type":"token_count"}}"#
+        let contents = compacted + "\n" + tokenCount + "\n"
+        try contents.write(to: fileURL, atomically: true, encoding: .utf8)
+        var state: CostUsageJsonl.ResumeState?
+        var offset: Int64 = 0
+        var lines: [CostUsageJsonl.Line] = []
+        for _ in 0..<20 {
+            let progress = try CostUsageJsonl.scanBounded(
+                fileURL: fileURL,
+                maxLineBytes: 1024,
+                prefixBytes: 128,
+                maxBytesToRead: 128 * 1024,
+                resumeState: state,
+                onLine: { lines.append($0) })
+            #expect(progress.readOffset > offset)
+            offset = progress.readOffset
+            guard let resume = progress.resumeState else { break }
+            state = try JSONDecoder().decode(
+                CostUsageJsonl.ResumeState.self, from: JSONEncoder().encode(resume))
+        }
+        #expect(offset == Int64(contents.utf8.count))
+        #expect(lines.count == 2)
+        #expect(lines.first?.wasTruncated == true)
+        #expect(lines.last.flatMap { String(data: $0.bytes, encoding: .utf8) } == tokenCount)
+    }
+
     private func makeTemporaryRoot() throws -> URL {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(
             "codexbar-cost-usage-jsonl-\(UUID().uuidString)",

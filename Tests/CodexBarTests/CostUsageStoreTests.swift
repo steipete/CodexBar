@@ -956,7 +956,9 @@ extension CostUsageStoreTests {
 
 extension CostUsageStoreTests {
     private static let testedPredecessorParserHashes = [
-        "ec1741e7e7d7a118",
+        "cdd260221e806a7a", // Current main before merging Cursor pricing; preserve native rows and checkpoints.
+        "697b988ae1344634", // Cursor pricing branch before merging main; preserve native rows and checkpoints.
+        "ec1741e7e7d7a118", // Released in 0.85.0; Claude/Vertex dedupe and xAI pricing preserve native rows.
         "0e253ad335df6daa", // Preserve rows and checkpoints when adopting native Ultrafast pricing.
         "51f8655d53d65b3d", // Current main before Terra and Luna Fast repricing.
         "ad011f05e9ab733a", // Released in 0.84.0; retain history while recalculating Fast prices.
@@ -2409,7 +2411,7 @@ private final class SQLiteTestConnection: @unchecked Sendable {
 
 extension CostUsageStoreTests {
     @Test
-    func `retention replacement and budget enforcement cannot change another home`() async throws {
+    func `aggregate writes retention and budgets cannot change another home`() async throws {
         let fixture = try StoreFixture()
         defer { fixture.remove() }
         let first = CostUsageStore(cacheRoot: fixture.root, home: "/fixture/home-a/sessions")
@@ -2419,7 +2421,7 @@ extension CostUsageStoreTests {
             #expect(await store.appendTokenSnapshots([Self.snapshot(path: path, eventIndex: 0)]))
             let aggregate = Self.aggregate(day: "2026-07-01", model: "fixture-model", scale: 1)
             #expect(await store.replaceFileDayAggregates(path: path, aggregates: [aggregate]))
-            #expect(await store.replaceDayAggregates([aggregate]))
+            #expect(await store.mergeDayAggregates([aggregate]))
             #expect(await store.setDiscoveryState(Self.discoveryState(paths: [path])))
         }
         let preserved = await first.readSnapshot()
@@ -2429,7 +2431,7 @@ extension CostUsageStoreTests {
         #expect(await second.rebuildCount == 0)
         _ = await second.retainDayWindow(sinceDay: "2026-08-01", untilDay: "2026-08-01")
         #expect(await second.readSnapshot().files.isEmpty)
-        #expect(await second.replaceDayAggregates([]))
+        #expect(await second.readSnapshot().dayAggregates.isEmpty)
         _ = await second.enforceBudgets(maxRows: 0, maxFileBytes: 0)
         #expect(await first.readSnapshot() == preserved)
         #expect(await first.rebuildCount == 0)
