@@ -37,6 +37,7 @@ public enum ProviderVersionDetector {
     public nonisolated(unsafe) static var attributesHook: ((String) -> [FileAttributeKey: Any]?)?
     public nonisolated(unsafe) static var runClaudeVersionHook: ((String) throws -> TTYCommandRunner.Result?)?
     public nonisolated(unsafe) static var nowHook: (() -> Date)?
+    nonisolated(unsafe) static var pendingDetectionWaitHook: (() -> Void)?
 
     public static func resetHooksAndCache() {
         self.lock.lock()
@@ -46,6 +47,7 @@ public enum ProviderVersionDetector {
         self.attributesHook = nil
         self.runClaudeVersionHook = nil
         self.nowHook = nil
+        self.pendingDetectionWaitHook = nil
         self.lock.unlock()
     }
     #endif
@@ -209,6 +211,9 @@ public enum ProviderVersionDetector {
 
         if let pending = claudePendingDetections[fingerprint] {
             self.lock.unlock()
+            #if DEBUG
+            self.pendingDetectionWaitHook?()
+            #endif
             pending.group.wait()
             self.lock.lock()
             let result = pending.result
@@ -308,7 +313,10 @@ public enum ProviderVersionDetector {
         args: [String],
         timeout: TimeInterval = 2.0,
         environment: [String: String]? = nil,
-        mergeStandardError: Bool = false) -> String?
+        mergeStandardError: Bool = false,
+        waitForExit: (DispatchSemaphore, ProcessPipeCapture, TimeInterval) -> Bool = { semaphore, _, timeout in
+            semaphore.wait(timeout: .now() + timeout) == .success
+        }) -> String?
     {
         let proc = Process()
         proc.executableURL = URL(fileURLWithPath: path)
@@ -334,8 +342,8 @@ public enum ProviderVersionDetector {
         }
         defer { ProcessExitRelease.afterExit(proc) }
 
-        let didExit = exitSemaphore.wait(timeout: .now() + timeout) == .success
-        if !didExit, !Self.forceExit(proc, exitSemaphore: exitSemaphore) {
+        let didExit = waitForExit(exitSemaphore, outputCapture, timeout)
+        if !didExit, !Self.forceExit(proc, wait: { waitForExit(exitSemaphore, outputCapture, $0) }) {
             outputCapture.stop()
             return nil
         }
@@ -349,16 +357,16 @@ public enum ProviderVersionDetector {
         return trimmed.isEmpty ? nil : trimmed
     }
 
-    private static func forceExit(_ proc: Process, exitSemaphore: DispatchSemaphore) -> Bool {
+    private static func forceExit(_ proc: Process, wait: (TimeInterval) -> Bool) -> Bool {
         guard proc.isRunning else { return true }
 
         proc.terminate()
-        if exitSemaphore.wait(timeout: .now() + 0.5) == .success {
+        if wait(0.5) {
             return true
         }
 
         guard proc.isRunning else { return true }
         kill(proc.processIdentifier, SIGKILL)
-        return exitSemaphore.wait(timeout: .now() + 1.0) == .success
+        return wait(1.0)
     }
 }
