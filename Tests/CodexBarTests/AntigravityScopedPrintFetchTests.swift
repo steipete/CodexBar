@@ -188,6 +188,20 @@ struct AntigravityScopedPrintFetchTests {
     }
 
     @Test
+    func `scoped auth failure surfaces the saved Google sign in next step`() async {
+        await #expect(throws: AntigravityRemoteFetchError.notLoggedIn) {
+            try await AntigravityCLIHTTPSFetchStrategy.fetchWithReportFallback(
+                context: self.makeContext(selected: true, env: self.accountEnv(email: "scoped@example.com")),
+                legacyFetch: { throw AntigravityStatusProbeError.timedOut },
+                reportFetch: {
+                    Issue.record("Ambient identity-free print stays suppressed for selected accounts")
+                    throw AntigravityStatusProbeError.notRunning
+                },
+                scopedReportFetch: { throw AntigravityRemoteFetchError.notLoggedIn })
+        }
+    }
+
+    @Test
     func `cancellation stops the pipeline before the scoped fetch`() async {
         await #expect(throws: CancellationError.self) {
             try await AntigravityCLIHTTPSFetchStrategy.fetchWithReportFallback(
@@ -482,7 +496,7 @@ struct AntigravityScopedPrintFetchTests {
         var environment = self.accountEnv(email: "scoped@example.com")
         environment.merge(fixture.environment) { _, new in new }
 
-        await #expect(throws: AntigravityStatusProbeError.authenticationRequired) {
+        await #expect(throws: AntigravityRemoteFetchError.notLoggedIn) {
             try await AntigravityCLIHTTPSFetchStrategy().fetchScopedPrintUsage(
                 binary: fixture.binary.path,
                 environment: environment,

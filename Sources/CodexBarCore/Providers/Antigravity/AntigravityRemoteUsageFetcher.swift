@@ -136,12 +136,8 @@ public struct AntigravityRemoteUsageFetcher: Sendable {
 
         let verifiedAccount: AntigravityScopedAgyStaging.GoogleAccount?
         if verifyAccount, store == nil {
-            do {
-                verifiedAccount = try await AntigravityScopedAgyStaging.effectiveAccount(
-                    accessToken: accessToken, timeout: self.timeout, dataLoader: self.dataLoader)
-            } catch AntigravityStatusProbeError.authenticationRequired {
-                throw AntigravityRemoteFetchError.notLoggedIn
-            }
+            verifiedAccount = try await AntigravityScopedAgyStaging.effectiveAccount(
+                accessToken: accessToken, timeout: self.timeout, dataLoader: self.dataLoader)
             let expected = initialCredentials.resolvedAccountEmail
             if let found = verifiedAccount?.verifiedEmail,
                !AntigravitySelectedAccountGuard.matches(snapshotAccountEmail: found, expectedAccountEmail: expected)

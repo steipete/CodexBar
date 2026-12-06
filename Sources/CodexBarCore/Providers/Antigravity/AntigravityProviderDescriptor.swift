@@ -577,6 +577,7 @@ struct AntigravityCLIHTTPSFetchStrategy: ProviderFetchStrategy {
                 } catch let scopedError {
                     try Task.checkCancellation()
                     if scopedError is CancellationError { throw scopedError }
+                    if (scopedError as? AntigravityRemoteFetchError) == .notLoggedIn { throw scopedError }
                     Self.log.info(
                         "Scoped agy usage fetch failed; preserving ambient error (reason: \(type(of: scopedError)))")
                     throw error

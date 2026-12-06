@@ -87,14 +87,15 @@ Only verified refreshed credentials reach the existing saved-account updater. Th
 under the shared config-file lock, advancing its comparison only after its own successful write. A concurrent
 writer or externally changed credential skips the best-effort update.
 The app retains its account-token and config-revision guards. The temporary home is removed on success,
-failure, and cancellation. Scoped failures retain the ambient diagnostic and allow account-scoped OAuth
-fallback; cancellation stops the pipeline. Linux keeps its existing OAuth fallback.
+failure, and cancellation. Scoped failures allow account-scoped OAuth fallback. A rejected Google bearer
+reports the saved-account sign-in error, and other scoped failures retain the ambient diagnostic.
+Cancellation stops the pipeline. Linux keeps its existing OAuth fallback.
 
 Saved Google accounts fetched through OAuth or scoped CLI reports resolve their widget owner through
 Google's userinfo endpoint using the same bearer as the quota fetch. A matching profile with a stable Google ID
 can populate Account Usage and Accounts widgets. A missing ID leaves the quota usable without assigning a widget
 owner; mismatched or rejected bearers are rejected. This widget-only identity leaves existing Cloud Sync and hook
-account identifiers unchanged. An OAuth bearer rejected by Google directs the user to Antigravity login.
+account identifiers unchanged. A saved bearer rejected by Google directs the user to Antigravity login.
 
 Scoped runs share the ambient runner's three-second version check, 90-second command limit, 1 MiB output
 limit, and descendant cleanup. Identity verification has a 15-second request and resource deadline.

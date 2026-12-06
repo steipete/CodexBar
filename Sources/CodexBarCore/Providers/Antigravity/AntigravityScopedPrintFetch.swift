@@ -232,12 +232,12 @@ enum AntigravityScopedAgyStaging {
             let (data, response) = try await (dataLoader ?? { try await session.data(for: $0) })(request)
             try Task.checkCancellation()
             if (response as? HTTPURLResponse)?.statusCode == 401 {
-                throw AntigravityStatusProbeError.authenticationRequired
+                throw AntigravityRemoteFetchError.notLoggedIn
             }
             guard (response as? HTTPURLResponse)?.statusCode == 200 else { return nil }
             return try JSONDecoder().decode(GoogleAccount.self, from: data)
-        } catch AntigravityStatusProbeError.authenticationRequired {
-            throw AntigravityStatusProbeError.authenticationRequired
+        } catch AntigravityRemoteFetchError.notLoggedIn {
+            throw AntigravityRemoteFetchError.notLoggedIn
         } catch {
             try Task.checkCancellation()
             if error is CancellationError || (error as? URLError)?.code == .cancelled {
