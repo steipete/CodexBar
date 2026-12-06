@@ -408,6 +408,7 @@ Managed and profile homes retain their separate history scopes; a home already r
 is not added again as a local source. This does not read the CLI's keyring credentials.
 
 Each Codex home keeps its scan progress, discovery, coverage, and daily totals in the existing shared SQLite store.
+If the cache directory is deleted during a scan, the failed save is rolled back and the next access recreates the store without restarting CodexBar.
 Switching homes does not reset another home's completed history or pending work, and retention only prunes the
 selected home's rows. Existing singleton state is migrated in place to its recorded home (or the default home when
 no root was recorded), retaining file IDs and history without creating per-home database copies.

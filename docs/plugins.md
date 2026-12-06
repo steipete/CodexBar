@@ -539,6 +539,12 @@ displayable usage or identity remains invalid unless `empty: true` is explicitly
 
 ## Statistics and sharing
 
+`costUsage.entries[]` accepts optional nonnegative integer `cacheReadTokens` and `cacheWriteTokens`.
+Both are subsets of the entry's inclusive `inputTokens`; their sum must not exceed it. The host
+subtracts these counts from uncached input and exposes them as cache reads and cache creation in
+daily and model breakdowns. Total tokens remain `inputTokens + outputTokens`. Omitted or null
+cache counters remain unknown; an explicit zero remains known. Existing plugins need no changes.
+
 Enabled, approved community plugins that already return `costUsage` also contribute to Usage & Spend,
 token activity, and shared statistics. The existing unversioned contract and daily-window rules apply.
 Each plugin is counted once under its own instance ID, independently of its `iconProvider` branding.
