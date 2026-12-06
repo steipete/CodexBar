@@ -74,16 +74,8 @@ struct SessionEquivalentForecastTests {
     @Test
     func `rejects zero burn and non finite division inputs`() {
         let now = Date(timeIntervalSince1970: 1_900_000_000)
-        let session = RateWindow(
-            usedPercent: 20,
-            windowMinutes: 300,
-            resetsAt: now.addingTimeInterval(3600),
-            resetDescription: nil)
-        let weekly = RateWindow(
-            usedPercent: 50,
-            windowMinutes: 10080,
-            resetsAt: now.addingTimeInterval(2 * 24 * 3600),
-            resetDescription: nil)
+        let session = paceWindow(20, minutes: 300, resetsAt: now.addingTimeInterval(3600))
+        let weekly = paceWindow(50, minutes: 10080, resetsAt: now.addingTimeInterval(2 * 24 * 3600))
 
         #expect(SessionEquivalentForecast.make(
             sessionWindow: session,
@@ -112,11 +104,7 @@ struct SessionEquivalentForecastTests {
             resetsAt: now.addingTimeInterval(3600),
             resetDescription: nil,
             isSyntheticPlaceholder: true)
-        let weekly = RateWindow(
-            usedPercent: 50,
-            windowMinutes: 10080,
-            resetsAt: now.addingTimeInterval(2 * 24 * 3600),
-            resetDescription: nil)
+        let weekly = paceWindow(50, minutes: 10080, resetsAt: now.addingTimeInterval(2 * 24 * 3600))
 
         #expect(SessionEquivalentForecast.make(
             sessionWindow: session,
@@ -162,30 +150,21 @@ struct SessionEquivalentForecastTests {
     @Test
     func `floors five hour windows at exact boundaries`() throws {
         let now = Date(timeIntervalSince1970: 1_900_000_000)
-        let session = RateWindow(
-            usedPercent: 20,
-            windowMinutes: KimiProviderDescriptor.sessionWindowMinutes,
-            resetsAt: now.addingTimeInterval(3600),
-            resetDescription: nil)
+        let session = paceWindow(
+            20,
+            minutes: KimiProviderDescriptor.sessionWindowMinutes,
+            resetsAt: now.addingTimeInterval(3600))
         let burn = SessionEquivalentBurnEstimate(medianWeeklyPercentPerWindow: 10, sampleCount: 3)
 
         let below = try #require(SessionEquivalentForecast.make(
             sessionWindow: session,
-            weeklyWindow: RateWindow(
-                usedPercent: 60,
-                windowMinutes: 10080,
-                resetsAt: now.addingTimeInterval(10 * 5 * 3600 - 1),
-                resetDescription: nil),
+            weeklyWindow: paceWindow(60, minutes: 10080, resetsAt: now.addingTimeInterval(10 * 5 * 3600 - 1)),
             burnEstimate: burn,
             now: now,
             workDays: nil))
         let exact = try #require(SessionEquivalentForecast.make(
             sessionWindow: session,
-            weeklyWindow: RateWindow(
-                usedPercent: 60,
-                windowMinutes: 10080,
-                resetsAt: now.addingTimeInterval(10 * 5 * 3600),
-                resetDescription: nil),
+            weeklyWindow: paceWindow(60, minutes: 10080, resetsAt: now.addingTimeInterval(10 * 5 * 3600)),
             burnEstimate: burn,
             now: now,
             workDays: nil))
@@ -212,16 +191,8 @@ struct SessionEquivalentForecastTests {
             month: 7,
             day: 20,
             hour: 12)))
-        let session = RateWindow(
-            usedPercent: 20,
-            windowMinutes: 300,
-            resetsAt: now.addingTimeInterval(3600),
-            resetDescription: nil)
-        let weekly = RateWindow(
-            usedPercent: 60,
-            windowMinutes: 10080,
-            resetsAt: reset,
-            resetDescription: nil)
+        let session = paceWindow(20, minutes: 300, resetsAt: now.addingTimeInterval(3600))
+        let weekly = paceWindow(60, minutes: 10080, resetsAt: reset)
         let burn = SessionEquivalentBurnEstimate(medianWeeklyPercentPerWindow: 10, sampleCount: 3)
 
         let everyDay = try #require(SessionEquivalentForecast.make(
@@ -343,35 +314,19 @@ struct SessionEquivalentForecastTests {
     @Test
     func `rejects hostile dates and percentages and normalizes unsorted history`() throws {
         let now = Date(timeIntervalSince1970: 1_900_000_000)
-        let session = RateWindow(
-            usedPercent: 20,
-            windowMinutes: 300,
-            resetsAt: now.addingTimeInterval(3600),
-            resetDescription: nil)
+        let session = paceWindow(20, minutes: 300, resetsAt: now.addingTimeInterval(3600))
         let burn = SessionEquivalentBurnEstimate(medianWeeklyPercentPerWindow: 10, sampleCount: 3)
         let extremeDate = Date(timeIntervalSinceReferenceDate: 1e30)
 
         #expect(SessionEquivalentForecast.make(
-            sessionWindow: RateWindow(
-                usedPercent: 20,
-                windowMinutes: 300,
-                resetsAt: extremeDate,
-                resetDescription: nil),
-            weeklyWindow: RateWindow(
-                usedPercent: 50,
-                windowMinutes: 10080,
-                resetsAt: now.addingTimeInterval(24 * 3600),
-                resetDescription: nil),
+            sessionWindow: paceWindow(20, minutes: 300, resetsAt: extremeDate),
+            weeklyWindow: paceWindow(50, minutes: 10080, resetsAt: now.addingTimeInterval(24 * 3600)),
             burnEstimate: burn,
             now: now,
             workDays: nil) == nil)
         #expect(SessionEquivalentForecast.make(
             sessionWindow: session,
-            weeklyWindow: RateWindow(
-                usedPercent: -1,
-                windowMinutes: 10080,
-                resetsAt: now.addingTimeInterval(24 * 3600),
-                resetDescription: nil),
+            weeklyWindow: paceWindow(-1, minutes: 10080, resetsAt: now.addingTimeInterval(24 * 3600)),
             burnEstimate: burn,
             now: now,
             workDays: nil) == nil)
@@ -452,16 +407,8 @@ struct SessionEquivalentForecastTests {
         let now = Date(timeIntervalSince1970: 1_900_000_000)
         let weeklyReset = now.addingTimeInterval((7 * 60 + 37) * 60)
         let snapshot = UsageSnapshot(
-            primary: RateWindow(
-                usedPercent: 20,
-                windowMinutes: 300,
-                resetsAt: now.addingTimeInterval(3600),
-                resetDescription: nil),
-            secondary: RateWindow(
-                usedPercent: 95,
-                windowMinutes: 10080,
-                resetsAt: weeklyReset,
-                resetDescription: nil),
+            primary: paceWindow(20, minutes: 300, resetsAt: now.addingTimeInterval(3600)),
+            secondary: paceWindow(95, minutes: 10080, resetsAt: weeklyReset),
             updatedAt: now)
         let metadata = try #require(ProviderDefaults.metadata[.claude])
         let forecast = SessionEquivalentForecast(
@@ -515,11 +462,7 @@ struct SessionEquivalentForecastTests {
         let fixture = Self.historyFixture(burns: [4, 8, 6])
         store.planUtilizationHistory[.claude] = PlanUtilizationHistoryBuckets(unscoped: fixture.histories)
         let now = fixture.currentSessionReset.addingTimeInterval(-3600)
-        let session = RateWindow(
-            usedPercent: 20,
-            windowMinutes: 300,
-            resetsAt: fixture.currentSessionReset,
-            resetDescription: nil)
+        let session = paceWindow(20, minutes: 300, resetsAt: fixture.currentSessionReset)
         let scopedOnly = UsageSnapshot(
             primary: session,
             secondary: nil,
@@ -527,21 +470,13 @@ struct SessionEquivalentForecastTests {
                 NamedRateWindow(
                     id: "claude-weekly-scoped-fable",
                     title: "Fable weekly",
-                    window: RateWindow(
-                        usedPercent: 60,
-                        windowMinutes: 10080,
-                        resetsAt: now.addingTimeInterval(2 * 24 * 3600),
-                        resetDescription: nil)),
+                    window: paceWindow(60, minutes: 10080, resetsAt: now.addingTimeInterval(2 * 24 * 3600))),
             ],
             updatedAt: now)
 
         #expect(store.sessionEquivalentWindows(provider: .claude, snapshot: scopedOnly) == nil)
 
-        let allModelsWeekly = RateWindow(
-            usedPercent: 40,
-            windowMinutes: 10080,
-            resetsAt: now.addingTimeInterval(2 * 24 * 3600),
-            resetDescription: nil)
+        let allModelsWeekly = paceWindow(40, minutes: 10080, resetsAt: now.addingTimeInterval(2 * 24 * 3600))
         let complete = UsageSnapshot(
             primary: session,
             secondary: allModelsWeekly,
@@ -554,11 +489,7 @@ struct SessionEquivalentForecastTests {
 
     @Test
     func `named provider metric requires the selected weekly window identity`() {
-        let weekly = RateWindow(
-            usedPercent: 60,
-            windowMinutes: 10080,
-            resetsAt: Self.weeklyReset,
-            resetDescription: nil)
+        let weekly = paceWindow(60, minutes: 10080, resetsAt: Self.weeklyReset)
         let forecast = SessionEquivalentForecast(
             estimatedWindowsToExhaustWeekly: 4,
             windowsUntilReset: 9,
@@ -583,16 +514,8 @@ struct SessionEquivalentForecastTests {
         store.planUtilizationHistory[.claude] = PlanUtilizationHistoryBuckets(unscoped: fixture.histories)
         store.planUtilizationHistoryRevision = 1
         let now = fixture.currentSessionReset.addingTimeInterval(-3600)
-        let session = RateWindow(
-            usedPercent: 20,
-            windowMinutes: 300,
-            resetsAt: fixture.currentSessionReset,
-            resetDescription: nil)
-        let weekly = RateWindow(
-            usedPercent: 60,
-            windowMinutes: 10080,
-            resetsAt: now.addingTimeInterval(2 * 24 * 3600),
-            resetDescription: nil)
+        let session = paceWindow(20, minutes: 300, resetsAt: fixture.currentSessionReset)
+        let weekly = paceWindow(60, minutes: 10080, resetsAt: now.addingTimeInterval(2 * 24 * 3600))
 
         #expect(store.sessionEquivalentForecast(
             provider: .claude,
@@ -627,19 +550,11 @@ struct SessionEquivalentForecastTests {
                 NamedRateWindow(
                     id: "antigravity-quota-summary-gemini-session",
                     title: "Gemini session",
-                    window: RateWindow(
-                        usedPercent: 20,
-                        windowMinutes: 300,
-                        resetsAt: now.addingTimeInterval(3600),
-                        resetDescription: nil)),
+                    window: paceWindow(20, minutes: 300, resetsAt: now.addingTimeInterval(3600))),
                 NamedRateWindow(
                     id: "antigravity-quota-summary-gemini-weekly",
                     title: "Gemini weekly",
-                    window: RateWindow(
-                        usedPercent: 40,
-                        windowMinutes: 10080,
-                        resetsAt: now.addingTimeInterval(3 * 24 * 3600),
-                        resetDescription: nil)),
+                    window: paceWindow(40, minutes: 10080, resetsAt: now.addingTimeInterval(3 * 24 * 3600))),
             ],
             updatedAt: now)
 
@@ -698,19 +613,11 @@ extension SessionEquivalentForecastTests {
                 NamedRateWindow(
                     id: "zai-named-session",
                     title: "Session",
-                    window: RateWindow(
-                        usedPercent: 20,
-                        windowMinutes: 300,
-                        resetsAt: now.addingTimeInterval(3600),
-                        resetDescription: nil)),
+                    window: paceWindow(20, minutes: 300, resetsAt: now.addingTimeInterval(3600))),
                 NamedRateWindow(
                     id: "zai-named-weekly",
                     title: "Weekly",
-                    window: RateWindow(
-                        usedPercent: 40,
-                        windowMinutes: 10080,
-                        resetsAt: now.addingTimeInterval(3 * 24 * 3600),
-                        resetDescription: nil)),
+                    window: paceWindow(40, minutes: 10080, resetsAt: now.addingTimeInterval(3 * 24 * 3600))),
             ],
             updatedAt: now)
 
@@ -723,16 +630,14 @@ extension SessionEquivalentForecastTests {
     func `Kimi resolves its inverted primary and secondary windows by duration`() throws {
         let store = UsageStorePlanUtilizationTests.makeStore()
         let now = Date(timeIntervalSince1970: 1_900_000_000)
-        let weekly = RateWindow(
-            usedPercent: 40,
-            windowMinutes: KimiProviderDescriptor.weeklyWindowMinutes,
-            resetsAt: now.addingTimeInterval(3 * 24 * 60 * 60),
-            resetDescription: nil)
-        let session = RateWindow(
-            usedPercent: 20,
-            windowMinutes: KimiProviderDescriptor.sessionWindowMinutes,
-            resetsAt: now.addingTimeInterval(4 * 60 * 60),
-            resetDescription: nil)
+        let weekly = paceWindow(
+            40,
+            minutes: KimiProviderDescriptor.weeklyWindowMinutes,
+            resetsAt: now.addingTimeInterval(3 * 24 * 60 * 60))
+        let session = paceWindow(
+            20,
+            minutes: KimiProviderDescriptor.sessionWindowMinutes,
+            resetsAt: now.addingTimeInterval(4 * 60 * 60))
         let snapshot = UsageSnapshot(
             primary: weekly,
             secondary: session,
@@ -741,11 +646,10 @@ extension SessionEquivalentForecastTests {
                 NamedRateWindow(
                     id: "kimi-code-7d",
                     title: "Code 7-day",
-                    window: RateWindow(
-                        usedPercent: 15,
-                        windowMinutes: KimiProviderDescriptor.weeklyWindowMinutes,
-                        resetsAt: now.addingTimeInterval(2 * 24 * 60 * 60),
-                        resetDescription: nil)),
+                    window: paceWindow(
+                        15,
+                        minutes: KimiProviderDescriptor.weeklyWindowMinutes,
+                        resetsAt: now.addingTimeInterval(2 * 24 * 60 * 60))),
             ],
             updatedAt: now)
 
@@ -782,19 +686,11 @@ extension SessionEquivalentForecastTests {
                 NamedRateWindow(
                     id: "family-a-session",
                     title: "A session",
-                    window: RateWindow(
-                        usedPercent: 20,
-                        windowMinutes: 300,
-                        resetsAt: now.addingTimeInterval(3600),
-                        resetDescription: nil)),
+                    window: paceWindow(20, minutes: 300, resetsAt: now.addingTimeInterval(3600))),
                 NamedRateWindow(
                     id: "family-b-weekly",
                     title: "B weekly",
-                    window: RateWindow(
-                        usedPercent: 40,
-                        windowMinutes: 10080,
-                        resetsAt: now.addingTimeInterval(3 * 24 * 3600),
-                        resetDescription: nil)),
+                    window: paceWindow(40, minutes: 10080, resetsAt: now.addingTimeInterval(3 * 24 * 3600))),
             ],
             updatedAt: now)
 
@@ -809,11 +705,7 @@ extension SessionEquivalentForecastTests {
                 NamedRateWindow(
                     id: "family-c-weekly",
                     title: "C weekly",
-                    window: RateWindow(
-                        usedPercent: 50,
-                        windowMinutes: 10080,
-                        resetsAt: now.addingTimeInterval(3 * 24 * 3600),
-                        resetDescription: nil)),
+                    window: paceWindow(50, minutes: 10080, resetsAt: now.addingTimeInterval(3 * 24 * 3600))),
             ],
             updatedAt: now.addingTimeInterval(3600))
         await store.recordPlanUtilizationHistorySample(
@@ -833,27 +725,15 @@ extension SessionEquivalentForecastTests {
         store.settings.historicalTrackingEnabled = true
         let now = Date(timeIntervalSince1970: 1_900_000_000)
         let incomplete = UsageSnapshot(
-            primary: RateWindow(
-                usedPercent: 20,
-                windowMinutes: 300,
-                resetsAt: now.addingTimeInterval(3600),
-                resetDescription: nil),
+            primary: paceWindow(20, minutes: 300, resetsAt: now.addingTimeInterval(3600)),
             secondary: nil,
             updatedAt: now)
         await store.recordPlanUtilizationHistorySample(provider: .zai, snapshot: incomplete, now: now)
 
         let complete = UsageSnapshot(
             primary: nil,
-            secondary: RateWindow(
-                usedPercent: 40,
-                windowMinutes: 10080,
-                resetsAt: now.addingTimeInterval(3 * 24 * 3600),
-                resetDescription: nil),
-            tertiary: RateWindow(
-                usedPercent: 30,
-                windowMinutes: 300,
-                resetsAt: now.addingTimeInterval(2 * 3600),
-                resetDescription: nil),
+            secondary: paceWindow(40, minutes: 10080, resetsAt: now.addingTimeInterval(3 * 24 * 3600)),
+            tertiary: paceWindow(30, minutes: 300, resetsAt: now.addingTimeInterval(2 * 3600)),
             updatedAt: now.addingTimeInterval(3600))
         await store.recordPlanUtilizationHistorySample(provider: .zai, snapshot: complete, now: complete.updatedAt)
 
@@ -882,18 +762,7 @@ extension SessionEquivalentForecastTests {
                     planEntry(at: now.addingTimeInterval(-3600), usedPercent: 35),
                 ]),
         ])
-        let snapshot = UsageSnapshot(
-            primary: RateWindow(
-                usedPercent: 20,
-                windowMinutes: 300,
-                resetsAt: now.addingTimeInterval(3600),
-                resetDescription: nil),
-            secondary: RateWindow(
-                usedPercent: 40,
-                windowMinutes: 10080,
-                resetsAt: now.addingTimeInterval(3 * 24 * 3600),
-                resetDescription: nil),
-            updatedAt: now)
+        let snapshot = Self.standardSnapshot(now: now)
 
         await store.recordPlanUtilizationHistorySample(provider: .zai, snapshot: snapshot, now: now)
 
@@ -915,17 +784,9 @@ extension SessionEquivalentForecastTests {
         let now = Date(timeIntervalSince1970: 1_900_000_000)
 
         func snapshot(weeklySlot: Int, sessionUsed: Double, weeklyUsed: Double, at date: Date) -> UsageSnapshot {
-            let weekly = RateWindow(
-                usedPercent: weeklyUsed,
-                windowMinutes: 10080,
-                resetsAt: date.addingTimeInterval(3 * 24 * 3600),
-                resetDescription: nil)
+            let weekly = paceWindow(weeklyUsed, minutes: 10080, resetsAt: date.addingTimeInterval(3 * 24 * 3600))
             return UsageSnapshot(
-                primary: RateWindow(
-                    usedPercent: sessionUsed,
-                    windowMinutes: 300,
-                    resetsAt: date.addingTimeInterval(3600),
-                    resetDescription: nil),
+                primary: paceWindow(sessionUsed, minutes: 300, resetsAt: date.addingTimeInterval(3600)),
                 secondary: weeklySlot == 2 ? weekly : nil,
                 tertiary: weeklySlot == 3 ? weekly : nil,
                 updatedAt: date)
@@ -964,31 +825,11 @@ extension SessionEquivalentForecastTests {
         let store = UsageStorePlanUtilizationTests.makeStore()
         store.settings.historicalTrackingEnabled = true
         let now = Date(timeIntervalSince1970: 1_900_000_000)
-        store.planUtilizationHistory[.zai] = PlanUtilizationHistoryBuckets(unscoped: [
-            planSeries(
-                name: .session,
-                windowMinutes: 300,
-                entries: [planEntry(at: now.addingTimeInterval(-3600), usedPercent: 10)]),
-            planSeries(
-                name: .weekly,
-                windowMinutes: 10080,
-                entries: [planEntry(at: now.addingTimeInterval(-3600), usedPercent: 30)]),
-        ])
+        store.planUtilizationHistory[.zai] = PlanUtilizationHistoryBuckets(unscoped: Self.priorPairHistory(now: now))
         store.settings.userDefaults.set(
             ["zai|\(UsageStore.planUtilizationUnscopedPreferredKey)": "legacy-pair"],
             forKey: UsageStore.legacySessionEquivalentHistoryIdentityDefaultsKey)
-        let snapshot = UsageSnapshot(
-            primary: RateWindow(
-                usedPercent: 20,
-                windowMinutes: 300,
-                resetsAt: now.addingTimeInterval(3600),
-                resetDescription: nil),
-            secondary: RateWindow(
-                usedPercent: 40,
-                windowMinutes: 10080,
-                resetsAt: now.addingTimeInterval(3 * 24 * 3600),
-                resetDescription: nil),
-            updatedAt: now)
+        let snapshot = Self.standardSnapshot(now: now)
 
         await store.recordPlanUtilizationHistorySample(provider: .zai, snapshot: snapshot, now: now)
 
@@ -1003,31 +844,11 @@ extension SessionEquivalentForecastTests {
         let store = UsageStorePlanUtilizationTests.makeStore()
         store.settings.historicalTrackingEnabled = true
         let now = Date(timeIntervalSince1970: 1_900_000_000)
-        let complete = UsageSnapshot(
-            primary: RateWindow(
-                usedPercent: 20,
-                windowMinutes: 300,
-                resetsAt: now.addingTimeInterval(3600),
-                resetDescription: nil),
-            secondary: RateWindow(
-                usedPercent: 40,
-                windowMinutes: 10080,
-                resetsAt: now.addingTimeInterval(3 * 24 * 3600),
-                resetDescription: nil),
-            updatedAt: now)
+        let complete = Self.standardSnapshot(now: now)
         let identity = try #require(store.sessionEquivalentWindows(
             provider: .zai,
             snapshot: complete)?.historyIdentity)
-        store.planUtilizationHistory[.zai] = PlanUtilizationHistoryBuckets(unscoped: [
-            planSeries(
-                name: .session,
-                windowMinutes: 300,
-                entries: [planEntry(at: now.addingTimeInterval(-3600), usedPercent: 10)]),
-            planSeries(
-                name: .weekly,
-                windowMinutes: 10080,
-                entries: [planEntry(at: now.addingTimeInterval(-3600), usedPercent: 30)]),
-        ])
+        store.planUtilizationHistory[.zai] = PlanUtilizationHistoryBuckets(unscoped: Self.priorPairHistory(now: now))
         store.settings.userDefaults.set(
             ["zai|\(UsageStore.planUtilizationUnscopedPreferredKey)": identity],
             forKey: UsageStore.legacySessionEquivalentHistoryIdentityDefaultsKey)
@@ -1036,11 +857,7 @@ extension SessionEquivalentForecastTests {
             accountKey: nil,
             historyIdentity: identity))
         let incomplete = UsageSnapshot(
-            primary: RateWindow(
-                usedPercent: 50,
-                windowMinutes: 300,
-                resetsAt: now.addingTimeInterval(2 * 3600),
-                resetDescription: nil),
+            primary: paceWindow(50, minutes: 300, resetsAt: now.addingTimeInterval(2 * 3600)),
             secondary: nil,
             updatedAt: now.addingTimeInterval(3600))
 
@@ -1064,18 +881,10 @@ extension SessionEquivalentForecastTests {
         let now = Date(timeIntervalSince1970: 1_900_000_000)
 
         func snapshot(sessionSlot: Int, sessionUsed: Double, at date: Date) -> UsageSnapshot {
-            let session = RateWindow(
-                usedPercent: sessionUsed,
-                windowMinutes: 300,
-                resetsAt: date.addingTimeInterval(3600),
-                resetDescription: nil)
+            let session = paceWindow(sessionUsed, minutes: 300, resetsAt: date.addingTimeInterval(3600))
             return UsageSnapshot(
                 primary: sessionSlot == 1 ? session : nil,
-                secondary: RateWindow(
-                    usedPercent: 40,
-                    windowMinutes: 10080,
-                    resetsAt: date.addingTimeInterval(3 * 24 * 3600),
-                    resetDescription: nil),
+                secondary: paceWindow(40, minutes: 10080, resetsAt: date.addingTimeInterval(3 * 24 * 3600)),
                 tertiary: sessionSlot == 3 ? session : nil,
                 updatedAt: date)
         }
@@ -1104,18 +913,10 @@ extension SessionEquivalentForecastTests {
         let store = UsageStorePlanUtilizationTests.makeStore()
         store.settings.historicalTrackingEnabled = true
         let now = Date(timeIntervalSince1970: 1_900_000_000)
-        let session = RateWindow(
-            usedPercent: 20,
-            windowMinutes: 300,
-            resetsAt: now.addingTimeInterval(3600),
-            resetDescription: nil)
+        let session = paceWindow(20, minutes: 300, resetsAt: now.addingTimeInterval(3600))
         let snapshot = UsageSnapshot(
             primary: session,
-            secondary: RateWindow(
-                usedPercent: 40,
-                windowMinutes: 10080,
-                resetsAt: now.addingTimeInterval(3 * 24 * 3600),
-                resetDescription: nil),
+            secondary: paceWindow(40, minutes: 10080, resetsAt: now.addingTimeInterval(3 * 24 * 3600)),
             tertiary: session,
             updatedAt: now)
 
@@ -1123,11 +924,7 @@ extension SessionEquivalentForecastTests {
 
         func exactSnapshot(usedPercent: Double, at date: Date) -> UsageSnapshot {
             UsageSnapshot(
-                primary: RateWindow(
-                    usedPercent: usedPercent,
-                    windowMinutes: 300,
-                    resetsAt: date.addingTimeInterval(3600),
-                    resetDescription: nil),
+                primary: paceWindow(usedPercent, minutes: 300, resetsAt: date.addingTimeInterval(3600)),
                 secondary: snapshot.secondary,
                 updatedAt: date)
         }
@@ -1156,11 +953,7 @@ extension SessionEquivalentForecastTests {
             == [40, 40])
 
         let incomplete = UsageSnapshot(
-            primary: RateWindow(
-                usedPercent: 25,
-                windowMinutes: 300,
-                resetsAt: now.addingTimeInterval(2 * 3600),
-                resetDescription: nil),
+            primary: paceWindow(25, minutes: 300, resetsAt: now.addingTimeInterval(2 * 3600)),
             secondary: nil,
             updatedAt: now.addingTimeInterval(1800))
         await store.recordPlanUtilizationHistorySample(
@@ -1186,28 +979,16 @@ extension SessionEquivalentForecastTests {
         let store = UsageStorePlanUtilizationTests.makeStore()
         store.settings.historicalTrackingEnabled = true
         let now = Date(timeIntervalSince1970: 1_900_000_000)
-        let session = RateWindow(
-            usedPercent: 20,
-            windowMinutes: 300,
-            resetsAt: now.addingTimeInterval(3600),
-            resetDescription: nil)
+        let session = paceWindow(20, minutes: 300, resetsAt: now.addingTimeInterval(3600))
 
         func snapshot(weeklyValues: [Double], at date: Date) -> UsageSnapshot {
             UsageSnapshot(
                 primary: session,
                 secondary: weeklyValues.first.map {
-                    RateWindow(
-                        usedPercent: $0,
-                        windowMinutes: 10080,
-                        resetsAt: date.addingTimeInterval(3 * 24 * 3600),
-                        resetDescription: nil)
+                    paceWindow($0, minutes: 10080, resetsAt: date.addingTimeInterval(3 * 24 * 3600))
                 },
                 tertiary: weeklyValues.dropFirst().first.map {
-                    RateWindow(
-                        usedPercent: $0,
-                        windowMinutes: 10080,
-                        resetsAt: date.addingTimeInterval(3 * 24 * 3600),
-                        resetDescription: nil)
+                    paceWindow($0, minutes: 10080, resetsAt: date.addingTimeInterval(3 * 24 * 3600))
                 },
                 updatedAt: date)
         }
@@ -1232,39 +1013,14 @@ extension SessionEquivalentForecastTests {
         let store = UsageStorePlanUtilizationTests.makeStore()
         store.settings.historicalTrackingEnabled = true
         let now = Date(timeIntervalSince1970: 1_900_000_000)
-        let snapshot = UsageSnapshot(
-            primary: RateWindow(
-                usedPercent: 20,
-                windowMinutes: 300,
-                resetsAt: now.addingTimeInterval(3600),
-                resetDescription: nil),
-            secondary: RateWindow(
-                usedPercent: 40,
-                windowMinutes: 10080,
-                resetsAt: now.addingTimeInterval(3 * 24 * 3600),
-                resetDescription: nil),
-            updatedAt: now)
+        let snapshot = Self.standardSnapshot(now: now)
         let identity = try #require(store.sessionEquivalentWindows(
             provider: .zai,
             snapshot: snapshot)?.historyIdentity)
-        var buckets = PlanUtilizationHistoryBuckets(unscoped: [
-            planSeries(
-                name: .session,
-                windowMinutes: 300,
-                entries: [planEntry(at: now.addingTimeInterval(-3600), usedPercent: 10)]),
-            planSeries(
-                name: .weekly,
-                windowMinutes: 10080,
-                entries: [planEntry(at: now.addingTimeInterval(-3600), usedPercent: 30)]),
-        ])
+        var buckets = PlanUtilizationHistoryBuckets(unscoped: Self.priorPairHistory(now: now))
         buckets.setSessionEquivalentWindowPairIdentity(identity, for: nil)
         store.planUtilizationHistory[.zai] = buckets
-        let account = ProviderTokenAccount(
-            id: UUID(),
-            label: "Zai test",
-            token: "fixture",
-            addedAt: 0,
-            lastUsed: nil)
+        let account = Self.zaiAccount()
         let accountKey = try #require(UsageStore._planUtilizationTokenAccountKeyForTesting(
             provider: .zai,
             account: account))
@@ -1298,19 +1054,11 @@ extension SessionEquivalentForecastTests {
                     NamedRateWindow(
                         id: sessionID,
                         title: "Session",
-                        window: RateWindow(
-                            usedPercent: 20,
-                            windowMinutes: 300,
-                            resetsAt: now.addingTimeInterval(3600),
-                            resetDescription: nil)),
+                        window: paceWindow(20, minutes: 300, resetsAt: now.addingTimeInterval(3600))),
                     NamedRateWindow(
                         id: weeklyID,
                         title: "Weekly",
-                        window: RateWindow(
-                            usedPercent: 40,
-                            windowMinutes: 10080,
-                            resetsAt: now.addingTimeInterval(3 * 24 * 3600),
-                            resetDescription: nil)),
+                        window: paceWindow(40, minutes: 10080, resetsAt: now.addingTimeInterval(3 * 24 * 3600))),
                 ],
                 updatedAt: now)
             return try #require(store.sessionEquivalentWindows(
@@ -1331,25 +1079,13 @@ extension SessionEquivalentForecastTests {
         let store = UsageStorePlanUtilizationTests.makeStore()
         store.settings.historicalTrackingEnabled = true
         let now = Date(timeIntervalSince1970: 1_900_000_000)
-        let session = RateWindow(
-            usedPercent: 20,
-            windowMinutes: 300,
-            resetsAt: now.addingTimeInterval(3600),
-            resetDescription: nil)
+        let session = paceWindow(20, minutes: 300, resetsAt: now.addingTimeInterval(3600))
         let complete = UsageSnapshot(
             primary: session,
-            secondary: RateWindow(
-                usedPercent: 40,
-                windowMinutes: 10080,
-                resetsAt: now.addingTimeInterval(3 * 24 * 3600),
-                resetDescription: nil),
+            secondary: paceWindow(40, minutes: 10080, resetsAt: now.addingTimeInterval(3 * 24 * 3600)),
             updatedAt: now)
         let incomplete = UsageSnapshot(
-            primary: RateWindow(
-                usedPercent: 30,
-                windowMinutes: 300,
-                resetsAt: now.addingTimeInterval(2 * 3600),
-                resetDescription: nil),
+            primary: paceWindow(30, minutes: 300, resetsAt: now.addingTimeInterval(2 * 3600)),
             secondary: nil,
             updatedAt: now.addingTimeInterval(3600))
 
@@ -1422,37 +1158,48 @@ extension SessionEquivalentForecastTests {
                 NamedRateWindow(
                     id: "antigravity-quota-summary-\(geminiFamily)-5h",
                     title: "Gemini 5-hour",
-                    window: RateWindow(
-                        usedPercent: geminiSession,
-                        windowMinutes: 300,
-                        resetsAt: now.addingTimeInterval(3600),
-                        resetDescription: nil)),
+                    window: paceWindow(geminiSession, minutes: 300, resetsAt: now.addingTimeInterval(3600))),
                 NamedRateWindow(
                     id: "antigravity-quota-summary-\(geminiFamily)-weekly",
                     title: "Gemini weekly",
-                    window: RateWindow(
-                        usedPercent: geminiWeekly,
-                        windowMinutes: 10080,
-                        resetsAt: now.addingTimeInterval(3 * 24 * 3600),
-                        resetDescription: nil)),
+                    window: paceWindow(geminiWeekly, minutes: 10080, resetsAt: now.addingTimeInterval(3 * 24 * 3600))),
                 NamedRateWindow(
                     id: "antigravity-quota-summary-3p-5h",
                     title: "Third party 5-hour",
-                    window: RateWindow(
-                        usedPercent: thirdPartySession,
-                        windowMinutes: 300,
-                        resetsAt: now.addingTimeInterval(3600),
-                        resetDescription: nil)),
+                    window: paceWindow(thirdPartySession, minutes: 300, resetsAt: now.addingTimeInterval(3600))),
                 NamedRateWindow(
                     id: "antigravity-quota-summary-3p-weekly",
                     title: "Third party weekly",
-                    window: RateWindow(
-                        usedPercent: thirdPartyWeekly,
-                        windowMinutes: 10080,
-                        resetsAt: now.addingTimeInterval(3 * 24 * 3600),
-                        resetDescription: nil)),
+                    window: paceWindow(
+                        thirdPartyWeekly,
+                        minutes: 10080,
+                        resetsAt: now.addingTimeInterval(3 * 24 * 3600))),
             ],
             updatedAt: now)
+    }
+
+    static func standardSnapshot(now: Date) -> UsageSnapshot {
+        UsageSnapshot(
+            primary: paceWindow(20, minutes: 300, resetsAt: now.addingTimeInterval(3600)),
+            secondary: paceWindow(40, minutes: 10080, resetsAt: now.addingTimeInterval(3 * 24 * 3600)),
+            updatedAt: now)
+    }
+
+    static func zaiAccount() -> ProviderTokenAccount {
+        ProviderTokenAccount(id: UUID(), label: "Zai test", token: "fixture", addedAt: 0, lastUsed: nil)
+    }
+
+    static func priorPairHistory(now: Date) -> [PlanUtilizationSeriesHistory] {
+        [
+            planSeries(
+                name: .session,
+                windowMinutes: 300,
+                entries: [planEntry(at: now.addingTimeInterval(-3600), usedPercent: 10)]),
+            planSeries(
+                name: .weekly,
+                windowMinutes: 10080,
+                entries: [planEntry(at: now.addingTimeInterval(-3600), usedPercent: 30)]),
+        ]
     }
 
     static func historyFixture(burns: [Double])

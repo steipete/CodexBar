@@ -36,19 +36,11 @@ extension HistoricalUsagePaceTests {
 
         await Self.recordCompleteWeek(into: store, resetsAt: resetsAt, accountKey: nil)
         _ = await store.recordCodexWeekly(
-            window: RateWindow(
-                usedPercent: 12,
-                windowMinutes: 10080,
-                resetsAt: resetsAt,
-                resetDescription: nil),
+            window: paceWindow(12, minutes: 10080, resetsAt: resetsAt),
             sampledAt: resetsAt.addingTimeInterval(-(10080 * 60)),
             accountKey: targetLegacyEmailHash)
         _ = await store.recordCodexWeekly(
-            window: RateWindow(
-                usedPercent: 18,
-                windowMinutes: 10080,
-                resetsAt: resetsAt,
-                resetDescription: nil),
+            window: paceWindow(18, minutes: 10080, resetsAt: resetsAt),
             sampledAt: resetsAt.addingTimeInterval(-(10080 * 60) + 60),
             accountKey: otherCanonicalKey)
 
@@ -72,11 +64,7 @@ extension HistoricalUsagePaceTests {
 
         await Self.recordCompleteWeek(into: store, resetsAt: resetsAt, accountKey: nil)
         _ = await store.recordCodexWeekly(
-            window: RateWindow(
-                usedPercent: 12,
-                windowMinutes: 10080,
-                resetsAt: resetsAt,
-                resetDescription: nil),
+            window: paceWindow(12, minutes: 10080, resetsAt: resetsAt),
             sampledAt: resetsAt.addingTimeInterval(-(10080 * 60)),
             accountKey: legacyEmailHash)
 
@@ -103,19 +91,11 @@ extension HistoricalUsagePaceTests {
 
         await Self.recordCompleteWeek(into: store, resetsAt: resetsAt, accountKey: nil)
         _ = await store.recordCodexWeekly(
-            window: RateWindow(
-                usedPercent: 12,
-                windowMinutes: 10080,
-                resetsAt: resetsAt,
-                resetDescription: nil),
+            window: paceWindow(12, minutes: 10080, resetsAt: resetsAt),
             sampledAt: resetsAt.addingTimeInterval(-(10080 * 60)),
             accountKey: legacyEmailHash)
         _ = await store.recordCodexWeekly(
-            window: RateWindow(
-                usedPercent: 18,
-                windowMinutes: 10080,
-                resetsAt: laterResetsAt,
-                resetDescription: nil),
+            window: paceWindow(18, minutes: 10080, resetsAt: laterResetsAt),
             sampledAt: laterResetsAt.addingTimeInterval(-(10080 * 60)),
             accountKey: otherCanonicalKey)
 
@@ -151,11 +131,7 @@ extension HistoricalUsagePaceTests {
 
         await Self.recordCompleteWeek(into: historyStore, resetsAt: resetsAt, accountKey: nil)
         _ = await historyStore.recordCodexWeekly(
-            window: RateWindow(
-                usedPercent: 12,
-                windowMinutes: 10080,
-                resetsAt: resetsAt,
-                resetDescription: nil),
+            window: paceWindow(12, minutes: 10080, resetsAt: resetsAt),
             sampledAt: resetsAt.addingTimeInterval(-(10080 * 60)),
             accountKey: managedLegacyEmailHash)
 
@@ -256,11 +232,7 @@ extension HistoricalUsagePaceTests {
 
         await Self.recordCompleteWeek(into: historyStore, resetsAt: resetsAt, accountKey: nil)
         _ = await historyStore.recordCodexWeekly(
-            window: RateWindow(
-                usedPercent: 12,
-                windowMinutes: 10080,
-                resetsAt: resetsAt,
-                resetDescription: nil),
+            window: paceWindow(12, minutes: 10080, resetsAt: resetsAt),
             sampledAt: resetsAt.addingTimeInterval(-(10080 * 60)),
             accountKey: managedLegacyEmailHash)
 
