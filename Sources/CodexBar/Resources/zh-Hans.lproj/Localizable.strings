@@ -1577,6 +1577,7 @@
 "5-hour usage" = "5 小时用量";
 "7-day usage" = "7 天用量";
 "Total usage" = "总用量";
+"Total usage is unavailable. Sign in to Kimi in a browser or the Desktop app, then refresh." = "无法获取总用量。请在浏览器或桌面应用中登录 Kimi，然后刷新。";
 "claude_oauth_keychain_access_disabled" = "Keychain 访问已禁用，因此 CodexBar 无法读取 Claude 的登录信息。";
 "claude_oauth_keychain_access_revoked" = "CodexBar 目前无法访问 Claude OAuth 凭据。点击“刷新”以重试访问，或将 Claude 用量来源切换为 CLI/Web。";
 "claude_showing_last_known_usage" = "正在显示 %@ 采集的最后已知用量。";
@@ -1826,6 +1827,7 @@
 "Gemini CLI login is no longer supported" = "Gemini CLI 不再支持登录";
 "Gemini CLI migration" = "Gemini CLI 迁移";
 "Gemini app" = "Gemini 应用";
+"Google requires browser verification. Open gemini.google.com/usage in your signed-in browser, then refresh." = "Google 要求进行浏览器验证。请在已登录的浏览器中打开 gemini.google.com/usage，然后刷新。";
 "Gemini CLI" = "Gemini CLI";
 "Gemini app limits use your browser account and are separate from Gemini CLI quotas." = "Gemini 应用的限额适用于你在浏览器中登录的账户，与 Gemini CLI 配额相互独立。";
 "Generated locally by CodexBar · Data through %@" = "由 CodexBar 本地生成 · 数据截至 %@";
@@ -2864,3 +2866,5 @@
 "MiMo is rate limiting requests. Try again later." = "MiMo 正在限制请求频率。请稍后重试。";
 "MiMo request failed. Try refreshing later." = "MiMo 请求失败。请稍后尝试刷新。";
 "Skip cost refresh" = "跳过费用刷新";
+
+"≈ %@ credits/day" = "每天约 %@ 额度";

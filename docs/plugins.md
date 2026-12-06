@@ -260,7 +260,7 @@ LithosAI uses this for its console CSRF requirement on both plugin engines.
 
 ## `ctx` API
 
-`ctx` exists only during `fetchUsage`. CodexBar uses QuickJS-NG 0.17.0 on every platform; both QuickJS and the Apple-only
+`ctx` exists only during `fetchUsage`. CodexBar uses QuickJS-NG 0.18.0 on every platform; both QuickJS and the Apple-only
 JavaScriptCore rollback engine provide ECMAScript built-ins but no browser or Node environment. `Intl` is
 engine-dependent and unavailable in QuickJS,
 so portable third-party plugins must use the host helpers below instead of ECMA-402. `fetch`, `XMLHttpRequest`, timers,
@@ -417,7 +417,9 @@ with a fresh context. Cancellation retires the worker in the same way. This is p
 on `CODEXBAR_JS_PROVIDERS`.
 QuickJS enforces the watchdog in-engine with `JS_SetInterruptHandler`, caps the runtime heap at 64 MiB, and caps the
 JavaScript stack at 2 MiB. The interrupt terminates evaluation on its confined thread; timed-out scripts do not leave an
-abandoned evaluation thread behind. On Apple platforms, `CODEXBAR_PLUGIN_ENGINE=jsc` selects the JavaScriptCore rollback
+abandoned evaluation thread behind. QuickJS out-of-memory and internal engine errors bypass JavaScript `catch` blocks;
+ordinary host validation and request failures remain catchable. On Apple platforms,
+`CODEXBAR_PLUGIN_ENGINE=jsc` selects the JavaScriptCore rollback
 engine; the same rollback is available in **Settings → Debug → Provider Plugins** and takes effect after restarting
 CodexBar. JavaScriptCore has no public interrupt API, so a timed-out rollback-engine context is discarded but its
 abandoned evaluation thread can remain alive until process exit.
