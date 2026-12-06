@@ -224,7 +224,10 @@ struct MistralUsageParserTests {
         #expect(snapshot.currency == "EUR")
     }
 
-    @Test(arguments: ["{}", #"{"currency":"   ","currency_symbol":"  "}"#])
+    @Test(arguments: [
+        #"{"completion":{"models":{}}}"#,
+        #"{"currency":"   ","currency_symbol":"  ","completion":{"models":{}}}"#,
+    ])
     func `missing currency stays explicitly unknown`(json: String) throws {
         let snapshot = try MistralUsageFetcher.parseResponse(data: Data(json.utf8), updatedAt: Date())
 
