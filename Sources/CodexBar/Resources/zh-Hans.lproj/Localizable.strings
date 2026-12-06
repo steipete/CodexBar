@@ -2872,3 +2872,10 @@
 "Total usage is unavailable. Sign in to Kimi in a browser or the Desktop app, then refresh." = "无法获取总用量。请在浏览器或桌面应用中登录 Kimi，然后刷新。";
 "Google requires browser verification. Open gemini.google.com/usage in your signed-in browser, then refresh." = "Google 要求进行浏览器验证。请在已登录的浏览器中打开 gemini.google.com/usage，然后刷新。";
 "≈ %@ credits/day" = "每天约 %@ 额度";
+
+/* UncensoredLabs */
+"UncensoredLabs" = "UncensoredLabs";
+"Show UncensoredLabs usage" = "显示 UncensoredLabs 用量";
+"UncensoredLabs is rate limiting requests. Try again later." = "UncensoredLabs 正在限制请求频率。请稍后重试。";
+"UncensoredLabs request failed. Try refreshing later." = "UncensoredLabs 请求失败。请稍后尝试刷新。";
+"UncensoredLabs returned an unrecognized response. Update CodexBar and try again." = "UncensoredLabs 返回了无法识别的响应。请更新 CodexBar 后重试。";

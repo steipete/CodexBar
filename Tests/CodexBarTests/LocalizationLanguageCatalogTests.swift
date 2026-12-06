@@ -775,6 +775,7 @@ struct LocalizationLanguageCatalogTests {
             "Trae CN",
             "Tripo",
             "TrustedRouter",
+            "UncensoredLabs",
             "User-Agent",
             "Web",
             "Zed cookie",
