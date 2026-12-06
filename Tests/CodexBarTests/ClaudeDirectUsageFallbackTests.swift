@@ -101,6 +101,16 @@ struct ClaudeDirectUsageFallbackTests {
     }
 
     @Test
+    func `claude probes always use the classic renderer`() {
+        let environment = ClaudeCLISession.launchEnvironment(baseEnv: [
+            "CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN": "0",
+            "CLAUDE_CODE_NO_FLICKER": "1",
+        ])
+
+        #expect(environment["CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN"] == "1")
+    }
+
+    @Test
     func `cli source falls back to direct usage without remote control when pty usage fails`() async throws {
         let fixture = try Self.makeDirectFallbackClaudeCLI()
         defer { try? FileManager.default.removeItem(at: fixture.directory) }

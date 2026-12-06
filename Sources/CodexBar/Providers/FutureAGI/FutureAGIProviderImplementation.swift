@@ -18,9 +18,4 @@ struct FutureAGIProviderImplementation: ProviderImplementation {
                 isVisible: nil),
         ]
     }
-
-    @MainActor
-    func observeSettings(_ settings: SettingsStore) {
-        _ = settings.providerConfig(for: self.id)
-    }
 }
