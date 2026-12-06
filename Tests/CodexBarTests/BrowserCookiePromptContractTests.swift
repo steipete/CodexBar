@@ -455,7 +455,7 @@ struct BrowserCookiePromptContractTests {
         case .grok:
             let candidates = try GrokCookieImporter.sessionCandidates(
                 browserDetection: fixture.detection, loadRecords: fixture.records)
-            _ = try await GrokWebFetchStrategy.fetchFirstValidCookieSession(candidates) { header, _ in
+            _ = try await GrokWebFetchStrategy.fetchFirstValidCookieSession(candidates) { header in
                 guard fixture.accepts(header, rejectingChrome: rejectingChrome) else {
                     throw GrokWebBillingError.requestFailed(401, "synthetic expired session")
                 }

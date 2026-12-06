@@ -18,28 +18,12 @@ public struct GrokLocalDailyBucket: Sendable, Equatable {
 /// Aggregated stats from local `~/.grok/sessions/<encoded_cwd>/<session_id>/` usage files.
 /// Used as a local fallback view when the JSON-RPC billing call is unavailable.
 public struct GrokLocalSessionSummary: Sendable {
-    public let sessionCount: Int
     public let totalTokens: Int
-    public let lastSessionAt: Date?
-    public let primaryModel: String?
-    public let models: [String]
     public let daily: [GrokLocalDailyBucket]
     public let scannedAt: Date
 
-    public init(
-        sessionCount: Int,
-        totalTokens: Int,
-        lastSessionAt: Date?,
-        primaryModel: String?,
-        models: [String],
-        daily: [GrokLocalDailyBucket] = [],
-        scannedAt: Date = .init())
-    {
-        self.sessionCount = sessionCount
+    public init(totalTokens: Int, daily: [GrokLocalDailyBucket] = [], scannedAt: Date = .init()) {
         self.totalTokens = totalTokens
-        self.lastSessionAt = lastSessionAt
-        self.primaryModel = primaryModel
-        self.models = models
         self.daily = daily
         self.scannedAt = scannedAt
     }
@@ -95,10 +79,7 @@ public enum GrokLocalSessionScanner {
         let today = calendar.startOfDay(for: now)
         let lookbackCutoff = calendar.date(byAdding: .day, value: -(max(1, lookbackDays) - 1), to: today) ?? today
         let lookbackEnd = calendar.date(byAdding: .day, value: 1, to: today) ?? now
-        var sessionCount = 0
         var totalTokens = 0
-        var lastSessionAt: Date?
-        var modelCounts: [String: Int] = [:]
         var dailyTokens: [String: Int] = [:]
         var dailySessions: [String: Int] = [:]
         var dailyModels: [String: [String: Int]] = [:]
@@ -111,16 +92,9 @@ public enum GrokLocalSessionScanner {
             if let turns = Self.usageTurns(in: sessionURL, notBefore: lookbackCutoff) {
                 let turnsInWindow = turns.filter { $0.endedAt >= lookbackCutoff && $0.endedAt < lookbackEnd }
                 guard !turnsInWindow.isEmpty else { continue }
-                sessionCount += 1
                 var sessionDays = Set<String>()
                 for turn in turnsInWindow {
                     totalTokens += turn.totalTokens
-                    if turn.endedAt > (lastSessionAt ?? Date.distantPast) {
-                        lastSessionAt = turn.endedAt
-                    }
-                    for model in turn.models {
-                        modelCounts[model, default: 0] += 1
-                    }
                     guard let day = Self.dayKey(for: turn.endedAt, calendar: calendar) else { continue }
                     dailyTokens[day, default: 0] += turn.totalTokens
                     sessionDays.insert(day)
@@ -142,28 +116,21 @@ public enum GrokLocalSessionScanner {
                   let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
             else { continue }
 
-            sessionCount += 1
             let beforeCompaction = (json["totalTokensBeforeCompaction"] as? Int) ?? 0
             let contextUsed = (json["contextTokensUsed"] as? Int) ?? 0
             let sessionTokens = beforeCompaction + contextUsed
             totalTokens += sessionTokens
 
-            if mtime > (lastSessionAt ?? Date.distantPast) {
-                lastSessionAt = mtime
-            }
-
             var sessionModels: [String] = []
             if let primary = (json["primaryModelId"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines),
                !primary.isEmpty
             {
-                modelCounts[primary, default: 0] += 1
                 sessionModels.append(primary)
             }
             if let models = json["modelsUsed"] as? [String] {
                 for model in models {
                     let trimmed = model.trimmingCharacters(in: .whitespacesAndNewlines)
                     if !trimmed.isEmpty {
-                        modelCounts[trimmed, default: 0] += 1
                         sessionModels.append(trimmed)
                     }
                 }
@@ -178,7 +145,6 @@ public enum GrokLocalSessionScanner {
             }
         }
 
-        let sortedModels = modelCounts.sorted { $0.value > $1.value }.map(\.key)
         let daily = dailyTokens.keys.sorted().map { day in
             let models = (dailyModels[day] ?? [:]).sorted { $0.value > $1.value }.map(\.key)
             return GrokLocalDailyBucket(
@@ -188,11 +154,7 @@ public enum GrokLocalSessionScanner {
                 models: models)
         }
         return GrokLocalSessionSummary(
-            sessionCount: sessionCount,
             totalTokens: totalTokens,
-            lastSessionAt: lastSessionAt,
-            primaryModel: sortedModels.first,
-            models: sortedModels,
             daily: daily,
             scannedAt: now)
     }

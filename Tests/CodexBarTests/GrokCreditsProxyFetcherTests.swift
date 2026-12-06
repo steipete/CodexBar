@@ -148,7 +148,6 @@ struct GrokCreditsProxyFetcherTests {
                 webBilling: result.snapshot,
                 credentials: nil,
                 localSummary: nil,
-                cliVersion: nil,
                 updatedAt: now).toUsageSnapshot()
 
             #expect(result.snapshot.usedPercent == grpcSnapshot.usedPercent)
@@ -411,120 +410,6 @@ struct GrokCreditsProxyFetcherTests {
     }
 
     @Test
-    func `proxy success short circuits legacy web billing`() async throws {
-        let events = EventRecorder()
-        let result = try await GrokWebFetchStrategy.fetchProxyFirst(
-            credentials: Self.credentials,
-            proxyBilling: { _ in
-                events.append("proxy")
-                return GrokWebBillingSnapshot(usedPercent: 12.5, resetsAt: nil)
-            },
-            legacyBilling: {
-                events.append("legacy")
-                return GrokWebBillingResult(
-                    snapshot: GrokWebBillingSnapshot(usedPercent: 99, resetsAt: nil),
-                    sourceLabel: "legacy",
-                    authContext: .cookie("sso=legacy"))
-            })
-
-        #expect(events.values == ["proxy"])
-        #expect(result.snapshot.usedPercent == 12.5)
-        #expect(result.sourceLabel == "grok-cli-proxy")
-        #expect(result.authContext.credentials?.accessToken == Self.credentials.accessToken)
-    }
-
-    @Test
-    func `tier-only proxy parse failure falls through to legacy billing`() async throws {
-        let events = EventRecorder()
-        let result = try await GrokWebFetchStrategy.fetchProxyFirst(
-            credentials: Self.credentials,
-            proxyBilling: { _ in
-                events.append("proxy")
-                throw GrokWebBillingError.parseFailed
-            },
-            legacyBilling: {
-                events.append("legacy")
-                return GrokWebBillingResult(
-                    snapshot: GrokWebBillingSnapshot(
-                        usedPercent: 33,
-                        resetsAt: Date(timeIntervalSince1970: 1_800_000_003)),
-                    sourceLabel: "Chrome",
-                    authContext: .cookie("sso=legacy"))
-            })
-
-        #expect(events.values == ["proxy", "legacy"])
-        #expect(result.snapshot.usedPercent == 33)
-        #expect(result.sourceLabel == "Chrome")
-        #expect(result.authContext.cookieHeader == "sso=legacy")
-    }
-
-    @Test
-    func `proxy failure falls through to legacy web billing`() async throws {
-        let events = EventRecorder()
-        let result = try await GrokWebFetchStrategy.fetchProxyFirst(
-            credentials: Self.credentials,
-            proxyBilling: { _ in
-                events.append("proxy")
-                throw URLError(.cannotConnectToHost)
-            },
-            legacyBilling: {
-                events.append("legacy")
-                return GrokWebBillingResult(
-                    snapshot: GrokWebBillingSnapshot(usedPercent: 42, resetsAt: nil),
-                    sourceLabel: "Chrome",
-                    authContext: .cookie("sso=legacy"))
-            })
-
-        #expect(events.values == ["proxy", "legacy"])
-        #expect(result.snapshot.usedPercent == 42)
-        #expect(result.sourceLabel == "Chrome")
-        #expect(result.authContext.cookieHeader == "sso=legacy")
-    }
-
-    @Test
-    func `proxy cancellation does not fall through to legacy web billing`() async throws {
-        let events = EventRecorder()
-
-        await #expect {
-            _ = try await GrokWebFetchStrategy.fetchProxyFirst(
-                credentials: Self.credentials,
-                proxyBilling: { _ in
-                    events.append("proxy")
-                    throw CancellationError()
-                },
-                legacyBilling: {
-                    events.append("legacy")
-                    return GrokWebBillingResult(
-                        snapshot: GrokWebBillingSnapshot(usedPercent: 42, resetsAt: nil),
-                        sourceLabel: "Chrome",
-                        authContext: .cookie("sso=legacy"))
-                })
-        } throws: { error in
-            error is CancellationError
-        }
-
-        await #expect {
-            _ = try await GrokWebFetchStrategy.fetchProxyFirst(
-                credentials: Self.credentials,
-                proxyBilling: { _ in
-                    events.append("proxy")
-                    throw URLError(.cancelled)
-                },
-                legacyBilling: {
-                    events.append("legacy")
-                    return GrokWebBillingResult(
-                        snapshot: GrokWebBillingSnapshot(usedPercent: 42, resetsAt: nil),
-                        sourceLabel: "Chrome",
-                        authContext: .cookie("sso=legacy"))
-                })
-        } throws: { error in
-            (error as? URLError)?.code == .cancelled
-        }
-
-        #expect(events.values == ["proxy", "proxy"])
-    }
-
-    @Test
     func `period-only credits ask grok dot com for the real percent`() async throws {
         let events = EventRecorder()
         let reset = Date(timeIntervalSince1970: 1_800_000_003)
@@ -727,7 +612,6 @@ struct GrokCreditsProxyFetcherTests {
                 subscriptionTier: "SuperGrok Heavy"),
             credentials: Self.credentials,
             localSummary: nil,
-            cliVersion: nil,
             updatedAt: Date(timeIntervalSince1970: 1_799_000_000))
         let known = GrokUsageSnapshot(
             billing: nil,
@@ -737,7 +621,6 @@ struct GrokCreditsProxyFetcherTests {
                 subscriptionTier: "SuperGrok Heavy"),
             credentials: Self.credentials,
             localSummary: nil,
-            cliVersion: nil,
             updatedAt: Date(timeIntervalSince1970: 1_799_000_000))
 
         #expect(unknown.toUsageSnapshot().primary == nil)
@@ -746,33 +629,17 @@ struct GrokCreditsProxyFetcherTests {
 
     private static let credentials = GrokCredentials(
         accessToken: "token-123",
-        refreshToken: "refresh-123",
-        scope: "https://auth.x.ai::client",
         authMode: "oidc",
-        userId: "user-123",
         email: "grok@example.com",
-        firstName: "G",
-        lastName: "Rok",
         teamId: "team-123",
-        oidcIssuer: "https://auth.x.ai",
-        oidcClientId: "client",
-        expiresAt: Date(timeIntervalSince1970: 1_900_000_000),
-        createTime: Date(timeIntervalSince1970: 1_799_000_000))
+        expiresAt: Date(timeIntervalSince1970: 1_900_000_000))
 
     private static let expiredCredentials = GrokCredentials(
         accessToken: "expired-token",
-        refreshToken: nil,
-        scope: "https://auth.x.ai::client",
         authMode: "oidc",
-        userId: nil,
         email: nil,
-        firstName: nil,
-        lastName: nil,
         teamId: nil,
-        oidcIssuer: nil,
-        oidcClientId: nil,
-        expiresAt: .distantPast,
-        createTime: nil)
+        expiresAt: .distantPast)
 
     private static func makeSession() -> URLSession {
         let configuration = URLSessionConfiguration.ephemeral
@@ -852,7 +719,6 @@ extension GrokCreditsProxyFetcherTests {
             webBilling: parsed,
             credentials: nil,
             localSummary: nil,
-            cliVersion: nil,
             updatedAt: now).toUsageSnapshot()
         let section = try #require(usage.details.first)
 
@@ -951,7 +817,6 @@ extension GrokCreditsProxyFetcherTests {
             webBilling: malformed,
             credentials: nil,
             localSummary: nil,
-            cliVersion: nil,
             updatedAt: now).toUsageSnapshot()
         #expect(usage.details.isEmpty)
     }
@@ -1063,7 +928,6 @@ extension GrokCreditsProxyFetcherTests {
             webBilling: GrokWebBillingSnapshot(usedPercent: 11.2, resetsAt: nil, productUsage: products),
             credentials: nil,
             localSummary: nil,
-            cliVersion: nil,
             updatedAt: now).toUsageSnapshot()
         let section = try #require(usage.details.first)
 
@@ -1087,14 +951,12 @@ extension GrokCreditsProxyFetcherTests {
             webBilling: GrokWebBillingSnapshot(usedPercent: 11.2, resetsAt: nil),
             credentials: nil,
             localSummary: nil,
-            cliVersion: nil,
             updatedAt: now).toUsageSnapshot()
         let unknown = GrokUsageSnapshot(
             billing: nil,
             webBilling: GrokWebBillingSnapshot(usedPercent: nil, resetsAt: nil, productUsage: products),
             credentials: nil,
             localSummary: nil,
-            cliVersion: nil,
             updatedAt: now).toUsageSnapshot()
         #expect(empty.details.isEmpty)
         #expect(unknown.primary == nil)

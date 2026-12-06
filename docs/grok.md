@@ -25,7 +25,7 @@ The grok.com billing gRPC-web endpoint remains a best-effort fallback.
 ## Data sources + fallback order
 
 1) **`~/.grok/auth.json` (primary identity source)**
-   - Reads `email`, `team_id`, `first_name`/`last_name`, plan-hint (`auth_mode`),
+   - Reads `email`, `team_id`, plan-hint (`auth_mode`),
      and the optional `principal_type` for the identity row in the menu.
    - Team principals are recognized on the CLI and web billing paths. Until Grok
      exposes a supported team usage surface, CodexBar keeps the identity row and
@@ -50,7 +50,7 @@ The grok.com billing gRPC-web endpoint remains a best-effort fallback.
    - Missing methods are classified by JSON-RPC code `-32601`, independently of
      the error message. The team fallback retains local token history even when
      the CLI changes its wording; other RPC errors remain failures.
-   - A terminal CLI billing failure returns before scanning local session history or probing the CLI version, so the provider fallback does not wait for data that would be discarded. Successful billing and the established identity-only team fallback retain local history and plan enrichment.
+   - A terminal CLI billing failure returns before scanning local session history, so the provider fallback does not wait for data that would be discarded. Successful billing and the established identity-only team fallback retain local history and plan enrichment. Usage fetching does not probe the CLI version; settings retain the separate version detector.
    - After a successful RPC billing result (or the identity-only team fallback),
      CodexBar still GETs `/v1/settings` for `subscription_tier_display` so the
      billed plan is not lost just because the CLI route succeeded first. The
@@ -178,8 +178,8 @@ The grok.com billing gRPC-web endpoint remains a best-effort fallback.
 - Top-level keys are OIDC scope URLs. CodexBar prefers entries under
   `https://auth.x.ai::<client-id>` (SuperGrok), falling back to
   `https://accounts.x.ai/sign-in` (legacy session).
-- Required fields per entry: `key` (bearer token), `refresh_token`, `expires_at`,
-  `auth_mode`, `email`, `team_id`, `user_id`, `first_name`/`last_name`.
+- Required field per entry: `key` (bearer token). Optional identity and expiry fields are
+  `expires_at`, `auth_mode`, `email`, and `team_id`. CodexBar does not retain refresh tokens or unused identity metadata.
   `principal_type` is optional because older auth files do not include it.
 - Tokens are issued by `grok login` and expire after ~7 days; refresh is handled by
   the CLI itself (CodexBar does not refresh; it just reads the cached credential).
@@ -313,9 +313,8 @@ Each session directory contains `signals.json` with fields like:
 }
 ```
 
-CodexBar aggregates these into a `GrokLocalSessionSummary` (session count, total
-tokens, last session time, primary model, per-day token buckets) and exposes it for
-diagnostics even when the RPC path is unavailable.
+CodexBar aggregates these into a `GrokLocalSessionSummary` containing total tokens, the scan time, and per-day
+token buckets. Daily buckets retain session counts and observed models for the shared token-history view.
 
 The token-history chart lists the observed models for the selected day. These
 rows contain names only: local signals do not provide a per-model token or cost
