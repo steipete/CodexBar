@@ -362,6 +362,12 @@ extension CostUsageStore {
         }
     }
 
+    nonisolated func syncLoadCodexReportView(_ request: CodexReportViewRequest) -> CostUsageStoreReadView {
+        self.syncWithStoreIsolation { store in
+            store.loadCodexReportView(request)
+        }
+    }
+
     nonisolated func syncSaveCodexCache(
         _ cache: CostUsageCache,
         calendar: Calendar,

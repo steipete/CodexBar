@@ -1171,19 +1171,21 @@ public struct CostUsageFetcher: Sendable {
     private static func codexReportView(
         options: CostUsageScanner.Options,
         range: CostUsageScanner.CostUsageDayRange,
-        sourceScope: OpenCodeLocalHistoryAdapter.ReadScope? = nil) -> CostUsageStoreReadView
+        sourceScope: OpenCodeLocalHistoryAdapter.ReadScope? = nil,
+        requireCompleteHistory: Bool = false) -> CostUsageStoreReadView
     {
         let roots = CostUsageScanner.codexSessionsRoots(options: options)
         let rootsFingerprint = CostUsageScanner.codexRootsFingerprint(options: options)
-        let store = CostUsageStore(cacheRoot: options.cacheRoot, home: CodexHomeCostStoreScope.key(options: options))
-        func read(_ purpose: CostUsageStoreReadPurpose) -> CostUsageStoreReadView {
-            store.syncLoadCodexReadView(calendar: options.calendar, purpose: purpose, sourceScope: sourceScope)
-                .scoped(to: roots)
-        }
-        var view = read(sourceScope == nil ? .status : .activity)
-        if view.hasPendingScan { view = read(.activity) }
-        if view.previousReport(range: range, rootsFingerprint: rootsFingerprint) == nil { view = read(.report) }
-        return view
+        return CostUsageStoreAccess.reportView(
+            cacheRoot: options.cacheRoot,
+            home: CodexHomeCostStoreScope.key(options: options),
+            request: CodexReportViewRequest(
+                calendar: options.calendar,
+                roots: roots,
+                range: range,
+                rootsFingerprint: rootsFingerprint,
+                sourceScope: sourceScope,
+                requireCompleteHistory: requireCompleteHistory))
     }
 
     private struct PricingRefreshOptions: Sendable {
@@ -1460,20 +1462,19 @@ public struct CostUsageFetcher: Sendable {
             let clampedHistoryDays = max(1, historyDays)
             // Provider-specific by design: cached Codex token publication uses the Codex scanner and its roots.
             let options = Self.resolvedScannerOptions(
-                overrideScannerOptions,
-                provider: .codex,
-                codexHomePath: codexHomePath)
+                overrideScannerOptions, provider: .codex, codexHomePath: codexHomePath)
             let since = CostReportingPeriod.rolling(days: clampedHistoryDays)
                 .bounds(now: now, calendar: options.calendar).lowerBound
-            let range = CostUsageScanner.CostUsageDayRange(
-                since: since,
-                until: now,
-                calendar: options.calendar)
+            let range = CostUsageScanner.CostUsageDayRange(since: since, until: now, calendar: options.calendar)
             let roots = CostUsageScanner.codexSessionsRoots(options: options)
             let rootsFingerprint = CostUsageScanner.codexRootsFingerprint(options: options)
             let sourceScope = OpenCodeLocalHistoryAdapter.readScope(
                 options: options, environment: environment, range: range)
-            let cache = Self.codexReportView(options: options, range: range, sourceScope: sourceScope)
+            let cache = Self.codexReportView(
+                options: options,
+                range: range,
+                sourceScope: sourceScope,
+                requireCompleteHistory: requireCompleteHistory)
             var reports: [CostUsageDailyReport] = []
             var projects: [CostUsageProjectBreakdown] = []
             var sessions: [CostUsageSessionBreakdown] = []
