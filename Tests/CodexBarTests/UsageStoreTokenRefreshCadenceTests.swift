@@ -61,12 +61,7 @@ struct UsageStoreTokenRefreshCadenceTests {
         settings.providerDetectionCompleted = true
         let metadata = try #require(ProviderRegistry.shared.metadata[.codex])
         settings.setProviderEnabled(provider: .codex, metadata: metadata, enabled: true)
-        let store = UsageStore(
-            fetcher: UsageFetcher(environment: [:]),
-            browserDetection: BrowserDetection(cacheTTL: 0),
-            settings: settings,
-            startupBehavior: .testing,
-            environmentBase: [:])
+        let store = testUsageStore(settings: settings, fetcherEnvironment: [:], environmentBase: [:])
         let now = Date()
         store._setTokenSnapshotForTesting(Self.tokenSnapshot(updatedAt: now), provider: .codex)
         store.lastTokenFetchScope[.codex] = store.tokenSnapshotScopeSignature(for: .codex)
