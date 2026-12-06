@@ -83,7 +83,7 @@ struct CLIOutputPreferences {
         return first == "usage"
     }
 
-    /// Explicit `--format` wins over `--json` / `--json-only`, matching `decodeFormat(from:)`.
+    /// Explicit `--format` wins over `--json` / `--json-only`.
     /// TOON is recognized only via `usage --format toon` and piggybacks on the JSON pipeline; for
     /// every other command `toon` stays an unrecognized value, exactly as before TOON existed.
     static func resolveOutputFormat(from values: ParsedValues, allowsToon: Bool = false) -> ResolvedOutputFormat {

@@ -78,6 +78,7 @@ struct CostUsageClaudeReportMemoKey: Equatable, Sendable, Codable {
     let scanUntilKey: String
     let timeZoneIdentifier: String
     let roots: [String]
+    var accountDeclarations: [String: [String]]?
     var cacheArtifactStamp: CostUsageClaudeFileStamp?
     let pricingArtifactStamp: CostUsageClaudeFileStamp?
 
@@ -130,7 +131,7 @@ final class CostUsageClaudeReportMemo: @unchecked Sendable {
     static let persistedVersion = 1
     /// Bump when bundled pricing, model aliases, daily-report aggregation, or the persisted session/project
     /// breakdown attribution changes without new artifact stamps.
-    static let reportSemanticsVersion = 12
+    static let reportSemanticsVersion = 13
 
     private struct PersistedEnvelope: Codable {
         var version: Int
@@ -501,6 +502,7 @@ extension CostUsageScanner.ClaudeUsageRow {
         case cacheRead = "cr"
         case cacheCreate = "cc"
         case cacheCreate1h = "ch"
+        case cacheCreateUnknown = "cu"
         case output = "out"
         case costNanos = "c"
         case costPriced = "priced"
@@ -512,8 +514,8 @@ extension CostUsageScanner.ClaudeUsageRow {
 /// Claude and Vertex retain their transcript cache. Codex deliberately has no route
 /// through this JSON I/O boundary; its only persistence authority is `CostUsageStore`.
 enum CostUsageClaudeCacheIO {
-    /// v7 retains provider classification and unfiltered winners; older artifacts rebuild from source transcripts.
-    private static let schemaVersion = 7
+    /// v8 retains provider identity and unknown cache-write durations; older artifacts rebuild from transcripts.
+    private static let schemaVersion = 8
 
     #if DEBUG
     @TaskLocal static var readForTesting: (@Sendable (URL, Data.ReadingOptions) -> Data?)?

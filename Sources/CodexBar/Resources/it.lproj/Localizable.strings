@@ -699,6 +699,8 @@
 /* Advanced Pane */
 "section_keyboard_shortcut" = "Scorciatoia tastiera";
 "open_menu_shortcut_title" = "Apri menu";
+"cycle_provider_shortcut_title" = "Passa al fornitore successivo";
+"cycle_provider_shortcut_subtitle" = "Cambia l’icona compressa con le icone unite e la selezione attuale. Mantiene il menu chiuso e il focus sulla tua app.";
 "open_menu_shortcut_subtitle" = "Attiva il menu della barra da qualsiasi punto.";
 "record_shortcut" = "Registra scorciatoia";
 "press_shortcut" = "Premi scorciatoia";
@@ -1707,6 +1709,7 @@
 "%d DAYS" = "%d GIORNI";
 "%d days" = "%d giorni";
 "%d more accounts ready" = "%d più account pronti";
+"Show fewer accounts" = "Mostra meno account";
 "%d percent" = "%d per cento";
 "%d subscriptions" = "%d abbonamenti";
 "%d-DAY SPEND" = "SPESA SU %d GIORNI";
@@ -2871,6 +2874,13 @@
 "TrustedRouter is rate limiting requests. Try again later." = "TrustedRouter sta limitando la frequenza delle richieste. Riprova più tardi.";
 "TrustedRouter request failed. Try refreshing later." = "La richiesta a TrustedRouter non è riuscita. Riprova ad aggiornare più tardi.";
 "TrustedRouter returned an unrecognized response. Update CodexBar and try again." = "TrustedRouter ha restituito una risposta sconosciuta. Aggiorna CodexBar e riprova.";
+
+"Morse" = "Morse";
+"Show Morse usage" = "Mostra l’utilizzo di Morse";
+"Morse is rate limiting requests. Try again later." = "Morse sta limitando la frequenza delle richieste. Riprova più tardi.";
+"Morse request failed. Try refreshing later." = "La richiesta a Morse non è riuscita. Riprova ad aggiornare più tardi.";
+"Morse returned an unrecognized response. Update CodexBar and try again." = "Morse ha restituito una risposta sconosciuta. Aggiorna CodexBar e riprova.";
+
 "MiMo returned an unrecognized response. Update CodexBar and try again." = "MiMo ha restituito una risposta sconosciuta. Aggiorna CodexBar e riprova.";
 "China mainland" = "Cina continentale";
 "Singapore" = "Singapore";
@@ -2884,3 +2894,14 @@
 "Total usage is unavailable. Sign in to Kimi in a browser or the Desktop app, then refresh." = "L'utilizzo totale non è disponibile. Accedi a Kimi in un browser o nell'app desktop, poi aggiorna.";
 "Google requires browser verification. Open gemini.google.com/usage in your signed-in browser, then refresh." = "Google richiede una verifica nel browser. Apri gemini.google.com/usage nel browser in cui hai effettuato l’accesso, quindi aggiorna.";
 "≈ %@ credits/day" = "≈ %@ crediti/giorno";
+"Large models (monthly)" = "Modelli grandi (mensile)";
+"cache_savings_title" = "Risparmio cache ai prezzi di listino API";
+"cache_savings_help" = "Stima degli stessi prompt fatturati come input normale ai prezzi di listino API, separata dall’abbonamento. Se la durata di scrittura è sconosciuta, si applica la tariffa di un’ora. Sono escluse le richieste senza prezzo o senza tariffazione API.";
+"cache_savings_ratio" = "Risparmio / costo API delle stesse richieste: %@×.";
+"claude_cost_directories_title" = "Cartelle dei costi locali: %@";
+"claude_cost_directories_help" = "Scegli cartelle di configurazione di Claude già analizzate in Questo Mac. Le dichiarazioni di account sovrapposte vengono rifiutate.";
+"claude_cost_directories_invalid" = "Scegli una cartella analizzata che non si sovrapponga a un altro account.";
+"claude_cost_symlink" = "Questa cartella projects è un collegamento simbolico. L’attribuzione segue il percorso risolto.";
+"Shared" = "Condiviso";
+"Unassigned" = "Non assegnato";
+"claude_cost_unlisted_account" = "Account non elencato %@";

@@ -40,6 +40,54 @@ defineProvider({
     };
     const text = (value: unknown): string | undefined =>
       typeof value === "string" ? value.trim() || undefined : undefined;
+    // Subscription allowances (`usage_window.gauges`), parsed with Hermes Agent's rules (agent/usage_gauges.py):
+    // `used_bp` is an integer 0...10000 (basis points), `scope` is `all` or `top_tier`, and an entry with an
+    // unknown scope, repeated id or bad percent is dropped rather than failing the whole account.
+    const usageWindows = (value: unknown) => {
+      if (typeof value !== "object" || value === null || Array.isArray(value)) return undefined;
+      const gauges = (value as Record<string, unknown>).gauges;
+      if (!Array.isArray(gauges)) return undefined;
+      const minutes = new Map([
+        ["day", 24 * 60],
+        ["week", 7 * 24 * 60],
+        ["month", 30 * 24 * 60],
+      ]);
+      const titles: Record<string, string> = { day: "Daily", week: "Weekly", month: "Monthly" };
+      const seen = new Set<string>();
+      const all = new Map<string, CodexBarRateWindow>();
+      const extra: CodexBarNamedRateWindow[] = [];
+      for (const item of gauges) {
+        if (typeof item !== "object" || item === null || Array.isArray(item)) continue;
+        const gauge = item as Record<string, unknown>;
+        const id = typeof gauge.id === "string" ? gauge.id.trim() : "";
+        const scope = gauge.scope;
+        const usedBP = gauge.used_bp;
+        if (!id || seen.has(id) || (scope !== "all" && scope !== "top_tier")) continue;
+        if (typeof usedBP !== "number" || !Number.isInteger(usedBP) || usedBP < 0 || usedBP > 10_000) continue;
+        seen.add(id);
+        const resetsAtMS = gauge.resets_at_ms;
+        const window: CodexBarRateWindow = {
+          usedPercent: usedBP / 100,
+          windowMinutes: minutes.get(id) ?? null,
+          resetsAt:
+            typeof resetsAtMS === "number" &&
+            Number.isInteger(resetsAtMS) &&
+            resetsAtMS > 0 &&
+            resetsAtMS <= ctx.date.now().getTime() + 366 * 86400000
+              ? ctx.date.unixMillis(resetsAtMS)
+              : null,
+        };
+        const label = text(gauge.label);
+        if (scope === "all" && minutes.has(id)) {
+          all.set(id, { ...window, title: titles[id] });
+        } else {
+          const title = id === "top_tier" ? "Large models (monthly)" : (label ?? id);
+          extra.push({ ...window, id: `nous-${id}`.slice(0, 64), title });
+        }
+      }
+      if (all.size === 0 && extra.length === 0) return undefined;
+      return { day: all.get("day"), week: all.get("week"), month: all.get("month"), extra };
+    };
     let decoded: unknown;
     try {
       decoded = JSON.parse(response.bodyText);
@@ -63,7 +111,8 @@ defineProvider({
       number(root.purchased_credits_remaining, "purchased_credits_remaining") ??
       number(access.purchased_credits_remaining, "paid_service_access.purchased_credits_remaining");
     const total = number(access.total_usable_credits, "total_usable_credits");
-    if ([monthly, remaining, rollover, purchased, total].every((value) => value === undefined)) {
+    const windows = usageWindows(root.usage_window);
+    if (!windows && [monthly, remaining, rollover, purchased, total].every((value) => value === undefined)) {
       return fail("no credit amounts");
     }
     let renewal: Date | undefined;
@@ -77,13 +126,15 @@ defineProvider({
       }
     }
     const subscriptionRows: CodexBarDetailRow[] = [];
-    if (remaining !== undefined) {
+    // Plans billed by usage windows report a zero legacy credit grant; "$0.00 left" would misread as exhausted.
+    const showsLegacyCredits = windows === undefined || (monthly !== undefined && monthly > 0);
+    if (showsLegacyCredits && remaining !== undefined) {
       const grant = monthly !== undefined && monthly > 0 ? ` of ${ctx.format.usd(monthly)}` : "";
       subscriptionRows.push({
         label: "Subscription credits",
         value: `${ctx.format.usd(Math.max(0, remaining))}${grant} left`,
       });
-    } else if (monthly !== undefined) {
+    } else if (showsLegacyCredits && monthly !== undefined) {
       subscriptionRows.push({ label: "Monthly grant", value: ctx.format.usd(monthly) });
     }
     if (rollover !== undefined && rollover > 0) {
@@ -96,11 +147,15 @@ defineProvider({
     const details: CodexBarDetailSection[] = [];
     if (subscriptionRows.length) details.push({ title: "Subscription", rows: subscriptionRows });
     if (creditRows.length) details.push({ title: "Credits", rows: creditRows });
+    const legacyPrimary =
+      monthly !== undefined && monthly > 0 && remaining !== undefined
+        ? { usedPercent: ctx.pct(Math.max(0, monthly - Math.max(0, remaining)), monthly), resetsAt: renewal }
+        : undefined;
     return {
-      primary:
-        monthly !== undefined && monthly > 0 && remaining !== undefined
-          ? { usedPercent: ctx.pct(Math.max(0, monthly - Math.max(0, remaining)), monthly), resetsAt: renewal }
-          : undefined,
+      primary: windows ? windows.day : legacyPrimary,
+      secondary: windows?.week,
+      tertiary: windows?.month,
+      extraWindows: windows && windows.extra.length ? windows.extra : undefined,
       details,
       subscriptionRenewsAt: renewal,
       identity: {

@@ -74,12 +74,15 @@ struct ClaudeExternalLoginFreshnessTests {
         try self.withFixture(customProfile: customProfile) { file, environment, _ in
             try Data("not a credential payload".utf8).write(to: file)
             try FileManager.default.setAttributes([.modificationDate: Self.loginDate], ofItemAtPath: file.path)
-            let unexpectedQuery: @Sendable ([String: Any]) -> (OSStatus, AnyObject?, Double) = { _ in
-                Issue.record("This profile must not query the global Keychain item")
-                return (errSecSuccess, nil, 0)
+            let metadataQuery: @Sendable ([String: Any]) -> (OSStatus, AnyObject?, Double) = { query in
+                #expect(customProfile)
+                #expect(query[kSecAttrService as String] as? String != "Claude Code-credentials")
+                #expect(query[kSecReturnData as String] as? Bool != true)
+                #expect(query[kSecUseAuthenticationContext as String] != nil)
+                return (errSecItemNotFound, nil, 0)
             }
             KeychainAccessGate.withTaskOverrideForTesting(!customProfile) {
-                ClaudeOAuthKeychainQueryTiming.$copyMatchingOverride.withValue(unexpectedQuery) {
+                ClaudeOAuthKeychainQueryTiming.$copyMatchingOverride.withValue(metadataQuery) {
                     #expect(ClaudeOAuthCredentialsStore.latestCredentialModificationDate(environment: environment)
                         == Self.loginDate)
                 }
