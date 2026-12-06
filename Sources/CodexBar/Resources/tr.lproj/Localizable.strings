@@ -2723,7 +2723,6 @@
 "Cached input is included in input; reasoning is included in output." = "Önbelleğe alınan girdi, girdiye dahildir; akıl yürütme tokenleri çıktıya dahildir.";
 "Recent activity" = "Son etkinlik";
 "Sort by" = "Sıralama ölçütü";
-"Weekly reset" = "Haftalık sıfırlama";
 "Ascending" = "Artan";
 "Descending" = "Azalan";
 "Each turn includes its recorded model calls within this period. Messages sharing a turn cannot be priced separately." = "Her tur, bu dönemde kaydedilen model isteklerini içerir. Aynı turdaki mesajlar ayrı ayrı fiyatlandırılamaz.";
@@ -2880,6 +2879,9 @@
 "C/G W" = "C/G H";
 "Gemini weekly" = "Gemini haftalık";
 "Claude/GPT weekly" = "Claude/GPT haftalık";
+"Gemini 5-hour" = "Gemini 5 saatlik";
+"Claude/GPT 5-hour" = "Claude/GPT 5 saatlik";
+"Weekly reset" = "Haftalık sıfırlama";
 "Total usage is unavailable. Sign in to Kimi in a browser or the Desktop app, then refresh." = "Toplam kullanım kullanılamıyor. Kimi'ye bir tarayıcıda veya masaüstü uygulamasında oturum açıp yenileyin.";
 "Google requires browser verification. Open gemini.google.com/usage in your signed-in browser, then refresh." = "Google, tarayıcı doğrulaması gerektiriyor. Oturum açtığınız tarayıcıda gemini.google.com/usage adresini açın, ardından yenileyin.";
 "≈ %@ credits/day" = "≈ %@ kredi/gün";
