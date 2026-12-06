@@ -125,18 +125,6 @@ public enum KimiCookieImporter {
         return first
     }
 
-    public static func hasSession(
-        region: KimiRegion = .china,
-        browserDetection: BrowserDetection = BrowserDetection(),
-        logger: ((String) -> Void)? = nil) -> Bool
-    {
-        do {
-            return try !self.importSessions(region: region, browserDetection: browserDetection, logger: logger).isEmpty
-        } catch {
-            return false
-        }
-    }
-
     private static func emit(_ message: String, logger: ((String) -> Void)?) {
         logger?("[kimi-cookie] \(message)")
         self.log.debug(message)
