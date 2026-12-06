@@ -7,11 +7,12 @@ import Testing
 @MainActor
 struct QuotaBurndownRenderProofTests {
     enum Fixture: String, CaseIterable {
-        case session, weekly, monthly, claude, antigravity, before, after
+        case session, weekly, monthly, claude, antigravity, antigravityCached, before, after
     }
 
     @Test(arguments: Fixture.allCases, [false, true])
     func `render synthetic quota charts in both appearances`(fixture: Fixture, dark: Bool) throws {
+        let isAntigravity = fixture == .antigravity || fixture == .antigravityCached
         let now = Date(timeIntervalSince1970: 1_790_553_600)
         let weekly = fixture != .session
         let minutes = fixture == .monthly ? 43200 : weekly ? 10080 : 300
@@ -33,7 +34,7 @@ struct QuotaBurndownRenderProofTests {
                 name: .opus,
                 windowMinutes: 10080,
                 entries: [.init(capturedAt: now.addingTimeInterval(-7200), usedPercent: 30, resetsAt: reset)])]
-        case .antigravity:
+        case .antigravity, .antigravityCached:
             [
                 PlanUtilizationSeriesHistory(
                     name: .session,
@@ -44,6 +45,13 @@ struct QuotaBurndownRenderProofTests {
                         .init(capturedAt: now.addingTimeInterval(-1800), usedPercent: 38, resetsAt: sessionReset),
                     ]),
                 history,
+                PlanUtilizationSeriesHistory(
+                    name: .antigravityClaudeGPTSession,
+                    windowMinutes: 300,
+                    entries: [
+                        .init(capturedAt: now.addingTimeInterval(-3600), usedPercent: 10, resetsAt: sessionReset),
+                        .init(capturedAt: now.addingTimeInterval(-1800), usedPercent: 22, resetsAt: sessionReset),
+                    ]),
                 PlanUtilizationSeriesHistory(
                     name: .antigravityClaudeGPTWeekly,
                     windowMinutes: 10080,
@@ -58,22 +66,61 @@ struct QuotaBurndownRenderProofTests {
         }
         let provider: UsageProvider = switch fixture {
         case .claude: .claude
-        case .antigravity: .antigravity
+        case .antigravity, .antigravityCached: .antigravity
         default: .codex
         }
-        let renderWidth: CGFloat = fixture == .antigravity ? StatusItemController.menuCardBaseWidth : 400
+        let snapshot: UsageSnapshot? = if fixture == .antigravity {
+            UsageSnapshot(
+                primary: .init(usedPercent: 38, windowMinutes: 300, resetsAt: sessionReset, resetDescription: nil),
+                secondary: .init(usedPercent: 60, windowMinutes: 10080, resetsAt: reset, resetDescription: nil),
+                extraRateWindows: [
+                    .init(
+                        id: "antigravity-quota-summary-3p-5h",
+                        title: "Claude/GPT 5-hour",
+                        window: .init(
+                            usedPercent: 22,
+                            windowMinutes: 300,
+                            resetsAt: sessionReset,
+                            resetDescription: nil)),
+                    .init(
+                        id: "antigravity-quota-summary-3p-weekly",
+                        title: "Claude/GPT weekly",
+                        window: .init(
+                            usedPercent: 50,
+                            windowMinutes: 10080,
+                            resetsAt: claudeReset,
+                            resetDescription: nil)),
+                ],
+                updatedAt: now)
+        } else {
+            nil
+        }
+        if isAntigravity {
+            #expect(PlanUtilizationHistoryChartMenuView.visibleSeries(
+                histories: histories, provider: provider, snapshot: snapshot).count ==
+                (fixture == .antigravityCached ? 4 : 2))
+            let burndown = QuotaBurndownChartMenuView(
+                provider: provider, histories: histories, snapshot: snapshot, width: 310, referenceDate: now)
+            #expect(burndown._seriesTitlesForTesting.count == 4)
+        }
+        let renderWidth: CGFloat = isAntigravity ? StatusItemController.menuCardBaseWidth : 400
         let view = VStack(spacing: 0) {
             if fixture != .before {
                 QuotaBurndownChartMenuView(
                     provider: provider,
                     histories: histories,
+                    snapshot: snapshot,
                     width: renderWidth,
                     referenceDate: now)
             }
-            if fixture == .after || fixture == .antigravity { Divider() }
-            if fixture == .before || fixture == .after || fixture == .antigravity {
+            if fixture == .after || isAntigravity { Divider() }
+            if fixture == .before || fixture == .after || isAntigravity {
                 PlanUtilizationHistoryChartMenuView(
-                    provider: provider, histories: histories, width: renderWidth, referenceDate: now)
+                    provider: provider,
+                    histories: histories,
+                    snapshot: snapshot,
+                    width: renderWidth,
+                    referenceDate: now)
             }
         }
         .frame(width: renderWidth)
@@ -92,11 +139,31 @@ struct QuotaBurndownRenderProofTests {
             bitmap = hosting.bitmapImageRepForCachingDisplay(in: hosting.bounds)
             if let bitmap { hosting.cacheDisplay(in: hosting.bounds, to: bitmap) }
         }
+        if isAntigravity {
+            let pickers = self.pickerControls(in: hosting)
+            #expect(!pickers.isEmpty)
+            for picker in pickers {
+                let bounds = hosting.convert(picker.bounds, from: picker)
+                #expect(bounds.minX >= hosting.bounds.minX)
+                #expect(bounds.maxX <= hosting.bounds.maxX)
+            }
+        }
         let png = try #require(bitmap?.representation(using: .png, properties: [:]))
         if let path = ProcessInfo.processInfo.environment["CODEXBAR_BURNDOWN_PROOF_DIR"] {
             let directory = URL(fileURLWithPath: path, isDirectory: true)
             try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
             try png.write(to: directory.appendingPathComponent("\(fixture.rawValue)-\(dark ? "dark" : "light").png"))
         }
+    }
+
+    private func pickerControls(in view: NSView) -> [NSControl] {
+        var controls: [NSControl] = []
+        if let control = view as? NSControl {
+            controls.append(control)
+        }
+        for child in view.subviews {
+            controls.append(contentsOf: self.pickerControls(in: child))
+        }
+        return controls
     }
 }

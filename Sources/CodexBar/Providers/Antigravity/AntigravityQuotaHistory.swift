@@ -105,21 +105,6 @@ extension UsageStore {
         ].compactMap(\.self)
     }
 
-    nonisolated static func antigravityHasStructuredClaudeGPTWeekly(_ snapshot: UsageSnapshot) -> Bool {
-        snapshot.extraRateWindows?.contains { namedWindow in
-            guard namedWindow.usageKnown,
-                  AntigravityQuotaFamilyVisibility.knownFamily(
-                      windowID: namedWindow.id,
-                      title: namedWindow.title) == .claudeGPT,
-                  !namedWindow.window.isSyntheticPlaceholder,
-                  namedWindow.window.usedPercent.isFinite,
-                  let rawMinutes = namedWindow.window.windowMinutes
-            else { return false }
-            return PlanUtilizationSeriesName.antigravityClaudeGPTWeekly.canonicalWindowMinutes(rawMinutes)
-                == self.weeklyWindowMinutes
-        } == true
-    }
-
     private nonisolated static func hasSupportedAntigravityQuotaSummary(_ snapshot: UsageSnapshot) -> Bool {
         snapshot.extraRateWindows?.contains {
             $0.id.hasPrefix("antigravity-quota-summary-") && $0.usageKnown

@@ -313,7 +313,7 @@ struct AntigravityQuotaHistoryTests {
 
     @MainActor
     @Test
-    func `structured summaries record separate Claude GPT session and weekly series`() async throws {
+    func `structured summaries record separate Claude GPT session and weekly series`() async {
         let store = UsageStorePlanUtilizationTests.makeStore()
         let gemini5h = RateWindow(
             usedPercent: 12,
@@ -363,14 +363,15 @@ struct AntigravityQuotaHistoryTests {
             provider: .antigravity,
             snapshot: snapshot,
             referenceDate: self.now)
+        // The shared utilization chart selects weekly lanes when available; burndown uses every supported cadence.
         #expect(chart.visibleSeries == ["weekly:10080", "antigravityClaudeGPTWeekly:10080"])
-        #expect(chart.visibleSeriesTitles == [L("Weekly"), "Claude/GPT"])
+        #expect(chart.visibleSeriesTitles == [L("Weekly"), L("Claude/GPT")])
     }
 
     @MainActor
     @Test
     func `legacy weekly only history stays neutral across weekly only summaries until pinned pair starts`()
-        async throws
+        async
     {
         let store = UsageStorePlanUtilizationTests.makeStore()
         let legacyReset = self.now.addingTimeInterval(4 * 86400)

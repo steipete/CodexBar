@@ -1571,6 +1571,7 @@
 "5-hour usage" = "Utilisation sur 5 heures";
 "7-day usage" = "Utilisation sur 7 jours";
 "Total usage" = "Utilisation totale";
+"Total usage is unavailable. Sign in to Kimi in a browser or the Desktop app, then refresh." = "L'utilisation totale est indisponible. Connectez-vous à Kimi dans un navigateur ou dans l'app de bureau, puis actualisez.";
 "claude_oauth_keychain_access_disabled" = "L’accès au Keychain est désactivé, donc CodexBar ne peut pas lire les informations de connexion de Claude.";
 "claude_oauth_keychain_access_revoked" = "Les identifiants OAuth de Claude sont actuellement inaccessibles à CodexBar. Cliquez sur Actualiser pour réessayer d’y accéder, ou définissez la source d’utilisation de Claude sur CLI/Web.";
 "claude_showing_last_known_usage" = "Affichage de la dernière utilisation connue, capturée %@.";
@@ -1817,6 +1818,7 @@
 "Gemini CLI login is no longer supported" = "La connexion Gemini CLI n'est plus prise en charge";
 "Gemini CLI migration" = "Migration Gemini CLI";
 "Gemini app" = "Application Gemini";
+"Google requires browser verification. Open gemini.google.com/usage in your signed-in browser, then refresh." = "Google exige une vérification dans le navigateur. Ouvrez gemini.google.com/usage dans le navigateur où vous êtes connecté, puis actualisez.";
 "Gemini CLI" = "Gemini CLI";
 "Gemini app limits use your browser account and are separate from Gemini CLI quotas." = "Les limites de l’application Gemini concernent votre compte dans le navigateur et sont distinctes des quotas de Gemini CLI.";
 "Generated locally by CodexBar · Data through %@" = "Généré localement par CodexBar · Données au %@";
@@ -2871,3 +2873,7 @@
 "MiMo is rate limiting requests. Try again later." = "MiMo limite la fréquence des requêtes. Réessayez plus tard.";
 "MiMo request failed. Try refreshing later." = "La requête MiMo a échoué. Réessayez d’actualiser plus tard.";
 "Skip cost refresh" = "Ignorer l’actualisation des coûts";
+
+"≈ %@ credits/day" = "≈ %@ crédits/jour";
+
+"Claude/GPT" = "Claude/GPT";

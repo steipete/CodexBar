@@ -97,22 +97,28 @@ struct PlanUtilizationHistoryChartMenuView: View {
             ?? self.visibleSeries.first
         let model = effectiveSelectedSeries.flatMap { self.modelsBySeriesID[$0.id] } ?? self.emptyModel
 
+        let picker = Picker(selection: Binding(
+            get: { effectiveSelectedSeries?.id ?? "" },
+            set: { newValue in
+                self.selectedSeriesID = newValue
+                self.selectedPointID = nil
+            })) {
+                ForEach(self.visibleSeries) { series in
+                    Text(series.title).tag(series.id)
+                }
+            } label: {
+                EmptyView()
+            }
+            .labelsHidden()
+
         VStack(alignment: .leading, spacing: 10) {
             if self.visibleSeries.count > 1 {
-                Picker(selection: Binding(
-                    get: { effectiveSelectedSeries?.id ?? "" },
-                    set: { newValue in
-                        self.selectedSeriesID = newValue
-                        self.selectedPointID = nil
-                    })) {
-                        ForEach(self.visibleSeries) { series in
-                            Text(series.title).tag(series.id)
-                        }
-                    } label: {
-                        EmptyView()
-                    }
-                    .labelsHidden()
-                        .pickerStyle(.segmented)
+                // Four family labels exceed the native segmented control's minimum width.
+                if self.visibleSeries.count > 3 {
+                    picker.pickerStyle(.menu).controlSize(.small)
+                } else {
+                    picker.pickerStyle(.segmented)
+                }
             }
 
             if model.points.isEmpty {
@@ -270,8 +276,12 @@ struct PlanUtilizationHistoryChartMenuView: View {
         var names = ProviderDescriptorRegistry.descriptor(for: provider).presentation
             .planUtilizationSeries(snapshot: snapshot)
             .map { Set($0.map(self.historySeries)) }
-        // Provider-specific by design: Antigravity exposes a separate Claude/GPT weekly lane alongside Gemini.
-        if provider == .antigravity, UsageStore.antigravityHasStructuredClaudeGPTWeekly(snapshot) {
+        // Provider-specific by design: retain the shared weekly-only utilization policy; burndown shows all cadences.
+        if provider == .antigravity,
+           UsageStore.antigravityClaudeGPTQuotaSummarySamples(
+               snapshot: snapshot, capturedAt: snapshot.updatedAt)
+               .contains(where: { $0.name == .antigravityClaudeGPTWeekly })
+        {
             names?.insert(.antigravityClaudeGPTWeekly)
         }
         return names
@@ -633,19 +643,23 @@ struct PlanUtilizationHistoryChartMenuView: View {
         case .antigravityClaudeGPT:
             metadata?.weeklyLabel ?? "Claude + GPT"
         case .antigravityClaudeGPTSession:
-            "Claude/GPT 5h"
+            "\(L("Claude/GPT")) \(L("5h"))"
         case .antigravityClaudeGPTWeekly:
-            "Claude/GPT"
+            L("Claude/GPT")
         case .session:
             // Provider-specific by design: Antigravity's structured session lane uses a compact 5h tab label.
-            metadata?.id == .antigravity
-                ? "5h"
-                : localizedSessionQuotaLabel(metadata?.sessionLabel ?? "Session", windowMinutes: windowMinutes)
+            if metadata?.id == .antigravity {
+                L("5h")
+            } else {
+                localizedSessionQuotaLabel(metadata?.sessionLabel ?? "Session", windowMinutes: windowMinutes)
+            }
         case .weekly:
             // Provider-specific by design: Antigravity uses a neutral compact Weekly tab label matching Codex/Claude.
-            metadata?.id == .antigravity
-                ? L("Weekly")
-                : L(metadata?.weeklyLabel ?? "Weekly")
+            if metadata?.id == .antigravity {
+                L("Weekly")
+            } else {
+                L(metadata?.weeklyLabel ?? "Weekly")
+            }
         case .monthly:
             metadata?.opusLabel ?? "Monthly"
         case .opus:
