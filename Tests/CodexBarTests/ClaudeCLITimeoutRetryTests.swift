@@ -3,7 +3,7 @@ import Testing
 @testable import CodexBar
 @testable import CodexBarCore
 
-@Suite(.serialized)
+@Suite(.serialized, ClaudeOAuthDefaultsFixtures())
 struct ClaudeCLITimeoutRetryTests {
     private actor AttemptRecorder {
         private var count = 0
@@ -325,6 +325,35 @@ struct ClaudeCLITimeoutRetryTests {
         #expect(snapshot.secondary?.usedPercent == 17)
         #expect(snapshot.accountEmail == "manual-cli@example.com")
         #expect(ClaudeCLIRateLimitGate.currentBlockedUntil() == nil)
+    }
+
+    @Test
+    func `CLI cooldown stores are isolated and inherited by child tasks`() async {
+        let now = Date(timeIntervalSince1970: 1000)
+        let deadline = now.addingTimeInterval(300)
+        ClaudeCLIRateLimitGate.recordRateLimit(now: now)
+        defer { ClaudeCLIRateLimitGate.resetForTesting() }
+
+        await Task {
+            #expect(ClaudeCLIRateLimitGate.currentBlockedUntil(now: now) == deadline)
+            let other = InMemoryUserDefaults()
+            ClaudeOAuthKeychainPromptPreference.withApplicationUserDefaultsOverrideForTesting(other) {
+                #expect(ClaudeCLIRateLimitGate.currentBlockedUntil(now: now) == nil)
+                ClaudeCLIRateLimitGate.recordRateLimit(now: now)
+                #expect(ClaudeCLIRateLimitGate.currentBlockedUntil(now: now) == deadline)
+                #expect(!other.dictionaryRepresentation().isEmpty)
+                ClaudeCLIRateLimitGate.recordSuccess()
+                #expect(ClaudeCLIRateLimitGate.currentBlockedUntil(now: now) == nil)
+                ClaudeCLIRateLimitGate.recordRateLimit(now: now)
+                ClaudeCLIRateLimitGate.resetForTesting()
+                #expect(ClaudeCLIRateLimitGate.currentBlockedUntil(now: now) == nil)
+                ClaudeCLIRateLimitGate.recordRateLimit(now: now)
+                #expect(ClaudeCLIRateLimitGate.currentBlockedUntil(now: deadline) == nil)
+                #expect(other.dictionaryRepresentation().isEmpty)
+            }
+        }.value
+
+        #expect(ClaudeCLIRateLimitGate.currentBlockedUntil(now: now) == deadline)
     }
 
     private func withLoggedInCLIWithoutOAuth<T>(operation: () async throws -> T) async rethrows -> T {

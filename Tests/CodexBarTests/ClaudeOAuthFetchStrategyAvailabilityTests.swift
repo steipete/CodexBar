@@ -3,7 +3,7 @@ import Testing
 @testable import CodexBarCore
 
 #if os(macOS)
-@Suite(.serialized)
+@Suite(.serialized, ClaudeOAuthDefaultsFixtures())
 struct ClaudeOAuthFetchStrategyAvailabilityTests {
     private struct StubClaudeFetcher: ClaudeUsageFetching {
         func loadLatestUsage(model _: String) async throws -> ClaudeUsageSnapshot {

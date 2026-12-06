@@ -2,6 +2,7 @@ import Foundation
 import Testing
 @testable import CodexBarCore
 
+@Suite(ClaudeOAuthDefaultsFixtures())
 struct ClaudeCLIBackgroundAvailabilityTests {
     @Test(arguments: [
         (false, ClaudeStatusProbeError.timedOut, false),

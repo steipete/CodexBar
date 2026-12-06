@@ -8,7 +8,7 @@ import Security
 #endif
 
 @MainActor
-@Suite(.serialized)
+@Suite(.serialized, ClaudeOAuthDefaultsFixtures())
 // swiftlint:disable:next type_body_length
 struct ClaudeOAuthUpgradeCompatibilityTests {
     private struct WrongCacheEntry: Codable {

@@ -3,6 +3,7 @@ import Testing
 @testable import CodexBar
 @testable import CodexBarCore
 
+@Suite(ClaudeOAuthDefaultsFixtures())
 struct ClaudeUsageTests {
     private static func oauthFetcher() -> ClaudeUsageFetcher {
         ClaudeUsageFetcher(
@@ -729,7 +730,7 @@ struct ClaudeOAuthUsageMappingTests {
     }
 }
 
-@Suite(.serialized)
+@Suite(.serialized, ClaudeOAuthDefaultsFixtures())
 struct ClaudeAutoFetcherCharacterizationTests {
     private final class RequestLog: @unchecked Sendable {
         private var paths: [String] = []
