@@ -2882,3 +2882,10 @@
 "Total usage is unavailable. Sign in to Kimi in a browser or the Desktop app, then refresh." = "ไม่สามารถดูการใช้งานทั้งหมดได้ ลงชื่อเข้าใช้ Kimi ในเบราว์เซอร์หรือแอปเดสก์ท็อปแล้วรีเฟรช";
 "Google requires browser verification. Open gemini.google.com/usage in your signed-in browser, then refresh." = "Google กำหนดให้ยืนยันผ่านเบราว์เซอร์ เปิด gemini.google.com/usage ในเบราว์เซอร์ที่คุณลงชื่อเข้าใช้อยู่ แล้วรีเฟรช";
 "≈ %@ credits/day" = "ประมาณ %@ เครดิต/วัน";
+
+/* UncensoredLabs */
+"UncensoredLabs" = "UncensoredLabs";
+"Show UncensoredLabs usage" = "แสดงการใช้งาน UncensoredLabs";
+"UncensoredLabs is rate limiting requests. Try again later." = "UncensoredLabs กำลังจำกัดความถี่ของคำขอ ลองอีกครั้งในภายหลัง";
+"UncensoredLabs request failed. Try refreshing later." = "คำขอ UncensoredLabs ล้มเหลว ลองรีเฟรชอีกครั้งในภายหลัง";
+"UncensoredLabs returned an unrecognized response. Update CodexBar and try again." = "UncensoredLabs ส่งการตอบกลับที่ไม่รู้จัก โปรดอัปเดต CodexBar แล้วลองอีกครั้ง";

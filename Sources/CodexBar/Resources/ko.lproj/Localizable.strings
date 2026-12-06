@@ -2848,3 +2848,10 @@
 "Total usage is unavailable. Sign in to Kimi in a browser or the Desktop app, then refresh." = "총 사용량을 확인할 수 없습니다. 브라우저나 데스크톱 앱에서 Kimi에 로그인한 후 새로 고치세요.";
 "Google requires browser verification. Open gemini.google.com/usage in your signed-in browser, then refresh." = "Google에서 브라우저 확인을 요구합니다. 로그인한 브라우저에서 gemini.google.com/usage를 연 다음 새로고침하세요.";
 "≈ %@ credits/day" = "하루 약 %@ 크레딧";
+
+/* UncensoredLabs */
+"UncensoredLabs" = "UncensoredLabs";
+"Show UncensoredLabs usage" = "UncensoredLabs 사용량 표시";
+"UncensoredLabs is rate limiting requests. Try again later." = "UncensoredLabs가 요청 빈도를 제한하고 있습니다. 나중에 다시 시도하세요.";
+"UncensoredLabs request failed. Try refreshing later." = "UncensoredLabs 요청에 실패했습니다. 나중에 다시 새로 고침하세요.";
+"UncensoredLabs returned an unrecognized response. Update CodexBar and try again." = "UncensoredLabs가 알 수 없는 응답을 반환했습니다. CodexBar를 업데이트하고 다시 시도하세요.";

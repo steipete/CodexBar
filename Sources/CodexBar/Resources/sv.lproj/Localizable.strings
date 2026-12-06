@@ -2879,3 +2879,10 @@
 "Total usage is unavailable. Sign in to Kimi in a browser or the Desktop app, then refresh." = "Total användning är inte tillgänglig. Logga in på Kimi i en webbläsare eller i skrivbordsappen och uppdatera sedan.";
 "Google requires browser verification. Open gemini.google.com/usage in your signed-in browser, then refresh." = "Google kräver verifiering i webbläsaren. Öppna gemini.google.com/usage i webbläsaren där du är inloggad och uppdatera sedan.";
 "≈ %@ credits/day" = "≈ %@ krediter/dag";
+
+/* UncensoredLabs */
+"UncensoredLabs" = "UncensoredLabs";
+"Show UncensoredLabs usage" = "Visa UncensoredLabs-användning";
+"UncensoredLabs is rate limiting requests. Try again later." = "UncensoredLabs begränsar antalet förfrågningar. Försök igen senare.";
+"UncensoredLabs request failed. Try refreshing later." = "UncensoredLabs-förfrågan misslyckades. Försök uppdatera senare.";
+"UncensoredLabs returned an unrecognized response. Update CodexBar and try again." = "UncensoredLabs returnerade ett okänt svar. Uppdatera CodexBar och försök igen.";
