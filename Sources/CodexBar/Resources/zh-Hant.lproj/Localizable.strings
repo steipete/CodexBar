@@ -668,6 +668,7 @@
 "multi_account_layout_subtitle" = "選擇分段帳號切換或堆疊帳號卡片。";
 "multi_account_layout_segmented" = "分段";
 "multi_account_layout_stacked" = "堆疊";
+"multi_account_layout_compact" = "精簡";
 "overview_tab_providers_title" = "概覽標籤提供者";
 "configure" = "設定…";
 "overview_enable_merge_icons_hint" = "啟用「合併圖示」以設定「概覽」標籤中的提供者。";

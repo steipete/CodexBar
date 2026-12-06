@@ -1056,29 +1056,43 @@ extension StatusItemController {
             selectedIndex: display.activeIndex,
             width: width,
             onSelect: { [weak self, weak menu] index -> Task<Void, Never>? in
-                guard let self, let menu, display.accounts.indices.contains(index) else { return nil }
-                let selectedAccount = display.accounts[index]
-                self.advanceMenuInteraction(for: menu)
-                self.settings.setActiveTokenAccountIndex(index, for: display.provider)
-                self.store.activateCachedTokenAccountSnapshot(
-                    provider: display.provider,
-                    accountID: selectedAccount.id)
-                self.applyIcon(phase: nil)
-                self.deferSwitcherMenuRebuildIfStillVisible(menu, provider: display.provider)
-                return Task { @MainActor [weak self, weak menu] in
-                    guard let self else { return }
-                    await ProviderInteractionContext.$current.withValue(.userInitiated) {
-                        await self.store.refreshProvider(display.provider)
-                    }
-                    guard let menu else { return }
-                    self.deferSwitcherMenuRebuildIfStillVisible(menu, provider: display.provider)
-                }
+                guard let self, display.accounts.indices.contains(index) else { return nil }
+                return self.activateTokenAccount(display.accounts[index], provider: display.provider, menu: menu)
             })
         let item = NSMenuItem()
         item.title = ""
         item.view = view
         item.isEnabled = false
         return item
+    }
+
+    /// Activates a saved token account and refreshes it. Shared by the segmented switcher chips
+    /// and the account cards in the compact/stacked layouts.
+    @discardableResult
+    func activateTokenAccount(
+        _ account: ProviderTokenAccount,
+        provider: UsageProvider,
+        menu: NSMenu?) -> Task<Void, Never>?
+    {
+        guard let index = self.settings.tokenAccounts(for: provider).firstIndex(where: { $0.id == account.id })
+        else { return nil }
+        if let menu {
+            self.advanceMenuInteraction(for: menu)
+        }
+        self.settings.setActiveTokenAccountIndex(index, for: provider)
+        self.store.activateCachedTokenAccountSnapshot(provider: provider, accountID: account.id)
+        self.applyIcon(phase: nil)
+        if let menu {
+            self.deferSwitcherMenuRebuildIfStillVisible(menu, provider: provider)
+        }
+        return Task { @MainActor [weak self, weak menu] in
+            guard let self else { return }
+            await ProviderInteractionContext.$current.withValue(.userInitiated) {
+                await self.store.refreshProvider(provider)
+            }
+            guard let menu else { return }
+            self.deferSwitcherMenuRebuildIfStillVisible(menu, provider: provider)
+        }
     }
 
     private func makeCodexAccountSwitcherItem(

@@ -669,6 +669,7 @@
 "multi_account_layout_subtitle" = "Wählen Sie segmentierte Kontoumschaltung oder gestapelte Kontokarten.";
 "multi_account_layout_segmented" = "Segmentiert";
 "multi_account_layout_stacked" = "Gestapelt";
+"multi_account_layout_compact" = "Kompakt";
 "overview_tab_providers_title" = "Anbieter von Übersichtsregisterkarten";
 "configure" = "Konfigurieren…";
 "overview_enable_merge_icons_hint" = "Aktivieren Sie \"Symbole zusammenführen\", um Anbieter für die Registerkarte \"Übersicht\" zu konfigurieren.";

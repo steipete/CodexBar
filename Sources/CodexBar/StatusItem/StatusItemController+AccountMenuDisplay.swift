@@ -55,7 +55,7 @@ extension StatusItemController {
         let accounts = self.settings.tokenAccounts(for: provider)
         guard accounts.count > 1 else { return nil }
         let activeIndex = self.settings.tokenAccountsData(for: provider)?.clampedActiveIndex() ?? 0
-        let showAll = self.settings.multiAccountMenuLayout == .stacked
+        let showAll = self.settings.multiAccountMenuLayout != .segmented
         let displayAccounts = showAll
             ? self.store.limitedTokenAccounts(accounts, selected: self.settings.selectedTokenAccount(for: provider))
             : accounts
@@ -67,7 +67,7 @@ extension StatusItemController {
             accounts: displayAccounts,
             snapshots: snapshots,
             activeIndex: activeIndex,
-            layout: showAll ? .stacked : .segmented)
+            layout: self.settings.multiAccountMenuLayout)
     }
 
     private func tokenAccountSnapshots(
@@ -86,7 +86,7 @@ extension StatusItemController {
         guard provider == .codex else { return nil }
         guard let projection = self.settings.codexVisibleAccountProjectionForMenuDisplay else { return nil }
         guard projection.visibleAccounts.count > 1 else { return nil }
-        let showAll = self.settings.multiAccountMenuLayout == .stacked
+        let showAll = self.settings.multiAccountMenuLayout != .segmented
         let accounts = showAll
             ? self.store.limitedCodexVisibleAccounts(
                 projection.visibleAccounts,
@@ -98,7 +98,7 @@ extension StatusItemController {
             accounts: accounts,
             snapshots: snapshots,
             activeVisibleAccountID: projection.activeVisibleAccountID,
-            layout: showAll ? .stacked : .segmented)
+            layout: self.settings.multiAccountMenuLayout)
     }
 
     func scheduleCodexAccountMenuProjectionRevalidationIfNeeded(for providers: [UsageProvider]) {

@@ -666,6 +666,7 @@
 "multi_account_layout_subtitle" = "Escolha alternância segmentada de contas ou cartões de contas empilhados.";
 "multi_account_layout_segmented" = "Segmentado";
 "multi_account_layout_stacked" = "Empilhado";
+"multi_account_layout_compact" = "Compacto";
 "overview_tab_providers_title" = "Provedores da aba Visão geral";
 "configure" = "Configurar…";
 "overview_enable_merge_icons_hint" = "Ative Mesclar Ícones para configurar provedores da aba Visão geral.";

@@ -149,6 +149,23 @@ struct AccountMenuLayoutPlannerTests {
     }
 
     @Test
+    func `compact layout can engage for two accounts`() {
+        let accounts = [
+            self.account(slot: 1, email: "a@example.com", isActive: true, sessionUsed: 10, weeklyUsed: 40),
+            self.account(slot: 2, email: "b@example.com", sessionUsed: 20, weeklyUsed: 99),
+        ]
+
+        let plan = AccountMenuLayoutPlanner.plan(accounts: accounts, minimumAccountCount: 2)
+
+        #expect(plan.usesCompactLayout)
+        #expect(plan.rows.first == .card(accounts[0].id))
+        let compacts = self.compactRows(in: plan)
+        #expect(compacts.map(\.label) == ["b@example.com"])
+        // The row summarizes the tightest quota, weekly here.
+        #expect(compacts.first?.windowDetails.map(\.metricID) == ["secondary"])
+    }
+
+    @Test
     func `active card first then constrained rows then best candidate then collapsed tail`() {
         let plan = AccountMenuLayoutPlanner.plan(accounts: self.screenshotFixture())
 

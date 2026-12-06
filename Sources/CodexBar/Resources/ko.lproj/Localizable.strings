@@ -659,6 +659,7 @@
 "multi_account_layout_subtitle" = "분할된 계정 전환 또는 쌓인 계정 카드를 선택하세요.";
 "multi_account_layout_segmented" = "분할";
 "multi_account_layout_stacked" = "쌓기";
+"multi_account_layout_compact" = "컴팩트";
 "overview_tab_providers_title" = "개요 탭 공급자";
 "configure" = "구성…";
 "overview_enable_merge_icons_hint" = "개요 탭 공급자를 구성하려면 아이콘 병합을 사용하세요.";

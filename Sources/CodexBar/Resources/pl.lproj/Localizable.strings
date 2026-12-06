@@ -677,6 +677,7 @@
 "multi_account_layout_subtitle" = "Wybierz przełączanie segmentowe kont lub ułożone karty kont.";
 "multi_account_layout_segmented" = "Segmentowy";
 "multi_account_layout_stacked" = "Ułożony";
+"multi_account_layout_compact" = "Kompaktowy";
 "overview_tab_providers_title" = "Dostawcy zakładki Przegląd";
 "configure" = "Skonfiguruj…";
 "overview_enable_merge_icons_hint" = "Włącz Scal ikony, aby skonfigurować dostawców zakładki Przegląd.";

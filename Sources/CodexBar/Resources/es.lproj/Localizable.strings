@@ -656,6 +656,7 @@
 "multi_account_layout_subtitle" = "Elige cambio de cuenta segmentado o tarjetas de cuenta apiladas.";
 "multi_account_layout_segmented" = "Segmentado";
 "multi_account_layout_stacked" = "Apilado";
+"multi_account_layout_compact" = "Compacto";
 "overview_tab_providers_title" = "Proveedores de la pestaña Resumen";
 "configure" = "Configurar…";
 "overview_enable_merge_icons_hint" = "Activa Combinar iconos para configurar los proveedores de la pestaña Resumen.";

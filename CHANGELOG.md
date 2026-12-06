@@ -11,6 +11,7 @@
 - Claude Platform: show prepaid dollar balances in widgets, honoring optional-credit visibility (#5201, #5200). Thanks @dex157!
 - Menu bar: optionally sort providers and selected Overview cards by their next weekly reset (#5212). Thanks @primerch!
 - Terminals: support Rex as a preferred terminal (#5213). Thanks @primerch!
+- Menu: add a Compact multi-account layout that keeps the active account's card and lists the other accounts as compact rows at any account count, and let account cards switch the active token account.
 
 ### Fixed
 

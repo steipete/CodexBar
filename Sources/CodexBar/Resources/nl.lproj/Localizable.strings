@@ -669,6 +669,7 @@
 "multi_account_layout_subtitle" = "Kies voor gesegmenteerd wisselen tussen accounts of gestapelde accountkaarten.";
 "multi_account_layout_segmented" = "Gesegmenteerd";
 "multi_account_layout_stacked" = "Gestapeld";
+"multi_account_layout_compact" = "Compact";
 "overview_tab_providers_title" = "Overzicht tabblad aanbieders";
 "configure" = "Configureer…";
 "overview_enable_merge_icons_hint" = "Schakel Pictogrammen samenvoegen in om de providers van tabbladen Overzicht te configureren.";

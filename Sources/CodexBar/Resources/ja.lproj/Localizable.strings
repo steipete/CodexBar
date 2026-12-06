@@ -666,6 +666,7 @@
 "multi_account_layout_subtitle" = "セグメント式のアカウント切替か、積み重ね式のアカウントカードを選択します。";
 "multi_account_layout_segmented" = "セグメント";
 "multi_account_layout_stacked" = "スタック";
+"multi_account_layout_compact" = "コンパクト";
 "overview_tab_providers_title" = "概要タブのプロバイダ";
 "configure" = "設定…";
 "overview_enable_merge_icons_hint" = "概要タブのプロバイダを設定するには「アイコンを統合」を有効にしてください。";

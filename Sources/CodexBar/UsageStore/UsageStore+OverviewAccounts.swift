@@ -19,7 +19,9 @@ struct MergedOverviewRow {
 extension UsageStore {
     func tokenAccountMenuCardModel(
         for provider: UsageProvider,
-        accountSnapshot: TokenAccountUsageSnapshot) -> UsageMenuCardView.Model?
+        accountSnapshot: TokenAccountUsageSnapshot,
+        planLabel: String? = nil,
+        planEmphasis: UsageMenuCardView.Model.PlanEmphasis = .none) -> UsageMenuCardView.Model?
     {
         let label = accountSnapshot.account.displayName.trimmingCharacters(in: .whitespacesAndNewlines)
         return self.menuCardModel(
@@ -31,6 +33,8 @@ extension UsageStore {
                 historySelection: self.planUtilizationHistorySelection(
                     for: provider,
                     account: accountSnapshot.account),
+                plan: planLabel.map { .label($0) } ?? .automatic,
+                planEmphasis: planEmphasis,
                 tokenAccountID: accountSnapshot.account.id)))
     }
 

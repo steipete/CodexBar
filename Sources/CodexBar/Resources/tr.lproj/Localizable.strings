@@ -675,6 +675,7 @@
 "multi_account_layout_subtitle" = "Bölümlü hesap seçiciyi veya alt alta hesap kartlarını seçin.";
 "multi_account_layout_segmented" = "Bölümlü";
 "multi_account_layout_stacked" = "Alt alta";
+"multi_account_layout_compact" = "Kompakt";
 "overview_tab_providers_title" = "Genel Bakış sekmesi sağlayıcıları";
 "configure" = "Yapılandır…";
 "overview_enable_merge_icons_hint" = "Genel Bakış sekmesindeki sağlayıcıları yapılandırmak için Simgeleri birleştir'i etkinleştirin.";

@@ -139,6 +139,9 @@ enum LowPowerModePreference: String, CaseIterable, Identifiable {
 enum MultiAccountMenuLayout: String, CaseIterable, Identifiable {
     case segmented
     case stacked
+    /// One full card for the active account plus compact rows for the rest,
+    /// at any account count (the stacked layout only compacts from four accounts).
+    case compact
 
     var id: String {
         self.rawValue
@@ -148,6 +151,7 @@ enum MultiAccountMenuLayout: String, CaseIterable, Identifiable {
         switch self {
         case .segmented: L("multi_account_layout_segmented")
         case .stacked: L("multi_account_layout_stacked")
+        case .compact: L("multi_account_layout_compact")
         }
     }
 }

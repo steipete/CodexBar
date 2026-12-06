@@ -101,7 +101,7 @@ struct TokenAccountMenuDisplay: Equatable {
     let layout: MultiAccountMenuLayout
 
     var showAll: Bool {
-        self.layout == .stacked
+        self.layout != .segmented
     }
 
     var showSwitcher: Bool {
@@ -162,7 +162,7 @@ struct CodexAccountMenuDisplay: Equatable {
     let layout: MultiAccountMenuLayout
 
     var showAll: Bool {
-        self.layout == .stacked
+        self.layout != .segmented
     }
 
     var showSwitcher: Bool {

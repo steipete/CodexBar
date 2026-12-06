@@ -643,6 +643,7 @@
 "multi_account_layout_subtitle" = "Escolle o cambio de conta segmentado ou tarxetas de conta apiladas.";
 "multi_account_layout_segmented" = "Segmentado";
 "multi_account_layout_stacked" = "Apilado";
+"multi_account_layout_compact" = "Compacto";
 "overview_tab_providers_title" = "Provedores da lapela Resumo";
 "configure" = "Configurar…";
 "overview_enable_merge_icons_hint" = "Activa Combinar as iconas para configurar os provedores da lapela Resumo.";

@@ -639,6 +639,7 @@
 "multi_account_layout_subtitle" = "选择分段账户切换或堆叠账户卡片。";
 "multi_account_layout_segmented" = "分段";
 "multi_account_layout_stacked" = "堆叠";
+"multi_account_layout_compact" = "紧凑";
 "overview_tab_providers_title" = "概览标签提供商";
 "configure" = "配置…";
 "overview_enable_merge_icons_hint" = "启用“合并图标”以配置“概览”标签中的提供商。";

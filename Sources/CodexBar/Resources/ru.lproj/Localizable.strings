@@ -670,6 +670,7 @@
 "multi_account_layout_subtitle" = "Выберите сегментированное переключение аккаунтов или сгруппированные карты аккаунтов.";
 "multi_account_layout_segmented" = "Сегментированный";
 "multi_account_layout_stacked" = "Стопкой";
+"multi_account_layout_compact" = "Компактный";
 "overview_tab_providers_title" = "Провайдеры вкладки «Обзор»";
 "configure" = "Настроить…";
 "overview_enable_merge_icons_hint" = "Включите «Объединять значки», чтобы настроить провайдеров вкладки «Обзор».";

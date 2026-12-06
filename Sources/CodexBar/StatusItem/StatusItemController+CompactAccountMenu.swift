@@ -14,7 +14,10 @@ extension StatusItemController {
             accounts: accounts,
             expandedAccountIDs: self.compactAccountExpandedIDs,
             healthyTailExpanded: self.compactAccountExpandedHealthyTailProviders.contains(provider.instanceID),
-            hiddenMetricIDs: Set(self.settings.hiddenUsageItemIDs(for: provider).compactMap(\.metricID)))
+            hiddenMetricIDs: Set(self.settings.hiddenUsageItemIDs(for: provider).compactMap(\.metricID)),
+            minimumAccountCount: self.settings.multiAccountMenuLayout == .compact
+                ? 2
+                : AccountMenuLayoutPlanner.compactLayoutMinimumAccountCount)
     }
 
     struct CompactAccountMenuRendering {
@@ -23,6 +26,8 @@ extension StatusItemController {
         let idPrefix: String
         let cardModel: (ProviderAccountUsageSnapshot) -> UsageMenuCardView.Model?
         var planAction: ((ProviderAccountUsageSnapshot) -> (() -> Void)?)?
+        /// When set, compact rows activate their account instead of expanding the full card.
+        var compactRowAction: ((ProviderAccountUsageSnapshot) -> (() -> Void)?)?
         var privacyOrdinal: ((ProviderAccountUsageSnapshot) -> PersonalInfoRedactor.AccountOrdinal?)?
     }
 
@@ -43,6 +48,16 @@ extension StatusItemController {
         guard plan.usesCompactLayout else { return false }
         let snapshotsByID = Dictionary(
             uniqueKeysWithValues: display.snapshots.map { ($0.account.id.uuidString, $0) })
+        let activation: (ProviderAccountUsageSnapshot) -> (() -> Void)? = { [weak self] projectedAccount in
+            guard let self,
+                  !projectedAccount.isActive,
+                  let accountSnapshot = snapshotsByID[projectedAccount.id.opaqueID]
+            else { return nil }
+            let account = accountSnapshot.account
+            return { [weak self] in
+                _ = self?.activateTokenAccount(account, provider: provider, menu: captureMenu)
+            }
+        }
         self.addCompactAccountMenuRows(
             CompactAccountMenuRendering(
                 plan: plan,
@@ -51,13 +66,23 @@ extension StatusItemController {
                 cardModel: { [weak self] projectedAccount in
                     guard let self,
                           let accountSnapshot = snapshotsByID[projectedAccount.id.opaqueID] else { return nil }
-                    return self.store.tokenAccountMenuCardModel(for: provider, accountSnapshot: accountSnapshot)
+                    return self.store.tokenAccountMenuCardModel(
+                        for: provider,
+                        accountSnapshot: accountSnapshot,
+                        planLabel: Self.tokenAccountActionLabel(isActive: projectedAccount.isActive),
+                        planEmphasis: projectedAccount.isActive ? .active : .none)
                 },
-                planAction: nil),
+                planAction: activation,
+                compactRowAction: activation),
             to: menu,
             captureMenu: captureMenu,
             context: context)
         return true
+    }
+
+    /// The card's plan slot doubles as the switch control, matching the claude-swap cards.
+    static func tokenAccountActionLabel(isActive: Bool) -> String {
+        isActive ? L("Active") : L("Switch Account...")
     }
 
     /// Renders the Codex account list with the compact plan when it applies.
@@ -145,6 +170,11 @@ extension StatusItemController {
                     hidePersonalInfo: self.settings.hidePersonalInfo,
                     privacyOrdinal: accountsByID[compactRow.accountID].flatMap { rendering.privacyOrdinal?($0) })
                 let accountID = compactRow.accountID
+                let activation = accountsByID[compactRow.accountID]
+                    .flatMap { rendering.compactRowAction?($0) }
+                let onClick: () -> Void = activation ?? { [weak self, weak captureMenu] in
+                    self?.toggleCompactAccountExpansion(accountID, menu: captureMenu)
+                }
                 menu.addItem(self.makeMenuCardItem(
                     MenuCardCompactAccountRowView(
                         model: rowModel,
@@ -154,9 +184,7 @@ extension StatusItemController {
                     width: context.menuWidth,
                     heightCacheScope: "\(idPrefix)-compact-\(accountID.opaqueID)",
                     heightCacheFingerprint: rowModel.heightFingerprint,
-                    onClick: { [weak self, weak captureMenu] in
-                        self?.toggleCompactAccountExpansion(accountID, menu: captureMenu)
-                    }))
+                    onClick: onClick))
                 previousRowWasCard = false
             case let .collapsedHealthy(count):
                 let view = MenuCardCollapsedAccountsRowView(count: count, width: context.menuWidth)

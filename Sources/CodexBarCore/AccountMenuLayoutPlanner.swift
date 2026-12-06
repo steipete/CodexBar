@@ -9,7 +9,8 @@ import Foundation
 /// output is an ordered row plan. Rendering and interaction stay in the app layer.
 public enum AccountMenuLayoutPlanner {
     /// Compact layout only engages once a provider has this many account rows;
-    /// below that the classic stacked cards still fit on screen.
+    /// below that the classic stacked cards still fit on screen. The explicit
+    /// Compact layout passes a lower minimum so it applies to two or more accounts.
     public static let compactLayoutMinimumAccountCount = 4
     public static let criticalHeadroomPercent: Double = 10
     public static let warningHeadroomPercent: Double = 50
@@ -71,9 +72,10 @@ public enum AccountMenuLayoutPlanner {
         accounts: [ProviderAccountUsageSnapshot],
         expandedAccountIDs: Set<ProviderAccountIdentity> = [],
         healthyTailExpanded: Bool = false,
-        hiddenMetricIDs: Set<String> = []) -> Plan
+        hiddenMetricIDs: Set<String> = [],
+        minimumAccountCount: Int = AccountMenuLayoutPlanner.compactLayoutMinimumAccountCount) -> Plan
     {
-        guard accounts.count >= self.compactLayoutMinimumAccountCount else {
+        guard accounts.count >= minimumAccountCount else {
             return Plan(rows: accounts.map { .card($0.id) }, usesCompactLayout: false)
         }
 

@@ -677,6 +677,7 @@
 "multi_account_layout_subtitle" = "Scegli tra selezione segmentata o schede account impilate.";
 "multi_account_layout_segmented" = "Segmentato";
 "multi_account_layout_stacked" = "Impilato";
+"multi_account_layout_compact" = "Compatto";
 "overview_tab_providers_title" = "Provider della scheda Panoramica";
 "configure" = "Configura…";
 "overview_enable_merge_icons_hint" = "Abilita Unisci icone per configurare i provider della scheda Panoramica.";

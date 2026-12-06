@@ -677,6 +677,7 @@
 "multi_account_layout_subtitle" = "Pilih pengalihan akun tersegmentasi atau kartu akun bertumpuk.";
 "multi_account_layout_segmented" = "Tersegmentasi";
 "multi_account_layout_stacked" = "Bertumpuk";
+"multi_account_layout_compact" = "Ringkas";
 "overview_tab_providers_title" = "Penyedia tab ikhtisar";
 "configure" = "Konfigurasi…";
 "overview_enable_merge_icons_hint" = "Aktifkan Gabung Ikon untuk mengonfigurasi penyedia tab Ikhtisar.";

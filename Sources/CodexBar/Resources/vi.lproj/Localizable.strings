@@ -665,6 +665,7 @@
 "multi_account_layout_subtitle" = "Chọn thẻ tài khoản chuyển đổi phân đoạn hoặc thẻ tài khoản xếp chồng.";
 "multi_account_layout_segmented" = "Được phân đoạn";
 "multi_account_layout_stacked" = "Xếp chồng";
+"multi_account_layout_compact" = "Gọn";
 "overview_tab_providers_title" = "Nhà cung cấp tab tổng quan";
 "configure" = "Định cấu hình…";
 "overview_enable_merge_icons_hint" = "Bật Hợp nhất Biểu tượng để định cấu hình nhà cung cấp tab Tổng quan.";
