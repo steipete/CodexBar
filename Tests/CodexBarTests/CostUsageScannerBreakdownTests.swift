@@ -8,6 +8,19 @@ import Testing
 struct CostUsageScannerBreakdownTests {
     private typealias Usage = (input: Int, cached: Int, output: Int)
 
+    private func options(env: CostUsageTestEnvironment) -> CostUsageScanner.Options {
+        var options = CostUsageScanner.Options(
+            codexSessionsRoot: env.codexSessionsRoot,
+            claudeProjectsRoots: nil,
+            cacheRoot: env.cacheRoot)
+        options.refreshMinIntervalSeconds = 0
+        return options
+    }
+
+    private func dailyReport(day: Date, options: CostUsageScanner.Options) -> CostUsageDailyReport {
+        CostUsageScanner.loadDailyReport(provider: .codex, since: day, until: day, now: day, options: options)
+    }
+
     private func codexTurnContext(timestamp: String, model: String) -> [String: Any] {
         [
             "type": "turn_context",
@@ -18,15 +31,20 @@ struct CostUsageScannerBreakdownTests {
         ]
     }
 
-    private func codexSessionMeta(timestamp: String, id: String, cwd: String) -> [String: Any] {
-        [
-            "type": "session_meta",
-            "timestamp": timestamp,
-            "payload": [
-                "id": id,
-                "cwd": cwd,
-            ],
-        ]
+    private func codexSessionMeta(
+        timestamp: String? = nil,
+        id: String,
+        cwd: String? = nil,
+        forkedFromID: String? = nil,
+        forkTimestamp: String? = nil) -> [String: Any]
+    {
+        var payload: [String: Any] = ["id": id]
+        payload["cwd"] = cwd
+        payload["forked_from_id"] = forkedFromID
+        payload["timestamp"] = forkTimestamp
+        var event: [String: Any] = ["type": "session_meta", "payload": payload]
+        event["timestamp"] = timestamp
+        return event
     }
 
     private func codexTokenCount(
@@ -157,28 +175,11 @@ struct CostUsageScannerBreakdownTests {
         let iso2 = env.isoString(for: day.addingTimeInterval(2))
 
         let model = "openai/gpt-5.2-codex"
-        let turnContext: [String: Any] = [
-            "type": "turn_context",
-            "timestamp": iso0,
-            "payload": [
-                "model": model,
-            ],
-        ]
-        let firstTokenCount: [String: Any] = [
-            "type": "event_msg",
-            "timestamp": iso1,
-            "payload": [
-                "type": "token_count",
-                "info": [
-                    "total_token_usage": [
-                        "input_tokens": 100,
-                        "cached_input_tokens": 20,
-                        "output_tokens": 10,
-                    ],
-                    "model": model,
-                ],
-            ],
-        ]
+        let turnContext: [String: Any] = self.codexTurnContext(timestamp: iso0, model: model)
+        let firstTokenCount: [String: Any] = self.codexTokenCount(
+            timestamp: iso1,
+            model: model,
+            total: (input: 100, cached: 20, output: 10))
 
         let fileURL = try env.writeCodexSessionFile(
             day: day,
@@ -192,12 +193,7 @@ struct CostUsageScannerBreakdownTests {
             codexTraceDatabaseURL: env.root.appendingPathComponent("missing-traces.sqlite"))
         options.refreshMinIntervalSeconds = 0
 
-        let first = CostUsageScanner.loadDailyReport(
-            provider: .codex,
-            since: day,
-            until: day,
-            now: day,
-            options: options)
+        let first = self.dailyReport(day: day, options: options)
         #expect(first.data.count == 1)
         #expect(first.data[0].modelsUsed == ["gpt-5.2-codex"])
         #expect(first.data[0].modelBreakdowns == [
@@ -214,30 +210,14 @@ struct CostUsageScannerBreakdownTests {
         let firstCache = CostUsageStoreAccess.read(cacheRoot: env.cacheRoot, home: env.codexStoreHome)
         #expect(firstCache.codexPricingKey?.hasPrefix("builtin-") == true)
 
-        let secondTokenCount: [String: Any] = [
-            "type": "event_msg",
-            "timestamp": iso2,
-            "payload": [
-                "type": "token_count",
-                "info": [
-                    "total_token_usage": [
-                        "input_tokens": 160,
-                        "cached_input_tokens": 40,
-                        "output_tokens": 16,
-                    ],
-                    "model": model,
-                ],
-            ],
-        ]
+        let secondTokenCount: [String: Any] = self.codexTokenCount(
+            timestamp: iso2,
+            model: model,
+            total: (input: 160, cached: 40, output: 16))
         try env.jsonl([turnContext, firstTokenCount, secondTokenCount])
             .write(to: fileURL, atomically: true, encoding: .utf8)
 
-        let second = CostUsageScanner.loadDailyReport(
-            provider: .codex,
-            since: day,
-            until: day,
-            now: day,
-            options: options)
+        let second = self.dailyReport(day: day, options: options)
         #expect(second.data.count == 1)
         #expect(second.data[0].modelsUsed == ["gpt-5.2-codex"])
         #expect(second.data[0].totalTokens == 176)
@@ -337,12 +317,7 @@ struct CostUsageScannerBreakdownTests {
             codexTraceDatabaseURL: env.root.appendingPathComponent("missing-traces.sqlite"))
         options.refreshMinIntervalSeconds = 0
 
-        let report = CostUsageScanner.loadDailyReport(
-            provider: .codex,
-            since: day,
-            until: day,
-            now: day,
-            options: options)
+        let report = self.dailyReport(day: day, options: options)
         #expect(report.summary?.totalTokens == 66)
 
         var cache = CostUsageStoreAccess.read(cacheRoot: env.cacheRoot, home: env.codexStoreHome)
@@ -373,12 +348,7 @@ struct CostUsageScannerBreakdownTests {
         try handle.write(contentsOf: Data(appended.utf8))
         try handle.close()
 
-        _ = CostUsageScanner.loadDailyReport(
-            provider: .codex,
-            since: day,
-            until: day,
-            now: day,
-            options: options)
+        _ = self.dailyReport(day: day, options: options)
         cache = CostUsageStoreAccess.read(cacheRoot: env.cacheRoot, home: env.codexStoreHome)
         projects = CostUsageScanner.buildCodexProjectBreakdownsFromCache(
             cache: cache,
@@ -460,23 +430,14 @@ struct CostUsageScannerBreakdownTests {
             codexTraceDatabaseURL: env.root.appendingPathComponent("missing-traces.sqlite"))
         options.refreshMinIntervalSeconds = 0
 
-        let first = CostUsageScanner.loadDailyReport(
-            provider: .codex,
-            since: day,
-            until: day,
-            now: day,
-            options: options)
+        let first = self.dailyReport(day: day, options: options)
         #expect(first.data.first?.totalTokens == 10)
 
-        let lateForkMeta: [String: Any] = [
-            "type": "session_meta",
-            "timestamp": iso2,
-            "payload": [
-                "id": "late-fork-child",
-                "forked_from_id": "missing-parent",
-                "timestamp": iso2,
-            ],
-        ]
+        let lateForkMeta: [String: Any] = self.codexSessionMeta(
+            timestamp: iso2,
+            id: "late-fork-child",
+            forkedFromID: "missing-parent",
+            forkTimestamp: iso2)
         let replayedForkUsage = self.codexTokenCount(
             timestamp: iso3,
             model: model,
@@ -487,12 +448,7 @@ struct CostUsageScannerBreakdownTests {
         try handle.write(contentsOf: Data(("\n" + env.jsonl([lateForkMeta, replayedForkUsage])).utf8))
         try handle.close()
 
-        let second = CostUsageScanner.loadDailyReport(
-            provider: .codex,
-            since: day,
-            until: day,
-            now: day,
-            options: options)
+        let second = self.dailyReport(day: day, options: options)
         #expect(second.data.first?.totalTokens == 10)
     }
 
@@ -621,12 +577,7 @@ struct CostUsageScannerBreakdownTests {
             codexTraceDatabaseURL: env.root.appendingPathComponent("missing-traces.sqlite"))
         options.refreshMinIntervalSeconds = 0
 
-        let first = CostUsageScanner.loadDailyReport(
-            provider: .codex,
-            since: day,
-            until: day,
-            now: day,
-            options: options)
+        let first = self.dailyReport(day: day, options: options)
         // gpt-5.5 built-in: only the 80 non-cached input tokens bill at the input rate.
         let correctCost = (80.0 * 5e-6) + (20.0 * 5e-7) + (10.0 * 3e-5)
         let tolerance = 0.000000001
@@ -698,12 +649,7 @@ struct CostUsageScannerBreakdownTests {
             codexTraceDatabaseURL: env.root.appendingPathComponent("missing-traces.sqlite"))
         options.refreshMinIntervalSeconds = 0
 
-        let first = CostUsageScanner.loadDailyReport(
-            provider: .codex,
-            since: day,
-            until: day,
-            now: day,
-            options: options)
+        let first = self.dailyReport(day: day, options: options)
         #expect(first.data.first?.totalTokens == 100)
 
         let secondTokenCount = self.codexTokenCount(
@@ -769,12 +715,7 @@ struct CostUsageScannerBreakdownTests {
             codexTraceDatabaseURL: env.root.appendingPathComponent("missing-traces.sqlite"))
         options.refreshMinIntervalSeconds = 0
 
-        _ = CostUsageScanner.loadDailyReport(
-            provider: .codex,
-            since: day,
-            until: day,
-            now: day,
-            options: options)
+        _ = self.dailyReport(day: day, options: options)
 
         var cache = CostUsageStoreAccess.read(cacheRoot: env.cacheRoot, home: env.codexStoreHome)
         let path = try #require(cache.files.keys.first)
@@ -883,12 +824,7 @@ struct CostUsageScannerBreakdownTests {
             codexTraceDatabaseURL: env.root.appendingPathComponent("missing-traces.sqlite"))
         options.refreshMinIntervalSeconds = 0
 
-        _ = CostUsageScanner.loadDailyReport(
-            provider: .codex,
-            since: day,
-            until: day,
-            now: day,
-            options: options)
+        _ = self.dailyReport(day: day, options: options)
 
         var cache = CostUsageStoreAccess.read(cacheRoot: env.cacheRoot, home: env.codexStoreHome)
         let path = try #require(cache.files.keys.first)
@@ -960,12 +896,7 @@ struct CostUsageScannerBreakdownTests {
             codexTraceDatabaseURL: env.root.appendingPathComponent("missing-traces.sqlite"))
         options.refreshMinIntervalSeconds = 0
 
-        _ = CostUsageScanner.loadDailyReport(
-            provider: .codex,
-            since: day,
-            until: day,
-            now: day,
-            options: options)
+        _ = self.dailyReport(day: day, options: options)
 
         var cache = CostUsageStoreAccess.read(cacheRoot: env.cacheRoot, home: env.codexStoreHome)
         let path = try #require(cache.files.keys.first)
@@ -1925,12 +1856,7 @@ struct CostUsageScannerBreakdownTests {
             cacheRoot: env.cacheRoot)
         options.refreshMinIntervalSeconds = 3600
 
-        let first = CostUsageScanner.loadDailyReport(
-            provider: .codex,
-            since: day,
-            until: day,
-            now: day,
-            options: options)
+        let first = self.dailyReport(day: day, options: options)
         #expect(first.data.count == 1)
         #expect(first.data[0].modelsUsed == ["gpt-5.5"])
         #expect(first.data[0].modelBreakdowns?.map(\.modelName) == ["gpt-5.5"])
@@ -1989,19 +1915,10 @@ struct CostUsageScannerBreakdownTests {
                     last: (input: 50, cached: 30, output: 10)),
             ]))
 
-        var options = CostUsageScanner.Options(
-            codexSessionsRoot: env.codexSessionsRoot,
-            claudeProjectsRoots: nil,
-            cacheRoot: env.cacheRoot)
-        options.refreshMinIntervalSeconds = 0
+        var options = self.options(env: env)
         options.forceRescan = true
 
-        let report = CostUsageScanner.loadDailyReport(
-            provider: .codex,
-            since: day,
-            until: day,
-            now: day,
-            options: options)
+        let report = self.dailyReport(day: day, options: options)
         let expectedCost = CostUsagePricing.codexCostUSD(
             model: model,
             inputTokens: 250,
@@ -2293,15 +2210,11 @@ struct CostUsageScannerBreakdownTests {
             day: day,
             filename: "resolved-fork-reasoning.jsonl",
             contents: env.jsonl([
-                [
-                    "type": "session_meta",
-                    "timestamp": timestamp,
-                    "payload": [
-                        "id": "child-session",
-                        "forked_from_id": "parent-session",
-                        "timestamp": timestamp,
-                    ],
-                ],
+                self.codexSessionMeta(
+                    timestamp: timestamp,
+                    id: "child-session",
+                    forkedFromID: "parent-session",
+                    forkTimestamp: timestamp),
                 self.codexTurnContext(timestamp: timestamp, model: model),
                 self.codexTokenCount(
                     timestamp: env.isoString(for: day.addingTimeInterval(1)),
@@ -2530,15 +2443,11 @@ struct CostUsageScannerBreakdownTests {
             day: day,
             filename: "rollout-\(iso0)-interleaved-fork-child.jsonl",
             contents: env.jsonl([
-                [
-                    "type": "session_meta",
-                    "timestamp": iso0,
-                    "payload": [
-                        "id": "child-session",
-                        "forked_from_id": "parent-session",
-                        "timestamp": iso0,
-                    ],
-                ],
+                self.codexSessionMeta(
+                    timestamp: iso0,
+                    id: "child-session",
+                    forkedFromID: "parent-session",
+                    forkTimestamp: iso0),
                 self.codexTurnContext(timestamp: iso0, model: model),
                 self.codexTokenCount(
                     timestamp: env.isoString(for: day.addingTimeInterval(1)),
@@ -2626,15 +2535,11 @@ struct CostUsageScannerBreakdownTests {
             day: day,
             filename: "rollout-\(iso0)-fork-last-cap.jsonl",
             contents: env.jsonl([
-                [
-                    "type": "session_meta",
-                    "timestamp": iso0,
-                    "payload": [
-                        "id": "child-session",
-                        "forked_from_id": "parent-session",
-                        "timestamp": iso0,
-                    ],
-                ],
+                self.codexSessionMeta(
+                    timestamp: iso0,
+                    id: "child-session",
+                    forkedFromID: "parent-session",
+                    forkTimestamp: iso0),
                 self.codexTurnContext(timestamp: iso0, model: model),
                 self.codexTokenCount(
                     timestamp: env.isoString(for: day.addingTimeInterval(1)),
@@ -2806,12 +2711,7 @@ struct CostUsageScannerBreakdownTests {
             codexTraceDatabaseURL: env.root.appendingPathComponent("missing-traces.sqlite"))
         options.refreshMinIntervalSeconds = 0
 
-        let first = CostUsageScanner.loadDailyReport(
-            provider: .codex,
-            since: day,
-            until: day,
-            now: day,
-            options: options)
+        let first = self.dailyReport(day: day, options: options)
         #expect(first.data.first?.totalTokens == 100_000)
 
         let appendedEvents: [[String: Any]] = [
@@ -2925,12 +2825,7 @@ struct CostUsageScannerBreakdownTests {
             try env.jsonl([sessionMeta, turnContext] + initialEvents)
                 .write(to: fileURL, atomically: true, encoding: .utf8)
             options.forceRescan = true
-            let baseline = CostUsageScanner.loadDailyReport(
-                provider: .codex,
-                since: day,
-                until: day,
-                now: day,
-                options: options)
+            let baseline = self.dailyReport(day: day, options: options)
             #expect(baseline.data.first?.totalTokens == 100_000, "baseline failed for \(label)")
             options.forceRescan = false
 
@@ -3000,12 +2895,7 @@ struct CostUsageScannerBreakdownTests {
             codexTraceDatabaseURL: env.root.appendingPathComponent("missing-traces.sqlite"))
         options.refreshMinIntervalSeconds = 0
 
-        let first = CostUsageScanner.loadDailyReport(
-            provider: .codex,
-            since: day,
-            until: day,
-            now: day,
-            options: options)
+        let first = self.dailyReport(day: day, options: options)
         #expect(first.data.first?.totalTokens == 100_000)
 
         var cache = CostUsageStoreAccess.read(cacheRoot: env.cacheRoot, home: env.codexStoreHome)
@@ -3089,12 +2979,7 @@ struct CostUsageScannerBreakdownTests {
             codexTraceDatabaseURL: env.root.appendingPathComponent("missing-traces.sqlite"))
         options.refreshMinIntervalSeconds = 0
 
-        let first = CostUsageScanner.loadDailyReport(
-            provider: .codex,
-            since: day,
-            until: day,
-            now: day,
-            options: options)
+        let first = self.dailyReport(day: day, options: options)
         #expect(first.data.first?.totalTokens == 100_000)
 
         // Simulate a cache entry written before the interleave tracker existed: divergent totals
@@ -3148,28 +3033,11 @@ struct CostUsageScannerBreakdownTests {
                 "session_id": "sess-archived-1",
             ],
         ]
-        let turnContext: [String: Any] = [
-            "type": "turn_context",
-            "timestamp": iso0,
-            "payload": [
-                "model": model,
-            ],
-        ]
-        let tokenCount: [String: Any] = [
-            "type": "event_msg",
-            "timestamp": iso1,
-            "payload": [
-                "type": "token_count",
-                "info": [
-                    "total_token_usage": [
-                        "input_tokens": 100,
-                        "cached_input_tokens": 20,
-                        "output_tokens": 10,
-                    ],
-                    "model": model,
-                ],
-            ],
-        ]
+        let turnContext: [String: Any] = self.codexTurnContext(timestamp: iso0, model: model)
+        let tokenCount: [String: Any] = self.codexTokenCount(
+            timestamp: iso1,
+            model: model,
+            total: (input: 100, cached: 20, output: 10))
 
         let comps = Calendar.current.dateComponents([.year, .month, .day], from: day)
         let dayKey = String(format: "%04d-%02d-%02d", comps.year ?? 1970, comps.month ?? 1, comps.day ?? 1)
@@ -3177,28 +3045,14 @@ struct CostUsageScannerBreakdownTests {
         let contents = try env.jsonl([sessionMeta, turnContext, tokenCount])
         _ = try env.writeCodexArchivedSessionFile(filename: archivedName, contents: contents)
 
-        var options = CostUsageScanner.Options(
-            codexSessionsRoot: env.codexSessionsRoot,
-            claudeProjectsRoots: nil,
-            cacheRoot: env.cacheRoot)
-        options.refreshMinIntervalSeconds = 0
+        let options = self.options(env: env)
 
-        let first = CostUsageScanner.loadDailyReport(
-            provider: .codex,
-            since: day,
-            until: day,
-            now: day,
-            options: options)
+        let first = self.dailyReport(day: day, options: options)
         #expect(first.data.count == 1)
         #expect(first.data[0].totalTokens == 110)
 
         _ = try env.writeCodexSessionFile(day: day, filename: "session.jsonl", contents: contents)
-        let second = CostUsageScanner.loadDailyReport(
-            provider: .codex,
-            since: day,
-            until: day,
-            now: day,
-            options: options)
+        let second = self.dailyReport(day: day, options: options)
         #expect(second.data.count == 1)
         #expect(second.data[0].totalTokens == 110)
     }
@@ -3237,18 +3091,9 @@ struct CostUsageScannerBreakdownTests {
                     last: (input: 20, cached: 500, output: 5)),
             ]))
 
-        var options = CostUsageScanner.Options(
-            codexSessionsRoot: env.codexSessionsRoot,
-            claudeProjectsRoots: nil,
-            cacheRoot: env.cacheRoot)
-        options.refreshMinIntervalSeconds = 0
+        let options = self.options(env: env)
 
-        let report = CostUsageScanner.loadDailyReport(
-            provider: .codex,
-            since: day,
-            until: day,
-            now: day,
-            options: options)
+        let report = self.dailyReport(day: day, options: options)
         let expectedCost = CostUsagePricing.codexCostUSD(
             model: model,
             inputTokens: 20,
@@ -3315,18 +3160,9 @@ struct CostUsageScannerBreakdownTests {
             filename: "rollout-\(dayKey)T12-00-00-partial.jsonl",
             contents: env.jsonl([sessionMeta, turnContext, firstTurn, firstUsage, secondTurn, secondUsage]))
 
-        var options = CostUsageScanner.Options(
-            codexSessionsRoot: env.codexSessionsRoot,
-            claudeProjectsRoots: nil,
-            cacheRoot: env.cacheRoot)
-        options.refreshMinIntervalSeconds = 0
+        let options = self.options(env: env)
 
-        let report = CostUsageScanner.loadDailyReport(
-            provider: .codex,
-            since: day,
-            until: day,
-            now: day,
-            options: options)
+        let report = self.dailyReport(day: day, options: options)
         let expectedCost = (CostUsagePricing.codexCostUSD(
             model: model,
             inputTokens: 20,
@@ -3403,18 +3239,9 @@ struct CostUsageScannerBreakdownTests {
             filename: "rollout-\(dayKey)T12-00-00-identical-delta.jsonl",
             contents: env.jsonl([sessionMeta, turnContext, firstTurn, firstUsage, repeatedUsage]))
 
-        var options = CostUsageScanner.Options(
-            codexSessionsRoot: env.codexSessionsRoot,
-            claudeProjectsRoots: nil,
-            cacheRoot: env.cacheRoot)
-        options.refreshMinIntervalSeconds = 0
+        let options = self.options(env: env)
 
-        let report = CostUsageScanner.loadDailyReport(
-            provider: .codex,
-            since: day,
-            until: day,
-            now: day,
-            options: options)
+        let report = self.dailyReport(day: day, options: options)
 
         #expect(report.data.count == 1)
         #expect(report.data[0].inputTokens == 40)
@@ -3451,18 +3278,9 @@ struct CostUsageScannerBreakdownTests {
         _ = try env.writeCodexSessionFile(day: day, filename: "legacy-a.jsonl", contents: contents)
         _ = try env.writeCodexSessionFile(day: day, filename: "legacy-b.jsonl", contents: contents)
 
-        var options = CostUsageScanner.Options(
-            codexSessionsRoot: env.codexSessionsRoot,
-            claudeProjectsRoots: nil,
-            cacheRoot: env.cacheRoot)
-        options.refreshMinIntervalSeconds = 0
+        let options = self.options(env: env)
 
-        let report = CostUsageScanner.loadDailyReport(
-            provider: .codex,
-            since: day,
-            until: day,
-            now: day,
-            options: options)
+        let report = self.dailyReport(day: day, options: options)
 
         #expect(report.data.count == 1)
         #expect(report.data[0].inputTokens == 20)
@@ -3527,18 +3345,9 @@ struct CostUsageScannerBreakdownTests {
                 firstUsage,
             ]))
 
-        var options = CostUsageScanner.Options(
-            codexSessionsRoot: env.codexSessionsRoot,
-            claudeProjectsRoots: nil,
-            cacheRoot: env.cacheRoot)
-        options.refreshMinIntervalSeconds = 0
+        let options = self.options(env: env)
 
-        let first = CostUsageScanner.loadDailyReport(
-            provider: .codex,
-            since: day,
-            until: day,
-            now: day,
-            options: options)
+        let first = self.dailyReport(day: day, options: options)
         #expect(first.data.first?.inputTokens == 10)
         #expect(first.data.first?.cacheReadTokens == 100)
         #expect(first.data.first?.outputTokens == 1)
@@ -3662,11 +3471,7 @@ struct CostUsageScannerBreakdownTests {
             filename: "rollout-\(dayKey)T12-00-00-narrow-warm-overlap.jsonl",
             contents: env.jsonl(archiveRows))
 
-        var options = CostUsageScanner.Options(
-            codexSessionsRoot: env.codexSessionsRoot,
-            claudeProjectsRoots: nil,
-            cacheRoot: env.cacheRoot)
-        options.refreshMinIntervalSeconds = 0
+        let options = self.options(env: env)
 
         let wide = CostUsageScanner.loadDailyReport(
             provider: .codex,
@@ -3754,11 +3559,7 @@ struct CostUsageScannerBreakdownTests {
                 olderUsage,
             ]))
 
-        var options = CostUsageScanner.Options(
-            codexSessionsRoot: env.codexSessionsRoot,
-            claudeProjectsRoots: nil,
-            cacheRoot: env.cacheRoot)
-        options.refreshMinIntervalSeconds = 0
+        let options = self.options(env: env)
 
         let wide = CostUsageScanner.loadDailyReport(
             provider: .codex,
@@ -3803,48 +3604,18 @@ struct CostUsageScannerBreakdownTests {
             day: fileDay,
             filename: "rollout-2026-02-27T11-29-28-cross-day.jsonl",
             contents: env.jsonl([
-                [
-                    "type": "session_meta",
-                    "payload": [
-                        "id": "cross-day-session",
-                    ],
-                ],
-                [
-                    "type": "turn_context",
-                    "timestamp": env.isoString(for: reportDay),
-                    "payload": [
-                        "model": model,
-                    ],
-                ],
-                [
-                    "type": "event_msg",
-                    "timestamp": env.isoString(for: reportDay.addingTimeInterval(1)),
-                    "payload": [
-                        "type": "token_count",
-                        "info": [
-                            "total_token_usage": [
-                                "input_tokens": 100,
-                                "cached_input_tokens": 20,
-                                "output_tokens": 10,
-                            ],
-                            "model": model,
-                        ],
-                    ],
-                ],
+                self.codexSessionMeta(
+                    id: "cross-day-session"),
+                self.codexTurnContext(timestamp: env.isoString(for: reportDay), model: model),
+                self.codexTokenCount(
+                    timestamp: env.isoString(for: reportDay.addingTimeInterval(1)),
+                    model: model,
+                    total: (input: 100, cached: 20, output: 10)),
             ]))
 
-        var options = CostUsageScanner.Options(
-            codexSessionsRoot: env.codexSessionsRoot,
-            claudeProjectsRoots: nil,
-            cacheRoot: env.cacheRoot)
-        options.refreshMinIntervalSeconds = 0
+        let options = self.options(env: env)
 
-        let report = CostUsageScanner.loadDailyReport(
-            provider: .codex,
-            since: reportDay,
-            until: reportDay,
-            now: reportDay,
-            options: options)
+        let report = self.dailyReport(day: reportDay, options: options)
 
         #expect(report.data.count == 1)
         #expect(report.data[0].inputTokens == 100)
@@ -3880,12 +3651,7 @@ struct CostUsageScannerBreakdownTests {
             codexTraceDatabaseURL: env.root.appendingPathComponent("missing-traces.sqlite"))
         options.refreshMinIntervalSeconds = 0
 
-        let report = CostUsageScanner.loadDailyReport(
-            provider: .codex,
-            since: reportDay,
-            until: reportDay,
-            now: reportDay,
-            options: options)
+        let report = self.dailyReport(day: reportDay, options: options)
 
         #expect(report.data.count == 1)
         #expect(report.data[0].totalTokens == 77)
@@ -3928,12 +3694,7 @@ struct CostUsageScannerBreakdownTests {
             codexTraceDatabaseURL: env.root.appendingPathComponent("missing-traces.sqlite"))
         options.refreshMinIntervalSeconds = 0
 
-        let report = CostUsageScanner.loadDailyReport(
-            provider: .codex,
-            since: reportDay,
-            until: reportDay,
-            now: reportDay,
-            options: options)
+        let report = self.dailyReport(day: reportDay, options: options)
 
         #expect(report.data.count == 1)
         #expect(report.data[0].totalTokens == 35)
@@ -3962,130 +3723,46 @@ struct CostUsageScannerBreakdownTests {
             day: parentDay,
             filename: "rollout-2026-02-27T11-29-28-\(parentSessionId).jsonl",
             contents: env.jsonl([
-                [
-                    "type": "session_meta",
-                    "payload": [
-                        "id": parentSessionId,
-                    ],
-                ],
-                [
-                    "type": "turn_context",
-                    "timestamp": parentTs0,
-                    "payload": [
-                        "model": model,
-                    ],
-                ],
-                [
-                    "type": "event_msg",
-                    "timestamp": parentTs1,
-                    "payload": [
-                        "type": "token_count",
-                        "info": [
-                            "total_token_usage": [
-                                "input_tokens": 10,
-                                "cached_input_tokens": 2,
-                                "output_tokens": 1,
-                            ],
-                            "model": model,
-                        ],
-                    ],
-                ],
-                [
-                    "type": "event_msg",
-                    "timestamp": parentTs2,
-                    "payload": [
-                        "type": "token_count",
-                        "info": [
-                            "total_token_usage": [
-                                "input_tokens": 20,
-                                "cached_input_tokens": 5,
-                                "output_tokens": 2,
-                            ],
-                            "model": model,
-                        ],
-                    ],
-                ],
-                [
-                    "type": "event_msg",
-                    "timestamp": parentTs3,
-                    "payload": [
-                        "type": "token_count",
-                        "info": [
-                            "total_token_usage": [
-                                "input_tokens": 30,
-                                "cached_input_tokens": 8,
-                                "output_tokens": 3,
-                            ],
-                            "model": model,
-                        ],
-                    ],
-                ],
+                self.codexSessionMeta(
+                    id: parentSessionId),
+                self.codexTurnContext(timestamp: parentTs0, model: model),
+                self.codexTokenCount(
+                    timestamp: parentTs1,
+                    model: model,
+                    total: (input: 10, cached: 2, output: 1)),
+                self.codexTokenCount(
+                    timestamp: parentTs2,
+                    model: model,
+                    total: (input: 20, cached: 5, output: 2)),
+                self.codexTokenCount(
+                    timestamp: parentTs3,
+                    model: model,
+                    total: (input: 30, cached: 8, output: 3)),
             ]))
 
         _ = try env.writeCodexSessionFile(
             day: childDay,
             filename: "rollout-2026-03-11T11-30-27-\(childSessionId).jsonl",
             contents: env.jsonl([
-                [
-                    "type": "session_meta",
-                    "payload": [
-                        "id": childSessionId,
-                        "forked_from_id": parentSessionId,
-                        "timestamp": childForkTs,
-                    ],
-                ],
-                [
-                    "type": "turn_context",
-                    "timestamp": childDay.ISO8601Format(),
-                    "payload": [
-                        "model": model,
-                    ],
-                ],
-                [
-                    "type": "event_msg",
-                    "timestamp": childTs1,
-                    "payload": [
-                        "type": "token_count",
-                        "info": [
-                            "total_token_usage": [
-                                "input_tokens": 20,
-                                "cached_input_tokens": 5,
-                                "output_tokens": 2,
-                            ],
-                            "model": model,
-                        ],
-                    ],
-                ],
-                [
-                    "type": "event_msg",
-                    "timestamp": childTs2,
-                    "payload": [
-                        "type": "token_count",
-                        "info": [
-                            "total_token_usage": [
-                                "input_tokens": 27,
-                                "cached_input_tokens": 7,
-                                "output_tokens": 4,
-                            ],
-                            "model": model,
-                        ],
-                    ],
-                ],
+                self.codexSessionMeta(
+                    id: childSessionId,
+                    forkedFromID: parentSessionId,
+                    forkTimestamp: childForkTs),
+                self.codexTurnContext(timestamp: childDay.ISO8601Format(), model: model),
+                self.codexTokenCount(
+                    timestamp: childTs1,
+                    model: model,
+                    total: (input: 20, cached: 5, output: 2)),
+                self.codexTokenCount(
+                    timestamp: childTs2,
+                    model: model,
+                    total: (input: 27, cached: 7, output: 4)),
             ]))
 
-        var options = CostUsageScanner.Options(
-            codexSessionsRoot: env.codexSessionsRoot,
-            claudeProjectsRoots: nil,
-            cacheRoot: env.cacheRoot)
-        options.refreshMinIntervalSeconds = 0
+        var options = self.options(env: env)
         options.forceRescan = true
 
-        let report = CostUsageScanner.loadDailyReport(
-            provider: .codex,
-            since: childDay,
-            until: childDay,
-            now: childDay,
-            options: options)
+        let report = self.dailyReport(day: childDay, options: options)
 
         let expectedCost = CostUsagePricing.codexCostUSD(
             model: "gpt-5.2-codex",
@@ -4134,14 +3811,10 @@ struct CostUsageScannerBreakdownTests {
             day: childDay,
             filename: "rollout-2026-03-11T12-00-00-\(childSessionId).jsonl",
             contents: env.jsonl([
-                [
-                    "type": "session_meta",
-                    "payload": [
-                        "id": childSessionId,
-                        "forked_from_id": parentSessionId,
-                        "timestamp": forkTimestamp,
-                    ],
-                ],
+                self.codexSessionMeta(
+                    id: childSessionId,
+                    forkedFromID: parentSessionId,
+                    forkTimestamp: forkTimestamp),
                 self.codexTurnContext(timestamp: env.isoString(for: childDay), model: model),
                 self.codexTokenCount(
                     timestamp: env.isoString(for: childDay.addingTimeInterval(1)),
@@ -4157,18 +3830,9 @@ struct CostUsageScannerBreakdownTests {
                     total: (input: 37, cached: 10, output: 5)),
             ]))
 
-        var options = CostUsageScanner.Options(
-            codexSessionsRoot: env.codexSessionsRoot,
-            claudeProjectsRoots: nil,
-            cacheRoot: env.cacheRoot)
-        options.refreshMinIntervalSeconds = 0
+        let options = self.options(env: env)
 
-        let first = CostUsageScanner.loadDailyReport(
-            provider: .codex,
-            since: childDay,
-            until: childDay,
-            now: childDay,
-            options: options)
+        let first = self.dailyReport(day: childDay, options: options)
         #expect(first.data.first?.inputTokens == 17)
         #expect(first.data.first?.cacheReadTokens == 5)
         #expect(first.data.first?.outputTokens == 3)
@@ -4221,14 +3885,10 @@ struct CostUsageScannerBreakdownTests {
             day: childDay,
             filename: "rollout-2026-03-11T12-00-00-\(childSessionId).jsonl",
             contents: env.jsonl([
-                [
-                    "type": "session_meta",
-                    "payload": [
-                        "id": childSessionId,
-                        "forked_from_id": parentSessionId,
-                        "timestamp": forkTimestamp,
-                    ],
-                ],
+                self.codexSessionMeta(
+                    id: childSessionId,
+                    forkedFromID: parentSessionId,
+                    forkTimestamp: forkTimestamp),
                 self.codexTurnContext(timestamp: env.isoString(for: childDay), model: model),
                 self.codexTokenCount(
                     timestamp: env.isoString(for: childDay.addingTimeInterval(1)),
@@ -4245,18 +3905,9 @@ struct CostUsageScannerBreakdownTests {
                     last: (input: 7, cached: 2, output: 2)),
             ]))
 
-        var options = CostUsageScanner.Options(
-            codexSessionsRoot: env.codexSessionsRoot,
-            claudeProjectsRoots: nil,
-            cacheRoot: env.cacheRoot)
-        options.refreshMinIntervalSeconds = 0
+        let options = self.options(env: env)
 
-        let withoutParent = CostUsageScanner.loadDailyReport(
-            provider: .codex,
-            since: childDay,
-            until: childDay,
-            now: childDay,
-            options: options)
+        let withoutParent = self.dailyReport(day: childDay, options: options)
         #expect(withoutParent.data.isEmpty)
 
         _ = try env.writeCodexSessionFile(
@@ -4314,14 +3965,10 @@ struct CostUsageScannerBreakdownTests {
             day: childDay,
             filename: "rollout-2026-03-11T12-00-00-\(childSessionId).jsonl",
             contents: env.jsonl([
-                [
-                    "type": "session_meta",
-                    "payload": [
-                        "id": childSessionId,
-                        "forked_from_id": parentSessionId,
-                        "timestamp": forkTimestamp,
-                    ],
-                ],
+                self.codexSessionMeta(
+                    id: childSessionId,
+                    forkedFromID: parentSessionId,
+                    forkTimestamp: forkTimestamp),
                 self.codexTurnContext(timestamp: env.isoString(for: childDay), model: model),
                 self.codexTokenCount(
                     timestamp: env.isoString(for: childDay.addingTimeInterval(1)),
@@ -4337,18 +3984,9 @@ struct CostUsageScannerBreakdownTests {
                     total: (input: 37, cached: 10, output: 5)),
             ]))
 
-        var options = CostUsageScanner.Options(
-            codexSessionsRoot: env.codexSessionsRoot,
-            claudeProjectsRoots: nil,
-            cacheRoot: env.cacheRoot)
-        options.refreshMinIntervalSeconds = 0
+        let options = self.options(env: env)
 
-        let first = CostUsageScanner.loadDailyReport(
-            provider: .codex,
-            since: childDay,
-            until: childDay,
-            now: childDay,
-            options: options)
+        let first = self.dailyReport(day: childDay, options: options)
         #expect(first.data.first?.inputTokens == 17)
         #expect(first.data.first?.cacheReadTokens == 5)
         #expect(first.data.first?.outputTokens == 3)
@@ -4498,14 +4136,10 @@ struct CostUsageScannerBreakdownTests {
             day: childDay,
             filename: "rollout-2026-03-11T11-30-27-\(childSessionId).jsonl",
             contents: env.jsonl([
-                [
-                    "type": "session_meta",
-                    "payload": [
-                        "id": childSessionId,
-                        "forked_from_id": missingParentSessionId,
-                        "timestamp": forkTs,
-                    ],
-                ],
+                self.codexSessionMeta(
+                    id: childSessionId,
+                    forkedFromID: missingParentSessionId,
+                    forkTimestamp: forkTs),
                 self.codexTurnContext(timestamp: env.isoString(for: childDay), model: model),
                 self.codexTokenCount(
                     timestamp: env.isoString(for: childDay.addingTimeInterval(1)),
@@ -4522,19 +4156,10 @@ struct CostUsageScannerBreakdownTests {
                     last: (input: 20, cached: 2, output: 3)),
             ]))
 
-        var options = CostUsageScanner.Options(
-            codexSessionsRoot: env.codexSessionsRoot,
-            claudeProjectsRoots: nil,
-            cacheRoot: env.cacheRoot)
-        options.refreshMinIntervalSeconds = 0
+        var options = self.options(env: env)
         options.forceRescan = true
 
-        let report = CostUsageScanner.loadDailyReport(
-            provider: .codex,
-            since: childDay,
-            until: childDay,
-            now: childDay,
-            options: options)
+        let report = self.dailyReport(day: childDay, options: options)
 
         #expect(report.data.isEmpty)
     }
@@ -4552,15 +4177,11 @@ struct CostUsageScannerBreakdownTests {
             day: day,
             filename: "rollout-\(iso0)-child-session.jsonl",
             contents: env.jsonl([
-                [
-                    "type": "session_meta",
-                    "timestamp": iso0,
-                    "payload": [
-                        "id": "child-session",
-                        "forked_from_id": "parent-session",
-                        "timestamp": iso0,
-                    ],
-                ],
+                self.codexSessionMeta(
+                    timestamp: iso0,
+                    id: "child-session",
+                    forkedFromID: "parent-session",
+                    forkTimestamp: iso0),
                 self.codexTurnContext(timestamp: iso0, model: model),
                 self.codexTokenCount(
                     timestamp: env.isoString(for: day.addingTimeInterval(1)),
@@ -4982,11 +4603,7 @@ struct CostUsageScannerBreakdownTests {
                     last: (input: 47500, cached: 39000, output: 2500)),
             ]))
 
-        var options = CostUsageScanner.Options(
-            codexSessionsRoot: env.codexSessionsRoot,
-            claudeProjectsRoots: nil,
-            cacheRoot: env.cacheRoot)
-        options.refreshMinIntervalSeconds = 0
+        var options = self.options(env: env)
         let coldReport = CostUsageScanner.loadDailyReport(
             provider: .codex,
             since: day,
@@ -5052,15 +4669,11 @@ struct CostUsageScannerBreakdownTests {
             day: day,
             filename: "rollout-\(iso0)-missing-parent.jsonl",
             contents: env.jsonl([
-                [
-                    "type": "session_meta",
-                    "timestamp": iso0,
-                    "payload": [
-                        "id": "child-session",
-                        "forked_from_id": "missing-parent",
-                        "timestamp": iso0,
-                    ],
-                ],
+                self.codexSessionMeta(
+                    timestamp: iso0,
+                    id: "child-session",
+                    forkedFromID: "missing-parent",
+                    forkTimestamp: iso0),
                 self.codexTurnContext(timestamp: iso0, model: model),
                 self.codexTokenCount(
                     timestamp: env.isoString(for: day.addingTimeInterval(1)),
@@ -5096,15 +4709,11 @@ struct CostUsageScannerBreakdownTests {
             day: day,
             filename: "rollout-\(iso0)-missing-parent-replay.jsonl",
             contents: env.jsonl([
-                [
-                    "type": "session_meta",
-                    "timestamp": iso0,
-                    "payload": [
-                        "id": "child-session",
-                        "forked_from_id": "missing-parent",
-                        "timestamp": iso0,
-                    ],
-                ],
+                self.codexSessionMeta(
+                    timestamp: iso0,
+                    id: "child-session",
+                    forkedFromID: "missing-parent",
+                    forkTimestamp: iso0),
                 self.codexTurnContext(timestamp: iso0, model: model),
                 self.codexTokenCount(
                     timestamp: env.isoString(for: day.addingTimeInterval(1)),
@@ -5152,14 +4761,10 @@ struct CostUsageScannerBreakdownTests {
             day: day,
             filename: "rollout-2026-03-11T11-30-27-\(sessionId).jsonl",
             contents: env.jsonl([
-                [
-                    "type": "session_meta",
-                    "payload": [
-                        "id": sessionId,
-                        "forked_from_id": "",
-                        "timestamp": env.isoString(for: day),
-                    ],
-                ],
+                self.codexSessionMeta(
+                    id: sessionId,
+                    forkedFromID: "",
+                    forkTimestamp: env.isoString(for: day)),
                 self.codexTurnContext(timestamp: env.isoString(for: day.addingTimeInterval(1)), model: model),
                 self.codexTokenCount(
                     timestamp: env.isoString(for: day.addingTimeInterval(2)),
@@ -5171,19 +4776,10 @@ struct CostUsageScannerBreakdownTests {
                     total: (input: 125, cached: 12, output: 8)),
             ]))
 
-        var options = CostUsageScanner.Options(
-            codexSessionsRoot: env.codexSessionsRoot,
-            claudeProjectsRoots: nil,
-            cacheRoot: env.cacheRoot)
-        options.refreshMinIntervalSeconds = 0
+        var options = self.options(env: env)
         options.forceRescan = true
 
-        let report = CostUsageScanner.loadDailyReport(
-            provider: .codex,
-            since: day,
-            until: day,
-            now: day,
-            options: options)
+        let report = self.dailyReport(day: day, options: options)
 
         #expect(report.data.count == 1)
         #expect(report.data[0].inputTokens == 125)
@@ -5207,12 +4803,8 @@ struct CostUsageScannerBreakdownTests {
             day: parentDay,
             filename: "rollout-2026-02-27T11-29-28-\(parentSessionId).jsonl",
             contents: env.jsonl([
-                [
-                    "type": "session_meta",
-                    "payload": [
-                        "id": parentSessionId,
-                    ],
-                ],
+                self.codexSessionMeta(
+                    id: parentSessionId),
                 self.codexTurnContext(timestamp: env.isoString(for: parentDay), model: model),
                 self.codexTokenCount(
                     timestamp: env.isoString(for: parentDay.addingTimeInterval(1)),
@@ -5230,14 +4822,10 @@ struct CostUsageScannerBreakdownTests {
             day: childDay,
             filename: "rollout-2026-03-11T11-30-27-\(childSessionId).jsonl",
             contents: env.jsonl([
-                [
-                    "type": "session_meta",
-                    "payload": [
-                        "id": childSessionId,
-                        "forked_from_id": parentSessionId,
-                        "timestamp": forkTs,
-                    ],
-                ],
+                self.codexSessionMeta(
+                    id: childSessionId,
+                    forkedFromID: parentSessionId,
+                    forkTimestamp: forkTs),
                 self.codexTurnContext(timestamp: env.isoString(for: childDay), model: model),
                 self.codexTokenCount(
                     timestamp: env.isoString(for: childDay.addingTimeInterval(1)),
@@ -5249,19 +4837,10 @@ struct CostUsageScannerBreakdownTests {
                     total: (input: 170, cached: 0, output: 0)),
             ]))
 
-        var options = CostUsageScanner.Options(
-            codexSessionsRoot: env.codexSessionsRoot,
-            claudeProjectsRoots: nil,
-            cacheRoot: env.cacheRoot)
-        options.refreshMinIntervalSeconds = 0
+        var options = self.options(env: env)
         options.forceRescan = true
 
-        let report = CostUsageScanner.loadDailyReport(
-            provider: .codex,
-            since: childDay,
-            until: childDay,
-            now: childDay,
-            options: options)
+        let report = self.dailyReport(day: childDay, options: options)
 
         #expect(report.data.count == 1)
         #expect(report.data[0].inputTokens == 30)
@@ -5291,130 +4870,46 @@ struct CostUsageScannerBreakdownTests {
             day: parentDay,
             filename: "rollout-2026-02-27T11-29-28-\(parentSessionId).jsonl",
             contents: env.jsonl([
-                [
-                    "type": "session_meta",
-                    "payload": [
-                        "id": parentSessionId,
-                    ],
-                ],
-                [
-                    "type": "turn_context",
-                    "timestamp": parentTs0,
-                    "payload": [
-                        "model": model,
-                    ],
-                ],
-                [
-                    "type": "event_msg",
-                    "timestamp": parentTs1,
-                    "payload": [
-                        "type": "token_count",
-                        "info": [
-                            "total_token_usage": [
-                                "input_tokens": 10,
-                                "cached_input_tokens": 2,
-                                "output_tokens": 1,
-                            ],
-                            "model": model,
-                        ],
-                    ],
-                ],
-                [
-                    "type": "event_msg",
-                    "timestamp": parentTs2,
-                    "payload": [
-                        "type": "token_count",
-                        "info": [
-                            "total_token_usage": [
-                                "input_tokens": 20,
-                                "cached_input_tokens": 5,
-                                "output_tokens": 2,
-                            ],
-                            "model": model,
-                        ],
-                    ],
-                ],
+                self.codexSessionMeta(
+                    id: parentSessionId),
+                self.codexTurnContext(timestamp: parentTs0, model: model),
+                self.codexTokenCount(
+                    timestamp: parentTs1,
+                    model: model,
+                    total: (input: 10, cached: 2, output: 1)),
+                self.codexTokenCount(
+                    timestamp: parentTs2,
+                    model: model,
+                    total: (input: 20, cached: 5, output: 2)),
             ]))
 
         _ = try env.writeCodexSessionFile(
             day: childDay,
             filename: "rollout-2026-03-11T11-30-27-\(childSessionId).jsonl",
             contents: env.jsonl([
-                [
-                    "type": "session_meta",
-                    "payload": [
-                        "id": childSessionId,
-                        "forked_from_id": parentSessionId,
-                        "timestamp": forkTs,
-                    ],
-                ],
-                [
-                    "type": "turn_context",
-                    "timestamp": childDay.ISO8601Format(),
-                    "payload": [
-                        "model": model,
-                    ],
-                ],
-                [
-                    "type": "event_msg",
-                    "timestamp": childTs1,
-                    "payload": [
-                        "type": "token_count",
-                        "info": [
-                            "last_token_usage": [
-                                "input_tokens": 10,
-                                "cached_input_tokens": 2,
-                                "output_tokens": 1,
-                            ],
-                            "model": model,
-                        ],
-                    ],
-                ],
-                [
-                    "type": "event_msg",
-                    "timestamp": childTs2,
-                    "payload": [
-                        "type": "token_count",
-                        "info": [
-                            "last_token_usage": [
-                                "input_tokens": 10,
-                                "cached_input_tokens": 3,
-                                "output_tokens": 1,
-                            ],
-                            "model": model,
-                        ],
-                    ],
-                ],
-                [
-                    "type": "event_msg",
-                    "timestamp": childTs3,
-                    "payload": [
-                        "type": "token_count",
-                        "info": [
-                            "last_token_usage": [
-                                "input_tokens": 7,
-                                "cached_input_tokens": 2,
-                                "output_tokens": 2,
-                            ],
-                            "model": model,
-                        ],
-                    ],
-                ],
+                self.codexSessionMeta(
+                    id: childSessionId,
+                    forkedFromID: parentSessionId,
+                    forkTimestamp: forkTs),
+                self.codexTurnContext(timestamp: childDay.ISO8601Format(), model: model),
+                self.codexTokenCount(
+                    timestamp: childTs1,
+                    model: model,
+                    last: (input: 10, cached: 2, output: 1)),
+                self.codexTokenCount(
+                    timestamp: childTs2,
+                    model: model,
+                    last: (input: 10, cached: 3, output: 1)),
+                self.codexTokenCount(
+                    timestamp: childTs3,
+                    model: model,
+                    last: (input: 7, cached: 2, output: 2)),
             ]))
 
-        var options = CostUsageScanner.Options(
-            codexSessionsRoot: env.codexSessionsRoot,
-            claudeProjectsRoots: nil,
-            cacheRoot: env.cacheRoot)
-        options.refreshMinIntervalSeconds = 0
+        var options = self.options(env: env)
         options.forceRescan = true
 
-        let report = CostUsageScanner.loadDailyReport(
-            provider: .codex,
-            since: childDay,
-            until: childDay,
-            now: childDay,
-            options: options)
+        let report = self.dailyReport(day: childDay, options: options)
 
         let expectedCost = CostUsagePricing.codexCostUSD(
             model: model,
@@ -5430,7 +4925,6 @@ struct CostUsageScannerBreakdownTests {
     }
 
     @Test
-    // swiftlint:disable:next function_body_length
     func `codex forked child ignores replayed parent prefix sequence`() throws {
         let env = try CostUsageTestEnvironment()
         defer { env.cleanup() }
@@ -5443,64 +4937,21 @@ struct CostUsageScannerBreakdownTests {
         let forkTs = env.isoString(for: parentDay.addingTimeInterval(5))
 
         let parentEvents: [[String: Any]] = [
-            [
-                "type": "session_meta",
-                "payload": [
-                    "id": parentSessionId,
-                ],
-            ],
-            [
-                "type": "turn_context",
-                "timestamp": env.isoString(for: parentDay),
-                "payload": [
-                    "model": model,
-                ],
-            ],
-            [
-                "type": "event_msg",
-                "timestamp": env.isoString(for: parentDay.addingTimeInterval(1)),
-                "payload": [
-                    "type": "token_count",
-                    "info": [
-                        "total_token_usage": [
-                            "input_tokens": 10,
-                            "cached_input_tokens": 2,
-                            "output_tokens": 1,
-                        ],
-                        "model": model,
-                    ],
-                ],
-            ],
-            [
-                "type": "event_msg",
-                "timestamp": env.isoString(for: parentDay.addingTimeInterval(2)),
-                "payload": [
-                    "type": "token_count",
-                    "info": [
-                        "total_token_usage": [
-                            "input_tokens": 20,
-                            "cached_input_tokens": 5,
-                            "output_tokens": 2,
-                        ],
-                        "model": model,
-                    ],
-                ],
-            ],
-            [
-                "type": "event_msg",
-                "timestamp": env.isoString(for: parentDay.addingTimeInterval(3)),
-                "payload": [
-                    "type": "token_count",
-                    "info": [
-                        "total_token_usage": [
-                            "input_tokens": 30,
-                            "cached_input_tokens": 8,
-                            "output_tokens": 3,
-                        ],
-                        "model": model,
-                    ],
-                ],
-            ],
+            self.codexSessionMeta(
+                id: parentSessionId),
+            self.codexTurnContext(timestamp: env.isoString(for: parentDay), model: model),
+            self.codexTokenCount(
+                timestamp: env.isoString(for: parentDay.addingTimeInterval(1)),
+                model: model,
+                total: (input: 10, cached: 2, output: 1)),
+            self.codexTokenCount(
+                timestamp: env.isoString(for: parentDay.addingTimeInterval(2)),
+                model: model,
+                total: (input: 20, cached: 5, output: 2)),
+            self.codexTokenCount(
+                timestamp: env.isoString(for: parentDay.addingTimeInterval(3)),
+                model: model,
+                total: (input: 30, cached: 8, output: 3)),
         ]
         _ = try env.writeCodexSessionFile(
             day: parentDay,
@@ -5508,130 +4959,45 @@ struct CostUsageScannerBreakdownTests {
             contents: env.jsonl(parentEvents))
 
         let childEvents: [[String: Any]] = [
-            [
-                "type": "session_meta",
-                "payload": [
-                    "id": childSessionId,
-                    "forked_from_id": parentSessionId,
-                    "timestamp": forkTs,
-                ],
-            ],
-            [
-                "type": "turn_context",
-                "timestamp": env.isoString(for: childDay),
-                "payload": [
-                    "model": model,
-                ],
-            ],
-            [
-                "type": "event_msg",
-                "timestamp": env.isoString(for: childDay.addingTimeInterval(1)),
-                "payload": [
-                    "type": "token_count",
-                    "info": [
-                        "total_token_usage": [
-                            "input_tokens": 10,
-                            "cached_input_tokens": 2,
-                            "output_tokens": 1,
-                        ],
-                        "model": model,
-                    ],
-                ],
-            ],
-            [
-                "type": "event_msg",
-                "timestamp": env.isoString(for: childDay.addingTimeInterval(2)),
-                "payload": [
-                    "type": "token_count",
-                    "info": [
-                        "total_token_usage": [
-                            "input_tokens": 20,
-                            "cached_input_tokens": 5,
-                            "output_tokens": 2,
-                        ],
-                        "model": model,
-                    ],
-                ],
-            ],
-            [
-                "type": "event_msg",
-                "timestamp": env.isoString(for: childDay.addingTimeInterval(3)),
-                "payload": [
-                    "type": "token_count",
-                    "info": [
-                        "total_token_usage": [
-                            "input_tokens": 30,
-                            "cached_input_tokens": 8,
-                            "output_tokens": 3,
-                        ],
-                        "model": model,
-                    ],
-                ],
-            ],
-            [
-                "type": "event_msg",
-                "timestamp": env.isoString(for: childDay.addingTimeInterval(4)),
-                "payload": [
-                    "type": "token_count",
-                    "info": [
-                        "total_token_usage": [
-                            "input_tokens": 30,
-                            "cached_input_tokens": 8,
-                            "output_tokens": 3,
-                        ],
-                        "model": model,
-                    ],
-                ],
-            ],
-            [
-                "type": "event_msg",
-                "timestamp": env.isoString(for: childDay.addingTimeInterval(5)),
-                "payload": [
-                    "type": "token_count",
-                    "info": [
-                        "total_token_usage": [
-                            "input_tokens": 35,
-                            "cached_input_tokens": 9,
-                            "output_tokens": 4,
-                        ],
-                        "model": model,
-                    ],
-                ],
-            ],
-            [
-                "type": "event_msg",
-                "timestamp": env.isoString(for: childDay.addingTimeInterval(6)),
-                "payload": [
-                    "type": "token_count",
-                    "info": [
-                        "total_token_usage": [
-                            "input_tokens": 42,
-                            "cached_input_tokens": 11,
-                            "output_tokens": 5,
-                        ],
-                        "model": model,
-                    ],
-                ],
-            ],
+            self.codexSessionMeta(
+                id: childSessionId,
+                forkedFromID: parentSessionId,
+                forkTimestamp: forkTs),
+            self.codexTurnContext(timestamp: env.isoString(for: childDay), model: model),
+            self.codexTokenCount(
+                timestamp: env.isoString(for: childDay.addingTimeInterval(1)),
+                model: model,
+                total: (input: 10, cached: 2, output: 1)),
+            self.codexTokenCount(
+                timestamp: env.isoString(for: childDay.addingTimeInterval(2)),
+                model: model,
+                total: (input: 20, cached: 5, output: 2)),
+            self.codexTokenCount(
+                timestamp: env.isoString(for: childDay.addingTimeInterval(3)),
+                model: model,
+                total: (input: 30, cached: 8, output: 3)),
+            self.codexTokenCount(
+                timestamp: env.isoString(for: childDay.addingTimeInterval(4)),
+                model: model,
+                total: (input: 30, cached: 8, output: 3)),
+            self.codexTokenCount(
+                timestamp: env.isoString(for: childDay.addingTimeInterval(5)),
+                model: model,
+                total: (input: 35, cached: 9, output: 4)),
+            self.codexTokenCount(
+                timestamp: env.isoString(for: childDay.addingTimeInterval(6)),
+                model: model,
+                total: (input: 42, cached: 11, output: 5)),
         ]
         _ = try env.writeCodexSessionFile(
             day: childDay,
             filename: "rollout-2026-03-11T11-30-27-\(childSessionId).jsonl",
             contents: env.jsonl(childEvents))
 
-        var options = CostUsageScanner.Options(
-            codexSessionsRoot: env.codexSessionsRoot,
-            claudeProjectsRoots: nil,
-            cacheRoot: env.cacheRoot)
-        options.refreshMinIntervalSeconds = 0
+        var options = self.options(env: env)
         options.forceRescan = true
 
-        let report = CostUsageScanner.loadDailyReport(
-            provider: .codex,
-            since: childDay,
-            until: childDay,
-            now: childDay,
-            options: options)
+        let report = self.dailyReport(day: childDay, options: options)
 
         let expectedCost = CostUsagePricing.codexCostUSD(
             model: "gpt-5.2-codex",
@@ -5647,7 +5013,6 @@ struct CostUsageScannerBreakdownTests {
     }
 
     @Test
-    // swiftlint:disable:next function_body_length
     func `codex forked child subtracts inherited replay even when session meta appears late`() throws {
         let env = try CostUsageTestEnvironment()
         defer { env.cleanup() }
@@ -5660,64 +5025,21 @@ struct CostUsageScannerBreakdownTests {
         let forkTs = env.isoString(for: parentDay.addingTimeInterval(5))
 
         let parentEvents: [[String: Any]] = [
-            [
-                "type": "session_meta",
-                "payload": [
-                    "id": parentSessionId,
-                ],
-            ],
-            [
-                "type": "turn_context",
-                "timestamp": env.isoString(for: parentDay),
-                "payload": [
-                    "model": model,
-                ],
-            ],
-            [
-                "type": "event_msg",
-                "timestamp": env.isoString(for: parentDay.addingTimeInterval(1)),
-                "payload": [
-                    "type": "token_count",
-                    "info": [
-                        "total_token_usage": [
-                            "input_tokens": 10,
-                            "cached_input_tokens": 2,
-                            "output_tokens": 1,
-                        ],
-                        "model": model,
-                    ],
-                ],
-            ],
-            [
-                "type": "event_msg",
-                "timestamp": env.isoString(for: parentDay.addingTimeInterval(2)),
-                "payload": [
-                    "type": "token_count",
-                    "info": [
-                        "total_token_usage": [
-                            "input_tokens": 20,
-                            "cached_input_tokens": 5,
-                            "output_tokens": 2,
-                        ],
-                        "model": model,
-                    ],
-                ],
-            ],
-            [
-                "type": "event_msg",
-                "timestamp": env.isoString(for: parentDay.addingTimeInterval(3)),
-                "payload": [
-                    "type": "token_count",
-                    "info": [
-                        "total_token_usage": [
-                            "input_tokens": 30,
-                            "cached_input_tokens": 8,
-                            "output_tokens": 3,
-                        ],
-                        "model": model,
-                    ],
-                ],
-            ],
+            self.codexSessionMeta(
+                id: parentSessionId),
+            self.codexTurnContext(timestamp: env.isoString(for: parentDay), model: model),
+            self.codexTokenCount(
+                timestamp: env.isoString(for: parentDay.addingTimeInterval(1)),
+                model: model,
+                total: (input: 10, cached: 2, output: 1)),
+            self.codexTokenCount(
+                timestamp: env.isoString(for: parentDay.addingTimeInterval(2)),
+                model: model,
+                total: (input: 20, cached: 5, output: 2)),
+            self.codexTokenCount(
+                timestamp: env.isoString(for: parentDay.addingTimeInterval(3)),
+                model: model,
+                total: (input: 30, cached: 8, output: 3)),
         ]
         _ = try env.writeCodexSessionFile(
             day: parentDay,
@@ -5725,115 +5047,41 @@ struct CostUsageScannerBreakdownTests {
             contents: env.jsonl(parentEvents))
 
         let childEvents: [[String: Any]] = [
-            [
-                "type": "turn_context",
-                "timestamp": env.isoString(for: childDay),
-                "payload": [
-                    "model": model,
-                ],
-            ],
-            [
-                "type": "event_msg",
-                "timestamp": env.isoString(for: childDay.addingTimeInterval(1)),
-                "payload": [
-                    "type": "token_count",
-                    "info": [
-                        "total_token_usage": [
-                            "input_tokens": 10,
-                            "cached_input_tokens": 2,
-                            "output_tokens": 1,
-                        ],
-                        "model": model,
-                    ],
-                ],
-            ],
-            [
-                "type": "event_msg",
-                "timestamp": env.isoString(for: childDay.addingTimeInterval(2)),
-                "payload": [
-                    "type": "token_count",
-                    "info": [
-                        "total_token_usage": [
-                            "input_tokens": 20,
-                            "cached_input_tokens": 5,
-                            "output_tokens": 2,
-                        ],
-                        "model": model,
-                    ],
-                ],
-            ],
-            [
-                "type": "event_msg",
-                "timestamp": env.isoString(for: childDay.addingTimeInterval(3)),
-                "payload": [
-                    "type": "token_count",
-                    "info": [
-                        "total_token_usage": [
-                            "input_tokens": 30,
-                            "cached_input_tokens": 8,
-                            "output_tokens": 3,
-                        ],
-                        "model": model,
-                    ],
-                ],
-            ],
-            [
-                "type": "session_meta",
-                "payload": [
-                    "id": childSessionId,
-                    "forked_from_id": parentSessionId,
-                    "timestamp": forkTs,
-                ],
-            ],
-            [
-                "type": "event_msg",
-                "timestamp": env.isoString(for: childDay.addingTimeInterval(4)),
-                "payload": [
-                    "type": "token_count",
-                    "info": [
-                        "total_token_usage": [
-                            "input_tokens": 35,
-                            "cached_input_tokens": 9,
-                            "output_tokens": 4,
-                        ],
-                        "model": model,
-                    ],
-                ],
-            ],
-            [
-                "type": "event_msg",
-                "timestamp": env.isoString(for: childDay.addingTimeInterval(5)),
-                "payload": [
-                    "type": "token_count",
-                    "info": [
-                        "total_token_usage": [
-                            "input_tokens": 42,
-                            "cached_input_tokens": 11,
-                            "output_tokens": 5,
-                        ],
-                        "model": model,
-                    ],
-                ],
-            ],
+            self.codexTurnContext(timestamp: env.isoString(for: childDay), model: model),
+            self.codexTokenCount(
+                timestamp: env.isoString(for: childDay.addingTimeInterval(1)),
+                model: model,
+                total: (input: 10, cached: 2, output: 1)),
+            self.codexTokenCount(
+                timestamp: env.isoString(for: childDay.addingTimeInterval(2)),
+                model: model,
+                total: (input: 20, cached: 5, output: 2)),
+            self.codexTokenCount(
+                timestamp: env.isoString(for: childDay.addingTimeInterval(3)),
+                model: model,
+                total: (input: 30, cached: 8, output: 3)),
+            self.codexSessionMeta(
+                id: childSessionId,
+                forkedFromID: parentSessionId,
+                forkTimestamp: forkTs),
+            self.codexTokenCount(
+                timestamp: env.isoString(for: childDay.addingTimeInterval(4)),
+                model: model,
+                total: (input: 35, cached: 9, output: 4)),
+            self.codexTokenCount(
+                timestamp: env.isoString(for: childDay.addingTimeInterval(5)),
+                model: model,
+                total: (input: 42, cached: 11, output: 5)),
         ]
         _ = try env.writeCodexSessionFile(
             day: childDay,
             filename: "rollout-2026-03-11T11-30-27-\(childSessionId).jsonl",
             contents: env.jsonl(childEvents))
 
-        var options = CostUsageScanner.Options(
-            codexSessionsRoot: env.codexSessionsRoot,
-            claudeProjectsRoots: nil,
-            cacheRoot: env.cacheRoot)
-        options.refreshMinIntervalSeconds = 0
+        var options = self.options(env: env)
         options.forceRescan = true
 
-        let report = CostUsageScanner.loadDailyReport(
-            provider: .codex,
-            since: childDay,
-            until: childDay,
-            now: childDay,
-            options: options)
+        let report = self.dailyReport(day: childDay, options: options)
 
         let expectedCost = CostUsagePricing.codexCostUSD(
             model: "gpt-5.2-codex",
@@ -5861,49 +5109,17 @@ struct CostUsageScannerBreakdownTests {
         let forkTs = env.isoString(for: parentDay.addingTimeInterval(3))
 
         let parentContents = try env.jsonl([
-            [
-                "type": "session_meta",
-                "payload": [
-                    "id": parentSessionId,
-                ],
-            ],
-            [
-                "type": "turn_context",
-                "timestamp": env.isoString(for: parentDay),
-                "payload": [
-                    "model": model,
-                ],
-            ],
-            [
-                "type": "event_msg",
-                "timestamp": env.isoString(for: parentDay.addingTimeInterval(1)),
-                "payload": [
-                    "type": "token_count",
-                    "info": [
-                        "total_token_usage": [
-                            "input_tokens": 10,
-                            "cached_input_tokens": 2,
-                            "output_tokens": 1,
-                        ],
-                        "model": model,
-                    ],
-                ],
-            ],
-            [
-                "type": "event_msg",
-                "timestamp": env.isoString(for: parentDay.addingTimeInterval(2)),
-                "payload": [
-                    "type": "token_count",
-                    "info": [
-                        "total_token_usage": [
-                            "input_tokens": 20,
-                            "cached_input_tokens": 5,
-                            "output_tokens": 2,
-                        ],
-                        "model": model,
-                    ],
-                ],
-            ],
+            self.codexSessionMeta(
+                id: parentSessionId),
+            self.codexTurnContext(timestamp: env.isoString(for: parentDay), model: model),
+            self.codexTokenCount(
+                timestamp: env.isoString(for: parentDay.addingTimeInterval(1)),
+                model: model,
+                total: (input: 10, cached: 2, output: 1)),
+            self.codexTokenCount(
+                timestamp: env.isoString(for: parentDay.addingTimeInterval(2)),
+                model: model,
+                total: (input: 20, cached: 5, output: 2)),
         ])
 
         let parentTarget = env.root.appendingPathComponent("parent-target.jsonl", isDirectory: false)
@@ -5924,66 +5140,25 @@ struct CostUsageScannerBreakdownTests {
             day: childDay,
             filename: "rollout-2026-03-11T11-30-27-\(childSessionId).jsonl",
             contents: env.jsonl([
-                [
-                    "type": "session_meta",
-                    "payload": [
-                        "id": childSessionId,
-                        "forked_from_id": parentSessionId,
-                        "timestamp": forkTs,
-                    ],
-                ],
-                [
-                    "type": "turn_context",
-                    "timestamp": env.isoString(for: childDay),
-                    "payload": [
-                        "model": model,
-                    ],
-                ],
-                [
-                    "type": "event_msg",
-                    "timestamp": env.isoString(for: childDay.addingTimeInterval(1)),
-                    "payload": [
-                        "type": "token_count",
-                        "info": [
-                            "total_token_usage": [
-                                "input_tokens": 20,
-                                "cached_input_tokens": 5,
-                                "output_tokens": 2,
-                            ],
-                            "model": model,
-                        ],
-                    ],
-                ],
-                [
-                    "type": "event_msg",
-                    "timestamp": env.isoString(for: childDay.addingTimeInterval(2)),
-                    "payload": [
-                        "type": "token_count",
-                        "info": [
-                            "total_token_usage": [
-                                "input_tokens": 27,
-                                "cached_input_tokens": 7,
-                                "output_tokens": 4,
-                            ],
-                            "model": model,
-                        ],
-                    ],
-                ],
+                self.codexSessionMeta(
+                    id: childSessionId,
+                    forkedFromID: parentSessionId,
+                    forkTimestamp: forkTs),
+                self.codexTurnContext(timestamp: env.isoString(for: childDay), model: model),
+                self.codexTokenCount(
+                    timestamp: env.isoString(for: childDay.addingTimeInterval(1)),
+                    model: model,
+                    total: (input: 20, cached: 5, output: 2)),
+                self.codexTokenCount(
+                    timestamp: env.isoString(for: childDay.addingTimeInterval(2)),
+                    model: model,
+                    total: (input: 27, cached: 7, output: 4)),
             ]))
 
-        var options = CostUsageScanner.Options(
-            codexSessionsRoot: env.codexSessionsRoot,
-            claudeProjectsRoots: nil,
-            cacheRoot: env.cacheRoot)
-        options.refreshMinIntervalSeconds = 0
+        var options = self.options(env: env)
         options.forceRescan = true
 
-        let report = CostUsageScanner.loadDailyReport(
-            provider: .codex,
-            since: childDay,
-            until: childDay,
-            now: childDay,
-            options: options)
+        let report = self.dailyReport(day: childDay, options: options)
 
         let expectedCost = CostUsagePricing.codexCostUSD(
             model: "gpt-5.2-codex",
@@ -5999,7 +5174,6 @@ struct CostUsageScannerBreakdownTests {
     }
 
     @Test
-    // swiftlint:disable:next function_body_length
     func `codex forked child resolves parent by exact session meta id`() throws {
         let env = try CostUsageTestEnvironment()
         defer { env.cleanup() }
@@ -6016,149 +5190,55 @@ struct CostUsageScannerBreakdownTests {
             day: parentDay,
             filename: "rollout-2026-02-27T11-29-28-\(wrongParentSessionId).jsonl",
             contents: env.jsonl([
-                [
-                    "type": "session_meta",
-                    "payload": [
-                        "id": wrongParentSessionId,
-                    ],
-                ],
-                [
-                    "type": "turn_context",
-                    "timestamp": env.isoString(for: parentDay),
-                    "payload": [
-                        "model": model,
-                    ],
-                ],
-                [
-                    "type": "event_msg",
-                    "timestamp": env.isoString(for: parentDay.addingTimeInterval(1)),
-                    "payload": [
-                        "type": "token_count",
-                        "info": [
-                            "total_token_usage": [
-                                "input_tokens": 1000,
-                                "cached_input_tokens": 100,
-                                "output_tokens": 100,
-                            ],
-                            "model": model,
-                        ],
-                    ],
-                ],
+                self.codexSessionMeta(
+                    id: wrongParentSessionId),
+                self.codexTurnContext(timestamp: env.isoString(for: parentDay), model: model),
+                self.codexTokenCount(
+                    timestamp: env.isoString(for: parentDay.addingTimeInterval(1)),
+                    model: model,
+                    total: (input: 1000, cached: 100, output: 100)),
             ]))
 
         _ = try env.writeCodexSessionFile(
             day: parentDay,
             filename: "rollout-2026-02-27T11-29-29-\(wantedParentSessionId).jsonl",
             contents: env.jsonl([
-                [
-                    "type": "session_meta",
-                    "payload": [
-                        "id": wantedParentSessionId,
-                    ],
-                ],
-                [
-                    "type": "turn_context",
-                    "timestamp": env.isoString(for: parentDay),
-                    "payload": [
-                        "model": model,
-                    ],
-                ],
-                [
-                    "type": "event_msg",
-                    "timestamp": env.isoString(for: parentDay.addingTimeInterval(1)),
-                    "payload": [
-                        "type": "token_count",
-                        "info": [
-                            "total_token_usage": [
-                                "input_tokens": 20,
-                                "cached_input_tokens": 5,
-                                "output_tokens": 2,
-                            ],
-                            "model": model,
-                        ],
-                    ],
-                ],
-                [
-                    "type": "event_msg",
-                    "timestamp": env.isoString(for: parentDay.addingTimeInterval(2)),
-                    "payload": [
-                        "type": "token_count",
-                        "info": [
-                            "total_token_usage": [
-                                "input_tokens": 30,
-                                "cached_input_tokens": 8,
-                                "output_tokens": 3,
-                            ],
-                            "model": model,
-                        ],
-                    ],
-                ],
+                self.codexSessionMeta(
+                    id: wantedParentSessionId),
+                self.codexTurnContext(timestamp: env.isoString(for: parentDay), model: model),
+                self.codexTokenCount(
+                    timestamp: env.isoString(for: parentDay.addingTimeInterval(1)),
+                    model: model,
+                    total: (input: 20, cached: 5, output: 2)),
+                self.codexTokenCount(
+                    timestamp: env.isoString(for: parentDay.addingTimeInterval(2)),
+                    model: model,
+                    total: (input: 30, cached: 8, output: 3)),
             ]))
 
         _ = try env.writeCodexSessionFile(
             day: childDay,
             filename: "rollout-2026-03-11T11-30-27-\(childSessionId).jsonl",
             contents: env.jsonl([
-                [
-                    "type": "session_meta",
-                    "payload": [
-                        "id": childSessionId,
-                        "forked_from_id": wantedParentSessionId,
-                        "timestamp": forkTs,
-                    ],
-                ],
-                [
-                    "type": "turn_context",
-                    "timestamp": env.isoString(for: childDay),
-                    "payload": [
-                        "model": model,
-                    ],
-                ],
-                [
-                    "type": "event_msg",
-                    "timestamp": env.isoString(for: childDay.addingTimeInterval(1)),
-                    "payload": [
-                        "type": "token_count",
-                        "info": [
-                            "total_token_usage": [
-                                "input_tokens": 35,
-                                "cached_input_tokens": 9,
-                                "output_tokens": 4,
-                            ],
-                            "model": model,
-                        ],
-                    ],
-                ],
-                [
-                    "type": "event_msg",
-                    "timestamp": env.isoString(for: childDay.addingTimeInterval(2)),
-                    "payload": [
-                        "type": "token_count",
-                        "info": [
-                            "total_token_usage": [
-                                "input_tokens": 42,
-                                "cached_input_tokens": 11,
-                                "output_tokens": 5,
-                            ],
-                            "model": model,
-                        ],
-                    ],
-                ],
+                self.codexSessionMeta(
+                    id: childSessionId,
+                    forkedFromID: wantedParentSessionId,
+                    forkTimestamp: forkTs),
+                self.codexTurnContext(timestamp: env.isoString(for: childDay), model: model),
+                self.codexTokenCount(
+                    timestamp: env.isoString(for: childDay.addingTimeInterval(1)),
+                    model: model,
+                    total: (input: 35, cached: 9, output: 4)),
+                self.codexTokenCount(
+                    timestamp: env.isoString(for: childDay.addingTimeInterval(2)),
+                    model: model,
+                    total: (input: 42, cached: 11, output: 5)),
             ]))
 
-        var options = CostUsageScanner.Options(
-            codexSessionsRoot: env.codexSessionsRoot,
-            claudeProjectsRoots: nil,
-            cacheRoot: env.cacheRoot)
-        options.refreshMinIntervalSeconds = 0
+        var options = self.options(env: env)
         options.forceRescan = true
 
-        let report = CostUsageScanner.loadDailyReport(
-            provider: .codex,
-            since: childDay,
-            until: childDay,
-            now: childDay,
-            options: options)
+        let report = self.dailyReport(day: childDay, options: options)
 
         let expectedCost = CostUsagePricing.codexCostUSD(
             model: "gpt-5.2-codex",
@@ -6188,115 +5268,42 @@ struct CostUsageScannerBreakdownTests {
             day: parentDay,
             filename: "rollout-2026-02-27T11-29-28-\(parentSessionId).jsonl",
             contents: env.jsonl([
-                [
-                    "type": "session_meta",
-                    "payload": [
-                        "id": parentSessionId,
-                    ],
-                ],
-                [
-                    "type": "turn_context",
-                    "timestamp": "2026-02-27T23:59:58Z",
-                    "payload": [
-                        "model": model,
-                    ],
-                ],
-                [
-                    "type": "event_msg",
-                    "timestamp": "2026-02-27T23:59:59Z",
-                    "payload": [
-                        "type": "token_count",
-                        "info": [
-                            "total_token_usage": [
-                                "input_tokens": 20,
-                                "cached_input_tokens": 5,
-                                "output_tokens": 2,
-                            ],
-                            "model": model,
-                        ],
-                    ],
-                ],
-                [
-                    "type": "event_msg",
-                    "timestamp": "2026-02-28T00:00:01Z",
-                    "payload": [
-                        "type": "token_count",
-                        "info": [
-                            "total_token_usage": [
-                                "input_tokens": 100,
-                                "cached_input_tokens": 20,
-                                "output_tokens": 10,
-                            ],
-                            "model": model,
-                        ],
-                    ],
-                ],
+                self.codexSessionMeta(
+                    id: parentSessionId),
+                self.codexTurnContext(timestamp: "2026-02-27T23:59:58Z", model: model),
+                self.codexTokenCount(
+                    timestamp: "2026-02-27T23:59:59Z",
+                    model: model,
+                    total: (input: 20, cached: 5, output: 2)),
+                self.codexTokenCount(
+                    timestamp: "2026-02-28T00:00:01Z",
+                    model: model,
+                    total: (input: 100, cached: 20, output: 10)),
             ]))
 
         _ = try env.writeCodexSessionFile(
             day: childDay,
             filename: "rollout-2026-03-11T11-30-27-\(childSessionId).jsonl",
             contents: env.jsonl([
-                [
-                    "type": "session_meta",
-                    "payload": [
-                        "id": childSessionId,
-                        "forked_from_id": parentSessionId,
-                        "timestamp": "2026-02-28T08:00:00+08:00",
-                    ],
-                ],
-                [
-                    "type": "turn_context",
-                    "timestamp": env.isoString(for: childDay),
-                    "payload": [
-                        "model": model,
-                    ],
-                ],
-                [
-                    "type": "event_msg",
-                    "timestamp": env.isoString(for: childDay.addingTimeInterval(1)),
-                    "payload": [
-                        "type": "token_count",
-                        "info": [
-                            "total_token_usage": [
-                                "input_tokens": 25,
-                                "cached_input_tokens": 7,
-                                "output_tokens": 4,
-                            ],
-                            "model": model,
-                        ],
-                    ],
-                ],
-                [
-                    "type": "event_msg",
-                    "timestamp": env.isoString(for: childDay.addingTimeInterval(2)),
-                    "payload": [
-                        "type": "token_count",
-                        "info": [
-                            "total_token_usage": [
-                                "input_tokens": 30,
-                                "cached_input_tokens": 10,
-                                "output_tokens": 6,
-                            ],
-                            "model": model,
-                        ],
-                    ],
-                ],
+                self.codexSessionMeta(
+                    id: childSessionId,
+                    forkedFromID: parentSessionId,
+                    forkTimestamp: "2026-02-28T08:00:00+08:00"),
+                self.codexTurnContext(timestamp: env.isoString(for: childDay), model: model),
+                self.codexTokenCount(
+                    timestamp: env.isoString(for: childDay.addingTimeInterval(1)),
+                    model: model,
+                    total: (input: 25, cached: 7, output: 4)),
+                self.codexTokenCount(
+                    timestamp: env.isoString(for: childDay.addingTimeInterval(2)),
+                    model: model,
+                    total: (input: 30, cached: 10, output: 6)),
             ]))
 
-        var options = CostUsageScanner.Options(
-            codexSessionsRoot: env.codexSessionsRoot,
-            claudeProjectsRoots: nil,
-            cacheRoot: env.cacheRoot)
-        options.refreshMinIntervalSeconds = 0
+        var options = self.options(env: env)
         options.forceRescan = true
 
-        let report = CostUsageScanner.loadDailyReport(
-            provider: .codex,
-            since: childDay,
-            until: childDay,
-            now: childDay,
-            options: options)
+        let report = self.dailyReport(day: childDay, options: options)
 
         let expectedCost = CostUsagePricing.codexCostUSD(
             model: model,
@@ -6324,72 +5331,29 @@ struct CostUsageScannerBreakdownTests {
             day: reportDay,
             filename: "rollout-2026-03-11T11-30-27-session-recent.jsonl",
             contents: env.jsonl([
-                [
-                    "type": "turn_context",
-                    "timestamp": env.isoString(for: reportDay),
-                    "payload": [
-                        "model": model,
-                    ],
-                ],
-                [
-                    "type": "event_msg",
-                    "timestamp": env.isoString(for: reportDay.addingTimeInterval(1)),
-                    "payload": [
-                        "type": "token_count",
-                        "info": [
-                            "last_token_usage": [
-                                "input_tokens": 7,
-                                "cached_input_tokens": 2,
-                                "output_tokens": 2,
-                            ],
-                            "model": model,
-                        ],
-                    ],
-                ],
+                self.codexTurnContext(timestamp: env.isoString(for: reportDay), model: model),
+                self.codexTokenCount(
+                    timestamp: env.isoString(for: reportDay.addingTimeInterval(1)),
+                    model: model,
+                    last: (input: 7, cached: 2, output: 2)),
             ]))
 
         let archivedURL = try env.writeCodexArchivedSessionFile(
             filename: "rollout-2025-01-01T12-00-00-session-archived.jsonl",
             contents: env.jsonl([
-                [
-                    "type": "turn_context",
-                    "timestamp": env.isoString(for: archivedDay),
-                    "payload": [
-                        "model": model,
-                    ],
-                ],
-                [
-                    "type": "event_msg",
-                    "timestamp": env.isoString(for: archivedDay.addingTimeInterval(1)),
-                    "payload": [
-                        "type": "token_count",
-                        "info": [
-                            "last_token_usage": [
-                                "input_tokens": 100,
-                                "cached_input_tokens": 10,
-                                "output_tokens": 5,
-                            ],
-                            "model": model,
-                        ],
-                    ],
-                ],
+                self.codexTurnContext(timestamp: env.isoString(for: archivedDay), model: model),
+                self.codexTokenCount(
+                    timestamp: env.isoString(for: archivedDay.addingTimeInterval(1)),
+                    model: model,
+                    last: (input: 100, cached: 10, output: 5)),
             ]))
         try FileManager.default.setAttributes(
             [.modificationDate: archivedDay],
             ofItemAtPath: archivedURL.path)
 
-        var options = CostUsageScanner.Options(
-            codexSessionsRoot: env.codexSessionsRoot,
-            claudeProjectsRoots: nil,
-            cacheRoot: env.cacheRoot)
-        options.refreshMinIntervalSeconds = 0
+        let options = self.options(env: env)
 
-        let report = CostUsageScanner.loadDailyReport(
-            provider: .codex,
-            since: reportDay,
-            until: reportDay,
-            now: reportDay,
-            options: options)
+        let report = self.dailyReport(day: reportDay, options: options)
 
         let cache = CostUsageStoreAccess.read(cacheRoot: env.cacheRoot, home: env.codexStoreHome)
 
@@ -6432,28 +5396,11 @@ struct CostUsageScannerBreakdownTests {
             day: reportDay,
             filename: "rollout-2026-03-11T11-30-27-session-old-root.jsonl",
             contents: env.jsonl([
-                [
-                    "type": "turn_context",
-                    "timestamp": env.isoString(for: reportDay),
-                    "payload": [
-                        "model": model,
-                    ],
-                ],
-                [
-                    "type": "event_msg",
-                    "timestamp": env.isoString(for: reportDay.addingTimeInterval(1)),
-                    "payload": [
-                        "type": "token_count",
-                        "info": [
-                            "last_token_usage": [
-                                "input_tokens": 7,
-                                "cached_input_tokens": 2,
-                                "output_tokens": 2,
-                            ],
-                            "model": model,
-                        ],
-                    ],
-                ],
+                self.codexTurnContext(timestamp: env.isoString(for: reportDay), model: model),
+                self.codexTokenCount(
+                    timestamp: env.isoString(for: reportDay.addingTimeInterval(1)),
+                    model: model,
+                    last: (input: 7, cached: 2, output: 2)),
             ]))
 
         _ = try writeSessionFile(
@@ -6461,28 +5408,11 @@ struct CostUsageScannerBreakdownTests {
             day: fileDay,
             filename: "rollout-2026-02-27T11-30-27-session-new-root.jsonl",
             contents: env.jsonl([
-                [
-                    "type": "turn_context",
-                    "timestamp": env.isoString(for: reportDay),
-                    "payload": [
-                        "model": model,
-                    ],
-                ],
-                [
-                    "type": "event_msg",
-                    "timestamp": env.isoString(for: reportDay.addingTimeInterval(1)),
-                    "payload": [
-                        "type": "token_count",
-                        "info": [
-                            "last_token_usage": [
-                                "input_tokens": 10,
-                                "cached_input_tokens": 5,
-                                "output_tokens": 4,
-                            ],
-                            "model": model,
-                        ],
-                    ],
-                ],
+                self.codexTurnContext(timestamp: env.isoString(for: reportDay), model: model),
+                self.codexTokenCount(
+                    timestamp: env.isoString(for: reportDay.addingTimeInterval(1)),
+                    model: model,
+                    last: (input: 10, cached: 5, output: 4)),
             ]))
 
         var firstOptions = CostUsageScanner.Options(
@@ -6491,12 +5421,7 @@ struct CostUsageScannerBreakdownTests {
             cacheRoot: env.cacheRoot)
         firstOptions.refreshMinIntervalSeconds = 0
 
-        _ = CostUsageScanner.loadDailyReport(
-            provider: .codex,
-            since: reportDay,
-            until: reportDay,
-            now: reportDay,
-            options: firstOptions)
+        _ = self.dailyReport(day: reportDay, options: firstOptions)
 
         var secondOptions = CostUsageScanner.Options(
             codexSessionsRoot: otherSessionsRoot,
@@ -6504,12 +5429,7 @@ struct CostUsageScannerBreakdownTests {
             cacheRoot: env.cacheRoot)
         secondOptions.refreshMinIntervalSeconds = 0
 
-        let secondReport = CostUsageScanner.loadDailyReport(
-            provider: .codex,
-            since: reportDay,
-            until: reportDay,
-            now: reportDay,
-            options: secondOptions)
+        let secondReport = self.dailyReport(day: reportDay, options: secondOptions)
 
         let cache = CostUsageStoreAccess.read(
             cacheRoot: env.cacheRoot,
@@ -6676,18 +5596,9 @@ struct CostUsageScannerBreakdownTests {
             filename: "session.jsonl",
             contents: env.jsonl(events))
 
-        var options = CostUsageScanner.Options(
-            codexSessionsRoot: env.codexSessionsRoot,
-            claudeProjectsRoots: nil,
-            cacheRoot: env.cacheRoot)
-        options.refreshMinIntervalSeconds = 0
+        let options = self.options(env: env)
 
-        let report = CostUsageScanner.loadDailyReport(
-            provider: .codex,
-            since: day,
-            until: day,
-            now: day,
-            options: options)
+        let report = self.dailyReport(day: day, options: options)
 
         #expect(report.data.count == 1)
         #expect(report.data[0].modelBreakdowns?.map(\.modelName) == [
@@ -6733,12 +5644,7 @@ struct CostUsageScannerBreakdownTests {
             cacheRoot: env.cacheRoot)
         options.forceRescan = true
 
-        let report = CostUsageScanner.loadDailyReport(
-            provider: .codex,
-            since: day,
-            until: day,
-            now: day,
-            options: options)
+        let report = self.dailyReport(day: day, options: options)
 
         #expect(report.data.count == 1)
         #expect(report.data[0].totalTokens == 44)
