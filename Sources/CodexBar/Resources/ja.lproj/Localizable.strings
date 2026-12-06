@@ -2876,3 +2876,5 @@
 "Skip cost refresh" = "コストの更新をスキップ";
 
 "≈ %@ credits/day" = "1日あたり約%@クレジット";
+
+"Claude/GPT" = "Claude/GPT";

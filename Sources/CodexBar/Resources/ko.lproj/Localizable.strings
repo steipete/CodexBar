@@ -2844,3 +2844,5 @@
 "Skip cost refresh" = "비용 새로 고침 건너뛰기";
 
 "≈ %@ credits/day" = "하루 약 %@ 크레딧";
+
+"Claude/GPT" = "Claude/GPT";

@@ -413,7 +413,13 @@ without changed or available reset metadata. Unknown/omitted summary cadences us
 History adoption and persistence preserve these observations without inventing a duration or blank reset periods.
 Unavailable responses show the most recently captured history format; structured windows win timestamp ties.
 
-Structured session/weekly summaries keep their existing peak history and session-equivalent forecast behavior.
+Structured session/weekly summaries retain separate Gemini and Claude/GPT series for known five-hour and weekly
+windows, within the existing account-scoped history. The Usage History menu uses the shared quota burndown charts;
+legacy weekly observations keep a neutral Weekly label rather than being reassigned to a model family.
+Cadence-less pools remain observations and never produce a burndown curve. With a current weekly reading, the
+utilization chart focuses on weekly history; the burndown picker includes every supported active cadence. Cached
+history without a current snapshot retains all recorded series; more than three series use a compact menu picker
+so every window stays reachable. Structured summaries keep peak-history and session-equivalent forecast behavior.
 When a response includes a usable known session or weekly summary cadence, the chart continues to use structured history.
 A pool reset timestamp alone does not establish a five-hour cycle: session pace forecasts require an explicit
 five-hour duration.

@@ -2879,3 +2879,5 @@
 "Skip cost refresh" = "Maliyet yenilemeyi atla";
 
 "≈ %@ credits/day" = "≈ %@ kredi/gün";
+
+"Claude/GPT" = "Claude/GPT";

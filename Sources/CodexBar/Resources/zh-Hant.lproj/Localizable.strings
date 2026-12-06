@@ -2854,3 +2854,5 @@
 "Skip cost refresh" = "略過費用重新整理";
 
 "≈ %@ credits/day" = "每天約 %@ 額度";
+
+"Claude/GPT" = "Claude/GPT";

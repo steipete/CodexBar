@@ -2878,3 +2878,5 @@
 "Skip cost refresh" = "ข้ามการรีเฟรชค่าใช้จ่าย";
 
 "≈ %@ credits/day" = "ประมาณ %@ เครดิต/วัน";
+
+"Claude/GPT" = "Claude/GPT";

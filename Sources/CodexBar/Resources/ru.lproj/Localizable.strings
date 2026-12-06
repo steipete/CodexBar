@@ -2877,3 +2877,5 @@
 "Skip cost refresh" = "Пропустить обновление стоимости";
 
 "≈ %@ credits/day" = "≈ %@ кредитов/день";
+
+"Claude/GPT" = "Claude/GPT";

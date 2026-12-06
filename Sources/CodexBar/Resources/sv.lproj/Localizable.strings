@@ -2875,3 +2875,5 @@
 "Skip cost refresh" = "Hoppa över kostnadsuppdatering";
 
 "≈ %@ credits/day" = "≈ %@ krediter/dag";
+
+"Claude/GPT" = "Claude/GPT";
