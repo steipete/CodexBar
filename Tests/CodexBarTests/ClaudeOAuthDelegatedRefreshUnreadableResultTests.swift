@@ -27,19 +27,6 @@ struct ClaudeOAuthDelegatedRefreshUnreadableResultTests {
         createdAt: 1,
         persistentRefHash: "ref1")
 
-    private func makeCredentialsData(accessToken: String, expiresAt: Date) -> Data {
-        let millis = Int(expiresAt.timeIntervalSince1970 * 1000)
-        return Data("""
-        {
-          "claudeAiOauth": {
-            "accessToken": "\(accessToken)",
-            "expiresAt": \(millis),
-            "scopes": ["user:profile"]
-          }
-        }
-        """.utf8)
-    }
-
     private func makeTemporaryDirectory() throws -> URL {
         let root = URL(fileURLWithPath: NSTemporaryDirectory())
             .appendingPathComponent("codexbar-unreadable-\(UUID().uuidString)")
@@ -132,7 +119,7 @@ struct ClaudeOAuthDelegatedRefreshUnreadableResultTests {
         let root = try self.makeTemporaryDirectory()
         defer { try? FileManager.default.removeItem(at: root) }
         let credentialsURL = root.appendingPathComponent(".credentials.json")
-        try self.makeCredentialsData(
+        try ClaudeCredentialTestFixture.data(
             accessToken: "from-file",
             expiresAt: Date(timeIntervalSinceNow: 3600))
             .write(to: credentialsURL)

@@ -39,24 +39,6 @@ struct ClaudeOAuthDelegatedRefreshRecoveryTests {
         return try ClaudeOAuthUsageFetcher._decodeUsageResponseForTesting(Data(json.utf8))
     }
 
-    private func makeCredentialsData(accessToken: String, expiresAt: Date, refreshToken: String? = nil) -> Data {
-        let millis = Int(expiresAt.timeIntervalSince1970 * 1000)
-        let refreshField: String = {
-            guard let refreshToken else { return "" }
-            return ",\n            \"refreshToken\": \"\(refreshToken)\""
-        }()
-        let json = """
-        {
-          "claudeAiOauth": {
-            "accessToken": "\(accessToken)",
-            "expiresAt": \(millis),
-            "scopes": ["user:profile"]\(refreshField)
-          }
-        }
-        """
-        return Data(json.utf8)
-    }
-
     @Test
     func `silent keychain repair recovers without delegation`() async throws {
         let delegatedCounter = AsyncCounter()
@@ -85,7 +67,7 @@ struct ClaudeOAuthDelegatedRefreshRecoveryTests {
                                 // Seed an expired cache entry owned by Claude CLI, so the initial load delegates
                                 // refresh.
                                 ClaudeOAuthCredentialsStore.invalidateCache()
-                                let expiredData = self.makeCredentialsData(
+                                let expiredData = ClaudeCredentialTestFixture.data(
                                     accessToken: "expired-token",
                                     expiresAt: Date(timeIntervalSinceNow: -3600))
                                 let cacheKey = KeychainCacheStore.Key.oauth(provider: .claude)
@@ -101,7 +83,7 @@ struct ClaudeOAuthDelegatedRefreshRecoveryTests {
                                 #expect(ClaudeOAuthCredentialsStore.hasCachedCredentials(environment: [:]) == true)
 
                                 // Simulate Claude CLI writing fresh credentials into the Claude Code keychain entry.
-                                let freshData = self.makeCredentialsData(
+                                let freshData = ClaudeCredentialTestFixture.data(
                                     accessToken: "fresh-token",
                                     expiresAt: Date(timeIntervalSinceNow: 3600))
                                 let fingerprint = ClaudeOAuthCredentialsStore.ClaudeKeychainFingerprint(
@@ -193,7 +175,7 @@ struct ClaudeOAuthDelegatedRefreshRecoveryTests {
                                 // Seed an expired cache entry owned by Claude CLI, so the initial load delegates
                                 // refresh.
                                 ClaudeOAuthCredentialsStore.invalidateCache()
-                                let expiredData = self.makeCredentialsData(
+                                let expiredData = ClaudeCredentialTestFixture.data(
                                     accessToken: "expired-token",
                                     expiresAt: Date(timeIntervalSinceNow: -3600))
                                 let cacheKey = KeychainCacheStore.Key.oauth(provider: .claude)
@@ -216,7 +198,7 @@ struct ClaudeOAuthDelegatedRefreshRecoveryTests {
                                     data: Data(),
                                     fingerprint: stubFingerprint)
 
-                                let freshData = self.makeCredentialsData(
+                                let freshData = ClaudeCredentialTestFixture.data(
                                     accessToken: "fresh-token",
                                     expiresAt: Date(timeIntervalSinceNow: 3600))
 
@@ -308,7 +290,7 @@ struct ClaudeOAuthDelegatedRefreshRecoveryTests {
 
                         await ClaudeOAuthCredentialsStore.withCredentialsURLOverrideForTesting(fileURL) {
                             ClaudeOAuthCredentialsStore.invalidateCache()
-                            let expiredData = self.makeCredentialsData(
+                            let expiredData = ClaudeCredentialTestFixture.data(
                                 accessToken: "expired-token",
                                 expiresAt: Date(timeIntervalSinceNow: -3600))
                             let cacheKey = KeychainCacheStore.Key.oauth(provider: .claude)
@@ -329,7 +311,7 @@ struct ClaudeOAuthDelegatedRefreshRecoveryTests {
                             let keychainOverrideStore = ClaudeOAuthCredentialsStore.ClaudeKeychainOverrideStore(
                                 data: Data(),
                                 fingerprint: stubFingerprint)
-                            let freshData = self.makeCredentialsData(
+                            let freshData = ClaudeCredentialTestFixture.data(
                                 accessToken: "fresh-token",
                                 expiresAt: Date(timeIntervalSinceNow: 3600))
 
