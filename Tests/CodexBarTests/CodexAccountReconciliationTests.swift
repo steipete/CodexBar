@@ -24,17 +24,11 @@ struct CodexAccountReconciliationTests {
     func `settings store exposes codex reconciliation accessors using managed and live overrides`() throws {
         let suite = "CodexAccountReconciliationTests-settings-store"
         let settings = try Self.makeSettings(suite: suite)
-        let managed = ManagedCodexAccount(
-            id: UUID(),
+        let managed = CodexAccountTestFixtures.managed(
             email: "managed@example.com",
             managedHomePath: "/tmp/managed-home",
-            createdAt: 1,
-            updatedAt: 2,
             lastAuthenticatedAt: 3)
-        let live = ObservedSystemCodexAccount(
-            email: "system@example.com",
-            codexHomePath: "/Users/test/.codex",
-            observedAt: Date())
+        let live = CodexAccountTestFixtures.live(email: "system@example.com")
         settings._test_activeManagedCodexAccount = managed
         settings._test_liveSystemCodexAccount = live
         settings.codexActiveSource = .managedAccount(id: managed.id)
@@ -69,12 +63,9 @@ struct CodexAccountReconciliationTests {
     func `settings store managed override does not leak ambient live system account`() throws {
         let suite = "CodexAccountReconciliationTests-managed-only"
         let settings = try Self.makeSettings(suite: suite)
-        let managed = ManagedCodexAccount(
-            id: UUID(),
+        let managed = CodexAccountTestFixtures.managed(
             email: "managed@example.com",
             managedHomePath: "/tmp/managed-home",
-            createdAt: 1,
-            updatedAt: 2,
             lastAuthenticatedAt: 3)
         settings._test_activeManagedCodexAccount = managed
         settings.codexActiveSource = .managedAccount(id: managed.id)
@@ -186,12 +177,9 @@ struct CodexAccountReconciliationTests {
         try Self.writeManagedCodexStore(
             ManagedCodexAccountSet(version: FileManagedCodexAccountStore.currentVersion, accounts: []),
             to: storeURL)
-        let stored = ManagedCodexAccount(
-            id: UUID(),
+        let stored = CodexAccountTestFixtures.managed(
             email: "stored@example.com",
             managedHomePath: "/tmp/stored-managed-home",
-            createdAt: 1,
-            updatedAt: 2,
             lastAuthenticatedAt: 3)
         settings._test_managedCodexAccountStoreURL = storeURL
         settings.codexActiveSource = .managedAccount(id: stored.id)
@@ -242,12 +230,9 @@ struct CodexAccountReconciliationTests {
     func `settings store home path override keeps active source hermetic without persisted source`() throws {
         let suite = "CodexAccountReconciliationTests-home-path-hermetic-source"
         let settings = try Self.makeSettings(suite: suite)
-        let ambient = ManagedCodexAccount(
-            id: UUID(),
+        let ambient = CodexAccountTestFixtures.managed(
             email: "ambient-managed@example.com",
             managedHomePath: "/tmp/ambient-managed-home",
-            createdAt: 1,
-            updatedAt: 2,
             lastAuthenticatedAt: 3)
         let accounts = ManagedCodexAccountSet(
             version: FileManagedCodexAccountStore.currentVersion,
@@ -292,12 +277,9 @@ struct CodexAccountReconciliationTests {
     func `settings store debug managed store U R L override loads on disk accounts`() throws {
         let suite = "CodexAccountReconciliationTests-debug-store-url"
         let settings = try Self.makeSettings(suite: suite)
-        let stored = ManagedCodexAccount(
-            id: UUID(),
+        let stored = CodexAccountTestFixtures.managed(
             email: "stored@example.com",
             managedHomePath: "/tmp/stored-managed-home",
-            createdAt: 1,
-            updatedAt: 2,
             lastAuthenticatedAt: 3)
         let accounts = ManagedCodexAccountSet(
             version: FileManagedCodexAccountStore.currentVersion,
@@ -324,17 +306,9 @@ struct CodexAccountReconciliationTests {
 
     @Test
     func `live only visible account is active when active source is live system`() {
-        let live = ObservedSystemCodexAccount(
-            email: "live@example.com",
-            codexHomePath: "/Users/test/.codex",
-            observedAt: Date())
-        let projection = CodexVisibleAccountProjection.make(from: CodexAccountReconciliationSnapshot(
-            storedAccounts: [],
-            activeStoredAccount: nil,
-            liveSystemAccount: live,
-            matchingStoredAccountForLiveSystemAccount: nil,
-            activeSource: .liveSystem,
-            hasUnreadableAddedAccountStore: false))
+        let live = CodexAccountTestFixtures.live(email: "live@example.com")
+        let projection = CodexVisibleAccountProjection
+            .make(from: CodexAccountTestFixtures.reconciliation(liveSystemAccount: live))
 
         #expect(projection.visibleAccounts.map(\.email) == ["live@example.com"])
         #expect(projection.activeVisibleAccountID == "live@example.com")
@@ -344,38 +318,28 @@ struct CodexAccountReconciliationTests {
     @Test
     func `workspace hydration changes snapshot equality and visible display state`() {
         let accountID = UUID()
-        let baseAccount = ManagedCodexAccount(
+        let baseAccount = CodexAccountTestFixtures.managed(
             id: accountID,
             email: "user@example.com",
             providerAccountID: "account-live",
             managedHomePath: "/tmp/managed-a",
-            createdAt: 1,
-            updatedAt: 2,
             lastAuthenticatedAt: 3)
-        let hydratedAccount = ManagedCodexAccount(
+        let hydratedAccount = CodexAccountTestFixtures.managed(
             id: accountID,
             email: "user@example.com",
             providerAccountID: "account-live",
             workspaceLabel: "Team Alpha",
             workspaceAccountID: "account-live",
             managedHomePath: "/tmp/managed-a",
-            createdAt: 1,
-            updatedAt: 2,
             lastAuthenticatedAt: 3)
-        let baseSnapshot = CodexAccountReconciliationSnapshot(
+        let baseSnapshot = CodexAccountTestFixtures.reconciliation(
             storedAccounts: [baseAccount],
             activeStoredAccount: baseAccount,
-            liveSystemAccount: nil,
-            matchingStoredAccountForLiveSystemAccount: nil,
-            activeSource: .managedAccount(id: accountID),
-            hasUnreadableAddedAccountStore: false)
-        let hydratedSnapshot = CodexAccountReconciliationSnapshot(
+            activeSource: .managedAccount(id: accountID))
+        let hydratedSnapshot = CodexAccountTestFixtures.reconciliation(
             storedAccounts: [hydratedAccount],
             activeStoredAccount: hydratedAccount,
-            liveSystemAccount: nil,
-            matchingStoredAccountForLiveSystemAccount: nil,
-            activeSource: .managedAccount(id: accountID),
-            hasUnreadableAddedAccountStore: false)
+            activeSource: .managedAccount(id: accountID))
 
         let baseProjection = CodexVisibleAccountProjection.make(from: baseSnapshot)
         let hydratedProjection = CodexVisibleAccountProjection.make(from: hydratedSnapshot)
@@ -387,18 +351,12 @@ struct CodexAccountReconciliationTests {
 
     @Test
     func `matching live system account does not duplicate stored identity`() {
-        let stored = ManagedCodexAccount(
-            id: UUID(),
+        let stored = CodexAccountTestFixtures.managed(
             email: "user@example.com",
             managedHomePath: "/tmp/managed-a",
-            createdAt: 1,
-            updatedAt: 2,
             lastAuthenticatedAt: 3)
         let accounts = ManagedCodexAccountSet(version: 1, accounts: [stored])
-        let live = ObservedSystemCodexAccount(
-            email: "USER@example.com",
-            codexHomePath: "/Users/test/.codex",
-            observedAt: Date())
+        let live = CodexAccountTestFixtures.live(email: "USER@example.com")
         let reconciler = DefaultCodexAccountReconciler(
             storeLoader: { accounts },
             systemObserver: StubSystemObserver(account: live),
@@ -414,62 +372,50 @@ struct CodexAccountReconciliationTests {
 
     @Test
     func `matching live system account prefers live workspace label and keeps stored fallback`() {
-        let stored = ManagedCodexAccount(
-            id: UUID(),
+        let stored = CodexAccountTestFixtures.managed(
             email: "user@example.com",
             providerAccountID: "account-live",
             workspaceLabel: "Saved Team",
             workspaceAccountID: "account-live",
             managedHomePath: "/tmp/managed-a",
-            createdAt: 1,
-            updatedAt: 2,
             lastAuthenticatedAt: 3)
-        let liveWithLabel = ObservedSystemCodexAccount(
+        let liveWithLabel = CodexAccountTestFixtures.live(
             email: "USER@example.com",
             workspaceLabel: "Live Team",
             workspaceAccountID: "account-live",
-            codexHomePath: "/Users/test/.codex",
-            observedAt: Date(),
             identity: .providerAccount(id: "account-live"))
-        let labeledSnapshot = CodexAccountReconciliationSnapshot(
+        let labeledSnapshot = CodexAccountTestFixtures.reconciliation(
             storedAccounts: [stored],
             activeStoredAccount: stored,
             liveSystemAccount: liveWithLabel,
             matchingStoredAccountForLiveSystemAccount: stored,
             activeSource: .managedAccount(id: stored.id),
-            hasUnreadableAddedAccountStore: false,
             storedAccountRuntimeIdentities: [stored.id: .providerAccount(id: "account-live")],
             storedAccountRuntimeEmails: [stored.id: "user@example.com"])
-        let liveWithoutLabel = ObservedSystemCodexAccount(
+        let liveWithoutLabel = CodexAccountTestFixtures.live(
             email: "USER@example.com",
             workspaceLabel: nil,
             workspaceAccountID: "account-live",
-            codexHomePath: "/Users/test/.codex",
-            observedAt: Date(),
             identity: .providerAccount(id: "account-live"))
-        let fallbackSnapshot = CodexAccountReconciliationSnapshot(
+        let fallbackSnapshot = CodexAccountTestFixtures.reconciliation(
             storedAccounts: [stored],
             activeStoredAccount: stored,
             liveSystemAccount: liveWithoutLabel,
             matchingStoredAccountForLiveSystemAccount: stored,
             activeSource: .managedAccount(id: stored.id),
-            hasUnreadableAddedAccountStore: false,
             storedAccountRuntimeIdentities: [stored.id: .providerAccount(id: "account-live")],
             storedAccountRuntimeEmails: [stored.id: "user@example.com"])
-        let liveWithEmptyLabel = ObservedSystemCodexAccount(
+        let liveWithEmptyLabel = CodexAccountTestFixtures.live(
             email: "USER@example.com",
             workspaceLabel: "   \n\t  ",
             workspaceAccountID: "account-live",
-            codexHomePath: "/Users/test/.codex",
-            observedAt: Date(),
             identity: .providerAccount(id: "account-live"))
-        let emptyLabelSnapshot = CodexAccountReconciliationSnapshot(
+        let emptyLabelSnapshot = CodexAccountTestFixtures.reconciliation(
             storedAccounts: [stored],
             activeStoredAccount: stored,
             liveSystemAccount: liveWithEmptyLabel,
             matchingStoredAccountForLiveSystemAccount: stored,
             activeSource: .managedAccount(id: stored.id),
-            hasUnreadableAddedAccountStore: false,
             storedAccountRuntimeIdentities: [stored.id: .providerAccount(id: "account-live")],
             storedAccountRuntimeEmails: [stored.id: "user@example.com"])
 
@@ -490,24 +436,17 @@ struct CodexAccountReconciliationTests {
 
     @Test
     func `matching live system account resolves merged row selection to live system`() {
-        let stored = ManagedCodexAccount(
-            id: UUID(),
+        let stored = CodexAccountTestFixtures.managed(
             email: "user@example.com",
             managedHomePath: "/tmp/managed-a",
-            createdAt: 1,
-            updatedAt: 2,
             lastAuthenticatedAt: 3)
-        let live = ObservedSystemCodexAccount(
-            email: "USER@example.com",
-            codexHomePath: "/Users/test/.codex",
-            observedAt: Date())
-        let snapshot = CodexAccountReconciliationSnapshot(
+        let live = CodexAccountTestFixtures.live(email: "USER@example.com")
+        let snapshot = CodexAccountTestFixtures.reconciliation(
             storedAccounts: [stored],
             activeStoredAccount: stored,
             liveSystemAccount: live,
             matchingStoredAccountForLiveSystemAccount: stored,
-            activeSource: .managedAccount(id: stored.id),
-            hasUnreadableAddedAccountStore: false)
+            activeSource: .managedAccount(id: stored.id))
 
         let resolution = CodexActiveSourceResolver.resolve(from: snapshot)
         let projection = CodexVisibleAccountProjection.make(from: snapshot)
@@ -531,18 +470,13 @@ struct CodexAccountReconciliationTests {
             plan: "pro",
             accountID: "account-managed")
 
-        let stored = ManagedCodexAccount(
-            id: UUID(),
+        let stored = CodexAccountTestFixtures.managed(
             email: "user@example.com",
             managedHomePath: managedHome.path,
-            createdAt: 1,
-            updatedAt: 2,
             lastAuthenticatedAt: 3)
         let accounts = ManagedCodexAccountSet(version: 1, accounts: [stored])
-        let live = ObservedSystemCodexAccount(
+        let live = CodexAccountTestFixtures.live(
             email: "USER@example.com",
-            codexHomePath: "/Users/test/.codex",
-            observedAt: Date(),
             identity: .emailOnly(normalizedEmail: "user@example.com"))
         let reconciler = DefaultCodexAccountReconciler(
             storeLoader: { accounts },
@@ -567,18 +501,11 @@ struct CodexAccountReconciliationTests {
 
     @Test
     func `missing managed source resolves to live system when live account exists`() {
-        let live = ObservedSystemCodexAccount(
-            email: "live@example.com",
-            codexHomePath: "/Users/test/.codex",
-            observedAt: Date())
+        let live = CodexAccountTestFixtures.live(email: "live@example.com")
         let missingID = UUID()
-        let snapshot = CodexAccountReconciliationSnapshot(
-            storedAccounts: [],
-            activeStoredAccount: nil,
+        let snapshot = CodexAccountTestFixtures.reconciliation(
             liveSystemAccount: live,
-            matchingStoredAccountForLiveSystemAccount: nil,
-            activeSource: .managedAccount(id: missingID),
-            hasUnreadableAddedAccountStore: false)
+            activeSource: .managedAccount(id: missingID))
 
         let resolution = CodexActiveSourceResolver.resolve(from: snapshot)
 
@@ -589,16 +516,10 @@ struct CodexAccountReconciliationTests {
 
     @Test
     func `unreadable managed source resolves to live system when live account exists`() {
-        let live = ObservedSystemCodexAccount(
-            email: "live@example.com",
-            codexHomePath: "/Users/test/.codex",
-            observedAt: Date())
+        let live = CodexAccountTestFixtures.live(email: "live@example.com")
         let unreadableID = UUID()
-        let snapshot = CodexAccountReconciliationSnapshot(
-            storedAccounts: [],
-            activeStoredAccount: nil,
+        let snapshot = CodexAccountTestFixtures.reconciliation(
             liveSystemAccount: live,
-            matchingStoredAccountForLiveSystemAccount: nil,
             activeSource: .managedAccount(id: unreadableID),
             hasUnreadableAddedAccountStore: true)
 
@@ -611,24 +532,16 @@ struct CodexAccountReconciliationTests {
 
     @Test
     func `managed account remains active when active source stays managed while live account changes`() {
-        let managed = ManagedCodexAccount(
-            id: UUID(),
+        let managed = CodexAccountTestFixtures.managed(
             email: "managed@example.com",
             managedHomePath: "/tmp/managed-home",
-            createdAt: 1,
-            updatedAt: 2,
             lastAuthenticatedAt: 3)
-        let live = ObservedSystemCodexAccount(
-            email: "system@example.com",
-            codexHomePath: "/Users/test/.codex",
-            observedAt: Date())
-        let projection = CodexVisibleAccountProjection.make(from: CodexAccountReconciliationSnapshot(
+        let live = CodexAccountTestFixtures.live(email: "system@example.com")
+        let projection = CodexVisibleAccountProjection.make(from: CodexAccountTestFixtures.reconciliation(
             storedAccounts: [managed],
             activeStoredAccount: managed,
             liveSystemAccount: live,
-            matchingStoredAccountForLiveSystemAccount: nil,
-            activeSource: .managedAccount(id: managed.id),
-            hasUnreadableAddedAccountStore: false))
+            activeSource: .managedAccount(id: managed.id)))
 
         #expect(Set(projection.visibleAccounts.map(\.email)) == [
             "managed@example.com",
@@ -640,18 +553,12 @@ struct CodexAccountReconciliationTests {
 
     @Test
     func `live system account that differs from active stored account remains visible`() {
-        let active = ManagedCodexAccount(
-            id: UUID(),
+        let active = CodexAccountTestFixtures.managed(
             email: "managed@example.com",
             managedHomePath: "/tmp/managed-a",
-            createdAt: 1,
-            updatedAt: 2,
             lastAuthenticatedAt: 3)
         let accounts = ManagedCodexAccountSet(version: 1, accounts: [active])
-        let live = ObservedSystemCodexAccount(
-            email: "system@example.com",
-            codexHomePath: "/Users/test/.codex",
-            observedAt: Date())
+        let live = CodexAccountTestFixtures.live(email: "system@example.com")
         let reconciler = DefaultCodexAccountReconciler(
             storeLoader: { accounts },
             systemObserver: StubSystemObserver(account: live),
@@ -667,15 +574,11 @@ struct CodexAccountReconciliationTests {
 
     @Test
     func `inactive stored account still appears as visible`() {
-        let active = ManagedCodexAccount(
-            id: UUID(),
+        let active = CodexAccountTestFixtures.managed(
             email: "active@example.com",
             managedHomePath: "/tmp/managed-a",
-            createdAt: 1,
-            updatedAt: 2,
             lastAuthenticatedAt: 3)
-        let inactive = ManagedCodexAccount(
-            id: UUID(),
+        let inactive = CodexAccountTestFixtures.managed(
             email: "inactive@example.com",
             managedHomePath: "/tmp/managed-b",
             createdAt: 4,
@@ -684,10 +587,7 @@ struct CodexAccountReconciliationTests {
         let accounts = ManagedCodexAccountSet(
             version: 1,
             accounts: [active, inactive])
-        let live = ObservedSystemCodexAccount(
-            email: "system@example.com",
-            codexHomePath: "/Users/test/.codex",
-            observedAt: Date())
+        let live = CodexAccountTestFixtures.live(email: "system@example.com")
         let reconciler = DefaultCodexAccountReconciler(
             storeLoader: { accounts },
             systemObserver: StubSystemObserver(account: live),
@@ -707,10 +607,7 @@ struct CodexAccountReconciliationTests {
 
     @Test
     func `unreadable account store still exposes live system account and degraded flag`() {
-        let live = ObservedSystemCodexAccount(
-            email: "live@example.com",
-            codexHomePath: "/Users/test/.codex",
-            observedAt: Date())
+        let live = CodexAccountTestFixtures.live(email: "live@example.com")
         let reconciler = DefaultCodexAccountReconciler(
             storeLoader: { throw FileManagedCodexAccountStoreError.unsupportedVersion(999) },
             systemObserver: StubSystemObserver(account: live),
@@ -727,10 +624,7 @@ struct CodexAccountReconciliationTests {
     @Test
     func `whitespace only live email is ignored`() {
         let accounts = ManagedCodexAccountSet(version: 1, accounts: [])
-        let live = ObservedSystemCodexAccount(
-            email: "   \n\t  ",
-            codexHomePath: "/Users/test/.codex",
-            observedAt: Date())
+        let live = CodexAccountTestFixtures.live(email: "   \n\t  ")
         let reconciler = DefaultCodexAccountReconciler(
             storeLoader: { accounts },
             systemObserver: StubSystemObserver(account: live),
@@ -748,17 +642,11 @@ struct CodexAccountReconciliationTests {
     func `settings store can override active source to live system`() throws {
         let suite = "CodexAccountReconciliationTests-live-source-override"
         let settings = try Self.makeSettings(suite: suite)
-        let managed = ManagedCodexAccount(
-            id: UUID(),
+        let managed = CodexAccountTestFixtures.managed(
             email: "managed@example.com",
             managedHomePath: "/tmp/managed-home",
-            createdAt: 1,
-            updatedAt: 2,
             lastAuthenticatedAt: 3)
-        let live = ObservedSystemCodexAccount(
-            email: "system@example.com",
-            codexHomePath: "/Users/test/.codex",
-            observedAt: Date())
+        let live = CodexAccountTestFixtures.live(email: "system@example.com")
         settings._test_activeManagedCodexAccount = managed
         settings._test_liveSystemCodexAccount = live
         settings.codexActiveSource = .liveSystem
@@ -781,17 +669,11 @@ struct CodexAccountReconciliationTests {
     func `selecting merged visible account persists live system source`() throws {
         let suite = "CodexAccountReconciliationTests-select-merged-visible-account"
         let settings = try Self.makeSettings(suite: suite)
-        let managed = ManagedCodexAccount(
-            id: UUID(),
+        let managed = CodexAccountTestFixtures.managed(
             email: "same@example.com",
             managedHomePath: "/tmp/managed-home",
-            createdAt: 1,
-            updatedAt: 2,
             lastAuthenticatedAt: 3)
-        let live = ObservedSystemCodexAccount(
-            email: "SAME@example.com",
-            codexHomePath: "/Users/test/.codex",
-            observedAt: Date())
+        let live = CodexAccountTestFixtures.live(email: "SAME@example.com")
         settings._test_activeManagedCodexAccount = managed
         settings._test_liveSystemCodexAccount = live
         settings.codexActiveSource = .managedAccount(id: managed.id)
@@ -812,17 +694,11 @@ struct CodexAccountReconciliationTests {
     func `selecting authenticated managed account prefers live system when visible row is merged`() throws {
         let suite = "CodexAccountReconciliationTests-select-authenticated-managed-merged"
         let settings = try Self.makeSettings(suite: suite)
-        let managed = ManagedCodexAccount(
-            id: UUID(),
+        let managed = CodexAccountTestFixtures.managed(
             email: "same@example.com",
             managedHomePath: "/tmp/managed-home",
-            createdAt: 1,
-            updatedAt: 2,
             lastAuthenticatedAt: 3)
-        let live = ObservedSystemCodexAccount(
-            email: "SAME@example.com",
-            codexHomePath: "/Users/test/.codex",
-            observedAt: Date())
+        let live = CodexAccountTestFixtures.live(email: "SAME@example.com")
         settings._test_activeManagedCodexAccount = managed
         settings._test_liveSystemCodexAccount = live
         settings.codexActiveSource = .managedAccount(id: UUID())
@@ -858,22 +734,17 @@ struct CodexAccountReconciliationTests {
             email: "same@example.com",
             plan: "pro",
             accountID: "account-managed")
-        let managed = ManagedCodexAccount(
-            id: UUID(),
+        let managed = CodexAccountTestFixtures.managed(
             email: "same@example.com",
             managedHomePath: managedHome.path,
-            createdAt: 1,
-            updatedAt: 2,
             lastAuthenticatedAt: 3)
         try Self.writeManagedCodexStore(
             ManagedCodexAccountSet(version: FileManagedCodexAccountStore.currentVersion, accounts: [managed]),
             to: storeURL)
 
         settings._test_managedCodexAccountStoreURL = storeURL
-        settings._test_liveSystemCodexAccount = ObservedSystemCodexAccount(
+        settings._test_liveSystemCodexAccount = CodexAccountTestFixtures.live(
             email: "SAME@example.com",
-            codexHomePath: "/Users/test/.codex",
-            observedAt: Date(),
             identity: .emailOnly(normalizedEmail: "same@example.com"))
         settings.codexActiveSource = .liveSystem
 

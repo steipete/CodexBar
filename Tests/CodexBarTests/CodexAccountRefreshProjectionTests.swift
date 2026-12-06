@@ -23,13 +23,10 @@ extension CodexAccountScopedRefreshTests {
             identity: .providerAccount(id: "acct-live-collapse"))
 
         let managedAccountID = try #require(UUID(uuidString: "DDDDDDDD-EEEE-FFFF-AAAA-191919191919"))
-        let managedAccount = ManagedCodexAccount(
+        let managedAccount = CodexAccountTestFixtures.managed(
             id: managedAccountID,
             email: "managed-collapse@example.com",
-            managedHomePath: "/tmp/codex-managed-collapse",
-            createdAt: 1,
-            updatedAt: 2,
-            lastAuthenticatedAt: 2)
+            managedHomePath: "/tmp/codex-managed-collapse")
         let staleStoreURL = try self.makeManagedAccountStoreURL(accounts: [managedAccount])
         let emptyStoreURL = try self.makeManagedAccountStoreURL(accounts: [])
         defer {
@@ -80,28 +77,22 @@ extension CodexAccountScopedRefreshTests {
             plan: "Pro",
             accountId: "acct-managed-removed")
         let oldFingerprint = try #require(CodexAuthFingerprint.fingerprint(homePath: targetHome.path))
-        let targetAccount = ManagedCodexAccount(
+        let targetAccount = CodexAccountTestFixtures.managed(
             id: targetID,
             email: "managed-removed@example.com",
             providerAccountID: "acct-managed-removed",
             workspaceLabel: "Managed Team",
             workspaceAccountID: "acct-managed-removed",
             authFingerprint: oldFingerprint,
-            managedHomePath: targetHome.path,
-            createdAt: 1,
-            updatedAt: 2,
-            lastAuthenticatedAt: 2)
-        let siblingAccount = ManagedCodexAccount(
+            managedHomePath: targetHome.path)
+        let siblingAccount = CodexAccountTestFixtures.managed(
             id: siblingID,
             email: "managed-removed-sibling@example.com",
             providerAccountID: "acct-managed-removed-sibling",
             workspaceLabel: "Sibling Team",
             workspaceAccountID: "acct-managed-removed-sibling",
             authFingerprint: "sibling-managed-removed",
-            managedHomePath: siblingHome.path,
-            createdAt: 1,
-            updatedAt: 2,
-            lastAuthenticatedAt: 2)
+            managedHomePath: siblingHome.path)
         let storeURL = try self.makeManagedAccountStoreURL(accounts: [targetAccount, siblingAccount])
         defer {
             settings._test_managedCodexAccountStoreURL = nil
@@ -126,18 +117,11 @@ extension CodexAccountScopedRefreshTests {
             if context.env["CODEX_HOME"] == targetHomePath {
                 return try await blocker.awaitResult()
             }
-            return UsageSnapshot(
-                primary: RateWindow(
-                    usedPercent: 9,
-                    windowMinutes: 300,
-                    resetsAt: nil,
-                    resetDescription: nil),
-                secondary: nil,
+            return CodexAccountTestFixtures.usage(
+                usedPercent: 9,
                 updatedAt: now,
-                identity: ProviderIdentitySnapshot(
-                    providerID: .codex,
-                    accountEmail: "managed-removed-sibling@example.com",
-                    accountOrganization: nil,
+                identity: CodexAccountTestFixtures.identity(
+                    email: "managed-removed-sibling@example.com",
                     loginMethod: "Sibling Team"))
         }
 
@@ -173,14 +157,11 @@ extension CodexAccountScopedRefreshTests {
             plan: "Pro",
             accountId: "acct-managed-startup")
         let oldFingerprint = try #require(CodexAuthFingerprint.fingerprint(homePath: managedHome.path))
-        let managedAccount = ManagedCodexAccount(
+        let managedAccount = CodexAccountTestFixtures.managed(
             id: accountID,
             email: "managed-startup@example.com",
             authFingerprint: oldFingerprint,
-            managedHomePath: managedHome.path,
-            createdAt: 1,
-            updatedAt: 2,
-            lastAuthenticatedAt: 2)
+            managedHomePath: managedHome.path)
         let storeURL = try self.makeManagedAccountStoreURL(accounts: [managedAccount])
         let snapshotURL = FileManager.default.temporaryDirectory
             .appendingPathComponent("codex-visible-managed-startup-\(UUID().uuidString).json")
