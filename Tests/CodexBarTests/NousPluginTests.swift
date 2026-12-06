@@ -115,6 +115,45 @@ struct NousPluginTests {
         }
     }
 
+    @Test(arguments: [false, true])
+    func `CLI keeps the Nous connection diagnostic in verbose mode`(verbose: Bool) async throws {
+        let result = try await Self.fetchWithStoredCredential(runtime: .cli, verbose: verbose)
+        #expect(result.diagnostic == (verbose ? "portal=portal.nousresearch.com credential=hermes" : nil))
+    }
+
+    static func fetchWithStoredCredential(
+        runtime: ProviderRuntime,
+        verbose: Bool,
+        storedHost: String = "portal.nousresearch.com") async throws -> ProviderFetchResult
+    {
+        let home = FileManager.default.temporaryDirectory
+            .appendingPathComponent("nous-fetch-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: home, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: home) }
+        let auth = """
+        {"providers":{"nous":{"access_token":"fixture-token","portal_base_url":"https://\(storedHost)"}}}
+        """
+        try Data(auth.utf8).write(to: home.appendingPathComponent("auth.json"))
+        let env = ["HOME": home.path, NousSettingsReader.hermesHomeEnvironmentKey: home.path]
+        let browser = BrowserDetection(cacheTTL: 0)
+        let strategy = NousAPIFetchStrategy(transport: ProviderHTTPTransportHandler { request in
+            #expect(request.url?.absoluteString == "https://portal.nousresearch.com/api/oauth/account")
+            return try Self.response(request, body: Self.account)
+        })
+        return try await strategy.fetch(ProviderFetchContext(
+            runtime: runtime,
+            sourceMode: .api,
+            includeCredits: false,
+            webTimeout: 1,
+            webDebugDumpHTML: false,
+            verbose: verbose,
+            env: env,
+            settings: nil,
+            fetcher: UsageFetcher(environment: env),
+            claudeFetcher: ClaudeUsageFetcher(browserDetection: browser, environment: env),
+            browserDetection: browser))
+    }
+
     static func fetch(
         _ body: String,
         engine: ProviderPluginEngineKind,

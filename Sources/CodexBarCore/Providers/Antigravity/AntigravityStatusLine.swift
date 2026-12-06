@@ -12,7 +12,7 @@ package enum AntigravityStatusLine {
         let capturedAt: Date
         let quota: [String: Bucket]
 
-        func usage() throws -> UsageSnapshot {
+        func usage(updatedAt: Date = Date()) throws -> UsageSnapshot {
             var groups: [String: [AntigravityQuotaSummaryBucket]] = [:]
             var amounts: [ProviderDetailSection.Row] = []
             for id in self.quota.keys.sorted() {
@@ -32,19 +32,22 @@ package enum AntigravityStatusLine {
                         label: id, value: amount.formatted(), usageValue: amount))
                 }
             }
-            let details = try amounts.isEmpty ? [] : [ProviderDetailSection(
+            var details = try amounts.isEmpty ? [] : [ProviderDetailSection(
                 title: "Remaining",
                 rows: Array(amounts.prefix(ProviderDetailSection.maximumRowsPerSection)))]
+            guard !groups.isEmpty || !amounts.isEmpty else { throw StatusLineError.noSnapshot }
+            try details.append(ProviderDetailSection(
+                title: "Source",
+                rows: [.init(label: "Updated", value: self.capturedAt.formatted())]))
             guard !groups.isEmpty else {
-                guard !details.isEmpty else { throw StatusLineError.noSnapshot }
-                return UsageSnapshot(primary: nil, secondary: nil, details: details, updatedAt: self.capturedAt)
+                return UsageSnapshot(primary: nil, secondary: nil, details: details, updatedAt: updatedAt)
             }
             let summary = AntigravityQuotaSummary(description: nil, groups: groups.keys.sorted().map { name in
                 AntigravityQuotaSummaryGroup(displayName: name, description: nil, buckets: groups[name] ?? [])
             })
             let usage = try AntigravityStatusSnapshot.usageSnapshot(
-                from: summary, accountEmail: nil, accountPlan: nil, updatedAt: self.capturedAt)
-            return details.isEmpty ? usage : usage.replacing(details: .value(details))
+                from: summary, accountEmail: nil, accountPlan: nil, updatedAt: updatedAt)
+            return usage.replacing(details: .value(details))
         }
     }
 
@@ -147,6 +150,7 @@ package enum AntigravityStatusLine {
         let normalized = id.lowercased().replacingOccurrences(of: "_", with: "-")
         let suffix = ["-five-hour", "-5-hour", "-5h", "-session", "-weekly"].first { normalized.hasSuffix($0) }
         let group = String(normalized.dropLast(suffix?.count ?? 0))
+        // Provider-specific by design: "gemini" is an agy quota-family key, not the separate Gemini provider.
         switch group {
         case "gemini": return "Gemini"
         case "3p", "third-party", "claude-gpt": return "Claude/GPT"

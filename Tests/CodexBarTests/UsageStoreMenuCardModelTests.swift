@@ -60,6 +60,30 @@ struct UsageStoreMenuCardModelTests {
         #expect(!recovered.showsRetainedMeasurement)
     }
 
+    @Test(arguments: [false, true], [false, true])
+    func `Nous menu only warns when the stored portal host was rejected`(
+        verbose: Bool,
+        rejectedHost: Bool) async throws
+    {
+        let result = try await NousPluginTests.fetchWithStoredCredential(
+            runtime: .app,
+            verbose: verbose,
+            storedHost: rejectedHost ? "stored.example" : "portal.nousresearch.com")
+        let store = self.makeStore(environment: [NousSettingsReader.accessTokenEnvironmentKey: "fixture-token"])
+        store.snapshots[.nous] = result.usage
+        store.diagnostics[.nous] = result.diagnostic
+
+        let model = store.menuCardModel(for: .nous)
+        #expect(result.usage.primary?.usedPercent == 75)
+        #expect((model.subtitleStyle == .error) == rejectedHost)
+        if rejectedHost {
+            #expect(model.subtitleText.contains("rejectedStoredHost=stored.example"))
+        } else {
+            #expect(result.diagnostic == nil)
+            #expect(!model.subtitleText.contains("credential=hermes"))
+        }
+    }
+
     @Test
     func `Claude account card keeps its own stale timestamp and error`() {
         let store = self.makeStore()
@@ -247,7 +271,7 @@ struct UsageStoreMenuCardModelTests {
     }
 
     @Test
-    func `Antigravity statusLine menu displays full families alongside partially used ones`() throws {
+    func `Antigravity statusLine menu preserves idle family filtering`() throws {
         let store = self.makeStore()
         let env = try GeminiTestEnvironment()
         defer { env.cleanup() }
@@ -263,7 +287,6 @@ struct UsageStoreMenuCardModelTests {
         store.settings.antigravityUsageDataSource = .statusline
         #expect(store.menuCardModel(for: .antigravity).metrics.map(\.id) == [
             "antigravity-quota-summary-gemini-5h", "antigravity-quota-summary-gemini-weekly",
-            "antigravity-quota-summary-3p-5h", "antigravity-quota-summary-3p-weekly",
         ])
     }
 
@@ -344,7 +367,7 @@ struct UsageStoreMenuCardModelTests {
         #expect(store.planUtilizationHistoryRevision == revision)
     }
 
-    private func makeStore() -> UsageStore {
+    private func makeStore(environment: [String: String] = ProcessInfo.processInfo.environment) -> UsageStore {
         let settings = testSettingsStore(
             suiteName: "UsageStoreMenuCardModelTests",
             userDefaults: InMemoryUserDefaults(),
@@ -353,7 +376,8 @@ struct UsageStoreMenuCardModelTests {
             fetcher: UsageFetcher(environment: [:]),
             browserDetection: BrowserDetection(cacheTTL: 0),
             settings: settings,
-            startupBehavior: .testing)
+            startupBehavior: .testing,
+            environmentBase: environment)
         store._cancelPlanUtilizationHistoryLoadForTesting()
         store.planUtilizationHistory = [:]
         return store

@@ -1832,6 +1832,7 @@
 "Gemini CLI login is no longer supported" = "Gemini CLI 不再支援登入";
 "Gemini CLI migration" = "Gemini CLI 遷移";
 "Gemini app" = "Gemini 應用程式";
+"Google requires browser verification. Open gemini.google.com/usage in your signed-in browser, then refresh." = "Google 要求進行瀏覽器驗證。請在已登入的瀏覽器中開啟 gemini.google.com/usage，然後重新整理。";
 "Gemini CLI" = "Gemini CLI";
 "Gemini app limits use your browser account and are separate from Gemini CLI quotas." = "Gemini 應用程式的限額適用於你在瀏覽器中登入的帳號，與 Gemini CLI 配額相互獨立。";
 "Generated locally by CodexBar · Data through %@" = "由 CodexBar 本地生成 · 數據截至 %@";
@@ -2852,3 +2853,7 @@
 "Skip cost refresh" = "略過費用重新整理";
 "CLI statusLine (local snapshot)" = "CLI statusLine（本機快照）";
 "Set agy’s statusLine command to codexbar antigravity-statusline. The menu shows the last quota received from the CLI." = "將 agy 的 statusLine 指令設為 codexbar antigravity-statusline。選單會顯示最近一次從 CLI 收到的剩餘額度。";
+
+"≈ %@ credits/day" = "每天約 %@ 額度";
+"Waiting for an agy statusLine quota. Configure codexbar antigravity-statusline and open agy." = "正在等待 agy statusLine 配額。請設定 codexbar antigravity-statusline 並開啟 agy。";
+"The Antigravity statusLine quota snapshot could not be read." = "無法讀取 Antigravity statusLine 配額快照。";

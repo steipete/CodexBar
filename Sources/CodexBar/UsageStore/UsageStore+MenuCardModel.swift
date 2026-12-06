@@ -62,8 +62,6 @@ extension UsageStore {
     {
         let account = context.account
         let isSettings = context.isSettings
-        let isAntigravityStatusLine = provider == .antigravity && self.settings
-            .antigravityUsageDataSource == .statusline
         let isLive = account == nil
         // Provider-specific by design: an explicit Claude mapping gives only the active token card local costs.
         let ownsMappedCosts = provider == .claude && self.claudeTokenCostConfigDirectory != nil &&
@@ -161,7 +159,7 @@ extension UsageStore {
             costComparisonPeriodsEnabled: !isSettings && self.settings.costComparisonPeriodsEnabled,
             showOptionalCreditsAndExtraUsage: optionalUsageOverride ?? self.settings.showOptionalCreditsAndExtraUsage,
             copilotBudgetExtrasEnabled: self.settings.copilotBudgetExtrasEnabled,
-            showsAllUsageLanes: isSettings || isAntigravityStatusLine,
+            showsAllUsageLanes: isSettings,
             sourceLabel: account?.sourceLabel ?? (!isSettings && isLive ? self.sourceLabel(for: provider) : nil),
             subtitleOverride: account?.subtitle,
             // Provider-specific by design: Kilo's menu explains its automatic source fallback.

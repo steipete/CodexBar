@@ -3,8 +3,22 @@ import Testing
 @testable import CodexBarCore
 
 struct AntigravityStatusLineTests {
+    @Test(arguments: [true, false])
+    func `fetch time stays separate from captured quota time`(percentages: Bool) throws {
+        let captured = Date(timeIntervalSince1970: 1_800_000_000)
+        let fetched = captured.addingTimeInterval(120)
+        let source = AntigravityStatusLine.Snapshot(capturedAt: captured, quota: [
+            percentages ? "gemini-weekly" : "credits": .init(
+                fraction: percentages ? 0.5 : nil,
+                amount: percentages ? nil : 7,
+                reset: nil),
+        ])
+        #expect(try source.usage(updatedAt: fetched).updatedAt == fetched)
+        #expect(source.capturedAt == captured)
+    }
+
     @Test
-    func `captures quota only and preserves observation time on later reads`() throws {
+    func `captures quota only and separates observation time from fetch time`() throws {
         let env = try GeminiTestEnvironment()
         defer { env.cleanup() }
         let url = AntigravityStatusLine.fileURL(home: env.homeURL)
@@ -26,8 +40,13 @@ struct AntigravityStatusLineTests {
         let permissions = try FileManager.default.attributesOfItem(atPath: url.path)[.posixPermissions] as? Int
         #expect(permissions == 0o600)
 
-        let usage = try AntigravityStatusLine.read(from: url).usage()
-        #expect(usage.updatedAt == observed)
+        let fetched = observed.addingTimeInterval(120)
+        let source = try AntigravityStatusLine.read(from: url)
+        let usage = try source.usage(updatedAt: fetched)
+        #expect(source.capturedAt == observed)
+        #expect(usage.updatedAt == fetched)
+        #expect(usage.details.last?.title == "Source")
+        #expect(usage.details.last?.rows.first?.value == observed.formatted())
         let windows = try #require(usage.extraRateWindows)
         #expect(windows.count == 3)
         let session = try #require(windows.first { $0.id.hasSuffix("gemini-session") })
@@ -59,7 +78,7 @@ struct AntigravityStatusLineTests {
             "3p-5h": .init(fraction: 1, amount: nil, reset: Date(timeIntervalSince1970: 0)),
         ])
         try JSONEncoder().encode(old).write(to: url)
-        let usage = try AntigravityStatusLine.read(from: url).usage()
+        let usage = try AntigravityStatusLine.read(from: url).usage(updatedAt: observed)
         let window = try #require(usage.extraRateWindows?.first?.window)
         #expect(window.remainingPercent == 100)
         #expect(window.resetsAt == nil)

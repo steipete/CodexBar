@@ -1455,6 +1455,6 @@ extension AntigravityCLIHTTPSFetchStrategyTests {
         let result = try await strategy.fetch(context)
         #expect(result.sourceLabel == "statusline")
         #expect(result.usage.primary?.remainingPercent == 75)
-        #expect(result.usage.updatedAt == now)
+        #expect(result.usage.details.last?.rows.first?.value == now.formatted())
     }
 }

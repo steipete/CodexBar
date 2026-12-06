@@ -1819,6 +1819,7 @@
 "Gemini CLI login is no longer supported" = "Вхід у систему Gemini CLI більше не підтримується";
 "Gemini CLI migration" = "Міграція Gemini CLI";
 "Gemini app" = "Програма Gemini";
+"Google requires browser verification. Open gemini.google.com/usage in your signed-in browser, then refresh." = "Google вимагає перевірки в браузері. Відкрийте gemini.google.com/usage у браузері, де ви ввійшли в обліковий запис, а потім оновіть дані.";
 "Gemini CLI" = "Gemini CLI";
 "Gemini app limits use your browser account and are separate from Gemini CLI quotas." = "Ліміти програми Gemini стосуються вашого облікового запису в браузері та відокремлені від квот Gemini CLI.";
 "Generated locally by CodexBar · Data through %@" = "Згенеровано локально CodexBar · Дані станом на %@";
@@ -2875,3 +2876,7 @@
 "Skip cost refresh" = "Пропустити оновлення вартості";
 "CLI statusLine (local snapshot)" = "statusLine CLI (локальний знімок)";
 "Set agy’s statusLine command to codexbar antigravity-statusline. The menu shows the last quota received from the CLI." = "Вкажіть codexbar antigravity-statusline як команду statusLine в agy. У меню з’явиться остання квота, отримана від CLI.";
+
+"≈ %@ credits/day" = "≈ %@ кредитів/день";
+"Waiting for an agy statusLine quota. Configure codexbar antigravity-statusline and open agy." = "Очікування даних про квоту agy statusLine. Налаштуйте codexbar antigravity-statusline і відкрийте agy.";
+"The Antigravity statusLine quota snapshot could not be read." = "Не вдалося прочитати знімок квоти Antigravity statusLine.";

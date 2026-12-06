@@ -184,6 +184,27 @@ struct ProviderStatusRefreshPublicationTests {
         #expect(store.providerStatusHadIssue[.codex] == false)
     }
 
+    @Test
+    func `switching to statusline rejects an in flight public status`() async {
+        let store = Self.makeStore(providers: [.antigravity])
+        let gate = StatusPublicationGate()
+        store.settings.antigravityUsageDataSource = .auto
+        store._test_providerStatusFetchOverride = { _ in
+            await gate.suspend()
+            return Self.status(.major, description: "Previous source incident")
+        }
+        let refresh = Task { await store.refreshProviderStatus(.antigravity) }
+        await gate.waitUntilStarted()
+        store.settings.antigravityUsageDataSource = .statusline
+        await store.refreshProviderStatus(.antigravity)
+        await gate.resume()
+        await refresh.value
+
+        #expect(store.statuses[.antigravity] == nil)
+        #expect(store.statusComponents[.antigravity] == nil)
+        #expect(store.providerStatusHadIssue[.antigravity] != true)
+    }
+
     private static func makeStore(providers: Set<UsageProvider> = [.codex]) -> UsageStore {
         let settings = testSettingsStore(
             suiteName: "ProviderStatusRefreshPublicationTests",

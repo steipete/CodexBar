@@ -4,7 +4,7 @@ import Foundation
 extension UsageStore {
     func refreshProviderStatus(_ provider: UsageProvider) async {
         guard self.settings.statusChecksEnabled else { return }
-        // The statusLine source is explicitly offline, including the public Google status dashboard.
+        // Provider-specific by design: Antigravity statusLine reads suppress public status polling.
         if provider == .antigravity, self.settings.antigravityUsageDataSource == .statusline {
             self.statuses.removeValue(forKey: provider.instanceID)
             self.statusComponents.removeValue(forKey: provider.instanceID)
@@ -58,6 +58,8 @@ extension UsageStore {
         self.providerPublicationRevisionIsCurrent(publicationRevision, for: provider) &&
             requestGeneration >= self.providerStatusPublishedGenerations[provider.instanceID, default: 0] &&
             self.settings.statusChecksEnabled &&
+            // Provider-specific by design: an older Antigravity status request cannot publish in statusLine mode.
+            !(provider == .antigravity && self.settings.antigravityUsageDataSource == .statusline) &&
             self.settings.isProviderEnabledCached(
                 provider: provider,
                 metadataByProvider: self.providerMetadata)

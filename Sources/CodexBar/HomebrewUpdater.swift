@@ -345,7 +345,18 @@ extension HomebrewUpdaterController.Dependencies {
     private static func relaunch(bundleURL: URL) {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: "/bin/sh")
-        process.arguments = ["-c", "/bin/sleep 1; /usr/bin/open -n \"$0\"", bundleURL.path]
+        // AppKit can defer termination while it saves settings and drains the HTTP server.
+        // Wait in the child so a replacement cannot reach the instance guard too early.
+        let waitForExit = #"""
+        remaining=300
+        while /bin/kill -0 "$1" 2>/dev/null; do
+            [ "$remaining" -gt 0 ] || exit 1
+            remaining=$((remaining - 1))
+            /bin/sleep 0.1
+        done
+        exec /usr/bin/open -n "$0"
+        """#
+        process.arguments = ["-c", waitForExit, bundleURL.path, String(ProcessInfo.processInfo.processIdentifier)]
         do {
             try process.run()
             NSApp.terminate(nil)

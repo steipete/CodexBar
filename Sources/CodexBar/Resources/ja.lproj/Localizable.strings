@@ -1818,6 +1818,7 @@
 "Gemini CLI login is no longer supported" = "Gemini CLI ログインはサポートされなくなりました";
 "Gemini CLI migration" = "Gemini CLI の移行";
 "Gemini app" = "Gemini アプリ";
+"Google requires browser verification. Open gemini.google.com/usage in your signed-in browser, then refresh." = "Google によるブラウザでの確認が必要です。ログイン済みのブラウザで gemini.google.com/usage を開き、その後更新してください。";
 "Gemini CLI" = "Gemini CLI";
 "Gemini app limits use your browser account and are separate from Gemini CLI quotas." = "Gemini アプリの上限はブラウザのアカウントに適用され、Gemini CLI のクォータとは別です。";
 "Generated locally by CodexBar · Data through %@" = "CodexBar によってローカルに生成 · %@ 時点のデータ";
@@ -2874,3 +2875,7 @@
 "Skip cost refresh" = "コストの更新をスキップ";
 "CLI statusLine (local snapshot)" = "CLI statusLine（ローカルスナップショット）";
 "Set agy’s statusLine command to codexbar antigravity-statusline. The menu shows the last quota received from the CLI." = "agy の statusLine コマンドを codexbar antigravity-statusline に設定します。メニューには CLI から最後に受け取った利用枠が表示されます。";
+
+"≈ %@ credits/day" = "1日あたり約%@クレジット";
+"Waiting for an agy statusLine quota. Configure codexbar antigravity-statusline and open agy." = "agy statusLineのクォータを待っています。codexbar antigravity-statuslineを設定し、agyを開いてください。";
+"The Antigravity statusLine quota snapshot could not be read." = "Antigravity statusLineのクォータスナップショットを読み取れませんでした。";
