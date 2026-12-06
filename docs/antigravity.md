@@ -193,6 +193,11 @@ be polled within the readiness deadline.
 - `POST https://daily-cloudcode-pa.googleapis.com/v1internal:retrieveUserQuotaSummary` (preferred when it returns measured
   groups; older model-bucket responses use the model-endpoint fallback)
 
+OAuth uses the shared compatibility identity `antigravity/hub/2.38.0 <platform>/<architecture>`, matching
+the product and version supplied by Google's official Hub 2.38.0 launcher. Setup, onboarding, and quota
+requests use the same identity; OAuth client selection remains separate. All returned quota groups are
+preserved, including versioned Gemini groups. Missing groups are not inferred from model availability.
+
 ## Data sources + fallback order
 
 ### 1) Antigravity app local probe
@@ -200,7 +205,7 @@ be polled within the readiness deadline.
 When the Antigravity 2.0 app is running:
 
 1. **Process detection**
-   - Command: `ps -ax -o pid=,command=`.
+   - macOS uses kernel process enumeration; other platforms use `ps -ax -o pid=,command=`.
    - The app local strategy scopes detection to the **Antigravity app** language server only
      (`AntigravityStatusProbe(processScope: .appOnly)`). It deliberately does **not**
      attach to an IDE or `agy` CLI process: a lower-information IDE payload should not mask
@@ -221,9 +226,13 @@ When the Antigravity 2.0 app is running:
      two-pool fallback.
    - Extract CLI flags:
      - `--csrf_token <token>`. Requirement depends on the match kind:
-       - **App/IDE** matches still require it - a tokenless desktop language-server match is
-         skipped so a later valid server can be found, otherwise `missingCSRFToken`
-         is reported (unchanged behavior).
+       - **App** matches on macOS can also obtain the token from the same-user language server's
+         `ANTIGRAVITY_SERVER_CSRF_TOKEN` environment variable. Google's signed Hub 2.34.0 and 2.38.0
+         launchers pass the CSRF token there instead of in argv. CodexBar selects only that variable,
+         rechecks process identity, and uses the existing `X-Codeium-Csrf-Token` header without saving
+         the token. The separate host-bridge token passed through stdin is not used for quota requests.
+       - **IDE** matches still require the argv token. App/IDE candidates without an obtainable token
+         are skipped so a later valid server can be found; otherwise `missingCSRFToken` is reported.
        - **CLI** matches accept an empty token, because the CLI's language server
          exposes no `--csrf_token` flag and requires none.
      - `--extension_server_port <port>` (HTTP fallback; app/IDE only).
@@ -381,9 +390,11 @@ Quota values, account ownership, and family selection remain unchanged.
   metrics retain their existing selection policies.
 - To pin both weekly allowances, open **Settings → Display → Menu Bar → Layout**, select **Antigravity**,
   and add **Gemini weekly %** and **Claude/GPT weekly %** from Usage. Add a **Line break** between them for
-  a stacked display. These choices appear when the corresponding known quota-summary windows are available;
-  a missing or unknown family allowance hides only its token, without substituting its session quota or the
-  other family's weekly quota. The existing **Weekly %** token still shows the most constrained family.
+  a stacked display. In English, the menu bar uses `G W` and `C/G W`, respectively; labels are localized and
+  VoiceOver keeps the full titles. These choices appear when the corresponding known quota-summary windows
+  are available. A saved token shows a dash for a missing or unknown family allowance, without substituting
+  its session quota or the other family's weekly quota. The existing **Weekly %** token still shows the most
+  constrained family.
 - Antigravity reports every model family the plan covers, so an account that only uses Gemini still receives a
   Claude/GPT pair pinned at 0%. Menu cards and widgets hide a family once every lane in it reports known zero usage.
   A family with unknown usage stays visible, and every family remains visible when all are untouched, for example
@@ -415,10 +426,11 @@ Recognized Gemini 3.1 Pro product and effort aliases use the catalog’s preview
 recorded breakdown names. See [model pricing](model-pricing.md) for the supported aliases.
 
 Local history reads only the existing recognized roots: `~/.gemini/antigravity-cli/conversations/*.db`,
-`~/.gemini/antigravity/*.db`, and `~/.gemini/antigravity/conversations/*.db`. `GEMINI_CLI_HOME` replaces
+`~/.gemini/antigravity-acp/conversations/*.db`, `~/.gemini/antigravity/*.db`, and `~/.gemini/antigravity/conversations/*.db`. `GEMINI_CLI_HOME` replaces
 `~/.gemini` as the primary home. **Settings → Providers → Antigravity → Additional Gemini profile homes**
 lets you opt in to other homes with a folder picker and remove them individually. Select each profile's
 Gemini directory (usually its `.gemini` directory), not its parent HOME or its `conversations` directory.
+For T3 Code, select the profile directory containing `antigravity-acp`.
 The CLI reads the same `antigravityAdditionalProfileHomes` array from the Antigravity provider entry in
 `~/.codexbar/config.json` (or `CODEXBAR_CONFIG`):
 
@@ -434,7 +446,7 @@ The CLI reads the same `antigravityAdditionalProfileHomes` array from the Antigr
 ```
 
 Use absolute paths or `~/…` relative to the refresh environment's HOME. An empty or omitted list keeps
-single-home behavior. Each selected home contributes the same three recognized directories; CodexBar never
+single-home behavior. Each selected home contributes the same recognized directories; CodexBar never
 discovers additional homes from running processes or by traversing unrelated directories. Duplicate paths
 (including symlink aliases) are scanned once. Copied databases retaining their conversation filename are
 deduplicated by conversation and row/request identity; distinct conversations remain separate. Conflicting
@@ -462,6 +474,11 @@ named unpriced model rows from other days. These figures are not Antigravity
 charges or credit deductions, and these entry points do not expand the supported timestamp layouts described below.
 Local reads use cached or built-in prices first. Routine catalog updates run in the background; `codexbar cost --provider antigravity --refresh` may wait for a bounded pricing refresh when a recorded model has no known rate. Empty or absent history never starts a pricing download. Historical requests use prices applicable to their event timestamps.
 
+Exact numeric overrides in [custom-pricing.json](model-pricing.md#custom-pricing-overlay) take precedence over
+catalog and built-in estimates. Use the recorded model ID as a bare key or as `antigravity/<recorded-model>`.
+Each priced history scan reloads the overlay. A matching row with a missing consumed token rate stays unpriced;
+recorded model names and token counts remain unchanged.
+
 SQLite is authoritative when present. An unreadable root, malformed database, unsupported event layout, or exhausted
 budget never authorizes replacement by a smaller/stale JSONL cache. A database that describes its own tables and no
 `gen_metadata` table is not Antigravity history: the reader skips it, counts it, and leaves coverage intact.
@@ -479,7 +496,15 @@ Incomplete reads that return validated rows may publish those rows, with their t
 the menu, Usage & Spend, exported JSON, and the CLI; they never establish empty history. A partial refresh preserves any previously complete report for the same source and history scope, independently for the menu and dashboard. A pricing rescan also preserves a complete first scan if the files become partial meanwhile. Neither regular refresh nor the dashboard publishes unavailable results as confirmed
 zero. Failed or retained-partial dashboard attempts do not acknowledge successful incorporation of a refresh trigger. Overflowed aggregate
 totals remain unknown rather than becoming saturated or wrapping.
-Hard database-count, row-count, cumulative-byte, or duration budget exhaustion does not publish a newly truncated report; it remains unavailable and preserves prior complete history.
+SQLite database-count, row-count, cumulative-byte, and duration limits bound each refresh batch. Validated conversations
+are cached using the cost scanner's atomic fragment/manifest storage, so later refreshes resume unfinished work instead
+of decoding the same prefix again. A batch that stops early publishes the validated conversations as partial history,
+subject to the same lower-bound labeling and prior-complete-report rules. Coverage becomes complete only after
+discovery and every conversation finish successfully. Database and WAL file identity, size, and nanosecond modification
+time are checked before reuse and after reading; changes discard that conversation's cached result. SHM read marks do
+not invalidate usage. Parser/cache-version changes start a fresh scan. The cache contains typed usage metadata,
+not prompts or conversation text, and is stored under the refresh environment's HOME cache directory.
+JSONL fallback retains its existing hard-exhaustion behavior.
 Schema-budget exhaustion withholds only the database whose schema exceeded a limit. Validated rows from the other databases remain partial history, subject to the same lower-bound labeling and prior-complete-report rules.
 
 The schema evidence is [Tokscale's pinned SQLite parser](https://github.com/junhoyeo/tokscale/blob/62ca1eb1677556972ba963fdfa3a41ab23c1eb4b/crates/tokscale-core/src/sessions/antigravity_cli.rs),
@@ -536,10 +561,13 @@ explicit usage timestamps, including equality with session start: equality does 
 generation from the producer's fallback. Identical session/line
 copies deduplicate, while contradictory copies remain partial.
 
-One cancellable job on `CostUsageScanExecutor` owns discovery, SQL, decoding, and fallback. Limits are 500 files,
+One cancellable job on `CostUsageScanExecutor` owns discovery, SQL, decoding, and fallback. Limits are 500 newly read files per batch,
 10,000 directory entries, 10,000 rows per file, 100,000 rows overall, 16 MiB per record, 64 MiB per file,
 512 MiB of attempted payload bytes overall, and a 30-second cooperative scan deadline. Rejected rows consume the budget;
-exactly 500 complete databases are accepted. Discovery is incremental and JSONL is read in bounded chunks.
+unchanged cached conversations do not consume the SQL row/byte/file allowances. Discovery still inspects every immediate
+directory entry (up to its safety limit) rather than filtering history by file mtime. JSONL is read in bounded chunks.
+A single conversation must fit the per-file and per-batch safeguards; an oversized or malformed conversation remains
+incomplete without preventing later conversations from being scanned.
 Schema inspection bounds each catalogue walk to 128 entries and each table to 64 columns (one additional row detects
 truncation), with a shared 64 KiB allowance per database for inspected schema text and the same cooperative deadline/cancellation.
 An ordinary conversation database uses a few hundred bytes of that allowance. A job-wide allowance let a long history of

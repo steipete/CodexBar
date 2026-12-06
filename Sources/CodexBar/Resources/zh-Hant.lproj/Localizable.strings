@@ -2698,6 +2698,7 @@
 "Cached input is included in input; reasoning is included in output." = "快取輸入已包含在輸入中；推理 Token 已包含在輸出中。";
 "Recent activity" = "最近活動";
 "Sort by" = "排序依據";
+"Weekly reset" = "每週重設";
 "Ascending" = "升冪";
 "Descending" = "降冪";
 "Each turn includes its recorded model calls within this period. Messages sharing a turn cannot be priced separately." = "每輪包含該時間範圍內記錄的模型請求；同一輪中的多則訊息無法分別計費。";
@@ -2850,3 +2851,10 @@
 "MiMo is rate limiting requests. Try again later." = "MiMo 正在限制請求頻率。請稍後再試。";
 "MiMo request failed. Try refreshing later." = "MiMo 請求失敗。請稍後嘗試重新整理。";
 "Skip cost refresh" = "略過費用重新整理";
+"G W" = "G 週";
+"C/G W" = "C/G 週";
+"Gemini weekly" = "Gemini 每週";
+"Claude/GPT weekly" = "Claude/GPT 每週";
+"Total usage is unavailable. Sign in to Kimi in a browser or the Desktop app, then refresh." = "無法取得總用量。請在瀏覽器或桌面應用程式中登入 Kimi，然後重新整理。";
+"Google requires browser verification. Open gemini.google.com/usage in your signed-in browser, then refresh." = "Google 要求進行瀏覽器驗證。請在已登入的瀏覽器中開啟 gemini.google.com/usage，然後重新整理。";
+"≈ %@ credits/day" = "每天約 %@ 額度";

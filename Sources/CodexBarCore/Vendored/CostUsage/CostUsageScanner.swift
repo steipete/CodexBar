@@ -2169,6 +2169,7 @@ enum CostUsageScanner {
         let costNanos: Int
         let costPriced: Bool?
         var isIncomplete: Bool?
+        var isVertexAI: Bool?
     }
 
     static func loadDailyReport(

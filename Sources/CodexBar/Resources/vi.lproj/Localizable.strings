@@ -2721,6 +2721,7 @@
 "Cached input is included in input; reasoning is included in output." = "Đầu vào được lưu đệm đã nằm trong đầu vào; token suy luận đã nằm trong đầu ra.";
 "Recent activity" = "Hoạt động gần đây";
 "Sort by" = "Sắp xếp theo";
+"Weekly reset" = "Đặt lại hằng tuần";
 "Ascending" = "Tăng dần";
 "Descending" = "Giảm dần";
 "Each turn includes its recorded model calls within this period. Messages sharing a turn cannot be priced separately." = "Mỗi lượt gồm các yêu cầu mô hình được ghi trong khoảng thời gian này. Không thể tính phí riêng từng tin nhắn trong cùng một lượt.";
@@ -2873,3 +2874,10 @@
 "MiMo is rate limiting requests. Try again later." = "MiMo đang giới hạn tần suất yêu cầu. Hãy thử lại sau.";
 "MiMo request failed. Try refreshing later." = "Yêu cầu MiMo không thành công. Hãy thử làm mới sau.";
 "Skip cost refresh" = "Bỏ qua làm mới chi phí";
+"G W" = "G tuần";
+"C/G W" = "C/G tuần";
+"Gemini weekly" = "Gemini hằng tuần";
+"Claude/GPT weekly" = "Claude/GPT hằng tuần";
+"Total usage is unavailable. Sign in to Kimi in a browser or the Desktop app, then refresh." = "Tổng mức sử dụng không khả dụng. Đăng nhập Kimi trên trình duyệt hoặc ứng dụng máy tính rồi làm mới.";
+"Google requires browser verification. Open gemini.google.com/usage in your signed-in browser, then refresh." = "Google yêu cầu xác minh trong trình duyệt. Mở gemini.google.com/usage trong trình duyệt đã đăng nhập, rồi làm mới.";
+"≈ %@ credits/day" = "≈ %@ tín dụng/ngày";

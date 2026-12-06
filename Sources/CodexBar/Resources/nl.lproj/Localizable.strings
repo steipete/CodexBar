@@ -2717,6 +2717,7 @@
 "Cached input is included in input; reasoning is included in output." = "Invoer uit de cache is inbegrepen in invoer; redeneertokens zijn inbegrepen in uitvoer.";
 "Recent activity" = "Recente activiteit";
 "Sort by" = "Sorteren op";
+"Weekly reset" = "Wekelijkse reset";
 "Ascending" = "Oplopend";
 "Descending" = "Aflopend";
 "Each turn includes its recorded model calls within this period. Messages sharing a turn cannot be priced separately." = "Elke beurt bevat de modelverzoeken die in deze periode zijn vastgelegd. Berichten in dezelfde beurt kunnen niet apart worden geprijsd.";
@@ -2869,3 +2870,10 @@
 "MiMo is rate limiting requests. Try again later." = "MiMo beperkt het aantal verzoeken. Probeer het later opnieuw.";
 "MiMo request failed. Try refreshing later." = "Het MiMo-verzoek is mislukt. Probeer later opnieuw te vernieuwen.";
 "Skip cost refresh" = "Vernieuwen van kosten overslaan";
+"G W" = "G W";
+"C/G W" = "C/G W";
+"Gemini weekly" = "Gemini wekelijks";
+"Claude/GPT weekly" = "Claude/GPT wekelijks";
+"Total usage is unavailable. Sign in to Kimi in a browser or the Desktop app, then refresh." = "Totaal gebruik is niet beschikbaar. Log in bij Kimi in een browser of de desktopapp en ververs daarna.";
+"Google requires browser verification. Open gemini.google.com/usage in your signed-in browser, then refresh." = "Google vereist verificatie in de browser. Open gemini.google.com/usage in de browser waarin je bent ingelogd en vernieuw daarna.";
+"≈ %@ credits/day" = "≈ %@ credits/dag";
