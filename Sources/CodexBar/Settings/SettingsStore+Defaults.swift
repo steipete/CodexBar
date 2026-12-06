@@ -1137,7 +1137,7 @@ extension SettingsStore {
     var providersSortedAlphabetically: Bool {
         get { self.defaultsState.providersSortedAlphabetically }
         set {
-            if newValue != self.providersSortedAlphabetically { self.providerOrderUndo?.restoreAlphabetical = nil }
+            if newValue != self.providersSortedAlphabetically { self.providerOrderUndo?.restoreSort = nil }
             self.setDefault(\.providersSortedAlphabetically, newValue, key: "providersSortedAlphabetically")
         }
     }
