@@ -2719,6 +2719,7 @@
 "Cached input is included in input; reasoning is included in output." = "Cachelagrad indata ingår i indata; resonemangstoken ingår i utdata.";
 "Recent activity" = "Senaste aktivitet";
 "Sort by" = "Sortera efter";
+"Weekly reset" = "Veckoåterställning";
 "Ascending" = "Stigande";
 "Descending" = "Fallande";
 "Each turn includes its recorded model calls within this period. Messages sharing a turn cannot be priced separately." = "Varje tur innehåller modellförfrågningar som registrerats under perioden. Meddelanden i samma tur kan inte prissättas separat.";

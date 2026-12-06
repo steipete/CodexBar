@@ -2724,6 +2724,7 @@
 "Cached input is included in input; reasoning is included in output." = "يتضمن الإدخال المدخلات المخزنة مؤقتًا، ويتضمن الإخراج رموز الاستدلال.";
 "Recent activity" = "النشاط الأخير";
 "Sort by" = "ترتيب حسب";
+"Weekly reset" = "إعادة الضبط الأسبوعية";
 "Ascending" = "تصاعدي";
 "Descending" = "تنازلي";
 "Each turn includes its recorded model calls within this period. Messages sharing a turn cannot be priced separately." = "تتضمن كل جولة طلبات النموذج المسجلة خلال هذه الفترة. لا يمكن تسعير الرسائل في الجولة نفسها بشكل منفصل.";

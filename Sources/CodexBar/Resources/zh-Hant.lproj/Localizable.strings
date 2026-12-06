@@ -2698,6 +2698,7 @@
 "Cached input is included in input; reasoning is included in output." = "快取輸入已包含在輸入中；推理 Token 已包含在輸出中。";
 "Recent activity" = "最近活動";
 "Sort by" = "排序依據";
+"Weekly reset" = "每週重設";
 "Ascending" = "升冪";
 "Descending" = "降冪";
 "Each turn includes its recorded model calls within this period. Messages sharing a turn cannot be priced separately." = "每輪包含該時間範圍內記錄的模型請求；同一輪中的多則訊息無法分別計費。";
