@@ -324,49 +324,34 @@ struct ClaudeOAuthTests {
         #expect(snap.extraRateWindows.first(where: { $0.id == "claude-routines" })?.window.usedPercent == 14)
     }
 
-    @Test
-    func `maps O auth extra usage`() throws {
-        // OAuth API returns values in cents (minor units), same as Web API.
-        // The normalization always converts to dollars (major units).
-        let json = """
-        {
-          "five_hour": { "utilization": 1, "resets_at": "2025-12-25T12:00:00.000Z" },
-          "extra_usage": {
-            "is_enabled": true,
-            "monthly_limit": 2050,
-            "used_credits": 325
-          }
-        }
-        """
-        let snap = try ClaudeUsageFetcher._mapOAuthUsageForTesting(Data(json.utf8))
+    @Test(arguments: [
+        (2050, 325, String?.none, String?.none, (20.5, 3.25)),
+        (2000, 520, "USD", nil, (20, 5.2)),
+        (200_000, 22200, "USD", "claude_pro", (2000, 222)),
+        (200_000, 22200, "USD", nil, (2000, 222)),
+    ])
+    func `OAuth extra usage converts minor units independently of plan metadata`(
+        limit: Int,
+        used: Int,
+        currency: String?,
+        tier: String?,
+        expected: (limit: Double, used: Double)) throws
+    {
+        var extra: [String: Any] = ["is_enabled": true, "monthly_limit": limit, "used_credits": used]
+        if let currency { extra["currency"] = currency }
+        let data = try JSONSerialization.data(withJSONObject: [
+            "five_hour": ["utilization": 1, "resets_at": "2025-12-25T12:00:00.000Z"],
+            "extra_usage": extra,
+        ])
+        let snap = try ClaudeUsageFetcher._mapOAuthUsageForTesting(data, rateLimitTier: tier)
         #expect(snap.providerCost?.currencyCode == "USD")
-        #expect(snap.providerCost?.limit == 20.5)
-        #expect(snap.providerCost?.used == 3.25)
+        #expect(snap.providerCost?.limit == expected.limit)
+        #expect(snap.providerCost?.used == expected.used)
         #expect(snap.providerCost?.period == "Monthly cap")
     }
 
-    @Test
-    func `maps O auth extra usage minor units as major units`() throws {
-        let json = """
-        {
-          "five_hour": { "utilization": 1, "resets_at": "2025-12-25T12:00:00.000Z" },
-          "extra_usage": {
-            "is_enabled": true,
-            "monthly_limit": 2000,
-            "used_credits": 520,
-            "currency": "USD"
-          }
-        }
-        """
-        let snap = try ClaudeUsageFetcher._mapOAuthUsageForTesting(Data(json.utf8))
-        #expect(snap.providerCost?.currencyCode == "USD")
-        #expect(snap.providerCost?.limit == 20)
-        #expect(snap.providerCost?.used == 5.2)
-        #expect(snap.providerCost?.period == "Monthly cap")
-    }
-
-    @Test
-    func `does not display spend limit 100x too high for enterprise O auth`() throws {
+    @Test(arguments: [Optional("enterprise"), nil])
+    func `OAuth spend limit converts minor units with and without enterprise metadata`(subscription: String?) throws {
         let json = """
         {
           "extra_usage": {
@@ -380,8 +365,8 @@ struct ClaudeOAuthTests {
         """
         let snap = try ClaudeUsageFetcher._mapOAuthUsageForTesting(
             Data(json.utf8),
-            subscriptionType: "enterprise")
-        #expect(snap.loginMethod == "Claude Enterprise")
+            subscriptionType: subscription)
+        #expect(snap.loginMethod == (subscription == nil ? nil : "Claude Enterprise"))
         #expect(snap.providerCost?.spendLimitWindow?.usedPercent == 38.15)
         #expect(snap.primary == nil)
         #expect(snap.primary?.windowMinutes == nil)
@@ -396,29 +381,6 @@ struct ClaudeOAuthTests {
         #expect(usage.providerCost?.period == "Spend limit")
         #expect(usage.providerCost?.limit == 20)
         #expect(usage.providerCost?.used == 7.63)
-    }
-
-    @Test
-    func `maps O auth spend limit without plan metadata from minor units`() throws {
-        let json = """
-        {
-          "extra_usage": {
-            "is_enabled": true,
-            "monthly_limit": 2000,
-            "used_credits": 763,
-            "utilization": 38.15,
-            "currency": "EUR"
-          }
-        }
-        """
-        let snap = try ClaudeUsageFetcher._mapOAuthUsageForTesting(Data(json.utf8))
-        #expect(snap.loginMethod == nil)
-        #expect(snap.primary == nil)
-        #expect(snap.providerCost?.spendLimitWindow?.usedPercent == 38.15)
-        #expect(snap.providerCost?.period == "Spend limit")
-        #expect(snap.providerCost?.currencyCode == "EUR")
-        #expect(snap.providerCost?.limit == 20)
-        #expect(snap.providerCost?.used == 7.63)
     }
 
     @Test
@@ -442,46 +404,6 @@ struct ClaudeOAuthTests {
         #expect(snap.providerCost?.period == "Spend limit")
         #expect(snap.providerCost?.limit == 10000)
         #expect(snap.providerCost?.used == 1234.56)
-    }
-
-    @Test
-    func `normalizes high limit O auth extra usage`() throws {
-        let json = """
-        {
-          "five_hour": { "utilization": 1, "resets_at": "2025-12-25T12:00:00.000Z" },
-          "extra_usage": {
-            "is_enabled": true,
-            "monthly_limit": 200000,
-            "used_credits": 22200,
-            "currency": "USD"
-          }
-        }
-        """
-        let snap = try ClaudeUsageFetcher._mapOAuthUsageForTesting(
-            Data(json.utf8),
-            rateLimitTier: "claude_pro")
-        #expect(snap.providerCost?.currencyCode == "USD")
-        #expect(snap.providerCost?.limit == 2000)
-        #expect(snap.providerCost?.used == 222)
-    }
-
-    @Test
-    func `normalizes O auth extra usage cents to major units`() throws {
-        let json = """
-        {
-          "five_hour": { "utilization": 1, "resets_at": "2025-12-25T12:00:00.000Z" },
-          "extra_usage": {
-            "is_enabled": true,
-            "monthly_limit": 200000,
-            "used_credits": 22200,
-            "currency": "USD"
-          }
-        }
-        """
-        let snap = try ClaudeUsageFetcher._mapOAuthUsageForTesting(Data(json.utf8))
-        #expect(snap.providerCost?.currencyCode == "USD")
-        #expect(snap.providerCost?.limit == 2000)
-        #expect(snap.providerCost?.used == 222)
     }
 
     @Test
@@ -735,34 +657,20 @@ struct ClaudeOAuthTests {
         #expect(await recorder.requestCount(token: accountA) == 3)
     }
 
-    @Test
-    func `O auth retry after parses seconds`() throws {
+    @Test(arguments: [
+        ("42", TimeInterval(1_700_000_042)),
+        ("Wed, 21 Oct 2015 07:28:00 GMT", 1_445_412_480),
+    ])
+    func `OAuth Retry After parses seconds and HTTP dates`(header: String, expected: TimeInterval) throws {
         let now = Date(timeIntervalSince1970: 1_700_000_000)
         let url = try #require(URL(string: "https://api.anthropic.com/api/oauth/usage"))
         let response = try #require(HTTPURLResponse(
             url: url,
             statusCode: 429,
             httpVersion: "HTTP/1.1",
-            headerFields: ["Retry-After": "42"]))
-
-        #expect(
-            ClaudeOAuthUsageFetcher._retryAfterDateForTesting(from: response, now: now)
-                == now.addingTimeInterval(42))
-    }
-
-    @Test
-    func `O auth retry after parses HTTP date`() throws {
-        let now = Date(timeIntervalSince1970: 1_700_000_000)
-        let url = try #require(URL(string: "https://api.anthropic.com/api/oauth/usage"))
-        let response = try #require(HTTPURLResponse(
-            url: url,
-            statusCode: 429,
-            httpVersion: "HTTP/1.1",
-            headerFields: ["Retry-After": "Wed, 21 Oct 2015 07:28:00 GMT"]))
-
-        #expect(
-            ClaudeOAuthUsageFetcher._retryAfterDateForTesting(from: response, now: now)
-                == Date(timeIntervalSince1970: 1_445_412_480))
+            headerFields: ["Retry-After": header]))
+        #expect(ClaudeOAuthUsageFetcher._retryAfterDateForTesting(from: response, now: now)
+            == Date(timeIntervalSince1970: expected))
     }
 
     @Test
@@ -791,48 +699,25 @@ struct ClaudeOAuthTests {
 
     // MARK: - Scope-based strategy resolution
 
-    @Test
-    func `app auto prefers available O auth over CLI`() {
+    @Test(arguments: [
+        (true, true, true, ClaudeUsageDataSource.oauth),
+        (true, true, false, .cli),
+        (true, false, true, .oauth),
+        (false, true, false, .cli),
+    ])
+    func `auto strategy chooses from available OAuth CLI and web sources`(
+        web: Bool,
+        cli: Bool,
+        oauth: Bool,
+        expected: ClaudeUsageDataSource)
+    {
         let strategy = ClaudeProviderDescriptor.resolveUsageStrategy(
             selectedDataSource: .auto,
             webExtrasEnabled: false,
-            hasWebSession: true,
-            hasCLI: true,
-            hasOAuthCredentials: true)
-        #expect(strategy.dataSource == .oauth)
-    }
-
-    @Test
-    func `falls back to CLI when O auth missing and CLI available`() {
-        let strategy = ClaudeProviderDescriptor.resolveUsageStrategy(
-            selectedDataSource: .auto,
-            webExtrasEnabled: false,
-            hasWebSession: true,
-            hasCLI: true,
-            hasOAuthCredentials: false)
-        #expect(strategy.dataSource == .cli)
-    }
-
-    @Test
-    func `app auto uses available O auth when CLI is missing`() {
-        let strategy = ClaudeProviderDescriptor.resolveUsageStrategy(
-            selectedDataSource: .auto,
-            webExtrasEnabled: false,
-            hasWebSession: true,
-            hasCLI: false,
-            hasOAuthCredentials: true)
-        #expect(strategy.dataSource == .oauth)
-    }
-
-    @Test
-    func `falls back to CLI when O auth missing and web missing`() {
-        let strategy = ClaudeProviderDescriptor.resolveUsageStrategy(
-            selectedDataSource: .auto,
-            webExtrasEnabled: false,
-            hasWebSession: false,
-            hasCLI: true,
-            hasOAuthCredentials: false)
-        #expect(strategy.dataSource == .cli)
+            hasWebSession: web,
+            hasCLI: cli,
+            hasOAuthCredentials: oauth)
+        #expect(strategy.dataSource == expected)
     }
 }
 
