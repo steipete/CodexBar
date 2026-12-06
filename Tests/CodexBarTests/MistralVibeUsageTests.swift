@@ -283,8 +283,8 @@ struct MistralVibeUsageTests {
                 timeout: 2,
                 transport: transport)
         } throws: { error in
-            guard case let MistralUsageError.apiError(message) = error else { return false }
-            return message.hasPrefix("HTTP 302")
+            if case MistralUsageError.httpStatus(302) = error { return true }
+            return false
         }
     }
 

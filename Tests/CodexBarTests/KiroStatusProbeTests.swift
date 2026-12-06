@@ -1120,6 +1120,25 @@ extension KiroStatusProbeTests {
     }
 
     @Test
+    func `keeps named Kiro 3 bonus credits separate from the monthly plan`() throws {
+        let output = """
+        Estimated Usage | resets on 2027-01-01 | KIRO PRO
+        Bonus credits
+        Kiro re:Invent bonus credits: 0.00/10000 credits used, expires in 59 days
+        Credits (25.25 of 1000 covered in plan), 2.5%
+        """
+
+        let snapshot = try KiroStatusProbe().parse(output: output)
+
+        #expect(snapshot.creditsUsed == 25.25)
+        #expect(snapshot.creditsTotal == 1000)
+        #expect(snapshot.bonusCreditsUsed == 0)
+        #expect(snapshot.bonusCreditsRemaining == 10000)
+        #expect(snapshot.bonusExpiryDays == 59)
+        #expect(snapshot.toUsageSnapshot().secondary?.usedPercent == 0)
+    }
+
+    @Test
     func `parses output without percent fallbacks to credits ratio`() throws {
         let output = """
         | KIRO FREE                                          |
