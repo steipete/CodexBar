@@ -1571,6 +1571,7 @@
 "5-hour usage" = "5-uursgebruik";
 "7-day usage" = "7-dagengebruik";
 "Total usage" = "Totaal gebruik";
+"Total usage is unavailable. Sign in to Kimi in a browser or the Desktop app, then refresh." = "Totaal gebruik is niet beschikbaar. Log in bij Kimi in een browser of de desktopapp en ververs daarna.";
 "claude_oauth_keychain_access_disabled" = "Toegang tot Keychain is uitgeschakeld, waardoor CodexBar de aanmeldgegevens van Claude niet kan lezen.";
 "claude_oauth_keychain_access_revoked" = "CodexBar heeft momenteel geen toegang tot de OAuth-inloggegevens van Claude. Klik op Vernieuwen om opnieuw te proberen toegang te krijgen of zet de Claude-gebruiksbron op CLI/Web.";
 "claude_showing_last_known_usage" = "De laatst bekende gebruiksgegevens worden weergegeven (vastgelegd: %@).";
@@ -2870,3 +2871,5 @@
 "MiMo is rate limiting requests. Try again later." = "MiMo beperkt het aantal verzoeken. Probeer het later opnieuw.";
 "MiMo request failed. Try refreshing later." = "Het MiMo-verzoek is mislukt. Probeer later opnieuw te vernieuwen.";
 "Skip cost refresh" = "Vernieuwen van kosten overslaan";
+
+"≈ %@ credits/day" = "≈ %@ credits/dag";

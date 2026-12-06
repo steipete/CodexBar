@@ -1607,6 +1607,7 @@
 "5-hour usage" = "5-hour usage";
 "7-day usage" = "7-day usage";
 "Total usage" = "Total usage";
+"Total usage is unavailable. Sign in to Kimi in a browser or the Desktop app, then refresh." = "Total usage is unavailable. Sign in to Kimi in a browser or the Desktop app, then refresh.";
 "menu_bar_layout_token_conditional" = "Conditional";
 "menu_bar_layout_group_conditionals" = "Conditionals";
 "menu_bar_layout_conditional_add" = "New Conditional";
@@ -2878,3 +2879,5 @@
 "MiMo is rate limiting requests. Try again later." = "MiMo is rate limiting requests. Try again later.";
 "MiMo request failed. Try refreshing later." = "MiMo request failed. Try refreshing later.";
 "Skip cost refresh" = "Skip cost refresh";
+
+"≈ %@ credits/day" = "≈ %@ credits/day";
