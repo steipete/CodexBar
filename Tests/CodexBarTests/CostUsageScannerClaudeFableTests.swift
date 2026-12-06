@@ -3,35 +3,44 @@ import Testing
 @testable import CodexBarCore
 
 struct CostUsageScannerClaudeFableTests {
-    @Test
-    func `claude fable 5 issue row gets priced`() throws {
+    @Test(arguments: [
+        ("", nil, nil, (5, 0.001395)),
+        ("_refusal", "refusal", nil, (0, 0.001145)),
+        ("_cache_ttl", nil, 20, (5, 0.001795)),
+    ] as [(String, String?, Int?, (output: Int, cost: Double))])
+    func `claude fable issue refusal and one hour cache rows stay priced`(
+        suffix: String, stopReason: String?, cacheCreate1h: Int?, expected: (output: Int, cost: Double)) throws
+    {
         let env = try CostUsageTestEnvironment()
         defer { env.cleanup() }
-
         let day = try env.makeLocalNoon(year: 2026, month: 6, day: 9)
+        let cacheCreate = 10 + (cacheCreate1h ?? 0)
+        var usage: [String: Any] = [
+            "input_tokens": 100,
+            "cache_creation_input_tokens": cacheCreate,
+            "cache_read_input_tokens": 20,
+            "output_tokens": expected.output,
+        ]
+        if let cacheCreate1h {
+            usage["cache_creation"] = ["ephemeral_5m_input_tokens": 10, "ephemeral_1h_input_tokens": cacheCreate1h]
+        }
+        var message: [String: Any] = [
+            "model": "claude-fable-5",
+            "id": "msg_fable_5\(suffix)",
+            "type": "message",
+            "role": "assistant",
+            "usage": usage,
+        ]
+        message["stop_reason"] = stopReason
         let fileURL = try env.writeClaudeProjectFile(
-            relativePath: "project-a/fable-5.jsonl",
-            contents: env.jsonl([
-                [
-                    "message": [
-                        "model": "claude-fable-5",
-                        "id": "msg_fable_5",
-                        "type": "message",
-                        "role": "assistant",
-                        "usage": [
-                            "input_tokens": 100,
-                            "cache_creation_input_tokens": 10,
-                            "cache_read_input_tokens": 20,
-                            "output_tokens": 5,
-                        ],
-                    ],
-                    "requestId": "req_fable_5",
-                    "type": "assistant",
-                    "timestamp": "2026-06-09T12:00:00.000Z",
-                    "sessionId": "session_fable_5",
-                ],
-            ]))
-
+            relativePath: "project-a/fable-5\(suffix).jsonl",
+            contents: env.jsonl([[
+                "message": message,
+                "requestId": "req_fable_5\(suffix)",
+                "type": "assistant",
+                "timestamp": "2026-06-09T12:00:00.000Z",
+                "sessionId": "session_fable_5\(suffix)",
+            ]]))
         let parsed = CostUsageScanner.parseClaudeFile(
             fileURL: fileURL,
             range: CostUsageScanner.CostUsageDayRange(since: day, until: day),
@@ -39,101 +48,15 @@ struct CostUsageScannerClaudeFableTests {
             modelsDevCacheRoot: env.cacheRoot)
 
         #expect(parsed.rows.count == 1)
-        #expect(parsed.rows[0].model == "claude-fable-5")
-        let expected = 0.001395
-        #expect(abs((Double(parsed.rows[0].costNanos) / 1_000_000_000) - expected) < 0.000000001)
-    }
-
-    @Test
-    func `claude transcript refusal remains priced without billing provenance`() throws {
-        let env = try CostUsageTestEnvironment()
-        defer { env.cleanup() }
-
-        let day = try env.makeLocalNoon(year: 2026, month: 6, day: 9)
-        let fileURL = try env.writeClaudeProjectFile(
-            relativePath: "project-a/fable-5-refusal.jsonl",
-            contents: env.jsonl([
-                [
-                    "message": [
-                        "model": "claude-fable-5",
-                        "id": "msg_fable_5_refusal",
-                        "type": "message",
-                        "role": "assistant",
-                        "stop_reason": "refusal",
-                        "usage": [
-                            "input_tokens": 100,
-                            "cache_creation_input_tokens": 10,
-                            "cache_read_input_tokens": 20,
-                            "output_tokens": 0,
-                        ],
-                    ],
-                    "requestId": "req_fable_5_refusal",
-                    "type": "assistant",
-                    "timestamp": "2026-06-09T12:00:00.000Z",
-                    "sessionId": "session_fable_5_refusal",
-                ],
-            ]))
-
-        let parsed = CostUsageScanner.parseClaudeFile(
-            fileURL: fileURL,
-            range: CostUsageScanner.CostUsageDayRange(since: day, until: day),
-            providerFilter: .all,
-            modelsDevCacheRoot: env.cacheRoot)
-
-        #expect(parsed.rows.count == 1)
-        #expect(parsed.rows[0].input == 100)
-        #expect(parsed.rows[0].cacheCreate == 10)
-        #expect(parsed.rows[0].cacheRead == 20)
-        #expect(parsed.rows[0].output == 0)
-        let expected = 0.001145
-        #expect(abs((Double(parsed.rows[0].costNanos) / 1_000_000_000) - expected) < 0.000000001)
-        #expect(parsed.rows[0].costPriced == true)
-    }
-
-    @Test
-    func `claude fable 5 prices one hour cache creation tokens`() throws {
-        let env = try CostUsageTestEnvironment()
-        defer { env.cleanup() }
-
-        let day = try env.makeLocalNoon(year: 2026, month: 6, day: 9)
-        let fileURL = try env.writeClaudeProjectFile(
-            relativePath: "project-a/fable-5-cache-ttl.jsonl",
-            contents: env.jsonl([
-                [
-                    "message": [
-                        "model": "claude-fable-5",
-                        "id": "msg_fable_5_cache_ttl",
-                        "type": "message",
-                        "role": "assistant",
-                        "usage": [
-                            "input_tokens": 100,
-                            "cache_creation_input_tokens": 30,
-                            "cache_creation": [
-                                "ephemeral_5m_input_tokens": 10,
-                                "ephemeral_1h_input_tokens": 20,
-                            ],
-                            "cache_read_input_tokens": 20,
-                            "output_tokens": 5,
-                        ],
-                    ],
-                    "requestId": "req_fable_5_cache_ttl",
-                    "type": "assistant",
-                    "timestamp": "2026-06-09T12:00:00.000Z",
-                    "sessionId": "session_fable_5_cache_ttl",
-                ],
-            ]))
-
-        let parsed = CostUsageScanner.parseClaudeFile(
-            fileURL: fileURL,
-            range: CostUsageScanner.CostUsageDayRange(since: day, until: day),
-            providerFilter: .all,
-            modelsDevCacheRoot: env.cacheRoot)
-
-        #expect(parsed.rows.count == 1)
-        #expect(parsed.rows[0].cacheCreate == 30)
-        #expect(parsed.rows[0].cacheCreate1h == 20)
-        let expected = 0.001795
-        #expect(abs((Double(parsed.rows[0].costNanos) / 1_000_000_000) - expected) < 0.000000001)
+        let row = try #require(parsed.rows.first)
+        #expect(row.model == "claude-fable-5")
+        #expect(row.input == 100)
+        #expect(row.cacheCreate == cacheCreate)
+        #expect(row.cacheRead == 20)
+        #expect(row.output == expected.output)
+        if let cacheCreate1h { #expect(row.cacheCreate1h == cacheCreate1h) }
+        #expect(abs((Double(row.costNanos) / 1_000_000_000) - expected.cost) < 0.000000001)
+        #expect(row.costPriced == true)
     }
 
     @Test
@@ -174,12 +97,7 @@ struct CostUsageScannerClaudeFableTests {
             cacheRoot: env.cacheRoot)
         options.refreshMinIntervalSeconds = 0
 
-        let unpriced = CostUsageScanner.loadDailyReport(
-            provider: .claude,
-            since: day,
-            until: day,
-            now: day,
-            options: options)
+        let unpriced = env.dailyReport(provider: .claude, day: day, options: options)
         #expect(unpriced.summary?.totalCostUSD == nil)
 
         let cached = CostUsageClaudeCacheIO.load(provider: .claude, cacheRoot: env.cacheRoot).usage
@@ -228,12 +146,7 @@ struct CostUsageScannerClaudeFableTests {
             cacheRoot: env.cacheRoot)
         options.refreshMinIntervalSeconds = 0
 
-        let unpriced = CostUsageScanner.loadDailyReport(
-            provider: .claude,
-            since: day,
-            until: day,
-            now: day,
-            options: options)
+        let unpriced = env.dailyReport(provider: .claude, day: day, options: options)
         #expect(unpriced.summary?.totalCostUSD == nil)
 
         try ModelsDevCache.save(
@@ -278,12 +191,7 @@ struct CostUsageScannerClaudeFableTests {
             cacheRoot: env.cacheRoot)
         options.refreshMinIntervalSeconds = 0
 
-        let premium = CostUsageScanner.loadDailyReport(
-            provider: .claude,
-            since: day,
-            until: day,
-            now: day,
-            options: options)
+        let premium = env.dailyReport(provider: .claude, day: day, options: options)
         #expect(abs((premium.summary?.totalCostUSD ?? 0) - 4.8) < 0.000000001)
 
         try ModelsDevCache.save(
@@ -336,12 +244,7 @@ struct CostUsageScannerClaudeFableTests {
             cacheRoot: env.cacheRoot)
         options.refreshMinIntervalSeconds = 0
 
-        let initial = CostUsageScanner.loadDailyReport(
-            provider: .claude,
-            since: day,
-            until: day,
-            now: day,
-            options: options)
+        let initial = env.dailyReport(provider: .claude, day: day, options: options)
         #expect(abs((initial.summary?.totalCostUSD ?? 0) - 1.44) < 0.000000001)
 
         try ModelsDevCache.save(

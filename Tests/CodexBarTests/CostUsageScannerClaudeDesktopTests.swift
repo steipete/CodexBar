@@ -71,52 +71,22 @@ struct CostUsageScannerClaudeDesktopTests {
 
         let day = try env.makeLocalNoon(year: 2026, month: 7, day: 5)
         let iso0 = env.isoString(for: day)
-        let assistant: [String: Any] = [
-            "type": "assistant",
-            "timestamp": iso0,
-            "message": [
-                "model": "claude-test-model",
-                "usage": [
-                    "input_tokens": 120,
-                    "cache_creation_input_tokens": 30,
-                    "cache_read_input_tokens": 20,
-                    "output_tokens": 40,
-                ],
-            ],
-        ]
-        let nestedAssistant: [String: Any] = [
-            "type": "assistant",
-            "timestamp": iso0,
-            "message": [
-                "model": "claude-test-model",
-                "usage": [
-                    "input_tokens": 10,
-                    "output_tokens": 5,
-                ],
-            ],
-        ]
-        let currentAssistant: [String: Any] = [
-            "type": "assistant",
-            "timestamp": iso0,
-            "message": [
-                "model": "claude-test-model",
-                "usage": [
-                    "input_tokens": 7,
-                    "output_tokens": 3,
-                ],
-            ],
-        ]
-        let decoyAssistant: [String: Any] = [
-            "type": "assistant",
-            "timestamp": iso0,
-            "message": [
-                "model": "claude-test-model",
-                "usage": [
-                    "input_tokens": 999,
-                    "output_tokens": 999,
-                ],
-            ],
-        ]
+        let assistant: [String: Any] = CostUsageLogFixture.claude(
+            timestamp: iso0,
+            model: "claude-test-model",
+            usage: (input: 120, cacheCreation: 30, cacheRead: 20, output: 40))
+        let nestedAssistant: [String: Any] = CostUsageLogFixture.claude(
+            timestamp: iso0,
+            model: "claude-test-model",
+            usage: (input: 10, cacheCreation: nil, cacheRead: nil, output: 5))
+        let currentAssistant: [String: Any] = CostUsageLogFixture.claude(
+            timestamp: iso0,
+            model: "claude-test-model",
+            usage: (input: 7, cacheCreation: nil, cacheRead: nil, output: 3))
+        let decoyAssistant: [String: Any] = CostUsageLogFixture.claude(
+            timestamp: iso0,
+            model: "claude-test-model",
+            usage: (input: 999, cacheCreation: nil, cacheRead: nil, output: 999))
         let projectsRoot = try env.writeClaudeDesktopLocalAgentProjectFile(
             relativePath: "project-a/session-a.jsonl",
             contents: env.jsonl([assistant]))
@@ -153,12 +123,7 @@ struct CostUsageScannerClaudeDesktopTests {
             cacheRoot: env.cacheRoot)
         options.refreshMinIntervalSeconds = 0
 
-        let report = CostUsageScanner.loadDailyReport(
-            provider: .claude,
-            since: day,
-            until: day,
-            now: day,
-            options: options)
+        let report = env.dailyReport(provider: .claude, day: day, options: options)
 
         #expect(report.data.count == 1)
         #expect(report.data[0].inputTokens == 137)
@@ -175,18 +140,10 @@ struct CostUsageScannerClaudeDesktopTests {
 
         let day = try env.makeLocalNoon(year: 2026, month: 7, day: 5)
         let sessionID = "desktop-cli-session"
-        let assistant: [String: Any] = [
-            "type": "assistant",
-            "timestamp": env.isoString(for: day),
-            "message": [
-                "model": "claude-test-model",
-                "usage": [
-                    "input_tokens": 11,
-                    "cache_read_input_tokens": 13,
-                    "output_tokens": 4,
-                ],
-            ],
-        ]
+        let assistant: [String: Any] = CostUsageLogFixture.claude(
+            timestamp: env.isoString(for: day),
+            model: "claude-test-model",
+            usage: (input: 11, cacheCreation: nil, cacheRead: 13, output: 4))
         // Current Desktop's cliSessionId points to the matching JSONL in this shared root.
         let sharedProjectsRoot = try env.writeClaudeDesktopSharedProjectFile(
             relativePath: "desktop-project/\(sessionID).jsonl",
@@ -206,12 +163,7 @@ struct CostUsageScannerClaudeDesktopTests {
             cacheRoot: env.cacheRoot)
         options.refreshMinIntervalSeconds = 0
 
-        let report = CostUsageScanner.loadDailyReport(
-            provider: .claude,
-            since: day,
-            until: day,
-            now: day,
-            options: options)
+        let report = env.dailyReport(provider: .claude, day: day, options: options)
 
         #expect(report.data.count == 1)
         #expect(report.data[0].inputTokens == 11)
