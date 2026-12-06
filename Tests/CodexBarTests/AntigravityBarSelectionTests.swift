@@ -24,6 +24,26 @@ struct AntigravityBarSelectionTests {
             percentWindowPreference: .extra(id: "cursor-grok-bot")) == 20)
     }
 
+    @Test
+    func `an inherited Cursor allowance preserves the Claude weekly switcher bar`() {
+        let layout = MenuBarLayout(lines: [[.extraPercent(id: "cursor-grok-bot")]])
+        let selected = MenuBarPercentWindowPreference.current(in: layout)
+        let snapshot = UsageSnapshot(
+            primary: nil,
+            secondary: RateWindow(usedPercent: 27, windowMinutes: 10080, resetsAt: nil, resetDescription: nil),
+            updatedAt: Date())
+        #expect(selected == .extra(id: "cursor-grok-bot"))
+        for showUsed in [true, false] {
+            let expected = StatusItemController.switcherWeeklyMetricPercent(
+                for: .claude, snapshot: snapshot, showUsed: showUsed)
+            #expect(expected == (showUsed ? 27 : 73))
+            #expect(StatusItemController.switcherWeeklyMetricPercent(
+                for: .claude, snapshot: snapshot, showUsed: showUsed, percentWindowPreference: selected) == expected)
+        }
+        #expect(StatusItemController.switcherWeeklyMetricPercent(
+            for: .cursor, snapshot: snapshot, showUsed: false, percentWindowPreference: selected) == nil)
+    }
+
     private func snapshot(selected: NamedRateWindow?) -> UsageSnapshot {
         UsageSnapshot(
             primary: nil,
