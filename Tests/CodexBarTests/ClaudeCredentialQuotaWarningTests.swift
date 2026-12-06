@@ -28,18 +28,8 @@ struct ClaudeCredentialQuotaWarningTests {
             .appendingPathComponent("ClaudeWeeklyQuotaWarningTests-\(UUID())", isDirectory: true)
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: root) }
-        let environment = ["HOME": root.path, "CLAUDE_CONFIG_DIR": root.path]
-        let settings = try self.makeSettings(root: root)
+        let (settings, store, notifier) = try self.makeFixture(root: root, weekly: true)
         defer { settings.configFileWatcher?.stop() }
-        settings.setQuotaWarningWindowEnabled(.weekly, enabled: true)
-        let notifier = NotifierSpy()
-        let store = UsageStore(
-            fetcher: UsageFetcher(environment: environment),
-            browserDetection: BrowserDetection(cacheTTL: 0),
-            settings: settings,
-            sessionQuotaNotifier: notifier,
-            startupBehavior: .testing,
-            environmentBase: environment)
         let sessionUsage: [Double?] = weeklyOnly ? [nil] : [51, nil, 52, 81]
         for used in sessionUsage {
             var payload: [String: Any] = ["seven_day": ["utilization": weeklyOnly ? 95 : 20]]
@@ -85,17 +75,8 @@ struct ClaudeCredentialQuotaWarningTests {
             .appendingPathComponent("ClaudeUnresolvedWarningTests-\(UUID())", isDirectory: true)
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: root) }
-        let environment = ["HOME": root.path, "CLAUDE_CONFIG_DIR": root.path]
-        let settings = try self.makeSettings(root: root)
+        let (settings, store, notifier) = try self.makeFixture(root: root)
         defer { settings.configFileWatcher?.stop() }
-        let notifier = NotifierSpy()
-        let store = UsageStore(
-            fetcher: UsageFetcher(environment: environment),
-            browserDetection: BrowserDetection(cacheTTL: 0),
-            settings: settings,
-            sessionQuotaNotifier: notifier,
-            startupBehavior: .testing,
-            environmentBase: environment)
         let unknownKey = UsageStore.QuotaWarningStateKey(
             provider: .claude, window: .session, accountDiscriminator: "claude-account:unknown", windowID: nil)
         let accountKey = UsageStore.QuotaWarningStateKey(
@@ -129,17 +110,8 @@ struct ClaudeCredentialQuotaWarningTests {
             .appendingPathComponent("ClaudeWarningIdentityTests-\(UUID())", isDirectory: true)
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: root) }
-        let environment = ["HOME": root.path, "CLAUDE_CONFIG_DIR": root.path]
-        let settings = try self.makeSettings(root: root)
+        let (settings, store, notifier) = try self.makeFixture(root: root)
         defer { settings.configFileWatcher?.stop() }
-        let notifier = NotifierSpy()
-        let store = UsageStore(
-            fetcher: UsageFetcher(environment: environment),
-            browserDetection: BrowserDetection(cacheTTL: 0),
-            settings: settings,
-            sessionQuotaNotifier: notifier,
-            startupBehavior: .testing,
-            environmentBase: environment)
         store.persistClaudeOAuthAccountUuidMap([
             "owner-a": "account-a", "rotated-owner-a": "account-a",
         ])
@@ -188,17 +160,8 @@ struct ClaudeCredentialQuotaWarningTests {
             .appendingPathComponent("ClaudeWarningMigrationTests-\(UUID())", isDirectory: true)
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: root) }
-        let environment = ["HOME": root.path, "CLAUDE_CONFIG_DIR": root.path]
-        let settings = try self.makeSettings(root: root)
+        let (settings, store, notifier) = try self.makeFixture(root: root)
         defer { settings.configFileWatcher?.stop() }
-        let notifier = NotifierSpy()
-        let store = UsageStore(
-            fetcher: UsageFetcher(environment: environment),
-            browserDetection: BrowserDetection(cacheTTL: 0),
-            settings: settings,
-            sessionQuotaNotifier: notifier,
-            startupBehavior: .testing,
-            environmentBase: environment)
         settings.setHooksEnabled(true)
         settings.addHookRule(HookRule(
             event: .quotaLow,
@@ -329,18 +292,8 @@ struct ClaudeCredentialQuotaWarningTests {
             .appendingPathComponent("ClaudeRepeatedIdentityGapTests-\(UUID())", isDirectory: true)
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: root) }
-        let environment = ["HOME": root.path, "CLAUDE_CONFIG_DIR": root.path]
-        let settings = try self.makeSettings(root: root)
+        let (settings, store, notifier) = try self.makeFixture(root: root, weekly: true)
         defer { settings.configFileWatcher?.stop() }
-        settings.setQuotaWarningWindowEnabled(.weekly, enabled: true)
-        let notifier = NotifierSpy()
-        let store = UsageStore(
-            fetcher: UsageFetcher(environment: environment),
-            browserDetection: BrowserDetection(cacheTTL: 0),
-            settings: settings,
-            sessionQuotaNotifier: notifier,
-            startupBehavior: .testing,
-            environmentBase: environment)
         let now = Date(timeIntervalSince1970: 1_900_000_000)
         for (index, sample) in samples.enumerated() {
             let scopes = store.warningClaudeAccountDiscriminators(
@@ -377,17 +330,8 @@ struct ClaudeCredentialQuotaWarningTests {
             .appendingPathComponent("ClaudeCredentialQuotaWarningTests-\(UUID())", isDirectory: true)
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: root) }
-        let environment = ["HOME": root.path, "CLAUDE_CONFIG_DIR": root.path]
-        let settings = try self.makeSettings(root: root)
+        let (settings, store, notifier) = try self.makeFixture(root: root)
         defer { settings.configFileWatcher?.stop() }
-        let notifier = NotifierSpy()
-        let store = UsageStore(
-            fetcher: UsageFetcher(environment: environment),
-            browserDetection: BrowserDetection(cacheTTL: 0),
-            settings: settings,
-            sessionQuotaNotifier: notifier,
-            startupBehavior: .testing,
-            environmentBase: environment)
         let otherAccount = UsageStore.QuotaWarningStateKey(
             provider: .claude, window: .session, accountDiscriminator: "other-account", windowID: nil)
         let otherProvider = UsageStore.QuotaWarningStateKey(
@@ -443,6 +387,24 @@ struct ClaudeCredentialQuotaWarningTests {
         #expect(notifier.thresholds == expectedThresholds)
         #expect(store.quotaWarningState[otherAccount]?.firedThresholds == [50])
         #expect(store.quotaWarningState[otherProvider]?.firedThresholds == [50])
+    }
+
+    private func makeFixture(
+        root: URL,
+        weekly: Bool = false) throws -> (SettingsStore, UsageStore, NotifierSpy)
+    {
+        let environment = ["HOME": root.path, "CLAUDE_CONFIG_DIR": root.path]
+        let settings = try self.makeSettings(root: root)
+        if weekly { settings.setQuotaWarningWindowEnabled(.weekly, enabled: true) }
+        let notifier = NotifierSpy()
+        let store = UsageStore(
+            fetcher: UsageFetcher(environment: environment),
+            browserDetection: BrowserDetection(cacheTTL: 0),
+            settings: settings,
+            sessionQuotaNotifier: notifier,
+            startupBehavior: .testing,
+            environmentBase: environment)
+        return (settings, store, notifier)
     }
 
     private func makeSettings(root: URL) throws -> SettingsStore {

@@ -9,6 +9,25 @@ struct ClaudeSwapLastGoodProjectionTests {
     private let fetchedAt = Date(timeIntervalSince1970: 1_782_158_400)
     private let now = Date(timeIntervalSince1970: 1_782_160_000)
 
+    private func row(
+        status: ClaudeSwapUsageStatus = .ok,
+        fiveHour: ClaudeSwapUsageWindow? = nil,
+        usageFetchedAt: Date? = nil,
+        spend: ClaudeSwapSpendWindow? = nil,
+        lastGoodUsage: ClaudeSwapLastGoodUsage? = nil) -> ClaudeSwapAccountRow
+    {
+        ClaudeSwapAccountRow(
+            number: 1,
+            email: "a@b.c",
+            isActive: false,
+            usageStatus: status,
+            fiveHour: fiveHour,
+            sevenDay: nil,
+            usageFetchedAt: usageFetchedAt,
+            spend: spend,
+            lastGoodUsage: lastGoodUsage)
+    }
+
     private func snapshots(for row: ClaudeSwapAccountRow) -> [ProviderAccountUsageSnapshot] {
         ClaudeSwapAccountProjection.accountSnapshots(
             from: ClaudeSwapAccountList(
@@ -32,13 +51,9 @@ struct ClaudeSwapLastGoodProjectionTests {
 
     @Test
     func `a token expired row keeps its last known bars instead of blanking`() throws {
-        let account = try #require(self.snapshots(for: ClaudeSwapAccountRow(
-            number: 1,
-            email: "a@b.c",
-            isActive: false,
-            usageStatus: .tokenExpired,
+        let account = try #require(self.snapshots(for: self.row(
+            status: .tokenExpired,
             fiveHour: nil,
-            sevenDay: nil,
             lastGoodUsage: self.lastGood(fiveHour: 62, sevenDay: 41))).first)
 
         let snapshot = try #require(account.snapshot)
@@ -53,53 +68,27 @@ struct ClaudeSwapLastGoodProjectionTests {
 
     @Test
     func `a row with neither live nor last known usage still projects to nil`() throws {
-        let account = try #require(self.snapshots(for: ClaudeSwapAccountRow(
-            number: 1,
-            email: "a@b.c",
-            isActive: false,
-            usageStatus: .noCredentials,
-            fiveHour: nil,
-            sevenDay: nil)).first)
+        let account = try #require(self.snapshots(for: self.row(
+            status: .noCredentials,
+            fiveHour: nil)).first)
 
         #expect(account.snapshot == nil)
     }
 
-    @Test
-    func `an ok row is dated by claude swap's own fetch time`() throws {
-        let account = try #require(self.snapshots(for: ClaudeSwapAccountRow(
-            number: 1,
-            email: "a@b.c",
-            isActive: false,
-            usageStatus: .ok,
+    @Test(arguments: [false, true])
+    func `ok row prefers measurement time over refresh time`(hasFetchTime: Bool) throws {
+        let account = try #require(self.snapshots(for: self.row(
             fiveHour: ClaudeSwapUsageWindow(usedPercent: 10, resetsAt: nil),
-            sevenDay: nil,
-            usageFetchedAt: self.fetchedAt)).first)
+            usageFetchedAt: hasFetchTime ? self.fetchedAt : nil)).first)
 
-        #expect(account.snapshot?.updatedAt == self.fetchedAt)
-    }
-
-    @Test
-    func `an ok row without freshness falls back to the refresh time`() throws {
-        let account = try #require(self.snapshots(for: ClaudeSwapAccountRow(
-            number: 1,
-            email: "a@b.c",
-            isActive: false,
-            usageStatus: .ok,
-            fiveHour: ClaudeSwapUsageWindow(usedPercent: 10, resetsAt: nil),
-            sevenDay: nil)).first)
-
-        #expect(account.snapshot?.updatedAt == self.now)
+        #expect(account.snapshot?.updatedAt == (hasFetchTime ? self.fetchedAt : self.now))
     }
 
     @Test
     func `spend projects onto the shared provider cost row`() throws {
-        let account = try #require(self.snapshots(for: ClaudeSwapAccountRow(
-            number: 1,
-            email: "a@b.c",
-            isActive: false,
-            usageStatus: .ok,
+        let account = try #require(self.snapshots(for: self.row(
+            status: .ok,
             fiveHour: ClaudeSwapUsageWindow(usedPercent: 10, resetsAt: nil),
-            sevenDay: nil,
             spend: ClaudeSwapSpendWindow(
                 used: 12.5,
                 limit: 50,
@@ -115,13 +104,9 @@ struct ClaudeSwapLastGoodProjectionTests {
 
     @Test
     func `an account with only spend still renders a card`() throws {
-        let account = try #require(self.snapshots(for: ClaudeSwapAccountRow(
-            number: 1,
-            email: "a@b.c",
-            isActive: false,
-            usageStatus: .ok,
+        let account = try #require(self.snapshots(for: self.row(
+            status: .ok,
             fiveHour: nil,
-            sevenDay: nil,
             spend: ClaudeSwapSpendWindow(
                 used: 1,
                 limit: 10,
@@ -146,25 +131,17 @@ struct ClaudeSwapLastGoodProjectionTests {
             fetchedAt: self.fetchedAt)
 
         // First pass: no live usage, so the card falls back to the last known one.
-        let expired = ClaudeSwapAccountRow(
-            number: 1,
-            email: "a@b.c",
-            isActive: false,
-            usageStatus: .tokenExpired,
+        let expired = self.row(
+            status: .tokenExpired,
             fiveHour: nil,
-            sevenDay: nil,
             lastGoodUsage: exhausted)
         let first = try #require(self.snapshots(for: expired).first)
         #expect(first.usesLastKnownUsage)
 
         // Second pass: claude-swap defers polling, and retention keeps that snapshot.
-        let deferred = ClaudeSwapAccountRow(
-            number: 1,
-            email: "a@b.c",
-            isActive: false,
-            usageStatus: .unavailable,
-            fiveHour: nil,
-            sevenDay: nil)
+        let deferred = self.row(
+            status: .unavailable,
+            fiveHour: nil)
         let retained = try #require(ClaudeSwapAccountProjection.accountSnapshots(
             from: ClaudeSwapAccountList(activeAccountNumber: nil, accounts: [deferred]),
             previousAccounts: [first],
@@ -191,22 +168,14 @@ struct ClaudeSwapLastGoodProjectionTests {
 
     @Test
     func `reported last known usage replaces an older locally retained limit`() throws {
-        let first = try #require(self.snapshots(for: ClaudeSwapAccountRow(
-            number: 1,
-            email: "a@b.c",
-            isActive: false,
-            usageStatus: .ok,
+        let first = try #require(self.snapshots(for: self.row(
+            status: .ok,
             fiveHour: ClaudeSwapUsageWindow(usedPercent: 100, resetsAt: self.now.addingTimeInterval(3600)),
-            sevenDay: nil,
             usageFetchedAt: self.fetchedAt)).first)
         let captured = self.now.addingTimeInterval(-60)
-        let row = ClaudeSwapAccountRow(
-            number: 1,
-            email: "a@b.c",
-            isActive: false,
-            usageStatus: .unavailable,
+        let row = self.row(
+            status: .unavailable,
             fiveHour: nil,
-            sevenDay: nil,
             lastGoodUsage: .init(
                 measurement: .init(fiveHour: .init(usedPercent: 12, resetsAt: nil), sevenDay: nil),
                 fetchedAt: captured))
@@ -239,13 +208,9 @@ struct ClaudeSwapLastGoodProjectionTests {
 
     @Test
     func `historical exhaustion is not reported as the current fetch failure cause`() throws {
-        let account = try #require(self.snapshots(for: ClaudeSwapAccountRow(
-            number: 1,
-            email: "a@b.c",
-            isActive: false,
-            usageStatus: .unavailable,
+        let account = try #require(self.snapshots(for: self.row(
+            status: .unavailable,
             fiveHour: nil,
-            sevenDay: nil,
             lastGoodUsage: self.lastGood(fiveHour: 100))).first)
 
         #expect(account.snapshot?.primary?.usedPercent == 100)
