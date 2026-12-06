@@ -2,6 +2,10 @@
 
 ## 0.85.1 — Unreleased
 
+### Added
+
+- Mistral: `codexbar usage --provider mistral --source api` reads API and Vibe allowances with an API key on macOS and Linux, without browser cookies. Detailed billing still uses the web source.
+
 ### Fixed
 
 - Perplexity: a manual Cookie header, `PERPLEXITY_COOKIE` or `PERPLEXITY_SESSION_TOKEN` now works in `codexbar usage` and `codexbar serve` on Linux instead of failing with "selected source requires web support and is only supported on macOS".

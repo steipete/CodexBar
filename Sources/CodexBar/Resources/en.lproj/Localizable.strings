@@ -2881,3 +2881,10 @@
 "Skip cost refresh" = "Skip cost refresh";
 
 "≈ %@ credits/day" = "≈ %@ credits/day";
+"Mistral API mode cannot use a saved cookie account. Remove the account selection." = "Mistral API mode cannot use a saved cookie account. Remove the account selection.";
+"Set MISTRAL_API_KEY or the Mistral provider's apiKey to read allowances." = "Set MISTRAL_API_KEY or the Mistral provider's apiKey to read allowances.";
+"The Mistral API key is malformed." = "The Mistral API key is malformed.";
+"Mistral rejected the API key. Check that it grants see_org_inference_usage." = "Mistral rejected the API key. Check that it grants see_org_inference_usage.";
+"Mistral's billing API did not return usable allowances." = "Mistral's billing API did not return usable allowances.";
+"Could not reach the Mistral billing API." = "Could not reach the Mistral billing API.";
+"Mistral billing budget request failed." = "Mistral billing budget request failed.";

@@ -2876,3 +2876,10 @@
 "Skip cost refresh" = "コストの更新をスキップ";
 
 "≈ %@ credits/day" = "1日あたり約%@クレジット";
+"Mistral API mode cannot use a saved cookie account. Remove the account selection." = "MistralのAPIモードでは保存済みのCookieアカウントを使用できません。アカウントの選択を解除してください。";
+"Set MISTRAL_API_KEY or the Mistral provider's apiKey to read allowances." = "割り当て量を取得するには、MISTRAL_API_KEYまたはMistralプロバイダーのapiKeyを設定してください。";
+"The Mistral API key is malformed." = "MistralのAPIキーの形式が正しくありません。";
+"Mistral rejected the API key. Check that it grants see_org_inference_usage." = "MistralがAPIキーを拒否しました。see_org_inference_usage権限があることを確認してください。";
+"Mistral's billing API did not return usable allowances." = "Mistralの請求APIから有効な割り当て量が返されませんでした。";
+"Could not reach the Mistral billing API." = "Mistralの請求APIに接続できませんでした。";
+"Mistral billing budget request failed." = "Mistralの請求予算の取得に失敗しました。";

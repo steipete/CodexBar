@@ -2854,3 +2854,10 @@
 "Skip cost refresh" = "略過費用重新整理";
 
 "≈ %@ credits/day" = "每天約 %@ 額度";
+"Mistral API mode cannot use a saved cookie account. Remove the account selection." = "Mistral API 模式不能使用已儲存的 Cookie 帳號。請取消選取帳號。";
+"Set MISTRAL_API_KEY or the Mistral provider's apiKey to read allowances." = "請設定 MISTRAL_API_KEY 或 Mistral 供應商的 apiKey 以讀取配額。";
+"The Mistral API key is malformed." = "Mistral API 金鑰格式不正確。";
+"Mistral rejected the API key. Check that it grants see_org_inference_usage." = "Mistral 拒絕了 API 金鑰。請確認金鑰具有 see_org_inference_usage 權限。";
+"Mistral's billing API did not return usable allowances." = "Mistral 計費 API 未傳回可用配額。";
+"Could not reach the Mistral billing API." = "無法連線至 Mistral 計費 API。";
+"Mistral billing budget request failed." = "Mistral 計費預算請求失敗。";

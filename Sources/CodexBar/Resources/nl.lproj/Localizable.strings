@@ -2873,3 +2873,10 @@
 "Skip cost refresh" = "Vernieuwen van kosten overslaan";
 
 "≈ %@ credits/day" = "≈ %@ credits/dag";
+"Mistral API mode cannot use a saved cookie account. Remove the account selection." = "De API-modus van Mistral kan geen opgeslagen cookieaccount gebruiken. Hef de accountselectie op.";
+"Set MISTRAL_API_KEY or the Mistral provider's apiKey to read allowances." = "Stel MISTRAL_API_KEY of apiKey van de Mistral-provider in om quota op te halen.";
+"The Mistral API key is malformed." = "De Mistral-API-sleutel heeft een ongeldige indeling.";
+"Mistral rejected the API key. Check that it grants see_org_inference_usage." = "Mistral heeft de API-sleutel geweigerd. Controleer of deze de machtiging see_org_inference_usage heeft.";
+"Mistral's billing API did not return usable allowances." = "De facturerings-API van Mistral heeft geen bruikbare quota teruggegeven.";
+"Could not reach the Mistral billing API." = "De facturerings-API van Mistral kon niet worden bereikt.";
+"Mistral billing budget request failed." = "Het verzoek om het factureringsbudget van Mistral is mislukt.";

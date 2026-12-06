@@ -2877,3 +2877,10 @@
 "Skip cost refresh" = "Bỏ qua làm mới chi phí";
 
 "≈ %@ credits/day" = "≈ %@ tín dụng/ngày";
+"Mistral API mode cannot use a saved cookie account. Remove the account selection." = "Chế độ API Mistral không thể dùng tài khoản cookie đã lưu. Hãy bỏ chọn tài khoản.";
+"Set MISTRAL_API_KEY or the Mistral provider's apiKey to read allowances." = "Đặt MISTRAL_API_KEY hoặc apiKey của nhà cung cấp Mistral để đọc hạn mức.";
+"The Mistral API key is malformed." = "Khóa API Mistral không đúng định dạng.";
+"Mistral rejected the API key. Check that it grants see_org_inference_usage." = "Mistral đã từ chối khóa API. Hãy kiểm tra quyền see_org_inference_usage của khóa.";
+"Mistral's billing API did not return usable allowances." = "API thanh toán Mistral không trả về hạn mức có thể dùng.";
+"Could not reach the Mistral billing API." = "Không thể kết nối với API thanh toán Mistral.";
+"Mistral billing budget request failed." = "Yêu cầu ngân sách thanh toán Mistral thất bại.";

@@ -2876,3 +2876,10 @@
 "Skip cost refresh" = "Ignorar a atualização de custos";
 
 "≈ %@ credits/day" = "≈ %@ créditos/dia";
+"Mistral API mode cannot use a saved cookie account. Remove the account selection." = "O modo API do Mistral não pode usar uma conta de cookies salva. Remova a seleção de conta.";
+"Set MISTRAL_API_KEY or the Mistral provider's apiKey to read allowances." = "Defina MISTRAL_API_KEY ou apiKey do provedor Mistral para consultar as cotas.";
+"The Mistral API key is malformed." = "A chave de API do Mistral está malformada.";
+"Mistral rejected the API key. Check that it grants see_org_inference_usage." = "O Mistral rejeitou a chave de API. Verifique se ela tem a permissão see_org_inference_usage.";
+"Mistral's billing API did not return usable allowances." = "A API de faturamento do Mistral não retornou cotas utilizáveis.";
+"Could not reach the Mistral billing API." = "Não foi possível acessar a API de faturamento do Mistral.";
+"Mistral billing budget request failed." = "A solicitação do orçamento de faturamento do Mistral falhou.";

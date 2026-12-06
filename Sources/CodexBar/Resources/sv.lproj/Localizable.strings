@@ -2875,3 +2875,10 @@
 "Skip cost refresh" = "Hoppa över kostnadsuppdatering";
 
 "≈ %@ credits/day" = "≈ %@ krediter/dag";
+"Mistral API mode cannot use a saved cookie account. Remove the account selection." = "Mistrals API-läge kan inte använda ett sparat cookiekonto. Avmarkera kontot.";
+"Set MISTRAL_API_KEY or the Mistral provider's apiKey to read allowances." = "Ange MISTRAL_API_KEY eller Mistral-leverantörens apiKey för att läsa kvoter.";
+"The Mistral API key is malformed." = "Mistrals API-nyckel har fel format.";
+"Mistral rejected the API key. Check that it grants see_org_inference_usage." = "Mistral avvisade API-nyckeln. Kontrollera att den har behörigheten see_org_inference_usage.";
+"Mistral's billing API did not return usable allowances." = "Mistrals fakturerings-API returnerade inga användbara kvoter.";
+"Could not reach the Mistral billing API." = "Det gick inte att nå Mistrals fakturerings-API.";
+"Mistral billing budget request failed." = "Begäran om Mistrals faktureringsbudget misslyckades.";

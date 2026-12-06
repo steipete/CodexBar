@@ -2879,3 +2879,10 @@
 "Skip cost refresh" = "Maliyet yenilemeyi atla";
 
 "≈ %@ credits/day" = "≈ %@ kredi/gün";
+"Mistral API mode cannot use a saved cookie account. Remove the account selection." = "Mistral API modu kayıtlı bir çerez hesabını kullanamaz. Hesap seçimini kaldırın.";
+"Set MISTRAL_API_KEY or the Mistral provider's apiKey to read allowances." = "Kotaları okumak için MISTRAL_API_KEY veya Mistral sağlayıcısının apiKey değerini ayarlayın.";
+"The Mistral API key is malformed." = "Mistral API anahtarının biçimi hatalı.";
+"Mistral rejected the API key. Check that it grants see_org_inference_usage." = "Mistral API anahtarını reddetti. Anahtarın see_org_inference_usage iznine sahip olduğunu kontrol edin.";
+"Mistral's billing API did not return usable allowances." = "Mistral faturalandırma API’si kullanılabilir kota döndürmedi.";
+"Could not reach the Mistral billing API." = "Mistral faturalandırma API’sine ulaşılamadı.";
+"Mistral billing budget request failed." = "Mistral faturalandırma bütçesi isteği başarısız oldu.";

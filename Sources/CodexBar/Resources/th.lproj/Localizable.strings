@@ -2878,3 +2878,10 @@
 "Skip cost refresh" = "ข้ามการรีเฟรชค่าใช้จ่าย";
 
 "≈ %@ credits/day" = "ประมาณ %@ เครดิต/วัน";
+"Mistral API mode cannot use a saved cookie account. Remove the account selection." = "โหมด API ของ Mistral ไม่สามารถใช้บัญชีคุกกี้ที่บันทึกไว้ได้ โปรดยกเลิกการเลือกบัญชี";
+"Set MISTRAL_API_KEY or the Mistral provider's apiKey to read allowances." = "ตั้งค่า MISTRAL_API_KEY หรือ apiKey ของผู้ให้บริการ Mistral เพื่ออ่านโควตา";
+"The Mistral API key is malformed." = "รูปแบบคีย์ API ของ Mistral ไม่ถูกต้อง";
+"Mistral rejected the API key. Check that it grants see_org_inference_usage." = "Mistral ปฏิเสธคีย์ API ตรวจสอบว่าคีย์มีสิทธิ์ see_org_inference_usage";
+"Mistral's billing API did not return usable allowances." = "API การเรียกเก็บเงินของ Mistral ไม่ส่งคืนโควตาที่ใช้ได้";
+"Could not reach the Mistral billing API." = "ไม่สามารถเชื่อมต่อกับ API การเรียกเก็บเงินของ Mistral ได้";
+"Mistral billing budget request failed." = "คำของบประมาณการเรียกเก็บเงินของ Mistral ล้มเหลว";

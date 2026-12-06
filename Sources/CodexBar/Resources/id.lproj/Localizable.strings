@@ -2878,3 +2878,10 @@
 "Skip cost refresh" = "Lewati pembaruan biaya";
 
 "≈ %@ credits/day" = "≈ %@ kredit/hari";
+"Mistral API mode cannot use a saved cookie account. Remove the account selection." = "Mode API Mistral tidak dapat menggunakan akun cookie tersimpan. Batalkan pemilihan akun.";
+"Set MISTRAL_API_KEY or the Mistral provider's apiKey to read allowances." = "Atur MISTRAL_API_KEY atau apiKey penyedia Mistral untuk membaca kuota.";
+"The Mistral API key is malformed." = "Format kunci API Mistral tidak valid.";
+"Mistral rejected the API key. Check that it grants see_org_inference_usage." = "Mistral menolak kunci API. Pastikan kunci memiliki izin see_org_inference_usage.";
+"Mistral's billing API did not return usable allowances." = "API penagihan Mistral tidak mengembalikan kuota yang dapat digunakan.";
+"Could not reach the Mistral billing API." = "Tidak dapat menghubungi API penagihan Mistral.";
+"Mistral billing budget request failed." = "Permintaan anggaran penagihan Mistral gagal.";

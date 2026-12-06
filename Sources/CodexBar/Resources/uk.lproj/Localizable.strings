@@ -2877,3 +2877,10 @@
 "Skip cost refresh" = "Пропустити оновлення вартості";
 
 "≈ %@ credits/day" = "≈ %@ кредитів/день";
+"Mistral API mode cannot use a saved cookie account. Remove the account selection." = "Режим API Mistral не може використовувати збережений обліковий запис із cookie. Скасуйте вибір облікового запису.";
+"Set MISTRAL_API_KEY or the Mistral provider's apiKey to read allowances." = "Установіть MISTRAL_API_KEY або apiKey постачальника Mistral, щоб отримувати квоти.";
+"The Mistral API key is malformed." = "Неправильний формат ключа API Mistral.";
+"Mistral rejected the API key. Check that it grants see_org_inference_usage." = "Mistral відхилив ключ API. Перевірте, чи має він дозвіл see_org_inference_usage.";
+"Mistral's billing API did not return usable allowances." = "API розрахунків Mistral не повернув придатних даних про квоти.";
+"Could not reach the Mistral billing API." = "Не вдалося з’єднатися з API розрахунків Mistral.";
+"Mistral billing budget request failed." = "Не вдалося отримати бюджет розрахунків Mistral.";

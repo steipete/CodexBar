@@ -2880,3 +2880,10 @@
 "Skip cost refresh" = "تخطي تحديث التكلفة";
 
 "≈ %@ credits/day" = "نحو %@ رصيد/يوم";
+"Mistral API mode cannot use a saved cookie account. Remove the account selection." = "لا يمكن لوضع Mistral API استخدام حساب ملفات تعريف ارتباط محفوظ. ألغِ تحديد الحساب.";
+"Set MISTRAL_API_KEY or the Mistral provider's apiKey to read allowances." = "اضبط MISTRAL_API_KEY أو apiKey لمزوّد Mistral لقراءة الحصص.";
+"The Mistral API key is malformed." = "تنسيق مفتاح Mistral API غير صالح.";
+"Mistral rejected the API key. Check that it grants see_org_inference_usage." = "رفض Mistral مفتاح API. تحقق من منحه إذن see_org_inference_usage.";
+"Mistral's billing API did not return usable allowances." = "لم تُرجع واجهة فوترة Mistral حصصًا قابلة للاستخدام.";
+"Could not reach the Mistral billing API." = "تعذّر الاتصال بواجهة فوترة Mistral.";
+"Mistral billing budget request failed." = "فشل طلب ميزانية فوترة Mistral.";
