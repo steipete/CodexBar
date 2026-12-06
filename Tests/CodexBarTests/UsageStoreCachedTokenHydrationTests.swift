@@ -12,30 +12,11 @@ struct UsageStoreCachedTokenHydrationTests {
         defer { env.cleanup() }
 
         let day = try env.makeLocalNoon(year: 2026, month: 4, day: 8)
-        try Self.writeCodexSessionFile(
-            homeRoot: env.codexHomeRoot,
-            env: env,
-            day: day,
-            filename: "cached.jsonl",
-            tokens: 42)
 
-        let options = CostUsageScanner.Options(
-            codexSessionsRoot: env.codexSessionsRoot,
-            cacheRoot: env.cacheRoot)
-        _ = try await CostUsageFetcher.loadTokenSnapshot(
-            provider: .codex,
-            now: day,
-            historyDays: 1,
-            scannerOptions: options)
+        let options = try await Self.seedCache(env: env, now: day, includePiSessions: true)
 
         let settings = Self.makeCodexOnlySettings(historyDays: 1)
-        let store = UsageStore(
-            fetcher: UsageFetcher(),
-            browserDetection: BrowserDetection(cacheTTL: 0),
-            costUsageFetcher: CostUsageFetcher(scannerOptions: options),
-            settings: settings,
-            startupBehavior: .testing,
-            environmentBase: [:])
+        let store = Self.makeStore(settings: settings, options: options)
 
         store.hydrateCachedTokenSnapshots(now: day)
 
@@ -52,12 +33,6 @@ struct UsageStoreCachedTokenHydrationTests {
         defer { env.cleanup() }
 
         let day = try env.makeLocalNoon(year: 2026, month: 4, day: 8)
-        try Self.writeCodexSessionFile(
-            homeRoot: env.codexHomeRoot,
-            env: env,
-            day: day,
-            filename: "cached.jsonl",
-            tokens: 42)
         let piEntry: [String: Any] = [
             "type": "message",
             "timestamp": env.isoString(for: day),
@@ -73,15 +48,7 @@ struct UsageStoreCachedTokenHydrationTests {
             relativePath: "2026-04-08T10-00-00-000Z_pi.jsonl",
             contents: env.jsonl([piEntry]))
 
-        let options = CostUsageScanner.Options(
-            codexSessionsRoot: env.codexSessionsRoot,
-            cacheRoot: env.cacheRoot)
-        _ = try await CostUsageFetcher.loadTokenSnapshot(
-            provider: .codex,
-            now: day,
-            historyDays: 1,
-            includePiSessions: false,
-            scannerOptions: options)
+        let options = try await Self.seedCache(env: env, now: day, includePiSessions: false)
         let piResult = try PiSessionCostScanner.loadDailyReportResultCancellable(
             provider: .codex,
             since: day,
@@ -97,13 +64,7 @@ struct UsageStoreCachedTokenHydrationTests {
         let settings = Self.makeCodexOnlySettings(historyDays: 1)
         let piMetadata = try #require(ProviderRegistry.shared.metadata[.pi])
         settings.setProviderEnabled(provider: .pi, metadata: piMetadata, enabled: true)
-        let store = UsageStore(
-            fetcher: UsageFetcher(),
-            browserDetection: BrowserDetection(cacheTTL: 0),
-            costUsageFetcher: CostUsageFetcher(scannerOptions: options),
-            settings: settings,
-            startupBehavior: .testing,
-            environmentBase: [:])
+        let store = Self.makeStore(settings: settings, options: options)
 
         #expect(!store.shouldIncludePiSessionsInTokenSnapshot(for: .codex))
         store.hydrateCachedTokenSnapshots(now: day)
@@ -118,21 +79,8 @@ struct UsageStoreCachedTokenHydrationTests {
         defer { env.cleanup() }
 
         let day = try env.makeLocalNoon(year: 2026, month: 4, day: 8)
-        try Self.writeCodexSessionFile(
-            homeRoot: env.codexHomeRoot,
-            env: env,
-            day: day,
-            filename: "cached.jsonl",
-            tokens: 42)
 
-        let options = CostUsageScanner.Options(
-            codexSessionsRoot: env.codexSessionsRoot,
-            cacheRoot: env.cacheRoot)
-        _ = try await CostUsageFetcher.loadTokenSnapshot(
-            provider: .codex,
-            now: day,
-            historyDays: 1,
-            scannerOptions: options)
+        let options = try await Self.seedCache(env: env, now: day, includePiSessions: true)
 
         let settings = Self.makeCodexOnlySettings(historyDays: 1)
         let managedAccount = ManagedCodexAccount(
@@ -145,13 +93,7 @@ struct UsageStoreCachedTokenHydrationTests {
         settings._test_activeManagedCodexAccount = managedAccount
         settings.codexActiveSource = .managedAccount(id: managedAccount.id)
         defer { settings._test_activeManagedCodexAccount = nil }
-        let store = UsageStore(
-            fetcher: UsageFetcher(),
-            browserDetection: BrowserDetection(cacheTTL: 0),
-            costUsageFetcher: CostUsageFetcher(scannerOptions: options),
-            settings: settings,
-            startupBehavior: .testing,
-            environmentBase: [:])
+        let store = Self.makeStore(settings: settings, options: options)
 
         store.hydrateCachedTokenSnapshots(now: day)
 
@@ -168,33 +110,13 @@ struct UsageStoreCachedTokenHydrationTests {
         defer { env.cleanup() }
 
         let now = Date()
-        try Self.writeCodexSessionFile(
-            homeRoot: env.codexHomeRoot,
-            env: env,
-            day: now,
-            filename: "cached.jsonl",
-            tokens: 42)
 
-        let options = CostUsageScanner.Options(
-            codexSessionsRoot: env.codexSessionsRoot,
-            cacheRoot: env.cacheRoot)
-        _ = try await CostUsageFetcher.loadTokenSnapshot(
-            provider: .codex,
-            now: now,
-            historyDays: 1,
-            includePiSessions: false,
-            scannerOptions: options)
+        let options = try await Self.seedCache(env: env, now: now, includePiSessions: false)
 
         let settings = Self.makeCodexOnlySettings(historyDays: 1)
         let piMetadata = try #require(ProviderRegistry.shared.metadata[.pi])
         settings.setProviderEnabled(provider: .pi, metadata: piMetadata, enabled: true)
-        let store = UsageStore(
-            fetcher: UsageFetcher(),
-            browserDetection: BrowserDetection(cacheTTL: 0),
-            costUsageFetcher: CostUsageFetcher(scannerOptions: options),
-            settings: settings,
-            startupBehavior: .testing,
-            environmentBase: [:])
+        let store = Self.makeStore(settings: settings, options: options)
         var tokenRefreshCount = 0
         store._test_tokenUsageRefreshOverride = { _, _ in tokenRefreshCount += 1 }
 
@@ -214,33 +136,14 @@ struct UsageStoreCachedTokenHydrationTests {
         defer { env.cleanup() }
 
         let now = Date()
-        try Self.writeCodexSessionFile(
-            homeRoot: env.codexHomeRoot,
-            env: env,
-            day: now,
-            filename: "cached.jsonl",
-            tokens: 42)
 
-        let options = CostUsageScanner.Options(
-            codexSessionsRoot: env.codexSessionsRoot,
-            cacheRoot: env.cacheRoot)
-        _ = try await CostUsageFetcher.loadTokenSnapshot(
-            provider: .codex,
-            now: now,
-            historyDays: 1,
-            scannerOptions: options)
+        let options = try await Self.seedCache(env: env, now: now, includePiSessions: true)
         var cache = CostUsageStoreAccess.read(cacheRoot: env.cacheRoot, home: env.codexStoreHome)
         cache.lastScanUnixMs = Int64(now.addingTimeInterval(-2 * 60 * 60).timeIntervalSince1970 * 1000)
         CostUsageStoreAccess.replace(cacheRoot: env.cacheRoot, home: env.codexStoreHome, cache: cache)
 
         let settings = Self.makeCodexOnlySettings(historyDays: 1)
-        let store = UsageStore(
-            fetcher: UsageFetcher(),
-            browserDetection: BrowserDetection(cacheTTL: 0),
-            costUsageFetcher: CostUsageFetcher(scannerOptions: options),
-            settings: settings,
-            startupBehavior: .testing,
-            environmentBase: [:])
+        let store = Self.makeStore(settings: settings, options: options)
         var tokenRefreshCount = 0
         store._test_tokenUsageRefreshOverride = { _, _ in tokenRefreshCount += 1 }
 
@@ -258,12 +161,7 @@ struct UsageStoreCachedTokenHydrationTests {
     func `incompatible cached hydration remains visible and starts marked catch-up`() async throws {
         let staleAt = Date(timeIntervalSince1970: 1_775_000_000)
         let settings = Self.makeCodexOnlySettings(historyDays: 1)
-        let store = UsageStore(
-            fetcher: UsageFetcher(),
-            browserDetection: BrowserDetection(cacheTTL: 0),
-            settings: settings,
-            startupBehavior: .testing,
-            environmentBase: [:])
+        let store = Self.makeStore(settings: settings)
         var observedStalePresentation = false
         var advanceCount = 0
         store._test_cachedCodexTokenSnapshotLoaderOverride = { now, _, _ in
@@ -318,12 +216,7 @@ struct UsageStoreCachedTokenHydrationTests {
     @Test
     func `confirmed empty publication wins over in flight cached codex hydration`() async {
         let settings = Self.makeCodexOnlySettings(historyDays: 1)
-        let store = UsageStore(
-            fetcher: UsageFetcher(),
-            browserDetection: BrowserDetection(cacheTTL: 0),
-            settings: settings,
-            startupBehavior: .testing,
-            environmentBase: [:])
+        let store = Self.makeStore(settings: settings)
         let gate = CachedTokenHydrationGate()
         store._test_cachedCodexTokenSnapshotLoaderOverride = { _, _, _ in
             await gate.enter()
@@ -345,6 +238,65 @@ struct UsageStoreCachedTokenHydrationTests {
         #expect(store.tokenLastAttemptAt(for: .codex) == nil)
     }
 
+    private static func seedCache(
+        env: CostUsageTestEnvironment, now: Date, includePiSessions: Bool) async throws -> CostUsageScanner.Options
+    {
+        let comps = Calendar.current.dateComponents([.year, .month, .day], from: now)
+        let dir = env.codexHomeRoot
+            .appendingPathComponent("sessions", isDirectory: true)
+            .appendingPathComponent(String(format: "%04d", comps.year ?? 1970), isDirectory: true)
+            .appendingPathComponent(String(format: "%02d", comps.month ?? 1), isDirectory: true)
+            .appendingPathComponent(String(format: "%02d", comps.day ?? 1), isDirectory: true)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+
+        let model = "openai/gpt-5.4"
+        let url = dir.appendingPathComponent("cached.jsonl", isDirectory: false)
+        try env.jsonl([
+            [
+                "type": "turn_context",
+                "timestamp": env.isoString(for: now),
+                "payload": ["model": model],
+            ],
+            [
+                "type": "event_msg",
+                "timestamp": env.isoString(for: now.addingTimeInterval(1)),
+                "payload": [
+                    "type": "token_count",
+                    "info": [
+                        "last_token_usage": [
+                            "input_tokens": 42,
+                            "cached_input_tokens": 0,
+                            "output_tokens": 0,
+                        ],
+                        "model": model,
+                    ],
+                ],
+            ],
+        ]).write(to: url, atomically: true, encoding: .utf8)
+        let options = CostUsageScanner.Options(
+            codexSessionsRoot: env.codexSessionsRoot,
+            cacheRoot: env.cacheRoot)
+        _ = try await CostUsageFetcher.loadTokenSnapshot(
+            provider: .codex,
+            now: now,
+            historyDays: 1,
+            includePiSessions: includePiSessions,
+            scannerOptions: options)
+        return options
+    }
+
+    private static func makeStore(
+        settings: SettingsStore, options: CostUsageScanner.Options? = nil) -> UsageStore
+    {
+        UsageStore(
+            fetcher: UsageFetcher(),
+            browserDetection: BrowserDetection(cacheTTL: 0),
+            costUsageFetcher: options.map { CostUsageFetcher(scannerOptions: $0) } ?? CostUsageFetcher(),
+            settings: settings,
+            startupBehavior: .testing,
+            environmentBase: [:])
+    }
+
     private static func makeCodexOnlySettings(historyDays: Int) -> SettingsStore {
         let suite = "UsageStoreCachedTokenHydrationTests-\(UUID().uuidString)"
         let settings = testSettingsStore(
@@ -359,11 +311,7 @@ struct UsageStoreCachedTokenHydrationTests {
         settings.codexCookieSource = .off
         settings.providerDetectionCompleted = true
 
-        let registry = ProviderRegistry.shared
-        for provider in UsageProvider.allCases {
-            guard let metadata = registry.metadata[provider] else { continue }
-            settings.setProviderEnabled(provider: provider, metadata: metadata, enabled: provider == .codex)
-        }
+        enableTestProviders([.codex], settings: settings)
         return settings
     }
 
@@ -396,47 +344,6 @@ struct UsageStoreCachedTokenHydrationTests {
         while store.tokenSnapshot(for: .codex) == nil, clock.now < deadline {
             try await Task.sleep(for: .milliseconds(10))
         }
-    }
-
-    private static func writeCodexSessionFile(
-        homeRoot: URL,
-        env: CostUsageTestEnvironment,
-        day: Date,
-        filename: String,
-        tokens: Int) throws
-    {
-        let comps = Calendar.current.dateComponents([.year, .month, .day], from: day)
-        let dir = homeRoot
-            .appendingPathComponent("sessions", isDirectory: true)
-            .appendingPathComponent(String(format: "%04d", comps.year ?? 1970), isDirectory: true)
-            .appendingPathComponent(String(format: "%02d", comps.month ?? 1), isDirectory: true)
-            .appendingPathComponent(String(format: "%02d", comps.day ?? 1), isDirectory: true)
-        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-
-        let model = "openai/gpt-5.4"
-        let url = dir.appendingPathComponent(filename, isDirectory: false)
-        try env.jsonl([
-            [
-                "type": "turn_context",
-                "timestamp": env.isoString(for: day),
-                "payload": ["model": model],
-            ],
-            [
-                "type": "event_msg",
-                "timestamp": env.isoString(for: day.addingTimeInterval(1)),
-                "payload": [
-                    "type": "token_count",
-                    "info": [
-                        "last_token_usage": [
-                            "input_tokens": tokens,
-                            "cached_input_tokens": 0,
-                            "output_tokens": 0,
-                        ],
-                        "model": model,
-                    ],
-                ],
-            ],
-        ]).write(to: url, atomically: true, encoding: .utf8)
     }
 }
 

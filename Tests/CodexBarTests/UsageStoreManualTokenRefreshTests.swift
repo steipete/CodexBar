@@ -12,12 +12,21 @@ private actor TokenRefreshGate {
     private var finishWaiters: [CheckedContinuation<Void, Never>] = []
     private(set) var calls: [(provider: UsageProvider, force: Bool)] = []
 
-    func start(provider: UsageProvider, force: Bool) {
+    func run(provider: UsageProvider, force: Bool) async {
         self.didStart = true
         self.calls.append((provider, force))
-        let waiters = self.startWaiters
+        let started = self.startWaiters
         self.startWaiters.removeAll()
-        waiters.forEach { $0.resume() }
+        started.forEach { $0.resume() }
+        if !self.released {
+            await withCheckedContinuation { continuation in
+                self.releaseWaiters.append(continuation)
+            }
+        }
+        self.didFinish = true
+        let finished = self.finishWaiters
+        self.finishWaiters.removeAll()
+        finished.forEach { $0.resume() }
     }
 
     func waitForStart() async {
@@ -27,24 +36,10 @@ private actor TokenRefreshGate {
         }
     }
 
-    func waitForRelease() async {
-        if self.released { return }
-        await withCheckedContinuation { continuation in
-            self.releaseWaiters.append(continuation)
-        }
-    }
-
     func release() {
         self.released = true
         let waiters = self.releaseWaiters
         self.releaseWaiters.removeAll()
-        waiters.forEach { $0.resume() }
-    }
-
-    func finish() {
-        self.didFinish = true
-        let waiters = self.finishWaiters
-        self.finishWaiters.removeAll()
         waiters.forEach { $0.resume() }
     }
 
@@ -101,9 +96,7 @@ struct UsageStoreManualTokenRefreshTests {
         let completion = CompletionFlag()
         store._test_providerRefreshOverride = { _ in }
         store._test_tokenUsageRefreshOverride = { provider, force in
-            await gate.start(provider: provider, force: force)
-            await gate.waitForRelease()
-            await gate.finish()
+            await gate.run(provider: provider, force: force)
         }
 
         let task = Task { @MainActor in
@@ -124,8 +117,8 @@ struct UsageStoreManualTokenRefreshTests {
         #expect(await gate.calls.map(\.force) == [true])
     }
 
-    @Test
-    func `manual refresh drains scheduled token-cost refresh before forced pass`() async {
+    @Test(arguments: [false, true])
+    func `manual refresh drains scheduled token-cost refresh before forced pass`(scoped: Bool) async {
         let store = Self.makeStore()
         let scheduledGate = TokenRefreshGate()
         let forcedGate = TokenRefreshGate()
@@ -135,13 +128,9 @@ struct UsageStoreManualTokenRefreshTests {
         store._test_tokenUsageRefreshOverride = { provider, force in
             await recorder.record(provider: provider, force: force)
             if force {
-                await forcedGate.start(provider: provider, force: force)
-                await forcedGate.waitForRelease()
-                await forcedGate.finish()
+                await forcedGate.run(provider: provider, force: force)
             } else {
-                await scheduledGate.start(provider: provider, force: force)
-                await scheduledGate.waitForRelease()
-                await scheduledGate.finish()
+                await scheduledGate.run(provider: provider, force: force)
             }
         }
 
@@ -149,53 +138,11 @@ struct UsageStoreManualTokenRefreshTests {
         await scheduledGate.waitForStart()
 
         let task = Task { @MainActor in
-            await store.refresh(forceTokenUsage: true)
-            await completion.markCompleted()
-        }
-
-        try? await Task.sleep(for: .milliseconds(50))
-        #expect(await completion.isCompleted() == false)
-
-        await scheduledGate.release()
-        await forcedGate.waitForStart()
-        #expect(await completion.isCompleted() == false)
-
-        await forcedGate.release()
-        await task.value
-
-        #expect(await completion.isCompleted())
-        #expect(await scheduledGate.hasFinished())
-        #expect(await forcedGate.hasFinished())
-        #expect(await recorder.calls.map(\.provider) == [.codex, .codex])
-        #expect(await recorder.calls.map(\.force) == [false, true])
-    }
-
-    @Test
-    func `scoped manual refresh drains scheduled token-cost refresh before forced pass`() async {
-        let store = Self.makeStore()
-        let scheduledGate = TokenRefreshGate()
-        let forcedGate = TokenRefreshGate()
-        let recorder = TokenRefreshRecorder()
-        let completion = CompletionFlag()
-        store._test_providerRefreshOverride = { _ in }
-        store._test_tokenUsageRefreshOverride = { provider, force in
-            await recorder.record(provider: provider, force: force)
-            if force {
-                await forcedGate.start(provider: provider, force: force)
-                await forcedGate.waitForRelease()
-                await forcedGate.finish()
+            if scoped {
+                await store.refreshTokenUsageNow(for: .codex, force: true)
             } else {
-                await scheduledGate.start(provider: provider, force: force)
-                await scheduledGate.waitForRelease()
-                await scheduledGate.finish()
+                await store.refresh(forceTokenUsage: true)
             }
-        }
-
-        await store.refresh(forceTokenUsage: false)
-        await scheduledGate.waitForStart()
-
-        let task = Task { @MainActor in
-            await store.refreshTokenUsageNow(for: .codex, force: true)
             await completion.markCompleted()
         }
 
@@ -227,13 +174,9 @@ struct UsageStoreManualTokenRefreshTests {
         store._test_tokenUsageRefreshOverride = { provider, force in
             await recorder.record(provider: provider, force: force)
             if force {
-                await forcedGate.start(provider: provider, force: force)
-                await forcedGate.waitForRelease()
-                await forcedGate.finish()
+                await forcedGate.run(provider: provider, force: force)
             } else {
-                await scheduledGate.start(provider: provider, force: force)
-                await scheduledGate.waitForRelease()
-                await scheduledGate.finish()
+                await scheduledGate.run(provider: provider, force: force)
             }
         }
 
@@ -289,9 +232,7 @@ struct UsageStoreManualTokenRefreshTests {
         let gate = TokenRefreshGate()
         store._test_providerRefreshOverride = { _ in }
         store._test_tokenUsageRefreshOverride = { provider, force in
-            await gate.start(provider: provider, force: force)
-            await gate.waitForRelease()
-            await gate.finish()
+            await gate.run(provider: provider, force: force)
         }
 
         await store.refresh(forceTokenUsage: false)
@@ -330,9 +271,7 @@ struct UsageStoreManualTokenRefreshTests {
         store._test_tokenUsageRefreshOverride = { provider, force in
             await recorder.record(provider: provider, force: force)
             if !force {
-                await gate.start(provider: provider, force: force)
-                await gate.waitForRelease()
-                await gate.finish()
+                await gate.run(provider: provider, force: force)
             }
         }
 
@@ -360,9 +299,7 @@ struct UsageStoreManualTokenRefreshTests {
         let store = Self.makeStore()
         let gate = TokenRefreshGate()
         store._test_tokenUsageRefreshOverride = { provider, force in
-            await gate.start(provider: provider, force: force)
-            await gate.waitForRelease()
-            await gate.finish()
+            await gate.run(provider: provider, force: force)
         }
 
         store.scheduleForcedTokenRefresh()
@@ -429,9 +366,7 @@ struct UsageStoreManualTokenRefreshTests {
         store._test_tokenUsageRefreshOverride = { provider, force in
             await recorder.record(provider: provider, force: force)
             if !force {
-                await gate.start(provider: provider, force: force)
-                await gate.waitForRelease()
-                await gate.finish()
+                await gate.run(provider: provider, force: force)
             }
         }
 
@@ -486,7 +421,8 @@ struct UsageStoreManualTokenRefreshTests {
     }
 
     private static func makeStore(enabledProviders: Set<UsageProvider> = [.codex]) -> UsageStore {
-        let settings = testSettingsStore(suiteName: "UsageStoreManualTokenRefreshTests")
+        let settings = testSettingsStore(
+            suiteName: "UsageStoreManualTokenRefreshTests", userDefaults: InMemoryUserDefaults())
         settings.refreshFrequency = .manual
         settings.statusChecksEnabled = false
         settings.costUsageEnabled = true
@@ -494,14 +430,7 @@ struct UsageStoreManualTokenRefreshTests {
         settings.codexCookieSource = .off
         settings.providerDetectionCompleted = true
 
-        let registry = ProviderRegistry.shared
-        for provider in UsageProvider.allCases {
-            guard let metadata = registry.metadata[provider] else { continue }
-            settings.setProviderEnabled(
-                provider: provider,
-                metadata: metadata,
-                enabled: enabledProviders.contains(provider))
-        }
+        enableTestProviders(enabledProviders, settings: settings)
 
         let root = FileManager.default.temporaryDirectory
             .appendingPathComponent("codexbar-tests", isDirectory: true)
