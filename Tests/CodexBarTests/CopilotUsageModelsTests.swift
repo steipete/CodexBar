@@ -5,28 +5,17 @@ import Testing
 struct CopilotUsageModelsTests {
     @Test
     func `decodes quota snapshots payload`() throws {
-        let response = try Self.decodeFixture(
-            """
-            {
-              "copilot_plan": "free",
-              "assigned_date": "2025-01-01",
-              "quota_reset_date": "2025-02-01",
-              "quota_snapshots": {
-                "premium_interactions": {
-                  "entitlement": 500,
-                  "remaining": 450,
-                  "percent_remaining": 90,
-                  "quota_id": "premium_interactions"
-                },
-                "chat": {
-                  "entitlement": 300,
-                  "remaining": 150,
-                  "percent_remaining": 50,
-                  "quota_id": "chat"
-                }
-              }
-            }
-            """)
+        let response = try Self.decodeFixture(CopilotUsageFixture.data(
+            plan: "free",
+            quotas: [
+                "premium_interactions": CopilotUsageFixture.quota(
+                    "premium_interactions",
+                    entitlement: 500,
+                    remaining: 450,
+                    percent: 90),
+                "chat": CopilotUsageFixture.quota("chat", entitlement: 300, remaining: 150, percent: 50),
+            ],
+            fields: ["assigned_date": "2025-01-01", "quota_reset_date": "2025-02-01"]))
 
         #expect(response.copilotPlan == "free")
         #expect(response.assignedDate == "2025-01-01")
@@ -37,20 +26,11 @@ struct CopilotUsageModelsTests {
 
     @Test
     func `decodes chat only quota snapshots payload`() throws {
-        let response = try Self.decodeFixture(
-            """
-            {
-              "copilot_plan": "free",
-              "quota_snapshots": {
-                "chat": {
-                  "entitlement": 200,
-                  "remaining": 75,
-                  "percent_remaining": 37.5,
-                  "quota_id": "chat"
-                }
-              }
-            }
-            """)
+        let response = try Self.decodeFixture(CopilotUsageFixture.data(
+            plan: "free",
+            quotas: [
+                "chat": CopilotUsageFixture.quota("chat", entitlement: 200, remaining: 75, percent: 37.5),
+            ]))
 
         #expect(response.quotaSnapshots.premiumInteractions == nil)
         #expect(response.quotaSnapshots.chat?.quotaId == "chat")
@@ -60,20 +40,11 @@ struct CopilotUsageModelsTests {
 
     @Test
     func `preserves missing date fields as nil`() throws {
-        let response = try Self.decodeFixture(
-            """
-            {
-              "copilot_plan": "free",
-              "quota_snapshots": {
-                "chat": {
-                  "entitlement": 200,
-                  "remaining": 75,
-                  "percent_remaining": 37.5,
-                  "quota_id": "chat"
-                }
-              }
-            }
-            """)
+        let response = try Self.decodeFixture(CopilotUsageFixture.data(
+            plan: "free",
+            quotas: [
+                "chat": CopilotUsageFixture.quota("chat", entitlement: 200, remaining: 75, percent: 37.5),
+            ]))
 
         #expect(response.assignedDate == nil)
         #expect(response.quotaResetDate == nil)
@@ -81,22 +52,12 @@ struct CopilotUsageModelsTests {
 
     @Test
     func `preserves explicit empty date fields`() throws {
-        let response = try Self.decodeFixture(
-            """
-            {
-              "copilot_plan": "free",
-              "assigned_date": "",
-              "quota_reset_date": "",
-              "quota_snapshots": {
-                "chat": {
-                  "entitlement": 200,
-                  "remaining": 75,
-                  "percent_remaining": 37.5,
-                  "quota_id": "chat"
-                }
-              }
-            }
-            """)
+        let response = try Self.decodeFixture(CopilotUsageFixture.data(
+            plan: "free",
+            quotas: [
+                "chat": CopilotUsageFixture.quota("chat", entitlement: 200, remaining: 75, percent: 37.5),
+            ],
+            fields: ["assigned_date": "", "quota_reset_date": ""]))
 
         #expect(response.assignedDate?.isEmpty == true)
         #expect(response.quotaResetDate?.isEmpty == true)
@@ -104,20 +65,12 @@ struct CopilotUsageModelsTests {
 
     @Test
     func `decodes monthly and limited quota payload`() throws {
-        let response = try Self.decodeFixture(
-            """
-            {
-              "copilot_plan": "free",
-              "monthly_quotas": {
-                "chat": "500",
-                "completions": 300
-              },
-              "limited_user_quotas": {
-                "chat": 125,
-                "completions": "75"
-              }
-            }
-            """)
+        let response = try Self.decodeFixture(CopilotUsageFixture.data(
+            plan: "free",
+            fields: [
+                "monthly_quotas": ["chat": "500", "completions": 300],
+                "limited_user_quotas": ["chat": 125, "completions": "75"],
+            ]))
 
         #expect(response.quotaSnapshots.premiumInteractions?.quotaId == "completions")
         #expect(response.quotaSnapshots.premiumInteractions?.entitlement == 300)
@@ -132,16 +85,9 @@ struct CopilotUsageModelsTests {
 
     @Test
     func `does not assume full quota when limited quotas are missing`() throws {
-        let response = try Self.decodeFixture(
-            """
-            {
-              "copilot_plan": "free",
-              "monthly_quotas": {
-                "chat": 500,
-                "completions": 300
-              }
-            }
-            """)
+        let response = try Self.decodeFixture(CopilotUsageFixture.data(
+            plan: "free",
+            fields: ["monthly_quotas": ["chat": 500, "completions": 300]]))
 
         #expect(response.quotaSnapshots.premiumInteractions == nil)
         #expect(response.quotaSnapshots.chat == nil)
@@ -149,19 +95,9 @@ struct CopilotUsageModelsTests {
 
     @Test
     func `computes monthly fallback per quota only when limited value exists`() throws {
-        let response = try Self.decodeFixture(
-            """
-            {
-              "copilot_plan": "free",
-              "monthly_quotas": {
-                "chat": 500,
-                "completions": 300
-              },
-              "limited_user_quotas": {
-                "completions": 60
-              }
-            }
-            """)
+        let response = try Self.decodeFixture(CopilotUsageFixture.data(
+            plan: "free",
+            fields: ["monthly_quotas": ["chat": 500, "completions": 300], "limited_user_quotas": ["completions": 60]]))
 
         #expect(response.quotaSnapshots.premiumInteractions?.quotaId == "completions")
         #expect(response.quotaSnapshots.premiumInteractions?.entitlement == 300)
@@ -172,28 +108,15 @@ struct CopilotUsageModelsTests {
 
     @Test
     func `merges direct and monthly fallback lanes when direct is partial`() throws {
-        let response = try Self.decodeFixture(
-            """
-            {
-              "copilot_plan": "free",
-              "quota_snapshots": {
-                "chat": {
-                  "entitlement": 200,
-                  "remaining": 75,
-                  "percent_remaining": 37.5,
-                  "quota_id": "chat"
-                }
-              },
-              "monthly_quotas": {
-                "chat": 500,
-                "completions": 300
-              },
-              "limited_user_quotas": {
-                "chat": 125,
-                "completions": 60
-              }
-            }
-            """)
+        let response = try Self.decodeFixture(CopilotUsageFixture.data(
+            plan: "free",
+            quotas: [
+                "chat": CopilotUsageFixture.quota("chat", entitlement: 200, remaining: 75, percent: 37.5),
+            ],
+            fields: [
+                "monthly_quotas": ["chat": 500, "completions": 300],
+                "limited_user_quotas": ["chat": 125, "completions": 60],
+            ]))
 
         #expect(response.quotaSnapshots.chat?.quotaId == "chat")
         #expect(response.quotaSnapshots.chat?.entitlement == 200)
@@ -208,20 +131,15 @@ struct CopilotUsageModelsTests {
 
     @Test
     func `decodes unknown quota snapshot keys using fallback`() throws {
-        let response = try Self.decodeFixture(
-            """
-            {
-              "copilot_plan": "free",
-              "quota_snapshots": {
-                "mystery_bucket": {
-                  "entitlement": 100,
-                  "remaining": 40,
-                  "percent_remaining": 40,
-                  "quota_id": "mystery_bucket"
-                }
-              }
-            }
-            """)
+        let response = try Self.decodeFixture(CopilotUsageFixture.data(
+            plan: "free",
+            quotas: [
+                "mystery_bucket": CopilotUsageFixture.quota(
+                    "mystery_bucket",
+                    entitlement: 100,
+                    remaining: 40,
+                    percent: 40),
+            ]))
 
         #expect(response.quotaSnapshots.premiumInteractions == nil)
         #expect(response.quotaSnapshots.chat?.quotaId == "mystery_bucket")
@@ -232,21 +150,16 @@ struct CopilotUsageModelsTests {
 
     @Test
     func `ignores placeholder known snapshot when selecting unknown key fallback`() throws {
-        let response = try Self.decodeFixture(
-            """
-            {
-              "copilot_plan": "free",
-              "quota_snapshots": {
-                "premium_interactions": {},
-                "mystery_bucket": {
-                  "entitlement": 100,
-                  "remaining": 40,
-                  "percent_remaining": 40,
-                  "quota_id": "mystery_bucket"
-                }
-              }
-            }
-            """)
+        let response = try Self.decodeFixture(CopilotUsageFixture.data(
+            plan: "free",
+            quotas: [
+                "premium_interactions": [:],
+                "mystery_bucket": CopilotUsageFixture.quota(
+                    "mystery_bucket",
+                    entitlement: 100,
+                    remaining: 40,
+                    percent: 40),
+            ]))
 
         #expect(response.quotaSnapshots.premiumInteractions == nil)
         #expect(response.quotaSnapshots.chat?.quotaId == "mystery_bucket")
@@ -255,19 +168,11 @@ struct CopilotUsageModelsTests {
 
     @Test
     func `derives percent remaining when missing but entitlement exists`() throws {
-        let response = try Self.decodeFixture(
-            """
-            {
-              "copilot_plan": "free",
-              "quota_snapshots": {
-                "chat": {
-                  "entitlement": 120,
-                  "remaining": 30,
-                  "quota_id": "chat"
-                }
-              }
-            }
-            """)
+        let response = try Self.decodeFixture(CopilotUsageFixture.data(
+            plan: "free",
+            quotas: [
+                "chat": CopilotUsageFixture.quota("chat", entitlement: 120, remaining: 30),
+            ]))
 
         #expect(response.quotaSnapshots.chat?.hasPercentRemaining == true)
         #expect(response.quotaSnapshots.chat?.percentRemaining == 25)
@@ -275,20 +180,15 @@ struct CopilotUsageModelsTests {
 
     @Test
     func `preserves over quota percent remaining`() throws {
-        let response = try Self.decodeFixture(
-            """
-            {
-              "copilot_plan": "paid",
-              "quota_snapshots": {
-                "premium_interactions": {
-                  "entitlement": 500,
-                  "remaining": -75,
-                  "percent_remaining": -15,
-                  "quota_id": "premium_interactions"
-                }
-              }
-            }
-            """)
+        let response = try Self.decodeFixture(CopilotUsageFixture.data(
+            plan: "paid",
+            quotas: [
+                "premium_interactions": CopilotUsageFixture.quota(
+                    "premium_interactions",
+                    entitlement: 500,
+                    remaining: -75,
+                    percent: -15),
+            ]))
 
         let snapshot = try #require(response.quotaSnapshots.premiumInteractions)
         #expect(snapshot.percentRemaining == -15)
@@ -301,19 +201,11 @@ struct CopilotUsageModelsTests {
 
     @Test
     func `derives over quota percent from negative remaining`() throws {
-        let response = try Self.decodeFixture(
-            """
-            {
-              "copilot_plan": "paid",
-              "quota_snapshots": {
-                "chat": {
-                  "entitlement": 500,
-                  "remaining": -75,
-                  "quota_id": "chat"
-                }
-              }
-            }
-            """)
+        let response = try Self.decodeFixture(CopilotUsageFixture.data(
+            plan: "paid",
+            quotas: [
+                "chat": CopilotUsageFixture.quota("chat", entitlement: 500, remaining: -75),
+            ]))
 
         let snapshot = try #require(response.quotaSnapshots.chat)
         #expect(snapshot.hasPercentRemaining)
@@ -324,18 +216,11 @@ struct CopilotUsageModelsTests {
 
     @Test
     func `marks percent remaining as unavailable when underdetermined`() throws {
-        let response = try Self.decodeFixture(
-            """
-            {
-              "copilot_plan": "free",
-              "quota_snapshots": {
-                "chat": {
-                  "remaining": 30,
-                  "quota_id": "chat"
-                }
-              }
-            }
-            """)
+        let response = try Self.decodeFixture(CopilotUsageFixture.data(
+            plan: "free",
+            quotas: [
+                "chat": CopilotUsageFixture.quota("chat", remaining: 30),
+            ]))
 
         #expect(response.quotaSnapshots.chat?.hasPercentRemaining == false)
         #expect(response.quotaSnapshots.chat?.percentRemaining == 0)
@@ -343,18 +228,11 @@ struct CopilotUsageModelsTests {
 
     @Test
     func `marks percent remaining as unavailable when remaining is missing`() throws {
-        let response = try Self.decodeFixture(
-            """
-            {
-              "copilot_plan": "free",
-              "quota_snapshots": {
-                "chat": {
-                  "entitlement": 120,
-                  "quota_id": "chat"
-                }
-              }
-            }
-            """)
+        let response = try Self.decodeFixture(CopilotUsageFixture.data(
+            plan: "free",
+            quotas: [
+                "chat": CopilotUsageFixture.quota("chat", entitlement: 120),
+            ]))
 
         #expect(response.quotaSnapshots.chat?.hasPercentRemaining == false)
         #expect(response.quotaSnapshots.chat?.percentRemaining == 0)
@@ -362,24 +240,12 @@ struct CopilotUsageModelsTests {
 
     @Test
     func `falls back to monthly when direct snapshot is missing remaining`() throws {
-        let response = try Self.decodeFixture(
-            """
-            {
-              "copilot_plan": "free",
-              "quota_snapshots": {
-                "chat": {
-                  "entitlement": 120,
-                  "quota_id": "chat"
-                }
-              },
-              "monthly_quotas": {
-                "chat": 400
-              },
-              "limited_user_quotas": {
-                "chat": 100
-              }
-            }
-            """)
+        let response = try Self.decodeFixture(CopilotUsageFixture.data(
+            plan: "free",
+            quotas: [
+                "chat": CopilotUsageFixture.quota("chat", entitlement: 120),
+            ],
+            fields: ["monthly_quotas": ["chat": 400], "limited_user_quotas": ["chat": 100]]))
 
         #expect(response.quotaSnapshots.premiumInteractions == nil)
         #expect(response.quotaSnapshots.chat?.quotaId == "chat")
@@ -391,24 +257,12 @@ struct CopilotUsageModelsTests {
 
     @Test
     func `falls back to monthly when direct snapshots lack computable percent`() throws {
-        let response = try Self.decodeFixture(
-            """
-            {
-              "copilot_plan": "free",
-              "quota_snapshots": {
-                "chat": {
-                  "remaining": 30,
-                  "quota_id": "chat"
-                }
-              },
-              "monthly_quotas": {
-                "chat": 400
-              },
-              "limited_user_quotas": {
-                "chat": 100
-              }
-            }
-            """)
+        let response = try Self.decodeFixture(CopilotUsageFixture.data(
+            plan: "free",
+            quotas: [
+                "chat": CopilotUsageFixture.quota("chat", remaining: 30),
+            ],
+            fields: ["monthly_quotas": ["chat": 400], "limited_user_quotas": ["chat": 100]]))
 
         #expect(response.quotaSnapshots.premiumInteractions == nil)
         #expect(response.quotaSnapshots.chat?.quotaId == "chat")
@@ -420,18 +274,9 @@ struct CopilotUsageModelsTests {
 
     @Test
     func `skips monthly fallback when monthly denominator is zero`() throws {
-        let response = try Self.decodeFixture(
-            """
-            {
-              "copilot_plan": "free",
-              "monthly_quotas": {
-                "chat": 0
-              },
-              "limited_user_quotas": {
-                "chat": 0
-              }
-            }
-            """)
+        let response = try Self.decodeFixture(CopilotUsageFixture.data(
+            plan: "free",
+            fields: ["monthly_quotas": ["chat": 0], "limited_user_quotas": ["chat": 0]]))
 
         #expect(response.quotaSnapshots.premiumInteractions == nil)
         #expect(response.quotaSnapshots.chat == nil)
@@ -443,33 +288,18 @@ struct CopilotUsageModelsTests {
         // entitlement=0, remaining=0, percent_remaining=100. That previously rendered as a
         // misleading "0% used" (100 - 100). A zero-entitlement quota carries no usage signal,
         // so the snapshots must drop out instead of showing as usage. (#1258)
-        let response = try Self.decodeFixture(
-            """
-            {
-              "copilot_plan": "business",
-              "token_based_billing": true,
-              "quota_snapshots": {
-                "premium_interactions": {
-                  "entitlement": 0,
-                  "remaining": 0,
-                  "percent_remaining": 100,
-                  "quota_id": "premium_interactions"
-                },
-                "chat": {
-                  "entitlement": 0,
-                  "remaining": 0,
-                  "percent_remaining": 100,
-                  "quota_id": "chat"
-                },
-                "completions": {
-                  "entitlement": 0,
-                  "remaining": 0,
-                  "percent_remaining": 100,
-                  "quota_id": "completions"
-                }
-              }
-            }
-            """)
+        let response = try Self.decodeFixture(CopilotUsageFixture.data(
+            plan: "business",
+            quotas: [
+                "premium_interactions": CopilotUsageFixture.quota(
+                    "premium_interactions",
+                    entitlement: 0,
+                    remaining: 0,
+                    percent: 100),
+                "chat": CopilotUsageFixture.quota("chat", entitlement: 0, remaining: 0, percent: 100),
+                "completions": CopilotUsageFixture.quota("completions", entitlement: 0, remaining: 0, percent: 100),
+            ],
+            fields: ["token_based_billing": true]))
 
         #expect(response.tokenBasedBilling)
         #expect(response.quotaSnapshots.premiumInteractions == nil)
@@ -478,26 +308,20 @@ struct CopilotUsageModelsTests {
 
     @Test
     func `keeps unlimited chat fallback quota without percent remaining`() throws {
-        let response = try Self.decodeFixture(
-            """
-            {
-              "copilot_plan": "individual",
-              "quota_snapshots": {
-                "premium_interactions": {
-                  "entitlement": 200,
-                  "remaining": 191,
-                  "percent_remaining": 95.5,
-                  "quota_id": "premium_interactions"
-                },
-                "chat_messages": {
-                  "entitlement": 0,
-                  "remaining": 0,
-                  "quota_id": "chat_messages",
-                  "unlimited": true
-                }
-              }
-            }
-            """)
+        let response = try Self.decodeFixture(CopilotUsageFixture.data(
+            plan: "individual",
+            quotas: [
+                "premium_interactions": CopilotUsageFixture.quota(
+                    "premium_interactions",
+                    entitlement: 200,
+                    remaining: 191,
+                    percent: 95.5),
+                "chat_messages": CopilotUsageFixture.quota(
+                    "chat_messages",
+                    entitlement: 0,
+                    remaining: 0,
+                    unlimited: true),
+            ]))
 
         #expect(response.quotaSnapshots.premiumInteractions?.quotaId == "premium_interactions")
         #expect(response.quotaSnapshots.chat?.quotaId == "chat_messages")
@@ -507,21 +331,11 @@ struct CopilotUsageModelsTests {
 
     @Test
     func `unlimited quota overrides placeholder percent remaining`() throws {
-        let response = try Self.decodeFixture(
-            """
-            {
-              "copilot_plan": "individual",
-              "quota_snapshots": {
-                "chat": {
-                  "entitlement": 0,
-                  "remaining": 0,
-                  "percent_remaining": 0,
-                  "quota_id": "chat",
-                  "unlimited": true
-                }
-              }
-            }
-            """)
+        let response = try Self.decodeFixture(CopilotUsageFixture.data(
+            plan: "individual",
+            quotas: [
+                "chat": CopilotUsageFixture.quota("chat", entitlement: 0, remaining: 0, percent: 0, unlimited: true),
+            ]))
 
         let chat = try #require(response.quotaSnapshots.chat)
         #expect(chat.percentRemaining == 100)
@@ -531,32 +345,25 @@ struct CopilotUsageModelsTests {
 
     @Test
     func `decodes credits used counter from token billed business payload`() throws {
-        let response = try Self.decodeFixture(
-            """
-            {
-              "copilot_plan": "business",
-              "token_based_billing": true,
-              "quota_reset_date": "2026-09-01",
-              "quota_snapshots": {
-                "premium_interactions": {
-                  "unlimited": true,
-                  "entitlement": 0,
-                  "remaining": 0,
-                  "percent_remaining": 100.0,
-                  "quota_id": "premium_interactions",
-                  "credits_used": 31
-                },
-                "chat": {
-                  "unlimited": true,
-                  "entitlement": 0,
-                  "remaining": 0,
-                  "percent_remaining": 100.0,
-                  "quota_id": "chat",
-                  "credits_used": 0
-                }
-              }
-            }
-            """)
+        let response = try Self.decodeFixture(CopilotUsageFixture.data(
+            plan: "business",
+            quotas: [
+                "premium_interactions": CopilotUsageFixture.quota(
+                    "premium_interactions",
+                    entitlement: 0,
+                    remaining: 0,
+                    percent: 100.0,
+                    unlimited: true,
+                    credits: 31),
+                "chat": CopilotUsageFixture.quota(
+                    "chat",
+                    entitlement: 0,
+                    remaining: 0,
+                    percent: 100.0,
+                    unlimited: true,
+                    credits: 0),
+            ],
+            fields: ["token_based_billing": true, "quota_reset_date": "2026-09-01"]))
 
         let premium = try #require(response.quotaSnapshots.premiumInteractions)
         #expect(response.tokenBasedBilling == true)
@@ -567,24 +374,21 @@ struct CopilotUsageModelsTests {
 
     @Test
     func `keeps credit counter when zero entitlement direct snapshot falls back to monthly quota`() throws {
-        let response = try Self.decodeFixture(
-            """
-            {
-              "copilot_plan": "business",
-              "token_based_billing": true,
-              "monthly_quotas": { "completions": 300 },
-              "limited_user_quotas": { "completions": 75 },
-              "quota_snapshots": {
-                "premium_interactions": {
-                  "entitlement": 0,
-                  "remaining": 0,
-                  "percent_remaining": 100,
-                  "quota_id": "premium_interactions",
-                  "credits_used": 31
-                }
-              }
-            }
-            """)
+        let response = try Self.decodeFixture(CopilotUsageFixture.data(
+            plan: "business",
+            quotas: [
+                "premium_interactions": CopilotUsageFixture.quota(
+                    "premium_interactions",
+                    entitlement: 0,
+                    remaining: 0,
+                    percent: 100,
+                    credits: 31),
+            ],
+            fields: [
+                "token_based_billing": true,
+                "monthly_quotas": ["completions": 300],
+                "limited_user_quotas": ["completions": 75],
+            ]))
 
         let premium = try #require(response.quotaSnapshots.premiumInteractions)
         #expect(premium.creditsUsed == 31)
@@ -594,25 +398,22 @@ struct CopilotUsageModelsTests {
 
     @Test
     func `keeps credit counter when unlimited direct snapshot falls back to monthly quota`() throws {
-        let response = try Self.decodeFixture(
-            """
-            {
-              "copilot_plan": "business",
-              "token_based_billing": true,
-              "monthly_quotas": { "completions": 300 },
-              "limited_user_quotas": { "completions": 75 },
-              "quota_snapshots": {
-                "premium_interactions": {
-                  "unlimited": true,
-                  "entitlement": 0,
-                  "remaining": 0,
-                  "percent_remaining": 100,
-                  "quota_id": "premium_interactions",
-                  "credits_used": 31
-                }
-              }
-            }
-            """)
+        let response = try Self.decodeFixture(CopilotUsageFixture.data(
+            plan: "business",
+            quotas: [
+                "premium_interactions": CopilotUsageFixture.quota(
+                    "premium_interactions",
+                    entitlement: 0,
+                    remaining: 0,
+                    percent: 100,
+                    unlimited: true,
+                    credits: 31),
+            ],
+            fields: [
+                "token_based_billing": true,
+                "monthly_quotas": ["completions": 300],
+                "limited_user_quotas": ["completions": 75],
+            ]))
 
         let premium = try #require(response.quotaSnapshots.premiumInteractions)
         #expect(premium.creditsUsed == 31)
@@ -624,22 +425,17 @@ struct CopilotUsageModelsTests {
     func `keeps credit counter accessible without unlimited marker`() throws {
         // A zero-entitlement snapshot without `unlimited` is still a placeholder
         // for percentage windows, but its absolute counter must not be lost.
-        let response = try Self.decodeFixture(
-            """
-            {
-              "copilot_plan": "business",
-              "token_based_billing": true,
-              "quota_snapshots": {
-                "premium_interactions": {
-                  "entitlement": 0,
-                  "remaining": 0,
-                  "percent_remaining": 100,
-                  "quota_id": "premium_interactions",
-                  "credits_used": 31
-                }
-              }
-            }
-            """)
+        let response = try Self.decodeFixture(CopilotUsageFixture.data(
+            plan: "business",
+            quotas: [
+                "premium_interactions": CopilotUsageFixture.quota(
+                    "premium_interactions",
+                    entitlement: 0,
+                    remaining: 0,
+                    percent: 100,
+                    credits: 31),
+            ],
+            fields: ["token_based_billing": true]))
 
         let premium = try #require(response.quotaSnapshots.premiumInteractions)
         #expect(premium.creditsUsed == 31)
@@ -670,25 +466,18 @@ struct CopilotUsageModelsTests {
 
     @Test
     func `keeps percent only quota snapshots available`() throws {
-        let response = try Self.decodeFixture(
-            """
-            {
-              "copilot_plan": "business",
-              "quota_snapshots": {
-                "chat": {
-                  "percent_remaining": 40,
-                  "quota_id": "chat"
-                }
-              }
-            }
-            """)
+        let response = try Self.decodeFixture(CopilotUsageFixture.data(
+            plan: "business",
+            quotas: [
+                "chat": CopilotUsageFixture.quota("chat", percent: 40),
+            ]))
 
         #expect(response.quotaSnapshots.chat?.percentRemaining == 40)
         #expect(response.quotaSnapshots.chat?.usedPercent == 60)
         #expect(response.quotaSnapshots.chat?.isPlaceholder == false)
     }
 
-    private static func decodeFixture(_ fixture: String) throws -> CopilotUsageResponse {
-        try JSONDecoder().decode(CopilotUsageResponse.self, from: Data(fixture.utf8))
+    private static func decodeFixture(_ fixture: Data) throws -> CopilotUsageResponse {
+        try JSONDecoder().decode(CopilotUsageResponse.self, from: fixture)
     }
 }

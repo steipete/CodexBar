@@ -12,10 +12,15 @@ struct CopilotUsageFetcherTests {
                 statusCode: 200,
                 httpVersion: nil,
                 headerFields: ["Content-Type": "application/json"]))
-            let data = Data("""
-            {"login":"fixture-user","access_type_sku":"subscription_ended","copilot_plan":"individual",
-             "chat_enabled":false,"cli_enabled":false,"can_signup_for_limited":true}
-            """.utf8)
+            let data = try CopilotUsageFixture.data(
+                plan: "individual",
+                fields: [
+                    "login": "fixture-user",
+                    "access_type_sku": "subscription_ended",
+                    "chat_enabled": false,
+                    "cli_enabled": false,
+                    "can_signup_for_limited": true,
+                ])
             return (data, response)
         }
         await #expect {
@@ -71,11 +76,7 @@ struct CopilotUsageFetcherTests {
             guard request.value(forHTTPHeaderField: "Authorization") == "token test-token-placeholder" else {
                 throw URLError(.userAuthenticationRequired)
             }
-            let response = try HTTPURLResponse(
-                url: #require(request.url),
-                statusCode: 200,
-                httpVersion: "HTTP/1.1",
-                headerFields: ["Content-Type": "application/json"])!
+            let response = try Self.response(for: request)
             return (Data(#"{"login":"testuser","id":123}"#.utf8), response)
         }
 
@@ -94,35 +95,19 @@ struct CopilotUsageFetcherTests {
     func `fetch returns unavailable snapshot for business token billing placeholders`() async throws {
         let transport = ProviderHTTPTransportStub { request in
             #expect(request.value(forHTTPHeaderField: "Authorization") == "token test-token-placeholder")
-            let response = try HTTPURLResponse(
-                url: #require(request.url),
-                statusCode: 200,
-                httpVersion: "HTTP/1.1",
-                headerFields: ["Content-Type": "application/json"])!
-            let data = Data(
-                """
-                {
-                  "copilot_plan": "business",
-                  "token_based_billing": true,
-                  "quota_reset_date": "2026-09-01",
-                  "quota_snapshots": {
-                    "premium_interactions": {
-                      "entitlement": 0,
-                      "remaining": 0,
-                      "percent_remaining": 100,
-                      "quota_id": "premium_interactions",
-                      "credits_used": 31
-                    },
-                    "chat": {
-                      "entitlement": 0,
-                      "remaining": 0,
-                      "percent_remaining": 100,
-                      "quota_id": "chat",
-                      "credits_used": 0
-                    }
-                  }
-                }
-                """.utf8)
+            let response = try Self.response(for: request)
+            let data = try CopilotUsageFixture.data(
+                plan: "business",
+                quotas: [
+                    "premium_interactions": CopilotUsageFixture.quota(
+                        "premium_interactions",
+                        entitlement: 0,
+                        remaining: 0,
+                        percent: 100,
+                        credits: 31),
+                    "chat": CopilotUsageFixture.quota("chat", entitlement: 0, remaining: 0, percent: 100, credits: 0),
+                ],
+                fields: ["token_based_billing": true, "quota_reset_date": "2026-09-01"])
             return (data, response)
         }
         let fetcher = CopilotUsageFetcher(token: "test-token-placeholder", transport: transport)
@@ -140,30 +125,23 @@ struct CopilotUsageFetcherTests {
     func `fetch retains token billed credits counter across zero entitlement fallback`() async throws {
         let transport = ProviderHTTPTransportStub { request in
             #expect(request.value(forHTTPHeaderField: "Authorization") == "token test-token-placeholder")
-            let response = try HTTPURLResponse(
-                url: #require(request.url),
-                statusCode: 200,
-                httpVersion: "HTTP/1.1",
-                headerFields: ["Content-Type": "application/json"])!
-            let data = Data(
-                """
-                {
-                  "copilot_plan": "business",
-                  "token_based_billing": true,
-                  "quota_reset_date": "2026-09-01",
-                  "monthly_quotas": { "completions": 300 },
-                  "limited_user_quotas": { "completions": 75 },
-                  "quota_snapshots": {
-                    "premium_interactions": {
-                      "entitlement": 0,
-                      "remaining": 0,
-                      "percent_remaining": 100,
-                      "quota_id": "premium_interactions",
-                      "credits_used": 31
-                    }
-                  }
-                }
-                """.utf8)
+            let response = try Self.response(for: request)
+            let data = try CopilotUsageFixture.data(
+                plan: "business",
+                quotas: [
+                    "premium_interactions": CopilotUsageFixture.quota(
+                        "premium_interactions",
+                        entitlement: 0,
+                        remaining: 0,
+                        percent: 100,
+                        credits: 31),
+                ],
+                fields: [
+                    "token_based_billing": true,
+                    "quota_reset_date": "2026-09-01",
+                    "monthly_quotas": ["completions": 300],
+                    "limited_user_quotas": ["completions": 75],
+                ])
             return (data, response)
         }
         let fetcher = CopilotUsageFetcher(token: "test-token-placeholder", transport: transport)
@@ -178,39 +156,31 @@ struct CopilotUsageFetcherTests {
     func `fetch retains token billed credits counter across monthly quota fallback`() async throws {
         let transport = ProviderHTTPTransportStub { request in
             #expect(request.value(forHTTPHeaderField: "Authorization") == "token test-token-placeholder")
-            let response = try HTTPURLResponse(
-                url: #require(request.url),
-                statusCode: 200,
-                httpVersion: "HTTP/1.1",
-                headerFields: ["Content-Type": "application/json"])!
-            let data = Data(
-                """
-                {
-                  "copilot_plan": "business",
-                  "token_based_billing": true,
-                  "quota_reset_date": "2026-09-01",
-                  "monthly_quotas": { "completions": 300 },
-                  "limited_user_quotas": { "completions": 75 },
-                  "quota_snapshots": {
-                    "premium_interactions": {
-                      "unlimited": true,
-                      "entitlement": 0,
-                      "remaining": 0,
-                      "percent_remaining": 100,
-                      "quota_id": "premium_interactions",
-                      "credits_used": 31
-                    },
-                    "chat": {
-                      "unlimited": true,
-                      "entitlement": 0,
-                      "remaining": 0,
-                      "percent_remaining": 100,
-                      "quota_id": "chat",
-                      "credits_used": 0
-                    }
-                  }
-                }
-                """.utf8)
+            let response = try Self.response(for: request)
+            let data = try CopilotUsageFixture.data(
+                plan: "business",
+                quotas: [
+                    "premium_interactions": CopilotUsageFixture.quota(
+                        "premium_interactions",
+                        entitlement: 0,
+                        remaining: 0,
+                        percent: 100,
+                        unlimited: true,
+                        credits: 31),
+                    "chat": CopilotUsageFixture.quota(
+                        "chat",
+                        entitlement: 0,
+                        remaining: 0,
+                        percent: 100,
+                        unlimited: true,
+                        credits: 0),
+                ],
+                fields: [
+                    "token_based_billing": true,
+                    "quota_reset_date": "2026-09-01",
+                    "monthly_quotas": ["completions": 300],
+                    "limited_user_quotas": ["completions": 75],
+                ])
             return (data, response)
         }
         let fetcher = CopilotUsageFetcher(token: "test-token-placeholder", transport: transport)
@@ -225,26 +195,17 @@ struct CopilotUsageFetcherTests {
     func `fetch omits explicitly unlimited only chat quota without failing`() async throws {
         let transport = ProviderHTTPTransportStub { request in
             #expect(request.value(forHTTPHeaderField: "Authorization") == "token test-token-placeholder")
-            let response = try HTTPURLResponse(
-                url: #require(request.url),
-                statusCode: 200,
-                httpVersion: "HTTP/1.1",
-                headerFields: ["Content-Type": "application/json"])!
-            let data = Data(
-                """
-                {
-                  "copilot_plan": "individual",
-                  "quota_reset_date": "2026-07-01",
-                  "quota_snapshots": {
-                    "chat_messages": {
-                      "entitlement": 0,
-                      "remaining": 0,
-                      "quota_id": "chat_messages",
-                      "unlimited": true
-                    }
-                  }
-                }
-                """.utf8)
+            let response = try Self.response(for: request)
+            let data = try CopilotUsageFixture.data(
+                plan: "individual",
+                quotas: [
+                    "chat_messages": CopilotUsageFixture.quota(
+                        "chat_messages",
+                        entitlement: 0,
+                        remaining: 0,
+                        unlimited: true),
+                ],
+                fields: ["quota_reset_date": "2026-07-01"])
             return (data, response)
         }
         let fetcher = CopilotUsageFetcher(token: "test-token-placeholder", transport: transport)
@@ -260,32 +221,22 @@ struct CopilotUsageFetcherTests {
     func `fetch keeps finite premium quota and omits unlimited chat quota`() async throws {
         let transport = ProviderHTTPTransportStub { request in
             #expect(request.value(forHTTPHeaderField: "Authorization") == "token test-token-placeholder")
-            let response = try HTTPURLResponse(
-                url: #require(request.url),
-                statusCode: 200,
-                httpVersion: "HTTP/1.1",
-                headerFields: ["Content-Type": "application/json"])!
-            let data = Data(
-                """
-                {
-                  "copilot_plan": "individual",
-                  "quota_reset_date": "2026-08-01T00:00:00Z",
-                  "quota_snapshots": {
-                    "premium_interactions": {
-                      "entitlement": 200,
-                      "remaining": 156.2,
-                      "percent_remaining": 78.1,
-                      "quota_id": "premium_interactions"
-                    },
-                    "chat_messages": {
-                      "entitlement": 0,
-                      "remaining": 0,
-                      "quota_id": "chat_messages",
-                      "unlimited": true
-                    }
-                  }
-                }
-                """.utf8)
+            let response = try Self.response(for: request)
+            let data = try CopilotUsageFixture.data(
+                plan: "individual",
+                quotas: [
+                    "premium_interactions": CopilotUsageFixture.quota(
+                        "premium_interactions",
+                        entitlement: 200,
+                        remaining: 156.2,
+                        percent: 78.1),
+                    "chat_messages": CopilotUsageFixture.quota(
+                        "chat_messages",
+                        entitlement: 0,
+                        remaining: 0,
+                        unlimited: true),
+                ],
+                fields: ["quota_reset_date": "2026-08-01T00:00:00Z"])
             return (data, response)
         }
         let fetcher = CopilotUsageFetcher(token: "test-token-placeholder", transport: transport)
@@ -303,31 +254,17 @@ struct CopilotUsageFetcherTests {
     func `fetch uses finite monthly chat quota when direct chat quota is unlimited`() async throws {
         let transport = ProviderHTTPTransportStub { request in
             #expect(request.value(forHTTPHeaderField: "Authorization") == "token test-token-placeholder")
-            let response = try HTTPURLResponse(
-                url: #require(request.url),
-                statusCode: 200,
-                httpVersion: "HTTP/1.1",
-                headerFields: ["Content-Type": "application/json"])!
-            let data = Data(
-                """
-                {
-                  "copilot_plan": "individual",
-                  "quota_snapshots": {
-                    "chat_messages": {
-                      "entitlement": 0,
-                      "remaining": 0,
-                      "quota_id": "chat_messages",
-                      "unlimited": true
-                    }
-                  },
-                  "monthly_quotas": {
-                    "chat": 100
-                  },
-                  "limited_user_quotas": {
-                    "chat": 60
-                  }
-                }
-                """.utf8)
+            let response = try Self.response(for: request)
+            let data = try CopilotUsageFixture.data(
+                plan: "individual",
+                quotas: [
+                    "chat_messages": CopilotUsageFixture.quota(
+                        "chat_messages",
+                        entitlement: 0,
+                        remaining: 0,
+                        unlimited: true),
+                ],
+                fields: ["monthly_quotas": ["chat": 100], "limited_user_quotas": ["chat": 60]])
             return (data, response)
         }
         let fetcher = CopilotUsageFetcher(token: "test-token-placeholder", transport: transport)
@@ -342,32 +279,18 @@ struct CopilotUsageFetcherTests {
     func `fetch attaches quota reset date to copilot windows`() async throws {
         let transport = ProviderHTTPTransportStub { request in
             #expect(request.value(forHTTPHeaderField: "Authorization") == "token test-token-placeholder")
-            let response = try HTTPURLResponse(
-                url: #require(request.url),
-                statusCode: 200,
-                httpVersion: "HTTP/1.1",
-                headerFields: ["Content-Type": "application/json"])!
-            let data = Data(
-                """
-                {
-                  "copilot_plan": "individual",
-                  "quota_reset_date": "2026-07-01",
-                  "quota_snapshots": {
-                    "premium_interactions": {
-                      "entitlement": 500,
-                      "remaining": 125,
-                      "percent_remaining": 25,
-                      "quota_id": "premium_interactions"
-                    },
-                    "chat": {
-                      "entitlement": 300,
-                      "remaining": 240,
-                      "percent_remaining": 80,
-                      "quota_id": "chat"
-                    }
-                  }
-                }
-                """.utf8)
+            let response = try Self.response(for: request)
+            let data = try CopilotUsageFixture.data(
+                plan: "individual",
+                quotas: [
+                    "premium_interactions": CopilotUsageFixture.quota(
+                        "premium_interactions",
+                        entitlement: 500,
+                        remaining: 125,
+                        percent: 25),
+                    "chat": CopilotUsageFixture.quota("chat", entitlement: 300, remaining: 240, percent: 80),
+                ],
+                fields: ["quota_reset_date": "2026-07-01"])
             return (data, response)
         }
         let fetcher = CopilotUsageFetcher(token: "test-token-placeholder", transport: transport)
@@ -434,25 +357,19 @@ struct CopilotUsageFetcherTests {
     @Test
     func `fetch renders a credit bar when a seat entitlement is configured`() async throws {
         let transport = ProviderHTTPTransportStub { request in
-            let response = try HTTPURLResponse(
-                url: #require(request.url),
-                statusCode: 200,
-                httpVersion: "HTTP/1.1",
-                headerFields: ["Content-Type": "application/json"])!
-            let data = Data(
-                """
-                {
-                  "copilot_plan": "business",
-                  "token_based_billing": true,
-                  "quota_reset_date": "2026-09-01",
-                  "quota_snapshots": {
-                    "premium_interactions": {
-                      "entitlement": 0, "remaining": 0, "percent_remaining": 100,
-                      "quota_id": "premium_interactions", "unlimited": true, "credits_used": 31
-                    }
-                  }
-                }
-                """.utf8)
+            let response = try Self.response(for: request)
+            let data = try CopilotUsageFixture.data(
+                plan: "business",
+                quotas: [
+                    "premium_interactions": CopilotUsageFixture.quota(
+                        "premium_interactions",
+                        entitlement: 0,
+                        remaining: 0,
+                        percent: 100,
+                        unlimited: true,
+                        credits: 31),
+                ],
+                fields: ["token_based_billing": true, "quota_reset_date": "2026-09-01"])
             return (data, response)
         }
 
@@ -482,24 +399,18 @@ struct CopilotUsageFetcherTests {
         // in the billing month is a real, common state, and the seat row must still appear for it --
         // that is this gate's entire purpose.
         let transport = ProviderHTTPTransportStub { request in
-            let response = try HTTPURLResponse(
-                url: #require(request.url),
-                statusCode: 200,
-                httpVersion: "HTTP/1.1",
-                headerFields: ["Content-Type": "application/json"])!
-            let data = Data(
-                """
-                {
-                  "copilot_plan": "business",
-                  "token_based_billing": true,
-                  "quota_snapshots": {
-                    "premium_interactions": {
-                      "entitlement": 0, "remaining": 0, "percent_remaining": 100,
-                      "quota_id": "premium_interactions", "credits_used": 0
-                    }
-                  }
-                }
-                """.utf8)
+            let response = try Self.response(for: request)
+            let data = try CopilotUsageFixture.data(
+                plan: "business",
+                quotas: [
+                    "premium_interactions": CopilotUsageFixture.quota(
+                        "premium_interactions",
+                        entitlement: 0,
+                        remaining: 0,
+                        percent: 100,
+                        credits: 0),
+                ],
+                fields: ["token_based_billing": true])
             return (data, response)
         }
 
@@ -523,24 +434,18 @@ struct CopilotUsageFetcherTests {
         // Regression guard: `credits_used: 0` on a NOT credit-billed snapshot must not grow a
         // permanent, unremovable "0 credits used" row on Copilot Pro/Individual seats.
         let transport = ProviderHTTPTransportStub { request in
-            let response = try HTTPURLResponse(
-                url: #require(request.url),
-                statusCode: 200,
-                httpVersion: "HTTP/1.1",
-                headerFields: ["Content-Type": "application/json"])!
-            let data = Data(
-                """
-                {
-                  "copilot_plan": "business",
-                  "token_based_billing": false,
-                  "quota_snapshots": {
-                    "premium_interactions": {
-                      "entitlement": 300, "remaining": 300, "percent_remaining": 100,
-                      "quota_id": "premium_interactions", "credits_used": 0
-                    }
-                  }
-                }
-                """.utf8)
+            let response = try Self.response(for: request)
+            let data = try CopilotUsageFixture.data(
+                plan: "business",
+                quotas: [
+                    "premium_interactions": CopilotUsageFixture.quota(
+                        "premium_interactions",
+                        entitlement: 300,
+                        remaining: 300,
+                        percent: 100,
+                        credits: 0),
+                ],
+                fields: ["token_based_billing": false])
             return (data, response)
         }
 
@@ -558,24 +463,18 @@ struct CopilotUsageFetcherTests {
     @Test
     func `fetch retains seat credits for a metered account with positive credits`() async throws {
         let transport = ProviderHTTPTransportStub { request in
-            let response = try HTTPURLResponse(
-                url: #require(request.url),
-                statusCode: 200,
-                httpVersion: "HTTP/1.1",
-                headerFields: ["Content-Type": "application/json"])!
-            let data = Data(
-                """
-                {
-                  "copilot_plan": "business",
-                  "token_based_billing": false,
-                  "quota_snapshots": {
-                    "premium_interactions": {
-                      "entitlement": 300, "remaining": 275, "percent_remaining": 91.67,
-                      "quota_id": "premium_interactions", "credits_used": 25
-                    }
-                  }
-                }
-                """.utf8)
+            let response = try Self.response(for: request)
+            let data = try CopilotUsageFixture.data(
+                plan: "business",
+                quotas: [
+                    "premium_interactions": CopilotUsageFixture.quota(
+                        "premium_interactions",
+                        entitlement: 300,
+                        remaining: 275,
+                        percent: 91.67,
+                        credits: 25),
+                ],
+                fields: ["token_based_billing": false])
             return (data, response)
         }
 
@@ -591,24 +490,18 @@ struct CopilotUsageFetcherTests {
     @Test
     func `fetch retains seat credits for a metered account with a configured entitlement`() async throws {
         let transport = ProviderHTTPTransportStub { request in
-            let response = try HTTPURLResponse(
-                url: #require(request.url),
-                statusCode: 200,
-                httpVersion: "HTTP/1.1",
-                headerFields: ["Content-Type": "application/json"])!
-            let data = Data(
-                """
-                {
-                  "copilot_plan": "business",
-                  "token_based_billing": false,
-                  "quota_snapshots": {
-                    "premium_interactions": {
-                      "entitlement": 300, "remaining": 300, "percent_remaining": 100,
-                      "quota_id": "premium_interactions", "credits_used": 0
-                    }
-                  }
-                }
-                """.utf8)
+            let response = try Self.response(for: request)
+            let data = try CopilotUsageFixture.data(
+                plan: "business",
+                quotas: [
+                    "premium_interactions": CopilotUsageFixture.quota(
+                        "premium_interactions",
+                        entitlement: 300,
+                        remaining: 300,
+                        percent: 100,
+                        credits: 0),
+                ],
+                fields: ["token_based_billing": false])
             return (data, response)
         }
 
@@ -626,23 +519,16 @@ struct CopilotUsageFetcherTests {
     @Test
     func `fetch omits credits when the payload has none`() async throws {
         let transport = ProviderHTTPTransportStub { request in
-            let response = try HTTPURLResponse(
-                url: #require(request.url),
-                statusCode: 200,
-                httpVersion: "HTTP/1.1",
-                headerFields: ["Content-Type": "application/json"])!
-            let data = Data(
-                """
-                {
-                  "copilot_plan": "individual",
-                  "quota_snapshots": {
-                    "premium_interactions": {
-                      "entitlement": 300, "remaining": 150, "percent_remaining": 50,
-                      "quota_id": "premium_interactions"
-                    }
-                  }
-                }
-                """.utf8)
+            let response = try Self.response(for: request)
+            let data = try CopilotUsageFixture.data(
+                plan: "individual",
+                quotas: [
+                    "premium_interactions": CopilotUsageFixture.quota(
+                        "premium_interactions",
+                        entitlement: 300,
+                        remaining: 150,
+                        percent: 50),
+                ])
             return (data, response)
         }
 
@@ -692,5 +578,14 @@ struct CopilotUsageFetcherTests {
         #expect(CopilotUsageFetcher.parseQuotaResetDate("2026-07-01T08:30:45Z") == iso)
         #expect(CopilotUsageFetcher.parseQuotaResetDate("2026-07-01T08:30:45.123Z") == fractionalISO)
         #expect(CopilotUsageFetcher.parseQuotaResetDate(" ") == nil)
+    }
+
+    private static func response(for request: URLRequest) throws -> HTTPURLResponse {
+        let url = try #require(request.url)
+        return try #require(HTTPURLResponse(
+            url: url,
+            statusCode: 200,
+            httpVersion: "HTTP/1.1",
+            headerFields: ["Content-Type": "application/json"]))
     }
 }
