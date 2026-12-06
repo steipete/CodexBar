@@ -6,6 +6,41 @@ import XCTest
 
 @MainActor
 final class MuseScreenshotRenderTests: XCTestCase {
+    func test_renderKeychainError() throws {
+        guard let path = ProcessInfo.processInfo.environment["CODEXBAR_MUSE_ERROR_SCREENSHOT_DIR"] else {
+            throw XCTSkip("Set CODEXBAR_MUSE_ERROR_SCREENSHOT_DIR to render the synthetic Muse permission error.")
+        }
+        let directory = URL(fileURLWithPath: path, isDirectory: true)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let model = try UsageMenuCardView.Model.make(.init(
+            provider: .muse,
+            metadata: XCTUnwrap(ProviderDefaults.metadata[.muse]),
+            snapshot: nil,
+            credits: nil,
+            creditsError: nil,
+            dashboardError: nil,
+            tokenSnapshot: nil,
+            tokenError: nil,
+            account: AccountInfo(email: nil, plan: nil),
+            isRefreshing: false,
+            lastError: MuseUsageError.keychainAccessNotGranted.errorDescription,
+            usageBarsShowUsed: true,
+            resetTimeDisplayStyle: .absolute,
+            tokenCostUsageEnabled: false,
+            showOptionalCreditsAndExtraUsage: true,
+            hidePersonalInfo: true,
+            usesLiveSubtitle: false,
+            now: Date(timeIntervalSince1970: 1_790_000_000)))
+        let hosting = NSHostingView(rootView: UsageMenuCardView(model: model, width: 380)
+            .environment(\.locale, Locale(identifier: "en"))
+            .environment(\.colorScheme, .light)
+            .environment(\.displayScale, 2)
+            .background(Color(nsColor: .windowBackgroundColor)))
+        hosting.appearance = NSAppearance(named: .aqua)
+        try XCTUnwrap(MenuLayoutScreenshotRenderTests.pngDataWithWindow(hosting: hosting))
+            .write(to: directory.appendingPathComponent("muse-keychain-error.png"))
+    }
+
     func test_renderBrowserTeamQuota() async throws {
         guard let path = ProcessInfo.processInfo.environment["CODEXBAR_MUSE_TEAM_SCREENSHOT_DIR"] else {
             throw XCTSkip("Set CODEXBAR_MUSE_TEAM_SCREENSHOT_DIR to render synthetic browser-team quotas.")
