@@ -100,62 +100,25 @@ struct AntigravityDeadlineTests {
         #expect((result.lastError as? URLError)?.code == .cannotConnectToHost)
     }
 
-    @Test
-    func `process candidate cancellation rejects partial success`() async {
-        let processInfos = [
+    @Test(arguments: [false, true])
+    func `process candidate cancellation rejects partial success`(transportCancellation: Bool) async {
+        let processInfos = ["first", "second"].enumerated().map { index, label in
             AntigravityStatusProbe.ProcessInfoResult(
-                pid: 1,
+                pid: index + 1,
                 extensionPort: nil,
                 extensionServerCSRFToken: nil,
-                csrfToken: "first",
-                commandLine: "first"),
-            AntigravityStatusProbe.ProcessInfoResult(
-                pid: 2,
-                extensionPort: nil,
-                extensionServerCSRFToken: nil,
-                csrfToken: "second",
-                commandLine: "second"),
-        ]
+                csrfToken: label,
+                commandLine: label)
+        }
 
         await #expect(throws: CancellationError.self) {
             try await AntigravityStatusProbe.fetchProcessSnapshots(processInfos: processInfos) { processInfo in
                 if processInfo.pid == 2 {
+                    if transportCancellation { throw URLError(.cancelled) }
                     throw CancellationError()
                 }
                 return AntigravityStatusSnapshot(
-                    modelQuotas: [],
-                    accountEmail: "partial@example.com",
-                    accountPlan: nil)
-            }
-        }
-    }
-
-    @Test
-    func `cancelled process request rejects partial success`() async {
-        let processInfos = [
-            AntigravityStatusProbe.ProcessInfoResult(
-                pid: 1,
-                extensionPort: nil,
-                extensionServerCSRFToken: nil,
-                csrfToken: "first",
-                commandLine: "first"),
-            AntigravityStatusProbe.ProcessInfoResult(
-                pid: 2,
-                extensionPort: nil,
-                extensionServerCSRFToken: nil,
-                csrfToken: "second",
-                commandLine: "second"),
-        ]
-
-        await #expect(throws: CancellationError.self) {
-            try await AntigravityStatusProbe.fetchProcessSnapshots(processInfos: processInfos) { processInfo in
-                if processInfo.pid == 2 {
-                    throw URLError(.cancelled)
-                }
-                return AntigravityStatusSnapshot(
-                    modelQuotas: [],
-                    accountEmail: "partial@example.com",
-                    accountPlan: nil)
+                    modelQuotas: [], accountEmail: "partial@example.com", accountPlan: nil)
             }
         }
     }
