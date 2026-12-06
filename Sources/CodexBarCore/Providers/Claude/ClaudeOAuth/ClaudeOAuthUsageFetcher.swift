@@ -91,8 +91,8 @@ enum ClaudeOAuthUsageFetcher {
         // OAuth usage endpoint currently requires the beta header.
         request.setValue(Self.betaHeader, forHTTPHeaderField: "anthropic-beta")
         let userAgent = Self.claudeCodeUserAgent(
-            detectClaudeVersion: detectClaudeVersion,
-            versionDetector: { ProviderVersionDetector.claudeVersion(environment: environment) })
+            versionString: ProviderVersionDetector.claudeVersion(
+                environment: environment, allowCommandExecution: detectClaudeVersion))
         request.setValue(
             userAgent.replacingOccurrences(of: "claude-code/", with: "claude-cli/") + " (external, cli)",
             forHTTPHeaderField: "User-Agent")
@@ -202,25 +202,9 @@ enum ClaudeOAuthUsageFetcher {
         return formatter.date(from: raw)
     }
 
-    private static func claudeCodeUserAgent(
-        detectClaudeVersion: Bool,
-        versionDetector: () -> String? = { ProviderVersionDetector.claudeVersion() }) -> String
-    {
-        self.claudeCodeUserAgent(versionString: detectClaudeVersion ? versionDetector() : nil)
-    }
-
     private static func claudeCodeUserAgent(versionString: String?) -> String {
-        let version = self.normalizedClaudeCodeVersion(versionString) ?? self.fallbackClaudeCodeVersion
-        return "claude-code/\(version)"
-    }
-
-    private static func normalizedClaudeCodeVersion(_ versionString: String?) -> String? {
-        guard let raw = versionString?.trimmingCharacters(in: .whitespacesAndNewlines), !raw.isEmpty else {
-            return nil
-        }
-        let token = raw.split(whereSeparator: \.isWhitespace).first.map(String.init) ?? raw
-        let trimmed = token.trimmingCharacters(in: .whitespacesAndNewlines)
-        return trimmed.isEmpty ? nil : trimmed
+        let version = versionString?.split(whereSeparator: \.isWhitespace).first.map(String.init)
+        return "claude-code/\(version ?? self.fallbackClaudeCodeVersion)"
     }
 }
 
@@ -406,15 +390,6 @@ extension ClaudeOAuthUsageFetcher {
 
     static func _userAgentForTesting(versionString: String?) -> String {
         self.claudeCodeUserAgent(versionString: versionString)
-    }
-
-    static func _userAgentForTesting(
-        detectClaudeVersion: Bool,
-        versionDetector: () -> String?) -> String
-    {
-        self.claudeCodeUserAgent(
-            detectClaudeVersion: detectClaudeVersion,
-            versionDetector: versionDetector)
     }
 
     static func _retryAfterDateForTesting(from response: HTTPURLResponse, now: Date) -> Date? {

@@ -386,3 +386,5 @@ Unit contract: [official Grok billing source](https://github.com/xai-org/grok-bu
 The menu bar layout **Balance** element displays this reported prepaid wallet alongside the weekly quota.
 It follows **Show optional credits and extra usage**, including for a retained snapshot. Reported zero remains
 `$0.00`; missing balance stays unavailable. Automatic percentage text continues to show the subscription quota.
+
+When only a prepaid wallet is reported, automatic percentage and progress-bar layouts show its amount and refresh when the balance changes. A reported quota still takes precedence.

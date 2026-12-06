@@ -8,6 +8,8 @@ enum ProviderPluginSnapshotMapper {
         let date: String
         let inputTokens: Int
         let outputTokens: Int
+        let cacheReadTokens: Int?
+        let cacheWriteTokens: Int?
         let reasoningTokens: Int?
         let requests: Int
         let cost: Double
@@ -18,12 +20,18 @@ enum ProviderPluginSnapshotMapper {
     private struct CostUsageAccumulator {
         var inputTokens = 0
         var outputTokens = 0
+        var cacheReadTokens: Int?
+        var cacheWriteTokens: Int?
         var reasoningTokens = 0
         var hasReasoningTokens = false
         var requests = 0
         var cost = 0.0
         var estimatedCost = 0.0
         var estimatedRequests = 0
+
+        var uncachedInputTokens: Int {
+            self.inputTokens - (self.cacheReadTokens ?? 0) - (self.cacheWriteTokens ?? 0)
+        }
     }
 
     private struct CostUsageAggregation {
@@ -457,6 +465,13 @@ enum ProviderPluginSnapshotMapper {
             }
             let inputTokens = try self.requiredNonnegativeInteger(entry, property: "inputTokens", path: path)
             let outputTokens = try self.requiredNonnegativeInteger(entry, property: "outputTokens", path: path)
+            let cacheReadTokens = try self.optionalNonnegativeInteger(entry, property: "cacheReadTokens", path: path)
+            let cacheWriteTokens = try self.optionalNonnegativeInteger(entry, property: "cacheWriteTokens", path: path)
+            guard (cacheReadTokens ?? 0) <= inputTokens,
+                  (cacheWriteTokens ?? 0) <= inputTokens - (cacheReadTokens ?? 0)
+            else {
+                throw ProviderPluginError.invalidSnapshot("\(path) cache tokens must not exceed inputTokens")
+            }
             let reasoningTokens = try self.optionalNonnegativeInteger(
                 entry,
                 property: "reasoningTokens",
@@ -482,6 +497,8 @@ enum ProviderPluginSnapshotMapper {
                 date: date,
                 inputTokens: inputTokens,
                 outputTokens: outputTokens,
+                cacheReadTokens: cacheReadTokens,
+                cacheWriteTokens: cacheWriteTokens,
                 reasoningTokens: reasoningTokens,
                 requests: requests,
                 cost: cost,
@@ -501,6 +518,14 @@ enum ProviderPluginSnapshotMapper {
                 accumulator.inputTokens, entry.inputTokens, path: "costUsage input token total")
             accumulator.outputTokens = try self.checkedSum(
                 accumulator.outputTokens, entry.outputTokens, path: "costUsage output token total")
+            if let cacheReadTokens = entry.cacheReadTokens {
+                accumulator.cacheReadTokens = try self.checkedSum(
+                    accumulator.cacheReadTokens ?? 0, cacheReadTokens, path: "costUsage cache read token total")
+            }
+            if let cacheWriteTokens = entry.cacheWriteTokens {
+                accumulator.cacheWriteTokens = try self.checkedSum(
+                    accumulator.cacheWriteTokens ?? 0, cacheWriteTokens, path: "costUsage cache write token total")
+            }
             if let reasoningTokens = entry.reasoningTokens {
                 accumulator.reasoningTokens = try self.checkedSum(
                     accumulator.reasoningTokens, reasoningTokens, path: "costUsage reasoning token total")
@@ -535,8 +560,10 @@ enum ProviderPluginSnapshotMapper {
                     costUSD: accumulator.cost,
                     totalTokens: totalTokens,
                     requestCount: accumulator.requests,
-                    inputTokens: accumulator.inputTokens,
+                    inputTokens: accumulator.uncachedInputTokens,
                     outputTokens: accumulator.outputTokens,
+                    cacheReadTokens: accumulator.cacheReadTokens,
+                    cacheCreationTokens: accumulator.cacheWriteTokens,
                     reasoningTokens: accumulator.hasReasoningTokens ? accumulator.reasoningTokens : nil)
             }) {
                 breakdownsByDate[date, default: []].append(breakdown)
@@ -546,6 +573,14 @@ enum ProviderPluginSnapshotMapper {
                 daily.inputTokens, accumulator.inputTokens, path: "costUsage daily input token total")
             daily.outputTokens = try self.checkedSum(
                 daily.outputTokens, accumulator.outputTokens, path: "costUsage daily output token total")
+            if let cacheReadTokens = accumulator.cacheReadTokens {
+                daily.cacheReadTokens = try self.checkedSum(
+                    daily.cacheReadTokens ?? 0, cacheReadTokens, path: "costUsage daily cache read token total")
+            }
+            if let cacheWriteTokens = accumulator.cacheWriteTokens {
+                daily.cacheWriteTokens = try self.checkedSum(
+                    daily.cacheWriteTokens ?? 0, cacheWriteTokens, path: "costUsage daily cache write token total")
+            }
             daily.reasoningTokens = try self.checkedSum(
                 daily.reasoningTokens, accumulator.reasoningTokens, path: "costUsage daily reasoning token total")
             daily.hasReasoningTokens = daily.hasReasoningTokens || accumulator.hasReasoningTokens
@@ -570,8 +605,10 @@ enum ProviderPluginSnapshotMapper {
             let breakdowns = breakdownsByDate[date]
             return CostUsageDailyReport.Entry(
                 date: date,
-                inputTokens: accumulator.inputTokens,
+                inputTokens: accumulator.uncachedInputTokens,
                 outputTokens: accumulator.outputTokens,
+                cacheReadTokens: accumulator.cacheReadTokens,
+                cacheCreationTokens: accumulator.cacheWriteTokens,
                 reasoningTokens: accumulator.hasReasoningTokens ? accumulator.reasoningTokens : nil,
                 totalTokens: totalTokens,
                 requestCount: accumulator.requests,
