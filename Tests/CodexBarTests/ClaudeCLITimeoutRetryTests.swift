@@ -135,7 +135,7 @@ struct ClaudeCLITimeoutRetryTests {
         }
 
         let snapshot = try await self.withLoggedInCLIWithoutOAuth {
-            try await self.withClaudeWebStub(handler: { request in
+            try await ClaudeFetcherTestFixture.withWebStub(handler: { request in
                 webRequests.record(request.url?.path ?? "<missing>")
                 throw URLError(.userAuthenticationRequired)
             }, operation: {
@@ -328,42 +328,8 @@ struct ClaudeCLITimeoutRetryTests {
     }
 
     private func withLoggedInCLIWithoutOAuth<T>(operation: () async throws -> T) async rethrows -> T {
-        let missingCredentialsURL = FileManager.default.temporaryDirectory
-            .appendingPathComponent("missing-claude-creds-\(UUID().uuidString).json")
-        return try await KeychainCacheStore.withServiceOverrideForTesting("rat-107-\(UUID().uuidString)") {
-            KeychainCacheStore.setTestStoreForTesting(true)
-            defer { KeychainCacheStore.setTestStoreForTesting(false) }
-            return try await ClaudeOAuthCredentialsStore.withIsolatedMemoryCacheForTesting {
-                try await ClaudeOAuthCredentialsStore.withIsolatedCredentialsFileTrackingForTesting {
-                    try await ClaudeOAuthCredentialsStore.withCredentialsURLOverrideForTesting(missingCredentialsURL) {
-                        try await ClaudeOAuthCredentialsStore.withKeychainAccessOverrideForTesting(true) {
-                            try await ClaudeOAuthCredentialsStore.withClaudeKeychainOverridesForTesting(
-                                data: nil,
-                                fingerprint: nil)
-                            {
-                                try await ClaudeCLIAuthStatusProbe.withResultOverrideForTesting(true) {
-                                    try await operation()
-                                }
-                            }
-                        }
-                    }
-                }
-            }
+        try await ClaudeFetcherTestFixture.withNoOAuthCredentials {
+            try await ClaudeCLIAuthStatusProbe.withResultOverrideForTesting(true, operation: operation)
         }
-    }
-
-    private func withClaudeWebStub<T>(
-        handler: @escaping (URLRequest) throws -> (HTTPURLResponse, Data),
-        operation: () async throws -> T) async rethrows -> T
-    {
-        let registered = URLProtocol.registerClass(ClaudeAutoFetcherStubURLProtocol.self)
-        ClaudeAutoFetcherStubURLProtocol.handler = handler
-        defer {
-            if registered {
-                URLProtocol.unregisterClass(ClaudeAutoFetcherStubURLProtocol.self)
-            }
-            ClaudeAutoFetcherStubURLProtocol.handler = nil
-        }
-        return try await operation()
     }
 }

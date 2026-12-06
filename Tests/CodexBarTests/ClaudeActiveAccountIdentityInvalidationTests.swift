@@ -8,26 +8,16 @@ struct ClaudeActiveAccountIdentityInvalidationTests {
     @Test
     func `ambient identity change clears stale state when a transient fetch fails`() async throws {
         try await self.withMissingCredentialsFile { _ in
-            let fixture = try await MainActor.run {
-                try self.makeFixture(
-                    source: .cli,
-                    outcome: Self.transientFailureOutcome())
-            }
+            let fixture = try await self.makeFixture(
+                source: .cli,
+                outcome: Self.transientFailureOutcome())
             await self.persistIdentity("account-a", in: fixture)
 
             await UsageStore.withActiveClaudeAccountUuidForTesting("account-b") {
                 await fixture.store.refreshProvider(.claude)
             }
 
-            let result = await MainActor.run {
-                (
-                    snapshot: fixture.store.snapshot(for: .claude),
-                    resetSnapshot: fixture.store.lastKnownResetSnapshots[.claude],
-                    tokenSnapshot: fixture.store.tokenSnapshot(for: .claude),
-                    error: fixture.store.error(for: .claude),
-                    persistedIdentity: fixture.settings.userDefaults.string(
-                        forKey: UsageStore._claudeActiveAccountIdentityDefaultsKeyForTesting()))
-            }
+            let result = await self.capture(fixture)
 
             #expect(result.snapshot == nil)
             #expect(result.resetSnapshot == nil)
@@ -40,24 +30,16 @@ struct ClaudeActiveAccountIdentityInvalidationTests {
     @Test
     func `stable ambient identity preserves cached state on a transient fetch failure`() async throws {
         try await self.withMissingCredentialsFile { _ in
-            let fixture = try await MainActor.run {
-                try self.makeFixture(
-                    source: .cli,
-                    outcome: Self.transientFailureOutcome())
-            }
+            let fixture = try await self.makeFixture(
+                source: .cli,
+                outcome: Self.transientFailureOutcome())
             await self.persistIdentity("account-a", in: fixture)
 
             await UsageStore.withActiveClaudeAccountUuidForTesting("account-a") {
                 await fixture.store.refreshProvider(.claude)
             }
 
-            let result = await MainActor.run {
-                (
-                    snapshot: fixture.store.snapshot(for: .claude),
-                    resetSnapshot: fixture.store.lastKnownResetSnapshots[.claude],
-                    tokenSnapshot: fixture.store.tokenSnapshot(for: .claude),
-                    error: fixture.store.error(for: .claude))
-            }
+            let result = await self.capture(fixture)
 
             #expect(result.snapshot?.updatedAt == fixture.priorSnapshot.updatedAt)
             #expect(result.resetSnapshot?.updatedAt == fixture.priorSnapshot.updatedAt)
@@ -70,24 +52,16 @@ struct ClaudeActiveAccountIdentityInvalidationTests {
     func `ambient identity change removes old reset backfill before publishing success`() async throws {
         try await self.withMissingCredentialsFile { _ in
             let freshSnapshot = Self.freshSnapshot()
-            let fixture = try await MainActor.run {
-                try self.makeFixture(
-                    source: .auto,
-                    outcome: Self.successOutcome(freshSnapshot))
-            }
+            let fixture = try await self.makeFixture(
+                source: .auto,
+                outcome: Self.successOutcome(freshSnapshot))
             await self.persistIdentity("account-a", in: fixture)
 
             await UsageStore.withActiveClaudeAccountUuidForTesting("account-b") {
                 await fixture.store.refreshProvider(.claude)
             }
 
-            let result = await MainActor.run {
-                (
-                    snapshot: fixture.store.snapshot(for: .claude),
-                    resetSnapshot: fixture.store.lastKnownResetSnapshots[.claude],
-                    persistedIdentity: fixture.settings.userDefaults.string(
-                        forKey: UsageStore._claudeActiveAccountIdentityDefaultsKeyForTesting()))
-            }
+            let result = await self.capture(fixture)
 
             #expect(result.snapshot?.updatedAt == freshSnapshot.updatedAt)
             #expect(result.snapshot?.primary?.resetsAt == nil)
@@ -101,14 +75,12 @@ struct ClaudeActiveAccountIdentityInvalidationTests {
     func `explicit OAuth account switch removes old reset backfill before publishing success`() async throws {
         try await self.withMissingCredentialsFile { _ in
             let freshSnapshot = Self.freshSnapshot()
-            let fixture = try await MainActor.run {
-                try self.makeFixture(
-                    source: .oauth,
-                    outcome: Self.successOutcome(
-                        freshSnapshot,
-                        sourceLabel: "OAuth",
-                        strategyKind: .oauth))
-            }
+            let fixture = try await self.makeFixture(
+                source: .oauth,
+                outcome: Self.successOutcome(
+                    freshSnapshot,
+                    sourceLabel: "OAuth",
+                    strategyKind: .oauth))
             await self.persistIdentity("account-a", in: fixture)
             let outcomes = ClaudeReplacementFetchSequence(
                 first: Self.successOutcome(
@@ -125,13 +97,7 @@ struct ClaudeActiveAccountIdentityInvalidationTests {
                 await fixture.store.refreshProvider(.claude)
             }
 
-            let result = await MainActor.run {
-                (
-                    snapshot: fixture.store.snapshot(for: .claude),
-                    resetSnapshot: fixture.store.lastKnownResetSnapshots[.claude],
-                    persistedIdentity: fixture.settings.userDefaults.string(
-                        forKey: UsageStore._claudeActiveAccountIdentityDefaultsKeyForTesting()))
-            }
+            let result = await self.capture(fixture)
 
             #expect(result.snapshot?.updatedAt == freshSnapshot.updatedAt)
             #expect(result.snapshot?.primary?.resetsAt == nil)
@@ -143,23 +109,16 @@ struct ClaudeActiveAccountIdentityInvalidationTests {
     @Test
     func `missing active identity does not masquerade as an account switch`() async throws {
         try await self.withMissingCredentialsFile { _ in
-            let fixture = try await MainActor.run {
-                try self.makeFixture(
-                    source: .cli,
-                    outcome: Self.transientFailureOutcome())
-            }
+            let fixture = try await self.makeFixture(
+                source: .cli,
+                outcome: Self.transientFailureOutcome())
             await self.persistIdentity("account-a", in: fixture)
 
             await UsageStore.withActiveClaudeAccountUuidForTesting(nil) {
                 await fixture.store.refreshProvider(.claude)
             }
 
-            let result = await MainActor.run {
-                (
-                    snapshot: fixture.store.snapshot(for: .claude),
-                    persistedIdentity: fixture.settings.userDefaults.string(
-                        forKey: UsageStore._claudeActiveAccountIdentityDefaultsKeyForTesting()))
-            }
+            let result = await self.capture(fixture)
 
             #expect(result.snapshot?.updatedAt == fixture.priorSnapshot.updatedAt)
             #expect(result.persistedIdentity == UsageStore._activeClaudeAccountIdentityForTesting("account-a"))
@@ -169,11 +128,9 @@ struct ClaudeActiveAccountIdentityInvalidationTests {
     @Test
     func `first nonnil identity observation seeds without invalidating cached state`() async throws {
         try await self.withMissingCredentialsFile { _ in
-            let fixture = try await MainActor.run {
-                try self.makeFixture(
-                    source: .cli,
-                    outcome: Self.transientFailureOutcome())
-            }
+            let fixture = try await self.makeFixture(
+                source: .cli,
+                outcome: Self.transientFailureOutcome())
             let identities = ClaudeIdentitySequence([nil, "account-b"])
 
             await UsageStore.withActiveClaudeAccountUuidResolverForTesting(
@@ -182,12 +139,7 @@ struct ClaudeActiveAccountIdentityInvalidationTests {
                     await fixture.store.refreshProvider(.claude)
                 })
 
-            let result = await MainActor.run {
-                (
-                    snapshot: fixture.store.snapshot(for: .claude),
-                    persistedIdentity: fixture.settings.userDefaults.string(
-                        forKey: UsageStore._claudeActiveAccountIdentityDefaultsKeyForTesting()))
-            }
+            let result = await self.capture(fixture)
 
             #expect(result.snapshot?.updatedAt == fixture.priorSnapshot.updatedAt)
             #expect(result.persistedIdentity == UsageStore._activeClaudeAccountIdentityForTesting("account-b"))
@@ -197,11 +149,9 @@ struct ClaudeActiveAccountIdentityInvalidationTests {
     @Test
     func `identity switch during fetch invalidates an otherwise cacheable transient failure`() async throws {
         try await self.withMissingCredentialsFile { _ in
-            let fixture = try await MainActor.run {
-                try self.makeFixture(
-                    source: .cli,
-                    outcome: Self.transientFailureOutcome())
-            }
+            let fixture = try await self.makeFixture(
+                source: .cli,
+                outcome: Self.transientFailureOutcome())
             await self.persistIdentity("account-a", in: fixture)
             let identities = ClaudeIdentitySequence(["account-a", "account-b"])
 
@@ -211,13 +161,7 @@ struct ClaudeActiveAccountIdentityInvalidationTests {
                     await fixture.store.refreshProvider(.claude)
                 })
 
-            let result = await MainActor.run {
-                (
-                    snapshot: fixture.store.snapshot(for: .claude),
-                    resetSnapshot: fixture.store.lastKnownResetSnapshots[.claude],
-                    persistedIdentity: fixture.settings.userDefaults.string(
-                        forKey: UsageStore._claudeActiveAccountIdentityDefaultsKeyForTesting()))
-            }
+            let result = await self.capture(fixture)
 
             #expect(result.snapshot == nil)
             #expect(result.resetSnapshot == nil)
@@ -230,11 +174,9 @@ struct ClaudeActiveAccountIdentityInvalidationTests {
         try await self.withMissingCredentialsFile { _ in
             let staleInFlightSnapshot = Self.freshSnapshot()
             let replacementSnapshot = Self.replacementSnapshot()
-            let fixture = try await MainActor.run {
-                try self.makeFixture(
-                    source: .cli,
-                    outcome: Self.successOutcome(staleInFlightSnapshot))
-            }
+            let fixture = try await self.makeFixture(
+                source: .cli,
+                outcome: Self.successOutcome(staleInFlightSnapshot))
             await self.persistIdentity("account-a", in: fixture)
             let identities = ClaudeIdentitySequence(["account-a", "account-b", "account-b", "account-b"])
             let outcomes = ClaudeReplacementFetchSequence(
@@ -268,12 +210,7 @@ struct ClaudeActiveAccountIdentityInvalidationTests {
                     #expect(await completion.isCompleted())
                 })
 
-            let result = await MainActor.run {
-                (
-                    snapshot: fixture.store.snapshot(for: .claude),
-                    persistedIdentity: fixture.settings.userDefaults.string(
-                        forKey: UsageStore._claudeActiveAccountIdentityDefaultsKeyForTesting()))
-            }
+            let result = await self.capture(fixture)
             #expect(result.snapshot?.updatedAt == replacementSnapshot.updatedAt)
             #expect(result.snapshot?.accountEmail(for: .claude) == "replacement@example.com")
             #expect(result.persistedIdentity == UsageStore._activeClaudeAccountIdentityForTesting("account-b"))
@@ -284,11 +221,9 @@ struct ClaudeActiveAccountIdentityInvalidationTests {
     func `identity disappearance during successful CLI fetch discards stale result and rechecks`() async throws {
         try await self.withMissingCredentialsFile { _ in
             let staleInFlightSnapshot = Self.freshSnapshot()
-            let fixture = try await MainActor.run {
-                try self.makeFixture(
-                    source: .cli,
-                    outcome: Self.successOutcome(staleInFlightSnapshot))
-            }
+            let fixture = try await self.makeFixture(
+                source: .cli,
+                outcome: Self.successOutcome(staleInFlightSnapshot))
             await self.persistIdentity("account-a", in: fixture)
             let identities = ClaudeIdentitySequence(["account-a", nil, nil, nil])
             let outcomes = ClaudeReplacementFetchSequence(
@@ -312,63 +247,9 @@ struct ClaudeActiveAccountIdentityInvalidationTests {
                     await firstRefresh.value
                 })
 
-            let result = await MainActor.run {
-                (
-                    snapshot: fixture.store.snapshot(for: .claude),
-                    persistedIdentity: fixture.settings.userDefaults.string(
-                        forKey: UsageStore._claudeActiveAccountIdentityDefaultsKeyForTesting()))
-            }
+            let result = await self.capture(fixture)
             #expect(result.snapshot == nil)
             #expect(result.persistedIdentity == UsageStore._activeClaudeAccountIdentityForTesting("account-a"))
-        }
-    }
-
-    @Test
-    func `Auto CLI to Web transition cannot backfill prior account resets`() async throws {
-        try await self.withMissingCredentialsFile { _ in
-            let freshSnapshot = Self.freshSnapshot()
-            let fixture = try await MainActor.run {
-                let fixture = try self.makeFixture(
-                    source: .auto,
-                    outcome: Self.successOutcome(
-                        freshSnapshot,
-                        sourceLabel: "web",
-                        strategyKind: .web))
-                fixture.store.lastSourceLabels[.claude] = "claude"
-                return fixture
-            }
-
-            await UsageStore.withActiveClaudeAccountUuidForTesting("account-a") {
-                await fixture.store.refreshProvider(.claude)
-            }
-
-            let result = await MainActor.run { fixture.store.snapshot(for: .claude) }
-            #expect(result?.updatedAt == freshSnapshot.updatedAt)
-            #expect(result?.primary?.resetsAt == nil)
-            #expect(result?.accountEmail(for: .claude) == "new@example.com")
-        }
-    }
-
-    @Test
-    func `Auto Web to CLI transition cannot backfill prior account resets`() async throws {
-        try await self.withMissingCredentialsFile { _ in
-            let freshSnapshot = Self.freshSnapshot()
-            let fixture = try await MainActor.run {
-                let fixture = try self.makeFixture(
-                    source: .auto,
-                    outcome: Self.successOutcome(freshSnapshot))
-                fixture.store.lastSourceLabels[.claude] = "web"
-                return fixture
-            }
-
-            await UsageStore.withActiveClaudeAccountUuidForTesting("account-a") {
-                await fixture.store.refreshProvider(.claude)
-            }
-
-            let result = await MainActor.run { fixture.store.snapshot(for: .claude) }
-            #expect(result?.updatedAt == freshSnapshot.updatedAt)
-            #expect(result?.primary?.resetsAt == nil)
-            #expect(result?.accountEmail(for: .claude) == "new@example.com")
         }
     }
 
@@ -388,12 +269,7 @@ struct ClaudeActiveAccountIdentityInvalidationTests {
                 await fixture.store.refreshProvider(.claude)
             }
 
-            let result = await MainActor.run {
-                (
-                    snapshot: fixture.store.snapshot(for: .claude),
-                    persistedIdentity: fixture.settings.userDefaults.string(
-                        forKey: UsageStore._claudeActiveAccountIdentityDefaultsKeyForTesting()))
-            }
+            let result = await self.capture(fixture)
             #expect(result.snapshot?.updatedAt == fixture.priorSnapshot.updatedAt)
             #expect(result.persistedIdentity == UsageStore._activeClaudeAccountIdentityForTesting("account-a"))
         }
@@ -419,13 +295,7 @@ struct ClaudeActiveAccountIdentityInvalidationTests {
 
             await fixture.store.refreshProvider(.claude)
 
-            let result = await MainActor.run {
-                (
-                    snapshot: fixture.store.snapshot(for: .claude),
-                    resetSnapshot: fixture.store.lastKnownResetSnapshots[.claude],
-                    tokenSnapshot: fixture.store.tokenSnapshot(for: .claude),
-                    error: fixture.store.error(for: .claude))
-            }
+            let result = await self.capture(fixture)
             #expect(result.snapshot == nil)
             #expect(result.resetSnapshot == nil)
             #expect(result.tokenSnapshot == nil)
@@ -446,13 +316,7 @@ struct ClaudeActiveAccountIdentityInvalidationTests {
 
             await fixture.store.refreshProvider(.claude)
 
-            let result = await MainActor.run {
-                (
-                    snapshot: fixture.store.snapshot(for: .claude),
-                    resetSnapshot: fixture.store.lastKnownResetSnapshots[.claude],
-                    tokenSnapshot: fixture.store.tokenSnapshot(for: .claude),
-                    error: fixture.store.error(for: .claude))
-            }
+            let result = await self.capture(fixture)
             #expect(result.snapshot?.updatedAt == fixture.priorSnapshot.updatedAt)
             #expect(result.resetSnapshot?.updatedAt == fixture.priorSnapshot.updatedAt)
             #expect(result.tokenSnapshot != nil)
@@ -549,7 +413,9 @@ struct ClaudeActiveAccountIdentityInvalidationTests {
     }
 
     @Test(arguments: [
-        ("claude", "admin-api", ProviderFetchKind.apiToken),
+        ("claude", "web", ProviderFetchKind.web),
+        ("web", "CLI", .cli),
+        ("claude", "admin-api", .apiToken),
         ("web", "admin-api", .apiToken),
         ("admin-api", "claude", .cli),
         ("admin-api", "web", .web),
@@ -764,83 +630,63 @@ struct ClaudeActiveAccountIdentityInvalidationTests {
     }
 
     private static func priorSnapshot() -> UsageSnapshot {
-        UsageSnapshot(
-            primary: RateWindow(
-                usedPercent: 12,
-                windowMinutes: 300,
-                resetsAt: Date(timeIntervalSince1970: 1_900_000_000),
-                resetDescription: nil),
-            secondary: nil,
-            updatedAt: Date(timeIntervalSince1970: 1_800_000_000),
-            identity: ProviderIdentitySnapshot(
-                providerID: .claude,
-                accountEmail: "old@example.com",
-                accountOrganization: nil,
-                loginMethod: "Pro"))
+        self.snapshot(used: 12, timestamp: 1_800_000_000, email: "old@example.com", prior: true)
     }
 
     private static func freshSnapshot() -> UsageSnapshot {
-        UsageSnapshot(
-            primary: RateWindow(
-                usedPercent: 20,
-                windowMinutes: 300,
-                resetsAt: nil,
-                resetDescription: nil),
-            secondary: nil,
-            updatedAt: Date(timeIntervalSince1970: 1_800_000_100),
-            identity: ProviderIdentitySnapshot(
-                providerID: .claude,
-                accountEmail: "new@example.com",
-                accountOrganization: nil,
-                loginMethod: "Max"))
+        self.snapshot(used: 20, timestamp: 1_800_000_100, email: "new@example.com")
     }
 
     private static func replacementSnapshot() -> UsageSnapshot {
-        UsageSnapshot(
-            primary: RateWindow(
-                usedPercent: 30,
-                windowMinutes: 300,
-                resetsAt: nil,
-                resetDescription: nil),
-            secondary: nil,
-            updatedAt: Date(timeIntervalSince1970: 1_800_000_200),
-            identity: ProviderIdentitySnapshot(
-                providerID: .claude,
-                accountEmail: "replacement@example.com",
-                accountOrganization: nil,
-                loginMethod: "Max"))
+        self.snapshot(used: 30, timestamp: 1_800_000_200, email: "replacement@example.com")
     }
 
     private static func secondReplacementSnapshot() -> UsageSnapshot {
-        UsageSnapshot(
-            primary: RateWindow(
-                usedPercent: 40,
-                windowMinutes: 300,
-                resetsAt: nil,
-                resetDescription: nil),
-            secondary: nil,
-            updatedAt: Date(timeIntervalSince1970: 1_800_000_250),
-            identity: ProviderIdentitySnapshot(
-                providerID: .claude,
-                accountEmail: "second-replacement@example.com",
-                accountOrganization: nil,
-                loginMethod: "Max"))
+        self.snapshot(used: 40, timestamp: 1_800_000_250, email: "second-replacement@example.com")
     }
 
     private static func postRewriteOAuthSnapshot() -> UsageSnapshot {
+        self.snapshot(used: 50, timestamp: 1_800_000_300, email: "post-rewrite-oauth@example.com")
+    }
+
+    private static func snapshot(
+        used: Double,
+        timestamp: TimeInterval,
+        email: String,
+        prior: Bool = false) -> UsageSnapshot
+    {
         UsageSnapshot(
             primary: RateWindow(
-                usedPercent: 50,
+                usedPercent: used,
                 windowMinutes: 300,
-                resetsAt: nil,
+                resetsAt: prior ? Date(timeIntervalSince1970: 1_900_000_000) : nil,
                 resetDescription: nil),
             secondary: nil,
-            updatedAt: Date(timeIntervalSince1970: 1_800_000_300),
+            updatedAt: Date(timeIntervalSince1970: timestamp),
             identity: ProviderIdentitySnapshot(
                 providerID: .claude,
-                accountEmail: "post-rewrite-oauth@example.com",
+                accountEmail: email,
                 accountOrganization: nil,
-                loginMethod: "Max"))
+                loginMethod: prior ? "Pro" : "Max"))
+    }
+
+    private struct CapturedState: Sendable {
+        let snapshot: UsageSnapshot?
+        let resetSnapshot: UsageSnapshot?
+        let tokenSnapshot: CostUsageTokenSnapshot?
+        let error: String?
+        let persistedIdentity: String?
+    }
+
+    @MainActor
+    private func capture(_ fixture: ClaudeIdentityFixture) -> CapturedState {
+        CapturedState(
+            snapshot: fixture.store.snapshot(for: .claude),
+            resetSnapshot: fixture.store.lastKnownResetSnapshots[.claude],
+            tokenSnapshot: fixture.store.tokenSnapshot(for: .claude),
+            error: fixture.store.error(for: .claude),
+            persistedIdentity: fixture.settings.userDefaults.string(
+                forKey: UsageStore._claudeActiveAccountIdentityDefaultsKeyForTesting()))
     }
 
     private func waitForReplacementStart(_ outcomes: ClaudeReplacementFetchSequence) async -> Bool {
@@ -945,12 +791,10 @@ extension ClaudeActiveAccountIdentityInvalidationTests {
             let accountData = Data(#"{"oauthAccount":{"accountUuid":"stable-account"}}"#.utf8)
             try accountData.write(to: fallbackURL)
             let environment = ["CLAUDE_CONFIG_DIR": root.path]
-            let fixture = try await MainActor.run {
-                try self.makeFixture(
-                    source: .cli,
-                    outcome: Self.transientFailureOutcome(),
-                    environment: environment)
-            }
+            let fixture = try await self.makeFixture(
+                source: .cli,
+                outcome: Self.transientFailureOutcome(),
+                environment: environment)
             let legacyIdentity = UsageStore._legacyClaudeActiveAccountIdentityForTesting(
                 persistedUuid,
                 accountConfigURL: fallbackURL)
@@ -990,15 +834,13 @@ extension ClaudeActiveAccountIdentityInvalidationTests {
 
         try await ClaudeOAuthCredentialsStore.withIsolatedCredentialsFileTrackingForTesting {
             try await ClaudeOAuthCredentialsStore.withEnvironmentCredentialsURLForTesting {
-                let fixture = try await MainActor.run {
-                    try self.makeFixture(
-                        source: .oauth,
-                        outcome: Self.successOutcome(
-                            freshSnapshot,
-                            sourceLabel: "OAuth",
-                            strategyKind: .oauth),
-                        environment: environmentB)
-                }
+                let fixture = try await self.makeFixture(
+                    source: .oauth,
+                    outcome: Self.successOutcome(
+                        freshSnapshot,
+                        sourceLabel: "OAuth",
+                        strategyKind: .oauth),
+                    environment: environmentB)
                 let outcomes = ClaudeReplacementFetchSequence(
                     first: Self.successOutcome(
                         freshSnapshot,
@@ -1042,14 +884,12 @@ extension ClaudeActiveAccountIdentityInvalidationTests {
     func `failed owner CLI recovery does not bless the switched account identity`() async throws {
         try await self.withMissingCredentialsFile { _ in
             let staleOAuthSnapshot = Self.freshSnapshot()
-            let fixture = try await MainActor.run {
-                try self.makeFixture(
-                    source: .auto,
-                    outcome: Self.successOutcome(
-                        staleOAuthSnapshot,
-                        sourceLabel: "OAuth",
-                        strategyKind: .oauth))
-            }
+            let fixture = try await self.makeFixture(
+                source: .auto,
+                outcome: Self.successOutcome(
+                    staleOAuthSnapshot,
+                    sourceLabel: "OAuth",
+                    strategyKind: .oauth))
             await self.persistIdentity("account-a", in: fixture)
             let outcomes = ClaudeReplacementFetchSequence(
                 first: Self.successOutcome(
@@ -1066,13 +906,7 @@ extension ClaudeActiveAccountIdentityInvalidationTests {
                 await fixture.store.refreshProvider(.claude)
             }
 
-            let result = await MainActor.run {
-                (
-                    snapshot: fixture.store.snapshot(for: .claude),
-                    error: fixture.store.error(for: .claude),
-                    persistedIdentity: fixture.settings.userDefaults.string(
-                        forKey: UsageStore._claudeActiveAccountIdentityDefaultsKeyForTesting()))
-            }
+            let result = await self.capture(fixture)
             #expect(result.snapshot == nil)
             #expect(result.error != nil)
             #expect(result.persistedIdentity == UsageStore._activeClaudeAccountIdentityForTesting("account-a"))
@@ -1084,15 +918,13 @@ extension ClaudeActiveAccountIdentityInvalidationTests {
         try await self.withMissingCredentialsFile { _ in
             let environmentOAuthSnapshot = Self.freshSnapshot()
             let ownerCLISnapshot = Self.replacementSnapshot()
-            let fixture = try await MainActor.run {
-                try self.makeFixture(
-                    source: .oauth,
-                    outcome: Self.successOutcome(
-                        environmentOAuthSnapshot,
-                        sourceLabel: "OAuth",
-                        strategyKind: .oauth,
-                        oauthCredentialOwner: .environment))
-            }
+            let fixture = try await self.makeFixture(
+                source: .oauth,
+                outcome: Self.successOutcome(
+                    environmentOAuthSnapshot,
+                    sourceLabel: "OAuth",
+                    strategyKind: .oauth,
+                    oauthCredentialOwner: .environment))
             await self.persistIdentity("account-a", in: fixture)
             let outcomes = ClaudeReplacementFetchSequence(
                 first: Self.successOutcome(
@@ -1110,12 +942,7 @@ extension ClaudeActiveAccountIdentityInvalidationTests {
                 await fixture.store.refreshProvider(.claude)
             }
 
-            let result = await MainActor.run {
-                (
-                    snapshot: fixture.store.snapshot(for: .claude),
-                    persistedIdentity: fixture.settings.userDefaults.string(
-                        forKey: UsageStore._claudeActiveAccountIdentityDefaultsKeyForTesting()))
-            }
+            let result = await self.capture(fixture)
             #expect(result.snapshot?.updatedAt == environmentOAuthSnapshot.updatedAt)
             #expect(result.snapshot?.accountEmail(for: .claude) == "new@example.com")
             #expect(await !outcomes.replacementStarted())
@@ -1132,15 +959,13 @@ extension ClaudeActiveAccountIdentityInvalidationTests {
     {
         try await self.withMissingCredentialsFile { _ in
             let independentOAuthSnapshot = Self.freshSnapshot()
-            let fixture = try await MainActor.run {
-                try self.makeFixture(
-                    source: .oauth,
-                    outcome: Self.successOutcome(
-                        independentOAuthSnapshot,
-                        sourceLabel: "OAuth",
-                        strategyKind: .oauth,
-                        oauthCredentialOwner: owner))
-            }
+            let fixture = try await self.makeFixture(
+                source: .oauth,
+                outcome: Self.successOutcome(
+                    independentOAuthSnapshot,
+                    sourceLabel: "OAuth",
+                    strategyKind: .oauth,
+                    oauthCredentialOwner: owner))
             await self.persistIdentity("account-a", in: fixture)
             let identities = ClaudeIdentitySequence(["account-a", "account-b"])
             let outcomes = ClaudeReplacementFetchSequence(
@@ -1161,14 +986,7 @@ extension ClaudeActiveAccountIdentityInvalidationTests {
                     await fixture.store.refreshProvider(.claude)
                 })
 
-            let result = await MainActor.run {
-                (
-                    snapshot: fixture.store.snapshot(for: .claude),
-                    tokenSnapshot: fixture.store.tokenSnapshot(for: .claude),
-                    error: fixture.store.error(for: .claude),
-                    persistedIdentity: fixture.settings.userDefaults.string(
-                        forKey: UsageStore._claudeActiveAccountIdentityDefaultsKeyForTesting()))
-            }
+            let result = await self.capture(fixture)
             #expect(result.snapshot?.updatedAt == independentOAuthSnapshot.updatedAt)
             #expect(result.tokenSnapshot != nil)
             #expect(result.error == nil)
@@ -1186,14 +1004,12 @@ extension ClaudeActiveAccountIdentityInvalidationTests {
             try Data("stale-account-a-credentials".utf8).write(to: credentialsURL)
             let staleOAuthSnapshot = Self.freshSnapshot()
             let replacementSnapshot = Self.replacementSnapshot()
-            let fixture = try await MainActor.run {
-                try self.makeFixture(
-                    source: .auto,
-                    outcome: Self.successOutcome(
-                        staleOAuthSnapshot,
-                        sourceLabel: "OAuth",
-                        strategyKind: .oauth))
-            }
+            let fixture = try await self.makeFixture(
+                source: .auto,
+                outcome: Self.successOutcome(
+                    staleOAuthSnapshot,
+                    sourceLabel: "OAuth",
+                    strategyKind: .oauth))
             await self.persistIdentity("account-a", in: fixture)
             let outcomes = ClaudeReplacementFetchSequence(
                 first: Self.successOutcome(
@@ -1221,12 +1037,7 @@ extension ClaudeActiveAccountIdentityInvalidationTests {
                 #expect(await completion.isCompleted())
             }
 
-            let result = await MainActor.run {
-                (
-                    snapshot: fixture.store.snapshot(for: .claude),
-                    persistedIdentity: fixture.settings.userDefaults.string(
-                        forKey: UsageStore._claudeActiveAccountIdentityDefaultsKeyForTesting()))
-            }
+            let result = await self.capture(fixture)
             #expect(result.snapshot?.updatedAt == replacementSnapshot.updatedAt)
             #expect(result.snapshot?.accountEmail(for: .claude) == "replacement@example.com")
             #expect(result.persistedIdentity == UsageStore._activeClaudeAccountIdentityForTesting("account-b"))
