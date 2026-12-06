@@ -63,7 +63,7 @@ struct CursorLoginRunnerTests {
                 launchedRoutes.append(route)
                 return true
             },
-            loadSnapshot: { Self.snapshot(email: "cursor@example.com") },
+            loadBrowserLoginCandidates: Self.candidates { Self.snapshot(email: "cursor@example.com") },
             sleeper: { _ in },
             browserApplicationResolver: {
                 resolvedURLs.append($0)
@@ -107,7 +107,7 @@ struct CursorLoginRunnerTests {
                 launchedRoutes.append(route)
                 return true
             },
-            loadSnapshot: {
+            loadBrowserLoginCandidates: Self.candidates {
                 Issue.record("Cancelled login should not poll for an account")
                 return Self.snapshot(email: "cursor@example.com")
             },
@@ -140,7 +140,7 @@ struct CursorLoginRunnerTests {
             timeout: 1,
             pollInterval: 0.01,
             launchRoute: { _ in true },
-            loadSnapshot: { Self.snapshot(email: "cursor@example.com") },
+            loadBrowserLoginCandidates: Self.candidates { Self.snapshot(email: "cursor@example.com") },
             sleeper: { _ in },
             browserApplicationResolver: { _ in Self.cometApplicationURL },
             routeResolver: { loginURL, browserApplicationURL in
@@ -199,7 +199,8 @@ struct CursorLoginRunnerTests {
             timeout: 1,
             pollInterval: 0.01,
             launchRoute: { _ in true },
-            loadSnapshot: { Self.snapshot(id: "same-account", email: "same@example.com") },
+            loadBrowserLoginCandidates: Self
+                .candidates { Self.snapshot(id: "same-account", email: "same@example.com") },
             sleeper: { _ in },
             browserApplicationResolver: { _ in Self.cometApplicationURL },
             routeResolver: Self.fixtureRouteResolver,
@@ -233,7 +234,7 @@ struct CursorLoginRunnerTests {
             Self.snapshot(email: nil),
             Self.snapshot(email: "cursor@example.com"),
         ])
-        let runner = Self.runner(loadSnapshot: { sequence.next() })
+        let runner = Self.runner(loadBrowserLoginCandidates: Self.candidates { sequence.next() })
 
         let result = await runner.run { _ in }
 
@@ -265,7 +266,7 @@ struct CursorLoginRunnerTests {
                 presentedChoices = choices
                 return choices.first?.selectionID
             },
-            loadSnapshot: { sequence.next() })
+            loadBrowserLoginCandidates: Self.candidates { sequence.next() })
 
         let result = await runner.run { _ in }
 
@@ -333,7 +334,7 @@ extension CursorLoginRunnerTests {
         let runner = Self.runner(
             priorAccount: .init(accountID: nil, email: "current@example.com"),
             accountChooser: { choices in choices.first?.selectionID },
-            loadSnapshot: { sequence.next() })
+            loadBrowserLoginCandidates: Self.candidates { sequence.next() })
 
         let result = await runner.run { _ in }
 
@@ -430,7 +431,7 @@ extension CursorLoginRunnerTests {
         let runner = Self.runner(
             priorAccount: .init(accountID: "current-id", email: "same@example.com"),
             accountChooser: { $0.first?.selectionID },
-            loadSnapshot: { sequence.next() })
+            loadBrowserLoginCandidates: Self.candidates { sequence.next() })
 
         let result = await runner.run { _ in }
 
@@ -451,7 +452,7 @@ extension CursorLoginRunnerTests {
         let runner = Self.runner(
             priorAccount: .init(accountID: "current-id", email: nil),
             accountChooser: { $0.first?.selectionID },
-            loadSnapshot: { sequence.next() })
+            loadBrowserLoginCandidates: Self.candidates { sequence.next() })
 
         let result = await runner.run { _ in }
 
@@ -489,7 +490,7 @@ extension CursorLoginRunnerTests {
             timeout: 0,
             pollInterval: 0.01,
             launchRoute: { _ in true },
-            loadSnapshot: { Self.snapshot(email: "current@example.com") },
+            loadBrowserLoginCandidates: Self.candidates { Self.snapshot(email: "current@example.com") },
             sleeper: { _ in },
             browserApplicationResolver: { _ in Self.cometApplicationURL },
             routeResolver: Self.fixtureRouteResolver,
@@ -586,7 +587,7 @@ extension CursorLoginRunnerTests {
         let runner = CursorLoginRunner(
             browserDetection: BrowserDetection(cacheTTL: 0),
             launchRoute: { _ in false },
-            loadSnapshot: {
+            loadBrowserLoginCandidates: Self.candidates {
                 Issue.record("Should not poll cookies when browser launch fails")
                 throw CursorStatusProbeError.noSessionCookie
             },
@@ -663,7 +664,7 @@ extension CursorLoginRunnerTests {
                 launchedRoutes.append($0)
                 return true
             },
-            loadSnapshot: {
+            loadBrowserLoginCandidates: Self.candidates {
                 pollEvents.append("poll")
                 return Self.snapshot(email: "wrong@example.com")
             },
@@ -702,7 +703,7 @@ extension CursorLoginRunnerTests {
                 launchedRoutes.append($0)
                 return true
             },
-            loadSnapshot: {
+            loadBrowserLoginCandidates: Self.candidates {
                 pollEvents.append("poll")
                 return Self.snapshot(email: "wrong@example.com")
             },
@@ -737,7 +738,7 @@ extension CursorLoginRunnerTests {
                 events.append("launch")
                 return true
             },
-            loadSnapshot: {
+            loadBrowserLoginCandidates: Self.candidates {
                 events.append("poll")
                 return Self.snapshot(email: "unexpected@example.com")
             },
@@ -985,7 +986,7 @@ extension CursorLoginRunnerTests {
             Self.cometApplicationURL
         },
         accountChooser: CursorLoginRunner.AccountChooser? = nil,
-        loadSnapshot: @escaping CursorLoginRunner.SnapshotLoader) -> CursorLoginRunner
+        loadBrowserLoginCandidates: @escaping CursorLoginRunner.BrowserLoginCandidatesLoader) -> CursorLoginRunner
     {
         CursorLoginRunner(
             browserDetection: BrowserDetection(cacheTTL: 0),
@@ -994,13 +995,24 @@ extension CursorLoginRunnerTests {
             timeout: 30,
             pollInterval: 0.001,
             launchRoute: launchRoute,
-            loadSnapshot: loadSnapshot,
+            loadBrowserLoginCandidates: loadBrowserLoginCandidates,
             sleeper: { _ in },
             browserApplicationResolver: browserApplicationResolver,
             routeResolver: self.fixtureRouteResolver,
             accountChooser: accountChooser,
             conditionalMutationCoordinator: .init(),
             replaceSessionCache: { _ in true })
+    }
+
+    private static func candidates(
+        _ snapshot: @escaping @Sendable () async throws -> CursorStatusSnapshot)
+        -> CursorLoginRunner.BrowserLoginCandidatesLoader
+    {
+        { _, _ in
+            try await [.init(
+                snapshot: snapshot(),
+                session: .init(cookieHeader: "WorkosCursorSessionToken=fixture", sourceLabel: "Browser"))]
+        }
     }
 
     private static func fixtureRouteResolver(
