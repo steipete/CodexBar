@@ -479,15 +479,21 @@ struct AntigravityLocalScanTests {
         })
         #expect(report.coverage == .partial)
         #expect(tick == 4)
-        tick = 0
-        limits.duration = 20
-        let parsing = try fixture.report(limits: limits, clock: {
-            defer { tick += 1 }
-            return tick
-        })
-        #expect(parsing.coverage == .partial)
-        #expect(parsing.statistics.rows == 1)
-        #expect(parsing.statistics.sqliteHandlesOpened == parsing.statistics.sqliteHandlesClosed)
+        var budget: AntigravityLocalReader.Budget?
+        defer { budget = nil }
+        // Expire after parsing work starts, independently of the number of discovery checks.
+        budget = AntigravityLocalReader.Budget(
+            limits: limits,
+            clock: { budget?.statistics.rows == 1 ? limits.duration : 0 },
+            cancellation: {})
+        let parsingBudget = try #require(budget)
+        let databases = try AntigravityLocalReader.discover(
+            roots: fixture.context.databaseRoots, extension: "db", budget: parsingBudget)
+        let parsing = try AntigravityLocalReader.readDatabasesIncrementally(
+            databases.paths, context: fixture.context, budget: parsingBudget)
+        #expect(!parsing.isComplete)
+        #expect(parsingBudget.statistics.rows == 1)
+        #expect(parsingBudget.statistics.sqliteHandlesOpened == parsingBudget.statistics.sqliteHandlesClosed)
     }
 
     @Test

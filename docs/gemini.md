@@ -42,8 +42,18 @@ Cookie values stay opaque to the plugin and are scoped to the Gemini request URL
 written to a cookie cache; a manually entered Cookie header follows the existing local settings storage policy.
 The shared browser gate forbids prompts during background or settings refreshes, checks matching cookie rows before
 Safe Storage access, and applies the manual-action prompt budget and denial cooldown. Signed-out candidates can be
-skipped; the first validated account ends traversal, even when it reports no supported quota windows. Query drift
-fails visibly instead of silently switching accounts or reusing CLI quotas.
+skipped. A null usage result with gRPC status 7 or 16 on the usage RPC is ambiguous: Google returns it for both
+signed-out cookies and a profile whose default Google account cannot supply Gemini quotas. CodexBar tries up to `/u/1`
+through `/u/3` with the same cookie session before rejecting that candidate and trying another browser profile.
+A non-null user-status response alone does not establish authentication. The first account that returns a valid
+usage object ends traversal, even when that object reports no supported quota windows. Null usage without a
+matching permission error, other usage errors, and malformed responses remain visible parse failures.
+
+HTTPS redirects to `accounts.google.com` follow the same session-rejection flow. A Google `/sorry` verification
+challenge stops traversal without rejecting the session: open the usage page in the signed-in browser, complete
+Google's verification, then refresh CodexBar. Unknown redirects remain HTTP errors, including on secondary accounts.
+The plugin does not follow cross-origin redirects or expose their query values. Query signatures and fractional
+percentage scaling are unchanged; app failures never fall back to CLI quotas.
 
 ```sh
 codexbar usage --provider gemini --source web --json
