@@ -697,6 +697,8 @@
 /* Advanced Pane */
 "section_keyboard_shortcut" = "اختصار لوحة المفاتيح";
 "open_menu_shortcut_title" = "قائمة مفتوحة";
+"cycle_provider_shortcut_title" = "التنقل بين المزوّدين";
+"cycle_provider_shortcut_subtitle" = "يبدّل أيقونة شريط القوائم عند تفعيل دمج الأيقونات والاختيار الحالي. تبقى القائمة مغلقة والتركيز على تطبيقك.";
 "open_menu_shortcut_subtitle" = "فعل قائمة شريط القوائم من أي مكان.";
 "record_shortcut" = "سجل اختصاراً";
 "press_shortcut" = "اضغط على الاختصار";

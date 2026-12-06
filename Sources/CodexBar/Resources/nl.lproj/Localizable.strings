@@ -691,6 +691,8 @@
 /* Advanced Pane */
 "section_keyboard_shortcut" = "Sneltoets";
 "open_menu_shortcut_title" = "Menu openen";
+"cycle_provider_shortcut_title" = "Volgende aanbieder";
+"cycle_provider_shortcut_subtitle" = "Wisselt het ingeklapte pictogram bij samengevoegde pictogrammen en de huidige selectie. Het menu blijft gesloten en je app houdt de focus.";
 "open_menu_shortcut_subtitle" = "Activeer het menubalkmenu vanaf elke locatie.";
 "record_shortcut" = "Toetscombinatie opnemen";
 "press_shortcut" = "Voer toetscombinatie in";

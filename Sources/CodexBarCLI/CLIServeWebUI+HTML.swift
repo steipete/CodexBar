@@ -824,9 +824,11 @@ extension CLIServeWebUI {
             : (window.remainingPercent ?? (100 - finiteNumber(window.usedPercent)));
           const suffix = showUsed ? "used" : "left";
           head.append(node("span", "window-label",
-            `${window.label || "Usage"} · ${percent(pct)} ${suffix}`));
+            `${window.label || "Usage"} · ${window.usedPercent == null ? "—" : `${percent(pct)} ${suffix}`}`));
           const reset = resetTime(window.resetAt);
           if (reset) head.append(node("span", "window-time", reset));
+          item.append(head);
+          if (window.usedPercent == null) return item;
 
           const track = node("div", "track");
           const fill = node("div", "fill");
@@ -838,7 +840,7 @@ extension CLIServeWebUI {
           track.setAttribute("aria-valuemax", "100");
           track.setAttribute("aria-valuenow", String(width));
           track.append(fill);
-          item.append(head, track);
+          item.append(track);
           return item;
         }
 
@@ -1018,6 +1020,16 @@ extension CLIServeWebUI {
             metrics.append(metric("Remaining", `${amount(provider.credits.remaining)}${unit}`));
           }
           appendCostSummary(card, provider, metrics);
+          for (const section of provider.pluginDetails || []) {
+            const details = node("details", "windows");
+            details.append(node("summary", "window-label", section.title));
+            const rows = node("div", "metrics");
+            for (const row of section.rows || []) {
+              rows.append(metric(row.label, row.value ?? (row.amount == null ? "—" : amount(row.amount))));
+            }
+            details.append(rows);
+            card.append(details);
+          }
           return card;
         }
 

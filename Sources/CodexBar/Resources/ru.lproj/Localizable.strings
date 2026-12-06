@@ -692,6 +692,8 @@
 /* Advanced Pane */
 "section_keyboard_shortcut" = "Сочетание клавиш";
 "open_menu_shortcut_title" = "Открыть меню";
+"cycle_provider_shortcut_title" = "Переключить провайдера";
+"cycle_provider_shortcut_subtitle" = "Меняет свёрнутый значок при объединении значков и текущем выборе. Меню остаётся закрытым, а фокус — в вашем приложении.";
 "open_menu_shortcut_subtitle" = "Вызывать меню строки меню из любого места.";
 "record_shortcut" = "Добавить";
 "press_shortcut" = "Запись…";
