@@ -1706,6 +1706,7 @@
 "%d DAYS" = "%d GÜNLER";
 "%d days" = "%d gün";
 "%d more accounts ready" = "%d daha fazla hesap hazır";
+"Show fewer accounts" = "Daha az hesap göster";
 "%d percent" = "Yüzde %d";
 "%d subscriptions" = "%d abonelik";
 "%d-DAY SPEND" = "%d-GÜN HARCAMA";

@@ -1707,6 +1707,7 @@
 "%d DAYS" = "%d يومًا";
 "%d days" = "%d أيام";
 "%d more accounts ready" = "%d المزيد من الحسابات جاهزة";
+"Show fewer accounts" = "عرض حسابات أقل";
 "%d percent" = "%d في المئة";
 "%d subscriptions" = "%d اشتراكات";
 "%d-DAY SPEND" = "إنفاق %d يومًا";

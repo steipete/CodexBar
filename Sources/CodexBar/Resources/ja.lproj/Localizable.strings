@@ -1703,6 +1703,7 @@
 "%d DAYS" = "%d 日";
 "%d days" = "%d日間";
 "%d more accounts ready" = "%d より多くのアカウントの準備ができました";
+"Show fewer accounts" = "表示するアカウントを減らす";
 "%d percent" = "%d パーセント";
 "%d subscriptions" = "%d 件のサブスクリプション";
 "%d-DAY SPEND" = "%d 日の支出";
