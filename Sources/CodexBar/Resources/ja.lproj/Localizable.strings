@@ -2891,3 +2891,13 @@
 "Google requires browser verification. Open gemini.google.com/usage in your signed-in browser, then refresh." = "Google によるブラウザでの確認が必要です。ログイン済みのブラウザで gemini.google.com/usage を開き、その後更新してください。";
 "≈ %@ credits/day" = "1日あたり約%@クレジット";
 "Large models (monthly)" = "大規模モデル（月間）";
+"cache_savings_title" = "API定価でのキャッシュ節約額";
+"cache_savings_help" = "同じプロンプトを通常入力としてAPI定価で課金した場合の推定で、サブスクリプション料金とは別です。保存期間が不明なキャッシュ書き込みには1時間の料金を適用します。価格不明またはAPI価格の対象外のリクエストは除外します。";
+"cache_savings_ratio" = "節約額 / 同じリクエストのAPI推定費用：%@倍。";
+"claude_cost_directories_title" = "ローカル費用のフォルダ：%@";
+"claude_cost_directories_help" = "「このMac」で既にスキャンされているClaude設定フォルダを選択してください。アカウント間で重複する指定は拒否されます。";
+"claude_cost_directories_invalid" = "他のアカウントと重複しないスキャン対象フォルダを選択してください。";
+"claude_cost_symlink" = "このprojectsフォルダはシンボリックリンクです。所有者の判定には解決後のパスを使います。";
+"Shared" = "共有";
+"Unassigned" = "未割り当て";
+"claude_cost_unlisted_account" = "一覧にないアカウント %@";

@@ -2889,3 +2889,13 @@
 "Google requires browser verification. Open gemini.google.com/usage in your signed-in browser, then refresh." = "Google requiere una verificación en el navegador. Abre gemini.google.com/usage en el navegador donde has iniciado sesión y luego actualiza.";
 "≈ %@ credits/day" = "≈ %@ créditos/día";
 "Large models (monthly)" = "Modelos grandes (mensual)";
+"cache_savings_title" = "Ahorro de caché a precios de lista de la API";
+"cache_savings_help" = "Estimación de los mismos prompts facturados como entrada normal a precios de lista de la API, aparte de la suscripción. Si se desconoce la duración de escritura, se aplica la tarifa de una hora. Se excluyen las solicitudes sin precio o sin precio de API.";
+"cache_savings_ratio" = "Ahorro / coste API de las mismas solicitudes: %@×.";
+"claude_cost_directories_title" = "Carpetas de costes locales: %@";
+"claude_cost_directories_help" = "Elige carpetas de configuración de Claude ya analizadas en Este Mac. Se rechazan las declaraciones de cuentas que se solapen.";
+"claude_cost_directories_invalid" = "Elige una carpeta analizada que no se solape con otra cuenta.";
+"claude_cost_symlink" = "Esta carpeta projects es un enlace simbólico. La atribución sigue su ruta resuelta.";
+"Shared" = "Compartido";
+"Unassigned" = "Sin asignar";
+"claude_cost_unlisted_account" = "Cuenta no incluida %@";

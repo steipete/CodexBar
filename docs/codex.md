@@ -385,6 +385,8 @@ and stable account numbers distinguish rows while usable workspace labels remain
 
 ## Cost usage (local log scan)
 
+Usage & Spend can show a [prompt-cache counterfactual](cost-reporting-periods.md#prompt-cache-counterfactual) from priced native requests, separately from ordinary spend and subscription charges.
+
 Account quota and estimated API cost have different coverage. Remote quota can include work with no readable local
 token record. CodexBar cannot convert a quota percentage into dollars or recover missing token categories from it.
 

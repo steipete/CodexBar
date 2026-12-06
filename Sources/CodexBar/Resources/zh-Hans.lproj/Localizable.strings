@@ -2883,3 +2883,13 @@
 "Google requires browser verification. Open gemini.google.com/usage in your signed-in browser, then refresh." = "Google 要求进行浏览器验证。请在已登录的浏览器中打开 gemini.google.com/usage，然后刷新。";
 "≈ %@ credits/day" = "每天约 %@ 额度";
 "Large models (monthly)" = "大型模型（每月）";
+"cache_savings_title" = "按 API 标价估算的缓存节省";
+"cache_savings_help" = "估算相同提示词作为普通输入按 API 标价计费的差额，与订阅费用分开。缓存写入时长未知时使用一小时费率。未定价或不适用 API 价格的请求不计入。";
+"cache_savings_ratio" = "节省额 / 同批请求的 API 估算费用：%@ 倍。";
+"claude_cost_directories_title" = "本地费用目录：%@";
+"claude_cost_directories_help" = "选择“此 Mac”中已扫描的 Claude 配置目录。不允许不同账户的声明相互重叠。";
+"claude_cost_directories_invalid" = "请选择已扫描且不与其他账户重叠的目录。";
+"claude_cost_symlink" = "此 projects 目录是符号链接。归属依据解析后的路径。";
+"Shared" = "共享";
+"Unassigned" = "未分配";
+"claude_cost_unlisted_account" = "未列出的账户 %@";

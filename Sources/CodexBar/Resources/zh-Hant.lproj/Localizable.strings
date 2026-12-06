@@ -2869,3 +2869,13 @@
 "Google requires browser verification. Open gemini.google.com/usage in your signed-in browser, then refresh." = "Google 要求進行瀏覽器驗證。請在已登入的瀏覽器中開啟 gemini.google.com/usage，然後重新整理。";
 "≈ %@ credits/day" = "每天約 %@ 額度";
 "Large models (monthly)" = "大型模型（每月）";
+"cache_savings_title" = "依 API 牌價估算的快取節省";
+"cache_savings_help" = "估算相同提示詞作為一般輸入依 API 牌價計費的差額，與訂閱費用分開。快取寫入時長不明時使用一小時費率。未定價或不適用 API 價格的請求不計入。";
+"cache_savings_ratio" = "節省額 / 同批請求的 API 估算費用：%@ 倍。";
+"claude_cost_directories_title" = "本機費用目錄：%@";
+"claude_cost_directories_help" = "選擇「這部 Mac」中已掃描的 Claude 設定目錄。不允許不同帳號的宣告互相重疊。";
+"claude_cost_directories_invalid" = "請選擇已掃描且不與其他帳號重疊的目錄。";
+"claude_cost_symlink" = "此 projects 目錄是符號連結。歸屬依據解析後的路徑。";
+"Shared" = "共用";
+"Unassigned" = "未指派";
+"claude_cost_unlisted_account" = "未列出的帳號 %@";
