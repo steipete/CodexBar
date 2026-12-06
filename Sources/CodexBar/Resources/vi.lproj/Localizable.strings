@@ -2875,5 +2875,9 @@
 "MiMo is rate limiting requests. Try again later." = "MiMo đang giới hạn tần suất yêu cầu. Hãy thử lại sau.";
 "MiMo request failed. Try refreshing later." = "Yêu cầu MiMo không thành công. Hãy thử làm mới sau.";
 "Skip cost refresh" = "Bỏ qua làm mới chi phí";
+"CLI statusLine (local snapshot)" = "statusLine CLI (bản ghi cục bộ)";
+"Set agy’s statusLine command to codexbar antigravity-statusline. The menu shows the last quota received from the CLI." = "Đặt lệnh statusLine của agy thành codexbar antigravity-statusline. Menu hiển thị hạn mức gần nhất nhận được từ CLI.";
 
 "≈ %@ credits/day" = "≈ %@ tín dụng/ngày";
+"Waiting for an agy statusLine quota. Configure codexbar antigravity-statusline and open agy." = "Đang chờ hạn mức từ agy statusLine. Hãy cấu hình codexbar antigravity-statusline rồi mở agy.";
+"The Antigravity statusLine quota snapshot could not be read." = "Không thể đọc bản chụp hạn mức Antigravity statusLine.";

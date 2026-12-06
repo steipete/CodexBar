@@ -714,7 +714,7 @@ extension SettingsStore {
     private static func codexUsageDataSource(from source: ProviderSourceMode?) -> CodexUsageDataSource {
         guard let source else { return .auto }
         switch source {
-        case .auto, .web:
+        case .auto, .web, .statusline:
             return .auto
         case .api:
             return .pat

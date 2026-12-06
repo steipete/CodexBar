@@ -120,7 +120,7 @@ extension SettingsStore {
     private static func claudeUsageDataSource(from source: ProviderSourceMode?) -> ClaudeUsageDataSource {
         guard let source else { return .auto }
         switch source {
-        case .auto, .api:
+        case .auto, .api, .statusline:
             return source == .api ? .api : .auto
         case .web:
             return .web

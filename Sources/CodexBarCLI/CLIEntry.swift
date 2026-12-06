@@ -34,14 +34,7 @@ enum CodexBarCLI {
         let outputPreferences = CLIOutputPreferences.from(argv: argv)
         let errorOutputPreferences: CLIOutputPreferences? = argv.first == "dashboard" ? nil : outputPreferences
 
-        // Fast path: global help/version before building descriptors.
-        if let helpIndex = argv.firstIndex(where: { $0 == "-h" || $0 == "--help" }) {
-            let command = helpIndex == 0 ? argv.dropFirst().first : argv.first
-            Self.printHelp(for: command)
-        }
-        if argv.contains("-V") || argv.contains("--version") {
-            Self.printVersion()
-        }
+        Self.handleImmediateCommands(argv)
 
         let program = Program(descriptors: Self.commandDescriptors(for: argv.first))
 
@@ -160,6 +153,27 @@ enum CodexBarCLI {
                     signature: hooksWatchSignature),
             ],
             defaultSubcommandName: "list")
+    }
+
+    private static func handleImmediateCommands(_ argv: [String]) {
+        // This callback runs on interactive agy state changes; it needs no config, plugins, or provider startup.
+        if argv == ["antigravity-statusline"] {
+            do {
+                try AntigravityStatusLine.capture(from: .standardInput)
+            } catch {
+                self.writeStderr("Could not capture the Antigravity status line.\n")
+                self.platformExit(1)
+            }
+            self.platformExit(0)
+        }
+        // Fast path: global help/version before building descriptors.
+        if let helpIndex = argv.firstIndex(where: { $0 == "-h" || $0 == "--help" }) {
+            let command = helpIndex == 0 ? argv.dropFirst().first : argv.first
+            Self.printHelp(for: command)
+        }
+        if argv.contains("-V") || argv.contains("--version") {
+            Self.printVersion()
+        }
     }
 
     static func commandDescriptors(for command: String? = nil) -> [CommandDescriptor] {

@@ -2876,5 +2876,9 @@
 "MiMo is rate limiting requests. Try again later." = "MiMo membatasi frekuensi permintaan. Coba lagi nanti.";
 "MiMo request failed. Try refreshing later." = "Permintaan MiMo gagal. Coba segarkan lagi nanti.";
 "Skip cost refresh" = "Lewati pembaruan biaya";
+"CLI statusLine (local snapshot)" = "statusLine CLI (salinan lokal)";
+"Set agy’s statusLine command to codexbar antigravity-statusline. The menu shows the last quota received from the CLI." = "Atur perintah statusLine agy ke codexbar antigravity-statusline. Menu menampilkan kuota terakhir yang diterima dari CLI.";
 
 "≈ %@ credits/day" = "≈ %@ kredit/hari";
+"Waiting for an agy statusLine quota. Configure codexbar antigravity-statusline and open agy." = "Menunggu kuota agy statusLine. Konfigurasikan codexbar antigravity-statusline lalu buka agy.";
+"The Antigravity statusLine quota snapshot could not be read." = "Snapshot kuota Antigravity statusLine tidak dapat dibaca.";

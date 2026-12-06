@@ -2852,5 +2852,9 @@
 "MiMo is rate limiting requests. Try again later." = "MiMo 正在限制請求頻率。請稍後再試。";
 "MiMo request failed. Try refreshing later." = "MiMo 請求失敗。請稍後嘗試重新整理。";
 "Skip cost refresh" = "略過費用重新整理";
+"CLI statusLine (local snapshot)" = "CLI statusLine（本機快照）";
+"Set agy’s statusLine command to codexbar antigravity-statusline. The menu shows the last quota received from the CLI." = "將 agy 的 statusLine 指令設為 codexbar antigravity-statusline。選單會顯示最近一次從 CLI 收到的剩餘額度。";
 
 "≈ %@ credits/day" = "每天約 %@ 額度";
+"Waiting for an agy statusLine quota. Configure codexbar antigravity-statusline and open agy." = "正在等待 agy statusLine 配額。請設定 codexbar antigravity-statusline 並開啟 agy。";
+"The Antigravity statusLine quota snapshot could not be read." = "無法讀取 Antigravity statusLine 配額快照。";

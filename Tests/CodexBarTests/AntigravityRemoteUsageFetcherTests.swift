@@ -1120,7 +1120,7 @@ struct AntigravityRemoteUsageFetcherTests {
     @Test
     func `antigravity descriptor advertises oauth mode`() {
         let descriptor = ProviderDescriptorRegistry.descriptor(for: .antigravity)
-        #expect(descriptor.fetchPlan.sourceModes == [.auto, .cli, .oauth])
+        #expect(descriptor.fetchPlan.sourceModes == [.auto, .cli, .oauth, .statusline])
     }
 
     @Test

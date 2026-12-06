@@ -2873,5 +2873,9 @@
 "MiMo is rate limiting requests. Try again later." = "MiMo begränsar antalet förfrågningar. Försök igen senare.";
 "MiMo request failed. Try refreshing later." = "MiMo-förfrågan misslyckades. Försök uppdatera senare.";
 "Skip cost refresh" = "Hoppa över kostnadsuppdatering";
+"CLI statusLine (local snapshot)" = "CLI-statusLine (lokal ögonblicksbild)";
+"Set agy’s statusLine command to codexbar antigravity-statusline. The menu shows the last quota received from the CLI." = "Ange codexbar antigravity-statusline som statusLine-kommando i agy. Menyn visar den senaste kvoten från CLI.";
 
 "≈ %@ credits/day" = "≈ %@ krediter/dag";
+"Waiting for an agy statusLine quota. Configure codexbar antigravity-statusline and open agy." = "Väntar på en kvot från agy statusLine. Konfigurera codexbar antigravity-statusline och öppna agy.";
+"The Antigravity statusLine quota snapshot could not be read." = "Det gick inte att läsa kvotögonblicksbilden från Antigravity statusLine.";
