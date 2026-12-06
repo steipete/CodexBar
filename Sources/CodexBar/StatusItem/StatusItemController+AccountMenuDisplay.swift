@@ -15,6 +15,35 @@ enum ClaudeSwapMenuPrecedence {
 }
 
 extension StatusItemController {
+    /// Activates a saved token account and refreshes it. Shared by the segmented switcher chips
+    /// and the account cards in the compact/stacked layouts.
+    @discardableResult
+    func activateTokenAccount(
+        _ account: ProviderTokenAccount,
+        provider: UsageProvider,
+        menu: NSMenu?) -> Task<Void, Never>?
+    {
+        guard let index = self.settings.tokenAccounts(for: provider).firstIndex(where: { $0.id == account.id })
+        else { return nil }
+        if let menu {
+            self.advanceMenuInteraction(for: menu)
+        }
+        self.settings.setActiveTokenAccountIndex(index, for: provider)
+        self.store.activateCachedTokenAccountSnapshot(provider: provider, accountID: account.id)
+        self.applyIcon(phase: nil)
+        if let menu {
+            self.deferSwitcherMenuRebuildIfStillVisible(menu, provider: provider)
+        }
+        return Task { @MainActor [weak self, weak menu] in
+            guard let self else { return }
+            await ProviderInteractionContext.$current.withValue(.userInitiated) {
+                await self.store.refreshProvider(provider)
+            }
+            guard let menu else { return }
+            self.deferSwitcherMenuRebuildIfStillVisible(menu, provider: provider)
+        }
+    }
+
     private static let defaultCodexAccountMenuProjectionRevalidationEnabled = !SettingsStore.isRunningTests
 
     #if DEBUG

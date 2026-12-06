@@ -78,7 +78,8 @@ final class CodexAccountSwitcherView: NSView {
 
     private func buildButtons(columns: Int) {
         // nil = the leading Overview chip.
-        let chips: [CodexVisibleAccount?] = (self.onSelectOverview == nil ? [] : [nil]) + self.accounts.map { Optional($0) }
+        let overviewChip: [CodexVisibleAccount?] = self.onSelectOverview == nil ? [] : [nil]
+        let chips = overviewChip + self.accounts.map { Optional($0) }
         let rows: [[CodexVisibleAccount?]] = chips.isEmpty ? [[]] : stride(
             from: 0, to: chips.count, by: columns).map { start in
             Array(chips[start..<min(start + columns, chips.count)])

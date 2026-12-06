@@ -1255,11 +1255,13 @@ final class TokenAccountSwitcherView: NSView {
     }
 
     private func buildButtons(useTwoRows: Bool) {
-        let perRow = useTwoRows ? Int(ceil(Double(self.accounts.count) / 2.0)) : self.accounts.count
+        // The Overview chip takes a slot in the first row.
+        let overviewSlots = self.onSelectOverview == nil ? 0 : 1
+        let perRow = Int(ceil(Double(self.accounts.count + overviewSlots) / 2.0))
         let rows: [[ProviderTokenAccount]] = {
             if !useTwoRows { return [self.accounts] }
-            let first = Array(self.accounts.prefix(perRow))
-            let second = Array(self.accounts.dropFirst(perRow))
+            let first = Array(self.accounts.prefix(perRow - overviewSlots))
+            let second = Array(self.accounts.dropFirst(perRow - overviewSlots))
             return [first, second]
         }()
 

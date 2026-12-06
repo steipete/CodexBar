@@ -12,6 +12,7 @@
 - Menu bar: optionally sort providers and selected Overview cards by their next weekly reset (#5212). Thanks @primerch!
 - Terminals: support Rex as a preferred terminal (#5213). Thanks @primerch!
 - Menu: add a Compact multi-account layout that keeps the active account's card and lists the other accounts as compact rows at any account count, and let account cards switch the active token account.
+- Menu: add an Overall chip to the Claude and Codex account switchers that shows every account's Session and Weekly bars at once.
 
 ### Fixed
 
