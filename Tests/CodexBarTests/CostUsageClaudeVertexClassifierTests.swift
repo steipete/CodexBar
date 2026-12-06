@@ -205,7 +205,10 @@ struct CostUsageClaudeVertexClassifierTests {
                 provider: provider, since: since, until: until, now: until, options: options)
             let actualCache = CostUsageClaudeCacheIO.load(provider: provider, cacheRoot: options.cacheRoot).usage
             #expect(actualCache.days.count == 3)
-            #expect(actualCache.files.values.contains { $0.claudeRows == actual.rows })
+            #expect(actualCache.files.values.contains { file in
+                file.claudeRows?.filter { ($0.isVertexAI == true) == (filter == .vertexAIOnly) } == actual.rows
+            })
+            #expect(actualCache.files.values.allSatisfy { $0.claudeRows?.count == entries.count })
             #expect(actualCache.files.count == 2)
             options.claudeProjectsRoots = [expectedFile.deletingLastPathComponent()]
             options.cacheRoot = env.cacheRoot.appendingPathComponent("expected-\(name)")
