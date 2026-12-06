@@ -55,11 +55,14 @@ class PackagedAppLaunchTests(unittest.TestCase):
                     assert os.environ[key] == '1', key
                 resource = os.environ.get('CODEXBAR_RESOURCE_SMOKE')
                 if resource is None and not webkit:
-                    args = dict(zip(sys.argv[1::2], sys.argv[2::2]))
+                    assert sys.argv[-1] == '--allow-multiple-instances'
+                    args = dict(zip(sys.argv[1:-1:2], sys.argv[2:-1:2]))
                     assert args['-iCloudSyncEnabled'] == 'NO'
                     assert args['-debugDisableKeychainAccess'] == 'YES'
                     assert args['-SUEnableAutomaticChecks'] == 'NO'
                     assert args['-SUAutomaticallyUpdate'] == 'NO'
+                else:
+                    assert '--allow-multiple-instances' not in sys.argv
                 with open({str(receipts)!r}, 'a') as out:
                     out.write(json.dumps({{'executable': Path(sys.argv[0]).name, 'resource': resource,
                                           'webkit': webkit}}) + '\\n')

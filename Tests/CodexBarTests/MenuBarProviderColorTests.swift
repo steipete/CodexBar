@@ -212,6 +212,71 @@ struct MenuBarProviderColorTests {
         #expect(!isColored())
     }
 
+    @Test
+    func `rich stacked images follow appearance without provider colors`() throws {
+        let settings = testSettingsStore(
+            suiteName: "rich-stacked-appearance",
+            userDefaults: InMemoryUserDefaults(),
+            config: testConfigWithAllProvidersDisabled())
+        settings.statusChecksEnabled = false
+        settings.refreshFrequency = .manual
+        settings.costUsageEnabled = false
+        settings.mergeIcons = true
+        settings.selectedMenuProvider = .codex
+        settings.menuBarIconStyle = .iconAndPercent
+        settings.menuBarHighContrastOnInactiveDisplays = true
+        settings.menuBarColorByProvider = false
+        settings.menuBarLayout = MenuBarLayout(lines: [[.percent(window: .session)], [.percent(window: .session)]])
+        enableTestProviders([.codex, .claude], settings: settings)
+        let fetcher = UsageFetcher(environment: [:])
+        let store = UsageStore(
+            fetcher: fetcher,
+            browserDetection: BrowserDetection(cacheTTL: 0),
+            settings: settings,
+            startupBehavior: .testing,
+            environmentBase: [:])
+        store._setSnapshotForTesting(UsageSnapshot(
+            primary: RateWindow(usedPercent: 25, windowMinutes: 300, resetsAt: nil, resetDescription: nil),
+            secondary: nil,
+            updatedAt: Date()), provider: .codex)
+        let controller = StatusItemController(
+            store: store,
+            settings: settings,
+            account: AccountInfo(email: nil, plan: nil),
+            updater: DisabledUpdaterController(),
+            preferencesSelection: PreferencesSelection(),
+            statusBar: testStatusBar())
+        defer {
+            controller.releaseStatusItemsForTesting()
+            settings.configFileWatcher?.stop()
+        }
+        #expect(controller.shouldMergeIcons)
+        let button = try #require(controller.statusItem.button)
+        func brightness() throws -> Double {
+            let image = try #require(button.image)
+            let data = try #require(image.tiffRepresentation)
+            let bitmap = try #require(NSBitmapImageRep(data: data))
+            var sum = 0.0
+            var count = 0
+            for y in 0..<bitmap.pixelsHigh {
+                for x in 0..<bitmap.pixelsWide {
+                    guard let color = bitmap.colorAt(x: x, y: y)?.usingColorSpace(.sRGB),
+                          color.alphaComponent > 0.5 else { continue }
+                    sum += Double((color.redComponent + color.greenComponent + color.blueComponent) / 3)
+                    count += 1
+                }
+            }
+            try #require(count > 0)
+            return sum / Double(count)
+        }
+        button.appearance = NSAppearance(named: .aqua)
+        controller.applyIcon(phase: nil)
+        #expect(try brightness() < 0.5)
+        button.appearance = NSAppearance(named: .darkAqua)
+        controller.refreshStatusItemContentForColorMode()
+        #expect(try brightness() > 0.5)
+    }
+
     // MARK: - Layout Rendering & Attributed Output
 
     @Test(arguments: ["aqua", "darkAqua"])
