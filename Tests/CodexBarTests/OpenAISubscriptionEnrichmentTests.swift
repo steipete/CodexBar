@@ -1,6 +1,4 @@
-import AppKit
 import Foundation
-import SwiftUI
 import Testing
 @testable import CodexBar
 @testable import CodexBarCore
@@ -39,17 +37,6 @@ struct OpenAISubscriptionEnrichmentTests {
             fetcher: UsageFetcher(environment: [:]))
         { controller in
             let live = try #require(controller.menuCardModel(for: .codex))
-            if hasLiveDashboard,
-               let path = ProcessInfo.processInfo.environment["CODEXBAR_SUBSCRIPTION_CACHE_PROOF_FILE"]
-            {
-                let hosting = NSHostingView(rootView: AnyView(
-                    UsageMenuCardView(model: live, width: 370)
-                        .padding(16)
-                        .environment(\.colorScheme, .light)))
-                hosting.appearance = NSAppearance(named: .aqua)
-                let png = try #require(MenuLayoutScreenshotRenderTests.pngDataWithWindow(hosting: hosting))
-                try png.write(to: URL(fileURLWithPath: path))
-            }
             #expect(live.subscriptionNotes == expectedNotes)
             let accountCard = try #require(controller.menuCardModel(
                 for: .codex, context: .account(.init(snapshot: usage))))
@@ -248,8 +235,8 @@ struct OpenAISubscriptionEnrichmentTests {
         #expect(store.openAISubscriptionMetadataEnrichmentTask == nil)
     }
 
-    @Test(.enabled(if: ProcessInfo.processInfo.environment["CODEXBAR_SUBSCRIPTION_NATIVE_PROOF"] == "1"))
-    func `signed native card shows the asynchronously attached subscription date`() async throws {
+    @Test
+    func `card shows the asynchronously attached subscription date`() async throws {
         let store = try self.makeStore()
         let blocker = BlockingSubscriptionMetadataLoader()
         let task = try await self.start(store, dashboard: self.dashboard(stamp: 100, credits: 10), blocker: blocker)
@@ -262,9 +249,6 @@ struct OpenAISubscriptionEnrichmentTests {
         #expect(before.subscriptionNotes.isEmpty)
         #expect(after.subscriptionNotes.count == 1)
         #expect(after.subscriptionNotes[0].hasPrefix("Plan renews:"))
-        try captureSubscriptionNativeProof(
-            models: [before, after],
-            directory: #require(ProcessInfo.processInfo.environment["CODEXBAR_SUBSCRIPTION_PROOF_DIRECTORY"]))
     }
 
     @Test
