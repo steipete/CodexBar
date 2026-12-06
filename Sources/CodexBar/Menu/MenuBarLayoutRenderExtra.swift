@@ -12,6 +12,16 @@ struct MenuBarLayoutRenderExtra: Hashable {
             ? MenuBarLayoutRenderWindow(namedWindow.window) : nil
     }
 
+    /// A quota-summary snapshot exposes its representative Gemini and Claude/GPT readings twice.
+    func projectedLane(for provider: UsageProvider?) -> MenuBarLayoutLane? {
+        guard MenuBarLayoutNamedExtra.isDynamicAntigravityQuota(id: self.id, provider: provider) else { return nil }
+        return switch AntigravityQuotaFamilyVisibility.knownFamily(windowID: self.id, title: self.title) {
+        case .gemini: .primary
+        case .claudeGPT: .secondary
+        case nil: nil
+        }
+    }
+
     static func signature(tokens: [MenuBarLayoutToken], provider: UsageProvider, snapshot: UsageSnapshot?) -> Int? {
         let ids = Set(tokens.compactMap { token -> String? in
             if case let .extraPercent(id) = token { return id }

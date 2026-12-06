@@ -753,7 +753,9 @@ final class MenuBarLayoutRenderer {
         let matches = semantic.filter { self.window($0, data: data) == automatic }
         let laneMatches = lanes.filter { self.laneWindow($0, data: data) == automatic }
         let extraMatches = extras.filter { $0.window == automatic }
-        guard laneMatches.count + extraMatches.count <= 1 else { return nil }
+        let projectedAlias = laneMatches.count == 1 && extraMatches.count == 1
+            && extraMatches[0].projectedLane(for: data.provider.firstPartyProvider) == laneMatches[0]
+        guard projectedAlias || laneMatches.count + extraMatches.count <= 1 else { return nil }
         if matches.count == 1, let selected = matches.first {
             return (self.windowPrefix(selected, data: data), self.windowAccessibilityLabel(selected, data: data))
         }
