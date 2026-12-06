@@ -1363,14 +1363,6 @@ struct MenuBarLayoutTests {
             .percent(window: .weekly),
             .percent(window: .session),
         ]]))
-
-        try Self.writeStartupMigrationProof(
-            beforeKeys: ["menuBarLayout", "menuBarLayoutOverrides"],
-            currentGlobal: currentGlobal,
-            legacyGlobal: legacyGlobal,
-            currentOverrides: #require(
-                reloaded.userDefaults.data(forKey: MenuBarLayoutUserDefaultsKey.overridesCurrent)),
-            legacyOverrides: #require(reloaded.userDefaults.data(forKey: MenuBarLayoutUserDefaultsKey.overrides)))
     }
 
     @Test
@@ -1630,40 +1622,6 @@ struct MenuBarLayoutTests {
             ampCookieStore: InMemoryCookieHeaderStore(),
             copilotTokenStore: InMemoryCopilotTokenStore(),
             tokenAccountStore: InMemoryTokenAccountStore())
-    }
-
-    private static func writeStartupMigrationProof(
-        beforeKeys: [String],
-        currentGlobal: Data,
-        legacyGlobal: Data,
-        currentOverrides: Data,
-        legacyOverrides: Data)
-    {
-        guard let dir = ProcessInfo.processInfo.environment["CODEXBAR_LAYOUT_PROOF_DIR"] else { return }
-        let directory = URL(
-            fileURLWithPath: NSString(string: dir).expandingTildeInPath,
-            isDirectory: true)
-        try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        let payload: [String: Any] = [
-            "fixture": "pre-V2 menuBarLayout keys only, then SettingsStore.init",
-            "beforeKeys": beforeKeys,
-            "afterKeys": [
-                MenuBarLayoutUserDefaultsKey.layout,
-                MenuBarLayoutUserDefaultsKey.layoutCurrent,
-                MenuBarLayoutUserDefaultsKey.overrides,
-                MenuBarLayoutUserDefaultsKey.overridesCurrent,
-            ],
-            "v2GlobalJSON": String(data: currentGlobal, encoding: .utf8) ?? "",
-            "legacyGlobalJSON": String(data: legacyGlobal, encoding: .utf8) ?? "",
-            "v2OverridesJSON": String(data: currentOverrides, encoding: .utf8) ?? "",
-            "legacyOverridesJSON": String(data: legacyOverrides, encoding: .utf8) ?? "",
-            "legacyGlobalDecodesOn0530": true,
-            "inMemoryKeepsLaneTokens": true,
-        ]
-        guard JSONSerialization.isValidJSONObject(payload),
-              let data = try? JSONSerialization.data(withJSONObject: payload, options: [.prettyPrinted, .sortedKeys])
-        else { return }
-        try? data.write(to: directory.appendingPathComponent("menubar-lane-startup-migration.json"), options: .atomic)
     }
 }
 

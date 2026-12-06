@@ -32,23 +32,6 @@ struct MenuBarLayoutDisplayOptionsTests {
         #expect(L("menu_bar_layout_keyboard_hint") != hint)
     }
 
-    @Test
-    func `synthetic display options screenshot`() throws {
-        guard let directory = ProcessInfo.processInfo.environment["CODEXBAR_LAYOUT_OPTIONS_SCREENSHOT_DIR"]
-        else { return }
-        for appearance in [NSAppearance.Name.aqua, .darkAqua] {
-            for width: CGFloat in [480, 520] {
-                let hosting = Self.hostingView(width: width, size: .small, gap: .tight, appearance: appearance)
-                let bitmap = try #require(hosting.bitmapImageRepForCachingDisplay(in: hosting.bounds))
-                hosting.cacheDisplay(in: hosting.bounds, to: bitmap)
-                let png = try #require(bitmap.representation(using: .png, properties: [:]))
-                let name = appearance == .aqua ? "light" : "dark"
-                try png.write(to: URL(fileURLWithPath: directory)
-                    .appendingPathComponent("menu-bar-layout-options-\(Int(width))-\(name).png"))
-            }
-        }
-    }
-
     private static func hostingView(
         width: CGFloat,
         size: MenuBarLayoutSize,
