@@ -3227,9 +3227,9 @@ struct ProviderArchitectureGatekeeperTests {
             occurrence: 2,
             anchor: "if provider == .codex || provider == .claude {",
             expectedProviderIDs: ["claude", "codex"],
-            expectedReferenceCount: 2,
-            expectedReferenceFingerprint: ["claude@0", "codex@0"],
-            reason: "Codex and Claude project totals merge native-ledger and Pi contributions before publication."),
+            expectedReferenceCount: 5,
+            expectedReferenceFingerprint: ["claude@0", "codex@0", "claude@10", "claude@19", "codex@19"],
+            reason: "Codex and Claude merge Pi projects; Claude keeps Pi outside declared account ownership."),
         AllowedProviderConstruct(
             path: "Sources/CodexBarCore/CostUsageFetcher.swift",
             anchor: "if provider == .vertexai,",

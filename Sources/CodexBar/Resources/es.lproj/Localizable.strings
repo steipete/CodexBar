@@ -1816,6 +1816,7 @@
 "Gemini CLI login is no longer supported" = "El inicio de sesión Gemini CLI ya no es compatible";
 "Gemini CLI migration" = "Migración Gemini CLI";
 "Gemini app" = "Aplicación Gemini";
+"Google requires browser verification. Open gemini.google.com/usage in your signed-in browser, then refresh." = "Google requiere una verificación en el navegador. Abre gemini.google.com/usage en el navegador donde has iniciado sesión y luego actualiza.";
 "Gemini CLI" = "Gemini CLI";
 "Gemini app limits use your browser account and are separate from Gemini CLI quotas." = "Los límites de la aplicación Gemini corresponden a tu cuenta del navegador y son independientes de las cuotas de Gemini CLI.";
 "Generated locally by CodexBar · Data through %@" = "Generado localmente por CodexBar · Datos hasta %@";
@@ -2718,7 +2719,6 @@
 "Cached input is included in input; reasoning is included in output." = "La entrada en caché está incluida en la entrada; los tokens de razonamiento están incluidos en la salida.";
 "Recent activity" = "Actividad reciente";
 "Sort by" = "Ordenar por";
-"Weekly reset" = "Restablecimiento semanal";
 "Ascending" = "Ascendente";
 "Descending" = "Descendente";
 "Each turn includes its recorded model calls within this period. Messages sharing a turn cannot be priced separately." = "Cada turno incluye sus solicitudes al modelo registradas en este período. Los mensajes del mismo turno no pueden valorarse por separado.";
@@ -2871,10 +2871,22 @@
 "MiMo is rate limiting requests. Try again later." = "MiMo está limitando las solicitudes. Inténtalo más tarde.";
 "MiMo request failed. Try refreshing later." = "La solicitud a MiMo ha fallado. Intenta actualizar más tarde.";
 "Skip cost refresh" = "Omitir la actualización de costes";
+
+/* Exclusive local cost attribution and API-price cache counterfactual. */
+"cache_savings_title" = "Ahorro de caché a precios de lista de la API";
+"cache_savings_help" = "Estimación de los mismos prompts facturados como entrada normal a precios de lista de la API, aparte de la suscripción. Si se desconoce la duración de escritura, se aplica la tarifa de una hora. Se excluyen las solicitudes sin precio o sin precio de API.";
+"cache_savings_ratio" = "Ahorro / coste API de las mismas solicitudes: %@×.";
+"claude_cost_directories_title" = "Carpetas de costes locales: %@";
+"claude_cost_directories_help" = "Elige carpetas de configuración de Claude ya analizadas en Este Mac. Se rechazan las declaraciones de cuentas que se solapen.";
+"claude_cost_directories_invalid" = "Elige una carpeta analizada que no se solape con otra cuenta.";
+"claude_cost_symlink" = "Esta carpeta projects es un enlace simbólico. La atribución sigue su ruta resuelta.";
+"Shared" = "Compartido";
+"Unassigned" = "Sin asignar";
+"claude_cost_unlisted_account" = "Cuenta no incluida %@";
+"Total usage is unavailable. Sign in to Kimi in a browser or the Desktop app, then refresh." = "El uso total no está disponible. Inicia sesión en Kimi en un navegador o en la app de escritorio y actualiza.";
+"≈ %@ credits/day" = "≈ %@ créditos/día";
+"Weekly reset" = "Restablecimiento semanal";
 "G W" = "G S";
 "C/G W" = "C/G S";
 "Gemini weekly" = "Gemini semanal";
 "Claude/GPT weekly" = "Claude/GPT semanal";
-"Total usage is unavailable. Sign in to Kimi in a browser or the Desktop app, then refresh." = "El uso total no está disponible. Inicia sesión en Kimi en un navegador o en la app de escritorio y actualiza.";
-"Google requires browser verification. Open gemini.google.com/usage in your signed-in browser, then refresh." = "Google requiere una verificación en el navegador. Abre gemini.google.com/usage en el navegador donde has iniciado sesión y luego actualiza.";
-"≈ %@ credits/day" = "≈ %@ créditos/día";

@@ -1826,6 +1826,7 @@
 "Gemini CLI login is no longer supported" = "Gemini CLI 不再支持登录";
 "Gemini CLI migration" = "Gemini CLI 迁移";
 "Gemini app" = "Gemini 应用";
+"Google requires browser verification. Open gemini.google.com/usage in your signed-in browser, then refresh." = "Google 要求进行浏览器验证。请在已登录的浏览器中打开 gemini.google.com/usage，然后刷新。";
 "Gemini CLI" = "Gemini CLI";
 "Gemini app limits use your browser account and are separate from Gemini CLI quotas." = "Gemini 应用的限额适用于你在浏览器中登录的账户，与 Gemini CLI 配额相互独立。";
 "Generated locally by CodexBar · Data through %@" = "由 CodexBar 本地生成 · 数据截至 %@";
@@ -2712,7 +2713,6 @@
 "Cached input is included in input; reasoning is included in output." = "缓存输入已包含在输入中；推理 Token 已包含在输出中。";
 "Recent activity" = "最近活动";
 "Sort by" = "排序依据";
-"Weekly reset" = "每周重置";
 "Ascending" = "升序";
 "Descending" = "降序";
 "Each turn includes its recorded model calls within this period. Messages sharing a turn cannot be priced separately." = "每轮包含该时间范围内记录的模型请求；同一轮中的多条消息无法分别计费。";
@@ -2865,10 +2865,22 @@
 "MiMo is rate limiting requests. Try again later." = "MiMo 正在限制请求频率。请稍后重试。";
 "MiMo request failed. Try refreshing later." = "MiMo 请求失败。请稍后尝试刷新。";
 "Skip cost refresh" = "跳过费用刷新";
+
+/* Exclusive local cost attribution and API-price cache counterfactual. */
+"cache_savings_title" = "按 API 标价估算的缓存节省";
+"cache_savings_help" = "估算相同提示词作为普通输入按 API 标价计费的差额，与订阅费用分开。缓存写入时长未知时使用一小时费率。未定价或不适用 API 价格的请求不计入。";
+"cache_savings_ratio" = "节省额 / 同批请求的 API 估算费用：%@ 倍。";
+"claude_cost_directories_title" = "本地费用目录：%@";
+"claude_cost_directories_help" = "选择“此 Mac”中已扫描的 Claude 配置目录。不允许不同账户的声明相互重叠。";
+"claude_cost_directories_invalid" = "请选择已扫描且不与其他账户重叠的目录。";
+"claude_cost_symlink" = "此 projects 目录是符号链接。归属依据解析后的路径。";
+"Shared" = "共享";
+"Unassigned" = "未分配";
+"claude_cost_unlisted_account" = "未列出的账户 %@";
+"Total usage is unavailable. Sign in to Kimi in a browser or the Desktop app, then refresh." = "无法获取总用量。请在浏览器或桌面应用中登录 Kimi，然后刷新。";
+"≈ %@ credits/day" = "每天约 %@ 额度";
+"Weekly reset" = "每周重置";
 "G W" = "G 周";
 "C/G W" = "C/G 周";
 "Gemini weekly" = "Gemini 每周";
 "Claude/GPT weekly" = "Claude/GPT 每周";
-"Total usage is unavailable. Sign in to Kimi in a browser or the Desktop app, then refresh." = "无法获取总用量。请在浏览器或桌面应用中登录 Kimi，然后刷新。";
-"Google requires browser verification. Open gemini.google.com/usage in your signed-in browser, then refresh." = "Google 要求进行浏览器验证。请在已登录的浏览器中打开 gemini.google.com/usage，然后刷新。";
-"≈ %@ credits/day" = "每天约 %@ 额度";
