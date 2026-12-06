@@ -432,6 +432,10 @@ Enterprise spend details depend on the selected source. Auto stops at the first 
 it does not import a missing monthly spend cap from a different session. Select **Web API (cookies)** for
 browser-only billing details, and enable **Show credits and extra usage** to display them.
 
+OAuth spend-only responses with a null monthly limit show **Extra usage → This month** in dollars, including zero
+spend. Their JSON cost has `limit: 0` and `period: "This month"` to represent uncapped spend; the menu has no quota
+meter and CLI text omits the cap denominator. Existing extra-usage visibility controls apply.
+
 ## Extra usage rollover
 
 For Claude spend-only accounts, positive monthly caps use the shared usage-window presentation: one Meter bar,
