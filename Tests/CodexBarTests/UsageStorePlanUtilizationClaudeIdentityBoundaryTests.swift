@@ -8,15 +8,11 @@ struct UsageStorePlanUtilizationClaudeIdentityBoundaryTests {
     @Test
     func `claude history without identity falls back to last resolved account`() async {
         let store = UsageStorePlanUtilizationTests.makeStore()
-        let snapshot = UsageSnapshot(
-            primary: RateWindow(usedPercent: 10, windowMinutes: 300, resetsAt: nil, resetDescription: nil),
-            secondary: RateWindow(usedPercent: 20, windowMinutes: 10080, resetsAt: nil, resetDescription: nil),
-            updatedAt: Date(),
-            identity: ProviderIdentitySnapshot(
-                providerID: .claude,
-                accountEmail: "alice@example.com",
-                accountOrganization: nil,
-                loginMethod: "max"))
+        let snapshot = planUsageSnapshot(session: 10, weekly: 20, identity: ProviderIdentitySnapshot(
+            providerID: .claude,
+            accountEmail: "alice@example.com",
+            accountOrganization: nil,
+            loginMethod: "max"))
         store._setSnapshotForTesting(snapshot, provider: .claude)
 
         await store.recordPlanUtilizationHistorySample(
@@ -45,7 +41,7 @@ struct UsageStorePlanUtilizationClaudeIdentityBoundaryTests {
 
         await store.recordPlanUtilizationHistorySample(
             provider: .claude,
-            snapshot: self.snapshot(usedPercent: 30),
+            snapshot: planUsageSnapshot(session: 30),
             claudeOAuthPersistentRefHash: "account-a-ref",
             claudeOAuthHistoryOwnerIdentifier: owner,
             claudeOAuthActiveAccountObservation: .stable(identity: accountIdentity),
@@ -53,7 +49,7 @@ struct UsageStorePlanUtilizationClaudeIdentityBoundaryTests {
             now: start)
         await store.recordPlanUtilizationHistorySample(
             provider: .claude,
-            snapshot: self.snapshot(usedPercent: 30),
+            snapshot: planUsageSnapshot(session: 30),
             claudeOAuthPersistentRefHash: "account-a-ref",
             claudeOAuthHistoryOwnerIdentifier: owner,
             claudeOAuthActiveAccountObservation: .stable(identity: accountIdentity),
@@ -61,7 +57,7 @@ struct UsageStorePlanUtilizationClaudeIdentityBoundaryTests {
             now: start.addingTimeInterval(30 * 60))
         await store.recordPlanUtilizationHistorySample(
             provider: .claude,
-            snapshot: self.snapshot(usedPercent: 50),
+            snapshot: planUsageSnapshot(session: 50),
             claudeOAuthHistoryOwnerIdentifier: owner,
             claudeOAuthKeychainCredentialMismatch: true,
             claudeOAuthActiveAccountObservation: .stable(identity: accountIdentity),
@@ -79,14 +75,7 @@ struct UsageStorePlanUtilizationClaudeIdentityBoundaryTests {
     @Test
     func `first sighting without keychain match is quarantined`() async {
         let store = UsageStorePlanUtilizationTests.makeStore()
-        let snapshot = UsageSnapshot(
-            primary: RateWindow(
-                usedPercent: 90,
-                windowMinutes: 300,
-                resetsAt: nil,
-                resetDescription: nil),
-            secondary: nil,
-            updatedAt: Date())
+        let snapshot = planUsageSnapshot(session: 90)
 
         await store.recordPlanUtilizationHistorySample(
             provider: .claude,
@@ -111,7 +100,7 @@ struct UsageStorePlanUtilizationClaudeIdentityBoundaryTests {
 
         await store.recordPlanUtilizationHistorySample(
             provider: .claude,
-            snapshot: self.snapshot(usedPercent: 90),
+            snapshot: planUsageSnapshot(session: 90),
             claudeOAuthHistoryOwnerIdentifier: owner,
             claudeOAuthKeychainCredentialUnavailable: true,
             claudeOAuthActiveAccountObservation: .stable(
@@ -138,7 +127,7 @@ struct UsageStorePlanUtilizationClaudeIdentityBoundaryTests {
 
         await store.recordPlanUtilizationHistorySample(
             provider: .claude,
-            snapshot: self.snapshot(usedPercent: 60),
+            snapshot: planUsageSnapshot(session: 60),
             claudeOAuthHistoryOwnerIdentifier: owner,
             claudeOAuthKeychainCredentialUnavailable: true,
             claudeOAuthActiveAccountObservation: .stable(
@@ -164,7 +153,7 @@ struct UsageStorePlanUtilizationClaudeIdentityBoundaryTests {
 
         await store.recordPlanUtilizationHistorySample(
             provider: .claude,
-            snapshot: self.snapshot(usedPercent: 90),
+            snapshot: planUsageSnapshot(session: 90),
             claudeOAuthHistoryOwnerIdentifier: owner,
             claudeOAuthKeychainCredentialAbsent: true,
             claudeOAuthActiveAccountObservation: .stable(
@@ -184,7 +173,7 @@ struct UsageStorePlanUtilizationClaudeIdentityBoundaryTests {
 
         await store.recordPlanUtilizationHistorySample(
             provider: .claude,
-            snapshot: self.snapshot(usedPercent: 80),
+            snapshot: planUsageSnapshot(session: 80),
             claudeOAuthHistoryOwnerIdentifier: owner,
             claudeOAuthKeychainCredentialAbsent: true,
             claudeOAuthActiveAccountObservation: .stable(
@@ -200,14 +189,7 @@ struct UsageStorePlanUtilizationClaudeIdentityBoundaryTests {
     @Test
     func `account change during identity capture cannot bind or write history`() async {
         let store = UsageStorePlanUtilizationTests.makeStore()
-        let snapshot = UsageSnapshot(
-            primary: RateWindow(
-                usedPercent: 90,
-                windowMinutes: 300,
-                resetsAt: nil,
-                resetDescription: nil),
-            secondary: nil,
-            updatedAt: Date())
+        let snapshot = planUsageSnapshot(session: 90)
 
         await store.recordPlanUtilizationHistorySample(
             provider: .claude,
@@ -228,14 +210,7 @@ struct UsageStorePlanUtilizationClaudeIdentityBoundaryTests {
         let owner = String(repeating: "c", count: 64)
         let key = try #require(
             UsageStore._claudeOAuthPlanUtilizationAccountKeyForTesting(historyOwnerIdentifier: owner))
-        let snapshot = UsageSnapshot(
-            primary: RateWindow(
-                usedPercent: 35,
-                windowMinutes: 300,
-                resetsAt: nil,
-                resetDescription: nil),
-            secondary: nil,
-            updatedAt: Date())
+        let snapshot = planUsageSnapshot(session: 35)
 
         await UsageStore.withActiveClaudeAccountUuidForTesting(nil) {
             await store.recordPlanUtilizationHistorySample(
@@ -258,14 +233,7 @@ struct UsageStorePlanUtilizationClaudeIdentityBoundaryTests {
         let owner = String(repeating: "d", count: 64)
         let key = try #require(
             UsageStore._claudeOAuthPlanUtilizationAccountKeyForTesting(historyOwnerIdentifier: owner))
-        let snapshot = UsageSnapshot(
-            primary: RateWindow(
-                usedPercent: 45,
-                windowMinutes: 300,
-                resetsAt: nil,
-                resetDescription: nil),
-            secondary: nil,
-            updatedAt: Date())
+        let snapshot = planUsageSnapshot(session: 45)
 
         await UsageStore.withActiveClaudeAccountUuidForTesting("claude-code-account") {
             await store.recordPlanUtilizationHistorySample(
@@ -317,16 +285,5 @@ struct UsageStorePlanUtilizationClaudeIdentityBoundaryTests {
         #expect(stable == .stable(identity: identityB))
         #expect(changed == .changed)
         #expect(unstable == .changed)
-    }
-
-    private func snapshot(usedPercent: Double) -> UsageSnapshot {
-        UsageSnapshot(
-            primary: RateWindow(
-                usedPercent: usedPercent,
-                windowMinutes: 300,
-                resetsAt: nil,
-                resetDescription: nil),
-            secondary: nil,
-            updatedAt: Date())
     }
 }
