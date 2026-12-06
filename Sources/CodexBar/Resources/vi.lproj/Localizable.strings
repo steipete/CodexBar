@@ -2891,3 +2891,4 @@
 "Total usage is unavailable. Sign in to Kimi in a browser or the Desktop app, then refresh." = "Tổng mức sử dụng không khả dụng. Đăng nhập Kimi trên trình duyệt hoặc ứng dụng máy tính rồi làm mới.";
 "Google requires browser verification. Open gemini.google.com/usage in your signed-in browser, then refresh." = "Google yêu cầu xác minh trong trình duyệt. Mở gemini.google.com/usage trong trình duyệt đã đăng nhập, rồi làm mới.";
 "≈ %@ credits/day" = "≈ %@ tín dụng/ngày";
+"Large models (monthly)" = "Mô hình lớn (hàng tháng)";

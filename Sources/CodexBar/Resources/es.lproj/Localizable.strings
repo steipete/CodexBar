@@ -2888,3 +2888,4 @@
 "Total usage is unavailable. Sign in to Kimi in a browser or the Desktop app, then refresh." = "El uso total no está disponible. Inicia sesión en Kimi en un navegador o en la app de escritorio y actualiza.";
 "Google requires browser verification. Open gemini.google.com/usage in your signed-in browser, then refresh." = "Google requiere una verificación en el navegador. Abre gemini.google.com/usage en el navegador donde has iniciado sesión y luego actualiza.";
 "≈ %@ credits/day" = "≈ %@ créditos/día";
+"Large models (monthly)" = "Modelos grandes (mensual)";
