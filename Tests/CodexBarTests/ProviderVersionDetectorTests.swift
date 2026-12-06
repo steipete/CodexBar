@@ -12,60 +12,108 @@ final class ProviderVersionDetectorTests: XCTestCase {
         let version = ProviderVersionDetector.run(
             path: "/bin/sh",
             args: ["-c", "printf 'gemini 1.2.3\\nextra\\n'"],
-            timeout: 1.0)
+            timeout: 1.0,
+            waitForExit: Self.waitForOutputAndExit)
 
         XCTAssertEqual(version, "gemini 1.2.3")
     }
 
-    func test_run_returnsNilAfterTimeout() {
-        let start = Date()
+    func test_run_alreadyExpiredDeadlineTerminatesCommand() {
         let version = ProviderVersionDetector.run(
-            path: "/bin/sh",
-            args: ["-c", "sleep 5"],
-            timeout: 0.1)
-        let duration = Date().timeIntervalSince(start)
+            path: "/usr/bin/python3",
+            args: ["-c", "import signal; signal.pause()"],
+            timeout: 0)
+        XCTAssertNil(version)
+    }
+
+    func test_run_returnsNilAfterTimeout() throws {
+        let pidFile = FileManager.default.temporaryDirectory
+            .appendingPathComponent("codexbar-version-timeout-\(UUID().uuidString)")
+        defer {
+            if let text = try? String(contentsOf: pidFile, encoding: .utf8), let pid = pid_t(text) {
+                _ = kill(pid, SIGKILL)
+            }
+            try? FileManager.default.removeItem(at: pidFile)
+        }
+        let script = """
+        import os, signal, sys
+        signal.signal(signal.SIGTERM, signal.SIG_IGN)
+        with open(sys.argv[1], "w") as handle:
+            handle.write(str(os.getpid()))
+        print("ready", flush=True)
+        signal.pause()
+        """
+        var waits: [TimeInterval] = []
+        let version = ProviderVersionDetector.run(
+            path: "/usr/bin/python3",
+            args: ["-c", script, pidFile.path],
+            timeout: 0.1,
+            waitForExit: { semaphore, output, timeout in
+                waits.append(timeout)
+                if waits.count == 1 {
+                    // Readiness, not Python startup speed, selects the deadline path.
+                    while !output.currentSnapshot().contains(0x0A) {
+                        sched_yield()
+                    }
+                    return false
+                }
+                if waits.count == 2 { return false } // Exhaust the TERM grace; require SIGKILL.
+                semaphore.wait()
+                return true
+            })
 
         XCTAssertNil(version)
-        XCTAssertLessThan(duration, 2.0)
+        XCTAssertEqual(waits, [0.1, 0.5, 1.0])
+        let pid = try XCTUnwrap(pid_t(String(contentsOf: pidFile, encoding: .utf8)))
+        XCTAssertNotEqual(kill(pid, 0), 0, "The timed-out child must be reaped")
     }
 
     func test_run_returnsOutputWhenDetachedChildKeepsPipeOpen() throws {
-        let root = FileManager.default.temporaryDirectory
-            .appendingPathComponent("codexbar-version-drain-\(UUID().uuidString)", isDirectory: true)
-        let childPIDFile = root.appendingPathComponent("child.pid")
-        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
-        defer { try? FileManager.default.removeItem(at: root) }
+        let childPIDFile = FileManager.default.temporaryDirectory
+            .appendingPathComponent("codexbar-version-drain-\(UUID().uuidString)")
         defer {
-            if let text = try? String(contentsOf: childPIDFile, encoding: .utf8),
-               let childPID = pid_t(text.trimmingCharacters(in: .whitespacesAndNewlines))
-            {
-                _ = kill(childPID, SIGKILL)
+            if let text = try? String(contentsOf: childPIDFile, encoding: .utf8), let pid = pid_t(text) {
+                _ = kill(pid, SIGKILL)
             }
+            try? FileManager.default.removeItem(at: childPIDFile)
         }
-
-        var environment = ProcessInfo.processInfo.environment
-        environment["CODEXBAR_TEST_CHILD_PID_FILE"] = childPIDFile.path
         let script = """
-        (trap '' HUP; sleep 5) &
-        child=$!
-        printf '%s' "$child" > "$CODEXBAR_TEST_CHILD_PID_FILE"
-        printf 'grok 1.2.3\\n'
+        import os, signal, sys
+        child = os.fork()
+        if child == 0:
+            signal.signal(signal.SIGHUP, signal.SIG_IGN)
+            signal.pause()
+            os._exit(0)
+        with open(sys.argv[1], "w") as handle:
+            handle.write(str(child))
+        print("grok 1.2.3", flush=True)
+        os._exit(0)
         """
-
-        let start = Date()
         let version = ProviderVersionDetector.run(
-            path: "/bin/sh",
-            args: ["-c", script],
+            path: "/usr/bin/python3",
+            args: ["-c", script, childPIDFile.path],
             timeout: 1.0,
-            environment: environment)
-        let duration = Date().timeIntervalSince(start)
+            waitForExit: Self.waitForOutputAndExit)
 
         XCTAssertEqual(version, "grok 1.2.3")
-        XCTAssertLessThan(duration, 2.0)
-        let childPID = try XCTUnwrap(
-            pid_t(String(contentsOf: childPIDFile, encoding: .utf8)
-                .trimmingCharacters(in: .whitespacesAndNewlines)))
+        let childPID = try XCTUnwrap(pid_t(String(contentsOf: childPIDFile, encoding: .utf8)))
         XCTAssertEqual(kill(childPID, 0), 0, "Descendant should still hold the inherited pipe open")
+    }
+
+    private static func waitForOutputAndExit(
+        _ semaphore: DispatchSemaphore,
+        _ output: ProcessPipeCapture,
+        _ timeout: TimeInterval) -> Bool
+    {
+        XCTAssertEqual(timeout, 1.0)
+        for _ in 0..<100 {
+            sched_yield()
+        }
+        semaphore.wait()
+        while !output.currentSnapshot().contains(0x0A), !output.reachedEOF {
+            sched_yield()
+        }
+        return true
     }
 
     override func setUp() {
@@ -80,7 +128,7 @@ final class ProviderVersionDetectorTests: XCTestCase {
 
     private final class MockDetectorState {
         var callCount = 0
-        var runDelay: TimeInterval?
+        var beforeReturn: (() -> Void)?
         var runnerResult: TTYCommandRunner.Result? = .init(
             text: "claude-code 2.1.70",
             completion: .processExited(status: 0))
@@ -89,12 +137,10 @@ final class ProviderVersionDetectorTests: XCTestCase {
         func increment() -> TTYCommandRunner.Result? {
             self.lock.lock()
             self.callCount += 1
-            let delay = self.runDelay
+            let beforeReturn = self.beforeReturn
             let res = self.runnerResult
             self.lock.unlock()
-            if let delay {
-                Thread.sleep(forTimeInterval: delay)
-            }
+            beforeReturn?()
             return res
         }
 
@@ -276,7 +322,17 @@ final class ProviderVersionDetectorTests: XCTestCase {
 
     func test_claudeVersion_coalescesConcurrentProbes() {
         let state = MockDetectorState()
-        state.runDelay = 0.1
+        let release = DispatchSemaphore(value: 0)
+        let totalThreads = 20
+        let lock = NSLock()
+        var waiting = 0
+        state.beforeReturn = { release.wait() }
+        ProviderVersionDetector.pendingDetectionWaitHook = {
+            lock.lock()
+            waiting += 1
+            if waiting == totalThreads - 1 { release.signal() }
+            lock.unlock()
+        }
         ProviderVersionDetector.whichHook = { _ in "/mock/bin/claude" }
         ProviderVersionDetector.attributesHook = { _ in
             [
@@ -289,11 +345,10 @@ final class ProviderVersionDetectorTests: XCTestCase {
             state.increment()
         }
 
-        let totalThreads = 20
         let semaphore = DispatchSemaphore(value: 0)
 
         for _ in 0..<totalThreads {
-            DispatchQueue.global().async {
+            Thread.detachNewThread {
                 let res = Self.userInitiatedClaudeVersion()
                 XCTAssertEqual(res, "claude-code 2.1.70")
                 semaphore.signal()
@@ -301,8 +356,7 @@ final class ProviderVersionDetectorTests: XCTestCase {
         }
 
         for _ in 0..<totalThreads {
-            let result = semaphore.wait(timeout: .now() + 2.0)
-            XCTAssertEqual(result, .success, "Concurrent call timed out")
+            semaphore.wait()
         }
 
         XCTAssertEqual(state.callCount, 1)
