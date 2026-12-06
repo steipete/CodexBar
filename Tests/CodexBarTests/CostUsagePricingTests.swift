@@ -33,19 +33,11 @@ struct CostUsagePricingTests {
 
     @Test
     func `unattributed codex usage stays unpriced despite a catalog collision`() throws {
-        let root = try Self.seedModelsDevCache("""
-        {
-          "openai": {
-            "id": "openai",
-            "models": {
-              "unknown": {
-                "id": "unknown",
-                "cost": { "input": 99, "output": 199 }
-              }
-            }
-          }
-        }
-        """)
+        let root = try Self.seedModelsDevCache(CostUsagePricingFixtures.catalogJSON([
+            "openai": [
+                "unknown": ["input": 99, "output": 199],
+            ],
+        ]))
 
         let cost = CostUsagePricing.codexCostUSD(
             model: CostUsagePricing.codexUnattributedModel,
@@ -59,46 +51,20 @@ struct CostUsagePricingTests {
 
     @Test
     func `codex cost resolves OpenCodex provider qualified models`() throws {
-        let root = try Self.seedModelsDevCache("""
-        {
-          "deepseek": {
-            "id": "deepseek",
-            "models": {
-              "deepseek-v4-flash": {
-                "id": "deepseek-v4-flash",
-                "cost": { "input": 0.14, "output": 0.28 }
-              }
-            }
-          },
-          "kimi-for-coding": {
-            "id": "kimi-for-coding",
-            "models": {
-              "k3": {
-                "id": "k3",
-                "cost": { "input": 0, "output": 0 }
-              }
-            }
-          },
-          "opencode": {
-            "id": "opencode",
-            "models": {
-              "deepseek-v4-flash-free": {
-                "id": "deepseek-v4-flash-free",
-                "cost": { "input": 0, "output": 0 }
-              }
-            }
-          },
-          "opencode-go": {
-            "id": "opencode-go",
-            "models": {
-              "deepseek-v4-flash": {
-                "id": "deepseek-v4-flash",
-                "cost": { "input": 0.07, "output": 0.14 }
-              }
-            }
-          }
-        }
-        """)
+        let root = try Self.seedModelsDevCache(CostUsagePricingFixtures.catalogJSON([
+            "deepseek": [
+                "deepseek-v4-flash": ["input": 0.14, "output": 0.28],
+            ],
+            "kimi-for-coding": [
+                "k3": ["input": 0, "output": 0],
+            ],
+            "opencode": [
+                "deepseek-v4-flash-free": ["input": 0, "output": 0],
+            ],
+            "opencode-go": [
+                "deepseek-v4-flash": ["input": 0.07, "output": 0.14],
+            ],
+        ]))
 
         let opencodeGo = CostUsagePricing.codexCostUSD(
             model: "opencode-go/deepseek-v4-flash",
@@ -133,28 +99,14 @@ struct CostUsagePricingTests {
 
     @Test
     func `codex cost does not cross charge an unknown provider prefix`() throws {
-        let root = try Self.seedModelsDevCache("""
-        {
-          "openai": {
-            "id": "openai",
-            "models": {
-              "deepseek-v4-flash": {
-                "id": "deepseek-v4-flash",
-                "cost": { "input": 99, "output": 199 }
-              }
-            }
-          },
-          "unlisted-route": {
-            "id": "unlisted-route",
-            "models": {
-              "deepseek-v4-flash": {
-                "id": "deepseek-v4-flash",
-                "cost": { "input": 1, "output": 1 }
-              }
-            }
-          }
-        }
-        """)
+        let root = try Self.seedModelsDevCache(CostUsagePricingFixtures.catalogJSON([
+            "openai": [
+                "deepseek-v4-flash": ["input": 99, "output": 199],
+            ],
+            "unlisted-route": [
+                "deepseek-v4-flash": ["input": 1, "output": 1],
+            ],
+        ]))
 
         let cost = CostUsagePricing.codexCostUSD(
             model: "unlisted-route/deepseek-v4-flash",
@@ -271,36 +223,17 @@ struct CostUsagePricingTests {
 
     @Test
     func `codex models dev falls back from gpt56 alias to canonical sol pricing`() throws {
-        let canonicalOnlyRoot = try Self.seedModelsDevCache("""
-        {
-          "openai": {
-            "id": "openai",
-            "models": {
-              "gpt-5.6-sol": {
-                "id": "gpt-5.6-sol",
-                "cost": { "input": 7, "output": 31 }
-              }
-            }
-          }
-        }
-        """)
-        let aliasAndCanonicalRoot = try Self.seedModelsDevCache("""
-        {
-          "openai": {
-            "id": "openai",
-            "models": {
-              "gpt-5.6": {
-                "id": "gpt-5.6",
-                "cost": { "input": 3, "output": 13 }
-              },
-              "gpt-5.6-sol": {
-                "id": "gpt-5.6-sol",
-                "cost": { "input": 7, "output": 31 }
-              }
-            }
-          }
-        }
-        """)
+        let canonicalOnlyRoot = try Self.seedModelsDevCache(CostUsagePricingFixtures.catalogJSON([
+            "openai": [
+                "gpt-5.6-sol": ["input": 7, "output": 31],
+            ],
+        ]))
+        let aliasAndCanonicalRoot = try Self.seedModelsDevCache(CostUsagePricingFixtures.catalogJSON([
+            "openai": [
+                "gpt-5.6": ["input": 3, "output": 13],
+                "gpt-5.6-sol": ["input": 7, "output": 31],
+            ],
+        ]))
 
         let canonicalFallback = CostUsagePricing.codexCostUSD(
             model: "gpt-5.6",
@@ -321,36 +254,20 @@ struct CostUsagePricingTests {
 
     @Test
     func `codex pricing key distinguishes an empty long context block from no block`() throws {
-        let withoutLongContext = try Self.modelsDevArtifact("""
-        {
-          "openai": {
-            "id": "openai",
-            "models": {
-              "gpt-5.6-sol": {
-                "id": "gpt-5.6-sol",
-                "cost": { "input": 5, "output": 30 }
-              }
-            }
-          }
-        }
-        """)
-        let withEmptyLongContext = try Self.modelsDevArtifact("""
-        {
-          "openai": {
-            "id": "openai",
-            "models": {
-              "gpt-5.6-sol": {
-                "id": "gpt-5.6-sol",
-                "cost": {
-                  "input": 5,
-                  "output": 30,
-                  "context_over_200k": {}
-                }
-              }
-            }
-          }
-        }
-        """)
+        let withoutLongContext = try Self.modelsDevArtifact(CostUsagePricingFixtures.catalogJSON([
+            "openai": [
+                "gpt-5.6-sol": ["input": 5, "output": 30],
+            ],
+        ]))
+        let withEmptyLongContext = try Self.modelsDevArtifact(CostUsagePricingFixtures.catalogJSON([
+            "openai": [
+                "gpt-5.6-sol": [
+                    "input": 5,
+                    "output": 30,
+                    "context_over_200k": [:],
+                ],
+            ],
+        ]))
 
         let withoutKey = CostUsagePricingKey.codex(
             modelsDevArtifact: withoutLongContext,
@@ -508,19 +425,11 @@ struct CostUsagePricingTests {
 
     @Test
     func `codex priority cost multiplies models dev standard pricing`() throws {
-        let root = try Self.seedModelsDevCache("""
-        {
-          "openai": {
-            "id": "openai",
-            "models": {
-              "gpt-5.6-sol": {
-                "id": "gpt-5.6-sol",
-                "cost": { "input": 5, "output": 30, "cache_read": 0.5, "cache_write": 6.25 }
-              }
-            }
-          }
-        }
-        """)
+        let root = try Self.seedModelsDevCache(CostUsagePricingFixtures.catalogJSON([
+            "openai": [
+                "gpt-5.6-sol": ["input": 5, "output": 30, "cache_read": 0.5, "cache_write": 6.25],
+            ],
+        ]))
 
         let cost = CostUsagePricing.codexPriorityCostUSD(
             model: "gpt-5.6-sol",
@@ -722,28 +631,16 @@ struct CostUsagePricingTests {
 
     @Test
     func `codex models dev pricing uses codex long context threshold`() throws {
-        let root = try Self.seedModelsDevCache("""
-        {
-          "openai": {
-            "id": "openai",
-            "models": {
-              "gpt-5.5": {
-                "id": "gpt-5.5",
-                "cost": {
-                  "input": 5,
-                  "output": 30,
-                  "cache_read": 0.5,
-                  "context_over_200k": {
-                    "input": 10,
-                    "output": 45,
-                    "cache_read": 1
-                  }
-                }
-              }
-            }
-          }
-        }
-        """)
+        let root = try Self.seedModelsDevCache(CostUsagePricingFixtures.catalogJSON([
+            "openai": [
+                "gpt-5.5": [
+                    "input": 5,
+                    "output": 30,
+                    "cache_read": 0.5,
+                    "context_over_200k": ["input": 10, "output": 45, "cache_read": 1],
+                ],
+            ],
+        ]))
 
         let atBoundary = CostUsagePricing.codexCostUSD(
             model: "gpt-5.5",
@@ -793,23 +690,15 @@ struct CostUsagePricingTests {
             cachedInputTokens: 100_000,
             outputTokens: 100,
             modelsDevCacheRoot: emptyRoot)
-        let catalogThresholdRoot = try Self.seedModelsDevCache("""
-        {
-          "openai": {
-            "id": "openai",
-            "models": {
-              "aggregate-threshold-model": {
-                "id": "aggregate-threshold-model",
-                "cost": {
-                  "input": 5,
-                  "output": 30,
-                  "context_over_200k": { "input": 10, "output": 45 }
-                }
-              }
-            }
-          }
-        }
-        """)
+        let catalogThresholdRoot = try Self.seedModelsDevCache(CostUsagePricingFixtures.catalogJSON([
+            "openai": [
+                "aggregate-threshold-model": [
+                    "input": 5,
+                    "output": 30,
+                    "context_over_200k": ["input": 10, "output": 45],
+                ],
+            ],
+        ]))
         let catalogAtThreshold = CostUsagePricing.codexCostUSD(
             aggregate: true,
             model: "aggregate-threshold-model",
@@ -835,26 +724,15 @@ struct CostUsagePricingTests {
 
     @Test
     func `codex models dev cached fallback uses long context input rate when cache read is absent`() throws {
-        let root = try Self.seedModelsDevCache("""
-        {
-          "openai": {
-            "id": "openai",
-            "models": {
-              "gpt-5.5": {
-                "id": "gpt-5.5",
-                "cost": {
-                  "input": 5,
-                  "output": 30,
-                  "context_over_200k": {
-                    "input": 10,
-                    "output": 45
-                  }
-                }
-              }
-            }
-          }
-        }
-        """)
+        let root = try Self.seedModelsDevCache(CostUsagePricingFixtures.catalogJSON([
+            "openai": [
+                "gpt-5.5": [
+                    "input": 5,
+                    "output": 30,
+                    "context_over_200k": ["input": 10, "output": 45],
+                ],
+            ],
+        ]))
 
         let cost = CostUsagePricing.codexCostUSD(
             model: "gpt-5.5",
@@ -874,32 +752,16 @@ struct CostUsagePricingTests {
 extension CostUsagePricingTests {
     @Test
     func `codex models dev uses bundled short cache rates only when catalog omits them`() throws {
-        let missingRoot = try Self.seedModelsDevCache("""
-        {
-          "openai": {
-            "id": "openai",
-            "models": {
-              "gpt-5.6-sol": {
-                "id": "gpt-5.6-sol",
-                "cost": { "input": 4, "output": 20 }
-              }
-            }
-          }
-        }
-        """)
-        let explicitZeroRoot = try Self.seedModelsDevCache("""
-        {
-          "openai": {
-            "id": "openai",
-            "models": {
-              "gpt-5.6-sol": {
-                "id": "gpt-5.6-sol",
-                "cost": { "input": 4, "output": 20, "cache_read": 0, "cache_write": 0 }
-              }
-            }
-          }
-        }
-        """)
+        let missingRoot = try Self.seedModelsDevCache(CostUsagePricingFixtures.catalogJSON([
+            "openai": [
+                "gpt-5.6-sol": ["input": 4, "output": 20],
+            ],
+        ]))
+        let explicitZeroRoot = try Self.seedModelsDevCache(CostUsagePricingFixtures.catalogJSON([
+            "openai": [
+                "gpt-5.6-sol": ["input": 4, "output": 20, "cache_read": 0, "cache_write": 0],
+            ],
+        ]))
 
         let missing = CostUsagePricing.codexCostUSD(
             model: "gpt-5.6-sol",
@@ -923,23 +785,11 @@ extension CostUsagePricingTests {
     @Test
     func `codex models dev falls back bundled long context rates when catalog omits them`() throws {
         // Catalog has short-context rates only; bundled table supplies the 272K threshold + rates.
-        let root = try Self.seedModelsDevCache("""
-        {
-          "openai": {
-            "id": "openai",
-            "models": {
-              "gpt-5.6-sol": {
-                "id": "gpt-5.6-sol",
-                "cost": {
-                  "input": 4,
-                  "output": 20,
-                  "cache_read": 0.4
-                }
-              }
-            }
-          }
-        }
-        """)
+        let root = try Self.seedModelsDevCache(CostUsagePricingFixtures.catalogJSON([
+            "openai": [
+                "gpt-5.6-sol": ["input": 4, "output": 20, "cache_read": 0.4],
+            ],
+        ]))
 
         let cost = CostUsagePricing.codexCostUSD(
             model: "gpt-5.6-sol",
@@ -955,30 +805,17 @@ extension CostUsagePricingTests {
 
     @Test
     func `codex models dev overrides every gpt56 long context token bucket`() throws {
-        let root = try Self.seedModelsDevCache("""
-        {
-          "openai": {
-            "id": "openai",
-            "models": {
-              "gpt-5.6-sol": {
-                "id": "gpt-5.6-sol",
-                "cost": {
-                  "input": 1,
-                  "output": 2,
-                  "cache_read": 0.1,
-                  "cache_write": 1.25,
-                  "context_over_200k": {
-                    "input": 11,
-                    "output": 22,
-                    "cache_read": 1.1,
-                    "cache_write": 13.75
-                  }
-                }
-              }
-            }
-          }
-        }
-        """)
+        let root = try Self.seedModelsDevCache(CostUsagePricingFixtures.catalogJSON([
+            "openai": [
+                "gpt-5.6-sol": [
+                    "input": 1,
+                    "output": 2,
+                    "cache_read": 0.1,
+                    "cache_write": 1.25,
+                    "context_over_200k": ["input": 11, "output": 22, "cache_read": 1.1, "cache_write": 13.75],
+                ],
+            ],
+        ]))
 
         let cost = CostUsagePricing.codexCostUSD(
             model: "gpt-5.6-sol",
@@ -1027,19 +864,11 @@ extension CostUsagePricingTests {
 
     @Test
     func `codex cost prefers models dev cache over bundled fallback`() throws {
-        let root = try Self.seedModelsDevCache("""
-        {
-          "openai": {
-            "id": "openai",
-            "models": {
-              "gpt-5.5": {
-                "id": "gpt-5.5",
-                "cost": { "input": 10, "output": 20, "cache_read": 1 }
-              }
-            }
-          }
-        }
-        """)
+        let root = try Self.seedModelsDevCache(CostUsagePricingFixtures.catalogJSON([
+            "openai": [
+                "gpt-5.5": ["input": 10, "output": 20, "cache_read": 1],
+            ],
+        ]))
 
         let cost = CostUsagePricing.codexCostUSD(
             model: "openai/gpt-5.5",
@@ -1054,19 +883,11 @@ extension CostUsagePricingTests {
 
     @Test
     func `codex cost lets models dev override research preview fallback`() throws {
-        let root = try Self.seedModelsDevCache("""
-        {
-          "openai": {
-            "id": "openai",
-            "models": {
-              "gpt-5.3-codex-spark": {
-                "id": "gpt-5.3-codex-spark",
-                "cost": { "input": 2, "output": 8, "cache_read": 0.2 }
-              }
-            }
-          }
-        }
-        """)
+        let root = try Self.seedModelsDevCache(CostUsagePricingFixtures.catalogJSON([
+            "openai": [
+                "gpt-5.3-codex-spark": ["input": 2, "output": 8, "cache_read": 0.2],
+            ],
+        ]))
 
         let cost = CostUsagePricing.codexCostUSD(
             model: "gpt-5.3-codex-spark",
@@ -1082,19 +903,11 @@ extension CostUsagePricingTests {
 
     @Test
     func `codex cost falls back to bundled pricing when models dev misses provider model`() throws {
-        let root = try Self.seedModelsDevCache("""
-        {
-          "anthropic": {
-            "id": "anthropic",
-            "models": {
-              "gpt-5.5": {
-                "id": "gpt-5.5",
-                "cost": { "input": 10, "output": 20, "cache_read": 1 }
-              }
-            }
-          }
-        }
-        """)
+        let root = try Self.seedModelsDevCache(CostUsagePricingFixtures.catalogJSON([
+            "anthropic": [
+                "gpt-5.5": ["input": 10, "output": 20, "cache_read": 1],
+            ],
+        ]))
 
         let cost = CostUsagePricing.codexCostUSD(
             model: "openai/gpt-5.5",
@@ -1205,30 +1018,17 @@ extension CostUsagePricingTests {
 
     @Test
     func `claude cost ignores stale sonnet46 threshold catalog after cutover`() throws {
-        let cacheRoot = try Self.seedModelsDevCache("""
-        {
-          "anthropic": {
-            "id": "anthropic",
-            "models": {
-              "claude-sonnet-4-6": {
-                "id": "claude-sonnet-4-6",
-                "cost": {
-                  "input": 3,
-                  "output": 15,
-                  "cache_read": 0.3,
-                  "cache_write": 3.75,
-                  "context_over_200k": {
-                    "input": 6,
-                    "output": 22.5,
-                    "cache_read": 0.6,
-                    "cache_write": 7.5
-                  }
-                }
-              }
-            }
-          }
-        }
-        """)
+        let cacheRoot = try Self.seedModelsDevCache(CostUsagePricingFixtures.catalogJSON([
+            "anthropic": [
+                "claude-sonnet-4-6": [
+                    "input": 3,
+                    "output": 15,
+                    "cache_read": 0.3,
+                    "cache_write": 3.75,
+                    "context_over_200k": ["input": 6, "output": 22.5, "cache_read": 0.6, "cache_write": 7.5],
+                ],
+            ],
+        ]))
         let cost = CostUsagePricing.claudeCostUSD(
             model: "claude-sonnet-4-6",
             inputTokens: 240_000,
@@ -1262,30 +1062,17 @@ extension CostUsagePricingTests {
 
     @Test
     func `claude cost applies long context rates across cache write durations`() throws {
-        let cacheRoot = try Self.seedModelsDevCache("""
-        {
-          "anthropic": {
-            "id": "anthropic",
-            "models": {
-              "claude-threshold-model": {
-                "id": "claude-threshold-model",
-                "cost": {
-                  "input": 3,
-                  "output": 15,
-                  "cache_read": 0.3,
-                  "cache_write": 3.75,
-                  "context_over_200k": {
-                    "input": 6,
-                    "output": 22.5,
-                    "cache_read": 0.6,
-                    "cache_write": 7.5
-                  }
-                }
-              }
-            }
-          }
-        }
-        """)
+        let cacheRoot = try Self.seedModelsDevCache(CostUsagePricingFixtures.catalogJSON([
+            "anthropic": [
+                "claude-threshold-model": [
+                    "input": 3,
+                    "output": 15,
+                    "cache_read": 0.3,
+                    "cache_write": 3.75,
+                    "context_over_200k": ["input": 6, "output": 22.5, "cache_read": 0.6, "cache_write": 7.5],
+                ],
+            ],
+        ]))
         let cost = CostUsagePricing.claudeCostUSD(
             model: "claude-threshold-model",
             inputTokens: 0,
@@ -1326,30 +1113,17 @@ extension CostUsagePricingTests {
 
     @Test
     func `claude cost prefers models dev cache with threshold pricing`() throws {
-        let root = try Self.seedModelsDevCache("""
-        {
-          "anthropic": {
-            "id": "anthropic",
-            "models": {
-              "claude-sonnet-4-6": {
-                "id": "claude-sonnet-4-6",
-                "cost": {
-                  "input": 3,
-                  "output": 15,
-                  "cache_read": 0.3,
-                  "cache_write": 3.75,
-                  "context_over_200k": {
-                    "input": 6,
-                    "output": 22.5,
-                    "cache_read": 0.6,
-                    "cache_write": 7.5
-                  }
-                }
-              }
-            }
-          }
-        }
-        """)
+        let root = try Self.seedModelsDevCache(CostUsagePricingFixtures.catalogJSON([
+            "anthropic": [
+                "claude-sonnet-4-6": [
+                    "input": 3,
+                    "output": 15,
+                    "cache_read": 0.3,
+                    "cache_write": 3.75,
+                    "context_over_200k": ["input": 6, "output": 22.5, "cache_read": 0.6, "cache_write": 7.5],
+                ],
+            ],
+        ]))
 
         let cost = CostUsagePricing.claudeCostUSD(
             model: "claude-sonnet-4-6",
@@ -1368,50 +1142,21 @@ extension CostUsagePricingTests {
 
     @Test
     func `claude cost prices bare first-party model IDs from vendor catalogs`() throws {
-        let root = try Self.seedModelsDevCache("""
-        {
-          "anthropic": {
-            "id": "anthropic",
-            "models": {
-              "claude-sonnet-4-6": {
-                "id": "claude-sonnet-4-6",
-                "cost": { "input": 3, "output": 15 }
-              },
-              "deepseek-v4-flash": {
-                "id": "deepseek-v4-flash",
-                "cost": { "input": 99, "output": 199 }
-              }
-            }
-          },
-          "openai": {
-            "id": "openai",
-            "models": {
-              "claude-sonnet-4-6": {
-                "id": "claude-sonnet-4-6",
-                "cost": { "input": 1, "output": 2 }
-              }
-            }
-          },
-          "deepseek": {
-            "id": "deepseek",
-            "models": {
-              "deepseek-v4-flash": {
-                "id": "deepseek-v4-flash",
-                "cost": { "input": 0.14, "output": 0.28 }
-              }
-            }
-          },
-          "opencode-go": {
-            "id": "opencode-go",
-            "models": {
-              "deepseek-v4-flash": {
-                "id": "deepseek-v4-flash",
-                "cost": { "input": 0.07, "output": 0.14 }
-              }
-            }
-          }
-        }
-        """)
+        let root = try Self.seedModelsDevCache(CostUsagePricingFixtures.catalogJSON([
+            "anthropic": [
+                "claude-sonnet-4-6": ["input": 3, "output": 15],
+                "deepseek-v4-flash": ["input": 99, "output": 199],
+            ],
+            "openai": [
+                "claude-sonnet-4-6": ["input": 1, "output": 2],
+            ],
+            "deepseek": [
+                "deepseek-v4-flash": ["input": 0.14, "output": 0.28],
+            ],
+            "opencode-go": [
+                "deepseek-v4-flash": ["input": 0.07, "output": 0.14],
+            ],
+        ]))
 
         let bare = CostUsagePricing.claudeCostUSD(
             model: "deepseek-v4-flash",
@@ -1455,28 +1200,14 @@ extension CostUsagePricingTests {
 
     @Test
     func `claude cost rejects an ambiguous bare model catalog collision`() throws {
-        let root = try Self.seedModelsDevCache("""
-        {
-          "openai": {
-            "id": "openai",
-            "models": {
-              "shared-model": {
-                "id": "shared-model",
-                "cost": { "input": 1, "output": 2 }
-              }
-            }
-          },
-          "google": {
-            "id": "google",
-            "models": {
-              "shared-model": {
-                "id": "shared-model",
-                "cost": { "input": 3, "output": 4 }
-              }
-            }
-          }
-        }
-        """)
+        let root = try Self.seedModelsDevCache(CostUsagePricingFixtures.catalogJSON([
+            "openai": [
+                "shared-model": ["input": 1, "output": 2],
+            ],
+            "google": [
+                "shared-model": ["input": 3, "output": 4],
+            ],
+        ]))
 
         let cost = CostUsagePricing.claudeCostUSD(
             model: "shared-model",
@@ -1491,19 +1222,11 @@ extension CostUsagePricingTests {
 
     @Test
     func `claude cost does not cross charge a prefixed route onto first-party rates`() throws {
-        let root = try Self.seedModelsDevCache("""
-        {
-          "deepseek": {
-            "id": "deepseek",
-            "models": {
-              "deepseek-v4-flash": {
-                "id": "deepseek-v4-flash",
-                "cost": { "input": 0.14, "output": 0.28 }
-              }
-            }
-          }
-        }
-        """)
+        let root = try Self.seedModelsDevCache(CostUsagePricingFixtures.catalogJSON([
+            "deepseek": [
+                "deepseek-v4-flash": ["input": 0.14, "output": 0.28],
+            ],
+        ]))
 
         let cost = CostUsagePricing.claudeCostUSD(
             model: "opencode-go/deepseek-v4-flash",

@@ -1,9 +1,9 @@
 import Foundation
+import Testing
+@testable import CodexBarCore
 #if canImport(FoundationNetworking)
 import FoundationNetworking
 #endif
-import Testing
-@testable import CodexBarCore
 
 struct ModelsDevPricingTests {
     @Test
@@ -161,22 +161,14 @@ extension ModelsDevPricingTests {
             catalog: Self.fixtureCatalog(),
             fetchedAt: now.addingTimeInterval(-901),
             cacheRoot: root)
-        let refreshed = Data("""
-        {
-          "openai": {
-            "id": "openai",
-            "models": {
-              "gpt-new": { "id": "gpt-new", "cost": { "input": 2, "output": 8 } }
-            }
-          },
-          "anthropic": {
-            "id": "anthropic",
-            "models": {
-              "claude-new": { "id": "claude-new", "cost": { "input": 3, "output": 15 } }
-            }
-          }
-        }
-        """.utf8)
+        let refreshed = try Data(CostUsagePricingFixtures.catalogJSON([
+            "openai": [
+                "gpt-new": ["input": 2, "output": 8],
+            ],
+            "anthropic": [
+                "claude-new": ["input": 3, "output": 15],
+            ],
+        ]).utf8)
         let transport = TrackingTransport(result: .success((refreshed, Self.response(status: 200))))
         let client = ModelsDevClient(transport: transport)
 
@@ -229,22 +221,14 @@ extension ModelsDevPricingTests {
     func `known requested model does not mask an unresolved unknown model`() async throws {
         let root = try Self.cacheRoot()
         let now = Date(timeIntervalSince1970: 25000)
-        let catalog = try Self.catalog("""
-        {
-          "openai": {
-            "id": "openai",
-            "models": {
-              "already-priced": { "id": "already-priced", "cost": { "input": 1, "output": 2 } }
-            }
-          },
-          "anthropic": {
-            "id": "anthropic",
-            "models": {
-              "catalog-anchor": { "id": "catalog-anchor", "cost": { "input": 3, "output": 4 } }
-            }
-          }
-        }
-        """)
+        let catalog = try Self.catalog(CostUsagePricingFixtures.catalogJSON([
+            "openai": [
+                "already-priced": ["input": 1, "output": 2],
+            ],
+            "anthropic": [
+                "catalog-anchor": ["input": 3, "output": 4],
+            ],
+        ]))
         ModelsDevCache.save(
             catalog: catalog,
             fetchedAt: now.addingTimeInterval(-901),
@@ -268,18 +252,14 @@ extension ModelsDevPricingTests {
     func `pricing added by a completed background refresh requests a rescan`() async throws {
         let root = try Self.cacheRoot()
         let now = Date(timeIntervalSince1970: 30000)
-        let refreshed = Data("""
-        {
-          "openai": {
-            "id": "openai",
-            "models": { "gpt-new": { "id": "gpt-new", "cost": { "input": 2, "output": 8 } } }
-          },
-          "anthropic": {
-            "id": "anthropic",
-            "models": { "claude-new": { "id": "claude-new", "cost": { "input": 3, "output": 15 } } }
-          }
-        }
-        """.utf8)
+        let refreshed = try Data(CostUsagePricingFixtures.catalogJSON([
+            "openai": [
+                "gpt-new": ["input": 2, "output": 8],
+            ],
+            "anthropic": [
+                "claude-new": ["input": 3, "output": 15],
+            ],
+        ]).utf8)
         let refreshedCatalog = try JSONDecoder().decode(ModelsDevCatalog.self, from: refreshed)
         ModelsDevCache.save(catalog: refreshedCatalog, fetchedAt: now, cacheRoot: root)
         let transport = TrackingTransport(result: .failure(MockError.failed))
@@ -425,21 +405,17 @@ extension ModelsDevPricingTests {
     }
 
     @Test
-    func `failed cache save does not report pricing available`() async {
+    func `failed cache save does not report pricing available`() async throws {
         let root = URL(fileURLWithPath: "/dev/null", isDirectory: true)
         let now = Date(timeIntervalSince1970: 50000)
-        let refreshed = Data("""
-        {
-          "openai": {
-            "id": "openai",
-            "models": { "gpt-new": { "id": "gpt-new", "cost": { "input": 2, "output": 8 } } }
-          },
-          "anthropic": {
-            "id": "anthropic",
-            "models": { "claude-new": { "id": "claude-new", "cost": { "input": 3, "output": 15 } } }
-          }
-        }
-        """.utf8)
+        let refreshed = try Data(CostUsagePricingFixtures.catalogJSON([
+            "openai": [
+                "gpt-new": ["input": 2, "output": 8],
+            ],
+            "anthropic": [
+                "claude-new": ["input": 3, "output": 15],
+            ],
+        ]).utf8)
 
         let outcome = await ModelsDevPricingPipeline.refreshForUnknownModelsIfNeeded(
             providerID: "openai",
@@ -458,41 +434,18 @@ extension ModelsDevPricingTests {
         let old = Date(timeIntervalSince1970: 1)
         try ModelsDevCache.save(catalog: Self.fixtureCatalog(), fetchedAt: old, cacheRoot: root)
 
-        let partialCatalog = Data("""
-        {
-          "openai": {
-            "id": "openai",
-            "models": {
-              "shared-model": {
-                "id": "shared-model",
-                "cost": { "input": 99, "output": 99 }
-              },
-              "provider-a-new": {
-                "id": "provider-a-new",
-                "cost": { "input": 7, "output": 8 }
-              }
-            }
-          },
-          "anthropic": {
-            "id": "anthropic",
-            "models": {
-              "shared-model": {
-                "id": "shared-model",
-                "cost": { "input": 99, "output": 99 }
-              }
-            }
-          },
-          "google-vertex-anthropic": {
-            "id": "google-vertex-anthropic",
-            "models": {
-              "claude-sonnet-4-6": {
-                "id": "claude-sonnet-4-6",
-                "cost": { "input": 99, "output": 99 }
-              }
-            }
-          }
-        }
-        """.utf8)
+        let partialCatalog = try Data(CostUsagePricingFixtures.catalogJSON([
+            "openai": [
+                "shared-model": ["input": 99, "output": 99],
+                "provider-a-new": ["input": 7, "output": 8],
+            ],
+            "anthropic": [
+                "shared-model": ["input": 99, "output": 99],
+            ],
+            "google-vertex-anthropic": [
+                "claude-sonnet-4-6": ["input": 99, "output": 99],
+            ],
+        ]).utf8)
         await ModelsDevPricingPipeline.refreshIfNeeded(
             now: Date(timeIntervalSince1970: 1 + ModelsDevCache.ttlSeconds + 1),
             cacheRoot: root,
@@ -521,58 +474,33 @@ extension ModelsDevPricingTests {
     func `accumulated fallback models do not freeze later refreshes`() async throws {
         let root = try Self.cacheRoot()
         let old = Date(timeIntervalSince1970: 1)
-        let cachedCatalog = try Self.catalog("""
-        {
-          "openai": {
-            "id": "openai",
-            "models": {
-              "provider-a-old": { "id": "provider-a-old", "cost": { "input": 1, "output": 2 } }
-            }
-          },
-          "anthropic": {
-            "id": "anthropic",
-            "models": {
-              "provider-b-old": { "id": "provider-b-old", "cost": { "input": 3, "output": 4 } }
-            }
-          },
-          "stale-a": {
-            "id": "stale-a",
-            "models": {
-              "model-a": { "id": "model-a", "cost": { "input": 5, "output": 6 } }
-            }
-          },
-          "stale-b": {
-            "id": "stale-b",
-            "models": {
-              "model-b": { "id": "model-b", "cost": { "input": 7, "output": 8 } }
-            }
-          },
-          "stale-c": {
-            "id": "stale-c",
-            "models": {
-              "model-c": { "id": "model-c", "cost": { "input": 9, "output": 10 } }
-            }
-          }
-        }
-        """)
+        let cachedCatalog = try Self.catalog(CostUsagePricingFixtures.catalogJSON([
+            "openai": [
+                "provider-a-old": ["input": 1, "output": 2],
+            ],
+            "anthropic": [
+                "provider-b-old": ["input": 3, "output": 4],
+            ],
+            "stale-a": [
+                "model-a": ["input": 5, "output": 6],
+            ],
+            "stale-b": [
+                "model-b": ["input": 7, "output": 8],
+            ],
+            "stale-c": [
+                "model-c": ["input": 9, "output": 10],
+            ],
+        ]))
         ModelsDevCache.save(catalog: cachedCatalog, fetchedAt: old, cacheRoot: root)
 
-        let fetchedCatalog = Data("""
-        {
-          "openai": {
-            "id": "openai",
-            "models": {
-              "provider-a-new": { "id": "provider-a-new", "cost": { "input": 11, "output": 12 } }
-            }
-          },
-          "anthropic": {
-            "id": "anthropic",
-            "models": {
-              "provider-b-new": { "id": "provider-b-new", "cost": { "input": 13, "output": 14 } }
-            }
-          }
-        }
-        """.utf8)
+        let fetchedCatalog = try Data(CostUsagePricingFixtures.catalogJSON([
+            "openai": [
+                "provider-a-new": ["input": 11, "output": 12],
+            ],
+            "anthropic": [
+                "provider-b-new": ["input": 13, "output": 14],
+            ],
+        ]).utf8)
         await ModelsDevPricingPipeline.refreshIfNeeded(
             now: Date(timeIntervalSince1970: 1 + ModelsDevCache.ttlSeconds + 1),
             cacheRoot: root,
@@ -715,45 +643,19 @@ extension ModelsDevPricingTests {
         let old = Date(timeIntervalSince1970: 1)
         try ModelsDevCache.save(catalog: Self.fixtureCatalog(), fetchedAt: old, cacheRoot: root)
 
-        let partialCatalog = Data("""
-        {
-          "openai": {
-            "id": "openai",
-            "models": {
-              "gpt-4o-mini": {
-                "id": "gpt-4o-mini",
-                "cost": { "input": 99 }
-              },
-              "shared-model": {
-                "id": "shared-model",
-                "cost": { "input": 99, "output": 99 }
-              }
-            }
-          },
-          "anthropic": {
-            "id": "anthropic",
-            "models": {
-              "claude-sonnet-4-6": {
-                "id": "claude-sonnet-4-6",
-                "cost": { "input": 99, "output": 99 }
-              },
-              "shared-model": {
-                "id": "shared-model",
-                "cost": { "input": 99, "output": 99 }
-              }
-            }
-          },
-          "google-vertex-anthropic": {
-            "id": "google-vertex-anthropic",
-            "models": {
-              "claude-sonnet-4-6": {
-                "id": "claude-sonnet-4-6",
-                "cost": { "input": 99, "output": 99 }
-              }
-            }
-          }
-        }
-        """.utf8)
+        let partialCatalog = try Data(CostUsagePricingFixtures.catalogJSON([
+            "openai": [
+                "gpt-4o-mini": ["input": 99],
+                "shared-model": ["input": 99, "output": 99],
+            ],
+            "anthropic": [
+                "claude-sonnet-4-6": ["input": 99, "output": 99],
+                "shared-model": ["input": 99, "output": 99],
+            ],
+            "google-vertex-anthropic": [
+                "claude-sonnet-4-6": ["input": 99, "output": 99],
+            ],
+        ]).utf8)
         await ModelsDevPricingPipeline.refreshIfNeeded(
             now: Date(timeIntervalSince1970: 1 + ModelsDevCache.ttlSeconds + 1),
             cacheRoot: root,
@@ -777,78 +679,32 @@ extension ModelsDevPricingTests {
     func `refresh updates cache when fetched catalog canonicalizes alias model id`() async throws {
         let root = try Self.cacheRoot()
         let old = Date(timeIntervalSince1970: 1)
-        let cachedCatalog = try Self.catalog("""
-        {
-          "openai": {
-            "id": "openai",
-            "models": {
-              "gpt-4o-mini": {
-                "id": "gpt-4o-mini",
-                "cost": { "input": 0.15, "output": 0.6 }
-              }
-            }
-          },
-          "anthropic": {
-            "id": "anthropic",
-            "models": {
-              "claude-sonnet-4-6": {
-                "id": "claude-sonnet-4-6",
-                "cost": { "input": 3, "output": 15 }
-              }
-            }
-          },
-          "google-vertex-anthropic": {
-            "id": "google-vertex-anthropic",
-            "models": {
-              "snapshot-model@20250101": {
-                "id": "snapshot-model@20250101",
-                "cost": { "input": 3.1, "output": 15.1 }
-              }
-            }
-          }
-        }
-        """)
+        let cachedCatalog = try Self.catalog(CostUsagePricingFixtures.catalogJSON([
+            "openai": [
+                "gpt-4o-mini": ["input": 0.15, "output": 0.6],
+            ],
+            "anthropic": [
+                "claude-sonnet-4-6": ["input": 3, "output": 15],
+            ],
+            "google-vertex-anthropic": [
+                "snapshot-model@20250101": ["input": 3.1, "output": 15.1],
+            ],
+        ]))
         ModelsDevCache.save(catalog: cachedCatalog, fetchedAt: old, cacheRoot: root)
 
-        let canonicalizedCatalog = Data("""
-        {
-          "openai": {
-            "id": "openai",
-            "models": {
-              "gpt-4o-mini": {
-                "id": "gpt-4o-mini",
-                "cost": { "input": 99, "output": 99 }
-              },
-              "shared-model": {
-                "id": "shared-model",
-                "cost": { "input": 99, "output": 99 }
-              }
-            }
-          },
-          "anthropic": {
-            "id": "anthropic",
-            "models": {
-              "claude-sonnet-4-6": {
-                "id": "claude-sonnet-4-6",
-                "cost": { "input": 99, "output": 99 }
-              },
-              "shared-model": {
-                "id": "shared-model",
-                "cost": { "input": 99, "output": 99 }
-              }
-            }
-          },
-          "google-vertex-anthropic": {
-            "id": "google-vertex-anthropic",
-            "models": {
-              "snapshot-model-20250101": {
-                "id": "snapshot-model-20250101",
-                "cost": { "input": 99, "output": 99 }
-              }
-            }
-          }
-        }
-        """.utf8)
+        let canonicalizedCatalog = try Data(CostUsagePricingFixtures.catalogJSON([
+            "openai": [
+                "gpt-4o-mini": ["input": 99, "output": 99],
+                "shared-model": ["input": 99, "output": 99],
+            ],
+            "anthropic": [
+                "claude-sonnet-4-6": ["input": 99, "output": 99],
+                "shared-model": ["input": 99, "output": 99],
+            ],
+            "google-vertex-anthropic": [
+                "snapshot-model-20250101": ["input": 99, "output": 99],
+            ],
+        ]).utf8)
         await ModelsDevPricingPipeline.refreshIfNeeded(
             now: Date(timeIntervalSince1970: 1 + ModelsDevCache.ttlSeconds + 1),
             cacheRoot: root,
@@ -870,32 +726,16 @@ extension ModelsDevPricingTests {
 
     @Test
     func `fallback merge treats default alias as the canonical base model`() throws {
-        let cachedCatalog = try Self.catalog("""
-        {
-          "anthropic": {
-            "id": "anthropic",
-            "models": {
-              "base-model@default": {
-                "id": "base-model@default",
-                "cost": { "input": 3, "output": 15 }
-              }
-            }
-          }
-        }
-        """)
-        let refreshedCatalog = try Self.catalog("""
-        {
-          "anthropic": {
-            "id": "anthropic",
-            "models": {
-              "base-model": {
-                "id": "base-model",
-                "cost": { "input": 99, "output": 100 }
-              }
-            }
-          }
-        }
-        """)
+        let cachedCatalog = try Self.catalog(CostUsagePricingFixtures.catalogJSON([
+            "anthropic": [
+                "base-model@default": ["input": 3, "output": 15],
+            ],
+        ]))
+        let refreshedCatalog = try Self.catalog(CostUsagePricingFixtures.catalogJSON([
+            "anthropic": [
+                "base-model": ["input": 99, "output": 100],
+            ],
+        ]))
 
         let merged = refreshedCatalog.mergingFallbackPricing(from: cachedCatalog)
         let aliasLookup = try #require(merged.pricing(
@@ -908,32 +748,16 @@ extension ModelsDevPricingTests {
 
     @Test
     func `fallback merge treats provider version alias as the canonical base model`() throws {
-        let cachedCatalog = try Self.catalog("""
-        {
-          "openai": {
-            "id": "openai",
-            "models": {
-              "openai/base-model-v1:0": {
-                "id": "openai/base-model-v1:0",
-                "cost": { "input": 3, "output": 15 }
-              }
-            }
-          }
-        }
-        """)
-        let refreshedCatalog = try Self.catalog("""
-        {
-          "openai": {
-            "id": "openai",
-            "models": {
-              "base-model": {
-                "id": "base-model",
-                "cost": { "input": 99, "output": 100 }
-              }
-            }
-          }
-        }
-        """)
+        let cachedCatalog = try Self.catalog(CostUsagePricingFixtures.catalogJSON([
+            "openai": [
+                "openai/base-model-v1:0": ["input": 3, "output": 15],
+            ],
+        ]))
+        let refreshedCatalog = try Self.catalog(CostUsagePricingFixtures.catalogJSON([
+            "openai": [
+                "base-model": ["input": 99, "output": 100],
+            ],
+        ]))
 
         let merged = refreshedCatalog.mergingFallbackPricing(from: cachedCatalog)
         let aliasLookup = try #require(merged.pricing(
@@ -948,52 +772,24 @@ extension ModelsDevPricingTests {
     func `refresh keeps historical pinned pricing while accepting a new snapshot`() async throws {
         let root = try Self.cacheRoot()
         let old = Date(timeIntervalSince1970: 1)
-        let cachedCatalog = try Self.catalog("""
-        {
-          "google-vertex-anthropic": {
-            "id": "google-vertex-anthropic",
-            "models": {
-              "snapshot-model@20250101": {
-                "id": "snapshot-model@20250101",
-                "cost": { "input": 3, "output": 15 }
-              }
-            }
-          }
-        }
-        """)
+        let cachedCatalog = try Self.catalog(CostUsagePricingFixtures.catalogJSON([
+            "google-vertex-anthropic": [
+                "snapshot-model@20250101": ["input": 3, "output": 15],
+            ],
+        ]))
         ModelsDevCache.save(catalog: cachedCatalog, fetchedAt: old, cacheRoot: root)
 
-        let fetchedCatalog = Data("""
-        {
-          "openai": {
-            "id": "openai",
-            "models": {
-              "provider-a-anchor": {
-                "id": "provider-a-anchor",
-                "cost": { "input": 1, "output": 2 }
-              }
-            }
-          },
-          "anthropic": {
-            "id": "anthropic",
-            "models": {
-              "provider-b-anchor": {
-                "id": "provider-b-anchor",
-                "cost": { "input": 3, "output": 4 }
-              }
-            }
-          },
-          "google-vertex-anthropic": {
-            "id": "google-vertex-anthropic",
-            "models": {
-              "snapshot-model@20250201": {
-                "id": "snapshot-model@20250201",
-                "cost": { "input": 99, "output": 99 }
-              }
-            }
-          }
-        }
-        """.utf8)
+        let fetchedCatalog = try Data(CostUsagePricingFixtures.catalogJSON([
+            "openai": [
+                "provider-a-anchor": ["input": 1, "output": 2],
+            ],
+            "anthropic": [
+                "provider-b-anchor": ["input": 3, "output": 4],
+            ],
+            "google-vertex-anthropic": [
+                "snapshot-model@20250201": ["input": 99, "output": 99],
+            ],
+        ]).utf8)
         await ModelsDevPricingPipeline.refreshIfNeeded(
             now: Date(timeIntervalSince1970: 1 + ModelsDevCache.ttlSeconds + 1),
             cacheRoot: root,
@@ -1041,28 +837,14 @@ extension ModelsDevPricingTests {
         """)
         ModelsDevCache.save(catalog: cachedCatalog, fetchedAt: old, cacheRoot: root)
 
-        let fetchedCatalog = Data("""
-        {
-          "openai": {
-            "id": "openai",
-            "models": {
-              "snapshot-model": {
-                "id": "snapshot-model",
-                "cost": { "input": 99, "output": 99 }
-              }
-            }
-          },
-          "anthropic": {
-            "id": "anthropic",
-            "models": {
-              "provider-b-anchor": {
-                "id": "provider-b-anchor",
-                "cost": { "input": 3, "output": 4 }
-              }
-            }
-          }
-        }
-        """.utf8)
+        let fetchedCatalog = try Data(CostUsagePricingFixtures.catalogJSON([
+            "openai": [
+                "snapshot-model": ["input": 99, "output": 99],
+            ],
+            "anthropic": [
+                "provider-b-anchor": ["input": 3, "output": 4],
+            ],
+        ]).utf8)
         await ModelsDevPricingPipeline.refreshIfNeeded(
             now: Date(timeIntervalSince1970: 1 + ModelsDevCache.ttlSeconds + 1),
             cacheRoot: root,
@@ -1084,23 +866,12 @@ extension ModelsDevPricingTests {
 
     @Test
     func `compact snapshot alias prefers snapshot pricing over base pricing`() throws {
-        let catalog = try Self.catalog("""
-        {
-          "openai": {
-            "id": "openai",
-            "models": {
-              "snapshot-model": {
-                "id": "snapshot-model",
-                "cost": { "input": 99, "output": 100 }
-              },
-              "snapshot-model-20250101": {
-                "id": "snapshot-model-20250101",
-                "cost": { "input": 3, "output": 15 }
-              }
-            }
-          }
-        }
-        """)
+        let catalog = try Self.catalog(CostUsagePricingFixtures.catalogJSON([
+            "openai": [
+                "snapshot-model": ["input": 99, "output": 100],
+                "snapshot-model-20250101": ["input": 3, "output": 15],
+            ],
+        ]))
 
         let lookup = try #require(catalog.pricing(
             providerID: "openai",
@@ -1132,28 +903,14 @@ extension ModelsDevPricingTests {
         """)
         ModelsDevCache.save(catalog: cachedCatalog, fetchedAt: old, cacheRoot: root)
 
-        let fetchedCatalog = Data("""
-        {
-          "openai": {
-            "id": "openai",
-            "models": {
-              "gpt-4o-mini": {
-                "id": "gpt-4o-mini",
-                "cost": { "input": 99, "output": 99 }
-              }
-            }
-          },
-          "anthropic": {
-            "id": "anthropic",
-            "models": {
-              "provider-b-anchor": {
-                "id": "provider-b-anchor",
-                "cost": { "input": 3, "output": 4 }
-              }
-            }
-          }
-        }
-        """.utf8)
+        let fetchedCatalog = try Data(CostUsagePricingFixtures.catalogJSON([
+            "openai": [
+                "gpt-4o-mini": ["input": 99, "output": 99],
+            ],
+            "anthropic": [
+                "provider-b-anchor": ["input": 3, "output": 4],
+            ],
+        ]).utf8)
         await ModelsDevPricingPipeline.refreshIfNeeded(
             now: Date(timeIntervalSince1970: 1 + ModelsDevCache.ttlSeconds + 1),
             cacheRoot: root,
