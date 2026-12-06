@@ -150,6 +150,131 @@ struct CostUsageClaudeReportWireTests {
     }
 
     @Test
+    func `stale or corrupt refresh metadata cannot override a replaced report`() throws {
+        let fixture = try Fixture(count: 8)
+        defer { fixture.cleanup() }
+        let memo = CostUsageClaudeReportMemo()
+        func store(_ key: CostUsageClaudeReportMemoKey, report: CostUsageDailyReport) {
+            memo.store(
+                provider: .claude,
+                canonicalCachePath: fixture.cacheURL.path,
+                sourceInventory: [:],
+                reportKey: key,
+                report: report,
+                hasWindowScopedRows: true)
+        }
+        var key = fixture.envelope.reportKey
+        store(key, report: fixture.envelope.report)
+        key.cacheArtifactStamp = CostUsageClaudeFileStamp(
+            fileID: "first", size: 1, modifiedSeconds: 1, modifiedNanoseconds: 0)
+        store(key, report: fixture.envelope.report)
+        let metadataURL = fixture.memoURL.appendingPathExtension("metadata")
+        let staleMetadata = try Data(contentsOf: metadataURL)
+        key.cacheArtifactStamp = CostUsageClaudeFileStamp(
+            fileID: "second", size: 2, modifiedSeconds: 2, modifiedNanoseconds: 0)
+        let replacement = CostUsageDailyReport(data: [], summary: nil, quotaSlices: [
+            CostUsageTimedEntry(timestamp: Date(timeIntervalSince1970: 0), totalTokens: 999, costUSD: 1),
+        ])
+        store(key, report: replacement)
+        try staleMetadata.write(to: metadataURL, options: .atomic)
+        #expect(fixture.load()?.reportKey == key)
+        #expect(fixture.load()?.report.quotaSlices == replacement.quotaSlices)
+        try Data("invalid".utf8).write(to: metadataURL, options: .atomic)
+        #expect(fixture.load()?.reportKey == key)
+        #expect(fixture.load()?.report.quotaSlices == replacement.quotaSlices)
+    }
+
+    @Test
+    func `progress only refreshes persist small metadata without reencoding report contents`() throws {
+        let fixture = try CostUsageClaudeWriteAmplificationTests.Fixture(rowCount: 24000)
+        defer { fixture.env.cleanup() }
+        let source = fixture.env.claudeProjectsRoot.appendingPathComponent("session.jsonl")
+        func append(_ text: String) throws {
+            let handle = try FileHandle(forWritingTo: source)
+            defer { try? handle.close() }
+            try handle.seekToEnd()
+            try handle.write(contentsOf: Data(text.utf8))
+        }
+        for (index, context) in [CostUsageReportContext.regular, .spendDashboard].enumerated() {
+            let initial = try fixture.load(context: context, includeBreakdowns: true)
+            let memoURL = CostUsageClaudeReportMemo.reportMemoFileURL(cacheFileURL: fixture.cacheURL(context: context))
+            let bytes = try Data(contentsOf: memoURL)
+            let work = ReportWorkCounter()
+            let observeHeader: @Sendable (Data) -> Data = { work.header($0) }
+            let observeWrites: @Sendable (Int) -> Void = { work.write($0) }
+            try CostUsageClaudeFragments.$encodedHeaderStorageForTesting.withValue(observeHeader) {
+                try CostUsageClaudeArtifactWriter.$observeWrittenBytesForTesting.withValue(observeWrites) {
+                    for cycle in 1...3 {
+                        try append("{\"type\":\"progress\"}\n")
+                        let report = try fixture.load(context: context, cycle: cycle, includeBreakdowns: true)
+                        #expect(report.data == initial.data)
+                        #expect(report.hourly == initial.hourly)
+                        #expect(report.quotaSlices == initial.quotaSlices)
+                        #expect(try Data(contentsOf: memoURL) == bytes)
+                    }
+                }
+            }
+            print("[claude-memo-progress] context=\(context) rows=24000 memoBytes=\(bytes.count) " +
+                "refreshes=3 headerEncodes=\(work.snapshot().encodes) " +
+                "encodedBytes=\(work.snapshot().encodedBytes) writtenBytes=\(work.snapshot().writtenBytes)")
+            #expect(work.snapshot().encodes == 0)
+            #expect(work.snapshot().writtenBytes == 0)
+            let warm = try #require(CostUsageClaudeReportMemo.shared.entry(
+                provider: .claude,
+                canonicalCachePath: fixture.cacheURL(context: context)
+                    .standardizedFileURL.resolvingSymlinksInPath().path))
+            let fingerprintBytes = try #require(warm.contentFingerprint).count
+            let metadataBytes = try Data(contentsOf: memoURL.appendingPathExtension("metadata")).count
+            print("[claude-memo-metadata] context=\(context) fingerprintBytes=\(fingerprintBytes) " +
+                "manifestBytes=\(metadataBytes)")
+            #expect(fingerprintBytes < bytes.count / 10)
+            #expect(metadataBytes < bytes.count / 10)
+            #expect(CostUsageClaudeFragments.shared.retainedDecodedHeaderCountForTesting == index + 1)
+            try append(fixture.event(index: 24001 + index))
+            let changed = try fixture.load(context: context, cycle: 4, includeBreakdowns: true)
+            #expect(changed.summary?.totalInputTokens == (initial.summary?.totalInputTokens ?? 0) + 10)
+            CostUsageScanner.evictClaudeReportMemoForTesting(
+                provider: .claude, cacheRoot: fixture.env.cacheRoot, reportContext: context)
+            let coldWork = CostUsageScanner.ClaudeScanWorkRecorder()
+            let cold = try CostUsageScanner.withClaudeScanWorkRecorderForTesting(coldWork) {
+                try fixture.load(context: context, cycle: 5, includeBreakdowns: true)
+            }
+            #expect(cold.data == changed.data)
+            #expect(cold.quotaSlices == changed.quotaSlices)
+            #expect(coldWork.snapshot().transcriptParses == 0)
+        }
+    }
+
+    private final class ReportWorkCounter: @unchecked Sendable {
+        private let lock = NSLock()
+        private var isReport = false
+        private var encodes = 0
+        private var encodedBytes = 0
+        private var writtenBytes = 0
+
+        func header(_ data: Data) -> Data {
+            self.lock.withLock {
+                self.isReport = data.range(of: Data("\"reportSemanticsVersion\":".utf8)) != nil
+                if self.isReport {
+                    self.encodes += 1
+                    self.encodedBytes += data.count
+                }
+            }
+            return data
+        }
+
+        func write(_ count: Int) {
+            self.lock.withLock {
+                if self.isReport { self.writtenBytes += count }
+            }
+        }
+
+        func snapshot() -> (encodes: Int, encodedBytes: Int, writtenBytes: Int) {
+            self.lock.withLock { (self.encodes, self.encodedBytes, self.writtenBytes) }
+        }
+    }
+
+    @Test
     func `unchanged refresh rebuilds reuse both persisted report windows before encoding`() throws {
         let fixture = try CostUsageClaudeWriteAmplificationTests.Fixture(rowCount: 128)
         defer { fixture.env.cleanup() }
@@ -261,7 +386,8 @@ struct CostUsageClaudeReportWireTests {
                 try Data("invalid".utf8).write(to: fixture.memoURL, options: .atomic)
                 encoded.reset()
                 store(changedKey)
-                #expect(encoded.snapshot()[0] == 1)
+                // Replacing the report also rebinds its existing small metadata to the new artifact.
+                #expect(encoded.snapshot()[0] == 2)
                 #expect(fixture.load()?.report.quotaSlices == fixture.envelope.report.quotaSlices)
             }
         }
