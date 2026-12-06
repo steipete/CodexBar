@@ -259,8 +259,8 @@ struct SpendDashboardPartialCostTests {
         #expect(group.models.map(\.modelName) == ["fixture-model-a"])
     }
 
-    @Test
-    func `a truncated Antigravity scan marks cost and tokens as lower bounds`() throws {
+    @Test(arguments: [false, true])
+    func `Antigravity scan completeness controls partial cost and token flags`(partial: Bool) throws {
         let entry = CostUsageDailyReport.Entry(
             date: "2026-07-15",
             inputTokens: nil,
@@ -271,24 +271,25 @@ struct SpendDashboardPartialCostTests {
             modelBreakdowns: [.init(modelName: "gemini-3.8-flash", costUSD: 2, totalTokens: 100)],
             unpricedRequestCount: 0,
             estimatedRequestCount: 1)
-        // What a truncated local scan really produces: rows, but no claim over the window.
         let snapshot = Self.snapshot(
             entries: [entry],
-            historyCoverageIsEstablished: false,
+            historyCoverageIsEstablished: !partial,
             last30DaysTokens: 100,
             last30DaysCostUSD: 2,
             costProvenance: .listPriceEstimate,
-            historyScanIsPartial: true)
+            historyScanIsPartial: partial)
         let group = try Self.group(inputs: [
             .init(provider: .antigravity, displayName: "Antigravity", snapshot: snapshot),
         ])
 
         #expect(group.totalCost == 2)
         #expect(group.totalTokens == 100)
-        #expect(group.hasPartialCost)
-        #expect(group.hasPartialTokens)
-        #expect(group.dailySummaries.contains { $0.hasPartialCost })
-        #expect(group.dailySummaries.contains { !$0.hasPartialCost } == false)
+        #expect(group.hasPartialCost == partial)
+        #expect(group.hasPartialTokens == partial)
+        if partial {
+            #expect(group.dailySummaries.contains { $0.hasPartialCost })
+            #expect(group.dailySummaries.contains { !$0.hasPartialCost } == false)
+        }
     }
 
     @Test
@@ -342,32 +343,6 @@ struct SpendDashboardPartialCostTests {
         let missingDay = try #require(group.dailySummaries.first { $0.totalTokens == nil })
         #expect(missingDay.totalTokens == nil)
         #expect(missingDay.providers.first?.totalTokens == nil)
-    }
-
-    @Test
-    func `a complete Antigravity scan without unpriced requests reports an exact total`() throws {
-        let entry = CostUsageDailyReport.Entry(
-            date: "2026-07-15",
-            inputTokens: nil,
-            outputTokens: nil,
-            totalTokens: 100,
-            costUSD: 2,
-            modelsUsed: nil,
-            modelBreakdowns: [.init(modelName: "gemini-3.8-flash", costUSD: 2, totalTokens: 100)],
-            unpricedRequestCount: 0,
-            estimatedRequestCount: 1)
-        let snapshot = Self.snapshot(
-            entries: [entry],
-            last30DaysTokens: 100,
-            last30DaysCostUSD: 2,
-            costProvenance: .listPriceEstimate)
-        let group = try Self.group(inputs: [
-            .init(provider: .antigravity, displayName: "Antigravity", snapshot: snapshot),
-        ])
-
-        #expect(group.totalCost == 2)
-        #expect(group.hasPartialCost == false)
-        #expect(group.hasPartialTokens == false)
     }
 
     @Test

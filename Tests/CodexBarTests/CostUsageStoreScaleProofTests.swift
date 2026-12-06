@@ -28,7 +28,6 @@ struct CostUsageStoreScaleProofTests {
             return
         }
 
-        let bulkStarted = ContinuousClock.now
         var bulkWork = CostUsageStoreSQLWork()
         for fileIndex in 0..<1500 {
             let age = fileIndex % Self.windowDays
@@ -55,45 +54,32 @@ struct CostUsageStoreScaleProofTests {
             bulkWork.statements += fileWork.statements
             bulkWork.virtualMachineSteps += fileWork.virtualMachineSteps
         }
-        let bulkElapsed = ContinuousClock.now - bulkStarted
 
         let bulkFileBytes = await store.fileSizeBytes()
 
         // A corpus spanning exactly the active window leaves the out-of-window prune no work.
-        let pruneStarted = ContinuousClock.now
         let (pruned, pruneWork) = try await store.measureSQLWork {
             $0.retainDayWindow(sinceDay: windowSince, untilDay: windowUntil)
         }
-        let pruneElapsed = ContinuousClock.now - pruneStarted
         #expect(pruned.deletedFiles == 0)
         #expect(pruned.deletedTokenSnapshots == 0)
         #expect(pruned.deletedDayAggregates == 0)
 
-        let reportStarted = ContinuousClock.now
         let (report, reportWork) = try await store.measureSQLWork {
             $0.readReport(sinceDay: windowSince, untilDay: windowUntil)
         }
-        let reportElapsed = ContinuousClock.now - reportStarted
         #expect(report.aggregates.count == Self.windowDays * 3)
 
-        let snapshotStarted = ContinuousClock.now
         let (snapshot, snapshotWork) = try await store.measureSQLWork { $0.readSnapshot() }
-        let snapshotElapsed = ContinuousClock.now - snapshotStarted
         #expect(snapshot.files.count == 1500)
         #expect(snapshot.tokenSnapshots.count == 150_000)
 
-        print("[scale-proof] bulk load 1.5k files/150k snapshots: \(Self.milliseconds(bulkElapsed)) ms")
-        print("[scale-proof] db file after bulk load: \(bulkFileBytes / 1_048_576) MiB")
-        print("[scale-proof] no-op out-of-window prune: \(Self.milliseconds(pruneElapsed)) ms")
-        print("[scale-proof] readReport(30 days): \(Self.milliseconds(reportElapsed)) ms")
-        print("[scale-proof] readSnapshot(150k rows): \(Self.milliseconds(snapshotElapsed)) ms")
-
         // Bound database work per input row, not time spent waiting for the shared host.
-        Self.expectWork(bulkWork, statements: 180_000, steps: 150_000 * 200, operation: "bulk load")
-        Self.expectWork(pruneWork, statements: 30, steps: 1500 * 100, operation: "no-op prune")
+        Self.expectWork(bulkWork, statements: 180_000, steps: 150_000 * 200)
+        Self.expectWork(pruneWork, statements: 30, steps: 1500 * 100)
         // A report reads the 90 aggregate rows, never the 150k token snapshots.
-        Self.expectWork(reportWork, statements: 10, steps: 90 * 100, operation: "report")
-        Self.expectWork(snapshotWork, statements: 30, steps: 150_000 * 100, operation: "snapshot")
+        Self.expectWork(reportWork, statements: 10, steps: 90 * 100)
+        Self.expectWork(snapshotWork, statements: 30, steps: 150_000 * 100)
         #expect(bulkFileBytes < 300 * 1_048_576)
     }
 
@@ -130,11 +116,9 @@ struct CostUsageStoreScaleProofTests {
         }
         let beforeBytes = await store.fileSizeBytes()
 
-        let pruneStarted = ContinuousClock.now
         let (result, pruneWork) = try await store.measureSQLWork {
             $0.retainDayWindow(sinceDay: sinceDay, untilDay: untilDay)
         }
-        let pruneElapsed = ContinuousClock.now - pruneStarted
         let afterBytes = await store.fileSizeBytes()
         let snapshot = await store.readSnapshot()
 
@@ -151,9 +135,7 @@ struct CostUsageStoreScaleProofTests {
         #expect(result.deletedFiles > 0)
         #expect(afterBytes < beforeBytes)
 
-        print("[scale-proof] window prune 500 -> \(survivors) files: \(Self.milliseconds(pruneElapsed)) ms, ")
-        print("[scale-proof] db file \(beforeBytes / 1_048_576) -> \(afterBytes / 1_048_576) MiB")
-        Self.expectWork(pruneWork, statements: 500 * 20, steps: 25000 * 200, operation: "window prune")
+        Self.expectWork(pruneWork, statements: 500 * 20, steps: 25000 * 200)
     }
 
     @Test
@@ -173,26 +155,19 @@ struct CostUsageStoreScaleProofTests {
             endOffset: Int64(payload.count),
             payload: payload)
 
-        let writeStarted = ContinuousClock.now
         let (written, writeWork) = try await store.measureSQLWork {
             $0.replaceBufferedLines(path: path, kind: .deferredReplay, lines: [line])
         }
         #expect(written)
-        let writeElapsed = ContinuousClock.now - writeStarted
         let persistedBytes = await store.fileSizeBytes()
 
-        let readStarted = ContinuousClock.now
         let (fetched, readWork) = try await store.measureSQLWork {
             $0.fetchBufferedLines(path: path, kind: .deferredReplay)
         }
-        let readElapsed = ContinuousClock.now - readStarted
         #expect(fetched == [line])
 
-        print("[scale-proof] 100 MiB blob write: \(Self.milliseconds(writeElapsed)) ms, ")
-        print("[scale-proof] db file after 100 MiB blob: \(persistedBytes / 1_048_576) MiB")
-        print("[scale-proof] 100 MiB blob read: \(Self.milliseconds(readElapsed)) ms")
-        Self.expectWork(writeWork, statements: 10, steps: 1000, operation: "blob write")
-        Self.expectWork(readWork, statements: 10, steps: 1000, operation: "blob read")
+        Self.expectWork(writeWork, statements: 10, steps: 1000)
+        Self.expectWork(readWork, statements: 10, steps: 1000)
         // Keep the persisted representation bounded so a second whole-artifact copy cannot
         // hide behind a successful round trip.
         #expect(persistedBytes < 256 * 1_048_576)
@@ -205,10 +180,8 @@ extension CostUsageStoreScaleProofTests {
     private static func expectWork(
         _ work: CostUsageStoreSQLWork,
         statements: Int,
-        steps: Int,
-        operation: String)
+        steps: Int)
     {
-        print("[scale-proof] \(operation): \(work.statements) statements, \(work.virtualMachineSteps) VM steps")
         #expect(work.statements > 0 && work.statements <= statements)
         #expect(work.virtualMachineSteps > 0 && work.virtualMachineSteps <= steps)
     }
@@ -228,11 +201,6 @@ extension CostUsageStoreScaleProofTests {
         let month = components.month ?? 0
         let day = components.day ?? 0
         return String(format: "%04d-%02d-%02d", year, month, day)
-    }
-
-    private static func milliseconds(_ duration: Duration) -> Int64 {
-        let components = duration.components
-        return components.seconds * 1000 + components.attoseconds / 1_000_000_000_000_000
     }
 
     private static func file(path: String, day: String, ordinal: Int) -> CostUsageStoreFile {
