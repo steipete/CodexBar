@@ -116,7 +116,7 @@ actor CostUsageStore {
 
     static let log = CodexBarLog.logger(LogCategories.tokenCost)
     static let databaseFilename = "cost-usage.sqlite"
-    static let baseSchemaVersion = 5
+    static let baseSchemaVersion = 6
     static let schemaVersion = CostUsageStore.combinedSchemaVersion(
         base: CostUsageStore.baseSchemaVersion,
         parserHash: CodexParserHash.value)
@@ -724,6 +724,7 @@ extension CostUsageStore {
             base: Self.baseSchemaVersion,
             parserHash: storedHash)
         let versionMatches = actualVersion == Int64(predecessorVersion)
+            || actualVersion == Int64(Self.combinedSchemaVersion(base: 5, parserHash: storedHash))
             || actualVersion == Int64(Self.combinedSchemaVersion(base: 4, parserHash: storedHash))
             || actualVersion == Int64(Self.combinedSchemaVersion(base: 3, parserHash: storedHash))
         let knownParser = Self.compatiblePredecessorParserHashes.contains(storedHash)
@@ -771,6 +772,14 @@ extension CostUsageStore {
             == Int64(Self.combinedSchemaVersion(base: 3, parserHash: storedHash))
         {
             try self.migrateHomeScope(database)
+        }
+        if try Self.scalarInt(
+            database,
+            "SELECT count(*) FROM pragma_index_list('files') "
+                + "WHERE name = 'files_home_path_idx' AND \"unique\" = 1") == 0
+        {
+            try Self.execute(database, "DROP INDEX IF EXISTS files_home_path_idx")
+            try Self.execute(database, "CREATE UNIQUE INDEX files_home_path_idx ON files(home, path)")
         }
         if storedHash != self.expectedParserHash, !Self.compatiblePredecessorParserHashes.contains(storedHash) {
             try self.preserveArchivedRowsAfterParserChange(database)
@@ -944,7 +953,7 @@ extension CostUsageStore {
         updated_at_ms INTEGER NOT NULL
     );
     CREATE INDEX files_path_idx ON files(path);
-    CREATE INDEX files_home_path_idx ON files(home, path);
+    CREATE UNIQUE INDEX files_home_path_idx ON files(home, path);
     CREATE INDEX files_session_idx ON files(session_id);
     CREATE INDEX files_coverage_idx ON files(coverage_since_day, coverage_until_day);
     CREATE INDEX files_updated_idx ON files(updated_at_ms);
