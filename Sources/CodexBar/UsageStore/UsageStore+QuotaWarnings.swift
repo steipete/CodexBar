@@ -154,7 +154,7 @@ extension UsageStore {
             self.pruneQuotaLowHookUsage(
                 provider: provider.instanceID,
                 accountDiscriminator: hookDiscriminator,
-                keepingExtraWindowIDs: Set(windows.compactMap(\.2)))
+                keepingWindowIDs: Set(windows.map(\.2)))
         }
     }
 

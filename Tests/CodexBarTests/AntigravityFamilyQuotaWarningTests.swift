@@ -71,6 +71,42 @@ struct AntigravityFamilyQuotaWarningTests {
                 loginMethod: nil))
     }
 
+    @Test(arguments: [false, true])
+    func `family samples clear the legacy hook baseline`(notificationsEnabled: Bool) async throws {
+        let output = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: output) }
+        let store = self.makeStore(defaults: InMemoryUserDefaults(), notifier: Notifier())
+        store.settings.quotaWarningNotificationsEnabled = notificationsEnabled
+        store.settings.setHooksEnabled(true)
+        store.settings.addHookRule(HookRule(
+            event: .quotaLow,
+            provider: "antigravity",
+            threshold: 0.50,
+            executable: "/bin/sh",
+            arguments: ["-c", #"printf x >> "$1""#, "fixture", output.path]))
+        let aggregate = UsageStore.QuotaWarningStateKey(
+            provider: .antigravity, window: .weekly, accountDiscriminator: "account-a", windowID: nil)
+        for (index, sample) in [(false, 40.0), (true, 40.0), (true, 60.0), (false, 60.0)].enumerated() {
+            let (summary, used) = sample
+            let reading = self.snapshot(claude: 100 - used, now: Self.now.addingTimeInterval(Double(index)))
+            let snapshot = summary ? reading : UsageSnapshot(
+                primary: nil, secondary: reading.secondary, updatedAt: reading.updatedAt)
+            store.handleQuotaWarningTransitions(
+                provider: .antigravity, snapshot: snapshot, hookAccountDiscriminator: "account-a")
+            if summary {
+                #expect(store.quotaLowHookUsage[aggregate] == nil)
+            } else {
+                #expect(store.quotaLowHookUsage[aggregate] == used / 100)
+            }
+        }
+        for _ in 0..<100 {
+            if let result = try? String(contentsOf: output, encoding: .utf8), !result.isEmpty { break }
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        let executions = try String(contentsOf: output, encoding: .utf8)
+        #expect(executions == "x")
+    }
+
     @Test
     func `each family warns independently and names its allowance`() throws {
         let notifier = Notifier()
