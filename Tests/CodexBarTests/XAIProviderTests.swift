@@ -245,25 +245,14 @@ struct XAIProviderTests {
 
         let snapshot = try await Self.fetch(previewBody: hasPreview
             ? #"{"coreInvoice":{"amountAfterVat":"350"}}"# : "{}")
-        let model = UsageMenuCardView.Model.make(.init(
+        let model = ProviderMenuCardTestFixture.make(
             provider: .xai,
             metadata: descriptor.metadata,
             snapshot: snapshot,
-            credits: nil,
-            creditsError: nil,
-            dashboardError: nil,
-            tokenSnapshot: nil,
-            tokenError: nil,
-            account: AccountInfo(email: nil, plan: nil),
-            isRefreshing: false,
-            lastError: nil,
             usageBarsShowUsed: true,
-            resetTimeDisplayStyle: .countdown,
-            tokenCostUsageEnabled: false,
             costSummaryInlineEnabled: true,
-            showOptionalCreditsAndExtraUsage: true,
             hidePersonalInfo: false,
-            now: Date(timeIntervalSince1970: 1_800_000_000)))
+            now: Date(timeIntervalSince1970: 1_800_000_000))
         #expect(model.providerCost?.spendLine == "Balance: $10.00")
         #expect(model.providerDetails.flatMap(\.rows).contains { $0.label == "Live remaining (est.)" } == hasPreview)
 
