@@ -393,15 +393,16 @@ struct MiniMaxTokenPlanChangeTests {
         #expect(snapshot.toUsageSnapshot().primary?.usedPercent == 4)
     }
 
-    @Test
-    func `api token fetch falls back to legacy coding plan endpoint after official auth failure`() async throws {
+    @Test(arguments: [401, 200, nil] as [Int?])
+    func `api token fetch falls back after official auth parse or transport failure`(status: Int?) async throws {
         let now = Date(timeIntervalSince1970: 1_780_282_340)
         let transport = ProviderHTTPTransportStub { request in
             let url = try #require(request.url)
             #expect(url.host == "api.minimaxi.com")
             #expect(request.value(forHTTPHeaderField: "Authorization") == "Bearer sk-standard-test")
             if url.path == "/v1/token_plan/remains" {
-                return Self.httpResponse(url: url, body: "{}", statusCode: 401, contentType: "application/json")
+                guard let status else { throw URLError(.timedOut) }
+                return Self.httpResponse(url: url, body: "{}", statusCode: status, contentType: "application/json")
             }
             #expect(url.path == "/v1/api/openplatform/coding_plan/remains")
             return Self.httpResponse(url: url, body: Self.percentBasedRemainsJSON, contentType: "application/json")
@@ -468,62 +469,6 @@ struct MiniMaxTokenPlanChangeTests {
             "/v1/token_plan/remains",
             "/v1/api/openplatform/coding_plan/remains",
             "/v1/token_plan/remains",
-        ])
-    }
-
-    @Test
-    func `api token fetch falls back to legacy coding plan endpoint after official parse failure`() async throws {
-        let now = Date(timeIntervalSince1970: 1_780_282_340)
-        let transport = ProviderHTTPTransportStub { request in
-            let url = try #require(request.url)
-            #expect(url.host == "api.minimaxi.com")
-            #expect(request.value(forHTTPHeaderField: "Authorization") == "Bearer sk-standard-test")
-            if url.path == "/v1/token_plan/remains" {
-                return Self.httpResponse(url: url, body: "{}", contentType: "application/json")
-            }
-            #expect(url.path == "/v1/api/openplatform/coding_plan/remains")
-            return Self.httpResponse(url: url, body: Self.percentBasedRemainsJSON, contentType: "application/json")
-        }
-
-        let snapshot = try await MiniMaxUsageFetcher.fetchUsage(
-            apiToken: "sk-standard-test",
-            region: .chinaMainland,
-            now: now,
-            session: transport)
-        let requests = await transport.requests()
-
-        #expect(snapshot.toUsageSnapshot().primary?.usedPercent == 4)
-        #expect(requests.map { $0.url?.path } == [
-            "/v1/token_plan/remains",
-            "/v1/api/openplatform/coding_plan/remains",
-        ])
-    }
-
-    @Test
-    func `api token fetch falls back to legacy coding plan endpoint after official transport failure`() async throws {
-        let now = Date(timeIntervalSince1970: 1_780_282_340)
-        let transport = ProviderHTTPTransportStub { request in
-            let url = try #require(request.url)
-            #expect(url.host == "api.minimaxi.com")
-            #expect(request.value(forHTTPHeaderField: "Authorization") == "Bearer sk-standard-test")
-            if url.path == "/v1/token_plan/remains" {
-                throw URLError(.timedOut)
-            }
-            #expect(url.path == "/v1/api/openplatform/coding_plan/remains")
-            return Self.httpResponse(url: url, body: Self.percentBasedRemainsJSON, contentType: "application/json")
-        }
-
-        let snapshot = try await MiniMaxUsageFetcher.fetchUsage(
-            apiToken: "sk-standard-test",
-            region: .chinaMainland,
-            now: now,
-            session: transport)
-        let requests = await transport.requests()
-
-        #expect(snapshot.toUsageSnapshot().primary?.usedPercent == 4)
-        #expect(requests.map { $0.url?.path } == [
-            "/v1/token_plan/remains",
-            "/v1/api/openplatform/coding_plan/remains",
         ])
     }
 

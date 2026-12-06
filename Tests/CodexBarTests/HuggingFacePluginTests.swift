@@ -1,9 +1,9 @@
 import Foundation
+import Testing
+@testable import CodexBarCore
 #if canImport(FoundationNetworking)
 import FoundationNetworking
 #endif
-import Testing
-@testable import CodexBarCore
 
 struct HuggingFacePluginTests {
     static let now = Date(timeIntervalSince1970: 1_755_000_000)
@@ -280,18 +280,11 @@ struct HuggingFacePluginTests {
 
     private static func context(token: String) -> ProviderFetchContext {
         let environment = ["HF_TOKEN": token]
-        return ProviderFetchContext(
+        return ProviderFetchTestFixture.make(
             runtime: .app,
             sourceMode: .api,
-            includeCredits: false,
-            webTimeout: 1,
-            webDebugDumpHTML: false,
-            verbose: false,
             env: environment,
-            settings: nil,
-            fetcher: UsageFetcher(environment: environment),
-            claudeFetcher: HuggingFaceUnusedClaudeFetcher(),
-            browserDetection: BrowserDetection(cacheTTL: 0))
+            claudeFetcher: ProviderTestClaudeFetcher(error: CancellationError(), debug: "unused"))
     }
 }
 
@@ -306,10 +299,4 @@ private actor HuggingFaceRequestLog {
     }
 
     func append(_ request: URLRequest) { self.requests.append(request) }
-}
-
-private struct HuggingFaceUnusedClaudeFetcher: ClaudeUsageFetching {
-    func detectVersion() -> String? { nil }
-    func loadLatestUsage(model _: String) async throws -> ClaudeUsageSnapshot { throw CancellationError() }
-    func debugRawProbe(model _: String) async -> String { "unused" }
 }

@@ -216,15 +216,11 @@ struct OllamaAPIBalanceTests {
     func `provider API strategy uses the plugin with either key alias`() async throws {
         let browserDetection = BrowserDetection(cacheTTL: 0)
         for key in OllamaAPISettingsReader.apiKeyEnvironmentKeys {
-            let context = ProviderFetchContext(
+            let context = ProviderFetchTestFixture.make(
                 runtime: .cli,
                 sourceMode: .api,
-                includeCredits: false,
                 webTimeout: 15,
-                webDebugDumpHTML: false,
-                verbose: false,
                 env: [key: "fixture-key"],
-                settings: nil,
                 fetcher: UsageFetcher(),
                 claudeFetcher: ClaudeUsageFetcher(browserDetection: browserDetection),
                 browserDetection: browserDetection)

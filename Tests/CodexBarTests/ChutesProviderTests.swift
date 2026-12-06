@@ -590,15 +590,10 @@ struct ChutesProviderTests {
 
     private static func context(environment: [String: String]) -> ProviderFetchContext {
         let browser = BrowserDetection(cacheTTL: 0)
-        return ProviderFetchContext(
+        return ProviderFetchTestFixture.make(
             runtime: .app,
             sourceMode: .api,
-            includeCredits: false,
-            webTimeout: 1,
-            webDebugDumpHTML: false,
-            verbose: false,
             env: environment,
-            settings: nil,
             fetcher: UsageFetcher(environment: [:]),
             claudeFetcher: ClaudeUsageFetcher(browserDetection: browser, environment: [:]),
             browserDetection: browser)

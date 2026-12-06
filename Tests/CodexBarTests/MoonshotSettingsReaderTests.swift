@@ -2,20 +2,6 @@ import Foundation
 import Testing
 @testable import CodexBarCore
 
-private struct MoonshotStubClaudeFetcher: ClaudeUsageFetching {
-    func loadLatestUsage(model _: String) async throws -> ClaudeUsageSnapshot {
-        throw URLError(.userAuthenticationRequired)
-    }
-
-    func debugRawProbe(model _: String) async -> String {
-        "stub"
-    }
-
-    func detectVersion() -> String? {
-        nil
-    }
-}
-
 struct MoonshotSettingsReaderTests {
     @Test
     func `api key prefers MOONSHOT API KEY`() {
@@ -90,18 +76,12 @@ struct MoonshotSettingsReaderTests {
             MoonshotSettingsReader.configAPIKeyEnvironmentKey: "international-token",
             MoonshotSettingsReader.configAPIKeyRegionEnvironmentKey: MoonshotRegion.international.rawValue,
         ]
-        let context = ProviderFetchContext(
+        let context = ProviderFetchTestFixture.make(
             runtime: .app,
             sourceMode: .api,
-            includeCredits: false,
-            webTimeout: 1,
-            webDebugDumpHTML: false,
-            verbose: false,
             env: env,
             settings: .make(moonshot: .init(region: .china)),
-            fetcher: UsageFetcher(environment: env),
-            claudeFetcher: MoonshotStubClaudeFetcher(),
-            browserDetection: BrowserDetection(cacheTTL: 0))
+            claudeFetcher: ProviderTestClaudeFetcher(error: URLError(.userAuthenticationRequired)))
         let strategies = await MoonshotProviderDescriptor.descriptor.fetchPlan.pipeline.resolveStrategies(context)
         #expect(strategies.count == 1)
         #expect(strategies.first is ScriptFetchStrategy)
@@ -146,18 +126,12 @@ struct MoonshotSettingsReaderTests {
             return (Data(body.utf8), HTTPURLResponse(
                 url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!)
         }
-        let context = ProviderFetchContext(
+        let context = ProviderFetchTestFixture.make(
             runtime: .app,
             sourceMode: .api,
-            includeCredits: false,
-            webTimeout: 1,
-            webDebugDumpHTML: false,
-            verbose: false,
             env: environment,
             settings: .make(moonshot: .init(region: savedKey ? region : nil)),
-            fetcher: UsageFetcher(environment: environment),
-            claudeFetcher: MoonshotStubClaudeFetcher(),
-            browserDetection: BrowserDetection(cacheTTL: 0))
+            claudeFetcher: ProviderTestClaudeFetcher(error: URLError(.userAuthenticationRequired)))
         let strategy = MoonshotProviderDescriptor.scriptStrategy(transport: transport)
         #expect(await strategy.isAvailable(context))
         let result = try await strategy.fetch(context)

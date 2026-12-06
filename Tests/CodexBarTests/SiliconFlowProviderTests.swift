@@ -213,17 +213,10 @@ extension SiliconFlowProviderTests {
     }
 
     private static func context(_ mode: ProviderSourceMode, _ env: [String: String]) -> ProviderFetchContext {
-        ProviderFetchContext(
+        ProviderFetchTestFixture.make(
             runtime: .cli,
             sourceMode: mode,
-            includeCredits: false,
-            webTimeout: 1,
-            webDebugDumpHTML: false,
-            verbose: false,
             env: env,
-            settings: nil,
-            fetcher: UsageFetcher(environment: env),
-            claudeFetcher: ClaudeUsageFetcher(browserDetection: BrowserDetection(cacheTTL: 0)),
-            browserDetection: BrowserDetection(cacheTTL: 0))
+            claudeFetcher: ClaudeUsageFetcher(browserDetection: BrowserDetection(cacheTTL: 0)))
     }
 }

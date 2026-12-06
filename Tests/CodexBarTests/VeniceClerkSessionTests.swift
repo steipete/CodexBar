@@ -95,14 +95,10 @@ struct VeniceClerkSessionTests {
         let settings = ProviderSettingsSnapshot.make(venice: VeniceProviderSettings(
             cookieSource: source, manualCookieHeader: "__client_uat=123; __session=synthetic-session"))
         let detection = BrowserDetection(cacheTTL: 0)
-        let context = ProviderFetchContext(
+        let context = ProviderFetchTestFixture.make(
             runtime: .cli,
             sourceMode: .web,
             includeCredits: true,
-            webTimeout: 1,
-            webDebugDumpHTML: false,
-            verbose: false,
-            env: [:],
             settings: settings,
             fetcher: UsageFetcher(),
             claudeFetcher: ClaudeUsageFetcher(browserDetection: detection),

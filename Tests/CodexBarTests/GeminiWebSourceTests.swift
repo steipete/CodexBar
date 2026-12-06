@@ -97,15 +97,10 @@ struct GeminiWebSourceTests {
 
     private func context(source: ProviderSourceMode) -> ProviderFetchContext {
         let base = ProviderCutoverTestSupport.context()
-        return ProviderFetchContext(
+        return ProviderFetchTestFixture.make(
             runtime: .app,
             sourceMode: source,
-            includeCredits: false,
             webTimeout: 15,
-            webDebugDumpHTML: false,
-            verbose: false,
-            env: [:],
-            settings: nil,
             fetcher: base.fetcher,
             claudeFetcher: base.claudeFetcher,
             browserDetection: base.browserDetection)

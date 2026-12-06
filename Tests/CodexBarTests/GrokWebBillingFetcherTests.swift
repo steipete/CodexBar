@@ -220,15 +220,11 @@ struct GrokWebBillingFetcherTests {
         try Data("not-json".utf8).write(to: grokHome.appendingPathComponent("auth.json"))
 
         let browserDetection = BrowserDetection(cacheTTL: 0)
-        let context = ProviderFetchContext(
+        let context = ProviderFetchTestFixture.make(
             runtime: .cli,
             sourceMode: .oauth,
             includeCredits: true,
-            webTimeout: 1,
-            webDebugDumpHTML: false,
-            verbose: false,
             env: ["GROK_HOME": grokHome.path],
-            settings: nil,
             fetcher: UsageFetcher(),
             claudeFetcher: ClaudeUsageFetcher(browserDetection: browserDetection),
             browserDetection: browserDetection)
@@ -363,19 +359,15 @@ struct GrokWebBillingFetcherTests {
         try Data(auth.utf8).write(to: grokHome.appendingPathComponent("auth.json"))
 
         let browserDetection = BrowserDetection(cacheTTL: 0)
-        let context = ProviderFetchContext(
+        let context = ProviderFetchTestFixture.make(
             runtime: .cli,
             sourceMode: .web,
             includeCredits: true,
-            webTimeout: 1,
-            webDebugDumpHTML: false,
-            verbose: false,
             env: [
                 "GROK_HOME": grokHome.path,
                 "GROK_CLI_PATH": grokHome.appendingPathComponent("missing-grok").path,
                 "PATH": grokHome.path,
             ],
-            settings: nil,
             fetcher: UsageFetcher(),
             claudeFetcher: ClaudeUsageFetcher(browserDetection: browserDetection),
             browserDetection: browserDetection)
@@ -1188,19 +1180,15 @@ extension GrokWebBillingFetcherTests {
         let home = grokHome ?? FileManager.default.temporaryDirectory
             .appendingPathComponent("CodexBar-GrokWebContext-\(UUID().uuidString)", isDirectory: true)
         let browserDetection = BrowserDetection(cacheTTL: 0)
-        return ProviderFetchContext(
+        return ProviderFetchTestFixture.make(
             runtime: .cli,
             sourceMode: .web,
             includeCredits: true,
-            webTimeout: 1,
-            webDebugDumpHTML: false,
-            verbose: false,
             env: [
                 "GROK_HOME": home.path,
                 "GROK_CLI_PATH": home.appendingPathComponent("missing-grok").path,
                 "PATH": home.path,
             ],
-            settings: nil,
             fetcher: UsageFetcher(),
             claudeFetcher: ClaudeUsageFetcher(browserDetection: browserDetection),
             browserDetection: browserDetection)
@@ -1251,15 +1239,11 @@ extension GrokWebBillingFetcherTests {
                         "CodexBar-GrokCachedAvailability-\(UUID().uuidString)",
                         isDirectory: true)
                 let browserDetection = BrowserDetection(cacheTTL: 0)
-                let context = ProviderFetchContext(
+                let context = ProviderFetchTestFixture.make(
                     runtime: .cli,
                     sourceMode: .web,
                     includeCredits: true,
-                    webTimeout: 1,
-                    webDebugDumpHTML: false,
-                    verbose: false,
                     env: ["GROK_HOME": grokHome.path],
-                    settings: nil,
                     fetcher: UsageFetcher(),
                     claudeFetcher: ClaudeUsageFetcher(browserDetection: browserDetection),
                     browserDetection: browserDetection)
