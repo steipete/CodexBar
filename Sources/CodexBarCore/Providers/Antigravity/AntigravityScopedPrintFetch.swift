@@ -264,8 +264,8 @@ enum AntigravityScopedAgyStaging {
         func identify(_ usage: UsageSnapshot) -> UsageSnapshot {
             usage.withIdentity(ProviderIdentitySnapshot(
                 providerID: .antigravity,
-                accountEmail: self.verifiedEmail ?? usage.identity?.accountEmail,
-                accountOrganization: nil,
+                accountEmail: usage.identity?.accountEmail,
+                accountOrganization: usage.identity?.accountOrganization,
                 loginMethod: usage.identity?.loginMethod,
                 widgetAccountOwnerID: self.verifiedEmail == nil ? nil : self.id?.trimmedNonEmpty))
         }
