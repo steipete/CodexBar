@@ -1607,7 +1607,6 @@
 "5-hour usage" = "5-hour usage";
 "7-day usage" = "7-day usage";
 "Total usage" = "Total usage";
-"Total usage is unavailable. Sign in to Kimi in a browser or the Desktop app, then refresh." = "Total usage is unavailable. Sign in to Kimi in a browser or the Desktop app, then refresh.";
 "menu_bar_layout_token_conditional" = "Conditional";
 "menu_bar_layout_group_conditionals" = "Conditionals";
 "menu_bar_layout_conditional_add" = "New Conditional";
@@ -1824,7 +1823,6 @@
 "Gemini CLI login is no longer supported" = "Gemini CLI login is no longer supported";
 "Gemini CLI migration" = "Gemini CLI migration";
 "Gemini app" = "Gemini app";
-"Google requires browser verification. Open gemini.google.com/usage in your signed-in browser, then refresh." = "Google requires browser verification. Open gemini.google.com/usage in your signed-in browser, then refresh.";
 "Gemini CLI" = "Gemini CLI";
 "Gemini app limits use your browser account and are separate from Gemini CLI quotas." = "Gemini app limits use your browser account and are separate from Gemini CLI quotas.";
 "Generated locally by CodexBar · Data through %@" = "Generated locally by CodexBar · Data through %@";
@@ -2879,5 +2877,10 @@
 "MiMo is rate limiting requests. Try again later." = "MiMo is rate limiting requests. Try again later.";
 "MiMo request failed. Try refreshing later." = "MiMo request failed. Try refreshing later.";
 "Skip cost refresh" = "Skip cost refresh";
-
+"G W" = "G W";
+"C/G W" = "C/G W";
+"Gemini weekly" = "Gemini weekly";
+"Claude/GPT weekly" = "Claude/GPT weekly";
+"Total usage is unavailable. Sign in to Kimi in a browser or the Desktop app, then refresh." = "Total usage is unavailable. Sign in to Kimi in a browser or the Desktop app, then refresh.";
+"Google requires browser verification. Open gemini.google.com/usage in your signed-in browser, then refresh." = "Google requires browser verification. Open gemini.google.com/usage in your signed-in browser, then refresh.";
 "≈ %@ credits/day" = "≈ %@ credits/day";

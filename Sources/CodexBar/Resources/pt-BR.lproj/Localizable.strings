@@ -1572,7 +1572,6 @@
 "5-hour usage" = "Uso de 5 horas";
 "7-day usage" = "Uso de 7 dias";
 "Total usage" = "Uso total";
-"Total usage is unavailable. Sign in to Kimi in a browser or the Desktop app, then refresh." = "O uso total não está disponível. Entre no Kimi em um navegador ou no app para desktop e atualize.";
 "claude_oauth_keychain_access_disabled" = "O acesso ao Keychain está desativado, então o CodexBar não pode ler os dados de login do Claude.";
 "claude_oauth_keychain_access_revoked" = "As credenciais OAuth do Claude estão indisponíveis para o CodexBar no momento. Clique em Atualizar para tentar acessar novamente ou altere a fonte de uso do Claude para CLI/Web.";
 "claude_showing_last_known_usage" = "Exibindo o último uso conhecido, capturado %@.";
@@ -1819,7 +1818,6 @@
 "Gemini CLI login is no longer supported" = "O login Gemini CLI não é mais suportado";
 "Gemini CLI migration" = "Migração Gemini CLI";
 "Gemini app" = "Aplicativo Gemini";
-"Google requires browser verification. Open gemini.google.com/usage in your signed-in browser, then refresh." = "O Google exige verificação no navegador. Abra gemini.google.com/usage no navegador em que você está conectado e atualize em seguida.";
 "Gemini CLI" = "Gemini CLI";
 "Gemini app limits use your browser account and are separate from Gemini CLI quotas." = "Os limites do aplicativo Gemini se aplicam à sua conta no navegador e são separados das cotas do Gemini CLI.";
 "Generated locally by CodexBar · Data through %@" = "Gerado localmente por CodexBar · Dados até %@";
@@ -2874,5 +2872,10 @@
 "MiMo is rate limiting requests. Try again later." = "O MiMo está limitando a frequência das solicitações. Tente novamente mais tarde.";
 "MiMo request failed. Try refreshing later." = "A solicitação ao MiMo falhou. Tente atualizar mais tarde.";
 "Skip cost refresh" = "Ignorar a atualização de custos";
-
+"G W" = "G S";
+"C/G W" = "C/G S";
+"Gemini weekly" = "Gemini semanal";
+"Claude/GPT weekly" = "Claude/GPT semanal";
+"Total usage is unavailable. Sign in to Kimi in a browser or the Desktop app, then refresh." = "O uso total não está disponível. Entre no Kimi em um navegador ou no app para desktop e atualize.";
+"Google requires browser verification. Open gemini.google.com/usage in your signed-in browser, then refresh." = "O Google exige verificação no navegador. Abra gemini.google.com/usage no navegador em que você está conectado e atualize em seguida.";
 "≈ %@ credits/day" = "≈ %@ créditos/dia";

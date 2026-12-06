@@ -1573,7 +1573,6 @@
 "5-hour usage" = "5 saatlik kullanım";
 "7-day usage" = "7 günlük kullanım";
 "Total usage" = "Toplam kullanım";
-"Total usage is unavailable. Sign in to Kimi in a browser or the Desktop app, then refresh." = "Toplam kullanım kullanılamıyor. Kimi'ye bir tarayıcıda veya masaüstü uygulamasında oturum açıp yenileyin.";
 "claude_oauth_keychain_access_disabled" = "Keychain erişimi devre dışı olduğundan CodexBar, Claude oturum açma bilgilerini okuyamıyor.";
 "claude_oauth_keychain_access_revoked" = "CodexBar şu anda Claude OAuth kimlik bilgilerine erişemiyor. Erişimi yeniden denemek için Yenile'ye tıklayın veya Claude kullanım kaynağını CLI/Web olarak değiştirin.";
 "claude_showing_last_known_usage" = "Bilinen son kullanım gösteriliyor (yakalanma zamanı: %@).";
@@ -1822,7 +1821,6 @@
 "Gemini CLI login is no longer supported" = "Gemini CLI oturum açma işlemi artık desteklenmiyor";
 "Gemini CLI migration" = "Gemini CLI geçişi";
 "Gemini app" = "Gemini uygulaması";
-"Google requires browser verification. Open gemini.google.com/usage in your signed-in browser, then refresh." = "Google, tarayıcı doğrulaması gerektiriyor. Oturum açtığınız tarayıcıda gemini.google.com/usage adresini açın, ardından yenileyin.";
 "Gemini CLI" = "Gemini CLI";
 "Gemini app limits use your browser account and are separate from Gemini CLI quotas." = "Gemini uygulamasının sınırları tarayıcı hesabınız için geçerlidir ve Gemini CLI kotalarından ayrıdır.";
 "Generated locally by CodexBar · Data through %@" = "CodexBar tarafından yerel olarak oluşturulmuştur · %@ tarihine kadar veriler";
@@ -2877,5 +2875,10 @@
 "MiMo is rate limiting requests. Try again later." = "MiMo istek sıklığını sınırlıyor. Daha sonra tekrar deneyin.";
 "MiMo request failed. Try refreshing later." = "MiMo isteği başarısız oldu. Daha sonra yeniden yenileyin.";
 "Skip cost refresh" = "Maliyet yenilemeyi atla";
-
+"G W" = "G H";
+"C/G W" = "C/G H";
+"Gemini weekly" = "Gemini haftalık";
+"Claude/GPT weekly" = "Claude/GPT haftalık";
+"Total usage is unavailable. Sign in to Kimi in a browser or the Desktop app, then refresh." = "Toplam kullanım kullanılamıyor. Kimi'ye bir tarayıcıda veya masaüstü uygulamasında oturum açıp yenileyin.";
+"Google requires browser verification. Open gemini.google.com/usage in your signed-in browser, then refresh." = "Google, tarayıcı doğrulaması gerektiriyor. Oturum açtığınız tarayıcıda gemini.google.com/usage adresini açın, ardından yenileyin.";
 "≈ %@ credits/day" = "≈ %@ kredi/gün";
