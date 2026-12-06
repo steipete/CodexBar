@@ -128,7 +128,7 @@ omits `CODEXBAR_ACCOUNT` and the matching JSON field.
 report a raw identifier:
 
 - `plan` (`CODEXBAR_PLAN`): the provider's raw plan/tier identifier, for example `pro`. It is not the display label
-  (`Pro 20x`) and it does not establish an allowance multiplier, baseline, or quota window.
+  (`Pro`) and it does not establish an allowance multiplier, baseline, or quota window.
 - `planSource` (`CODEXBAR_PLAN_SOURCE`): the provider surface that reported it. Current values are `usage_response`
   (provider usage/rate-limit response), `oauth_claims` (OAuth ID-token claims), `pat_whoami` (token-auth whoami
   response), and `local_rpc` (local Codex app-server response).
@@ -391,6 +391,7 @@ debug settings, and consent are excluded. Import does not enable activity-scan c
 iCloud projection syncs onward; reset and upcoming-reset notifications, the additional menu settings, and switcher
 shortcuts stay local
 unless explicitly exported and imported. Import does not modify `config.json` or iCloud's remote-update suppression.
+The Weekly reset sort option stays on this Mac and is not included in portable preferences.
 
 ### Menu bar controls
 

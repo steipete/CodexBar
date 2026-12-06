@@ -2856,3 +2856,7 @@
 "Claude/GPT weekly" = "Claude/GPT 每週";
 "Gemini 5-hour" = "Gemini 5 小時";
 "Claude/GPT 5-hour" = "Claude/GPT 5 小時";
+"Weekly reset" = "每週重設";
+"Total usage is unavailable. Sign in to Kimi in a browser or the Desktop app, then refresh." = "無法取得總用量。請在瀏覽器或桌面應用程式中登入 Kimi，然後重新整理。";
+"Google requires browser verification. Open gemini.google.com/usage in your signed-in browser, then refresh." = "Google 要求進行瀏覽器驗證。請在已登入的瀏覽器中開啟 gemini.google.com/usage，然後重新整理。";
+"≈ %@ credits/day" = "每天約 %@ 額度";
