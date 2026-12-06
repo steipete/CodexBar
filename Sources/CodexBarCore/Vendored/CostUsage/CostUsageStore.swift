@@ -617,7 +617,8 @@ extension CostUsageStore {
 
     func ensureDatabase() throws -> OpaquePointer {
         if let database = self.connection?.handle {
-            if !self.requiresReadReopen, try self.connectionMatchesPath(database) {
+            // A deleted parent can make the identity probe itself fail; that connection cannot be reused.
+            if !self.requiresReadReopen, (try? self.connectionMatchesPath(database)) == true {
                 return database
             }
             self.retainedCodexBaseline = nil

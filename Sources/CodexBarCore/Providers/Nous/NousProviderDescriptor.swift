@@ -81,15 +81,18 @@ struct NousAPIFetchStrategy: ProviderFetchStrategy {
             },
             isEnabled: { _ in true })
         let result = try await strategy.fetch(context)
-        // The app renders `diagnostic` as a warning line, so only emit it when there is something to warn about
-        // (an ignored stored host) or when the caller asked for a verbose trace.
-        var diagnostic: String?
-        if credential.rejectedPortalHost != nil || context.verbose {
-            var note = "portal=\(credential.portalBaseURL.host ?? "?") credential=\(credential.source.label)"
-            if let rejected = credential.rejectedPortalHost {
-                note += " rejectedStoredHost=\(rejected)"
+        let trace = "portal=\(credential.portalBaseURL.host ?? "?") credential=\(credential.source.label)"
+        let diagnostic: String?
+        if let rejected = credential.rejectedPortalHost {
+            diagnostic = "\(trace) rejectedStoredHost=\(rejected)"
+        } else if context.runtime == .cli, context.verbose {
+            diagnostic = trace
+        } else {
+            // The app presents diagnostics as warnings. Successful connection traces belong in the log.
+            diagnostic = nil
+            if context.verbose {
+                CodexBarLog.logger(LogCategories.provider(.nous)).verbose(trace)
             }
-            diagnostic = note
         }
         return self.makeResult(
             usage: result.usage,
