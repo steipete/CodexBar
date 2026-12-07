@@ -399,7 +399,11 @@ public struct KiroStatusProbe: Sendable {
     }
 
     private func resolvedBaseEnvironment() -> [String: String] {
-        Self.childEnvironment(self.baseEnvironment ?? ProcessInfo.processInfo.environment)
+        var environment = Self.childEnvironment(self.baseEnvironment ?? ProcessInfo.processInfo.environment)
+        if environment["HOME"]?.isEmpty ?? true {
+            environment["HOME"] = NSHomeDirectory()
+        }
+        return environment
     }
 
     private static let logger = CodexBarLog.logger(LogCategories.provider(.kiro))
@@ -720,9 +724,7 @@ public struct KiroStatusProbe: Sendable {
         let stderrPipe = Pipe()
 
         let baseEnv = self.resolvedBaseEnvironment()
-        var env = TTYCommandRunner.enrichedEnvironment(
-            baseEnv: baseEnv,
-            home: baseEnv["HOME"] ?? NSHomeDirectory())
+        var env = TTYCommandRunner.enrichedEnvironment(baseEnv: baseEnv)
         env["TERM"] = "xterm-256color"
 
         guard self.pipeProcessRegistry.beginLaunch() else {

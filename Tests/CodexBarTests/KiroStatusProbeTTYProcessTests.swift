@@ -276,6 +276,53 @@ extension KiroStatusProbeTests {
         #expect(recorded.contains("pipe-usage:1"))
     }
 
+    @Test
+    func `pipe and PTY probes fall back to home directory when HOME is empty`() async throws {
+        let expectedHome = NSHomeDirectory()
+        #expect(!expectedHome.isEmpty)
+
+        let homeLog = Self.temporaryMarker("empty-home-fallback", pathExtension: "log")
+        let cliURL = try self.makeTTYCLI(
+            """
+            #!/bin/sh
+            [ "${KIRO_NO_AUTO_UPDATE:-}" = "1" ] || exit 42
+            if [ "$1" = "whoami" ]; then
+              if [ ! -t 1 ]; then
+                printf 'pipe-home:%s\\n' "${HOME:-missing}" >> '\(homeLog.path)'
+                exit 1
+              fi
+              printf 'pty-home:%s\\n' "${HOME:-missing}" >> '\(homeLog.path)'
+              printf 'Logged in with Google\\nEmail: person@example.com\\n'
+              exit 0
+            fi
+            if [ "$1" = "chat" ] && [ "$3" = "/usage" ]; then
+              printf 'pipe-usage-home:%s\\n' "${HOME:-missing}" >> '\(homeLog.path)'
+              printf 'Estimated Usage | resets on 2026-06-01 | KIRO FREE\\n'
+              printf 'Credits (12.50 of 50 covered in plan)\\n'
+              printf '████████████████████ 25%%\\n'
+              exit 0
+            fi
+            if [ "$1" = "chat" ] && [ "$3" = "/context" ]; then
+              exit 0
+            fi
+            exit 1
+            """)
+        defer { self.removeTTYFixture(cliURL: cliURL, files: [homeLog]) }
+
+        var env = ProcessInfo.processInfo.environment
+        env["HOME"] = ""
+        let probe = KiroStatusProbe(
+            cliBinaryResolver: { cliURL.path },
+            baseEnvironment: env)
+        let snapshot = try await probe.fetch()
+
+        #expect(snapshot.planName == "KIRO FREE")
+        let recorded = try String(contentsOf: homeLog, encoding: .utf8)
+        #expect(recorded.contains("pipe-home:\(expectedHome)"))
+        #expect(recorded.contains("pty-home:\(expectedHome)"))
+        #expect(recorded.contains("pipe-usage-home:\(expectedHome)"))
+    }
+
     private static func temporaryMarker(_ name: String, pathExtension: String = "started") -> URL {
         FileManager.default.temporaryDirectory
             .appendingPathComponent("codexbar-kiro-\(name)-\(UUID().uuidString)")
