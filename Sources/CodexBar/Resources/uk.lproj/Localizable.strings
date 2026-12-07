@@ -2881,3 +2881,5 @@
 "Total usage is unavailable. Sign in to Kimi in a browser or the Desktop app, then refresh." = "Загальне використання недоступне. Увійдіть у Kimi у браузері або в застосунку для комп'ютера й оновіть.";
 "Google requires browser verification. Open gemini.google.com/usage in your signed-in browser, then refresh." = "Google вимагає перевірки в браузері. Відкрийте gemini.google.com/usage у браузері, де ви ввійшли в обліковий запис, а потім оновіть дані.";
 "≈ %@ credits/day" = "≈ %@ кредитів/день";
+"Grok Bot: %@ charged · %d request (%@)" = "Grok Bot: %1$@ списано · %2$d запит (%3$@)";
+"Grok Bot: %@ charged · %d requests (%@)" = "Grok Bot: %1$@ списано · %2$d запитів (%3$@)";

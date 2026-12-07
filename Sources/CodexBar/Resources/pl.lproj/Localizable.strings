@@ -2883,3 +2883,5 @@
 "Total usage is unavailable. Sign in to Kimi in a browser or the Desktop app, then refresh." = "Łączne użycie jest niedostępne. Zaloguj się do Kimi w przeglądarce lub aplikacji desktopowej, a następnie odśwież.";
 "Google requires browser verification. Open gemini.google.com/usage in your signed-in browser, then refresh." = "Google wymaga weryfikacji w przeglądarce. Otwórz gemini.google.com/usage w przeglądarce, w której jesteś zalogowany, a następnie odśwież.";
 "≈ %@ credits/day" = "≈ %@ kredytów/dzień";
+"Grok Bot: %@ charged · %d request (%@)" = "Grok Bot: %1$@ naliczono · %2$d żądanie (%3$@)";
+"Grok Bot: %@ charged · %d requests (%@)" = "Grok Bot: %1$@ naliczono · %2$d żądania (%3$@)";

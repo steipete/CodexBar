@@ -290,8 +290,10 @@ extension UsageMenuCardView.Model {
                 spend.chargedUSD,
                 preferredCurrency: preferredCurrencyCode,
                 providerCurrency: snapshot.currencyCode)
-            let noun = spend.requests == 1 ? "request" : "requests"
-            return "Grok Bot: \(amount) charged · \(spend.requests) \(noun) (\(windowLabel.lowercased()))"
+            let format = spend.requests == 1
+                ? L("Grok Bot: %@ charged · %d request (%@)")
+                : L("Grok Bot: %@ charged · %d requests (%@)")
+            return String(format: format, amount, spend.requests, windowLabel.lowercased())
         }
         let incompleteCount = CostUsageIncompleteRequests.sum(snapshot.daily.map(\.incompleteRequestCount))
         let todayIncompleteCount = snapshot.summary(forLastDays: 1, calendar: calendar).incompleteRequestCount

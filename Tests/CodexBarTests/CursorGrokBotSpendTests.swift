@@ -246,6 +246,12 @@ struct CursorGrokBotSpendTests {
         #expect(singular.tokenUsage?.grokBotLine == "Grok Bot: $1.25 charged · 1 request (last 30 days)")
         #expect(plural.tokenUsage?.grokBotLine == "Grok Bot: $0.00 charged · 3 requests (last 30 days)")
         #expect(absent.heightFingerprint(section: "card") != singular.heightFingerprint(section: "card"))
+
+        CodexBarLocalizationOverride.$appLanguage.withValue("de") {
+            let localized = makeModel(grokBot: CursorGrokBotSpend(chargedUSD: 1.25, requests: 2))
+            #expect(localized.tokenUsage?.grokBotLine?.contains("berechnet") == true)
+            #expect(localized.tokenUsage?.grokBotLine?.contains("2 Anfragen") == true)
+        }
     }
 
     @Test
