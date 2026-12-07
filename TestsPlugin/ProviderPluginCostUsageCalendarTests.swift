@@ -326,6 +326,53 @@ struct ProviderPluginCostUsageCalendarTests {
         #expect(single.costUsage?.sessionTokens == nil)
     }
 
+    @Test(arguments: ProviderPluginTransportTests.engines, [-43200, -36000, 0, 46800, 50400])
+    func `a two day local window reports today rather than the neighbouring civil day`(
+        engine: ProviderPluginEngineKind,
+        offset: Int) async throws
+    {
+        let today = Self.key(Self.now, offset: offset)
+        let yesterday = Self.key(Self.now.addingTimeInterval(-86400), offset: offset)
+        let usage = try await Self.fetch(
+            engine,
+            calendar: "local",
+            windowEnd: today,
+            historyDays: 2,
+            entries: [Self.entry(yesterday, cost: "2"), Self.entry(today, cost: "9")],
+            now: Self.now,
+            timeZone: Self.zone(offset))
+        #expect(usage.costUsage?.sessionCostUSD == 9)
+    }
+
+    @Test
+    func `civil day rows match by their own key in any zone while timestamps match by the calendar`() {
+        let now = Self.now // 2026-07-16 equivalent instant; keys below are derived per calendar
+        for offset in [-43200, 50400] {
+            let calendar = Self.calendar(offset)
+            let today = Self.key(now, offset: offset)
+            let yesterday = Self.key(now.addingTimeInterval(-86400), offset: offset)
+            let tomorrow = Self.key(now.addingTimeInterval(86400), offset: offset)
+            func row(_ date: String, cost: Double) -> CostUsageDailyReport.Entry {
+                CostUsageDailyReport.Entry(
+                    date: date,
+                    inputTokens: nil,
+                    outputTokens: nil,
+                    totalTokens: nil,
+                    costUSD: cost,
+                    modelsUsed: nil,
+                    modelBreakdowns: nil)
+            }
+            let rows = [row(yesterday, cost: 2), row(tomorrow, cost: 3), row(today, cost: 9)]
+            #expect(CostUsageTokenSnapshot.entry(in: rows, forLocalDayContaining: now, calendar: calendar)?
+                .costUSD == 9)
+            let missing = [row(yesterday, cost: 2), row(tomorrow, cost: 3)]
+            #expect(CostUsageTokenSnapshot.entry(in: missing, forLocalDayContaining: now, calendar: calendar) == nil)
+            let stamped = [row(ISO8601DateFormatter().string(from: now), cost: 7)]
+            #expect(CostUsageTokenSnapshot.entry(in: stamped, forLocalDayContaining: now, calendar: calendar)?
+                .costUSD == 7)
+        }
+    }
+
     private static func zone(_ offset: Int) -> TimeZone {
         TimeZone(secondsFromGMT: offset)!
     }

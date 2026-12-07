@@ -355,8 +355,18 @@ public struct CostUsageTokenSnapshot: Sendable, Equatable {
             if rawDate == dayKey {
                 return true
             }
-            guard let parsed = CostUsageDateParser.parse(rawDate) else { return false }
+            // A plain civil day names one day in the source's bucket zone; reparsing it in the host zone would shift
+            // it.
+            guard !Self.isCivilDayKey(rawDate), let parsed = CostUsageDateParser.parse(rawDate) else { return false }
             return CostUsageLocalDay.key(from: parsed, calendar: calendar) == dayKey
+        }
+    }
+
+    private static func isCivilDayKey(_ text: String) -> Bool {
+        let bytes = Array(text.utf8)
+        return bytes.count == 10 && bytes.enumerated().allSatisfy { index, byte in
+            index == 4 || index == 7 ? byte == UInt8(ascii: "-") : (UInt8(ascii: "0")...UInt8(ascii: "9"))
+                .contains(byte)
         }
     }
 

@@ -201,6 +201,40 @@ struct CostReportingPeriodRollingSliceTests {
         #expect(selected.last30DaysCostUSD == (days == 1 ? 9 : 15))
     }
 
+    @Test(arguments: [7, 1])
+    func `DeepSeek month to date keeps its UTC days when a UTC-12 viewer slices a rolling window`(days: Int) {
+        let updatedAt = Date(timeIntervalSince1970: 1_784_181_600) // 2026-07-16T06:00:00Z
+        let daily = (1...16).map {
+            DeepSeekDailyUsage(
+                date: String(format: "2026-07-%02d", $0),
+                totalTokens: 10,
+                cost: $0 == 16 ? 9 : 1,
+                requestCount: 1)
+        }
+        let source = DeepSeekUsageSummary(
+            todayTokens: 10,
+            currentMonthTokens: 160,
+            todayCost: 9,
+            currentMonthCost: 24,
+            requestCount: 1,
+            currentMonthRequestCount: 16,
+            topModel: nil,
+            categoryBreakdown: [],
+            daily: daily,
+            currency: "USD",
+            period: .currentMonth,
+            updatedAt: updatedAt).toCostUsageTokenSnapshot(calendar: Self.calendar(-43200))
+        #expect(source.bucketTimeZone == TimeZone(secondsFromGMT: 0))
+        #expect(source.historyDays == 16)
+
+        let selected = source.selecting(.rolling(days: days), now: updatedAt, calendar: Self.calendar(-43200))
+        #expect(selected.daily.last?.date == "2026-07-16")
+        #expect(selected.daily.count == days)
+        #expect(selected.sessionCostUSD == 9)
+        #expect((selected.last30DaysCostUSD ?? 0) >= 9)
+        #expect(selected.last30DaysCostUSD == (days == 1 ? 9 : 15))
+    }
+
     @Test(arguments: Self.offsets, [7, 30])
     func `OpenCode Go list price rows narrow with the selected window`(offset: Int, days: Int) {
         let calendar = Self.calendar(offset)

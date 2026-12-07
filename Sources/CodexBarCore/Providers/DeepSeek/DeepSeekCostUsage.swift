@@ -32,6 +32,8 @@ extension DeepSeekUsageSummary {
             historyLabel: isMonthToDate ? "This month" : nil,
             costProvenance: .vendorMetered,
             daily: entries,
+            // The month-to-date feed buckets by UTC day; the rolling feed keeps the reader's zone.
+            bucketTimeZone: isMonthToDate ? calendar.timeZone : nil,
             updatedAt: self.updatedAt)
     }
 }
