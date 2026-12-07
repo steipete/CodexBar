@@ -122,6 +122,7 @@ actor CostUsageStore {
         parserHash: CodexParserHash.value)
     static let cacheGeneration = "sqlite:\(CostUsageStore.schemaVersion)"
     static let compatiblePredecessorParserHashes: Set<String> = [
+        "cdd260221e806a7a", // Skipping unavailable rollouts preserves native rows and checkpoints.
         "ec1741e7e7d7a118", // 0.85.0 rows and checkpoints survive Claude/Vertex shared-request dedupe.
         "0e253ad335df6daa", // Preserve released rows and checkpoints while native tier evidence is reparsed.
         "51f8655d53d65b3d", // Current main before Terra and Luna Fast repricing.

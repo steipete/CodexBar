@@ -449,8 +449,8 @@ struct CostUsageCodexSourceRecoveryTests {
         #expect(reopened.codexScanCatchUpPending != true)
     }
 
-    @Test
-    func `unavailable source retains unknown history without bypassing debounce`() throws {
+    @Test(arguments: [false, true])
+    func `unavailable source retains unknown history without bypassing debounce`(staleParser: Bool) throws {
         let env = try CostUsageTestEnvironment()
         defer { env.cleanup() }
         let day = try env.makeLocalNoon(year: 2026, month: 9, day: 10)
@@ -463,21 +463,36 @@ struct CostUsageCodexSourceRecoveryTests {
         _ = Self.report(day: day, options: options)
         let canonical = CostUsageStoreAccess.read(cacheRoot: env.cacheRoot, home: env.codexStoreHome)
         try Self.contaminate(file: file, cache: canonical, day: day, env: env)
+        if staleParser {
+            var cache = CostUsageStoreAccess.read(cacheRoot: env.cacheRoot, home: env.codexStoreHome)
+            var usage = try #require(cache.files[file.path])
+            usage.codexParserRevision = CostUsageFileUsage.currentCodexParserRevision - 1
+            usage.codexPendingSourcePricing = [:]
+            usage.codexPendingSourcePricingAnchor = usage.codexTokenIndexAnchor
+            cache.files[file.path] = usage
+            #expect(!CostUsageStoreAccess.replace(cacheRoot: env.cacheRoot, home: env.codexStoreHome, cache: cache)
+                .catchUpRequired)
+            options.maxCodexScanDurationPerRefresh = 60
+        }
         let before = CostUsageStoreAccess.read(cacheRoot: env.cacheRoot, home: env.codexStoreHome)
         try FileManager.default.removeItem(at: file)
 
         let recorder = CostUsageScanner.CodexScanWorkRecorder()
         options.codexScanWorkRecorderForTesting = recorder
         options.refreshMinIntervalSeconds = 3600
-        let refreshed = Self.report(day: day, options: options, elapsed: 1)
-        #expect(refreshed.summary?.totalTokens == 600_000)
-        #expect(refreshed.summary?.totalCostUSD == nil)
+        for elapsed in [1.0, 2.0] {
+            let refreshed = Self.report(day: day, options: options, elapsed: elapsed)
+            #expect(refreshed.summary?.totalTokens == 600_000)
+            #expect(refreshed.summary?.totalCostUSD == nil)
+        }
         #expect(recorder.snapshot().codexFileScanAttempts == 0)
         #expect(recorder.snapshot().usageRowsProcessed == 0)
         let after = CostUsageStore(cacheRoot: env.cacheRoot, home: env.codexStoreHome)
             .syncLoadCodexCache(calendar: .current)
         #expect(after.files[file.path]?.codexRows == before.files[file.path]?.codexRows)
         #expect(after.files[file.path]?.days == before.files[file.path]?.days)
+        #expect(after.files[file.path]?.codexParserRevision == before.files[file.path]?.codexParserRevision)
+        #expect(after.files[file.path]?.codexPendingSourcePricing == before.files[file.path]?.codexPendingSourcePricing)
         #expect(after.lastScanUnixMs == before.lastScanUnixMs)
         #expect(after.codexScanCatchUpPending != true)
     }
@@ -726,7 +741,9 @@ struct CostUsageCodexSourceRecoveryTests {
             .syncLoadCodexCache(calendar: .current)
         #expect(persisted.files[file.path]?.codexRows?.map(\.pricingMode) == expectedModes)
     }
+}
 
+extension CostUsageCodexSourceRecoveryTests {
     private static func options(env: CostUsageTestEnvironment) -> CostUsageScanner.Options {
         var options = CostUsageScanner.Options(
             codexSessionsRoot: env.codexSessionsRoot,
@@ -841,9 +858,7 @@ struct CostUsageCodexSourceRecoveryTests {
         }
         return try records.map { try env.jsonl([$0]) }
     }
-}
 
-extension CostUsageCodexSourceRecoveryTests {
     @Test
     func `buffered subagent growth prices only original requests from retained evidence`() async throws {
         let env = try CostUsageTestEnvironment()
