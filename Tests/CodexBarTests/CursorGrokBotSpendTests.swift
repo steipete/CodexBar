@@ -109,6 +109,94 @@ struct CursorGrokBotSpendTests {
     }
 
     @Test
+    func `local fallback preserves independently known grok bot spend when metered total is nil`() async throws {
+        let cache = try CursorJSONTestFixtures.Cache()
+        defer { cache.remove() }
+        try cache.write(CursorJSONTestFixtures.document([
+            [
+                "usageEventId": "synthetic-grok-1",
+                "conversationId": "synthetic-conversation",
+                "timestamp": "1794564000000",
+                "model": "grok-bot-default",
+                "chargedCents": 25,
+            ],
+            [
+                "usageEventId": "synthetic-tokenless-no-charge",
+                "conversationId": "synthetic-conversation",
+                "timestamp": "1794564100000",
+                "model": "synthetic-model",
+            ],
+        ]))
+
+        let snapshot = await CursorLocalCSVReader.$cacheHomeForTesting.withValue(cache.home) {
+            await CostUsageFetcher.loadCursorLocalSnapshot(
+                now: CursorJSONTestFixtures.now,
+                historyDays: 30,
+                calendar: CursorJSONTestFixtures.calendar)
+        }
+        let resolved = try #require(snapshot)
+        #expect(resolved.daily.isEmpty)
+        #expect(resolved.meteredCostUSD == nil)
+        #expect(resolved.cursorGrokBot == CursorGrokBotSpend(chargedUSD: 0.25, requests: 1))
+        #expect(resolved.costProvenance == .vendorMetered)
+    }
+
+    @Test
+    @MainActor
+    func `usage store publishes snapshot with independently known grok bot spend`() async throws {
+        let now = Date(timeIntervalSince1970: 1_796_200_000)
+        let grokOnly = CostUsageTokenSnapshot(
+            sessionTokens: 0,
+            sessionCostUSD: 0,
+            last30DaysTokens: 0,
+            last30DaysCostUSD: 0,
+            historyDays: 30,
+            historyCoverageIsEstablished: true,
+            meteredCostUSD: nil,
+            cursorGrokBot: CursorGrokBotSpend(chargedUSD: 0.25, requests: 1),
+            costProvenance: .vendorMetered,
+            daily: [],
+            updatedAt: now)
+
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let settings = testSettingsStore(
+            suiteName: "CursorGrokBotSpendTests",
+            userDefaults: InMemoryUserDefaults(),
+            config: testConfigWithAllProvidersDisabled(),
+            keychainAccessPolicy: .init(setDisabled: { _ in }, isExplicitlyDisabled: { false }))
+        settings.costUsageEnabled = false
+        settings.codexLocalSessionCostLedgerEnabled = false
+        settings.costUsageHistoryDays = 30
+        settings.costUsageBucketTimeZoneIdentifier = "UTC"
+        settings.cursorCookieSource = .auto
+        settings.refreshFrequency = .manual
+        settings.openAIWebAccessEnabled = false
+        settings.providerDetectionCompleted = true
+        enableTestProviders([.cursor], settings: settings)
+        let environment = ["HOME": root.path, "CODEX_HOME": root.appendingPathComponent("codex").path]
+        let store = UsageStore(
+            fetcher: UsageFetcher(environment: environment),
+            browserDetection: BrowserDetection(homeDirectory: root.path, cacheTTL: 0),
+            settings: settings,
+            startupBehavior: .testing,
+            environmentBase: environment)
+        store._test_widgetSnapshotSaveOverride = { _ in }
+        store._test_cursorCostCredentialFingerprintOverride = { "cookie-grok" }
+        store._test_tokenUsageSnapshotLoaderOverride = { _, _, _, _, _ in grokOnly }
+        settings.costUsageEnabled = true
+
+        #expect(try !store.regularTokenSnapshotIsConfirmedEmpty(grokOnly, for: .cursor))
+        await store.refreshTokenUsageNow(for: .cursor, force: true)
+        #expect(store.tokenError(for: .cursor) == nil)
+        #expect(store.tokenSnapshot(for: .cursor)?.cursorGrokBot == CursorGrokBotSpend(chargedUSD: 0.25, requests: 1))
+
+        settings.costUsageEnabled = false
+        store._test_tokenUsageSnapshotLoaderOverride = nil
+        store._test_cursorCostCredentialFingerprintOverride = nil
+    }
+
+    @Test
     func `menu card formats grok bot spend respects tokensOnly and updates height fingerprint`() throws {
         let now = Date(timeIntervalSince1970: 1_796_200_000)
         let metadata = try #require(ProviderDefaults.metadata[.cursor])

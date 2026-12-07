@@ -1740,12 +1740,13 @@ public struct CostUsageFetcher: Sendable {
             cursorGrokBot: report.grokBot,
             costProvenance: Self.cursorCostProvenance(
                 meteredCostUSD: report.meteredCostUSD,
+                cursorGrokBot: report.grokBot,
                 daily: report.daily.data),
             credentialScopeFingerprint: report.credentialScopeFingerprint)
     }
     #endif
 
-    private static func loadCursorLocalSnapshot(
+    static func loadCursorLocalSnapshot(
         now: Date,
         historyDays: Int,
         calendar: Calendar = .current) async -> CostUsageTokenSnapshot?
@@ -1758,7 +1759,9 @@ public struct CostUsageFetcher: Sendable {
         case .unavailable:
             return nil
         case let .report(report):
-            guard !report.daily.data.isEmpty || report.meteredCostUSD != nil else { return nil }
+            guard !report.daily.data.isEmpty || report.meteredCostUSD != nil || report.grokBot != nil else {
+                return nil
+            }
             return Self.tokenSnapshot(
                 from: report.daily,
                 now: now,
@@ -1769,7 +1772,9 @@ public struct CostUsageFetcher: Sendable {
                 meteredCostUSD: report.meteredCostUSD,
                 cursorGrokBot: report.grokBot,
                 costProvenance: Self.cursorCostProvenance(
-                    meteredCostUSD: report.meteredCostUSD, daily: report.daily.data))
+                    meteredCostUSD: report.meteredCostUSD,
+                    cursorGrokBot: report.grokBot,
+                    daily: report.daily.data))
         }
         #endif
         let allRows = CursorLocalCSVReader.cachedCSVPaths().flatMap { CursorLocalCSVReader.parseFile(at: $0) }
@@ -1925,13 +1930,15 @@ public struct CostUsageFetcher: Sendable {
 
     private static func cursorCostProvenance(
         meteredCostUSD: Double?,
+        cursorGrokBot: CursorGrokBotSpend? = nil,
         daily: [CostUsageDailyReport.Entry]) -> CostProvenance
     {
         let hasDailyCosts = daily.contains { $0.costUSD != nil }
-        if meteredCostUSD != nil, hasDailyCosts {
+        let hasMeteredCost = meteredCostUSD != nil || cursorGrokBot != nil
+        if hasMeteredCost, hasDailyCosts {
             return .mixed
         }
-        if meteredCostUSD != nil {
+        if hasMeteredCost {
             return .vendorMetered
         }
         if hasDailyCosts {

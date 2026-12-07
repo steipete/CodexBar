@@ -161,6 +161,21 @@ public struct CostUsageTimedEntry: Sendable, Equatable {
     }
 }
 
+/// Grok Bot slice of Cursor's usage events: real `chargedCents` and request count.
+///
+/// Grok Bot events (`grok-bot-*`) carry no `tokenUsage`, so there are no real tokens and no
+/// API-equivalent price to show; surfacing the charged total and request count avoids leaving
+/// Grok Bot activity invisible behind a `$0.00 · 0 tokens` API-rate summary.
+public struct CursorGrokBotSpend: Sendable, Equatable, Codable {
+    public let chargedUSD: Double
+    public let requests: Int
+
+    public init(chargedUSD: Double, requests: Int) {
+        self.chargedUSD = chargedUSD
+        self.requests = requests
+    }
+}
+
 public struct CostUsageTokenSnapshot: Sendable, Equatable {
     public let sessionTokens: Int?
     public let sessionCostUSD: Double?
@@ -300,7 +315,7 @@ public struct CostUsageTokenSnapshot: Sendable, Equatable {
             provenance: CostProvenance.forWindow(
                 snapshot: self.costProvenance,
                 hasWindowCosts: !costs.isEmpty,
-                includesMetered: windowMetered != nil),
+                includesMetered: windowMetered != nil || (coversFullHistory && self.cursorGrokBot != nil)),
             meteredCostUSD: windowMetered,
             incompleteRequestCount: CostUsageIncompleteRequests.sum(entries.map(\.incompleteRequestCount)))
     }
