@@ -621,7 +621,7 @@ struct StatusItemBalanceDisplayTests {
 
         let displayText = controller.menuBarDisplayText(for: .kiro, snapshot: snapshot)
 
-        #expect(displayText == "49.83")
+        #expect(displayText == "50")
     }
 
     @Test
@@ -639,7 +639,7 @@ struct StatusItemBalanceDisplayTests {
 
         let displayText = controller.menuBarDisplayText(for: .kiro, snapshot: snapshot)
 
-        #expect(displayText == "49.83 · 0%")
+        #expect(displayText == "50 · 0%")
     }
 
     @Test
@@ -675,7 +675,7 @@ struct StatusItemBalanceDisplayTests {
 
         let displayText = controller.menuBarDisplayText(for: .kiro, snapshot: snapshot)
 
-        #expect(displayText == "0.17 / 50")
+        #expect(displayText == "1 / 50")
     }
 
     @Test
@@ -693,7 +693,7 @@ struct StatusItemBalanceDisplayTests {
 
         let displayText = controller.menuBarDisplayText(for: .kiro, snapshot: snapshot)
 
-        #expect(displayText == "40.29 over")
+        #expect(displayText == "41 over")
     }
 
     @Test
@@ -729,7 +729,7 @@ struct StatusItemBalanceDisplayTests {
 
         let displayText = controller.menuBarDisplayText(for: .kiro, snapshot: snapshot)
 
-        #expect(displayText == "40.29 · $1.61")
+        #expect(displayText == "41 · $1.61")
     }
 
     @Test
@@ -747,7 +747,7 @@ struct StatusItemBalanceDisplayTests {
 
         let displayText = controller.menuBarDisplayText(for: .kiro, snapshot: snapshot)
 
-        #expect(displayText == "49.83")
+        #expect(displayText == "50")
     }
 
     @Test

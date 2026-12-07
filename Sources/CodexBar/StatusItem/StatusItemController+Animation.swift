@@ -954,9 +954,9 @@ extension StatusItemController {
         let percentText = MenuBarDisplayText.percentText(
             window: snapshot.primary,
             showUsed: showUsed)
-        let creditsLeft = snapshot.detailRow(label: "Credits left")?.value
-        let creditsUsed = snapshot.detailRow(label: "Credits used")?.value
-        let creditsTotal = snapshot.detailRow(label: "Credits total")?.value
+        let creditsLeft = Self.kiroMenuBarCreditText(snapshot.detailRow(label: "Credits left"))
+        let creditsUsed = Self.kiroMenuBarCreditText(snapshot.detailRow(label: "Credits used"))
+        let creditsTotal = Self.kiroMenuBarCreditText(snapshot.detailRow(label: "Credits total"))
         let usedTotal = [creditsUsed, creditsTotal].compactMap(\.self).joined(separator: " / ")
 
         switch mode {
@@ -997,6 +997,17 @@ extension StatusItemController {
         }
     }
 
+    private nonisolated static func kiroMenuBarCreditText(
+        _ row: ProviderDetailSection.Row?,
+        strippingSuffix suffix: String = "") -> String?
+    {
+        guard let row, suffix.isEmpty || row.value.hasSuffix(suffix) else { return nil }
+        let displayed = String(row.value.dropLast(suffix.count))
+        // Prefer the numeric amount so detail-row formatting cannot hide a positive fraction before rounding up.
+        guard let amount = row.usageValue ?? Double(displayed), amount.isFinite else { return displayed }
+        return UsageFormatter.kiroCreditNumber(amount.rounded(.up))
+    }
+
     private enum KiroOverageDisplayFormat {
         case credits
         case cost
@@ -1010,8 +1021,10 @@ extension StatusItemController {
         percentFallback: String?)
         -> String?
     {
-        guard snapshot.detailRow(label: "Credits total")?.value != "0" else { return percentFallback }
-        guard snapshot.detailRow(label: "Credits left")?.value == "0",
+        guard self.kiroMenuBarCreditText(snapshot.detailRow(label: "Credits total")) != "0" else {
+            return percentFallback
+        }
+        guard self.kiroMenuBarCreditText(snapshot.detailRow(label: "Credits left")) == "0",
               snapshot.detailRow(label: "Overages")?.value
                   .trimmingCharacters(in: .whitespacesAndNewlines)
                   .lowercased()
@@ -1021,9 +1034,10 @@ extension StatusItemController {
         }
 
         let credits = snapshot.detailRow(label: "Overage usage").map { row in
-            let suffix = " credits"
-            return row.value.hasSuffix(suffix)
-                ? L("%@ over", String(row.value.dropLast(suffix.count))) : row.value
+            guard let amount = Self.kiroMenuBarCreditText(row, strippingSuffix: " credits") else {
+                return row.value
+            }
+            return L("%@ over", amount)
         }
         let cost = snapshot.detailRow(label: "Overage cost").map { L("%@ over", $0.value) }
 

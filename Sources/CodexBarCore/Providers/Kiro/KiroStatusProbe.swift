@@ -179,11 +179,17 @@ public struct KiroUsageSnapshot: Sendable {
             .makeRow(label: "Plan", value: self.displayPlanName),
         ]
         if self.hasUsageMetrics {
-            detailRows.append(contentsOf: [
-                .makeRow(label: "Credits left", value: UsageFormatter.kiroCreditNumber(self.creditsRemaining)),
-                .makeRow(label: "Credits used", value: UsageFormatter.kiroCreditNumber(self.creditsUsed)),
-                .makeRow(label: "Credits total", value: UsageFormatter.kiroCreditNumber(self.creditsTotal)),
-            ])
+            let creditAmounts = [
+                ("Credits left", self.creditsRemaining),
+                ("Credits used", self.creditsUsed),
+                ("Credits total", self.creditsTotal),
+            ]
+            detailRows.append(contentsOf: creditAmounts.map { label, amount in
+                .makeRow(
+                    label: label,
+                    value: UsageFormatter.kiroCreditNumber(amount),
+                    usageValue: amount.isFinite ? amount : nil)
+            })
         }
         detailRows.append(contentsOf: bonus.rows)
         if let overagesStatus = self.overagesStatus {
@@ -204,7 +210,8 @@ public struct KiroUsageSnapshot: Sendable {
             detailRows.append(.makeRow(
                 label: "Overage usage",
                 value: "\(UsageFormatter.kiroCreditNumber(overageCreditsUsed)) credits",
-                secondaryValue: overageCap.map { "of \(UsageFormatter.kiroCreditNumber($0))" }))
+                secondaryValue: overageCap.map { "of \(UsageFormatter.kiroCreditNumber($0))" },
+                usageValue: overageCreditsUsed.isFinite ? overageCreditsUsed : nil))
         }
         if overagesEnabled, let overageCap, let overageCreditsUsed = self.overageCreditsUsed {
             detailRows.append(.makeRow(
