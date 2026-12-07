@@ -196,6 +196,12 @@ public struct CostUsageTokenSnapshot: Sendable, Equatable {
     public let hourly: [CostUsageHourlyEntry]
     /// Exact event-time slices for quota-window projection. Empty for legacy/coarse providers.
     public private(set) var quotaSlices: [CostUsageTimedEntry]
+    /// Explicit bucket time zone when the source labels its daily keys in a fixed zone (for example UTC or a
+    /// plugin's resolved local bucket zone). `nil` defers to the consumer's default calendar.
+    public let bucketTimeZone: TimeZone?
+    /// `true` when the source's contract intentionally excludes the current in-progress day (such as a
+    /// completed-days feed ending yesterday). Stale live snapshots leave this `false`.
+    public let excludesCurrentDay: Bool
     public let updatedAt: Date
     private(set) var quotaProjectionMemo = CostUsageQuotaProjectionMemo()
 
@@ -220,6 +226,8 @@ public struct CostUsageTokenSnapshot: Sendable, Equatable {
         detailsAreComplete: Bool = false,
         hourly: [CostUsageHourlyEntry] = [],
         quotaSlices: [CostUsageTimedEntry] = [],
+        bucketTimeZone: TimeZone? = nil,
+        excludesCurrentDay: Bool = false,
         updatedAt: Date)
     {
         self.sessionTokens = sessionTokens
@@ -243,6 +251,8 @@ public struct CostUsageTokenSnapshot: Sendable, Equatable {
         self.sessions = sessions
         self.hourly = hourly
         self.quotaSlices = quotaSlices
+        self.bucketTimeZone = bucketTimeZone
+        self.excludesCurrentDay = excludesCurrentDay
         self.updatedAt = updatedAt
     }
 

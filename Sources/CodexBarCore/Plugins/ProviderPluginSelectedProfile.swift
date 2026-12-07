@@ -158,6 +158,7 @@ extension ProviderPluginRuntime {
         settings: [String: String] = [:],
         secrets: [String: String] = [:],
         now: Date = Date(),
+        timeZone: TimeZone = .current,
         sourceMode: ProviderSourceMode = .web) async throws
         -> ProviderPluginResult
     {
@@ -167,6 +168,7 @@ extension ProviderPluginRuntime {
                 settings: settings,
                 secrets: secrets,
                 now: now,
+                timeZone: timeZone,
                 sourceMode: sourceMode,
                 cookieSource: cookies.cookieSource,
                 cookieInvalidator: { cookies.rejectCookie(domain: $0) },

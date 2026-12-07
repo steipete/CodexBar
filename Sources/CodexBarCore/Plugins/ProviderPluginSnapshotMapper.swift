@@ -4,48 +4,11 @@ enum ProviderPluginSnapshotMapper {
     private static let maximumStringBytes = 256
     private static let maximumJavaScriptSafeInteger = 9_007_199_254_740_991.0
 
-    private struct CostUsageParsedEntry {
-        let date: String
-        let inputTokens: Int
-        let outputTokens: Int
-        let cacheReadTokens: Int?
-        let cacheWriteTokens: Int?
-        let reasoningTokens: Int?
-        let requests: Int
-        let cost: Double
-        let estimatedCost: Double
-        let model: String?
-    }
-
-    private struct CostUsageAccumulator {
-        var inputTokens = 0
-        var outputTokens = 0
-        var cacheReadTokens: Int?
-        var cacheWriteTokens: Int?
-        var reasoningTokens = 0
-        var hasReasoningTokens = false
-        var requests = 0
-        var cost = 0.0
-        var estimatedCost = 0.0
-        var estimatedRequests = 0
-
-        var uncachedInputTokens: Int {
-            self.inputTokens - (self.cacheReadTokens ?? 0) - (self.cacheWriteTokens ?? 0)
-        }
-    }
-
-    private struct CostUsageAggregation {
-        let daily: [CostUsageDailyReport.Entry]
-        let totalTokens: Int
-        let totalRequests: Int
-        let totalCost: Double
-        let totalEstimatedCost: Double
-    }
-
     static func map(
         _ value: any ProviderPluginValue,
         provider: ProviderInstanceID,
         now: Date = Date(),
+        timeZone: TimeZone = .current,
         percentPolicy: ProviderPluginPercentPolicy = .clamp) throws -> UsageSnapshot
     {
         guard value.isObject, !value.isArray, !value.isNull else {
@@ -66,7 +29,7 @@ enum ProviderPluginSnapshotMapper {
         let tertiary = try self.window(value, property: "tertiary", percentPolicy: percentPolicy)
         let extraRateWindows = try self.extraWindows(value, percentPolicy: percentPolicy)
         let providerCost = try self.cost(value, now: now)
-        let costUsage = try self.costUsage(value)
+        let costUsage = try self.costUsage(value, now: now, timeZone: timeZone)
         let details = try self.details(value)
         let identity = try self.identity(value, provider: provider)
         let iconProvider = try self.iconProvider(value)
@@ -378,7 +341,9 @@ enum ProviderPluginSnapshotMapper {
     }
 
     private static func costUsage(
-        _ root: any ProviderPluginValue) throws -> CostUsageTokenSnapshot?
+        _ root: any ProviderPluginValue,
+        now: Date,
+        timeZone: TimeZone) throws -> CostUsageTokenSnapshot?
     {
         guard let value = root.property("costUsage"), !value.isUndefined, !value.isNull else { return nil }
         guard value.isObject, !value.isArray else {
@@ -397,18 +362,14 @@ enum ProviderPluginSnapshotMapper {
             throw ProviderPluginError.invalidSnapshot("costUsage.historyDays exceeds 366")
         }
         let historyLabel = try self.optionalString(value, property: "historyLabel", path: "costUsage")
+        let calendar = try self.costUsageCalendar(value, timeZone: timeZone)
         let windowEnd = try self.requiredString(value, property: "windowEnd", path: "costUsage")
-        guard windowEnd.range(of: "^[0-9]{4}-[0-9]{2}-[0-9]{2}$", options: .regularExpression) != nil,
-              let windowEndDate = CostUsageDateParser.parse("\(windowEnd)T12:00:00Z")
-        else {
+        guard let windowEndDate = self.civilDay(windowEnd, calendar: calendar) else {
             throw ProviderPluginError.invalidSnapshot("costUsage.windowEnd must be a valid YYYY-MM-DD date")
         }
-        var utcCalendar = Calendar(identifier: .gregorian)
-        utcCalendar.timeZone = TimeZone(secondsFromGMT: 0)!
-        let windowStartDate = utcCalendar.date(
-            byAdding: .day,
-            value: -(historyDays - 1),
-            to: windowEndDate) ?? windowEndDate
+        let windowStartKey = CostUsageLocalDay.key(
+            from: calendar.date(byAdding: .day, value: -(historyDays - 1), to: windowEndDate) ?? windowEndDate,
+            calendar: calendar)
         guard let entriesValue = value.property("entries"), entriesValue.isArray else {
             throw ProviderPluginError.invalidSnapshot("costUsage.entries must be an array")
         }
@@ -417,37 +378,79 @@ enum ProviderPluginSnapshotMapper {
         let parsedEntries = try self.costUsageEntries(
             entriesValue,
             count: count,
-            windowStartDate: windowStartDate,
-            windowEndDate: windowEndDate)
+            window: windowStartKey...windowEnd,
+            calendar: calendar)
         let aggregation = try self.aggregateCostUsageEntries(parsedEntries)
         let meteredCost = aggregation.totalCost - aggregation.totalEstimatedCost
         let provenance: CostProvenance = if aggregation.totalEstimatedCost > 0 {
             meteredCost > 0 ? .mixed : .listPriceEstimate
+        } else if !parsedEntries.isEmpty, !aggregation.hasPricedRow {
+            .unknown
         } else {
             .vendorMetered
         }
-        return CostUsageTokenSnapshot(
-            sessionTokens: nil,
-            sessionCostUSD: nil,
-            sessionRequests: nil,
-            last30DaysTokens: aggregation.totalTokens,
-            last30DaysCostUSD: aggregation.totalCost,
-            last30DaysRequests: aggregation.totalRequests,
-            currencyCode: currency,
+        // Only a window that includes today can describe today; a completed-days window leaves it unknown.
+        let todayKey = CostUsageLocalDay.key(from: now, calendar: calendar)
+        let todayIsInWindow = todayKey >= windowStartKey && todayKey <= windowEnd
+        let excludesCurrentDay = try self.optionalBoolean(
+            value,
+            property: "excludesCurrentDay",
+            path: "costUsage") ?? false
+        guard !(excludesCurrentDay && todayIsInWindow) else {
+            throw ProviderPluginError.invalidSnapshot(
+                "costUsage.excludesCurrentDay cannot be true when windowEnd includes today")
+        }
+        let noon = calendar.date(bySettingHour: 12, minute: 0, second: 0, of: windowEndDate) ?? windowEndDate
+        var snapshot = CostUsageFetcher.tokenSnapshot(
+            from: CostUsageDailyReport(data: aggregation.daily, summary: nil),
+            now: now,
             historyDays: historyDays,
-            historyCoverageIsEstablished: true,
-            historyLabel: historyLabel,
-            meteredCostUSD: aggregation.totalEstimatedCost > 0 && meteredCost > 0 ? meteredCost : nil,
+            currencyCode: currency,
+            calendar: calendar,
+            sessionDayIsCovered: todayIsInWindow,
+            meteredCostUSD: aggregation.totalEstimatedCost > 0 && meteredCost > 0 && aggregation.costIsComplete
+                ? meteredCost : nil,
             costProvenance: provenance,
-            daily: aggregation.daily,
-            updatedAt: windowEndDate)
+            historyLabel: historyLabel,
+            bucketTimeZone: calendar.timeZone,
+            excludesCurrentDay: excludesCurrentDay,
+            updatedAt: todayKey == windowEnd ? now : noon)
+        if aggregation.daily.isEmpty {
+            // An established empty window is zero activity, which the shared builder leaves unknown for requests.
+            snapshot.last30DaysRequests = 0
+            snapshot.sessionRequests = todayIsInWindow ? 0 : nil
+        }
+        return snapshot
+    }
+
+    /// `windowEnd` and entry dates are civil days: UTC unless the plugin opts into the user's bucket zone.
+    private static func costUsageCalendar(
+        _ value: any ProviderPluginValue,
+        timeZone: TimeZone) throws -> Calendar
+    {
+        let mode = try self.optionalString(value, property: "calendar", path: "costUsage") ?? "utc"
+        guard mode == "utc" || mode == "local" else {
+            throw ProviderPluginError.invalidSnapshot("costUsage.calendar must be \"utc\" or \"local\"")
+        }
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.locale = Locale(identifier: "en_US_POSIX")
+        calendar.timeZone = mode == "local" ? timeZone : TimeZone(secondsFromGMT: 0)!
+        return calendar
+    }
+
+    private static func civilDay(_ key: String, calendar: Calendar) -> Date? {
+        guard key.range(of: "^[0-9]{4}-[0-9]{2}-[0-9]{2}$", options: .regularExpression) != nil,
+              let date = CostUsageLocalDay.date(fromKey: key, calendar: calendar),
+              CostUsageLocalDay.uncachedKey(from: date, calendar: calendar) == key
+        else { return nil }
+        return date
     }
 
     private static func costUsageEntries(
         _ entriesValue: any ProviderPluginValue,
         count: Int,
-        windowStartDate: Date,
-        windowEndDate: Date) throws -> [CostUsageParsedEntry]
+        window: ClosedRange<String>,
+        calendar: Calendar) throws -> [CostUsageParsedEntry]
     {
         try (0..<count).map { index in
             guard let entry = entriesValue.element(at: index), entry.isObject, !entry.isArray else {
@@ -455,12 +458,10 @@ enum ProviderPluginSnapshotMapper {
             }
             let path = "costUsage.entries[\(index)]"
             let date = try self.requiredString(entry, property: "date", path: path)
-            guard date.range(of: "^[0-9]{4}-[0-9]{2}-[0-9]{2}$", options: .regularExpression) != nil,
-                  let entryDate = CostUsageDateParser.parse("\(date)T12:00:00Z")
-            else {
+            guard self.civilDay(date, calendar: calendar) != nil else {
                 throw ProviderPluginError.invalidSnapshot("\(path).date must be a valid YYYY-MM-DD date")
             }
-            guard entryDate >= windowStartDate, entryDate <= windowEndDate else {
+            guard window.contains(date) else {
                 throw ProviderPluginError.invalidSnapshot("\(path).date falls outside the declared history window")
             }
             let inputTokens = try self.requiredNonnegativeInteger(entry, property: "inputTokens", path: path)
@@ -477,15 +478,22 @@ enum ProviderPluginSnapshotMapper {
                 property: "reasoningTokens",
                 path: path)
             let requests = try self.requiredNonnegativeInteger(entry, property: "requests", path: path)
-            let cost = try self.requiredFiniteNumber(entry, property: "cost", path: path)
-            guard cost >= 0 else {
+            // The property is required, but an explicit null declares the row's spend unavailable.
+            guard let rawCost = entry.property("cost"), !rawCost.isUndefined else {
+                throw ProviderPluginError.invalidSnapshot("\(path).cost is required")
+            }
+            let cost = rawCost.isNull ? nil : try self.requiredFiniteNumber(entry, property: "cost", path: path)
+            guard (cost ?? 0) >= 0 else {
                 throw ProviderPluginError.invalidSnapshot("\(path).cost must be nonnegative")
             }
             let estimatedCost = try self.optionalFiniteNumber(
                 entry,
                 property: "estimatedCost",
                 path: path) ?? 0
-            guard estimatedCost >= 0, estimatedCost <= cost else {
+            guard cost != nil || estimatedCost == 0 else {
+                throw ProviderPluginError.invalidSnapshot("\(path).estimatedCost requires a numeric cost")
+            }
+            guard estimatedCost >= 0, estimatedCost <= cost ?? 0 else {
                 throw ProviderPluginError.invalidSnapshot(
                     "\(path).estimatedCost must be nonnegative and no greater than cost")
             }
@@ -507,136 +515,7 @@ enum ProviderPluginSnapshotMapper {
         }
     }
 
-    private static func aggregateCostUsageEntries(
-        _ parsedEntries: [CostUsageParsedEntry]) throws -> CostUsageAggregation
-    {
-        var grouped: [String: CostUsageAccumulator] = [:]
-        for entry in parsedEntries {
-            let key = "\(entry.date)\u{1F}\(entry.model ?? "")"
-            var accumulator = grouped[key] ?? CostUsageAccumulator()
-            accumulator.inputTokens = try self.checkedSum(
-                accumulator.inputTokens, entry.inputTokens, path: "costUsage input token total")
-            accumulator.outputTokens = try self.checkedSum(
-                accumulator.outputTokens, entry.outputTokens, path: "costUsage output token total")
-            if let cacheReadTokens = entry.cacheReadTokens {
-                accumulator.cacheReadTokens = try self.checkedSum(
-                    accumulator.cacheReadTokens ?? 0, cacheReadTokens, path: "costUsage cache read token total")
-            }
-            if let cacheWriteTokens = entry.cacheWriteTokens {
-                accumulator.cacheWriteTokens = try self.checkedSum(
-                    accumulator.cacheWriteTokens ?? 0, cacheWriteTokens, path: "costUsage cache write token total")
-            }
-            if let reasoningTokens = entry.reasoningTokens {
-                accumulator.reasoningTokens = try self.checkedSum(
-                    accumulator.reasoningTokens, reasoningTokens, path: "costUsage reasoning token total")
-                accumulator.hasReasoningTokens = true
-            }
-            accumulator.requests = try self.checkedSum(
-                accumulator.requests, entry.requests, path: "costUsage request total")
-            accumulator.cost += entry.cost
-            accumulator.estimatedCost += entry.estimatedCost
-            if entry.estimatedCost > 0 {
-                accumulator.estimatedRequests = try self.checkedSum(
-                    accumulator.estimatedRequests, entry.requests, path: "costUsage estimated request total")
-            }
-            guard accumulator.cost.isFinite, accumulator.estimatedCost.isFinite else {
-                throw ProviderPluginError.invalidSnapshot("costUsage cost total overflowed")
-            }
-            grouped[key] = accumulator
-        }
-
-        var dailyGrouped: [String: CostUsageAccumulator] = [:]
-        var breakdownsByDate: [String: [CostUsageDailyReport.ModelBreakdown]] = [:]
-        for key in grouped.keys.sorted() {
-            let parts = key.split(separator: "\u{1F}", maxSplits: 1, omittingEmptySubsequences: false)
-            let date = String(parts[0])
-            let model = parts.count > 1 && !parts[1].isEmpty ? String(parts[1]) : nil
-            let accumulator = grouped[key]!
-            let totalTokens = try self.checkedSum(
-                accumulator.inputTokens, accumulator.outputTokens, path: "costUsage token total")
-            if let breakdown = model.map({
-                CostUsageDailyReport.ModelBreakdown(
-                    modelName: $0,
-                    costUSD: accumulator.cost,
-                    totalTokens: totalTokens,
-                    requestCount: accumulator.requests,
-                    inputTokens: accumulator.uncachedInputTokens,
-                    outputTokens: accumulator.outputTokens,
-                    cacheReadTokens: accumulator.cacheReadTokens,
-                    cacheCreationTokens: accumulator.cacheWriteTokens,
-                    reasoningTokens: accumulator.hasReasoningTokens ? accumulator.reasoningTokens : nil)
-            }) {
-                breakdownsByDate[date, default: []].append(breakdown)
-            }
-            var daily = dailyGrouped[date] ?? CostUsageAccumulator()
-            daily.inputTokens = try self.checkedSum(
-                daily.inputTokens, accumulator.inputTokens, path: "costUsage daily input token total")
-            daily.outputTokens = try self.checkedSum(
-                daily.outputTokens, accumulator.outputTokens, path: "costUsage daily output token total")
-            if let cacheReadTokens = accumulator.cacheReadTokens {
-                daily.cacheReadTokens = try self.checkedSum(
-                    daily.cacheReadTokens ?? 0, cacheReadTokens, path: "costUsage daily cache read token total")
-            }
-            if let cacheWriteTokens = accumulator.cacheWriteTokens {
-                daily.cacheWriteTokens = try self.checkedSum(
-                    daily.cacheWriteTokens ?? 0, cacheWriteTokens, path: "costUsage daily cache write token total")
-            }
-            daily.reasoningTokens = try self.checkedSum(
-                daily.reasoningTokens, accumulator.reasoningTokens, path: "costUsage daily reasoning token total")
-            daily.hasReasoningTokens = daily.hasReasoningTokens || accumulator.hasReasoningTokens
-            daily.requests = try self.checkedSum(
-                daily.requests, accumulator.requests, path: "costUsage daily request total")
-            daily.estimatedRequests = try self.checkedSum(
-                daily.estimatedRequests,
-                accumulator.estimatedRequests,
-                path: "costUsage daily estimated request total")
-            daily.cost += accumulator.cost
-            daily.estimatedCost += accumulator.estimatedCost
-            guard daily.cost.isFinite, daily.estimatedCost.isFinite else {
-                throw ProviderPluginError.invalidSnapshot("costUsage daily cost total overflowed")
-            }
-            dailyGrouped[date] = daily
-        }
-
-        let daily = try dailyGrouped.keys.sorted().map { date in
-            let accumulator = dailyGrouped[date]!
-            let totalTokens = try self.checkedSum(
-                accumulator.inputTokens, accumulator.outputTokens, path: "costUsage token total")
-            let breakdowns = breakdownsByDate[date]
-            return CostUsageDailyReport.Entry(
-                date: date,
-                inputTokens: accumulator.uncachedInputTokens,
-                outputTokens: accumulator.outputTokens,
-                cacheReadTokens: accumulator.cacheReadTokens,
-                cacheCreationTokens: accumulator.cacheWriteTokens,
-                reasoningTokens: accumulator.hasReasoningTokens ? accumulator.reasoningTokens : nil,
-                totalTokens: totalTokens,
-                requestCount: accumulator.requests,
-                costUSD: accumulator.cost,
-                modelsUsed: breakdowns?.map(\.modelName),
-                modelBreakdowns: breakdowns,
-                estimatedRequestCount: accumulator.estimatedRequests > 0 ? accumulator.estimatedRequests : nil)
-        }
-        let totalTokens = try daily.compactMap(\.totalTokens).reduce(0) {
-            try self.checkedSum($0, $1, path: "costUsage token total")
-        }
-        let totalRequests = try daily.compactMap(\.requestCount).reduce(0) {
-            try self.checkedSum($0, $1, path: "costUsage request total")
-        }
-        let totalCost = daily.compactMap(\.costUSD).reduce(0, +)
-        let totalEstimatedCost = parsedEntries.reduce(0) { $0 + $1.estimatedCost }
-        guard totalCost.isFinite, totalEstimatedCost.isFinite else {
-            throw ProviderPluginError.invalidSnapshot("costUsage cost total overflowed")
-        }
-        return CostUsageAggregation(
-            daily: daily,
-            totalTokens: totalTokens,
-            totalRequests: totalRequests,
-            totalCost: totalCost,
-            totalEstimatedCost: totalEstimatedCost)
-    }
-
-    private static func checkedSum(_ lhs: Int, _ rhs: Int, path: String) throws -> Int {
+    static func checkedSum(_ lhs: Int, _ rhs: Int, path: String) throws -> Int {
         let sum = lhs.addingReportingOverflow(rhs)
         guard !sum.overflow, Double(sum.partialValue) <= self.maximumJavaScriptSafeInteger else {
             throw ProviderPluginError.invalidSnapshot("\(path) overflowed")
@@ -688,6 +567,21 @@ enum ProviderPluginSnapshotMapper {
             throw ProviderPluginError.invalidSnapshot("\(path).\(property) must be finite")
         }
         return number
+    }
+
+    private static func optionalBoolean(
+        _ value: any ProviderPluginValue,
+        property: String,
+        path: String) throws -> Bool?
+    {
+        guard let propertyValue = value.property(property),
+              !propertyValue.isUndefined,
+              !propertyValue.isNull
+        else { return nil }
+        guard propertyValue.isBoolean else {
+            throw ProviderPluginError.invalidSnapshot("\(path).\(property) must be a boolean")
+        }
+        return propertyValue.boolValue()
     }
 
     private static func optionalPositiveInteger(

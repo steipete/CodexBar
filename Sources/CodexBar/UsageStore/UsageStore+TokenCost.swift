@@ -752,10 +752,13 @@ extension UsageStore {
             nil
         }
         guard historyDays == nil else { return result }
+        let selectionCalendar = SpendDashboardModel.bucketCalendar(
+            for: provider.instanceID,
+            displayCalendar: self.settings.costUsageBucketCalendar)
         return result?.selecting(
             self.settings.costReportingPeriod,
             now: Date(),
-            calendar: self.settings.costUsageBucketCalendar)
+            calendar: selectionCalendar)
     }
 
     nonisolated static func tokenCostRequiresProviderSnapshot(_ provider: UsageProvider) -> Bool {

@@ -71,7 +71,8 @@ interface CodexBarCostUsageEntry {
   /** Independent reported count; may exceed outputTokens and is not added to input + output totals. */
   reasoningTokens?: number | null;
   requests: number;
-  cost: number;
+  /** Required. `null` means spend is unavailable for this row (for example a tool-only day); it is never treated as zero. */
+  cost: number | null;
   /** Portion of cost that is estimated rather than deducted by the provider. */
   estimatedCost?: number | null;
   model?: string | null;
@@ -81,8 +82,15 @@ interface CodexBarCostUsageSnapshot {
   currency: string;
   historyDays: number;
   historyLabel?: string | null;
-  /** Inclusive YYYY-MM-DD end of the reported window. */
+  /**
+   * Calendar the YYYY-MM-DD `windowEnd` and entry dates are bucketed in: "utc" (default when omitted/null) or the
+   * user's cost-bucket time zone ("local", also exposed as ctx.env.timeZone).
+   */
+  calendar?: "utc" | "local" | null;
+  /** Inclusive YYYY-MM-DD end of the reported window, in `calendar`. */
   windowEnd: string;
+  /** Set `true` only when the provider API reports completed days and intentionally omits the current in-progress day. */
+  excludesCurrentDay?: boolean | null;
   entries: CodexBarCostUsageEntry[];
 }
 

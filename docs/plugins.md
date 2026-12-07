@@ -545,6 +545,18 @@ subtracts these counts from uncached input and exposes them as cache reads and c
 daily and model breakdowns. Total tokens remain `inputTokens + outputTokens`. Omitted or null
 cache counters remain unknown; an explicit zero remains known. Existing plugins need no changes.
 
+`costUsage.entries[].cost` is required but may be `null` when a row's spend is unavailable, such as a tool-only
+day. The host never turns it into zero: that day, its model breakdown, and the window total stay unknown while the
+other priced days keep their exact spend, and tokens and requests still count. A row with `cost: null` must not
+set a positive `estimatedCost`.
+
+`costUsage.calendar` is optional: `"utc"` (the default when omitted or null) buckets `windowEnd` and entry dates
+as UTC days, `"local"` as days in the user's cost-bucket time zone (`ctx.env.timeZone`). Today's session
+tokens, spend, and requests are reported only when today falls inside the declared window in that calendar, so a
+completed-days window (for example one ending yesterday) leaves them unknown instead of zero. Set
+`costUsage.excludesCurrentDay: true` only when the upstream API intentionally reports completed calendar days
+excluding today; leaving it omitted/false ensures a stale live window ending yesterday is marked as partial.
+
 Enabled, approved community plugins that already return `costUsage` also contribute to Usage & Spend,
 token activity, and shared statistics. The existing unversioned contract and daily-window rules apply.
 Each plugin is counted once under its own instance ID, independently of its `iconProvider` branding.

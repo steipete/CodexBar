@@ -1848,6 +1848,7 @@ public struct CostUsageFetcher: Sendable {
         historyCoverageIsEstablished: Bool = true,
         historyScanIsPartial: Bool = false,
         monetaryValuesAreAvailable: Bool = true,
+        sessionDayIsCovered: Bool = true,
         meteredCostUSD: Double? = nil,
         costProvenance: CostProvenance = .unknown,
         credentialScopeFingerprint: String? = nil,
@@ -1855,6 +1856,8 @@ public struct CostUsageFetcher: Sendable {
         projects: [CostUsageProjectBreakdown] = [],
         sessions: [CostUsageSessionBreakdown] = [],
         detailsAreComplete: Bool = false,
+        bucketTimeZone: TimeZone? = nil,
+        excludesCurrentDay: Bool = false,
         updatedAt: Date? = nil) -> CostUsageTokenSnapshot
     {
         let sessionEntry = useCurrentLocalDayForSession
@@ -1863,7 +1866,8 @@ public struct CostUsageFetcher: Sendable {
         let requests = daily.data.compactMap(\.requestCount)
         let requestsAreComplete = !requests.isEmpty && requests.count == daily.data.count
         let establishedEmptyHistory = historyCoverageIsEstablished && !historyScanIsPartial && daily.data.isEmpty
-        let emptySession: Int? = historyCoverageIsEstablished && !historyScanIsPartial ? 0 : nil
+        // A day outside the covered window is unknown, not an idle zero.
+        let emptySession: Int? = historyCoverageIsEstablished && !historyScanIsPartial && sessionDayIsCovered ? 0 : nil
         let sessionCostUSD = monetaryValuesAreAvailable
             ? (sessionEntry.map(\.costUSD) ?? emptySession.map(Double.init)) : nil
         // Prefer summary totals when present; fall back to summing daily entries. A non-empty
@@ -1899,6 +1903,8 @@ public struct CostUsageFetcher: Sendable {
             detailsAreComplete: detailsAreComplete,
             hourly: daily.hourly,
             quotaSlices: daily.quotaSlices,
+            bucketTimeZone: bucketTimeZone,
+            excludesCurrentDay: excludesCurrentDay,
             updatedAt: updatedAt ?? now)
     }
 

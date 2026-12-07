@@ -46,6 +46,8 @@ public struct ProviderFetchContext: Sendable {
     public let settingsWriter: SettingsWriter?
     public let providerManualTokenUpdater: ProviderManualTokenUpdater?
     public let costUsageHistoryDays: Int
+    /// The user's cost-bucket zone, for plugins that declare `costUsage.calendar: "local"`; `nil` uses the system zone.
+    public let costUsageBucketTimeZone: TimeZone?
     /// Restricts a Claude retry to the credential-owning CLI after an ambient account mismatch rejects OAuth.
     /// The original source mode remains intact so background interaction gates still apply.
     public let claudeOwnerCLIRecoveryOnly: Bool
@@ -82,6 +84,7 @@ public struct ProviderFetchContext: Sendable {
         providerManualTokenUpdater: ProviderManualTokenUpdater? = nil,
         settingsWriter: SettingsWriter? = nil,
         costUsageHistoryDays: Int = 30,
+        costUsageBucketTimeZone: TimeZone? = nil,
         claudeOwnerCLIRecoveryOnly: Bool = false,
         persistsCLISessions: Bool = false,
         persistentCLISessionIdleWindow: TimeInterval? = nil,
@@ -106,6 +109,7 @@ public struct ProviderFetchContext: Sendable {
         self.providerManualTokenUpdater = providerManualTokenUpdater
         self.settingsWriter = settingsWriter
         self.costUsageHistoryDays = max(1, min(365, costUsageHistoryDays))
+        self.costUsageBucketTimeZone = costUsageBucketTimeZone
         self.claudeOwnerCLIRecoveryOnly = claudeOwnerCLIRecoveryOnly
         self.persistsCLISessions = persistsCLISessions
         self.persistentCLISessionIdleWindow = persistentCLISessionIdleWindow

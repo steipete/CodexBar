@@ -601,6 +601,7 @@ final class JavaScriptCoreProviderPluginEngine: ProviderPluginEngine, @unchecked
                     JavaScriptCorePluginValue(value, keyEnumerator: self.keyEnumerator),
                     provider: self.manifest.id,
                     now: now,
+                    timeZone: timeZone,
                     allowsProviderExtensions: !self.enforcesUserResponsePolicy,
                     percentPolicy: self.manifest.percentPolicy)
                 completion(.success(snapshot))

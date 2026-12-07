@@ -265,6 +265,7 @@ defineProvider({
               historyDays: 30,
               historyLabel: "Last 30 days (UTC)",
               windowEnd: latestCompleted,
+              excludesCurrentDay: true,
               entries,
             };
             activityDetails = {

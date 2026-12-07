@@ -103,28 +103,103 @@ extension CostUsageTokenSnapshot {
 
     /// Daily-backed provider reports can cover a billing cycle wider than the selected calendar window.
     public func selecting(_ period: CostReportingPeriod, now: Date, calendar: Calendar) -> Self {
+        let effectiveCalendar = self.resolvedBucketCalendar(fallback: calendar)
+        if case let .rolling(days) = period, days < self.historyDays {
+            return self.slicing(toRollingDays: days, now: now, calendar: effectiveCalendar)
+        }
         guard period == .monthToDate else { return self.reporting(period) }
-        let bounds = period.bounds(now: now, calendar: calendar)
+        let bounds = period.bounds(now: now, calendar: effectiveCalendar)
         let coverage = CostReportingPeriod.rolling(days: self.historyDays).bounds(
             now: self.updatedAt,
-            calendar: calendar)
+            calendar: effectiveCalendar)
         var result = CostUsageFetcher.tokenSnapshot(
-            from: .init(data: period.entries(self.daily, now: now, calendar: calendar), summary: nil),
+            from: .init(data: period.entries(self.daily, now: now, calendar: effectiveCalendar), summary: nil),
             now: now,
-            historyDays: period.days(now: now, calendar: calendar),
+            historyDays: period.days(now: now, calendar: effectiveCalendar),
             currencyCode: self.currencyCode,
-            calendar: calendar,
+            calendar: effectiveCalendar,
             historyCoverageIsEstablished: self.historyCoverageIsEstablished
                 && coverage.lowerBound <= bounds.lowerBound && coverage.upperBound >= bounds.upperBound,
             historyScanIsPartial: self.historyScanIsPartial,
             monetaryValuesAreAvailable: self.last30DaysCostUSD != nil || self.daily.contains { $0.costUSD != nil },
+            sessionDayIsCovered: !self.excludesCurrentDay,
             costProvenance: self.costProvenance,
             credentialScopeFingerprint: self.credentialScopeFingerprint,
+            bucketTimeZone: self.bucketTimeZone,
+            excludesCurrentDay: self.excludesCurrentDay,
             updatedAt: self.updatedAt).reporting(period)
         if result.daily.isEmpty, result.historyIsFullyScanned, self.last30DaysRequests != nil {
-            result.sessionRequests = 0
+            result.sessionRequests = self.excludesCurrentDay ? nil : 0
             result.last30DaysRequests = 0
         }
         return result
+    }
+
+    private func resolvedBucketCalendar(fallback: Calendar) -> Calendar {
+        guard let bucketTimeZone = self.bucketTimeZone else { return fallback }
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.locale = Locale(identifier: "en_US_POSIX")
+        calendar.timeZone = bucketTimeZone
+        return calendar
+    }
+
+    /// Narrows a wider snapshot's totals to a shorter rolling window without inventing data: coverage is never
+    /// widened, a metric the source never reported stays nil, and session values stay the source's own because a
+    /// completed-days source (such as OpenRouter) has no row for `now`'s day and must not report it as an idle zero.
+    private func slicing(toRollingDays days: Int, now: Date, calendar: Calendar) -> Self {
+        let period = CostReportingPeriod.rolling(days: days)
+        let bounds = period.bounds(now: now, calendar: calendar)
+        let coverage = CostReportingPeriod.rolling(days: self.historyDays).bounds(
+            now: self.updatedAt,
+            calendar: calendar)
+        let entries = period.entries(self.daily, now: now, calendar: calendar)
+        let established = self.historyCoverageIsEstablished
+            && coverage.lowerBound <= bounds.lowerBound && coverage.upperBound >= bounds.upperBound
+        let provenEmpty = established && !self.historyScanIsPartial
+        let tracksCost = self.last30DaysCostUSD != nil || self.daily.contains { $0.costUSD != nil }
+        let tracksTokens = self.last30DaysTokens != nil || self.daily.contains { $0.totalTokens != nil }
+        let tracksRequests = self.last30DaysRequests != nil || self.daily.contains { $0.requestCount != nil }
+        let tokens = Self.total(entries.map(\.totalTokens), tracked: tracksTokens, provenEmpty: provenEmpty) {
+            CheckedSum.integers($0)
+        }
+        let requests = Self.total(entries.map(\.requestCount), tracked: tracksRequests, provenEmpty: provenEmpty) {
+            CheckedSum.integers($0)
+        }
+        let cost = Self.total(entries.map(\.costUSD), tracked: tracksCost, provenEmpty: provenEmpty) {
+            $0.reduce(0, +)
+        }
+        return Self(
+            sessionTokens: self.sessionTokens,
+            sessionCostUSD: self.sessionCostUSD,
+            sessionRequests: self.sessionRequests,
+            last30DaysTokens: tokens,
+            last30DaysCostUSD: cost,
+            last30DaysRequests: requests,
+            currencyCode: self.currencyCode,
+            historyDays: days,
+            historyCoverageIsEstablished: established,
+            historyScanIsPartial: self.historyScanIsPartial,
+            // A wider label and metered total describe coverage the narrower window no longer has.
+            historyLabel: nil,
+            meteredCostUSD: nil,
+            costProvenance: self.costProvenance,
+            credentialScopeFingerprint: self.credentialScopeFingerprint,
+            daily: entries,
+            bucketTimeZone: self.bucketTimeZone,
+            excludesCurrentDay: self.excludesCurrentDay,
+            updatedAt: self.updatedAt)
+    }
+
+    /// A total is known only when every row carries the value; an empty window is zero only when proven idle.
+    private static func total<T: AdditiveArithmetic>(
+        _ values: [T?],
+        tracked: Bool,
+        provenEmpty: Bool,
+        sum: ([T]) -> T?) -> T?
+    {
+        guard tracked else { return nil }
+        guard !values.isEmpty else { return provenEmpty ? .zero : nil }
+        let known = values.compactMap(\.self)
+        return known.count == values.count ? sum(known) : nil
     }
 }

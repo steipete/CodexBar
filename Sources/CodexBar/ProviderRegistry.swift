@@ -90,6 +90,7 @@ struct ProviderRegistry {
                             }
                         },
                         costUsageHistoryDays: settings.costUsageHistoryDays,
+                        costUsageBucketTimeZone: settings.costUsageBucketCalendar.timeZone,
                         persistsCLISessions: true,
                         persistentCLISessionIdleWindow: Self.persistentCLISessionIdleWindow(
                             refreshInterval: Self.nominalRefreshInterval(

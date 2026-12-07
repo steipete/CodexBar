@@ -964,6 +964,7 @@ extension UsageStore {
                     originalConfigRevision: contextConfigRevision)
             },
             costUsageHistoryDays: self.settings.costUsageHistoryDays,
+            costUsageBucketTimeZone: self.settings.costUsageBucketCalendar.timeZone,
             claudeOwnerCLIRecoveryOnly: claudeOwnerCLIRecoveryOnly,
             persistsCLISessions: true,
             persistentCLISessionIdleWindow: ProviderRegistry.persistentCLISessionIdleWindow(

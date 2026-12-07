@@ -511,6 +511,7 @@ final class QuickJSProviderPluginEngine: ProviderPluginEngine, @unchecked Sendab
             QuickJSPluginValue(engine: self, value: result),
             provider: self.manifest.id,
             now: now,
+            timeZone: timeZone,
             allowsProviderExtensions: !self.enforcesUserResponsePolicy,
             percentPolicy: self.manifest.percentPolicy)
     }
