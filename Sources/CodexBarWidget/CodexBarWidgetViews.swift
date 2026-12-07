@@ -611,65 +611,198 @@ struct UsageHistoryChart: View {
     let currencyCode: String?
 
     var body: some View {
-        let isCostMode = UsageHistoryChartMode.isCostMode(self.points)
-        let values = self.points.map { point -> Double in
-            isCostMode ? (point.costUSD ?? 0) : Double(point.totalTokens ?? 0)
-        }
-        let scale = UsageChartScale(values: values)
-        VStack(alignment: .leading, spacing: 4) {
-            HStack(spacing: 6) {
-                Text(UsageHistoryChartCopy.title(dayCount: self.points.count))
-                    .font(.caption2)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-                Spacer(minLength: 4)
-                if let peak = UsageHistoryChartCopy.peak(
-                    maximum: scale.maximum,
-                    isCostMode: isCostMode,
-                    currencyCode: self.currencyCode)
-                {
-                    Text(peak)
-                        .font(.caption2.weight(.semibold))
+        GeometryReader { geometry in
+            let layout = UsageHistoryChartLayout(points: self.points, width: geometry.size.width)
+            let scale = UsageChartScale(values: layout.bars.map(\.value))
+            VStack(alignment: .leading, spacing: 4) {
+                HStack(spacing: 6) {
+                    Text(UsageHistoryChartCopy.title(points: self.points))
+                        .font(.caption2)
                         .foregroundStyle(.secondary)
-                        .monospacedDigit()
                         .lineLimit(1)
-                        .allowsTightening(true)
-                }
-            }
-            GeometryReader { geometry in
-                HStack(alignment: .bottom, spacing: 3) {
-                    ForEach(values.indices, id: \.self) { index in
-                        let fraction = scale.fraction(for: values[index])
-                        RoundedRectangle(cornerRadius: 2.5, style: .continuous)
-                            .fill(self.color.opacity(index == values.indices.last ? 1 : 0.55))
-                            .frame(maxWidth: .infinity)
-                            .frame(height: max(fraction > 0 ? 2 : 0, CGFloat(fraction) * geometry.size.height))
+                    Spacer(minLength: 4)
+                    if let peak = UsageHistoryChartCopy.peak(
+                        maximum: scale.maximum,
+                        isCostMode: layout.isCostMode,
+                        currencyCode: self.currencyCode)
+                    {
+                        Text(peak)
+                            .font(.caption2.weight(.semibold))
+                            .foregroundStyle(.secondary)
+                            .monospacedDigit()
+                            .lineLimit(1)
+                            .allowsTightening(true)
                     }
                 }
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
-            }
-            .frame(maxHeight: .infinity)
-            Rectangle()
-                .fill(Color.primary.opacity(WidgetLayout.separatorOpacity))
-                .frame(height: 1)
-            if let range = UsageHistoryChartCopy.range(points: self.points) {
-                HStack(spacing: 4) {
-                    Text(range.start)
-                    Spacer(minLength: 4)
-                    Text(range.end)
+                GeometryReader { strip in
+                    HStack(alignment: .bottom, spacing: layout.spacing) {
+                        ForEach(layout.bars.indices, id: \.self) { index in
+                            let bar = layout.bars[index]
+                            let fraction = scale.fraction(for: bar.value)
+                            RoundedRectangle(cornerRadius: layout.cornerRadius, style: .continuous)
+                                .fill(self.color.opacity(bar.isMostRecent ? 1 : 0.55))
+                                .frame(width: layout.barWidth)
+                                .frame(height: max(fraction > 0 ? 2 : 0, CGFloat(fraction) * strip.size.height))
+                        }
+                    }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
                 }
-                .font(.caption2)
-                .foregroundStyle(.tertiary)
-                .lineLimit(1)
+                .frame(maxHeight: .infinity)
+                Rectangle()
+                    .fill(Color.primary.opacity(WidgetLayout.separatorOpacity))
+                    .frame(height: 1)
+                if let range = UsageHistoryChartCopy.range(points: self.points) {
+                    HStack(spacing: 4) {
+                        Text(range.start)
+                        Spacer(minLength: 4)
+                        Text(range.end)
+                    }
+                    .font(.caption2)
+                    .foregroundStyle(.tertiary)
+                    .lineLimit(1)
+                }
             }
+            .frame(width: geometry.size.width, height: geometry.size.height, alignment: .topLeading)
         }
     }
 }
 
-enum UsageHistoryChartCopy {
-    static func title(dayCount: Int) -> String {
-        dayCount > 0 ? W("Last %d days", dayCount) : W("Daily usage")
+/// Turns a provider's daily points into drawable bars. A widget is only ~150-330pt wide, so a
+/// 365-day series cannot keep one bar per day: fixed spacing alone would exceed the width and crush
+/// every bar to nothing. Small series keep one bar per point; dense series group contiguous days
+/// with a uniform stride aligned to the newest day and plot each bucket's daily peak, so constant
+/// usage stays flat and the header's "Peak" always matches the true single-day peak at any width.
+struct UsageHistoryChartLayout: Equatable, Sendable {
+    struct Bar: Equatable, Sendable {
+        let value: Double
+        /// The most recent bar keeps full opacity so "where am I today" stays readable.
+        let isMostRecent: Bool
     }
+
+    /// Below this a bar stops being a mark and becomes a hairline.
+    static let minimumBarWidth: CGFloat = 2
+    private static let preferredSpacings: [CGFloat] = [3, 2, 1]
+
+    let bars: [Bar]
+    let barWidth: CGFloat
+    let spacing: CGFloat
+    let isCostMode: Bool
+
+    var cornerRadius: CGFloat {
+        min(2.5, max(0, self.barWidth / 2))
+    }
+
+    init(points: [WidgetSnapshot.DailyUsagePoint], width: CGFloat) {
+        let isCostMode = UsageHistoryChartMode.isCostMode(points)
+        self.init(
+            values: points.map { isCostMode ? ($0.costUSD ?? 0) : Double($0.totalTokens ?? 0) },
+            isCostMode: isCostMode,
+            width: width)
+    }
+
+    init(values: [Double], isCostMode: Bool, width: CGFloat) {
+        self.isCostMode = isCostMode
+        let sanitized = values.map { $0.isFinite && $0 > 0 ? $0 : 0 }
+        let availableWidth = width.isFinite && width > 0 ? width : 0
+        let maxBars = Self.maxBarCount(pointCount: sanitized.count, width: availableWidth)
+        let bars = Self.bars(values: sanitized, maxCount: maxBars)
+        let spacing = Self.spacing(barCount: bars.count, width: availableWidth)
+        self.spacing = spacing
+        self.barWidth = bars.isEmpty
+            ? 0
+            : (availableWidth - CGFloat(bars.count - 1) * spacing) / CGFloat(bars.count)
+        self.bars = bars
+    }
+
+    /// One bar per point while a readable bar plus a positive gap still fits, otherwise as many
+    /// minimum-width bars as the width allows.
+    private static func maxBarCount(pointCount: Int, width: CGFloat) -> Int {
+        guard pointCount > 0 else { return 0 }
+        guard width >= self.minimumBarWidth else { return 1 }
+        for spacing in self.preferredSpacings where self.fits(pointCount: pointCount, spacing: spacing, width: width) {
+            return pointCount
+        }
+        return min(pointCount, max(1, Int(width / self.minimumBarWidth)))
+    }
+
+    private static func spacing(barCount: Int, width: CGFloat) -> CGFloat {
+        guard barCount > 1 else { return 0 }
+        return self.preferredSpacings.first { Self.fits(pointCount: barCount, spacing: $0, width: width) } ?? 0
+    }
+
+    private static func fits(pointCount: Int, spacing: CGFloat, width: CGFloat) -> Bool {
+        let required = CGFloat(pointCount) * Self.minimumBarWidth
+            + CGFloat(max(0, pointCount - 1)) * spacing
+        return required <= width
+    }
+
+    /// Groups points into equal-stride chunks aligned to the most recent day (any shorter remainder
+    /// sits at the oldest leading bar) and takes each chunk's daily peak.
+    private static func bars(values: [Double], maxCount: Int) -> [Bar] {
+        guard maxCount > 0, !values.isEmpty else { return [] }
+        guard maxCount < values.count else {
+            return values.indices.map {
+                Bar(value: values[$0], isMostRecent: $0 == values.count - 1)
+            }
+        }
+        let stride = max(1, (values.count + maxCount - 1) / maxCount)
+        let bucketCount = (values.count + stride - 1) / stride
+        let remainder = values.count % stride
+        let firstEnd = remainder == 0 ? stride : remainder
+        var result: [Bar] = []
+        result.reserveCapacity(bucketCount)
+        var start = 0
+        var end = firstEnd
+        while start < values.count {
+            let peak = values[start..<end].max() ?? 0
+            result.append(Bar(value: peak, isMostRecent: end == values.count))
+            start = end
+            end = min(values.count, start + stride)
+        }
+        return result
+    }
+}
+
+enum UsageHistoryChartCopy {
+    /// Titles the chart by the calendar span the points cover. A provider with 12 active days spread
+    /// across a year is a year of history, so counting its points would mislabel it as "Last 12 days".
+    static func title(points: [WidgetSnapshot.DailyUsagePoint]) -> String {
+        guard let span = spanInDays(points), span > 1 else { return W("Daily usage") }
+        return W("Last %d days", span)
+    }
+
+    private static func spanInDays(_ points: [WidgetSnapshot.DailyUsagePoint]) -> Int? {
+        let days = points.compactMap { Self.day($0.dayKey) }
+        guard let first = days.min(), let last = days.max() else { return nil }
+        return Self.calendar.dateComponents([.day], from: first, to: last).day.map { $0 + 1 }
+    }
+
+    /// Parses a strict `YYYY-MM-DD` civil day in UTC, matching `WidgetFormat.dayLabel`.
+    static func day(_ dayKey: String) -> Date? {
+        let bytes = Array(dayKey.utf8)
+        let digitIndices = [0, 1, 2, 3, 5, 6, 8, 9]
+        guard bytes.count == 10, bytes[4] == 45, bytes[7] == 45,
+              digitIndices.allSatisfy({ (48...57).contains(bytes[$0]) })
+        else { return nil }
+        let parts = dayKey.split(separator: "-")
+        guard parts.count == 3,
+              let year = Int(parts[0]),
+              let month = Int(parts[1]),
+              let day = Int(parts[2])
+        else { return nil }
+        let components = DateComponents(year: year, month: month, day: day)
+        guard let date = Self.calendar.date(from: components),
+              Self.calendar.dateComponents([.year, .month, .day], from: date) == components
+        else { return nil }
+        return date
+    }
+
+    private static let calendar: Calendar = {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.locale = Locale(identifier: "en_US_POSIX")
+        calendar.timeZone = TimeZone(secondsFromGMT: 0) ?? .gmt
+        return calendar
+    }()
 
     static func peak(maximum: Double, isCostMode: Bool, currencyCode: String?) -> String? {
         guard maximum > 0 else { return nil }

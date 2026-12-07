@@ -45,7 +45,9 @@ struct SpendModelRanking: Equatable {
         let completeness = ranking.basis == .tokens
             ? group.modelTokenAttributionCompleteness
             : group.modelHistoryCompleteness
-        guard completeness == .incomplete else { return ranking }
+        let hasPartialWindow = group.selectedDay == nil && (
+            ranking.basis == .tokens ? group.hasPartialTokens : group.hasPartialCost)
+        guard completeness == .incomplete || hasPartialWindow else { return ranking }
         return SpendModelRanking(
             basis: ranking.basis,
             rows: ranking.rows.map { Row(model: $0.model, value: $0.value, share: nil) },

@@ -9,7 +9,8 @@ struct SpendDashboardPartialCostTests {
         let snapshot = Self.snapshot(
             entries: [],
             last30DaysTokens: 0,
-            last30DaysCostUSD: 0)
+            last30DaysCostUSD: 0,
+            historyDays: 2)
         let group = try Self.group(snapshot)
 
         #expect(group.totalCost == 0)
@@ -694,7 +695,7 @@ struct SpendDashboardPartialCostTests {
         last30DaysCostUSD: Double?,
         costProvenance: CostProvenance = .unknown,
         historyScanIsPartial: Bool = false,
-        historyDays: Int = 2) -> CostUsageTokenSnapshot
+        historyDays: Int = 30) -> CostUsageTokenSnapshot
     {
         CostUsageTokenSnapshot(
             sessionTokens: nil,
