@@ -3,9 +3,14 @@ import Foundation
 extension DeepSeekUsageSummary {
     public func toCostUsageTokenSnapshot(calendar: Calendar = .current) -> CostUsageTokenSnapshot {
         let isMonthToDate = self.period == .currentMonth
-        let calendar = isMonthToDate
-            ? CostUsageBucketTimeZone.calendar(identifier: "UTC")
-            : CostUsageLocalDay.gregorianCalendar(matching: calendar)
+        let calendar = if isMonthToDate {
+            CostUsageBucketTimeZone.calendar(identifier: "UTC")
+        } else if let bucketTimeZone = self.bucketTimeZone {
+            // The rolling feed was bucketed in the zone it was fetched with, whatever the reader's calendar is.
+            CostUsageLocalDay.gregorianCalendar(matching: Self.gregorianCalendar(timeZone: bucketTimeZone))
+        } else {
+            CostUsageLocalDay.gregorianCalendar(matching: calendar)
+        }
         let entries = self.daily.map { day in
             // The parser already supplies Gregorian day keys in the source's reporting time zone.
             CostUsageDailyReport.Entry(
@@ -32,8 +37,14 @@ extension DeepSeekUsageSummary {
             historyLabel: isMonthToDate ? "This month" : nil,
             costProvenance: .vendorMetered,
             daily: entries,
-            // The month-to-date feed buckets by UTC day; the rolling feed keeps the reader's zone.
-            bucketTimeZone: isMonthToDate ? calendar.timeZone : nil,
+            bucketTimeZone: calendar.timeZone,
             updatedAt: self.updatedAt)
+    }
+
+    private static func gregorianCalendar(timeZone: TimeZone) -> Calendar {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.locale = Locale(identifier: "en_US_POSIX")
+        calendar.timeZone = timeZone
+        return calendar
     }
 }

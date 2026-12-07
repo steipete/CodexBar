@@ -184,6 +184,8 @@ public struct DeepSeekUsageSummary: Sendable, Equatable {
     public let currency: String
     public let apiKeyCount: Int
     public let period: DeepSeekUsagePeriod
+    /// The zone that bucketed `daily`; `nil` when the producer did not record one.
+    public let bucketTimeZone: TimeZone?
     public let updatedAt: Date
 
     public init(
@@ -200,6 +202,7 @@ public struct DeepSeekUsageSummary: Sendable, Equatable {
         modelCosts: [DeepSeekModelCost] = [],
         apiKeyCount: Int = 0,
         period: DeepSeekUsagePeriod = .currentMonth,
+        bucketTimeZone: TimeZone? = nil,
         updatedAt: Date)
     {
         self.todayTokens = todayTokens
@@ -215,6 +218,7 @@ public struct DeepSeekUsageSummary: Sendable, Equatable {
         self.currency = currency
         self.apiKeyCount = apiKeyCount
         self.period = period
+        self.bucketTimeZone = bucketTimeZone
         self.updatedAt = updatedAt
     }
 }
@@ -519,6 +523,7 @@ enum DeepSeekUsageCostParser {
             modelCosts: modelCosts,
             apiKeyCount: 0,
             period: .currentMonth,
+            bucketTimeZone: ctx.calendar.timeZone,
             updatedAt: input.now)
     }
 
@@ -917,6 +922,7 @@ enum DeepSeekUsageCostParser {
             modelCosts: modelCosts.values,
             apiKeyCount: apiKeyIDs.count,
             period: .last30Days,
+            bucketTimeZone: calendar.timeZone,
             updatedAt: now)
     }
 

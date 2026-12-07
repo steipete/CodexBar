@@ -235,6 +235,31 @@ struct CostReportingPeriodRollingSliceTests {
         #expect(selected.last30DaysCostUSD == (days == 1 ? 9 : 15))
     }
 
+    @Test(arguments: [1, 7])
+    func `DeepSeek rolling feed keeps the zone it was fetched in when a UTC-12 viewer slices it`(days: Int) throws {
+        let now = Date(timeIntervalSince1970: 1_784_181_600) // 2026-07-16T06:00:00Z
+        let amount = Data(#"{"code":0,"data":{"biz_data":{"series":[]}}}"#.utf8)
+        let cost = Data("""
+        {"code":0,"data":{"biz_data":{"data":[{"currency":"USD","series":[{"model":"example-model","buckets":[
+          {"time":1784116800,"cost":"1"},
+          {"time":1784170800,"cost":"9"}]}]}]}}}
+        """.utf8)
+        let summary = try DeepSeekUsageCostParser.parseByAPIKey(
+            amountData: amount,
+            costData: cost,
+            now: now,
+            calendar: Self.calendar(0))
+        let source = summary.toCostUsageTokenSnapshot()
+        #expect(source.bucketTimeZone == TimeZone(secondsFromGMT: 0))
+        #expect(source.historyDays == 30)
+        #expect(source.sessionCostUSD == 9)
+
+        let selected = source.selecting(.rolling(days: days), now: now, calendar: Self.calendar(-43200))
+        #expect(selected.daily.map(\.date) == (days == 1 ? ["2026-07-16"] : ["2026-07-15", "2026-07-16"]))
+        #expect(selected.last30DaysCostUSD == (days == 1 ? 9 : 10))
+        #expect(selected.sessionCostUSD == 9)
+    }
+
     @Test(arguments: Self.offsets, [7, 30])
     func `OpenCode Go list price rows narrow with the selected window`(offset: Int, days: Int) {
         let calendar = Self.calendar(offset)
