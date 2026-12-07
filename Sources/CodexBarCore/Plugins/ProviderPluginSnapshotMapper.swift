@@ -367,9 +367,13 @@ enum ProviderPluginSnapshotMapper {
         guard let windowEndDate = self.civilDay(windowEnd, calendar: calendar) else {
             throw ProviderPluginError.invalidSnapshot("costUsage.windowEnd must be a valid YYYY-MM-DD date")
         }
-        let windowStartKey = CostUsageLocalDay.key(
-            from: calendar.date(byAdding: .day, value: -(historyDays - 1), to: windowEndDate) ?? windowEndDate,
-            calendar: calendar)
+        // Day keys omit the era, so a window reaching before year 1 would invert the key range and trap.
+        guard let windowStartDate = calendar.date(byAdding: .day, value: -(historyDays - 1), to: windowEndDate),
+              calendar.component(.era, from: windowStartDate) == calendar.component(.era, from: windowEndDate)
+        else {
+            throw ProviderPluginError.invalidSnapshot("costUsage.windowEnd precedes the minimum supported history date")
+        }
+        let windowStartKey = CostUsageLocalDay.key(from: windowStartDate, calendar: calendar)
         guard let entriesValue = value.property("entries"), entriesValue.isArray else {
             throw ProviderPluginError.invalidSnapshot("costUsage.entries must be an array")
         }

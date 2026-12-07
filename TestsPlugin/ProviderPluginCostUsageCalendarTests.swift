@@ -309,6 +309,23 @@ struct ProviderPluginCostUsageCalendarTests {
         }
     }
 
+    @Test(arguments: ProviderPluginTransportTests.engines)
+    func `a window reaching before the first supported day is rejected instead of trapping`(
+        engine: ProviderPluginEngineKind) async throws
+    {
+        await #expect(throws: ProviderPluginError.self) {
+            try await Self.fetch(engine, windowEnd: "0001-01-01", historyDays: 30, entries: [], now: Self.now)
+        }
+        let single = try await Self.fetch(
+            engine,
+            windowEnd: "0001-01-01",
+            historyDays: 1,
+            entries: [],
+            now: Self.now)
+        #expect(single.costUsage?.daily.isEmpty == true)
+        #expect(single.costUsage?.sessionTokens == nil)
+    }
+
     private static func zone(_ offset: Int) -> TimeZone {
         TimeZone(secondsFromGMT: offset)!
     }

@@ -84,6 +84,7 @@ extension UsageStore {
                 secrets: config?.pluginSecrets ?? [:],
                 environment: self.environmentBase,
                 approvalStore: self.pluginApprovalStore,
+                timeZone: self.settings.costUsageBucketCalendar.timeZone,
                 browserDetection: self.browserDetection)
             guard canPublish() else { return }
             self.tokenSnapshotPublications[instanceID] = TokenSnapshotPublication(

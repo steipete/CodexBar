@@ -274,6 +274,8 @@ public struct OpenAIAPIUsageSnapshot: Codable, Equatable, Sendable {
             historyDays: self.historyDays,
             costProvenance: .vendorMetered,
             daily: daily,
+            // Admin API buckets are UTC days, matching the descriptor's chart calendar.
+            bucketTimeZone: TimeZone(secondsFromGMT: 0),
             updatedAt: self.updatedAt)
     }
 

@@ -171,6 +171,36 @@ struct CostReportingPeriodRollingSliceTests {
         #expect(selected.currencyCode == "EUR")
     }
 
+    @Test(arguments: [7, 1])
+    func `OpenAI keeps its UTC days when a UTC-12 viewer slices a rolling window`(days: Int) {
+        let updatedAt = Date(timeIntervalSince1970: 1_784_181_600) // 2026-07-16T06:00:00Z
+        let buckets = (0..<7).map { offset -> OpenAIAPIUsageSnapshot.DailyBucket in
+            let start = Date(timeIntervalSince1970: 1_784_160_000 - Double(6 - offset) * 86400) // 2026-07-16T00:00Z
+            let day = CostUsageLocalDay.key(from: start, calendar: Self.calendar(0))
+            return .init(
+                day: day,
+                startTime: start,
+                endTime: start.addingTimeInterval(86400),
+                costUSD: offset == 6 ? 9 : 1,
+                requests: 1,
+                inputTokens: 6,
+                cachedInputTokens: 0,
+                outputTokens: 4,
+                totalTokens: 10,
+                lineItems: [],
+                models: [])
+        }
+        let source = OpenAIAPIUsageSnapshot(daily: buckets, updatedAt: updatedAt, historyDays: 30)
+            .toCostUsageTokenSnapshot()
+        #expect(source.bucketTimeZone == TimeZone(secondsFromGMT: 0))
+
+        let selected = source.selecting(.rolling(days: days), now: updatedAt, calendar: Self.calendar(-43200))
+        #expect(selected.daily.last?.date == "2026-07-16")
+        #expect(selected.daily.count == days)
+        #expect(selected.sessionCostUSD == 9)
+        #expect(selected.last30DaysCostUSD == (days == 1 ? 9 : 15))
+    }
+
     @Test(arguments: Self.offsets, [7, 30])
     func `OpenCode Go list price rows narrow with the selected window`(offset: Int, days: Int) {
         let calendar = Self.calendar(offset)
