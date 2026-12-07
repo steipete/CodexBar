@@ -2823,6 +2823,11 @@
 "Tripo is rate limiting requests. Try again later." = "Tripo がリクエストの頻度を制限しています。後でもう一度お試しください。";
 "Tripo request failed. Try refreshing later." = "Tripo へのリクエストに失敗しました。後でもう一度更新してください。";
 "Tripo returned an unrecognized response. Update CodexBar and try again." = "Tripo から認識できない応答が返されました。CodexBar を更新して、もう一度お試しください。";
+"Meshy" = "Meshy";
+"Show Meshy usage" = "Meshy の使用状況を表示";
+"Meshy is rate limiting requests. Try again later." = "Meshy がリクエストの頻度を制限しています。後でもう一度お試しください。";
+"Meshy request failed. Try refreshing later." = "Meshy へのリクエストに失敗しました。後でもう一度更新してください。";
+"Meshy returned an unrecognized response. Update CodexBar and try again." = "Meshy から認識できない応答が返されました。CodexBar を更新して、もう一度お試しください。";
 
 /* Provider setup guidance. */
 "Authorize GitHub's device code to save a Copilot token account." = "GitHubのデバイスコードを承認して、Copilotトークンアカウントを保存します。";

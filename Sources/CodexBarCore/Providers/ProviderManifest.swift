@@ -120,5 +120,6 @@ public enum ProviderManifest {
         TripoProviderDescriptor.descriptor,
         GoogleDeveloperProviderDescriptor.descriptor,
         TrustedRouterProviderDescriptor.descriptor,
+        MeshyProviderDescriptor.descriptor,
     ]
 }

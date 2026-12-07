@@ -4,6 +4,8 @@
 
 ### Added
 
+- Meshy: show available API credits from the official balance endpoint.
+
 - Antigravity: apply custom-pricing.json overrides to local token cost estimates (#5277, #5272). Thanks @supercoderhawk!
 - Kiro: show per-source bonus balances, expiry, and approximate daily pace, and recognize named CLI grants (#5237, #5236, #5250). Thanks @xirothedev and @caiwenshuo!
 - Plugins: accept optional cache-read and cache-write token counts in plugin cost entries without double-counting input totals (#5285, #5262). Thanks @yoyo930021!

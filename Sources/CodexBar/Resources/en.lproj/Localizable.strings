@@ -2828,6 +2828,11 @@
 "Tripo is rate limiting requests. Try again later." = "Tripo is rate limiting requests. Try again later.";
 "Tripo request failed. Try refreshing later." = "Tripo request failed. Try refreshing later.";
 "Tripo returned an unrecognized response. Update CodexBar and try again." = "Tripo returned an unrecognized response. Update CodexBar and try again.";
+"Meshy" = "Meshy";
+"Show Meshy usage" = "Show Meshy usage";
+"Meshy is rate limiting requests. Try again later." = "Meshy is rate limiting requests. Try again later.";
+"Meshy request failed. Try refreshing later." = "Meshy request failed. Try refreshing later.";
+"Meshy returned an unrecognized response. Update CodexBar and try again." = "Meshy returned an unrecognized response. Update CodexBar and try again.";
 
 /* Provider setup guidance. */
 "Authorize GitHub's device code to save a Copilot token account." = "Authorize GitHub's device code to save a Copilot token account.";
