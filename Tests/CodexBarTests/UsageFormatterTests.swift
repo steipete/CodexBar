@@ -719,6 +719,32 @@ struct UsageFormatterTests {
     }
 
     @Test
+    func `rate refresh falls back to the second source and keeps rates it omits`() async {
+        let defaults = InMemoryUserDefaults()
+        let exchange = CurrencyExchange(defaults: defaults, loadData: { request in
+            guard let url = request.url, url.host != "open.er-api.com" else { throw URLError(.timedOut) }
+            let body = Data(#"{"result":"success","base_code":"USD","rates":{"USD":1,"EUR":0.9,"GBP":0.75}}"#.utf8)
+            return (body, HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil)!)
+        })
+        await exchange.fetchLatestRatesIfNeeded(preferredCurrencyCode: "EUR")
+        #expect(exchange.rate(for: "EUR") == 0.9)
+        #expect(exchange.rate(for: "GBP") == 0.75)
+        #expect(exchange.rate(for: "UAH") == 44.86)
+        let stored = defaults.dictionary(forKey: "CodexBar.CurrencyExchangeRates") as? [String: Double]
+        #expect(stored?["EUR"] == 0.9)
+        #expect(stored?["UAH"] == 44.86)
+    }
+
+    @Test
+    func `rate refresh keeps offline rates when every source fails`() async {
+        let defaults = InMemoryUserDefaults()
+        let exchange = CurrencyExchange(defaults: defaults, loadData: { _ in throw URLError(.notConnectedToInternet) })
+        await exchange.fetchLatestRatesIfNeeded(preferredCurrencyCode: "EUR")
+        #expect(exchange.rate(for: "EUR") == 0.92)
+        #expect(defaults.object(forKey: "CodexBar.CurrencyExchangeLastFetch") == nil)
+    }
+
+    @Test
     func `usage formatter localization keys exist in en and zh Hans with matching placeholders`() throws {
         let root = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent()

@@ -56,8 +56,18 @@ public final class CurrencyExchange: @unchecked Sendable {
         ("UAH", "₴", 44.86),
         ("ILS", "₪", 3.109), // Rate from open.er-api.com on 2026-10-19.
     ]
+    package typealias DataLoader = @Sendable (URLRequest) async throws -> (Data, URLResponse)
+
+    /// Rate sources, tried in order. The second returns the same JSON shape (ECB reference
+    /// currencies only) and is asked only when the first fails.
+    package static let rateSources: [(url: URL, timeout: TimeInterval)] = [
+        (URL(string: "https://open.er-api.com/v6/latest/USD")!, 60),
+        (URL(string: "https://allratestoday.com/api/open/latest/USD")!, 15),
+    ]
+
     private let lock = NSLock()
     private let defaults: UserDefaults
+    private let loadData: DataLoader
     private var rates = Dictionary(uniqueKeysWithValues: CurrencyExchange.currencies.map { ($0.code, $0.rate) })
     private var lastFetchTime: Date?
 
@@ -69,8 +79,12 @@ public final class CurrencyExchange: @unchecked Sendable {
     }
 
     /// Loads cached rates from `UserDefaults`.
-    package init(defaults: UserDefaults) {
+    package init(
+        defaults: UserDefaults,
+        loadData: @escaping DataLoader = { try await URLSession.shared.data(for: $0) })
+    {
         self.defaults = defaults
+        self.loadData = loadData
         if let cached = defaults.dictionary(forKey: Self.userDefaultsKey) as? [String: Double] {
             self.rates.merge(cached) { _, new in new }
         }
@@ -113,8 +127,9 @@ public final class CurrencyExchange: @unchecked Sendable {
         return code != "AUTO" && code != "USD" && Self.supportedCurrencies.contains(code)
     }
 
-    /// Asynchronously fetches latest rates from open.er-api.com if the user selected a
-    /// non-USD currency and the cache is older than 24 hours.
+    /// Asynchronously fetches latest rates from open.er-api.com (or, if that fails, the second
+    /// entry in `rateSources`) if the user selected a non-USD currency and the cache is older
+    /// than 24 hours.
     ///
     /// The ExchangeRate-API free tier provides daily-updated rates sourced from central banks
     /// and financial data providers. This is sufficient for cost estimation purposes.
@@ -125,29 +140,34 @@ public final class CurrencyExchange: @unchecked Sendable {
             return
         }
 
-        guard let url = URL(string: "https://open.er-api.com/v6/latest/USD") else { return }
-
-        do {
-            let (data, response) = try await URLSession.shared.data(from: url)
-            guard (response as? HTTPURLResponse)?.statusCode == 200 else { return }
-
-            struct ExchangeResponse: Decodable {
-                let result: String
-                let rates: [String: Double]?
+        for source in Self.rateSources {
+            guard let newRates = await self.fetchRates(from: source.url, timeout: source.timeout) else { continue }
+            // Persist the merged table so currencies a source omits keep their last known rate.
+            let merged = self.lock.withLock {
+                self.rates.merge(newRates) { _, new in new }
+                self.lastFetchTime = Date()
+                return self.rates
             }
 
-            let decoded = try JSONDecoder().decode(ExchangeResponse.self, from: data)
-            if decoded.result == "success", let newRates = decoded.rates {
-                self.lock.withLock {
-                    self.rates.merge(newRates) { _, new in new }
-                    self.lastFetchTime = Date()
-                }
-
-                self.defaults.set(newRates, forKey: Self.userDefaultsKey)
-                self.defaults.set(Date(), forKey: Self.lastFetchKey)
-            }
-        } catch {
-            // Ignore fetch errors, keep using fallback / cached rates.
+            self.defaults.set(merged, forKey: Self.userDefaultsKey)
+            self.defaults.set(Date(), forKey: Self.lastFetchKey)
+            return
         }
+        // All sources failed: keep using fallback / cached rates.
+    }
+
+    private func fetchRates(from url: URL, timeout: TimeInterval) async -> [String: Double]? {
+        struct ExchangeResponse: Decodable {
+            let result: String
+            let rates: [String: Double]?
+        }
+
+        guard let (data, response) = try? await self.loadData(URLRequest(url: url, timeoutInterval: timeout)),
+              (response as? HTTPURLResponse)?.statusCode == 200,
+              let decoded = try? JSONDecoder().decode(ExchangeResponse.self, from: data),
+              decoded.result == "success",
+              let rates = decoded.rates, !rates.isEmpty
+        else { return nil }
+        return rates
     }
 }
