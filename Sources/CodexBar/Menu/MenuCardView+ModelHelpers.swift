@@ -549,6 +549,7 @@ extension UsageMenuCardView.Model {
             current.hintLine == candidate.hintLine &&
                 current.errorLine == candidate.errorLine &&
                 (current.meteredLine == nil) == (candidate.meteredLine == nil) &&
+                (current.grokBotLine == nil) == (candidate.grokBotLine == nil) &&
                 current.comparisonLines.count == candidate.comparisonLines.count
         default:
             false

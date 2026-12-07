@@ -285,6 +285,14 @@ extension UsageMenuCardView.Model {
                 providerCurrency: snapshot.currencyCode)
             return String(format: L("Cursor-metered: %@ (%@)"), amount, windowLabel.lowercased())
         }
+        let grokBotLine: String? = (tokensOnly ? nil : snapshot.cursorGrokBot).map { spend in
+            let amount = UsageFormatter.convertedCostString(
+                spend.chargedUSD,
+                preferredCurrency: preferredCurrencyCode,
+                providerCurrency: snapshot.currencyCode)
+            let noun = spend.requests == 1 ? "request" : "requests"
+            return "Grok Bot: \(amount) charged · \(spend.requests) \(noun) (\(windowLabel.lowercased()))"
+        }
         let incompleteCount = CostUsageIncompleteRequests.sum(snapshot.daily.map(\.incompleteRequestCount))
         let todayIncompleteCount = snapshot.summary(forLastDays: 1, calendar: calendar).incompleteRequestCount
         let err = (error?.isEmpty ?? true) ? nil : error
@@ -299,6 +307,7 @@ extension UsageMenuCardView.Model {
             sessionLine: sessionLine + UsageFormatter.incompleteUsageSuffix(todayIncompleteCount),
             monthLine: monthLine + UsageFormatter.incompleteUsageSuffix(incompleteCount),
             meteredLine: meteredLine,
+            grokBotLine: grokBotLine,
             comparisonLines: comparisonPeriodsEnabled
                 ? snapshot.comparisonSummaries(calendar: calendar).map {
                     tokensOnly ? Self.tokenWindowLine(

@@ -1737,6 +1737,7 @@ public struct CostUsageFetcher: Sendable {
             useCurrentLocalDayForSession: true,
             calendar: calendar,
             meteredCostUSD: report.meteredCostUSD,
+            cursorGrokBot: report.grokBot,
             costProvenance: Self.cursorCostProvenance(
                 meteredCostUSD: report.meteredCostUSD,
                 daily: report.daily.data),
@@ -1766,6 +1767,7 @@ public struct CostUsageFetcher: Sendable {
                 historyCoverageIsEstablished: report.isComplete,
                 historyScanIsPartial: !report.isComplete,
                 meteredCostUSD: report.meteredCostUSD,
+                cursorGrokBot: report.grokBot,
                 costProvenance: Self.cursorCostProvenance(
                     meteredCostUSD: report.meteredCostUSD, daily: report.daily.data))
         }
@@ -1849,6 +1851,7 @@ public struct CostUsageFetcher: Sendable {
         historyScanIsPartial: Bool = false,
         monetaryValuesAreAvailable: Bool = true,
         meteredCostUSD: Double? = nil,
+        cursorGrokBot: CursorGrokBotSpend? = nil,
         costProvenance: CostProvenance = .unknown,
         credentialScopeFingerprint: String? = nil,
         historyLabel: String? = nil,
@@ -1891,6 +1894,7 @@ public struct CostUsageFetcher: Sendable {
             historyScanIsPartial: historyScanIsPartial,
             historyLabel: historyLabel,
             meteredCostUSD: monetaryValuesAreAvailable ? meteredCostUSD : nil,
+            cursorGrokBot: monetaryValuesAreAvailable ? cursorGrokBot : nil,
             costProvenance: costProvenance,
             credentialScopeFingerprint: credentialScopeFingerprint,
             daily: daily.data,

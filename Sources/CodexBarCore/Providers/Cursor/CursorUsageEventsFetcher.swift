@@ -150,6 +150,13 @@ struct CursorUsageEvent: Decodable, Sendable, Hashable {
         guard let timestampMS = self.timestampMS, timestampMS > 0 else { return nil }
         return timestampMS
     }
+
+    var isGrokBotModel: Bool {
+        guard let normalized = self.model?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() else {
+            return false
+        }
+        return normalized == "grok-bot" || normalized.hasPrefix("grok-bot-")
+    }
 }
 
 /// Token counts and the authoritative token-cost carried by each usage event.
@@ -274,6 +281,21 @@ struct CursorEventTokenUsage: Decodable, Sendable, Hashable {
     }
 }
 
+/// Grok Bot slice of Cursor's usage events: real `chargedCents` and request count.
+///
+/// Grok Bot events (`grok-bot-*`) carry no `tokenUsage`, so there are no real tokens and no
+/// API-equivalent price to show; surfacing the charged total and request count avoids leaving
+/// Grok Bot activity invisible behind a `$0.00 · 0 tokens` API-rate summary.
+public struct CursorGrokBotSpend: Sendable, Equatable, Codable {
+    public let chargedUSD: Double
+    public let requests: Int
+
+    public init(chargedUSD: Double, requests: Int) {
+        self.chargedUSD = chargedUSD
+        self.requests = requests
+    }
+}
+
 /// Result of fetching Cursor usage for a window.
 ///
 /// `daily` carries the API-rate per-day, per-model breakdown (vendor list price from
@@ -283,6 +305,17 @@ struct CursorEventTokenUsage: Decodable, Sendable, Hashable {
 struct CursorCostFetchResult: Sendable {
     let daily: CostUsageDailyReport
     let meteredCostUSD: Double?
+    let grokBot: CursorGrokBotSpend?
+
+    init(
+        daily: CostUsageDailyReport,
+        meteredCostUSD: Double?,
+        grokBot: CursorGrokBotSpend? = nil)
+    {
+        self.daily = daily
+        self.meteredCostUSD = meteredCostUSD
+        self.grokBot = grokBot
+    }
 }
 
 /// Lenient numeric decoding because Cursor serializes some numbers as strings.
@@ -386,7 +419,8 @@ struct CursorUsageEventsFetcher: Sendable {
             logger: logger)
         return CursorCostFetchResult(
             daily: Self.makeDailyReport(from: events, calendar: calendar),
-            meteredCostUSD: Self.meteredCostUSD(from: events))
+            meteredCostUSD: Self.meteredCostUSD(from: events),
+            grokBot: Self.grokBotSpend(from: events))
     }
 
     private func fetchAllEvents(
@@ -550,6 +584,14 @@ struct CursorUsageEventsFetcher: Sendable {
             totalCents = nextTotal
         }
         return sawValidEvent ? totalCents / 100.0 : nil
+    }
+
+    /// Grok Bot slice of `meteredCostUSD` and request count. Returns `nil` when there are no
+    /// valid Grok Bot events or any omits `chargedCents`, matching ``meteredCostUSD(from:)``.
+    static func grokBotSpend(from events: [CursorUsageEvent]) -> CursorGrokBotSpend? {
+        let grokBotEvents = events.filter { $0.validTimestampMS != nil && $0.isGrokBotModel }
+        guard let chargedUSD = Self.meteredCostUSD(from: grokBotEvents) else { return nil }
+        return CursorGrokBotSpend(chargedUSD: chargedUSD, requests: grokBotEvents.count)
     }
 
     /// Group usage events into per-day, per-model cost entries.

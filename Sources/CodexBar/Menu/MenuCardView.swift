@@ -131,6 +131,7 @@ struct UsageMenuCardView: View {
             let sessionLine: String
             let monthLine: String
             let meteredLine: String?
+            let grokBotLine: String?
             let comparisonLines: [String]
             let hintLine: String?
             let errorLine: String?
@@ -143,6 +144,7 @@ struct UsageMenuCardView: View {
                 sessionLine: String,
                 monthLine: String,
                 meteredLine: String? = nil,
+                grokBotLine: String? = nil,
                 comparisonLines: [String] = [],
                 hintLine: String?,
                 errorLine: String?,
@@ -152,6 +154,7 @@ struct UsageMenuCardView: View {
                 self.sessionLine = sessionLine
                 self.monthLine = monthLine
                 self.meteredLine = meteredLine
+                self.grokBotLine = grokBotLine
                 self.comparisonLines = comparisonLines
                 self.hintLine = hintLine
                 self.errorLine = errorLine
@@ -538,6 +541,11 @@ private struct TokenUsageSectionContent: View {
                 .lineLimit(1)
             if let metered = self.tokenUsage.meteredLine, !metered.isEmpty {
                 Text(metered).monospacedDigit()
+                    .font(self.lineFont)
+                    .lineLimit(1)
+            }
+            if let grokBot = self.tokenUsage.grokBotLine, !grokBot.isEmpty {
+                Text(grokBot).monospacedDigit()
                     .font(self.lineFont)
                     .lineLimit(1)
             }
