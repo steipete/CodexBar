@@ -24,6 +24,75 @@ struct GeminiWebPluginTests {
     ]}}}},"errors":[{"message":"Unrelated upsell unavailable"}]}]
     """#
 
+    /// Current UsagePageQuery shape from #5176, with invented values: quota sits under the conditional
+    /// `if_can_see_usage_limits` container while the extra-usage sibling only carries credits.
+    private static let nestedUsage = #"""
+    )]}'
+    [{"data":{"viewer":{
+      "status":{"featureGates":{"canSeeUsageLimits":true}},
+      "if_can_see_usage_limits":{
+        "rpcs":{"getUsageInfo":{"subscriptionTier":"TIER1","pools":[
+          {"poolType":"GXU_WEEKLY","percentageUsed":0.0342,
+           "remainingCredits":"9001","gxu":{"windowRefreshesAt":"2026-12-12T10:00:00.000000Z"}},
+          {"poolType":"GXU_FIVE_HOURLY","percentageUsed":0.12,
+           "remainingCredits":"42","gxu":{"windowRefreshesAt":"2026-12-09T10:00:00.000000Z"}}
+        ]}},
+        "if_extra_usage_enabled":{"rpcs":{"getUsageInfo":{"pools":[
+          {"poolType":"GXU_WEEKLY","remainingCredits":"9001"},
+          {"poolType":"GXU_FIVE_HOURLY","remainingCredits":"42"}
+        ]}}}
+      }}},"path":[]}]
+    """#
+
+    private static let nestedPermissionAnswer = #"""
+    [{"data":{"viewer":{"if_can_see_usage_limits":{"rpcs":{"getUsageInfo":null}}}},"errors":[
+      {"message":"The caller does not have permission","errorType":"DATA_FETCHING_EXCEPTION",
+       "path":["viewer","if_can_see_usage_limits","rpcs","getUsageInfo"],
+       "extensions":{"status":{"code":7}}}]}]
+    """#
+
+    /// Two @defer chunks: the first viewer chunk has no quota, the second carries the conditional container.
+    private static let deferredUsage = #"""
+    [{"data":{"viewer":{"status":{"featureGates":{"canSeeUsageLimits":true}}}},"path":[]},
+     {"data":{"viewer":{"if_can_see_usage_limits":{"rpcs":{"getUsageInfo":{"subscriptionTier":"TIER1","pools":[
+       {"poolType":"GXU_FIVE_HOURLY","percentageUsed":0.08,
+        "gxu":{"windowRefreshesAt":"2026-12-09T10:00:00.000000Z"}},
+       {"poolType":"GXU_WEEKLY","percentageUsed":0.02,
+        "gxu":{"windowRefreshesAt":"2026-12-12T10:00:00.000000Z"}}
+     ]}}}}},"path":["viewer"]}]
+    """#
+
+    private static let nestedNullWithLegacyError = #"""
+    [{"data":{"viewer":{"if_can_see_usage_limits":{"rpcs":{"getUsageInfo":null}}}},"errors":[
+      {"path":["viewer","rpcs","getUsageInfo"],"extensions":{"status":{"code":7}}}]}]
+    """#
+
+    private static let legacyNullWithNestedError = #"""
+    [{"data":{"viewer":{"rpcs":{"getUsageInfo":null}}},"errors":[
+      {"path":["viewer","if_can_see_usage_limits","rpcs","getUsageInfo"],
+       "extensions":{"status":{"code":7}}}]}]
+    """#
+
+    private static let deniedNullContainer = #"""
+    [{"data":{"viewer":{"if_can_see_usage_limits":null}},"errors":[
+      {"path":["viewer","if_can_see_usage_limits","rpcs","getUsageInfo"],
+       "extensions":{"status":{"code":7}}}]}]
+    """#
+
+    private static let emptyContainer = #"""
+    [{"data":{"viewer":{"if_can_see_usage_limits":{}}}}]
+    """#
+
+    private static let creditsOnly = #"""
+    [{"data":{"viewer":{"if_extra_usage_enabled":{"rpcs":{"getUsageInfo":{"pools":[
+      {"poolType":"GXU_WEEKLY","remainingCredits":"9001"}]}}}}}}]
+    """#
+
+    private static let validationFailure = #"""
+    [{"data":null,"errors":[{"message":"field does not exist: ViewerRpcs.getUserStatus",
+      "errorType":"VALIDATION_ERROR","extensions":{"status":{"code":3}}}]}]
+    """#
+
     /// Sanitized response shape reported in #5238 and #5270: the default account answers null usage with gRPC 7
     /// on the usage RPC and a separate 16 on the recommendations RPC. The cookie is still valid.
     private static let permissionAnswer = #"""
@@ -51,6 +120,113 @@ struct GeminiWebPluginTests {
         #expect(usage.identity?.accountEmail == nil)
         #expect(await fixture.requests == 1)
         #expect(await fixture.sessions == 1)
+    }
+
+    @Test(arguments: BundledPluginTestSupport.engines)
+    func `the conditional usage container maps pools and ignores credits-only siblings`(
+        engine: ProviderPluginEngineKind) async throws
+    {
+        let fixture = Fixture([(200, Self.nestedUsage)])
+        let usage = try await Self.fetch(engine, fixture: fixture)
+        #expect(abs((usage.primary?.usedPercent ?? -1) - 12) < 0.000_001)
+        #expect(usage.primary?.windowMinutes == 300)
+        #expect(usage.primary?.resetsAt != nil)
+        #expect(abs((usage.secondary?.usedPercent ?? -1) - 3.42) < 0.000_001)
+        #expect(usage.secondary?.windowMinutes == 10080)
+        #expect(usage.secondary?.resetsAt != nil)
+        #expect(usage.identity?.loginMethod == "Pro")
+        #expect(await fixture.requests == 1)
+    }
+
+    @Test(arguments: BundledPluginTestSupport.engines)
+    func `permission answers under the conditional container reach the next account`(
+        engine: ProviderPluginEngineKind) async throws
+    {
+        let fixture = Fixture(
+            [(200, Self.nestedPermissionAnswer), (200, Self.usage)],
+            expectedPaths: Array(Self.accountPaths.prefix(2)))
+        let usage = try await Self.fetch(engine, fixture: fixture)
+        #expect(usage.primary?.usedPercent == 24)
+        #expect(await fixture.requests == 2)
+    }
+
+    @Test(arguments: BundledPluginTestSupport.engines)
+    func `deferred usage in a later chunk is parsed`(engine: ProviderPluginEngineKind) async throws {
+        let usage = try await Self.fetch(engine, fixture: Fixture([(200, Self.deferredUsage)]))
+        #expect(abs((usage.primary?.usedPercent ?? -1) - 8) < 0.000_001)
+        #expect(abs((usage.secondary?.usedPercent ?? -1) - 2) < 0.000_001)
+        #expect(usage.identity?.loginMethod == "Pro")
+    }
+
+    @Test(arguments: BundledPluginTestSupport.engines)
+    func `a legacy permission error does not excuse nested null usage`(engine: ProviderPluginEngineKind) async {
+        let fixture = Fixture([(200, Self.nestedNullWithLegacyError), (200, Self.usage)])
+        await #expect {
+            try await Self.fetch(engine, fixture: fixture)
+        } throws: { ($0 as? ProviderFetchClassifiedError)?.kind == .parseFailure }
+        #expect(await fixture.requests == 1)
+    }
+
+    @Test(arguments: BundledPluginTestSupport.engines)
+    func `a nested permission error does not excuse legacy null usage`(engine: ProviderPluginEngineKind) async {
+        let fixture = Fixture([(200, Self.legacyNullWithNestedError), (200, Self.usage)])
+        await #expect {
+            try await Self.fetch(engine, fixture: fixture)
+        } throws: { ($0 as? ProviderFetchClassifiedError)?.kind == .parseFailure }
+        #expect(await fixture.requests == 1)
+    }
+
+    @Test(arguments: BundledPluginTestSupport.engines)
+    func `an explicitly null usage-limits container with permission errors reaches the next account`(
+        engine: ProviderPluginEngineKind) async throws
+    {
+        let fixture = Fixture(
+            [(200, Self.deniedNullContainer), (200, Self.usage)],
+            expectedPaths: Array(Self.accountPaths.prefix(2)))
+        let usage = try await Self.fetch(engine, fixture: fixture)
+        #expect(usage.primary?.usedPercent == 24)
+        #expect(await fixture.requests == 2)
+    }
+
+    @Test(arguments: BundledPluginTestSupport.engines)
+    func `an empty usage-limits container stays query drift`(engine: ProviderPluginEngineKind) async {
+        let fixture = Fixture([(200, Self.emptyContainer), (200, Self.usage)])
+        await #expect {
+            try await Self.fetch(engine, fixture: fixture)
+        } throws: { ($0 as? ProviderFetchClassifiedError)?.kind == .parseFailure }
+        #expect(await fixture.requests == 1)
+    }
+
+    @Test(arguments: BundledPluginTestSupport.engines)
+    func `credits-only responses stay query drift`(engine: ProviderPluginEngineKind) async {
+        let fixture = Fixture([(200, Self.creditsOnly), (200, Self.usage)])
+        await #expect {
+            try await Self.fetch(engine, fixture: fixture)
+        } throws: { ($0 as? ProviderFetchClassifiedError)?.kind == .parseFailure }
+        #expect(await fixture.requests == 1)
+    }
+
+    @Test(arguments: BundledPluginTestSupport.engines)
+    func `a validation error without a viewer stays query drift`(engine: ProviderPluginEngineKind) async {
+        let fixture = Fixture([(200, Self.validationFailure), (200, Self.usage)])
+        await #expect {
+            try await Self.fetch(engine, fixture: fixture)
+        } throws: { ($0 as? ProviderFetchClassifiedError)?.kind == .parseFailure }
+        #expect(await fixture.requests == 1)
+    }
+
+    @Test(arguments: BundledPluginTestSupport.engines)
+    func `the request asks the current query for usage limits`(engine: ProviderPluginEngineKind) async throws {
+        let fixture = Fixture([(200, Self.usage)])
+        _ = try await Self.fetch(engine, fixture: fixture)
+        let urls = await fixture.urls
+        let url = try #require(urls.first)
+        let query = try #require(URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems)
+        #expect(query.first { $0.name == "query_signature" }?.value ==
+            "2/5lDNmBrHIZkSoin7wYb4bP/STTnKMgWgTsrorauoKeg=")
+        let variables = try #require(query.first { $0.name == "variables" }?.value)
+        let object = try #require(JSONSerialization.jsonObject(with: Data(variables.utf8)) as? NSDictionary)
+        #expect(object["includeUsageLimits"] as? Bool == true)
     }
 
     @Test(arguments: BundledPluginTestSupport.engines)
@@ -312,6 +488,7 @@ struct GeminiWebPluginTests {
         let redirectLocation: String?
         var sessions = 0
         var requests = 0
+        var urls: [URL] = []
 
         init(
             _ responses: [(Int, String)],
@@ -336,18 +513,19 @@ struct GeminiWebPluginTests {
 
         func data(for request: URLRequest) async throws -> (Data, URLResponse) {
             let url = try #require(request.url)
+            self.urls.append(url)
             #expect(url.host == "gemini.google.com")
             #expect(url.path == self.expectedPaths[min(self.requests, self.expectedPaths.count - 1)])
             #expect(request.httpMethod == "GET")
             #expect(request.value(forHTTPHeaderField: "Cookie") == "SID=fixture-\(self.sessions)")
             let query = try #require(URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems)
             #expect(query.first { $0.name == "query_signature" }?.value ==
-                "2/dWbCvkVB0X16r9NPnxifeOAAqdCqMf0xeWvau9yPy7g=")
+                "2/5lDNmBrHIZkSoin7wYb4bP/STTnKMgWgTsrorauoKeg=")
             let variables = try #require(query.first { $0.name == "variables" }?.value)
             let actual = try #require(JSONSerialization.jsonObject(with: Data(variables.utf8)) as? NSDictionary)
             let expected = try #require(JSONSerialization.jsonObject(with: Data(#"""
             {"g1Request":{"entrypoints":["GEMINI_USAGE_SETTINGS_UPGRADE_BANNER"]},
-             "workspaceRequest":{"recommendationsForSurfaceRequests":[]}}
+             "workspaceRequest":{"recommendationsForSurfaceRequests":[]},"includeUsageLimits":true}
             """#.utf8)) as? NSDictionary)
             #expect(actual == expected)
             let (code, body) = self.responses[min(self.requests, self.responses.count - 1)]
