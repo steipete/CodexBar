@@ -85,6 +85,61 @@ struct GrokUsageCommandTests {
         #expect(snapshot.billing == nil)
     }
 
+    @Test(arguments: ["0", "1", "0.0", "1.0"])
+    func `numeric zero and one recover weekly grok quota`(literal: String) async throws {
+        let line = #"{"status":"ok","period":"weekly","usedPercent":\#(literal),"# +
+            #""resetsAt":"2026-12-08T01:56:22Z","partialFailure":null}"#
+        let fixture = try self.makeFixture(usageLine: line)
+        defer { fixture.remove() }
+
+        let snapshot = try await GrokStatusProbe().fetch(env: fixture.environment)
+        let primary = try #require(snapshot.toUsageSnapshot().primary)
+
+        let expected = try #require(Double(literal))
+        #expect(primary.usedPercent == expected)
+        #expect(primary.windowMinutes == 7 * 24 * 60)
+        #expect(primary.resetsAt == ISO8601DateParser.parse("2026-12-08T01:56:22Z"))
+        #expect(snapshot.diagnostic == nil)
+    }
+
+    @Test(arguments: ["true", "false"])
+    func `grok boolean usage values keep the missing billing method error`(literal: String) async throws {
+        let fixture = try self.makeFixture(usageLine: """
+        {"status":"ok","period":"weekly","usedPercent":\(literal),"partialFailure":null}
+        """)
+        defer { fixture.remove() }
+
+        await #expect {
+            _ = try await GrokStatusProbe().fetch(env: fixture.environment)
+        } throws: { error in
+            guard case let GrokRPCError.requestFailed(message, code) = error else { return false }
+            return code == -32601 && message == "Method not found"
+        }
+    }
+
+    @Test
+    func `pretty printed grok usage json still recovers weekly quota`() async throws {
+        let line = """
+        {
+          "status": "ok",
+          "plan": "Super",
+          "period": "weekly",
+          "usedPercent": 13.5,
+          "resetsAt": "2026-12-15T01:56:22Z",
+          "partialFailure": null
+        }
+        """
+        let fixture = try self.makeFixture(usageLine: line)
+        defer { fixture.remove() }
+
+        let snapshot = try await GrokStatusProbe().fetch(env: fixture.environment)
+        let primary = try #require(snapshot.toUsageSnapshot().primary)
+
+        #expect(primary.usedPercent == 13.5)
+        #expect(primary.windowMinutes == 7 * 24 * 60)
+        #expect(primary.resetsAt == ISO8601DateParser.parse("2026-12-15T01:56:22Z"))
+    }
+
     @Test
     func `unusable grok usage output keeps the missing billing method error`() async throws {
         let fixture = try self.makeFixture(

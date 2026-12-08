@@ -1,3 +1,4 @@
+import CoreFoundation
 import Foundation
 
 enum GrokProductUsageDetails {
@@ -278,16 +279,19 @@ public struct GrokStatusProbe: Sendable {
                   path: binary,
                   args: ["usage", "--json"],
                   timeout: 15,
-                  environment: env)
+                  environment: env,
+                  entireOutput: true)
         else { return nil }
         guard let data = line.data(using: .utf8),
               let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
               (json["status"] as? String) == "ok",
               let partialFailure = json["partialFailure"], partialFailure is NSNull,
-              let rawPercent = json["usedPercent"], !(rawPercent is Bool),
-              let percent = (rawPercent as? NSNumber)?.doubleValue, percent.isFinite
+              let number = json["usedPercent"] as? NSNumber,
+              CFGetTypeID(number) != CFBooleanGetTypeID(),
+              number.doubleValue.isFinite
         else { return nil }
 
+        let percent = number.doubleValue
         let period = (json["period"] as? String)?.lowercased()
         return GrokWebBillingSnapshot(
             usedPercent: min(100, max(0, percent)),
