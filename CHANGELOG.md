@@ -14,6 +14,7 @@
 
 ### Fixed
 
+- Grok: when `_x.ai/billing` is missing, read the weekly quota from `grok usage --json` without refreshing `~/.grok/auth.json` (#5426).
 - Perplexity: a manual Cookie header, `PERPLEXITY_COOKIE` or `PERPLEXITY_SESSION_TOKEN` now works in `codexbar usage` and `codexbar serve` on Linux instead of failing with "selected source requires web support and is only supported on macOS".
 - Claude: keep the all-models weekly quota in CLI usage when Claude Code defaults to its fullscreen renderer, by launching probes with the classic renderer (#5143).
 - Codex: restore subscription renewal and expiration dates with a verified same-session retry and the current ChatGPT Billing route (#5192). Thanks @emanuelst!

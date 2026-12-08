@@ -45,8 +45,14 @@ The grok.com billing gRPC-web endpoint remains a best-effort fallback.
      active period can restore the weekly Credits window; the ACP period, plan, and prepaid balance
      stay authoritative, and failed, slow, or absent enrichment leaves usage unknown without
      dropping the wallet. Missing or expired `auth.json` tokens skip the retry entirely.
-   - If the extension returns `-32601`, personal/unknown principals continue to the web fallback,
-     while a team principal degrades to identity-only with the unsupported-team-usage diagnostic.
+   - If the extension returns `-32601`, CodexBar first runs `grok usage --json` on the same binary.
+     A single-line payload is used only when `status` is `ok`, `usedPercent` is a finite number,
+     and `partialFailure` is JSON null. `period: weekly` sets a 10080-minute window; any other
+     period keeps `resetsAt` and does not invent a duration. The command is not given a prompt
+     or a session, and CodexBar does not read or write `~/.grok/auth.json` for it, so an expired
+     cached bearer still shows the CLI's own quota. A missing command, non-zero exit, or unusable
+     payload leaves the original RPC error in place: personal/unknown principals continue to the
+     web fallback, while a team principal degrades to identity-only with the unsupported-team-usage diagnostic.
    - Missing methods are classified by JSON-RPC code `-32601`, independently of
      the error message. The team fallback retains local token history even when
      the CLI changes its wording; other RPC errors remain failures.

@@ -174,6 +174,15 @@ public struct GrokStatusProbe: Sendable {
             rpcError = error
         }
 
+        // The unified CLI dropped `_x.ai/billing`. `grok usage` still reports the quota and
+        // renews its own login; CodexBar only reads that command and does not touch auth.json.
+        if billing == nil, webBilling == nil, Self.isBillingMethodUnavailable(rpcError),
+           let commandUsage = Self.usageCommandSnapshot(env: env)
+        {
+            webBilling = commandUsage
+            rpcError = nil
+        }
+
         // ACP wallet-only success needs the same bounded quota enrichment as the proxy.
         if let credits = webBilling, let credentials, !credentials.isExpired {
             webBilling = try await GrokOAuthFetchStrategy.resolvingUnknownUsage(
@@ -258,6 +267,33 @@ public struct GrokStatusProbe: Sendable {
             }
             return nil
         }
+    }
+
+    /// Parses `grok usage --json` after ACP billing returns `-32601`.
+    /// A weekly period is explicit, so the window is 10080 minutes rather than inferred from the reset.
+    /// Monthly periods keep the reset timestamp only. `partialFailure` or a missing percent leaves the RPC error in place.
+    static func usageCommandSnapshot(env: [String: String]) -> GrokWebBillingSnapshot? {
+        guard let binary = BinaryLocator.resolveGrokBinary(env: env),
+              let line = ProviderVersionDetector.run(
+                  path: binary,
+                  args: ["usage", "--json"],
+                  timeout: 15,
+                  environment: env)
+        else { return nil }
+        guard let data = line.data(using: .utf8),
+              let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              (json["status"] as? String) == "ok",
+              let partialFailure = json["partialFailure"], partialFailure is NSNull,
+              let rawPercent = json["usedPercent"], !(rawPercent is Bool),
+              let percent = (rawPercent as? NSNumber)?.doubleValue, percent.isFinite
+        else { return nil }
+
+        let period = (json["period"] as? String)?.lowercased()
+        return GrokWebBillingSnapshot(
+            usedPercent: min(100, max(0, percent)),
+            resetsAt: ISO8601DateParser.parse(json["resetsAt"] as? String),
+            windowMinutes: period == "weekly" ? 7 * 24 * 60 : nil,
+            subscriptionTier: GrokPlan.displayName(from: json["plan"] as? String))
     }
 
     static func isBillingMethodUnavailable(_ error: Error?) -> Bool {
