@@ -36,7 +36,8 @@ The public `UsagePageSurface` JavaScript bundle identifies the persisted `UsageP
 The response's `data.viewer.if_can_see_usage_limits.rpcs.getUsageInfo.pools` contains `GXU_FIVE_HOURLY` and
 `GXU_WEEKLY` entries; the plugin keeps reading `data.viewer.rpcs.getUsageInfo.pools` as a fallback for older shapes,
 and never takes windows from the credits-only `if_extra_usage_enabled` sibling. Deferred response chunks are searched
-for the one carrying `getUsageInfo`, and errors are read only from that chunk. `percentageUsed` is a fraction;
+for the one carrying `getUsageInfo`, then for a recognized denied null container, before falling back to the first
+chunk; errors are read only from the selected chunk. `percentageUsed` is a fraction;
 `gxu.windowRefreshesAt` supplies the reset time. Missing or invalid values remain
 unavailable, while a reported zero stays zero. The app's subscription tier comes from this response; CLI account
 identity and plan data are never copied into the app result.

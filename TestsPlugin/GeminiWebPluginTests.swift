@@ -62,6 +62,22 @@ struct GeminiWebPluginTests {
      ]}}}}},"path":["viewer"]}]
     """#
 
+    /// Two @defer chunks where the first is status-only and the second only reports the denied null container.
+    private static let deferredDeniedContainer = #"""
+    [{"data":{"viewer":{"status":{"featureGates":{"canSeeUsageLimits":true}}}},"path":[]},
+     {"data":{"viewer":{"if_can_see_usage_limits":null}},"errors":[
+       {"path":["viewer","if_can_see_usage_limits","rpcs","getUsageInfo"],
+        "extensions":{"status":{"code":7}}}]}]
+    """#
+
+    /// The same deferred shape with a non-permission error stays query drift.
+    private static let deferredDeniedContainerDrift = #"""
+    [{"data":{"viewer":{"status":{"featureGates":{"canSeeUsageLimits":true}}}},"path":[]},
+     {"data":{"viewer":{"if_can_see_usage_limits":null}},"errors":[
+       {"path":["viewer","if_can_see_usage_limits","rpcs","getUsageInfo"],
+        "extensions":{"status":{"code":13}}}]}]
+    """#
+
     private static let nestedNullWithLegacyError = #"""
     [{"data":{"viewer":{"if_can_see_usage_limits":{"rpcs":{"getUsageInfo":null}}}},"errors":[
       {"path":["viewer","rpcs","getUsageInfo"],"extensions":{"status":{"code":7}}}]}]
@@ -156,6 +172,31 @@ struct GeminiWebPluginTests {
         #expect(abs((usage.primary?.usedPercent ?? -1) - 8) < 0.000_001)
         #expect(abs((usage.secondary?.usedPercent ?? -1) - 2) < 0.000_001)
         #expect(usage.identity?.loginMethod == "Pro")
+    }
+
+    @Test(arguments: BundledPluginTestSupport.engines)
+    func `a deferred denied null container still reaches the next account`(
+        engine: ProviderPluginEngineKind) async throws
+    {
+        let fixture = Fixture(
+            [(200, Self.deferredDeniedContainer), (200, Self.usage)],
+            expectedPaths: Array(Self.accountPaths.prefix(2)))
+        let usage = try await Self.fetch(engine, fixture: fixture)
+        #expect(usage.primary?.usedPercent == 24)
+        #expect(await fixture.requests == 2)
+        #expect(await fixture.sessions == 1)
+    }
+
+    @Test(arguments: BundledPluginTestSupport.engines)
+    func `a deferred null container with a non-permission error stays query drift`(
+        engine: ProviderPluginEngineKind) async
+    {
+        let fixture = Fixture([(200, Self.deferredDeniedContainerDrift), (200, Self.usage)])
+        await #expect {
+            try await Self.fetch(engine, fixture: fixture)
+        } throws: { ($0 as? ProviderFetchClassifiedError)?.kind == .parseFailure }
+        #expect(await fixture.requests == 1)
+        #expect(await fixture.sessions == 1)
     }
 
     @Test(arguments: BundledPluginTestSupport.engines)

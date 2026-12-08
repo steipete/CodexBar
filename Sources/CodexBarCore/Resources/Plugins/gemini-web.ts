@@ -34,6 +34,22 @@ defineProvider({
       const value = object(fields.rpcs).getUsageInfo;
       return value === undefined ? undefined : { location: "legacy", value };
     };
+    // A denied default account can report an explicitly null container with 7/16 errors under that path, so a
+    // deferred denial must be selectable before the plugin decides the reply is query drift.
+    const deniedNullContainer = (entry: Record<string, unknown>): boolean => {
+      const viewer = object(object(entry.data).viewer);
+      const limits = viewer.if_can_see_usage_limits;
+      if (!Object.hasOwn(viewer, "if_can_see_usage_limits") || limits !== null) return false;
+      const errors = Array.isArray(entry.errors) ? entry.errors.map(object) : [];
+      const denied = errors.filter(
+        (error) =>
+          Array.isArray(error.path) && error.path[0] === "viewer" && error.path[1] === "if_can_see_usage_limits",
+      );
+      return (
+        denied.length > 0 &&
+        denied.every((error) => [7, 16].some((code) => code === object(object(error.extensions).status).code))
+      );
+    };
     let attempted = false;
     for await (const session of ctx.browser.sessions(domain)) {
       attempted = true;
@@ -74,27 +90,16 @@ defineProvider({
         const viewerEntries = results.map(object).filter((entry) => Object.hasOwn(object(entry.data), "viewer"));
         if (viewerEntries.length === 0) return invalid();
         const entry =
-          viewerEntries.find((entry) => locatedUsage(object(entry.data).viewer) !== undefined) ?? viewerEntries[0];
+          viewerEntries.find((entry) => locatedUsage(object(entry.data).viewer) !== undefined) ??
+          viewerEntries.find((entry) => deniedNullContainer(entry)) ??
+          viewerEntries[0];
         const viewer = object(entry.data).viewer;
         if (viewer === null) break;
         const usageLocation = locatedUsage(viewer);
         const rawUsage = usageLocation?.value;
         if (rawUsage === undefined) {
-          const fields = object(viewer);
-          const limits = fields.if_can_see_usage_limits;
-          const errors = Array.isArray(entry.errors) ? entry.errors.map(object) : [];
-          const denied = errors.filter(
-            (error) =>
-              Array.isArray(error.path) && error.path[0] === "viewer" && error.path[1] === "if_can_see_usage_limits",
-          );
-          // A denied account can report an explicitly null container with 7/16 errors under that path.
-          if (
-            Object.hasOwn(fields, "if_can_see_usage_limits") &&
-            limits === null &&
-            denied.length > 0 &&
-            denied.every((error) => [7, 16].some((code) => code === object(object(error.extensions).status).code))
-          )
-            continue;
+          // Errors stay scoped to the selected entry; selection and handling share the denial predicate.
+          if (deniedNullContainer(entry)) continue;
           return invalid();
         }
         if (rawUsage === null) {
