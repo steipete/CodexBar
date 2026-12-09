@@ -23,7 +23,6 @@ final class GrokPaceScreenshotRenderTests: XCTestCase {
             webBilling: billing,
             credentials: nil,
             localSummary: nil,
-            cliVersion: nil,
             updatedAt: now).toUsageSnapshot()
         let before = after.replacing(details: .value([]))
         try CodexBarLocalizationOverride.$appLanguage.withValue("en") {
@@ -148,7 +147,6 @@ final class GrokPaceScreenshotRenderTests: XCTestCase {
             webBilling: proxy,
             credentials: nil,
             localSummary: nil,
-            cliVersion: nil,
             updatedAt: now).toUsageSnapshot()
     }
 

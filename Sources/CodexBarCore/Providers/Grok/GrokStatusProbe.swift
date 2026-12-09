@@ -33,7 +33,6 @@ public struct GrokUsageSnapshot: Sendable {
     public let webBilling: GrokWebBillingSnapshot?
     public let credentials: GrokCredentials?
     public let localSummary: GrokLocalSessionSummary?
-    public let cliVersion: String?
     public let diagnostic: String?
     public let updatedAt: Date
     public let subscriptionTier: String?
@@ -43,7 +42,6 @@ public struct GrokUsageSnapshot: Sendable {
         webBilling: GrokWebBillingSnapshot? = nil,
         credentials: GrokCredentials?,
         localSummary: GrokLocalSessionSummary?,
-        cliVersion: String?,
         updatedAt: Date,
         diagnostic: String? = nil,
         subscriptionTier: String? = nil)
@@ -52,7 +50,6 @@ public struct GrokUsageSnapshot: Sendable {
         self.webBilling = webBilling
         self.credentials = credentials
         self.localSummary = localSummary
-        self.cliVersion = cliVersion
         self.diagnostic = diagnostic
         self.updatedAt = updatedAt
         self.subscriptionTier = subscriptionTier
@@ -132,13 +129,12 @@ public struct GrokStatusProbe: Sendable {
     public static func detectVersion(env: [String: String] = ProcessInfo.processInfo.environment)
         -> String?
     {
-        guard let binary = BinaryLocator.resolveGrokBinary(env: env) else { return nil }
-        guard
-            let output = ProviderVersionDetector.run(
-                path: binary,
-                args: ["--version"],
-                environment: env,
-                mergeStandardError: true)
+        guard let binary = BinaryLocator.resolveGrokBinary(env: env),
+              let output = ProviderVersionDetector.run(
+                  path: binary,
+                  args: ["--version"],
+                  environment: env,
+                  mergeStandardError: true)
         else { return nil }
         // Output is like "grok 0.1.210 (8b63e9068c)" — strip the leading "grok " so
         // callers can prefix the CLI name themselves without duplicating it.
@@ -190,7 +186,6 @@ public struct GrokStatusProbe: Sendable {
         }
 
         let localSummary = try await self.localSummary(env)
-        let cliVersion = Self.detectVersion(env: env)
         // Preserve the original eligibility checkpoint after potentially slow local work.
         if isIdentityOnly, !self.identityOnlyFallback(credentials, billingAttempted, rpcError) {
             throw rpcError ?? GrokRPCError.notAuthenticated
@@ -206,7 +201,6 @@ public struct GrokStatusProbe: Sendable {
                 billing: billing,
                 webBilling: webBilling),
             localSummary: localSummary,
-            cliVersion: cliVersion,
             updatedAt: Date(),
             diagnostic: isIdentityOnly ? Self.teamUsageUnavailableMessage : nil,
             subscriptionTier: subscriptionTier)
@@ -215,7 +209,6 @@ public struct GrokStatusProbe: Sendable {
     static func identityOnlySnapshot(
         credentials: GrokCredentials,
         localSummary: GrokLocalSessionSummary?,
-        cliVersion: String?,
         updatedAt: Date = .init(),
         subscriptionTier: String? = nil) -> GrokUsageSnapshot
     {
@@ -224,7 +217,6 @@ public struct GrokStatusProbe: Sendable {
             webBilling: nil,
             credentials: credentials,
             localSummary: localSummary,
-            cliVersion: cliVersion,
             updatedAt: updatedAt,
             diagnostic: GrokStatusProbe.teamUsageUnavailableMessage,
             subscriptionTier: subscriptionTier)
@@ -292,17 +284,5 @@ public struct GrokStatusProbe: Sendable {
         // If remote usage succeeded, xAI accepted auth and the local
         // identity is still useful even when the persisted expires_at is stale.
         credentials.flatMap { billing != nil || webBilling != nil || !$0.isExpired ? $0 : nil }
-    }
-
-    static func shouldSurfaceRemoteAuthError(_ error: Error?) -> Bool {
-        guard let error = error as? GrokWebBillingError else { return false }
-        switch error {
-        case let .requestFailed(status, _):
-            return status == 401 || status == 403
-        case let .rpcFailed(status, _):
-            return status == 16
-        case .missingCredentials, .emptyResponse, .invalidResponse, .teamUsageUnsupported, .parseFailed:
-            return false
-        }
     }
 }

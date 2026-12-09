@@ -26,7 +26,6 @@ struct GrokMenuCardModelTests {
             webBilling: proxy,
             credentials: nil,
             localSummary: nil,
-            cliVersion: nil,
             updatedAt: now).toUsageSnapshot()
         let window = try #require(snapshot.primary)
         let model = try Self.model(now: now, window: window)
@@ -59,7 +58,6 @@ struct GrokMenuCardModelTests {
             webBilling: proxy,
             credentials: nil,
             localSummary: nil,
-            cliVersion: nil,
             updatedAt: now).toUsageSnapshot()
         let window = try #require(snapshot.primary)
         let model = try Self.model(now: now, window: window)
@@ -213,7 +211,6 @@ struct GrokMenuCardModelTests {
             webBilling: billing,
             credentials: nil,
             localSummary: nil,
-            cliVersion: nil,
             updatedAt: now).toUsageSnapshot()
         let window = try #require(usage.primary)
         let withoutProducts = try Self.model(now: now, window: window)

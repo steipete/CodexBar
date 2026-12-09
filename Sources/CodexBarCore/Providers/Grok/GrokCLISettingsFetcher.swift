@@ -9,13 +9,6 @@ enum GrokCLISettingsFetcher {
     static let defaultEndpoint = URL(string: "https://cli-chat-proxy.grok.com/v1/settings")!
     static let requestTimeoutSeconds: TimeInterval = 2
 
-    static func endpoint(fromBilling billing: URL) -> URL {
-        var components = URLComponents(url: billing, resolvingAgainstBaseURL: false)
-        components?.path = "/v1/settings"
-        components?.query = nil
-        return components?.url ?? self.defaultEndpoint
-    }
-
     static func subscriptionTierDisplay(
         credentials: GrokCredentials,
         session transport: any ProviderHTTPTransport,

@@ -64,7 +64,7 @@ struct GrokWebBillingFetcherTests {
         ]
         var attemptedHeaders: [String] = []
 
-        let result = try await GrokWebFetchStrategy.fetchFirstValidCookieSession(sessions) { cookieHeader, _ in
+        let result = try await GrokWebFetchStrategy.fetchFirstValidCookieSession(sessions) { cookieHeader in
             attemptedHeaders.append(cookieHeader)
             guard cookieHeader.contains("valid") else {
                 throw GrokWebBillingError.requestFailed(401, "stale")
@@ -138,77 +138,17 @@ struct GrokWebBillingFetcherTests {
     }
 
     @Test
-    func `web strategy tries cookie plus bearer before cookie only`() async throws {
-        let cookie = try #require(Self.cookie(name: "sso", value: "session"))
-        let sessions = [GrokCookieImporter.SessionInfo(cookies: [cookie], sourceLabel: "Chrome")]
-        var attempts: [String] = []
-
-        let result = try await GrokWebFetchStrategy.fetchFirstValidCookieSession(
-            sessions,
-            credentials: Self.credentials)
-        { _, authCredentials in
-            let mode = authCredentials == nil ? "cookie-only" : "cookie+bearer"
-            attempts.append(mode)
-            guard mode == "cookie+bearer" else {
-                throw GrokWebBillingError.requestFailed(401, "needs bearer")
-            }
-            return GrokWebBillingSnapshot(usedPercent: 9, resetsAt: nil)
-        }
-
-        #expect(attempts == ["cookie+bearer"])
-        #expect(result.0.usedPercent == 9)
-    }
-
-    @Test
     func `cookie session loop preserves team unsupported billing`() async throws {
         let cookie = try #require(Self.cookie(name: "sso", value: "team-session"))
         let sessions = [GrokCookieImporter.SessionInfo(cookies: [cookie], sourceLabel: "Chrome")]
-
         await #expect {
-            _ = try await GrokWebFetchStrategy.fetchFirstValidCookieSession(
-                sessions,
-                credentials: Self.credentials)
-            { _, authCredentials in
-                if authCredentials != nil {
-                    throw GrokWebBillingError.teamUsageUnsupported
-                }
-                throw GrokWebBillingError.rpcFailed(9, "No personal team")
+            _ = try await GrokWebFetchStrategy.fetchFirstValidCookieSession(sessions) { _ in
+                throw GrokWebBillingError.teamUsageUnsupported
             }
         } throws: { error in
-            guard case GrokWebBillingError.teamUsageUnsupported = error else { return false }
-            return true
+            if case GrokWebBillingError.teamUsageUnsupported = error { return true }
+            return false
         }
-    }
-
-    @Test
-    func `web strategy skips expired bearer for browser cookies`() async throws {
-        let cookie = try #require(Self.cookie(name: "sso", value: "session"))
-        let sessions = [GrokCookieImporter.SessionInfo(cookies: [cookie], sourceLabel: "Chrome")]
-        let expired = GrokCredentials(
-            accessToken: "expired-token",
-            refreshToken: nil,
-            scope: "https://auth.x.ai::client",
-            authMode: "oidc",
-            userId: nil,
-            email: nil,
-            firstName: nil,
-            lastName: nil,
-            teamId: nil,
-            oidcIssuer: nil,
-            oidcClientId: nil,
-            expiresAt: .distantPast,
-            createTime: nil)
-        var attempts: [String] = []
-
-        _ = try await GrokWebFetchStrategy.fetchFirstValidCookieSession(
-            sessions,
-            credentials: expired)
-        { _, authCredentials in
-            attempts.append(authCredentials == nil ? "cookie-only" : "cookie+bearer")
-            return GrokWebBillingSnapshot(usedPercent: 9, resetsAt: nil)
-        }
-
-        #expect(attempts == ["cookie-only"])
     }
 
     @Test
@@ -308,24 +248,15 @@ struct GrokWebBillingFetcherTests {
 
         let expiredCredentials = GrokCredentials(
             accessToken: "expired-token",
-            refreshToken: nil,
-            scope: Self.credentials.scope,
             authMode: Self.credentials.authMode,
-            userId: Self.credentials.userId,
             email: Self.credentials.email,
-            firstName: Self.credentials.firstName,
-            lastName: Self.credentials.lastName,
             teamId: Self.credentials.teamId,
             principalType: Self.credentials.principalType,
-            oidcIssuer: Self.credentials.oidcIssuer,
-            oidcClientId: Self.credentials.oidcClientId,
-            expiresAt: .distantPast,
-            createTime: Self.credentials.createTime)
+            expiresAt: .distantPast)
 
         await #expect {
             _ = try await GrokWebBillingFetcher.fetch(
                 cookieHeader: "sso=team-session",
-                credentials: expiredCredentials,
                 session: session,
                 endpoint: endpoint)
         } throws: { error in
@@ -941,42 +872,6 @@ extension GrokWebBillingFetcherTests {
     }
 
     @Test
-    func `web fetch sends browser cookies with bearer credentials`() async throws {
-        defer {
-            GrokWebBillingStubURLProtocol.requests = []
-            GrokWebBillingStubURLProtocol.requestBodies = []
-            GrokWebBillingStubURLProtocol.handler = nil
-        }
-
-        let config = URLSessionConfiguration.ephemeral
-        config.protocolClasses = [GrokWebBillingStubURLProtocol.self]
-        let session = URLSession(configuration: config)
-        let endpoint = try #require(URL(string: "https://grok.test/grok_api_v2.GrokBuildBilling/GetGrokCreditsConfig"))
-
-        GrokWebBillingStubURLProtocol.requests = []
-        GrokWebBillingStubURLProtocol.requestBodies = []
-        GrokWebBillingStubURLProtocol.handler = { request in
-            #expect(request.value(forHTTPHeaderField: "Cookie") == "sso=session")
-            #expect(request.value(forHTTPHeaderField: "Authorization") == "Bearer token-123")
-            let response = HTTPURLResponse(
-                url: endpoint,
-                statusCode: 200,
-                httpVersion: nil,
-                headerFields: ["Content-Type": "application/grpc-web+proto"])!
-            return (response, Self.protobufPayload(usedPercent: 9, resetEpoch: 1_800_000_004))
-        }
-
-        let snapshot = try await GrokWebBillingFetcher.fetch(
-            cookieHeader: "sso=session",
-            credentials: Self.credentials,
-            session: session,
-            endpoint: endpoint)
-
-        #expect(snapshot.usedPercent == 9)
-        #expect(GrokWebBillingStubURLProtocol.requestBodies == [Data([0x00, 0x00, 0x00, 0x00, 0x02, 0x08, 0x00])])
-    }
-
-    @Test
     func `web fetch turns unauthorized response into reauth guidance`() async throws {
         defer {
             GrokWebBillingStubURLProtocol.requests = []
@@ -1020,7 +915,6 @@ extension GrokWebBillingFetcherTests {
                 resetsAt: Date(timeIntervalSince1970: 1_800_000_003)),
             credentials: Self.credentials,
             localSummary: nil,
-            cliVersion: nil,
             updatedAt: Date(timeIntervalSince1970: 1_799_000_000))
 
         let usage = snapshot.toUsageSnapshot()
@@ -1042,7 +936,6 @@ extension GrokWebBillingFetcherTests {
                 subscriptionTier: "SuperGrok Heavy"),
             credentials: Self.credentials,
             localSummary: nil,
-            cliVersion: nil,
             updatedAt: Date(timeIntervalSince1970: 1_799_000_000))
 
         let usage = snapshot.toUsageSnapshot()
@@ -1071,7 +964,6 @@ extension GrokWebBillingFetcherTests {
             webBilling: nil,
             credentials: Self.credentials,
             localSummary: nil,
-            cliVersion: "1.0.4",
             updatedAt: Date(timeIntervalSince1970: 1_799_000_000),
             subscriptionTier: "SuperGrok Heavy")
 
@@ -1091,7 +983,6 @@ extension GrokWebBillingFetcherTests {
             webBilling: nil,
             credentials: Self.credentials,
             localSummary: nil,
-            cliVersion: "1.0.4",
             updatedAt: Date(timeIntervalSince1970: 1_799_000_000))
 
         #expect(snapshot.toUsageSnapshot().loginMethod(for: .grok) == "SuperGrok")
@@ -1102,7 +993,6 @@ extension GrokWebBillingFetcherTests {
         let snapshot = GrokStatusProbe.identityOnlySnapshot(
             credentials: Self.credentials,
             localSummary: nil,
-            cliVersion: "1.0.4",
             subscriptionTier: "SuperGrok Heavy")
 
         #expect(snapshot.toUsageSnapshot().loginMethod(for: .grok) == "SuperGrok Heavy")
@@ -1119,7 +1009,6 @@ extension GrokWebBillingFetcherTests {
                 resetsAt: Date(timeIntervalSince1970: 1_799_000_000 + 6 * 86400)),
             credentials: Self.credentials,
             localSummary: nil,
-            cliVersion: nil,
             updatedAt: Date(timeIntervalSince1970: 1_799_000_000))
 
         let usage = snapshot.toUsageSnapshot()
@@ -1129,19 +1018,11 @@ extension GrokWebBillingFetcherTests {
 
     private static let credentials = GrokCredentials(
         accessToken: "token-123",
-        refreshToken: "refresh-123",
-        scope: "https://auth.x.ai::client",
         authMode: "oidc",
-        userId: "user-123",
         email: "grok@example.com",
-        firstName: "G",
-        lastName: "Rok",
         teamId: "team-123",
         principalType: "Team",
-        oidcIssuer: "https://auth.x.ai",
-        oidcClientId: "client",
-        expiresAt: Date(timeIntervalSince1970: 1_900_000_000),
-        createTime: Date(timeIntervalSince1970: 1_799_000_000))
+        expiresAt: Date(timeIntervalSince1970: 1_900_000_000))
 
     private static func protobufPayload(usedPercent: Float, resetEpoch: UInt64) -> Data {
         var data = Data()
@@ -1285,7 +1166,7 @@ extension GrokWebBillingFetcherTests {
                 let result = try await GrokWebFetchStrategy.fetchFirstValidCookieSession(
                     sessions,
                     cacheObservation: observation)
-                { _, _ in
+                { _ in
                     GrokWebBillingSnapshot(usedPercent: 7, resetsAt: nil)
                 }
 
@@ -1307,51 +1188,6 @@ extension GrokWebBillingFetcherTests {
             GrokWebBillingError.requestFailed(503, "unavailable")))
         #expect(!GrokWebFetchStrategy.isCookieAuthenticationFailure(
             GrokWebBillingError.parseFailed))
-    }
-
-    @Test
-    func `cached team cookie surfaces trailing authentication failure`() async throws {
-        var attempts: [String] = []
-
-        await #expect {
-            _ = try await GrokWebFetchStrategy.fetchValidCookieHeader(
-                "sso=stale",
-                credentials: Self.credentials,
-                preferTrailingAuthenticationFailure: true)
-            { _, authCredentials in
-                if authCredentials != nil {
-                    attempts.append("cookie+bearer")
-                    throw GrokWebBillingError.teamUsageUnsupported
-                }
-                attempts.append("cookie-only")
-                throw GrokWebBillingError.requestFailed(401, "expired")
-            }
-        } throws: { error in
-            GrokWebFetchStrategy.isCookieAuthenticationFailure(error)
-        }
-
-        #expect(attempts == ["cookie+bearer", "cookie-only"])
-    }
-
-    @Test
-    func `cached team cookie keeps team classification for non-auth trailing errors`() async {
-        await #expect {
-            _ = try await GrokWebFetchStrategy.fetchValidCookieHeader(
-                "sso=team-session",
-                credentials: Self.credentials,
-                preferTrailingAuthenticationFailure: true)
-            { _, authCredentials in
-                if authCredentials != nil {
-                    throw GrokWebBillingError.teamUsageUnsupported
-                }
-                throw GrokWebBillingError.rpcFailed(9, "No personal team")
-            }
-        } throws: { error in
-            if case GrokWebBillingError.teamUsageUnsupported = error {
-                return true
-            }
-            return false
-        }
     }
 }
 
