@@ -122,6 +122,7 @@ actor CostUsageStore {
         parserHash: CodexParserHash.value)
     static let cacheGeneration = "sqlite:\(CostUsageStore.schemaVersion)"
     static let compatiblePredecessorParserHashes: Set<String> = [
+        "4248b8b3f0f14d2d", // Protected-folder grouping leaves native token rows and checkpoints unchanged.
         "0c3e9fb1ee09ae07", // Cache savings and provider dedupe preserve native rows and checkpoints.
         "cdd260221e806a7a", // Main before cache savings; native rows and checkpoints are unchanged.
         "ec1741e7e7d7a118", // Released in 0.85.0; native rows and checkpoints remain compatible.
