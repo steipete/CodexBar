@@ -819,9 +819,10 @@ final class MenuBarLayoutRenderer {
         case let .percent(window):
             return self.renderPercent(window, data: data, style: style, options: options)
         case let .pace(window):
+            let pace = Self.pace(window, data: data)
             return self.paceToken(
-                Self.pace(window, data: data),
-                delta: Self.paceDelta(window, data: data),
+                pace.text,
+                delta: pace.delta,
                 accessibilityPrefix: item.editorLabel(provider: data.provider.firstPartyProvider),
                 style: style,
                 options: options)
@@ -1380,27 +1381,14 @@ final class MenuBarLayoutRenderer {
     private static func pace(
         _ percentWindow: PercentWindow,
         data: MenuBarLayoutRenderData)
-        -> String?
+        -> (text: String?, delta: Double?)
     {
         switch percentWindow {
-        case .session: data.sessionPace
-        case .weekly: data.weeklyPace
-        case .scopedWeekly: nil
-        case .automatic: data.automaticPace
-        case .spend: data.spendPace
-        }
-    }
-
-    private static func paceDelta(
-        _ window: PercentWindow,
-        data: MenuBarLayoutRenderData) -> Double?
-    {
-        switch window {
-        case .session: data.metrics.sessionPaceDelta
-        case .weekly: data.metrics.weeklyPaceDelta
-        case .automatic: data.metrics.automaticPaceDelta
-        case .spend: data.metrics.spendPaceDelta
-        case .scopedWeekly: nil
+        case .session: (data.sessionPace, data.metrics.sessionPaceDelta)
+        case .weekly: (data.weeklyPace, data.metrics.weeklyPaceDelta)
+        case .scopedWeekly: (nil, nil)
+        case .automatic: (data.automaticPace, data.metrics.automaticPaceDelta)
+        case .spend: (data.spendPace, data.metrics.spendPaceDelta)
         }
     }
 
