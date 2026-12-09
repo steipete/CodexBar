@@ -1,4 +1,7 @@
+import Foundation
+
 public enum PerplexityProviderDescriptor {
+    package static let webTimeout: TimeInterval = 60
     public static let descriptor: ProviderDescriptor = Self.spec.makeDescriptor(credentials: Self.credentials)
     public static let spec = PluginProviderSpec(
         id: .perplexity,
@@ -48,6 +51,8 @@ public enum PerplexityProviderDescriptor {
             settingsSection: .init(
                 PerplexityProviderSettingsKey.self,
                 cookieSettings: PerplexityProviderSettings.self),
+            timeout: .fixed(Self.webTimeout),
+            legacyCookieCacheDomain: "www.perplexity.ai",
             browserSupportExemption: { _, environment, settings in
                 guard settings?.perplexity?.cookieSource != .off else { return false }
                 return settings?.perplexity?.cookieSource == .manual

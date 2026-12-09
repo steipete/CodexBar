@@ -419,16 +419,46 @@ struct ProviderPluginCookieBrokerTests {
     }
 
     @Test
+    func `legacy single-domain consumer cache stays isolated to its declared domain`() throws {
+        try self.isolated { () throws in
+            CookieHeaderCache.store(
+                provider: .perplexity,
+                cookieHeader: "session=consumer-legacy",
+                sourceLabel: "Chrome")
+            let broker = ProviderPluginCookieBroker(
+                provider: .perplexity,
+                domains: ["www.perplexity.ai", "console.perplexity.ai"],
+                settings: .init(cookieSource: .auto, manualCookieHeader: nil),
+                batches: { _, _ in nil },
+                legacyUnscopedCacheDomain: "www.perplexity.ai")
+            #expect(try broker.nextSession(domain: "console.perplexity.ai", cachedOnly: true) == nil)
+            #expect(try broker.nextSession(domain: "console.perplexity.ai") == nil)
+            let consumer = try #require(try broker.nextSession(domain: "www.perplexity.ai", cachedOnly: true))
+            #expect(consumer.header == "session=consumer-legacy")
+            broker.rejectCookie(domain: "www.perplexity.ai", id: consumer.id)
+            #expect(CookieHeaderCache.load(provider: .perplexity) == nil)
+        }
+    }
+
+    @Test
     func `browser domain filtering excludes other regions and lookalikes`() {
         for domain in [".qoder.com.cn", "www.qoder.com.cn", "not-qoder.com", "qoder.com.evil.test"] {
             #expect(!ProviderPluginCookieBroker.matches(cookieDomain: domain, domain: "qoder.com"))
         }
         #expect(ProviderPluginCookieBroker.matches(cookieDomain: ".perplexity.ai", domain: "www.perplexity.ai"))
+        #expect(ProviderPluginCookieBroker.matches(cookieDomain: ".perplexity.ai", domain: "console.perplexity.ai"))
+        #expect(!ProviderPluginCookieBroker.matches(cookieDomain: "perplexity.ai", domain: "console.perplexity.ai"))
+        #expect(!ProviderPluginCookieBroker.matches(cookieDomain: "www.perplexity.ai", domain: "console.perplexity.ai"))
+        #expect(!ProviderPluginCookieBroker.matches(cookieDomain: ".com.cn", domain: "qoder.com.cn"))
         #expect(ProviderPluginCookieBroker.matches(cookieDomain: ".www.qoder.com.cn", domain: "qoder.com.cn"))
         #if os(macOS)
         #expect(ProviderPluginCookieBroker.cookieQuery(domain: "qoder.com").domainMatch == .exact)
         #expect(ProviderPluginCookieBroker.cookieQuery(domain: "www.perplexity.ai").domains == [
             "www.perplexity.ai",
+            "perplexity.ai",
+        ])
+        #expect(ProviderPluginCookieBroker.cookieQuery(domain: "console.perplexity.ai").domains == [
+            "console.perplexity.ai",
             "perplexity.ai",
         ])
         #endif
@@ -453,6 +483,52 @@ struct ProviderPluginCookieBrokerTests {
         #expect(selected.map(\.value) == ["host"])
         let parent = ProviderPluginCookieBroker.cookiesForRequest(cookies, domain: "example.test")
         #expect(parent.map(\.value) == ["parent"])
+        let subdomainRecords = [
+            BrowserCookieRecord(
+                domain: ".perplexity.ai",
+                name: "session",
+                path: "/",
+                value: "parent-domain",
+                expires: nil,
+                isSecure: true,
+                isHTTPOnly: true),
+            BrowserCookieRecord(
+                domain: "perplexity.ai",
+                name: "apex_only",
+                path: "/",
+                value: "host-only-apex",
+                expires: nil,
+                isSecure: true,
+                isHTTPOnly: true),
+            BrowserCookieRecord(
+                domain: "www.perplexity.ai",
+                name: "session",
+                path: "/",
+                value: "sibling-www",
+                expires: nil,
+                isSecure: true,
+                isHTTPOnly: true),
+            BrowserCookieRecord(
+                domain: "console.perplexity.ai",
+                name: "session",
+                path: "/",
+                value: "console-host",
+                expires: nil,
+                isSecure: true,
+                isHTTPOnly: true),
+        ]
+        let consoleCookies = ProviderPluginCookieBroker.httpCookies(
+            from: reversed ? Array(subdomainRecords.reversed()) : subdomainRecords)
+        let selectedConsole = ProviderPluginCookieBroker.cookiesForRequest(
+            consoleCookies,
+            domain: "console.perplexity.ai")
+        #expect(selectedConsole.map(\.name) == ["session"])
+        #expect(selectedConsole.map(\.value) == ["console-host"])
+        let parentOnlyConsole = ProviderPluginCookieBroker.cookiesForRequest(
+            ProviderPluginCookieBroker.httpCookies(from: Array(subdomainRecords.prefix(3))),
+            domain: "console.perplexity.ai")
+        #expect(parentOnlyConsole.map(\.name) == ["session"])
+        #expect(parentOnlyConsole.map(\.value) == ["parent-domain"])
     }
     #endif
 

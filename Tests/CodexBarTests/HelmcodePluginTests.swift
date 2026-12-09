@@ -20,7 +20,7 @@ struct HelmcodePluginTests {
         engine: ProviderPluginEngineKind) async throws
     {
         let domains = try await Self.browserFixture(engine: engine, domain: ".helmcode.com")
-        #expect(domains.contains("helmcode.com"))
+        #expect(domains == ["cloud-api.helmcode.com"])
         #expect(!domains.contains("nan.builders"))
     }
 
