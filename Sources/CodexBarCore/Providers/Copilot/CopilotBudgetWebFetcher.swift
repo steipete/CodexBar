@@ -520,14 +520,9 @@ public struct CopilotBudgetWebFetcher: Sendable {
             #"data-fetch-nonce="([^"]+)""#,
         ]
         for pattern in patterns {
-            guard let regex = try? NSRegularExpression(pattern: pattern, options: [.caseInsensitive]) else {
-                continue
+            if let nonce = TextParsing.firstCapture(pattern: pattern, text: html, options: [.caseInsensitive]) {
+                return nonce
             }
-            let range = NSRange(html.startIndex..<html.endIndex, in: html)
-            guard let match = regex.firstMatch(in: html, range: range),
-                  let nonceRange = Range(match.range(at: 1), in: html)
-            else { continue }
-            return String(html[nonceRange])
         }
         return nil
     }
@@ -650,7 +645,7 @@ public struct CopilotBudgetWebFetcher: Sendable {
 
     static func normalizedBillingIdentifier(_ value: String?) -> String? {
         guard let value else { return nil }
-        let slug = self.slug(value)
+        let slug = TextParsing.slug(value)
         guard !slug.isEmpty else { return nil }
         let underscored = slug.replacingOccurrences(of: "-", with: "_")
         if underscored == self.copilotProductID {
@@ -713,7 +708,7 @@ public struct CopilotBudgetWebFetcher: Sendable {
         usedIDs: inout Set<String>) -> String
     {
         let source = budget.id ?? budget.budgetProductSkus.joined(separator: "-")
-        let slug = self.slug(source.isEmpty ? self.windowTitle(for: budget, selectors: selectors) : source)
+        let slug = TextParsing.slug(source.isEmpty ? self.windowTitle(for: budget, selectors: selectors) : source)
         let base = slug.isEmpty ? "copilot-budget" : "copilot-budget-\(slug)"
         var candidate = base
         var suffix = 2
@@ -738,21 +733,6 @@ public struct CopilotBudgetWebFetcher: Sendable {
             return nil
         }
         return calendar.date(byAdding: .month, value: 1, to: monthStart)
-    }
-
-    private static func slug(_ value: String) -> String {
-        var result = ""
-        var lastWasDash = false
-        for scalar in value.lowercased().unicodeScalars {
-            if CharacterSet.alphanumerics.contains(scalar) {
-                result.unicodeScalars.append(scalar)
-                lastWasDash = false
-            } else if !lastWasDash {
-                result.append("-")
-                lastWasDash = true
-            }
-        }
-        return result.trimmingCharacters(in: CharacterSet(charactersIn: "-"))
     }
 }
 

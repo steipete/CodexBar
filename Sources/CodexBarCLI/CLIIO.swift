@@ -44,6 +44,9 @@ extension CodexBarCLI {
     static func printHelp(for command: String?) -> Never {
         let version = self.currentVersion() ?? "unknown"
         switch command {
+        case "antigravity-statusline":
+            print("Usage: codexbar antigravity-statusline < status-line.json")
+            print("Read an official agy statusLine event from stdin and save its quota locally.")
         case "cards":
             print(Self.cardsHelp(version: version))
         case "usage":

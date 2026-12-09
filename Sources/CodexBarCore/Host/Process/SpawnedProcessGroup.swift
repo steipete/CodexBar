@@ -260,9 +260,9 @@ package final class SpawnedProcessGroup: @unchecked Sendable {
 
     private static func processIDs(inProcessGroup processGroup: pid_t) -> [pid_t] {
         #if canImport(Darwin)
-        return DarwinProcessEnumerator.allPIDs(type: UInt32(PROC_PGRP_ONLY), typeInfo: UInt32(bitPattern: processGroup))
+        DarwinProcessEnumerator.allPIDs(type: UInt32(PROC_PGRP_ONLY), typeInfo: UInt32(bitPattern: processGroup))
         #else
-        return self.allProcessIDs().filter { getpgid($0) == processGroup }
+        self.allProcessIDs().filter { getpgid($0) == processGroup }
         #endif
     }
 
@@ -305,97 +305,21 @@ package final class SpawnedProcessGroup: @unchecked Sendable {
         stdoutPipe: Pipe,
         stderrPipe: Pipe) throws -> SpawnedProcessGroup
     {
-        #if canImport(Darwin)
-        var fileActions: posix_spawn_file_actions_t?
-        #else
-        var fileActions = posix_spawn_file_actions_t()
-        #endif
-        guard posix_spawn_file_actions_init(&fileActions) == 0 else {
-            throw LaunchError.setupFailed("posix_spawn_file_actions_init")
-        }
-        defer { posix_spawn_file_actions_destroy(&fileActions) }
-
         let stdoutRead = stdoutPipe.fileHandleForReading.fileDescriptor
         let stdoutWrite = stdoutPipe.fileHandleForWriting.fileDescriptor
         let stderrRead = stderrPipe.fileHandleForReading.fileDescriptor
         let stderrWrite = stderrPipe.fileHandleForWriting.fileDescriptor
-        let outputPipes = Set(
-            [stdoutRead, stderrRead].compactMap(OutputPipeIdentity.resolve(fileDescriptor:)))
-        var fileActionResults = [
-            posix_spawn_file_actions_addopen(&fileActions, STDIN_FILENO, "/dev/null", O_RDONLY, 0),
-            posix_spawn_file_actions_adddup2(&fileActions, stdoutWrite, STDOUT_FILENO),
-            posix_spawn_file_actions_adddup2(&fileActions, stderrWrite, STDERR_FILENO),
-        ]
-        for descriptor in Self.pipeDescriptorsToClose([stdoutRead, stdoutWrite, stderrRead, stderrWrite]) {
-            fileActionResults.append(posix_spawn_file_actions_addclose(&fileActions, descriptor))
-        }
-        #if canImport(Glibc) || canImport(Musl)
-        do {
-            try PosixSpawnFileActionsCloseFrom.addCloseFrom(
-                &fileActions,
-                startingAt: STDERR_FILENO + 1)
-        } catch {
-            throw LaunchError.setupFailed(error.localizedDescription)
-        }
-        #endif
-        guard fileActionResults.allSatisfy({ $0 == 0 }) else {
-            throw LaunchError.setupFailed("posix_spawn file actions")
-        }
-
-        #if canImport(Darwin)
-        var attributes: posix_spawnattr_t?
-        #else
-        var attributes = posix_spawnattr_t()
-        #endif
-        guard posix_spawnattr_init(&attributes) == 0 else {
-            throw LaunchError.setupFailed("posix_spawnattr_init")
-        }
-        defer { posix_spawnattr_destroy(&attributes) }
-
-        var emptySignalMask = sigset_t()
-        guard sigemptyset(&emptySignalMask) == 0,
-              posix_spawnattr_setsigmask(&attributes, &emptySignalMask) == 0
-        else {
-            throw LaunchError.setupFailed("posix_spawn signal mask")
-        }
-        #if canImport(Darwin)
-        let flags = POSIX_SPAWN_SETPGROUP | POSIX_SPAWN_SETSIGMASK | POSIX_SPAWN_CLOEXEC_DEFAULT
-        #else
-        let flags = POSIX_SPAWN_SETPGROUP | POSIX_SPAWN_SETSIGMASK
-        #endif
-        guard posix_spawnattr_setflags(&attributes, Int16(flags)) == 0,
-              posix_spawnattr_setpgroup(&attributes, 0) == 0
-        else {
-            throw LaunchError.setupFailed("posix_spawn process group")
-        }
-
-        var cArguments: [UnsafeMutablePointer<CChar>?] = ([binary] + arguments).map { strdup($0) }
-        cArguments.append(nil)
-        defer {
-            for argument in cArguments {
-                free(argument)
-            }
-        }
-
-        var cEnvironment: [UnsafeMutablePointer<CChar>?] = environment.map { key, value in
-            strdup("\(key)=\(value)")
-        }
-        cEnvironment.append(nil)
-        defer {
-            for entry in cEnvironment {
-                free(entry)
-            }
-        }
-
-        var pid: pid_t = 0
-        let spawnResult = binary.withCString { path in
-            posix_spawn(&pid, path, &fileActions, &attributes, cArguments, cEnvironment)
-        }
-        stdoutPipe.fileHandleForWriting.closeFile()
-        stderrPipe.fileHandleForWriting.closeFile()
-        guard spawnResult == 0 else {
-            throw LaunchError.spawnFailed(String(cString: strerror(spawnResult)))
-        }
+        let outputPipes = Set([stdoutRead, stderrRead].compactMap(OutputPipeIdentity.resolve(fileDescriptor:)))
+        let pid = try self.spawn(
+            binary: binary,
+            arguments: arguments,
+            environment: environment,
+            output: (stdoutWrite, stderrWrite),
+            closing: [stdoutRead, stdoutWrite, stderrRead, stderrWrite],
+            afterSpawn: {
+                stdoutPipe.fileHandleForWriting.closeFile()
+                stderrPipe.fileHandleForWriting.closeFile()
+            })
         return SpawnedProcessGroup(pid: pid, outputPipes: outputPipes)
     }
 
@@ -406,14 +330,38 @@ package final class SpawnedProcessGroup: @unchecked Sendable {
         workingDirectory: URL?,
         fileDescriptors: (primary: Int32, secondary: Int32)) throws -> SpawnedProcessGroup
     {
-        let primaryFD = fileDescriptors.primary
-        let secondaryFD = fileDescriptors.secondary
-        guard let outputTTY = OutputTTYIdentity.resolve(fileDescriptor: secondaryFD) else {
+        guard let outputTTY = OutputTTYIdentity.resolve(fileDescriptor: fileDescriptors.secondary) else {
             throw LaunchError.setupFailed("resolve PTY identity")
         }
-        guard let reservedPTYPrimaryDescriptor = Self.reservePTYPrimaryDescriptor(primaryFD) else {
+        guard let reservedPTYPrimaryDescriptor = Self.reservePTYPrimaryDescriptor(fileDescriptors.primary) else {
             throw LaunchError.setupFailed("reserve PTY primary descriptor")
         }
+        let pid = try self.spawn(
+            binary: binary,
+            arguments: arguments,
+            environment: environment,
+            output: (fileDescriptors.secondary, fileDescriptors.secondary),
+            closing: [fileDescriptors.primary, fileDescriptors.secondary],
+            terminalInput: fileDescriptors.secondary,
+            workingDirectory: workingDirectory)
+        return SpawnedProcessGroup(
+            pid: pid,
+            outputPipes: [],
+            outputTTYs: [outputTTY],
+            reservedPTYPrimaryDescriptor: reservedPTYPrimaryDescriptor)
+    }
+
+    private static func spawn(
+        binary: String,
+        arguments: [String],
+        environment: [String: String],
+        output: (stdout: Int32, stderr: Int32),
+        closing: [Int32],
+        terminalInput: Int32? = nil,
+        workingDirectory: URL? = nil,
+        afterSpawn: () -> Void = {}) throws -> pid_t
+    {
+        let context = terminalInput == nil ? "posix_spawn" : "posix_spawn PTY"
         #if canImport(Darwin)
         var fileActions: posix_spawn_file_actions_t?
         #else
@@ -424,12 +372,17 @@ package final class SpawnedProcessGroup: @unchecked Sendable {
         }
         defer { posix_spawn_file_actions_destroy(&fileActions) }
 
+        let inputAction = if let terminalInput {
+            posix_spawn_file_actions_adddup2(&fileActions, terminalInput, STDIN_FILENO)
+        } else {
+            posix_spawn_file_actions_addopen(&fileActions, STDIN_FILENO, "/dev/null", O_RDONLY, 0)
+        }
         var fileActionResults = [
-            posix_spawn_file_actions_adddup2(&fileActions, secondaryFD, STDIN_FILENO),
-            posix_spawn_file_actions_adddup2(&fileActions, secondaryFD, STDOUT_FILENO),
-            posix_spawn_file_actions_adddup2(&fileActions, secondaryFD, STDERR_FILENO),
+            inputAction,
+            posix_spawn_file_actions_adddup2(&fileActions, output.stdout, STDOUT_FILENO),
+            posix_spawn_file_actions_adddup2(&fileActions, output.stderr, STDERR_FILENO),
         ]
-        for descriptor in Self.pipeDescriptorsToClose([primaryFD, secondaryFD]) {
+        for descriptor in Self.pipeDescriptorsToClose(closing) {
             fileActionResults.append(posix_spawn_file_actions_addclose(&fileActions, descriptor))
         }
         if let workingDirectory {
@@ -439,15 +392,13 @@ package final class SpawnedProcessGroup: @unchecked Sendable {
         }
         #if canImport(Glibc) || canImport(Musl)
         do {
-            try PosixSpawnFileActionsCloseFrom.addCloseFrom(
-                &fileActions,
-                startingAt: STDERR_FILENO + 1)
+            try PosixSpawnFileActionsCloseFrom.addCloseFrom(&fileActions, startingAt: STDERR_FILENO + 1)
         } catch {
             throw LaunchError.setupFailed(error.localizedDescription)
         }
         #endif
         guard fileActionResults.allSatisfy({ $0 == 0 }) else {
-            throw LaunchError.setupFailed("posix_spawn PTY file actions")
+            throw LaunchError.setupFailed("\(context) file actions")
         }
 
         #if canImport(Darwin)
@@ -464,7 +415,7 @@ package final class SpawnedProcessGroup: @unchecked Sendable {
         guard sigemptyset(&emptySignalMask) == 0,
               posix_spawnattr_setsigmask(&attributes, &emptySignalMask) == 0
         else {
-            throw LaunchError.setupFailed("posix_spawn PTY signal mask")
+            throw LaunchError.setupFailed("\(context) signal mask")
         }
         #if canImport(Darwin)
         let flags = POSIX_SPAWN_SETPGROUP | POSIX_SPAWN_SETSIGMASK | POSIX_SPAWN_CLOEXEC_DEFAULT
@@ -474,39 +425,22 @@ package final class SpawnedProcessGroup: @unchecked Sendable {
         guard posix_spawnattr_setflags(&attributes, Int16(flags)) == 0,
               posix_spawnattr_setpgroup(&attributes, 0) == 0
         else {
-            throw LaunchError.setupFailed("posix_spawn PTY process group")
+            throw LaunchError.setupFailed("\(context) process group")
         }
 
-        var cArguments: [UnsafeMutablePointer<CChar>?] = ([binary] + arguments).map { strdup($0) }
-        cArguments.append(nil)
-        defer {
-            for argument in cArguments {
-                free(argument)
-            }
-        }
-
-        var cEnvironment: [UnsafeMutablePointer<CChar>?] = environment.map { key, value in
-            strdup("\(key)=\(value)")
-        }
-        cEnvironment.append(nil)
-        defer {
-            for entry in cEnvironment {
-                free(entry)
-            }
-        }
-
+        var cArguments: [UnsafeMutablePointer<CChar>?] = ([binary] + arguments).map { strdup($0) } + [nil]
+        defer { cArguments.forEach { free($0) } }
+        var cEnvironment: [UnsafeMutablePointer<CChar>?] = environment.map { strdup("\($0.key)=\($0.value)") } + [nil]
+        defer { cEnvironment.forEach { free($0) } }
         var pid: pid_t = 0
         let spawnResult = binary.withCString { path in
-            posix_spawn(&pid, path, &fileActions, &attributes, cArguments, cEnvironment)
+            posix_spawn(&pid, path, &fileActions, &attributes, &cArguments, &cEnvironment)
         }
+        afterSpawn()
         guard spawnResult == 0 else {
             throw LaunchError.spawnFailed(String(cString: strerror(spawnResult)))
         }
-        return SpawnedProcessGroup(
-            pid: pid,
-            outputPipes: [],
-            outputTTYs: [outputTTY],
-            reservedPTYPrimaryDescriptor: reservedPTYPrimaryDescriptor)
+        return pid
     }
 
     package var isRunning: Bool {
@@ -1059,8 +993,7 @@ extension SpawnedProcessGroup {
                 outputPipes: lease.outputPipes,
                 outputTTYs: lease.outputTTYs,
                 excludedPIDs: lease.excludedPIDs)
-            guard lease.isActive else { return }
-            guard !currentIdentities.isEmpty else { return }
+            guard lease.isActive, !currentIdentities.isEmpty else { return }
             lease.preKillSnapshotHook?()
             guard lease.isActive,
                   Self.signal(processIdentities: currentIdentities, signal: SIGKILL, lease: lease)
