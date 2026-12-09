@@ -317,7 +317,11 @@ final class QuickJSProviderPluginEngine: ProviderPluginEngine, @unchecked Sendab
         _ input: ProviderPluginFetchInput,
         completion: @escaping @Sendable (Result<ProviderPluginResult, Error>) -> Void)
     {
-        self.worker.async { completion(Result { try self.fetchOnWorker(input) }) }
+        self.worker.async {
+            let result = Result { try self.fetchOnWorker(input) }
+            JS_RunGC(self.runtime)
+            completion(result)
+        }
     }
 
     func globalType(of name: String) throws -> String {
@@ -428,17 +432,14 @@ final class QuickJSProviderPluginEngine: ProviderPluginEngine, @unchecked Sendab
         let preparedContext = try self.call(applyPrelude, arguments: [ctx, host])
         cqjs_free_value(self.context, preparedContext)
         var result = try self.call(fetchUsage, arguments: [ctx])
+        defer { cqjs_free_value(self.context, result) }
         if JS_IsPromise(result) {
             while JS_PromiseState(self.context, result) == JS_PROMISE_PENDING {
                 var pendingContext: OpaquePointer?
                 JS_UpdateStackTop(self.runtime)
                 let executed = JS_ExecutePendingJob(self.runtime, &pendingContext)
-                if executed < 0 {
-                    cqjs_free_value(self.context, result)
-                    throw self.scriptErrorFromException()
-                }
-                if executed == 0 {
-                    cqjs_free_value(self.context, result)
+                guard executed > 0 else {
+                    if executed < 0 { throw self.scriptErrorFromException() }
                     throw ProviderPluginError.script("promise did not settle")
                 }
             }
@@ -447,12 +448,11 @@ final class QuickJSProviderPluginEngine: ProviderPluginEngine, @unchecked Sendab
             cqjs_free_value(self.context, result)
             result = promiseResult
             if state == JS_PROMISE_REJECTED {
-                defer { cqjs_free_value(self.context, result) }
                 throw self.failure(from: result, redactionValues: redactionValues)
             }
         }
         return try ProviderPluginSnapshotMapper.mapResult(
-            QuickJSPluginValue(engine: self, value: result),
+            QuickJSPluginValue(engine: self, value: cqjs_dup_value(self.context, result)),
             provider: self.manifest.id,
             now: input.now,
             allowsProviderExtensions: !self.enforcesUserResponsePolicy,
