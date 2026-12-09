@@ -142,10 +142,6 @@ struct QwenCloudWebFetchStrategy: ProviderFetchStrategy {
         }
     }
 
-    func shouldFallback(on _: Error, context _: ProviderFetchContext) -> Bool {
-        false
-    }
-
     func diagnostic(forPriorFailure error: Error) -> String? {
         error is QwenCloudTeamUnavailable ? nil : "Team usage unavailable: \(error.localizedDescription)"
     }

@@ -659,6 +659,8 @@
 "agent_session_unknown_project" = "未知项目";
 "section_keyboard_shortcut" = "快捷键";
 "open_menu_shortcut_title" = "打开菜单";
+"cycle_provider_shortcut_title" = "循环切换提供商";
+"cycle_provider_shortcut_subtitle" = "使用合并图标和当前选择时，循环切换收起的图标。菜单保持关闭，焦点仍在当前应用中。";
 "open_menu_shortcut_subtitle" = "从任意位置触发菜单栏菜单。";
 "record_shortcut" = "设置快捷键";
 "press_shortcut" = "按下快捷键";
@@ -1712,6 +1714,7 @@
 "%d DAYS" = "%d 天";
 "%d days" = "%d天";
 "%d more accounts ready" = "另有 %d 个账户可用";
+"Show fewer accounts" = "显示更少账户";
 "%d percent" = "%d 百分比";
 "%d subscriptions" = "%d 个订阅";
 "%d-DAY SPEND" = "%d 天支出";
@@ -2859,6 +2862,13 @@
 "TrustedRouter is rate limiting requests. Try again later." = "TrustedRouter 正在限制请求频率。请稍后重试。";
 "TrustedRouter request failed. Try refreshing later." = "TrustedRouter 请求失败。请稍后尝试刷新。";
 "TrustedRouter returned an unrecognized response. Update CodexBar and try again." = "TrustedRouter 返回了无法识别的响应。请更新 CodexBar 后重试。";
+
+"Morse" = "Morse";
+"Show Morse usage" = "显示 Morse 用量";
+"Morse is rate limiting requests. Try again later." = "Morse 正在限制请求频率。请稍后重试。";
+"Morse request failed. Try refreshing later." = "Morse 请求失败。请稍后尝试刷新。";
+"Morse returned an unrecognized response. Update CodexBar and try again." = "Morse 返回了无法识别的响应。请更新 CodexBar 后重试。";
+
 "MiMo returned an unrecognized response. Update CodexBar and try again." = "MiMo 返回了无法识别的响应。请更新 CodexBar 后重试。";
 "China mainland" = "中国大陆";
 "Singapore" = "新加坡";
@@ -2868,6 +2878,23 @@
 "CLI statusLine (local snapshot)" = "CLI statusLine（本地快照）";
 "Set agy’s statusLine command to codexbar antigravity-statusline. The menu shows the last quota received from the CLI." = "将 agy 的 statusLine 命令设为 codexbar antigravity-statusline。菜单会显示最近一次从 CLI 收到的剩余额度。";
 
+/* Exclusive local cost attribution and API-price cache counterfactual. */
+"cache_savings_title" = "按 API 标价估算的缓存节省";
+"cache_savings_help" = "估算相同提示词作为普通输入按 API 标价计费的差额，与订阅费用分开。缓存写入时长未知时使用一小时费率。未定价或不适用 API 价格的请求不计入。";
+"cache_savings_ratio" = "节省额 / 同批请求的 API 估算费用：%@ 倍。";
+"claude_cost_directories_title" = "本地费用目录：%@";
+"claude_cost_directories_help" = "选择“此 Mac”中已扫描的 Claude 配置目录。不允许不同账户的声明相互重叠。";
+"claude_cost_directories_invalid" = "请选择已扫描且不与其他账户重叠的目录。";
+"claude_cost_symlink" = "此 projects 目录是符号链接。归属依据解析后的路径。";
+"Shared" = "共享";
+"Unassigned" = "未分配";
+"claude_cost_unlisted_account" = "未列出的账户 %@";
+"Total usage is unavailable. Sign in to Kimi in a browser or the Desktop app, then refresh." = "无法获取总用量。请在浏览器或桌面应用中登录 Kimi，然后刷新。";
 "≈ %@ credits/day" = "每天约 %@ 额度";
 "Waiting for an agy statusLine quota. Configure codexbar antigravity-statusline and open agy." = "正在等待 agy statusLine 配额。请配置 codexbar antigravity-statusline 并打开 agy。";
 "The Antigravity statusLine quota snapshot could not be read." = "无法读取 Antigravity statusLine 配额快照。";
+"Weekly reset" = "每周重置";
+"G W" = "G 周";
+"C/G W" = "C/G 周";
+"Gemini weekly" = "Gemini 每周";
+"Claude/GPT weekly" = "Claude/GPT 每周";

@@ -697,6 +697,8 @@
 /* Advanced Pane */
 "section_keyboard_shortcut" = "اختصار لوحة المفاتيح";
 "open_menu_shortcut_title" = "قائمة مفتوحة";
+"cycle_provider_shortcut_title" = "التنقل بين المزوّدين";
+"cycle_provider_shortcut_subtitle" = "يبدّل أيقونة شريط القوائم عند تفعيل دمج الأيقونات والاختيار الحالي. تبقى القائمة مغلقة والتركيز على تطبيقك.";
 "open_menu_shortcut_subtitle" = "فعل قائمة شريط القوائم من أي مكان.";
 "record_shortcut" = "سجل اختصاراً";
 "press_shortcut" = "اضغط على الاختصار";
@@ -1707,6 +1709,7 @@
 "%d DAYS" = "%d يومًا";
 "%d days" = "%d أيام";
 "%d more accounts ready" = "%d المزيد من الحسابات جاهزة";
+"Show fewer accounts" = "عرض حسابات أقل";
 "%d percent" = "%d في المئة";
 "%d subscriptions" = "%d اشتراكات";
 "%d-DAY SPEND" = "إنفاق %d يومًا";
@@ -2871,6 +2874,13 @@
 "TrustedRouter is rate limiting requests. Try again later." = "يفرض TrustedRouter حدًا على عدد الطلبات. حاول لاحقًا.";
 "TrustedRouter request failed. Try refreshing later." = "فشل طلب TrustedRouter. حاول التحديث لاحقًا.";
 "TrustedRouter returned an unrecognized response. Update CodexBar and try again." = "أعاد TrustedRouter استجابة غير معروفة. حدّث CodexBar وحاول مجددًا.";
+
+"Morse" = "Morse";
+"Show Morse usage" = "إظهار استخدام Morse";
+"Morse is rate limiting requests. Try again later." = "يفرض Morse حدًا على عدد الطلبات. حاول لاحقًا.";
+"Morse request failed. Try refreshing later." = "فشل طلب Morse. حاول التحديث لاحقًا.";
+"Morse returned an unrecognized response. Update CodexBar and try again." = "أعاد Morse استجابة غير معروفة. حدّث CodexBar وحاول مجددًا.";
+
 "MiMo returned an unrecognized response. Update CodexBar and try again." = "أعاد MiMo استجابة غير معروفة. حدّث CodexBar وحاول مجددًا.";
 "China mainland" = "بر الصين الرئيسي";
 "Singapore" = "سنغافورة";
@@ -2880,6 +2890,23 @@
 "CLI statusLine (local snapshot)" = "‏statusLine لواجهة CLI (لقطة محلية)";
 "Set agy’s statusLine command to codexbar antigravity-statusline. The menu shows the last quota received from the CLI." = "اضبط أمر statusLine في agy على codexbar antigravity-statusline. تعرض القائمة آخر حصة تلقّتها من CLI.";
 
+/* Exclusive local cost attribution and API-price cache counterfactual. */
+"cache_savings_title" = "توفير التخزين المؤقت بأسعار قائمة API";
+"cache_savings_help" = "تقدير للمطالبات نفسها عند احتسابها كإدخال عادي بأسعار قائمة API، منفصل عن رسوم الاشتراك. تُستخدم تعرفة الساعة الواحدة عند جهل مدة كتابة التخزين المؤقت. تُستبعد الطلبات غير المسعّرة أو التي لا ينطبق عليها تسعير API.";
+"cache_savings_ratio" = "التوفير / تكلفة API للطلبات نفسها: %@×.";
+"claude_cost_directories_title" = "مجلدات التكلفة المحلية: %@";
+"claude_cost_directories_help" = "اختر مجلدات إعداد Claude التي يجري فحصها بالفعل على هذا الـ Mac. تُرفض تعريفات الحسابات المتداخلة.";
+"claude_cost_directories_invalid" = "اختر مجلدًا مفحوصًا لا يتداخل مع حساب آخر.";
+"claude_cost_symlink" = "مجلد projects هذا رابط رمزي. تتبع الملكية مساره النهائي.";
+"Shared" = "مشترك";
+"Unassigned" = "غير معيّن";
+"claude_cost_unlisted_account" = "حساب غير مُدرج %@";
+"Total usage is unavailable. Sign in to Kimi in a browser or the Desktop app, then refresh." = "إجمالي الاستخدام غير متاح. سجّل الدخول إلى Kimi في المتصفح أو تطبيق سطح المكتب، ثم حدّث.";
 "≈ %@ credits/day" = "نحو %@ رصيد/يوم";
 "Waiting for an agy statusLine quota. Configure codexbar antigravity-statusline and open agy." = "بانتظار حصة agy statusLine. اضبط codexbar antigravity-statusline وافتح agy.";
 "The Antigravity statusLine quota snapshot could not be read." = "تعذّرت قراءة لقطة حصة Antigravity statusLine.";
+"Weekly reset" = "إعادة الضبط الأسبوعية";
+"G W" = "G أ";
+"C/G W" = "C/G أ";
+"Gemini weekly" = "Gemini الأسبوعي";
+"Claude/GPT weekly" = "Claude/GPT الأسبوعي";

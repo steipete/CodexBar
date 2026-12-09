@@ -130,12 +130,6 @@ struct AlibabaTokenPlanCLIFetchStrategy: ProviderFetchStrategy {
         self.fetchUsage = fetchUsage
     }
 
-    func isAvailable(_: ProviderFetchContext) async -> Bool {
-        // Run explicit CLI mode even when the binary is absent so the user gets an actionable error.
-        // Auto uses the same path and falls through softly when any CLI step fails.
-        true
-    }
-
     func fetch(_ context: ProviderFetchContext) async throws -> ProviderFetchResult {
         let region = context.settings?.alibabaTokenPlan?.apiRegion ?? .international
         let usage = try await self.fetchUsage(region, context.env)

@@ -183,7 +183,7 @@ state can follow a read suppressed by the selected policy. Refresh retries withi
   The freshness probe reads only Keychain attributes with UI disabled and the credentials file's modification
   time. It never requests the Keychain credential payload, launches Claude, or grants access in the background.
   A changed timestamp can mean a login or token rotation; it does not prove the credential is valid. Custom
-  credential profiles use their own file timestamp, never the global Claude Code Keychain item. CodexBar saves
+  credential profiles use their own file and selected Keychain service timestamps, never an unrelated global item. CodexBar saves
   only the last failure time per profile so the guidance survives restarts and is shared with the bundled CLI;
   a readable credential clears it. Auto continues to configured CLI/Web sources under their existing access gates.
 - This setting only affects Claude OAuth Keychain prompting behavior; it does not switch your Claude usage source.
@@ -215,7 +215,13 @@ state can follow a read suppressed by the selected policy. Refresh retries withi
   - Explicit OAuth environment override, when configured.
   - CodexBar OAuth cache when available.
   - File fallback: `~/.claude/.credentials.json`.
-  - Claude CLI Keychain bootstrap/repair fallback: `Claude Code-credentials`.
+  - Claude CLI Keychain bootstrap/repair fallback: `Claude Code-credentials`. A nonempty `CLAUDE_CONFIG_DIR` selects
+    `Claude Code-credentials-<hash>`, where `<hash>` is the first eight SHA-256 hex digits of the NFC-normalized literal
+    directory string. `CLAUDE_SECURESTORAGE_CONFIG_DIR` takes precedence; an explicitly empty value selects the default
+    service. Paths are not expanded or resolved before hashing, matching Claude Code's service naming.
+  - Custom-profile caches and CLI session authorization also include the selected service in their ownership key, so path spellings with different
+    Keychain services cannot reuse each other's credentials or background CLI authorization. Older custom-profile caches are reloaded from the selected
+    credential source under the existing access policy. The default profile's cache identity is unchanged.
 - When a CodexBar-owned OAuth cache item's ACL rejects the current build, fresh credentials from an allowed source
   can replace that cache item using no-UI deletion and creation. A locked or inconclusive Keychain is preserved;
   failed ACL repairs back off for five minutes. This never deletes or recreates Claude Code's credential item.
@@ -228,7 +234,7 @@ state can follow a read suppressed by the selected policy. Refresh retries withi
   Rejected writes during CodexBar-owned token refresh retain the same recovery, bound to the refreshed credential;
   a delayed older write cannot replace a newer credential's recovery.
   This does not discover an external login or enable additional background reads of Claude Code's Keychain item.
-- For the default CLI profile, expired cached or file credentials can adopt a fresh CLI Keychain token after file fallback, even when its fingerprint was already observed during an earlier repair. Existing direct-read consent, prompt policy, cooldown, one-minute freshness-check throttle, and noninteractive-read checks still apply. Custom profiles are not recovered from the unscoped global item, and CLI credentials are never rewritten by this synchronization. Background recovery still requires the Always allow prompts policy; the default Only on user action policy requires an explicit Refresh.
+- Expired cached or file credentials can adopt a fresh token from the selected CLI Keychain service after file fallback, even when its fingerprint was already observed during an earlier repair. Existing direct-read consent, prompt policy, cooldown, per-service one-minute freshness-check throttle, and noninteractive-read checks still apply. Custom profiles never fall back to the default service, and CLI credentials are never rewritten by this synchronization. Background recovery still requires the Always allow prompts policy; the default Only on user action policy requires an explicit Refresh.
 - Credential selection does not rank unrelated sources by the largest `expiresAt`: expiry establishes validity,
   not account identity or issuance order. A valid profile file remains ahead of Keychain bootstrap. Keychain candidates
   are ordered by modification date (creation date as fallback); freshness sync reads only that newest item and never
@@ -432,6 +438,10 @@ Enterprise spend details depend on the selected source. Auto stops at the first 
 it does not import a missing monthly spend cap from a different session. Select **Web API (cookies)** for
 browser-only billing details, and enable **Show credits and extra usage** to display them.
 
+OAuth spend-only responses with a null monthly limit show **Extra usage → This month** in dollars, including zero
+spend. Their JSON cost has `limit: 0` and `period: "This month"` to represent uncapped spend; the menu has no quota
+meter and CLI text omits the cap denominator. Existing extra-usage visibility controls apply.
+
 ## Extra usage rollover
 
 For Claude spend-only accounts, positive monthly caps use the shared usage-window presentation: one Meter bar,
@@ -448,6 +458,17 @@ observation, applying [Anthropic's documented spend-limit period](https://platfo
 to all Claude monthly caps. Reset text uses local time (November 1 UTC can appear as October 31 in the Americas);
 the metric tooltip identifies the inference. Shared calendar-month pace uses the actual 28–31-day month.
 Changing a cap changes the percentage, not its rollover. A stale observation does not advance into a new month.
+
+## Weekly usage by product
+
+- Web usage responses carry `seven_day_breakdown.rows`, each with `key`, `display_name`, and `percent`: that
+  product's share of this week's usage (Claude Code, Chats, Cowork, Other). OAuth responses use the same decoder.
+- CodexBar lists nonzero shares, largest first, in a **Usage breakdown** detail section beneath the weekly bar and in
+  CLI output. Shares are not separate quotas and never change the weekly percentage.
+- The section needs the weekly window from the same response. A malformed row, or shares that do not add up to about
+  100%, drops the whole breakdown and leaves the weekly window intact.
+- The combined `seven_day` window owns this split; an OAuth-app-only weekly fallback never borrows it. Duplicate
+  product keys also omit the breakdown, preserving distinct row identities.
 
 ## Cloud-session credits
 
@@ -482,7 +503,7 @@ The accepted multi-account design in
   [`cswap`](https://github.com/realiti4/claude-swap) executable (for example `~/.local/bin/cswap`) in the field
   directly beneath the enabled toggle. The path field and its help are hidden while the integration is off.
 - tcr source: [tcr](https://github.com/dhkts1/teamclaude-rs) prints the same list schema v1 from `tcr list --json`.
-  Pick "tcr" in the Source picker shown while the integration is on (config key `claudeSwapSource: "tcr"`) and set
+  Pick "tcr" in the Source picker above the executable field (config key `claudeSwapSource: "tcr"`) and set
   the path to the `tcr` executable. CodexBar then runs `tcr list --json` and `tcr --version` with the same bounds,
   parser and isolation rules; cards are labelled `tcr` and identity is `tcr:<slot>`. tcr pools its accounts and
   routes each request itself, so its list reports no active account and `supportsAccountSwitching: false`: no row
@@ -528,8 +549,9 @@ The accepted multi-account design in
   card, inactive accounts become one-line rows sorted by remaining headroom (most constrained first, red/amber below
   50%/10% left, a star on the healthiest activatable account), and healthy rows fold behind a "N more accounts ready"
   summary row. Clicking a compact row expands that account's full card; clicking an inactive card collapses it again.
-  This choice is remembered locally across menu opens and app restarts. The summary row reveals the hidden rows for
-  the current menu session. `codexbar cards` keeps the full per-account output. The same compact layout applies to
+  This choice is remembered locally across menu opens and app restarts. The summary row reveals the hidden rows and
+  remembers that choice per provider across menu opens until you select **Show fewer accounts** (or quit the app).
+  `codexbar cards` keeps the full per-account output. The same compact layout applies to
   every stacked multi-account list (token accounts on any provider, and flat Codex account lists; workspace-grouped
   Codex lists keep their sectioned stacked layout). To use this
   presentation with one account, enable “Show account card when only one account is available” or set
@@ -537,13 +559,19 @@ The accepted multi-account design in
   `~/.config/codexbar/config.json`; legacy installs may use `~/.codexbar/config.json`). The option defaults off,
   zero accounts still use the ambient presentation, and account identity is `claude-swap:<slot>`, never the display
   email.
-- Cost: claude-swap slots share the combined local Claude history, which cannot be attributed to one slot.
-  The menu shows that history once in a **This Mac** section below the account cards or rows, in every
-  multi-account layout, instead of attaching it to an account.
+- Cost: **This Mac** keeps the combined local Claude history once below the account cards or rows in every
+  multi-account layout. Optional **Local cost directories** in Claude Settings declare ownership for accounts;
+  these give account cards an exclusive estimate over the selected history period. The declaration follows the
+  existing digest of normalized email and organization, independent of slots, aliases, activation, or adapter presence.
+  Without declarations, the existing combined presentation is unchanged. With declarations, unmapped account
+  cards show no individual local cost; **This Mac** also lists the full account/**Shared**/**Unassigned**
+  breakdown in every layout, including collapsed or segmented accounts. Accounts absent from the adapter use
+  **Unlisted account** numbered labels without persisting their display identity.
 - With **Show all accounts in Overview** off, the single Claude Overview card follows the presented adapter slot:
   a pending switch, an inspected account, a failed switch, or the active account, in that order. It retains the
-  provider's combined local costs and uses the ambient card when no adapter account is presented. Expanded
-  **Show all accounts** rows keep their account-specific usage without borrowing those combined costs.
+  provider's combined local costs when no cost declarations exist and uses the ambient card when no adapter
+  account is presented. With declarations, account cards use only their exclusive estimate. Expanded
+  **Show all accounts** rows keep their account-specific usage without borrowing combined costs.
 - The **Plan Usage** submenu charts the same presented adapter account's recorded history, so it matches the card
   rather than ambient Claude history. With no presented account, or while an iCloud Fleet card stands in for this
   Mac's usage, it uses ambient Claude history.
@@ -658,6 +686,9 @@ mode. The additive field is omitted after recovery and from shell rows.
     visible, further Enter retries stop while the scoped weekly breakdown finishes refreshing. The existing capture
     timeout still bounds the wait; unmarked late redraws cannot be distinguished from a complete panel.
   - Extracts percent left/used and reset text near those headers.
+  - A credits-only panel with a supported `Usage credits` spent/limit line is valid. It uses the existing monthly
+    spend-cap window and leaves session and weekly quotas absent. An incomplete credits block still fails parsing;
+    usage-insight shares are never substituted for quota percentages.
   - When a reset date cannot be parsed, the menu preserves its description and normalizes leading `Reset` or `Resets` labels once, including scoped weekly limits.
   - Parses `Account:` and `Org:` lines when present.
   - Excludes the "What's contributing to your limits usage?" insights section from quota and identity parsing.
@@ -692,18 +723,38 @@ mode. The additive field is omitted after recovery and from shell rows.
   plus supported pi-compatible session files.
 - Parsing:
   - Native Claude logs parse lines with `type: "assistant"` and `message.usage`.
-  - Claude/Vertex filtering checks raw lines for possible metadata markers before walking decoded metadata. IDs and model names are checked in their decoded fields, so `@` and `_vrtx_` in tool content do not trigger that walk. Vertex-only scans skip decoding lines without any possible marker; escaped markers retain the full classifier and existing attribution rules.
+  - Claude/Vertex classification checks raw lines for possible metadata markers before walking decoded metadata. IDs and model names are checked in their decoded fields, so `@` and `_vrtx_` in tool content do not trigger that walk. Usage rows from both providers are decoded and reconciled before provider filtering; escaped markers retain the full classifier and existing attribution rules.
   - Uses per-model token counts (input, cache read/create, output).
   - Oversized local token or cost values cannot crash history scanning. An overflowing token total stays unavailable while independent counts and finite dollar estimates remain visible; raw rows are retained for later repricing.
-  - Deduplicates cumulative streaming chunks by `message.id + requestId`, accepting Cowork's `request_id` alias so audit and embedded transcript copies count once. When both request fields are absent,
+  - Deduplicates cumulative streaming chunks by `message.id + requestId`, accepting Cowork's `request_id` alias so audit and embedded transcript copies count once. Shared nonblank message/request IDs count once across Claude and Vertex before provider filtering. When both request fields are absent,
     exact, nonblank `sessionId + message.id` (or Cowork's `session_id`) identifies repeated response snapshots. Distinct explicit request
-    IDs and distinct fallback sessions remain separate. Rows without sufficient identity are counted individually.
+    IDs and distinct fallback sessions remain separate. Explicit blank request IDs and session fallback keys stay provider-local. Rows without sufficient identity are counted individually.
     Within a file, the final complete cumulative chunk wins, including later appends. Copied records retain the
     existing preference for parent and non-sidechain records.
   - pi and OMP sessions attribute `anthropic` assistant usage to Claude and bucket it by assistant-turn timestamp, so a
     single pi-compatible session can contribute to multiple models/days.
   - Matching assistant entry IDs within the same session are counted once across roots; distinct turns are retained. If a Pi/OMP mirror scan is incomplete, established native spend remains usable as a marked partial estimate. The combined history is still incomplete, and native-only reports keep their own coverage.
-  - Claude-swap history contributes to the combined Claude total, including when an explicit `$CLAUDE_CONFIG_DIR` is set. Shared-history symlinks are scanned once, copied responses use the same deduplication as native logs, and missing profile directories do not prevent other homes from contributing. Local cost records do not establish per-account attribution.
+  - Claude-swap history contributes to the combined Claude total, including when an explicit `$CLAUDE_CONFIG_DIR` is set. Shared-history symlinks are scanned once, copied responses use the same deduplication as native logs, and missing profile directories do not prevent other homes from contributing. Ownership is explicit; local records alone do not identify an account.
+- Exclusive claude-swap account costs:
+  - Choose each account's Claude config directory (its `projects` child is the claim). Only directories already
+    inside the combined scan are accepted. Declarations never add external roots, so the combined total stays
+    identical; a custom home must already be included by the existing scan configuration before it can be claimed.
+  - Settings rejects equal, nested, and ancestor claims belonging to different accounts after resolving symlinks,
+    and warns when the selected `projects` path is a symlink. If a later filesystem change creates an overlap,
+    affected rows go to **Shared**; the deeper declaration does not win.
+  - Attribution checks every retained copy of an identified response, including copies discarded by reconciliation.
+    All copies owned by one account go to that account; different owners, mixed owned/unowned copies, and conflicts
+    go to **Shared**. Wholly unowned responses, rows without sufficient identity, and Pi/OMP usage go to **Unassigned**.
+    It does not infer ownership from the active slot, file times, or Desktop metadata.
+  - Account, Shared, and Unassigned buckets partition the combined tokens and completed requests, with cost sums
+    subject to floating-point rounding. A day/model unpriced in the combined report stays unpriced in every bucket.
+    Separately rounded displayed amounts can differ by a cent. Missing claims contribute nothing; no unavailable
+    history is invented. Existing unreadable combined sources still fail closed rather than silently undercounting.
+  - Declarations live in the Claude provider's `claudeSwapCostDeclarations` config extension as `accountKey` plus
+    `configDirectories`; Settings supplies the stable account digest. They do not contain adapter slot numbers or
+    credential material, and are excluded from portable preferences and iCloud provider intent. Changes rebuild the partition from retained rows without separate per-account scans or
+    transcript parsing. Row-less legacy caches have no split until rebuilt. Regular and Usage & Spend caches keep
+    their existing separate lifetimes.
 - Projects and conversations:
   - The Cost menu, Usage & Spend, and `codexbar cost --group-by project|session` group native Claude usage by project and conversation. Sessions and projects partition the native total exactly; a model and day the native report cannot fully price stay unpriced in every conversation and project.
   - A conversation is the row's `sessionId`. Rows without one use the directory above `subagents/` for subagent transcripts, otherwise the transcript file name, so subagent cost folds into its parent conversation.
@@ -712,10 +763,12 @@ mode. The additive field is omitted after recovery and from shell rows.
   - Titles are not read: conversations show a shortened session ID. Git worktrees stay separate projects. Vertex AI history has no project or conversation breakdown.
   - Pi/OMP usage merged into the Claude total appears as one **Unknown project** and hides conversations, as for Codex. Session text output and native-only views keep native conversations.
   - Hide personal information masks project names, paths, and conversation titles in the app; CLI output is not masked.
+- Usage & Spend also shows [cache savings against API list prices](cost-reporting-periods.md#prompt-cache-counterfactual), calculated per reconciled request; ordinary cost totals are unchanged.
 - Quota-week menu cards reuse the immutable snapshot’s day projection, warmed in the background. New snapshots and changed bucket time zones rebuild it; reset observations and the current time remain live on every card build.
 - Cache:
   - Bundled fallback pricing includes Claude Mythos 5.2, Mythos 5.1, and Mythos 5 at [Anthropic's published rates](https://platform.claude.com/docs/en/about-claude/pricing). The report-semantics update reprices retained usage without rereading unchanged transcripts.
   - GPT usage recorded through Claude Code uses the bundled OpenAI model's long-context boundary (272K for supported models), while retaining catalog rates. Uncached input and cache-read/create tokens all contribute to the prompt length. Saved reports are recalculated after pricing corrections without discarding retained Codex history.
+  - Retained Claude/Vertex rows rebuild once to preserve known one-hour writes and the unknown-duration remainder separately. The cache-savings counterfactual uses the one-hour price for that remainder; ordinary cost totals retain their existing pricing fallback.
   - Native provider cache: `~/Library/Caches/CodexBar/cost-usage/claude-v6.json`. This is a small manifest; its sibling `claude-v6.json.fragments` directory holds immutable JSON shards grouped by transcript project/directory, including source identities and empty-file parse offsets.
   - Report memo: `~/Library/Caches/CodexBar/cost-usage/claude-v6.report-memo.json` stores the daily report and references project shards for source stamps. It is reused only while transcript inventory, cache/pricing artifacts, requested window, and report-semantics revision still match.
   - Reports from the same source and pricing scope share exact-event storage only when every event value and completeness flag matches. Requested windows, daily totals, and window certificates remain independent. After loading a persisted report, the report memo owns its decoded values; the fragment cache keeps the metadata needed for unchanged saves without retaining a second decoded header.
@@ -726,12 +779,12 @@ mode. The additive field is omitted after recovery and from shell rows.
   - Unchanged sources reuse the memo even when a menu refresh bypasses the scan debounce. Explicit rescans still reparse transcripts, but byte-identical cache and report-memo content is not rewritten; an unchanged rebuild retains its previous scan timestamp.
   - Changed refreshes write only affected project shards and the manifests. Loaded usage dictionaries reserve capacity for their source files, and unchanged immutable file records are reused across refreshes to reduce peak memory on large histories. Report aggregates remain in the memo header; a large individual project or report can still require larger writes. Unchanged shards are neither read nor re-encoded while their snapshot remains in the bounded memory memo. The memo retains at most eight snapshots under a conservative encoded-size budget; schema, time-zone, source, window, filter, and pricing checks remain independent.
   - Writers commit shards before atomically replacing the manifest, then remove unreferenced shards under the same cross-process lock used by readers. A process interrupted before the manifest replacement leaves the previous snapshot intact. Missing or corrupt referenced shards reject the snapshot rather than returning partial totals. Clone-capable macOS volumes reuse unchanged blocks within a changed shard; other volumes use full shard writes.
-  - Existing single-file JSON caches load and migrate on their next save. Migration itself does not require rereading transcripts, and compact row fields and parser revisions are unchanged. Older CodexBar builds can rebuild these caches from the original logs if downgraded. Public report JSON is unchanged.
+  - Existing single-file JSON caches load and migrate on their next save. Migration itself does not require rereading transcripts, and compact row fields and parser revisions are unchanged. Older CodexBar builds can rebuild these caches from the original logs if downgraded. Fragment storage does not otherwise change public report JSON.
   - The app's Usage & Spend refresh uses `claude-history-v6.json` and its own report memo. The two app refreshes do not replace each other's retained rows or restart each other's transcript scans. Once both have established their windows, same-day append refreshes read changed tails once per cache.
   - App memos record whether every file's rows were selected for their scan window. Older or externally replaced caches without that proof rebuild once, even if their stored bounds already match. Complete transcript scans also retain source-date bounds in the existing project shards. On a day rollover or other app window change, unchanged files reuse their rows when their full date span fits both windows, or retain no rows when the span is outside the new window. Files crossing a window boundary, incomplete sources, and older entries without date bounds still reparse to preserve cold-scan duplicate selection and recover previously excluded events. Explicit rescans and changed source/filter/configuration checks remain active. Date bounds are populated on the next required parse without a migration-only rebuild. The regular cache filename, compact row schema, parser revision, and standalone CLI range behavior are unchanged.
   - The Claude/Vertex cache artifact retains source file identities independently of the shared Codex parser fingerprint. Replacing a transcript rebuilds its rows rather than merging an old prefix into a new suffix; genuine appends still use the saved parse offset. Older entries without identity are rebuilt once before reuse, including during the normal refresh debounce.
   - Older Claude/Vertex native caches and report memos are rebuilt once from unchanged transcripts to apply the corrected response deduplication. Corrected reports remain eligible for memo reuse across launches.
-  - Cache schema 6 records each conversation's working directory per transcript. Older Claude/Vertex caches rebuild once from transcripts after upgrade. The report memo also keeps project and conversation breakdowns, so a restart over unchanged transcripts decodes neither the cache nor the transcripts. A changed refresh reprices each row once for the daily report, once for conversations, and once for projects; only the daily report builds hourly and quota buckets.
+  - Cache schema 7 records each usage row's provider alongside each conversation's working directory per transcript. Older Claude/Vertex caches rebuild once from transcripts after upgrade so shared requests can be reconciled before provider projection. The report memo also keeps project and conversation breakdowns, so a restart over unchanged transcripts decodes neither the cache nor the transcripts. A changed refresh reprices each row once for the daily report, once for conversations, and once for projects; only the daily report builds hourly and quota buckets.
   - pi-compatible session cache: `~/Library/Caches/CodexBar/cost-usage/pi-sessions-v10.json`. Older caches rebuild once from transcripts to establish source scope, completeness, and session metadata. Enabling the standalone [Pi provider](pi.md) keeps Claude history native-only in combined views.
 
 ## Key files

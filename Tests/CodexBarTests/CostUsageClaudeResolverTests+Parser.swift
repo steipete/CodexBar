@@ -51,7 +51,8 @@ extension CostUsageClaudeResolverTests {
                 cacheCreate1h: 2,
                 output: output,
                 costNanos: nanos,
-                costPriced: cost != nil))
+                costPriced: cost != nil,
+                isVertexAI: vertex ? true : nil))
             let packedKey = stored
             let components = [input, 3, 4, output, nanos, 1, cost == nil ? 0 : 1, 2]
             let previous = expectedDays[dayKey]?[packedKey] ?? Array(repeating: 0, count: 8)

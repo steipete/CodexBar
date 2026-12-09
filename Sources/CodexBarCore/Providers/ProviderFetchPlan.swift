@@ -122,6 +122,8 @@ public enum ProviderCLISessionLifecycle {
 
 public struct ProviderFetchResult: Sendable {
     public let usage: UsageSnapshot
+    /// The original quota observation time for a cached source. Refreshing it must not create fresh history.
+    public let observedAt: Date?
     public let credits: CreditsSnapshot?
     public let dashboard: OpenAIDashboardSnapshot?
     public let sourceLabel: String
@@ -161,6 +163,7 @@ public struct ProviderFetchResult: Sendable {
         sourceLabel: String,
         strategyID: String,
         strategyKind: ProviderFetchKind,
+        observedAt: Date? = nil,
         supplementalUsageTask: Task<ProviderSupplementalUsageUpdate, Never>? = nil,
         codexResetCreditsAttempted: Bool = false,
         codexMonthlyLimitEnrichmentFailed: Bool = false,
@@ -173,6 +176,7 @@ public struct ProviderFetchResult: Sendable {
         claudeOAuthKeychainCredentialUnavailable: Bool = false)
     {
         self.usage = usage
+        self.observedAt = observedAt
         self.credits = credits
         self.dashboard = dashboard
         self.sourceLabel = sourceLabel
@@ -199,6 +203,7 @@ public struct ProviderFetchResult: Sendable {
             sourceLabel: self.sourceLabel,
             strategyID: self.strategyID,
             strategyKind: self.strategyKind,
+            observedAt: self.observedAt,
             supplementalUsageTask: self.supplementalUsageTask,
             codexResetCreditsAttempted: self.codexResetCreditsAttempted,
             codexMonthlyLimitEnrichmentFailed: true,
@@ -220,6 +225,7 @@ public struct ProviderFetchResult: Sendable {
             sourceLabel: self.sourceLabel,
             strategyID: self.strategyID,
             strategyKind: self.strategyKind,
+            observedAt: self.observedAt,
             supplementalUsageTask: self.supplementalUsageTask,
             codexResetCreditsAttempted: self.codexResetCreditsAttempted,
             codexMonthlyLimitEnrichmentFailed: self.codexMonthlyLimitEnrichmentFailed,
@@ -346,6 +352,15 @@ public protocol ProviderFetchStrategy: Sendable {
 }
 
 extension ProviderFetchStrategy {
+    /// Fetch-time validation reports precise credential or installation errors for unguarded strategies.
+    public func isAvailable(_: ProviderFetchContext) async -> Bool {
+        true
+    }
+
+    public func shouldFallback(on _: Error, context _: ProviderFetchContext) -> Bool {
+        false
+    }
+
     public func diagnostic(forPriorFailure _: Error) -> String? {
         nil
     }
@@ -355,6 +370,7 @@ extension ProviderFetchStrategy {
         credits: CreditsSnapshot? = nil,
         dashboard: OpenAIDashboardSnapshot? = nil,
         sourceLabel: String,
+        observedAt: Date? = nil,
         supplementalUsageTask: Task<ProviderSupplementalUsageUpdate, Never>? = nil,
         diagnostic: String? = nil) -> ProviderFetchResult
     {
@@ -365,6 +381,7 @@ extension ProviderFetchStrategy {
             sourceLabel: sourceLabel,
             strategyID: self.id,
             strategyKind: self.kind,
+            observedAt: observedAt,
             supplementalUsageTask: supplementalUsageTask,
             diagnostic: diagnostic)
     }

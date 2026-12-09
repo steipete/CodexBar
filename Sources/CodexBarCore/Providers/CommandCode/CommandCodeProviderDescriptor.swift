@@ -187,10 +187,6 @@ struct CommandCodeWebFetchStrategy: ProviderFetchStrategy {
         return CommandCodeCookieHeader.override(from: header)?.headerValue
     }
 
-    func shouldFallback(on _: Error, context _: ProviderFetchContext) -> Bool {
-        false
-    }
-
     private static func loadAutomaticSessions() throws -> any Sequence<CommandCodeResolvedSession> {
         #if os(macOS)
         try CommandCodeCookieImporter.sessionCandidates().lazy.map { session in

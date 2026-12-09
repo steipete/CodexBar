@@ -71,6 +71,4 @@ struct CodeRabbitCLIFetchStrategy: ProviderFetchStrategy {
             usage: snapshot.toUsageSnapshot(),
             sourceLabel: "cli")
     }
-
-    func shouldFallback(on _: Error, context _: ProviderFetchContext) -> Bool { false }
 }

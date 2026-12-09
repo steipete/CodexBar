@@ -688,6 +688,8 @@
 /* Advanced Pane */
 "section_keyboard_shortcut" = "キーボードショートカット";
 "open_menu_shortcut_title" = "メニューを開く";
+"cycle_provider_shortcut_title" = "プロバイダーを順に切り替え";
+"cycle_provider_shortcut_subtitle" = "アイコンの統合と現在の選択を使用しているとき、閉じたメニューのアイコンを切り替えます。メニューは開かず、アプリのフォーカスを維持します。";
 "open_menu_shortcut_subtitle" = "どこからでもメニューバーのメニューを開きます。";
 "record_shortcut" = "キーを記録";
 "press_shortcut" = "キーを押してください";
@@ -1703,6 +1705,7 @@
 "%d DAYS" = "%d 日";
 "%d days" = "%d日間";
 "%d more accounts ready" = "%d より多くのアカウントの準備ができました";
+"Show fewer accounts" = "表示するアカウントを減らす";
 "%d percent" = "%d パーセント";
 "%d subscriptions" = "%d 件のサブスクリプション";
 "%d-DAY SPEND" = "%d 日の支出";
@@ -2867,6 +2870,13 @@
 "TrustedRouter is rate limiting requests. Try again later." = "TrustedRouter がリクエストの頻度を制限しています。後でもう一度お試しください。";
 "TrustedRouter request failed. Try refreshing later." = "TrustedRouter へのリクエストに失敗しました。後でもう一度更新してください。";
 "TrustedRouter returned an unrecognized response. Update CodexBar and try again." = "TrustedRouter から認識できない応答が返されました。CodexBar を更新して、もう一度お試しください。";
+
+"Morse" = "Morse";
+"Show Morse usage" = "Morse の使用状況を表示";
+"Morse is rate limiting requests. Try again later." = "Morse がリクエストの頻度を制限しています。後でもう一度お試しください。";
+"Morse request failed. Try refreshing later." = "Morse へのリクエストに失敗しました。後でもう一度更新してください。";
+"Morse returned an unrecognized response. Update CodexBar and try again." = "Morse から認識できない応答が返されました。CodexBar を更新して、もう一度お試しください。";
+
 "MiMo returned an unrecognized response. Update CodexBar and try again." = "MiMo から認識できない応答が返されました。CodexBar を更新して、もう一度お試しください。";
 "China mainland" = "中国本土";
 "Singapore" = "シンガポール";
@@ -2876,6 +2886,23 @@
 "CLI statusLine (local snapshot)" = "CLI statusLine（ローカルスナップショット）";
 "Set agy’s statusLine command to codexbar antigravity-statusline. The menu shows the last quota received from the CLI." = "agy の statusLine コマンドを codexbar antigravity-statusline に設定します。メニューには CLI から最後に受け取った利用枠が表示されます。";
 
+/* Exclusive local cost attribution and API-price cache counterfactual. */
+"cache_savings_title" = "API定価でのキャッシュ節約額";
+"cache_savings_help" = "同じプロンプトを通常入力としてAPI定価で課金した場合の推定で、サブスクリプション料金とは別です。保存期間が不明なキャッシュ書き込みには1時間の料金を適用します。価格不明またはAPI価格の対象外のリクエストは除外します。";
+"cache_savings_ratio" = "節約額 / 同じリクエストのAPI推定費用：%@倍。";
+"claude_cost_directories_title" = "ローカル費用のフォルダ：%@";
+"claude_cost_directories_help" = "「このMac」で既にスキャンされているClaude設定フォルダを選択してください。アカウント間で重複する指定は拒否されます。";
+"claude_cost_directories_invalid" = "他のアカウントと重複しないスキャン対象フォルダを選択してください。";
+"claude_cost_symlink" = "このprojectsフォルダはシンボリックリンクです。所有者の判定には解決後のパスを使います。";
+"Shared" = "共有";
+"Unassigned" = "未割り当て";
+"claude_cost_unlisted_account" = "一覧にないアカウント %@";
+"Total usage is unavailable. Sign in to Kimi in a browser or the Desktop app, then refresh." = "合計使用量を取得できません。ブラウザまたはデスクトップアプリで Kimi にサインインしてから更新してください。";
 "≈ %@ credits/day" = "1日あたり約%@クレジット";
 "Waiting for an agy statusLine quota. Configure codexbar antigravity-statusline and open agy." = "agy statusLineのクォータを待っています。codexbar antigravity-statuslineを設定し、agyを開いてください。";
 "The Antigravity statusLine quota snapshot could not be read." = "Antigravity statusLineのクォータスナップショットを読み取れませんでした。";
+"Weekly reset" = "週次リセット";
+"G W" = "G 週";
+"C/G W" = "C/G 週";
+"Gemini weekly" = "Gemini 週間";
+"Claude/GPT weekly" = "Claude/GPT 週間";

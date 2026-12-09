@@ -96,6 +96,24 @@ struct CostUsageStoreFailureInjectionTests {
     // MARK: - On-disk damage
 
     @Test
+    func `deleted cache directory recovers without restarting the store`() async throws {
+        let fixture = try FailureFixture()
+        defer { fixture.remove() }
+        let store = CostUsageStore(cacheRoot: fixture.root)
+        let old = Self.file(path: "/rollouts/deleted.jsonl")
+        #expect(await store.upsertFile(old))
+        #expect(await store.beginSaveTransaction())
+        try FileManager.default.removeItem(at: fixture.databaseURL.deletingLastPathComponent())
+        #expect(await store.endSaveTransaction() == false)
+
+        let replacement = Self.file(path: "/rollouts/recovered.jsonl")
+        #expect(await store.upsertFile(replacement))
+        #expect(await store.fetchFile(path: replacement.path) == replacement)
+        #expect(await store.fetchFile(path: old.path) == nil)
+        #expect(await store.rebuildCount == 0)
+    }
+
+    @Test
     func `structural corruption in the middle of the file is detected on open`() async throws {
         let fixture = try FailureFixture()
         defer { fixture.remove() }

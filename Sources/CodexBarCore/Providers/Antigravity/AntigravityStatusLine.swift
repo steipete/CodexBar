@@ -93,11 +93,32 @@ package enum AntigravityStatusLine {
         home.appendingPathComponent(".codexbar/antigravity/statusline.json")
     }
 
-    package static func capture(from input: FileHandle) throws {
+    static func homeURL(environment: [String: String]) -> URL {
+        environment["HOME"].flatMap { $0.isEmpty ? nil : URL(fileURLWithPath: $0) } ??
+            FileManager.default.homeDirectoryForCurrentUser
+    }
+
+    package static func capture(
+        from input: FileHandle,
+        environment: [String: String] = ProcessInfo.processInfo.environment) throws
+    {
         try self.capture(
             self.readBounded(input),
             at: Date(),
-            to: self.fileURL(home: FileManager.default.homeDirectoryForCurrentUser))
+            to: self.fileURL(home: self.homeURL(environment: environment)))
+    }
+
+    package static func captureFailureDescription(_ error: any Error) -> String {
+        let reason = if error is DecodingError {
+            "The agy event was not valid quota JSON."
+        } else if case StatusLineError.invalidData = error {
+            "The agy event exceeded the supported input size."
+        } else {
+            // Do not include file paths or raw event contents in callback diagnostics.
+            "The snapshot could not be saved. Check free disk space and HOME directory permissions."
+        }
+        return "Could not capture the Antigravity status line. \(reason) " +
+            "After fixing the problem, retry the callback and re-enable the status line or restart agy."
     }
 
     static func capture(_ data: Data, at observedAt: Date, to url: URL) throws {
@@ -165,10 +186,10 @@ struct AntigravityStatusLineFetchStrategy: ProviderFetchStrategy {
     func isAvailable(_: ProviderFetchContext) async -> Bool { true }
 
     func fetch(_ context: ProviderFetchContext) async throws -> ProviderFetchResult {
-        let home = context.env["HOME"].flatMap { $0.isEmpty ? nil : URL(fileURLWithPath: $0) } ??
-            FileManager.default.homeDirectoryForCurrentUser
+        let home = AntigravityStatusLine.homeURL(environment: context.env)
         let snapshot = try AntigravityStatusLine.read(from: AntigravityStatusLine.fileURL(home: home))
-        return try self.makeResult(usage: snapshot.usage(), sourceLabel: "statusline")
+        return try self.makeResult(
+            usage: snapshot.usage(), sourceLabel: "statusline", observedAt: snapshot.capturedAt)
     }
 
     func shouldFallback(on _: Error, context _: ProviderFetchContext) -> Bool { false }

@@ -687,6 +687,8 @@
 /* Advanced Pane */
 "section_keyboard_shortcut" = "Phím tắt";
 "open_menu_shortcut_title" = "Mở menu";
+"cycle_provider_shortcut_title" = "Chuyển nhà cung cấp";
+"cycle_provider_shortcut_subtitle" = "Chuyển biểu tượng thu gọn khi dùng Gộp biểu tượng và Lựa chọn hiện tại. Giữ menu đóng và ứng dụng của bạn được tập trung.";
 "open_menu_shortcut_subtitle" = "Kích hoạt menu thanh menu từ mọi nơi.";
 "record_shortcut" = "Ghi phím tắt";
 "press_shortcut" = "Nhấn phím tắt";
@@ -1704,6 +1706,7 @@
 "%d DAYS" = "%d NGÀY";
 "%d days" = "%d ngày";
 "%d more accounts ready" = "%d sẵn sàng thêm tài khoản";
+"Show fewer accounts" = "Hiển thị ít tài khoản hơn";
 "%d percent" = "%d phần trăm";
 "%d subscriptions" = "%d gói đăng ký";
 "%d-DAY SPEND" = "%d-NGÀY CHI TIÊU";
@@ -2868,6 +2871,13 @@
 "TrustedRouter is rate limiting requests. Try again later." = "TrustedRouter đang giới hạn tần suất yêu cầu. Hãy thử lại sau.";
 "TrustedRouter request failed. Try refreshing later." = "Yêu cầu TrustedRouter không thành công. Hãy thử làm mới sau.";
 "TrustedRouter returned an unrecognized response. Update CodexBar and try again." = "TrustedRouter trả về phản hồi không nhận dạng được. Hãy cập nhật CodexBar rồi thử lại.";
+
+"Morse" = "Morse";
+"Show Morse usage" = "Hiển thị mức sử dụng Morse";
+"Morse is rate limiting requests. Try again later." = "Morse đang giới hạn tần suất yêu cầu. Hãy thử lại sau.";
+"Morse request failed. Try refreshing later." = "Yêu cầu Morse không thành công. Hãy thử làm mới sau.";
+"Morse returned an unrecognized response. Update CodexBar and try again." = "Morse trả về phản hồi không nhận dạng được. Hãy cập nhật CodexBar rồi thử lại.";
+
 "MiMo returned an unrecognized response. Update CodexBar and try again." = "MiMo trả về phản hồi không nhận dạng được. Hãy cập nhật CodexBar rồi thử lại.";
 "China mainland" = "Trung Quốc đại lục";
 "Singapore" = "Singapore";
@@ -2877,6 +2887,23 @@
 "CLI statusLine (local snapshot)" = "statusLine CLI (bản ghi cục bộ)";
 "Set agy’s statusLine command to codexbar antigravity-statusline. The menu shows the last quota received from the CLI." = "Đặt lệnh statusLine của agy thành codexbar antigravity-statusline. Menu hiển thị hạn mức gần nhất nhận được từ CLI.";
 
+/* Exclusive local cost attribution and API-price cache counterfactual. */
+"cache_savings_title" = "Tiết kiệm bộ nhớ đệm theo giá niêm yết API";
+"cache_savings_help" = "Ước tính cùng các lời nhắc được tính phí như đầu vào thường theo giá niêm yết API, tách biệt với phí đăng ký. Thời hạn ghi bộ nhớ đệm không rõ dùng mức giá một giờ. Loại trừ yêu cầu chưa có giá hoặc không được định giá API.";
+"cache_savings_ratio" = "Tiết kiệm / chi phí API của cùng các yêu cầu: %@×.";
+"claude_cost_directories_title" = "Thư mục chi phí cục bộ: %@";
+"claude_cost_directories_help" = "Chọn thư mục cấu hình Claude đã được quét trong Máy Mac này. Từ chối khai báo tài khoản chồng lấn.";
+"claude_cost_directories_invalid" = "Chọn thư mục đã quét không chồng lấn với tài khoản khác.";
+"claude_cost_symlink" = "Thư mục projects này là liên kết tượng trưng. Quyền sở hữu theo đường dẫn đích.";
+"Shared" = "Dùng chung";
+"Unassigned" = "Chưa gán";
+"claude_cost_unlisted_account" = "Tài khoản không có trong danh sách %@";
+"Total usage is unavailable. Sign in to Kimi in a browser or the Desktop app, then refresh." = "Tổng mức sử dụng không khả dụng. Đăng nhập Kimi trên trình duyệt hoặc ứng dụng máy tính rồi làm mới.";
 "≈ %@ credits/day" = "≈ %@ tín dụng/ngày";
 "Waiting for an agy statusLine quota. Configure codexbar antigravity-statusline and open agy." = "Đang chờ hạn mức từ agy statusLine. Hãy cấu hình codexbar antigravity-statusline rồi mở agy.";
 "The Antigravity statusLine quota snapshot could not be read." = "Không thể đọc bản chụp hạn mức Antigravity statusLine.";
+"Weekly reset" = "Đặt lại hằng tuần";
+"G W" = "G tuần";
+"C/G W" = "C/G tuần";
+"Gemini weekly" = "Gemini hằng tuần";
+"Claude/GPT weekly" = "Claude/GPT hằng tuần";

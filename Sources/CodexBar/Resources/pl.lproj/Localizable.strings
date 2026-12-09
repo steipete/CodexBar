@@ -699,6 +699,8 @@
 /* Advanced Pane */
 "section_keyboard_shortcut" = "Skrót klawiaturowy";
 "open_menu_shortcut_title" = "Skrót otwierania menu";
+"cycle_provider_shortcut_title" = "Przełącz dostawcę";
+"cycle_provider_shortcut_subtitle" = "Zmienia zwiniętą ikonę przy scalonych ikonach i bieżącym wyborze. Menu pozostaje zamknięte, a aplikacja zachowuje fokus.";
 "open_menu_shortcut_subtitle" = "Skrót klawiaturowy do otwierania menu CodexBar.";
 "record_shortcut" = "Nagraj skrót";
 "press_shortcut" = "Naciśnij skrót";
@@ -1706,6 +1708,7 @@
 "%d DAYS" = "%d DNI";
 "%d days" = "%d dni";
 "%d more accounts ready" = "%d więcej kont jest gotowych";
+"Show fewer accounts" = "Pokaż mniej kont";
 "%d percent" = "%d procent";
 "%d subscriptions" = "%d subskrypcji";
 "%d-DAY SPEND" = "%d-WYDATKI DZIENNE";
@@ -2870,6 +2873,13 @@
 "TrustedRouter is rate limiting requests. Try again later." = "TrustedRouter ogranicza częstotliwość żądań. Spróbuj ponownie później.";
 "TrustedRouter request failed. Try refreshing later." = "Żądanie TrustedRouter nie powiodło się. Spróbuj odświeżyć później.";
 "TrustedRouter returned an unrecognized response. Update CodexBar and try again." = "TrustedRouter zwrócił nierozpoznaną odpowiedź. Zaktualizuj CodexBar i spróbuj ponownie.";
+
+"Morse" = "Morse";
+"Show Morse usage" = "Pokaż użycie Morse";
+"Morse is rate limiting requests. Try again later." = "Morse ogranicza częstotliwość żądań. Spróbuj ponownie później.";
+"Morse request failed. Try refreshing later." = "Żądanie Morse nie powiodło się. Spróbuj odświeżyć później.";
+"Morse returned an unrecognized response. Update CodexBar and try again." = "Morse zwrócił nierozpoznaną odpowiedź. Zaktualizuj CodexBar i spróbuj ponownie.";
+
 "MiMo returned an unrecognized response. Update CodexBar and try again." = "MiMo zwrócił nierozpoznaną odpowiedź. Zaktualizuj CodexBar i spróbuj ponownie.";
 "China mainland" = "Chiny kontynentalne";
 "Singapore" = "Singapur";
@@ -2879,6 +2889,23 @@
 "CLI statusLine (local snapshot)" = "statusLine CLI (lokalny zapis)";
 "Set agy’s statusLine command to codexbar antigravity-statusline. The menu shows the last quota received from the CLI." = "Ustaw codexbar antigravity-statusline jako polecenie statusLine w agy. Menu wyświetla ostatni limit otrzymany z CLI.";
 
+/* Exclusive local cost attribution and API-price cache counterfactual. */
+"cache_savings_title" = "Oszczędność pamięci podręcznej według cennika API";
+"cache_savings_help" = "Szacunek dla tych samych promptów rozliczanych jako zwykłe wejście według cennika API, niezależnie od abonamentu. Nieznany czas zapisu oznacza stawkę godzinną. Żądania bez ceny lub bez ceny API są pomijane.";
+"cache_savings_ratio" = "Oszczędność / koszt API tych samych żądań: %@×.";
+"claude_cost_directories_title" = "Katalogi kosztów lokalnych: %@";
+"claude_cost_directories_help" = "Wybierz katalogi konfiguracji Claude już skanowane w Ten Mac. Nakładające się deklaracje kont są odrzucane.";
+"claude_cost_directories_invalid" = "Wybierz skanowany katalog, który nie nakłada się na inne konto.";
+"claude_cost_symlink" = "Ten katalog projects jest dowiązaniem symbolicznym. Przypisanie uwzględnia docelową ścieżkę.";
+"Shared" = "Wspólne";
+"Unassigned" = "Nieprzypisane";
+"claude_cost_unlisted_account" = "Konto spoza listy %@";
+"Total usage is unavailable. Sign in to Kimi in a browser or the Desktop app, then refresh." = "Łączne użycie jest niedostępne. Zaloguj się do Kimi w przeglądarce lub aplikacji desktopowej, a następnie odśwież.";
 "≈ %@ credits/day" = "≈ %@ kredytów/dzień";
 "Waiting for an agy statusLine quota. Configure codexbar antigravity-statusline and open agy." = "Oczekiwanie na limit agy statusLine. Skonfiguruj codexbar antigravity-statusline i otwórz agy.";
 "The Antigravity statusLine quota snapshot could not be read." = "Nie można odczytać migawki limitu Antigravity statusLine.";
+"Weekly reset" = "Reset tygodniowy";
+"G W" = "G T";
+"C/G W" = "C/G T";
+"Gemini weekly" = "Gemini tygodniowo";
+"Claude/GPT weekly" = "Claude/GPT tygodniowo";
