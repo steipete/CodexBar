@@ -90,8 +90,6 @@ struct ReplicateWebFetchStrategy: ProviderFetchStrategy {
             })
     }
 
-    func shouldFallback(on _: Error, context _: ProviderFetchContext) -> Bool { false }
-
     private static func isAuthenticationFailure(_ error: Error) -> Bool {
         (error as? ProviderFetchClassifiedError)?.kind == .authenticationExpired
     }

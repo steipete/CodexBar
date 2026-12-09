@@ -124,7 +124,37 @@ struct MenuBarAutomaticWindowLabelsTests {
         }
     }
 
+    @Test
+    func `projected Gemini five hour alias preserves automatic labels and explicit percentage`() {
+        let renderer = MenuBarLayoutRenderer()
+        let id = "antigravity-quota-summary-gemini-5h"
+        let original = self.data(antigravity: true)
+        let projected = self.data(antigravity: true, projectedID: id)
+        for token: MenuBarLayoutToken in [.percent(window: .automatic), .pace(window: .automatic), .resetCountdown] {
+            let layout = MenuBarLayout(lines: [[token]])
+            let reference = renderer.render(layout: layout, data: original, icon: nil, options: self.options())
+            let result = renderer.render(layout: layout, data: projected, icon: nil, options: self.options())
+            #expect(result.attributedTitle.string == reference.attributedTitle.string)
+            #expect(result.accessibilityLabel == reference.accessibilityLabel)
+        }
+        let independent = self.data(antigravity: true, projectedID: "antigravity-quota-summary-fable-5h")
+        let ambiguous = renderer.render(
+            layout: MenuBarLayout(lines: [[.percent(window: .automatic)]]),
+            data: independent,
+            icon: nil,
+            options: self.options())
+        #expect(ambiguous.attributedTitle.string == "84%")
+        let explicit = renderer.render(
+            layout: MenuBarLayout(lines: [[.extraPercent(id: id)]]),
+            data: projected,
+            icon: nil,
+            options: self.options())
+        #expect(explicit.attributedTitle.string.contains("84%"))
+    }
+
     private func data(
+        antigravity: Bool = false,
+        projectedID: String? = nil,
         weekly: Bool = false,
         monthly: Bool = false,
         namedAllowance: Bool = false,
@@ -155,7 +185,8 @@ struct MenuBarAutomaticWindowLabelsTests {
                 windowMinutes: nil,
                 resetsAt: self.now.addingTimeInterval(7200),
                 resetDescription: nil))) : nil
-        let provider: UsageProvider = monthly ? .opencodego : namedAllowance ? .cursor : .claude
+        let provider: UsageProvider = antigravity ? .antigravity : monthly ? .opencodego : namedAllowance ? .cursor :
+            .claude
         return MenuBarLayoutRenderData(
             provider: provider.instanceID,
             iconKey: "synthetic-auto-label",
@@ -165,7 +196,16 @@ struct MenuBarAutomaticWindowLabelsTests {
             primary: session,
             secondary: week,
             tertiary: month,
-            extraRateWindows: extra.map { [$0] } ?? [],
+            extraRateWindows: projectedID.map { id in
+                [MenuBarLayoutRenderExtra(NamedRateWindow(
+                    id: id,
+                    title: id.contains("gemini") ? "Gemini 5-hour" : "Fable 5-hour",
+                    window: RateWindow(
+                        usedPercent: used,
+                        windowMinutes: 300,
+                        resetsAt: self.now.addingTimeInterval(7200),
+                        resetDescription: nil)))]
+            } ?? extra.map { [$0] } ?? [],
             session: session,
             weekly: week,
             scopedWeekly: nil,

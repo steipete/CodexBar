@@ -94,16 +94,24 @@ public struct CopilotUsageFetcher: Sendable {
         let resetsAt = Self.parseQuotaResetDate(usage.quotaResetDate)
         let premiumSnapshot = usage.quotaSnapshots.premiumInteractions
         let chatSnapshot = usage.quotaSnapshots.chat
-        let premium = Self.makeRateWindow(from: premiumSnapshot, resetsAt: resetsAt)
+        // Token billing can retain a full legacy quota and zero credits even after reporting overage.
+        let premiumUsageUnavailable = usage.tokenBasedBilling && premiumSnapshot?.hasContradictoryZeroUsage == true
+        let premium = premiumUsageUnavailable ? nil : Self.makeRateWindow(from: premiumSnapshot, resetsAt: resetsAt)
         let chat = Self.makeRateWindow(from: chatSnapshot, resetsAt: resetsAt)
         let hasUnlimitedQuota = premiumSnapshot?.unlimited == true || chatSnapshot?.unlimited == true
-        let creditsUsed = premiumSnapshot?.creditsUsed ?? chatSnapshot?.creditsUsed
-        let details = Self.makeCreditDetails(
-            creditsUsed: creditsUsed,
-            seatEntitlement: self.seatEntitlement,
-            tokenBasedBilling: usage.tokenBasedBilling,
-            hasUnlimitedQuota: hasUnlimitedQuota,
-            resetsAt: resetsAt)
+        let creditsUsed = premiumUsageUnavailable ? nil : (premiumSnapshot?.creditsUsed ?? chatSnapshot?.creditsUsed)
+        let details: [ProviderDetailSection] = if premiumUsageUnavailable {
+            [.makeSection(title: CopilotCreditDetailRows.sectionTitle, rows: [
+                .makeRow(label: "Status", value: UsageFormatter.localized("Unavailable")),
+            ])]
+        } else {
+            Self.makeCreditDetails(
+                creditsUsed: creditsUsed,
+                seatEntitlement: self.seatEntitlement,
+                tokenBasedBilling: usage.tokenBasedBilling,
+                hasUnlimitedQuota: hasUnlimitedQuota,
+                resetsAt: resetsAt)
+        }
 
         let primary: RateWindow?
         let secondary: RateWindow?

@@ -21,6 +21,7 @@ enum UsageMenuCardContext {
         var sourceLabel: String?
         var credits: CreditsSnapshot?
         var tokenAccountID: UUID?
+        var localCostAccountKey: String?
         /// Shows the provider's stored local costs on this account card, for cards that stand in for the provider row.
         var includesStoredTokenCosts = false
     }
@@ -85,7 +86,11 @@ extension UsageStore {
             ? self.tokenSnapshot(for: provider) : nil
         let projected = !isSettings && (isLive || snapshot != nil)
             ? self.tokenSnapshot(fromProviderSnapshot: snapshot, provider: provider) : nil
-        let tokenSnapshot = projected ?? stored
+        let exclusive = account?.localCostAccountKey.flatMap { key in
+            self.tokenSnapshot(for: provider)?.claudeAccountCost(
+                for: key, now: now, calendar: self.settings.costUsageBucketCalendar)
+        }
+        let tokenSnapshot = exclusive ?? projected ?? stored
         let weeklyWindow = codexProjection?.rateWindow(for: .weekly)
             ?? snapshot.flatMap { descriptor.presentation.semanticWindows(snapshot: $0).weekly }
         let weeklyPace = weeklyWindow.flatMap {

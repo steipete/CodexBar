@@ -23,14 +23,6 @@ struct AlibabaTokenPlanProviderImplementation: ProviderImplementation {
     }
 
     @MainActor
-    func observeSettings(_ settings: SettingsStore) {
-        _ = settings.alibabaTokenPlanUsageDataSource
-        _ = settings.alibabaTokenPlanCookieSource
-        _ = settings.alibabaTokenPlanCookieHeader
-        _ = settings.alibabaTokenPlanAPIRegion
-    }
-
-    @MainActor
     func settingsSnapshot(context: ProviderSettingsSnapshotContext) -> ProviderSettingsSnapshotContribution? {
         _ = context
         return .alibabaTokenPlan(context.settings.alibabaTokenPlanSettingsSnapshot())
