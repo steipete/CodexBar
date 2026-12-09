@@ -114,35 +114,12 @@ struct MenuDescriptor {
         var sections: [Section] = []
 
         if let provider {
-            let fallbackAccount = store.accountInfo(for: provider)
             sections.append(Self.usageSection(for: provider, store: store, settings: settings))
-            if let accountSection = Self.accountSection(
-                for: provider,
-                store: store,
-                settings: settings,
-                account: fallbackAccount)
-            {
-                sections.append(accountSection)
-            }
         } else {
-            var addedUsage = false
-
             for enabledProvider in store.enabledFirstPartyProviders() {
                 sections.append(Self.usageSection(for: enabledProvider, store: store, settings: settings))
-                addedUsage = true
             }
-            if addedUsage {
-                if let accountProvider = Self.accountProviderForCombined(store: store),
-                   let fallbackAccount = Optional(store.accountInfo(for: accountProvider)),
-                   let accountSection = Self.accountSection(
-                       for: accountProvider,
-                       store: store,
-                       settings: settings,
-                       account: fallbackAccount)
-                {
-                    sections.append(accountSection)
-                }
-            } else {
+            if store.enabledFirstPartyProviders().isEmpty {
                 sections.append(Section(entries: [.text(L("No usage configured."), .secondary)]))
             }
         }
@@ -416,138 +393,6 @@ struct MenuDescriptor {
         }
     }
 
-    private static func accountSection(
-        for provider: UsageProvider,
-        store: UsageStore,
-        settings: SettingsStore,
-        account: AccountInfo) -> Section?
-    {
-        let snapshot = store.snapshot(for: provider.instanceID)
-        let metadata = store.metadata(for: provider)
-        let entries = Self.accountEntries(
-            provider: provider,
-            snapshot: snapshot,
-            metadata: metadata,
-            fallback: account,
-            hidePersonalInfo: settings.hidePersonalInfo)
-        guard !entries.isEmpty else { return nil }
-        return Section(entries: entries)
-    }
-
-    private static func accountEntries(
-        provider: UsageProvider,
-        snapshot: UsageSnapshot?,
-        metadata: ProviderMetadata,
-        fallback: AccountInfo,
-        hidePersonalInfo: Bool) -> [Entry]
-    {
-        var entries: [Entry] = []
-        let emailText = snapshot?.accountEmail(for: provider)?
-            .trimmingCharacters(in: .whitespacesAndNewlines)
-        let loginMethodText = snapshot?.loginMethod(for: provider)?
-            .trimmingCharacters(in: .whitespacesAndNewlines)
-        let redactedEmail = PersonalInfoRedactor.redactEmail(emailText, isEnabled: hidePersonalInfo)
-
-        if let emailText, !emailText.isEmpty, !redactedEmail.isEmpty {
-            entries.append(.text("\(L("Account")): \(redactedEmail)", .secondary))
-        }
-        if provider == .kiro {
-            if let plan = snapshot?.detailRow(label: "Plan")?.value,
-               !plan.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-            {
-                entries.append(.text("\(L("Plan")): \(plan)", .secondary))
-            }
-            if let loginMethodText, !loginMethodText.isEmpty {
-                entries.append(.text("\(L("Auth")): \(loginMethodText)", .secondary))
-            }
-            if let overages = snapshot?.detailRow(label: "Overages")?.value,
-               !overages.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-            {
-                entries.append(.text("\(L("Overages")): \(overages)", .secondary))
-            }
-        } else if provider == .kilo {
-            let kiloLogin = self.kiloLoginParts(loginMethod: loginMethodText)
-            if let pass = kiloLogin.pass {
-                entries.append(.text("\(L("Plan")): \(AccountFormatter.plan(pass, provider: provider))", .secondary))
-            }
-            for detail in kiloLogin.details {
-                entries.append(.text("\(L("Activity")): \(detail)", .secondary))
-            }
-        } else if let loginMethodText, !loginMethodText.isEmpty {
-            if provider == .openrouter || provider == .mimo || provider == .poe,
-               loginMethodText.localizedCaseInsensitiveContains("balance:")
-            {
-                let balanceValue = loginMethodText
-                    .replacingOccurrences(
-                        of: #"(?i)^\s*balance:\s*"#,
-                        with: "",
-                        options: [.regularExpression])
-                    .trimmingCharacters(in: .whitespacesAndNewlines)
-                let value = balanceValue.isEmpty ? loginMethodText : balanceValue
-                entries.append(
-                    .text("\(L("Balance")): \(AccountFormatter.plan(value, provider: provider))", .secondary))
-            } else {
-                entries.append(
-                    .text(
-                        "\(L("Plan")): \(AccountFormatter.plan(loginMethodText, provider: provider))",
-                        .secondary))
-            }
-        }
-
-        if metadata.usesAccountFallback {
-            if emailText?.isEmpty ?? true, let fallbackEmail = fallback.email, !fallbackEmail.isEmpty {
-                let redacted = PersonalInfoRedactor.redactEmail(fallbackEmail, isEnabled: hidePersonalInfo)
-                if !redacted.isEmpty {
-                    entries.append(.text("\(L("Account")): \(redacted)", .secondary))
-                }
-            }
-            if loginMethodText?.isEmpty ?? true, let fallbackPlan = fallback.plan, !fallbackPlan.isEmpty {
-                entries.append(
-                    .text(
-                        "\(L("Plan")): \(AccountFormatter.plan(fallbackPlan, provider: provider))",
-                        .secondary))
-            }
-        }
-
-        return entries
-    }
-
-    private static func kiloLoginParts(loginMethod: String?) -> (pass: String?, details: [String]) {
-        guard let loginMethod else {
-            return (nil, [])
-        }
-        let parts = loginMethod
-            .components(separatedBy: "·")
-            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
-            .filter { !$0.isEmpty }
-        guard !parts.isEmpty else {
-            return (nil, [])
-        }
-        let first = parts[0]
-        if self.isKiloActivitySegment(first) {
-            return (nil, parts)
-        }
-        return (first, Array(parts.dropFirst()))
-    }
-
-    private static func isKiloActivitySegment(_ text: String) -> Bool {
-        let normalized = text.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        return normalized.hasPrefix("auto top-up:")
-    }
-
-    private static func accountProviderForCombined(store: UsageStore) -> UsageProvider? {
-        for provider in store.enabledFirstPartyProviders() {
-            let metadata = store.metadata(for: provider)
-            if store.snapshot(for: provider.instanceID)?.identity(for: provider.instanceID) != nil {
-                return provider
-            }
-            if metadata.usesAccountFallback {
-                return provider
-            }
-        }
-        return nil
-    }
-
     private struct CodexActionContext {
         let managedAccountCoordinator: ManagedCodexAccountCoordinator?
         let accountPromotionCoordinator: CodexAccountPromotionCoordinator?
@@ -781,17 +626,6 @@ struct MenuDescriptor {
         {
             entries.append(.text(detail, .secondary))
         }
-    }
-}
-
-private enum AccountFormatter {
-    static func plan(_ text: String, provider: UsageProvider) -> String {
-        let cleaned = if provider == .codex {
-            CodexPlanFormatting.displayName(text) ?? UsageFormatter.cleanPlanName(text)
-        } else {
-            UsageFormatter.cleanPlanName(text)
-        }
-        return cleaned.isEmpty ? text : cleaned
     }
 }
 

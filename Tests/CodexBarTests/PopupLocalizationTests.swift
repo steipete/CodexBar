@@ -117,45 +117,6 @@ struct PopupLocalizationTests {
     }
 
     @Test
-    func `descriptor account labels use selected localization`() throws {
-        try CodexBarLocalizationOverride.$appLanguage.withValue("zh-Hant") {
-            let suite = "PopupLocalizationTests-descriptor"
-            let settings = try Self.makeSettingsStore(suite: suite)
-            let store = UsageStore(
-                fetcher: UsageFetcher(environment: [:]),
-                browserDetection: BrowserDetection(cacheTTL: 0),
-                settings: settings,
-                startupBehavior: .testing)
-            store._setSnapshotForTesting(
-                UsageSnapshot(
-                    primary: RateWindow(usedPercent: 12, windowMinutes: 300, resetsAt: nil, resetDescription: nil),
-                    secondary: nil,
-                    updatedAt: Date(),
-                    identity: ProviderIdentitySnapshot(
-                        providerID: .codex,
-                        accountEmail: "codex@example.com",
-                        accountOrganization: nil,
-                        loginMethod: "free")),
-                provider: .codex)
-
-            let descriptor = MenuDescriptor.build(
-                provider: .codex,
-                store: store,
-                settings: settings,
-                account: AccountInfo(email: nil, plan: nil),
-                updateReady: false,
-                includeContextualActions: false)
-
-            let lines = Self.textLines(from: descriptor)
-
-            #expect(lines.contains("帳號: codex@example.com"))
-            #expect(lines.contains("方案: Free"))
-            #expect(!lines.contains("Account: codex@example.com"))
-            #expect(!lines.contains("Plan: Free"))
-        }
-    }
-
-    @Test
     func `factory descriptor localizes every time window label`() throws {
         try CodexBarLocalizationOverride.$appLanguage.withValue("zh-Hans") {
             let suite = "PopupLocalizationTests-factory-rate-windows"
@@ -299,12 +260,12 @@ struct PopupLocalizationTests {
             settings: settings,
             startupBehavior: .testing)
         let pane = ProvidersPane(provider: .t3chat, settings: settings, store: store)
-        let picker = try #require(pane._test_settingsPickers(for: .t3chat).first)
-        let windsurf = try #require(pane._test_settingsPickers(for: .windsurf)
+        let picker = try #require(pane.settingsPickersForTesting(for: .t3chat).first)
+        let windsurf = try #require(pane.settingsPickersForTesting(for: .windsurf)
             .first { $0.id == "windsurf-cookie-source" })
         settings.alibabaTokenPlanCookieSource = .manual
         settings.alibabaTokenPlanAPIRegion = .international
-        let alibaba = try #require(pane._test_settingsPickers(for: .alibabatokenplan)
+        let alibaba = try #require(pane.settingsPickersForTesting(for: .alibabatokenplan)
             .first { $0.id == "alibaba-token-plan-cookie-source" })
 
         CodexBarLocalizationOverride.$appLanguage.withValue("zh-Hant") {
