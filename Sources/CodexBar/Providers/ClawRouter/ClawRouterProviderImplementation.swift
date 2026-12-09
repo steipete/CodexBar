@@ -10,12 +10,6 @@ struct ClawRouterProviderImplementation: ProviderImplementation {
     }
 
     @MainActor
-    func observeSettings(_ settings: SettingsStore) {
-        _ = settings[providerConfig: .clawrouter, field: .apiKey]
-        _ = settings[providerConfig: .clawrouter, field: .endpoint]
-    }
-
-    @MainActor
     func isAvailable(context: ProviderAvailabilityContext) -> Bool {
         ProviderTokenResolver.token(for: .clawrouter, environment: context.environment) != nil
     }

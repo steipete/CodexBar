@@ -134,9 +134,9 @@ struct ProviderPresentationPolicyCharacterizationTests {
     func `binding quota lanes are pinned for every provider`() {
         let weekly: Set<UsageProvider> = [
             .alibaba, .alibabatokenplan, .chutes, .claude, .clinepass, .commandcode,
-            .doubao, .qwencloud, .stepfun, .zai, .zenmux,
+            .doubao, .nous, .qwencloud, .stepfun, .zai, .zenmux,
         ]
-        let monthly: Set<UsageProvider> = [.alibaba, .clinepass, .doubao]
+        let monthly: Set<UsageProvider> = [.alibaba, .clinepass, .doubao, .nous]
 
         for provider in UsageProvider.allCases {
             var expected: Set<ProviderUsageLane> = []

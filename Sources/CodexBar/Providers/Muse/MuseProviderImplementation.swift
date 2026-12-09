@@ -9,11 +9,6 @@ struct MuseProviderImplementation: ProviderImplementation {
         ProviderPresentation { _ in "oauth" }
     }
 
-    @MainActor
-    func observeSettings(_ settings: SettingsStore) {
-        _ = settings.museWebTeamID
-    }
-
     /// The shared cookie snapshot defaults to Automatic; Muse reads a browser session only after an explicit choice.
     @MainActor
     func settingsSnapshot(context: ProviderSettingsSnapshotContext) -> ProviderSettingsSnapshotContribution? {
