@@ -697,6 +697,8 @@
 /* Advanced Pane */
 "section_keyboard_shortcut" = "Klavye kısayolu";
 "open_menu_shortcut_title" = "Menüyü aç";
+"cycle_provider_shortcut_title" = "Sağlayıcılar arasında geçiş yap";
+"cycle_provider_shortcut_subtitle" = "Simgeleri Birleştir ve Geçerli seçim kullanılırken daraltılmış simgeyi değiştirir. Menü kapalı kalır ve uygulamanız odağı korur.";
 "open_menu_shortcut_subtitle" = "Menü çubuğu menüsünü herhangi bir yerden tetikleyin.";
 "record_shortcut" = "Kısayolu kaydet";
 "press_shortcut" = "Kısayola basın";
@@ -1706,6 +1708,7 @@
 "%d DAYS" = "%d GÜNLER";
 "%d days" = "%d gün";
 "%d more accounts ready" = "%d daha fazla hesap hazır";
+"Show fewer accounts" = "Daha az hesap göster";
 "%d percent" = "Yüzde %d";
 "%d subscriptions" = "%d abonelik";
 "%d-DAY SPEND" = "%d-GÜN HARCAMA";
@@ -1821,7 +1824,6 @@
 "Gemini CLI login is no longer supported" = "Gemini CLI oturum açma işlemi artık desteklenmiyor";
 "Gemini CLI migration" = "Gemini CLI geçişi";
 "Gemini app" = "Gemini uygulaması";
-"Google requires browser verification. Open gemini.google.com/usage in your signed-in browser, then refresh." = "Google, tarayıcı doğrulaması gerektiriyor. Oturum açtığınız tarayıcıda gemini.google.com/usage adresini açın, ardından yenileyin.";
 "Gemini CLI" = "Gemini CLI";
 "Gemini app limits use your browser account and are separate from Gemini CLI quotas." = "Gemini uygulamasının sınırları tarayıcı hesabınız için geçerlidir ve Gemini CLI kotalarından ayrıdır.";
 "Generated locally by CodexBar · Data through %@" = "CodexBar tarafından yerel olarak oluşturulmuştur · %@ tarihine kadar veriler";
@@ -2724,6 +2726,7 @@
 "Cached input is included in input; reasoning is included in output." = "Önbelleğe alınan girdi, girdiye dahildir; akıl yürütme tokenleri çıktıya dahildir.";
 "Recent activity" = "Son etkinlik";
 "Sort by" = "Sıralama ölçütü";
+"Weekly reset" = "Haftalık sıfırlama";
 "Ascending" = "Artan";
 "Descending" = "Azalan";
 "Each turn includes its recorded model calls within this period. Messages sharing a turn cannot be priced separately." = "Her tur, bu dönemde kaydedilen model isteklerini içerir. Aynı turdaki mesajlar ayrı ayrı fiyatlandırılamaz.";
@@ -2870,11 +2873,23 @@
 "TrustedRouter is rate limiting requests. Try again later." = "TrustedRouter istek sıklığını sınırlıyor. Daha sonra tekrar deneyin.";
 "TrustedRouter request failed. Try refreshing later." = "TrustedRouter isteği başarısız oldu. Daha sonra yeniden yenileyin.";
 "TrustedRouter returned an unrecognized response. Update CodexBar and try again." = "TrustedRouter tanınmayan bir yanıt döndürdü. CodexBar’ı güncelleyip tekrar deneyin.";
+
+"Morse" = "Morse";
+"Show Morse usage" = "Morse kullanımını göster";
+"Morse is rate limiting requests. Try again later." = "Morse istek sıklığını sınırlıyor. Daha sonra tekrar deneyin.";
+"Morse request failed. Try refreshing later." = "Morse isteği başarısız oldu. Daha sonra yeniden yenileyin.";
+"Morse returned an unrecognized response. Update CodexBar and try again." = "Morse tanınmayan bir yanıt döndürdü. CodexBar’ı güncelleyip tekrar deneyin.";
+
 "MiMo returned an unrecognized response. Update CodexBar and try again." = "MiMo tanınmayan bir yanıt döndürdü. CodexBar’ı güncelleyip tekrar deneyin.";
 "China mainland" = "Çin ana karası";
 "Singapore" = "Singapur";
 "MiMo is rate limiting requests. Try again later." = "MiMo istek sıklığını sınırlıyor. Daha sonra tekrar deneyin.";
 "MiMo request failed. Try refreshing later." = "MiMo isteği başarısız oldu. Daha sonra yeniden yenileyin.";
 "Skip cost refresh" = "Maliyet yenilemeyi atla";
-
+"G W" = "G H";
+"C/G W" = "C/G H";
+"Gemini weekly" = "Gemini haftalık";
+"Claude/GPT weekly" = "Claude/GPT haftalık";
+"Total usage is unavailable. Sign in to Kimi in a browser or the Desktop app, then refresh." = "Toplam kullanım kullanılamıyor. Kimi'ye bir tarayıcıda veya masaüstü uygulamasında oturum açıp yenileyin.";
+"Google requires browser verification. Open gemini.google.com/usage in your signed-in browser, then refresh." = "Google, tarayıcı doğrulaması gerektiriyor. Oturum açtığınız tarayıcıda gemini.google.com/usage adresini açın, ardından yenileyin.";
 "≈ %@ credits/day" = "≈ %@ kredi/gün";

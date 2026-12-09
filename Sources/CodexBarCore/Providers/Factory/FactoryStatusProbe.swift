@@ -34,19 +34,7 @@ public enum FactoryCookieImporter {
     private static let authBaseURL = URL(string: "https://auth.factory.ai")!
     private static let apiBaseURL = URL(string: "https://api.factory.ai")!
 
-    public struct SessionInfo: Sendable {
-        public let cookies: [HTTPCookie]
-        public let sourceLabel: String
-
-        public init(cookies: [HTTPCookie], sourceLabel: String) {
-            self.cookies = cookies
-            self.sourceLabel = sourceLabel
-        }
-
-        public var cookieHeader: String {
-            self.cookies.map { "\($0.name)=\($0.value)" }.joined(separator: "; ")
-        }
-    }
+    public typealias SessionInfo = BrowserCookieImportSupport.SessionInfo<FactoryCookieImporter>
 
     /// Returns all Factory sessions across supported browsers.
     public static func importSessions(

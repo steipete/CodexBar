@@ -697,6 +697,8 @@
 /* Advanced Pane */
 "section_keyboard_shortcut" = "แป้นพิมพ์ลัด";
 "open_menu_shortcut_title" = "เปิดเมนู";
+"cycle_provider_shortcut_title" = "สลับผู้ให้บริการ";
+"cycle_provider_shortcut_subtitle" = "สลับไอคอนที่ย่ออยู่เมื่อใช้การรวมไอคอนและการเลือกปัจจุบัน เมนูจะยังปิดอยู่และโฟกัสจะคงอยู่ที่แอปของคุณ";
 "open_menu_shortcut_subtitle" = "ทริกเกอร์เมนูแถบเมนูได้จากทุกที่";
 "record_shortcut" = "บันทึกปุ่มลัด";
 "press_shortcut" = "กดปุ่มลัด";
@@ -1707,6 +1709,7 @@
 "%d DAYS" = "%d วัน";
 "%d days" = "%d วัน";
 "%d more accounts ready" = "%d มีบัญชีเพิ่มเติมพร้อมแล้ว";
+"Show fewer accounts" = "แสดงบัญชีน้อยลง";
 "%d percent" = "%d เปอร์เซ็นต์";
 "%d subscriptions" = "%d การสมัครสมาชิก";
 "%d-DAY SPEND" = "การใช้จ่าย %d วัน";
@@ -1822,7 +1825,6 @@
 "Gemini CLI login is no longer supported" = "ไม่รองรับการเข้าสู่ระบบ Gemini CLI อีกต่อไป";
 "Gemini CLI migration" = "การโยกย้าย Gemini CLI";
 "Gemini app" = "แอป Gemini";
-"Google requires browser verification. Open gemini.google.com/usage in your signed-in browser, then refresh." = "Google กำหนดให้ยืนยันผ่านเบราว์เซอร์ เปิด gemini.google.com/usage ในเบราว์เซอร์ที่คุณลงชื่อเข้าใช้อยู่ แล้วรีเฟรช";
 "Gemini CLI" = "Gemini CLI";
 "Gemini app limits use your browser account and are separate from Gemini CLI quotas." = "ขีดจำกัดของแอป Gemini ใช้กับบัญชีของคุณในเบราว์เซอร์และแยกจากโควต้าของ Gemini CLI";
 "Generated locally by CodexBar · Data through %@" = "สร้างในเครื่องโดย CodexBar · ข้อมูลถึง %@";
@@ -2723,6 +2725,7 @@
 "Cached input is included in input; reasoning is included in output." = "อินพุตที่แคชรวมอยู่ในอินพุตแล้ว และโทเค็นการให้เหตุผลรวมอยู่ในเอาต์พุตแล้ว";
 "Recent activity" = "กิจกรรมล่าสุด";
 "Sort by" = "จัดเรียงตาม";
+"Weekly reset" = "รีเซ็ตรายสัปดาห์";
 "Ascending" = "น้อยไปมาก";
 "Descending" = "มากไปน้อย";
 "Each turn includes its recorded model calls within this period. Messages sharing a turn cannot be priced separately." = "แต่ละรอบรวมคำขอโมเดลที่บันทึกในช่วงเวลานี้ ไม่สามารถคำนวณค่าใช้จ่ายแยกสำหรับข้อความในรอบเดียวกันได้";
@@ -2869,11 +2872,23 @@
 "TrustedRouter is rate limiting requests. Try again later." = "TrustedRouter กำลังจำกัดความถี่ของคำขอ ลองอีกครั้งในภายหลัง";
 "TrustedRouter request failed. Try refreshing later." = "คำขอ TrustedRouter ล้มเหลว ลองรีเฟรชอีกครั้งในภายหลัง";
 "TrustedRouter returned an unrecognized response. Update CodexBar and try again." = "TrustedRouter ส่งการตอบกลับที่ไม่รู้จัก โปรดอัปเดต CodexBar แล้วลองอีกครั้ง";
+
+"Morse" = "Morse";
+"Show Morse usage" = "แสดงการใช้งาน Morse";
+"Morse is rate limiting requests. Try again later." = "Morse กำลังจำกัดความถี่ของคำขอ ลองอีกครั้งในภายหลัง";
+"Morse request failed. Try refreshing later." = "คำขอ Morse ล้มเหลว ลองรีเฟรชอีกครั้งในภายหลัง";
+"Morse returned an unrecognized response. Update CodexBar and try again." = "Morse ส่งการตอบกลับที่ไม่รู้จัก โปรดอัปเดต CodexBar แล้วลองอีกครั้ง";
+
 "MiMo returned an unrecognized response. Update CodexBar and try again." = "MiMo ส่งการตอบกลับที่ไม่รู้จัก โปรดอัปเดต CodexBar แล้วลองอีกครั้ง";
 "China mainland" = "จีนแผ่นดินใหญ่";
 "Singapore" = "สิงคโปร์";
 "MiMo is rate limiting requests. Try again later." = "MiMo กำลังจำกัดความถี่ของคำขอ ลองอีกครั้งในภายหลัง";
 "MiMo request failed. Try refreshing later." = "คำขอ MiMo ล้มเหลว ลองรีเฟรชอีกครั้งในภายหลัง";
 "Skip cost refresh" = "ข้ามการรีเฟรชค่าใช้จ่าย";
-
+"G W" = "G สัปดาห์";
+"C/G W" = "C/G สัปดาห์";
+"Gemini weekly" = "Gemini รายสัปดาห์";
+"Claude/GPT weekly" = "Claude/GPT รายสัปดาห์";
+"Total usage is unavailable. Sign in to Kimi in a browser or the Desktop app, then refresh." = "ไม่สามารถดูการใช้งานทั้งหมดได้ ลงชื่อเข้าใช้ Kimi ในเบราว์เซอร์หรือแอปเดสก์ท็อปแล้วรีเฟรช";
+"Google requires browser verification. Open gemini.google.com/usage in your signed-in browser, then refresh." = "Google กำหนดให้ยืนยันผ่านเบราว์เซอร์ เปิด gemini.google.com/usage ในเบราว์เซอร์ที่คุณลงชื่อเข้าใช้อยู่ แล้วรีเฟรช";
 "≈ %@ credits/day" = "ประมาณ %@ เครดิต/วัน";

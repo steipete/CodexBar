@@ -362,9 +362,5 @@ public struct CodexWebDashboardStrategy: ProviderFetchStrategy {
     public func fetch(_: ProviderFetchContext) async throws -> ProviderFetchResult {
         throw ProviderFetchError.noAvailableStrategy(.codex)
     }
-
-    public func shouldFallback(on _: Error, context _: ProviderFetchContext) -> Bool {
-        false
-    }
 }
 #endif
