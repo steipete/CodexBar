@@ -73,41 +73,6 @@ struct SiliconFlowProviderTests {
 
 extension SiliconFlowProviderTests {
     @Test
-    func `render synthetic source settings when requested`() throws {
-        guard let path = ProcessInfo.processInfo.environment["CODEXBAR_SILICONFLOW_PROOF_DIR"] else { return }
-        let directory = URL(fileURLWithPath: path)
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        let fixture = try ProviderSettingsDescriptorTests().makeSettingsFixture(suite: #function)
-        fixture.settings.debugDisableKeychainAccess = false
-        let context = fixture.settingsContext(provider: .siliconflow)
-        let implementation = SiliconFlowProviderImplementation()
-        for stage in ["before", "after-auto", "after-web"] {
-            fixture.settings.updateProviderConfig(provider: .siliconflow) {
-                $0.source = stage == "after-web" ? .web : .auto
-                $0.cookieSource = .manual
-            }
-            let fields = stage == "before"
-                ? PluginAPIKeyProviderImplementation(spec: SiliconFlowProviderDescriptor.spec)
-                .settingsFields(context: context)
-                : implementation.settingsFields(context: context)
-            let pickers = stage == "before" ? [] : implementation.settingsPickers(context: context)
-            let hosting = NSHostingView(rootView: VStack(alignment: .leading, spacing: 0) {
-                Text("SiliconFlow").font(.title2.bold()).padding(20)
-                Form {
-                    ForEach(pickers) { ProviderSettingsPickerRowView(picker: $0) }
-                    ForEach(fields.filter { $0.isVisible?() ?? true }) { ProviderSettingsFieldRowView(field: $0) }
-                }.formStyle(.grouped)
-            }
-            .frame(width: 620, height: 750)
-            .environment(\.locale, Locale(identifier: "en"))
-            .preferredColorScheme(.light))
-            hosting.appearance = NSAppearance(named: .aqua)
-            let png = try #require(MenuLayoutScreenshotRenderTests.pngDataWithWindow(hosting: hosting))
-            try png.write(to: directory.appendingPathComponent("siliconflow-\(stage).png"))
-        }
-    }
-
-    @Test
     func `console links follow validated regional config before environment`() throws {
         let fixture = try ProviderSettingsDescriptorTests().makeSettingsFixture(suite: "SiliconFlowRegionalLinks")
         let env = ["SILICONFLOW_BASE_URL": "https://api.siliconflow.com/v1/"]

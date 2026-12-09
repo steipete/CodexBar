@@ -61,7 +61,6 @@
 "(System)" = "（システム）";
 "30d" = "30日";
 "7d" = "7日";
-"A managed Codex login is already running. Wait for it to finish before adding " = "管理対象の Codex ログインがすでに実行中です。完了を待ってから追加してください ";
 "API key" = "API キー";
 
 /* Future AGI provider */
@@ -87,13 +86,9 @@
 "All" = "すべて";
 "Always allow prompts" = "常にプロンプトを許可";
 "Animation pattern" = "アニメーションパターン";
-"Antigravity login is managed in the app" = "Antigravity のログインはアプリ内で管理されます";
-"Applies only to the Security.framework OAuth keychain reader." = "Security.framework の OAuth キーチェーンリーダーにのみ適用されます。";
 "Auto falls back to the next source if the preferred one fails." = "自動では、優先ソースが失敗した場合に次のソースへフォールバックします。";
 "Auto uses API first, then falls back to CLI on auth failures." = "自動では、まず API を使用し、認証に失敗した場合は CLI にフォールバックします。";
 "Auto-detect" = "自動検出";
-"Auto-refresh is off; use the menu's Refresh command." = "自動更新はオフです。メニューの「更新」コマンドを使用してください。";
-"Auto-refresh: hourly · Timeout: 10m" = "自動更新: 1時間ごと · タイムアウト: 10分";
 "Automatic" = "自動";
 "Automatic imports browser cookies and WorkOS tokens." = "自動では、ブラウザの Cookie と WorkOS トークンを読み込みます。";
 "Automatic imports browser cookies and local storage tokens." = "自動では、ブラウザの Cookie とローカルストレージのトークンを読み込みます。";
@@ -105,10 +100,6 @@
 "Automatic imports browser cookies or stored sessions." = "自動では、ブラウザの Cookie または保存済みセッションを読み込みます。";
 "Automatic imports browser cookies." = "自動では、ブラウザの Cookie を読み込みます。";
 "Automatically imports browser session cookie." = "ブラウザのセッション Cookie を自動的に読み込みます。";
-"Automatically opens CodexBar when you start your Mac." = "Mac の起動時に CodexBar を自動的に開きます。";
-"Automation" = "オートメーション";
-"Average (\\(label1) + \\(label2))" = "平均 (\\(label1) + \\(label2))";
-"Average (\\(metadata.sessionLabel) + \\(metadata.weeklyLabel))" = "平均 (\\(metadata.sessionLabel) + \\(metadata.weeklyLabel))";
 "Avoid Keychain prompts" = "キーチェーンのプロンプトを回避";
 "Balance" = "残高";
 "Cloud credits" = "クラウドクレジット";
@@ -116,25 +107,15 @@
 "Battery Saver" = "バッテリーセーバー";
 "Bordered" = "枠線あり";
 "Build" = "ビルド";
-"Built \\(buildTimestamp)" = "ビルド日時 \\(buildTimestamp)";
 "Buy Credits..." = "クレジットを購入...";
-"Buy Credits…" = "クレジットを購入…";
-"CLI paths" = "CLI パス";
 "CLI sessions" = "CLI セッション";
 "Caches" = "キャッシュ";
 "Cancel" = "キャンセル";
 "Check for Updates…" = "アップデートを確認…";
 "Check for updates automatically" = "アップデートを自動的に確認";
-"Check if you like your agents having some fun up there." = "エージェントがメニューバーで楽しく動き回るのがお好みならチェックしてください。";
-"Check provider status" = "プロバイダの状態を確認";
 "Choose Codex workspace" = "Codex ワークスペースを選択";
 "Choose the MiniMax host (global .io or China mainland .com)." = "MiniMax のホストを選択します（グローバルの .io または中国本土の .com）。";
-"Choose up to " = "選択可能数: 最大 ";
-"Choose up to \\(Self.maxOverviewProviders) providers" = "最大 \\(Self.maxOverviewProviders) 件のプロバイダを選択";
-"Choose up to \\(count) providers" = "最大 \\(count) 件のプロバイダを選択";
-"Choose what to show in the menu bar (Pace shows usage vs. expected)." = "メニューバーに表示する内容を選択します（ペースは想定に対する使用量を表示します）。";
 "Choose which Codex account CodexBar should follow." = "CodexBar が追跡する Codex アカウントを選択します。";
-"Choose which window drives the menu bar percent." = "メニューバーのパーセント表示に使用するウインドウを選択します。";
 "Chrome" = "Chrome";
 "Claude CLI not found" = "Claude CLI が見つかりません";
 "Claude binary" = "Claude バイナリ";
@@ -145,21 +126,14 @@
 "Code review" = "コードレビュー";
 "Codex CLI not found" = "Codex CLI が見つかりません";
 "Codex account login already running" = "Codex アカウントのログインがすでに実行中です";
-"Codex binary" = "Codex バイナリ";
 "Codex login failed" = "Codex のログインに失敗しました";
 "Codex login timed out" = "Codex のログインがタイムアウトしました";
-"CodexBar Lifecycle Keepalive" = "CodexBar ライフサイクルキープアライブ";
 "CodexBar can't show its menu bar icon" = "CodexBar はメニューバーアイコンを表示できません";
 "CodexBar could not read managed account storage. " = "CodexBar は管理対象アカウントのストレージを読み取れませんでした。";
-"Configure…" = "設定…";
 "Connected" = "接続済み";
-"Controls how much detail is logged." = "記録するログの詳細度を制御します。";
 "Cookie header" = "Cookie ヘッダー";
 "Cookie source" = "Cookie ソース";
 "Cookie: ..." = "Cookie: ...";
-"Cookie: \\u{2026}\\\n\\\nor paste a cURL capture from the Abacus AI dashboard" = "Cookie: \\u{2026}\\\n\\\nまたは Abacus AI ダッシュボードからの cURL キャプチャを貼り付けてください";
-"Cookie: \\u{2026}\\\n\\\nor paste the __Secure-next-auth.session-token value" = "Cookie: \\u{2026}\\\n\\\nまたは __Secure-next-auth.session-token の値を貼り付けてください";
-"Cookie: \\u{2026}\\\n\\\nor paste the kimi-auth token value" = "Cookie: \\u{2026}\\\n\\\nまたは kimi-auth トークンの値を貼り付けてください";
 "Cookie: …" = "Cookie: …";
 "CopilotDeviceFlow" = "CopilotDeviceFlow";
 "Cost" = "コスト";
@@ -191,27 +165,18 @@
 "Disconnected" = "未接続";
 "Display" = "表示";
 "Display mode" = "表示モード";
-"Display reset times as absolute clock values instead of countdowns." = "リセット時刻をカウントダウンではなく絶対時刻で表示します。";
 "Done" = "完了";
-"Effective PATH" = "有効な PATH";
 "Email" = "メールアドレス";
-"Enable Merge Icons to configure Overview tab providers." = "「アイコンを統合」を有効にすると、概要タブのプロバイダを設定できます。";
-"Enable file logging" = "ファイルへのログ記録を有効にする";
 "Enabled" = "有効";
 "Error" = "エラー";
-"Error simulation" = "エラーシミュレーション";
-"Expose troubleshooting tools in the Debug tab." = "デバッグタブにトラブルシューティングツールを表示します。";
 "Failed" = "失敗";
 "False" = "偽";
-"Fetch strategy attempts" = "取得戦略の試行";
 "Fetching" = "取得中";
 "Field" = "フィールド";
 "Field subtitle" = "フィールドのサブタイトル";
 "Finish the current managed account change before switching the system account." = "システムアカウントを切り替える前に、現在の管理対象アカウントの変更を完了してください。";
-"Force animation on next refresh" = "次回の更新時にアニメーションを強制実行";
 "Gateway region" = "ゲートウェイリージョン";
 "Gemini CLI not found" = "Gemini CLI が見つかりません";
-"Gemini/Antigravity, surfacing incidents in the icon and menu." = "Gemini/Antigravity の障害情報をアイコンとメニューに表示します。";
 "General" = "一般";
 "GitHub" = "GitHub";
 "GitHub Copilot Login" = "GitHub Copilot ログイン";
@@ -219,39 +184,23 @@
 "Hide details" = "詳細を非表示";
 "Hide personal information" = "個人情報を非表示";
 "Historical tracking" = "履歴トラッキング";
-"How often CodexBar polls providers in the background." = "CodexBar がバックグラウンドでプロバイダをポーリングする頻度です。";
 "Inactive" = "非アクティブ";
-"Install CLI" = "CLI をインストール";
 "Install the Claude CLI (npm i -g @anthropic-ai/claude-code) and try again." = "Claude CLI をインストールして（npm i -g @anthropic-ai/claude-code）、もう一度お試しください。";
 "Install the Codex CLI (npm i -g @openai/codex) and try again." = "Codex CLI をインストールして（npm i -g @openai/codex）、もう一度お試しください。";
 "Install the Gemini CLI (npm i -g @google/gemini-cli) and try again." = "Gemini CLI をインストールして（npm i -g @google/gemini-cli）、もう一度お試しください。";
 "JetBrains AI is ready" = "JetBrains AI の準備ができました";
 "JetBrains IDE" = "JetBrains IDE";
-"Keep CLI sessions alive" = "CLI セッションを維持する";
-"Keyboard shortcut" = "キーボードショートカット";
 "Keychain access" = "キーチェーンへのアクセス";
 "Keychain prompt policy" = "キーチェーンのプロンプトポリシー";
-"Last \\(name) fetch failed:" = "前回の \\(name) の取得に失敗しました:";
-"Last \\(self.store.metadata(for: self.provider).displayName) fetch failed:" = "前回の \\(self.store.metadata(for: self.provider).displayName) の取得に失敗しました:";
-"Last attempt" = "最終試行";
 "Link" = "リンク";
-"Loading animations" = "読み込み中アニメーション";
 "Loading…" = "読み込み中…";
 "Local" = "ローカル";
 "Logging" = "ログ";
 "Login failed" = "ログインに失敗しました";
-"Login shell PATH (startup capture)" = "ログインシェルの PATH（起動時に取得）";
 "Login timed out" = "ログインがタイムアウトしました";
-"MCP details" = "MCP の詳細";
 "Managed Codex accounts unavailable" = "管理対象の Codex アカウントを利用できません";
-"Managed account storage is unreadable. Live account access is still available, " = "管理対象アカウントのストレージを読み取れません。ライブアカウントへのアクセスは引き続き利用できます。";
 "Manual" = "手動";
-"May your tokens never run out—keep agent limits in view." = "トークンが尽きませんように — エージェントの上限を常に見守りましょう。";
 "Menu bar" = "メニューバー";
-"Menu bar auto-shows the provider closest to its rate limit." = "メニューバーには、レート制限に最も近いプロバイダが自動的に表示されます。";
-"Menu bar metric" = "メニューバーの指標";
-"Menu bar shows percent" = "メニューバーにパーセントを表示";
-"Menu content" = "メニューの内容";
 "Merge Icons" = "アイコンを統合";
 "Never prompt" = "プロンプトを表示しない";
 "No" = "いいえ";
@@ -259,17 +208,13 @@
 "No JetBrains IDE detected" = "JetBrains IDE が検出されません";
 "No cost history data." = "コスト履歴データがありません。";
 "No data available" = "データがありません";
-"No data yet" = "まだデータがありません";
 "Workspaces" = "ワークスペース";
-"No enabled providers available for Overview." = "概要に表示できる有効なプロバイダがありません。";
 "No providers selected" = "プロバイダが選択されていません";
 "No token accounts yet." = "トークンアカウントはまだありません。";
 "No usage breakdown data." = "使用量の内訳データがありません。";
 "None" = "なし";
 "Notifications" = "通知";
-"Notifies when the 5-hour session quota hits 0% and when it becomes " = "5時間セッションのクォータが 0% になったとき、および再び利用可能になったときに通知します ";
 "OK" = "OK";
-"Obscure email addresses in the menu bar and menu UI." = "メニューバーとメニュー UI でメールアドレスを伏せ字にします。";
 "Off" = "オフ";
 "Offline" = "オフライン";
 "On" = "オン";
@@ -278,7 +223,6 @@
 "Open" = "開く";
 "Open API Keys" = "API キーを開く";
 "Open Amp Settings" = "Amp の設定を開く";
-"Open Antigravity to sign in, then refresh CodexBar." = "Antigravity を開いてサインインしてから、CodexBar を更新してください。";
 "Open Browser" = "ブラウザを開く";
 "Open Coding Plan" = "コーディングプランを開く";
 "Open Console" = "コンソールを開く";
@@ -289,7 +233,6 @@
 "Open Terminal" = "ターミナルを開く";
 "Open Usage Page" = "使用状況ページを開く";
 "Open Warp API Key Guide" = "Warp API キーガイドを開く";
-"Open menu" = "メニューを開く";
 "Open token file" = "トークンファイルを開く";
 "OpenAI cookies" = "OpenAI の Cookie";
 "OpenAI web extras" = "OpenAI Web 追加情報";
@@ -299,12 +242,9 @@
 "Options" = "オプション";
 "Override auto-detection with a custom IDE base path" = "カスタムの IDE ベースパスで自動検出を上書き";
 "Overview" = "概要";
-"Overview rows always follow provider order." = "概要の行は常にプロバイダの順序に従います。";
-"Overview tab providers" = "概要タブのプロバイダ";
 "Paste API key…" = "API キーを貼り付け…";
 "Paste API token…" = "API トークンを貼り付け…";
 "Paste key…" = "キーを貼り付け…";
-"Paste sessionKey or OAuth token…" = "sessionKey または OAuth トークンを貼り付け…";
 "Paste the Cookie header from a request to admin.mistral.ai. " = "admin.mistral.ai へのリクエストの Cookie ヘッダーを貼り付けてください。";
 "Paste token…" = "トークンを貼り付け…";
 "Personal" = "個人";
@@ -313,66 +253,26 @@
 "Placeholder" = "プレースホルダ";
 "Plan" = "プラン";
 "Plan Usage" = "プラン使用状況";
-"Play full-screen confetti when weekly usage resets." = "週間使用量がリセットされたときに全画面の紙吹雪を表示します。";
-"Polls OpenAI/Claude status pages and Google Workspace for " = "OpenAI/Claude のステータスページと Google Workspace をポーリングして、";
-"Prevents any Keychain access while enabled." = "有効にすると、キーチェーンへのアクセスをすべて防ぎます。";
-"Primary (API key limit)" = "プライマリ（API キー上限）";
-"Primary (\\(label))" = "プライマリ (\\(label))";
-"Primary (\\(metadata.sessionLabel))" = "プライマリ (\\(metadata.sessionLabel))";
-"Probe logs" = "プローブログ";
-"Progress bars fill as you consume quota (instead of showing remaining)." = "プログレスバーは（残量表示ではなく）クォータの消費に応じて満たされていきます。";
 "Provider" = "プロバイダ";
 "Providers" = "プロバイダ";
-"Quit CodexBar" = "CodexBar を終了";
-"Random (default)" = "ランダム（デフォルト）";
-"Reads local usage logs. Shows today + last 30 days cost in the menu." = "ローカルの使用ログを読み取り、今日のコストと選択した履歴期間のコストをメニューに表示します。";
 "Refresh" = "更新";
-"Refresh cadence" = "更新間隔";
 "Remote" = "リモート";
 "Remove" = "削除";
-"Remove Codex account?" = "Codex アカウントを削除しますか？";
-"Remove \\(account.email) from CodexBar? Its managed Codex home will be deleted." = "\\(account.email) を CodexBar から削除しますか？管理対象の Codex ホームは削除されます。";
-"Remove \\(email) from CodexBar? Its managed Codex home will be deleted." = "\\(email) を CodexBar から削除しますか？管理対象の Codex ホームは削除されます。";
-"Remove selected account" = "選択したアカウントを削除";
-"Replace critter bars with provider branding icons and a percentage." = "クリッターバーをプロバイダのブランドアイコンとパーセント表示に置き換えます。";
-"Replay selected animation" = "選択したアニメーションを再生";
-"Requires authentication via GitHub Device Flow." = "GitHub Device Flow による認証が必要です。";
-"Resets: \\(reset)" = "リセット: \\(reset)";
 "Rolling five-hour limit" = "5時間のローリング上限";
 "Search hourly" = "1時間ごとに検索";
-"Secondary (\\(label))" = "セカンダリ (\\(label))";
-"Secondary (\\(metadata.weeklyLabel))" = "セカンダリ (\\(metadata.weeklyLabel))";
-"Select a provider" = "プロバイダを選択";
 "Select the IDE to monitor" = "監視する IDE を選択";
 "Session quota notifications" = "セッションクォータ通知";
 "Session tokens" = "セッショントークン";
 "provider_section_connection" = "接続";
 "provider_section_menu_bar" = "メニューバー";
-"Show Codex Credits and Claude Extra usage sections in the menu." = "Codex クレジットと Claude 追加使用量のセクションをメニューに表示します。";
-"Show Debug Settings" = "デバッグ設定を表示";
-"Show all token accounts" = "すべてのトークンアカウントを表示";
-"Show cost summary" = "コスト概要を表示";
-"Show credits + extra usage" = "クレジットと追加使用量を表示";
 "Show details" = "詳細を表示";
-"Show most-used provider" = "最も使用中のプロバイダを表示";
-"Show provider icons in the switcher (otherwise show a weekly progress line)." = "切替バーにプロバイダのアイコンを表示します（オフの場合は週間進捗ラインを表示します）。";
-"Show reset time as clock" = "リセット時刻を時計表示";
-"Show usage as used" = "使用量を消費分で表示";
-"Sign in via button below" = "下のボタンからサインイン";
-"Skip teardown between probes (debug-only)." = "プローブ間のティアダウンをスキップします（デバッグ専用）。";
-"Stack token accounts in the menu (otherwise show an account switcher bar)." = "メニューにトークンアカウントを積み重ねて表示します（オフの場合はアカウント切替バーを表示します）。";
-"Start at Login" = "ログイン時に起動";
 "Status" = "ステータス";
-"Store Claude sessionKey cookies or OAuth access tokens." = "Claude の sessionKey Cookie または OAuth アクセストークンを保存します。";
 "Store multiple Abacus AI Cookie headers." = "複数の Abacus AI Cookie ヘッダーを保存します。";
 "Store multiple Augment Cookie headers." = "複数の Augment Cookie ヘッダーを保存します。";
 "Store multiple Cursor Cookie headers." = "複数の Cursor Cookie ヘッダーを保存します。";
-"Store multiple Factory Cookie headers." = "複数の Factory Cookie ヘッダーを保存します。";
 "Store multiple MiniMax Cookie headers." = "複数の MiniMax Cookie ヘッダーを保存します。";
 "Store multiple Mistral Cookie headers." = "複数の Mistral Cookie ヘッダーを保存します。";
-"Store multiple Ollama Cookie headers." = "複数の Ollama Cookie ヘッダーを保存します。";
 "Store multiple OpenCode Cookie headers." = "複数の OpenCode Cookie ヘッダーを保存します。";
-"Store multiple OpenCode Go Cookie headers." = "複数の OpenCode Go Cookie ヘッダーを保存します。";
 "Stored in the CodexBar config file." = "CodexBar の設定ファイルに保存されます。";
 "Stored in ~/.codexbar/config.json. " = "~/.codexbar/config.json に保存されます。 ";
 "Stored in ~/.codexbar/config.json. Paste the key from the Synthetic dashboard." = "~/.codexbar/config.json に保存されます。Synthetic ダッシュボードのキーを貼り付けてください。";
@@ -380,64 +280,33 @@
 "Stored in ~/.codexbar/config.json. Paste your MiniMax API key." = "~/.codexbar/config.json に保存されます。MiniMax API キーを貼り付けてください。";
 "Stored in ~/.codexbar/config.json. You can also provide KILO_API_KEY or " = "~/.codexbar/config.json に保存されます。KILO_API_KEY を指定することもできます。または ";
 "Stores local Codex usage history (8 weeks) to personalize Pace predictions." = "ローカルの Codex 使用履歴（8 週間分）を保存して、ペース予測をパーソナライズします。";
-"Surprise me" = "サプライズ";
-"Switcher shows icons" = "切替バーにアイコンを表示";
-"Symlink CodexBarCLI to /usr/local/bin and /opt/homebrew/bin as codexbar." = "CodexBarCLI を codexbar として /usr/local/bin と /opt/homebrew/bin にシンボリックリンクします。";
 "System" = "システム";
-"Temporarily shows the loading animation after the next refresh." = "次回の更新後に読み込みアニメーションを一時的に表示します。";
 "terminal_app_subtitle" = "「ターミナルを開く」アクションで使用するターミナル";
 "terminal_app_title" = "デフォルトのターミナル";
-"Tertiary (\\(label))" = "第3（\\(label)）";
-"Tertiary (\\(tertiaryTitle))" = "第3（\\(tertiaryTitle)）";
 "The default Codex account on this Mac." = "この Mac のデフォルトの Codex アカウントです。";
 "Toggle" = "切り替え";
 "Toggle subtitle" = "サブタイトルを切り替え";
 "Token" = "トークン";
-"Trigger the menu bar menu from anywhere." = "どこからでもメニューバーのメニューを開きます。";
 "True" = "本当";
-"Twitter" = "Twitter";
 "Unsupported" = "未対応";
-"Update Channel" = "アップデートチャンネル";
 "Updated" = "更新済み";
 "Updates unavailable in this build." = "このビルドではアップデートを利用できません。";
 "Usage" = "使用量";
 "Usage breakdown" = "使用量の内訳";
-"Usage history (30 days)" = "使用履歴";
 "Usage source" = "使用量の取得元";
-"Use BigModel for the China mainland endpoints (open.bigmodel.cn)." = "中国本土向けエンドポイント（open.bigmodel.cn）には BigModel を使用します。";
-"Use a single menu bar icon with a provider switcher." = "プロバイダ切替付きの単一のメニューバーアイコンを使用します。";
 "Use international or China mainland console gateways for quota fetches." = "クォータ取得に国際版または中国本土版のコンソールゲートウェイを使用します。";
 "Version" = "バージョン";
-"Version \\(self.versionString)" = "バージョン \\(self.versionString)";
-"Version \\(version)" = "バージョン \\(version)";
-"Version \\(versionString)" = "バージョン \\(versionString)";
 "Vertex AI Login" = "Vertex AI ログイン";
 "Wait for the current managed Codex login to finish before adding another account." = "別のアカウントを追加する前に、現在のマネージド Codex ログインが完了するまでお待ちください。";
 "Waiting for Authentication..." = "認証を待機中...";
 "Website" = "Web サイト";
-"Weekly limit confetti" = "週間上限の紙吹雪";
 "Weekly token limit" = "週間トークン上限";
 "Weekly usage" = "週間使用量";
 "Weekly usage unavailable for this account." = "このアカウントでは週間使用量を取得できません。";
-"Window: \\(window)" = "ウインドウ: \\(window)";
-"Write logs to \\(self.fileLogPath) for debugging." = "デバッグ用にログを \\(self.fileLogPath) に書き込みます。";
 "Yes" = "はい";
-"\\(detail.modelCode): \\(usage)" = "\\(detail.modelCode): \\(usage)";
-"\\(name): \\(truncated)" = "\\(name): \\(truncated)";
-"\\(name): \\(updated) · 30d \\(cost)" = "\\(name): \\(updated) · 30日 \\(cost)";
-"\\(name): fetching…\\(elapsed)" = "\\(name): 取得中…\\(elapsed)";
-"\\(name): last attempt \\(when)" = "\\(name): 最終試行 \\(when)";
-"\\(name): no data yet" = "\\(name): データなし";
-"\\(name): unsupported" = "\\(name): 未対応";
-"all browsers" = "すべてのブラウザ";
-"available again." = "再び利用可能になりました。";
 "built_format" = "ビルド: %@";
-"copilot_complete_in_browser" = "ブラウザでサインインを完了してください。";
 "copilot_device_code" = "デバイスコードをクリップボードにコピーしました: %1$@\n\n確認先: %2$@";
-"copilot_device_code_copied" = "デバイスコードをコピーしました。";
-"copilot_verify_at" = "%@ で確認してください";
 "copilot_waiting_text" = "ブラウザでサインインを完了してください。\nサインインが完了すると、このウインドウは自動的に閉じます。";
-"copilot_window_closes_auto" = "サインインが完了すると、このウインドウは自動的に閉じます。";
 "cost_status_error" = "%1$@: %2$@";
 "cost_status_fetching" = "%1$@: 取得中… %2$@";
 "cost_status_last_attempt" = "%1$@: 最終試行 %2$@";
@@ -452,21 +321,12 @@
 "jetbrains_detected_select" = "検出: %@。設定でお使いの IDE を選択してから、CodexBar を更新してください。";
 "last_fetch_failed_with_provider" = "前回の %@ の取得に失敗しました:";
 "last_spend" = "直近の支出: %@";
-"mcp_model_usage" = "%1$@: %2$@";
-"mcp_resets" = "リセット: %@";
-"mcp_window" = "ウインドウ: %@";
-"metric_average" = "平均（%1$@ + %2$@）";
-"metric_primary" = "プライマリ（%@）";
-"metric_secondary" = "セカンダリ（%@）";
-"metric_tertiary" = "第3（%@）";
 "multiple_workspaces_found" = "CodexBar は %@ の複数のワークスペースを見つけました。追加するワークスペースを選択してください。";
 "ory_session_…=…; csrftoken=…" = "ory_session_…=…; csrftoken=…";
 "overview_choose_providers" = "最大 %@ 個のプロバイダを選択";
 "remove_account_message" = "%@ を CodexBar から削除しますか？マネージド Codex ホームも削除されます。";
 "version_format" = "バージョン %@";
 "vertex_ai_login_instructions" = "Vertex AI の使用状況を追跡するには、Google Cloud で認証してください。\n\n1. ターミナルを開く\n2. 実行: gcloud auth application-default login\n3. ブラウザの指示に従ってサインイン\n4. プロジェクトを設定: gcloud config set project PROJECT_ID\n\n今すぐターミナルを開きますか？";
-"workspaceID is set but only opencode, opencodego, and deepgram support workspaceID." = "workspaceID が設定されていますが、workspaceID に対応しているのは opencode、opencodego、deepgram のみです。";
-"© 2026 Peter Steinberger. MIT License." = "© 2026 Peter Steinberger. MIT License。";
 
 /* General Pane */
 "section_system" = "システム";
@@ -502,9 +362,7 @@
 "language_italian" = "イタリア語";
 "language_polish" = "ポーランド語";
 "start_at_login_title" = "ログイン時に起動";
-"start_at_login_subtitle" = "Mac の起動時に CodexBar を自動的に開きます。";
 "show_cost_summary_subtitle" = "ローカルの使用ログを読み取り、今日分と選択した履歴期間をメニューに表示します。";
-"cost_summary_style_title" = "表示スタイル";
 "cost_summary_style_inline" = "インラインのみ";
 "cost_summary_style_submenu" = "サブメニューのみ";
 "cost_summary_style_both" = "両方";
@@ -513,7 +371,6 @@
 "cost_summary_style_both_help" = "メインメニューの概要と詳細なコストサブメニューの両方を表示します。";
 "Month to date" = "今月の累計";
 "cost_history_window_title" = "履歴期間";
-"cost_history_window_help" = "メニューに表示するローカル使用ログの日数を設定します。";
 "cost_history_days_title" = "履歴期間: %d 日";
 "cost_auto_refresh_info" = "自動更新: グローバル間隔（最短 5 分）· タイムアウト: 10 分";
 "cost_comparison_periods_title" = "短い比較期間を表示";
@@ -521,7 +378,6 @@
 "refresh_interval_title" = "更新間隔";
 "manual_refresh_hint" = "自動更新はオフです。メニューの「更新」コマンドを使用してください。";
 "refresh_on_open_title" = "メニューを開いたときに更新";
-"refresh_on_open_subtitle" = "メニューを開くたびに、すべてのプロバイダーの最新の使用状況を取得します。";
 "check_provider_status_title" = "プロバイダのステータスを確認";
 "check_provider_status_subtitle" = "OpenAI/Claude のステータスページと Gemini/Antigravity 用の Google Workspace をポーリングし、障害情報をアイコンとメニューに表示します。";
 "credential_expiry_notifications_title" = "認証情報の有効期限";
@@ -563,7 +419,6 @@
 "limit_reset_notification_title" = "%1$@ の%2$@上限がリセットされました";
 "limit_reset_notification_body" = "新しいクォータが利用可能です。";
 "limit_reset_notification_body_with_account" = "アカウント %@。新しいクォータが利用可能です。";
-"quota_warning_warn_at" = "警告する残量";
 "quota_warning_global_threshold_subtitle" = "プロバイダ側で上書きされない限り、セッションおよび週間ウインドウの残量パーセントに適用されます。";
 "quota_warning_sound" = "通知音を再生";
 "quota_warning_onscreen_alert" = "画面上にテキストアラートを表示";
@@ -571,14 +426,9 @@
 "quota_warning_provider_disabled" = "クォータ警告通知と使用量バーのマーカーはオフです。保存済みの設定を編集するには、どちらかをオンにしてください。";
 "quota_warning_provider_markers_only" = "クォータ警告通知はグローバルでオフです。これらの設定は引き続き使用量バーのマーカーを制御します。";
 "quota_warning_global" = "グローバル";
-"quota_warning_customize_thresholds" = "%@ のしきい値をカスタマイズ";
-"quota_warning_enable_warnings" = "%@ の警告を有効にする";
-"quota_warning_window_warn_at" = "%@ の警告残量";
 "quota_warning_off" = "オフ";
 "quota_warning_inherited" = "継承: %@";
 "quota_warning_depleted_only" = "枯渇時のみ";
-"quota_warning_upper" = "高め";
-"quota_warning_lower" = "下限";
 "quota_warning_warning" = "警告";
 "quota_warning_critical" = "重大";
 "apply" = "適用";
@@ -595,7 +445,6 @@
 "tab_debug" = "デバッグ";
 
 /* Providers Pane */
-"select_a_provider" = "プロバイダを選択";
 "cancel" = "キャンセル";
 "last_fetch_failed" = "前回の取得に失敗";
 "usage_not_fetched_yet" = "使用量は未取得";
@@ -612,11 +461,7 @@
 "unsafe_managed_home" = "CodexBar は想定外のマネージドホームパスの変更を拒否しました: %@";
 "menu_bar_metric_title" = "メニューバーの指標";
 "menu_bar_metric_subtitle" = "メニューバーのパーセント表示に使用するウインドウを選択します。";
-"menu_bar_metric_subtitle_deepseek" = "DeepSeek の残高をメニューバーに表示します。";
-"menu_bar_metric_subtitle_moonshot" = "Moonshot / Kimi API の残高をメニューバーに表示します。";
-"menu_bar_metric_subtitle_mistral" = "今月の Mistral API 支出をメニューバーに表示します。";
 "automatic" = "自動";
-"primary_api_key_limit" = "プライマリ（API キー上限）";
 
 /* Display Pane */
 "menu_bar_style_title" = "メニューバーのスタイル";
@@ -644,14 +489,11 @@
 "merged_icon_style_stacked" = "積み重ね";
 "merge_icon_stacked_top_provider_title" = "上段";
 "merge_icon_stacked_bottom_provider_title" = "下段";
-"display_mode_title" = "表示モード";
-"display_mode_subtitle" = "メニューバーに表示する内容を選択します（ペースは使用量と想定値の比較を表示します）。";
 "show_quota_warning_markers_title" = "クォータ警告マーカーを表示";
 "show_quota_warning_markers_subtitle" = "クォータ警告が設定されている場合、使用量バーにしきい値の目盛りを描画します。";
 "show_pace_title" = "ペースを表示";
 "show_pace_subtitle" = "使用状況バーに、予定より進んでいるか遅れているかを示す線と予測テキストを表示します。";
 "weekly_progress_work_days_title" = "週間進捗の作業日";
-"weekly_progress_work_days_subtitle" = "週間使用量バーの目盛りとペース計算に使用する作業日を設定します。";
 "workday_tick_appearance_title" = "稼働日の目盛りの表示";
 "workday_tick_appearance_subtitle" = "週間使用量バーで稼働日の境界をどのように表示するか選択します。";
 "workday_tick_appearance_hidden" = "非表示";
@@ -659,11 +501,9 @@
 "workday_tick_appearance_high_contrast" = "高コントラスト";
 "show_provider_changelog_links_title" = "プロバイダの変更履歴リンクを表示";
 "highlight_menu_cards_on_hover_title" = "ホバー時にメニューカードをハイライト";
-"show_provider_changelog_links_subtitle" = "対応する CLI ベースのプロバイダのリリースノートへのリンクをメニューに追加します。";
 "show_credits_extra_usage_title" = "クレジットと追加使用量を表示";
 "show_credits_extra_usage_subtitle" = "対応プロバイダーのクレジットと追加使用量を表示します。";
 "multi_account_layout_title" = "複数アカウントのレイアウト";
-"multi_account_layout_subtitle" = "セグメント式のアカウント切替か、積み重ね式のアカウントカードを選択します。";
 "multi_account_layout_segmented" = "セグメント";
 "multi_account_layout_stacked" = "スタック";
 "overview_tab_providers_title" = "概要タブのプロバイダ";
@@ -677,7 +517,6 @@
 "agent_sessions_remote_subtitle" = "リモートホストを検出して接続します。このMacのみを監視するにはオフにしてください。";
 "agent_sessions_subtitle" = "ローカルおよび SSH で検出された Codex と Claude Code のセッションをメニューに表示します。";
 "agent_sessions_hosts_title" = "追加の SSH ホスト";
-"agent_sessions_footer" = "tailnet 上の Mac は自動的に検出されます。ローカルセッションは 30 秒ごと、リモートホストは 60 秒ごと、およびメニューを開いたときに更新されます。";
 "agent_session_labels_title" = "セッションラベル";
 "agent_session_labels_subtitle" = "エージェントセッションの名前の付け方を選択します。";
 "agent_session_label_project" = "プロジェクト";
@@ -688,7 +527,6 @@
 /* Advanced Pane */
 "section_keyboard_shortcut" = "キーボードショートカット";
 "open_menu_shortcut_title" = "メニューを開く";
-"open_menu_shortcut_subtitle" = "どこからでもメニューバーのメニューを開きます。";
 "record_shortcut" = "キーを記録";
 "press_shortcut" = "キーを押してください";
 "install_cli" = "CLI をインストール";
@@ -706,7 +544,6 @@
 "Source %d" = "ソース %d";
 "show_provider_storage_usage_title" = "プロバイダのストレージ使用量を表示";
 "show_provider_storage_usage_subtitle" = "ローカルディスクの使用量をメニューに表示します。既知のプロバイダ所有パスをバックグラウンドでスキャンします。";
-"section_keychain_access" = "キーチェーンアクセス";
 "keychain_access_caption" = "キーチェーンの読み書きをすべて無効にします。「常に許可」をクリックしても macOS が「Chrome/Brave/Edge Safe Storage」のプロンプトを表示し続ける場合に使用してください。有効中はブラウザの Cookie 読み込みが利用できないため、プロバイダで Cookie ヘッダーを手動で貼り付けてください。CLI 経由の Claude/Codex OAuth は引き続き動作します。";
 "disable_keychain_access_title" = "キーチェーンアクセスを無効にする";
 "disable_keychain_access_subtitle" = "有効中はキーチェーンへのアクセスを一切行いません。";
@@ -819,8 +656,6 @@
 "display_mode_pace_desc" = "ペースインジケータを表示（例: +5%）";
 "display_mode_both_desc" = "パーセンテージとペースの両方を表示（例: 45% · +5%）";
 "display_mode_reset_time_desc" = "選択した指標のリセット時刻を表示（例: ↻ 15:56）";
-"menu_bar_reset_when_exhausted_title" = "クォータを使い切ったらリセット時刻を表示";
-"menu_bar_reset_when_exhausted_subtitle" = "残り0%のとき、パーセントの代わりにリセットまでの時間を表示します";
 
 /* Provider status */
 "status_operational" = "正常稼働中";
@@ -853,13 +688,10 @@
 "codex_api_estimate_hint" = "トークン使用量からの見積もり · サブスクリプションの請求額ではありません";
 "cost_data_explanation" = "コストはプロバイダーから報告される場合と、トークン使用量を公開 API 価格で換算して見積もられる場合があります。見積もりはサブスクリプション料金ではありません。";
 "No JetBrains IDE with AI Assistant detected. Install a JetBrains IDE and enable AI Assistant." = "AI Assistant 対応の JetBrains IDE が検出されませんでした。JetBrains IDE をインストールし、AI Assistant を有効にしてください。";
-"OpenRouter API token not configured. Set OPENROUTER_API_KEY environment variable or configure in Settings." = "OpenRouter API トークンが設定されていません。環境変数 OPENROUTER_API_KEY を設定するか、設定で構成してください。";
 "z.ai API token not found. Set apiKey in ~/.codexbar/config.json or Z_AI_API_KEY." = "z.ai API トークンが見つかりません。~/.codexbar/config.json の apiKey または Z_AI_API_KEY を設定してください。";
 "Missing DeepSeek API key." = "DeepSeek API キーがありません。";
-"%@ is unavailable in the current environment." = "%@ は現在の環境では利用できません。";
 "All Systems Operational" = "全システム正常稼働中";
 "Last 30 days" = "過去30日間";
-"Last 30 days:" = "過去30日間:";
 "This month" = "今月";
 "Store multiple OpenAI API keys." = "複数の OpenAI API キーを保存します。";
 "Admin API key" = "管理者 API キー";
@@ -876,7 +708,6 @@
 "Credits unavailable; keep Codex running to refresh." = "クレジット情報を取得できません。更新するには Codex を実行したままにしてください。";
 "No available fetch strategy for minimax." = "minimax に利用可能な取得戦略がありません。";
 "No OpenCode session cookies found in browsers." = "ブラウザに OpenCode のセッション Cookie が見つかりません。";
-"No available fetch strategy for %@." = "%@ に利用可能な取得戦略がありません。";
 "Today" = "今日";
 "Today tokens" = "今日のトークン";
 "30d cost" = "過去30日間のコスト";
@@ -924,25 +755,15 @@
 "This week" = "今週";
 "Current window" = "現在のウィンドウ";
 "Last week" = "先週";
-"%d weeks ago" = "%d週間前";
 "Previous window" = "前のウィンドウ";
 "%d windows ago" = "%dウィンドウ前";
 "Recent windows" = "最近のウィンドウ";
 "Week" = "週";
 "Month" = "月";
 "Models" = "モデル";
-"24h tokens" = "24時間のトークン";
-"Latest hour" = "直近1時間";
-"Peak hour" = "ピーク時間帯";
 "Top method" = "最多使用メソッド";
 "30d cash" = "過去30日間の支出";
-"30d billing history from MiniMax web session" = "MiniMax Web セッションからの30日間の請求履歴";
 "AWS Cost Explorer billing can lag." = "AWS Cost Explorer の請求情報は反映が遅れることがあります。";
-"Rate limit: %d / %@" = "レート制限: %d / %@";
-"Key remaining" = "キーの残量";
-"No limit set for the API key" = "API キーに上限が設定されていません";
-"API key limit unavailable right now" = "API キーの上限は現在取得できません";
-"This month: %@ tokens" = "今月: %@ トークン";
 "No utilization data yet." = "使用率データはまだありません。";
 "No %@ utilization data yet." = "%@ の使用率データはまだありません。";
 "%@: %@%% used" = "%@: %@%% 使用済み";
@@ -955,22 +776,16 @@
 "Switch Account..." = "アカウントを切り替え...";
 "Update ready, restart now?" = "アップデートの準備ができました。今すぐ再起動しますか？";
 "Daily" = "日別";
-"Hourly Tokens" = "時間別トークン";
 "No data" = "データなし";
 "No usage breakdown data available." = "使用状況の内訳データがありません。";
 
 "Today: %@ · %@ tokens" = "今日: %@ · %@ トークン";
 "Today: %@" = "今日: %@";
-"Today: %@ tokens" = "今日: %@ トークン";
-"Last 30 days: %@ · %@ tokens" = "過去30日間: %@ · %@ トークン";
-"Last 30 days: %@" = "過去30日間: %@";
-"Est. total (30d): %@" = "推定合計（30日間）: %@";
 "Est. total (%@): %@" = "推定合計（%@）: %@";
 "Hover a bar for details" = "バーにポインタを合わせると詳細が表示されます";
 "%@: %@ · %@ tokens" = "%@: %@ · %@ トークン";
 "No providers selected for Overview." = "概要に表示するプロバイダが選択されていません。";
 "No overview data available." = "概要データがありません。";
-"Auto uses the local IDE API first, then Google OAuth when the IDE is closed." = "自動では、まずローカルの IDE API を使用し、IDE が閉じている場合は Google OAuth を使用します。";
 "Login with Google" = "Google でログイン";
 
 /* Popup panels */
@@ -994,7 +809,6 @@
 "CodexBar is up to date" = "CodexBar は最新です";
 "Checking for updates…" = "アップデートを確認中…";
 "Updating with Homebrew…" = "Homebrew でアップデート中…";
-"Homebrew update failed. You can run this command in Terminal instead:" = "Homebrew でのアップデートに失敗しました。代わりにターミナルで次のコマンドを実行できます:";
 "Copy error" = "エラーをコピー";
 "Copy path" = "パスをコピー";
 "Extra usage spent" = "追加使用分の支出";
@@ -1005,8 +819,6 @@
 "%@ of %@ credits left" = "クレジット残り %@ / %@";
 "of %@" = "/ %@";
 "%@ of %@ bonus credits left" = "ボーナスクレジット残り %@ / %@";
-"%@ / %@ (%@ remaining)" = "%@ / %@（残り %@）";
-"%@/%@ left" = "残り %@/%@";
 "Gemini Flash" = "Gemini Flash";
 "Regenerates %@" = "%@に再生成";
 "used after next regen" = "次回再生成後の使用率";
@@ -1026,7 +838,6 @@
 "%.0f%% used" = "%.0f%% 使用済み";
 "Usage history (today)" = "使用履歴（今日）";
 "Usage history (%d days)" = "使用履歴（%d日間）";
-"%d percent remaining" = "残り %d パーセント";
 "Unknown" = "不明";
 "stale data" = "古いデータ";
 "No credits history data." = "クレジット履歴データがありません。";
@@ -1039,25 +850,14 @@
 "%d days of cost data" = "%d日間のコストデータ";
 "Plan utilization chart" = "プラン使用率チャート";
 "%d utilization samples" = "%d 件の使用率サンプル";
-"Hourly Usage" = "時間別使用量";
 "Usage remaining" = "残りの使用量";
 "Usage used" = "使用済みの使用量";
-"API key verified. Cloud quotas need browser cookies. Sign in to Ollama." = "APIキーを確認しました。CloudクォータにはブラウザCookieが必要です。Ollamaにサインインしてください。";
-"Last 30 days: %@ tokens" = "過去30日間: %@ トークン";
 "7d spend" = "7日間の支出";
 "30d spend" = "過去30日間の支出";
 "Cache read" = "キャッシュ読み取り";
-"Claude Admin API 30 day spend trend" = "Claude Admin API の30日間支出推移";
-"OpenRouter API key spend trend" = "OpenRouter API キーの支出推移";
-"z.ai hourly token trend" = "z.ai の時間別トークン推移";
-"MiniMax 30 day token usage trend" = "MiniMax の30日間トークン使用量推移";
 "Today cash" = "本日の現金";
-"DeepSeek 30 day token usage trend" = "DeepSeek の30日間トークン使用量推移";
-"cache-hit input" = "キャッシュヒット入力";
-"cache-miss input" = "キャッシュミス入力";
 "output" = "出力";
 "Requests" = "リクエスト";
-"Reported by OpenAI Admin API organization usage." = "OpenAI Admin API の組織使用量から報告されています。";
 "Reported by Mistral billing usage." = "Mistral の請求使用量から報告されています。";
 "Google OAuth" = "Google OAuth";
 "Add accounts via GitHub OAuth Device Flow on the selected host." = "選択したホスト上で GitHub OAuth Device Flow を使ってアカウントを追加します。";
@@ -1091,7 +891,6 @@
 "Manual cleanup: temporary data" = "手動クリーンアップ: 一時データ";
 "Clearing removes local temporary provider data." = "消去すると、ローカルのプロバイダ一時データが削除されます。";
 "Total: %@" = "合計: %@";
-"%d more items" = "他 %d 件の項目";
 "Cleanup ideas" = "クリーンアップの候補";
 "%d unreadable item(s) skipped" = "読み取れない項目 %d 件をスキップしました";
 
@@ -1110,15 +909,6 @@
 "Weekly" = "週間";
 "not detected" = "未検出";
 "Estimated from local Codex logs for the selected account." = "選択したアカウントのローカル Codex ログから推定しています。";
-"minimax_usage_amount_format" = "使用量: %@ / %@";
-"minimax_used_percent_format" = "使用済み %@";
-"minimax_service_text_generation" = "テキスト生成";
-"minimax_service_text_to_speech" = "音声合成";
-"minimax_service_music_generation" = "音楽生成";
-"minimax_service_image_generation" = "画像生成";
-"minimax_service_lyrics_generation" = "歌詞生成";
-"minimax_service_coding_plan_vlm" = "コーディングプラン VLM";
-"minimax_service_coding_plan_search" = "コーディングプラン検索";
 
 /* Additional provider settings and alerts */
 "%@ is waiting for permission" = "%@ は許可を待っています";
@@ -1128,7 +918,6 @@
 "4 days" = "4日間";
 "5 days" = "5日間";
 "7 days" = "7日間";
-"API key verifies Ollama Cloud access; cookies still expose quota limits." = "API キーで Ollama Cloud へのアクセスを確認できますが、クォータ上限の取得には引き続き Cookie が必要です。";
 "AWS access key ID. Can also be set with AWS_ACCESS_KEY_ID." = "AWS アクセスキー ID。AWS_ACCESS_KEY_ID でも設定できます。";
 "AWS region. Can also be set with AWS_REGION." = "AWS リージョン。AWS_REGION でも設定できます。";
 "AWS secret access key. Can also be set with AWS_SECRET_ACCESS_KEY." = "AWS シークレットアクセスキー。AWS_SECRET_ACCESS_KEY でも設定できます。";
@@ -1140,7 +929,6 @@
 "Auth source" = "認証ソース";
 "Automatic imports browser cookies from Xiaomi MiMo." = "自動では Xiaomi MiMo のブラウザ Cookie を読み込みます。";
 "Automatic imports Windsurf session data from Chromium browser localStorage." = "自動では Chromium ブラウザの localStorage から Windsurf セッションデータを読み込みます。";
-"Automatic imports browser cookies from Bailian." = "自動では Bailian のブラウザ Cookie を読み込みます。";
 "Automatically imports browser cookies." = "ブラウザの Cookie を自動的に読み込みます。";
 "Automatically imports browser session cookies." = "ブラウザのセッション Cookie を自動的に読み込みます。";
 "Azure OpenAI deployment name. AZURE_OPENAI_DEPLOYMENT_NAME is also supported." = "Azure OpenAI のデプロイメント名。AZURE_OPENAI_DEPLOYMENT_NAME もサポートされています。";
@@ -1154,7 +942,6 @@
 "Capacity End" = "キャパシティ終了";
 "Capacity Start" = "キャパシティ開始";
 "Changelog" = "変更履歴";
-"Choose the Moonshot/Kimi API host for international or China mainland accounts." = "国際アカウントまたは中国本土アカウント用の Moonshot/Kimi API ホストを選択します。";
 "CodexBar can't replace a system account that is signed in with an API key only setup." = "CodexBar は、API キーのみの構成でサインインしているシステムアカウントを置き換えることはできません。";
 "CodexBar could not find saved auth for that account. Re-authenticate it and try again." = "CodexBar はそのアカウントの保存済み認証情報を見つけられませんでした。再認証してからやり直してください。";
 "CodexBar could not read managed account storage. Recover the store before adding another account." = "CodexBar は管理アカウントのストレージを読み取れませんでした。別のアカウントを追加する前にストアを復旧してください。";
@@ -1180,7 +967,6 @@
 "Credits used" = "使用済みクレジット";
 "Day" = "日";
 "Deployment" = "デプロイメント";
-"Drag to reorder" = "ドラッグして並べ替え";
 "Sort providers alphabetically" = "プロバイダーをアルファベット順に並べ替え";
 "Sort providers alphabetically (enabled first)" = "プロバイダーをアルファベット順に並べ替え（有効なものを先頭）";
 "Sorted alphabetically (enabled first) — click to use your custom order" = "アルファベット順（有効なものを先頭）— クリックしてカスタム順に戻す";
@@ -1201,7 +987,6 @@
 "Open Command Code Settings" = "Command Code 設定を開く";
 "Open Manus" = "Manus を開く";
 "Open MiMo Balance" = "MiMo 残高を開く";
-"Open Moonshot Console" = "Moonshot コンソールを開く";
 "Open Ollama API Keys" = "Ollama API キーを開く";
 "Open llmman" = "llmman を開く";
 "Stored in ~/.codexbar/config.json. Only needed when llmman serve requires API keys." = "~/.codexbar/config.json に保存されます。llmman serve が API キーを要求する場合のみ必要です。";
@@ -1209,7 +994,6 @@
 "Open StepFun Platform" = "StepFun プラットフォームを開く";
 "Open T3 Chat Settings" = "T3 Chat 設定を開く";
 "Open Volcengine Ark Console" = "Volcengine Ark コンソールを開く";
-"Open legacy provider docs" = "レガシープロバイダのドキュメントを開く";
 "Open projects" = "プロジェクトを開く";
 "Open this URL manually to continue login:\n\n%@" = "ログインを続けるには、この URL を手動で開いてください:\n\n%@";
 "Optional organization ID for accounts linked to multiple Anthropic organizations." = "複数の Anthropic 組織にリンクされたアカウント用のオプションの組織 ID。";
@@ -1230,7 +1014,6 @@
 "Paste a Cookie header captured from %@." = "%@ から取得した Cookie ヘッダーを貼り付けてください。";
 "Paste a Cookie header from %@." = "%@ の Cookie ヘッダーを貼り付けてください。";
 "Paste a Cookie header or cURL capture from %@." = "%@ の Cookie ヘッダーまたは cURL キャプチャを貼り付けてください。";
-"Paste a Cookie header or full cURL capture from %@." = "%@ の Cookie ヘッダーまたは完全な cURL キャプチャを貼り付けてください。";
 "Paste a Cookie or Authorization header from %@." = "%@ の Cookie または Authorization ヘッダーを貼り付けてください。";
 "Paste a full cookie header or the %@ value." = "完全な Cookie ヘッダーまたは %@ の値を貼り付けてください。";
 "Paste a Cookie header or full cURL capture from T3 Chat settings." = "T3 Chat 設定から取得した Cookie ヘッダーまたは完全な cURL キャプチャを貼り付けてください。";
@@ -1258,15 +1041,10 @@
 "StepFun platform account (phone number or email)." = "StepFun プラットフォームのアカウント(電話番号またはメールアドレス)。";
 "Stored in ~/.codexbar/config.json." = "~/.codexbar/config.json に保存されます。";
 "Stored in ~/.codexbar/config.json. AZURE_OPENAI_API_KEY is also supported." = "~/.codexbar/config.json に保存されます。AZURE_OPENAI_API_KEY もサポートされています。";
-"Stored in ~/.codexbar/config.json. For the official Kimi API, use Moonshot / Kimi API." = "~/.codexbar/config.json に保存されます。公式の Kimi API には Moonshot / Kimi API を使用してください。";
-"Stored in ~/.codexbar/config.json. Get your API key from the Volcengine Ark console." = "~/.codexbar/config.json に保存されます。API キーは Volcengine Ark コンソールから取得してください。";
 "Stored in ~/.codexbar/config.json. Get your key from Ollama settings." = "~/.codexbar/config.json に保存されます。キーは Ollama の設定から取得してください。";
 "Stored in ~/.codexbar/config.json. Get your key from console.deepgram.com." = "~/.codexbar/config.json に保存されます。キーは console.deepgram.com から取得してください。";
 "Stored in ~/.codexbar/config.json. Get your key from elevenlabs.io/app/settings/api-keys." = "~/.codexbar/config.json に保存されます。キーは elevenlabs.io/app/settings/api-keys から取得してください。";
-"Stored in ~/.codexbar/config.json. Get your key from openrouter.ai/settings/keys and set a key spending limit there to enable API key quota tracking." = "~/.codexbar/config.json に保存されます。キーは openrouter.ai/settings/keys から取得し、そこでキーの支出上限を設定すると API キーのクォータ追跡が有効になります。";
 "Stored in ~/.codexbar/config.json. In Warp, open Settings > Platform > API Keys, then create one." = "~/.codexbar/config.json に保存されます。Warp で「Settings」>「Platform」>「API Keys」を開いて作成してください。";
-"Stored in ~/.codexbar/config.json. Metrics require Groq Enterprise Prometheus access." = "~/.codexbar/config.json に保存されます。メトリクスには Groq Enterprise の Prometheus アクセスが必要です。";
-"Stored in ~/.codexbar/config.json. OPENAI_ADMIN_KEY is preferred; OPENAI_API_KEY still works." = "~/.codexbar/config.json に保存されます。OPENAI_ADMIN_KEY が推奨されますが、OPENAI_API_KEY も引き続き使用できます。";
 "Stored in ~/.codexbar/config.json. Requires an Anthropic Admin API key." = "~/.codexbar/config.json に保存されます。Anthropic の Admin API キーが必要です。";
 "Stored in ~/.codexbar/config.json. Used for /v1/quota-stats." = "~/.codexbar/config.json に保存されます。/v1/quota-stats に使用されます。";
 "Stored in ~/.codexbar/config.json. You can also provide CODEBUFF_API_KEY or let CodexBar read ~/.config/manicode/credentials.json (created by `codebuff login`)." = "~/.codexbar/config.json に保存されます。CODEBUFF_API_KEY を指定するか、CodexBar に ~/.config/manicode/credentials.json(`codebuff login` で作成)を読み込ませることもできます。";
@@ -1280,7 +1058,6 @@
 "Today requests" = "本日のリクエスト";
 "Total (30d): %@ credits" = "合計(30日間): %@ クレジット";
 "Username" = "ユーザ名";
-"Uses username + password to login and obtain an Oasis-Token automatically." = "ユーザ名とパスワードでログインし、Oasis-Token を自動的に取得します。";
 "Uses username + password to login and obtain an %@ automatically." = "ユーザ名とパスワードでログインし、%@ を自動的に取得します。";
 "Utilization End" = "使用率終了";
 "Utilization Start" = "使用率開始";
@@ -1308,7 +1085,6 @@
 "Limit Reset Credits" = "上限リセットクレジット";
 "1 available" = "1件利用可能";
 "%d available" = "%d件利用可能";
-"Next expires %@" = "次回の有効期限：%@";
 "Expires %@" = "%@に期限切れ";
 "No expiry" = "有効期限なし";
 "Other (%d items)" = "その他（%d項目）";
@@ -1333,10 +1109,6 @@
 "section_diagnostics" = "診断";
 "section_updates" = "アップデート";
 "section_links" = "リンク";
-"Show Codex Spark usage" = "Codex Spark の使用量を表示";
-"Shows Codex Spark quota rows in the menu and provider preview. Requires optional credits and extra usage in Display settings." = "メニューとプロバイダのプレビューに Codex Spark のクォータ行を表示します。表示設定で「クレジットと追加使用量を表示」を有効にする必要があります。";
-"Show Daily Routines usage" = "デイリールーティンの使用量を表示";
-"Shows the Daily Routines quota row in the menu and provider preview. Requires optional credits and extra usage in Display settings." = "メニューとプロバイダのプレビューにデイリールーティンのクォータ行を表示します。表示設定で「クレジットと追加使用量を表示」を有効にする必要があります。";
 "Scroll to see more models" = "スクロールして他のモデルを表示";
 "Copy Image" = "画像をコピー";
 "Copy Stats" = "統計をコピー";
@@ -1348,7 +1120,6 @@
 "Share AI Usage" = "AI使用状況を共有";
 "Share Stats…" = "統計を共有…";
 "Stats copied" = "統計をコピーしました";
-"DeepSeek this month token usage trend" = "今月の DeepSeek トークン使用量の推移";
 "Choose which signed-in DeepSeek Platform session supplies detailed usage." = "詳細な使用状況を取得する、ログイン済みの DeepSeek Platform セッションを選択します。";
 "Detailed usage unavailable." = "詳細な使用状況を取得できません。";
 "Select profile…" = "プロファイルを選択…";
@@ -1360,7 +1131,6 @@
 "Choose which Cursor account CodexBar should use." = "CodexBar で使用する Cursor アカウントを選択してください。";
 "Finish switching to a different Cursor account in your browser, then try again." = "ブラウザで別の Cursor アカウントへの切り替えを完了してから、もう一度試してください。";
 "Install a JetBrains IDE with AI Assistant enabled, then refresh CodexBar." = "AI Assistant を有効にした JetBrains IDE をインストールしてから、CodexBar を更新してください。";
-"Request quota: %@ / %@" = "リクエスト上限: %@ / %@";
 "Sign in with Claude Code..." = "Claude Code でサインイン...";
 "Timed out waiting for Cursor account switch. %@" = "Cursor アカウントの切り替え待機中にタイムアウトしました。%@";
 "Timed out waiting for Cursor account switch. %@ Last error: %@" = "Cursor アカウントの切り替え待機中にタイムアウトしました。%@ 最後のエラー: %@";
@@ -1376,7 +1146,6 @@
 "No local cost history yet" = "ローカルのコスト履歴はまだありません";
 "Turn on cost tracking or refresh after using a supported provider." = "コスト追跡をオンにするか、対応プロバイダの使用後に更新してください。";
 "Refresh failures" = "更新失敗";
-"Native currencies stay separate; Codex account rows exclude Pi session history." = "各通貨は別々に扱われ、Codex アカウント行には Pi セッション履歴を含めません。";
 "Spend unavailable" = "支出を取得できません";
 "Model breakdown unavailable" = "モデル別の内訳を取得できません";
 "Partial estimate" = "部分的な見積もり";
@@ -1387,8 +1156,6 @@
 "Estimated spend" = "推定支出";
 "Tracked tokens" = "追跡対象トークン";
 "Subscriptions" = "サブスクリプション";
-"By subscription" = "サブスクリプション別";
-"By source" = "出典別";
 "%d of %d sources have spend" = "%2$d ソースのうち %1$d の支出データが利用可能です";
 "No model-level history" = "モデル別の履歴はありません";
 "Daily estimated spend" = "日別推定支出";
@@ -1399,7 +1166,6 @@
 "%d hours of usage data across 1 service" = "%d 時間の使用データ（1 サービス）";
 "1 hour of usage data across %d services" = "1 時間の使用データ（%d サービス）";
 "≈%d full 5h windows of weekly left · %d windows until reset" = "週間枠は約%d回分の完全な5時間ウィンドウ · リセットまで%d回";
-"Weekly cannot run out before reset at this pace" = "このペースではリセット前に週間枠を使い切れません";
 "Weekly can run out ≈%d windows early" = "週間枠は約%dウィンドウ早く使い切る可能性があります";
 "Estimated: %@" = "推定：%@";
 "session_quota_estimate_value_format" = "%1$@%2$@";
@@ -1451,7 +1217,6 @@
 "menu_bar_layout_gap_regular" = "標準";
 "menu_bar_layout_vertical_adjustment" = "垂直調整";
 "menu_bar_layout_sample_account" = "アカウント";
-"menu_bar_layout_sample_runs_out" = "金曜に使い切る";
 "menu_bar_layout_token_icon" = "アイコン";
 "menu_bar_layout_token_provider" = "プロバイダー名";
 "menu_bar_layout_token_account" = "アカウント";
@@ -1572,6 +1337,7 @@
 "5-hour usage" = "5時間の使用量";
 "7-day usage" = "7日間の使用量";
 "Total usage" = "合計使用量";
+"Total usage is unavailable. Sign in to Kimi in a browser or the Desktop app, then refresh." = "合計使用量を取得できません。ブラウザまたはデスクトップアプリで Kimi にサインインしてから更新してください。";
 "claude_oauth_keychain_access_disabled" = "Keychain へのアクセスが無効になっているため、CodexBar は Claude のサインイン情報を読み取れません。";
 "claude_oauth_keychain_access_revoked" = "現在、CodexBar は Claude の OAuth 認証情報にアクセスできません。「更新」をクリックしてアクセスを再試行するか、Claude の使用量の取得元を CLI/Web に切り替えてください。";
 "claude_showing_last_known_usage" = "最後に取得した既知の使用量を表示しています（取得: %@）。";
@@ -1743,13 +1509,11 @@
 "Auto tries the signed-in Bailian CLI, then browser cookies." = "自動では、サインインした Bailian CLI を試行し、次にブラウザー cookies を試行します。";
 "Auto uses the API key. Web reads the signed-in venice.ai browser session." = "自動では API キーを使用します。 Web は、サインインした venice.ai ブラウザー セッションを読み取ります。";
 "Automatic imports browser cookies from Qwen Cloud." = "ブラウザー cookies を Qwen Cloud から自動的にインポートします。";
-"Automatic imports grok.com cookies from Chrome." = "grok.com cookies を Chrome から自動的にインポートします。";
 "Automatic imports longcat.chat cookies from your browser." = "ブラウザから longcat.chat cookies を自動的にインポートします。";
 "Automatically imports browser cookies for budget extras." = "予算追加のためにブラウザ cookies を自動的にインポートします。";
 "Automatically imports browser cookies for github.com budget extras." = "github.com 予算追加分のブラウザ cookies を自動的にインポートします。";
 "Automatically imports the app.devin.ai session from the Devin app or Chromium browsers." = "Devin アプリまたは Chromium ブラウザから app.devin.ai セッションを自動的にインポートします。";
 "Automatically imports the browser session cookie." = "ブラウザセッション cookie を自動的にインポートします。";
-"Automatically signs in using your ZoomMate session cookies from Chrome." = "Chrome からの ZoomMate セッション cookies を使用して自動的にサインインします。";
 "BY USAGE" = "使用量順";
 "Bailian CLI" = "Bailian CLI";
 "Bearer eyJ..." = "Bearer eyJ...";
@@ -2268,7 +2032,6 @@
 "Saved in CodexBar's local config file. Or set ATLASCLOUD_API_KEY." = "CodexBar のローカル設定ファイルに保存されます。または、ATLASCLOUD_API_KEY を設定します。";
 "Five-hour quota" = "5時間 クォータ";
 "Weekly tokens" = "週刊 トークン";
-"Weekly token quota regenerates continuously." = "毎週 トークン クォータ は継続的に再生されます。";
 "Synthetic cost summary is not supported." = "Synthetic コスト概要はサポートされていません。";
 "Add-on credits" = "アドオン クレジット";
 "Store multiple Replicate Cookie headers." = "複数の Replicate Cookie ヘッダーを保存します。";
@@ -2390,7 +2153,6 @@
 "%@h" = "%@時間";
 "Unavailable account" = "アカウント: 利用不可";
 "%@ over" = "%@ 超過";
-"Paste the Cookie header from a Chrome request to www.workbuddy.cn/profile/plans-usage." = "Chrome で www.workbuddy.cn/profile/plans-usage に送信したリクエストの Cookie ヘッダーを貼り付けてください。";
 "Reserved" = "確保済み";
 
 "Add folder…" = "フォルダを追加…";
@@ -2436,7 +2198,6 @@
 "Next day" = "次の日";
 "Click to isolate a source. Click again to show all." = "クリックでこのソースのみ表示。再クリックで全て表示。";
 "Recorded hourly spend" = "記録された時間別支出";
-"Highest spend" = "最大支出";
 "Models for this day" = "この日のモデル";
 
 "Click a bar to explore. Use the menu below for exact amounts." = "棒をクリックして詳しく確認できます。下のメニューで正確な金額を確認できます。";
@@ -2477,9 +2238,7 @@
 /* Provider menu bar color */
 "Color by provider" = "プロバイダー別の色";
 
-"show_most_used_provider_subtitle" = "レート制限に最も近いプロバイダをメニューバーに自動表示します。";
 
-"show_most_used_provider_title" = "最も使用中のプロバイダを表示";
 
 /* Tool activity (English fallback pending translation) */
 "spend_tools_title" = "Tool activity";
@@ -2711,7 +2470,6 @@
 "Sign in to Trae CN at trae.cn, then refresh CodexBar." = "trae.cn で Trae CN にサインインし、CodexBar を更新してください。";
 "Trae CN usage response format changed." = "Trae CN の使用状況の応答形式が変更されました。";
 "Trae CN request failed. Try refreshing later." = "Trae CN へのリクエストに失敗しました。後でもう一度更新してください。";
-"Use --provider copilot." = "--provider copilot を使用してください。";
 "Config changed during login. Please try again." = "ログイン中に設定が変更されました。もう一度お試しください。";
 
 // Session usage browser
@@ -2873,3 +2631,36 @@
 "MiMo is rate limiting requests. Try again later." = "MiMo がリクエストの頻度を制限しています。後でもう一度お試しください。";
 "MiMo request failed. Try refreshing later." = "MiMo へのリクエストに失敗しました。後でもう一度更新してください。";
 "Skip cost refresh" = "コストの更新をスキップ";
+
+"≈ %@ credits/day" = "1日あたり約%@クレジット";
+"Mistral API mode cannot use a saved cookie account. Remove the account selection." = "MistralのAPIモードでは保存済みのCookieアカウントを使用できません。アカウントの選択を解除してください。";
+"Set MISTRAL_API_KEY or the Mistral provider's apiKey to read allowances." = "割り当て量を取得するには、MISTRAL_API_KEYまたはMistralプロバイダーのapiKeyを設定してください。";
+"The Mistral API key is malformed." = "MistralのAPIキーの形式が正しくありません。";
+"Mistral rejected the API key. Check that it grants see_org_inference_usage." = "MistralがAPIキーを拒否しました。see_org_inference_usage権限があることを確認してください。";
+"Mistral's billing API did not return usable allowances." = "Mistralの請求APIから有効な割り当て量が返されませんでした。";
+"Could not reach the Mistral billing API." = "Mistralの請求APIに接続できませんでした。";
+"Mistral billing budget request failed." = "Mistralの請求予算の取得に失敗しました。";
+"Large models (monthly)" = "大規模モデル（月間）";
+"cycle_provider_shortcut_title" = "プロバイダーを順に切り替え";
+"cycle_provider_shortcut_subtitle" = "アイコンの統合と現在の選択を使用しているとき、閉じたメニューのアイコンを切り替えます。メニューは開かず、アプリのフォーカスを維持します。";
+"Show fewer accounts" = "表示するアカウントを減らす";
+"Morse" = "Morse";
+"Show Morse usage" = "Morse の使用状況を表示";
+"Morse is rate limiting requests. Try again later." = "Morse がリクエストの頻度を制限しています。後でもう一度お試しください。";
+"Morse request failed. Try refreshing later." = "Morse へのリクエストに失敗しました。後でもう一度更新してください。";
+"Morse returned an unrecognized response. Update CodexBar and try again." = "Morse から認識できない応答が返されました。CodexBar を更新して、もう一度お試しください。";
+"cache_savings_title" = "API定価でのキャッシュ節約額";
+"cache_savings_help" = "同じプロンプトを通常入力としてAPI定価で課金した場合の推定で、サブスクリプション料金とは別です。保存期間が不明なキャッシュ書き込みには1時間の料金を適用します。価格不明またはAPI価格の対象外のリクエストは除外します。";
+"cache_savings_ratio" = "節約額 / 同じリクエストのAPI推定費用：%@倍。";
+"claude_cost_directories_title" = "ローカル費用のフォルダ：%@";
+"claude_cost_directories_help" = "「このMac」で既にスキャンされているClaude設定フォルダを選択してください。アカウント間で重複する指定は拒否されます。";
+"claude_cost_directories_invalid" = "他のアカウントと重複しないスキャン対象フォルダを選択してください。";
+"claude_cost_symlink" = "このprojectsフォルダはシンボリックリンクです。所有者の判定には解決後のパスを使います。";
+"Shared" = "共有";
+"Unassigned" = "未割り当て";
+"claude_cost_unlisted_account" = "一覧にないアカウント %@";
+"Weekly reset" = "週次リセット";
+"G W" = "G 週";
+"C/G W" = "C/G 週";
+"Gemini weekly" = "Gemini 週間";
+"Claude/GPT weekly" = "Claude/GPT 週間";

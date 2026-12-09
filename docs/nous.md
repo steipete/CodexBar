@@ -1,5 +1,5 @@
 ---
-summary: "Nous Portal provider: Hermes Agent OAuth token reuse, account endpoint parsing, and credit display."
+summary: "Nous Portal provider: Hermes Agent OAuth token reuse, account endpoint parsing, usage windows, and credit display."
 read_when:
   - Debugging Nous Portal credit or subscription parsing
   - Explaining why CodexBar asks to run `hermes` to refresh the token
@@ -9,8 +9,8 @@ read_when:
 # Nous Portal Provider
 
 [Nous Portal](https://portal.nousresearch.com) is Nous Research's subscription and credit portal for the Hermes
-inference API. Plans grant a monthly credit budget that resets each billing cycle; purchased credits top up the
-balance on top of that grant.
+inference API. Current plans meter subscription use in daily, weekly, and monthly usage windows; older plans grant a
+monthly credit budget that resets each billing cycle. Purchased credits top up the balance on top of either.
 
 ## Authentication
 
@@ -38,7 +38,8 @@ The bearer token only ever goes to one origin, resolved in this order:
 3. `https://portal.nousresearch.com`.
 
 A stored host outside `nousresearch.com` is ignored, logged as a warning, and reported in the verbose trace as
-`rejectedStoredHost=<host>`; the request then goes to the default portal. Expired tokens, whether from the auth file or
+`rejectedStoredHost=<host>`; the request then goes to the default portal. Successful connection traces stay in verbose
+app logs and verbose CLI diagnostics; they do not appear as warnings on a healthy menu card. Expired tokens, whether from the auth file or
 from `NOUS_PORTAL_ACCESS_TOKEN`, are rejected before any request is made.
 
 ### Why CodexBar never refreshes the token
@@ -51,13 +52,22 @@ The `nous.ts` plugin makes one bearer request per refresh: `GET {portal}/api/oau
 
 | Field | Display |
 | --- | --- |
-| `subscription.monthly_credits`, `subscription.credits_remaining` | Primary meter "Monthly credits" as percent used |
+| `usage_window.gauges` `day` / `week` / `month` (scope `all`) | Daily, Weekly, and Monthly meters; `used_bp / 100` is percent used |
+| `usage_window.gauges[].resets_at_ms` | Each window's reset time (epoch milliseconds) |
+| `usage_window.gauges` with scope `top_tier` | Extra "Large models (monthly)" meter |
+| `subscription.monthly_credits`, `subscription.credits_remaining` | Without usage windows: primary meter "Monthly credits" as percent used |
 | `subscription.current_period_end` | Meter reset time and renewal date |
 | `subscription.plan` | Plan row (plan name only, e.g. `Ultra`) |
 | `subscription.rollover_credits` | Subscription detail row when non-zero |
 | `purchased_credits_remaining` | "Top-up credits" row in the Credits section |
 | `paid_service_access.total_usable_credits` | Credits detail row |
 | `user.email`, `organisation.name` | Identity (siloed to this provider) |
+
+Usage windows follow Hermes Agent's parser (`agent/usage_gauges.py`): `used_bp` must be an integer from 0 to 10000 and
+`scope` must be `all` or `top_tier`; an entry with an unknown scope, repeated id, or bad percent is dropped rather than
+failing the refresh. Reset timestamps more than a year ahead are treated as unknown, matching Hermes. A full weekly or monthly window also binds the daily meter. When usable windows are present, a
+zero legacy credit grant is hidden instead of reading "$0.00 left"; accounts without usable windows keep the legacy
+monthly-credit meter.
 
 Money fields are accepted as finite JSON numbers or decimal strings. Missing amounts stay unavailable instead of
 becoming zero; a monthly meter requires both a positive grant and a reported remaining balance. A Free tier with no

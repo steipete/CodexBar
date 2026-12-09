@@ -19,9 +19,10 @@ struct SettingsSidebarView: View {
                 .searchable(text: self.$searchText, placement: .sidebar, prompt: L("Search settings"))
                 .toolbar {
                     SettingsSidebarSortToolbar(
-                        isOn: self.$settings.providersSortedAlphabetically,
-                        enabledOnly: self.$settings.providersEnabledOnly,
-                        canRestore: self.settings.canRestoreDefaultProviderOrder,
+                        settings: self.settings,
+                        isOn: self.sortShortcut,
+                        title: self.sortShortcutTitle,
+                        help: self.sortShortcutHelp,
                         onRestore: self.restoreProviderOrder)
                         .hidden(!self.showsSortToolbar)
                 }
@@ -30,9 +31,10 @@ struct SettingsSidebarView: View {
                 HStack(spacing: 6) {
                     SettingsSidebarSearchField(searchText: self.$searchText)
                     SettingsSidebarSortToggle(
-                        isOn: self.$settings.providersSortedAlphabetically,
-                        enabledOnly: self.$settings.providersEnabledOnly,
-                        canRestore: self.settings.canRestoreDefaultProviderOrder,
+                        settings: self.settings,
+                        isOn: self.sortShortcut,
+                        title: self.sortShortcutTitle,
+                        help: self.sortShortcutHelp,
                         onRestore: self.restoreProviderOrder)
                 }
                 .padding(.horizontal, 8)
@@ -150,8 +152,15 @@ struct SettingsSidebarView: View {
     }
 
     private var orderedProviders: [UsageProvider] {
+        if self.settings.providersSortedByWeeklyReset {
+            let ordered = self.settings.orderedFirstPartyProviders()
+            let enabled = Set(self.store.enabledProvidersForDisplay())
+            let active = ordered.map(\.instanceID).filter(enabled.contains)
+            return self.store.providersOrderedByWeeklyReset(active).compactMap(\.firstPartyProvider)
+                + ordered.filter { !enabled.contains($0.instanceID) }
+        }
         guard self.settings.providersSortedAlphabetically else {
-            return self.settings.orderedProviders().compactMap(\.firstPartyProvider)
+            return self.settings.orderedFirstPartyProviders()
         }
         return CodexBarConfig.alphabeticalProviderOrder(enablement: { provider in
             self.settings.isProviderEnabled(provider: provider, metadata: self.store.metadata(for: provider))
@@ -180,7 +189,27 @@ struct SettingsSidebarView: View {
     }
 
     private var canReorderProviders: Bool {
-        !self.settings.providersSortedAlphabetically && !self.settings.providersEnabledOnly && !self.hasSearchQuery
+        !self.settings.hasAutomaticProviderSort && !self.settings.providersEnabledOnly && !self.hasSearchQuery
+    }
+
+    private var sortShortcut: Binding<Bool> {
+        Binding(
+            get: { self.settings.hasAutomaticProviderSort },
+            set: { isOn in
+                self.settings.providersSortedByWeeklyReset = false
+                self.settings.providersSortedAlphabetically = isOn
+            })
+    }
+
+    private var sortShortcutTitle: String {
+        self.settings.providersSortedByWeeklyReset ? L("Weekly reset") : L("Sort providers alphabetically")
+    }
+
+    private var sortShortcutHelp: String {
+        if self.settings.providersSortedByWeeklyReset { return L("Weekly reset") }
+        return self.settings.providersSortedAlphabetically
+            ? L("Sorted alphabetically (enabled first) — click to use your custom order")
+            : L("Sort providers alphabetically (enabled first)")
     }
 
     private func enabledBinding(for provider: UsageProvider) -> Binding<Bool> {
@@ -412,26 +441,21 @@ private struct SettingsSidebarSearchField: View {
 /// macOS 26+ sidebar toolbar group: a standard toolbar toggle (which shows its own on state) and a
 /// sorting menu, so the toolbar supplies their shared Liquid Glass.
 private struct SettingsSidebarSortToolbar: ToolbarContent {
+    let settings: SettingsStore
     @Binding var isOn: Bool
-    @Binding var enabledOnly: Bool
-    let canRestore: Bool
+    let title: String
+    let help: String
     let onRestore: () -> Void
 
     var body: some ToolbarContent {
         ToolbarItemGroup {
             Toggle(isOn: self.$isOn) {
-                Label(L("Sort providers alphabetically"), systemImage: "arrow.up.arrow.down")
+                Label(self.title, systemImage: "arrow.up.arrow.down")
             }
-            .help(self.isOn
-                ? L("Sorted alphabetically (enabled first) — click to use your custom order")
-                : L("Sort providers alphabetically (enabled first)"))
+            .help(self.help)
 
             Menu {
-                Toggle(L("Only show enabled providers"), isOn: self.$enabledOnly)
-                Divider()
-                Button(L("Restore default order"), action: self.onRestore)
-                    .disabled(!self.canRestore)
-                    .help(L("Also restores the provider order in the menu bar. Can be undone."))
+                SettingsSidebarSortOptions(settings: self.settings, onRestore: self.onRestore)
             } label: {
                 Label(L("Provider sorting"), systemImage: "chevron.down")
             }
@@ -442,9 +466,10 @@ private struct SettingsSidebarSortToolbar: ToolbarContent {
 }
 
 private struct SettingsSidebarSortToggle: View {
+    @Bindable var settings: SettingsStore
     @Binding var isOn: Bool
-    @Binding var enabledOnly: Bool
-    let canRestore: Bool
+    let title: String
+    let help: String
     let onRestore: () -> Void
 
     var body: some View {
@@ -459,22 +484,16 @@ private struct SettingsSidebarSortToggle: View {
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .help(self.isOn
-                ? L("Sorted alphabetically (enabled first) — click to use your custom order")
-                : L("Sort providers alphabetically (enabled first)"))
-            .accessibilityLabel(L("Sort providers alphabetically"))
+            .help(self.help)
+            .accessibilityLabel(self.title)
             .accessibilityAddTraits(self.isOn ? .isSelected : [])
 
             Menu {
-                Toggle(L("Only show enabled providers"), isOn: self.$enabledOnly)
-                Divider()
-                Button(L("Restore default order"), action: self.onRestore)
-                    .disabled(!self.canRestore)
-                    .help(L("Also restores the provider order in the menu bar. Can be undone."))
+                SettingsSidebarSortOptions(settings: self.settings, onRestore: self.onRestore)
             } label: {
                 Image(systemName: "chevron.down")
                     .font(.caption2)
-                    .foregroundStyle(self.enabledOnly ? Color.accentColor : Color.secondary)
+                    .foregroundStyle(self.settings.providersEnabledOnly ? Color.accentColor : Color.secondary)
                     .frame(width: 14, height: 24)
             }
             .menuStyle(.borderlessButton)
@@ -483,5 +502,20 @@ private struct SettingsSidebarSortToggle: View {
             .help(L("Provider sorting"))
             .accessibilityLabel(L("Provider sorting"))
         }
+    }
+}
+
+private struct SettingsSidebarSortOptions: View {
+    @Bindable var settings: SettingsStore
+    let onRestore: () -> Void
+
+    var body: some View {
+        Toggle(L("Weekly reset"), isOn: self.$settings.providersSortedByWeeklyReset)
+        Divider()
+        Toggle(L("Only show enabled providers"), isOn: self.$settings.providersEnabledOnly)
+        Divider()
+        Button(L("Restore default order"), action: self.onRestore)
+            .disabled(!self.settings.canRestoreDefaultProviderOrder)
+            .help(L("Also restores the provider order in the menu bar. Can be undone."))
     }
 }
