@@ -1,14 +1,6 @@
 import Foundation
 
-public struct TypeSafeProviderSettings: ProviderCookieSettings {
-    public let cookieSource: ProviderCookieSource
-    public let manualCookieHeader: String?
-
-    public init(cookieSource: ProviderCookieSource, manualCookieHeader: String?) {
-        self.cookieSource = cookieSource
-        self.manualCookieHeader = manualCookieHeader
-    }
-}
+public typealias TypeSafeProviderSettings = CookieHeaderProviderSettings<TypeSafeProviderSettingsKey>
 
 public enum TypeSafeProviderSettingsKey: ProviderSettingsSectionKey {
     public static let providerID = ProviderInstanceID.typesafe

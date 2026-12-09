@@ -23,7 +23,7 @@ struct CLIConfigCommandTests {
 
     @Test
     func `config set api key parses provider stdin and no enable flags`() throws {
-        let parser = CommandParser(signature: CodexBarCLI._configSetAPIKeySignatureForTesting())
+        let parser = CommandParser(signature: CommandSignature.describe(ConfigSetAPIKeyOptions()).flattened())
         let parsed = try parser.parse(arguments: [
             "--provider", "elevenlabs",
             "--stdin",
@@ -34,7 +34,7 @@ struct CLIConfigCommandTests {
         #expect(parsed.options["provider"] == ["elevenlabs"])
         #expect(parsed.flags.contains("stdin"))
         #expect(parsed.flags.contains("noEnable"))
-        #expect(CodexBarCLI._decodeFormatForTesting(from: parsed) == .json)
+        #expect(CLIOutputPreferences.from(values: parsed).format == .json)
     }
 
     @Test
@@ -50,7 +50,7 @@ struct CLIConfigCommandTests {
 
     @Test
     func `config set api key parses zai team account options`() throws {
-        let parser = CommandParser(signature: CodexBarCLI._configSetAPIKeySignatureForTesting())
+        let parser = CommandParser(signature: CommandSignature.describe(ConfigSetAPIKeyOptions()).flattened())
         let parsed = try parser.parse(arguments: [
             "--provider", "zai",
             "--stdin",
@@ -123,7 +123,7 @@ struct CLIConfigCommandTests {
 
     @Test
     func `config provider toggle parses provider and json flags`() throws {
-        let parser = CommandParser(signature: CodexBarCLI._configProviderToggleSignatureForTesting())
+        let parser = CommandParser(signature: CommandSignature.describe(ConfigProviderToggleOptions()).flattened())
         let parsed = try parser.parse(arguments: [
             "--provider", "grok",
             "--json",
@@ -131,7 +131,7 @@ struct CLIConfigCommandTests {
         ])
 
         #expect(parsed.options["provider"] == ["grok"])
-        #expect(CodexBarCLI._decodeFormatForTesting(from: parsed) == .json)
+        #expect(CLIOutputPreferences.from(values: parsed).format == .json)
         #expect(parsed.flags.contains("pretty"))
     }
 
@@ -213,7 +213,7 @@ struct CLIConfigCommandTests {
 
     @Test
     func `config dump parses show-secrets flag`() throws {
-        let parser = CommandParser(signature: CodexBarCLI._configDumpSignatureForTesting())
+        let parser = CommandParser(signature: CommandSignature.describe(ConfigDumpOptions()).flattened())
         let parsed = try parser.parse(arguments: ["--show-secrets", "--pretty"])
 
         #expect(parsed.flags.contains("showSecrets"))
