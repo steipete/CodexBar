@@ -691,8 +691,6 @@
 /* Advanced Pane */
 "section_keyboard_shortcut" = "Комбінація клавіш";
 "open_menu_shortcut_title" = "Відкрити меню";
-"cycle_provider_shortcut_title" = "Перемкнути провайдера";
-"cycle_provider_shortcut_subtitle" = "Змінює згорнуту піктограму з об’єднаними піктограмами та поточним вибором. Меню залишається закритим, а фокус — у вашій програмі.";
 "open_menu_shortcut_subtitle" = "Викликати меню панелі меню з будь-якого місця.";
 "record_shortcut" = "Записати комбінацію";
 "press_shortcut" = "Натисніть комбінацію";
@@ -1706,7 +1704,6 @@
 "%d DAYS" = "%d ДНІВ";
 "%d days" = "%d днів";
 "%d more accounts ready" = "Додаткових облікових записів, готових до використання: %d";
-"Show fewer accounts" = "Показати менше облікових записів";
 "%d percent" = "%d відсотків";
 "%d subscriptions" = "%d підписок";
 "%d-DAY SPEND" = "%d-ДЕННІ ВИТРАТИ";
@@ -1822,7 +1819,6 @@
 "Gemini CLI login is no longer supported" = "Вхід у систему Gemini CLI більше не підтримується";
 "Gemini CLI migration" = "Міграція Gemini CLI";
 "Gemini app" = "Програма Gemini";
-"Google requires browser verification. Open gemini.google.com/usage in your signed-in browser, then refresh." = "Google вимагає перевірки в браузері. Відкрийте gemini.google.com/usage у браузері, де ви ввійшли в обліковий запис, а потім оновіть дані.";
 "Gemini CLI" = "Gemini CLI";
 "Gemini app limits use your browser account and are separate from Gemini CLI quotas." = "Ліміти програми Gemini стосуються вашого облікового запису в браузері та відокремлені від квот Gemini CLI.";
 "Generated locally by CodexBar · Data through %@" = "Згенеровано локально CodexBar · Дані станом на %@";
@@ -2871,13 +2867,6 @@
 "TrustedRouter is rate limiting requests. Try again later." = "TrustedRouter обмежує частоту запитів. Спробуйте пізніше.";
 "TrustedRouter request failed. Try refreshing later." = "Запит до TrustedRouter не виконано. Спробуйте оновити пізніше.";
 "TrustedRouter returned an unrecognized response. Update CodexBar and try again." = "TrustedRouter повернув невідому відповідь. Оновіть CodexBar і спробуйте знову.";
-
-"Morse" = "Morse";
-"Show Morse usage" = "Показувати використання Morse";
-"Morse is rate limiting requests. Try again later." = "Morse обмежує частоту запитів. Спробуйте пізніше.";
-"Morse request failed. Try refreshing later." = "Запит до Morse не виконано. Спробуйте оновити пізніше.";
-"Morse returned an unrecognized response. Update CodexBar and try again." = "Morse повернув невідому відповідь. Оновіть CodexBar і спробуйте знову.";
-
 "MiMo returned an unrecognized response. Update CodexBar and try again." = "MiMo повернув невідому відповідь. Оновіть CodexBar і спробуйте знову.";
 "China mainland" = "Материковий Китай";
 "Singapore" = "Сінгапур";
@@ -2885,7 +2874,17 @@
 "MiMo request failed. Try refreshing later." = "Запит до MiMo не виконано. Спробуйте оновити пізніше.";
 "Skip cost refresh" = "Пропустити оновлення вартості";
 
-/* Exclusive local cost attribution and API-price cache counterfactual. */
+"Large models (monthly)" = "Великі моделі (за місяць)";
+"Google requires browser verification. Open gemini.google.com/usage in your signed-in browser, then refresh." = "Google вимагає перевірки в браузері. Відкрийте gemini.google.com/usage у браузері, де ви ввійшли в обліковий запис, а потім оновіть дані.";
+"≈ %@ credits/day" = "≈ %@ кредитів/день";
+"cycle_provider_shortcut_title" = "Перемкнути провайдера";
+"cycle_provider_shortcut_subtitle" = "Змінює згорнуту піктограму з об’єднаними піктограмами та поточним вибором. Меню залишається закритим, а фокус — у вашій програмі.";
+"Show fewer accounts" = "Показати менше облікових записів";
+"Morse" = "Morse";
+"Show Morse usage" = "Показувати використання Morse";
+"Morse is rate limiting requests. Try again later." = "Morse обмежує частоту запитів. Спробуйте пізніше.";
+"Morse request failed. Try refreshing later." = "Запит до Morse не виконано. Спробуйте оновити пізніше.";
+"Morse returned an unrecognized response. Update CodexBar and try again." = "Morse повернув невідому відповідь. Оновіть CodexBar і спробуйте знову.";
 "cache_savings_title" = "Економія кешу за прайс-листом API";
 "cache_savings_help" = "Оцінка тих самих запитів як звичайного вводу за прайс-листом API, окремо від передплати. Для невідомого строку запису кешу застосовується годинний тариф. Запити без ціни або без тарифу API виключено.";
 "cache_savings_ratio" = "Економія / вартість API тих самих запитів: %@×.";
@@ -2897,7 +2896,6 @@
 "Unassigned" = "Не призначено";
 "claude_cost_unlisted_account" = "Обліковий запис поза списком %@";
 "Total usage is unavailable. Sign in to Kimi in a browser or the Desktop app, then refresh." = "Загальне використання недоступне. Увійдіть у Kimi у браузері або в застосунку для комп'ютера й оновіть.";
-"≈ %@ credits/day" = "≈ %@ кредитів/день";
 "Weekly reset" = "Щотижневе скидання";
 "G W" = "G Т";
 "C/G W" = "C/G Т";

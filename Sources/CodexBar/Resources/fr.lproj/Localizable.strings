@@ -691,8 +691,6 @@
 /* Advanced Pane */
 "section_keyboard_shortcut" = "Raccourci clavier";
 "open_menu_shortcut_title" = "Ouvrir le menu";
-"cycle_provider_shortcut_title" = "Passer au fournisseur suivant";
-"cycle_provider_shortcut_subtitle" = "Change l’icône repliée lorsque les icônes sont fusionnées et la sélection actuelle est utilisée. Le menu reste fermé et votre application garde le focus.";
 "open_menu_shortcut_subtitle" = "Déclenchez le menu de la barre de menus depuis n'importe où.";
 "record_shortcut" = "Enregistrer le raccourci";
 "press_shortcut" = "Saisir un raccourci";
@@ -1704,7 +1702,6 @@
 "%d DAYS" = "%d JOURS";
 "%d days" = "%d jours";
 "%d more accounts ready" = "%d plus de comptes prêts";
-"Show fewer accounts" = "Afficher moins de comptes";
 "%d percent" = "%d pourcentage";
 "%d subscriptions" = "%d abonnements";
 "%d-DAY SPEND" = "DÉPENSES SUR %d JOURS";
@@ -1820,7 +1817,6 @@
 "Gemini CLI login is no longer supported" = "La connexion Gemini CLI n'est plus prise en charge";
 "Gemini CLI migration" = "Migration Gemini CLI";
 "Gemini app" = "Application Gemini";
-"Google requires browser verification. Open gemini.google.com/usage in your signed-in browser, then refresh." = "Google exige une vérification dans le navigateur. Ouvrez gemini.google.com/usage dans le navigateur où vous êtes connecté, puis actualisez.";
 "Gemini CLI" = "Gemini CLI";
 "Gemini app limits use your browser account and are separate from Gemini CLI quotas." = "Les limites de l’application Gemini concernent votre compte dans le navigateur et sont distinctes des quotas de Gemini CLI.";
 "Generated locally by CodexBar · Data through %@" = "Généré localement par CodexBar · Données au %@";
@@ -2869,13 +2865,6 @@
 "TrustedRouter is rate limiting requests. Try again later." = "TrustedRouter limite la fréquence des requêtes. Réessayez plus tard.";
 "TrustedRouter request failed. Try refreshing later." = "La requête TrustedRouter a échoué. Réessayez d’actualiser plus tard.";
 "TrustedRouter returned an unrecognized response. Update CodexBar and try again." = "TrustedRouter a renvoyé une réponse inconnue. Mettez CodexBar à jour et réessayez.";
-
-"Morse" = "Morse";
-"Show Morse usage" = "Afficher l’utilisation de Morse";
-"Morse is rate limiting requests. Try again later." = "Morse limite la fréquence des requêtes. Réessayez plus tard.";
-"Morse request failed. Try refreshing later." = "La requête Morse a échoué. Réessayez d’actualiser plus tard.";
-"Morse returned an unrecognized response. Update CodexBar and try again." = "Morse a renvoyé une réponse inconnue. Mettez CodexBar à jour et réessayez.";
-
 "MiMo returned an unrecognized response. Update CodexBar and try again." = "MiMo a renvoyé une réponse inconnue. Mettez CodexBar à jour et réessayez.";
 "China mainland" = "Chine continentale";
 "Singapore" = "Singapour";
@@ -2883,7 +2872,17 @@
 "MiMo request failed. Try refreshing later." = "La requête MiMo a échoué. Réessayez d’actualiser plus tard.";
 "Skip cost refresh" = "Ignorer l’actualisation des coûts";
 
-/* Exclusive local cost attribution and API-price cache counterfactual. */
+"Large models (monthly)" = "Grands modèles (mensuel)";
+"Google requires browser verification. Open gemini.google.com/usage in your signed-in browser, then refresh." = "Google exige une vérification dans le navigateur. Ouvrez gemini.google.com/usage dans le navigateur où vous êtes connecté, puis actualisez.";
+"≈ %@ credits/day" = "≈ %@ crédits/jour";
+"cycle_provider_shortcut_title" = "Passer au fournisseur suivant";
+"cycle_provider_shortcut_subtitle" = "Change l’icône repliée lorsque les icônes sont fusionnées et la sélection actuelle est utilisée. Le menu reste fermé et votre application garde le focus.";
+"Show fewer accounts" = "Afficher moins de comptes";
+"Morse" = "Morse";
+"Show Morse usage" = "Afficher l’utilisation de Morse";
+"Morse is rate limiting requests. Try again later." = "Morse limite la fréquence des requêtes. Réessayez plus tard.";
+"Morse request failed. Try refreshing later." = "La requête Morse a échoué. Réessayez d’actualiser plus tard.";
+"Morse returned an unrecognized response. Update CodexBar and try again." = "Morse a renvoyé une réponse inconnue. Mettez CodexBar à jour et réessayez.";
 "cache_savings_title" = "Économies de cache aux tarifs catalogue API";
 "cache_savings_help" = "Estimation des mêmes prompts facturés comme entrée normale aux tarifs catalogue API, indépendamment des frais d’abonnement. Une durée d’écriture inconnue utilise le tarif d’une heure. Les requêtes sans prix ou sans tarification API sont exclues.";
 "cache_savings_ratio" = "Économies / coût API des mêmes requêtes : %@×.";
@@ -2895,7 +2894,6 @@
 "Unassigned" = "Non attribué";
 "claude_cost_unlisted_account" = "Compte non répertorié %@";
 "Total usage is unavailable. Sign in to Kimi in a browser or the Desktop app, then refresh." = "L'utilisation totale est indisponible. Connectez-vous à Kimi dans un navigateur ou dans l'app de bureau, puis actualisez.";
-"≈ %@ credits/day" = "≈ %@ crédits/jour";
 "Weekly reset" = "Réinitialisation hebdomadaire";
 "G W" = "G S";
 "C/G W" = "C/G S";

@@ -659,8 +659,6 @@
 "agent_session_unknown_project" = "未知项目";
 "section_keyboard_shortcut" = "快捷键";
 "open_menu_shortcut_title" = "打开菜单";
-"cycle_provider_shortcut_title" = "循环切换提供商";
-"cycle_provider_shortcut_subtitle" = "使用合并图标和当前选择时，循环切换收起的图标。菜单保持关闭，焦点仍在当前应用中。";
 "open_menu_shortcut_subtitle" = "从任意位置触发菜单栏菜单。";
 "record_shortcut" = "设置快捷键";
 "press_shortcut" = "按下快捷键";
@@ -1714,7 +1712,6 @@
 "%d DAYS" = "%d 天";
 "%d days" = "%d天";
 "%d more accounts ready" = "另有 %d 个账户可用";
-"Show fewer accounts" = "显示更少账户";
 "%d percent" = "%d 百分比";
 "%d subscriptions" = "%d 个订阅";
 "%d-DAY SPEND" = "%d 天支出";
@@ -1829,7 +1826,6 @@
 "Gemini CLI login is no longer supported" = "Gemini CLI 不再支持登录";
 "Gemini CLI migration" = "Gemini CLI 迁移";
 "Gemini app" = "Gemini 应用";
-"Google requires browser verification. Open gemini.google.com/usage in your signed-in browser, then refresh." = "Google 要求进行浏览器验证。请在已登录的浏览器中打开 gemini.google.com/usage，然后刷新。";
 "Gemini CLI" = "Gemini CLI";
 "Gemini app limits use your browser account and are separate from Gemini CLI quotas." = "Gemini 应用的限额适用于你在浏览器中登录的账户，与 Gemini CLI 配额相互独立。";
 "Generated locally by CodexBar · Data through %@" = "由 CodexBar 本地生成 · 数据截至 %@";
@@ -2862,13 +2858,6 @@
 "TrustedRouter is rate limiting requests. Try again later." = "TrustedRouter 正在限制请求频率。请稍后重试。";
 "TrustedRouter request failed. Try refreshing later." = "TrustedRouter 请求失败。请稍后尝试刷新。";
 "TrustedRouter returned an unrecognized response. Update CodexBar and try again." = "TrustedRouter 返回了无法识别的响应。请更新 CodexBar 后重试。";
-
-"Morse" = "Morse";
-"Show Morse usage" = "显示 Morse 用量";
-"Morse is rate limiting requests. Try again later." = "Morse 正在限制请求频率。请稍后重试。";
-"Morse request failed. Try refreshing later." = "Morse 请求失败。请稍后尝试刷新。";
-"Morse returned an unrecognized response. Update CodexBar and try again." = "Morse 返回了无法识别的响应。请更新 CodexBar 后重试。";
-
 "MiMo returned an unrecognized response. Update CodexBar and try again." = "MiMo 返回了无法识别的响应。请更新 CodexBar 后重试。";
 "China mainland" = "中国大陆";
 "Singapore" = "新加坡";
@@ -2876,7 +2865,17 @@
 "MiMo request failed. Try refreshing later." = "MiMo 请求失败。请稍后尝试刷新。";
 "Skip cost refresh" = "跳过费用刷新";
 
-/* Exclusive local cost attribution and API-price cache counterfactual. */
+"Large models (monthly)" = "大型模型（每月）";
+"Google requires browser verification. Open gemini.google.com/usage in your signed-in browser, then refresh." = "Google 要求进行浏览器验证。请在已登录的浏览器中打开 gemini.google.com/usage，然后刷新。";
+"≈ %@ credits/day" = "每天约 %@ 额度";
+"cycle_provider_shortcut_title" = "循环切换提供商";
+"cycle_provider_shortcut_subtitle" = "使用合并图标和当前选择时，循环切换收起的图标。菜单保持关闭，焦点仍在当前应用中。";
+"Show fewer accounts" = "显示更少账户";
+"Morse" = "Morse";
+"Show Morse usage" = "显示 Morse 用量";
+"Morse is rate limiting requests. Try again later." = "Morse 正在限制请求频率。请稍后重试。";
+"Morse request failed. Try refreshing later." = "Morse 请求失败。请稍后尝试刷新。";
+"Morse returned an unrecognized response. Update CodexBar and try again." = "Morse 返回了无法识别的响应。请更新 CodexBar 后重试。";
 "cache_savings_title" = "按 API 标价估算的缓存节省";
 "cache_savings_help" = "估算相同提示词作为普通输入按 API 标价计费的差额，与订阅费用分开。缓存写入时长未知时使用一小时费率。未定价或不适用 API 价格的请求不计入。";
 "cache_savings_ratio" = "节省额 / 同批请求的 API 估算费用：%@ 倍。";
@@ -2888,7 +2887,6 @@
 "Unassigned" = "未分配";
 "claude_cost_unlisted_account" = "未列出的账户 %@";
 "Total usage is unavailable. Sign in to Kimi in a browser or the Desktop app, then refresh." = "无法获取总用量。请在浏览器或桌面应用中登录 Kimi，然后刷新。";
-"≈ %@ credits/day" = "每天约 %@ 额度";
 "Weekly reset" = "每周重置";
 "G W" = "G 周";
 "C/G W" = "C/G 周";
