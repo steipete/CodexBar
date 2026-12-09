@@ -521,6 +521,24 @@ extension DeepSeekUsageCostParserTests {
     }
 
     @Test
+    func `by-api-key payload without function series keeps model request counts`() throws {
+        let day = Int(self.fixtureNow.timeIntervalSince1970)
+        let amount = Data("""
+        {"data":{"biz_data":{"series":[{"model":"deepseek-chat","buckets":[
+        {"time":\(day),"usage":{"REQUEST":7,"RESPONSE_TOKEN":11}}]}]}}}
+        """.utf8)
+        let cost = Data("""
+        {"data":{"biz_data":{"data":[]}}}
+        """.utf8)
+        let summary = try DeepSeekUsageCostParser.parseByAPIKey(
+            amountData: amount, costData: cost, now: self.fixtureNow, calendar: self.fixtureCalendar)
+        #expect(summary.requestCount == 7)
+        #expect(summary.currentMonthRequestCount == 7)
+        #expect(summary.currentMonthTokens == 11)
+        #expect(summary.daily.count == 1)
+    }
+
+    @Test
     func `by-api-key nested error code is rejected`() {
         let json = """
         {"code": 0, "data": {"biz_code": 40002, "biz_data": null}}
