@@ -7,6 +7,60 @@ struct CLIUnificationGoldenTests {
     private static let now = Date(timeIntervalSince1970: 1_700_000_000)
 
     @Test
+    func `missing and placeholder primary windows preserve fallback and note output`() {
+        let placeholder = RateWindow(
+            usedPercent: 0,
+            windowMinutes: 300,
+            resetsAt: nil,
+            resetDescription: nil,
+            isSyntheticPlaceholder: true)
+        let context = RenderContext(
+            header: "fixture",
+            status: nil,
+            useColor: false,
+            resetStyle: .countdown,
+            notes: ["  fixture note \n", " \t "])
+        for primary in [nil, placeholder] {
+            let snapshot = UsageSnapshot(
+                primary: primary,
+                secondary: Self.window(used: 20, minutes: nil),
+                tertiary: Self.window(used: 30, minutes: nil),
+                providerCost: ProviderCostSnapshot(
+                    used: 2,
+                    limit: 10,
+                    currencyCode: "Quota",
+                    period: "Monthly",
+                    updatedAt: Self.now),
+                updatedAt: Self.now)
+            let text = CLIRenderer.renderText(
+                provider: .codex,
+                snapshot: snapshot,
+                credits: nil,
+                context: context,
+                now: Self.now)
+            #expect(text == """
+            == fixture ==
+            Quota: 2.0 / 10.0
+            Weekly: 80% left [=========---]
+            Note: fixture note
+            """)
+            let extras = CLIRenderer.collectCardExtraLines(
+                provider: .codex,
+                snapshot: snapshot,
+                context: context)
+            #expect(extras == (primary == nil ? ["Quota: 2.0 / 10.0"] : []))
+        }
+        let info = CLIRenderer.collectCardInfoLines(
+            provider: .codex,
+            snapshot: Self.snapshot(),
+            credits: CreditsSnapshot(remaining: 42, events: [], updatedAt: Self.now),
+            notes: context.notes,
+            useColor: false,
+            now: Self.now)
+        #expect(info == ["Credits: 42 left", "Note: fixture note"])
+    }
+
+    @Test
     func `affected provider text output golden`() {
         let output = Self.textFixtures.map { fixture in
             CLIRenderer.renderText(

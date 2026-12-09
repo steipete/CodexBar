@@ -158,9 +158,7 @@ enum CLICardsRenderer {
         let extraLines = CLIRenderer.collectCardExtraLines(
             provider: provider,
             snapshot: snapshot,
-            credits: input.credits,
-            context: context,
-            now: input.now)
+            context: context)
         let statusLine: String?
         if let status = input.status {
             let line = "Status: \(status.indicator.cliLabel)\(status.descriptionSuffix)"
