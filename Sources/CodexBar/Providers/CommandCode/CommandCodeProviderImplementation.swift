@@ -19,14 +19,6 @@ struct CommandCodeProviderImplementation: ProviderImplementation {
     }
 
     @MainActor
-    func observeSettings(_ settings: SettingsStore) {
-        _ = settings.commandcodeUsageDataSource
-        _ = settings.commandcodeAPIKey
-        _ = settings.commandcodeCookieSource
-        _ = settings.commandcodeCookieHeader
-    }
-
-    @MainActor
     func sourceMode(context: ProviderSourceModeContext) -> ProviderSourceMode {
         context.settings.commandcodeUsageDataSource
     }

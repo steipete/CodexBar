@@ -13,14 +13,6 @@ struct MiMoProviderImplementation: ProviderImplementation {
     }
 
     @MainActor
-    func observeSettings(_ settings: SettingsStore) {
-        _ = settings[providerConfig: .mimo, field: .apiKey]
-        _ = settings[providerConfig: .mimo, field: .region]
-        _ = settings.miMoCookieSource
-        _ = settings.miMoCookieHeader
-    }
-
-    @MainActor
     func settingsPickers(context: ProviderSettingsContext) -> [ProviderSettingsPickerDescriptor] {
         [
             ProviderSettingsPickerDescriptor(

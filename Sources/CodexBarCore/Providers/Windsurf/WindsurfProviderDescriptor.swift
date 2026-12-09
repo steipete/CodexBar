@@ -119,8 +119,4 @@ struct WindsurfLocalFetchStrategy: ProviderFetchStrategy {
             usage: usage,
             sourceLabel: "local")
     }
-
-    func shouldFallback(on _: Error, context _: ProviderFetchContext) -> Bool {
-        false
-    }
 }

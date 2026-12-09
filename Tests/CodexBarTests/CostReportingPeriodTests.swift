@@ -49,7 +49,7 @@ struct CostReportingPeriodTests {
         #expect(CostReportingPeriod.migrated(rawValue: nil, legacyDays: nil) == .rolling(days: 30))
         #expect(CostReportingPeriod.migrated(rawValue: "invalid", legacyDays: 999) == .rolling(days: 365))
         let saved = CostReportingPeriod.migrated(rawValue: "month-to-date", legacyDays: 90)
-        let parser = CommandParser(signature: CodexBarCLI._costSignatureForTesting())
+        let parser = CommandParser(signature: CommandSignature.describe(CostOptions()).flattened())
         #expect(try CodexBarCLI.decodeCostReportingPeriod(from: parser.parse(arguments: []), saved: saved) == saved)
         #expect(try CodexBarCLI.decodeCostReportingPeriod(
             from: parser.parse(arguments: ["--days", "7", "--period", "month-to-date"]),
