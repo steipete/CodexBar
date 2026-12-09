@@ -116,13 +116,16 @@ actor CostUsageStore {
 
     static let log = CodexBarLog.logger(LogCategories.tokenCost)
     static let databaseFilename = "cost-usage.sqlite"
-    static let baseSchemaVersion = 6
+    static let baseSchemaVersion = 5
     static let schemaVersion = CostUsageStore.combinedSchemaVersion(
         base: CostUsageStore.baseSchemaVersion,
         parserHash: CodexParserHash.value)
     static let cacheGeneration = "sqlite:\(CostUsageStore.schemaVersion)"
     static let compatiblePredecessorParserHashes: Set<String> = [
-        "ec1741e7e7d7a118", // 0.85.0 rows and checkpoints survive Claude/Vertex shared-request dedupe.
+        "4248b8b3f0f14d2d", // Protected-folder grouping leaves native token rows and checkpoints unchanged.
+        "0c3e9fb1ee09ae07", // Cache savings and provider dedupe preserve native rows and checkpoints.
+        "cdd260221e806a7a", // Main before cache savings; native rows and checkpoints are unchanged.
+        "ec1741e7e7d7a118", // Released in 0.85.0; native rows and checkpoints remain compatible.
         "0e253ad335df6daa", // Preserve released rows and checkpoints while native tier evidence is reparsed.
         "51f8655d53d65b3d", // Current main before Terra and Luna Fast repricing.
         "ad011f05e9ab733a", // 0.84.0 rows and checkpoints survive Terra and Luna Fast repricing.
@@ -685,7 +688,7 @@ extension CostUsageStore {
             try? Self.execute(database, "ROLLBACK")
             throw error
         }
-        if state.isCurrent {
+        if state.isCurrent, try Self.hasUniqueHomePathIndex(database) {
             return
         }
 
@@ -698,14 +701,26 @@ extension CostUsageStore {
                 throw StoreError.incompatibleSchema
             }
             try Self.validateDatabaseIntegrity(database, recorder: self.scopedReadWorkRecorderForTesting)
-            if lockedState.canAdoptPredecessor {
+            if !lockedState.isCurrent {
                 try self.adoptCompatiblePredecessor(database, storedHash: lockedState.storedHash)
+            }
+            // The index is compatible with older readers; keep the persisted schema version unchanged.
+            if try !Self.hasUniqueHomePathIndex(database) {
+                try Self.execute(database, "DROP INDEX IF EXISTS files_home_path_idx")
+                try Self.execute(database, "CREATE UNIQUE INDEX files_home_path_idx ON files(home, path)")
             }
             try Self.execute(database, "COMMIT")
         } catch {
             try? Self.execute(database, "ROLLBACK")
             throw error
         }
+    }
+
+    private static func hasUniqueHomePathIndex(_ database: OpaquePointer) throws -> Bool {
+        try self.scalarInt(
+            database,
+            "SELECT count(*) FROM pragma_index_list('files') "
+                + "WHERE name = 'files_home_path_idx' AND \"unique\" = 1") == 1
     }
 
     private func databaseCompatibilityState(_ database: OpaquePointer) throws -> (
@@ -724,7 +739,6 @@ extension CostUsageStore {
             base: Self.baseSchemaVersion,
             parserHash: storedHash)
         let versionMatches = actualVersion == Int64(predecessorVersion)
-            || actualVersion == Int64(Self.combinedSchemaVersion(base: 5, parserHash: storedHash))
             || actualVersion == Int64(Self.combinedSchemaVersion(base: 4, parserHash: storedHash))
             || actualVersion == Int64(Self.combinedSchemaVersion(base: 3, parserHash: storedHash))
         let knownParser = Self.compatiblePredecessorParserHashes.contains(storedHash)
@@ -772,14 +786,6 @@ extension CostUsageStore {
             == Int64(Self.combinedSchemaVersion(base: 3, parserHash: storedHash))
         {
             try self.migrateHomeScope(database)
-        }
-        if try Self.scalarInt(
-            database,
-            "SELECT count(*) FROM pragma_index_list('files') "
-                + "WHERE name = 'files_home_path_idx' AND \"unique\" = 1") == 0
-        {
-            try Self.execute(database, "DROP INDEX IF EXISTS files_home_path_idx")
-            try Self.execute(database, "CREATE UNIQUE INDEX files_home_path_idx ON files(home, path)")
         }
         if storedHash != self.expectedParserHash, !Self.compatiblePredecessorParserHashes.contains(storedHash) {
             try self.preserveArchivedRowsAfterParserChange(database)

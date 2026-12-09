@@ -10,14 +10,14 @@ import CSQLite3
 
 @Suite(.serialized)
 struct CostUsageStoreQueryPlanTests {
-    @Test
-    func `home scoped read queries avoid temp btree sorters`() async throws {
+    @Test(arguments: [false, true])
+    func `home scoped read queries avoid temp btree sorters`(analyzed: Bool) async throws {
         let fixture = try ReadWorkFixture(fileCount: 4, rowsPerFile: 4, incomplete: true)
         defer { fixture.remove() }
         let databaseURL = fixture.store.databaseURL
         let home = fixture.env.codexStoreHome
 
-        // Seed extra buffered lines and run ANALYZE so SQLite uses realistic statistics.
+        // Check both fresh and analyzed stores because statistics can change join order.
         let writer = try BaselineSQLiteConnection(url: databaseURL)
         let firstPath = try #require(fixture.canonical.files.keys.min())
         let extra = (0..<16).map { index in
@@ -28,7 +28,7 @@ struct CostUsageStoreQueryPlanTests {
                 payload: Data("{}".utf8))
         }
         #expect(await fixture.store.replaceBufferedLines(path: firstPath, kind: .sourcePricingEvidence, lines: extra))
-        try writer.execute("ANALYZE")
+        if analyzed { try writer.execute("ANALYZE") }
 
         let isUnique = try Self.indexIsUnique(at: databaseURL, table: "files", indexName: "files_home_path_idx")
         #expect(isUnique)
@@ -103,6 +103,7 @@ struct CostUsageStoreQueryPlanTests {
         let reopened = CostUsageStore(cacheRoot: fixture.env.cacheRoot, home: fixture.env.codexStoreHome)
         let after = await reopened.readSnapshot()
         #expect(await reopened.rebuildCount == 0)
+        #expect(CostUsageStore.baseSchemaVersion == 5)
         #expect(await reopened.configuration()?.userVersion == Int(CostUsageStore.schemaVersion))
         let newInode = try FileManager.default
             .attributesOfItem(atPath: reopened.databaseURL.path)[.systemFileNumber] as? NSNumber
@@ -114,6 +115,9 @@ struct CostUsageStoreQueryPlanTests {
         #expect(after.fileDayAggregates == before.fileDayAggregates)
         #expect(after.dayAggregates == before.dayAggregates)
         #expect(after.bufferedLines == before.bufferedLines)
+        #expect(after.accumulators == before.accumulators)
+        #expect(after.discoveryState == before.discoveryState)
+        #expect(after.lookbackState == before.lookbackState)
         if storedHash == CodexParserHash.value {
             #expect(after.metadata.previousReportPayload == before.metadata.previousReportPayload)
         } else {

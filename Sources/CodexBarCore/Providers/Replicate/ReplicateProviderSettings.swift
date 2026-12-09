@@ -1,14 +1,6 @@
 import Foundation
 
-public struct ReplicateProviderSettings: ProviderCookieSettings {
-    public let cookieSource: ProviderCookieSource
-    public let manualCookieHeader: String?
-
-    public init(cookieSource: ProviderCookieSource, manualCookieHeader: String?) {
-        self.cookieSource = cookieSource
-        self.manualCookieHeader = manualCookieHeader
-    }
-}
+public typealias ReplicateProviderSettings = CookieHeaderProviderSettings<ReplicateProviderSettingsKey>
 
 public enum ReplicateProviderSettingsKey: ProviderSettingsSectionKey {
     public static let providerID = ProviderInstanceID.replicate

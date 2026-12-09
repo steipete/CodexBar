@@ -214,22 +214,12 @@ struct CostHistoryChartMenuView: View {
                         : String(format: L("%d days of cost data"), model.points.count))
                         + UsageFormatter.incompleteUsageSuffix(incompleteCount))
                 .chartOverlay { proxy in
-                    GeometryReader { geo in
-                        ZStack(alignment: .topLeading) {
-                            if let rect = self.selectionBandRect(model: model, proxy: proxy, geo: geo) {
-                                Rectangle()
-                                    .fill(Self.selectionBandColor)
-                                    .frame(width: rect.width, height: rect.height)
-                                    .position(x: rect.midX, y: rect.midY)
-                                    .allowsHitTesting(false)
-                            }
-                            MouseLocationReader { location in
-                                self.updateSelection(location: location, model: model, proxy: proxy, geo: geo)
-                            }
-                            .frame(maxWidth: .infinity, maxHeight: .infinity)
-                            .contentShape(Rectangle())
-                        }
-                    }
+                    DailyBarChartOverlay(
+                        proxy: proxy,
+                        dates: model.dateKeys,
+                        selectedKey: self.$selectedDateKey,
+                        // Keep the day selected while interacting with the adjacent model-breakdown scroller.
+                        clearsSelectionOnExit: false)
                 }
 
                 if availableMetrics.count > 1 || showsHistoryRefreshing {
@@ -440,7 +430,6 @@ struct CostHistoryChartMenuView: View {
         let detailRowHeight: CGFloat
     }
 
-    private static let selectionBandColor = Color(nsColor: .labelColor).opacity(0.1)
     static let maxVisibleDetailLines = 4
     private static let detailPrimaryLineHeight: CGFloat = 16
     private static let detailTitleLineHeight: CGFloat = 16
@@ -599,7 +588,7 @@ struct CostHistoryChartMenuView: View {
     /// Y-axis tick values for the cost chart: 0, mid, max when the range is at
     /// $1 or more; 0 and max for smaller ranges; empty for flat/no data so the
     /// axis renders no labels.
-    private static func yAxisTickValues(maxCostUSD: Double) -> [Double] {
+    static func yAxisTickValues(maxCostUSD: Double) -> [Double] {
         guard maxCostUSD > 0 else { return [] }
         if maxCostUSD < 1.0 {
             return [0, maxCostUSD]
@@ -607,7 +596,7 @@ struct CostHistoryChartMenuView: View {
         return [0, maxCostUSD / 2, maxCostUSD]
     }
 
-    private static func yAxisTickValues(maxValue: Double, metric: ChartMetric) -> [Double] {
+    static func yAxisTickValues(maxValue: Double, metric: ChartMetric) -> [Double] {
         switch metric {
         case .tokens:
             guard maxValue > 0 else { return [] }
@@ -691,7 +680,7 @@ struct CostHistoryChartMenuView: View {
         return Color(red: color.red, green: color.green, blue: color.blue)
     }
 
-    private static func dateFromDayKey(
+    static func dateFromDayKey(
         _ key: String,
         provider: UsageProvider,
         calendar sourceCalendar: Calendar = .autoupdatingCurrent) -> Date?
@@ -745,7 +734,7 @@ struct CostHistoryChartMenuView: View {
         return (value, date)
     }
 
-    private static func availableMetrics(provider: UsageProvider, daily: [DailyEntry]) -> [ChartMetric] {
+    static func availableMetrics(provider: UsageProvider, daily: [DailyEntry]) -> [ChartMetric] {
         ChartMetric.allCases.filter { metric in
             daily.contains { self.chartPointInput(for: $0, provider: provider, metric: metric) != nil }
         }
@@ -779,7 +768,7 @@ struct CostHistoryChartMenuView: View {
         return self.gregorianCalendar(timeZone: TimeZone(secondsFromGMT: 0) ?? .gmt)
     }
 
-    private static func defaultMetric(provider: UsageProvider, daily: [DailyEntry]) -> ChartMetric {
+    static func defaultMetric(provider: UsageProvider, daily: [DailyEntry]) -> ChartMetric {
         if ProviderDescriptorRegistry.descriptor(for: provider).tokenCost.presentation == .tokensOnly {
             return .tokens
         }
@@ -794,7 +783,7 @@ struct CostHistoryChartMenuView: View {
         return available.first ?? .cost
     }
 
-    private static func showsHistoryRefreshing(
+    static func showsHistoryRefreshing(
         provider: UsageProvider,
         metric: ChartMetric,
         historyCoverageIsEstablished: Bool) -> Bool
@@ -856,51 +845,6 @@ struct CostHistoryChartMenuView: View {
 
     private static func defaultSelectedDateKey(model: Model) -> String? {
         model.dateKeys.last?.key
-    }
-
-    private func selectionBandRect(model: Model, proxy: ChartProxy, geo: GeometryProxy) -> CGRect? {
-        guard let key = self.selectedDateKey else { return nil }
-        guard let index = model.dateKeys.firstIndex(where: { $0.key == key }) else { return nil }
-        guard let geometry = self.hoverGeometry(model: model, proxy: proxy, geo: geo) else { return nil }
-        return geometry.bars[index].frame
-    }
-
-    private func updateSelection(
-        location: CGPoint?,
-        model: Model,
-        proxy: ChartProxy,
-        geo: GeometryProxy)
-    {
-        // Keep the last hovered day selected when the pointer leaves the chart so the adjacent
-        // model-breakdown scroller remains interactive. The selection resets with the menu view.
-        guard let location else { return }
-
-        guard let geometry = self.hoverGeometry(model: model, proxy: proxy, geo: geo),
-              let selection = ChartBarHoverSelection.selection(
-                  at: location,
-                  plotFrame: geometry.plotFrame,
-                  bars: geometry.bars)
-        else { return }
-        let key = model.dateKeys[selection.index].key
-
-        if self.selectedDateKey != key {
-            self.selectedDateKey = key
-        }
-    }
-
-    private func hoverGeometry(
-        model: Model,
-        proxy: ChartProxy,
-        geo: GeometryProxy) -> (plotFrame: CGRect, bars: [ChartBarHoverSelection.Bar])?
-    {
-        guard let plotAnchor = proxy.plotFrame else { return nil }
-        let plotFrame = geo[plotAnchor]
-        guard let bars = ChartBarHoverSelection.calendarDayBars(
-            dates: model.dateKeys.map(\.date),
-            plotFrame: plotFrame,
-            position: { proxy.position(forX: $0) })
-        else { return nil }
-        return (plotFrame, bars)
     }
 
     private func projectSummary(_ project: CostUsageProjectBreakdown) -> String {
@@ -1084,11 +1028,11 @@ struct CostHistoryChartMenuView: View {
         UsageFormatter.currencyString(value, currencyCode: currencyCode)
     }
 
-    private static func yAxisCostString(_ value: Double, currencyCode: String) -> String {
+    static func yAxisCostString(_ value: Double, currencyCode: String) -> String {
         UsageFormatter.compactCurrencyString(value, currencyCode: currencyCode)
     }
 
-    private static func yAxisTokenString(_ value: Double) -> String {
+    static func yAxisTokenString(_ value: Double) -> String {
         UsageFormatter.tokenCountString(Int(value.rounded()))
     }
 
@@ -1290,53 +1234,11 @@ extension CostHistoryChartMenuView {
             metric: self.defaultMetric(provider: provider, daily: daily)))
     }
 
-    static func _showsHistoryRefreshingForTesting(
-        provider: UsageProvider,
-        metric: ChartMetric,
-        historyCoverageIsEstablished: Bool) -> Bool
-    {
-        self.showsHistoryRefreshing(
-            provider: provider,
-            metric: metric,
-            historyCoverageIsEstablished: historyCoverageIsEstablished)
-    }
-
-    static func _dateFromDayKeyForTesting(
-        _ key: String,
-        provider: UsageProvider,
-        calendar: Calendar) -> Date?
-    {
-        self.dateFromDayKey(key, provider: provider, calendar: calendar)
-    }
-
     static func _axisDatesForTesting(provider: UsageProvider, daily: [DailyEntry]) -> [Date] {
         self.makeModel(
             provider: provider,
             daily: daily,
             metric: self.defaultMetric(provider: provider, daily: daily)).axisDates
-    }
-
-    static func _yAxisTickValuesForTesting(maxCostUSD: Double) -> [Double] {
-        self.yAxisTickValues(maxCostUSD: maxCostUSD)
-    }
-
-    static func _yAxisCostStringForTesting(_ value: Double, currencyCode: String = "USD") -> String {
-        self.yAxisCostString(value, currencyCode: currencyCode)
-    }
-
-    static func _yAxisTokenStringForTesting(_ value: Double) -> String {
-        self.yAxisTokenString(value)
-    }
-
-    static func _availableMetricsForTesting(
-        provider: UsageProvider,
-        daily: [DailyEntry]) -> [ChartMetric]
-    {
-        self.availableMetrics(provider: provider, daily: daily)
-    }
-
-    static func _defaultMetricForTesting(provider: UsageProvider, daily: [DailyEntry]) -> ChartMetric {
-        self.defaultMetric(provider: provider, daily: daily)
     }
 
     static func _chartValuesForTesting(

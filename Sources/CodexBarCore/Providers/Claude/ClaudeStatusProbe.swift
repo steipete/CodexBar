@@ -12,6 +12,7 @@ public struct ClaudeStatusSnapshot: Sendable {
     public let secondaryResetDescription: String?
     public let opusResetDescription: String?
     public let rawText: String
+    public let providerCost: ProviderCostSnapshot?
 
     public init(
         sessionPercentLeft: Int?,
@@ -24,7 +25,8 @@ public struct ClaudeStatusSnapshot: Sendable {
         secondaryResetDescription: String?,
         opusResetDescription: String?,
         rawText: String,
-        extraRateWindows: [NamedRateWindow] = [])
+        extraRateWindows: [NamedRateWindow] = [],
+        providerCost: ProviderCostSnapshot? = nil)
     {
         self.sessionPercentLeft = sessionPercentLeft
         self.weeklyPercentLeft = weeklyPercentLeft
@@ -37,6 +39,7 @@ public struct ClaudeStatusSnapshot: Sendable {
         self.secondaryResetDescription = secondaryResetDescription
         self.opusResetDescription = opusResetDescription
         self.rawText = rawText
+        self.providerCost = providerCost
     }
 }
 
@@ -164,7 +167,7 @@ public struct ClaudeStatusProbe: Sendable {
             }
             // `/status` only enriches a valid usage snapshot with identity. Terminal usage errors and loading stalls
             // cannot be repaired by it, so fail now instead of paying for another interactive CLI round trip.
-            try Self.validateUsageBeforeStatusProbe(usage)
+            _ = try Self.parse(text: usage)
             let status = try? await Self.capture(
                 subcommand: "/status",
                 binary: resolved,
@@ -284,10 +287,7 @@ extension ClaudeStatusProbe {
         // Current session label still allows recovery from a garbled TUI row ("Curretsession").
         let hasSessionLabel = labelContext.normalizedLines.contains { self.editDistance($0, "currentsession") <= 1 }
         if sessionPct == nil, hasSessionLabel {
-            let ordered = self.allPercents(usagePanelText)
-            if ordered.indices.contains(0) {
-                sessionPct = ordered[0]
-            }
+            sessionPct = self.allPercents(usagePanelText).first
         }
 
         let identity = Self.extractIdentity(usageText: clean, statusText: statusClean)
@@ -304,7 +304,11 @@ extension ClaudeStatusProbe {
             fromScopedWeeklyUsages: scopedWeeklyUsages,
             fallbackResetDescription: weeklyReset)
 
-        guard sessionPct != nil || weeklyPct != nil || opusPct != nil || !extraRateWindows.isEmpty else {
+        let rendered = ClaudeCLIScreen.render(text, preservePlainReports: true)
+        let providerCost = ClaudeCLISpendCapParser.parse(Self.trimToLatestUsagePanel(rendered) ?? rendered)
+        guard sessionPct != nil || weeklyPct != nil || opusPct != nil || !extraRateWindows.isEmpty
+            || providerCost != nil
+        else {
             Self.dumpIfNeeded(
                 enabled: shouldDump,
                 reason: "missing session label",
@@ -330,7 +334,8 @@ extension ClaudeStatusProbe {
             secondaryResetDescription: weeklyReset,
             opusResetDescription: opusReset,
             rawText: text + (statusText ?? ""),
-            extraRateWindows: extraRateWindows)
+            extraRateWindows: extraRateWindows,
+            providerCost: providerCost)
     }
 
     public static func parseIdentity(usageText: String?, statusText: String?) -> ClaudeAccountIdentity {
@@ -437,24 +442,14 @@ extension ClaudeStatusProbe {
     }
 
     private static func usageOutputLooksRelevant(_ text: String) -> Bool {
-        let normalized = Self.cleanCapture(text).lowercased().filter { !$0.isWhitespace }
+        let normalized = ClaudeCLIScreen.render(text, preservePlainReports: true).lowercased()
+            .filter { !$0.isWhitespace }
         return normalized.contains("currentsession")
             || normalized.contains("currentweek")
+            || normalized.contains("usagecredits")
             || normalized.contains("loadingusage")
             || normalized.contains("failedtoloadusagedata")
             || self.usageCaptureHasSubscriptionNotice(normalized)
-    }
-
-    private static func validateUsageBeforeStatusProbe(_ text: String) throws {
-        let clean = Self.cleanCapture(text)
-        if let usageError = self.extractUsageError(text: clean) {
-            throw self.usageProbeError(message: usageError)
-        }
-
-        let latestUsagePanel = self.trimToLatestUsagePanel(clean)
-        if self.isUsageStillLoading(text: latestUsagePanel ?? clean) {
-            throw ClaudeStatusProbeError.parseFailed("Claude CLI /usage is still loading usage data.")
-        }
     }
 
     private static func extractPercent(labelSubstrings: [String], context: LabelSearchContext) -> Int? {
@@ -774,37 +769,36 @@ extension ClaudeStatusProbe {
         let lines = text.components(separatedBy: .newlines)
         let normalized = text.lowercased().filter { !$0.isWhitespace }
         let hasUsageWindows = normalized.contains("currentsession") || normalized.contains("currentweek")
-        let hasLoading = normalized.contains("loadingusage")
         let hasUsagePercentKeywords = normalized.contains("used") || normalized.contains("left")
             || normalized.contains("remaining") || normalized.contains("available")
-        let loadingOnly = hasLoading && !hasUsageWindows
-        guard hasUsageWindows || hasLoading else { return [] }
-        if loadingOnly {
-            return []
-        }
-        guard hasUsagePercentKeywords else { return [] }
+        guard hasUsageWindows, hasUsagePercentKeywords else { return [] }
 
         // Keep this strict to avoid matching Claude's status-line context meter (e.g. "0%") as session usage when the
         // /usage panel is still rendering.
         return lines.compactMap { self.percentFromLine($0, assumeRemainingWhenUnclear: false) }
     }
 
-    /// Attempts to isolate the most recent /usage panel output from a PTY capture.
-    /// The Claude TUI draws a "Settings: … Usage …" header; we slice from its last occurrence to avoid earlier screen
-    /// fragments (like the status bar) contaminating percent scraping.
-    private static func trimToLatestUsagePanel(_ text: String) -> String? {
-        guard let settingsRange = text.range(of: "Settings:", options: [.caseInsensitive, .backwards]) else {
-            return nil
+    /// Ignore earlier screen fragments when a Settings/Usage navigation header is present.
+    static func trimToLatestUsagePanel(_ text: String) -> String? {
+        let lines = text.components(separatedBy: .newlines)
+        let headers = lines.indices.filter {
+            let label = self.normalizedForLabelSearch(lines[$0])
+            return label.hasPrefix("settings") && label.contains("usage")
         }
-        let tail = text[settingsRange.lowerBound...]
-        guard tail.range(of: "Usage", options: .caseInsensitive) != nil else { return nil }
-        let lower = tail.lowercased()
-        let hasPercent = lower.contains("%")
-        let hasUsageWords = lower.contains("used") || lower.contains("left") || lower.contains("remaining")
-            || lower.contains("available")
-        let hasLoading = lower.contains("loading usage")
-        guard (hasPercent && hasUsageWords) || hasLoading else { return nil }
-        return String(tail)
+        // `/status` draws the same header. Take the newest screen that is a usage panel, bounded by the next header,
+        // so neither a trailing status screen nor an older quota frame can stand in for it.
+        for (offset, start) in headers.enumerated().reversed() {
+            let end = offset + 1 < headers.count ? headers[offset + 1] : lines.endIndex
+            let panel = lines[start..<end].joined(separator: "\n")
+            // Same one-edit session-label tolerance as `parse`, so a garbled newest panel is not skipped for stale
+            // rows.
+            let isUsagePanel = self.usageOutputLooksRelevant(panel) || lines[start..<end].contains {
+                let label = self.normalizedForLabelSearch($0)
+                return label.contains("nousagedata") || self.editDistance(label, "currentsession") <= 1
+            }
+            if isUsagePanel { return panel }
+        }
+        return nil
     }
 
     private static func extractReset(labelSubstring: String, context: LabelSearchContext) -> String? {
@@ -1527,10 +1521,10 @@ extension ClaudeStatusProbe {
         let insightsStart = normalizedText.range(of: "what'scontributingtoyourlimitsusage?")?.lowerBound
             ?? normalizedText.endIndex
         let quotaText = normalizedText[..<insightsStart]
-        guard let labelRange = quotaText.range(of: "currentsession") ?? quotaText.range(of: "currentweek")
-        else { return false }
-        let tail = quotaText[labelRange.upperBound...]
-        return tail.range(of: #"[0-9]{1,3}(?:\.[0-9]+)?%"#, options: .regularExpression) != nil
+        let quotaLabel = quotaText.range(of: "currentsession") ?? quotaText.range(of: "currentweek")
+        let tail = quotaLabel.map { quotaText[$0.upperBound...] }
+            ?? normalizedText.range(of: "usagecredits", options: .backwards).map { normalizedText[$0.upperBound...] }
+        return tail?.range(of: #"[0-9]{1,3}(?:\.[0-9]+)?%"#, options: .regularExpression) != nil
     }
 
     private static func usageCaptureHasSubscriptionNotice(_ normalizedText: String) -> Bool {

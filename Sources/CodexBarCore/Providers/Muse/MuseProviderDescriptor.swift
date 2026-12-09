@@ -109,8 +109,4 @@ struct MuseOAuthFetchStrategy: ProviderFetchStrategy {
             cookieResolver: { _, domain in try cookies.cookieHeader(domain: domain) })
         return self.makeResult(usage: result.usage, sourceLabel: result.sourceLabel ?? "oauth")
     }
-
-    func shouldFallback(on _: Error, context _: ProviderFetchContext) -> Bool {
-        false
-    }
 }
