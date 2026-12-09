@@ -262,6 +262,21 @@ struct StatusProbeTests {
     }
 
     @Test
+    func `trailing status screen keeps the newest usage panel authoritative`() throws {
+        let header = "Settings:  Status   Config   Usage"
+        let status = "\(header)\nLogin method: Claude Max Account\nAccount: user@example.com\n"
+        let quota = "\(header)\nCurrent session\n10% used\nCurrent week (all models)\n20% used\n"
+        let snap = try ClaudeStatusProbe.parse(text: quota + status)
+        #expect(snap.sessionPercentLeft == 90)
+        #expect(snap.weeklyPercentLeft == 80)
+        for newer in ["Loading usage data", "No usage data"] {
+            #expect(throws: ClaudeStatusProbeError.self) {
+                try ClaudeStatusProbe.parse(text: quota + "\(header)\n\(newer)\n" + status)
+            }
+        }
+    }
+
+    @Test
     func `parse claude status with extra usage section`() throws {
         let sample = """
         Settings:  Status   Config   Usage  (tab to cycle)

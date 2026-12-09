@@ -781,15 +781,22 @@ extension ClaudeStatusProbe {
     /// Ignore earlier screen fragments when a Settings/Usage navigation header is present.
     static func trimToLatestUsagePanel(_ text: String) -> String? {
         let lines = text.components(separatedBy: .newlines)
-        guard let start = lines.indices.last(where: {
+        let headers = lines.indices.filter {
             let label = self.normalizedForLabelSearch(lines[$0])
             return label.hasPrefix("settings") && label.contains("usage")
-        }) else { return nil }
-        let panel = lines[start...].joined(separator: "\n")
-        // `/status` draws the same header; a trailing status screen must not hide the usage rows before it.
-        let isUsagePanel = self.usageOutputLooksRelevant(panel)
-            || panel.lowercased().filter { !$0.isWhitespace }.contains("nousagedata")
-        return isUsagePanel ? panel : nil
+        }
+        // `/status` draws the same header. Take the newest screen that is a usage panel, bounded by the next header,
+        // so neither a trailing status screen nor an older quota frame can stand in for it.
+        for (offset, start) in headers.enumerated().reversed() {
+            let end = offset + 1 < headers.count ? headers[offset + 1] : lines.endIndex
+            let panel = lines[start..<end].joined(separator: "\n")
+            if self.usageOutputLooksRelevant(panel)
+                || panel.lowercased().filter({ !$0.isWhitespace }).contains("nousagedata")
+            {
+                return panel
+            }
+        }
+        return nil
     }
 
     private static func extractReset(labelSubstring: String, context: LabelSearchContext) -> String? {
