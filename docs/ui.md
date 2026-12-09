@@ -139,6 +139,7 @@ Stacked rows with leading window labels align their values and meters after the 
 | Usage | Session %, Weekly %, Scoped weekly %, Auto %, Spend %, Usage bar | Window percentage or a compact three-glyph usage bar |
 | Usage | Named allowances (Cursor Grok Bot, Antigravity family five-hour and weekly quotas) | Own label and percentage; a saved selection shows a dash when unavailable |
 | Usage | Session pace, Weekly pace, Auto pace, Spend pace, named allowance pace (such as Gemini weekly) | Signed pace delta for that window. Named allowance pace is offered only for allowances with a known window length |
+| Usage | Session pace, Weekly pace, Auto pace, Spend pace | Signed pace delta for that window |
 | Time | Resets in, Reset at (automatic, Session, Weekly, Spend), Runs out | Selected-window relative reset, absolute reset, or pace estimate |
 | Money | Balance, Cost today, Cost (History window), Spend, Spend / budget | Provider balance or remaining credits, or local cost estimate. Cost (History window) is the total for the selected [History window](cost-reporting-periods.md), and cost thresholds compare that window's total. Spend and Spend / budget show the provider-reported amount spent, alone or against its budget |
 | Structure | Separator dot, eight more separator glyphs (`\|`, `/`, `-`, `•`, `◆`, `◇`, `~`, `‖`), Space, Line break | Spacing and optional two-line composition. Each separator is a single visible glyph |

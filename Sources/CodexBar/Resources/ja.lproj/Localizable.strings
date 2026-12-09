@@ -2659,3 +2659,15 @@
 "Claude/GPT weekly" = "Claude/GPT 週間";
 "Gemini 5-hour" = "Gemini 5時間";
 "Claude/GPT 5-hour" = "Claude/GPT 5時間";
+"Claude/GPT" = "Claude/GPT";
+"CLI statusLine (local snapshot)" = "CLI statusLine（ローカルスナップショット）";
+"Set agy’s statusLine command to codexbar antigravity-statusline. The menu shows the last quota received from the CLI." = "agy の statusLine コマンドを codexbar antigravity-statusline に設定します。メニューには CLI から最後に受け取った利用枠が表示されます。";
+"Waiting for an agy statusLine quota. Configure codexbar antigravity-statusline and open agy." = "agy statusLineのクォータを待っています。codexbar antigravity-statuslineを設定し、agyを開いてください。";
+"The Antigravity statusLine quota snapshot could not be read." = "Antigravity statusLineのクォータスナップショットを読み取れませんでした。";
+"Mistral API mode cannot use a saved cookie account. Remove the account selection." = "MistralのAPIモードでは保存済みのCookieアカウントを使用できません。アカウントの選択を解除してください。";
+"Set MISTRAL_API_KEY or the Mistral provider's apiKey to read allowances." = "割り当て量を取得するには、MISTRAL_API_KEYまたはMistralプロバイダーのapiKeyを設定してください。";
+"The Mistral API key is malformed." = "MistralのAPIキーの形式が正しくありません。";
+"Mistral rejected the API key. Check that it grants see_org_inference_usage." = "MistralがAPIキーを拒否しました。see_org_inference_usage権限があることを確認してください。";
+"Mistral's billing API did not return usable allowances." = "Mistralの請求APIから有効な割り当て量が返されませんでした。";
+"Could not reach the Mistral billing API." = "Mistralの請求APIに接続できませんでした。";
+"Mistral billing budget request failed." = "Mistralの請求予算の取得に失敗しました。";

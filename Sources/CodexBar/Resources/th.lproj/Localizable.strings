@@ -2661,3 +2661,15 @@
 "Claude/GPT weekly" = "Claude/GPT รายสัปดาห์";
 "Gemini 5-hour" = "Gemini 5 ชั่วโมง";
 "Claude/GPT 5-hour" = "Claude/GPT 5 ชั่วโมง";
+"Claude/GPT" = "Claude/GPT";
+"CLI statusLine (local snapshot)" = "statusLine ของ CLI (ข้อมูลที่บันทึกในเครื่อง)";
+"Set agy’s statusLine command to codexbar antigravity-statusline. The menu shows the last quota received from the CLI." = "ตั้งคำสั่ง statusLine ของ agy เป็น codexbar antigravity-statusline เมนูจะแสดงโควตาล่าสุดที่ได้รับจาก CLI";
+"Waiting for an agy statusLine quota. Configure codexbar antigravity-statusline and open agy." = "กำลังรอโควตา agy statusLine ตั้งค่า codexbar antigravity-statusline แล้วเปิด agy";
+"The Antigravity statusLine quota snapshot could not be read." = "ไม่สามารถอ่านสแนปช็อตโควตา Antigravity statusLine ได้";
+"Mistral API mode cannot use a saved cookie account. Remove the account selection." = "โหมด API ของ Mistral ไม่สามารถใช้บัญชีคุกกี้ที่บันทึกไว้ได้ โปรดยกเลิกการเลือกบัญชี";
+"Set MISTRAL_API_KEY or the Mistral provider's apiKey to read allowances." = "ตั้งค่า MISTRAL_API_KEY หรือ apiKey ของผู้ให้บริการ Mistral เพื่ออ่านโควตา";
+"The Mistral API key is malformed." = "รูปแบบคีย์ API ของ Mistral ไม่ถูกต้อง";
+"Mistral rejected the API key. Check that it grants see_org_inference_usage." = "Mistral ปฏิเสธคีย์ API ตรวจสอบว่าคีย์มีสิทธิ์ see_org_inference_usage";
+"Mistral's billing API did not return usable allowances." = "API การเรียกเก็บเงินของ Mistral ไม่ส่งคืนโควตาที่ใช้ได้";
+"Could not reach the Mistral billing API." = "ไม่สามารถเชื่อมต่อกับ API การเรียกเก็บเงินของ Mistral ได้";
+"Mistral billing budget request failed." = "คำของบประมาณการเรียกเก็บเงินของ Mistral ล้มเหลว";

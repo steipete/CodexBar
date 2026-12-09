@@ -24,7 +24,7 @@ public enum SiliconFlowProviderDescriptor {
             switch context.sourceMode {
             case .auto, .api: return [Self.spec.makeStrategy()]
             case .web: return china ? [Self.webStrategy(context)] : []
-            case .cli, .oauth: return []
+            case .cli, .oauth, .statusline: return []
             }
         })))
 

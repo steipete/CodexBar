@@ -148,6 +148,7 @@ extension ProviderFetchOutcome {
                 sourceLabel: result.sourceLabel,
                 strategyID: result.strategyID,
                 strategyKind: result.strategyKind,
+                observedAt: result.observedAt,
                 supplementalUsageTask: result.supplementalUsageTask,
                 codexResetCreditsAttempted: result.codexResetCreditsAttempted,
                 codexMonthlyLimitEnrichmentFailed: result.codexMonthlyLimitEnrichmentFailed,

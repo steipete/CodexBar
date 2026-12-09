@@ -9,7 +9,7 @@ public enum AntigravityProviderDescriptor {
         injection: .environment(key: AntigravityOAuthCredentialsStore.environmentCredentialsKey),
         requiresManualCookieSource: false,
         cookieName: nil,
-        passiveSourceModes: [.cli]))
+        passiveSourceModes: [.cli, .statusline]))
 
     static func makeDescriptor() -> ProviderDescriptor {
         ProviderDescriptor(
@@ -106,7 +106,7 @@ public enum AntigravityProviderDescriptor {
                     // observations name unrelated families' resets and must not become boundaries.
                     ignoresObservedQuotaResetBoundaries: true)),
             fetchPlan: ProviderFetchPlan(
-                sourceModes: [.auto, .cli, .oauth],
+                sourceModes: [.auto, .cli, .oauth, .statusline],
                 pipeline: ProviderFetchPipeline(
                     resolveStrategies: self.resolveStrategies,
                     resolveFallbackError: self.resolveFallbackError)),
@@ -240,6 +240,8 @@ public enum AntigravityProviderDescriptor {
         let oauth = AntigravityOAuthFetchStrategy()
         let offline = AntigravityOfflineFetchStrategy()
         switch context.sourceMode {
+        case .statusline:
+            return [AntigravityStatusLineFetchStrategy()]
         case .cli:
             return [app, cli, ide, offline]
         case .oauth:
@@ -614,6 +616,7 @@ struct AntigravityCLIHTTPSFetchStrategy: ProviderFetchStrategy {
                 } catch let scopedError {
                     try Task.checkCancellation()
                     if scopedError is CancellationError { throw scopedError }
+                    if (scopedError as? AntigravityRemoteFetchError) == .notLoggedIn { throw scopedError }
                     Self.log.info(
                         "Scoped agy usage fetch failed; preserving ambient error (reason: \(type(of: scopedError)))")
                     throw error
@@ -1025,10 +1028,11 @@ struct AntigravityOAuthFetchStrategy: ProviderFetchStrategy {
 
     static func usageSnapshot(
         from snapshot: AntigravityStatusSnapshot,
-        updatedAt: Date = Date()) throws -> UsageSnapshot
+        updatedAt: Date = Date(),
+        verifiedAccount: AntigravityScopedAgyStaging.GoogleAccount? = nil) throws -> UsageSnapshot
     {
-        if snapshot.modelQuotas.isEmpty, snapshot.quotaSummary == nil {
-            return UsageSnapshot(
+        let usage: UsageSnapshot = if snapshot.modelQuotas.isEmpty, snapshot.quotaSummary == nil {
+            UsageSnapshot(
                 primary: nil,
                 secondary: nil,
                 tertiary: nil,
@@ -1038,16 +1042,19 @@ struct AntigravityOAuthFetchStrategy: ProviderFetchStrategy {
                     accountEmail: snapshot.accountEmail,
                     accountOrganization: nil,
                     loginMethod: snapshot.accountPlan))
+        } else {
+            try snapshot.toUsageSnapshot()
         }
-        return try snapshot.toUsageSnapshot()
+        return verifiedAccount?.identify(usage) ?? usage
     }
 
     func fetch(_ context: ProviderFetchContext) async throws -> ProviderFetchResult {
         let fetcher = AntigravityRemoteUsageFetcher(
             environment: context.env,
             credentialsUpdateHandler: { try await Self.persistCredentials($0, context: context) })
-        let snapshot = try await fetcher.fetch()
-        let usage = try Self.usageSnapshot(from: snapshot)
+        let (snapshot, account) = try await fetcher.fetch(
+            verifyAccount: context.includeAccountIdentity && context.selectedTokenAccountID != nil)
+        let usage = try Self.usageSnapshot(from: snapshot, verifiedAccount: account)
         return self.makeResult(
             usage: usage,
             sourceLabel: "oauth")

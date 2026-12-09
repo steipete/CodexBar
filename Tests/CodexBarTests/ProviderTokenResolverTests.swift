@@ -140,7 +140,7 @@ struct ProviderTokenResolverTests {
 
     @Test
     func `poe resolution uses manual api key`() {
-        let env = [PoeSettingsReader.apiKeyEnvironmentKey: "manual-key"]
+        let env = [PoeProviderDescriptor.spec.environmentKey: "manual-key"]
         let resolution = ProviderTokenResolver.resolution(for: .poe, environment: env)
         #expect(resolution?.token == "manual-key")
         #expect(resolution?.source == .environment)

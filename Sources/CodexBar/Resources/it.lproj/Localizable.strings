@@ -2663,3 +2663,15 @@
 "Claude/GPT weekly" = "Claude/GPT settimanale";
 "Gemini 5-hour" = "Gemini 5 ore";
 "Claude/GPT 5-hour" = "Claude/GPT 5 ore";
+"Claude/GPT" = "Claude/GPT";
+"CLI statusLine (local snapshot)" = "statusLine della CLI (copia locale)";
+"Set agy’s statusLine command to codexbar antigravity-statusline. The menu shows the last quota received from the CLI." = "Imposta codexbar antigravity-statusline come comando statusLine di agy. Il menu mostra l’ultima quota ricevuta dalla CLI.";
+"Waiting for an agy statusLine quota. Configure codexbar antigravity-statusline and open agy." = "In attesa di una quota agy statusLine. Configura codexbar antigravity-statusline e apri agy.";
+"The Antigravity statusLine quota snapshot could not be read." = "Impossibile leggere l’istantanea della quota di Antigravity statusLine.";
+"Mistral API mode cannot use a saved cookie account. Remove the account selection." = "La modalità API di Mistral non può usare un account con cookie salvato. Deseleziona l’account.";
+"Set MISTRAL_API_KEY or the Mistral provider's apiKey to read allowances." = "Imposta MISTRAL_API_KEY o apiKey del fornitore Mistral per leggere le quote.";
+"The Mistral API key is malformed." = "La chiave API di Mistral ha un formato errato.";
+"Mistral rejected the API key. Check that it grants see_org_inference_usage." = "Mistral ha rifiutato la chiave API. Verifica che abbia il permesso see_org_inference_usage.";
+"Mistral's billing API did not return usable allowances." = "L’API di fatturazione di Mistral non ha restituito quote utilizzabili.";
+"Could not reach the Mistral billing API." = "Impossibile contattare l’API di fatturazione di Mistral.";
+"Mistral billing budget request failed." = "La richiesta del budget di fatturazione di Mistral non è riuscita.";
