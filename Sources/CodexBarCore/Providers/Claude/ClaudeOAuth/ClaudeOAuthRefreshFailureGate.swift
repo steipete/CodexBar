@@ -104,18 +104,6 @@ public enum ClaudeOAuthRefreshFailureGate {
         }
     }
 
-    static func withFingerprintProviderOverrideForTesting<T>(
-        _ override: (() -> AuthFingerprint?)?,
-        isolation _: isolated (any Actor)? = #isolation,
-        operation: () async throws -> T) async rethrows -> T
-    {
-        try await self.$taskFingerprintProviderOverrideStore.withValue(
-            override.map(FingerprintProviderOverrideStore.init(provider:)))
-        {
-            try await operation()
-        }
-    }
-
     public static func resetInMemoryStateForTesting() {
         self.lock.withLock { lockedState in
             lockedState.profiles.removeAll()
@@ -290,14 +278,6 @@ public enum ClaudeOAuthRefreshFailureGate {
             state.lastCredentialsRecheckAt = now
             self.persist(state, profileIdentifier: profileIdentifier)
         }
-    }
-
-    public static func recordAuthFailure(
-        environment: [String: String] = ProcessInfo.processInfo.environment,
-        now: Date = Date())
-    {
-        // Legacy shim: treat as terminal auth failure.
-        self.recordTerminalAuthFailure(environment: environment, now: now, refreshTokenHash: nil)
     }
 
     public static func recordSuccess(
@@ -552,10 +532,6 @@ public enum ClaudeOAuthRefreshFailureGate {
         now _: Date = Date(),
         refreshTokenHash _: String? = nil) {}
 
-    public static func recordAuthFailure(
-        environment _: [String: String] = ProcessInfo.processInfo.environment,
-        now _: Date = Date()) {}
-
     public static func recordSuccess(
         environment _: [String: String] = ProcessInfo.processInfo.environment) {}
 
@@ -572,14 +548,6 @@ public enum ClaudeOAuthRefreshFailureGate {
         operation: () throws -> T) rethrows -> T
     {
         try operation()
-    }
-
-    static func withFingerprintProviderOverrideForTesting<T>(
-        _ override: (() -> Any?)?,
-        isolation _: isolated (any Actor)? = #isolation,
-        operation: () async throws -> T) async rethrows -> T
-    {
-        try await operation()
     }
 
     public static func resetInMemoryStateForTesting() {}
