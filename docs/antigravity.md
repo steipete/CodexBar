@@ -397,17 +397,18 @@ Quota values, account ownership, and family selection remain unchanged.
   represent different cadences. Unknown or missing summary cadences remain unavailable; snapshots without summary
   rows retain the standard cadence fallback. Automatic selection, its exhausted-quota option, and explicit family
   metrics retain their existing selection policies.
-- To pin both weekly allowances, open **Settings → Display → Menu Bar → Layout**, select **Antigravity**,
-  and add **Gemini weekly %** and **Claude/GPT weekly %** from Usage. Add a **Line break** between them for
-  a stacked display. These choices appear when the corresponding known quota-summary windows are available;
-  a missing or unknown family allowance hides only its token, without substituting its session quota or the
-  other family's weekly quota. The existing **Weekly %** token still shows the most constrained family. When usage ties,
-  the session and weekly menu-bar chips, reset times, and pace follow Gemini; higher usage still takes priority.
-  a stacked display. In English, the menu bar uses `G W` and `C/G W`, respectively; labels are localized and
-  VoiceOver keeps the full titles. These choices appear when the corresponding known quota-summary windows
-  are available. A saved token shows a dash for a missing or unknown family allowance, without substituting
-  its session quota or the other family's weekly quota. The existing **Weekly %** token still shows the most
-  constrained family.
+- The **Menu bar metric** picker calls its generic choices **Session** and **Weekly**, matching their cadence
+  selection across families. Choosing one rewrites every top-level generic percentage; it does not select a family
+  or change reset tokens. Use Layout for a mixed pair.
+- To pin one family's quotas, open **Settings → Display → Menu Bar → Layout**, select **Antigravity**, and add
+  **Gemini 5-hour %** plus **Gemini weekly %**, or the corresponding **Claude/GPT** choices from Usage. Add a
+  **Line break** for a stacked display. In English, Gemini five-hour uses `5h`; the weekly chips use `G W` and `C/G W`.
+  Labels are localized and VoiceOver keeps the full titles. These choices appear when the corresponding known
+  quota-summary windows are available. A saved token shows a dash for a missing or unknown family allowance,
+  without borrowing another cadence or family. The generic **Weekly %** still shows the most constrained family.
+  When usage ties, session and weekly chips, reset times, and pace follow Gemini; higher usage still takes priority.
+  Reset tokens remain independent: plain **Resets in** follows Auto, and **Weekly: Resets in** follows the generic
+  weekly cadence. Family-pinned reset tokens are not available.
 - Antigravity reports every model family the plan covers, so an account that only uses Gemini still receives a
   Claude/GPT pair pinned at 0%. Menu cards and widgets hide a family once every lane in it reports known zero usage.
   A family with unknown usage stays visible, and every family remains visible when all are untouched, for example
