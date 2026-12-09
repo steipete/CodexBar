@@ -697,6 +697,8 @@
 /* Advanced Pane */
 "section_keyboard_shortcut" = "میانبر کیبورد";
 "open_menu_shortcut_title" = "منوی باز";
+"cycle_provider_shortcut_title" = "جابه‌جایی بین ارائه‌دهندگان";
+"cycle_provider_shortcut_subtitle" = "با ادغام نمادها و انتخاب فعلی، نماد نوار منو را تغییر می‌دهد. منو بسته می‌ماند و تمرکز روی برنامهٔ شما حفظ می‌شود.";
 "open_menu_shortcut_subtitle" = "منوی نوار منو را از هر جایی فعال کنید.";
 "record_shortcut" = "ثبت میانبر";
 "press_shortcut" = "میانبر را فشار دهید";

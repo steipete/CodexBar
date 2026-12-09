@@ -240,6 +240,7 @@ extension CodexBarCLI {
                          [--request-timeout <seconds>]
                          [--dashboard-token <token>] [--allow-plain-http]
                          [--identity <redacted|full>] [--all-accounts]
+                         [--user-plugins <redacted|full>]
                          [--json-output] [--log-level <trace|verbose|debug|info|warning|error|critical>]
                          [-v|--verbose]
 
@@ -263,6 +264,8 @@ extension CodexBarCLI {
           in dashboard snapshots only, with neutral labels and no identity by default.
           --identity full explicitly includes account identities, labels and error details;
           --identity redacted keeps email domains but hides labels and error details.
+          --user-plugins redacted adds approved local plugins with numbered labels.
+          --user-plugins full also shares their display labels with authenticated clients.
           /usage keeps its existing Codex enumeration.
 
           Account IDs are stable opaque identifiers; clients must not parse their internal format.

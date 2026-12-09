@@ -699,6 +699,8 @@
 /* Advanced Pane */
 "section_keyboard_shortcut" = "Pintasan keyboard";
 "open_menu_shortcut_title" = "Buka menu";
+"cycle_provider_shortcut_title" = "Ganti penyedia";
+"cycle_provider_shortcut_subtitle" = "Mengganti ikon yang diciutkan saat Gabungkan Ikon dan Pilihan saat ini digunakan. Menu tetap tertutup dan aplikasi Anda tetap aktif.";
 "open_menu_shortcut_subtitle" = "Picu menu bar dari mana saja.";
 "record_shortcut" = "Rekam pintasan";
 "press_shortcut" = "Tekan pintasan";
