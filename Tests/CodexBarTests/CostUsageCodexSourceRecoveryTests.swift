@@ -450,7 +450,7 @@ struct CostUsageCodexSourceRecoveryTests {
     }
 
     @Test(arguments: [false, true])
-    func `unavailable source retains unknown history without bypassing debounce`(staleParser: Bool) throws {
+    func `unavailable source retains unknown history without bypassing debounce`(staleParser: Bool) async throws {
         let env = try CostUsageTestEnvironment()
         defer { env.cleanup() }
         let day = try env.makeLocalNoon(year: 2026, month: 9, day: 10)
@@ -475,16 +475,29 @@ struct CostUsageCodexSourceRecoveryTests {
             options.maxCodexScanDurationPerRefresh = 60
         }
         let before = CostUsageStoreAccess.read(cacheRoot: env.cacheRoot, home: env.codexStoreHome)
+        let source = try Data(contentsOf: file)
         try FileManager.default.removeItem(at: file)
 
         let recorder = CostUsageScanner.CodexScanWorkRecorder()
         options.codexScanWorkRecorderForTesting = recorder
         options.refreshMinIntervalSeconds = 3600
-        for elapsed in [1.0, 2.0] {
-            let refreshed = Self.report(day: day, options: options, elapsed: elapsed)
-            #expect(refreshed.summary?.totalTokens == 600_000)
-            #expect(refreshed.summary?.totalCostUSD == nil)
+        let scannerStore = CostUsageStore(cacheRoot: env.cacheRoot, home: env.codexStoreHome)
+        let writesBefore = await scannerStore.persistenceWriteMetricsForTesting()
+        var hooks = CostUsageStoreTestHooks.current
+        hooks.scanStoreOverride = scannerStore
+        CostUsageStoreTestHooks.$current.withValue(hooks) {
+            for elapsed in [1.0, 2.0] {
+                let refreshed = Self.report(day: day, options: options, elapsed: elapsed)
+                #expect(refreshed.summary?.totalTokens == 600_000)
+                #expect(refreshed.summary?.totalCostUSD == nil)
+            }
         }
+        let writesAfter = await scannerStore.persistenceWriteMetricsForTesting()
+        #expect(writesAfter.rows == writesBefore.rows)
+        #expect(writesAfter.pages == writesBefore.pages)
+        print("[missing-source-write-proof] stale=\(staleParser) " +
+            "rows=\(writesAfter.rows - writesBefore.rows) pages=\(writesAfter.pages - writesBefore.pages) " +
+            "attempts=\(recorder.snapshot().codexFileScanAttempts)")
         #expect(recorder.snapshot().codexFileScanAttempts == 0)
         #expect(recorder.snapshot().usageRowsProcessed == 0)
         let after = CostUsageStore(cacheRoot: env.cacheRoot, home: env.codexStoreHome)
@@ -495,6 +508,25 @@ struct CostUsageCodexSourceRecoveryTests {
         #expect(after.files[file.path]?.codexPendingSourcePricing == before.files[file.path]?.codexPendingSourcePricing)
         #expect(after.lastScanUnixMs == before.lastScanUnixMs)
         #expect(after.codexScanCatchUpPending != true)
+
+        if staleParser {
+            try source.write(to: file)
+            let restored = Self.report(day: day, options: options, elapsed: 3)
+            let recovered = CostUsageStoreAccess.read(cacheRoot: env.cacheRoot, home: env.codexStoreHome)
+            #expect(restored.summary?.totalTokens == 600_000)
+            #expect(recovered.files[file.path]?.hasCurrentCodexParser == true)
+            #expect(recorder.snapshot().codexFileScanAttempts > 0)
+
+            let beforeForced = recorder.snapshot().codexFileScanAttempts
+            options.forceRescan = true
+            _ = Self.report(day: day, options: options, elapsed: 4)
+            #expect(recorder.snapshot().codexFileScanAttempts > beforeForced)
+            options.forceRescan = false
+            let beforeExpired = recorder.snapshot().codexFileScanAttempts
+            let expired = Self.report(day: day, options: options, elapsed: 3605)
+            #expect(expired.summary?.totalTokens == 600_000)
+            #expect(recorder.snapshot().codexFileScanAttempts > beforeExpired)
+        }
     }
 
     @Test
@@ -1278,5 +1310,41 @@ extension CostUsageCodexSourceRecoveryTests {
                 "last_token_usage": ["input_tokens": 200_000, "cached_input_tokens": 0, "output_tokens": 0],
             ],
         ]]])
+    }
+}
+
+extension CostUsageCodexSourceRecoveryTests {
+    @Test
+    func `current main cache upgrade retains the complete report during catch up`() async throws {
+        let fixture = try ReadWorkFixture(fileCount: 2, rowsPerFile: 2, incomplete: true)
+        defer { fixture.remove() }
+        var cache = fixture.canonical
+        var previousCache = cache
+        previousCache.lastScanUnixMs -= 60000
+        let previous = CostUsageCodexPreviousReport(
+            report: fixture.fullReport(cache),
+            cache: previousCache,
+            reportSinceKey: fixture.range.sinceKey,
+            reportUntilKey: fixture.range.untilKey)
+        cache.codexPreviousReport = previous
+        #expect(!fixture.save(cache).catchUpRequired)
+        let fingerprint = CostUsageScanner.codexRootsFingerprint(options: fixture.options)
+        let before = fixture.store.syncLoadCodexReadView(calendar: fixture.calendar, purpose: .activity)
+        #expect(before.previousReport(range: fixture.range, rootsFingerprint: fingerprint) == previous)
+        let snapshot = await fixture.store.readSnapshot()
+        await fixture.store.closeConnectionForTesting()
+
+        let writer = try BaselineSQLiteConnection(url: fixture.store.databaseURL)
+        let version = CostUsageStore.combinedSchemaVersion(base: 5, parserHash: "8d78f6fd21825c2c")
+        try writer.execute(
+            "UPDATE meta SET value = '8d78f6fd21825c2c' WHERE key = 'parser_hash'; "
+                + "PRAGMA user_version = \(version)")
+
+        let reopened = CostUsageStore(cacheRoot: fixture.env.cacheRoot, home: fixture.env.codexStoreHome)
+        let view = reopened.syncLoadCodexReadView(calendar: fixture.calendar, purpose: .activity)
+        #expect(view.hasPendingScan)
+        #expect(view.previousReport(range: fixture.range, rootsFingerprint: fingerprint) == previous)
+        #expect(await reopened.readSnapshot() == snapshot)
+        #expect(await reopened.rebuildCount == 0)
     }
 }

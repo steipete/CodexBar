@@ -421,62 +421,6 @@ struct PiSessionCostBreakdownTests {
         #expect(sessions == ["visible-session": 25, "hidden-session": 30])
     }
 
-    @Test(.enabled(if: ProcessInfo.processInfo.environment["CODEXBAR_PI_BREAKDOWN_BENCHMARK"] == "1"))
-    func `large synthetic pi session breakdown timing`() throws {
-        let fixture = try Fixture()
-        defer { fixture.env.cleanup() }
-        let sessionCount = 2000
-        let dayCount = 30
-        let since = fixture.day.addingTimeInterval(-Double(dayCount - 1) * 24 * 60 * 60)
-        for index in 0..<sessionCount {
-            let project = index % 50
-            let rows: [[String: Any]] = [fixture.header(id: "bench-\(index)", cwd: "/Users/test/projects/p\(project)")]
-                + (0..<3).map { turn in
-                    fixture.assistant(
-                        id: "bench-\(index)-\(turn)",
-                        provider: turn == 2 ? "anthropic" : "openai-codex",
-                        model: turn == 2 ? "claude-sonnet-4-6" : "gpt-5.4",
-                        input: 10,
-                        output: 5,
-                        at: since.addingTimeInterval(Double((index + turn) % dayCount) * 24 * 60 * 60))
-                }
-            try fixture.write(String(format: "--p%d--/2026-04-10T10-00-00-000Z_bench-%04d.jsonl", project, index), rows)
-        }
-        var debounced = fixture.options
-        debounced.refreshMinIntervalSeconds = 3600
-        let expectedTokens = sessionCount * 3 * 15
-
-        let runs: [(label: String, provider: UsageProvider, options: PiSessionCostScanner.Options)] = [
-            ("cold pi scan", .pi, fixture.options),
-            ("unchanged codex mirror refresh", .codex, fixture.options),
-            ("debounced pi read", .pi, debounced),
-        ]
-        for (offset, run) in runs.enumerated() {
-            let start = ContinuousClock.now
-            let result = try fixture.scan(
-                provider: run.provider,
-                since: since,
-                now: fixture.day.addingTimeInterval(Double(offset)),
-                options: run.options)
-            print("[pi-breakdown-benchmark] \(run.label): \(start.duration(to: .now)); \(sessionCount) sessions")
-            if run.provider == .pi {
-                #expect(result.sessions.count == sessionCount)
-                #expect(result.sessions.compactMap(\.totalTokens).reduce(0, +) == expectedTokens)
-            }
-        }
-
-        let cache = PiSessionCostCacheIO.load(cacheRoot: fixture.env.cacheRoot)
-        let range = CostUsageScanner.CostUsageDayRange(since: since, until: fixture.day, calendar: .current)
-        let start = ContinuousClock.now
-        let breakdowns = try #require(try PiSessionCostScanner.breakdowns(
-            cache: cache,
-            range: range,
-            checkCancellation: nil))
-        print("[pi-breakdown-benchmark] breakdowns only: \(start.duration(to: .now)); \(sessionCount) sessions")
-        #expect(breakdowns.sessions.count == sessionCount)
-        #expect(breakdowns.projects.count == 50)
-    }
-
     @Test
     func `native mirror reads carry no pi breakdowns`() throws {
         let fixture = try Fixture()

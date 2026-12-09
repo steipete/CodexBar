@@ -956,8 +956,11 @@ extension CostUsageStoreTests {
 
 extension CostUsageStoreTests {
     private static let testedPredecessorParserHashes = [
-        "cdd260221e806a7a", // Skipping unavailable rollouts preserves native rows and checkpoints.
-        "ec1741e7e7d7a118", // Released in 0.85.0; Claude/Vertex dedupe preserves native rows and checkpoints.
+        "8d78f6fd21825c2c", // Missing-source scheduling preserves current rows and checkpoints.
+        "4248b8b3f0f14d2d", // Protected-folder grouping leaves native token rows and checkpoints unchanged.
+        "0c3e9fb1ee09ae07", // Cache savings and provider dedupe preserve native rows and checkpoints.
+        "cdd260221e806a7a", // Main before cache savings; native rows and checkpoints are unchanged.
+        "ec1741e7e7d7a118", // Released in 0.85.0; native rows and checkpoints remain compatible.
         "0e253ad335df6daa", // Preserve rows and checkpoints when adopting native Ultrafast pricing.
         "51f8655d53d65b3d", // Current main before Terra and Luna Fast repricing.
         "ad011f05e9ab733a", // Released in 0.84.0; retain history while recalculating Fast prices.
@@ -1108,7 +1111,7 @@ extension CostUsageStoreTests {
         let current = CostUsageStore(cacheRoot: fixture.root)
         let after = await current.readSnapshot()
         var expected = before
-        expected.metadata.previousReportPayload = nil
+        if predecessorHash != "8d78f6fd21825c2c" { expected.metadata.previousReportPayload = nil }
         #expect(after == expected)
         let legacy = try JSONDecoder().decode(
             CostUsageScanner.CodexBufferedFastLine.self, from: #require(after.bufferedLines.first).payload)

@@ -385,6 +385,8 @@ and stable account numbers distinguish rows while usable workspace labels remain
 
 ## Cost usage (local log scan)
 
+Usage & Spend can show a [prompt-cache counterfactual](cost-reporting-periods.md#prompt-cache-counterfactual) from priced native requests, separately from ordinary spend and subscription charges.
+
 Account quota and estimated API cost have different coverage. Remote quota can include work with no readable local
 token record. CodexBar cannot convert a quota percentage into dollars or recover missing token categories from it.
 
@@ -588,6 +590,10 @@ Every participating CLI must support schema 2. This opt-in mode does not change 
     Unanimous saved pricing survives partial scans and restarts. Files with authoritative monetary amounts, existing
     unpriced markers, or conflicting saved pricing retain their rows without automatic rewriting. Recovered requests
     without matching historical pricing remain unpriced. The repair retains the existing database and scan checkpoints.
+    Retained logs that are unavailable do not force parser-migration refreshes during recovery. Their cached rows,
+    pricing evidence, and checkpoints remain intact; readable restored logs become eligible again. Explicit and
+    expired-interval refreshes keep their existing behavior. Upgrades retain current cached history and the last
+    complete report during catch-up without rebuilding the cache.
     Resumes retain the original target anchor alongside the parsed-prefix anchor and follow the scanner's existing
     append-only log contract; identity changes, anchor mismatches, and unexplained same-size large-file edits invalidate pricing.
     Parser-revision upgrades use the same source validation to preserve matching historical prices when a file
@@ -706,6 +712,10 @@ The collapsed **Tool activity** section reads native operations only when expand
 durations, nonzero exits, tool errors and unknown outcomes, with All / Needs review / Slow filters and
 on-demand input/result previews. Hide personal information masks previews and disables detail reads.
 See the [tool activity contract and limits](spend-tool-activity.md). Billing totals and exports are unchanged.
+
+Cost project grouping never launches Git or inspects session folders under Desktop, Documents, Downloads,
+iCloud/CloudStorage, or `/Volumes`; those sessions retain their recorded directory. For unprotected linked
+worktrees, the local `.git` pointer identifies the source repository without accessing its target.
 
 Projects are grouped by account source and full directory identity, so equal folder names stay separate and
 renaming a project does not split its totals. Project and session rows use saved names from the selected Codex
