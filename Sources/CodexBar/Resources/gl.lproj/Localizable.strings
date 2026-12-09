@@ -665,6 +665,8 @@
 /* Advanced Pane */
 "section_keyboard_shortcut" = "Atallo de teclado";
 "open_menu_shortcut_title" = "Abrir o menú";
+"cycle_provider_shortcut_title" = "Alternar provedor";
+"cycle_provider_shortcut_subtitle" = "Cambia a icona contraída coas iconas combinadas e a selección actual. Mantén o menú pechado e o foco na túa aplicación.";
 "open_menu_shortcut_subtitle" = "Abre o menú da barra de menús desde calquera lugar.";
 "record_shortcut" = "Gravar atallo";
 "press_shortcut" = "Preme o atallo";
@@ -1702,6 +1704,7 @@
 "%d DAYS" = "%d DÍAS";
 "%d days" = "%d días";
 "%d more accounts ready" = "%d máis contas listas";
+"Show fewer accounts" = "Amosar menos contas";
 "%d percent" = "%d por cento";
 "%d subscriptions" = "%d subscricións";
 "%d-DAY SPEND" = "%d GASTOS DÍAS";
@@ -1817,7 +1820,6 @@
 "Gemini CLI login is no longer supported" = "O inicio de sesión Gemini CLI xa non é compatible";
 "Gemini CLI migration" = "Migración Gemini CLI";
 "Gemini app" = "Aplicación Gemini";
-"Google requires browser verification. Open gemini.google.com/usage in your signed-in browser, then refresh." = "Google require unha verificación no navegador. Abre gemini.google.com/usage no navegador onde iniciaches sesión e despois actualiza.";
 "Gemini CLI" = "Gemini CLI";
 "Gemini app limits use your browser account and are separate from Gemini CLI quotas." = "Os límites da aplicación Gemini corresponden á túa conta do navegador e son independentes das cotas de Gemini CLI.";
 "Generated locally by CodexBar · Data through %@" = "Xerado localmente por CodexBar · Datos ata %@";
@@ -2720,6 +2722,7 @@
 "Cached input is included in input; reasoning is included in output." = "A entrada en caché está incluída na entrada; os tokens de razoamento están incluídos na saída.";
 "Recent activity" = "Actividade recente";
 "Sort by" = "Ordenar por";
+"Weekly reset" = "Restablecemento semanal";
 "Ascending" = "Ascendente";
 "Descending" = "Descendente";
 "Each turn includes its recorded model calls within this period. Messages sharing a turn cannot be priced separately." = "Cada quenda inclúe as solicitudes ao modelo rexistradas neste período. As mensaxes da mesma quenda non se poden valorar por separado.";
@@ -2866,11 +2869,23 @@
 "TrustedRouter is rate limiting requests. Try again later." = "TrustedRouter está a limitar as solicitudes. Téntao de novo máis tarde.";
 "TrustedRouter request failed. Try refreshing later." = "Fallou a solicitude a TrustedRouter. Tenta actualizar máis tarde.";
 "TrustedRouter returned an unrecognized response. Update CodexBar and try again." = "TrustedRouter devolveu unha resposta descoñecida. Actualiza CodexBar e téntao de novo.";
+
+"Morse" = "Morse";
+"Show Morse usage" = "Mostrar o uso de Morse";
+"Morse is rate limiting requests. Try again later." = "Morse está a limitar as solicitudes. Téntao de novo máis tarde.";
+"Morse request failed. Try refreshing later." = "Fallou a solicitude a Morse. Tenta actualizar máis tarde.";
+"Morse returned an unrecognized response. Update CodexBar and try again." = "Morse devolveu unha resposta descoñecida. Actualiza CodexBar e téntao de novo.";
+
 "MiMo returned an unrecognized response. Update CodexBar and try again." = "MiMo devolveu unha resposta descoñecida. Actualiza CodexBar e téntao de novo.";
 "China mainland" = "China continental";
 "Singapore" = "Singapur";
 "MiMo is rate limiting requests. Try again later." = "MiMo está a limitar as solicitudes. Téntao de novo máis tarde.";
 "MiMo request failed. Try refreshing later." = "Fallou a solicitude a MiMo. Tenta actualizar máis tarde.";
 "Skip cost refresh" = "Omitir a actualización do custo";
-
+"G W" = "G S";
+"C/G W" = "C/G S";
+"Gemini weekly" = "Gemini semanal";
+"Claude/GPT weekly" = "Claude/GPT semanal";
+"Total usage is unavailable. Sign in to Kimi in a browser or the Desktop app, then refresh." = "O uso total non está dispoñible. Inicia sesión en Kimi nun navegador ou na aplicación de escritorio e actualiza.";
+"Google requires browser verification. Open gemini.google.com/usage in your signed-in browser, then refresh." = "Google require unha verificación no navegador. Abre gemini.google.com/usage no navegador onde iniciaches sesión e despois actualiza.";
 "≈ %@ credits/day" = "≈ %@ créditos/día";

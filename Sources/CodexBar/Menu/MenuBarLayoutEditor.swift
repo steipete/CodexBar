@@ -1157,7 +1157,7 @@ extension MenuBarLayoutToken {
             return self.laneEditorLabel(lane: lane, provider: provider, snapshot: snapshot)
         }
         if case let .extraPercent(id) = self, let title = MenuBarLayoutNamedExtra.title(id: id) {
-            return L("%@ %@", title, "%")
+            return L("%@ %@", L(title), "%")
         }
         if let providerLabel = self.providerEditorLabel(provider: provider, snapshot: snapshot) {
             return providerLabel
