@@ -2722,6 +2722,7 @@
 "Cached input is included in input; reasoning is included in output." = "อินพุตที่แคชรวมอยู่ในอินพุตแล้ว และโทเค็นการให้เหตุผลรวมอยู่ในเอาต์พุตแล้ว";
 "Recent activity" = "กิจกรรมล่าสุด";
 "Sort by" = "จัดเรียงตาม";
+"Weekly reset" = "รีเซ็ตรายสัปดาห์";
 "Ascending" = "น้อยไปมาก";
 "Descending" = "มากไปน้อย";
 "Each turn includes its recorded model calls within this period. Messages sharing a turn cannot be priced separately." = "แต่ละรอบรวมคำขอโมเดลที่บันทึกในช่วงเวลานี้ ไม่สามารถคำนวณค่าใช้จ่ายแยกสำหรับข้อความในรอบเดียวกันได้";
@@ -2874,3 +2875,10 @@
 "MiMo is rate limiting requests. Try again later." = "MiMo กำลังจำกัดความถี่ของคำขอ ลองอีกครั้งในภายหลัง";
 "MiMo request failed. Try refreshing later." = "คำขอ MiMo ล้มเหลว ลองรีเฟรชอีกครั้งในภายหลัง";
 "Skip cost refresh" = "ข้ามการรีเฟรชค่าใช้จ่าย";
+"G W" = "G สัปดาห์";
+"C/G W" = "C/G สัปดาห์";
+"Gemini weekly" = "Gemini รายสัปดาห์";
+"Claude/GPT weekly" = "Claude/GPT รายสัปดาห์";
+"Total usage is unavailable. Sign in to Kimi in a browser or the Desktop app, then refresh." = "ไม่สามารถดูการใช้งานทั้งหมดได้ ลงชื่อเข้าใช้ Kimi ในเบราว์เซอร์หรือแอปเดสก์ท็อปแล้วรีเฟรช";
+"Google requires browser verification. Open gemini.google.com/usage in your signed-in browser, then refresh." = "Google กำหนดให้ยืนยันผ่านเบราว์เซอร์ เปิด gemini.google.com/usage ในเบราว์เซอร์ที่คุณลงชื่อเข้าใช้อยู่ แล้วรีเฟรช";
+"≈ %@ credits/day" = "ประมาณ %@ เครดิต/วัน";

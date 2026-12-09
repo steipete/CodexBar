@@ -20,6 +20,31 @@ struct PlatformGatingTests {
     }
 
     @Test
+    func `Perplexity manual and environment sessions bypass browser support`() async {
+        let manual = ProviderSettingsSnapshot.make(
+            perplexity: .init(cookieSource: .manual, manualCookieHeader: "authjs.session-token=fixture"))
+        let automatic = ProviderSettingsSnapshot.make(
+            perplexity: .init(cookieSource: .auto, manualCookieHeader: nil))
+        let off = ProviderSettingsSnapshot.make(
+            perplexity: .init(cookieSource: .off, manualCookieHeader: nil))
+        for source in [ProviderSourceMode.auto, .web] {
+            #expect(await !CodexBarCLI.sourceModeRequiresWebSupport(
+                source, provider: .perplexity, environment: [:], settings: manual))
+            for environment in [
+                ["PERPLEXITY_COOKIE": "authjs.session-token=fixture"],
+                ["PERPLEXITY_SESSION_TOKEN": "fixture"],
+            ] {
+                #expect(await !CodexBarCLI.sourceModeRequiresWebSupport(
+                    source, provider: .perplexity, environment: environment, settings: automatic))
+                #expect(await CodexBarCLI.sourceModeRequiresWebSupport(
+                    source, provider: .perplexity, environment: environment, settings: off))
+            }
+            #expect(await CodexBarCLI.sourceModeRequiresWebSupport(
+                source, provider: .perplexity, environment: [:], settings: automatic))
+        }
+    }
+
+    @Test
     func `ollama manual cookie allows auto and web sources`() async {
         let manualCookieSettings = ProviderSettingsSnapshot.make(
             ollama: .init(cookieSource: .manual, manualCookieHeader: "__Secure-session=manual"))

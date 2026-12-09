@@ -2723,6 +2723,7 @@
 "Cached input is included in input; reasoning is included in output." = "Önbelleğe alınan girdi, girdiye dahildir; akıl yürütme tokenleri çıktıya dahildir.";
 "Recent activity" = "Son etkinlik";
 "Sort by" = "Sıralama ölçütü";
+"Weekly reset" = "Haftalık sıfırlama";
 "Ascending" = "Artan";
 "Descending" = "Azalan";
 "Each turn includes its recorded model calls within this period. Messages sharing a turn cannot be priced separately." = "Her tur, bu dönemde kaydedilen model isteklerini içerir. Aynı turdaki mesajlar ayrı ayrı fiyatlandırılamaz.";
@@ -2875,3 +2876,10 @@
 "MiMo is rate limiting requests. Try again later." = "MiMo istek sıklığını sınırlıyor. Daha sonra tekrar deneyin.";
 "MiMo request failed. Try refreshing later." = "MiMo isteği başarısız oldu. Daha sonra yeniden yenileyin.";
 "Skip cost refresh" = "Maliyet yenilemeyi atla";
+"G W" = "G H";
+"C/G W" = "C/G H";
+"Gemini weekly" = "Gemini haftalık";
+"Claude/GPT weekly" = "Claude/GPT haftalık";
+"Total usage is unavailable. Sign in to Kimi in a browser or the Desktop app, then refresh." = "Toplam kullanım kullanılamıyor. Kimi'ye bir tarayıcıda veya masaüstü uygulamasında oturum açıp yenileyin.";
+"Google requires browser verification. Open gemini.google.com/usage in your signed-in browser, then refresh." = "Google, tarayıcı doğrulaması gerektiriyor. Oturum açtığınız tarayıcıda gemini.google.com/usage adresini açın, ardından yenileyin.";
+"≈ %@ credits/day" = "≈ %@ kredi/gün";

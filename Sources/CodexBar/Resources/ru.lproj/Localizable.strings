@@ -2721,6 +2721,7 @@
 "Cached input is included in input; reasoning is included in output." = "Кэшированный ввод включён во ввод; токены рассуждений включены в вывод.";
 "Recent activity" = "Недавняя активность";
 "Sort by" = "Сортировать по";
+"Weekly reset" = "Еженедельный сброс";
 "Ascending" = "По возрастанию";
 "Descending" = "По убыванию";
 "Each turn includes its recorded model calls within this period. Messages sharing a turn cannot be priced separately." = "Каждый ход включает запросы к модели, записанные за этот период. Стоимость сообщений одного хода нельзя рассчитать отдельно.";
@@ -2873,3 +2874,10 @@
 "MiMo is rate limiting requests. Try again later." = "MiMo ограничивает частоту запросов. Повторите попытку позже.";
 "MiMo request failed. Try refreshing later." = "Запрос к MiMo не выполнен. Попробуйте обновить позже.";
 "Skip cost refresh" = "Пропустить обновление стоимости";
+"G W" = "G Н";
+"C/G W" = "C/G Н";
+"Gemini weekly" = "Gemini за неделю";
+"Claude/GPT weekly" = "Claude/GPT за неделю";
+"Total usage is unavailable. Sign in to Kimi in a browser or the Desktop app, then refresh." = "Общее использование недоступно. Войдите в Kimi в браузере или в приложении для компьютера и обновите.";
+"Google requires browser verification. Open gemini.google.com/usage in your signed-in browser, then refresh." = "Google требует проверки в браузере. Откройте gemini.google.com/usage в браузере, где выполнен вход в аккаунт, затем обновите данные.";
+"≈ %@ credits/day" = "≈ %@ кредитов/день";

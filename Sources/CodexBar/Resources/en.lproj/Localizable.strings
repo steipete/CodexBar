@@ -2727,6 +2727,7 @@
 "Cached input is included in input; reasoning is included in output." = "Cached input is included in input; reasoning is included in output.";
 "Recent activity" = "Recent activity";
 "Sort by" = "Sort by";
+"Weekly reset" = "Weekly reset";
 "Ascending" = "Ascending";
 "Descending" = "Descending";
 "Each turn includes its recorded model calls within this period. Messages sharing a turn cannot be priced separately." = "Each turn includes its recorded model calls within this period. Messages sharing a turn cannot be priced separately.";
@@ -2877,3 +2878,10 @@
 "MiMo is rate limiting requests. Try again later." = "MiMo is rate limiting requests. Try again later.";
 "MiMo request failed. Try refreshing later." = "MiMo request failed. Try refreshing later.";
 "Skip cost refresh" = "Skip cost refresh";
+"G W" = "G W";
+"C/G W" = "C/G W";
+"Gemini weekly" = "Gemini weekly";
+"Claude/GPT weekly" = "Claude/GPT weekly";
+"Total usage is unavailable. Sign in to Kimi in a browser or the Desktop app, then refresh." = "Total usage is unavailable. Sign in to Kimi in a browser or the Desktop app, then refresh.";
+"Google requires browser verification. Open gemini.google.com/usage in your signed-in browser, then refresh." = "Google requires browser verification. Open gemini.google.com/usage in your signed-in browser, then refresh.";
+"≈ %@ credits/day" = "≈ %@ credits/day";

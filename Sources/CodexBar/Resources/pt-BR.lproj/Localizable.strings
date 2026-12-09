@@ -2720,6 +2720,7 @@
 "Cached input is included in input; reasoning is included in output." = "A entrada em cache está incluída na entrada; os tokens de raciocínio estão incluídos na saída.";
 "Recent activity" = "Atividade recente";
 "Sort by" = "Ordenar por";
+"Weekly reset" = "Redefinição semanal";
 "Ascending" = "Crescente";
 "Descending" = "Decrescente";
 "Each turn includes its recorded model calls within this period. Messages sharing a turn cannot be priced separately." = "Cada turno inclui suas solicitações ao modelo registradas neste período. Mensagens do mesmo turno não podem ter o custo calculado separadamente.";
@@ -2872,3 +2873,10 @@
 "MiMo is rate limiting requests. Try again later." = "O MiMo está limitando a frequência das solicitações. Tente novamente mais tarde.";
 "MiMo request failed. Try refreshing later." = "A solicitação ao MiMo falhou. Tente atualizar mais tarde.";
 "Skip cost refresh" = "Ignorar a atualização de custos";
+"G W" = "G S";
+"C/G W" = "C/G S";
+"Gemini weekly" = "Gemini semanal";
+"Claude/GPT weekly" = "Claude/GPT semanal";
+"Total usage is unavailable. Sign in to Kimi in a browser or the Desktop app, then refresh." = "O uso total não está disponível. Entre no Kimi em um navegador ou no app para desktop e atualize.";
+"Google requires browser verification. Open gemini.google.com/usage in your signed-in browser, then refresh." = "O Google exige verificação no navegador. Abra gemini.google.com/usage no navegador em que você está conectado e atualize em seguida.";
+"≈ %@ credits/day" = "≈ %@ créditos/dia";

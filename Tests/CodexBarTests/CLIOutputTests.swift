@@ -377,6 +377,23 @@ struct CLIOutputTests {
         #expect(text.contains("Extra usage balance: $100.00"))
     }
 
+    @Test(arguments: [0.0, 100.0])
+    func `text renderer omits a nonexistent spend cap`(limit: Double) {
+        let now = Date(timeIntervalSince1970: 0)
+        let snapshot = UsageSnapshot(
+            primary: nil,
+            secondary: nil,
+            providerCost: ProviderCostSnapshot(
+                used: 42.5, limit: limit, currencyCode: "USD", period: "This month", updatedAt: now),
+            updatedAt: now)
+        let text = CLIRenderer.renderText(
+            provider: .claude,
+            snapshot: snapshot,
+            credits: nil,
+            context: RenderContext(header: "Claude (oauth)", status: nil, useColor: false, resetStyle: .countdown))
+        #expect(text.split(separator: "\n").contains(limit == 0 ? "Cost: 42.5" : "Cost: 42.5 / 100.0"))
+    }
+
     @Test
     func `text renderer does not show zero cost for Claude balance only snapshot`() {
         let now = Date(timeIntervalSince1970: 0)

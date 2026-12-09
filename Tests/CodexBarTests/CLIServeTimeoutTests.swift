@@ -694,6 +694,45 @@ struct CLIServeTimeoutTests {
         await self.waitForOperationCount(0, coordinator: operations)
     }
 
+    @Test(arguments: [30, 7])
+    func `dashboard joins an in flight cost scan only for the same reporting window`(days: Int) async throws {
+        let clock = ServeManualDeadlineClock()
+        let result = CodexBarCLI.makeCostPayload(provider: .claude, snapshot: nil, error: nil)
+        let gate = ServeFetchGate<CostPayload>()
+        let operations: CLIServeOperationCoordinator<CostPayload> = self.makeCoordinator(clock: clock)
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = try #require(TimeZone(secondsFromGMT: 0))
+        let dashboardContext = ServeCostCollectionContext(
+            configFingerprint: "config-a",
+            providerTimeout: nil,
+            requestDeadline: nil,
+            now: { clock.now() },
+            providerOperations: operations,
+            snapshotDate: Date(timeIntervalSince1970: 1_700_000_000),
+            calendar: calendar)
+        var costContext = dashboardContext
+        costContext.period = .rolling(days: days)
+        let explicitContext = costContext
+        let cost = Task {
+            await CodexBarCLI.serveCollectCostPayloads(providers: [.claude], context: explicitContext) { _ in
+                await gate.run(result)
+            }
+        }
+        await gate.waitForStarts(1)
+        let dashboard = Task {
+            await CodexBarCLI.serveCollectCostPayloads(providers: [.claude], context: dashboardContext) { _ in
+                CodexBarCLI.makeCostPayload(
+                    provider: .claude, snapshot: nil, error: URLError(.timedOut))
+            }
+        }
+        await self.waitForWaiterCount(2, coordinator: operations)
+        await gate.releaseAll()
+        #expect(await cost.value.first?.error == nil)
+        let dashboardPayload = await dashboard.value
+        #expect((dashboardPayload.first?.error == nil) == (days == 30))
+        #expect(await gate.startCount() == 1)
+    }
+
     @Test
     func `cost route variants cannot stack the same provider scan`() async {
         let clock = ServeManualDeadlineClock()

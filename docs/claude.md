@@ -247,6 +247,10 @@ state can follow a read suppressed by the selected policy. Refresh retries withi
   - `Authorization: Bearer <access_token>`
   - `anthropic-beta: oauth-2025-04-20`
   - Reset inventory uses `claude-cli/<detected-version> (external, cli)`; eligibility remains server-controlled.
+    OAuth reads the version from the resolved native/Homebrew installation path or official npm package metadata,
+    including npm's native `bin/claude.exe` layout. CLI OAuth never starts Claude or a login shell to detect a version.
+    Unknown installations retain the legacy ordinary-usage identity; saved-reset inventory can remain unavailable
+    when the installed version is unknown or below Anthropic's current minimum.
 - Mapping:
   - `five_hour` → session window only when it reports utilization; missing or null five-hour data leaves the session row absent.
   - `seven_day` → weekly window, with `seven_day_oauth_apps` as its fallback. Weekly data never fills the session lane.
@@ -428,6 +432,10 @@ Enterprise spend details depend on the selected source. Auto stops at the first 
 it does not import a missing monthly spend cap from a different session. Select **Web API (cookies)** for
 browser-only billing details, and enable **Show credits and extra usage** to display them.
 
+OAuth spend-only responses with a null monthly limit show **Extra usage → This month** in dollars, including zero
+spend. Their JSON cost has `limit: 0` and `period: "This month"` to represent uncapped spend; the menu has no quota
+meter and CLI text omits the cap denominator. Existing extra-usage visibility controls apply.
+
 ## Extra usage rollover
 
 For Claude spend-only accounts, positive monthly caps use the shared usage-window presentation: one Meter bar,
@@ -444,6 +452,17 @@ observation, applying [Anthropic's documented spend-limit period](https://platfo
 to all Claude monthly caps. Reset text uses local time (November 1 UTC can appear as October 31 in the Americas);
 the metric tooltip identifies the inference. Shared calendar-month pace uses the actual 28–31-day month.
 Changing a cap changes the percentage, not its rollover. A stale observation does not advance into a new month.
+
+## Weekly usage by product
+
+- Web usage responses carry `seven_day_breakdown.rows`, each with `key`, `display_name`, and `percent`: that
+  product's share of this week's usage (Claude Code, Chats, Cowork, Other). OAuth responses use the same decoder.
+- CodexBar lists nonzero shares, largest first, in a **Usage breakdown** detail section beneath the weekly bar and in
+  CLI output. Shares are not separate quotas and never change the weekly percentage.
+- The section needs the weekly window from the same response. A malformed row, or shares that do not add up to about
+  100%, drops the whole breakdown and leaves the weekly window intact.
+- The combined `seven_day` window owns this split; an OAuth-app-only weekly fallback never borrows it. Duplicate
+  product keys also omit the breakdown, preserving distinct row identities.
 
 ## Cloud-session credits
 
@@ -478,7 +497,7 @@ The accepted multi-account design in
   [`cswap`](https://github.com/realiti4/claude-swap) executable (for example `~/.local/bin/cswap`) in the field
   directly beneath the enabled toggle. The path field and its help are hidden while the integration is off.
 - tcr source: [tcr](https://github.com/dhkts1/teamclaude-rs) prints the same list schema v1 from `tcr list --json`.
-  Pick "tcr" in the Source picker shown while the integration is on (config key `claudeSwapSource: "tcr"`) and set
+  Pick "tcr" in the Source picker above the executable field (config key `claudeSwapSource: "tcr"`) and set
   the path to the `tcr` executable. CodexBar then runs `tcr list --json` and `tcr --version` with the same bounds,
   parser and isolation rules; cards are labelled `tcr` and identity is `tcr:<slot>`. tcr pools its accounts and
   routes each request itself, so its list reports no active account and `supportsAccountSwitching: false`: no row
@@ -617,6 +636,10 @@ mode. The additive field is omitted after recovery and from shell rows.
 - Runs `claude` in a PTY session (`ClaudeCLISession`).
 - The PTY and replay screen share a 160-column, 200-row viewport so tall inline `/usage` panels retain their session,
   weekly, and model-specific quotas alongside session statistics and usage insights. Erased content remains discarded.
+- All Claude probes set `CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN=1`, which overrides `CLAUDE_CODE_NO_FLICKER` and the `tui`
+  setting. Claude's fullscreen renderer redraws only changed cells relative to a startup screen that the capture has
+  already discarded, so the replay loses headings such as "Current week (all models)" (#5143). The classic renderer
+  draws `/usage` into fresh rows. The variable affects only the probe process.
 - The bundled watchdog is discovered only in the running executable's resolved app bundle; launching through a CLI symlink preserves that association.
 - Default behavior: exit after each probe; Debug → "Keep CLI sessions alive" keeps it running between probes.
 - Both PTY probes and the non-PTY `/usage` fallback pass `--settings '{"remoteControlAtStartup":false,"disableAllHooks":true}'` to disable Remote Control startup and user hooks for the probe process. This process-local override leaves the user's saved settings unchanged; Claude's managed-settings policy still applies.
@@ -684,12 +707,12 @@ mode. The additive field is omitted after recovery and from shell rows.
   plus supported pi-compatible session files.
 - Parsing:
   - Native Claude logs parse lines with `type: "assistant"` and `message.usage`.
-  - Claude/Vertex filtering checks raw lines for possible metadata markers before walking decoded metadata. IDs and model names are checked in their decoded fields, so `@` and `_vrtx_` in tool content do not trigger that walk. Vertex-only scans skip decoding lines without any possible marker; escaped markers retain the full classifier and existing attribution rules.
+  - Claude/Vertex classification checks raw lines for possible metadata markers before walking decoded metadata. IDs and model names are checked in their decoded fields, so `@` and `_vrtx_` in tool content do not trigger that walk. Usage rows from both providers are decoded and reconciled before provider filtering; escaped markers retain the full classifier and existing attribution rules.
   - Uses per-model token counts (input, cache read/create, output).
   - Oversized local token or cost values cannot crash history scanning. An overflowing token total stays unavailable while independent counts and finite dollar estimates remain visible; raw rows are retained for later repricing.
-  - Deduplicates cumulative streaming chunks by `message.id + requestId`, accepting Cowork's `request_id` alias so audit and embedded transcript copies count once. When both request fields are absent,
+  - Deduplicates cumulative streaming chunks by `message.id + requestId`, accepting Cowork's `request_id` alias so audit and embedded transcript copies count once. Shared nonblank message/request IDs count once across Claude and Vertex before provider filtering. When both request fields are absent,
     exact, nonblank `sessionId + message.id` (or Cowork's `session_id`) identifies repeated response snapshots. Distinct explicit request
-    IDs and distinct fallback sessions remain separate. Rows without sufficient identity are counted individually.
+    IDs and distinct fallback sessions remain separate. Explicit blank request IDs and session fallback keys stay provider-local. Rows without sufficient identity are counted individually.
     Within a file, the final complete cumulative chunk wins, including later appends. Copied records retain the
     existing preference for parent and non-sidechain records.
   - pi and OMP sessions attribute `anthropic` assistant usage to Claude and bucket it by assistant-turn timestamp, so a
@@ -723,7 +746,7 @@ mode. The additive field is omitted after recovery and from shell rows.
   - App memos record whether every file's rows were selected for their scan window. Older or externally replaced caches without that proof rebuild once, even if their stored bounds already match. Complete transcript scans also retain source-date bounds in the existing project shards. On a day rollover or other app window change, unchanged files reuse their rows when their full date span fits both windows, or retain no rows when the span is outside the new window. Files crossing a window boundary, incomplete sources, and older entries without date bounds still reparse to preserve cold-scan duplicate selection and recover previously excluded events. Explicit rescans and changed source/filter/configuration checks remain active. Date bounds are populated on the next required parse without a migration-only rebuild. The regular cache filename, compact row schema, parser revision, and standalone CLI range behavior are unchanged.
   - The Claude/Vertex cache artifact retains source file identities independently of the shared Codex parser fingerprint. Replacing a transcript rebuilds its rows rather than merging an old prefix into a new suffix; genuine appends still use the saved parse offset. Older entries without identity are rebuilt once before reuse, including during the normal refresh debounce.
   - Older Claude/Vertex native caches and report memos are rebuilt once from unchanged transcripts to apply the corrected response deduplication. Corrected reports remain eligible for memo reuse across launches.
-  - Cache schema 6 records each conversation's working directory per transcript. Older Claude/Vertex caches rebuild once from transcripts after upgrade. The report memo also keeps project and conversation breakdowns, so a restart over unchanged transcripts decodes neither the cache nor the transcripts. A changed refresh reprices each row once for the daily report, once for conversations, and once for projects; only the daily report builds hourly and quota buckets.
+  - Cache schema 7 records each usage row's provider alongside each conversation's working directory per transcript. Older Claude/Vertex caches rebuild once from transcripts after upgrade so shared requests can be reconciled before provider projection. The report memo also keeps project and conversation breakdowns, so a restart over unchanged transcripts decodes neither the cache nor the transcripts. A changed refresh reprices each row once for the daily report, once for conversations, and once for projects; only the daily report builds hourly and quota buckets.
   - pi-compatible session cache: `~/Library/Caches/CodexBar/cost-usage/pi-sessions-v10.json`. Older caches rebuild once from transcripts to establish source scope, completeness, and session metadata. Enabling the standalone [Pi provider](pi.md) keeps Claude history native-only in combined views.
 
 ## Key files
