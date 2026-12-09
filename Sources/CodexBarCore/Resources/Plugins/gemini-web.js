@@ -1,31 +1,3 @@
-function _nullishCoalesce(lhs, rhsFn) {
-  if (lhs != null) {
-    return lhs;
-  } else {
-    return rhsFn();
-  }
-}
-function _optionalChain(ops) {
-  let lastAccessLHS = undefined;
-  let value = ops[0];
-  let i = 1;
-  while (i < ops.length) {
-    const op = ops[i];
-    const fn = ops[i + 1];
-    i += 2;
-    if ((op === "optionalAccess" || op === "optionalCall") && value == null) {
-      return undefined;
-    }
-    if (op === "access" || op === "optionalAccess") {
-      lastAccessLHS = value;
-      value = fn(value);
-    } else if (op === "call" || op === "optionalCall") {
-      value = fn((...args) => value.call(lastAccessLHS, ...args));
-      lastAccessLHS = undefined;
-    }
-  }
-  return value;
-}
 defineProvider({
   id: "gemini",
   name: "Gemini app",
@@ -116,17 +88,14 @@ defineProvider({
         if (!Array.isArray(results)) return invalid();
         const viewerEntries = results.map(object).filter((entry) => Object.hasOwn(object(entry.data), "viewer"));
         if (viewerEntries.length === 0) return invalid();
-        const entry = _nullishCoalesce(
-          _nullishCoalesce(
-            viewerEntries.find((entry) => locatedUsage(object(entry.data).viewer) !== undefined),
-            () => viewerEntries.find((entry) => deniedNullContainer(entry)),
-          ),
-          () => viewerEntries[0],
-        );
+        const entry =
+          viewerEntries.find((entry) => locatedUsage(object(entry.data).viewer) !== undefined) ||
+          viewerEntries.find((entry) => deniedNullContainer(entry)) ||
+          viewerEntries[0];
         const viewer = object(entry.data).viewer;
         if (viewer === null) break;
         const usageLocation = locatedUsage(viewer);
-        const rawUsage = _optionalChain([usageLocation, "optionalAccess", (_) => _.value]);
+        const rawUsage = usageLocation && usageLocation.value;
         if (rawUsage === undefined) {
           // Errors stay scoped to the selected entry; selection and handling share the denial predicate.
           if (deniedNullContainer(entry)) continue;
@@ -135,7 +104,7 @@ defineProvider({
         if (rawUsage === null) {
           const errors = Array.isArray(entry.errors) ? entry.errors.map(object) : [];
           const expectedPath =
-            _optionalChain([usageLocation, "optionalAccess", (_2) => _2.location]) === "nested"
+            usageLocation && usageLocation.location === "nested"
               ? '["viewer","if_can_see_usage_limits","rpcs","getUsageInfo"]'
               : '["viewer","rpcs","getUsageInfo"]';
           const usageErrors = errors.filter((error) => JSON.stringify(error.path) === expectedPath);

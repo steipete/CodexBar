@@ -115,12 +115,6 @@ struct KiloAPIFetchStrategy: ProviderFetchStrategy {
     let id: String = "kilo.api"
     let kind: ProviderFetchKind = .apiToken
 
-    func isAvailable(_: ProviderFetchContext) async -> Bool {
-        // Keep strategy available so missing credentials surface as KiloUsageError.missingCredentials
-        // instead of generic ProviderFetchError.noAvailableStrategy.
-        true
-    }
-
     func fetch(_ context: ProviderFetchContext) async throws -> ProviderFetchResult {
         guard let apiKey = KiloSettingsReader.apiKey(environment: context.env) else {
             throw KiloUsageError.missingCredentials
@@ -142,20 +136,11 @@ struct KiloCLIFetchStrategy: ProviderFetchStrategy {
     let id: String = "kilo.cli"
     let kind: ProviderFetchKind = .cli
 
-    func isAvailable(_: ProviderFetchContext) async -> Bool {
-        // Keep strategy available so CLI-specific session failures are surfaced as actionable errors.
-        true
-    }
-
     func fetch(_ context: ProviderFetchContext) async throws -> ProviderFetchResult {
         let token = try KiloBearerTokenResolver.resolve(source: .cli, apiKey: nil, environment: context.env).token
         let usage = try await KiloUsageFetcher.fetchUsage(apiKey: token, environment: context.env)
         return self.makeResult(
             usage: usage.toUsageSnapshot(),
             sourceLabel: "cli")
-    }
-
-    func shouldFallback(on _: Error, context _: ProviderFetchContext) -> Bool {
-        false
     }
 }

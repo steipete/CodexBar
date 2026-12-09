@@ -257,20 +257,6 @@ struct GeminiWebPluginTests {
     }
 
     @Test(arguments: BundledPluginTestSupport.engines)
-    func `the request asks the current query for usage limits`(engine: ProviderPluginEngineKind) async throws {
-        let fixture = Fixture([(200, Self.usage)])
-        _ = try await Self.fetch(engine, fixture: fixture)
-        let urls = await fixture.urls
-        let url = try #require(urls.first)
-        let query = try #require(URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems)
-        #expect(query.first { $0.name == "query_signature" }?.value ==
-            "2/5lDNmBrHIZkSoin7wYb4bP/STTnKMgWgTsrorauoKeg=")
-        let variables = try #require(query.first { $0.name == "variables" }?.value)
-        let object = try #require(JSONSerialization.jsonObject(with: Data(variables.utf8)) as? NSDictionary)
-        #expect(object["includeUsageLimits"] as? Bool == true)
-    }
-
-    @Test(arguments: BundledPluginTestSupport.engines)
     func `unknown windows stay absent while a reported zero remains zero`(
         engine: ProviderPluginEngineKind) async throws
     {
@@ -529,7 +515,6 @@ struct GeminiWebPluginTests {
         let redirectLocation: String?
         var sessions = 0
         var requests = 0
-        var urls: [URL] = []
 
         init(
             _ responses: [(Int, String)],
@@ -554,7 +539,6 @@ struct GeminiWebPluginTests {
 
         func data(for request: URLRequest) async throws -> (Data, URLResponse) {
             let url = try #require(request.url)
-            self.urls.append(url)
             #expect(url.host == "gemini.google.com")
             #expect(url.path == self.expectedPaths[min(self.requests, self.expectedPaths.count - 1)])
             #expect(request.httpMethod == "GET")

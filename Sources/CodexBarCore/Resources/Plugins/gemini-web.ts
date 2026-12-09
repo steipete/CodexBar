@@ -90,13 +90,13 @@ defineProvider({
         const viewerEntries = results.map(object).filter((entry) => Object.hasOwn(object(entry.data), "viewer"));
         if (viewerEntries.length === 0) return invalid();
         const entry =
-          viewerEntries.find((entry) => locatedUsage(object(entry.data).viewer) !== undefined) ??
-          viewerEntries.find((entry) => deniedNullContainer(entry)) ??
+          viewerEntries.find((entry) => locatedUsage(object(entry.data).viewer) !== undefined) ||
+          viewerEntries.find((entry) => deniedNullContainer(entry)) ||
           viewerEntries[0];
         const viewer = object(entry.data).viewer;
         if (viewer === null) break;
         const usageLocation = locatedUsage(viewer);
-        const rawUsage = usageLocation?.value;
+        const rawUsage = usageLocation && usageLocation.value;
         if (rawUsage === undefined) {
           // Errors stay scoped to the selected entry; selection and handling share the denial predicate.
           if (deniedNullContainer(entry)) continue;
@@ -105,7 +105,7 @@ defineProvider({
         if (rawUsage === null) {
           const errors = Array.isArray(entry.errors) ? entry.errors.map(object) : [];
           const expectedPath =
-            usageLocation?.location === "nested"
+            usageLocation && usageLocation.location === "nested"
               ? '["viewer","if_can_see_usage_limits","rpcs","getUsageInfo"]'
               : '["viewer","rpcs","getUsageInfo"]';
           const usageErrors = errors.filter((error) => JSON.stringify(error.path) === expectedPath);
