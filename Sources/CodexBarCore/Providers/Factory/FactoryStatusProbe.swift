@@ -30,49 +30,8 @@ public enum FactoryCookieImporter {
         "__Secure-authjs.session-token",
         "authjs.session-token",
     ]
-    private static let appBaseURL = URL(string: "https://app.factory.ai")!
-    private static let authBaseURL = URL(string: "https://auth.factory.ai")!
-    private static let apiBaseURL = URL(string: "https://api.factory.ai")!
 
-    public struct SessionInfo: Sendable {
-        public let cookies: [HTTPCookie]
-        public let sourceLabel: String
-
-        public init(cookies: [HTTPCookie], sourceLabel: String) {
-            self.cookies = cookies
-            self.sourceLabel = sourceLabel
-        }
-
-        public var cookieHeader: String {
-            self.cookies.map { "\($0.name)=\($0.value)" }.joined(separator: "; ")
-        }
-    }
-
-    /// Returns all Factory sessions across supported browsers.
-    public static func importSessions(
-        browserDetection: BrowserDetection,
-        logger: ((String) -> Void)? = nil) throws -> [SessionInfo]
-    {
-        let log: (String) -> Void = { msg in logger?("[factory-cookie] \(msg)") }
-        var sessions: [SessionInfo] = []
-
-        // Filter to cookie-eligible browsers to avoid unnecessary keychain prompts
-        let installedBrowsers = factoryCookieImportOrder.cookieImportCandidates(using: browserDetection)
-        for browserSource in installedBrowsers {
-            do {
-                let perSource = try self.importSessions(from: browserSource, logger: logger)
-                sessions.append(contentsOf: perSource)
-            } catch {
-                BrowserCookieAccessGate.recordIfNeeded(error)
-                log("\(browserSource.displayName) cookie import failed: \(error.localizedDescription)")
-            }
-        }
-
-        guard !sessions.isEmpty else {
-            throw FactoryStatusProbeError.noSessionCookie
-        }
-        return sessions
-    }
+    public typealias SessionInfo = BrowserCookieImportSupport.SessionInfo<FactoryCookieImporter>
 
     public static func importSessions(
         from browserSource: Browser,
@@ -106,23 +65,6 @@ public enum FactoryCookieImporter {
             }
         }
         return sessions
-    }
-
-    /// Attempts to import Factory cookies using the standard browser import order.
-    public static func importSession(
-        browserDetection: BrowserDetection,
-        logger: ((String) -> Void)? = nil) throws -> SessionInfo
-    {
-        let sessions = try self.importSessions(browserDetection: browserDetection, logger: logger)
-        guard let first = sessions.first else {
-            throw FactoryStatusProbeError.noSessionCookie
-        }
-        return first
-    }
-
-    /// Check if Factory session cookies are available
-    public static func hasSession(browserDetection: BrowserDetection, logger: ((String) -> Void)? = nil) -> Bool {
-        (try? self.importSessions(browserDetection: browserDetection, logger: logger).isEmpty) == false
     }
 
     private static func cookieNames(from cookies: [HTTPCookie]) -> String {
@@ -272,7 +214,7 @@ public struct FactoryBillingWindow: Codable, Sendable {
         return min(100, max(0, self.usedPercent))
     }
 
-    public func rateWindow(windowMinutes: Int?, title: String, now: Date) -> RateWindow {
+    public func rateWindow(windowMinutes: Int?, now: Date) -> RateWindow {
         let reset = self.resetAt(now: now)
         return RateWindow(
             usedPercent: self.effectiveUsedPercent(now: now),
@@ -468,24 +410,24 @@ public struct FactoryStatusSnapshot: Sendable {
 
     private func tokenRateLimitsUsageSnapshot(from limits: FactoryTokenRateLimits) -> UsageSnapshot {
         let now = Date()
-        let primary = limits.standard.fiveHour.rateWindow(windowMinutes: 5 * 60, title: "5h", now: now)
-        let secondary = limits.standard.weekly.rateWindow(windowMinutes: 7 * 24 * 60, title: "7-day", now: now)
-        let tertiary = limits.standard.monthly.rateWindow(windowMinutes: nil, title: "Monthly", now: now)
+        let primary = limits.standard.fiveHour.rateWindow(windowMinutes: 5 * 60, now: now)
+        let secondary = limits.standard.weekly.rateWindow(windowMinutes: 7 * 24 * 60, now: now)
+        let tertiary = limits.standard.monthly.rateWindow(windowMinutes: nil, now: now)
 
         let coreWindows: [NamedRateWindow]? = if let core = limits.core, core.hasUsageData {
             [
                 NamedRateWindow(
                     id: "factory-core-5h",
                     title: "Core 5h",
-                    window: core.fiveHour.rateWindow(windowMinutes: 5 * 60, title: "Core 5h", now: now)),
+                    window: core.fiveHour.rateWindow(windowMinutes: 5 * 60, now: now)),
                 NamedRateWindow(
                     id: "factory-core-7d",
                     title: "Core 7-day",
-                    window: core.weekly.rateWindow(windowMinutes: 7 * 24 * 60, title: "Core 7-day", now: now)),
+                    window: core.weekly.rateWindow(windowMinutes: 7 * 24 * 60, now: now)),
                 NamedRateWindow(
                     id: "factory-core-monthly",
                     title: "Core Monthly",
-                    window: core.monthly.rateWindow(windowMinutes: nil, title: "Core Monthly", now: now)),
+                    window: core.monthly.rateWindow(windowMinutes: nil, now: now)),
             ]
         } else {
             nil

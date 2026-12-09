@@ -759,7 +759,7 @@ struct ProviderSettingsDescriptorTests {
         #expect(header.title == "Cookie header")
 
         let pane = ProvidersPane(settings: fixture.settings, store: fixture.store)
-        #expect(pane._test_tokenAccountDescriptor(for: .raycast) == nil)
+        #expect(pane.tokenAccountDescriptor(for: .raycast) == nil)
     }
 
     @Test
@@ -1161,7 +1161,7 @@ extension ProviderSettingsDescriptorTests {
         fixture.store.refreshingProviders.insert(.deepseek)
 
         let model = ProvidersPane(settings: fixture.settings, store: fixture.store)
-            ._test_menuCardModel(for: .deepseek)
+            .store.menuCardModel(for: .deepseek, context: .settings)
 
         let balance = try #require(model.metrics.first)
         #expect(balance.title == "Balance")
@@ -1205,12 +1205,12 @@ extension ProviderSettingsDescriptorTests {
         #expect(fixture.store.snapshots[.deepseek] == nil)
         #expect(fixture.store.lastKnownResetSnapshots[.deepseek] == nil)
         let model = ProvidersPane(settings: fixture.settings, store: fixture.store)
-            ._test_menuCardModel(for: .deepseek)
+            .store.menuCardModel(for: .deepseek, context: .settings)
         #expect(model.metrics.first?.statusText == "$8.06 (Paid: $8.06 / Granted: $0.00)")
         #expect(model.inlineUsageDashboard == nil)
         #expect(model.usageNotes.isEmpty)
         #expect(!ProvidersPane(settings: fixture.settings, store: fixture.store)
-            ._test_providerSubtitle(.deepseek).contains("usage not fetched yet"))
+            .providerSubtitle(.deepseek).contains("usage not fetched yet"))
         let transitionPicker = try #require(DeepSeekProviderImplementation().settingsPickers(context: context).first)
         #expect(transitionPicker.options.map(\.id) == ["chrome:Default", "chrome:Profile 2"])
         #expect(!(transitionPicker.isEnabled?() ?? true))
