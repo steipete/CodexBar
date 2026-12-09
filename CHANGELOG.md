@@ -4,7 +4,7 @@
 
 ### Highlights
 
-- Providers: new Morse balances, Claude Platform prepaid balances in widgets, Kiro bonus balances with expiry and pace, and OpenAI API prepaid credits in the menu bar. Venice inference keys, Groq console sessions, secondary Gemini Google accounts, Muse logged-out pages, and Antigravity Hub 2.34+ work again.
+- Providers: new Morse balances, Claude Platform prepaid balances in widgets, Kiro bonus balances with expiry and pace, and OpenAI API prepaid credits in the menu bar. Venice inference keys, Groq console sessions, Gemini app usage after Google's query change (including secondary accounts), Muse logged-out pages, and Antigravity Hub 2.34+ work again. Codex cost grouping no longer triggers macOS folder-access prompts for sessions in Documents, Desktop, or Downloads.
 - Claude: credits-only CLI usage, OAuth for custom `CLAUDE_CONFIG_DIR` profiles, weekly usage shares by product, per-account local cost for claude-swap, and estimated prompt-cache savings in Usage & Spend.
 - Menu bar and dashboard: an optional shortcut that cycles the displayed provider, sorting by next weekly reset, remembered account reveals, neutral glyphs for balance-only providers, a guard against a second running instance, and opt-in sharing of approved local-plugin usage with dashboard clients.
 - Antigravity: model-family quotas stay on the selected family across the menu bar and warnings, warm sessions keep weekly quotas, custom pricing overrides apply, and large local history scans resume across refreshes.
@@ -27,6 +27,8 @@
 
 ### Fixed
 
+- Gemini: restore app usage limits after Google changed its usage query and response, keeping secondary-account and redirect handling (#5429, #5195). Thanks @lzffelix!
+- Codex: stop cost project grouping from touching protected folders such as Documents, which triggered macOS folder-access prompts, while keeping worktree grouping and stored history (#5433, #5428). Thanks @LeoLin990405!
 - Claude: accept credits-only CLI usage panels without requiring session or weekly quotas (#5278, #5166).
 - Claude: read OAuth credentials for custom `CLAUDE_CONFIG_DIR` profiles from their own Keychain item (#5278, #5150).
 - xAI: subtract consumed prepaid credit from the live remaining balance even when the postpaid invoice is zero (#5180). Thanks @chadneal!
