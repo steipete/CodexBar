@@ -131,7 +131,7 @@ public struct LocalAgentSessionScanner: Sendable {
     }
 
     private typealias RolloutCandidate = (url: URL, modifiedAt: Date)
-    private struct Rollout: Sendable {
+    struct Rollout: Sendable {
         let url: URL
         let modifiedAt: Date
         let metadata: CodexRolloutMetadata
@@ -340,10 +340,11 @@ public struct LocalAgentSessionScanner: Sendable {
         hasAgentProcesses || includeFileOnlySessions || hasTrustedCodexAppServer
     }
 
-    private static func codexThreadMetadata(
+    static func codexThreadMetadata(
         rollouts: [Rollout],
         codexHomeDirectory: URL,
-        environment: [String: String])
+        environment: [String: String],
+        fileManager: FileManager = .default)
         -> [String: CodexThreadMetadata]
     {
         let sessionIDs = Set(rollouts.map(\.metadata.sessionID))
@@ -351,16 +352,15 @@ public struct LocalAgentSessionScanner: Sendable {
             codexHomeDirectory: codexHomeDirectory,
             sessionIDs: sessionIDs)
         var groups: [String: (reader: CodexThreadMetadataReader, sessionIDs: Set<String>)] = [:]
-        for rollout in rollouts {
-            let resolvedWorkingDirectory = rollout.metadata.cwd.map {
-                URL(fileURLWithPath: $0, isDirectory: true).standardizedFileURL
-            }
+        // Resolve each project once, then coalesce projects that share a database.
+        for (cwd, rollouts) in Dictionary(grouping: rollouts, by: \.metadata.cwd) {
             let reader = CodexThreadMetadataReader(
                 codexHomeDirectory: codexHomeDirectory,
                 environment: environment,
-                resolvedWorkingDirectory: resolvedWorkingDirectory)
+                resolvedWorkingDirectory: cwd.map { URL(fileURLWithPath: $0, isDirectory: true).standardizedFileURL },
+                fileManager: fileManager)
             let key = reader.databaseURL.path
-            groups[key, default: (reader, [])].sessionIDs.insert(rollout.metadata.sessionID)
+            groups[key, default: (reader, [])].sessionIDs.formUnion(rollouts.map(\.metadata.sessionID))
         }
 
         var metadata: [String: CodexThreadMetadata] = [:]
