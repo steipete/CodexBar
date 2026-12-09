@@ -1572,7 +1572,6 @@
 "5-hour usage" = "Використання за 5 годин";
 "7-day usage" = "Використання за 7 днів";
 "Total usage" = "Загальне використання";
-"Total usage is unavailable. Sign in to Kimi in a browser or the Desktop app, then refresh." = "Загальне використання недоступне. Увійдіть у Kimi у браузері або в застосунку для комп'ютера й оновіть.";
 "claude_oauth_keychain_access_disabled" = "Доступ до Keychain вимкнено, тому CodexBar не може прочитати дані входу в Claude.";
 "claude_oauth_keychain_access_revoked" = "Облікові дані OAuth Claude наразі недоступні для CodexBar. Натисніть «Оновити», щоб повторити спробу доступу, або перемкніть джерело використання Claude на CLI/Web.";
 "claude_showing_last_known_usage" = "Показано останні відомі дані про використання (отримано %@).";
@@ -1820,7 +1819,6 @@
 "Gemini CLI login is no longer supported" = "Вхід у систему Gemini CLI більше не підтримується";
 "Gemini CLI migration" = "Міграція Gemini CLI";
 "Gemini app" = "Програма Gemini";
-"Google requires browser verification. Open gemini.google.com/usage in your signed-in browser, then refresh." = "Google вимагає перевірки в браузері. Відкрийте gemini.google.com/usage у браузері, де ви ввійшли в обліковий запис, а потім оновіть дані.";
 "Gemini CLI" = "Gemini CLI";
 "Gemini app limits use your browser account and are separate from Gemini CLI quotas." = "Ліміти програми Gemini стосуються вашого облікового запису в браузері та відокремлені від квот Gemini CLI.";
 "Generated locally by CodexBar · Data through %@" = "Згенеровано локально CodexBar · Дані станом на %@";
@@ -2876,4 +2874,30 @@
 "MiMo request failed. Try refreshing later." = "Запит до MiMo не виконано. Спробуйте оновити пізніше.";
 "Skip cost refresh" = "Пропустити оновлення вартості";
 
+"Large models (monthly)" = "Великі моделі (за місяць)";
+"Google requires browser verification. Open gemini.google.com/usage in your signed-in browser, then refresh." = "Google вимагає перевірки в браузері. Відкрийте gemini.google.com/usage у браузері, де ви ввійшли в обліковий запис, а потім оновіть дані.";
 "≈ %@ credits/day" = "≈ %@ кредитів/день";
+"cycle_provider_shortcut_title" = "Перемкнути провайдера";
+"cycle_provider_shortcut_subtitle" = "Змінює згорнуту піктограму з об’єднаними піктограмами та поточним вибором. Меню залишається закритим, а фокус — у вашій програмі.";
+"Show fewer accounts" = "Показати менше облікових записів";
+"Morse" = "Morse";
+"Show Morse usage" = "Показувати використання Morse";
+"Morse is rate limiting requests. Try again later." = "Morse обмежує частоту запитів. Спробуйте пізніше.";
+"Morse request failed. Try refreshing later." = "Запит до Morse не виконано. Спробуйте оновити пізніше.";
+"Morse returned an unrecognized response. Update CodexBar and try again." = "Morse повернув невідому відповідь. Оновіть CodexBar і спробуйте знову.";
+"cache_savings_title" = "Економія кешу за прайс-листом API";
+"cache_savings_help" = "Оцінка тих самих запитів як звичайного вводу за прайс-листом API, окремо від передплати. Для невідомого строку запису кешу застосовується годинний тариф. Запити без ціни або без тарифу API виключено.";
+"cache_savings_ratio" = "Економія / вартість API тих самих запитів: %@×.";
+"claude_cost_directories_title" = "Папки локальних витрат: %@";
+"claude_cost_directories_help" = "Виберіть папки конфігурації Claude, які вже скануються в «Цей Mac». Призначення облікових записів, що перекриваються, відхиляються.";
+"claude_cost_directories_invalid" = "Виберіть скановану папку, яка не перекривається з іншим обліковим записом.";
+"claude_cost_symlink" = "Ця папка projects — символічне посилання. Належність визначається його кінцевим шляхом.";
+"Shared" = "Спільні";
+"Unassigned" = "Не призначено";
+"claude_cost_unlisted_account" = "Обліковий запис поза списком %@";
+"Total usage is unavailable. Sign in to Kimi in a browser or the Desktop app, then refresh." = "Загальне використання недоступне. Увійдіть у Kimi у браузері або в застосунку для комп'ютера й оновіть.";
+"Weekly reset" = "Щотижневе скидання";
+"G W" = "G Т";
+"C/G W" = "C/G Т";
+"Gemini weekly" = "Gemini за тиждень";
+"Claude/GPT weekly" = "Claude/GPT за тиждень";

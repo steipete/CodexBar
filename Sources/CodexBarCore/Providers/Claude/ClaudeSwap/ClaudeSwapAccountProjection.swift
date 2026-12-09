@@ -36,6 +36,8 @@ public enum ClaudeSwapAccountProjection {
             }
             return lhs.number < rhs.number
         }
+        let costKeys = ordered.compactMap { self.historyAccountKey(for: $0, source: source) }
+        let duplicateCostKeys = Set(Dictionary(grouping: costKeys, by: { $0 }).filter { $0.value.count > 1 }.keys)
         let duplicateEmails = self.duplicateEmails(in: ordered)
         let labels = self.displayLabels(for: ordered, duplicateEmails: duplicateEmails)
         return zip(ordered, labels).map { row, label in
@@ -45,12 +47,18 @@ public enum ClaudeSwapAccountProjection {
                 source: source,
                 previous: previousByID[id],
                 now: now)
+            let historyKey = self.historyAccountKey(for: row, source: source)
+            let costKey = historyKey.flatMap { key in
+                row.email.contains("@") && !row.organizationUuid.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                    && !duplicateCostKeys.contains(key) ? key : nil
+            }
             return ProviderAccountUsageSnapshot(
                 id: id,
                 provider: .claude,
                 displayLabel: self.decoratedLabel(label, row: row),
                 accountEmail: row.email.isEmpty ? nil : row.email,
-                historyAccountKey: self.historyAccountKey(for: row, source: source),
+                historyAccountKey: historyKey,
+                localCostAccountKey: costKey,
                 isActive: row.isActive,
                 canActivate: list.supportsAccountSwitching && self.canActivate(row),
                 usesLastKnownUsage: projected.usesLastKnownUsage,
@@ -254,8 +262,7 @@ public enum ClaudeSwapAccountProjection {
     }
 
     private static func unexpiredWindow(_ window: RateWindow?, now: Date) -> RateWindow? {
-        guard let window else { return nil }
-        guard let resetsAt = window.resetsAt, resetsAt > now else { return nil }
+        guard let window, let resetsAt = window.resetsAt, resetsAt > now else { return nil }
         return window
     }
 

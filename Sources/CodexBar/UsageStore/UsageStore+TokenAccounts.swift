@@ -662,27 +662,6 @@ extension UsageStore {
         return limited
     }
 
-    func fetchOutcome(
-        provider: UsageProvider,
-        override: TokenAccountOverride?,
-        codexActiveSourceOverride: CodexActiveSource? = nil) async -> ProviderFetchOutcome
-    {
-        let descriptor =
-            self.providerSpecs[provider]?.descriptor
-                ?? ProviderDescriptorRegistry
-                .descriptor(for: provider)
-        let context = self.makeFetchContext(
-            provider: provider,
-            override: override,
-            codexActiveSourceOverride: codexActiveSourceOverride)
-        let outcome = await descriptor.fetchOutcome(context: context)
-        guard provider == .codex else { return outcome }
-        return await Self.attachingCodexResetCreditsIfNeeded(
-            to: outcome,
-            env: context.env,
-            fetcher: self.codexResetCreditsFetcher(workspaceAccountID: context.codexWorkspaceID))
-    }
-
     private func fetchTokenAccountOutcomes(
         provider: UsageProvider,
         accounts: [ProviderTokenAccount],

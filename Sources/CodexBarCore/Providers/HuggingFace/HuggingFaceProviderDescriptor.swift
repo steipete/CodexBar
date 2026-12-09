@@ -92,6 +92,4 @@ final class HuggingFaceScriptFetchStrategy: ProviderFetchStrategy {
             throw error
         }
     }
-
-    func shouldFallback(on _: Error, context _: ProviderFetchContext) -> Bool { false }
 }
