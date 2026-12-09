@@ -691,6 +691,8 @@
 /* Advanced Pane */
 "section_keyboard_shortcut" = "Комбінація клавіш";
 "open_menu_shortcut_title" = "Відкрити меню";
+"cycle_provider_shortcut_title" = "Перемкнути провайдера";
+"cycle_provider_shortcut_subtitle" = "Змінює згорнуту піктограму з об’єднаними піктограмами та поточним вибором. Меню залишається закритим, а фокус — у вашій програмі.";
 "open_menu_shortcut_subtitle" = "Викликати меню панелі меню з будь-якого місця.";
 "record_shortcut" = "Записати комбінацію";
 "press_shortcut" = "Натисніть комбінацію";
@@ -1704,6 +1706,7 @@
 "%d DAYS" = "%d ДНІВ";
 "%d days" = "%d днів";
 "%d more accounts ready" = "Додаткових облікових записів, готових до використання: %d";
+"Show fewer accounts" = "Показати менше облікових записів";
 "%d percent" = "%d відсотків";
 "%d subscriptions" = "%d підписок";
 "%d-DAY SPEND" = "%d-ДЕННІ ВИТРАТИ";
@@ -2868,6 +2871,13 @@
 "TrustedRouter is rate limiting requests. Try again later." = "TrustedRouter обмежує частоту запитів. Спробуйте пізніше.";
 "TrustedRouter request failed. Try refreshing later." = "Запит до TrustedRouter не виконано. Спробуйте оновити пізніше.";
 "TrustedRouter returned an unrecognized response. Update CodexBar and try again." = "TrustedRouter повернув невідому відповідь. Оновіть CodexBar і спробуйте знову.";
+
+"Morse" = "Morse";
+"Show Morse usage" = "Показувати використання Morse";
+"Morse is rate limiting requests. Try again later." = "Morse обмежує частоту запитів. Спробуйте пізніше.";
+"Morse request failed. Try refreshing later." = "Запит до Morse не виконано. Спробуйте оновити пізніше.";
+"Morse returned an unrecognized response. Update CodexBar and try again." = "Morse повернув невідому відповідь. Оновіть CodexBar і спробуйте знову.";
+
 "MiMo returned an unrecognized response. Update CodexBar and try again." = "MiMo повернув невідому відповідь. Оновіть CodexBar і спробуйте знову.";
 "China mainland" = "Материковий Китай";
 "Singapore" = "Сінгапур";

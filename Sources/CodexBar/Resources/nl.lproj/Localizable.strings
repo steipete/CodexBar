@@ -691,6 +691,8 @@
 /* Advanced Pane */
 "section_keyboard_shortcut" = "Sneltoets";
 "open_menu_shortcut_title" = "Menu openen";
+"cycle_provider_shortcut_title" = "Volgende aanbieder";
+"cycle_provider_shortcut_subtitle" = "Wisselt het ingeklapte pictogram bij samengevoegde pictogrammen en de huidige selectie. Het menu blijft gesloten en je app houdt de focus.";
 "open_menu_shortcut_subtitle" = "Activeer het menubalkmenu vanaf elke locatie.";
 "record_shortcut" = "Toetscombinatie opnemen";
 "press_shortcut" = "Voer toetscombinatie in";
@@ -1702,6 +1704,7 @@
 "%d DAYS" = "%d DAGEN";
 "%d days" = "%d dagen";
 "%d more accounts ready" = "%d meer accounts klaar";
+"Show fewer accounts" = "Minder accounts tonen";
 "%d percent" = "%d procent";
 "%d subscriptions" = "%d abonnementen";
 "%d-DAY SPEND" = "%d-DAGEN BESTEDEN";
@@ -2864,6 +2867,13 @@
 "TrustedRouter is rate limiting requests. Try again later." = "TrustedRouter beperkt het aantal verzoeken. Probeer het later opnieuw.";
 "TrustedRouter request failed. Try refreshing later." = "Het TrustedRouter-verzoek is mislukt. Probeer later opnieuw te vernieuwen.";
 "TrustedRouter returned an unrecognized response. Update CodexBar and try again." = "TrustedRouter heeft een onbekend antwoord teruggegeven. Werk CodexBar bij en probeer het opnieuw.";
+
+"Morse" = "Morse";
+"Show Morse usage" = "Morse-gebruik tonen";
+"Morse is rate limiting requests. Try again later." = "Morse beperkt het aantal verzoeken. Probeer het later opnieuw.";
+"Morse request failed. Try refreshing later." = "Het Morse-verzoek is mislukt. Probeer later opnieuw te vernieuwen.";
+"Morse returned an unrecognized response. Update CodexBar and try again." = "Morse heeft een onbekend antwoord teruggegeven. Werk CodexBar bij en probeer het opnieuw.";
+
 "MiMo returned an unrecognized response. Update CodexBar and try again." = "MiMo heeft een onbekend antwoord teruggegeven. Werk CodexBar bij en probeer het opnieuw.";
 "China mainland" = "Vasteland van China";
 "Singapore" = "Singapore";

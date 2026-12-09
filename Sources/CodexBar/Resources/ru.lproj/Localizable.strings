@@ -692,6 +692,8 @@
 /* Advanced Pane */
 "section_keyboard_shortcut" = "Сочетание клавиш";
 "open_menu_shortcut_title" = "Открыть меню";
+"cycle_provider_shortcut_title" = "Переключить провайдера";
+"cycle_provider_shortcut_subtitle" = "Меняет свёрнутый значок при объединении значков и текущем выборе. Меню остаётся закрытым, а фокус — в вашем приложении.";
 "open_menu_shortcut_subtitle" = "Вызывать меню строки меню из любого места.";
 "record_shortcut" = "Добавить";
 "press_shortcut" = "Запись…";
@@ -1704,6 +1706,7 @@
 "%d DAYS" = "%d ДНЕЙ";
 "%d days" = "%d дней";
 "%d more accounts ready" = "%d готовы дополнительные аккаунты";
+"Show fewer accounts" = "Показать меньше аккаунтов";
 "%d percent" = "%d процентов";
 "%d subscriptions" = "%d подписок";
 "%d-DAY SPEND" = "%d-ДНЕВНЫЕ РАСХОДЫ";
@@ -2868,6 +2871,13 @@
 "TrustedRouter is rate limiting requests. Try again later." = "TrustedRouter ограничивает частоту запросов. Повторите попытку позже.";
 "TrustedRouter request failed. Try refreshing later." = "Запрос к TrustedRouter не выполнен. Попробуйте обновить позже.";
 "TrustedRouter returned an unrecognized response. Update CodexBar and try again." = "TrustedRouter вернул неизвестный ответ. Обновите CodexBar и повторите попытку.";
+
+"Morse" = "Morse";
+"Show Morse usage" = "Показывать использование Morse";
+"Morse is rate limiting requests. Try again later." = "Morse ограничивает частоту запросов. Повторите попытку позже.";
+"Morse request failed. Try refreshing later." = "Запрос к Morse не выполнен. Попробуйте обновить позже.";
+"Morse returned an unrecognized response. Update CodexBar and try again." = "Morse вернул неизвестный ответ. Обновите CodexBar и повторите попытку.";
+
 "MiMo returned an unrecognized response. Update CodexBar and try again." = "MiMo вернул неизвестный ответ. Обновите CodexBar и повторите попытку.";
 "China mainland" = "Материковый Китай";
 "Singapore" = "Сингапур";

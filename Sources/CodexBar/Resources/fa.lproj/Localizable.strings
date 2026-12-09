@@ -697,6 +697,8 @@
 /* Advanced Pane */
 "section_keyboard_shortcut" = "میانبر کیبورد";
 "open_menu_shortcut_title" = "منوی باز";
+"cycle_provider_shortcut_title" = "جابه‌جایی بین ارائه‌دهندگان";
+"cycle_provider_shortcut_subtitle" = "با ادغام نمادها و انتخاب فعلی، نماد نوار منو را تغییر می‌دهد. منو بسته می‌ماند و تمرکز روی برنامهٔ شما حفظ می‌شود.";
 "open_menu_shortcut_subtitle" = "منوی نوار منو را از هر جایی فعال کنید.";
 "record_shortcut" = "ثبت میانبر";
 "press_shortcut" = "میانبر را فشار دهید";
@@ -1707,6 +1709,7 @@
 "%d DAYS" = "%d روز";
 "%d days" = "%d روز";
 "%d more accounts ready" = "%d حساب های بیشتر آماده است";
+"Show fewer accounts" = "نمایش حساب‌های کمتر";
 "%d percent" = "درصد %d";
 "%d subscriptions" = "%d اشتراک";
 "%d-DAY SPEND" = "هزینه در %d روز";
@@ -2871,6 +2874,13 @@
 "TrustedRouter is rate limiting requests. Try again later." = "TrustedRouter تعداد درخواست‌ها را محدود کرده است. بعداً دوباره امتحان کنید.";
 "TrustedRouter request failed. Try refreshing later." = "درخواست TrustedRouter ناموفق بود. بعداً دوباره تازه‌سازی کنید.";
 "TrustedRouter returned an unrecognized response. Update CodexBar and try again." = "TrustedRouter پاسخی ناشناخته برگرداند. CodexBar را به‌روز کنید و دوباره امتحان کنید.";
+
+"Morse" = "Morse";
+"Show Morse usage" = "نمایش مصرف Morse";
+"Morse is rate limiting requests. Try again later." = "Morse تعداد درخواست‌ها را محدود کرده است. بعداً دوباره امتحان کنید.";
+"Morse request failed. Try refreshing later." = "درخواست Morse ناموفق بود. بعداً دوباره تازه‌سازی کنید.";
+"Morse returned an unrecognized response. Update CodexBar and try again." = "Morse پاسخی ناشناخته برگرداند. CodexBar را به‌روز کنید و دوباره امتحان کنید.";
+
 "MiMo returned an unrecognized response. Update CodexBar and try again." = "MiMo پاسخی ناشناخته برگرداند. CodexBar را به‌روز کنید و دوباره امتحان کنید.";
 "China mainland" = "سرزمین اصلی چین";
 "Singapore" = "سنگاپور";

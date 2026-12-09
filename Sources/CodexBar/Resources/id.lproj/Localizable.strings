@@ -699,6 +699,8 @@
 /* Advanced Pane */
 "section_keyboard_shortcut" = "Pintasan keyboard";
 "open_menu_shortcut_title" = "Buka menu";
+"cycle_provider_shortcut_title" = "Ganti penyedia";
+"cycle_provider_shortcut_subtitle" = "Mengganti ikon yang diciutkan saat Gabungkan Ikon dan Pilihan saat ini digunakan. Menu tetap tertutup dan aplikasi Anda tetap aktif.";
 "open_menu_shortcut_subtitle" = "Picu menu bar dari mana saja.";
 "record_shortcut" = "Rekam pintasan";
 "press_shortcut" = "Tekan pintasan";
@@ -1707,6 +1709,7 @@
 "%d DAYS" = "%d HARI";
 "%d days" = "%d hari";
 "%d more accounts ready" = "%d lebih banyak akun yang siap";
+"Show fewer accounts" = "Tampilkan lebih sedikit akun";
 "%d percent" = "%d persen";
 "%d subscriptions" = "%d langganan";
 "%d-DAY SPEND" = "%d PENGELUARAN HARI";
@@ -2869,6 +2872,13 @@
 "TrustedRouter is rate limiting requests. Try again later." = "TrustedRouter membatasi frekuensi permintaan. Coba lagi nanti.";
 "TrustedRouter request failed. Try refreshing later." = "Permintaan TrustedRouter gagal. Coba segarkan lagi nanti.";
 "TrustedRouter returned an unrecognized response. Update CodexBar and try again." = "TrustedRouter mengembalikan respons yang tidak dikenali. Perbarui CodexBar dan coba lagi.";
+
+"Morse" = "Morse";
+"Show Morse usage" = "Tampilkan penggunaan Morse";
+"Morse is rate limiting requests. Try again later." = "Morse membatasi frekuensi permintaan. Coba lagi nanti.";
+"Morse request failed. Try refreshing later." = "Permintaan Morse gagal. Coba segarkan lagi nanti.";
+"Morse returned an unrecognized response. Update CodexBar and try again." = "Morse mengembalikan respons yang tidak dikenali. Perbarui CodexBar dan coba lagi.";
+
 "MiMo returned an unrecognized response. Update CodexBar and try again." = "MiMo mengembalikan respons yang tidak dikenali. Perbarui CodexBar dan coba lagi.";
 "China mainland" = "Tiongkok daratan";
 "Singapore" = "Singapura";

@@ -697,6 +697,8 @@
 /* Advanced Pane */
 "section_keyboard_shortcut" = "اختصار لوحة المفاتيح";
 "open_menu_shortcut_title" = "قائمة مفتوحة";
+"cycle_provider_shortcut_title" = "التنقل بين المزوّدين";
+"cycle_provider_shortcut_subtitle" = "يبدّل أيقونة شريط القوائم عند تفعيل دمج الأيقونات والاختيار الحالي. تبقى القائمة مغلقة والتركيز على تطبيقك.";
 "open_menu_shortcut_subtitle" = "فعل قائمة شريط القوائم من أي مكان.";
 "record_shortcut" = "سجل اختصاراً";
 "press_shortcut" = "اضغط على الاختصار";
@@ -1707,6 +1709,7 @@
 "%d DAYS" = "%d يومًا";
 "%d days" = "%d أيام";
 "%d more accounts ready" = "%d المزيد من الحسابات جاهزة";
+"Show fewer accounts" = "عرض حسابات أقل";
 "%d percent" = "%d في المئة";
 "%d subscriptions" = "%d اشتراكات";
 "%d-DAY SPEND" = "إنفاق %d يومًا";
@@ -2871,6 +2874,13 @@
 "TrustedRouter is rate limiting requests. Try again later." = "يفرض TrustedRouter حدًا على عدد الطلبات. حاول لاحقًا.";
 "TrustedRouter request failed. Try refreshing later." = "فشل طلب TrustedRouter. حاول التحديث لاحقًا.";
 "TrustedRouter returned an unrecognized response. Update CodexBar and try again." = "أعاد TrustedRouter استجابة غير معروفة. حدّث CodexBar وحاول مجددًا.";
+
+"Morse" = "Morse";
+"Show Morse usage" = "إظهار استخدام Morse";
+"Morse is rate limiting requests. Try again later." = "يفرض Morse حدًا على عدد الطلبات. حاول لاحقًا.";
+"Morse request failed. Try refreshing later." = "فشل طلب Morse. حاول التحديث لاحقًا.";
+"Morse returned an unrecognized response. Update CodexBar and try again." = "أعاد Morse استجابة غير معروفة. حدّث CodexBar وحاول مجددًا.";
+
 "MiMo returned an unrecognized response. Update CodexBar and try again." = "أعاد MiMo استجابة غير معروفة. حدّث CodexBar وحاول مجددًا.";
 "China mainland" = "بر الصين الرئيسي";
 "Singapore" = "سنغافورة";

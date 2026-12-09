@@ -690,6 +690,8 @@
 /* Advanced Pane */
 "section_keyboard_shortcut" = "Kortkommando";
 "open_menu_shortcut_title" = "Öppna meny";
+"cycle_provider_shortcut_title" = "Växla leverantör";
+"cycle_provider_shortcut_subtitle" = "Växlar den hopfällda ikonen med sammanslagna ikoner och aktuellt val. Menyn förblir stängd och din app behåller fokus.";
 "open_menu_shortcut_subtitle" = "Öppna menyradsmenyn var du än är.";
 "record_shortcut" = "Spela in kortkommando";
 "press_shortcut" = "Tryck på kortkommandot";
@@ -1702,6 +1704,7 @@
 "%d DAYS" = "%d DAGAR";
 "%d days" = "%d dagar";
 "%d more accounts ready" = "%d fler konton redo";
+"Show fewer accounts" = "Visa färre konton";
 "%d percent" = "%d procent";
 "%d subscriptions" = "%d prenumerationer";
 "%d-DAY SPEND" = "%d-DAGSSPENDERING";
@@ -2866,6 +2869,13 @@
 "TrustedRouter is rate limiting requests. Try again later." = "TrustedRouter begränsar antalet förfrågningar. Försök igen senare.";
 "TrustedRouter request failed. Try refreshing later." = "TrustedRouter-förfrågan misslyckades. Försök uppdatera senare.";
 "TrustedRouter returned an unrecognized response. Update CodexBar and try again." = "TrustedRouter returnerade ett okänt svar. Uppdatera CodexBar och försök igen.";
+
+"Morse" = "Morse";
+"Show Morse usage" = "Visa Morse-användning";
+"Morse is rate limiting requests. Try again later." = "Morse begränsar antalet förfrågningar. Försök igen senare.";
+"Morse request failed. Try refreshing later." = "Morse-förfrågan misslyckades. Försök uppdatera senare.";
+"Morse returned an unrecognized response. Update CodexBar and try again." = "Morse returnerade ett okänt svar. Uppdatera CodexBar och försök igen.";
+
 "MiMo returned an unrecognized response. Update CodexBar and try again." = "MiMo returnerade ett okänt svar. Uppdatera CodexBar och försök igen.";
 "China mainland" = "Fastlandskina";
 "Singapore" = "Singapore";

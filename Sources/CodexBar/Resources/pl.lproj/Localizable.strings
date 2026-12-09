@@ -699,6 +699,8 @@
 /* Advanced Pane */
 "section_keyboard_shortcut" = "Skrót klawiaturowy";
 "open_menu_shortcut_title" = "Skrót otwierania menu";
+"cycle_provider_shortcut_title" = "Przełącz dostawcę";
+"cycle_provider_shortcut_subtitle" = "Zmienia zwiniętą ikonę przy scalonych ikonach i bieżącym wyborze. Menu pozostaje zamknięte, a aplikacja zachowuje fokus.";
 "open_menu_shortcut_subtitle" = "Skrót klawiaturowy do otwierania menu CodexBar.";
 "record_shortcut" = "Nagraj skrót";
 "press_shortcut" = "Naciśnij skrót";
@@ -1706,6 +1708,7 @@
 "%d DAYS" = "%d DNI";
 "%d days" = "%d dni";
 "%d more accounts ready" = "%d więcej kont jest gotowych";
+"Show fewer accounts" = "Pokaż mniej kont";
 "%d percent" = "%d procent";
 "%d subscriptions" = "%d subskrypcji";
 "%d-DAY SPEND" = "%d-WYDATKI DZIENNE";
@@ -2870,6 +2873,13 @@
 "TrustedRouter is rate limiting requests. Try again later." = "TrustedRouter ogranicza częstotliwość żądań. Spróbuj ponownie później.";
 "TrustedRouter request failed. Try refreshing later." = "Żądanie TrustedRouter nie powiodło się. Spróbuj odświeżyć później.";
 "TrustedRouter returned an unrecognized response. Update CodexBar and try again." = "TrustedRouter zwrócił nierozpoznaną odpowiedź. Zaktualizuj CodexBar i spróbuj ponownie.";
+
+"Morse" = "Morse";
+"Show Morse usage" = "Pokaż użycie Morse";
+"Morse is rate limiting requests. Try again later." = "Morse ogranicza częstotliwość żądań. Spróbuj ponownie później.";
+"Morse request failed. Try refreshing later." = "Żądanie Morse nie powiodło się. Spróbuj odświeżyć później.";
+"Morse returned an unrecognized response. Update CodexBar and try again." = "Morse zwrócił nierozpoznaną odpowiedź. Zaktualizuj CodexBar i spróbuj ponownie.";
+
 "MiMo returned an unrecognized response. Update CodexBar and try again." = "MiMo zwrócił nierozpoznaną odpowiedź. Zaktualizuj CodexBar i spróbuj ponownie.";
 "China mainland" = "Chiny kontynentalne";
 "Singapore" = "Singapur";

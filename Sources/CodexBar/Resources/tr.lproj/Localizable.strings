@@ -697,6 +697,8 @@
 /* Advanced Pane */
 "section_keyboard_shortcut" = "Klavye kısayolu";
 "open_menu_shortcut_title" = "Menüyü aç";
+"cycle_provider_shortcut_title" = "Sağlayıcılar arasında geçiş yap";
+"cycle_provider_shortcut_subtitle" = "Simgeleri Birleştir ve Geçerli seçim kullanılırken daraltılmış simgeyi değiştirir. Menü kapalı kalır ve uygulamanız odağı korur.";
 "open_menu_shortcut_subtitle" = "Menü çubuğu menüsünü herhangi bir yerden tetikleyin.";
 "record_shortcut" = "Kısayolu kaydet";
 "press_shortcut" = "Kısayola basın";
@@ -1706,6 +1708,7 @@
 "%d DAYS" = "%d GÜNLER";
 "%d days" = "%d gün";
 "%d more accounts ready" = "%d daha fazla hesap hazır";
+"Show fewer accounts" = "Daha az hesap göster";
 "%d percent" = "Yüzde %d";
 "%d subscriptions" = "%d abonelik";
 "%d-DAY SPEND" = "%d-GÜN HARCAMA";
@@ -2870,6 +2873,13 @@
 "TrustedRouter is rate limiting requests. Try again later." = "TrustedRouter istek sıklığını sınırlıyor. Daha sonra tekrar deneyin.";
 "TrustedRouter request failed. Try refreshing later." = "TrustedRouter isteği başarısız oldu. Daha sonra yeniden yenileyin.";
 "TrustedRouter returned an unrecognized response. Update CodexBar and try again." = "TrustedRouter tanınmayan bir yanıt döndürdü. CodexBar’ı güncelleyip tekrar deneyin.";
+
+"Morse" = "Morse";
+"Show Morse usage" = "Morse kullanımını göster";
+"Morse is rate limiting requests. Try again later." = "Morse istek sıklığını sınırlıyor. Daha sonra tekrar deneyin.";
+"Morse request failed. Try refreshing later." = "Morse isteği başarısız oldu. Daha sonra yeniden yenileyin.";
+"Morse returned an unrecognized response. Update CodexBar and try again." = "Morse tanınmayan bir yanıt döndürdü. CodexBar’ı güncelleyip tekrar deneyin.";
+
 "MiMo returned an unrecognized response. Update CodexBar and try again." = "MiMo tanınmayan bir yanıt döndürdü. CodexBar’ı güncelleyip tekrar deneyin.";
 "China mainland" = "Çin ana karası";
 "Singapore" = "Singapur";

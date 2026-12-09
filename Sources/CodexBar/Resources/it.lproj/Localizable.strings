@@ -699,6 +699,8 @@
 /* Advanced Pane */
 "section_keyboard_shortcut" = "Scorciatoia tastiera";
 "open_menu_shortcut_title" = "Apri menu";
+"cycle_provider_shortcut_title" = "Passa al fornitore successivo";
+"cycle_provider_shortcut_subtitle" = "Cambia l’icona compressa con le icone unite e la selezione attuale. Mantiene il menu chiuso e il focus sulla tua app.";
 "open_menu_shortcut_subtitle" = "Attiva il menu della barra da qualsiasi punto.";
 "record_shortcut" = "Registra scorciatoia";
 "press_shortcut" = "Premi scorciatoia";
@@ -1707,6 +1709,7 @@
 "%d DAYS" = "%d GIORNI";
 "%d days" = "%d giorni";
 "%d more accounts ready" = "%d più account pronti";
+"Show fewer accounts" = "Mostra meno account";
 "%d percent" = "%d per cento";
 "%d subscriptions" = "%d abbonamenti";
 "%d-DAY SPEND" = "SPESA SU %d GIORNI";
@@ -2871,6 +2874,13 @@
 "TrustedRouter is rate limiting requests. Try again later." = "TrustedRouter sta limitando la frequenza delle richieste. Riprova più tardi.";
 "TrustedRouter request failed. Try refreshing later." = "La richiesta a TrustedRouter non è riuscita. Riprova ad aggiornare più tardi.";
 "TrustedRouter returned an unrecognized response. Update CodexBar and try again." = "TrustedRouter ha restituito una risposta sconosciuta. Aggiorna CodexBar e riprova.";
+
+"Morse" = "Morse";
+"Show Morse usage" = "Mostra l’utilizzo di Morse";
+"Morse is rate limiting requests. Try again later." = "Morse sta limitando la frequenza delle richieste. Riprova più tardi.";
+"Morse request failed. Try refreshing later." = "La richiesta a Morse non è riuscita. Riprova ad aggiornare più tardi.";
+"Morse returned an unrecognized response. Update CodexBar and try again." = "Morse ha restituito una risposta sconosciuta. Aggiorna CodexBar e riprova.";
+
 "MiMo returned an unrecognized response. Update CodexBar and try again." = "MiMo ha restituito una risposta sconosciuta. Aggiorna CodexBar e riprova.";
 "China mainland" = "Cina continentale";
 "Singapore" = "Singapore";

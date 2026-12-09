@@ -688,6 +688,8 @@
 /* Advanced Pane */
 "section_keyboard_shortcut" = "キーボードショートカット";
 "open_menu_shortcut_title" = "メニューを開く";
+"cycle_provider_shortcut_title" = "プロバイダーを順に切り替え";
+"cycle_provider_shortcut_subtitle" = "アイコンの統合と現在の選択を使用しているとき、閉じたメニューのアイコンを切り替えます。メニューは開かず、アプリのフォーカスを維持します。";
 "open_menu_shortcut_subtitle" = "どこからでもメニューバーのメニューを開きます。";
 "record_shortcut" = "キーを記録";
 "press_shortcut" = "キーを押してください";
@@ -1703,6 +1705,7 @@
 "%d DAYS" = "%d 日";
 "%d days" = "%d日間";
 "%d more accounts ready" = "%d より多くのアカウントの準備ができました";
+"Show fewer accounts" = "表示するアカウントを減らす";
 "%d percent" = "%d パーセント";
 "%d subscriptions" = "%d 件のサブスクリプション";
 "%d-DAY SPEND" = "%d 日の支出";
@@ -2867,6 +2870,13 @@
 "TrustedRouter is rate limiting requests. Try again later." = "TrustedRouter がリクエストの頻度を制限しています。後でもう一度お試しください。";
 "TrustedRouter request failed. Try refreshing later." = "TrustedRouter へのリクエストに失敗しました。後でもう一度更新してください。";
 "TrustedRouter returned an unrecognized response. Update CodexBar and try again." = "TrustedRouter から認識できない応答が返されました。CodexBar を更新して、もう一度お試しください。";
+
+"Morse" = "Morse";
+"Show Morse usage" = "Morse の使用状況を表示";
+"Morse is rate limiting requests. Try again later." = "Morse がリクエストの頻度を制限しています。後でもう一度お試しください。";
+"Morse request failed. Try refreshing later." = "Morse へのリクエストに失敗しました。後でもう一度更新してください。";
+"Morse returned an unrecognized response. Update CodexBar and try again." = "Morse から認識できない応答が返されました。CodexBar を更新して、もう一度お試しください。";
+
 "MiMo returned an unrecognized response. Update CodexBar and try again." = "MiMo から認識できない応答が返されました。CodexBar を更新して、もう一度お試しください。";
 "China mainland" = "中国本土";
 "Singapore" = "シンガポール";

@@ -687,6 +687,8 @@
 /* Advanced Pane */
 "section_keyboard_shortcut" = "Phím tắt";
 "open_menu_shortcut_title" = "Mở menu";
+"cycle_provider_shortcut_title" = "Chuyển nhà cung cấp";
+"cycle_provider_shortcut_subtitle" = "Chuyển biểu tượng thu gọn khi dùng Gộp biểu tượng và Lựa chọn hiện tại. Giữ menu đóng và ứng dụng của bạn được tập trung.";
 "open_menu_shortcut_subtitle" = "Kích hoạt menu thanh menu từ mọi nơi.";
 "record_shortcut" = "Ghi phím tắt";
 "press_shortcut" = "Nhấn phím tắt";
@@ -1704,6 +1706,7 @@
 "%d DAYS" = "%d NGÀY";
 "%d days" = "%d ngày";
 "%d more accounts ready" = "%d sẵn sàng thêm tài khoản";
+"Show fewer accounts" = "Hiển thị ít tài khoản hơn";
 "%d percent" = "%d phần trăm";
 "%d subscriptions" = "%d gói đăng ký";
 "%d-DAY SPEND" = "%d-NGÀY CHI TIÊU";
@@ -2868,6 +2871,13 @@
 "TrustedRouter is rate limiting requests. Try again later." = "TrustedRouter đang giới hạn tần suất yêu cầu. Hãy thử lại sau.";
 "TrustedRouter request failed. Try refreshing later." = "Yêu cầu TrustedRouter không thành công. Hãy thử làm mới sau.";
 "TrustedRouter returned an unrecognized response. Update CodexBar and try again." = "TrustedRouter trả về phản hồi không nhận dạng được. Hãy cập nhật CodexBar rồi thử lại.";
+
+"Morse" = "Morse";
+"Show Morse usage" = "Hiển thị mức sử dụng Morse";
+"Morse is rate limiting requests. Try again later." = "Morse đang giới hạn tần suất yêu cầu. Hãy thử lại sau.";
+"Morse request failed. Try refreshing later." = "Yêu cầu Morse không thành công. Hãy thử làm mới sau.";
+"Morse returned an unrecognized response. Update CodexBar and try again." = "Morse trả về phản hồi không nhận dạng được. Hãy cập nhật CodexBar rồi thử lại.";
+
 "MiMo returned an unrecognized response. Update CodexBar and try again." = "MiMo trả về phản hồi không nhận dạng được. Hãy cập nhật CodexBar rồi thử lại.";
 "China mainland" = "Trung Quốc đại lục";
 "Singapore" = "Singapore";
