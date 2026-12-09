@@ -14,6 +14,20 @@ public enum BrowserCookieImportSupport {
     }
 
     #if os(macOS)
+    public struct SessionInfo<Provider>: Sendable {
+        public let cookies: [HTTPCookie]
+        public let sourceLabel: String
+
+        public init(cookies: [HTTPCookie], sourceLabel: String) {
+            self.cookies = cookies
+            self.sourceLabel = sourceLabel
+        }
+
+        public var cookieHeader: String {
+            self.cookies.map { "\($0.name)=\($0.value)" }.joined(separator: "; ")
+        }
+    }
+
     static func importOrder(for provider: UsageProvider?) -> [Browser] {
         let order = provider.map { ProviderDefaults.metadata[$0]?.browserCookieOrder ?? Browser.defaultImportOrder }
             ?? Browser.defaultImportOrder

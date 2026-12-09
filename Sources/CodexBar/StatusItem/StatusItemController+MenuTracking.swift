@@ -239,8 +239,9 @@ extension StatusItemController {
 
     func refreshMenuForOpenIfNeeded(_ menu: NSMenu, provider: UsageProvider?) {
         self.menuSession.clearNextOpenDeferral(ObjectIdentifier(menu))
-        guard self.menuNeedsRefresh(menu) else { return }
-        if self.canPreserveStaleMenuContentForInstantOpen(menu) {
+        let weeklyOrderChanged = self.weeklyMenuOrderChanged(in: menu)
+        guard weeklyOrderChanged || self.menuNeedsRefresh(menu) else { return }
+        if !weeklyOrderChanged, self.canPreserveStaleMenuContentForInstantOpen(menu) {
             #if DEBUG
             self.menuLogger.debug(
                 "menu open kept existing content for instant render",
@@ -260,6 +261,24 @@ extension StatusItemController {
         }
         self.populateMenu(menu, provider: provider)
         self.markMenuFresh(menu)
+    }
+
+    private func weeklyMenuOrderChanged(in menu: NSMenu) -> Bool {
+        guard self.settings.providersSortedByWeeklyReset,
+              let switcher = menu.items.first?.view as? ProviderSwitcherView
+        else { return false }
+        let enabledProviders = self.store.enabledFirstPartyProvidersForDisplay()
+        if switcher.providerIDs != self.switcherProviderIDs(enabledFirstPartyProviders: enabledProviders) {
+            return true
+        }
+        guard self.lastMergedMenuContentSelection == .overview else { return false }
+        let renderedRowIDs = menu.items.compactMap { $0.representedObject as? String }
+            .filter { $0.hasPrefix(Self.overviewRowIdentifierPrefix) }
+        let sortedRowIDs = self.store.mergedOverviewRows(
+            for: self.visibleOverviewProviderIDs(enabledProviders: enabledProviders),
+            claudeSwapInspectedAccountID: self.claudeSwapInspectedAccountID)
+            .map { "\(Self.overviewRowIdentifierPrefix)\($0.id)" }
+        return renderedRowIDs != sortedRowIDs
     }
 
     private func canPreserveStaleMenuContentForInstantOpen(_ menu: NSMenu) -> Bool {

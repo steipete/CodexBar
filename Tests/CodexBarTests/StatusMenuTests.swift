@@ -548,7 +548,7 @@ struct StatusMenuTests {
         let store = self.makeCodexStore(settings: settings, dashboardAuthorized: false)
         let pane = ProvidersPane(settings: settings, store: store)
 
-        let model = pane._test_menuCardModel(for: .codex)
+        let model = pane.store.menuCardModel(for: .codex, context: .settings)
         #expect(model.metrics.contains { $0.id == "code-review" } == false)
     }
 
@@ -561,7 +561,7 @@ struct StatusMenuTests {
         let store = self.makeCodexStore(settings: settings, dashboardAuthorized: true)
         let pane = ProvidersPane(settings: settings, store: store)
 
-        let model = pane._test_menuCardModel(for: .codex)
+        let model = pane.store.menuCardModel(for: .codex, context: .settings)
         #expect(model.metrics.contains { $0.id == "code-review" && $0.percent == 88 })
     }
 

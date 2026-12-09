@@ -10,12 +10,6 @@ struct FireworksProviderImplementation: ProviderImplementation {
     }
 
     @MainActor
-    func observeSettings(_ settings: SettingsStore) {
-        _ = settings.fireworksAPIToken
-        _ = settings.fireworksAccountSlug
-    }
-
-    @MainActor
     func settingsSnapshot(context: ProviderSettingsSnapshotContext)
         -> ProviderSettingsSnapshotContribution?
     {
