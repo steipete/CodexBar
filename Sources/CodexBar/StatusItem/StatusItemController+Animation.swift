@@ -396,10 +396,10 @@ extension StatusItemController {
             return wasCached
         }
 
-        if showBrandPercent,
+        if showBrandPercent || IconRemainingResolver.usesNeutralGlyph(provider: provider, snapshot: snapshot),
            let brand = self.brandIcon(provider)
         {
-            let displayText = self.menuBarDisplayText(for: provider, snapshot: snapshot)
+            let displayText = showBrandPercent ? self.menuBarDisplayText(for: provider, snapshot: snapshot) : nil
             let displayedImage = warningFlash ? Self.quotaWarningFlashImage(base: brand) : brand
             let signature = [
                 "mode=brandPercent",

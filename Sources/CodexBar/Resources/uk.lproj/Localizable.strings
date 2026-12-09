@@ -1704,6 +1704,7 @@
 "%d DAYS" = "%d ДНІВ";
 "%d days" = "%d днів";
 "%d more accounts ready" = "Додаткових облікових записів, готових до використання: %d";
+"Show fewer accounts" = "Показати менше облікових записів";
 "%d percent" = "%d відсотків";
 "%d subscriptions" = "%d підписок";
 "%d-DAY SPEND" = "%d-ДЕННІ ВИТРАТИ";

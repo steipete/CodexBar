@@ -300,8 +300,6 @@ final class StatusItemController: NSObject, NSMenuDelegate, StatusItemControllin
     }
 
     var claudeSwapInspectedAccountID: ProviderAccountIdentity?
-    /// Compact multi-account layout: providers whose collapsed healthy tail is revealed this menu session.
-    var compactAccountExpandedHealthyTailProviders: Set<ProviderInstanceID> = []
     /// Keeps detached merged-menu tab content reusable while the same menu remains open.
     var mergedSwitcherContentCaches: [ObjectIdentifier: [ProviderSwitcherSelection: CachedMergedSwitcherMenuContent]]
         = [:]
