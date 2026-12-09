@@ -12,6 +12,26 @@ subscription amounts, coverage, separate currencies, and aggregate-only content 
 Subscription and model rows identify each provider by its bundled mark, which stays legible on
 both the light and dark card.
 
+## Prompt-cache counterfactual
+
+The Usage & Spend summary shows **Cache savings at API list prices** when native Claude or Codex request
+records have priced cache usage in the selected period/day. It estimates the same prompts billed as plain
+input, less their request-level cache-read charges and cache-write premiums. Output stays in both prices.
+This is an API-list-price comparison, separate from subscription charges or an authoritative bill.
+
+Pricing follows each reconciled request's model, context threshold, date, and supported tier; daily/model
+aggregates are never repriced into a savings estimate. Claude retains five-minute writes, one-hour writes,
+and the unknown-duration remainder. Unknown write duration uses the conservative one-hour rate only for
+those tokens. Missing cache tariffs, incomplete requests, vendor-recorded amounts, subscription-included
+requests, and custom-priced Codex requests stay outside the API-priced cohort. Pi/OMP and other sources
+without this accounting also stay outside it. Exclusions and incomplete scans mark the summary **Partial estimate**.
+
+Negative net savings remain negative. The tooltip's ratio uses the API-estimated cost of exactly the same
+priced requests, including the same unknown-duration assumption, and is omitted at zero cost. It never
+divides by combined provider spend or subscription fees. The line hides if no priced cache usage exists;
+no extra menus, model columns, data sources, or settings are added. Currency conversion follows the summary.
+Ordinary cost totals and the combined **This Mac** scan are unchanged.
+
 ## Conversation usage details
 
 In a cost submenu with session records, click a conversation to open the shared Sessions inspector in
