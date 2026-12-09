@@ -107,6 +107,12 @@ struct MenuBarLayoutRenderData: Hashable {
 
     func extraTitle(_ id: String) -> String? {
         guard let descriptor else { return self.extraRateWindows.first { $0.id == id }?.title }
+        if MenuBarLayoutNamedExtra.isDynamicAntigravityQuota(id: id, provider: self.provider.firstPartyProvider),
+           descriptor.menuBarMetrics.namedExtras[id] == nil
+        {
+            return self.extraRateWindows.first { $0.id == id }?.title
+                ?? MenuBarLayoutNamedExtra.dynamicTitle(id: id, provider: self.provider.firstPartyProvider)
+        }
         return descriptor.menuBarMetrics.namedExtras[id].map { title in
             L(self.extraRateWindows.first { $0.id == id }?.title ?? title)
         }
@@ -115,28 +121,6 @@ struct MenuBarLayoutRenderData: Hashable {
     func extraWindow(_ id: String) -> MenuBarLayoutRenderExtra? {
         guard self.extraTitle(id) != nil else { return nil }
         return self.extraRateWindows.first { $0.id == id && $0.window != nil }
-    }
-}
-
-struct MenuBarLayoutRenderExtra: Hashable {
-    let id: String
-    let title: String
-    let window: MenuBarLayoutRenderWindow?
-
-    init(_ namedWindow: NamedRateWindow) {
-        self.id = namedWindow.id
-        self.title = namedWindow.title
-        self.window = namedWindow.usageKnown ? MenuBarLayoutRenderWindow(namedWindow.window) : nil
-    }
-
-    static func signature(tokens: [MenuBarLayoutToken], provider: UsageProvider, snapshot: UsageSnapshot?) -> Int? {
-        let ids = Set(tokens.compactMap { token -> String? in
-            if case let .extraPercent(id) = token { return id }
-            return nil
-        })
-        guard !ids.isEmpty else { return nil }
-        return MenuBarLayoutNamedExtra.windows(provider: provider, snapshot: snapshot)
-            .filter { ids.contains($0.id) }.map(Self.init).hashValue
     }
 }
 
@@ -767,13 +751,16 @@ final class MenuBarLayoutRenderer {
         guard Set(windows).count > 1 else { return nil }
         // Match the complete selected window, never its percentage or formatted pace alone.
         let matches = semantic.filter { self.window($0, data: data) == automatic }
+        let laneMatches = lanes.filter { self.laneWindow($0, data: data) == automatic }
+        let extraMatches = extras.filter { $0.window == automatic }
+        let projectedAlias = laneMatches.count == 1 && extraMatches.count == 1
+            && extraMatches[0].projectedLane(for: data.provider.firstPartyProvider) == laneMatches[0]
+        guard projectedAlias || laneMatches.count + extraMatches.count <= 1 else { return nil }
         if matches.count == 1, let selected = matches.first {
             return (self.windowPrefix(selected, data: data), self.windowAccessibilityLabel(selected, data: data))
         }
         guard matches.isEmpty else { return nil }
-        let laneMatches = lanes.filter { self.laneWindow($0, data: data) == automatic }
-        let extraMatches = extras.filter { $0.window == automatic }
-        if laneMatches.count == 1, extraMatches.count <= 1, let lane = laneMatches.first {
+        if laneMatches.count == 1, let lane = laneMatches.first {
             let title = data.laneLabels.label(for: lane)
             return (self.laneShortLabel(lane, data: data) ?? String(title.prefix(1)).uppercased(), title)
         }

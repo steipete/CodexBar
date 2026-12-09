@@ -12,6 +12,35 @@ import XCTest
 final class IconRendererScreenshotRenderTests: XCTestCase {
     private static let canvasSize = NSSize(width: 360, height: 240)
 
+    func test_renderBalanceOnlyIconProof() throws {
+        guard let dir = ProcessInfo.processInfo.environment["CODEXBAR_BALANCE_ICON_PROOF_DIR"] else {
+            throw XCTSkip("Set CODEXBAR_BALANCE_ICON_PROOF_DIR for synthetic balance icon proof.")
+        }
+        let directory = URL(fileURLWithPath: dir, isDirectory: true)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        for (state, used, detail) in [("funded", 0.0, "$12.00"), ("empty", 100.0, "$0.00 — add credits")] {
+            let snapshot = UsageSnapshot(
+                primary: RateWindow(
+                    usedPercent: used, windowMinutes: nil, resetsAt: nil, resetDescription: detail),
+                secondary: nil,
+                updatedAt: Date())
+            let legacy = IconRenderer.makeIcon(
+                primaryRemaining: snapshot.primary?.remainingPercent,
+                weeklyRemaining: nil,
+                creditsRemaining: nil,
+                stale: false,
+                style: .init(provider: .deepseek))
+            let before = MenuBarLayoutRenderer.attachmentImage(legacy, tint: .white)
+            XCTAssertTrue(IconRemainingResolver.usesNeutralGlyph(provider: .deepseek, snapshot: snapshot))
+            let brand = try XCTUnwrap(ProviderBrandIcon.image(for: .deepseek)?.copy() as? NSImage)
+            let after = MenuBarLayoutRenderer.attachmentImage(brand, tint: .white)
+            for (stage, icon) in [("before", before), ("after", after)] {
+                let png = try XCTUnwrap(Self.proofPNG(icon: icon, title: "DeepSeek (synthetic)", subtitle: detail))
+                try png.write(to: directory.appendingPathComponent("deepseek-\(state)-\(stage).png"))
+            }
+        }
+    }
+
     func test_renderSyntheticMergedWarpTransition() throws {
         guard let dir = ProcessInfo.processInfo.environment["CODEXBAR_WARP_ICON_PROOF_DIR"] else {
             throw XCTSkip("Set CODEXBAR_WARP_ICON_PROOF_DIR to render the merged Warp proof.")

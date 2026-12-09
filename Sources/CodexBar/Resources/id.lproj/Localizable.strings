@@ -40,7 +40,6 @@
 "(System)" = "(Sistem)";
 "30d" = "30 hari";
 "7d" = "7 hari";
-"A managed Codex login is already running. Wait for it to finish before adding " = "Login Codex terkelola sudah berjalan. Tunggu hingga selesai sebelum menambahkan ";
 "API key" = "Kunci API";
 
 /* Future AGI provider */
@@ -66,14 +65,10 @@
 "All" = "Semua";
 "Always allow prompts" = "Selalu izinkan permintaan";
 "Animation pattern" = "Pola animasi";
-"Antigravity login is managed in the app" = "Login Antigravity dikelola di dalam aplikasi";
-"Applies only to the Security.framework OAuth keychain reader." = "Hanya berlaku untuk pembaca keychain OAuth Security.framework.";
 "Alternatively, set a custom path in Settings." = "Atau, atur jalur kustom di Pengaturan.";
 "Auto falls back to the next source if the preferred one fails." = "Otomatis beralih ke sumber berikutnya jika yang dipilih gagal.";
 "Auto uses API first, then falls back to CLI on auth failures." = "Otomatis menggunakan API terlebih dahulu, lalu beralih ke CLI saat autentikasi gagal.";
 "Auto-detect" = "Deteksi otomatis";
-"Auto-refresh is off; use the menu's Refresh command." = "Penyegaran otomatis nonaktif; gunakan perintah Segarkan di menu.";
-"Auto-refresh: hourly · Timeout: 10m" = "Penyegaran otomatis: per jam · Batas waktu: 10m";
 "Automatic" = "Otomatis";
 "Automatic imports browser cookies and WorkOS tokens." = "Otomatis mengimpor cookie browser dan token WorkOS.";
 "Automatic imports browser cookies and local storage tokens." = "Otomatis mengimpor cookie browser dan token penyimpanan lokal.";
@@ -85,10 +80,6 @@
 "Automatic imports browser cookies or stored sessions." = "Otomatis mengimpor cookie browser atau sesi tersimpan.";
 "Automatic imports browser cookies." = "Otomatis mengimpor cookie browser.";
 "Automatically imports browser session cookie." = "Otomatis mengimpor cookie sesi browser.";
-"Automatically opens CodexBar when you start your Mac." = "Otomatis membuka CodexBar saat Anda menyalakan Mac.";
-"Automation" = "Otomatisasi";
-"Average (\\(label1) + \\(label2))" = "Rata-rata (\\(label1) + \\(label2))";
-"Average (\\(metadata.sessionLabel) + \\(metadata.weeklyLabel))" = "Rata-rata (\\(metadata.sessionLabel) + \\(metadata.weeklyLabel))";
 "Avoid Keychain prompts" = "Hindari permintaan Keychain";
 "Balance" = "Saldo";
 "Cloud credits" = "Kredit cloud";
@@ -96,28 +87,18 @@
 "Battery Saver" = "Penghemat Baterai";
 "Bordered" = "Berbingkai";
 "Build" = "Versi pembuatan";
-"Built \\(buildTimestamp)" = "Dibangun \\(buildTimestamp)";
 "Buy Credits..." = "Beli Kredit...";
-"Buy Credits…" = "Beli Kredit…";
-"CLI paths" = "Path CLI";
 "CLI sessions" = "Sesi CLI";
 "Caches" = "Cache";
 "Cancel" = "Batal";
 "Check for Updates…" = "Periksa Pembaruan…";
 "Check for updates automatically" = "Periksa pembaruan secara otomatis";
-"Check if you like your agents having some fun up there." = "Centang jika Anda suka agen bersenang-senang di atas sana.";
-"Check provider status" = "Periksa status penyedia";
 "Choose a supported browser so CodexBar can read the matching account." = "Pilih browser yang didukung agar CodexBar dapat membaca akun yang sesuai.";
 "Choose Codex workspace" = "Pilih workspace Codex";
 "Choose Cursor account" = "Pilih akun Cursor";
 "Choose the MiniMax host (global .io or China mainland .com)." = "Pilih host MiniMax (global .io atau Tiongkok daratan .com).";
-"Choose up to " = "Pilih hingga ";
-"Choose up to \\(Self.maxOverviewProviders) providers" = "Pilih hingga \\(Self.maxOverviewProviders) penyedia";
-"Choose up to \\(count) providers" = "Pilih hingga \\(count) penyedia";
-"Choose what to show in the menu bar (Pace shows usage vs. expected)." = "Pilih apa yang ditampilkan di menu bar (Pace menampilkan penggunaan vs. perkiraan).";
 "Choose which Codex account CodexBar should follow." = "Pilih akun Codex mana yang harus diikuti CodexBar.";
 "Choose which Cursor account CodexBar should use." = "Pilih akun Cursor yang harus digunakan CodexBar.";
-"Choose which window drives the menu bar percent." = "Pilih jendela mana yang menggerakkan persentase menu bar.";
 "Chrome" = "Chrome";
 "Claude CLI not found" = "Claude CLI tidak ditemukan";
 "Claude binary" = "Biner Claude";
@@ -128,21 +109,14 @@
 "Code review" = "Tinjauan kode";
 "Codex CLI not found" = "Codex CLI tidak ditemukan";
 "Codex account login already running" = "Login akun Codex sudah berjalan";
-"Codex binary" = "Biner Codex";
 "Codex login failed" = "Login Codex gagal";
 "Codex login timed out" = "Login Codex kehabisan waktu";
-"CodexBar Lifecycle Keepalive" = "CodexBar Siklus Hidup Tetap Hidup";
 "CodexBar can't show its menu bar icon" = "CodexBar tidak dapat menampilkan ikon menu bar";
 "CodexBar could not read managed account storage. " = "CodexBar tidak dapat membaca penyimpanan akun terkelola. ";
-"Configure…" = "Konfigurasi…";
 "Connected" = "Terhubung";
-"Controls how much detail is logged." = "Mengontrol seberapa banyak detail yang dicatat.";
 "Cookie header" = "Header Cookie";
 "Cookie source" = "Sumber cookie";
 "Cookie: ..." = "Cookie: ...";
-"Cookie: \\u{2026}\\\n\\\nor paste a cURL capture from the Abacus AI dashboard" = "Cookie: \\u{2026}\\\n\\\natau tempel tangkapan cURL dari dasbor Abacus AI";
-"Cookie: \\u{2026}\\\n\\\nor paste the __Secure-next-auth.session-token value" = "Cookie: \\u{2026}\\\n\\\natau tempel nilai __Secure-next-auth.session-token";
-"Cookie: \\u{2026}\\\n\\\nor paste the kimi-auth token value" = "Cookie: \\u{2026}\\\n\\\natau tempel nilai token kimi-auth";
 "Cookie: …" = "Cookie: …";
 "CopilotDeviceFlow" = "CopilotDeviceFlow";
 "Cost" = "Biaya";
@@ -174,27 +148,18 @@
 "Disconnected" = "Terputus";
 "Display" = "Tampilan";
 "Display mode" = "Mode tampilan";
-"Display reset times as absolute clock values instead of countdowns." = "Tampilkan waktu reset sebagai jam absolut alih-alih hitung mundur.";
 "Done" = "Selesai";
-"Effective PATH" = "PATH Efektif";
 "Email" = "Surel";
-"Enable Merge Icons to configure Overview tab providers." = "Aktifkan Gabung Ikon untuk mengonfigurasi penyedia tab Ikhtisar.";
-"Enable file logging" = "Aktifkan pencatatan file";
 "Enabled" = "Aktif";
 "Error" = "Kesalahan";
-"Error simulation" = "Simulasi error";
-"Expose troubleshooting tools in the Debug tab." = "Tampilkan alat pemecahan masalah di tab Debug.";
 "Failed" = "Gagal";
 "False" = "Salah";
-"Fetch strategy attempts" = "Percobaan strategi pengambilan";
 "Fetching" = "Mengambil";
 "Field" = "Bidang";
 "Field subtitle" = "Subjudul bidang";
 "Finish the current managed account change before switching the system account." = "Selesaikan perubahan akun terkelola saat ini sebelum beralih akun sistem.";
-"Force animation on next refresh" = "Paksa animasi pada penyegaran berikutnya";
 "Gateway region" = "Wilayah gateway";
 "Gemini CLI not found" = "Gemini CLI tidak ditemukan";
-"Gemini/Antigravity, surfacing incidents in the icon and menu." = "Gemini/Antigravity, menampilkan insiden di ikon dan menu.";
 "General" = "Umum";
 "GitHub" = "GitHub";
 "GitHub Copilot Login" = "Login GitHub Copilot";
@@ -202,40 +167,24 @@
 "Hide details" = "Sembunyikan detail";
 "Hide personal information" = "Sembunyikan informasi pribadi";
 "Historical tracking" = "Pelacakan riwayat";
-"How often CodexBar polls providers in the background." = "Seberapa sering CodexBar memeriksa penyedia di latar belakang.";
 "Inactive" = "Tidak aktif";
-"Install CLI" = "Pasang CLI";
 "Install the Claude CLI (npm i -g @anthropic-ai/claude-code) and try again." = "Pasang Claude CLI (npm i -g @anthropic-ai/claude-code) dan coba lagi.";
 "Install the Codex CLI (npm i -g @openai/codex) and try again." = "Pasang Codex CLI (npm i -g @openai/codex) dan coba lagi.";
 "Install the Gemini CLI (npm i -g @google/gemini-cli) and try again." = "Pasang Gemini CLI (npm i -g @google/gemini-cli) dan coba lagi.";
 "Install a JetBrains IDE with AI Assistant enabled, then refresh CodexBar." = "Pasang JetBrains IDE dengan AI Assistant aktif, lalu segarkan CodexBar.";
 "JetBrains AI is ready" = "JetBrains AI siap";
 "JetBrains IDE" = "JetBrains IDE";
-"Keep CLI sessions alive" = "Pertahankan sesi CLI";
-"Keyboard shortcut" = "Pintasan keyboard";
 "Keychain access" = "Akses Keychain";
 "Keychain prompt policy" = "Kebijakan permintaan Keychain";
-"Last \\(name) fetch failed:" = "Pengambilan \\(name) terakhir gagal:";
-"Last \\(self.store.metadata(for: self.provider).displayName) fetch failed:" = "Pengambilan \\(self.store.metadata(for: self.provider).displayName) terakhir gagal:";
-"Last attempt" = "Percobaan terakhir";
 "Link" = "Tautan";
-"Loading animations" = "Animasi pemuatan";
 "Loading…" = "Memuat…";
 "Local" = "Lokal";
 "Logging" = "Pencatatan";
 "Login failed" = "Login gagal";
-"Login shell PATH (startup capture)" = "PATH shell login (tangkapan startup)";
 "Login timed out" = "Login kehabisan waktu";
-"MCP details" = "Detail MCP";
 "Managed Codex accounts unavailable" = "Akun Codex terkelola tidak tersedia";
-"Managed account storage is unreadable. Live account access is still available, " = "Penyimpanan akun terkelola tidak dapat dibaca. Akses akun langsung masih tersedia, ";
 "Manual" = "Manual";
-"May your tokens never run out—keep agent limits in view." = "Semoga token Anda tidak pernah habis—pantau batas agen Anda.";
 "Menu bar" = "Bilah menu";
-"Menu bar auto-shows the provider closest to its rate limit." = "Menu bar otomatis menampilkan penyedia yang paling dekat batas penggunaannya.";
-"Menu bar metric" = "Metrik menu bar";
-"Menu bar shows percent" = "Menu bar tampilkan persen";
-"Menu content" = "Konten menu";
 "Merge Icons" = "Gabung Ikon";
 "Never prompt" = "Jangan pernah minta";
 "No" = "Tidak";
@@ -243,17 +192,13 @@
 "No JetBrains IDE detected" = "Tidak ada JetBrains IDE terdeteksi";
 "No cost history data." = "Tidak ada data riwayat biaya.";
 "No data available" = "Tidak ada data tersedia";
-"No data yet" = "Belum ada data";
 "Workspaces" = "Ruang Kerja";
-"No enabled providers available for Overview." = "Tidak ada penyedia aktif untuk Ikhtisar.";
 "No providers selected" = "Tidak ada penyedia dipilih";
 "No token accounts yet." = "Belum ada akun token.";
 "No usage breakdown data." = "Tidak ada data rincian penggunaan.";
 "None" = "Tidak ada";
 "Notifications" = "Notifikasi";
-"Notifies when the 5-hour session quota hits 0% and when it becomes " = "Memberi tahu saat kuota sesi 5 jam mencapai 0% dan saat menjadi ";
 "OK" = "OK";
-"Obscure email addresses in the menu bar and menu UI." = "Samarkan alamat email di menu bar dan antarmuka menu.";
 "Off" = "Nonaktif";
 "Offline" = "Luring";
 "On" = "Aktif";
@@ -262,7 +207,6 @@
 "Open" = "Buka";
 "Open API Keys" = "Buka Kunci API";
 "Open Amp Settings" = "Buka Pengaturan Amp";
-"Open Antigravity to sign in, then refresh CodexBar." = "Buka Antigravity untuk masuk, lalu segarkan CodexBar.";
 "Open Browser" = "Buka Browser";
 "Open Coding Plan" = "Buka Coding Plan";
 "Open Console" = "Buka Konsol";
@@ -273,7 +217,6 @@
 "Open Terminal" = "Buka Terminal";
 "Open Usage Page" = "Buka Halaman Penggunaan";
 "Open Warp API Key Guide" = "Buka Panduan Kunci API Warp";
-"Open menu" = "Buka menu";
 "Open token file" = "Buka file token";
 "OpenAI cookies" = "Cookie OpenAI";
 "OpenAI web extras" = "Ekstra web OpenAI";
@@ -283,12 +226,9 @@
 "Options" = "Opsi";
 "Override auto-detection with a custom IDE base path" = "Timpa deteksi otomatis dengan path dasar IDE kustom";
 "Overview" = "Ikhtisar";
-"Overview rows always follow provider order." = "Baris ikhtisar selalu mengikuti urutan penyedia.";
-"Overview tab providers" = "Penyedia tab ikhtisar";
 "Paste API key…" = "Tempel kunci API…";
 "Paste API token…" = "Tempel token API…";
 "Paste key…" = "Tempel kunci…";
-"Paste sessionKey or OAuth token…" = "Tempel sessionKey atau token OAuth…";
 "Paste the Cookie header from a request to admin.mistral.ai. " = "Tempel header Cookie dari permintaan ke admin.mistral.ai. ";
 "Paste token…" = "Tempel token…";
 "Personal" = "Pribadi";
@@ -297,67 +237,27 @@
 "Placeholder" = "Penampung";
 "Plan" = "Paket";
 "Plan Usage" = "Penggunaan Paket";
-"Play full-screen confetti when weekly usage resets." = "Mainkan confetti layar penuh saat penggunaan mingguan direset.";
-"Polls OpenAI/Claude status pages and Google Workspace for " = "Memeriksa halaman status OpenAI/Claude dan Google Workspace untuk ";
-"Prevents any Keychain access while enabled." = "Mencegah semua akses Keychain saat diaktifkan.";
-"Primary (API key limit)" = "Utama (batas kunci API)";
-"Primary (\\(label))" = "Utama (\\(label))";
-"Primary (\\(metadata.sessionLabel))" = "Utama (\\(metadata.sessionLabel))";
-"Probe logs" = "Log probe";
-"Progress bars fill as you consume quota (instead of showing remaining)." = "Bilah progres terisi saat Anda menggunakan kuota (alih-alih menampilkan sisa).";
 "Provider" = "Penyedia";
 "Providers" = "Penyedia";
-"Quit CodexBar" = "Keluar CodexBar";
-"Random (default)" = "Acak (bawaan)";
-"Reads local usage logs. Shows today + last 30 days cost in the menu." = "Membaca log penggunaan lokal. Menampilkan hari ini + jendela riwayat yang dipilih di menu.";
 "Refresh" = "Segarkan";
-"Refresh cadence" = "Frekuensi penyegaran";
 "Remote" = "Jarak jauh";
 "Remove" = "Hapus";
-"Remove Codex account?" = "Hapus akun Codex?";
-"Remove \\(account.email) from CodexBar? Its managed Codex home will be deleted." = "Hapus \\(account.email) dari CodexBar? Home Codex terkelolanya akan dihapus.";
-"Remove \\(email) from CodexBar? Its managed Codex home will be deleted." = "Hapus \\(email) dari CodexBar? Home Codex terkelolanya akan dihapus.";
-"Remove selected account" = "Hapus akun terpilih";
-"Replace critter bars with provider branding icons and a percentage." = "Ganti bilah critter dengan ikon merek penyedia dan persentase.";
-"Replay selected animation" = "Putar ulang animasi terpilih";
-"Requires authentication via GitHub Device Flow." = "Memerlukan autentikasi via GitHub Device Flow.";
-"Resets: \\(reset)" = "Reset: \\(reset)";
 "Rolling five-hour limit" = "Batas bergulir lima jam";
 "Search hourly" = "Cari per jam";
-"Secondary (\\(label))" = "Sekunder (\\(label))";
-"Secondary (\\(metadata.weeklyLabel))" = "Sekunder (\\(metadata.weeklyLabel))";
-"Select a provider" = "Pilih penyedia";
 "Select the IDE to monitor" = "Pilih IDE yang dipantau";
 "Session quota notifications" = "Notifikasi kuota sesi";
 "Session tokens" = "Token sesi";
 "provider_section_connection" = "Koneksi";
 "provider_section_menu_bar" = "Bilah menu";
-"Show Codex Credits and Claude Extra usage sections in the menu." = "Tampilkan bagian Kredit Codex dan penggunaan Ekstra Claude di menu.";
-"Show Debug Settings" = "Tampilkan Pengaturan Debug";
-"Show all token accounts" = "Tampilkan semua akun token";
-"Show cost summary" = "Tampilkan ringkasan biaya";
-"Show credits + extra usage" = "Tampilkan kredit + penggunaan ekstra";
 "Show details" = "Tampilkan detail";
-"Show most-used provider" = "Tampilkan penyedia paling sering digunakan";
-"Show provider icons in the switcher (otherwise show a weekly progress line)." = "Tampilkan ikon penyedia di pengalih (jika tidak, tampilkan garis progres mingguan).";
-"Show reset time as clock" = "Tampilkan waktu reset sebagai jam";
-"Show usage as used" = "Tampilkan penggunaan sebagai terpakai";
 "Sign in with Claude Code..." = "Masuk dengan Claude Code...";
-"Sign in via button below" = "Masuk via tombol di bawah";
-"Skip teardown between probes (debug-only)." = "Lewati pembersihan antar probe (hanya debug).";
-"Stack token accounts in the menu (otherwise show an account switcher bar)." = "Tumpuk akun token di menu (jika tidak, tampilkan bilah pengalih akun).";
-"Start at Login" = "Mulai saat Login";
 "Status" = "Status";
-"Store Claude sessionKey cookies or OAuth access tokens." = "Simpan cookie sessionKey Claude atau token akses OAuth.";
 "Store multiple Abacus AI Cookie headers." = "Simpan beberapa header Cookie Abacus AI.";
 "Store multiple Augment Cookie headers." = "Simpan beberapa header Cookie Augment.";
 "Store multiple Cursor Cookie headers." = "Simpan beberapa header Cookie Cursor.";
-"Store multiple Factory Cookie headers." = "Simpan beberapa header Cookie Factory.";
 "Store multiple MiniMax Cookie headers." = "Simpan beberapa header Cookie MiniMax.";
 "Store multiple Mistral Cookie headers." = "Simpan beberapa header Cookie Mistral.";
-"Store multiple Ollama Cookie headers." = "Simpan beberapa header Cookie Ollama.";
 "Store multiple OpenCode Cookie headers." = "Simpan beberapa header Cookie OpenCode.";
-"Store multiple OpenCode Go Cookie headers." = "Simpan beberapa header Cookie OpenCode Go.";
 "Stored in the CodexBar config file." = "Disimpan dalam file konfigurasi CodexBar.";
 "Stored in ~/.codexbar/config.json. " = "Disimpan di ~/.codexbar/config.json. ";
 "Stored in ~/.codexbar/config.json. Paste the key from the Synthetic dashboard." = "Disimpan di ~/.codexbar/config.json. Tempel kunci dari dasbor Synthetic.";
@@ -365,65 +265,34 @@
 "Stored in ~/.codexbar/config.json. Paste your MiniMax API key." = "Disimpan di ~/.codexbar/config.json. Tempel kunci API MiniMax Anda.";
 "Stored in ~/.codexbar/config.json. You can also provide KILO_API_KEY or " = "Disimpan di ~/.codexbar/config.json. Anda juga dapat menyediakan KILO_API_KEY atau ";
 "Stores local Codex usage history (8 weeks) to personalize Pace predictions." = "Menyimpan riwayat penggunaan Codex lokal (8 minggu) untuk personalisasi prediksi Pace.";
-"Surprise me" = "Kejutkan saya";
-"Switcher shows icons" = "Pengalih tampilkan ikon";
-"Symlink CodexBarCLI to /usr/local/bin and /opt/homebrew/bin as codexbar." = "Symlink CodexBarCLI ke /usr/local/bin dan /opt/homebrew/bin sebagai codexbar.";
 "System" = "Sistem";
-"Temporarily shows the loading animation after the next refresh." = "Sementara menampilkan animasi pemuatan setelah penyegaran berikutnya.";
 "terminal_app_subtitle" = "Terminal yang digunakan oleh tindakan Buka Terminal";
 "terminal_app_title" = "Terminal Bawaan";
-"Tertiary (\\(label))" = "Tersier (\\(label))";
-"Tertiary (\\(tertiaryTitle))" = "Tersier (\\(tertiaryTitle))";
 "The default Codex account on this Mac." = "Akun Codex bawaan di Mac ini.";
 "Toggle" = "Alihkan";
 "Toggle subtitle" = "Subjudul alihkan";
 "Token" = "Token";
-"Trigger the menu bar menu from anywhere." = "Picu menu bar dari mana saja.";
 "True" = "Benar";
-"Twitter" = "Twitter";
 "Unsupported" = "Tidak didukung";
-"Update Channel" = "Saluran Pembaruan";
 "Updated" = "Diperbarui";
 "Updates unavailable in this build." = "Pembaruan tidak tersedia di build ini.";
 "Usage" = "Penggunaan";
 "Usage breakdown" = "Rincian penggunaan";
-"Usage history (30 days)" = "Riwayat penggunaan";
 "Usage source" = "Sumber penggunaan";
 "Use Account" = "Gunakan Akun";
-"Use BigModel for the China mainland endpoints (open.bigmodel.cn)." = "Gunakan BigModel untuk endpoint Tiongkok daratan (open.bigmodel.cn).";
-"Use a single menu bar icon with a provider switcher." = "Gunakan satu ikon menu bar dengan pengalih penyedia.";
 "Use international or China mainland console gateways for quota fetches." = "Gunakan gateway konsol internasional atau Tiongkok daratan untuk pengambilan kuota.";
 "Version" = "Versi";
-"Version \\(self.versionString)" = "Versi \\(self.versionString)";
-"Version \\(version)" = "Versi \\(version)";
-"Version \\(versionString)" = "Versi \\(versionString)";
 "Vertex AI Login" = "Login Vertex AI";
 "Wait for the current managed Codex login to finish before adding another account." = "Tunggu login Codex terkelola saat ini selesai sebelum menambahkan akun lain.";
 "Waiting for Authentication..." = "Menunggu Autentikasi...";
 "Website" = "Situs Web";
-"Weekly limit confetti" = "Confetti batas mingguan";
 "Weekly token limit" = "Batas token mingguan";
 "Weekly usage" = "Penggunaan mingguan";
 "Weekly usage unavailable for this account." = "Penggunaan mingguan tidak tersedia untuk akun ini.";
-"Window: \\(window)" = "Jendela: \\(window)";
-"Write logs to \\(self.fileLogPath) for debugging." = "Tulis log ke \\(self.fileLogPath) untuk debugging.";
 "Yes" = "Ya";
-"\\(detail.modelCode): \\(usage)" = "\\(detail.modelCode): \\(usage)";
-"\\(name): \\(truncated)" = "\\(name): \\(truncated)";
-"\\(name): \\(updated) · 30d \\(cost)" = "\\(name): \\(updated) · 30 hari \\(cost)";
-"\\(name): fetching…\\(elapsed)" = "\\(name): mengambil…\\(elapsed)";
-"\\(name): last attempt \\(when)" = "\\(name): percobaan terakhir \\(when)";
-"\\(name): no data yet" = "\\(name): belum ada data";
-"\\(name): unsupported" = "\\(name): tidak didukung";
-"all browsers" = "semua browser";
-"available again." = "tersedia kembali.";
 "built_format" = "Dibangun %@";
-"copilot_complete_in_browser" = "Selesaikan login di browser Anda.";
 "copilot_device_code" = "Kode perangkat disalin ke clipboard: %1$@\n\nVerifikasi di: %2$@";
-"copilot_device_code_copied" = "Kode perangkat disalin.";
-"copilot_verify_at" = "Verifikasi di %@";
 "copilot_waiting_text" = "Selesaikan login di browser Anda.\nJendela ini tertutup otomatis saat login selesai.";
-"copilot_window_closes_auto" = "Jendela ini tertutup otomatis saat login selesai.";
 "cost_status_error" = "%1$@: %2$@";
 "cost_status_fetching" = "%1$@: mengambil… %2$@";
 "cost_status_last_attempt" = "%1$@: percobaan terakhir %2$@";
@@ -438,21 +307,12 @@
 "jetbrains_detected_select" = "Terdeteksi: %@. Pilih IDE pilihan Anda di Pengaturan, lalu segarkan CodexBar.";
 "last_fetch_failed_with_provider" = "Pengambilan %@ terakhir gagal:";
 "last_spend" = "Pengeluaran terakhir: %@";
-"mcp_model_usage" = "%1$@: %2$@";
-"mcp_resets" = "Reset: %@";
-"mcp_window" = "Jendela: %@";
-"metric_average" = "Rata-rata (%1$@ + %2$@)";
-"metric_primary" = "Utama (%@)";
-"metric_secondary" = "Sekunder (%@)";
-"metric_tertiary" = "Tersier (%@)";
 "multiple_workspaces_found" = "CodexBar menemukan beberapa workspace untuk %@. Silakan pilih workspace yang akan ditambahkan.";
 "ory_session_…=…; csrftoken=…" = "ory_session_…=…; csrftoken=…";
 "overview_choose_providers" = "Pilih hingga %@ penyedia";
 "remove_account_message" = "Hapus %@ dari CodexBar? Home Codex terkelolanya akan dihapus.";
 "version_format" = "Versi %@";
 "vertex_ai_login_instructions" = "Untuk melacak penggunaan Vertex AI, autentikasi dengan Google Cloud.\n\n1. Buka Terminal\n2. Jalankan: gcloud auth application-default login\n3. Ikuti petunjuk browser untuk masuk\n4. Atur proyek Anda: gcloud config set project PROJECT_ID\n\nBuka Terminal sekarang?";
-"workspaceID is set but only opencode, opencodego, and deepgram support workspaceID." = "workspaceID diatur tetapi hanya opencode, opencodego, dan deepgram yang mendukung workspaceID.";
-"© 2026 Peter Steinberger. MIT License." = "© 2026 Peter Steinberger. Lisensi MIT.";
 
 /* General Pane */
 "section_system" = "Sistem";
@@ -491,9 +351,7 @@
 "language_indonesian" = "Bahasa Indonesia";
 "language_polish" = "Bahasa Polandia";
 "start_at_login_title" = "Mulai saat Login";
-"start_at_login_subtitle" = "Otomatis membuka CodexBar saat Anda menyalakan Mac.";
 "show_cost_summary_subtitle" = "Membaca log penggunaan lokal. Menampilkan hari ini + jendela riwayat yang dipilih di menu.";
-"cost_summary_style_title" = "Gaya tampilan";
 "cost_summary_style_inline" = "Hanya sebaris";
 "cost_summary_style_submenu" = "Hanya submenu";
 "cost_summary_style_both" = "Keduanya";
@@ -502,7 +360,6 @@
 "cost_summary_style_both_help" = "Menampilkan ringkasan menu utama dan submenu Biaya terperinci.";
 "Month to date" = "Bulan ini hingga kini";
 "cost_history_window_title" = "Jendela riwayat";
-"cost_history_window_help" = "Menentukan berapa hari log penggunaan lokal yang ditampilkan di menu.";
 "cost_history_days_title" = "Jendela riwayat: %d hari";
 "cost_comparison_periods_title" = "Tampilkan periode perbandingan yang lebih singkat";
 "cost_comparison_periods_subtitle" = "Tambahkan total 7, 30, dan 90 hari jika termasuk dalam rentang riwayat yang dipilih. Total ini menggunakan kembali pemindaian lokal yang sama.";
@@ -510,7 +367,6 @@
 "refresh_interval_title" = "Interval penyegaran";
 "manual_refresh_hint" = "Penyegaran otomatis nonaktif; gunakan perintah Segarkan di menu.";
 "refresh_on_open_title" = "Segarkan saat menu dibuka";
-"refresh_on_open_subtitle" = "Ambil penggunaan terbaru untuk setiap penyedia setiap kali Anda membuka menu.";
 "check_provider_status_title" = "Periksa status penyedia";
 "check_provider_status_subtitle" = "Memeriksa halaman status OpenAI/Claude dan Google Workspace untuk Gemini/Antigravity, menampilkan insiden di ikon dan menu.";
 "credential_expiry_notifications_title" = "Kedaluwarsa kredensial";
@@ -552,7 +408,6 @@
 "limit_reset_notification_title" = "Batas %2$@ %1$@ direset";
 "limit_reset_notification_body" = "Kuota baru tersedia.";
 "limit_reset_notification_body_with_account" = "Akun %@. Kuota baru tersedia.";
-"quota_warning_warn_at" = "Peringatkan pada";
 "quota_warning_global_threshold_subtitle" = "Persentase sisa untuk jendela sesi dan mingguan kecuali penyedia menimpanya.";
 "quota_warning_sound" = "Mainkan suara notifikasi";
 "quota_warning_onscreen_alert" = "Tampilkan peringatan teks di layar";
@@ -560,14 +415,9 @@
 "quota_warning_provider_disabled" = "Notifikasi peringatan kuota dan penanda bilah penggunaan dinonaktifkan. Aktifkan salah satunya untuk mengedit pengaturan yang tersimpan ini.";
 "quota_warning_provider_markers_only" = "Notifikasi peringatan kuota dinonaktifkan secara global. Pengaturan ini tetap mengontrol penanda bilah penggunaan.";
 "quota_warning_global" = "Global";
-"quota_warning_customize_thresholds" = "Kustomisasi ambang batas %@";
-"quota_warning_enable_warnings" = "Aktifkan peringatan %@";
-"quota_warning_window_warn_at" = "Peringatan %@ pada";
 "quota_warning_off" = "Mati";
 "quota_warning_inherited" = "Diwariskan: %@";
 "quota_warning_depleted_only" = "hanya habis";
-"quota_warning_upper" = "Lebih tinggi";
-"quota_warning_lower" = "Bawah";
 "quota_warning_warning" = "Peringatan";
 "quota_warning_critical" = "Kritis";
 "apply" = "Terapkan";
@@ -606,7 +456,6 @@
 "tab_debug" = "Men-debug";
 
 /* Providers Pane */
-"select_a_provider" = "Pilih penyedia";
 "cancel" = "Batal";
 "last_fetch_failed" = "pengambilan terakhir gagal";
 "usage_not_fetched_yet" = "penggunaan belum diambil";
@@ -623,11 +472,7 @@
 "unsafe_managed_home" = "CodexBar menolak memodifikasi path home terkelola yang tidak terduga: %@";
 "menu_bar_metric_title" = "Metrik menu bar";
 "menu_bar_metric_subtitle" = "Pilih jendela mana yang menggerakkan persentase menu bar.";
-"menu_bar_metric_subtitle_deepseek" = "Menampilkan saldo DeepSeek di menu bar.";
-"menu_bar_metric_subtitle_moonshot" = "Menampilkan saldo API Moonshot / Kimi di menu bar.";
-"menu_bar_metric_subtitle_mistral" = "Menampilkan pengeluaran API Mistral bulan ini di menu bar.";
 "automatic" = "Otomatis";
-"primary_api_key_limit" = "Utama (batas kunci API)";
 
 /* Display Pane */
 "menu_bar_style_title" = "Gaya menu bar";
@@ -655,14 +500,11 @@
 "merged_icon_style_stacked" = "Bertumpuk";
 "merge_icon_stacked_top_provider_title" = "Baris atas";
 "merge_icon_stacked_bottom_provider_title" = "Baris bawah";
-"display_mode_title" = "Mode tampilan";
-"display_mode_subtitle" = "Pilih apa yang ditampilkan di menu bar (Pace menampilkan penggunaan vs. perkiraan).";
 "show_quota_warning_markers_title" = "Tampilkan penanda peringatan kuota";
 "show_quota_warning_markers_subtitle" = "Gambar tanda centang ambang batas pada bilah penggunaan saat peringatan kuota dikonfigurasi.";
 "show_pace_title" = "Tampilkan laju";
 "show_pace_subtitle" = "Menampilkan garis unggul atau tertinggal dan teks perkiraan pada bilah penggunaan.";
 "weekly_progress_work_days_title" = "Hari kerja progres mingguan";
-"weekly_progress_work_days_subtitle" = "Atur hari kerja untuk penanda bilah penggunaan mingguan dan perhitungan pace.";
 "workday_tick_appearance_title" = "Tampilan tanda hari kerja";
 "workday_tick_appearance_subtitle" = "Pilih tampilan batas hari kerja pada bilah penggunaan mingguan.";
 "workday_tick_appearance_hidden" = "Tersembunyi";
@@ -670,11 +512,9 @@
 "workday_tick_appearance_high_contrast" = "Kontras tinggi";
 "show_provider_changelog_links_title" = "Tampilkan tautan changelog penyedia";
 "highlight_menu_cards_on_hover_title" = "Sorot kartu menu saat kursor diarahkan";
-"show_provider_changelog_links_subtitle" = "Menambahkan tautan catatan rilis untuk penyedia berbasis CLI yang didukung ke menu.";
 "show_credits_extra_usage_title" = "Tampilkan kredit + penggunaan ekstra";
 "show_credits_extra_usage_subtitle" = "Tampilkan kredit dan penggunaan tambahan untuk penyedia yang didukung.";
 "multi_account_layout_title" = "Tata letak multi-akun";
-"multi_account_layout_subtitle" = "Pilih pengalihan akun tersegmentasi atau kartu akun bertumpuk.";
 "multi_account_layout_segmented" = "Tersegmentasi";
 "multi_account_layout_stacked" = "Bertumpuk";
 "overview_tab_providers_title" = "Penyedia tab ikhtisar";
@@ -688,7 +528,6 @@
 "agent_sessions_remote_subtitle" = "Temukan dan hubungkan ke host jarak jauh. Nonaktifkan untuk memantau Mac ini saja.";
 "agent_sessions_subtitle" = "Tampilkan sesi Codex dan Claude Code lokal serta yang ditemukan melalui SSH di menu.";
 "agent_sessions_hosts_title" = "Host SSH tambahan";
-"agent_sessions_footer" = "Mac di tailnet Anda ditemukan secara otomatis. Sesi lokal disegarkan setiap 30 detik; host jarak jauh setiap 60 detik dan saat menu dibuka.";
 "agent_session_labels_title" = "Label sesi";
 "agent_session_labels_subtitle" = "Pilih cara penamaan sesi agen.";
 "agent_session_label_project" = "Proyek";
@@ -699,7 +538,6 @@
 /* Advanced Pane */
 "section_keyboard_shortcut" = "Pintasan keyboard";
 "open_menu_shortcut_title" = "Buka menu";
-"open_menu_shortcut_subtitle" = "Picu menu bar dari mana saja.";
 "record_shortcut" = "Rekam pintasan";
 "press_shortcut" = "Tekan pintasan";
 "install_cli" = "Pasang CLI";
@@ -717,7 +555,6 @@
 "Source %d" = "Sumber %d";
 "show_provider_storage_usage_title" = "Tampilkan penggunaan penyimpanan penyedia";
 "show_provider_storage_usage_subtitle" = "Tampilkan penggunaan disk lokal di menu. Memindai path milik penyedia di latar belakang.";
-"section_keychain_access" = "Akses Keychain";
 "keychain_access_caption" = "Nonaktifkan semua pembacaan dan penulisan Keychain. Gunakan ini jika macOS terus meminta 'Chrome/Brave/Edge Safe Storage' meskipun sudah mengklik Always Allow. Impor cookie browser tidak tersedia saat diaktifkan; tempel header Cookie secara manual di Penyedia. OAuth Claude/Codex via CLI masih berfungsi.";
 "disable_keychain_access_title" = "Nonaktifkan akses Keychain";
 "disable_keychain_access_subtitle" = "Mencegah semua akses Keychain saat diaktifkan.";
@@ -830,8 +667,6 @@
 "display_mode_pace_desc" = "Tampilkan indikator pace (mis. +5%)";
 "display_mode_both_desc" = "Tampilkan persentase dan pace (mis. 45% · +5%)";
 "display_mode_reset_time_desc" = "Tampilkan waktu reset untuk metrik yang dipilih (mis. ↻ 3:56 PM)";
-"menu_bar_reset_when_exhausted_title" = "Tampilkan waktu reset saat kuota habis";
-"menu_bar_reset_when_exhausted_subtitle" = "Saat tersisa 0%, tampilkan waktu hingga reset alih-alih persentase";
 
 /* Provider status */
 "status_operational" = "Operasional";
@@ -864,13 +699,10 @@
 "codex_api_estimate_hint" = "Diperkirakan dari penggunaan token · bukan tagihan langganan";
 "cost_data_explanation" = "Biaya dapat dilaporkan oleh penyedia atau diperkirakan dari penggunaan token dengan harga API publik. Estimasi bukan biaya langganan.";
 "No JetBrains IDE with AI Assistant detected. Install a JetBrains IDE and enable AI Assistant." = "Tidak ada JetBrains IDE dengan AI Assistant terdeteksi. Pasang JetBrains IDE dan aktifkan AI Assistant.";
-"OpenRouter API token not configured. Set OPENROUTER_API_KEY environment variable or configure in Settings." = "Token API OpenRouter belum dikonfigurasi. Atur variabel lingkungan OPENROUTER_API_KEY atau konfigurasi di Pengaturan.";
 "z.ai API token not found. Set apiKey in ~/.codexbar/config.json or Z_AI_API_KEY." = "Token API z.ai tidak ditemukan. Atur apiKey di ~/.codexbar/config.json atau Z_AI_API_KEY.";
 "Missing DeepSeek API key." = "Kunci API DeepSeek tidak ada.";
-"%@ is unavailable in the current environment." = "%@ tidak tersedia di lingkungan saat ini.";
 "All Systems Operational" = "Semua Sistem Operasional";
 "Last 30 days" = "30 hari terakhir";
-"Last 30 days:" = "30 hari terakhir:";
 "This month" = "Bulan ini";
 "Store multiple OpenAI API keys." = "Simpan beberapa kunci API OpenAI.";
 "Admin API key" = "Kunci API Admin";
@@ -887,7 +719,6 @@
 "Credits unavailable; keep Codex running to refresh." = "Kredit tidak tersedia; biarkan Codex berjalan untuk menyegarkan.";
 "No available fetch strategy for minimax." = "Tidak ada strategi pengambilan tersedia untuk minimax.";
 "No OpenCode session cookies found in browsers." = "Cookie sesi OpenCode tidak ditemukan di browser.";
-"No available fetch strategy for %@." = "Tidak ada strategi pengambilan tersedia untuk %@.";
 "Today" = "Hari ini";
 "Today tokens" = "Token hari ini";
 "30d cost" = "Biaya 30 hari";
@@ -935,25 +766,15 @@
 "This week" = "Minggu ini";
 "Current window" = "Jendela saat ini";
 "Last week" = "Minggu lalu";
-"%d weeks ago" = "%d minggu lalu";
 "Previous window" = "Jendela sebelumnya";
 "%d windows ago" = "%d jendela lalu";
 "Recent windows" = "Jendela terbaru";
 "Week" = "Minggu";
 "Month" = "Bulan";
 "Models" = "Model";
-"24h tokens" = "Token 24j";
-"Latest hour" = "Jam terbaru";
-"Peak hour" = "Jam puncak";
 "Top method" = "Metode teratas";
 "30d cash" = "Kas 30 hari";
-"30d billing history from MiniMax web session" = "Riwayat tagihan 30 hari dari sesi web MiniMax";
 "AWS Cost Explorer billing can lag." = "Tagihan AWS Cost Explorer dapat tertunda.";
-"Rate limit: %d / %@" = "Batas rate: %d / %@";
-"Key remaining" = "Sisa kunci";
-"No limit set for the API key" = "Tidak ada batas yang ditetapkan untuk kunci API";
-"API key limit unavailable right now" = "Batas kunci API tidak tersedia saat ini";
-"This month: %@ tokens" = "Bulan ini: %@ token";
 "No utilization data yet." = "Belum ada data pemanfaatan.";
 "No %@ utilization data yet." = "Belum ada data pemanfaatan %@.";
 "%@: %@%% used" = "%@: %@%% terpakai";
@@ -966,23 +787,17 @@
 "Switch Account..." = "Beralih Akun...";
 "Update ready, restart now?" = "Pembaruan siap, mulai ulang sekarang?";
 "Daily" = "Harian";
-"Hourly Tokens" = "Token Per Jam";
 "No data" = "Tidak ada data";
 "No usage breakdown data available." = "Tidak ada data rincian penggunaan tersedia.";
 
 "Today: %@ · %@ tokens" = "Hari ini: %@ · %@ token";
 "Today: %@" = "Hari ini: %@";
-"Today: %@ tokens" = "Hari ini: %@ token";
-"Last 30 days: %@ · %@ tokens" = "30 hari terakhir: %@ · %@ token";
-"Last 30 days: %@" = "30 hari terakhir: %@";
-"Est. total (30d): %@" = "Perkiraan total (30 hari): %@";
 "Est. total (%@): %@" = "Perkiraan total (%@): %@";
 "Hover a bar for details" = "Arahkan kursor ke bilah untuk detail";
 "%@: %@ · %@ tokens" = "%@: %@ · %@ token";
 "%@: %@" = "%@: %@";
 "No providers selected for Overview." = "Tidak ada penyedia dipilih untuk Ikhtisar.";
 "No overview data available." = "Tidak ada data ikhtisar tersedia.";
-"Auto uses the local IDE API first, then Google OAuth when the IDE is closed." = "Otomatis menggunakan API IDE lokal terlebih dahulu, lalu Google OAuth saat IDE ditutup.";
 "Login with Google" = "Masuk dengan Google";
 
 /* Popup panels */
@@ -1006,7 +821,6 @@
 "CodexBar is up to date" = "CodexBar sudah terbaru";
 "Checking for updates…" = "Memeriksa pembaruan…";
 "Updating with Homebrew…" = "Memperbarui dengan Homebrew…";
-"Homebrew update failed. You can run this command in Terminal instead:" = "Pembaruan Homebrew gagal. Anda dapat menjalankan perintah ini di Terminal:";
 "Copy error" = "Salin error";
 "Copy path" = "Salin path";
 "Extra usage spent" = "Penggunaan ekstra dibelanjakan";
@@ -1017,8 +831,6 @@
 "%@ of %@ credits left" = "%@ dari %@ kredit tersisa";
 "of %@" = "dari %@";
 "%@ of %@ bonus credits left" = "%@ dari %@ kredit bonus tersisa";
-"%@ / %@ (%@ remaining)" = "%@ / %@ (%@ tersisa)";
-"%@/%@ left" = "%@/%@ tersisa";
 "Gemini Flash" = "Gemini Flash";
 "Regenerates %@" = "Regenerasi %@";
 "used after next regen" = "terpakai setelah regenerasi berikutnya";
@@ -1038,7 +850,6 @@
 "%.0f%% used" = "%.0f%% terpakai";
 "Usage history (today)" = "Riwayat penggunaan (hari ini)";
 "Usage history (%d days)" = "Riwayat penggunaan (%d hari)";
-"%d percent remaining" = "%d persen tersisa";
 "Unknown" = "Tidak diketahui";
 "stale data" = "data kedaluwarsa";
 "No credits history data." = "Tidak ada data riwayat kredit.";
@@ -1051,29 +862,17 @@
 "%d days of cost data" = "%d hari data biaya";
 "Plan utilization chart" = "Grafik pemanfaatan paket";
 "%d utilization samples" = "%d sampel pemanfaatan";
-"Hourly Usage" = "Penggunaan Per Jam";
 "Usage remaining" = "Penggunaan tersisa";
 "Usage used" = "Penggunaan terpakai";
-"API key verified. Cloud quotas need browser cookies. Sign in to Ollama." = "Kunci API terverifikasi. Kuota Cloud memerlukan cookie browser. Masuk ke Ollama.";
-"Last 30 days: %@ tokens" = "30 hari terakhir: %@ token";
 "7d spend" = "Pengeluaran 7 hari";
 "30d spend" = "Pengeluaran 30 hari";
 "Cache read" = "Baca cache";
-"Claude Admin API 30 day spend trend" = "Tren pengeluaran 30 hari API Admin Claude";
-"OpenRouter API key spend trend" = "Tren pengeluaran kunci API OpenRouter";
-"z.ai hourly token trend" = "Tren token per jam z.ai";
-"MiniMax 30 day token usage trend" = "Tren penggunaan token 30 hari MiniMax";
 "Today cash" = "Kas hari ini";
-"DeepSeek 30 day token usage trend" = "Tren penggunaan token 30 hari DeepSeek";
-"DeepSeek this month token usage trend" = "Tren penggunaan token DeepSeek bulan ini";
 "Choose which signed-in DeepSeek Platform session supplies detailed usage." = "Pilih sesi DeepSeek Platform yang telah masuk untuk menyediakan rincian penggunaan.";
 "Detailed usage unavailable." = "Rincian penggunaan tidak tersedia.";
 "Select profile…" = "Pilih profil…";
-"cache-hit input" = "input cache-hit";
-"cache-miss input" = "input cache-miss";
 "output" = "keluaran";
 "Requests" = "Permintaan";
-"Reported by OpenAI Admin API organization usage." = "Dilaporkan oleh penggunaan organisasi API Admin OpenAI.";
 "Reported by Mistral billing usage." = "Dilaporkan oleh penggunaan tagihan Mistral.";
 "Google OAuth" = "Google OAuth";
 "Add accounts via GitHub OAuth Device Flow on the selected host." = "Tambah akun via GitHub OAuth Device Flow pada host yang dipilih.";
@@ -1107,7 +906,6 @@
 "Manual cleanup: temporary data" = "Pembersihan manual: data sementara";
 "Clearing removes local temporary provider data." = "Menghapus data sementara penyedia lokal.";
 "Total: %@" = "Jumlah: %@";
-"%d more items" = "%d item lagi";
 "Other (%d items)" = "Lainnya (%d item)";
 "Expand" = "Perluas";
 "Collapse" = "Ciutkan";
@@ -1129,15 +927,6 @@
 "Weekly" = "Mingguan";
 "not detected" = "tidak terdeteksi";
 "Estimated from local Codex logs for the selected account." = "Diperkirakan dari log Codex lokal untuk akun yang dipilih.";
-"minimax_usage_amount_format" = "Penggunaan: %@ / %@";
-"minimax_used_percent_format" = "Terpakai %@";
-"minimax_service_text_generation" = "Pembuatan Teks";
-"minimax_service_text_to_speech" = "Teks ke Suara";
-"minimax_service_music_generation" = "Pembuatan Musik";
-"minimax_service_image_generation" = "Pembuatan Gambar";
-"minimax_service_lyrics_generation" = "Pembuatan Lirik";
-"minimax_service_coding_plan_vlm" = "VLM Coding Plan";
-"minimax_service_coding_plan_search" = "Pencarian Coding Plan";
 
 /* Additional provider settings and alerts */
 "%@ is waiting for permission" = "%@ menunggu izin";
@@ -1147,7 +936,6 @@
 "4 days" = "4 hari";
 "5 days" = "5 hari";
 "7 days" = "7 hari";
-"API key verifies Ollama Cloud access; cookies still expose quota limits." = "Kunci API memverifikasi akses Ollama Cloud; cookie masih menampilkan batas kuota.";
 "AWS access key ID. Can also be set with AWS_ACCESS_KEY_ID." = "AWS access key ID. Dapat juga diatur dengan AWS_ACCESS_KEY_ID.";
 "AWS region. Can also be set with AWS_REGION." = "Wilayah AWS. Dapat juga diatur dengan AWS_REGION.";
 "AWS secret access key. Can also be set with AWS_SECRET_ACCESS_KEY." = "AWS secret access key. Dapat juga diatur dengan AWS_SECRET_ACCESS_KEY.";
@@ -1159,7 +947,6 @@
 "Auth source" = "Sumber auth";
 "Automatic imports browser cookies from Xiaomi MiMo." = "Otomatis mengimpor cookie browser dari Xiaomi MiMo.";
 "Automatic imports Windsurf session data from Chromium browser localStorage." = "Otomatis mengimpor data sesi Windsurf dari localStorage browser Chromium.";
-"Automatic imports browser cookies from Bailian." = "Otomatis mengimpor cookie browser dari Bailian.";
 "Automatically imports browser cookies." = "Otomatis mengimpor cookie browser.";
 "Automatically imports browser session cookies." = "Otomatis mengimpor cookie sesi browser.";
 "Azure OpenAI deployment name. AZURE_OPENAI_DEPLOYMENT_NAME is also supported." = "Nama deployment Azure OpenAI. AZURE_OPENAI_DEPLOYMENT_NAME juga didukung.";
@@ -1173,7 +960,6 @@
 "Capacity End" = "Akhir Kapasitas";
 "Capacity Start" = "Awal Kapasitas";
 "Changelog" = "Log perubahan";
-"Choose the Moonshot/Kimi API host for international or China mainland accounts." = "Pilih host API Moonshot/Kimi untuk akun internasional atau Tiongkok daratan.";
 "CodexBar can't replace a system account that is signed in with an API key only setup." = "CodexBar tidak dapat mengganti akun sistem yang masuk dengan pengaturan hanya kunci API.";
 "CodexBar could not find saved auth for that account. Re-authenticate it and try again." = "CodexBar tidak dapat menemukan auth tersimpan untuk akun tersebut. Autentikasi ulang dan coba lagi.";
 "CodexBar could not read managed account storage. Recover the store before adding another account." = "CodexBar tidak dapat membaca penyimpanan akun terkelola. Pulihkan penyimpanan sebelum menambahkan akun lain.";
@@ -1200,7 +986,6 @@
 "Credits used" = "Kredit terpakai";
 "Day" = "Hari";
 "Deployment" = "Penempatan";
-"Drag to reorder" = "Seret untuk mengatur ulang";
 "Sort providers alphabetically" = "Urutkan penyedia menurut abjad";
 "Sort providers alphabetically (enabled first)" = "Urutkan penyedia menurut abjad (yang aktif lebih dulu)";
 "Sorted alphabetically (enabled first) — click to use your custom order" = "Diurutkan menurut abjad (yang aktif lebih dulu) — klik untuk memakai urutan khusus";
@@ -1221,7 +1006,6 @@
 "Open Command Code Settings" = "Buka Pengaturan Command Code";
 "Open Manus" = "Buka Manus";
 "Open MiMo Balance" = "Buka Saldo MiMo";
-"Open Moonshot Console" = "Buka Konsol Moonshot";
 "Open Ollama API Keys" = "Buka Kunci API Ollama";
 "Open llmman" = "Buka llmman";
 "Stored in ~/.codexbar/config.json. Only needed when llmman serve requires API keys." = "Disimpan di ~/.codexbar/config.json. Hanya diperlukan jika llmman serve mewajibkan kunci API.";
@@ -1229,7 +1013,6 @@
 "Open StepFun Platform" = "Buka Platform StepFun";
 "Open T3 Chat Settings" = "Buka Pengaturan T3 Chat";
 "Open Volcengine Ark Console" = "Buka Konsol Volcengine Ark";
-"Open legacy provider docs" = "Buka dokumentasi penyedia lama";
 "Open projects" = "Buka proyek";
 "Open this URL manually to continue login:\n\n%@" = "Buka URL ini secara manual untuk melanjutkan login:\n\n%@";
 "Optional organization ID for accounts linked to multiple Anthropic organizations." = "ID organisasi opsional untuk akun yang terhubung ke beberapa organisasi Anthropic.";
@@ -1250,7 +1033,6 @@
 "Paste a Cookie header captured from %@." = "Tempel header Cookie yang ditangkap dari %@.";
 "Paste a Cookie header from %@." = "Tempel header Cookie dari %@.";
 "Paste a Cookie header or cURL capture from %@." = "Tempel header Cookie atau tangkapan cURL dari %@.";
-"Paste a Cookie header or full cURL capture from %@." = "Tempel header Cookie atau tangkapan cURL lengkap dari %@.";
 "Paste a Cookie or Authorization header from %@." = "Tempel header Cookie atau Authorization dari %@.";
 "Paste a full cookie header or the %@ value." = "Tempel header cookie lengkap atau nilai %@.";
 "Paste a Cookie header or full cURL capture from T3 Chat settings." = "Tempel header Cookie atau tangkapan cURL lengkap dari pengaturan T3 Chat.";
@@ -1278,15 +1060,10 @@
 "StepFun platform account (phone number or email)." = "Akun platform StepFun (nomor telepon atau email).";
 "Stored in ~/.codexbar/config.json." = "Disimpan di ~/.codexbar/config.json.";
 "Stored in ~/.codexbar/config.json. AZURE_OPENAI_API_KEY is also supported." = "Disimpan di ~/.codexbar/config.json. AZURE_OPENAI_API_KEY juga didukung.";
-"Stored in ~/.codexbar/config.json. For the official Kimi API, use Moonshot / Kimi API." = "Disimpan di ~/.codexbar/config.json. Untuk API Kimi resmi, gunakan Moonshot / Kimi API.";
-"Stored in ~/.codexbar/config.json. Get your API key from the Volcengine Ark console." = "Disimpan di ~/.codexbar/config.json. Dapatkan kunci API Anda dari konsol Volcengine Ark.";
 "Stored in ~/.codexbar/config.json. Get your key from Ollama settings." = "Disimpan di ~/.codexbar/config.json. Dapatkan kunci Anda dari pengaturan Ollama.";
 "Stored in ~/.codexbar/config.json. Get your key from console.deepgram.com." = "Disimpan di ~/.codexbar/config.json. Dapatkan kunci Anda dari console.deepgram.com.";
 "Stored in ~/.codexbar/config.json. Get your key from elevenlabs.io/app/settings/api-keys." = "Disimpan di ~/.codexbar/config.json. Dapatkan kunci Anda dari elevenlabs.io/app/settings/api-keys.";
-"Stored in ~/.codexbar/config.json. Get your key from openrouter.ai/settings/keys and set a key spending limit there to enable API key quota tracking." = "Disimpan di ~/.codexbar/config.json. Dapatkan kunci Anda dari openrouter.ai/settings/keys dan atur batas pengeluaran kunci di sana untuk mengaktifkan pelacakan kuota kunci API.";
 "Stored in ~/.codexbar/config.json. In Warp, open Settings > Platform > API Keys, then create one." = "Disimpan di ~/.codexbar/config.json. Di Warp, buka Settings > Platform > API Keys, lalu buat satu.";
-"Stored in ~/.codexbar/config.json. Metrics require Groq Enterprise Prometheus access." = "Disimpan di ~/.codexbar/config.json. Metrik memerlukan akses Groq Enterprise Prometheus.";
-"Stored in ~/.codexbar/config.json. OPENAI_ADMIN_KEY is preferred; OPENAI_API_KEY still works." = "Disimpan di ~/.codexbar/config.json. OPENAI_ADMIN_KEY lebih diutamakan; OPENAI_API_KEY masih berfungsi.";
 "Stored in ~/.codexbar/config.json. Requires an Anthropic Admin API key." = "Disimpan di ~/.codexbar/config.json. Memerlukan kunci API Admin Anthropic.";
 "Stored in ~/.codexbar/config.json. Used for /v1/quota-stats." = "Disimpan di ~/.codexbar/config.json. Digunakan untuk /v1/quota-stats.";
 "Stored in ~/.codexbar/config.json. You can also provide CODEBUFF_API_KEY or let CodexBar read ~/.config/manicode/credentials.json (created by `codebuff login`)." = "Disimpan di ~/.codexbar/config.json. Anda juga dapat menyediakan CODEBUFF_API_KEY atau biarkan CodexBar membaca ~/.config/manicode/credentials.json (dibuat oleh `codebuff login`).";
@@ -1300,7 +1077,6 @@
 "Today requests" = "Permintaan hari ini";
 "Total (30d): %@ credits" = "Total (30 hari): %@ kredit";
 "Username" = "Nama pengguna";
-"Uses username + password to login and obtain an Oasis-Token automatically." = "Menggunakan nama pengguna + kata sandi untuk login dan mendapatkan Oasis-Token secara otomatis.";
 "Uses username + password to login and obtain an %@ automatically." = "Menggunakan nama pengguna + kata sandi untuk login dan mendapatkan %@ secara otomatis.";
 "Utilization End" = "Akhir Pemanfaatan";
 "Utilization Start" = "Awal Pemanfaatan";
@@ -1318,7 +1094,6 @@
 "No matching settings or providers" = "Tidak ada pengaturan atau penyedia yang cocok";
 "Search settings" = "Cari pengaturan";
 
-"Request quota: %@ / %@" = "Kuota permintaan: %@ / %@";
 "language_arabic" = "العربية";
 "language_persian" = "فارسی";
 "language_thai" = "ไทย";
@@ -1326,7 +1101,6 @@
 "Limit Reset Credits" = "Kredit pengaturan ulang batas";
 "1 available" = "1 tersedia";
 "%d available" = "%d tersedia";
-"Next expires %@" = "Berikutnya kedaluwarsa %@";
 "Expires %@" = "Kedaluwarsa %@";
 "No expiry" = "Tidak ada kedaluwarsa";
 "byte_unit_byte" = "byte";
@@ -1348,10 +1122,6 @@
 "section_diagnostics" = "Diagnostik";
 "section_updates" = "Pembaruan";
 "section_links" = "Tautan";
-"Show Codex Spark usage" = "Tampilkan penggunaan Codex Spark";
-"Shows Codex Spark quota rows in the menu and provider preview. Requires optional credits and extra usage in Display settings." = "Menampilkan baris kuota Codex Spark di menu dan pratinjau penyedia. Mengharuskan “Tampilkan kredit + penggunaan ekstra” diaktifkan di pengaturan Tampilan.";
-"Show Daily Routines usage" = "Tampilkan penggunaan Rutinitas Harian";
-"Shows the Daily Routines quota row in the menu and provider preview. Requires optional credits and extra usage in Display settings." = "Menampilkan baris kuota Rutinitas Harian di menu dan pratinjau penyedia. Mengharuskan “Tampilkan kredit + penggunaan ekstra” diaktifkan di pengaturan Tampilan.";
 "Scroll to see more models" = "Gulir untuk melihat model lainnya";
 
 /* Shareable usage card */
@@ -1380,7 +1150,6 @@
 "No local cost history yet" = "Belum ada riwayat biaya lokal";
 "Turn on cost tracking or refresh after using a supported provider." = "Aktifkan pelacakan biaya atau segarkan setelah menggunakan penyedia yang didukung.";
 "Refresh failures" = "Kegagalan penyegaran";
-"Native currencies stay separate; Codex account rows exclude Pi session history." = "Mata uang asli tetap dipisahkan; baris akun Codex tidak menyertakan riwayat sesi Pi.";
 "Spend unavailable" = "Data pengeluaran tidak tersedia";
 "Model breakdown unavailable" = "Rincian per model tidak tersedia";
 "Partial estimate" = "Perkiraan sebagian";
@@ -1391,8 +1160,6 @@
 "Estimated spend" = "Perkiraan pengeluaran";
 "Tracked tokens" = "Token yang dilacak";
 "Subscriptions" = "Langganan";
-"By subscription" = "Berdasarkan langganan";
-"By source" = "Berdasarkan sumber";
 "%d of %d sources have spend" = "Data pembelanjaan tersedia untuk %1$d dari sumber %2$d";
 "No model-level history" = "Tidak ada riwayat tingkat model";
 "Daily estimated spend" = "Perkiraan pengeluaran harian";
@@ -1403,7 +1170,6 @@
 "%d hours of usage data across 1 service" = "%d jam data penggunaan di 1 layanan";
 "1 hour of usage data across %d services" = "1 jam data penggunaan di %d layanan";
 "≈%d full 5h windows of weekly left · %d windows until reset" = "≈%d jendela 5 jam penuh dari kuota mingguan tersisa · %d jendela hingga reset";
-"Weekly cannot run out before reset at this pace" = "Kuota mingguan tidak dapat habis sebelum reset dengan laju ini";
 "Weekly can run out ≈%d windows early" = "Kuota mingguan dapat habis ≈%d jendela lebih awal";
 "Estimated: %@" = "Perkiraan: %@";
 "session_quota_estimate_value_format" = "%1$@ %2$@";
@@ -1455,7 +1221,6 @@
 "menu_bar_layout_gap_regular" = "Reguler";
 "menu_bar_layout_vertical_adjustment" = "Penyesuaian Vertikal";
 "menu_bar_layout_sample_account" = "akun";
-"menu_bar_layout_sample_runs_out" = "habis Jum.";
 "menu_bar_layout_token_icon" = "Ikon";
 "menu_bar_layout_token_provider" = "Nama penyedia";
 "menu_bar_layout_token_account" = "Akun";
@@ -1747,13 +1512,11 @@
 "Auto tries the signed-in Bailian CLI, then browser cookies." = "Otomatis mencoba Bailian CLI yang masuk, lalu browser cookies.";
 "Auto uses the API key. Web reads the signed-in venice.ai browser session." = "Otomatis menggunakan kunci API. Web membaca sesi browser venice.ai yang masuk.";
 "Automatic imports browser cookies from Qwen Cloud." = "Impor otomatis browser cookies dari Qwen Cloud.";
-"Automatic imports grok.com cookies from Chrome." = "Impor otomatis grok.com cookies dari Chrome.";
 "Automatic imports longcat.chat cookies from your browser." = "Impor otomatis longcat.chat cookies dari browser Anda.";
 "Automatically imports browser cookies for budget extras." = "Secara otomatis mengimpor browser cookies untuk tambahan anggaran.";
 "Automatically imports browser cookies for github.com budget extras." = "Secara otomatis mengimpor browser cookies untuk tambahan anggaran github.com.";
 "Automatically imports the app.devin.ai session from the Devin app or Chromium browsers." = "Secara otomatis mengimpor sesi app.devin.ai dari aplikasi Devin atau browser Chromium.";
 "Automatically imports the browser session cookie." = "Secara otomatis mengimpor sesi browser cookie.";
-"Automatically signs in using your ZoomMate session cookies from Chrome." = "Masuk secara otomatis menggunakan sesi ZoomMate Anda cookies dari Chrome.";
 "BY USAGE" = "Diberi peringkat berdasarkan penggunaan";
 "Bailian CLI" = "Bailian CLI";
 "Bearer eyJ..." = "Bearer eyJ...";
@@ -2271,7 +2034,6 @@
 "Saved in CodexBar's local config file. Or set ATLASCLOUD_API_KEY." = "Disimpan dalam file konfigurasi lokal CodexBar. Atau atur ATLASCLOUD_API_KEY.";
 "Five-hour quota" = "Kuota lima jam";
 "Weekly tokens" = "token mingguan";
-"Weekly token quota regenerates continuously." = "token Kuota mingguan dibuat ulang secara terus menerus.";
 "Synthetic cost summary is not supported." = "Ringkasan biaya Synthetic tidak didukung.";
 "Add-on credits" = "Tambahan Kredit";
 "Store multiple Replicate Cookie headers." = "Simpan beberapa header Replicate Cookie.";
@@ -2393,7 +2155,6 @@
 "%@h" = "%@j";
 "Unavailable account" = "Akun: Tidak tersedia";
 "%@ over" = "%@ terlampaui";
-"Paste the Cookie header from a Chrome request to www.workbuddy.cn/profile/plans-usage." = "Tempel header Cookie dari permintaan Chrome ke www.workbuddy.cn/profile/plans-usage.";
 "Reserved" = "Dicadangkan";
 
 "Add folder…" = "Tambahkan folder…";
@@ -2439,7 +2200,6 @@
 "Next day" = "Hari berikutnya";
 "Click to isolate a source. Click again to show all." = "Klik untuk menampilkan satu sumber. Klik lagi untuk menampilkan semua.";
 "Recorded hourly spend" = "Pengeluaran per jam tercatat";
-"Highest spend" = "Pengeluaran tertinggi";
 "Models for this day" = "Model untuk hari ini";
 
 "Click a bar to explore. Use the menu below for exact amounts." = "Klik batang untuk menelusuri. Gunakan menu di bawah untuk melihat jumlah tepat.";
@@ -2480,9 +2240,7 @@
 /* Provider menu bar color */
 "Color by provider" = "Warna menurut penyedia";
 
-"show_most_used_provider_subtitle" = "Menu bar otomatis menampilkan penyedia yang paling dekat batas penggunaannya.";
 
-"show_most_used_provider_title" = "Tampilkan penyedia paling sering digunakan";
 
 /* Tool activity (English fallback pending translation) */
 "spend_tools_title" = "Tool activity";
@@ -2712,7 +2470,6 @@
 "Sign in to Trae CN at trae.cn, then refresh CodexBar." = "Masuk ke Trae CN di trae.cn, lalu segarkan CodexBar.";
 "Trae CN usage response format changed." = "Format respons penggunaan Trae CN telah berubah.";
 "Trae CN request failed. Try refreshing later." = "Permintaan Trae CN gagal. Coba segarkan lagi nanti.";
-"Use --provider copilot." = "Gunakan --provider copilot.";
 "Config changed during login. Please try again." = "Konfigurasi berubah saat masuk. Silakan coba lagi.";
 
 // Session usage browser
@@ -2874,13 +2631,33 @@
 "MiMo is rate limiting requests. Try again later." = "MiMo membatasi frekuensi permintaan. Coba lagi nanti.";
 "MiMo request failed. Try refreshing later." = "Permintaan MiMo gagal. Coba segarkan lagi nanti.";
 "Skip cost refresh" = "Lewati pembaruan biaya";
+
+"Large models (monthly)" = "Model besar (bulanan)";
+"Google requires browser verification. Open gemini.google.com/usage in your signed-in browser, then refresh." = "Google memerlukan verifikasi di browser. Buka gemini.google.com/usage di browser tempat Anda masuk, lalu segarkan.";
+"≈ %@ credits/day" = "≈ %@ kredit/hari";
+"cycle_provider_shortcut_title" = "Ganti penyedia";
+"cycle_provider_shortcut_subtitle" = "Mengganti ikon yang diciutkan saat Gabungkan Ikon dan Pilihan saat ini digunakan. Menu tetap tertutup dan aplikasi Anda tetap aktif.";
+"Show fewer accounts" = "Tampilkan lebih sedikit akun";
+"Morse" = "Morse";
+"Show Morse usage" = "Tampilkan penggunaan Morse";
+"Morse is rate limiting requests. Try again later." = "Morse membatasi frekuensi permintaan. Coba lagi nanti.";
+"Morse request failed. Try refreshing later." = "Permintaan Morse gagal. Coba segarkan lagi nanti.";
+"Morse returned an unrecognized response. Update CodexBar and try again." = "Morse mengembalikan respons yang tidak dikenali. Perbarui CodexBar dan coba lagi.";
+"cache_savings_title" = "Penghematan cache dengan harga daftar API";
+"cache_savings_help" = "Perkiraan prompt yang sama ditagih sebagai input biasa dengan harga daftar API, terpisah dari biaya langganan. Durasi penulisan cache yang tidak diketahui memakai tarif satu jam. Permintaan tanpa harga atau tanpa harga API dikecualikan.";
+"cache_savings_ratio" = "Penghematan / biaya API permintaan yang sama: %@×.";
+"claude_cost_directories_title" = "Folder biaya lokal: %@";
+"claude_cost_directories_help" = "Pilih folder konfigurasi Claude yang sudah dipindai di Mac Ini. Deklarasi akun yang tumpang tindih ditolak.";
+"claude_cost_directories_invalid" = "Pilih folder yang dipindai dan tidak tumpang tindih dengan akun lain.";
+"claude_cost_symlink" = "Folder projects ini adalah tautan simbolis. Kepemilikan mengikuti jalur tujuannya.";
+"Shared" = "Bersama";
+"Unassigned" = "Belum ditetapkan";
+"claude_cost_unlisted_account" = "Akun tidak terdaftar %@";
+"Total usage is unavailable. Sign in to Kimi in a browser or the Desktop app, then refresh." = "Total penggunaan tidak tersedia. Masuk ke Kimi di browser atau aplikasi desktop, lalu segarkan.";
+"Weekly reset" = "Reset mingguan";
 "G W" = "G M";
 "C/G W" = "C/G M";
 "Gemini weekly" = "Gemini mingguan";
 "Claude/GPT weekly" = "Claude/GPT mingguan";
 "Gemini 5-hour" = "Gemini 5 jam";
 "Claude/GPT 5-hour" = "Claude/GPT 5 jam";
-"Weekly reset" = "Reset mingguan";
-"Total usage is unavailable. Sign in to Kimi in a browser or the Desktop app, then refresh." = "Total penggunaan tidak tersedia. Masuk ke Kimi di browser atau aplikasi desktop, lalu segarkan.";
-"Google requires browser verification. Open gemini.google.com/usage in your signed-in browser, then refresh." = "Google memerlukan verifikasi di browser. Buka gemini.google.com/usage di browser tempat Anda masuk, lalu segarkan.";
-"≈ %@ credits/day" = "≈ %@ kredit/hari";
