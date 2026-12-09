@@ -3,9 +3,40 @@ import SwiftUI
 import XCTest
 @testable import CodexBar
 @testable import CodexBarCore
+@testable import CodexBarWidget
 
 @MainActor
 final class QuotaAndHistoryScreenshotRenderTests: XCTestCase {
+    func test_denseHistoryKeepsVisibleBars() throws {
+        let calendar = CostUsageBucketTimeZone.calendar(identifier: "UTC")
+        let start = try XCTUnwrap(CostUsageLocalDay.date(fromKey: "2025-07-17", calendar: calendar))
+        let points = (0..<365).map { index in
+            WidgetSnapshot.DailyUsagePoint(
+                dayKey: CostUsageLocalDay.key(
+                    from: start.addingTimeInterval(Double(index) * 86400),
+                    calendar: calendar),
+                totalTokens: nil,
+                costUSD: index == 250 ? 100 : index == 364 ? 25 : 10)
+        }
+        for width: CGFloat in [155, 300] {
+            let view = UsageHistoryChart(points: points, color: .blue, currencyCode: "USD")
+                .frame(width: width, height: 110)
+                .padding(12)
+                .background(Color.white)
+                .environment(\.colorScheme, .light)
+                .environment(\.locale, Locale(identifier: "en_US_POSIX"))
+            let image = try self.render(view, name: "dense-history-\(Int(width))")
+            let coloredColumns = (0..<image.pixelsWide).filter { x in
+                (0..<image.pixelsHigh).contains { y in
+                    guard let color = image.colorAt(x: x, y: y)?.usingColorSpace(.deviceRGB) else { return false }
+                    return color.blueComponent > color.redComponent + 0.2
+                        && color.blueComponent > color.greenComponent + 0.1
+                }
+            }
+            XCTAssertGreaterThan(coloredColumns.count, image.pixelsWide / 2, "Dense history must paint visible bars")
+        }
+    }
+
     func test_renderEnabledGeminiQuotas() throws {
         let now = Date(timeIntervalSince1970: 1_735_000_000)
         let definitions: [(String, String, Double, Int)] = [
@@ -67,6 +98,19 @@ final class QuotaAndHistoryScreenshotRenderTests: XCTestCase {
             _ = try self.render(view, name: "rolling-cost-\(name)")
         }
         XCTAssertEqual(selected.last30DaysCostUSD, 4)
+    }
+
+    func test_denseBarGroupingPreservesBaselineAndPeak() {
+        var values = Array(repeating: 10.0, count: 365)
+        XCTAssertTrue(UsageHistoryChart.barValues(values, width: 155).allSatisfy { $0 == 10 })
+        values[250] = 100
+        values[364] = 25
+        for width: CGFloat in [155, 300] {
+            let bars = UsageHistoryChart.barValues(values, width: width)
+            XCTAssertLessThanOrEqual(CGFloat(bars.count) * 2, width)
+            XCTAssertEqual(bars.max(), 100)
+            XCTAssertEqual(bars.last, 25)
+        }
     }
 
     func test_renderClaudeOrganizationFallback() throws {
