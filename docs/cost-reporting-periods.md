@@ -88,6 +88,8 @@ Chart summaries describe **recorded spend**, not an authoritative bill. A priced
 
 Month to date starts at midnight on the first day of the current month and includes today. It uses the pinned cost-bucketing time zone from Settings, falling back to the current local zone. Calendar arithmetic handles leap years and 23/25-hour daylight-saving days. Local log scans reuse Gregorian calendars and the latest day interval for up to eight time zones; crossing a day boundary or changing zones resolves the day again without changing stored cost-cache identities. Each operation resolves its window again, and cache identities include the selection, dates, and time zone.
 
+Daily-backed provider reports also narrow their dated rows and totals when a shorter rolling history window is selected. A shorter selection drops wider billing-cycle labels and aggregate metered amounts, preserves unavailable counters, and never expands the source's established history coverage. A positive aggregate without dated rows stays unavailable in a shorter window.
+
 Codex cached reports project retained history onto the requested period before building daily, hourly, and quota-window entries. A shorter selection preserves the wider cached history while reporting only its own tokens and spend.
 
 Menu cost and token charts retain one slot for every calendar day in the selected window, for every provider. A missing day is zero only after the history scan covers that window; incomplete scans and recorded unpriced costs remain unknown. OpenAI and Mistral keep their fixed UTC billing-day calendars; local history follows the selected bucket time zone.

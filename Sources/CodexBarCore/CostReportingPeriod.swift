@@ -103,6 +103,9 @@ extension CostUsageTokenSnapshot {
 
     /// Daily-backed provider reports can cover a billing cycle wider than the selected calendar window.
     public func selecting(_ period: CostReportingPeriod, now: Date, calendar: Calendar) -> Self {
+        if case let .rolling(days) = period, days < self.historyDays {
+            return self.slicing(toRollingDays: max(1, days), now: now, calendar: calendar)
+        }
         guard period == .monthToDate else { return self.reporting(period) }
         let bounds = period.bounds(now: now, calendar: calendar)
         let coverage = CostReportingPeriod.rolling(days: self.historyDays).bounds(
@@ -126,5 +129,50 @@ extension CostUsageTokenSnapshot {
             result.last30DaysRequests = 0
         }
         return result
+    }
+
+    /// Narrows a wider snapshot's totals to a shorter rolling window without inventing data: coverage is never
+    /// widened, a metric the source never reported stays nil, and session values stay the source's own because a
+    /// completed-days source (such as OpenRouter) has no row for `now`'s day and must not report it as an idle zero.
+    private func slicing(toRollingDays days: Int, now: Date, calendar: Calendar) -> Self {
+        let period = CostReportingPeriod.rolling(days: days)
+        let bounds = period.bounds(now: now, calendar: calendar)
+        let coverage = CostReportingPeriod.rolling(days: self.historyDays).bounds(
+            now: self.updatedAt,
+            calendar: calendar)
+        let entries = period.entries(self.daily, now: now, calendar: calendar)
+        let established = self.historyCoverageIsEstablished
+            && coverage.lowerBound <= bounds.lowerBound && coverage.upperBound >= bounds.upperBound
+        let provenEmpty = established && !self.historyScanIsPartial
+        // A positive aggregate cannot establish an empty slice without dated values.
+        let tracksCost = self.last30DaysCostUSD == 0 || self.daily.contains { $0.costUSD != nil }
+        let tracksTokens = self.last30DaysTokens == 0 || self.daily.contains { $0.totalTokens != nil }
+        let tracksRequests = self.last30DaysRequests == 0 || self.daily.contains { $0.requestCount != nil }
+        let sliced = CostUsageFetcher.tokenSnapshot(
+            from: .init(data: entries, summary: nil),
+            now: now,
+            historyDays: days,
+            calendar: calendar,
+            historyCoverageIsEstablished: established,
+            historyScanIsPartial: self.historyScanIsPartial,
+            monetaryValuesAreAvailable: tracksCost)
+        return Self(
+            sessionTokens: self.sessionTokens,
+            sessionCostUSD: self.sessionCostUSD,
+            sessionRequests: self.sessionRequests,
+            last30DaysTokens: tracksTokens ? sliced.last30DaysTokens : nil,
+            last30DaysCostUSD: sliced.last30DaysCostUSD,
+            last30DaysRequests: entries.isEmpty && provenEmpty && tracksRequests ? 0 : sliced.last30DaysRequests,
+            currencyCode: self.currencyCode,
+            historyDays: days,
+            historyCoverageIsEstablished: established,
+            historyScanIsPartial: self.historyScanIsPartial,
+            // A wider label and metered total describe coverage the narrower window no longer has.
+            historyLabel: nil,
+            meteredCostUSD: nil,
+            costProvenance: self.costProvenance,
+            credentialScopeFingerprint: self.credentialScopeFingerprint,
+            daily: entries,
+            updatedAt: self.updatedAt)
     }
 }

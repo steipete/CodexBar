@@ -222,6 +222,75 @@ struct CostReportingPeriodTests {
         #expect(payload.totals?.coverage?.priced == 1)
     }
 
+    @Test
+    func `rolling selection slices daily data totals and labels without widening coverage`() {
+        let now = self.date("2026-02-02T20:00:00Z")
+        let source = CostUsageFetcher.tokenSnapshot(
+            from: .init(data: [self.entry("2026-01-01", cost: 100), self.entry("2026-02-02", cost: 4)], summary: nil),
+            now: now,
+            historyDays: 90,
+            calendar: self.calendar,
+            meteredCostUSD: 52,
+            historyLabel: "Billing cycle")
+        let selected = source.selecting(.rolling(days: 7), now: now, calendar: self.calendar)
+        #expect(selected.daily.map(\.date) == ["2026-02-02"])
+        #expect(selected.last30DaysCostUSD == 4)
+        #expect(selected.last30DaysTokens == 10)
+        #expect(selected.historyDays == 7)
+        #expect(selected.periodLabel == "Last 7 days")
+        #expect(selected.meteredCostUSD == nil)
+        #expect(selected.historyCoverageIsEstablished)
+        #expect(selected.selecting(.rolling(days: 30), now: now, calendar: self.calendar) == selected)
+    }
+
+    @Test
+    func `empty rolling slice preserves unavailable counters and source session values`() {
+        let now = self.date("2026-02-02T20:00:00Z")
+        let source = CostUsageTokenSnapshot(
+            sessionTokens: nil,
+            sessionCostUSD: nil,
+            last30DaysTokens: nil,
+            last30DaysCostUSD: 100,
+            historyDays: 90,
+            daily: [.init(
+                date: "2026-01-01",
+                inputTokens: nil,
+                outputTokens: nil,
+                totalTokens: nil,
+                costUSD: 100,
+                modelsUsed: nil,
+                modelBreakdowns: nil)],
+            updatedAt: now)
+        let selected = source.selecting(.rolling(days: 7), now: now, calendar: self.calendar)
+        #expect(selected.last30DaysCostUSD == 0)
+        #expect(selected.last30DaysTokens == nil)
+        #expect(selected.last30DaysRequests == nil)
+        #expect(selected.sessionCostUSD == nil)
+        let stale = source.selecting(.rolling(days: 7), now: now.addingTimeInterval(86400), calendar: self.calendar)
+        #expect(!stale.historyCoverageIsEstablished)
+        #expect(stale.last30DaysCostUSD == nil)
+    }
+
+    @Test
+    func `aggregate only totals cannot establish an empty shorter window`() {
+        let now = self.date("2026-02-02T20:00:00Z")
+        for total in [100, 0] {
+            let source = CostUsageTokenSnapshot(
+                sessionTokens: nil,
+                sessionCostUSD: nil,
+                last30DaysTokens: total,
+                last30DaysCostUSD: Double(total),
+                last30DaysRequests: total,
+                historyDays: 90,
+                daily: [],
+                updatedAt: now)
+            let selected = source.selecting(.rolling(days: 7), now: now, calendar: self.calendar)
+            #expect(selected.last30DaysCostUSD == (total == 0 ? 0 : nil))
+            #expect(selected.last30DaysTokens == (total == 0 ? 0 : nil))
+            #expect(selected.last30DaysRequests == (total == 0 ? 0 : nil))
+        }
+    }
+
     private func entry(_ day: String, cost: Double, requests: Int? = nil) -> CostUsageDailyReport.Entry {
         .init(
             date: day,

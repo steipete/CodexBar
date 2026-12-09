@@ -31,6 +31,44 @@ final class QuotaAndHistoryScreenshotRenderTests: XCTestCase {
         XCTAssertEqual(model.metrics.map(\.percent), [100, 100])
     }
 
+    func test_rollingSelectionRendersOnlyItsOwnCosts() throws {
+        let calendar = CostUsageBucketTimeZone.calendar(identifier: "UTC")
+        let now = try XCTUnwrap(CostUsageLocalDay.date(fromKey: "2026-02-02", calendar: calendar))
+        let rows = [("2026-01-01", 100.0), ("2026-02-02", 4.0)].map { day, cost in
+            CostUsageDailyReport.Entry(
+                date: day,
+                inputTokens: nil,
+                outputTokens: nil,
+                totalTokens: nil,
+                costUSD: cost,
+                modelsUsed: nil,
+                modelBreakdowns: nil)
+        }
+        let source = CostUsageFetcher.tokenSnapshot(
+            from: .init(data: rows, summary: nil),
+            now: now,
+            historyDays: 90,
+            calendar: calendar,
+            historyLabel: "Billing cycle")
+        let selected = source.selecting(.rolling(days: 7), now: now, calendar: calendar)
+        for (name, snapshot) in [("before", source), ("after", selected)] {
+            let view = CostHistoryChartMenuView(
+                provider: .openai,
+                daily: snapshot.daily,
+                totalCostUSD: snapshot.last30DaysCostUSD,
+                historyDays: snapshot.historyDays,
+                windowLabel: snapshot.historyLabel,
+                hidePersonalInfo: true,
+                width: 320)
+                .environment(\.locale, Locale(identifier: "en_US_POSIX"))
+                .environment(\.timeZone, calendar.timeZone)
+                .environment(\.colorScheme, .light)
+                .background(Color.white)
+            _ = try self.render(view, name: "rolling-cost-\(name)")
+        }
+        XCTAssertEqual(selected.last30DaysCostUSD, 4)
+    }
+
     func test_renderClaudeOrganizationFallback() throws {
         let now = Date(timeIntervalSince1970: 1_735_000_000)
         let before = UsageSnapshot(primary: nil, secondary: nil, updatedAt: now)
