@@ -164,7 +164,7 @@ public enum DeepSeekProviderDescriptor {
             } else {
                 [DeepSeekPlatformFetchStrategy()]
             }
-        case .cli, .oauth:
+        case .cli, .oauth, .statusline:
             []
         }
     }
@@ -375,26 +375,14 @@ private struct DeepSeekAPIFetchStrategy: ProviderFetchStrategy {
         let usage = try await DeepSeekProviderDescriptor.loadAPIUsage(apiKey: apiKey, context: context)
         return self.makeResult(usage: usage, sourceLabel: "api")
     }
-
-    func shouldFallback(on _: Error, context _: ProviderFetchContext) -> Bool {
-        false
-    }
 }
 
 private struct DeepSeekPlatformFetchStrategy: ProviderFetchStrategy {
     let id = "deepseek.web"
     let kind: ProviderFetchKind = .web
 
-    func isAvailable(_: ProviderFetchContext) async -> Bool {
-        true
-    }
-
     func fetch(_ context: ProviderFetchContext) async throws -> ProviderFetchResult {
         let usage = try await DeepSeekProviderDescriptor.loadPlatformUsage(context: context)
         return self.makeResult(usage: usage, sourceLabel: "web")
-    }
-
-    func shouldFallback(on _: Error, context _: ProviderFetchContext) -> Bool {
-        false
     }
 }

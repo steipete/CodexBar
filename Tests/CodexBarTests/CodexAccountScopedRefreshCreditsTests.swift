@@ -80,7 +80,7 @@ extension CodexAccountScopedRefreshTests {
                 [cliStrategy]
             case .auto:
                 [oauthStrategy, cliStrategy]
-            case .web, .api:
+            case .web, .api, .statusline:
                 []
             }
         }
@@ -124,7 +124,7 @@ extension CodexAccountScopedRefreshTests {
                 [oauthStrategy]
             case .cli:
                 [cliStrategy]
-            case .web, .api:
+            case .web, .api, .statusline:
                 []
             }
         }

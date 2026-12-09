@@ -20,6 +20,9 @@ struct GoogleDeveloperPluginTests {
      [13,21,22,26],null,true,"Remaining balance: $87.50","Expiring on: Nov 7, 2027"]
     """
     private static let unappliedCredit = "[19,2,null,null,null,null,null,null,[1],[null,null,0,2]]"
+    /// A monthly credit that is granted but not claimed yet, because no Cloud billing account exists: Google sends the
+    /// granted amount with a null remaining amount and an empty billing account.
+    private static let grantedUnclaimedCredit = Self.credit(billing: #"[["USD",100],null,"",5,2]"#)
 
     private static func benefits(_ entries: String...) -> String {
         "[[\(entries.joined(separator: ","))]]"
@@ -65,6 +68,64 @@ struct GoogleDeveloperPluginTests {
     }
 
     @Test(arguments: BundledPluginTestSupport.engines)
+    func `monthly renewals sum applied unexpired grants and expire the next spendable balance`(
+        engine: ProviderPluginEngineKind) async throws
+    {
+        let november = Self.credit(
+            billing: #"[["EUR",89,810000000],["EUR"],"billingAccounts/fixture"]"#,
+            expiry: "[1825243200,0]")
+        let december = Self.credit(
+            billing: #"[["EUR",91],["EUR",57],"billingAccounts/fixture"]"#,
+            expiry: "[1827835200,0]")
+        let usage = try await Self.fetch(engine, fixture: Fixture([[Account(
+            benefits: Self.benefits(november, december))]]))
+        #expect(usage.providerCost?.balance == 57)
+        #expect(usage.providerCost?.currencyCode == "EUR")
+        #expect(abs((usage.primary?.usedPercent ?? 0) - (1 - 57 / 180.81) * 100) < 0.000_001)
+        #expect(usage.primary?.resetDescription == "€57.00 of €180.81 left · Expires 2027-12-03")
+    }
+
+    @Test(arguments: BundledPluginTestSupport.engines)
+    func `expired and unapplied grants do not mask or add to spendable credit`(
+        engine: ProviderPluginEngineKind) async throws
+    {
+        let expired = Self.credit(
+            billing: #"[["USD",100],["USD",90],"billingAccounts/fixture"]"#,
+            expiry: "[1,0]")
+        let usage = try await Self.fetch(engine, fixture: Fixture([[Account(benefits: Self.benefits(
+            expired, Self.unappliedCredit, Self.grantedUnclaimedCredit, Self.appliedCredit))]]))
+        #expect(usage.providerCost?.balance == 87.5)
+        #expect(usage.primary?.resetDescription == "$87.50 of $100.00 left · Expires 2027-11-07")
+        #expect(usage.detailRow(label: "Status") == nil)
+        let unapplied = try await Self.fetch(engine, fixture: Fixture([[Account(benefits: Self.benefits(
+            Self.unappliedCredit, Self.grantedUnclaimedCredit))]]))
+        #expect(unapplied.detailRow(label: "Status")?.value == "Not applied")
+        #expect(unapplied.providerCost == nil)
+        await #expect {
+            try await Self.fetch(engine, fixture: Fixture([[Account(benefits: Self.benefits(
+                expired, Self.unappliedCredit))]]))
+        } throws: { ($0 as? ProviderFetchClassifiedError)?.kind == .permissionDenied }
+    }
+
+    @Test(arguments: BundledPluginTestSupport.engines)
+    func `carried credit expires before newer credit and different currencies fail closed`(
+        engine: ProviderPluginEngineKind) async throws
+    {
+        let carried = Self.credit(
+            billing: #"[["USD",100],["USD",10],"billingAccounts/fixture"]"#,
+            expiry: "[1825243200,0]")
+        let usage = try await Self.fetch(engine, fixture: Fixture([[Account(
+            benefits: Self.benefits(carried, Self.appliedCredit))]]))
+        #expect(usage.providerCost?.balance == 97.5)
+        #expect(usage.primary?.resetDescription == "$97.50 of $200.00 left · Expires 2027-11-03")
+        let otherCurrency = Self.credit(billing: #"[["EUR",91],["EUR",57],"billingAccounts/fixture"]"#)
+        await #expect {
+            try await Self.fetch(engine, fixture: Fixture([[Account(
+                benefits: Self.benefits(carried, otherCurrency))]]))
+        } throws: { ($0 as? ProviderFetchClassifiedError)?.kind == .parseFailure }
+    }
+
+    @Test(arguments: BundledPluginTestSupport.engines)
     func `the first applied credit wins after accounts without one or with an RPC error`(
         engine: ProviderPluginEngineKind) async throws
     {
@@ -95,6 +156,21 @@ struct GoogleDeveloperPluginTests {
         #expect(status.secondaryValue == "me.developers.google.com/benefits")
         #expect(usage.identity?.accountEmail == Self.email)
         #expect(await fixture.requests == ["GET 1/0", "POST 1/0", "GET 1/1", "POST 1/1", "GET 1/2"])
+    }
+
+    @Test(arguments: BundledPluginTestSupport.engines)
+    func `a granted credit with no remaining amount or billing account is not applied`(
+        engine: ProviderPluginEngineKind) async throws
+    {
+        let fixture = Fixture([[Account(benefits: Self.benefits(Self.otherBenefit, Self.grantedUnclaimedCredit))]])
+        let usage = try await Self.fetch(engine, fixture: fixture)
+        #expect(usage.primary == nil)
+        #expect(usage.providerCost == nil)
+        let status = try #require(usage.detailRow(label: "Status"))
+        #expect(status.value == "Not applied")
+        #expect(status.secondaryValue == "me.developers.google.com/benefits")
+        #expect(usage.identity?.accountEmail == Self.email)
+        #expect(await fixture.requests == ["GET 1/0", "POST 1/0", "GET 1/1"])
     }
 
     @Test(
@@ -259,7 +335,11 @@ struct GoogleDeveloperPluginTests {
         fixture: Fixture,
         settings: [String: String] = [:]) async throws -> UsageSnapshot
     {
-        let runtime = try BundledPluginTestSupport.runtime("googledeveloper", engine: engine, transport: fixture)
+        let runtime = try BundledPluginTestSupport.runtime(
+            "googledeveloper",
+            engine: engine,
+            wallClock: Date(timeIntervalSince1970: 1_796_472_000),
+            transport: fixture)
         return try await runtime.fetchUsage(
             settings: settings,
             cookieSessionResolver: { _, _ in await fixture.nextSession() },
