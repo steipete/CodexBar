@@ -213,13 +213,13 @@ enum AntigravityScopedAgyStaging {
         return ProviderHTTPClient.redirectGuardedSession(configuration: configuration)
     }
 
-    /// Verify the effective access token, including agy's in-place refresh, independently of the ID-token claim.
-    static func runEffectiveAccountEmail(
-        payload: AntigravityAgyFileTokenPayload,
+    /// Resolve Google ownership using the same bearer as the quota request.
+    static func effectiveAccount(
+        accessToken: String,
         timeout: TimeInterval,
-        dataLoader: (@Sendable (URLRequest) async throws -> (Data, URLResponse))?) async throws -> String?
+        dataLoader: (@Sendable (URLRequest) async throws -> (Data, URLResponse))?) async throws -> GoogleAccount?
     {
-        guard let accessToken = payload.token.accessToken.trimmedNonEmpty else { return nil }
+        guard let accessToken = accessToken.trimmedNonEmpty else { return nil }
         var request = URLRequest(url: AntigravityOAuthConfig.userInfoURL)
         request.setValue("Bearer \(accessToken)", forHTTPHeaderField: "Authorization")
         request.timeoutInterval = min(timeout, 15)
@@ -231,16 +231,43 @@ enum AntigravityScopedAgyStaging {
             try Task.checkCancellation()
             let (data, response) = try await (dataLoader ?? { try await session.data(for: $0) })(request)
             try Task.checkCancellation()
-            guard let http = response as? HTTPURLResponse, http.statusCode == 200,
-                  let json = try JSONSerialization.jsonObject(with: data) as? [String: Any]
-            else { return nil }
-            return self.normalizedEmail(json["email"] as? String)
+            if (response as? HTTPURLResponse)?.statusCode == 401 {
+                throw AntigravityRemoteFetchError.notLoggedIn
+            }
+            guard (response as? HTTPURLResponse)?.statusCode == 200 else { return nil }
+            return try JSONDecoder().decode(GoogleAccount.self, from: data)
+        } catch AntigravityRemoteFetchError.notLoggedIn {
+            throw AntigravityRemoteFetchError.notLoggedIn
         } catch {
             try Task.checkCancellation()
             if error is CancellationError || (error as? URLError)?.code == .cancelled {
                 throw CancellationError()
             }
             return nil
+        }
+    }
+
+    struct GoogleAccount: Decodable {
+        let id: String?
+        let email: String?
+        let emailVerified: Bool?
+
+        private enum CodingKeys: String, CodingKey {
+            case id, email
+            case emailVerified = "verified_email"
+        }
+
+        var verifiedEmail: String? {
+            self.emailVerified == false ? nil : AntigravityScopedAgyStaging.normalizedEmail(self.email)
+        }
+
+        func identify(_ usage: UsageSnapshot) -> UsageSnapshot {
+            usage.withIdentity(ProviderIdentitySnapshot(
+                providerID: .antigravity,
+                accountEmail: usage.identity?.accountEmail,
+                accountOrganization: usage.identity?.accountOrganization,
+                loginMethod: usage.identity?.loginMethod,
+                widgetAccountOwnerID: self.verifiedEmail == nil ? nil : self.id?.trimmedNonEmpty))
         }
     }
 }
@@ -295,11 +322,11 @@ extension AntigravityCLIHTTPSFetchStrategy {
             throw AntigravityScopedStagingError.identityUnverifiable
         }
         try AntigravityScopedAgyStaging.validateClaim(payload.idToken, expectedAccountEmail: expectedAccountEmail)
-        let effectiveEmail = try await AntigravityScopedAgyStaging.runEffectiveAccountEmail(
-            payload: payload,
+        let effectiveAccount = try await AntigravityScopedAgyStaging.effectiveAccount(
+            accessToken: payload.token.accessToken,
             timeout: timeout,
             dataLoader: dataLoader)
-        guard let effectiveEmail else {
+        guard let effectiveAccount, let effectiveEmail = effectiveAccount.verifiedEmail else {
             Self.scopedPrintLog.info(
                 "Scoped agy usage report rejected: CLI effective account could not be verified")
             throw AntigravityScopedStagingError.identityUnverifiable
@@ -327,7 +354,9 @@ extension AntigravityCLIHTTPSFetchStrategy {
         try Task.checkCancellation()
         let snapshot = parsed.withIdentity(from: AntigravityStatusSnapshot(
             modelQuotas: [], accountEmail: expectedAccountEmail, accountPlan: nil, source: parsed.source))
-        return try self.makeResult(usage: snapshot.toUsageSnapshot(), sourceLabel: Self.sourceLabel)
+        return try self.makeResult(
+            usage: effectiveAccount.identify(snapshot.toUsageSnapshot()),
+            sourceLabel: Self.sourceLabel)
     }
 }
 #endif
