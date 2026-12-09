@@ -7,6 +7,22 @@ import Musl
 #endif
 import Foundation
 
+extension FileManager {
+    /// True when `path` can be launched as a program.
+    ///
+    /// `isExecutableFile(atPath:)` follows the execute bit, and a directory carries that bit too, so a directory
+    /// that shares a program's name on the PATH would otherwise be launched and fail. A path whose type cannot be
+    /// read keeps the `isExecutableFile(atPath:)` answer.
+    func isExecutableProgram(atPath path: String) -> Bool {
+        guard self.isExecutableFile(atPath: path) else { return false }
+        let resolved = URL(fileURLWithPath: path).resolvingSymlinksInPath().path
+        guard let attributes = try? self.attributesOfItem(atPath: resolved),
+              let type = attributes[.type] as? FileAttributeType
+        else { return true }
+        return type != .typeDirectory
+    }
+}
+
 public enum SubprocessRunnerError: LocalizedError, Sendable {
     case binaryNotFound(String)
     case launchFailed(String)
@@ -147,7 +163,7 @@ public enum SubprocessRunner {
         label: String) async throws -> SubprocessResult
     {
         let executableURL = URL(fileURLWithPath: binary).standardizedFileURL
-        guard FileManager.default.isExecutableFile(atPath: executableURL.path) else {
+        guard FileManager.default.isExecutableProgram(atPath: executableURL.path) else {
             throw SubprocessRunnerError.binaryNotFound(binary)
         }
 
