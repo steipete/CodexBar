@@ -54,8 +54,8 @@ struct MuseTokenHistoryPresentationTests {
                 totalTokens: nil,
                 incompleteRequestCount: 1)],
             unmeteredRequestCount: 1)
-        #expect(CostHistoryChartMenuView._availableMetricsForTesting(provider: .muse, daily: [entry]) == [.tokens])
-        #expect(CostHistoryChartMenuView._defaultMetricForTesting(provider: .muse, daily: []) == .tokens)
+        #expect(CostHistoryChartMenuView.availableMetrics(provider: .muse, daily: [entry]) == [.tokens])
+        #expect(CostHistoryChartMenuView.defaultMetric(provider: .muse, daily: []) == .tokens)
         #expect(CostHistoryChartMenuView._chartValuesForTesting(provider: .muse, daily: [entry], metric: .cost).isEmpty)
     }
 

@@ -54,10 +54,6 @@ extension CodexBarCLI {
         return .custom(enabled)
     }
 
-    static func decodeFormat(from values: ParsedValues) -> OutputFormat {
-        CLIOutputPreferences.resolveOutputFormat(from: values).format
-    }
-
     static func decodeTokenAccountSelection(from values: ParsedValues) throws -> TokenAccountCLISelection {
         let label = values.options["account"]?.last
         let rawIndex = values.options["accountIndex"]?.last
@@ -219,28 +215,7 @@ extension CodexBarCLI {
     }
 
     static func weeklyProgressWorkDaysFromDefaults() -> Int? {
-        let domains = [
-            "com.steipete.codexbar",
-            "com.steipete.codexbar.debug",
-        ]
-        for domain in domains {
-            #if os(macOS)
-            let cfDomain = domain as CFString
-            CFPreferencesSynchronize(cfDomain, kCFPreferencesCurrentUser, kCFPreferencesAnyHost)
-            if let cfValue = CFPreferencesCopyValue(
-                "weeklyProgressWorkDays" as CFString,
-                cfDomain,
-                kCFPreferencesCurrentUser,
-                kCFPreferencesAnyHost) as? Int
-            {
-                return cfValue
-            }
-            #endif
-            if let value = UserDefaults(suiteName: domain)?.object(forKey: "weeklyProgressWorkDays") as? Int {
-                return value
-            }
-        }
-        return UserDefaults.standard.object(forKey: "weeklyProgressWorkDays") as? Int
+        self.valueFromAppDefaults("weeklyProgressWorkDays")
     }
 
     /// The app's "Hide personal information" privacy toggle. Read per request so the
@@ -501,51 +476,3 @@ struct CLIArgumentError: LocalizedError {
         self.message
     }
 }
-
-#if DEBUG
-extension CodexBarCLI {
-    static func _usageSignatureForTesting() -> CommandSignature {
-        CommandSignature.describe(UsageOptions()).flattened()
-    }
-
-    static func _costSignatureForTesting() -> CommandSignature {
-        CommandSignature.describe(CostOptions()).flattened()
-    }
-
-    static func _cacheSignatureForTesting() -> CommandSignature {
-        CommandSignature.describe(CacheOptions()).flattened()
-    }
-
-    static func _diagnoseSignatureForTesting() -> CommandSignature {
-        CommandSignature.describe(DiagnoseOptions()).flattened()
-    }
-
-    static func _configSetAPIKeySignatureForTesting() -> CommandSignature {
-        CommandSignature.describe(ConfigSetAPIKeyOptions()).flattened()
-    }
-
-    static func _configDumpSignatureForTesting() -> CommandSignature {
-        CommandSignature.describe(ConfigDumpOptions()).flattened()
-    }
-
-    static func _configProviderToggleSignatureForTesting() -> CommandSignature {
-        CommandSignature.describe(ConfigProviderToggleOptions()).flattened()
-    }
-
-    static func _decodeFormatForTesting(from values: ParsedValues) -> OutputFormat {
-        self.decodeFormat(from: values)
-    }
-
-    static func _decodeCostGroupByForTesting(from values: ParsedValues) -> CostGroupBy {
-        self.decodeCostGroupBy(from: values)
-    }
-
-    static func _decodeWebTimeoutForTesting(from values: ParsedValues) throws -> TimeInterval? {
-        try self.decodeWebTimeout(from: values)
-    }
-
-    static func _decodeSourceModeForTesting(from values: ParsedValues) -> ProviderSourceMode? {
-        self.decodeSourceMode(from: values)
-    }
-}
-#endif

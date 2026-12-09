@@ -204,10 +204,9 @@ struct AccountMenuLayoutPlannerTests {
             "backup@example.com",
             "spare@example.com",
         ])
-        #expect(!plan.rows.contains { row in
-            if case .collapsedHealthy = row { return true }
-            return false
-        })
+        #expect(plan.rows.last == .collapseHealthy)
+        let collapsed = AccountMenuLayoutPlanner.plan(accounts: self.screenshotFixture(), healthyTailExpanded: false)
+        #expect(collapsed.rows.last == .collapsedHealthy(count: 3))
     }
 
     @Test

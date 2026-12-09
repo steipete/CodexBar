@@ -20,12 +20,13 @@ struct CostUsageClaudeRowStorageTests {
             pathRole: .parent,
             input: index,
             cacheRead: 0,
-            cacheCreate: 0,
+            cacheCreate: index,
             cacheCreate1h: nil,
             output: 1,
             costNanos: 0,
             costPriced: false,
             isIncomplete: nil,
+            cacheCreateUnknown: index,
             isVertexAI: index.isMultiple(of: 2) ? true : nil)
     }
 
@@ -66,7 +67,7 @@ struct CostUsageClaudeRowStorageTests {
         let env = try CostUsageTestEnvironment()
         defer { env.cleanup() }
         var artifact = CostUsageClaudeCache()
-        artifact.usage.version = 7
+        artifact.usage.version = 8
         artifact.usage.files["/synthetic/first.jsonl"] = CostUsageFileUsage(
             mtimeUnixMs: 1, size: 1, days: [:], claudeRows: (0..<5000).map(self.row))
         artifact.usage.files["/synthetic/second.jsonl"] = CostUsageFileUsage(
@@ -82,6 +83,7 @@ struct CostUsageClaudeRowStorageTests {
         let rows = decoded.usage.files.keys.sorted().flatMap { decoded.usage.files[$0]?.claudeRows ?? [] }
         try self.assertShared(rows)
         #expect(rows.filter { $0.isVertexAI == true }.count == 5000)
+        #expect(rows.map(\.cacheCreateUnknown) == (0..<10000).map(Optional.some))
         #expect(try self.identities(rows.compactMap(\.messageId)).count == 10000)
         #expect(try self.identities(rows.compactMap(\.requestId)).count == 10000)
         #expect(try encoder.encode(decoded) == bytes)
@@ -134,6 +136,7 @@ struct CostUsageClaudeRowStorageTests {
         let cr: Int
         let cc: Int
         let ch: Int?
+        let cu: Int?
         let out: Int
         let c: Int
         let priced: Bool?
@@ -181,6 +184,7 @@ struct CostUsageClaudeRowStorageTests {
             "cr",
             "cc",
             "ch",
+            "cu",
             "out",
             "c",
             "priced",
