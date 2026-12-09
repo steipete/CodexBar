@@ -111,7 +111,9 @@ Full Disk Access grants broad access to files on your Mac. It is not necessarily
   other account cards remain balance-only so website usage is never duplicated across accounts.
 - When multiple currencies are present, USD is shown preferentially.
 - If total balance is zero, CodexBar shows an add-credits message. If balance is nonzero but `is_available` is false, it shows "Balance unavailable for API calls".
-- There is no session or weekly window — DeepSeek does not expose per-window quota via API.
+- There is no session or weekly window — DeepSeek does not expose per-window quota via API. The legacy menu-bar icon
+  uses the neutral DeepSeek glyph instead of interpreting balance availability as quota progress. Numeric balance,
+  add-credits warnings, and the binary `primary` window in JSON remain unchanged.
 - Token-account selection injects the selected key into the fetch environment; otherwise CodexBar reads `DEEPSEEK_API_KEY` / `DEEPSEEK_KEY`.
 
 ## Key files

@@ -5,13 +5,6 @@ struct WindsurfProviderImplementation: ProviderImplementation {
     let id: UsageProvider = .windsurf
 
     @MainActor
-    func observeSettings(_ settings: SettingsStore) {
-        _ = settings.windsurfUsageDataSource
-        _ = settings.windsurfCookieSource
-        _ = settings.windsurfCookieHeader
-    }
-
-    @MainActor
     func settingsSnapshot(context: ProviderSettingsSnapshotContext) -> ProviderSettingsSnapshotContribution? {
         .windsurf(context.settings.windsurfSettingsSnapshot(tokenOverride: context.tokenOverride))
     }

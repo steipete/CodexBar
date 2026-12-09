@@ -13,22 +13,26 @@ Closing Settings releases its hosted panes so hidden content stops reacting to u
 
 Settings selectors use native popup controls in official builds. Imported custom values, such as three work days, stay visible alongside the preset choices.
 
-On macOS 26 and later, Settings uses the system split-view sidebar, toolbar, search, and scroll-edge effects. The native sidebar toggle and divider can hide or restore the sidebar; its saved width is preserved. The detail scroll view and frosted toolbar backing fill the available column even in wide windows. Earlier macOS versions keep the existing sidebar, titlebar layout, and detail reading-width cap.
 On macOS 26 and later, Settings uses the system split-view sidebar, toolbar, search, and scroll-edge effects. The native sidebar toggle and divider can hide or restore the sidebar; its saved width is preserved. Provider sorting controls hide with the sidebar and return when it reopens. The detail scroll view and frosted toolbar backing fill the available column even in wide windows. Earlier macOS versions keep the existing sidebar, titlebar layout, and detail reading-width cap.
 
 - Back and Forward revisit the panes you opened, using Command-[ and Command-] as in System Settings. Selecting a new pane after going back clears forward history; reselecting the current pane preserves it. The last pane still restores at launch, while navigation history lasts only for the current app session. Hidden Debug panes are removed from history. On macOS 26 and later, the controls use the native toolbar; macOS 14/15 retain the native window title and show the controls above the pane content. The native window title stays set on every version for accessibility and the Window menu. About and Acknowledgements share this history. Opening About explicitly returns to its root; reopening Settings preserves the current destination during the session. Only the pane, not a subpage or history, restores after relaunch.
 - Dock presence follows startup and actual window transitions instead of rescanning windows on every app update. Scheduled Sparkle alerts still request temporary Dock presence, including alerts shown behind another app.
 - Menu → Highlight menu cards on hover is on by default. Turn it off to keep normal text and usage-bar colors on provider cards, Overview cards, and Refresh while hovering. Keyboard selection stays visible; clicks and submenus are unchanged. The choice persists locally across restarts.
 - The provider sidebar keeps saved order and the one-click alphabetical toggle (enabled first). The adjacent
-  menu offers Only show enabled providers and Restore default order. Restore is disabled when the saved order
-  is already the default and alphabetical sorting is off. Search matches Settings pane titles, service names, provider IDs,
+  menu offers Weekly reset, Only show enabled providers, and Restore default order. Restore is disabled when the saved order
+  is already the default and automatic sorting is off. Search matches Settings pane titles, service names, provider IDs,
   CLI names, and CLI aliases, ignoring case and accents. Individual settings controls are not indexed.
-- Browsing filters do not rewrite provider configuration or menu bar order. Dragging is available only in the
+- Browsing filters do not rewrite provider configuration or saved menu bar order. Dragging is available only in the
   unfiltered saved-order view and retains hidden plugin positions. Restore default order resets built-in service
   positions to the catalog order, preserving provider configuration and plugins. Undo (also available through
   the native undo command) reverses the latest sidebar order change without reverting later credential edits;
   external order changes invalidate it. The enabled-only filter stays local, and alphabetical sorting keeps its
   existing sync and portable-transfer preference.
+- Weekly reset orders enabled sidebar providers, popup tabs, and selected Overview cards by their next reported
+  seven-day reset. Unknown, expired, and absent weekly resets follow in saved order. Reopening the popup uses the
+  latest snapshots and keeps the selected provider. Overview keeps its selected providers and six-provider limit;
+  with Show all accounts in Overview, visible account rows use their own reset dates. The option defaults off,
+  persists locally, and leaves the saved provider order unchanged. Restore default order and Undo include this sort choice.
 - App copy, credential-expiry alerts, share cards, number formatting, and layout direction follow the selected app language. Widgets use the system language independently; all 23 supported languages have complete app catalogs and generated widget catalogs. After editing app translations or widget lookup keys, run `node Scripts/sync-widget-locales.mjs`; `make check` verifies key coverage, format arguments, plural branches, and generated resources.
 - Notifications → Reset notifications is off by default and uses confirmed session and weekly resets, independently of confetti. Alerts name the provider and window; account labels appear only when Hide personal info is off. The existing macOS notification permission and Focus/Do Not Disturb settings control delivery; this toggle adds no startup permission request.
 - Enabled reset confetti runs for about 8.5 seconds so upward-launched pieces finish falling offscreen before the overlay closes. It remains click-through throughout the celebration.
@@ -38,7 +42,7 @@ On macOS 26 and later, Settings uses the system split-view sidebar, toolbar, sea
 - General → Preferred Currency supports Turkish lira (`TRY`, `₺`), New Zealand dollar (`NZD`), `SEK`, `NOK`, `DKK`, `PLN`, `BRL`, `MXN`, `ZAR`, `THB`, `IDR`, `VND`, `UAH`, and Israeli new shekel (`ILS`, `₪`) alongside the existing currencies, using the shared daily exchange rates and offline fallback for cost estimates.
 - General shows the app version and build beside Quit; About keeps its Version row even for Homebrew or unsigned builds.
 - Provider accent colors use a hex field and a color picker that also previews the selected color; Reset restores the provider default.
-- General → Default terminal supports installed Terminal, iTerm, Ghostty, and stable Warp. Terminal is the default and fallback. Warp launches target its app directly and use owner-only temporary tab configs, removed after one minute; interrupted-launch leftovers are cleaned on the next app start.
+- General → Default terminal supports installed Terminal, iTerm, Ghostty, Rex, and stable Warp. Terminal is the default and fallback. Rex opens a new session on this Mac using its AppleScript support. Warp launches target its app directly and use owner-only temporary tab configs, removed after one minute; interrupted-launch leftovers are cleaned on the next app start.
 - Provider → Visible usage items includes titled provider detail sections. Choices persist across language changes and apply to provider cards and Overview. Untitled details remain visible; cost-summary sections stay controlled by their existing display setting.
 - The empty SwiftUI Settings placeholder is dismissed once per presentation, on the next main-queue turn after AppKit finishes ordering it onscreen. Retained hidden windows are left alone; the real Settings window is reused while it remains open.
 - The placeholder never promotes the app to a Dock application or keeps it there. This avoids the launch-time Dock icon on macOS 27 when AppKit accepts promotion but refuses to restore accessory policy. Real Settings and update dialogs still request temporary Dock presence; the OS can still refuse demotion after those dialogs close.

@@ -29,11 +29,7 @@ extension StatusItemController {
         let (selection, snapshot) = self.usageHistorySource(for: provider)
 
         if !self.menuCardRenderingEnabledForController {
-            let chartItem = NSMenuItem()
-            chartItem.isEnabled = true
-            chartItem.representedObject = Self.usageHistoryChartID
-            chartItem.toolTip = provider.rawValue
-            submenu.addItem(chartItem)
+            self.appendHostedSubviewItem(to: submenu, id: Self.usageHistoryChartID, providerRawValue: provider.rawValue)
             return true
         }
 
@@ -89,11 +85,6 @@ extension StatusItemController {
             origin: .zero,
             size: NSSize(width: width, height: self.hostedSubviewFittingHeight(for: hosting, width: width)))
 
-        let chartItem = NSMenuItem()
-        chartItem.view = hosting
-        chartItem.isEnabled = true
-        chartItem.representedObject = id
-        chartItem.toolTip = provider?.rawValue
-        submenu.addItem(chartItem)
+        self.appendHostedSubviewItem(to: submenu, id: id, providerRawValue: provider?.rawValue, view: hosting)
     }
 }

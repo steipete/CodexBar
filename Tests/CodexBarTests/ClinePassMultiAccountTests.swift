@@ -73,7 +73,7 @@ struct ClinePassMultiAccountTests {
         let settings = Self.makeSettings(suite: "ClinePassMultiAccountTests-settings")
         let store = Self.makeStore(settings: settings)
         let descriptor = try #require(
-            ProvidersPane(settings: settings, store: store)._test_tokenAccountDescriptor(for: .clinepass))
+            ProvidersPane(settings: settings, store: store).tokenAccountDescriptor(for: .clinepass))
         #expect(descriptor.provider == .clinepass)
         #expect(descriptor.title == support.title)
         #expect(descriptor.isVisible?() == true)
@@ -241,7 +241,7 @@ struct ClinePassMultiAccountTests {
                 apiKey: "decoy-token",
                 tokenAccounts: ProviderTokenAccountData(version: 1, accounts: accounts, activeIndex: 0)),
         ])
-        let parser = CommandParser(signature: CodexBarCLI._usageSignatureForTesting())
+        let parser = CommandParser(signature: CommandSignature.describe(UsageOptions()).flattened())
         let selectedValues = try parser.parse(arguments: [
             "--provider", "clinepass",
             "--account", "Work",

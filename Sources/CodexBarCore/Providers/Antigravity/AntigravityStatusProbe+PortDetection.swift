@@ -70,13 +70,22 @@ extension AntigravityStatusProbe {
         pid: Int,
         timeout: TimeInterval,
         lsof: String?,
-        procRoot: String = "/proc") async throws -> [Int]
+        procRoot: String = "/proc",
+        run: @Sendable (String, [String], TimeInterval) async throws
+            -> SubprocessResult = { binary, arguments, timeout in
+                try await SubprocessRunner.run(
+                    binary: binary,
+                    arguments: arguments,
+                    environment: ProcessInfo.processInfo.environment,
+                    timeout: timeout,
+                    label: "antigravity-lsof")
+            }) async throws -> [Int]
     {
         try Task.checkCancellation()
         var lsofError: SubprocessRunnerError?
         if let lsof {
             do {
-                return try await Self.lsofListeningPorts(lsof: lsof, pid: pid, timeout: timeout)
+                return try await Self.lsofListeningPorts(lsof: lsof, pid: pid, timeout: timeout, run: run)
             } catch let error as SubprocessRunnerError {
                 switch error {
                 case .binaryNotFound, .launchFailed, .nonZeroExit:
@@ -104,17 +113,12 @@ extension AntigravityStatusProbe {
     private static func lsofListeningPorts(
         lsof: String,
         pid: Int,
-        timeout: TimeInterval) async throws -> [Int]
+        timeout: TimeInterval,
+        run: @Sendable (String, [String], TimeInterval) async throws -> SubprocessResult) async throws -> [Int]
     {
-        let env = ProcessInfo.processInfo.environment
         let result: SubprocessResult
         do {
-            result = try await SubprocessRunner.run(
-                binary: lsof,
-                arguments: ["-nP", "-iTCP", "-sTCP:LISTEN", "-a", "-p", String(pid)],
-                environment: env,
-                timeout: timeout,
-                label: "antigravity-lsof")
+            result = try await run(lsof, ["-nP", "-iTCP", "-sTCP:LISTEN", "-a", "-p", String(pid)], timeout)
         } catch let SubprocessRunnerError.nonZeroExit(code, stderr)
             where code == 1 && stderr.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         {
