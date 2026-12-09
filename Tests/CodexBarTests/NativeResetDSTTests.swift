@@ -31,25 +31,6 @@ struct NativeResetDSTTests {
     }
 
     @Test
-    func `Codex next day reset parses a clock time missing from today`() throws {
-        let calendar = try Self.calendar("America/New_York")
-        let now = try Self.date("2026-03-09T03:00:00Z") // March 8 at 23:00 in New York.
-        let expected = try Self.date("2026-03-09T06:30:00Z")
-
-        #expect(CodexStatusProbe.parseResetDate(from: "02:30", now: now, calendar: calendar) == expected)
-
-        let beforeGap = try Self.date("2026-03-08T04:00:00Z")
-        let normalizedGap = try Self.date("2026-03-08T07:30:00Z")
-        #expect(CodexStatusProbe.parseResetDate(from: "02:30", now: beforeGap, calendar: calendar) == normalizedGap)
-
-        let firstReset = try Self.date("2026-11-01T05:30:00Z")
-        #expect(CodexStatusProbe.parseResetDate(from: "01:30", now: firstReset, calendar: calendar) == firstReset)
-        let betweenRepeats = try Self.date("2026-11-01T06:15:00Z")
-        let nextDay = try Self.date("2026-11-02T06:30:00Z")
-        #expect(CodexStatusProbe.parseResetDate(from: "01:30", now: betweenRepeats, calendar: calendar) == nextDay)
-    }
-
-    @Test
     func `workday pace includes Monday midnight after a skipped Sunday midnight`() throws {
         let calendar = try Self.calendar("America/Santiago")
         let now = try Self.date("2026-09-07T03:30:00Z")

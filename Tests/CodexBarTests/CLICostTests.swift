@@ -7,18 +7,18 @@ import Testing
 struct CLICostTests {
     @Test
     func `cost json shortcut does not enable json logs`() throws {
-        let signature = CodexBarCLI._costSignatureForTesting()
+        let signature = CommandSignature.describe(CostOptions()).flattened()
         let parser = CommandParser(signature: signature)
         let parsed = try parser.parse(arguments: ["--json"])
 
         #expect(parsed.flags.contains("jsonShortcut"))
         #expect(!parsed.flags.contains("jsonOutput"))
-        #expect(CodexBarCLI._decodeFormatForTesting(from: parsed) == .json)
+        #expect(CLIOutputPreferences.from(values: parsed).format == .json)
     }
 
     @Test
     func `provider native only excludes pi and OMP session mirrors`() throws {
-        let parser = CommandParser(signature: CodexBarCLI._costSignatureForTesting())
+        let parser = CommandParser(signature: CommandSignature.describe(CostOptions()).flattened())
 
         let defaultValues = try parser.parse(arguments: [])
         #expect(CodexBarCLI.decodeCostIncludePiSessions(from: defaultValues))
@@ -29,7 +29,7 @@ struct CLICostTests {
 
     @Test
     func `Claude breakdown is explicit opt in`() throws {
-        let parser = CommandParser(signature: CodexBarCLI._costSignatureForTesting())
+        let parser = CommandParser(signature: CommandSignature.describe(CostOptions()).flattened())
 
         let defaultValues = try parser.parse(arguments: [])
         #expect(!defaultValues.flags.contains("breakdown"))
@@ -66,16 +66,16 @@ struct CLICostTests {
 
     @Test
     func `parses session group by and keeps project parsing`() throws {
-        let parser = CommandParser(signature: CodexBarCLI._costSignatureForTesting())
+        let parser = CommandParser(signature: CommandSignature.describe(CostOptions()).flattened())
 
         let sessionValues = try parser.parse(arguments: ["--group-by", "session"])
-        #expect(CodexBarCLI._decodeCostGroupByForTesting(from: sessionValues) == .session)
+        #expect(CodexBarCLI.decodeCostGroupBy(from: sessionValues) == .session)
 
         let projectValues = try parser.parse(arguments: ["--group-by", "project"])
-        #expect(CodexBarCLI._decodeCostGroupByForTesting(from: projectValues) == .project)
+        #expect(CodexBarCLI.decodeCostGroupBy(from: projectValues) == .project)
 
         let defaultValues = try parser.parse(arguments: [])
-        #expect(CodexBarCLI._decodeCostGroupByForTesting(from: defaultValues) == .none)
+        #expect(CodexBarCLI.decodeCostGroupBy(from: defaultValues) == .none)
     }
 
     @Test

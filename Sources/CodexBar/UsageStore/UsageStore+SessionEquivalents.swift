@@ -9,18 +9,10 @@ enum SessionEquivalentWindowPairResolution {
         historyIdentity: String)
     case incomplete
     case ambiguous
-
-    var isAmbiguous: Bool {
-        if case .ambiguous = self {
-            return true
-        }
-        return false
-    }
 }
 
 struct SessionEquivalentWindowComponent {
     let window: RateWindow
-    let namedID: String?
     let historyIdentity: String
 }
 
@@ -126,8 +118,8 @@ extension UsageStore {
         -> (session: SessionEquivalentWindowComponent?, weekly: SessionEquivalentWindowComponent?)
     {
         func component(_ resolution: SessionEquivalentWindowResolution) -> SessionEquivalentWindowComponent? {
-            guard case let .resolved(window, namedID, identity) = resolution else { return nil }
-            return SessionEquivalentWindowComponent(window: window, namedID: namedID, historyIdentity: identity)
+            guard case let .resolved(window, _, identity) = resolution else { return nil }
+            return SessionEquivalentWindowComponent(window: window, historyIdentity: identity)
         }
 
         return (
@@ -339,20 +331,12 @@ extension UsageStore {
     {
         let namedWindows = snapshot.extraRateWindows?
             .filter { $0.usageKnown && $0.id.hasPrefix("antigravity-quota-summary-") } ?? []
-        let grouped = Dictionary(grouping: namedWindows) { window in
-            Self.antigravityQuotaFamilyKey(window.id)
-        }
         // Provider-specific by design: Antigravity's Gemini family is the only complete session/weekly pair.
-        let completeGeminiFamilies: [(session: NamedRateWindow, weekly: NamedRateWindow)] = grouped.keys
-            .filter { $0 == "gemini" }.compactMap { family in
-                guard let windows = grouped[family] else { return nil }
-                let sessions = windows.filter { $0.window.windowMinutes == Self.sessionWindowMinutes }
-                let weeklies = windows.filter { $0.window.windowMinutes == Self.weeklyWindowMinutes }
-                guard sessions.count == 1, weeklies.count == 1 else { return nil }
-                return (session: sessions[0], weekly: weeklies[0])
-            }
-        guard completeGeminiFamilies.count == 1, let pair = completeGeminiFamilies.first else { return nil }
-        return (pair.session.window, pair.weekly.window, pair.weekly.id, nil)
+        let geminiWindows = namedWindows.filter { Self.antigravityQuotaFamilyKey($0.id) == "gemini" }
+        let sessions = geminiWindows.filter { $0.window.windowMinutes == Self.sessionWindowMinutes }
+        let weeklies = geminiWindows.filter { $0.window.windowMinutes == Self.weeklyWindowMinutes }
+        guard sessions.count == 1, weeklies.count == 1 else { return nil }
+        return (sessions[0].window, weeklies[0].window, weeklies[0].id, nil)
     }
 
     private enum SessionEquivalentWindowResolution {

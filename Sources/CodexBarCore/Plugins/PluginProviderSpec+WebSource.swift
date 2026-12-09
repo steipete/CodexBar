@@ -39,6 +39,7 @@ extension PluginProviderSpec {
         public var mode: Mode = .web
         public var strategySuffix: StrategySuffix = .js
         public var timeout: Timeout = .fixed(ProviderPluginRuntime.defaultTimeout)
+        public var legacyCookieCacheDomain: String?
         public var transport: any ProviderHTTPTransport = ProviderHTTPClient.shared
         public var browserSupportExemption: ProviderCLIConfig.BrowserSupportExemption?
         public var resolveValues: ScriptFetchStrategy.ValuesResolver = { _ in .init() }
@@ -73,6 +74,7 @@ extension PluginProviderSpec {
             kind: web.mode == .sessionOrAPI && context.sourceMode != .web ? .apiToken : .web,
             transport: web.transport,
             timeout: web.timeout.resolve(context),
+            legacyCookieCacheDomain: web.legacyCookieCacheDomain,
             validateContext: self.validateContext,
             resolveValues: web.resolveValues,
             isEnabled: { _ in true })

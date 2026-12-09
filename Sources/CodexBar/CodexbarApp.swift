@@ -527,6 +527,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 self?.statusController?.openMenuFromShortcut()
             }
         }
+        KeyboardShortcuts.onKeyUp(for: .cycleProvider) { [weak self] in
+            MainActor.assumeIsolated {
+                self?.statusController?.cycleProviderFromShortcut()
+            }
+        }
         if !self.hasInstalledLimitResetObservers {
             NotificationCenter.default.addObserver(
                 self,
