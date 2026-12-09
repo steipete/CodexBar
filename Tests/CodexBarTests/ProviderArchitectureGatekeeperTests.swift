@@ -60,7 +60,7 @@ struct ProviderArchitectureGatekeeperTests {
     func `every provider can produce and read its registered settings section`() {
         let settings = testSettingsStore(suiteName: "ProviderArchitectureGatekeeperTests-settings-sections")
         let context = ProviderSettingsSnapshotContext(settings: settings, tokenOverride: nil)
-        var builder = ProviderSettingsSnapshotBuilder()
+        var contributions: [ProviderSettingsSnapshotContribution] = []
 
         for implementation in ProviderCatalog.all {
             let providerName = implementation.id.rawValue
@@ -72,10 +72,10 @@ struct ProviderArchitectureGatekeeperTests {
             #expect(
                 registration.accepts(contribution),
                 "Settings-section registration does not match provider '\(providerName)'.")
-            builder.apply(contribution)
+            contributions.append(contribution)
         }
 
-        let snapshot = builder.build()
+        let snapshot = ProviderSettingsSnapshot(contributions: contributions)
         for descriptor in ProviderDescriptorRegistry.all {
             #expect(
                 descriptor.settingsSection.canRead(from: snapshot),
@@ -1932,20 +1932,7 @@ struct ProviderArchitectureGatekeeperTests {
             expectedReferenceCount: 3,
             expectedReferenceFingerprint: ["codex@0", "claude@1", "pi@2"],
             reason: "This exact shared renderer maps provider-owned presentation data into the generic UI model."),
-        AllowedProviderConstruct(
-            path: "Sources/CodexBar/Menu/MenuDescriptor.swift",
-            anchor: "if provider == .kiro {",
-            expectedProviderIDs: ["kiro"],
-            expectedReferenceCount: 1,
-            expectedReferenceFingerprint: ["kiro@0"],
-            reason: "This exact shared renderer maps provider-owned presentation data into the generic UI model."),
-        AllowedProviderConstruct(
-            path: "Sources/CodexBar/Menu/MenuDescriptor.swift",
-            anchor: "} else if provider == .kilo {",
-            expectedProviderIDs: ["kilo", "mimo", "openrouter", "poe"],
-            expectedReferenceCount: 4,
-            expectedReferenceFingerprint: ["kilo@0", "mimo@9", "openrouter@9", "poe@9"],
-            reason: "This exact shared renderer maps provider-owned presentation data into the generic UI model."),
+
         AllowedProviderConstruct(
             path: "Sources/CodexBar/Menu/MenuDescriptor.swift",
             anchor: "let target = provider ?? store.enabledFirstPartyProviders().first ?? .codex",
@@ -1975,13 +1962,7 @@ struct ProviderArchitectureGatekeeperTests {
                 "alibabatokenplan@30",
             ],
             reason: "This exact shared renderer maps provider-owned presentation data into the generic UI model."),
-        AllowedProviderConstruct(
-            path: "Sources/CodexBar/Menu/MenuDescriptor.swift",
-            anchor: "let cleaned = if provider == .codex {",
-            expectedProviderIDs: ["codex"],
-            expectedReferenceCount: 1,
-            expectedReferenceFingerprint: ["codex@0"],
-            reason: "This exact shared renderer maps provider-owned presentation data into the generic UI model."),
+
         AllowedProviderConstruct(
             path: "Sources/CodexBar/Menu/MenuOpenRefreshPlan.swift",
             anchor: "refreshCodexDashboard: inputs.enabledProviders.contains(.codex),",

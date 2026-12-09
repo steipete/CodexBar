@@ -16,24 +16,13 @@ struct OpenCodeGoMenuCardModelTests {
             dataConfidence: .estimated)
         let metadata = try #require(ProviderDefaults.metadata[.opencodego])
 
-        let model = UsageMenuCardView.Model.make(.init(
+        let model = ProviderMenuCardTestFixture.make(
             provider: .opencodego,
             metadata: metadata,
             snapshot: snapshot,
-            credits: nil,
-            creditsError: nil,
-            dashboardError: nil,
-            tokenSnapshot: nil,
-            tokenError: nil,
-            account: AccountInfo(email: nil, plan: nil),
-            isRefreshing: false,
-            lastError: nil,
             usageBarsShowUsed: true,
-            resetTimeDisplayStyle: .countdown,
-            tokenCostUsageEnabled: false,
-            showOptionalCreditsAndExtraUsage: true,
             hidePersonalInfo: false,
-            now: now))
+            now: now)
 
         #expect(model.usageNotes == [L("Quota estimated from local usage history")])
     }
@@ -63,24 +52,12 @@ struct OpenCodeGoMenuCardModelTests {
             identity: nil)
         let metadata = try #require(ProviderDefaults.metadata[.opencodego])
 
-        let model = UsageMenuCardView.Model.make(.init(
+        let model = ProviderMenuCardTestFixture.make(
             provider: .opencodego,
             metadata: metadata,
             snapshot: snapshot,
-            credits: nil,
-            creditsError: nil,
-            dashboardError: nil,
-            tokenSnapshot: nil,
-            tokenError: nil,
-            account: AccountInfo(email: nil, plan: nil),
-            isRefreshing: false,
-            lastError: nil,
-            usageBarsShowUsed: false,
-            resetTimeDisplayStyle: .countdown,
-            tokenCostUsageEnabled: false,
-            showOptionalCreditsAndExtraUsage: true,
             hidePersonalInfo: false,
-            now: now))
+            now: now)
 
         #expect(model.metrics.map(\.title) == ["5-hour", "Weekly", "Monthly"])
         let monthly = try #require(model.metrics.first { $0.id == "tertiary" })
@@ -108,24 +85,13 @@ struct OpenCodeGoMenuCardModelTests {
             identity: nil)
         let metadata = try #require(ProviderDefaults.metadata[.opencodego])
 
-        let model = UsageMenuCardView.Model.make(.init(
+        let model = ProviderMenuCardTestFixture.make(
             provider: .opencodego,
             metadata: metadata,
             snapshot: snapshot,
-            credits: nil,
-            creditsError: nil,
-            dashboardError: nil,
-            tokenSnapshot: nil,
-            tokenError: nil,
-            account: AccountInfo(email: nil, plan: nil),
-            isRefreshing: false,
-            lastError: nil,
             usageBarsShowUsed: true,
-            resetTimeDisplayStyle: .countdown,
-            tokenCostUsageEnabled: false,
-            showOptionalCreditsAndExtraUsage: true,
             hidePersonalInfo: false,
-            now: now))
+            now: now)
 
         #expect(model.providerCost?.title == "Zen balance")
         #expect(model.providerCost?.spendLine == "Balance: $98.76")
@@ -150,24 +116,14 @@ struct OpenCodeGoMenuCardModelTests {
             identity: nil)
         let metadata = try #require(ProviderDefaults.metadata[.opencodego])
 
-        let model = UsageMenuCardView.Model.make(.init(
+        let model = ProviderMenuCardTestFixture.make(
             provider: .opencodego,
             metadata: metadata,
             snapshot: snapshot,
-            credits: nil,
-            creditsError: nil,
-            dashboardError: nil,
-            tokenSnapshot: nil,
-            tokenError: nil,
-            account: AccountInfo(email: nil, plan: nil),
-            isRefreshing: false,
-            lastError: nil,
             usageBarsShowUsed: true,
-            resetTimeDisplayStyle: .countdown,
-            tokenCostUsageEnabled: false,
             showOptionalCreditsAndExtraUsage: false,
             hidePersonalInfo: false,
-            now: now))
+            now: now)
 
         #expect(model.providerCost?.title == "Zen balance")
         #expect(model.providerCost?.spendLine == "Balance: $98.76")
@@ -190,24 +146,14 @@ struct OpenCodeGoMenuCardModelTests {
             identity: nil)
         let metadata = try #require(ProviderDefaults.metadata[.opencodego])
 
-        let model = UsageMenuCardView.Model.make(.init(
+        let model = ProviderMenuCardTestFixture.make(
             provider: .opencodego,
             metadata: metadata,
             snapshot: snapshot,
-            credits: nil,
-            creditsError: nil,
-            dashboardError: nil,
-            tokenSnapshot: nil,
-            tokenError: nil,
-            account: AccountInfo(email: nil, plan: nil),
-            isRefreshing: false,
-            lastError: nil,
             usageBarsShowUsed: true,
-            resetTimeDisplayStyle: .countdown,
-            tokenCostUsageEnabled: false,
             showOptionalCreditsAndExtraUsage: false,
             hidePersonalInfo: false,
-            now: now))
+            now: now)
 
         #expect(model.providerCost == nil)
     }
@@ -243,26 +189,17 @@ struct OpenCodeGoMenuCardModelTests {
             ],
             updatedAt: now)
 
-        let model = UsageMenuCardView.Model.make(.init(
+        let model = ProviderMenuCardTestFixture.make(
             provider: .opencodego,
             metadata: metadata,
             snapshot: snapshot,
-            credits: nil,
-            creditsError: nil,
-            dashboardError: nil,
             tokenSnapshot: tokenSnapshot,
-            tokenError: nil,
-            account: AccountInfo(email: nil, plan: nil),
-            isRefreshing: false,
-            lastError: nil,
             usageBarsShowUsed: true,
-            resetTimeDisplayStyle: .countdown,
             tokenCostUsageEnabled: true,
             costSummaryInlineEnabled: true,
             tokenCostMenuSectionEnabled: false,
-            showOptionalCreditsAndExtraUsage: true,
             hidePersonalInfo: false,
-            now: now))
+            now: now)
 
         #expect(model.tokenUsage == nil)
         #expect(model.inlineUsageDashboard != nil)
@@ -298,26 +235,17 @@ struct OpenCodeGoMenuCardModelTests {
             ],
             updatedAt: now)
 
-        let model = UsageMenuCardView.Model.make(.init(
+        let model = ProviderMenuCardTestFixture.make(
             provider: .opencodego,
             metadata: metadata,
             snapshot: snapshot,
-            credits: nil,
-            creditsError: nil,
-            dashboardError: nil,
             tokenSnapshot: tokenSnapshot,
-            tokenError: nil,
-            account: AccountInfo(email: nil, plan: nil),
-            isRefreshing: false,
-            lastError: nil,
             usageBarsShowUsed: true,
-            resetTimeDisplayStyle: .countdown,
             tokenCostUsageEnabled: true,
             costSummaryInlineEnabled: true,
             tokenCostMenuSectionEnabled: true,
-            showOptionalCreditsAndExtraUsage: true,
             hidePersonalInfo: false,
-            now: now))
+            now: now)
 
         #expect(model.tokenUsage != nil)
         #expect(model.inlineUsageDashboard != nil)
