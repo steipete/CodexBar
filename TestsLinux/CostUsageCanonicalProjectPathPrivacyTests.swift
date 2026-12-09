@@ -63,11 +63,6 @@ struct CostUsageCanonicalProjectPathPrivacyTests {
         var gitDirectories: Set<String> = []
         var links: [String: String] = [:]
 
-        override func fileExists(atPath path: String, isDirectory: UnsafeMutablePointer<ObjCBool>?) -> Bool {
-            self.probes.append(path)
-            return false
-        }
-
         override func attributesOfItem(atPath path: String) throws -> [FileAttributeKey: Any] {
             self.probes.append(path)
             if self.links[path] != nil { return [.type: FileAttributeType.typeSymbolicLink] }
