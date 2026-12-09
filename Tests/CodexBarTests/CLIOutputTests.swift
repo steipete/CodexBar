@@ -114,15 +114,15 @@ struct CLIOutputTests {
     @Test
     func `toon does not change the decoded format of non usage commands`() {
         let toonOnly = ParsedValues(positional: [], options: ["format": ["toon"]], flags: [])
-        #expect(CodexBarCLI._decodeFormatForTesting(from: toonOnly) == .text)
+        #expect(CLIOutputPreferences.from(values: toonOnly).format == .text)
 
         // An unrecognized --format still loses to nothing, so --json keeps deciding the format.
         let toonWithJSONShortcut = ParsedValues(positional: [], options: ["format": ["toon"]], flags: ["json"])
-        #expect(CodexBarCLI._decodeFormatForTesting(from: toonWithJSONShortcut) == .json)
+        #expect(CLIOutputPreferences.from(values: toonWithJSONShortcut).format == .json)
 
         // An unrelated unsupported value behaves identically, which is the pre-TOON contract.
         let unsupported = ParsedValues(positional: [], options: ["format": ["xml"]], flags: [])
-        #expect(CodexBarCLI._decodeFormatForTesting(from: unsupported) == .text)
+        #expect(CLIOutputPreferences.from(values: unsupported).format == .text)
     }
 
     @Test
@@ -145,13 +145,11 @@ struct CLIOutputTests {
 
     @Test
     func `cli error payload is JSON array`() throws {
-        let payload = CodexBarCLI.makeCLIErrorPayload(
-            message: "Nope",
-            code: .failure,
-            kind: .args,
-            pretty: false)
-        #expect(payload != nil)
-        let data = payload?.data(using: .utf8) ?? Data()
+        let errorPayload = CodexBarCLI.makeCLIErrorProviderPayload(message: "Nope", code: .failure, kind: .args)
+        let payload = CodexBarCLI.renderProviderPayloads(
+            [errorPayload], output: CLIOutputPreferences(format: .json, jsonOnly: false, pretty: false))
+        #expect(!payload.isEmpty)
+        let data = Data(payload.utf8)
         let json = try JSONSerialization.jsonObject(with: data) as? [Any]
         #expect(json?.isEmpty == false)
         let first = json?.first as? [String: Any]

@@ -10,19 +10,7 @@ public enum OpenCodeCookieImporter {
     private static let cookieClient = BrowserCookieClient()
     private static let cookieDomains = ["opencode.ai", "app.opencode.ai"]
 
-    public struct SessionInfo: Sendable {
-        public let cookies: [HTTPCookie]
-        public let sourceLabel: String
-
-        public init(cookies: [HTTPCookie], sourceLabel: String) {
-            self.cookies = cookies
-            self.sourceLabel = sourceLabel
-        }
-
-        public var cookieHeader: String {
-            self.cookies.map { "\($0.name)=\($0.value)" }.joined(separator: "; ")
-        }
-    }
+    public typealias SessionInfo = BrowserCookieImportSupport.SessionInfo<OpenCodeCookieImporter>
 
     public static func importSession(
         browserDetection: BrowserDetection,
