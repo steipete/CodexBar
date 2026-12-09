@@ -70,6 +70,7 @@ public enum OpenAIAPIProviderDescriptor {
                         : .generic
                     return ProviderCostPresentation(menuCardStyle: style)
                 },
+                menuBarBalanceUsesPrepaidCost: true,
                 menuCard: ProviderMenuCardPresentation(
                     usageNotesResolver: { context in
                         context.snapshot?.openAIAPIUsage.map(ProviderUsageNotesResolution.openAIAPI) ?? .unhandled

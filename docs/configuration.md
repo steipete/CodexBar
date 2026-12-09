@@ -391,6 +391,7 @@ debug settings, and consent are excluded. Import does not enable activity-scan c
 iCloud projection syncs onward; reset and upcoming-reset notifications, the additional menu settings, and switcher
 shortcuts stay local
 unless explicitly exported and imported. Import does not modify `config.json` or iCloud's remote-update suppression.
+The Weekly reset sort option stays on this Mac and is not included in portable preferences.
 
 ### Menu bar controls
 

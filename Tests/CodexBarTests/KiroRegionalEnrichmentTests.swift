@@ -176,6 +176,29 @@ struct KiroRegionalEnrichmentTests {
         #expect(await transport.requests().count == 1)
     }
 
+    @Test
+    func `social login token supplies read-only API enrichment`() async throws {
+        let database = try self.makeDatabase(profileARN: nil)
+        defer { try? FileManager.default.removeItem(at: database.deletingLastPathComponent()) }
+        var connection: OpaquePointer?
+        #expect(sqlite3_open(database.path, &connection) == SQLITE_OK)
+        let opened = try #require(connection)
+        let mutation = "UPDATE auth_kv SET key = 'kirocli:social:token' WHERE key = 'kirocli:odic:token'"
+        #expect(sqlite3_exec(opened, mutation, nil, nil, nil) == SQLITE_OK)
+        sqlite3_close(opened)
+        let original = try Data(contentsOf: database)
+        let transport = ProviderHTTPTransportStub { request in
+            #expect(request.value(forHTTPHeaderField: "Authorization") == "Bearer synthetic-kiro-token")
+            let url = try #require(request.url)
+            let response = try #require(HTTPURLResponse(
+                url: url, statusCode: 200, httpVersion: nil, headerFields: nil))
+            return (Data(KiroUsageLimitsAPITests.overageInUseResponse.utf8), response)
+        }
+        let usage = try await KiroUsageLimitsAPI.fetch(databaseURL: database, transport: transport)
+        #expect(usage.planUsed == 10000)
+        #expect(try Data(contentsOf: database) == original)
+    }
+
     func makeDatabase(
         profileARN: String?,
         token: String? = "synthetic-kiro-token",
