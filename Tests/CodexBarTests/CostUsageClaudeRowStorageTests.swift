@@ -25,7 +25,8 @@ struct CostUsageClaudeRowStorageTests {
             output: 1,
             costNanos: 0,
             costPriced: false,
-            isIncomplete: nil)
+            isIncomplete: nil,
+            isVertexAI: index.isMultiple(of: 2) ? true : nil)
     }
 
     private func identities(_ strings: [String]) throws -> Set<UInt> {
@@ -65,7 +66,7 @@ struct CostUsageClaudeRowStorageTests {
         let env = try CostUsageTestEnvironment()
         defer { env.cleanup() }
         var artifact = CostUsageClaudeCache()
-        artifact.usage.version = 6
+        artifact.usage.version = 7
         artifact.usage.files["/synthetic/first.jsonl"] = CostUsageFileUsage(
             mtimeUnixMs: 1, size: 1, days: [:], claudeRows: (0..<5000).map(self.row))
         artifact.usage.files["/synthetic/second.jsonl"] = CostUsageFileUsage(
@@ -80,6 +81,7 @@ struct CostUsageClaudeRowStorageTests {
         let decoded = CostUsageClaudeCacheIO.load(provider: .claude, cacheRoot: env.cacheRoot, reportContext: context)
         let rows = decoded.usage.files.keys.sorted().flatMap { decoded.usage.files[$0]?.claudeRows ?? [] }
         try self.assertShared(rows)
+        #expect(rows.filter { $0.isVertexAI == true }.count == 5000)
         #expect(try self.identities(rows.compactMap(\.messageId)).count == 10000)
         #expect(try self.identities(rows.compactMap(\.requestId)).count == 10000)
         #expect(try encoder.encode(decoded) == bytes)
@@ -118,7 +120,7 @@ struct CostUsageClaudeRowStorageTests {
         }
     }
 
-    /// Independent synthesized decoder keeps required, optional and error behavior pinned to the previous schema.
+    /// Independent synthesized decoder keeps required, optional and error behavior pinned to the cache schema.
     private struct SynthesizedRow: Codable {
         let d: String
         let m: String
@@ -136,6 +138,7 @@ struct CostUsageClaudeRowStorageTests {
         let c: Int
         let priced: Bool?
         let partial: Bool?
+        let v: Bool?
     }
 
     private func decodingResult(_ type: (some Decodable).Type, bytes: Data) -> String {
@@ -162,7 +165,28 @@ struct CostUsageClaudeRowStorageTests {
         let bytes = try encoder.encode(self.row(0))
         #expect(try encoder.encode(JSONDecoder().decode(SynthesizedRow.self, from: bytes)) == bytes)
         let object = try #require(JSONSerialization.jsonObject(with: bytes) as? [String: Any])
-        let keys = ["d", "m", "s", "i", "r", "t", "b", "p", "in", "cr", "cc", "ch", "out", "c", "priced", "partial"]
+        #expect(object["v"] as? Bool == true)
+        let native = try #require(JSONSerialization.jsonObject(with: encoder.encode(self.row(1))) as? [String: Any])
+        #expect(native["v"] == nil)
+        let keys = [
+            "d",
+            "m",
+            "s",
+            "i",
+            "r",
+            "t",
+            "b",
+            "p",
+            "in",
+            "cr",
+            "cc",
+            "ch",
+            "out",
+            "c",
+            "priced",
+            "partial",
+            "v",
+        ]
         for key in keys {
             for replacement: Any? in [nil, NSNull(), [], "invalid"] {
                 var changed = object

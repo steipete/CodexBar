@@ -1788,7 +1788,6 @@
 "Gemini CLI login is no longer supported" = "Gemini CLI 로그인은 더 이상 지원되지 않습니다.";
 "Gemini CLI migration" = "Gemini CLI 마이그레이션";
 "Gemini app" = "Gemini 앱";
-"Google requires browser verification. Open gemini.google.com/usage in your signed-in browser, then refresh." = "Google에서 브라우저 확인을 요구합니다. 로그인한 브라우저에서 gemini.google.com/usage를 연 다음 새로고침하세요.";
 "Gemini CLI" = "Gemini CLI";
 "Gemini app limits use your browser account and are separate from Gemini CLI quotas." = "Gemini 앱의 한도는 브라우저 계정에 적용되며 Gemini CLI 할당량과는 별개입니다.";
 "Generated locally by CodexBar · Data through %@" = "CodexBar에 의해 로컬에서 생성됨 · %@ 기준 데이터";
@@ -2690,6 +2689,7 @@
 "Cached input is included in input; reasoning is included in output." = "캐시 입력은 입력에 포함되고 추론 토큰은 출력에 포함됩니다.";
 "Recent activity" = "최근 활동";
 "Sort by" = "정렬 기준";
+"Weekly reset" = "주간 초기화";
 "Ascending" = "오름차순";
 "Descending" = "내림차순";
 "Each turn includes its recorded model calls within this period. Messages sharing a turn cannot be priced separately." = "각 턴에는 이 기간에 기록된 모델 요청이 포함됩니다. 같은 턴의 메시지는 별도로 비용을 계산할 수 없습니다.";
@@ -2836,9 +2836,23 @@
 "TrustedRouter is rate limiting requests. Try again later." = "TrustedRouter가 요청 빈도를 제한하고 있습니다. 나중에 다시 시도하세요.";
 "TrustedRouter request failed. Try refreshing later." = "TrustedRouter 요청에 실패했습니다. 나중에 다시 새로 고침하세요.";
 "TrustedRouter returned an unrecognized response. Update CodexBar and try again." = "TrustedRouter가 알 수 없는 응답을 반환했습니다. CodexBar를 업데이트하고 다시 시도하세요.";
+
+"Morse" = "Morse";
+"Show Morse usage" = "Morse 사용량 표시";
+"Morse is rate limiting requests. Try again later." = "Morse가 요청 빈도를 제한하고 있습니다. 나중에 다시 시도하세요.";
+"Morse request failed. Try refreshing later." = "Morse 요청에 실패했습니다. 나중에 다시 새로 고침하세요.";
+"Morse returned an unrecognized response. Update CodexBar and try again." = "Morse가 알 수 없는 응답을 반환했습니다. CodexBar를 업데이트하고 다시 시도하세요.";
+
 "MiMo returned an unrecognized response. Update CodexBar and try again." = "MiMo가 알 수 없는 응답을 반환했습니다. CodexBar를 업데이트하고 다시 시도하세요.";
 "China mainland" = "중국 본토";
 "Singapore" = "싱가포르";
 "MiMo is rate limiting requests. Try again later." = "MiMo가 요청 빈도를 제한하고 있습니다. 나중에 다시 시도하세요.";
 "MiMo request failed. Try refreshing later." = "MiMo 요청에 실패했습니다. 나중에 다시 새로 고침하세요.";
 "Skip cost refresh" = "비용 새로 고침 건너뛰기";
+"G W" = "G 주";
+"C/G W" = "C/G 주";
+"Gemini weekly" = "Gemini 주간";
+"Claude/GPT weekly" = "Claude/GPT 주간";
+"Total usage is unavailable. Sign in to Kimi in a browser or the Desktop app, then refresh." = "총 사용량을 확인할 수 없습니다. 브라우저나 데스크톱 앱에서 Kimi에 로그인한 후 새로 고치세요.";
+"Google requires browser verification. Open gemini.google.com/usage in your signed-in browser, then refresh." = "Google에서 브라우저 확인을 요구합니다. 로그인한 브라우저에서 gemini.google.com/usage를 연 다음 새로고침하세요.";
+"≈ %@ credits/day" = "하루 약 %@ 크레딧";

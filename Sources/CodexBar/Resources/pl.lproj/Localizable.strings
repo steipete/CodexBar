@@ -1822,7 +1822,6 @@
 "Gemini CLI login is no longer supported" = "Logowanie Gemini CLI nie jest już obsługiwane";
 "Gemini CLI migration" = "Migracja Gemini CLI";
 "Gemini app" = "Aplikacja Gemini";
-"Google requires browser verification. Open gemini.google.com/usage in your signed-in browser, then refresh." = "Google wymaga weryfikacji w przeglądarce. Otwórz gemini.google.com/usage w przeglądarce, w której jesteś zalogowany, a następnie odśwież.";
 "Gemini CLI" = "Gemini CLI";
 "Gemini app limits use your browser account and are separate from Gemini CLI quotas." = "Limity aplikacji Gemini dotyczą Twojego konta w przeglądarce i są niezależne od limitów Gemini CLI.";
 "Generated locally by CodexBar · Data through %@" = "Wygenerowano lokalnie przez CodexBar · Dane na %@";
@@ -2725,6 +2724,7 @@
 "Cached input is included in input; reasoning is included in output." = "Dane wejściowe z pamięci podręcznej są zawarte w danych wejściowych; tokeny rozumowania są zawarte w danych wyjściowych.";
 "Recent activity" = "Ostatnia aktywność";
 "Sort by" = "Sortuj według";
+"Weekly reset" = "Reset tygodniowy";
 "Ascending" = "Rosnąco";
 "Descending" = "Malejąco";
 "Each turn includes its recorded model calls within this period. Messages sharing a turn cannot be priced separately." = "Każda tura obejmuje żądania modelu zapisane w tym okresie. Wiadomości z tej samej tury nie można wycenić osobno.";
@@ -2871,9 +2871,23 @@
 "TrustedRouter is rate limiting requests. Try again later." = "TrustedRouter ogranicza częstotliwość żądań. Spróbuj ponownie później.";
 "TrustedRouter request failed. Try refreshing later." = "Żądanie TrustedRouter nie powiodło się. Spróbuj odświeżyć później.";
 "TrustedRouter returned an unrecognized response. Update CodexBar and try again." = "TrustedRouter zwrócił nierozpoznaną odpowiedź. Zaktualizuj CodexBar i spróbuj ponownie.";
+
+"Morse" = "Morse";
+"Show Morse usage" = "Pokaż użycie Morse";
+"Morse is rate limiting requests. Try again later." = "Morse ogranicza częstotliwość żądań. Spróbuj ponownie później.";
+"Morse request failed. Try refreshing later." = "Żądanie Morse nie powiodło się. Spróbuj odświeżyć później.";
+"Morse returned an unrecognized response. Update CodexBar and try again." = "Morse zwrócił nierozpoznaną odpowiedź. Zaktualizuj CodexBar i spróbuj ponownie.";
+
 "MiMo returned an unrecognized response. Update CodexBar and try again." = "MiMo zwrócił nierozpoznaną odpowiedź. Zaktualizuj CodexBar i spróbuj ponownie.";
 "China mainland" = "Chiny kontynentalne";
 "Singapore" = "Singapur";
 "MiMo is rate limiting requests. Try again later." = "MiMo ogranicza częstotliwość żądań. Spróbuj ponownie później.";
 "MiMo request failed. Try refreshing later." = "Żądanie MiMo nie powiodło się. Spróbuj odświeżyć później.";
 "Skip cost refresh" = "Pomiń odświeżanie kosztów";
+"G W" = "G T";
+"C/G W" = "C/G T";
+"Gemini weekly" = "Gemini tygodniowo";
+"Claude/GPT weekly" = "Claude/GPT tygodniowo";
+"Total usage is unavailable. Sign in to Kimi in a browser or the Desktop app, then refresh." = "Łączne użycie jest niedostępne. Zaloguj się do Kimi w przeglądarce lub aplikacji desktopowej, a następnie odśwież.";
+"Google requires browser verification. Open gemini.google.com/usage in your signed-in browser, then refresh." = "Google wymaga weryfikacji w przeglądarce. Otwórz gemini.google.com/usage w przeglądarce, w której jesteś zalogowany, a następnie odśwież.";
+"≈ %@ credits/day" = "≈ %@ kredytów/dzień";

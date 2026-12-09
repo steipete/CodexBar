@@ -760,6 +760,7 @@ struct LocalizationLanguageCatalogTests {
             "Input",
             "Kimi Code",
             "LLMMAN_API_KEY",
+            "Morse",
             "NaN Builders",
             "No",
             "Oasis-Token",

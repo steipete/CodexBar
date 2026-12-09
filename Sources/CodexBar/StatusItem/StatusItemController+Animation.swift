@@ -1214,9 +1214,7 @@ extension StatusItemController {
 
     private func defaultProviderForUnifiedIcon() -> ProviderInstanceID {
         let active = self.store.enabledFirstPartyProvidersForDisplay()
-        let overview = self.settings.resolvedMergedOverviewProviders(
-            activeProviders: self.overviewProviderIDs(enabledProviders: active),
-            maxVisibleProviders: SettingsStore.mergedOverviewProviderLimit)
+        let overview = self.visibleOverviewProviderIDs(enabledProviders: active)
         let allowsPlugins = self.shouldMergeIcons && self.settings.unifiedIconSource == .currentSelection
         let localEnabled = Set(self.store.enabledProviders())
         let enabled = self.store.enabledProvidersForDisplay().filter { instanceID in
