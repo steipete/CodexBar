@@ -385,6 +385,8 @@ and stable account numbers distinguish rows while usable workspace labels remain
 
 ## Cost usage (local log scan)
 
+Usage & Spend can show a [prompt-cache counterfactual](cost-reporting-periods.md#prompt-cache-counterfactual) from priced native requests, separately from ordinary spend and subscription charges.
+
 Account quota and estimated API cost have different coverage. Remote quota can include work with no readable local
 token record. CodexBar cannot convert a quota percentage into dollars or recover missing token categories from it.
 
@@ -567,8 +569,9 @@ Every participating CLI must support schema 2. This opt-in mode does not change 
     External writes invalidate cached data; database replacement or incompatible metadata reopens the reader through
     existing validation on its next access. Every read still reconciles file identities, and detailed report history
     remains transient. Scanner and writer connections keep separate ownership.
-    Status and activity views omit per-file request ledgers to reduce retained memory. Detailed reports, scanner
-    reconciliation, and persisted caches keep the ledger, including native turn-performance data.
+    Report selection uses those shared readers and skips redundant status/activity loads when exact details are needed.
+    Status, activity, and single-session details skip decoding request ledgers. Reports decode only native turn-performance
+    data from the ledger; scanner reconciliation and persisted caches retain the complete ledger unchanged.
   - Cached Codex rows share byte-identical turn-ID strings within each read, reducing retained memory for repeated turns.
     The temporary string index ends with that read; persisted row values, Unicode spellings, and pricing stay unchanged.
   - Report, scan-baseline, and workspace reads decode stored usage rows as SQLite yields them, avoiding a second copy of the
@@ -706,6 +709,10 @@ The collapsed **Tool activity** section reads native operations only when expand
 durations, nonzero exits, tool errors and unknown outcomes, with All / Needs review / Slow filters and
 on-demand input/result previews. Hide personal information masks previews and disables detail reads.
 See the [tool activity contract and limits](spend-tool-activity.md). Billing totals and exports are unchanged.
+
+Cost project grouping never launches Git or inspects session folders under Desktop, Documents, Downloads,
+iCloud/CloudStorage, or `/Volumes`; those sessions retain their recorded directory. For unprotected linked
+worktrees, the local `.git` pointer identifies the source repository without accessing its target.
 
 Projects are grouped by account source and full directory identity, so equal folder names stay separate and
 renaming a project does not split its totals. Project and session rows use saved names from the selected Codex

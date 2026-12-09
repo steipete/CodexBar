@@ -244,6 +244,7 @@ public struct CostUsageFetcher: Sendable {
     package func loadTokenResult(
         provider: UsageProvider,
         claudeConfigDirectory: String? = nil,
+        claudeCostDeclarations: [ClaudeCostDeclaration] = [],
         environment: [String: String] = ProcessInfo.processInfo.environment,
         antigravityAdditionalProfileHomes: [String] = [],
         now: Date = Date(),
@@ -263,6 +264,11 @@ public struct CostUsageFetcher: Sendable {
         reportContext: CostUsageReportContext = .regular) async throws -> CostUsageTokenResult
     {
         var options = self.scannerOptions(calendar: calendar, includeOpenCodeLocalHistory: includeOpenCodeLocalHistory)
+        // Provider-specific by design: Claude account claims partition only the existing combined transcript scan.
+        if provider == .claude, claudeConfigDirectory == nil, !claudeCostDeclarations.isEmpty {
+            options = options ?? CostUsageScanner.Options()
+            options?.claudeCostDeclarations = claudeCostDeclarations
+        }
         // Provider-specific by design: explicit account roots never include ambient or swap history.
         if provider == .claude, let claudeConfigDirectory {
             let roots = ClaudeConfigPaths.costProjectsRoots(
@@ -1050,8 +1056,14 @@ public struct CostUsageFetcher: Sendable {
                 // The scanner can restore a previous cache scope after an incomplete root
                 // transition; carry the scope that the returned report actually represents.
                 piScope = piScanResult.scopeFingerprint
+                // Provider-specific by design: Pi has no Claude directory owner and stays in Unassigned.
+                let piDaily = provider == .claude ? CostUsageScanner.claudeUnassignedReport(
+                    piScanResult.report,
+                    declarations: options.scanOptions.claudeCostDeclarations,
+                    scannedRoots: CostUsageScanner.defaultClaudeProjectsRoots(options: options.scanOptions))
+                    : piScanResult.report
                 daily = CostUsageDailyReport.merged(
-                    [daily, piScanResult.report],
+                    [daily, piDaily],
                     calendar: options.scanOptions.calendar)
             }
             if provider == .codex || provider == .claude {
