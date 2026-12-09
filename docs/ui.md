@@ -138,6 +138,7 @@ Stacked rows with leading window labels align their values and meters after the 
 | Identity | Icon, Provider name, Account | Provider-scoped branding and identity |
 | Usage | Session %, Weekly %, Scoped weekly %, Auto %, Spend %, Usage bar | Window percentage or a compact three-glyph usage bar |
 | Usage | Named allowances (Cursor Grok Bot, Antigravity family five-hour and weekly quotas) | Own label and percentage; a saved selection shows a dash when unavailable |
+| Usage | Session pace, Weekly pace, Auto pace, Spend pace, named allowance pace (such as Gemini weekly) | Signed pace delta for that window. Named allowance pace is offered only for allowances with a known window length |
 | Usage | Session pace, Weekly pace, Auto pace, Spend pace | Signed pace delta for that window |
 | Time | Resets in, Reset at (automatic, Session, Weekly, Spend), Runs out | Selected-window relative reset, absolute reset, or pace estimate |
 | Money | Balance, Cost today, Cost (History window), Spend, Spend / budget | Provider balance or remaining credits, or local cost estimate. Cost (History window) is the total for the selected [History window](cost-reporting-periods.md), and cost thresholds compare that window's total. Spend and Spend / budget show the provider-reported amount spent, alone or against its budget |
@@ -149,10 +150,13 @@ currency symbol; credit-denominated caps have no currency prefix and no monetary
 reported period and becomes available after 1% of that period. Existing layouts are unchanged; new installs also
 include a **Spend over 90% used** conditional rule.
 
-Layouts, overrides, and rules are stored in V7. A build that reads V6 gets a projection that maps each extra separator
+Named allowance pace uses its own usage and reset window and stays unavailable when that allowance is unknown. Like Session and Auto pace, it updates with usage refreshes; it does not add a separate clock tick.
+
+Layouts, overrides, and rules are stored in V8. A build that reads V7 gets a projection that maps each named
+allowance pace to that allowance's percentage. A build that reads V6 gets a projection that maps each extra separator
 glyph to the separator dot, so the layout stays visible there. Older builds read a V5 projection without Spend tokens
 or rules; V4 and earlier projections retain their existing compatibility behavior. Returning restores the full layout
-when the older copy was unchanged. Edits in an older build take precedence, while untouched overrides and Spend rules survive;
+when the older copy was unchanged. Edits in an older build take precedence, while untouched overrides, named allowance pace rules, and Spend rules survive;
 clearing the older rule library deliberately clears all rules.
 
 The pace tokens render the same delta the menu card shows as "in deficit"/"in reserve", in the compact signed form the

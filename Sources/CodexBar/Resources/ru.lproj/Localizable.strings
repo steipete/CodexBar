@@ -1338,7 +1338,6 @@
 "5-hour usage" = "Использование за 5 часов";
 "7-day usage" = "Использование за 7 дней";
 "Total usage" = "Общее использование";
-"Total usage is unavailable. Sign in to Kimi in a browser or the Desktop app, then refresh." = "Общее использование недоступно. Войдите в Kimi в браузере или в приложении для компьютера и обновите.";
 "claude_oauth_keychain_access_disabled" = "Доступ к Keychain отключён, поэтому CodexBar не может прочитать данные входа в Claude.";
 "claude_oauth_keychain_access_revoked" = "Учётные данные OAuth Claude сейчас недоступны для CodexBar. Нажмите «Обновить», чтобы повторить попытку доступа, или переключите источник использования Claude на CLI/Web.";
 "claude_showing_last_known_usage" = "Показаны последние известные данные об использовании (получены %@).";
@@ -1583,7 +1582,6 @@
 "Gemini CLI login is no longer supported" = "Логин Gemini CLI больше не поддерживается.";
 "Gemini CLI migration" = "Миграция Gemini CLI";
 "Gemini app" = "Приложение Gemini";
-"Google requires browser verification. Open gemini.google.com/usage in your signed-in browser, then refresh." = "Google требует проверки в браузере. Откройте gemini.google.com/usage в браузере, где выполнен вход в аккаунт, затем обновите данные.";
 "Gemini CLI" = "Gemini CLI";
 "Gemini app limits use your browser account and are separate from Gemini CLI quotas." = "Лимиты приложения Gemini применяются к вашему аккаунту в браузере и учитываются отдельно от квот Gemini CLI.";
 "Generated locally by CodexBar · Data through %@" = "Создано локально с помощью CodexBar · Данные на %@";
@@ -2633,9 +2631,9 @@
 "MiMo request failed. Try refreshing later." = "Запрос к MiMo не выполнен. Попробуйте обновить позже.";
 "Skip cost refresh" = "Пропустить обновление стоимости";
 
+"Large models (monthly)" = "Большие модели (за месяц)";
+"Google requires browser verification. Open gemini.google.com/usage in your signed-in browser, then refresh." = "Google требует проверки в браузере. Откройте gemini.google.com/usage в браузере, где выполнен вход в аккаунт, затем обновите данные.";
 "≈ %@ credits/day" = "≈ %@ кредитов/день";
-
-"Claude/GPT" = "Claude/GPT";
 "cycle_provider_shortcut_title" = "Переключить провайдера";
 "cycle_provider_shortcut_subtitle" = "Меняет свёрнутый значок при объединении значков и текущем выборе. Меню остаётся закрытым, а фокус — в вашем приложении.";
 "Show fewer accounts" = "Показать меньше аккаунтов";
@@ -2644,8 +2642,6 @@
 "Morse is rate limiting requests. Try again later." = "Morse ограничивает частоту запросов. Повторите попытку позже.";
 "Morse request failed. Try refreshing later." = "Запрос к Morse не выполнен. Попробуйте обновить позже.";
 "Morse returned an unrecognized response. Update CodexBar and try again." = "Morse вернул неизвестный ответ. Обновите CodexBar и повторите попытку.";
-"CLI statusLine (local snapshot)" = "statusLine CLI (локальный снимок)";
-"Set agy’s statusLine command to codexbar antigravity-statusline. The menu shows the last quota received from the CLI." = "Укажите codexbar antigravity-statusline как команду statusLine в agy. В меню появится последняя квота, полученная от CLI.";
 "cache_savings_title" = "Экономия кеша по прайс-листу API";
 "cache_savings_help" = "Оценка тех же запросов как обычного ввода по прайс-листу API, отдельно от подписки. Для неизвестного срока записи кеша применяется часовой тариф. Запросы без цены или без тарифа API исключены.";
 "cache_savings_ratio" = "Экономия / стоимость API тех же запросов: %@×.";
@@ -2656,13 +2652,19 @@
 "Shared" = "Общие";
 "Unassigned" = "Без назначения";
 "claude_cost_unlisted_account" = "Аккаунт вне списка %@";
-"Waiting for an agy statusLine quota. Configure codexbar antigravity-statusline and open agy." = "Ожидание данных о квоте agy statusLine. Настройте codexbar antigravity-statusline и откройте agy.";
-"The Antigravity statusLine quota snapshot could not be read." = "Не удалось прочитать снимок квоты Antigravity statusLine.";
+"Total usage is unavailable. Sign in to Kimi in a browser or the Desktop app, then refresh." = "Общее использование недоступно. Войдите в Kimi в браузере или в приложении для компьютера и обновите.";
 "Weekly reset" = "Еженедельный сброс";
 "G W" = "G Н";
 "C/G W" = "C/G Н";
 "Gemini weekly" = "Gemini за неделю";
 "Claude/GPT weekly" = "Claude/GPT за неделю";
+"Gemini 5-hour" = "Gemini за 5 часов";
+"Claude/GPT 5-hour" = "Claude/GPT за 5 часов";
+"Claude/GPT" = "Claude/GPT";
+"CLI statusLine (local snapshot)" = "statusLine CLI (локальный снимок)";
+"Set agy’s statusLine command to codexbar antigravity-statusline. The menu shows the last quota received from the CLI." = "Укажите codexbar antigravity-statusline как команду statusLine в agy. В меню появится последняя квота, полученная от CLI.";
+"Waiting for an agy statusLine quota. Configure codexbar antigravity-statusline and open agy." = "Ожидание данных о квоте agy statusLine. Настройте codexbar antigravity-statusline и откройте agy.";
+"The Antigravity statusLine quota snapshot could not be read." = "Не удалось прочитать снимок квоты Antigravity statusLine.";
 "Mistral API mode cannot use a saved cookie account. Remove the account selection." = "Режим API Mistral не может использовать сохранённую учётную запись с cookie. Отмените выбор учётной записи.";
 "Set MISTRAL_API_KEY or the Mistral provider's apiKey to read allowances." = "Задайте MISTRAL_API_KEY или apiKey провайдера Mistral для получения квот.";
 "The Mistral API key is malformed." = "Неверный формат ключа API Mistral.";
@@ -2670,6 +2672,3 @@
 "Mistral's billing API did not return usable allowances." = "API биллинга Mistral не вернул пригодные данные о квотах.";
 "Could not reach the Mistral billing API." = "Не удалось подключиться к API биллинга Mistral.";
 "Mistral billing budget request failed." = "Не удалось получить бюджет биллинга Mistral.";
-"Large models (monthly)" = "Большие модели (за месяц)";
-"Gemini 5-hour" = "Gemini за 5 часов";
-"Claude/GPT 5-hour" = "Claude/GPT за 5 часов";

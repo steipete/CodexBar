@@ -43,6 +43,30 @@ struct MenuBarLayoutNamedExtraTests {
         #expect(layout.v3Compatible() == .defaultLayout)
     }
 
+    @Test
+    func `Antigravity offers a pace chip for each known family allowance`() throws {
+        let json = antigravityQuotaSummaryJSON(
+            geminiSession: 0.1, geminiWeekly: 0.8, claudeSession: 0.2, claudeWeekly: 0.6)
+        let snapshot = try AntigravityStatusProbe.parseQuotaSummaryResponse(Data(json.utf8)).toUsageSnapshot()
+        let tokens = MenuBarLayoutNamedExtra.availablePaceTokens(provider: .antigravity, snapshot: snapshot)
+        #expect(tokens == [
+            .extraPace(id: "antigravity-quota-summary-gemini-5h"),
+            .extraPace(id: "antigravity-quota-summary-gemini-weekly"),
+            .extraPace(id: "antigravity-quota-summary-3p-5h"),
+            .extraPace(id: "antigravity-quota-summary-3p-weekly"),
+        ])
+        #expect(tokens.map { $0.editorLabel(provider: .antigravity) } == [
+            "Gemini 5-hour pace",
+            "Gemini weekly pace",
+            "Claude/GPT 5-hour pace",
+            "Claude/GPT weekly pace",
+        ])
+        let palette = MenuBarLayoutPaletteTokens.usage(provider: .antigravity, snapshot: snapshot)
+        #expect(palette.suffix(tokens.count) == tokens[...])
+        let layout = MenuBarLayout(lines: [tokens])
+        #expect(try JSONDecoder().decode(MenuBarLayout.self, from: JSONEncoder().encode(layout)) == layout)
+    }
+
     @Test(arguments: [false, true])
     func `Antigravity weekly choices omit unknown and synthetic allowances`(synthetic: Bool) {
         let window = RateWindow(
@@ -61,6 +85,7 @@ struct MenuBarLayoutNamedExtraTests {
                 usageKnown: synthetic)],
             updatedAt: Date())
         #expect(MenuBarLayoutNamedExtra.availableTokens(provider: .antigravity, snapshot: snapshot).isEmpty)
+        #expect(MenuBarLayoutNamedExtra.availablePaceTokens(provider: .antigravity, snapshot: snapshot).isEmpty)
     }
 
     @Test

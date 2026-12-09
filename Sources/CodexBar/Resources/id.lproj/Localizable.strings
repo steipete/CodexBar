@@ -1341,7 +1341,6 @@
 "5-hour usage" = "Penggunaan 5 jam";
 "7-day usage" = "Penggunaan 7 hari";
 "Total usage" = "Total penggunaan";
-"Total usage is unavailable. Sign in to Kimi in a browser or the Desktop app, then refresh." = "Total penggunaan tidak tersedia. Masuk ke Kimi di browser atau aplikasi desktop, lalu segarkan.";
 "claude_oauth_keychain_access_disabled" = "Akses Keychain dinonaktifkan, sehingga CodexBar tidak dapat membaca informasi masuk Claude.";
 "claude_oauth_keychain_access_revoked" = "Kredensial OAuth Claude saat ini tidak dapat diakses oleh CodexBar. Klik Segarkan untuk mencoba mengaksesnya lagi, atau ubah sumber penggunaan Claude ke CLI/Web.";
 "claude_showing_last_known_usage" = "Menampilkan penggunaan terakhir yang diketahui, diambil %@.";
@@ -1586,7 +1585,6 @@
 "Gemini CLI login is no longer supported" = "Login Gemini CLI tidak lagi didukung";
 "Gemini CLI migration" = "Migrasi Gemini CLI";
 "Gemini app" = "Aplikasi Gemini";
-"Google requires browser verification. Open gemini.google.com/usage in your signed-in browser, then refresh." = "Google memerlukan verifikasi di browser. Buka gemini.google.com/usage di browser tempat Anda masuk, lalu segarkan.";
 "Gemini CLI" = "Gemini CLI";
 "Gemini app limits use your browser account and are separate from Gemini CLI quotas." = "Batas aplikasi Gemini berlaku untuk akun peramban Anda dan terpisah dari kuota Gemini CLI.";
 "Generated locally by CodexBar · Data through %@" = "Dibuat secara lokal oleh CodexBar · Data per %@";
@@ -2634,9 +2632,9 @@
 "MiMo request failed. Try refreshing later." = "Permintaan MiMo gagal. Coba segarkan lagi nanti.";
 "Skip cost refresh" = "Lewati pembaruan biaya";
 
+"Large models (monthly)" = "Model besar (bulanan)";
+"Google requires browser verification. Open gemini.google.com/usage in your signed-in browser, then refresh." = "Google memerlukan verifikasi di browser. Buka gemini.google.com/usage di browser tempat Anda masuk, lalu segarkan.";
 "≈ %@ credits/day" = "≈ %@ kredit/hari";
-
-"Claude/GPT" = "Claude/GPT";
 "cycle_provider_shortcut_title" = "Ganti penyedia";
 "cycle_provider_shortcut_subtitle" = "Mengganti ikon yang diciutkan saat Gabungkan Ikon dan Pilihan saat ini digunakan. Menu tetap tertutup dan aplikasi Anda tetap aktif.";
 "Show fewer accounts" = "Tampilkan lebih sedikit akun";
@@ -2645,8 +2643,6 @@
 "Morse is rate limiting requests. Try again later." = "Morse membatasi frekuensi permintaan. Coba lagi nanti.";
 "Morse request failed. Try refreshing later." = "Permintaan Morse gagal. Coba segarkan lagi nanti.";
 "Morse returned an unrecognized response. Update CodexBar and try again." = "Morse mengembalikan respons yang tidak dikenali. Perbarui CodexBar dan coba lagi.";
-"CLI statusLine (local snapshot)" = "statusLine CLI (salinan lokal)";
-"Set agy’s statusLine command to codexbar antigravity-statusline. The menu shows the last quota received from the CLI." = "Atur perintah statusLine agy ke codexbar antigravity-statusline. Menu menampilkan kuota terakhir yang diterima dari CLI.";
 "cache_savings_title" = "Penghematan cache dengan harga daftar API";
 "cache_savings_help" = "Perkiraan prompt yang sama ditagih sebagai input biasa dengan harga daftar API, terpisah dari biaya langganan. Durasi penulisan cache yang tidak diketahui memakai tarif satu jam. Permintaan tanpa harga atau tanpa harga API dikecualikan.";
 "cache_savings_ratio" = "Penghematan / biaya API permintaan yang sama: %@×.";
@@ -2657,13 +2653,19 @@
 "Shared" = "Bersama";
 "Unassigned" = "Belum ditetapkan";
 "claude_cost_unlisted_account" = "Akun tidak terdaftar %@";
-"Waiting for an agy statusLine quota. Configure codexbar antigravity-statusline and open agy." = "Menunggu kuota agy statusLine. Konfigurasikan codexbar antigravity-statusline lalu buka agy.";
-"The Antigravity statusLine quota snapshot could not be read." = "Snapshot kuota Antigravity statusLine tidak dapat dibaca.";
+"Total usage is unavailable. Sign in to Kimi in a browser or the Desktop app, then refresh." = "Total penggunaan tidak tersedia. Masuk ke Kimi di browser atau aplikasi desktop, lalu segarkan.";
 "Weekly reset" = "Reset mingguan";
 "G W" = "G M";
 "C/G W" = "C/G M";
 "Gemini weekly" = "Gemini mingguan";
 "Claude/GPT weekly" = "Claude/GPT mingguan";
+"Gemini 5-hour" = "Gemini 5 jam";
+"Claude/GPT 5-hour" = "Claude/GPT 5 jam";
+"Claude/GPT" = "Claude/GPT";
+"CLI statusLine (local snapshot)" = "statusLine CLI (salinan lokal)";
+"Set agy’s statusLine command to codexbar antigravity-statusline. The menu shows the last quota received from the CLI." = "Atur perintah statusLine agy ke codexbar antigravity-statusline. Menu menampilkan kuota terakhir yang diterima dari CLI.";
+"Waiting for an agy statusLine quota. Configure codexbar antigravity-statusline and open agy." = "Menunggu kuota agy statusLine. Konfigurasikan codexbar antigravity-statusline lalu buka agy.";
+"The Antigravity statusLine quota snapshot could not be read." = "Snapshot kuota Antigravity statusLine tidak dapat dibaca.";
 "Mistral API mode cannot use a saved cookie account. Remove the account selection." = "Mode API Mistral tidak dapat menggunakan akun cookie tersimpan. Batalkan pemilihan akun.";
 "Set MISTRAL_API_KEY or the Mistral provider's apiKey to read allowances." = "Atur MISTRAL_API_KEY atau apiKey penyedia Mistral untuk membaca kuota.";
 "The Mistral API key is malformed." = "Format kunci API Mistral tidak valid.";
@@ -2671,6 +2673,3 @@
 "Mistral's billing API did not return usable allowances." = "API penagihan Mistral tidak mengembalikan kuota yang dapat digunakan.";
 "Could not reach the Mistral billing API." = "Tidak dapat menghubungi API penagihan Mistral.";
 "Mistral billing budget request failed." = "Permintaan anggaran penagihan Mistral gagal.";
-"Large models (monthly)" = "Model besar (bulanan)";
-"Gemini 5-hour" = "Gemini 5 jam";
-"Claude/GPT 5-hour" = "Claude/GPT 5 jam";

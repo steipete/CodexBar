@@ -1337,7 +1337,6 @@
 "5-hour usage" = "5-Stunden-Nutzung";
 "7-day usage" = "7-Tage-Nutzung";
 "Total usage" = "Gesamtnutzung";
-"Total usage is unavailable. Sign in to Kimi in a browser or the Desktop app, then refresh." = "Die Gesamtnutzung ist nicht verfügbar. Melden Sie sich in einem Browser oder in der Desktop-App bei Kimi an und aktualisieren Sie anschließend.";
 "claude_oauth_keychain_access_disabled" = "Der Keychain-Zugriff ist deaktiviert, daher kann CodexBar die Anmeldedaten von Claude nicht lesen.";
 "claude_oauth_keychain_access_revoked" = "CodexBar kann derzeit nicht auf die OAuth-Anmeldedaten von Claude zugreifen. Klicken Sie auf „Aktualisieren“, um den Zugriff erneut zu versuchen, oder stellen Sie die Claude-Nutzungsquelle auf CLI/Web um.";
 "claude_showing_last_known_usage" = "Letzte bekannte Nutzung wird angezeigt (erfasst: %@).";
@@ -1582,7 +1581,6 @@
 "Gemini CLI login is no longer supported" = "Die Gemini CLI-Anmeldung wird nicht mehr unterstützt";
 "Gemini CLI migration" = "Gemini CLI-Migration";
 "Gemini app" = "Gemini-App";
-"Google requires browser verification. Open gemini.google.com/usage in your signed-in browser, then refresh." = "Google erfordert eine Bestätigung im Browser. Öffne gemini.google.com/usage in deinem angemeldeten Browser und aktualisiere anschließend.";
 "Gemini CLI" = "Gemini CLI";
 "Gemini app limits use your browser account and are separate from Gemini CLI quotas." = "Die Limits der Gemini-App beziehen sich auf Ihr Konto im Browser und sind von den Kontingenten von Gemini CLI getrennt.";
 "Generated locally by CodexBar · Data through %@" = "Lokal erstellt mit CodexBar · Datenstand %@";
@@ -2630,9 +2628,9 @@
 "MiMo request failed. Try refreshing later." = "Die Anfrage an MiMo ist fehlgeschlagen. Versuche es später erneut.";
 "Skip cost refresh" = "Kostenaktualisierung überspringen";
 
+"Large models (monthly)" = "Große Modelle (monatlich)";
+"Google requires browser verification. Open gemini.google.com/usage in your signed-in browser, then refresh." = "Google erfordert eine Bestätigung im Browser. Öffne gemini.google.com/usage in deinem angemeldeten Browser und aktualisiere anschließend.";
 "≈ %@ credits/day" = "≈ %@ Credits/Tag";
-
-"Claude/GPT" = "Claude/GPT";
 "cycle_provider_shortcut_title" = "Anbieter durchschalten";
 "cycle_provider_shortcut_subtitle" = "Wechselt das eingeklappte Symbol bei zusammengeführten Symbolen und aktueller Auswahl. Das Menü bleibt geschlossen und Ihre App behält den Fokus.";
 "Show fewer accounts" = "Weniger Konten anzeigen";
@@ -2641,8 +2639,6 @@
 "Morse is rate limiting requests. Try again later." = "Morse begrenzt die Anzahl der Anfragen. Versuche es später erneut.";
 "Morse request failed. Try refreshing later." = "Die Anfrage an Morse ist fehlgeschlagen. Versuche es später erneut.";
 "Morse returned an unrecognized response. Update CodexBar and try again." = "Morse hat eine unbekannte Antwort zurückgegeben. Aktualisiere CodexBar und versuche es erneut.";
-"CLI statusLine (local snapshot)" = "CLI-statusLine (lokaler Stand)";
-"Set agy’s statusLine command to codexbar antigravity-statusline. The menu shows the last quota received from the CLI." = "Legen Sie codexbar antigravity-statusline als statusLine-Befehl für agy fest. Das Menü zeigt das zuletzt von der CLI gemeldete Kontingent.";
 "cache_savings_title" = "Cache-Ersparnis zu API-Listenpreisen";
 "cache_savings_help" = "Schätzung für dieselben Prompts als normale Eingabe zu API-Listenpreisen, unabhängig von Abogebühren. Bei unbekannter Cache-Schreibdauer gilt der Stundentarif. Anfragen ohne Preis oder API-Bepreisung sind ausgeschlossen.";
 "cache_savings_ratio" = "Ersparnis / Kosten derselben API-bepreisten Anfragen: %@×.";
@@ -2653,13 +2649,19 @@
 "Shared" = "Geteilt";
 "Unassigned" = "Nicht zugeordnet";
 "claude_cost_unlisted_account" = "Nicht aufgeführtes Konto %@";
-"Waiting for an agy statusLine quota. Configure codexbar antigravity-statusline and open agy." = "Warten auf ein Kontingent von agy statusLine. Richten Sie codexbar antigravity-statusline ein und öffnen Sie agy.";
-"The Antigravity statusLine quota snapshot could not be read." = "Der Kontingent-Snapshot von Antigravity statusLine konnte nicht gelesen werden.";
+"Total usage is unavailable. Sign in to Kimi in a browser or the Desktop app, then refresh." = "Die Gesamtnutzung ist nicht verfügbar. Melden Sie sich in einem Browser oder in der Desktop-App bei Kimi an und aktualisieren Sie anschließend.";
 "Weekly reset" = "Wöchentliche Zurücksetzung";
 "G W" = "G W";
 "C/G W" = "C/G W";
 "Gemini weekly" = "Gemini wöchentlich";
 "Claude/GPT weekly" = "Claude/GPT wöchentlich";
+"Gemini 5-hour" = "Gemini 5 Stunden";
+"Claude/GPT 5-hour" = "Claude/GPT 5 Stunden";
+"Claude/GPT" = "Claude/GPT";
+"CLI statusLine (local snapshot)" = "CLI-statusLine (lokaler Stand)";
+"Set agy’s statusLine command to codexbar antigravity-statusline. The menu shows the last quota received from the CLI." = "Legen Sie codexbar antigravity-statusline als statusLine-Befehl für agy fest. Das Menü zeigt das zuletzt von der CLI gemeldete Kontingent.";
+"Waiting for an agy statusLine quota. Configure codexbar antigravity-statusline and open agy." = "Warten auf ein Kontingent von agy statusLine. Richten Sie codexbar antigravity-statusline ein und öffnen Sie agy.";
+"The Antigravity statusLine quota snapshot could not be read." = "Der Kontingent-Snapshot von Antigravity statusLine konnte nicht gelesen werden.";
 "Mistral API mode cannot use a saved cookie account. Remove the account selection." = "Der Mistral-API-Modus kann kein gespeichertes Cookie-Konto verwenden. Heben Sie die Kontoauswahl auf.";
 "Set MISTRAL_API_KEY or the Mistral provider's apiKey to read allowances." = "Setzen Sie MISTRAL_API_KEY oder apiKey des Mistral-Anbieters, um Kontingente abzurufen.";
 "The Mistral API key is malformed." = "Der Mistral-API-Schlüssel ist falsch formatiert.";
@@ -2667,6 +2669,3 @@
 "Mistral's billing API did not return usable allowances." = "Die Mistral-Abrechnungs-API hat keine verwendbaren Kontingente zurückgegeben.";
 "Could not reach the Mistral billing API." = "Die Mistral-Abrechnungs-API konnte nicht erreicht werden.";
 "Mistral billing budget request failed." = "Die Anfrage nach dem Mistral-Abrechnungsbudget ist fehlgeschlagen.";
-"Large models (monthly)" = "Große Modelle (monatlich)";
-"Gemini 5-hour" = "Gemini 5 Stunden";
-"Claude/GPT 5-hour" = "Claude/GPT 5 Stunden";
