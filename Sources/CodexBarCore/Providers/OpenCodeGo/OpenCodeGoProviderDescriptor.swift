@@ -216,10 +216,6 @@ struct OpenCodeGoLocalUsageFetchStrategy: ProviderFetchStrategy {
         self.localHistoryJoinTimeout = localHistoryJoinTimeout
     }
 
-    func isAvailable(_: ProviderFetchContext) async -> Bool {
-        true
-    }
-
     func fetch(_ context: ProviderFetchContext) async throws -> ProviderFetchResult {
         try Task.checkCancellation()
         let scan = Task { try await self.localSnapshotLoader(context) }
@@ -411,10 +407,6 @@ struct OpenCodeGoAPIUsageFetchStrategy: ProviderFetchStrategy {
     {
         self.cliCredentialLoader = cliCredentialLoader
         self.usageFetcher = usageFetcher
-    }
-
-    func isAvailable(_: ProviderFetchContext) async -> Bool {
-        true
     }
 
     func fetch(_ context: ProviderFetchContext) async throws -> ProviderFetchResult {
