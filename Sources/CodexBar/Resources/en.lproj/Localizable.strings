@@ -682,6 +682,8 @@
 /* Advanced Pane */
 "section_keyboard_shortcut" = "Keyboard shortcut";
 "open_menu_shortcut_title" = "Open menu";
+"cycle_provider_shortcut_title" = "Cycle provider";
+"cycle_provider_shortcut_subtitle" = "Cycles the collapsed icon with Merge Icons and Current selection. Keeps the menu closed and your app focused.";
 "open_menu_shortcut_subtitle" = "Trigger the menu bar menu from anywhere.";
 "record_shortcut" = "Record Shortcut";
 "press_shortcut" = "Press Shortcut";
@@ -1708,6 +1710,7 @@
 "%d DAYS" = "%d DAYS";
 "%d days" = "%d days";
 "%d more accounts ready" = "%d more accounts ready";
+"Show fewer accounts" = "Show fewer accounts";
 "%d percent" = "%d percent";
 "%d subscriptions" = "%d subscriptions";
 "%d-DAY SPEND" = "%d-DAY SPEND";
@@ -1823,7 +1826,6 @@
 "Gemini CLI login is no longer supported" = "Gemini CLI login is no longer supported";
 "Gemini CLI migration" = "Gemini CLI migration";
 "Gemini app" = "Gemini app";
-"Google requires browser verification. Open gemini.google.com/usage in your signed-in browser, then refresh." = "Google requires browser verification. Open gemini.google.com/usage in your signed-in browser, then refresh.";
 "Gemini CLI" = "Gemini CLI";
 "Gemini app limits use your browser account and are separate from Gemini CLI quotas." = "Gemini app limits use your browser account and are separate from Gemini CLI quotas.";
 "Generated locally by CodexBar · Data through %@" = "Generated locally by CodexBar · Data through %@";
@@ -2728,6 +2730,7 @@
 "Cached input is included in input; reasoning is included in output." = "Cached input is included in input; reasoning is included in output.";
 "Recent activity" = "Recent activity";
 "Sort by" = "Sort by";
+"Weekly reset" = "Weekly reset";
 "Ascending" = "Ascending";
 "Descending" = "Descending";
 "Each turn includes its recorded model calls within this period. Messages sharing a turn cannot be priced separately." = "Each turn includes its recorded model calls within this period. Messages sharing a turn cannot be priced separately.";
@@ -2872,9 +2875,23 @@
 "TrustedRouter is rate limiting requests. Try again later." = "TrustedRouter is rate limiting requests. Try again later.";
 "TrustedRouter request failed. Try refreshing later." = "TrustedRouter request failed. Try refreshing later.";
 "TrustedRouter returned an unrecognized response. Update CodexBar and try again." = "TrustedRouter returned an unrecognized response. Update CodexBar and try again.";
+
+"Morse" = "Morse";
+"Show Morse usage" = "Show Morse usage";
+"Morse is rate limiting requests. Try again later." = "Morse is rate limiting requests. Try again later.";
+"Morse request failed. Try refreshing later." = "Morse request failed. Try refreshing later.";
+"Morse returned an unrecognized response. Update CodexBar and try again." = "Morse returned an unrecognized response. Update CodexBar and try again.";
+
 "MiMo returned an unrecognized response. Update CodexBar and try again." = "MiMo returned an unrecognized response. Update CodexBar and try again.";
 "China mainland" = "China mainland";
 "Singapore" = "Singapore";
 "MiMo is rate limiting requests. Try again later." = "MiMo is rate limiting requests. Try again later.";
 "MiMo request failed. Try refreshing later." = "MiMo request failed. Try refreshing later.";
 "Skip cost refresh" = "Skip cost refresh";
+"G W" = "G W";
+"C/G W" = "C/G W";
+"Gemini weekly" = "Gemini weekly";
+"Claude/GPT weekly" = "Claude/GPT weekly";
+"Total usage is unavailable. Sign in to Kimi in a browser or the Desktop app, then refresh." = "Total usage is unavailable. Sign in to Kimi in a browser or the Desktop app, then refresh.";
+"Google requires browser verification. Open gemini.google.com/usage in your signed-in browser, then refresh." = "Google requires browser verification. Open gemini.google.com/usage in your signed-in browser, then refresh.";
+"≈ %@ credits/day" = "≈ %@ credits/day";

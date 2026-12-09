@@ -14,14 +14,6 @@ struct AntigravityProviderImplementation: ProviderImplementation {
     }
 
     @MainActor
-    func observeSettings(_ settings: SettingsStore) {
-        _ = settings.antigravityAdditionalProfileHomes
-        _ = settings.antigravityUsageDataSource
-        _ = settings.antigravityPrioritizeExhaustedQuotas
-        _ = settings.tokenAccountsData(for: .antigravity)
-    }
-
-    @MainActor
     func defaultSourceLabel(context: ProviderSourceLabelContext) -> String? {
         context.settings.antigravityUsageDataSource.rawValue
     }

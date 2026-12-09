@@ -687,6 +687,8 @@
 /* Advanced Pane */
 "section_keyboard_shortcut" = "Phím tắt";
 "open_menu_shortcut_title" = "Mở menu";
+"cycle_provider_shortcut_title" = "Chuyển nhà cung cấp";
+"cycle_provider_shortcut_subtitle" = "Chuyển biểu tượng thu gọn khi dùng Gộp biểu tượng và Lựa chọn hiện tại. Giữ menu đóng và ứng dụng của bạn được tập trung.";
 "open_menu_shortcut_subtitle" = "Kích hoạt menu thanh menu từ mọi nơi.";
 "record_shortcut" = "Ghi phím tắt";
 "press_shortcut" = "Nhấn phím tắt";
@@ -1704,6 +1706,7 @@
 "%d DAYS" = "%d NGÀY";
 "%d days" = "%d ngày";
 "%d more accounts ready" = "%d sẵn sàng thêm tài khoản";
+"Show fewer accounts" = "Hiển thị ít tài khoản hơn";
 "%d percent" = "%d phần trăm";
 "%d subscriptions" = "%d gói đăng ký";
 "%d-DAY SPEND" = "%d-NGÀY CHI TIÊU";
@@ -1819,7 +1822,6 @@
 "Gemini CLI login is no longer supported" = "Đăng nhập Gemini CLI không còn được hỗ trợ";
 "Gemini CLI migration" = "Di chuyển Gemini CLI";
 "Gemini app" = "Ứng dụng Gemini";
-"Google requires browser verification. Open gemini.google.com/usage in your signed-in browser, then refresh." = "Google yêu cầu xác minh trong trình duyệt. Mở gemini.google.com/usage trong trình duyệt đã đăng nhập, rồi làm mới.";
 "Gemini CLI" = "Gemini CLI";
 "Gemini app limits use your browser account and are separate from Gemini CLI quotas." = "Giới hạn của ứng dụng Gemini áp dụng cho tài khoản của bạn trong trình duyệt và tách biệt với hạn mức của Gemini CLI.";
 "Generated locally by CodexBar · Data through %@" = "Được tạo cục bộ bởi CodexBar · Dữ liệu đến %@";
@@ -2722,6 +2724,7 @@
 "Cached input is included in input; reasoning is included in output." = "Đầu vào được lưu đệm đã nằm trong đầu vào; token suy luận đã nằm trong đầu ra.";
 "Recent activity" = "Hoạt động gần đây";
 "Sort by" = "Sắp xếp theo";
+"Weekly reset" = "Đặt lại hằng tuần";
 "Ascending" = "Tăng dần";
 "Descending" = "Giảm dần";
 "Each turn includes its recorded model calls within this period. Messages sharing a turn cannot be priced separately." = "Mỗi lượt gồm các yêu cầu mô hình được ghi trong khoảng thời gian này. Không thể tính phí riêng từng tin nhắn trong cùng một lượt.";
@@ -2868,9 +2871,23 @@
 "TrustedRouter is rate limiting requests. Try again later." = "TrustedRouter đang giới hạn tần suất yêu cầu. Hãy thử lại sau.";
 "TrustedRouter request failed. Try refreshing later." = "Yêu cầu TrustedRouter không thành công. Hãy thử làm mới sau.";
 "TrustedRouter returned an unrecognized response. Update CodexBar and try again." = "TrustedRouter trả về phản hồi không nhận dạng được. Hãy cập nhật CodexBar rồi thử lại.";
+
+"Morse" = "Morse";
+"Show Morse usage" = "Hiển thị mức sử dụng Morse";
+"Morse is rate limiting requests. Try again later." = "Morse đang giới hạn tần suất yêu cầu. Hãy thử lại sau.";
+"Morse request failed. Try refreshing later." = "Yêu cầu Morse không thành công. Hãy thử làm mới sau.";
+"Morse returned an unrecognized response. Update CodexBar and try again." = "Morse trả về phản hồi không nhận dạng được. Hãy cập nhật CodexBar rồi thử lại.";
+
 "MiMo returned an unrecognized response. Update CodexBar and try again." = "MiMo trả về phản hồi không nhận dạng được. Hãy cập nhật CodexBar rồi thử lại.";
 "China mainland" = "Trung Quốc đại lục";
 "Singapore" = "Singapore";
 "MiMo is rate limiting requests. Try again later." = "MiMo đang giới hạn tần suất yêu cầu. Hãy thử lại sau.";
 "MiMo request failed. Try refreshing later." = "Yêu cầu MiMo không thành công. Hãy thử làm mới sau.";
 "Skip cost refresh" = "Bỏ qua làm mới chi phí";
+"G W" = "G tuần";
+"C/G W" = "C/G tuần";
+"Gemini weekly" = "Gemini hằng tuần";
+"Claude/GPT weekly" = "Claude/GPT hằng tuần";
+"Total usage is unavailable. Sign in to Kimi in a browser or the Desktop app, then refresh." = "Tổng mức sử dụng không khả dụng. Đăng nhập Kimi trên trình duyệt hoặc ứng dụng máy tính rồi làm mới.";
+"Google requires browser verification. Open gemini.google.com/usage in your signed-in browser, then refresh." = "Google yêu cầu xác minh trong trình duyệt. Mở gemini.google.com/usage trong trình duyệt đã đăng nhập, rồi làm mới.";
+"≈ %@ credits/day" = "≈ %@ tín dụng/ngày";
