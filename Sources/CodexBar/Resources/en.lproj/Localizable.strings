@@ -17,7 +17,6 @@
 "30d" = "30d";
 "7d" = "7d";
 "90d" = "90d";
-"A managed Codex login is already running. Wait for it to finish before adding " = "A managed Codex login is already running. Wait for it to finish before adding ";
 "API key" = "API key";
 
 /* Future AGI provider */
@@ -43,14 +42,10 @@
 "All" = "All";
 "Always allow prompts" = "Always allow prompts";
 "Animation pattern" = "Animation pattern";
-"Antigravity login is managed in the app" = "Antigravity login is managed in the app";
-"Applies only to the Security.framework OAuth keychain reader." = "Applies only to the Security.framework OAuth keychain reader.";
 "Alternatively, set a custom path in Settings." = "Alternatively, set a custom path in Settings.";
 "Auto falls back to the next source if the preferred one fails." = "Auto falls back to the next source if the preferred one fails.";
 "Auto uses API first, then falls back to CLI on auth failures." = "Auto uses API first, then falls back to CLI on auth failures.";
 "Auto-detect" = "Auto-detect";
-"Auto-refresh is off; use the menu's Refresh command." = "Auto-refresh is off; use the menu's Refresh command.";
-"Auto-refresh: hourly · Timeout: 10m" = "Auto-refresh: hourly · Timeout: 10m";
 "Automatic" = "Automatic";
 "Automatic imports browser cookies and WorkOS tokens." = "Automatic imports browser cookies and WorkOS tokens.";
 "Automatic imports browser cookies and local storage tokens." = "Automatic imports browser cookies and local storage tokens.";
@@ -62,10 +57,6 @@
 "Automatic imports browser cookies or stored sessions." = "Automatic imports browser cookies or stored sessions.";
 "Automatic imports browser cookies." = "Automatic imports browser cookies.";
 "Automatically imports browser session cookie." = "Automatically imports browser session cookie.";
-"Automatically opens CodexBar when you start your Mac." = "Automatically opens CodexBar when you start your Mac.";
-"Automation" = "Automation";
-"Average (\\(label1) + \\(label2))" = "Average (\\(label1) + \\(label2))";
-"Average (\\(metadata.sessionLabel) + \\(metadata.weeklyLabel))" = "Average (\\(metadata.sessionLabel) + \\(metadata.weeklyLabel))";
 "Avoid Keychain prompts" = "Avoid Keychain prompts";
 "Balance" = "Balance";
 "Cloud credits" = "Cloud credits";
@@ -73,28 +64,18 @@
 "Battery Saver" = "Battery Saver";
 "Bordered" = "Bordered";
 "Build" = "Build";
-"Built \\(buildTimestamp)" = "Built \\(buildTimestamp)";
 "Buy Credits..." = "Buy Credits...";
-"Buy Credits…" = "Buy Credits…";
-"CLI paths" = "CLI paths";
 "CLI sessions" = "CLI sessions";
 "Caches" = "Caches";
 "Cancel" = "Cancel";
 "Check for Updates…" = "Check for Updates…";
 "Check for updates automatically" = "Check for updates automatically";
-"Check if you like your agents having some fun up there." = "Check if you like your agents having some fun up there.";
-"Check provider status" = "Check provider status";
 "Choose a supported browser so CodexBar can read the matching account." = "Choose a supported browser so CodexBar can read the matching account.";
 "Choose Codex workspace" = "Choose Codex workspace";
 "Choose Cursor account" = "Choose Cursor account";
 "Choose the MiniMax host (global .io or China mainland .com)." = "Choose the MiniMax host (global .io or China mainland .com).";
-"Choose up to " = "Choose up to ";
-"Choose up to \\(Self.maxOverviewProviders) providers" = "Choose up to \\(Self.maxOverviewProviders) providers";
-"Choose up to \\(count) providers" = "Choose up to \\(count) providers";
-"Choose what to show in the menu bar (Pace shows usage vs. expected)." = "Choose what to show in the menu bar (Pace shows usage vs. expected).";
 "Choose which Codex account CodexBar should follow." = "Choose which Codex account CodexBar should follow.";
 "Choose which Cursor account CodexBar should use." = "Choose which Cursor account CodexBar should use.";
-"Choose which window drives the menu bar percent." = "Choose which window drives the menu bar percent.";
 "Chrome" = "Chrome";
 "Claude CLI not found" = "Claude CLI not found";
 "Claude binary" = "Claude binary";
@@ -105,21 +86,14 @@
 "Code review" = "Code review";
 "Codex CLI not found" = "Codex CLI not found";
 "Codex account login already running" = "Codex account login already running";
-"Codex binary" = "Codex binary";
 "Codex login failed" = "Codex login failed";
 "Codex login timed out" = "Codex login timed out";
-"CodexBar Lifecycle Keepalive" = "CodexBar Lifecycle Keepalive";
 "CodexBar can't show its menu bar icon" = "CodexBar can't show its menu bar icon";
 "CodexBar could not read managed account storage. " = "CodexBar could not read managed account storage. ";
-"Configure…" = "Configure…";
 "Connected" = "Connected";
-"Controls how much detail is logged." = "Controls how much detail is logged.";
 "Cookie header" = "Cookie header";
 "Cookie source" = "Cookie source";
 "Cookie: ..." = "Cookie: ...";
-"Cookie: \\u{2026}\\\n\\\nor paste a cURL capture from the Abacus AI dashboard" = "Cookie: \\u{2026}\\\n\\\nor paste a cURL capture from the Abacus AI dashboard";
-"Cookie: \\u{2026}\\\n\\\nor paste the __Secure-next-auth.session-token value" = "Cookie: \\u{2026}\\\n\\\nor paste the __Secure-next-auth.session-token value";
-"Cookie: \\u{2026}\\\n\\\nor paste the kimi-auth token value" = "Cookie: \\u{2026}\\\n\\\nor paste the kimi-auth token value";
 "Cookie: …" = "Cookie: …";
 "CopilotDeviceFlow" = "CopilotDeviceFlow";
 "Cost" = "Cost";
@@ -156,27 +130,18 @@
 "Disconnected" = "Disconnected";
 "Display" = "Display";
 "Display mode" = "Display mode";
-"Display reset times as absolute clock values instead of countdowns." = "Display reset times as absolute clock values instead of countdowns.";
 "Done" = "Done";
-"Effective PATH" = "Effective PATH";
 "Email" = "Email";
-"Enable Merge Icons to configure Overview tab providers." = "Enable Merge Icons to configure Overview tab providers.";
-"Enable file logging" = "Enable file logging";
 "Enabled" = "Enabled";
 "Error" = "Error";
-"Error simulation" = "Error simulation";
-"Expose troubleshooting tools in the Debug tab." = "Expose troubleshooting tools in the Debug tab.";
 "Failed" = "Failed";
 "False" = "False";
-"Fetch strategy attempts" = "Fetch strategy attempts";
 "Fetching" = "Fetching";
 "Field" = "Field";
 "Field subtitle" = "Field subtitle";
 "Finish the current managed account change before switching the system account." = "Finish the current managed account change before switching the system account.";
-"Force animation on next refresh" = "Force animation on next refresh";
 "Gateway region" = "Gateway region";
 "Gemini CLI not found" = "Gemini CLI not found";
-"Gemini/Antigravity, surfacing incidents in the icon and menu." = "Gemini/Antigravity, surfacing incidents in the icon and menu.";
 "General" = "General";
 "GitHub" = "GitHub";
 "GitHub Copilot Login" = "GitHub Copilot Login";
@@ -184,40 +149,24 @@
 "Hide details" = "Hide details";
 "Hide personal information" = "Hide personal information";
 "Historical tracking" = "Historical tracking";
-"How often CodexBar polls providers in the background." = "How often CodexBar polls providers in the background.";
 "Inactive" = "Inactive";
-"Install CLI" = "Install CLI";
 "Install the Claude CLI (npm i -g @anthropic-ai/claude-code) and try again." = "Install the Claude CLI (npm i -g @anthropic-ai/claude-code) and try again.";
 "Install the Codex CLI (npm i -g @openai/codex) and try again." = "Install the Codex CLI (npm i -g @openai/codex) and try again.";
 "Install the Gemini CLI (npm i -g @google/gemini-cli) and try again." = "Install the Gemini CLI (npm i -g @google/gemini-cli) and try again.";
 "Install a JetBrains IDE with AI Assistant enabled, then refresh CodexBar." = "Install a JetBrains IDE with AI Assistant enabled, then refresh CodexBar.";
 "JetBrains AI is ready" = "JetBrains AI is ready";
 "JetBrains IDE" = "JetBrains IDE";
-"Keep CLI sessions alive" = "Keep CLI sessions alive";
-"Keyboard shortcut" = "Keyboard shortcut";
 "Keychain access" = "Keychain access";
 "Keychain prompt policy" = "Keychain prompt policy";
-"Last \\(name) fetch failed:" = "Last \\(name) fetch failed:";
-"Last \\(self.store.metadata(for: self.provider).displayName) fetch failed:" = "Last \\(self.store.metadata(for: self.provider).displayName) fetch failed:";
-"Last attempt" = "Last attempt";
 "Link" = "Link";
-"Loading animations" = "Loading animations";
 "Loading…" = "Loading…";
 "Local" = "Local";
 "Logging" = "Logging";
 "Login failed" = "Login failed";
-"Login shell PATH (startup capture)" = "Login shell PATH (startup capture)";
 "Login timed out" = "Login timed out";
-"MCP details" = "MCP details";
 "Managed Codex accounts unavailable" = "Managed Codex accounts unavailable";
-"Managed account storage is unreadable. Live account access is still available, " = "Managed account storage is unreadable. Live account access is still available, ";
 "Manual" = "Manual";
-"May your tokens never run out—keep agent limits in view." = "May your tokens never run out—keep agent limits in view.";
 "Menu bar" = "Menu bar";
-"Menu bar auto-shows the provider closest to its rate limit." = "Menu bar auto-shows the provider closest to its rate limit.";
-"Menu bar metric" = "Menu bar metric";
-"Menu bar shows percent" = "Menu bar shows percent";
-"Menu content" = "Menu content";
 "Merge Icons" = "Merge Icons";
 "Never prompt" = "Never prompt";
 "No" = "No";
@@ -225,17 +174,13 @@
 "No JetBrains IDE detected" = "No JetBrains IDE detected";
 "No cost history data." = "No cost history data.";
 "No data available" = "No data available";
-"No data yet" = "No data yet";
 "Workspaces" = "Workspaces";
-"No enabled providers available for Overview." = "No enabled providers available for Overview.";
 "No providers selected" = "No providers selected";
 "No token accounts yet." = "No token accounts yet.";
 "No usage breakdown data." = "No usage breakdown data.";
 "None" = "None";
 "Notifications" = "Notifications";
-"Notifies when the 5-hour session quota hits 0% and when it becomes " = "Notifies when the 5-hour session quota hits 0% and when it becomes ";
 "OK" = "OK";
-"Obscure email addresses in the menu bar and menu UI." = "Obscure email addresses in the menu bar and menu UI.";
 "Off" = "Off";
 "Offline" = "Offline";
 "On" = "On";
@@ -244,7 +189,6 @@
 "Open" = "Open";
 "Open API Keys" = "Open API Keys";
 "Open Amp Settings" = "Open Amp Settings";
-"Open Antigravity to sign in, then refresh CodexBar." = "Open Antigravity to sign in, then refresh CodexBar.";
 "Open Browser" = "Open Browser";
 "Open Coding Plan" = "Open Coding Plan";
 "Open Console" = "Open Console";
@@ -255,7 +199,6 @@
 "Open Terminal" = "Open Terminal";
 "Open Usage Page" = "Open Usage Page";
 "Open Warp API Key Guide" = "Open Warp API Key Guide";
-"Open menu" = "Open menu";
 "Open token file" = "Open token file";
 "OpenAI cookies" = "OpenAI cookies";
 "OpenAI web extras" = "OpenAI web extras";
@@ -265,12 +208,9 @@
 "Options" = "Options";
 "Override auto-detection with a custom IDE base path" = "Override auto-detection with a custom IDE base path";
 "Overview" = "Overview";
-"Overview rows always follow provider order." = "Overview rows always follow provider order.";
-"Overview tab providers" = "Overview tab providers";
 "Paste API key…" = "Paste API key…";
 "Paste API token…" = "Paste API token…";
 "Paste key…" = "Paste key…";
-"Paste sessionKey or OAuth token…" = "Paste sessionKey or OAuth token…";
 "Paste the Cookie header from a request to admin.mistral.ai. " = "Paste the Cookie header from a request to admin.mistral.ai. ";
 "Paste token…" = "Paste token…";
 "Personal" = "Personal";
@@ -279,68 +219,28 @@
 "Placeholder" = "Placeholder";
 "Plan" = "Plan";
 "Plan Usage" = "Plan Usage";
-"Play full-screen confetti when weekly usage resets." = "Play full-screen confetti when weekly usage resets.";
-"Polls OpenAI/Claude status pages and Google Workspace for " = "Polls OpenAI/Claude status pages and Google Workspace for ";
-"Prevents any Keychain access while enabled." = "Prevents any Keychain access while enabled.";
-"Primary (API key limit)" = "Primary (API key limit)";
-"Primary (\\(label))" = "Primary (\\(label))";
-"Primary (\\(metadata.sessionLabel))" = "Primary (\\(metadata.sessionLabel))";
-"Probe logs" = "Probe logs";
-"Progress bars fill as you consume quota (instead of showing remaining)." = "Progress bars fill as you consume quota (instead of showing remaining).";
 "Provider" = "Provider";
 "Providers" = "Providers";
-"Quit CodexBar" = "Quit CodexBar";
-"Random (default)" = "Random (default)";
-"Reads local usage logs. Shows today + last 30 days cost in the menu." = "Reads local usage logs. Shows today + the selected history window in the menu.";
 "Refresh" = "Refresh";
-"Refresh cadence" = "Refresh cadence";
 "Remote" = "Remote";
 "Remove" = "Remove";
-"Remove Codex account?" = "Remove Codex account?";
-"Remove \\(account.email) from CodexBar? Its managed Codex home will be deleted." = "Remove \\(account.email) from CodexBar? Its managed Codex home will be deleted.";
-"Remove \\(email) from CodexBar? Its managed Codex home will be deleted." = "Remove \\(email) from CodexBar? Its managed Codex home will be deleted.";
-"Remove selected account" = "Remove selected account";
-"Replace critter bars with provider branding icons and a percentage." = "Replace critter bars with provider branding icons and a percentage.";
-"Replay selected animation" = "Replay selected animation";
-"Requires authentication via GitHub Device Flow." = "Requires authentication via GitHub Device Flow.";
-"Resets: \\(reset)" = "Resets: \\(reset)";
 "Rolling five-hour limit" = "Rolling five-hour limit";
 "Search hourly" = "Search hourly";
-"Secondary (\\(label))" = "Secondary (\\(label))";
-"Secondary (\\(metadata.weeklyLabel))" = "Secondary (\\(metadata.weeklyLabel))";
-"Select a provider" = "Select a provider";
 "Select the IDE to monitor" = "Select the IDE to monitor";
 "Session quota notifications" = "Session quota notifications";
 "Session tokens" = "Session tokens";
 "provider_section_connection" = "Connection";
 "provider_section_menu_bar" = "Menu bar";
-"Show Codex Credits and Claude Extra usage sections in the menu." = "Show Codex Credits and Claude Extra usage sections in the menu.";
-"Show Debug Settings" = "Show Debug Settings";
-"Show all token accounts" = "Show all token accounts";
-"Show cost summary" = "Show cost summary";
-"Show credits + extra usage" = "Show credits + extra usage";
 "Show details" = "Show details";
-"Show most-used provider" = "Show most-used provider";
-"Show provider icons in the switcher (otherwise show a weekly progress line)." = "Show provider icons in the switcher (otherwise show a weekly progress line).";
-"Show reset time as clock" = "Show reset time as clock";
-"Show usage as used" = "Show usage as used";
 "Sign in with Claude Code..." = "Sign in with Claude Code...";
-"Sign in via button below" = "Sign in via button below";
-"Skip teardown between probes (debug-only)." = "Skip teardown between probes (debug-only).";
-"Stack token accounts in the menu (otherwise show an account switcher bar)." = "Stack token accounts in the menu (otherwise show an account switcher bar).";
-"Start at Login" = "Start at Login";
 "Status" = "Status";
-"Store Claude sessionKey cookies or OAuth access tokens." = "Store Claude sessionKey cookies or OAuth access tokens.";
 "Store multiple Abacus AI Cookie headers." = "Store multiple Abacus AI Cookie headers.";
 "Store multiple Augment Cookie headers." = "Store multiple Augment Cookie headers.";
 "Store multiple Cursor Cookie headers." = "Store multiple Cursor Cookie headers.";
 "Store multiple Command Code subscription sessions." = "Store multiple Command Code subscription sessions.";
-"Store multiple Factory Cookie headers." = "Store multiple Factory Cookie headers.";
 "Store multiple MiniMax Cookie headers." = "Store multiple MiniMax Cookie headers.";
 "Store multiple Mistral Cookie headers." = "Store multiple Mistral Cookie headers.";
-"Store multiple Ollama Cookie headers." = "Store multiple Ollama Cookie headers.";
 "Store multiple OpenCode Cookie headers." = "Store multiple OpenCode Cookie headers.";
-"Store multiple OpenCode Go Cookie headers." = "Store multiple OpenCode Go Cookie headers.";
 "Stored in the CodexBar config file." = "Stored in the CodexBar config file.";
 "Stored in ~/.codexbar/config.json. " = "Stored in ~/.codexbar/config.json. ";
 "Stored in ~/.codexbar/config.json. Paste the key from the Synthetic dashboard." = "Stored in ~/.codexbar/config.json. Paste the key from the Synthetic dashboard.";
@@ -348,65 +248,34 @@
 "Stored in ~/.codexbar/config.json. Paste your MiniMax API key." = "Stored in ~/.codexbar/config.json. Paste your MiniMax API key.";
 "Stored in ~/.codexbar/config.json. You can also provide KILO_API_KEY or " = "Stored in ~/.codexbar/config.json. You can also provide KILO_API_KEY or ";
 "Stores local Codex usage history (8 weeks) to personalize Pace predictions." = "Stores local Codex usage history (8 weeks) to personalize Pace predictions.";
-"Surprise me" = "Surprise me";
-"Switcher shows icons" = "Switcher shows icons";
-"Symlink CodexBarCLI to /usr/local/bin and /opt/homebrew/bin as codexbar." = "Symlink CodexBarCLI to /usr/local/bin and /opt/homebrew/bin as codexbar.";
 "System" = "System";
-"Temporarily shows the loading animation after the next refresh." = "Temporarily shows the loading animation after the next refresh.";
 "terminal_app_subtitle" = "Terminal used by the Open Terminal action";
 "terminal_app_title" = "Default terminal";
-"Tertiary (\\(label))" = "Tertiary (\\(label))";
-"Tertiary (\\(tertiaryTitle))" = "Tertiary (\\(tertiaryTitle))";
 "The default Codex account on this Mac." = "The default Codex account on this Mac.";
 "Toggle" = "Toggle";
 "Toggle subtitle" = "Toggle subtitle";
 "Token" = "Token";
-"Trigger the menu bar menu from anywhere." = "Trigger the menu bar menu from anywhere.";
 "True" = "True";
-"Twitter" = "Twitter";
 "Unsupported" = "Unsupported";
-"Update Channel" = "Update Channel";
 "Updated" = "Updated";
 "Updates unavailable in this build." = "Updates unavailable in this build.";
 "Usage" = "Usage";
 "Usage breakdown" = "Usage breakdown";
-"Usage history (30 days)" = "Usage history";
 "Usage source" = "Usage source";
 "Use Account" = "Use Account";
-"Use BigModel for the China mainland endpoints (open.bigmodel.cn)." = "Use BigModel for the China mainland endpoints (open.bigmodel.cn).";
-"Use a single menu bar icon with a provider switcher." = "Use a single menu bar icon with a provider switcher.";
 "Use international or China mainland console gateways for quota fetches." = "Use international or China mainland console gateways for quota fetches.";
 "Version" = "Version";
-"Version \\(self.versionString)" = "Version \\(self.versionString)";
-"Version \\(version)" = "Version \\(version)";
-"Version \\(versionString)" = "Version \\(versionString)";
 "Vertex AI Login" = "Vertex AI Login";
 "Wait for the current managed Codex login to finish before adding another account." = "Wait for the current managed Codex login to finish before adding another account.";
 "Waiting for Authentication..." = "Waiting for Authentication...";
 "Website" = "Website";
-"Weekly limit confetti" = "Weekly limit confetti";
 "Weekly token limit" = "Weekly token limit";
 "Weekly usage" = "Weekly usage";
 "Weekly usage unavailable for this account." = "Weekly usage unavailable for this account.";
-"Window: \\(window)" = "Window: \\(window)";
-"Write logs to \\(self.fileLogPath) for debugging." = "Write logs to \\(self.fileLogPath) for debugging.";
 "Yes" = "Yes";
-"\\(detail.modelCode): \\(usage)" = "\\(detail.modelCode): \\(usage)";
-"\\(name): \\(truncated)" = "\\(name): \\(truncated)";
-"\\(name): \\(updated) · 30d \\(cost)" = "\\(name): \\(updated) · 30d \\(cost)";
-"\\(name): fetching…\\(elapsed)" = "\\(name): fetching…\\(elapsed)";
-"\\(name): last attempt \\(when)" = "\\(name): last attempt \\(when)";
-"\\(name): no data yet" = "\\(name): no data yet";
-"\\(name): unsupported" = "\\(name): unsupported";
-"all browsers" = "all browsers";
-"available again." = "available again.";
 "built_format" = "Built %@";
-"copilot_complete_in_browser" = "Complete sign in in your browser.";
 "copilot_device_code" = "Device code copied to clipboard: %1$@\n\nVerify at: %2$@";
-"copilot_device_code_copied" = "Device code copied.";
-"copilot_verify_at" = "Verify at %@";
 "copilot_waiting_text" = "Complete sign in in your browser.\nThis window closes automatically when sign-in completes.";
-"copilot_window_closes_auto" = "This window closes automatically when sign-in completes.";
 "cost_status_error" = "%1$@: %2$@";
 "cost_status_fetching" = "%1$@: fetching… %2$@";
 "cost_status_last_attempt" = "%1$@: last attempt %2$@";
@@ -421,21 +290,12 @@
 "jetbrains_detected_select" = "Detected: %@. Select your preferred IDE in Settings, then refresh CodexBar.";
 "last_fetch_failed_with_provider" = "Last %@ fetch failed:";
 "last_spend" = "Last spend: %@";
-"mcp_model_usage" = "%1$@: %2$@";
-"mcp_resets" = "Resets: %@";
-"mcp_window" = "Window: %@";
-"metric_average" = "Average (%1$@ + %2$@)";
-"metric_primary" = "Primary (%@)";
-"metric_secondary" = "Secondary (%@)";
-"metric_tertiary" = "Tertiary (%@)";
 "multiple_workspaces_found" = "CodexBar found multiple workspaces for %@. Please choose the workspace to add.";
 "ory_session_…=…; csrftoken=…" = "ory_session_…=…; csrftoken=…";
 "overview_choose_providers" = "Choose up to %@ providers";
 "remove_account_message" = "Remove %@ from CodexBar? Its managed Codex home will be deleted.";
 "version_format" = "Version %@";
 "vertex_ai_login_instructions" = "To track Vertex AI usage, authenticate with Google Cloud.\n\n1. Open Terminal\n2. Run: gcloud auth application-default login\n3. Follow the browser prompts to sign in\n4. Set your project: gcloud config set project PROJECT_ID\n\nOpen Terminal now?";
-"workspaceID is set but only opencode, opencodego, and deepgram support workspaceID." = "workspaceID is set but only opencode, opencodego, and deepgram support workspaceID.";
-"© 2026 Peter Steinberger. MIT License." = "© 2026 Peter Steinberger. MIT License.";
 
 /* General Pane */
 "section_system" = "System";
@@ -472,9 +332,7 @@
 "language_italian" = "Italiano";
 "language_polish" = "Polski";
 "start_at_login_title" = "Start at login";
-"start_at_login_subtitle" = "Automatically opens CodexBar when you start your Mac.";
 "show_cost_summary_subtitle" = "Reads local usage logs. Shows today + the selected history window in the menu.";
-"cost_summary_style_title" = "Display style";
 "cost_summary_style_inline" = "Inline only";
 "cost_summary_style_submenu" = "Submenu only";
 "cost_summary_style_both" = "Inline + submenu";
@@ -483,7 +341,6 @@
 "cost_summary_style_both_help" = "Shows both the main menu summary and detailed Cost submenu.";
 "Month to date" = "Month to date";
 "cost_history_window_title" = "History window";
-"cost_history_window_help" = "Sets how many days of local usage logs appear in the menu.";
 "cost_history_days_title" = "History window: %d days";
 "cost_comparison_periods_title" = "Show shorter comparison periods";
 "cost_comparison_periods_subtitle" = "Add 7, 30, and 90-day totals when they fit inside the selected history window. These totals reuse the same local scan.";
@@ -491,7 +348,6 @@
 "refresh_interval_title" = "Refresh interval";
 "manual_refresh_hint" = "Auto-refresh is off; use the menu's Refresh command.";
 "refresh_on_open_title" = "Refresh when the menu opens";
-"refresh_on_open_subtitle" = "Fetch the latest usage for every provider each time you open the menu.";
 "check_provider_status_title" = "Check provider status";
 "check_provider_status_subtitle" = "Polls OpenAI/Claude status pages and Google Workspace for Gemini/Antigravity, surfacing incidents in the icon and menu.";
 "credential_expiry_notifications_title" = "Credential expiry";
@@ -533,7 +389,6 @@
 "limit_reset_notification_title" = "%1$@ %2$@ limit reset";
 "limit_reset_notification_body" = "Fresh quota is available.";
 "limit_reset_notification_body_with_account" = "Account %@. Fresh quota is available.";
-"quota_warning_warn_at" = "Warn at";
 "quota_warning_global_threshold_subtitle" = "Remaining percentages for session and weekly windows unless a provider overrides them.";
 "quota_warning_sound" = "Play notification sound";
 "quota_warning_onscreen_alert" = "Show on-screen text alert";
@@ -541,14 +396,9 @@
 "quota_warning_provider_disabled" = "Quota warning notifications and usage-bar markers are disabled. Enable either to edit these saved settings.";
 "quota_warning_provider_markers_only" = "Quota warning notifications are disabled globally. These settings still control usage-bar markers.";
 "quota_warning_global" = "Global";
-"quota_warning_customize_thresholds" = "Customize %@ thresholds";
-"quota_warning_enable_warnings" = "Enable %@ warnings";
-"quota_warning_window_warn_at" = "%@ warn at";
 "quota_warning_off" = "Off";
 "quota_warning_inherited" = "Inherited: %@";
 "quota_warning_depleted_only" = "depleted only";
-"quota_warning_upper" = "Higher";
-"quota_warning_lower" = "Lower";
 "quota_warning_warning" = "Warning";
 "quota_warning_critical" = "Critical";
 "apply" = "Apply";
@@ -587,7 +437,6 @@
 "hooks_delete_argument" = "Delete argument";
 
 /* Providers Pane */
-"select_a_provider" = "Select a provider";
 "cancel" = "Cancel";
 "last_fetch_failed" = "last fetch failed";
 "usage_not_fetched_yet" = "usage not fetched yet";
@@ -604,11 +453,7 @@
 "unsafe_managed_home" = "CodexBar refused to modify an unexpected managed home path: %@";
 "menu_bar_metric_title" = "Menu bar metric";
 "menu_bar_metric_subtitle" = "Choose which window drives the menu bar percent.";
-"menu_bar_metric_subtitle_deepseek" = "Shows the DeepSeek balance in the menu bar.";
-"menu_bar_metric_subtitle_moonshot" = "Shows the Moonshot / Kimi API balance in the menu bar.";
-"menu_bar_metric_subtitle_mistral" = "Choose Mistral API spend or Monthly Plan usage for the menu bar and widgets.";
 "automatic" = "Automatic";
-"primary_api_key_limit" = "Primary (API key limit)";
 
 /* Display Pane */
 "menu_bar_style_title" = "Menu bar style";
@@ -636,14 +481,11 @@
 "merged_icon_style_stacked" = "Stacked";
 "merge_icon_stacked_top_provider_title" = "Top row";
 "merge_icon_stacked_bottom_provider_title" = "Bottom row";
-"display_mode_title" = "Display mode";
-"display_mode_subtitle" = "Choose what to show in the menu bar (Pace shows usage vs. expected).";
 "show_quota_warning_markers_title" = "Show quota warning markers";
 "show_quota_warning_markers_subtitle" = "Draw threshold tick marks on usage bars when quota warnings are configured.";
 "show_pace_title" = "Show pace";
 "show_pace_subtitle" = "Show the ahead/behind stripe and forecast text on usage bars.";
 "weekly_progress_work_days_title" = "Work days";
-"weekly_progress_work_days_subtitle" = "Set work days for weekly usage-bar markers and pace calculations.";
 "workday_tick_appearance_title" = "Workday tick appearance";
 "workday_tick_appearance_subtitle" = "Choose how workday boundaries appear on weekly usage bars.";
 "workday_tick_appearance_hidden" = "Hidden";
@@ -651,11 +493,9 @@
 "workday_tick_appearance_high_contrast" = "High contrast";
 "show_provider_changelog_links_title" = "Show provider changelog links";
 "highlight_menu_cards_on_hover_title" = "Highlight menu cards on hover";
-"show_provider_changelog_links_subtitle" = "Adds release-notes links for supported CLI-backed providers to the menu.";
 "show_credits_extra_usage_title" = "Show optional credits, spending & billing details";
 "show_credits_extra_usage_subtitle" = "Applies across providers. Individual visibility settings still apply. Codex and Claude limit reset credits and plan dates are controlled separately.";
 "multi_account_layout_title" = "Multi-account layout";
-"multi_account_layout_subtitle" = "Choose segmented account switching or stacked account cards.";
 "multi_account_layout_segmented" = "Segmented";
 "multi_account_layout_stacked" = "Stacked";
 "overview_tab_providers_title" = "Overview providers";
@@ -671,7 +511,6 @@
 "agent_sessions_hosts_title" = "Additional SSH hosts";
 "agent_sessions_hide_unreachable_title" = "Hide unreachable hosts";
 "agent_sessions_hide_unreachable_subtitle" = "Hide hosts when fetching their sessions fails.";
-"agent_sessions_footer" = "Macs on your tailnet are discovered automatically. Local sessions refresh every 30 seconds; remote hosts every 60 seconds and when the menu opens.";
 "agent_session_labels_title" = "Session labels";
 "agent_session_labels_subtitle" = "Choose how agent sessions are named.";
 "agent_session_label_project" = "Project";
@@ -682,7 +521,6 @@
 /* Advanced Pane */
 "section_keyboard_shortcut" = "Keyboard shortcut";
 "open_menu_shortcut_title" = "Open menu";
-"open_menu_shortcut_subtitle" = "Trigger the menu bar menu from anywhere.";
 "record_shortcut" = "Record Shortcut";
 "press_shortcut" = "Press Shortcut";
 "install_cli" = "Install CLI";
@@ -700,7 +538,6 @@
 "Source %d" = "Source %d";
 "show_provider_storage_usage_title" = "Show provider storage usage";
 "show_provider_storage_usage_subtitle" = "Show local disk usage in menus. Scans known provider-owned paths in the background.";
-"section_keychain_access" = "Keychain access";
 "keychain_access_caption" = "Blocks CodexBar's Security.framework reads and writes and Chromium Safe Storage decryption. Provider-owned CLIs launched for usage may still access credentials under their own policy. Use manual cookies, API keys, or files where supported.";
 "disable_keychain_access_title" = "Disable Keychain access";
 "disable_keychain_access_subtitle" = "Blocks CodexBar-owned Keychain access and browser-cookie decryption.";
@@ -813,8 +650,6 @@
 "display_mode_pace_desc" = "Show pace indicator (e.g. +5%)";
 "display_mode_both_desc" = "Show both percentage and pace (e.g. 45% · +5%)";
 "display_mode_reset_time_desc" = "Show the reset time for the selected metric (e.g. ↻ 3:56 PM)";
-"menu_bar_reset_when_exhausted_title" = "Show reset time when quota runs out";
-"menu_bar_reset_when_exhausted_subtitle" = "At 0% remaining, show the time until reset instead of the percentage";
 
 /* Provider status */
 "status_operational" = "Operational";
@@ -847,13 +682,10 @@
 "codex_api_estimate_hint" = "Estimated from token usage · not a subscription bill";
 "cost_data_explanation" = "Costs may be provider-reported or estimated from token usage at public API prices. Estimates are not subscription charges.";
 "No JetBrains IDE with AI Assistant detected. Install a JetBrains IDE and enable AI Assistant." = "No JetBrains IDE with AI Assistant detected. Install a JetBrains IDE and enable AI Assistant.";
-"OpenRouter API token not configured. Set OPENROUTER_API_KEY environment variable or configure in Settings." = "OpenRouter API token not configured. Set OPENROUTER_API_KEY environment variable or configure in Settings.";
 "z.ai API token not found. Set apiKey in ~/.codexbar/config.json or Z_AI_API_KEY." = "z.ai API token not found. Set apiKey in ~/.codexbar/config.json or Z_AI_API_KEY.";
 "Missing DeepSeek API key." = "Missing DeepSeek API key.";
-"%@ is unavailable in the current environment." = "%@ is unavailable in the current environment.";
 "All Systems Operational" = "All Systems Operational";
 "Last 30 days" = "Last 30 days";
-"Last 30 days:" = "Last 30 days:";
 "This month" = "This month";
 "Store multiple OpenAI API keys." = "Store multiple OpenAI API keys.";
 "Admin API key" = "Admin API key";
@@ -870,7 +702,6 @@
 "Credits unavailable; keep Codex running to refresh." = "Credits unavailable; keep Codex running to refresh.";
 "No available fetch strategy for minimax." = "No available fetch strategy for minimax.";
 "No OpenCode session cookies found in browsers." = "No OpenCode session cookies found in browsers.";
-"No available fetch strategy for %@." = "No available fetch strategy for %@.";
 "Today" = "Today";
 "Today tokens" = "Today tokens";
 "30d cost" = "30d cost";
@@ -918,25 +749,15 @@
 "This week" = "This week";
 "Current window" = "Current window";
 "Last week" = "Last week";
-"%d weeks ago" = "%d weeks ago";
 "Previous window" = "Previous window";
 "%d windows ago" = "%d windows ago";
 "Recent windows" = "Recent windows";
 "Week" = "Week";
 "Month" = "Month";
 "Models" = "Models";
-"24h tokens" = "24h tokens";
-"Latest hour" = "Latest hour";
-"Peak hour" = "Peak hour";
 "Top method" = "Top method";
 "30d cash" = "30d cash";
-"30d billing history from MiniMax web session" = "30d billing history from MiniMax web session";
 "AWS Cost Explorer billing can lag." = "AWS Cost Explorer billing can lag.";
-"Rate limit: %d / %@" = "Rate limit: %d / %@";
-"Key remaining" = "Key remaining";
-"No limit set for the API key" = "No limit set for the API key";
-"API key limit unavailable right now" = "API key limit unavailable right now";
-"This month: %@ tokens" = "This month: %@ tokens";
 "No utilization data yet." = "No utilization data yet.";
 "No %@ utilization data yet." = "No %@ utilization data yet.";
 "%@: %@%% used" = "%@: %@%% used";
@@ -949,23 +770,17 @@
 "Switch Account..." = "Switch Account...";
 "Update ready, restart now?" = "Update ready, restart now?";
 "Daily" = "Daily";
-"Hourly Tokens" = "Hourly Tokens";
 "No data" = "No data";
 "No usage breakdown data available." = "No usage breakdown data available.";
 
 "Today: %@ · %@ tokens" = "Today: %@ · %@ tokens";
 "Today: %@" = "Today: %@";
-"Today: %@ tokens" = "Today: %@ tokens";
-"Last 30 days: %@ · %@ tokens" = "Last 30 days: %@ · %@ tokens";
-"Last 30 days: %@" = "Last 30 days: %@";
-"Est. total (30d): %@" = "Est. total (30d): %@";
 "Est. total (%@): %@" = "Est. total (%@): %@";
 "Hover a bar for details" = "Hover a bar for details";
 "%@: %@ · %@ tokens" = "%@: %@ · %@ tokens";
 "%@: %@" = "%@: %@";
 "No providers selected for Overview." = "No providers selected for Overview.";
 "No overview data available." = "No overview data available.";
-"Auto uses the local IDE API first, then Google OAuth when the IDE is closed." = "Auto uses the local IDE API first, then Google OAuth when the IDE is closed.";
 "Login with Google" = "Login with Google";
 
 /* Popup panels */
@@ -989,7 +804,6 @@
 "CodexBar is up to date" = "CodexBar is up to date";
 "Checking for updates…" = "Checking for updates…";
 "Updating with Homebrew…" = "Updating with Homebrew…";
-"Homebrew update failed. You can run this command in Terminal instead:" = "Homebrew update failed. You can run this command in Terminal instead:";
 "Copy error" = "Copy error";
 "Copy path" = "Copy path";
 "Extra usage spent" = "Extra usage spent";
@@ -1000,8 +814,6 @@
 "%@ of %@ credits left" = "%@ of %@ credits left";
 "of %@" = "of %@";
 "%@ of %@ bonus credits left" = "%@ of %@ bonus credits left";
-"%@ / %@ (%@ remaining)" = "%@ / %@ (%@ remaining)";
-"%@/%@ left" = "%@/%@ left";
 "Gemini Flash" = "Gemini Flash";
 "Regenerates %@" = "Regenerates %@";
 "used after next regen" = "used after next regen";
@@ -1021,7 +833,6 @@
 "%.0f%% used" = "%.0f%% used";
 "Usage history (today)" = "Usage history (today)";
 "Usage history (%d days)" = "Usage history (%d days)";
-"%d percent remaining" = "%d percent remaining";
 "Unknown" = "Unknown";
 "stale data" = "stale data";
 "No credits history data." = "No credits history data.";
@@ -1034,29 +845,17 @@
 "%d days of cost data" = "%d days of cost data";
 "Plan utilization chart" = "Plan utilization chart";
 "%d utilization samples" = "%d utilization samples";
-"Hourly Usage" = "Hourly Usage";
 "Usage remaining" = "Usage remaining";
 "Usage used" = "Usage used";
-"API key verified. Cloud quotas need browser cookies. Sign in to Ollama." = "API key verified. Cloud quotas need browser cookies. Sign in to Ollama.";
-"Last 30 days: %@ tokens" = "Last 30 days: %@ tokens";
 "7d spend" = "7d spend";
 "30d spend" = "30d spend";
 "Cache read" = "Cache read";
-"Claude Admin API 30 day spend trend" = "Claude Admin API 30 day spend trend";
-"OpenRouter API key spend trend" = "OpenRouter API key spend trend";
-"z.ai hourly token trend" = "z.ai hourly token trend";
-"MiniMax 30 day token usage trend" = "MiniMax 30 day token usage trend";
 "Today cash" = "Today cash";
-"DeepSeek 30 day token usage trend" = "DeepSeek 30 day token usage trend";
-"DeepSeek this month token usage trend" = "DeepSeek this month token usage trend";
 "Choose which signed-in DeepSeek Platform session supplies detailed usage." = "Choose which signed-in DeepSeek Platform session supplies detailed usage.";
 "Detailed usage unavailable." = "Detailed usage unavailable.";
 "Select profile…" = "Select profile…";
-"cache-hit input" = "cache-hit input";
-"cache-miss input" = "cache-miss input";
 "output" = "output";
 "Requests" = "Requests";
-"Reported by OpenAI Admin API organization usage." = "Reported by OpenAI Admin API organization usage.";
 "Reported by Mistral billing usage." = "Reported by Mistral billing usage.";
 "Google OAuth" = "Google OAuth";
 "Add accounts via GitHub OAuth Device Flow on the selected host." = "Add accounts via GitHub OAuth Device Flow on the selected host.";
@@ -1090,7 +889,6 @@
 "Manual cleanup: temporary data" = "Manual cleanup: temporary data";
 "Clearing removes local temporary provider data." = "Clearing removes local temporary provider data.";
 "Total: %@" = "Total: %@";
-"%d more items" = "%d more items";
 "Other (%d items)" = "Other (%d items)";
 "Expand" = "Expand";
 "Collapse" = "Collapse";
@@ -1112,15 +910,6 @@
 "Weekly" = "Weekly";
 "not detected" = "not detected";
 "Estimated from local Codex logs for the selected account." = "Estimated from local Codex logs for the selected account.";
-"minimax_usage_amount_format" = "Usage: %@ / %@";
-"minimax_used_percent_format" = "Used %@";
-"minimax_service_text_generation" = "Text Generation";
-"minimax_service_text_to_speech" = "Text to Speech";
-"minimax_service_music_generation" = "Music Generation";
-"minimax_service_image_generation" = "Image Generation";
-"minimax_service_lyrics_generation" = "Lyrics generation";
-"minimax_service_coding_plan_vlm" = "Coding plan VLM";
-"minimax_service_coding_plan_search" = "Coding plan search";
 
 /* Additional provider settings and alerts */
 "%@ is waiting for permission" = "%@ is waiting for permission";
@@ -1130,7 +919,6 @@
 "4 days" = "4 days";
 "5 days" = "5 days";
 "7 days" = "7 days";
-"API key verifies Ollama Cloud access; cookies still expose quota limits." = "API key verifies Ollama Cloud access; cookies still expose quota limits.";
 "AWS access key ID. Can also be set with AWS_ACCESS_KEY_ID." = "AWS access key ID. Can also be set with AWS_ACCESS_KEY_ID.";
 "AWS region. Can also be set with AWS_REGION." = "AWS region. Can also be set with AWS_REGION.";
 "AWS secret access key. Can also be set with AWS_SECRET_ACCESS_KEY." = "AWS secret access key. Can also be set with AWS_SECRET_ACCESS_KEY.";
@@ -1142,7 +930,6 @@
 "Auth source" = "Auth source";
 "Automatic imports browser cookies from Xiaomi MiMo." = "Automatic imports browser cookies from Xiaomi MiMo.";
 "Automatic imports Windsurf session data from Chromium browser localStorage." = "Automatic imports Windsurf session data from Chromium browser localStorage.";
-"Automatic imports browser cookies from Bailian." = "Automatic imports browser cookies from Bailian.";
 "Automatically imports browser cookies." = "Automatically imports browser cookies.";
 "Automatically imports browser session cookies." = "Automatically imports browser session cookies.";
 "Azure OpenAI deployment name. AZURE_OPENAI_DEPLOYMENT_NAME is also supported." = "Azure OpenAI deployment name. AZURE_OPENAI_DEPLOYMENT_NAME is also supported.";
@@ -1156,7 +943,6 @@
 "Capacity End" = "Capacity End";
 "Capacity Start" = "Capacity Start";
 "Changelog" = "Changelog";
-"Choose the Moonshot/Kimi API host for international or China mainland accounts." = "Choose the Moonshot/Kimi API host for international or China mainland accounts.";
 "CodexBar can't replace a system account that is signed in with an API key only setup." = "CodexBar can't replace a system account that is signed in with an API key only setup.";
 "CodexBar could not find saved auth for that account. Re-authenticate it and try again." = "CodexBar could not find saved auth for that account. Re-authenticate it and try again.";
 "CodexBar could not read managed account storage. Recover the store before adding another account." = "CodexBar could not read managed account storage. Recover the store before adding another account.";
@@ -1182,7 +968,6 @@
 "Credits used" = "Credits used";
 "Day" = "Day";
 "Deployment" = "Deployment";
-"Drag to reorder" = "Drag to reorder";
 "Sort providers alphabetically" = "Sort providers alphabetically";
 "Sort providers alphabetically (enabled first)" = "Sort providers alphabetically (enabled first)";
 "Sorted alphabetically (enabled first) — click to use your custom order" = "Sorted alphabetically (enabled first) — click to use your custom order";
@@ -1203,7 +988,6 @@
 "Open Command Code Settings" = "Open Command Code Settings";
 "Open Manus" = "Open Manus";
 "Open MiMo Balance" = "Open MiMo Balance";
-"Open Moonshot Console" = "Open Moonshot Console";
 "Open Ollama API Keys" = "Open Ollama API Keys";
 "Open llmman" = "Open llmman";
 "Stored in ~/.codexbar/config.json. Only needed when llmman serve requires API keys." = "Stored in ~/.codexbar/config.json. Only needed when llmman serve requires API keys.";
@@ -1211,7 +995,6 @@
 "Open StepFun Platform" = "Open StepFun Platform";
 "Open T3 Chat Settings" = "Open T3 Chat Settings";
 "Open Volcengine Ark Console" = "Open Volcengine Ark Console";
-"Open legacy provider docs" = "Open legacy provider docs";
 "Open projects" = "Open projects";
 "Open this URL manually to continue login:\n\n%@" = "Open this URL manually to continue login:\n\n%@";
 "Optional organization ID for accounts linked to multiple Anthropic organizations." = "Optional organization ID for accounts linked to multiple Anthropic organizations.";
@@ -1232,7 +1015,6 @@
 "Paste a Cookie header captured from %@." = "Paste a Cookie header captured from %@.";
 "Paste a Cookie header from %@." = "Paste a Cookie header from %@.";
 "Paste a Cookie header or cURL capture from %@." = "Paste a Cookie header or cURL capture from %@.";
-"Paste a Cookie header or full cURL capture from %@." = "Paste a Cookie header or full cURL capture from %@.";
 "Paste a Cookie or Authorization header from %@." = "Paste a Cookie or Authorization header from %@.";
 "Paste a full cookie header or the %@ value." = "Paste a full cookie header or the %@ value.";
 "Paste a Cookie header or full cURL capture from T3 Chat settings." = "Paste a Cookie header or full cURL capture from T3 Chat settings.";
@@ -1260,15 +1042,10 @@
 "StepFun platform account (phone number or email)." = "StepFun platform account (phone number or email).";
 "Stored in ~/.codexbar/config.json." = "Stored in ~/.codexbar/config.json.";
 "Stored in ~/.codexbar/config.json. AZURE_OPENAI_API_KEY is also supported." = "Stored in ~/.codexbar/config.json. AZURE_OPENAI_API_KEY is also supported.";
-"Stored in ~/.codexbar/config.json. For the official Kimi API, use Moonshot / Kimi API." = "Stored in ~/.codexbar/config.json. For the official Kimi API, use Moonshot / Kimi API.";
-"Stored in ~/.codexbar/config.json. Get your API key from the Volcengine Ark console." = "Stored in ~/.codexbar/config.json. Get your API key from the Volcengine Ark console.";
 "Stored in ~/.codexbar/config.json. Get your key from Ollama settings." = "Stored in ~/.codexbar/config.json. Get your key from Ollama settings.";
 "Stored in ~/.codexbar/config.json. Get your key from console.deepgram.com." = "Stored in ~/.codexbar/config.json. Get your key from console.deepgram.com.";
 "Stored in ~/.codexbar/config.json. Get your key from elevenlabs.io/app/settings/api-keys." = "Stored in ~/.codexbar/config.json. Get your key from elevenlabs.io/app/settings/api-keys.";
-"Stored in ~/.codexbar/config.json. Get your key from openrouter.ai/settings/keys and set a key spending limit there to enable API key quota tracking." = "Stored in ~/.codexbar/config.json. Get your key from openrouter.ai/settings/keys and set a key spending limit there to enable API key quota tracking.";
 "Stored in ~/.codexbar/config.json. In Warp, open Settings > Platform > API Keys, then create one." = "Stored in ~/.codexbar/config.json. In Warp, open Settings > Platform > API Keys, then create one.";
-"Stored in ~/.codexbar/config.json. Metrics require Groq Enterprise Prometheus access." = "Stored in ~/.codexbar/config.json. Metrics require Groq Enterprise Prometheus access.";
-"Stored in ~/.codexbar/config.json. OPENAI_ADMIN_KEY is preferred; OPENAI_API_KEY still works." = "Stored in ~/.codexbar/config.json. OPENAI_ADMIN_KEY is preferred; OPENAI_API_KEY still works.";
 "Stored in ~/.codexbar/config.json. Requires an Anthropic Admin API key." = "Stored in ~/.codexbar/config.json. Requires an Anthropic Admin API key.";
 "Stored in ~/.codexbar/config.json. Used for /v1/quota-stats." = "Stored in ~/.codexbar/config.json. Used for /v1/quota-stats.";
 "Stored in ~/.codexbar/config.json. You can also provide CODEBUFF_API_KEY or let CodexBar read ~/.config/manicode/credentials.json (created by `codebuff login`)." = "Stored in ~/.codexbar/config.json. You can also provide CODEBUFF_API_KEY or let CodexBar read ~/.config/manicode/credentials.json (created by `codebuff login`).";
@@ -1282,7 +1059,6 @@
 "Today requests" = "Today requests";
 "Total (30d): %@ credits" = "Total (30d): %@ credits";
 "Username" = "Username";
-"Uses username + password to login and obtain an Oasis-Token automatically." = "Uses username + password to login and obtain an Oasis-Token automatically.";
 "Uses username + password to login and obtain an %@ automatically." = "Uses username + password to login and obtain an %@ automatically.";
 "Utilization End" = "Utilization End";
 "Utilization Start" = "Utilization Start";
@@ -1303,7 +1079,6 @@
 "language_vietnamese" = "Vietnamese";
 "language_indonesian" = "Bahasa Indonesia";
 
-"Request quota: %@ / %@" = "Request quota: %@ / %@";
 "language_arabic" = "العربية";
 "language_persian" = "فارسی";
 "language_thai" = "ไทย";
@@ -1311,7 +1086,6 @@
 "Limit Reset Credits" = "Limit Reset Credits";
 "1 available" = "1 available";
 "%d available" = "%d available";
-"Next expires %@" = "Next expires %@";
 "Expires %@" = "Expires %@";
 "No expiry" = "No expiry";
 "byte_unit_byte" = "byte";
@@ -1333,10 +1107,6 @@
 "section_diagnostics" = "Diagnostics";
 "section_updates" = "Updates";
 "section_links" = "Links";
-"Show Codex Spark usage" = "Show Codex Spark usage";
-"Shows Codex Spark quota rows in the menu and provider preview. Requires optional credits and extra usage in Display settings." = "Shows Codex Spark quota rows in the menu and provider preview. Requires optional credits and extra usage in Display settings.";
-"Show Daily Routines usage" = "Show Daily Routines usage";
-"Shows the Daily Routines quota row in the menu and provider preview. Requires optional credits and extra usage in Display settings." = "Shows the Daily Routines quota row in the menu and provider preview. Requires optional credits and extra usage in Display settings.";
 "Scroll to see more models" = "Scroll to see more models";
 
 /* Shareable usage card */
@@ -1365,7 +1135,6 @@
 "No local cost history yet" = "No local cost history yet";
 "Turn on cost tracking or refresh after using a supported provider." = "Turn on cost tracking or refresh after using a supported provider.";
 "Refresh failures" = "Refresh failures";
-"Native currencies stay separate; Codex account rows exclude Pi session history." = "Native currencies stay separate; Codex account rows exclude Pi session history.";
 "Spend unavailable" = "Spend unavailable";
 "Model breakdown unavailable" = "Model breakdown unavailable";
 "Partial estimate" = "Partial estimate";
@@ -1376,8 +1145,6 @@
 "Estimated spend" = "Estimated spend";
 "Tracked tokens" = "Tracked tokens";
 "Subscriptions" = "Subscriptions";
-"By subscription" = "By subscription";
-"By source" = "By source";
 "%d of %d sources have spend" = "%d of %d sources have spend";
 "No model-level history" = "No model-level history";
 "Daily estimated spend" = "Daily estimated spend";
@@ -1411,7 +1178,6 @@
 "Sources" = "Sources";
 "OpenCodex" = "OpenCodex";
 "≈%d full 5h windows of weekly left · %d windows until reset" = "≈%d full 5h windows of weekly left · %d windows until reset";
-"Weekly cannot run out before reset at this pace" = "Weekly cannot run out before reset at this pace";
 "Weekly can run out ≈%d windows early" = "Weekly can run out ≈%d windows early";
 "Estimated: %@" = "Est. %@";
 "session_quota_estimate_value_format" = "%1$@ %2$@";
@@ -1463,7 +1229,6 @@
 "menu_bar_layout_gap_regular" = "Regular";
 "menu_bar_layout_vertical_adjustment" = "Vertical";
 "menu_bar_layout_sample_account" = "account";
-"menu_bar_layout_sample_runs_out" = "runs out Fri";
 "menu_bar_layout_token_icon" = "Icon";
 "menu_bar_layout_token_provider" = "Provider name";
 "menu_bar_layout_token_account" = "Account";
@@ -1607,6 +1372,7 @@
 "5-hour usage" = "5-hour usage";
 "7-day usage" = "7-day usage";
 "Total usage" = "Total usage";
+"Total usage is unavailable. Sign in to Kimi in a browser or the Desktop app, then refresh." = "Total usage is unavailable. Sign in to Kimi in a browser or the Desktop app, then refresh.";
 "menu_bar_layout_token_conditional" = "Conditional";
 "menu_bar_layout_group_conditionals" = "Conditionals";
 "menu_bar_layout_conditional_add" = "New Conditional";
@@ -1748,13 +1514,11 @@
 "Auto tries the signed-in Bailian CLI, then browser cookies." = "Auto tries the signed-in Bailian CLI, then browser cookies.";
 "Auto uses the API key. Web reads the signed-in venice.ai browser session." = "Auto uses the API key. Web reads the signed-in venice.ai browser session.";
 "Automatic imports browser cookies from Qwen Cloud." = "Automatic imports browser cookies from Qwen Cloud.";
-"Automatic imports grok.com cookies from Chrome." = "Automatic imports grok.com cookies from Chrome.";
 "Automatic imports longcat.chat cookies from your browser." = "Automatic imports longcat.chat cookies from your browser.";
 "Automatically imports browser cookies for budget extras." = "Automatically imports browser cookies for budget extras.";
 "Automatically imports browser cookies for github.com budget extras." = "Automatically imports browser cookies for github.com budget extras.";
 "Automatically imports the app.devin.ai session from the Devin app or Chromium browsers." = "Automatically imports the app.devin.ai session from the Devin app or Chromium browsers.";
 "Automatically imports the browser session cookie." = "Automatically imports the browser session cookie.";
-"Automatically signs in using your ZoomMate session cookies from Chrome." = "Automatically signs in using your ZoomMate session cookies from Chrome.";
 "BY USAGE" = "BY USAGE";
 "Bailian CLI" = "Bailian CLI";
 "Bearer eyJ..." = "Bearer eyJ...";
@@ -1823,6 +1587,7 @@
 "Gemini CLI login is no longer supported" = "Gemini CLI login is no longer supported";
 "Gemini CLI migration" = "Gemini CLI migration";
 "Gemini app" = "Gemini app";
+"Google requires browser verification. Open gemini.google.com/usage in your signed-in browser, then refresh." = "Google requires browser verification. Open gemini.google.com/usage in your signed-in browser, then refresh.";
 "Gemini CLI" = "Gemini CLI";
 "Gemini app limits use your browser account and are separate from Gemini CLI quotas." = "Gemini app limits use your browser account and are separate from Gemini CLI quotas.";
 "Generated locally by CodexBar · Data through %@" = "Generated locally by CodexBar · Data through %@";
@@ -2272,7 +2037,6 @@
 "Saved in CodexBar's local config file. Or set ATLASCLOUD_API_KEY." = "Saved in CodexBar's local config file. Or set ATLASCLOUD_API_KEY.";
 "Five-hour quota" = "Five-hour quota";
 "Weekly tokens" = "Weekly tokens";
-"Weekly token quota regenerates continuously." = "Weekly token quota regenerates continuously.";
 "Synthetic cost summary is not supported." = "Synthetic cost summary is not supported.";
 "Add-on credits" = "Add-on credits";
 "Store multiple Replicate Cookie headers." = "Store multiple Replicate Cookie headers.";
@@ -2394,7 +2158,6 @@
 "%@h" = "%@h";
 "Unavailable account" = "Unavailable account";
 "%@ over" = "%@ over";
-"Paste the Cookie header from a Chrome request to www.workbuddy.cn/profile/plans-usage." = "Paste the Cookie header from a Chrome request to www.workbuddy.cn/profile/plans-usage.";
 "Reserved" = "Reserved";
 
 "Add folder…" = "Add folder…";
@@ -2440,7 +2203,6 @@
 "Next day" = "Next day";
 "Click to isolate a source. Click again to show all." = "Click to isolate a source. Click again to show all.";
 "Recorded hourly spend" = "Recorded hourly spend";
-"Highest spend" = "Highest spend";
 "Models for this day" = "Models for this day";
 
 "Click a bar to explore. Use the menu below for exact amounts." = "Click a bar to explore. Use the menu below for exact amounts.";
@@ -2481,9 +2243,7 @@
 /* Provider menu bar color */
 "Color by provider" = "Color by provider";
 
-"show_most_used_provider_subtitle" = "Menu bar auto-shows the provider closest to its rate limit.";
 
-"show_most_used_provider_title" = "Show most-used provider";
 
 /* Tool activity */
 "spend_tools_title" = "Tool activity";
@@ -2717,7 +2477,6 @@
 "Sign in to Trae CN at trae.cn, then refresh CodexBar." = "Sign in to Trae CN at trae.cn, then refresh CodexBar.";
 "Trae CN usage response format changed." = "Trae CN usage response format changed.";
 "Trae CN request failed. Try refreshing later." = "Trae CN request failed. Try refreshing later.";
-"Use --provider copilot." = "Use --provider copilot.";
 "Config changed during login. Please try again." = "Config changed during login. Please try again.";
 
 // Session usage browser
@@ -2878,9 +2637,15 @@
 "MiMo request failed. Try refreshing later." = "MiMo request failed. Try refreshing later.";
 "Skip cost refresh" = "Skip cost refresh";
 
-"Large models (monthly)" = "Large models (monthly)";
-"Google requires browser verification. Open gemini.google.com/usage in your signed-in browser, then refresh." = "Google requires browser verification. Open gemini.google.com/usage in your signed-in browser, then refresh.";
 "≈ %@ credits/day" = "≈ %@ credits/day";
+"Mistral API mode cannot use a saved cookie account. Remove the account selection." = "Mistral API mode cannot use a saved cookie account. Remove the account selection.";
+"Set MISTRAL_API_KEY or the Mistral provider's apiKey to read allowances." = "Set MISTRAL_API_KEY or the Mistral provider's apiKey to read allowances.";
+"The Mistral API key is malformed." = "The Mistral API key is malformed.";
+"Mistral rejected the API key. Check that it grants see_org_inference_usage." = "Mistral rejected the API key. Check that it grants see_org_inference_usage.";
+"Mistral's billing API did not return usable allowances." = "Mistral's billing API did not return usable allowances.";
+"Could not reach the Mistral billing API." = "Could not reach the Mistral billing API.";
+"Mistral billing budget request failed." = "Mistral billing budget request failed.";
+"Large models (monthly)" = "Large models (monthly)";
 "cycle_provider_shortcut_title" = "Cycle provider";
 "cycle_provider_shortcut_subtitle" = "Cycles the collapsed icon with Merge Icons and Current selection. Keeps the menu closed and your app focused.";
 "Show fewer accounts" = "Show fewer accounts";
@@ -2899,7 +2664,6 @@
 "Shared" = "Shared";
 "Unassigned" = "Unassigned";
 "claude_cost_unlisted_account" = "Unlisted account %@";
-"Total usage is unavailable. Sign in to Kimi in a browser or the Desktop app, then refresh." = "Total usage is unavailable. Sign in to Kimi in a browser or the Desktop app, then refresh.";
 "Weekly reset" = "Weekly reset";
 "G W" = "G W";
 "C/G W" = "C/G W";
