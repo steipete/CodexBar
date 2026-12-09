@@ -109,6 +109,9 @@ as credits, without inferred quota windows or dollar conversions.
 [TrustedRouter](trustedrouter.md) reads the current API key's microdollar limit and spend with one fixed-origin
 bearer request. Remaining is the API's reservation-aware amount, without inferred reset dates.
 
+[Morse](morse.md) reads the current API key with one fixed-origin bearer request: the account's prepaid balance for
+a key without a spend limit, or the limit, spend, and remaining amount for a key with one.
+
 [abliteration.ai](abliteration.md) uses a fixed-origin bearer request to read prepaid USD credits. It reuses the
 standard API-key field and classified errors, with no browser access or inferred reset schedule.
 
@@ -539,6 +542,12 @@ displayable usage or identity remains invalid unless `empty: true` is explicitly
 
 ## Statistics and sharing
 
+`costUsage.entries[]` accepts optional nonnegative integer `cacheReadTokens` and `cacheWriteTokens`.
+Both are subsets of the entry's inclusive `inputTokens`; their sum must not exceed it. The host
+subtracts these counts from uncached input and exposes them as cache reads and cache creation in
+daily and model breakdowns. Total tokens remain `inputTokens + outputTokens`. Omitted or null
+cache counters remain unknown; an explicit zero remains known. Existing plugins need no changes.
+
 Enabled, approved community plugins that already return `costUsage` also contribute to Usage & Spend,
 token activity, and shared statistics. The existing unversioned contract and daily-window rules apply.
 Each plugin is counted once under its own instance ID, independently of its `iconProvider` branding.
@@ -658,6 +667,11 @@ surfaces (status feeds, token accounts, OAuth, browser automation, storage probe
 specific payloads). Rendering is limited to generic snapshots and declarative details. There are no remote catalogs,
 downloaded plugins/assets, custom SVGs, imports, arbitrary local I/O, or compatibility fallback from an unknown ID to a
 built-in provider.
+
+The authenticated web dashboard can explicitly opt into local plugin usage with `codexbar serve --user-plugins redacted`
+or `--user-plugins full`. Sharing is off by default and independent of `--identity`; redacted mode uses opaque IDs and
+numbered labels, while full mode also discloses plugin names and formatted text. Existing network approval remains
+required. See [the dashboard disclosure contract](dashboard-api.md#optional-local-plugin-disclosure).
 
 ## Provider switcher tabs
 

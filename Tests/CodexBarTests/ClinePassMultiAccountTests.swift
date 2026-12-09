@@ -241,7 +241,7 @@ struct ClinePassMultiAccountTests {
                 apiKey: "decoy-token",
                 tokenAccounts: ProviderTokenAccountData(version: 1, accounts: accounts, activeIndex: 0)),
         ])
-        let parser = CommandParser(signature: CodexBarCLI._usageSignatureForTesting())
+        let parser = CommandParser(signature: CommandSignature.describe(UsageOptions()).flattened())
         let selectedValues = try parser.parse(arguments: [
             "--provider", "clinepass",
             "--account", "Work",
