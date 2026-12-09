@@ -42,6 +42,43 @@ struct AntigravityWeeklyLayoutTests {
     }
 
     @Test
+    func `unavailable named allowances have no pace`() throws {
+        let id = "antigravity-quota-summary-gemini-weekly"
+        let now = Date(timeIntervalSince1970: 1_750_000_000)
+        let snapshot = UsageSnapshot(
+            primary: nil,
+            secondary: nil,
+            extraRateWindows: [NamedRateWindow(
+                id: id,
+                title: "Gemini weekly",
+                window: RateWindow(
+                    usedPercent: 20,
+                    windowMinutes: 10080,
+                    resetsAt: now.addingTimeInterval(3.5 * 86400),
+                    resetDescription: nil),
+                usageKnown: false)],
+            updatedAt: now,
+            dataConfidence: .exact)
+        let data = Self.store().menuBarLayoutRenderData(
+            provider: .antigravity,
+            snapshot: snapshot,
+            iconKey: "antigravity",
+            accountLabel: nil,
+            costs: MenuBarLayoutCostValues(today: nil, last30Days: nil, todayUSD: nil, last30DaysUSD: nil),
+            now: now)
+        let extra = try #require(data.extraRateWindows.first { $0.id == id })
+        #expect(extra.window == nil)
+        #expect(extra.pace == nil)
+        #expect(extra.paceDelta == nil)
+        let rendered = MenuBarLayoutRenderer().render(
+            layout: MenuBarLayout(lines: [[.extraPace(id: id)]]),
+            data: data,
+            icon: nil,
+            options: MenuBarLayoutRendererTests().options())
+        #expect(rendered.accessibilityLabel == "Gemini weekly pace unavailable")
+    }
+
+    @Test
     func `family pace chips pace each quota on its own`() throws {
         let store = Self.store()
         let reset = try #require(ISO8601DateFormatter().date(from: "2026-06-19T08:45:39Z"))

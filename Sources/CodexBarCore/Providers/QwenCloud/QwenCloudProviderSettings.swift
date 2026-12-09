@@ -1,14 +1,6 @@
 import Foundation
 
-public struct QwenCloudProviderSettings: ProviderCookieSettings {
-    public let cookieSource: ProviderCookieSource
-    public let manualCookieHeader: String?
-
-    public init(cookieSource: ProviderCookieSource = .auto, manualCookieHeader: String? = nil) {
-        self.cookieSource = cookieSource
-        self.manualCookieHeader = manualCookieHeader
-    }
-}
+public typealias QwenCloudProviderSettings = CookieHeaderProviderSettings<QwenCloudProviderSettingsKey>
 
 public enum QwenCloudProviderSettingsKey: ProviderSettingsSectionKey {
     public static let providerID = ProviderInstanceID.qwencloud

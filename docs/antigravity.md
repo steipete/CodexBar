@@ -290,11 +290,12 @@ Differences from the desktop local probe:
 
 - Before `agy` 1.2.2, the CLI HTTPS endpoint does **not** require `X-Codeium-Csrf-Token`; 1.2.2 and later
   require a token that CodexBar cannot obtain.
-- Before launching `agy`, both menu-bar refreshes and one-shot CLI invocations spend at most two seconds looking for
+- Before launching `agy`, both menu-bar refreshes and one-shot CLI invocations spend at most six seconds looking for
   an already-running, same-user `agy` at the selected binary path and reuse its tokenless local HTTPS endpoint when it
-  returns parseable usage for the selected account. CodexBar-owned pids are excluded from external reuse so managed
-  probe/idle lifecycle accounting stays balanced; if no eligible external server answers, CodexBar uses its managed
-  session as before.
+  returns parseable usage for the selected account, preferring a full `RetrieveUserQuotaSummary` snapshot over a
+  degraded legacy `GetUserStatus` fallback when multiple warm processes exist. CodexBar-owned pids are excluded from
+  external reuse so managed probe/idle lifecycle accounting stays balanced; if no eligible external server answers,
+  CodexBar uses its managed session as before.
 - On macOS, external reuse matches the selected binary against the kernel executable path, not the spelling of
   `argv[0]`; a bare `agy` command can match, but a conflicting executable cannot. Platforms without that identity
   retain the absolute command-path check. User/account and managed-process exclusions are unchanged.
@@ -353,8 +354,9 @@ Quota values, account ownership, and family selection remain unchanged.
     bucket ID/display name only when the cadence is absent.
   - Use the most constrained known bucket as the compact/menu-bar metric.
 - Legacy user-facing quota groups:
-  - `Gemini` groups Gemini Pro and Gemini Flash text models.
+  - `Gemini` groups Gemini Pro and Gemini Flash text models (falling back to unclassified selectable Gemini text models only when no Pro/Flash models exist and all share one exact balance and concrete reset timestamp).
   - `Claude + GPT` groups Claude text models and GPT/GPT-OSS text models.
+  - An ordinary Gemini row with unknown usage keeps its unavailable reset context. An unnamed Gemini allowance is compared only with the Gemini pool, even if its balance and reset happen to match Claude/GPT.
 - Representative selection:
   - Quota summaries prefer measured ordinary Gemini buckets (`gemini-5h` and `gemini-weekly`, including supported
     cadence aliases) over model-specific Gemini allowances. Stable bucket IDs determine this preference independently
@@ -379,7 +381,7 @@ Quota values, account ownership, and family selection remain unchanged.
 - Antigravity exposes many model rows, but current local payloads show them collapsing into two real usage pools:
   Gemini and Claude/GPT. Detailed usage should not list every raw Gemini tier unless a future source exposes a genuinely
   distinct unknown or consumed quota window.
-- Remote non-selectable variants are omitted only when their known remaining fraction and concrete reset timestamp exactly match the selected pool representative. Local rows, unknown usage, differing fractions, and missing or different reset timestamps remain distinct. Extra rows retain canonical model IDs; equal display titles do not establish a shared quota identity. When one canonical model has both known and reset-only observations, known usage wins.
+- Remote non-selectable variants are omitted only when their known remaining fraction and concrete reset timestamp exactly match the selected pool representative. Unclassified selectable text models (such as shared-pool versioned Gemini or orchestrator rows) are also omitted only when their known remaining fraction and concrete reset timestamp exactly match an already-represented usage pool, preserving independently metered versioned Gemini allowances without overwriting ordinary Gemini usage. Local non-selectable rows, unknown usage, differing fractions, and missing or different reset timestamps remain distinct. Extra rows retain canonical model IDs; equal display titles do not establish a shared quota identity. When one canonical model has both known and reset-only observations, known usage wins.
 - Some Antigravity local/CLI model config entries include reset metadata but omit `remainingFraction`. Those windows stay
   in `extraRateWindows` for reset context and are marked with `usageKnown: false`; clients should not render their
   `usedPercent` as a real exhausted quota.
@@ -397,6 +399,7 @@ Quota values, account ownership, and family selection remain unchanged.
   Labels are localized and VoiceOver keeps the full titles. These choices appear when the corresponding known
   quota-summary windows are available. A saved token shows a dash for a missing or unknown family allowance,
   without borrowing another cadence or family. The generic **Weekly %** still shows the most constrained family.
+  When usage ties, session and weekly chips, reset times, and pace follow Gemini; higher usage still takes priority.
   Reset tokens remain independent: plain **Resets in** follows Auto, and **Weekly: Resets in** follows the generic
   weekly cadence. Family-pinned reset tokens are not available.
 - Antigravity reports every model family the plan covers, so an account that only uses Gemini still receives a
@@ -411,6 +414,12 @@ Quota values, account ownership, and family selection remain unchanged.
 - CLI text and `cards` render quota-summary buckets once, using the same idle-family visibility rule. Missing or disabled quota stays unavailable, including in brief cards, while reset context remains visible. Raw JSON retains every bucket.
 - Linux and Omarchy list each measured quota-summary bucket once with its family title. Each family's selected representative stays first for the tray meters; stable bucket IDs preserve row and notification identity when titles change or quota values match.
 
+When a single model-family quota is selected in the menu-bar layout, the merged switcher uses that same
+allowance. Missing, unknown, nonfinite, or placeholder readings stay unavailable instead of switching to
+another family's quota. The existing percentage-window picker also offers reported Antigravity family
+buckets and retains a saved family choice while its reading is unavailable; mixed multi-window layouts
+remain under the layout editor's control.
+
 ## Quota observation history
 
 Pool balances without a recognized session/weekly quota summary retain separate, account-scoped Gemini and
@@ -423,6 +432,15 @@ Structured session/weekly summaries keep their existing peak history and session
 When a response includes a usable known session or weekly summary cadence, the chart continues to use structured history.
 A pool reset timestamp alone does not establish a five-hour cycle: session pace forecasts require an explicit
 five-hour duration.
+
+## Quota warnings
+
+Known quota-summary families have independent low-quota warnings labeled with the reported family and
+allowance. They use the existing session/weekly warning preferences and thresholds; unknown readings do
+not become low-quota warnings. The existing `quota_low` hooks follow those same family windows.
+Switching between structured summaries and legacy quotas establishes a new warning baseline.
+Warning history remains in memory and starts fresh when CodexBar restarts; no warning-history storage
+is added.
 
 ## Local token history
 

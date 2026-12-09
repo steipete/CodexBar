@@ -149,7 +149,7 @@ currency symbol; credit-denominated caps have no currency prefix and no monetary
 reported period and becomes available after 1% of that period. Existing layouts are unchanged; new installs also
 include a **Spend over 90% used** conditional rule.
 
-Named allowance pace uses its own usage and reset window. Like Session and Auto pace, it updates with usage refreshes; it does not add a separate clock tick.
+Named allowance pace uses its own usage and reset window and stays unavailable when that allowance is unknown. Like Session and Auto pace, it updates with usage refreshes; it does not add a separate clock tick.
 
 Layouts, overrides, and rules are stored in V8. A build that reads V7 gets a projection that maps each named
 allowance pace to that allowance's percentage. A build that reads V6 gets a projection that maps each extra separator

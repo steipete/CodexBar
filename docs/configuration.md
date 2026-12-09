@@ -438,6 +438,12 @@ The open menu's persistent **Refresh** row uses a text label aligned with the ot
 
 ### Provider switcher shortcuts
 
+**Settings → General → Cycle provider** records an optional global shortcut, unset by default. With **Merge Icons**
+and **Current selection**, each press advances the collapsed icon to the next enabled provider in configured order
+and wraps after the last. Overview is never a stop; cycling starts from the provider currently shown in the icon.
+The menu stays closed and the focused app keeps focus. The shortcut does nothing with an open merged menu, stacked
+or separate icons, **Highest usage**, or **Frontmost provider app**. Clear the recorder to disable it.
+
 **Settings → General → Provider Switcher Shortcuts…** edits the same mapping as `switcherShortcuts` above.
 Defaults are `left`/`right` for `previous`/`next` and `cmd+1` through `cmd+9` for `select1` through `select9`.
 Selection refers to positions in the visible switcher, including Overview when present. These are local
