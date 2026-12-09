@@ -45,7 +45,9 @@ The grok.com billing gRPC-web endpoint remains a best-effort fallback.
      active period can restore the weekly Credits window; the ACP period, plan, and prepaid balance
      stay authoritative, and failed, slow, or absent enrichment leaves usage unknown without
      dropping the wallet. Missing or expired `auth.json` tokens skip the retry entirely.
-   - In **Grok CLI** mode, an extension error `-32601` falls back to `grok usage --json` on the same binary.
+   - In **Grok CLI** mode, personal or unknown principals fall back from extension error `-32601` to
+     `grok usage --json` on the same binary. Known Team principals retain the supported identity-only fallback;
+     the command response does not establish ownership of team quota.
      **Auto** keeps the existing ACP, OAuth, and browser source order so working accounts retain their source.
      Only after those sources fail does a final CLI retry recheck ACP and allow command recovery. If that retry
      also fails, the prior billing or sign-in diagnostic remains authoritative.

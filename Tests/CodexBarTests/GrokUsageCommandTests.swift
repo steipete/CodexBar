@@ -13,7 +13,11 @@ struct GrokUsageCommandTests {
     }
 
     private func makeFixture(
-        usageLine: String?, usageExit: Int32 = 0, billingResult: String? = nil) throws -> Fixture
+        usageLine: String?,
+        usageExit: Int32 = 0,
+        billingResult: String? = nil,
+        principal: String = "User",
+        expired: Bool = true) throws -> Fixture
     {
         let root = FileManager.default.temporaryDirectory
             .appendingPathComponent("grok-usage-command-\(UUID().uuidString)", isDirectory: true)
@@ -24,8 +28,8 @@ struct GrokUsageCommandTests {
                 "refresh_token": "synthetic-refresh",
                 "email": "grok@example.com",
                 "auth_mode": "oidc",
-                "principal_type": "User",
-                "expires_at": "2000-01-01T00:00:00Z",
+                "principal_type": principal,
+                "expires_at": expired ? "2000-01-01T00:00:00Z" : "2099-01-01T00:00:00Z",
             ],
         ]
         try JSONSerialization.data(withJSONObject: auth).write(to: root.appendingPathComponent("auth.json"))
@@ -230,5 +234,36 @@ struct GrokUsageCommandTests {
         #expect(outcome.attempts.first?.errorDescription?.contains("Method not found") == true)
         #expect(result.strategyID == "grok.cli-recovery")
         #expect(result.usage.primary?.usedPercent == 68.31)
+    }
+
+    @Test(arguments: [false, true])
+    func `team principals never borrow command quota`(expired: Bool) async throws {
+        let fixture = try self.makeFixture(
+            usageLine: #"{"status":"ok","period":"weekly","usedPercent":80,"partialFailure":null}"#,
+            principal: "Team",
+            expired: expired)
+        defer { fixture.remove() }
+        let credentials = try GrokCredentialsStore.load(env: fixture.environment)
+        #expect(credentials.isTeamPrincipal)
+        #expect(credentials.isExpired == expired)
+        var probe = GrokStatusProbe()
+        probe.settingsTransport = ProviderHTTPTransportHandler { request in
+            let response = try #require(HTTPURLResponse(
+                url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil))
+            return (Data(#"{"subscription_tier_display":"Team"}"#.utf8), response)
+        }
+        if expired {
+            await #expect {
+                _ = try await probe.fetch(env: fixture.environment)
+            } throws: { error in
+                guard case let GrokRPCError.requestFailed(_, code) = error else { return false }
+                return code == -32601
+            }
+        } else {
+            let snapshot = try await probe.fetch(env: fixture.environment)
+            #expect(snapshot.toUsageSnapshot().primary == nil)
+            #expect(snapshot.diagnostic == GrokStatusProbe.teamUsageUnavailableMessage)
+        }
+        #expect(!FileManager.default.fileExists(atPath: fixture.root.appendingPathComponent("usage-called").path))
     }
 }

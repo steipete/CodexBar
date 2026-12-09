@@ -179,6 +179,7 @@ public struct GrokStatusProbe: Sendable {
         // The unified CLI dropped `_x.ai/billing`. `grok usage` still reports the quota and
         // owns its authentication; CodexBar does not write auth.json.
         if allowUsageCommandFallback, billingAttempted, billing == nil, webBilling == nil,
+           credentials?.isTeamPrincipal != true,
            Self.isBillingMethodUnavailable(rpcError),
            let commandUsage = try await Self.usageCommandSnapshot(env: env)
         {
