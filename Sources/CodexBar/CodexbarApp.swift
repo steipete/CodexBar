@@ -45,6 +45,11 @@ enum CodexBarEntryPoint {
         guard CodexBarLaunchMode.resolve(arguments: CommandLine.arguments) == .application else {
             return
         }
+        // A second copy (installed app plus a local build) otherwise draws another menu bar.
+        // Return before AppKit starts; terminating here would create the application just to quit it.
+        guard CodexBarSingleInstance.shouldContinueLaunch(arguments: CommandLine.arguments) else {
+            return
+        }
         TerminalLauncher().cleanUpAbandonedConfigs()
         CodexBarApp.main()
     }
@@ -520,6 +525,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             // KeyboardShortcuts dispatches both normal and menu-tracking hotkeys on the main event loop.
             MainActor.assumeIsolated {
                 self?.statusController?.openMenuFromShortcut()
+            }
+        }
+        KeyboardShortcuts.onKeyUp(for: .cycleProvider) { [weak self] in
+            MainActor.assumeIsolated {
+                self?.statusController?.cycleProviderFromShortcut()
             }
         }
         if !self.hasInstalledLimitResetObservers {

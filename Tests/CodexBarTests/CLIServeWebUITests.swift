@@ -5,6 +5,21 @@ import Testing
 @testable import CodexBarCLI
 
 struct CLIServeWebUITests {
+    @Test
+    func `unknown quota shows no percentage or progress bar in either display mode`() throws {
+        let context = try self.recordingContext()
+        for mode in ["used", "remaining"] {
+            context.evaluateScript("""
+            state.usageDisplay = '\(mode)';
+            var unknown = renderWindow({label:'Quota 1', usedPercent:null, remainingPercent:null});
+            """)
+            #expect(context.exception == nil)
+            #expect(context.evaluateScript("recordedText(unknown)[0]")?.toString() == "Quota 1 · —")
+            #expect(context.evaluateScript(
+                "recordedNodes(unknown).some(node => node.attributes.role === 'progressbar')")?.toBool() == false)
+        }
+    }
+
     private var html: String {
         String(bytes: CLIServeWebUI.response().body, encoding: .utf8) ?? ""
     }

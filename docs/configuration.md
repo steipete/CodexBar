@@ -391,6 +391,7 @@ debug settings, and consent are excluded. Import does not enable activity-scan c
 iCloud projection syncs onward; reset and upcoming-reset notifications, the additional menu settings, and switcher
 shortcuts stay local
 unless explicitly exported and imported. Import does not modify `config.json` or iCloud's remote-update suppression.
+The Weekly reset sort option stays on this Mac and is not included in portable preferences.
 
 ### Menu bar controls
 
@@ -436,6 +437,12 @@ In **Settings → Menu Bar**, inactive combined-icon controls use dimmed labels.
 The open menu's persistent **Refresh** row uses a text label aligned with the other actions, without a decorative icon. Click the row, press **⌘R**, or use its VoiceOver button action to refresh.
 
 ### Provider switcher shortcuts
+
+**Settings → General → Cycle provider** records an optional global shortcut, unset by default. With **Merge Icons**
+and **Current selection**, each press advances the collapsed icon to the next enabled provider in configured order
+and wraps after the last. Overview is never a stop; cycling starts from the provider currently shown in the icon.
+The menu stays closed and the focused app keeps focus. The shortcut does nothing with an open merged menu, stacked
+or separate icons, **Highest usage**, or **Frontmost provider app**. Clear the recorder to disable it.
 
 **Settings → General → Provider Switcher Shortcuts…** edits the same mapping as `switcherShortcuts` above.
 Defaults are `left`/`right` for `previous`/`next` and `cmd+1` through `cmd+9` for `select1` through `select9`.
