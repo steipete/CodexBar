@@ -785,7 +785,11 @@ extension ClaudeStatusProbe {
             let label = self.normalizedForLabelSearch(lines[$0])
             return label.hasPrefix("settings") && label.contains("usage")
         }) else { return nil }
-        return lines[start...].joined(separator: "\n")
+        let panel = lines[start...].joined(separator: "\n")
+        // `/status` draws the same header; a trailing status screen must not hide the usage rows before it.
+        let isUsagePanel = self.usageOutputLooksRelevant(panel)
+            || panel.lowercased().filter { !$0.isWhitespace }.contains("nousagedata")
+        return isUsagePanel ? panel : nil
     }
 
     private static func extractReset(labelSubstring: String, context: LabelSearchContext) -> String? {
