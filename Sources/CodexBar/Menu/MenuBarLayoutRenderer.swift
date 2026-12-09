@@ -107,6 +107,12 @@ struct MenuBarLayoutRenderData: Hashable {
 
     func extraTitle(_ id: String) -> String? {
         guard let descriptor else { return self.extraRateWindows.first { $0.id == id }?.title }
+        if MenuBarLayoutNamedExtra.isDynamicAntigravityQuota(id: id, provider: self.provider.firstPartyProvider),
+           descriptor.menuBarMetrics.namedExtras[id] == nil
+        {
+            return self.extraRateWindows.first { $0.id == id }?.title
+                ?? MenuBarLayoutNamedExtra.dynamicTitle(id: id, provider: self.provider.firstPartyProvider)
+        }
         return descriptor.menuBarMetrics.namedExtras[id].map { title in
             L(self.extraRateWindows.first { $0.id == id }?.title ?? title)
         }
@@ -115,28 +121,6 @@ struct MenuBarLayoutRenderData: Hashable {
     func extraWindow(_ id: String) -> MenuBarLayoutRenderExtra? {
         guard self.extraTitle(id) != nil else { return nil }
         return self.extraRateWindows.first { $0.id == id && $0.window != nil }
-    }
-}
-
-struct MenuBarLayoutRenderExtra: Hashable {
-    let id: String
-    let title: String
-    let window: MenuBarLayoutRenderWindow?
-
-    init(_ namedWindow: NamedRateWindow) {
-        self.id = namedWindow.id
-        self.title = namedWindow.title
-        self.window = namedWindow.usageKnown ? MenuBarLayoutRenderWindow(namedWindow.window) : nil
-    }
-
-    static func signature(tokens: [MenuBarLayoutToken], provider: UsageProvider, snapshot: UsageSnapshot?) -> Int? {
-        let ids = Set(tokens.compactMap { token -> String? in
-            if case let .extraPercent(id) = token { return id }
-            return nil
-        })
-        guard !ids.isEmpty else { return nil }
-        return MenuBarLayoutNamedExtra.windows(provider: provider, snapshot: snapshot)
-            .filter { ids.contains($0.id) }.map(Self.init).hashValue
     }
 }
 
@@ -769,7 +753,9 @@ final class MenuBarLayoutRenderer {
         let matches = semantic.filter { self.window($0, data: data) == automatic }
         let laneMatches = lanes.filter { self.laneWindow($0, data: data) == automatic }
         let extraMatches = extras.filter { $0.window == automatic }
-        guard laneMatches.count + extraMatches.count <= 1 else { return nil }
+        let projectedAlias = laneMatches.count == 1 && extraMatches.count == 1
+            && extraMatches[0].projectedLane(for: data.provider.firstPartyProvider) == laneMatches[0]
+        guard projectedAlias || laneMatches.count + extraMatches.count <= 1 else { return nil }
         if matches.count == 1, let selected = matches.first {
             return (self.windowPrefix(selected, data: data), self.windowAccessibilityLabel(selected, data: data))
         }
@@ -781,7 +767,7 @@ final class MenuBarLayoutRenderer {
         guard laneMatches.isEmpty, extraMatches.count == 1, let extra = extraMatches.first,
               let title = data.extraTitle(extra.id)
         else { return nil }
-        let short = data.descriptor?.menuBarMetrics.namedExtraShortLabels[extra.id] ?? title
+        let short = data.descriptor?.menuBarMetrics.namedExtraShortLabels[extra.id].map(L) ?? title
         return (short, title)
     }
 
@@ -1151,7 +1137,7 @@ final class MenuBarLayoutRenderer {
         let accessibility = resolvedValue.isAvailable
             ? L("%@ %@", title, resolvedValue.text)
             : L("%@ unavailable", title)
-        let shortLabel = data.descriptor?.menuBarMetrics.namedExtraShortLabels[id]
+        let shortLabel = data.descriptor?.menuBarMetrics.namedExtraShortLabels[id].map(L)
         return self.textToken(
             L("%@ %@", shortLabel ?? title, resolvedValue.text),
             accessibilityText: accessibility,

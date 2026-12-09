@@ -410,7 +410,7 @@ struct ProviderCredentialCharacterizationTests {
         ]
 
         for fixture in fixtures {
-            let summary = CodexBarCLI._diagnosticAuthSummaryForTesting(
+            let summary = CodexBarCLI.diagnosticAuthSummary(
                 provider: fixture.provider,
                 account: nil,
                 config: nil,

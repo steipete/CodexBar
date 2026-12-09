@@ -259,24 +259,6 @@ public enum UsageFormatter {
         return self.currencyString(converted.value, currencyCode: converted.currencyCode)
     }
 
-    /// Formats a value from one currency into another via USD pivot conversion.
-    /// Useful when displaying provider costs that are denominated in non-USD currencies
-    /// (e.g., Anthropic extra usage returned in GBP) under the user's preferred currency.
-    public static func convertedCostString(
-        _ value: Double,
-        fromCurrency: String,
-        targetCurrency: String) -> String
-    {
-        guard let converted = CurrencyExchange.shared.convert(
-            amount: value,
-            from: fromCurrency,
-            to: targetCurrency)
-        else {
-            return self.currencyString(value, currencyCode: fromCurrency)
-        }
-        return self.currencyString(converted, currencyCode: targetCurrency)
-    }
-
     /// Resolves the effective currency code for cost display given user preference
     /// and an optional provider currency. Returns the provider currency when preference
     /// is "auto", otherwise returns the explicit preference.
@@ -434,24 +416,6 @@ public enum UsageFormatter {
         number.maximumFractionDigits = 2
         let credits = number.string(from: NSNumber(value: event.creditsUsed)) ?? "0"
         return "\(formatter.string(from: event.date)) · \(event.service) · \(credits) credits"
-    }
-
-    public static func creditEventCompact(_ event: CreditEvent) -> String {
-        let formatter = DateFormatter()
-        formatter.dateFormat = "MMM d"
-        let number = NumberFormatter()
-        number.numberStyle = .decimal
-        number.maximumFractionDigits = 2
-        let credits = number.string(from: NSNumber(value: event.creditsUsed)) ?? "0"
-        return "\(formatter.string(from: event.date)) — \(event.service): \(credits)"
-    }
-
-    public static func creditShort(_ value: Double) -> String {
-        if value >= 1000 {
-            let k = value / 1000
-            return String(format: "%.1fk", k)
-        }
-        return String(format: "%.0f", value)
     }
 
     public static func truncatedSingleLine(_ text: String, max: Int = 80) -> String {

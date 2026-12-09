@@ -12,13 +12,6 @@ struct LongCatProviderImplementation: ProviderImplementation {
     }
 
     @MainActor
-    func observeSettings(_ settings: SettingsStore) {
-        _ = settings.longcatUsageDataSource
-        _ = settings.longcatCookieSource
-        _ = settings.longcatManualCookieHeader
-    }
-
-    @MainActor
     func defaultSourceLabel(context: ProviderSourceLabelContext) -> String? {
         context.settings.longcatUsageDataSource.rawValue
     }
