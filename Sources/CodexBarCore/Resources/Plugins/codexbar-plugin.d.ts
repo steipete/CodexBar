@@ -64,6 +64,10 @@ interface CodexBarCostUsageEntry {
   date: string;
   inputTokens: number;
   outputTokens: number;
+  /** Subset of inclusive inputTokens served from cache; absent/null means unknown. */
+  cacheReadTokens?: number | null;
+  /** Subset of inclusive inputTokens written to cache; read + write must not exceed inputTokens. */
+  cacheWriteTokens?: number | null;
   /** Independent reported count; may exceed outputTokens and is not added to input + output totals. */
   reasoningTokens?: number | null;
   requests: number;

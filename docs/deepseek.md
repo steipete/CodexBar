@@ -78,6 +78,17 @@ If no session is valid, the menu keeps the API-key balance when one exists; othe
 DeepSeek Platform in a Chromium-based browser. Authentication failures returned as top-level or nested DeepSeek codes
 `40002` and `40003` are treated as expired sessions.
 
+## Troubleshooting browser session access
+
+If CodexBar asks you to sign in to DeepSeek Platform even though you are signed in to
+`https://platform.deepseek.com` in a supported Chromium browser, macOS file access may prevent the app from reading the browser profile. On an affected Mac, granting CodexBar Full Disk Access resolved this issue:
+
+1. Open **System Settings → Privacy & Security → Full Disk Access**.
+2. Enable **CodexBar**, or add it from Applications if it is not listed.
+3. Quit and reopen CodexBar, then refresh DeepSeek.
+
+Full Disk Access grants broad access to files on your Mac. It is not necessarily required on every system; if it does not help, you can turn it off again. The CLI and menu bar app can have different macOS permissions, so a successful CLI fetch does not necessarily confirm that the app can read the same browser profile.
+
 ## Usage details
 
 - The menu card shows total balance with the paid vs. granted breakdown:
@@ -100,7 +111,9 @@ DeepSeek Platform in a Chromium-based browser. Authentication failures returned 
   other account cards remain balance-only so website usage is never duplicated across accounts.
 - When multiple currencies are present, USD is shown preferentially.
 - If total balance is zero, CodexBar shows an add-credits message. If balance is nonzero but `is_available` is false, it shows "Balance unavailable for API calls".
-- There is no session or weekly window — DeepSeek does not expose per-window quota via API.
+- There is no session or weekly window — DeepSeek does not expose per-window quota via API. The legacy menu-bar icon
+  uses the neutral DeepSeek glyph instead of interpreting balance availability as quota progress. Numeric balance,
+  add-credits warnings, and the binary `primary` window in JSON remain unchanged.
 - Token-account selection injects the selected key into the fetch environment; otherwise CodexBar reads `DEEPSEEK_API_KEY` / `DEEPSEEK_KEY`.
 
 ## Key files
