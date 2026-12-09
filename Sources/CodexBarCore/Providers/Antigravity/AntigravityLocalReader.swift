@@ -42,7 +42,7 @@ enum AntigravityLocalReader {
         }
     }
 
-    struct Event: Equatable {
+    struct Event: Equatable, Codable {
         let session: String
         let row: Int64
         let turn: AntigravityProtoReader.ParsedTurn
@@ -64,7 +64,7 @@ enum AntigravityLocalReader {
         }
     }
 
-    struct SourceResult {
+    struct SourceResult: Codable, Equatable {
         var events: [Event] = []
         var isComplete = true
         var containsHistorySource = false
@@ -166,26 +166,28 @@ enum AntigravityLocalReader {
             let databases = try self.discover(roots: context.databaseRoots, extension: "db", budget: budget)
             // A discovery error is not absence and never authorizes a cache replacement.
             if !databases.paths.isEmpty || !databases.isComplete {
-                let source = try self.readDatabases(databases.paths, budget: budget)
+                var source = try self.readDatabasesIncrementally(databases.paths, context: context, budget: budget)
+                source.isComplete = source.isComplete && databases.isComplete
                 return try self.aggregate(
                     source,
-                    discoveryComplete: databases.isComplete,
                     calendar: calendar,
                     budget: budget,
-                    pricing: pricing)
+                    pricing: pricing,
+                    checkCancellation: budget.cancellation)
             }
             let cache = try self.discover(roots: [context.cacheRoot], extension: "jsonl", budget: budget)
             guard !cache.paths.isEmpty || !cache.isComplete else {
                 return DailyReportResult(
                     report: .init(data: [], summary: nil), coverage: .unavailable, statistics: budget.statistics)
             }
-            let source = try self.readJSONL(cache.paths, budget: budget)
+            var source = try self.readJSONL(cache.paths, budget: budget)
+            source.isComplete = source.isComplete && cache.isComplete
             return try self.aggregate(
                 source,
-                discoveryComplete: cache.isComplete,
                 calendar: calendar,
                 budget: budget,
-                pricing: pricing)
+                pricing: pricing,
+                checkCancellation: budget.check)
         } catch ScanFailure.exhausted, ScanFailure.schemaExhausted {
             return DailyReportResult(
                 report: .init(data: [], summary: nil), coverage: .partial, statistics: budget.statistics)
@@ -194,12 +196,12 @@ enum AntigravityLocalReader {
 
     private static func aggregate(
         _ source: SourceResult,
-        discoveryComplete: Bool,
         calendar: Calendar,
         budget: Budget,
-        pricing: Pricing?) throws -> DailyReportResult
+        pricing: Pricing?,
+        checkCancellation: () throws -> Void) throws -> DailyReportResult
     {
-        var isComplete = discoveryComplete && source.isComplete
+        var isComplete = source.isComplete
             && budget.statistics.sqliteHandlesOpened == budget.statistics.sqliteHandlesClosed
         var contradicted = false
         if isComplete, !source.containsHistorySource {
@@ -209,7 +211,8 @@ enum AntigravityLocalReader {
         var models: [LabelIdentity: String] = [:]
         var conflicts = Set<LabelIdentity>()
         for event in source.events {
-            try budget.check()
+            // Rebuilding validated cached rows must survive an exhausted source-read allowance.
+            try checkCancellation()
             if let label = event.turn.label, let model = event.turn.model {
                 let key = LabelIdentity(session: event.session, label: label)
                 if let prior = models[key], prior != model {
@@ -224,7 +227,7 @@ enum AntigravityLocalReader {
         var responses: [ResponseIdentity: Event] = [:]
         var entries: [String: CostUsageDailyReport.Entry] = [:]
         for event in source.events {
-            try budget.check()
+            try checkCancellation()
             let row = RowIdentity(session: event.session, row: event.row)
             guard let entry = self.entry(
                 event, models: models, conflicts: conflicts, calendar: calendar, pricing: pricing)
