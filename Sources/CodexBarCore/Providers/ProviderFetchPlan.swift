@@ -345,6 +345,15 @@ public protocol ProviderFetchStrategy: Sendable {
 }
 
 extension ProviderFetchStrategy {
+    /// Fetch-time validation reports precise credential or installation errors for unguarded strategies.
+    public func isAvailable(_: ProviderFetchContext) async -> Bool {
+        true
+    }
+
+    public func shouldFallback(on _: Error, context _: ProviderFetchContext) -> Bool {
+        false
+    }
+
     public func diagnostic(forPriorFailure _: Error) -> String? {
         nil
     }

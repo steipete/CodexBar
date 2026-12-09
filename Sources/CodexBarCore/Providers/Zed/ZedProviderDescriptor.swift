@@ -67,17 +67,9 @@ struct ZedLocalFetchStrategy: ProviderFetchStrategy {
     let id: String = "zed.local"
     let kind: ProviderFetchKind = .localProbe
 
-    func isAvailable(_: ProviderFetchContext) async -> Bool {
-        true
-    }
-
     func fetch(_: ProviderFetchContext) async throws -> ProviderFetchResult {
         let snapshot = try await ZedStatusProbe().fetch()
         return self.makeResult(usage: snapshot, sourceLabel: "local")
-    }
-
-    func shouldFallback(on _: Error, context _: ProviderFetchContext) -> Bool {
-        false
     }
 }
 
