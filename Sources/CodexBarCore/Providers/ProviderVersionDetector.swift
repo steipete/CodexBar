@@ -8,51 +8,58 @@ import Musl
 import Foundation
 
 public enum ProviderVersionDetector {
-    private struct ClaudeExecutableFingerprint: Equatable, Hashable {
+    fileprivate struct ClaudeExecutableFingerprint: Equatable, Hashable {
         let realPath: String
         let modificationDate: Date
         let fileSize: UInt64
         let inode: UInt64
     }
 
-    private struct ClaudeVersionCacheEntry {
+    fileprivate struct ClaudeVersionCacheEntry {
         let fingerprint: ClaudeExecutableFingerprint
         let version: String
         let cachedAt: Date
     }
 
-    private final class PendingDetection {
+    fileprivate final class PendingDetection {
         let group = DispatchGroup()
         var result: String?
     }
 
     static let claudeVersionCacheTTL: TimeInterval = 30 * 60
-    private static let lock = NSLock()
-    private nonisolated(unsafe) static var claudeVersionCache: ClaudeVersionCacheEntry?
-    private nonisolated(unsafe) static var claudePendingDetections: [ClaudeExecutableFingerprint: PendingDetection] =
-        [:]
+    public final class ClaudeState: @unchecked Sendable {
+        fileprivate let lock = NSLock()
+        fileprivate var claudeVersionCache: ClaudeVersionCacheEntry?
+        fileprivate var claudePendingDetections: [ClaudeExecutableFingerprint: PendingDetection] = [:]
+
+        #if DEBUG
+        public var whichHook: ((String) -> String?)?
+        public var attributesHook: ((String) -> [FileAttributeKey: Any]?)?
+        public var runClaudeVersionHook: ((String) throws -> TTYCommandRunner.Result?)?
+        public var nowHook: (() -> Date)?
+        #endif
+
+        public init() {}
+    }
+
+    @TaskLocal public static var claudeState = ClaudeState()
 
     #if DEBUG
-    public nonisolated(unsafe) static var whichHook: ((String) -> String?)?
-    public nonisolated(unsafe) static var attributesHook: ((String) -> [FileAttributeKey: Any]?)?
-    public nonisolated(unsafe) static var runClaudeVersionHook: ((String) throws -> TTYCommandRunner.Result?)?
-    public nonisolated(unsafe) static var nowHook: (() -> Date)?
-
     public static func resetHooksAndCache() {
-        self.lock.lock()
-        self.claudeVersionCache = nil
-        self.claudePendingDetections.removeAll()
-        self.whichHook = nil
-        self.attributesHook = nil
-        self.runClaudeVersionHook = nil
-        self.nowHook = nil
-        self.lock.unlock()
+        self.claudeState.lock.lock()
+        self.claudeState.claudeVersionCache = nil
+        self.claudeState.claudePendingDetections.removeAll()
+        self.claudeState.whichHook = nil
+        self.claudeState.attributesHook = nil
+        self.claudeState.runClaudeVersionHook = nil
+        self.claudeState.nowHook = nil
+        self.claudeState.lock.unlock()
     }
     #endif
 
     private static func currentDate() -> Date {
         #if DEBUG
-        return self.nowHook?() ?? Date()
+        return self.claudeState.nowHook?() ?? Date()
         #else
         return Date()
         #endif
@@ -72,7 +79,8 @@ public enum ProviderVersionDetector {
     private static func getClaudeFingerprint(forPath path: String) -> ClaudeExecutableFingerprint? {
         let resolvedPath = self.resolveRealPath(path)
         #if DEBUG
-        let attributesOpt = self.attributesHook != nil ? self.attributesHook?(resolvedPath) : try? FileManager.default
+        let attributesOpt = self.claudeState.attributesHook != nil ? self.claudeState
+            .attributesHook?(resolvedPath) : try? FileManager.default
             .attributesOfItem(atPath: resolvedPath)
         #else
         let attributesOpt = try? FileManager.default.attributesOfItem(atPath: resolvedPath)
@@ -105,7 +113,7 @@ public enum ProviderVersionDetector {
                     useProviderProbeWorkingDirectory: true))
         }
         #if DEBUG
-        let commandResult = try? (self.runClaudeVersionHook ?? run)(path)
+        let commandResult = try? (self.claudeState.runClaudeVersionHook ?? run)(path)
         #else
         let commandResult = try? run(path)
         #endif
@@ -152,12 +160,18 @@ public enum ProviderVersionDetector {
     public static func claudeBinaryResolvable(
         environment: [String: String] = ProcessInfo.processInfo.environment) -> Bool
     {
+        self.claudeBinaryPath(environment: environment, allowCommandExecution: true) != nil
+    }
+
+    private static func claudeBinaryPath(environment: [String: String], allowCommandExecution: Bool) -> String? {
         #if DEBUG
-        if let whichHook {
-            return whichHook("claude") != nil
+        if let whichHook = self.claudeState.whichHook {
+            return whichHook("claude")
         }
         #endif
-        return ClaudeCLIResolver.resolvedBinaryPath(environment: environment) != nil
+        return allowCommandExecution ? ClaudeCLIResolver.resolvedBinaryPath(environment: environment)
+            : BinaryLocator.resolveClaudeBinary(
+                env: environment, commandV: { _, _, _, _ in nil }, aliasResolver: { _, _, _, _, _ in nil })
     }
 
     public static func claudeVersion(
@@ -167,19 +181,8 @@ public enum ProviderVersionDetector {
     }
 
     static func claudeVersion(environment: [String: String], allowCommandExecution: Bool) -> String? {
-        let resolve = {
-            allowCommandExecution ? ClaudeCLIResolver.resolvedBinaryPath(environment: environment)
-                : BinaryLocator.resolveClaudeBinary(
-                    env: environment, commandV: { _, _, _, _ in nil }, aliasResolver: { _, _, _, _, _ in nil })
-        }
-        #if DEBUG
-        let pathOpt = self.whichHook != nil
-            ? self.whichHook!("claude")
-            : resolve()
-        #else
-        let pathOpt = resolve()
-        #endif
-        guard let path = pathOpt else { return nil }
+        guard let path = self.claudeBinaryPath(environment: environment, allowCommandExecution: allowCommandExecution)
+        else { return nil }
         if let version = self.installedClaudeVersion(path: path) { return version }
 
         guard let fingerprint = getClaudeFingerprint(forPath: path) else {
@@ -189,30 +192,30 @@ public enum ProviderVersionDetector {
             else { return nil }
             return self.runClaudeVersionCommand(path: path)
         }
-        self.lock.lock()
+        self.claudeState.lock.lock()
         let now = self.currentDate()
-        let cacheAge = self.claudeVersionCache.map { now.timeIntervalSince($0.cachedAt) }
-        if let cached = claudeVersionCache,
+        let cacheAge = self.claudeState.claudeVersionCache.map { now.timeIntervalSince($0.cachedAt) }
+        if let cached = self.claudeState.claudeVersionCache,
            cached.fingerprint == fingerprint,
            let cacheAge,
            cacheAge >= 0,
            cacheAge < self.claudeVersionCacheTTL
         {
-            self.lock.unlock()
+            self.claudeState.lock.unlock()
             return cached.version
         }
-        self.claudeVersionCache = nil
+        self.claudeState.claudeVersionCache = nil
         guard allowCommandExecution else {
-            self.lock.unlock()
+            self.claudeState.lock.unlock()
             return nil
         }
 
-        if let pending = claudePendingDetections[fingerprint] {
-            self.lock.unlock()
+        if let pending = self.claudeState.claudePendingDetections[fingerprint] {
+            self.claudeState.lock.unlock()
             pending.group.wait()
-            self.lock.lock()
+            self.claudeState.lock.lock()
             let result = pending.result
-            self.lock.unlock()
+            self.claudeState.lock.unlock()
             return result
         }
 
@@ -220,29 +223,29 @@ public enum ProviderVersionDetector {
             binary: path,
             environment: environment)
         else {
-            self.lock.unlock()
+            self.claudeState.lock.unlock()
             return nil
         }
 
         let pending = PendingDetection()
         pending.group.enter()
-        self.claudePendingDetections[fingerprint] = pending
-        self.lock.unlock()
+        self.claudeState.claudePendingDetections[fingerprint] = pending
+        self.claudeState.lock.unlock()
 
         let result = self.runClaudeVersionCommand(path: path)
         let completedAt = self.currentDate()
 
-        self.lock.lock()
+        self.claudeState.lock.lock()
         pending.result = result
         if let version = result {
-            self.claudeVersionCache = ClaudeVersionCacheEntry(
+            self.claudeState.claudeVersionCache = ClaudeVersionCacheEntry(
                 fingerprint: fingerprint,
                 version: version,
                 cachedAt: completedAt)
         }
-        self.claudePendingDetections.removeValue(forKey: fingerprint)
+        self.claudeState.claudePendingDetections.removeValue(forKey: fingerprint)
         pending.group.leave()
-        self.lock.unlock()
+        self.claudeState.lock.unlock()
 
         return result
     }

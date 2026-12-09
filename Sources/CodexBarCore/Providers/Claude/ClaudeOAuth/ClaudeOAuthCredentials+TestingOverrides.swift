@@ -109,6 +109,7 @@ extension ClaudeOAuthCredentialsStore {
     }
 
     final class MemoryCacheStore: @unchecked Sendable {
+        let promptAttemptState = PromptAttemptState()
         var record: ClaudeOAuthCredentialRecord?
         var timestamp: Date?
         var profileIdentifier: String?

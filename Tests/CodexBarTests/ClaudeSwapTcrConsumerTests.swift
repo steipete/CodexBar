@@ -136,14 +136,15 @@ struct ClaudeSwapTcrConsumerTests {
     @Test(arguments: [false, true])
     func `source changes reject late lists even before runtime cancellation`(whileLoadingHistory: Bool) async throws {
         let (settings, store) = self.makeStore()
-        var releaseHistory = !whileLoadingHistory
-        defer { releaseHistory = true }
+        let historyGate = ClaudeSwapReconciliationAmbientGate()
+        defer {
+            historyGate.release()
+            store._test_claudeSwapAccountListDidLoad = nil
+        }
         if whileLoadingHistory {
             store.planUtilizationHistoryLoaded = false
             store.planUtilizationHistoryLoadTask = Task { @MainActor in
-                while !releaseHistory {
-                    try? await Task.sleep(for: .milliseconds(10))
-                }
+                await historyGate.wait()
                 store.planUtilizationHistoryLoaded = true
             }
         }
@@ -151,49 +152,34 @@ struct ClaudeSwapTcrConsumerTests {
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }
         let executable = directory.appendingPathComponent("adapter")
-        let entered = directory.appendingPathComponent("adapter.entered")
-        let release = directory.appendingPathComponent("adapter.release")
-        try #"""
+        try FakeExecutable.install(#"""
         #!/bin/sh
         [ "$1" = "--list" ] && [ "$2" = "--json" ] || exit 64
-        touch "$0.entered"
-        while [ ! -f "$0.release" ]; do /bin/sleep 0.01; done
         echo '{"schemaVersion":1,"activeAccountNumber":null,"accounts":[
           {"number":1,"email":"fixture@example.invalid","organizationUuid":"fixture-org","active":false,
            "usageStatus":"ok","usage":{"fiveHour":{"pct":12.5,"resetsAt":"2099-01-01T00:00:00Z"}}}]}'
-        """#.write(to: executable, atomically: true, encoding: .utf8)
-        try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: executable.path)
+        """#, at: executable)
         settings.claudeSwapExecutablePath = executable.path
         store.claudeSwapTransientState.versionProbedPath = executable.path
-        let refresh = Task { await store.refreshClaudeSwapAccounts() }
-        do {
-            let deadline = ContinuousClock.now + .seconds(30)
-            while !FileManager.default.fileExists(atPath: entered.path), ContinuousClock.now < deadline {
-                try await Task.sleep(for: .milliseconds(10))
-            }
-            let didEnter = FileManager.default.fileExists(atPath: entered.path)
+        var listReads = 0
+        store._test_claudeSwapAccountListDidLoad = {
+            listReads += 1
             if whileLoadingHistory {
-                try Data().write(to: release)
-                let publishDeadline = ContinuousClock.now + .seconds(5)
-                while store.claudeSwapLastRefreshAt == nil, ContinuousClock.now < publishDeadline {
-                    try await Task.sleep(for: .milliseconds(10))
+                // Run after refresh suspends on history, so an early-only source check cannot pass this test.
+                Task { @MainActor in
+                    settings.claudeSwapSource = .tcr
+                    historyGate.release()
                 }
+            } else {
+                settings.claudeSwapSource = .tcr
             }
-            settings.claudeSwapSource = .tcr
-            releaseHistory = true
-            try Data().write(to: release)
-            await refresh.value
-            #expect(didEnter)
-            #expect(store.claudeSwapAccountSnapshots.isEmpty)
-            #expect(store.claudeSwapLastRefreshAt == nil)
-            #expect(store.claudeSwapLastError == nil)
-            #expect(store.planUtilizationHistory[.claude]?.isEmpty != false)
-        } catch {
-            releaseHistory = true
-            try? Data().write(to: release)
-            await refresh.value
-            throw error
         }
+        await store.refreshClaudeSwapAccounts()
+        #expect(listReads == 1)
+        #expect(store.claudeSwapAccountSnapshots.isEmpty)
+        #expect(store.claudeSwapLastRefreshAt == nil)
+        #expect(store.claudeSwapLastError == nil)
+        #expect(store.planUtilizationHistory[.claude]?.isEmpty != false)
     }
 
     private func account(source: String, slot: String, active: Bool) -> ProviderAccountUsageSnapshot {

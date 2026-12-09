@@ -1537,14 +1537,9 @@ struct ProviderArchitectureGatekeeperTests {
             reason: "Gemini's upstream deprecation response names the Antigravity migration destination."),
         SuppressedProviderReference(
             path: "Sources/CodexBarCore/Providers/ProviderVersionDetector.swift",
-            anchor: "return whichHook(\"claude\") != nil",
+            anchor: "return whichHook(\"claude\")",
             expectedProviderIDs: ["claude"],
-            reason: "The Claude binary resolvability check asks its injected locator for the fixed executable name."),
-        SuppressedProviderReference(
-            path: "Sources/CodexBarCore/Providers/ProviderVersionDetector.swift",
-            anchor: "? self.whichHook!(\"claude\")",
-            expectedProviderIDs: ["claude"],
-            reason: "The Claude version detector asks its injected locator for the fixed Claude executable name."),
+            reason: "Claude version detection and resolvability share the injected locator's fixed executable name."),
         SuppressedProviderReference(
             path: "Sources/CodexBarWidget/BurnDownWidgetProvider.swift",
             occurrence: 1,

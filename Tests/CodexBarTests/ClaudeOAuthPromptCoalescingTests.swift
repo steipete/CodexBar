@@ -75,6 +75,10 @@ struct ClaudeOAuthPromptCoalescingTests {
                     async let first = self.loadOutcome(using: loadRecord)
                     async let second = self.loadOutcome(using: loadRecord)
                     let concurrent = await (first, second)
+                    // A parallel credential fixture invalidates its own cache between these callers.
+                    ClaudeOAuthCredentialsStore.withIsolatedMemoryCacheForTesting {
+                        ClaudeOAuthCredentialsStore.invalidateCache(environment: [:])
+                    }
                     let late = self.loadOutcome(using: loadRecord)
                     return (concurrent.0, concurrent.1, late)
                 }

@@ -1,4 +1,5 @@
 import CodexBarCore
+import Darwin
 import Foundation
 import Testing
 @testable import CodexBar
@@ -63,6 +64,7 @@ struct ClaudeProviderRuntimeTests {
     func `failed version probe retries on the next adapter refresh`() async throws {
         let (settings, store) = self.makeStore()
         let fixture = try self.makeVersionRecoveryExecutable(delayFirstProbe: false)
+        defer { fixture.cleanup() }
         let metadata = try #require(ProviderRegistry.shared.metadata[.claude])
         settings.setProviderEnabled(provider: .claude, metadata: metadata, enabled: true)
         settings.claudeSwapExecutablePath = fixture.executablePath
@@ -81,10 +83,11 @@ struct ClaudeProviderRuntimeTests {
         #expect(try String(contentsOf: fixture.countURL, encoding: .utf8) == "2\n")
     }
 
-    @Test
+    @Test(.timeLimit(.minutes(3)))
     func `replacement refresh cannot publish a cancelled older version probe`() async throws {
         let (settings, store) = self.makeStore()
         let fixture = try self.makeVersionRecoveryExecutable(delayFirstProbe: true)
+        defer { fixture.cleanup() }
         let metadata = try #require(ProviderRegistry.shared.metadata[.claude])
         settings.setProviderEnabled(provider: .claude, metadata: metadata, enabled: true)
         settings.claudeSwapExecutablePath = fixture.executablePath
@@ -92,24 +95,20 @@ struct ClaudeProviderRuntimeTests {
 
         store.scheduleClaudeSwapAccountRefresh()
         let first = try #require(store.claudeSwapRefreshTask)
-        do {
-            let deadline = ContinuousClock.now.advanced(by: .seconds(5))
-            while (try? String(contentsOf: fixture.countURL, encoding: .utf8)) != "1\n",
-                  ContinuousClock.now < deadline
-            {
-                try await Task.sleep(for: .milliseconds(10))
-            }
-            try #require(try String(contentsOf: fixture.countURL, encoding: .utf8) == "1\n")
-        } catch {
-            first.cancel()
+        defer { first.cancel() }
+        let completion = Task {
             await first.value
-            throw error
+            fixture.finishSignal()
         }
+        let started = await fixture.started.first(where: { @Sendable _ in true })
+        try #require(started != nil)
+        #expect(try String(contentsOf: fixture.countURL, encoding: .utf8) == "1\n")
 
         store.scheduleClaudeSwapAccountRefresh()
         let replacement = try #require(store.claudeSwapRefreshTask)
         await replacement.value
         await first.value
+        await completion.value
 
         #expect(store.claudeSwapDetectedVersion == "0.25.0")
         #expect(store.claudeSwapTransientState.versionProbedPath == fixture.executablePath)
@@ -282,18 +281,15 @@ struct ClaudeProviderRuntimeTests {
     }
 
     private func makeStore() -> (SettingsStore, UsageStore) {
-        let suite = "ClaudeProviderRuntimeTests-\(UUID().uuidString)"
-        let defaults = UserDefaults(suiteName: suite)!
-        defaults.removePersistentDomain(forName: suite)
-        let settings = SettingsStore(
-            userDefaults: defaults,
-            configStore: testConfigStore(suiteName: suite),
-            zaiTokenStore: NoopZaiTokenStore(),
-            syntheticTokenStore: NoopSyntheticTokenStore())
+        let settings = testSettingsStore(
+            suiteName: "ClaudeProviderRuntimeTests",
+            userDefaults: InMemoryUserDefaults())
         let store = UsageStore(
-            fetcher: UsageFetcher(),
+            fetcher: UsageFetcher(environment: [:]),
             browserDetection: BrowserDetection(cacheTTL: 0),
-            settings: settings)
+            settings: settings,
+            startupBehavior: .testing,
+            environmentBase: [:])
         return (settings, store)
     }
 
@@ -331,16 +327,34 @@ struct ClaudeProviderRuntimeTests {
         return url.path
     }
 
-    private func makeVersionRecoveryExecutable(delayFirstProbe: Bool) throws -> (
-        executablePath: String,
-        countURL: URL)
-    {
+    private struct VersionRecoveryExecutable: Sendable {
+        let executablePath: String
+        let countURL: URL
+        let started: AsyncStream<Void>
+        let finishSignal: @Sendable () -> Void
+        let cleanup: @Sendable () -> Void
+    }
+
+    private func makeVersionRecoveryExecutable(delayFirstProbe: Bool) throws -> VersionRecoveryExecutable {
         let directory = FileManager.default.temporaryDirectory
             .appendingPathComponent("claude-swap-version-recovery-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         let executable = directory.appendingPathComponent("cswap")
         let countURL = directory.appendingPathComponent("version-count.txt")
-        let firstProbeAction = delayFirstProbe ? "/bin/sleep 30" : "exit 9"
+        let readyPath = directory.appendingPathComponent("ready").path
+        let releasePath = directory.appendingPathComponent("release").path
+        try #require(mkfifo(readyPath, 0o600) == 0)
+        try #require(mkfifo(releasePath, 0o600) == 0)
+        let descriptor = open(readyPath, O_RDWR | O_NONBLOCK | O_CLOEXEC)
+        try #require(descriptor >= 0)
+        let ready = FileHandle(fileDescriptor: descriptor, closeOnDealloc: true)
+        let signal = AsyncStream<Void>.makeStream()
+        ready.readabilityHandler = { handle in
+            if !handle.availableData.isEmpty { signal.continuation.yield(()) }
+            signal.continuation.finish()
+        }
+        signal.continuation.onTermination = { _ in ready.readabilityHandler = nil }
+        let firstProbeAction = delayFirstProbe ? "read -r release < '\(releasePath)'" : "exit 9"
         let script = """
         #!/bin/sh
         if [ "$1" = "--version" ]; then
@@ -348,7 +362,10 @@ struct ClaudeProviderRuntimeTests {
           if [ -f '\(countURL.path)' ]; then count=$(/bin/cat '\(countURL.path)'); fi
           count=$((count + 1))
           printf '%s\\n' "$count" > '\(countURL.path)'
-          if [ "$count" -eq 1 ]; then \(firstProbeAction); fi
+          if [ "$count" -eq 1 ]; then
+            printf 'ready\\n' > '\(readyPath)'
+            \(firstProbeAction)
+          fi
           printf '%s\\n' 'cswap 0.25.0'
           exit 0
         fi
@@ -358,7 +375,16 @@ struct ClaudeProviderRuntimeTests {
         """
         try script.write(to: executable, atomically: true, encoding: .utf8)
         try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: executable.path)
-        return (executable.path, countURL)
+        return VersionRecoveryExecutable(
+            executablePath: executable.path,
+            countURL: countURL,
+            started: signal.stream,
+            finishSignal: { signal.continuation.finish() },
+            cleanup: {
+                signal.continuation.finish()
+                try? ready.close()
+                try? FileManager.default.removeItem(at: directory)
+            })
     }
 
     private func makeSwitchExecutable(marker: URL) throws -> String {

@@ -1,5 +1,6 @@
 import AppKit
 import CodexBarCore
+import Darwin
 import Foundation
 import Testing
 @testable import CodexBar
@@ -25,9 +26,9 @@ struct ClaudeSwapMenuProgressSchedulingTests {
             Self.drainTracking()
             #expect(fixture.rebuildPhases == [.activating])
 
-            try await Self.waitUntil { fixture.subprocessStarted }
             try fixture.releaseSubprocess()
-            try await Self.waitUntil { fixture.gate.entered }
+            await fixture.gate.waitUntilEntered(unlessFinished: task)
+            try #require(fixture.gate.entered)
             Self.drainTracking()
             #expect(fixture.rebuildPhases == [.activating, .reconciling])
             #expect(fixture.store.claudeSwapTransientState.task != nil)
@@ -68,7 +69,8 @@ struct ClaudeSwapMenuProgressSchedulingTests {
 
             try fixture.releaseSubprocess()
             if invalidation != .configuration {
-                try await Self.waitUntil { fixture.gate.entered }
+                await fixture.gate.waitUntilEntered(unlessFinished: task)
+                try #require(fixture.gate.entered)
                 Self.drainTracking()
                 #expect(fixture.rebuildPhases.isEmpty)
             }
@@ -108,14 +110,6 @@ struct ClaudeSwapMenuProgressSchedulingTests {
         await fixture.cleanup()
     }
 
-    private static func waitUntil(_ predicate: () -> Bool) async throws {
-        let deadline = ContinuousClock.now + .seconds(30)
-        while !predicate(), ContinuousClock.now < deadline {
-            try await Task.sleep(for: .milliseconds(10))
-        }
-        try #require(predicate())
-    }
-
     private static func drainTracking() {
         CFRunLoopRunInMode(CFRunLoopMode(RunLoop.Mode.eventTracking.rawValue as CFString), 0.1, true)
     }
@@ -127,6 +121,7 @@ private final class ClaudeSwapMenuProgressFixture {
     let controller: StatusItemController
     let menu: NSMenu
     let executable: URL
+    let releaseHandle: FileHandle
     let gate: ClaudeSwapMenuProgressGate
     let active: ProviderAccountUsageSnapshot
     let target: ProviderAccountUsageSnapshot
@@ -140,15 +135,16 @@ private final class ClaudeSwapMenuProgressFixture {
         URL(fileURLWithPath: self.executable.path + ".calls")
     }
 
-    var subprocessStarted: Bool {
-        FileManager.default.fileExists(atPath: self.executable.path + ".entered")
-    }
-
     init() throws {
         let navigation = try CodexWorkspacesNavigationFixture(userDefaults: InMemoryUserDefaults())
         self.navigation = navigation
         let executable = navigation.files.root.appendingPathComponent("cswap-menu-progress")
         self.executable = executable
+        let releasePath = executable.path + ".release"
+        try #require(mkfifo(releasePath, 0o600) == 0)
+        let descriptor = open(releasePath, O_RDWR | O_NONBLOCK | O_CLOEXEC)
+        try #require(descriptor >= 0)
+        self.releaseHandle = FileHandle(fileDescriptor: descriptor, closeOnDealloc: true)
         let active = Self.account(slot: "1", active: true)
         let target = Self.account(slot: "2", active: false)
         self.active = active
@@ -160,18 +156,11 @@ private final class ClaudeSwapMenuProgressFixture {
         if [ "$#" -ne 3 ] || [ "$1" != "--switch-to" ] || [ "$2" != "2" ] || [ "$3" != "--json" ]; then
           exit 64
         fi
-        printf '%s\n' "$@" >> "$0.calls"
-        touch "$0.entered"
-        remaining=3000
-        while [ ! -e "$0.release" ] && [ "$remaining" -gt 0 ]; do
-          sleep 0.01
-          remaining=$((remaining - 1))
-        done
-        if [ ! -e "$0.release" ]; then exit 65; fi
+        printf '%s\n' "$@" >> '\#(executable.path).calls'
+        read -r release < '\#(releasePath)'
         echo '{"schemaVersion":1,"switched":true,"from":{"number":1},"to":{"number":2},"reason":"switched"}'
         """#
-        try script.write(to: executable, atomically: true, encoding: .utf8)
-        try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: executable.path)
+        try FakeExecutable.install(script, at: executable)
         let settings = navigation.settings
         settings.mergeIcons = true
         settings.selectedMenuProvider = .claude
@@ -205,13 +194,14 @@ private final class ClaudeSwapMenuProgressFixture {
     }
 
     func releaseSubprocess() throws {
-        try Data().write(to: URL(fileURLWithPath: self.executable.path + ".release"))
+        try self.releaseHandle.write(contentsOf: Data([0x0A]))
     }
 
     func cleanup() async {
         try? self.releaseSubprocess()
         self.gate.release()
         await self.store.claudeSwapTransientState.task?.value
+        try? self.releaseHandle.close()
         self.controller._test_openMenuRebuildObserver = nil
         self.controller.releaseStatusItemsForTesting()
         self.store._test_providerRefreshOverride = nil
@@ -238,9 +228,25 @@ private final class ClaudeSwapMenuProgressGate {
     private(set) var callCount = 0
     private var released = false
     private var continuations: [CheckedContinuation<Void, Never>] = []
+    private var entryWaiter: CheckedContinuation<Void, Never>?
+
+    func waitUntilEntered(unlessFinished task: Task<Void, Never>) async {
+        guard !self.entered else { return }
+        Task {
+            await task.value
+            self.resumeEntryWaiter()
+        }
+        await withCheckedContinuation { self.entryWaiter = $0 }
+    }
+
+    private func resumeEntryWaiter() {
+        self.entryWaiter?.resume()
+        self.entryWaiter = nil
+    }
 
     func wait() async {
         self.entered = true
+        self.resumeEntryWaiter()
         self.callCount += 1
         guard !self.released else { return }
         await withCheckedContinuation { self.continuations.append($0) }
