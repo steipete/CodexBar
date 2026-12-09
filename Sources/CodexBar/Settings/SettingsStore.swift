@@ -726,6 +726,7 @@ extension SettingsStore {
             providerDetectionCompleted: userDefaults.object(forKey: "providerDetectionCompleted") as? Bool ?? false,
             providersSortedAlphabetically: userDefaults.object(
                 forKey: "providersSortedAlphabetically") as? Bool ?? false,
+            providersSortedByWeeklyReset: userDefaults.bool(forKey: "providersSortedByWeeklyReset"),
             providersEnabledOnly: userDefaults.bool(forKey: "providersEnabledOnly"),
             appLanguageRaw: userDefaults.string(forKey: "appLanguage"),
             terminalAppRaw: userDefaults.string(forKey: "terminalApp"),

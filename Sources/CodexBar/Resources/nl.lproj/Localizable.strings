@@ -61,7 +61,6 @@
 "(System)" = "(Systeem)";
 "30d" = "30d";
 "7d" = "7d";
-"A managed Codex login is already running. Wait for it to finish before adding " = "Er is al een beheerde Codex-aanmelding actief. Wacht tot het klaar is voordat je het toevoegt";
 "API key" = "API-sleutel";
 
 /* Future AGI provider */
@@ -87,13 +86,9 @@
 "All" = "Alle";
 "Always allow prompts" = "Sta altijd aanwijzingen toe";
 "Animation pattern" = "Animatie patroon";
-"Antigravity login is managed in the app" = "Antigravity-login wordt beheerd in de app";
-"Applies only to the Security.framework OAuth keychain reader." = "Geldt alleen voor de Security.framework OAuth-sleutelhangerlezer.";
 "Auto falls back to the next source if the preferred one fails." = "Auto valt terug naar de volgende bron als de voorkeursbron uitvalt.";
 "Auto uses API first, then falls back to CLI on auth failures." = "Auto gebruikt eerst de API en valt vervolgens terug op CLI bij auth-mislukkingen.";
 "Auto-detect" = "Automatische detectie";
-"Auto-refresh is off; use the menu's Refresh command." = "Automatisch vernieuwen is uitgeschakeld; gebruik de opdracht Vernieuwen van het menu.";
-"Auto-refresh: hourly · Timeout: 10m" = "Automatisch vernieuwen: elk uur · Time-out: 10m";
 "Automatic" = "Automatisch";
 "Automatic imports browser cookies and WorkOS tokens." = "Importeert automatisch browsercookies en WorkOS-tokens.";
 "Automatic imports browser cookies and local storage tokens." = "Importeert automatisch browsercookies en lokale opslagtokens.";
@@ -105,10 +100,6 @@
 "Automatic imports browser cookies or stored sessions." = "Importeert automatisch browsercookies of opgeslagen sessies.";
 "Automatic imports browser cookies." = "Automatische import van browsercookies.";
 "Automatically imports browser session cookie." = "Importeert automatisch een browsersessiecookie.";
-"Automatically opens CodexBar when you start your Mac." = "Opent automatisch CodexBar wanneer u uw Mac start.";
-"Automation" = "Automatisering";
-"Average (\\(label1) + \\(label2))" = "Gemiddeld (\\(label1) + \\(label2))";
-"Average (\\(metadata.sessionLabel) + \\(metadata.weeklyLabel))" = "Gemiddeld (\\(metadata.sessionLabel) + \\(metadata.weeklyLabel))";
 "Avoid Keychain prompts" = "Vermijd sleutelhangerprompts";
 "Balance" = "Saldo";
 "Cloud credits" = "Cloudtegoed";
@@ -116,25 +107,15 @@
 "Battery Saver" = "Batterijbesparing";
 "Bordered" = "Omzoomd";
 "Build" = "Bouwen";
-"Built \\(buildTimestamp)" = "Gebouwd \\(buildTimestamp)";
 "Buy Credits..." = "Koop tegoeden...";
-"Buy Credits…" = "Koop tegoeden…";
-"CLI paths" = "CLI-paden";
 "CLI sessions" = "CLI-sessies";
 "Caches" = "Caches";
 "Cancel" = "Annuleren";
 "Check for Updates…" = "Controleer op updates…";
 "Check for updates automatically" = "Automatisch controleren op updates";
-"Check if you like your agents having some fun up there." = "Controleer of je het leuk vindt dat je agenten daar plezier hebben.";
-"Check provider status" = "Controleer de status van de provider";
 "Choose Codex workspace" = "Kies Codex-werkruimte";
 "Choose the MiniMax host (global .io or China mainland .com)." = "Kies de MiniMax-host (global .io of China vasteland .com).";
-"Choose up to " = "Kies tot";
-"Choose up to \\(Self.maxOverviewProviders) providers" = "Kies maximaal \\(Self.maxOverviewProviders) providers";
-"Choose up to \\(count) providers" = "Kies maximaal \\(count) providers";
-"Choose what to show in the menu bar (Pace shows usage vs. expected)." = "Kies wat u wilt weergeven in de menubalk (Tempo toont gebruik vs. verwacht).";
 "Choose which Codex account CodexBar should follow." = "Kies welk Codex-account CodexBar moet volgen.";
-"Choose which window drives the menu bar percent." = "Kies welk venster het menubalkpercentage aanstuurt.";
 "Chrome" = "Chrome";
 "Claude CLI not found" = "Claude CLI niet gevonden";
 "Claude binary" = "Claude binair";
@@ -145,21 +126,14 @@
 "Code review" = "Codebeoordeling";
 "Codex CLI not found" = "Codex-CLI niet gevonden";
 "Codex account login already running" = "Inloggen op Codex-account is al actief";
-"Codex binary" = "Codex binair";
 "Codex login failed" = "Codex-aanmelding mislukt";
 "Codex login timed out" = "Er is een time-out opgetreden bij het inloggen op de Codex";
-"CodexBar Lifecycle Keepalive" = "CodexBar-levenscyclus Keepalive";
 "CodexBar can't show its menu bar icon" = "CodexBar kan het menubalkpictogram niet weergeven";
 "CodexBar could not read managed account storage. " = "CodexBar kan de beheerde accountopslag niet lezen.";
-"Configure…" = "Configureer…";
 "Connected" = "Aangesloten";
-"Controls how much detail is logged." = "Bepaalt hoeveel details worden geregistreerd.";
 "Cookie header" = "Cookie-header";
 "Cookie source" = "Cookie-bron";
 "Cookie: ..." = "Koekje: ...";
-"Cookie: \\u{2026}\\\n\\\nor paste a cURL capture from the Abacus AI dashboard" = "Cookie: \\u{2026}\\\n\\\nof plak een cURL-opname vanuit het Abacus AI-dashboard";
-"Cookie: \\u{2026}\\\n\\\nor paste the __Secure-next-auth.session-token value" = "Cookie: \\u{2026}\\\n\\\nof plak de __Secure-next-auth.session-token-waarde";
-"Cookie: \\u{2026}\\\n\\\nor paste the kimi-auth token value" = "Cookie: \\u{2026}\\\n\\\nof plak de kimi-auth tokenwaarde";
 "Cookie: …" = "Cookie: …";
 "CopilotDeviceFlow" = "CopilotDeviceFlow";
 "Cost" = "Kosten";
@@ -191,27 +165,18 @@
 "Disconnected" = "Verbinding verbroken";
 "Display" = "Weergave";
 "Display mode" = "Weergavemodus";
-"Display reset times as absolute clock values instead of countdowns." = "Geef resettijden weer als absolute klokwaarden in plaats van aftellingen.";
 "Done" = "Klaar";
-"Effective PATH" = "Effectief PAD";
 "Email" = "E-mail";
-"Enable Merge Icons to configure Overview tab providers." = "Schakel Pictogrammen samenvoegen in om de providers van tabbladen Overzicht te configureren.";
-"Enable file logging" = "Bestandsregistratie inschakelen";
 "Enabled" = "Ingeschakeld";
 "Error" = "Fout";
-"Error simulation" = "Foutsimulatie";
-"Expose troubleshooting tools in the Debug tab." = "Geef hulpprogramma's voor probleemoplossing weer op het tabblad Foutopsporing.";
 "Failed" = "Mislukt";
 "False" = "Onwaar";
-"Fetch strategy attempts" = "Strategiepogingen ophalen";
 "Fetching" = "Ophalen";
 "Field" = "Veld";
 "Field subtitle" = "Ondertitel van veld";
 "Finish the current managed account change before switching the system account." = "Voltooi de huidige beheerde accountwijziging voordat u van systeemaccount wisselt.";
-"Force animation on next refresh" = "Animatie forceren bij volgende vernieuwing";
 "Gateway region" = "Gateway-regio";
 "Gemini CLI not found" = "Gemini-CLI niet gevonden";
-"Gemini/Antigravity, surfacing incidents in the icon and menu." = "Gemini/Antigravity, incidenten verschijnen in het pictogram en het menu.";
 "General" = "Algemeen";
 "GitHub" = "GitHub";
 "GitHub Copilot Login" = "GitHub Copilot-aanmelding";
@@ -219,39 +184,23 @@
 "Hide details" = "Details verbergen";
 "Hide personal information" = "Verberg persoonlijke informatie";
 "Historical tracking" = "Historische tracking";
-"How often CodexBar polls providers in the background." = "Hoe vaak CodexBar providers op de achtergrond ondervraagt.";
 "Inactive" = "Inactief";
-"Install CLI" = "Installeer CLI";
 "Install the Claude CLI (npm i -g @anthropic-ai/claude-code) and try again." = "Installeer de Claude CLI (npm i -g @anthropic-ai/claude-code) en probeer het opnieuw.";
 "Install the Codex CLI (npm i -g @openai/codex) and try again." = "Installeer de Codex CLI (npm i -g @openai/codex) en probeer het opnieuw.";
 "Install the Gemini CLI (npm i -g @google/gemini-cli) and try again." = "Installeer de Gemini CLI (npm i -g @google/gemini-cli) en probeer het opnieuw.";
 "JetBrains AI is ready" = "JetBrains AI is klaar";
 "JetBrains IDE" = "JetBrains IDE";
-"Keep CLI sessions alive" = "Houd CLI-sessies levend";
-"Keyboard shortcut" = "Sneltoets";
 "Keychain access" = "Toegang via sleutelhanger";
 "Keychain prompt policy" = "Sleutelhangerpromptbeleid";
-"Last \\(name) fetch failed:" = "Laatste \\(name) ophalen mislukt:";
-"Last \\(self.store.metadata(for: self.provider).displayName) fetch failed:" = "Laatste ophalen van \\(self.store.metadata(for: self.provider).displayName) mislukt:";
-"Last attempt" = "Laatste poging";
 "Link" = "Koppeling";
-"Loading animations" = "Animaties laden";
 "Loading…" = "Laden…";
 "Local" = "Lokaal";
 "Logging" = "Loggen";
 "Login failed" = "Inloggen mislukt";
-"Login shell PATH (startup capture)" = "Login shell PATH (opstartopname)";
 "Login timed out" = "Er is een time-out opgetreden voor het inloggen";
-"MCP details" = "MCP-details";
 "Managed Codex accounts unavailable" = "Beheerde Codex-accounts zijn niet beschikbaar";
-"Managed account storage is unreadable. Live account access is still available, " = "Beheerde accountopslag is onleesbaar. Live accounttoegang is nog steeds beschikbaar,";
 "Manual" = "Handmatig";
-"May your tokens never run out—keep agent limits in view." = "Moge uw tokens nooit opraken: houd de limieten van agenten in het oog.";
 "Menu bar" = "Menubalk";
-"Menu bar auto-shows the provider closest to its rate limit." = "De menubalk toont automatisch de aanbieder die het dichtst bij de tarieflimiet zit.";
-"Menu bar metric" = "Menubalkstatistiek";
-"Menu bar shows percent" = "Menubalk toont percentage";
-"Menu content" = "Menu-inhoud";
 "Merge Icons" = "Pictogrammen samenvoegen";
 "Never prompt" = "Nooit vragen";
 "No" = "Nee";
@@ -259,17 +208,13 @@
 "No JetBrains IDE detected" = "Geen JetBrains IDE gedetecteerd";
 "No cost history data." = "Geen kostengeschiedenisgegevens.";
 "No data available" = "Geen gegevens beschikbaar";
-"No data yet" = "Nog geen gegevens";
 "Workspaces" = "Werkruimten";
-"No enabled providers available for Overview." = "Er zijn geen ingeschakelde providers beschikbaar voor Overzicht.";
 "No providers selected" = "Geen aanbieders geselecteerd";
 "No token accounts yet." = "Nog geen tokenaccounts.";
 "No usage breakdown data." = "Geen gebruiksgegevens.";
 "None" = "Geen";
 "Notifications" = "Meldingen";
-"Notifies when the 5-hour session quota hits 0% and when it becomes " = "Geeft een melding wanneer het sessiequotum van 5 uur 0% bereikt en wanneer dit wordt bereikt";
 "OK" = "OK";
-"Obscure email addresses in the menu bar and menu UI." = "Onduidelijke e-mailadressen in de menubalk en menu-UI.";
 "Off" = "Uit";
 "Offline" = "Offline";
 "On" = "Op";
@@ -278,7 +223,6 @@
 "Open" = "Openen";
 "Open API Keys" = "Open API-sleutels";
 "Open Amp Settings" = "Open Versterkerinstellingen";
-"Open Antigravity to sign in, then refresh CodexBar." = "Open Antigravity om in te loggen en vernieuw vervolgens CodexBar.";
 "Open Browser" = "Browser openen";
 "Open Coding Plan" = "Coderingsplan openen";
 "Open Console" = "Console openen";
@@ -289,7 +233,6 @@
 "Open Terminal" = "Terminal openen";
 "Open Usage Page" = "Gebruikspagina openen";
 "Open Warp API Key Guide" = "Open Warp API-sleutelgids";
-"Open menu" = "Menu openen";
 "Open token file" = "Tokenbestand openen";
 "OpenAI cookies" = "OpenAI-cookies";
 "OpenAI web extras" = "OpenAI-webextra's";
@@ -299,12 +242,9 @@
 "Options" = "Opties";
 "Override auto-detection with a custom IDE base path" = "Overschrijf automatische detectie met een aangepast IDE-basispad";
 "Overview" = "Overzicht";
-"Overview rows always follow provider order." = "Overzichtsrijen volgen altijd de volgorde van de provider.";
-"Overview tab providers" = "Overzicht tabblad aanbieders";
 "Paste API key…" = "API-sleutel plakken…";
 "Paste API token…" = "API-token plakken…";
 "Paste key…" = "Sleutel plakken…";
-"Paste sessionKey or OAuth token…" = "SessionKey of OAuth-token plakken...";
 "Paste the Cookie header from a request to admin.mistral.ai. " = "Plak de Cookie-header uit een verzoek naar admin.mistral.ai.";
 "Paste token…" = "Token plakken...";
 "Personal" = "Persoonlijk";
@@ -313,66 +253,26 @@
 "Placeholder" = "Tijdelijke aanduiding";
 "Plan" = "Abonnement";
 "Plan Usage" = "Plangebruik";
-"Play full-screen confetti when weekly usage resets." = "Speel confetti op volledig scherm af wanneer het wekelijkse gebruik wordt gereset.";
-"Polls OpenAI/Claude status pages and Google Workspace for " = "Polls OpenAI/Claude-statuspagina's en Google Workspace voor";
-"Prevents any Keychain access while enabled." = "Voorkomt elke sleutelhangertoegang indien ingeschakeld.";
-"Primary (API key limit)" = "Primair (API-sleutellimiet)";
-"Primary (\\(label))" = "Primair (\\(label))";
-"Primary (\\(metadata.sessionLabel))" = "Primair (\\(metadata.sessionLabel))";
-"Probe logs" = "Sondelogboeken";
-"Progress bars fill as you consume quota (instead of showing remaining)." = "Voortgangsbalken worden gevuld naarmate u uw quotum verbruikt (in plaats van de resterende hoeveelheid weer te geven).";
 "Provider" = "Aanbieder";
 "Providers" = "Aanbieders";
-"Quit CodexBar" = "Sluit CodexBar af";
-"Random (default)" = "Willekeurig (standaard)";
-"Reads local usage logs. Shows today + last 30 days cost in the menu." = "Leest lokale gebruikslogboeken. Toont vandaag + het geselecteerde geschiedenisvenster in het menu.";
 "Refresh" = "Vernieuwen";
-"Refresh cadence" = "Cadans vernieuwen";
 "Remote" = "Op afstand";
 "Remove" = "Verwijderen";
-"Remove Codex account?" = "Codex-account verwijderen?";
-"Remove \\(account.email) from CodexBar? Its managed Codex home will be deleted." = "\\(account.email) verwijderen uit CodexBar? Het beheerde Codex-huis wordt verwijderd.";
-"Remove \\(email) from CodexBar? Its managed Codex home will be deleted." = "\\(email) verwijderen uit CodexBar? Het beheerde Codex-huis wordt verwijderd.";
-"Remove selected account" = "Geselecteerd account verwijderen";
-"Replace critter bars with provider branding icons and a percentage." = "Vervang critterbalken door brandingpictogrammen van de provider en een percentage.";
-"Replay selected animation" = "Speel de geselecteerde animatie opnieuw af";
-"Requires authentication via GitHub Device Flow." = "Vereist authenticatie via GitHub Device Flow.";
-"Resets: \\(reset)" = "Resetten: \\(reset)";
 "Rolling five-hour limit" = "Doorlopende limiet van vijf uur";
 "Search hourly" = "Zoek per uur";
-"Secondary (\\(label))" = "Secundair (\\(label))";
-"Secondary (\\(metadata.weeklyLabel))" = "Secundair (\\(metadata.weeklyLabel))";
-"Select a provider" = "Selecteer een aanbieder";
 "Select the IDE to monitor" = "Selecteer de IDE die u wilt monitoren";
 "Session quota notifications" = "Meldingen over sessiequota";
 "Session tokens" = "Sessietokens";
 "provider_section_connection" = "Verbinding";
 "provider_section_menu_bar" = "Menubalk";
-"Show Codex Credits and Claude Extra usage sections in the menu." = "Toon Codex Credits en Claude Extra gebruikssecties in het menu.";
-"Show Debug Settings" = "Toon foutopsporingsinstellingen";
-"Show all token accounts" = "Toon alle tokenaccounts";
-"Show cost summary" = "Kostenoverzicht weergeven";
-"Show credits + extra usage" = "Toon credits + extra gebruik";
 "Show details" = "Details weergeven";
-"Show most-used provider" = "Toon meest gebruikte provider";
-"Show provider icons in the switcher (otherwise show a weekly progress line)." = "Toon providerpictogrammen in de switcher (toon anders een wekelijkse voortgangslijn).";
-"Show reset time as clock" = "Toon resettijd als klok";
-"Show usage as used" = "Toon gebruik zoals gebruikt";
-"Sign in via button below" = "Meld u aan via onderstaande knop";
-"Skip teardown between probes (debug-only)." = "Sla demontage tussen tests over (alleen voor foutopsporing).";
-"Stack token accounts in the menu (otherwise show an account switcher bar)." = "Stapel token-accounts in het menu (laat anders een accountwisselbalk zien).";
-"Start at Login" = "Begin bij Inloggen";
 "Status" = "Status";
-"Store Claude sessionKey cookies or OAuth access tokens." = "Bewaar Claude sessionKey-cookies of OAuth-toegangstokens.";
 "Store multiple Abacus AI Cookie headers." = "Bewaar meerdere Abacus AI Cookie-headers.";
 "Store multiple Augment Cookie headers." = "Bewaar meerdere Augment Cookie-headers.";
 "Store multiple Cursor Cookie headers." = "Bewaar meerdere Cursor Cookie-headers.";
-"Store multiple Factory Cookie headers." = "Bewaar meerdere Factory Cookie-headers.";
 "Store multiple MiniMax Cookie headers." = "Bewaar meerdere MiniMax Cookie-headers.";
 "Store multiple Mistral Cookie headers." = "Bewaar meerdere Mistral Cookie-headers.";
-"Store multiple Ollama Cookie headers." = "Bewaar meerdere Ollama Cookie-headers.";
 "Store multiple OpenCode Cookie headers." = "Bewaar meerdere OpenCode Cookie-headers.";
-"Store multiple OpenCode Go Cookie headers." = "Bewaar meerdere OpenCode Go Cookie-headers.";
 "Stored in the CodexBar config file." = "Opgeslagen in het CodexBar-configuratiebestand.";
 "Stored in ~/.codexbar/config.json. " = "Opgeslagen in ~/.codexbar/config.json.";
 "Stored in ~/.codexbar/config.json. Paste the key from the Synthetic dashboard." = "Opgeslagen in ~/.codexbar/config.json. Plak de sleutel uit het synthetische dashboard.";
@@ -380,64 +280,33 @@
 "Stored in ~/.codexbar/config.json. Paste your MiniMax API key." = "Opgeslagen in ~/.codexbar/config.json. Plak uw MiniMax API-sleutel.";
 "Stored in ~/.codexbar/config.json. You can also provide KILO_API_KEY or " = "Opgeslagen in ~/.codexbar/config.json. U kunt ook KILO_API_KEY of";
 "Stores local Codex usage history (8 weeks) to personalize Pace predictions." = "Slaat de lokale Codex-gebruiksgeschiedenis op (8 weken) om tempo-voorspellingen te personaliseren.";
-"Surprise me" = "Verras mij";
-"Switcher shows icons" = "Switcher toont pictogrammen";
-"Symlink CodexBarCLI to /usr/local/bin and /opt/homebrew/bin as codexbar." = "Symlink CodexBarCLI naar /usr/local/bin en /opt/homebrew/bin als codexbar.";
 "System" = "Systeem";
-"Temporarily shows the loading animation after the next refresh." = "Toont tijdelijk de laadanimatie na de volgende vernieuwing.";
 "terminal_app_subtitle" = "Terminal gebruikt door de actie Terminal openen";
 "terminal_app_title" = "Standaardterminal";
-"Tertiary (\\(label))" = "Tertiair (\\(label))";
-"Tertiary (\\(tertiaryTitle))" = "Tertiair (\\(tertiaryTitle))";
 "The default Codex account on this Mac." = "Het standaard Codex-account op deze Mac.";
 "Toggle" = "Schakelaar";
 "Toggle subtitle" = "Schakel ondertiteling in";
 "Token" = "Token";
-"Trigger the menu bar menu from anywhere." = "Activeer het menubalkmenu vanaf elke locatie.";
 "True" = "WAAR";
-"Twitter" = "Twitteren";
 "Unsupported" = "Niet ondersteund";
-"Update Channel" = "Kanaal bijwerken";
 "Updated" = "Bijgewerkt";
 "Updates unavailable in this build." = "Updates zijn niet beschikbaar in deze build.";
 "Usage" = "Gebruik";
 "Usage breakdown" = "Uitsplitsing van gebruik";
-"Usage history (30 days)" = "Gebruiksgeschiedenis";
 "Usage source" = "Gebruiksbron";
-"Use BigModel for the China mainland endpoints (open.bigmodel.cn)." = "Gebruik BigModel voor de eindpunten op het vasteland van China (open.bigmodel.cn).";
-"Use a single menu bar icon with a provider switcher." = "Gebruik één menubalkpictogram met een providerwisselaar.";
 "Use international or China mainland console gateways for quota fetches." = "Gebruik internationale of Chinese consolegateways voor het ophalen van quota.";
 "Version" = "Versie";
-"Version \\(self.versionString)" = "Versie \\(self.versionString)";
-"Version \\(version)" = "Versie \\(version)";
-"Version \\(versionString)" = "Versie \\(versionString)";
 "Vertex AI Login" = "Vertex AI-login";
 "Wait for the current managed Codex login to finish before adding another account." = "Wacht tot de huidige beheerde Codex-aanmelding is voltooid voordat u een ander account toevoegt.";
 "Waiting for Authentication..." = "Wachten op authenticatie...";
 "Website" = "Website";
-"Weekly limit confetti" = "Wekelijkse limiet confetti";
 "Weekly token limit" = "Wekelijkse tokenlimiet";
 "Weekly usage" = "Wekelijks gebruik";
 "Weekly usage unavailable for this account." = "Wekelijks gebruik is niet beschikbaar voor dit account.";
-"Window: \\(window)" = "Venster: \\(window)";
-"Write logs to \\(self.fileLogPath) for debugging." = "Schrijf logboeken naar \\(self.fileLogPath) voor foutopsporing.";
 "Yes" = "Ja";
-"\\(detail.modelCode): \\(usage)" = "\\(detail.modelCode): \\(usage)";
-"\\(name): \\(truncated)" = "\\(name): \\(truncated)";
-"\\(name): \\(updated) · 30d \\(cost)" = "\\(name): \\(updated) · 30d \\(cost)";
-"\\(name): fetching…\\(elapsed)" = "\\(name): ophalen…\\(elapsed)";
-"\\(name): last attempt \\(when)" = "\\(name): laatste poging \\(when)";
-"\\(name): no data yet" = "\\(name): nog geen gegevens";
-"\\(name): unsupported" = "\\(name): niet ondersteund";
-"all browsers" = "alle browsers";
-"available again." = "weer beschikbaar.";
 "built_format" = "Gebouwd %@";
-"copilot_complete_in_browser" = "Voltooi het inloggen in uw browser.";
 "copilot_device_code" = "Apparaatcode gekopieerd naar klembord: %1$@\n\nVerifiëren op: %2$@";
-"copilot_device_code_copied" = "Apparaatcode gekopieerd.";
-"copilot_verify_at" = "Verifiëren op %@";
 "copilot_waiting_text" = "Voltooi het inloggen in uw browser.\nDit venster wordt automatisch gesloten wanneer het inloggen is voltooid.";
-"copilot_window_closes_auto" = "Dit venster wordt automatisch gesloten wanneer het inloggen is voltooid.";
 "cost_status_error" = "%1$@: %2$@";
 "cost_status_fetching" = "%1$@: ophalen… %2$@";
 "cost_status_last_attempt" = "%1$@: laatste poging %2$@";
@@ -452,21 +321,12 @@
 "jetbrains_detected_select" = "Gedetecteerd: %@. Selecteer uw favoriete IDE in Instellingen en vernieuw vervolgens CodexBar.";
 "last_fetch_failed_with_provider" = "Laatste %@ ophaalactie mislukt:";
 "last_spend" = "Laatste uitgave: %@";
-"mcp_model_usage" = "%1$@: %2$@";
-"mcp_resets" = "Resetten: %@";
-"mcp_window" = "Venster: %@";
-"metric_average" = "Gemiddeld (%1$@ + %2$@)";
-"metric_primary" = "Primair (%@)";
-"metric_secondary" = "Secundair (%@)";
-"metric_tertiary" = "Tertiair (%@)";
 "multiple_workspaces_found" = "CodexBar heeft meerdere werkruimten gevonden voor %@. Kies de werkruimte die u wilt toevoegen.";
 "ory_session_…=…; csrftoken=…" = "ory_session_…=…; csrftoken=…";
 "overview_choose_providers" = "Kies maximaal %@ providers";
 "remove_account_message" = "%@ verwijderen uit CodexBar? Het beheerde Codex-huis wordt verwijderd.";
 "version_format" = "Versie %@";
 "vertex_ai_login_instructions" = "Om het gebruik van Vertex AI bij te houden, authenticeert u zich met Google Cloud.\n\n1. Open Terminal\n2. Uitvoeren: gcloud auth application-default login\n3. Volg de browserprompts om in te loggen\n4. Stel uw project in: gcloud config set project PROJECT_ID\n\nTerminal nu openen?";
-"workspaceID is set but only opencode, opencodego, and deepgram support workspaceID." = "workspaceID is ingesteld, maar alleen opencode, opencodego en deepgram ondersteunen workspaceID.";
-"© 2026 Peter Steinberger. MIT License." = "© 2026 Peter Steinberger. MIT-licentie.";
 
 /* General Pane */
 "section_system" = "Systeem";
@@ -505,9 +365,7 @@
 "language_indonesian" = "Indonesisch";
 "language_polish" = "Pools";
 "start_at_login_title" = "Begin bij Inloggen";
-"start_at_login_subtitle" = "Opent automatisch CodexBar wanneer u uw Mac start.";
 "show_cost_summary_subtitle" = "Leest lokale gebruikslogboeken. Toont vandaag + het geselecteerde geschiedenisvenster in het menu.";
-"cost_summary_style_title" = "Weergavestijl";
 "cost_summary_style_inline" = "Alleen inline";
 "cost_summary_style_submenu" = "Alleen submenu";
 "cost_summary_style_both" = "Beide";
@@ -516,7 +374,6 @@
 "cost_summary_style_both_help" = "Toont zowel het hoofdmenu-overzicht als het gedetailleerde Kosten-submenu.";
 "Month to date" = "Deze maand tot nu toe";
 "cost_history_window_title" = "Geschiedenisvenster";
-"cost_history_window_help" = "Stelt in hoeveel dagen lokale gebruikslogboeken in het menu verschijnen.";
 "cost_history_days_title" = "Geschiedenisvenster: %d dagen";
 "cost_auto_refresh_info" = "Automatisch vernieuwen: algemeen interval (minimaal 5 min) · Time-out: 10 min";
 "cost_comparison_periods_title" = "Kortere vergelijkingsperioden tonen";
@@ -524,7 +381,6 @@
 "refresh_interval_title" = "Vernieuwingsinterval";
 "manual_refresh_hint" = "Automatisch vernieuwen is uitgeschakeld; gebruik de opdracht Vernieuwen van het menu.";
 "refresh_on_open_title" = "Vernieuwen bij openen van menu";
-"refresh_on_open_subtitle" = "Haalt bij elke keer dat je het menu opent het meest recente gebruik van elke provider op.";
 "check_provider_status_title" = "Controleer de status van de provider";
 "check_provider_status_subtitle" = "Polls van OpenAI/Claude-statuspagina's en Google Workspace voor Gemini/Antigravity, waarbij incidenten in het pictogram en het menu worden weergegeven.";
 "credential_expiry_notifications_title" = "Verlopen van inloggegevens";
@@ -566,7 +422,6 @@
 "limit_reset_notification_title" = "%1$@ %2$@ limiet gereset";
 "limit_reset_notification_body" = "Er is weer nieuw quotum beschikbaar.";
 "limit_reset_notification_body_with_account" = "Account %@. Er is weer nieuw quotum beschikbaar.";
-"quota_warning_warn_at" = "Waarschuw bij";
 "quota_warning_global_threshold_subtitle" = "Resterende percentages voor sessie- en wekelijkse vensters, tenzij een provider deze overschrijft.";
 "quota_warning_sound" = "Meldingsgeluid afspelen";
 "quota_warning_onscreen_alert" = "Tekstwaarschuwing op het scherm tonen";
@@ -574,14 +429,9 @@
 "quota_warning_provider_disabled" = "Meldingen voor quotawaarschuwingen en markeringen op gebruiksbalken zijn uitgeschakeld. Schakel een van beide in om deze opgeslagen instellingen te bewerken.";
 "quota_warning_provider_markers_only" = "Meldingen voor quotawaarschuwingen zijn globaal uitgeschakeld. Deze instellingen bepalen nog steeds de markeringen op gebruiksbalken.";
 "quota_warning_global" = "Globaal";
-"quota_warning_customize_thresholds" = "Pas %@ drempels aan";
-"quota_warning_enable_warnings" = "Schakel %@ waarschuwingen in";
-"quota_warning_window_warn_at" = "%@ waarschuwen om";
 "quota_warning_off" = "Uit";
 "quota_warning_inherited" = "Geërfd: %@";
 "quota_warning_depleted_only" = "alleen maar uitgeput";
-"quota_warning_upper" = "Hoger";
-"quota_warning_lower" = "Lager";
 "quota_warning_warning" = "Waarschuwing";
 "quota_warning_critical" = "Kritiek";
 "apply" = "Toepassen";
@@ -598,7 +448,6 @@
 "tab_debug" = "Foutopsporing";
 
 /* Providers Pane */
-"select_a_provider" = "Selecteer een aanbieder";
 "cancel" = "Annuleren";
 "last_fetch_failed" = "laatste ophaalactie mislukt";
 "usage_not_fetched_yet" = "gebruik nog niet opgehaald";
@@ -615,11 +464,7 @@
 "unsafe_managed_home" = "CodexBar weigerde een onverwacht beheerd thuispad te wijzigen: %@";
 "menu_bar_metric_title" = "Menubalkstatistiek";
 "menu_bar_metric_subtitle" = "Kies welk venster het menubalkpercentage aanstuurt.";
-"menu_bar_metric_subtitle_deepseek" = "Toont het DeepSeek-saldo in de menubalk.";
-"menu_bar_metric_subtitle_moonshot" = "Toont het Moonshot / Kimi API-saldo in de menubalk.";
-"menu_bar_metric_subtitle_mistral" = "Toont de Mistral API-uitgaven van de huidige maand in de menubalk.";
 "automatic" = "Automatisch";
-"primary_api_key_limit" = "Primair (API-sleutellimiet)";
 
 /* Display Pane */
 "menu_bar_style_title" = "Menubalkstijl";
@@ -647,14 +492,11 @@
 "merged_icon_style_stacked" = "Gestapeld";
 "merge_icon_stacked_top_provider_title" = "Bovenste rij";
 "merge_icon_stacked_bottom_provider_title" = "Onderste rij";
-"display_mode_title" = "Weergavemodus";
-"display_mode_subtitle" = "Kies wat u wilt weergeven in de menubalk (Tempo toont gebruik vs. verwacht).";
 "show_quota_warning_markers_title" = "Toon waarschuwingsmarkeringen voor quota";
 "show_quota_warning_markers_subtitle" = "Teken drempelmarkeringen op gebruiksbalken wanneer quotawaarschuwingen zijn geconfigureerd.";
 "show_pace_title" = "Tempo tonen";
 "show_pace_subtitle" = "Toont de streep voor voor- of achterstand en de prognosetekst op de gebruiksbalken.";
 "weekly_progress_work_days_title" = "Wekelijkse voortgang werkdagen";
-"weekly_progress_work_days_subtitle" = "Stel werkdagen in voor markeringen op wekelijkse gebruiksbalken en tempoberekeningen.";
 "workday_tick_appearance_title" = "Weergave van werkdagmarkeringen";
 "workday_tick_appearance_subtitle" = "Kies hoe werkdaggrenzen op wekelijkse gebruiksbalken worden weergegeven.";
 "workday_tick_appearance_hidden" = "Verborgen";
@@ -662,11 +504,9 @@
 "workday_tick_appearance_high_contrast" = "Hoog contrast";
 "show_provider_changelog_links_title" = "Toon provider changelog-links";
 "highlight_menu_cards_on_hover_title" = "Menukaarten markeren bij aanwijzen";
-"show_provider_changelog_links_subtitle" = "Voegt koppelingen naar release-opmerkingen voor ondersteunde CLI-ondersteunde providers toe aan het menu.";
 "show_credits_extra_usage_title" = "Toon credits + extra gebruik";
 "show_credits_extra_usage_subtitle" = "Toon tegoeden en extra gebruik voor ondersteunde providers.";
 "multi_account_layout_title" = "Indeling voor meerdere accounts";
-"multi_account_layout_subtitle" = "Kies voor gesegmenteerd wisselen tussen accounts of gestapelde accountkaarten.";
 "multi_account_layout_segmented" = "Gesegmenteerd";
 "multi_account_layout_stacked" = "Gestapeld";
 "overview_tab_providers_title" = "Overzicht tabblad aanbieders";
@@ -680,7 +520,6 @@
 "agent_sessions_remote_subtitle" = "Ontdek externe hosts en maak verbinding. Schakel uit om alleen deze Mac te volgen.";
 "agent_sessions_subtitle" = "Toon lokale en via SSH gevonden Codex- en Claude Code-sessies in het menu.";
 "agent_sessions_hosts_title" = "Aanvullende SSH-hosts";
-"agent_sessions_footer" = "Macs op uw tailnet worden automatisch gevonden. Lokale sessies worden elke 30 seconden vernieuwd; externe hosts elke 60 seconden en wanneer het menu wordt geopend.";
 "agent_session_labels_title" = "Sessielabels";
 "agent_session_labels_subtitle" = "Kies hoe agentsessies worden benoemd.";
 "agent_session_label_project" = "Project";
@@ -691,7 +530,6 @@
 /* Advanced Pane */
 "section_keyboard_shortcut" = "Sneltoets";
 "open_menu_shortcut_title" = "Menu openen";
-"open_menu_shortcut_subtitle" = "Activeer het menubalkmenu vanaf elke locatie.";
 "record_shortcut" = "Toetscombinatie opnemen";
 "press_shortcut" = "Voer toetscombinatie in";
 "install_cli" = "Installeer CLI";
@@ -709,7 +547,6 @@
 "Source %d" = "Bron %d";
 "show_provider_storage_usage_title" = "Toon het opslaggebruik van de provider";
 "show_provider_storage_usage_subtitle" = "Toon lokaal schijfgebruik in menu's. Scant bekende paden van de provider op de achtergrond.";
-"section_keychain_access" = "Toegang via sleutelhanger";
 "keychain_access_caption" = "Schakel alle lees- en schrijfbewerkingen van de sleutelhanger uit. Gebruik dit als macOS blijft vragen om 'Chrome/Brave/Edge Safe Storage', zelfs nadat u op Altijd toestaan ​​hebt geklikt. Browsercookie-import is niet beschikbaar als deze is ingeschakeld; plak Cookie-headers handmatig in Providers. Claude/Codex OAuth via de CLI werkt nog steeds.";
 "disable_keychain_access_title" = "Schakel sleutelhangertoegang uit";
 "disable_keychain_access_subtitle" = "Voorkomt elke sleutelhangertoegang indien ingeschakeld.";
@@ -822,8 +659,6 @@
 "display_mode_pace_desc" = "Toon tempo-indicator (bijv. +5%)";
 "display_mode_both_desc" = "Toon zowel percentage als tempo (bijvoorbeeld 45% · +5%)";
 "display_mode_reset_time_desc" = "Toon de resettijd voor de geselecteerde metriek (bijvoorbeeld ↻ 15:56)";
-"menu_bar_reset_when_exhausted_title" = "Toon resettijd wanneer het quotum op is";
-"menu_bar_reset_when_exhausted_subtitle" = "Bij 0% resterend wordt de tijd tot de reset getoond in plaats van het percentage";
 
 /* Provider status */
 "status_operational" = "Operationeel";
@@ -856,13 +691,10 @@
 "codex_api_estimate_hint" = "Geschat op basis van tokengebruik · geen abonnementsfactuur";
 "cost_data_explanation" = "Kosten kunnen door de provider worden gerapporteerd of worden geschat op basis van tokengebruik tegen openbare API-prijzen. Schattingen zijn geen abonnementskosten.";
 "No JetBrains IDE with AI Assistant detected. Install a JetBrains IDE and enable AI Assistant." = "Geen JetBrains IDE met AI Assistant gedetecteerd. Installeer een JetBrains IDE en schakel AI Assistant in.";
-"OpenRouter API token not configured. Set OPENROUTER_API_KEY environment variable or configure in Settings." = "OpenRouter API-token niet geconfigureerd. Stel de omgevingsvariabele OPENROUTER_API_KEY in of configureer deze in Instellingen.";
 "z.ai API token not found. Set apiKey in ~/.codexbar/config.json or Z_AI_API_KEY." = "z.ai API-token niet gevonden. Stel apiKey in ~/.codexbar/config.json of Z_AI_API_KEY.";
 "Missing DeepSeek API key." = "Ontbrekende DeepSeek API-sleutel.";
-"%@ is unavailable in the current environment." = "%@ is niet beschikbaar in de huidige omgeving.";
 "All Systems Operational" = "Alle systemen operationeel";
 "Last 30 days" = "Laatste 30 dagen";
-"Last 30 days:" = "Afgelopen 30 dagen:";
 "This month" = "Deze maand";
 "Store multiple OpenAI API keys." = "Bewaar meerdere OpenAI API-sleutels.";
 "Admin API key" = "Beheerder API-sleutel";
@@ -879,7 +711,6 @@
 "Credits unavailable; keep Codex running to refresh." = "Tegoeden niet beschikbaar; laat Codex draaien om te vernieuwen.";
 "No available fetch strategy for minimax." = "Geen beschikbare ophaalstrategie voor minimax.";
 "No OpenCode session cookies found in browsers." = "Er zijn geen OpenCode-sessiecookies gevonden in browsers.";
-"No available fetch strategy for %@." = "Geen beschikbare ophaalstrategie voor %@.";
 "Today" = "Vandaag";
 "Today tokens" = "Vandaag tokens";
 "30d cost" = "30d kosten";
@@ -927,25 +758,15 @@
 "This week" = "Deze week";
 "Current window" = "Huidig venster";
 "Last week" = "Vorige week";
-"%d weeks ago" = "%d weken geleden";
 "Previous window" = "Vorig venster";
 "%d windows ago" = "%d vensters geleden";
 "Recent windows" = "Recente vensters";
 "Week" = "Week";
 "Month" = "Maand";
 "Models" = "Modellen";
-"24h tokens" = "24-uurs tokens";
-"Latest hour" = "Laatste uur";
-"Peak hour" = "Piekuur";
 "Top method" = "Topmethode";
 "30d cash" = "30d contant";
-"30d billing history from MiniMax web session" = "30d factuurgeschiedenis van MiniMax-websessie";
 "AWS Cost Explorer billing can lag." = "De facturering van AWS Cost Explorer kan vertraging oplopen.";
-"Rate limit: %d / %@" = "Tarieflimiet: %d / %@";
-"Key remaining" = "Sleutel resterend";
-"No limit set for the API key" = "Er is geen limiet ingesteld voor de API-sleutel";
-"API key limit unavailable right now" = "API-sleutellimiet momenteel niet beschikbaar";
-"This month: %@ tokens" = "Deze maand: %@ tokens";
 "No utilization data yet." = "Nog geen gebruiksgegevens.";
 "No %@ utilization data yet." = "Nog geen %@ gebruiksgegevens.";
 "%@: %@%% used" = "%@: %@%% gebruikt";
@@ -958,22 +779,16 @@
 "Switch Account..." = "Account wisselen...";
 "Update ready, restart now?" = "Update klaar, nu opnieuw opstarten?";
 "Daily" = "Dagelijks";
-"Hourly Tokens" = "Tokens per uur";
 "No data" = "Geen gegevens";
 "No usage breakdown data available." = "Er zijn geen gebruiksgegevens beschikbaar.";
 
 "Today: %@ · %@ tokens" = "Vandaag: %@ · %@ tokens";
 "Today: %@" = "Vandaag: %@";
-"Today: %@ tokens" = "Vandaag: %@ tokens";
-"Last 30 days: %@ · %@ tokens" = "Afgelopen 30 dagen: %@ · %@ tokens";
-"Last 30 days: %@" = "Afgelopen 30 dagen: %@";
-"Est. total (30d): %@" = "Geschat. totaal (30d): %@";
 "Est. total (%@): %@" = "Geschat. totaal (%@): %@";
 "Hover a bar for details" = "Beweeg een balk voor details";
 "%@: %@ · %@ tokens" = "%1$@: %2$@ · %3$@-tokens";
 "No providers selected for Overview." = "Geen aanbieders geselecteerd voor Overzicht.";
 "No overview data available." = "Geen overzichtsgegevens beschikbaar.";
-"Auto uses the local IDE API first, then Google OAuth when the IDE is closed." = "Auto gebruikt eerst de lokale IDE API en vervolgens Google OAuth wanneer de IDE wordt gesloten.";
 "Login with Google" = "Inloggen met Google";
 
 /* Popup panels */
@@ -997,7 +812,6 @@
 "CodexBar is up to date" = "CodexBar is up-to-date";
 "Checking for updates…" = "Zoeken naar updates…";
 "Updating with Homebrew…" = "Bijwerken met Homebrew…";
-"Homebrew update failed. You can run this command in Terminal instead:" = "Bijwerken met Homebrew is mislukt. Je kunt deze opdracht in Terminal uitvoeren:";
 "Copy error" = "Kopieerfout";
 "Copy path" = "Kopieer pad";
 "Extra usage spent" = "Extra gebruik besteed";
@@ -1008,8 +822,6 @@
 "%@ of %@ credits left" = "%@ van %@ credits over";
 "of %@" = "van %@";
 "%@ of %@ bonus credits left" = "Er zijn nog %@ van %@ bonuscredits over";
-"%@ / %@ (%@ remaining)" = "%@ / %@ (%@ resterend)";
-"%@/%@ left" = "%@/%@ over";
 "Gemini Flash" = "Tweeling flits";
 "Regenerates %@" = "Regenereert %@";
 "used after next regen" = "gebruikt na de volgende regen";
@@ -1029,7 +841,6 @@
 "%.0f%% used" = "%.0f%% gebruikt";
 "Usage history (today)" = "Gebruiksgeschiedenis (vandaag)";
 "Usage history (%d days)" = "Gebruiksgeschiedenis (%d dagen)";
-"%d percent remaining" = "%d procent resterend";
 "Unknown" = "Onbekend";
 "stale data" = "verouderde gegevens";
 "No credits history data." = "Geen kredietgeschiedenisgegevens.";
@@ -1042,25 +853,14 @@
 "%d days of cost data" = "%d dagen aan kostengegevens";
 "Plan utilization chart" = "Plan gebruiksgrafiek";
 "%d utilization samples" = "%d gebruiksvoorbeelden";
-"Hourly Usage" = "Uurgebruik";
 "Usage remaining" = "Resterend gebruik";
 "Usage used" = "Gebruik gebruikt";
-"API key verified. Cloud quotas need browser cookies. Sign in to Ollama." = "API-sleutel geverifieerd. Cloud-quota vereisen browsercookies. Meld je aan bij Ollama.";
-"Last 30 days: %@ tokens" = "Afgelopen 30 dagen: %@ tokens";
 "7d spend" = "7d uitgaven";
 "30d spend" = "30d uitgaven";
 "Cache read" = "Cache lezen";
-"Claude Admin API 30 day spend trend" = "Claude Admin API bestedingstrend van 30 dagen";
-"OpenRouter API key spend trend" = "Trend van uitgaven voor OpenRouter API-sleutels";
-"z.ai hourly token trend" = "z.ai tokentrend per uur";
-"MiniMax 30 day token usage trend" = "MiniMax 30 dagen tokengebruikstrend";
 "Today cash" = "Vandaag contant";
-"DeepSeek 30 day token usage trend" = "DeepSeek 30 dagen tokengebruikstrend";
-"cache-hit input" = "cache-hit-invoer";
-"cache-miss input" = "cache-miss invoer";
 "output" = "uitgang";
 "Requests" = "Verzoeken";
-"Reported by OpenAI Admin API organization usage." = "Gerapporteerd door het gebruik van de OpenAI Admin API-organisatie.";
 "Reported by Mistral billing usage." = "Gerapporteerd door Mistral-factureringsgebruik.";
 "Google OAuth" = "Google OAuth";
 "Add accounts via GitHub OAuth Device Flow on the selected host." = "Voeg accounts toe via GitHub OAuth Device Flow op de geselecteerde host.";
@@ -1094,7 +894,6 @@
 "Manual cleanup: temporary data" = "Handmatig opschonen: tijdelijke gegevens";
 "Clearing removes local temporary provider data." = "Door te wissen worden lokale tijdelijke providergegevens verwijderd.";
 "Total: %@" = "Totaal: %@";
-"%d more items" = "%d meer artikelen";
 "Cleanup ideas" = "Opruimideeën";
 "%d unreadable item(s) skipped" = "%d onleesbare item(s) overgeslagen";
 
@@ -1113,15 +912,6 @@
 "Weekly" = "Wekelijks";
 "not detected" = "niet gedetecteerd";
 "Estimated from local Codex logs for the selected account." = "Geschat op basis van lokale Codex-logboeken voor het geselecteerde account.";
-"minimax_usage_amount_format" = "Gebruik: %@ / %@";
-"minimax_used_percent_format" = "Gebruikt %@";
-"minimax_service_text_generation" = "Tekst genereren";
-"minimax_service_text_to_speech" = "Tekst naar spraak";
-"minimax_service_music_generation" = "Muziek generatie";
-"minimax_service_image_generation" = "Beeldgeneratie";
-"minimax_service_lyrics_generation" = "Songtekst generatie";
-"minimax_service_coding_plan_vlm" = "Codeerplan VLM";
-"minimax_service_coding_plan_search" = "Coderingsplan zoeken";
 
 /* Additional provider settings and alerts */
 "%@ is waiting for permission" = "%@ wacht op toestemming";
@@ -1131,7 +921,6 @@
 "4 days" = "4 dagen";
 "5 days" = "5 dagen";
 "7 days" = "7 dagen";
-"API key verifies Ollama Cloud access; cookies still expose quota limits." = "API-sleutel verifieert Ollama Cloud-toegang; cookies stellen nog steeds quotumlimieten bloot.";
 "AWS access key ID. Can also be set with AWS_ACCESS_KEY_ID." = "AWS-toegangssleutel-ID. Kan ook worden ingesteld met AWS_ACCESS_KEY_ID.";
 "AWS region. Can also be set with AWS_REGION." = "AWS-regio. Kan ook worden ingesteld met AWS_REGION.";
 "AWS secret access key. Can also be set with AWS_SECRET_ACCESS_KEY." = "Geheime toegangssleutel van AWS. Kan ook worden ingesteld met AWS_SECRET_ACCESS_KEY.";
@@ -1143,7 +932,6 @@
 "Auth source" = "Authenticatiebron";
 "Automatic imports browser cookies from Xiaomi MiMo." = "Importeert automatisch browsercookies van Xiaomi MiMo.";
 "Automatic imports Windsurf session data from Chromium browser localStorage." = "Automatische import van windsurfsessiegegevens uit de Chromium-browser localStorage.";
-"Automatic imports browser cookies from Bailian." = "Importeert automatisch browsercookies van Bailian.";
 "Automatically imports browser cookies." = "Importeert automatisch browsercookies.";
 "Automatically imports browser session cookies." = "Importeert automatisch browsersessiecookies.";
 "Azure OpenAI deployment name. AZURE_OPENAI_DEPLOYMENT_NAME is also supported." = "Azure OpenAI-implementatienaam. AZURE_OPENAI_DEPLOYMENT_NAME wordt ook ondersteund.";
@@ -1157,7 +945,6 @@
 "Capacity End" = "Einde capaciteit";
 "Capacity Start" = "Capaciteit begin";
 "Changelog" = "Wijzigingslog";
-"Choose the Moonshot/Kimi API host for international or China mainland accounts." = "Kies de Moonshot/Kimi API-host voor internationale accounts of accounts op het vasteland van China.";
 "CodexBar can't replace a system account that is signed in with an API key only setup." = "CodexBar kan een systeemaccount dat is aangemeld met alleen een API-sleutelconfiguratie niet vervangen.";
 "CodexBar could not find saved auth for that account. Re-authenticate it and try again." = "CodexBar kon de opgeslagen verificatie voor dat account niet vinden. Authenticeer het opnieuw en probeer het opnieuw.";
 "CodexBar could not read managed account storage. Recover the store before adding another account." = "CodexBar kan de beheerde accountopslag niet lezen. Herstel de winkel voordat u een ander account toevoegt.";
@@ -1183,7 +970,6 @@
 "Credits used" = "Gebruikte tegoeden";
 "Day" = "Dag";
 "Deployment" = "Inzet";
-"Drag to reorder" = "Sleep om de volgorde te wijzigen";
 "Sort providers alphabetically" = "Providers alfabetisch sorteren";
 "Sort providers alphabetically (enabled first)" = "Providers alfabetisch sorteren (ingeschakelde eerst)";
 "Sorted alphabetically (enabled first) — click to use your custom order" = "Alfabetisch gesorteerd (ingeschakelde eerst) — klik om je aangepaste volgorde te gebruiken";
@@ -1204,7 +990,6 @@
 "Open Command Code Settings" = "Open de opdrachtcode-instellingen";
 "Open Manus" = "Manus openen";
 "Open MiMo Balance" = "Open MiMo-saldo";
-"Open Moonshot Console" = "Open de Moonshot-console";
 "Open Ollama API Keys" = "Open Ollama API-sleutels";
 "Open llmman" = "llmman openen";
 "Stored in ~/.codexbar/config.json. Only needed when llmman serve requires API keys." = "Opgeslagen in ~/.codexbar/config.json. Alleen nodig als llmman serve API-sleutels vereist.";
@@ -1212,7 +997,6 @@
 "Open StepFun Platform" = "Open het StepFun-platform";
 "Open T3 Chat Settings" = "Open T3 Chat-instellingen";
 "Open Volcengine Ark Console" = "Open de Volcengine Ark-console";
-"Open legacy provider docs" = "Open oude providerdocumenten";
 "Open projects" = "Openstaande projecten";
 "Open this URL manually to continue login:\n\n%@" = "Open deze URL handmatig om door te gaan met inloggen:\n\n%@";
 "Optional organization ID for accounts linked to multiple Anthropic organizations." = "Optionele organisatie-ID voor accounts die zijn gekoppeld aan meerdere Anthropic-organisaties.";
@@ -1233,7 +1017,6 @@
 "Paste a Cookie header captured from %@." = "Plak een Cookie-header vastgelegd van %@.";
 "Paste a Cookie header from %@." = "Plak een Cookie-header van %@.";
 "Paste a Cookie header or cURL capture from %@." = "Plak een cookie-header of cURL-opname uit %@.";
-"Paste a Cookie header or full cURL capture from %@." = "Plak een cookiekoptekst of volledige krulopname uit %@.";
 "Paste a Cookie or Authorization header from %@." = "Plak een cookie- of autorisatiekop van %@.";
 "Paste a full cookie header or the %@ value." = "Plak een volledige cookiekop of de waarde %@.";
 "Paste a Cookie header or full cURL capture from T3 Chat settings." = "Plak een Cookie-header of volledige cURL-opname uit de T3 Chat-instellingen.";
@@ -1261,15 +1044,10 @@
 "StepFun platform account (phone number or email)." = "StepFun-platformaccount (telefoonnummer of e-mailadres).";
 "Stored in ~/.codexbar/config.json." = "Opgeslagen in ~/.codexbar/config.json.";
 "Stored in ~/.codexbar/config.json. AZURE_OPENAI_API_KEY is also supported." = "Opgeslagen in ~/.codexbar/config.json. AZURE_OPENAI_API_KEY wordt ook ondersteund.";
-"Stored in ~/.codexbar/config.json. For the official Kimi API, use Moonshot / Kimi API." = "Opgeslagen in ~/.codexbar/config.json. Gebruik Moonshot / Kimi API voor de officiële Kimi API.";
-"Stored in ~/.codexbar/config.json. Get your API key from the Volcengine Ark console." = "Opgeslagen in ~/.codexbar/config.json. Haal uw API-sleutel op via de Volcengine Ark-console.";
 "Stored in ~/.codexbar/config.json. Get your key from Ollama settings." = "Opgeslagen in ~/.codexbar/config.json. Haal uw sleutel op via Ollama-instellingen.";
 "Stored in ~/.codexbar/config.json. Get your key from console.deepgram.com." = "Opgeslagen in ~/.codexbar/config.json. Haal uw sleutel op via console.deepgram.com.";
 "Stored in ~/.codexbar/config.json. Get your key from elevenlabs.io/app/settings/api-keys." = "Opgeslagen in ~/.codexbar/config.json. Haal uw sleutel op via elevenlabs.io/app/settings/api-keys.";
-"Stored in ~/.codexbar/config.json. Get your key from openrouter.ai/settings/keys and set a key spending limit there to enable API key quota tracking." = "Opgeslagen in ~/.codexbar/config.json. Haal uw sleutel op via openrouter.ai/settings/keys en stel daar een sleutelbestedingslimiet in om het bijhouden van API-sleutelquota in te schakelen.";
 "Stored in ~/.codexbar/config.json. In Warp, open Settings > Platform > API Keys, then create one." = "Opgeslagen in ~/.codexbar/config.json. Open in Warp Instellingen > Platform > API-sleutels en maak er vervolgens een.";
-"Stored in ~/.codexbar/config.json. Metrics require Groq Enterprise Prometheus access." = "Opgeslagen in ~/.codexbar/config.json. Voor statistieken is toegang tot Groq Enterprise Prometheus vereist.";
-"Stored in ~/.codexbar/config.json. OPENAI_ADMIN_KEY is preferred; OPENAI_API_KEY still works." = "Opgeslagen in ~/.codexbar/config.json. OPENAI_ADMIN_KEY heeft de voorkeur; OPENAI_API_KEY werkt nog steeds.";
 "Stored in ~/.codexbar/config.json. Requires an Anthropic Admin API key." = "Opgeslagen in ~/.codexbar/config.json. Vereist een Anthropic Admin API-sleutel.";
 "Stored in ~/.codexbar/config.json. Used for /v1/quota-stats." = "Opgeslagen in ~/.codexbar/config.json. Gebruikt voor /v1/quota-stats.";
 "Stored in ~/.codexbar/config.json. You can also provide CODEBUFF_API_KEY or let CodexBar read ~/.config/manicode/credentials.json (created by `codebuff login`)." = "Opgeslagen in ~/.codexbar/config.json. Je kunt ook CODEBUFF_API_KEY opgeven of CodexBar ~/.config/manicode/credentials.json laten lezen (gemaakt door `codebuff login`).";
@@ -1283,7 +1061,6 @@
 "Today requests" = "Vandaag verzoeken";
 "Total (30d): %@ credits" = "Totaal (30d): %@ credits";
 "Username" = "Gebruikersnaam";
-"Uses username + password to login and obtain an Oasis-Token automatically." = "Gebruikt gebruikersnaam + wachtwoord om in te loggen en automatisch een Oasis-Token te verkrijgen.";
 "Uses username + password to login and obtain an %@ automatically." = "Gebruikt gebruikersnaam + wachtwoord om in te loggen en automatisch een %@ te verkrijgen.";
 "Utilization End" = "Gebruik einde";
 "Utilization Start" = "Gebruik starten";
@@ -1307,7 +1084,6 @@
 "Limit Reset Credits" = "Limietresetcredits";
 "1 available" = "1 beschikbaar";
 "%d available" = "%d beschikbaar";
-"Next expires %@" = "Volgende verloopt %@";
 "Expires %@" = "Verloopt %@";
 "No expiry" = "Geen vervaldatum";
 "Other (%d items)" = "Overig (%d onderdelen)";
@@ -1332,10 +1108,6 @@
 "section_diagnostics" = "Diagnostiek";
 "section_updates" = "Updates";
 "section_links" = "Koppelingen";
-"Show Codex Spark usage" = "Codex Spark-gebruik tonen";
-"Shows Codex Spark quota rows in the menu and provider preview. Requires optional credits and extra usage in Display settings." = "Toont Codex Spark-quotumregels in het menu en de voorvertoning van de provider. Vereist dat ‘Toon credits + extra gebruik’ is ingeschakeld in de instellingen voor Weergave.";
-"Show Daily Routines usage" = "Gebruik van Dagelijkse routines tonen";
-"Shows the Daily Routines quota row in the menu and provider preview. Requires optional credits and extra usage in Display settings." = "Toont de quotumregel voor Dagelijkse routines in het menu en de voorvertoning van de provider. Vereist dat ‘Toon credits + extra gebruik’ is ingeschakeld in de instellingen voor Weergave.";
 "Scroll to see more models" = "Scroll om meer modellen te bekijken";
 "Copy Image" = "Afbeelding kopiëren";
 "Copy Stats" = "Statistieken kopiëren";
@@ -1347,7 +1119,6 @@
 "Share AI Usage" = "AI-gebruik delen";
 "Share Stats…" = "Statistieken delen…";
 "Stats copied" = "Statistieken gekopieerd";
-"DeepSeek this month token usage trend" = "Trend van DeepSeek-tokengebruik deze maand";
 "Choose which signed-in DeepSeek Platform session supplies detailed usage." = "Kies welke aangemelde DeepSeek Platform-sessie gedetailleerd gebruik levert.";
 "Detailed usage unavailable." = "Gedetailleerd gebruik niet beschikbaar.";
 "Select profile…" = "Profiel selecteren…";
@@ -1359,7 +1130,6 @@
 "Choose which Cursor account CodexBar should use." = "Kies welk Cursor-account CodexBar moet gebruiken.";
 "Finish switching to a different Cursor account in your browser, then try again." = "Voltooi het overschakelen naar een ander Cursor-account in uw browser en probeer het vervolgens opnieuw.";
 "Install a JetBrains IDE with AI Assistant enabled, then refresh CodexBar." = "Installeer een JetBrains IDE met AI Assistant ingeschakeld en vernieuw vervolgens CodexBar.";
-"Request quota: %@ / %@" = "Aanvraagquotum: %@ / %@";
 "Sign in with Claude Code..." = "Aanmelden met Claude Code...";
 "Timed out waiting for Cursor account switch. %@" = "Er is een time-out opgetreden tijdens het wachten op het wisselen van Cursor-account. %@";
 "Timed out waiting for Cursor account switch. %@ Last error: %@" = "Er is een time-out opgetreden tijdens het wachten op het wisselen van Cursor-account. %@ Laatste fout: %@";
@@ -1375,7 +1145,6 @@
 "No local cost history yet" = "Nog geen lokale kostengeschiedenis";
 "Turn on cost tracking or refresh after using a supported provider." = "Schakel kostenregistratie in of vernieuw nadat je een ondersteunde aanbieder hebt gebruikt.";
 "Refresh failures" = "Mislukte vernieuwingen";
-"Native currencies stay separate; Codex account rows exclude Pi session history." = "Oorspronkelijke valuta’s blijven gescheiden; rijen met Codex-accounts sluiten Pi-sessiegeschiedenis uit.";
 "Spend unavailable" = "Uitgaven niet beschikbaar";
 "Model breakdown unavailable" = "Uitsplitsing per model niet beschikbaar";
 "Partial estimate" = "Gedeeltelijke schatting";
@@ -1386,8 +1155,6 @@
 "Estimated spend" = "Geschatte uitgaven";
 "Tracked tokens" = "Bijgehouden tokens";
 "Subscriptions" = "Abonnementen";
-"By subscription" = "Per abonnement";
-"By source" = "Per bron";
 "%d of %d sources have spend" = "Uitgavengegevens zijn beschikbaar voor %1$d uit %2$d-bronnen";
 "No model-level history" = "Geen geschiedenis op modelniveau";
 "Daily estimated spend" = "Geschatte dagelijkse uitgaven";
@@ -1398,7 +1165,6 @@
 "%d hours of usage data across 1 service" = "%d uur gebruiksdata over 1 dienst";
 "1 hour of usage data across %d services" = "1 uur gebruiksdata over %d diensten";
 "≈%d full 5h windows of weekly left · %d windows until reset" = "≈%d volledige vensters van 5 uur aan weeklimiet over · %d vensters tot reset";
-"Weekly cannot run out before reset at this pace" = "Het weeklimiet kan bij dit tempo niet vóór de reset opraken";
 "Weekly can run out ≈%d windows early" = "Het weeklimiet kan ≈%d vensters eerder opraken";
 "Estimated: %@" = "Schatting: %@";
 "session_quota_estimate_value_format" = "%1$@ %2$@";
@@ -1450,7 +1216,6 @@
 "menu_bar_layout_gap_regular" = "Normaal";
 "menu_bar_layout_vertical_adjustment" = "Verticale aanpassing";
 "menu_bar_layout_sample_account" = "rekening";
-"menu_bar_layout_sample_runs_out" = "op vr.";
 "menu_bar_layout_token_icon" = "Pictogram";
 "menu_bar_layout_token_provider" = "Providernaam";
 "menu_bar_layout_token_account" = "Account";
@@ -1571,6 +1336,7 @@
 "5-hour usage" = "5-uursgebruik";
 "7-day usage" = "7-dagengebruik";
 "Total usage" = "Totaal gebruik";
+"Total usage is unavailable. Sign in to Kimi in a browser or the Desktop app, then refresh." = "Totaal gebruik is niet beschikbaar. Log in bij Kimi in een browser of de desktopapp en ververs daarna.";
 "claude_oauth_keychain_access_disabled" = "Toegang tot Keychain is uitgeschakeld, waardoor CodexBar de aanmeldgegevens van Claude niet kan lezen.";
 "claude_oauth_keychain_access_revoked" = "CodexBar heeft momenteel geen toegang tot de OAuth-inloggegevens van Claude. Klik op Vernieuwen om opnieuw te proberen toegang te krijgen of zet de Claude-gebruiksbron op CLI/Web.";
 "claude_showing_last_known_usage" = "De laatst bekende gebruiksgegevens worden weergegeven (vastgelegd: %@).";
@@ -1742,13 +1508,11 @@
 "Auto tries the signed-in Bailian CLI, then browser cookies." = "Automatisch probeert de ingelogde Bailian CLI en vervolgens de browser cookies.";
 "Auto uses the API key. Web reads the signed-in venice.ai browser session." = "Auto gebruikt de API-sleutel. Web leest de aangemelde venice.ai-browsersessie.";
 "Automatic imports browser cookies from Qwen Cloud." = "Automatische import browser cookies uit Qwen Cloud.";
-"Automatic imports grok.com cookies from Chrome." = "Automatische import grok.com cookies uit Chrome.";
 "Automatic imports longcat.chat cookies from your browser." = "Automatische import longcat.chat cookies vanuit uw browser.";
 "Automatically imports browser cookies for budget extras." = "Importeert automatisch browser cookies voor budgetextra's.";
 "Automatically imports browser cookies for github.com budget extras." = "Importeert automatisch browser cookies voor github.com budgetextra's.";
 "Automatically imports the app.devin.ai session from the Devin app or Chromium browsers." = "Importeert automatisch de app.devin.ai-sessie uit de Devin-app of Chromium-browsers.";
 "Automatically imports the browser session cookie." = "Importeert automatisch de browsersessie cookie.";
-"Automatically signs in using your ZoomMate session cookies from Chrome." = "Meld u automatisch aan met uw ZoomMate-sessie cookies van Chrome.";
 "BY USAGE" = "Gerangschikt op gebruik";
 "Bailian CLI" = "Bailian CLI";
 "Bearer eyJ..." = "Bearer eyJ...";
@@ -2267,7 +2031,6 @@
 "Saved in CodexBar's local config file. Or set ATLASCLOUD_API_KEY." = "Opgeslagen in het lokale configuratiebestand van CodexBar. Of stel ATLASCLOUD_API_KEY in.";
 "Five-hour quota" = "Vijf uur Quotum";
 "Weekly tokens" = "Wekelijks tokens";
-"Weekly token quota regenerates continuously." = "Wekelijks tokens Quotum regenereert continu.";
 "Synthetic cost summary is not supported." = "Synthetic-kostenoverzicht wordt niet ondersteund.";
 "Add-on credits" = "Aanvulling Kredieten";
 "Store multiple Replicate Cookie headers." = "Bewaar meerdere Replicate Cookie-headers.";
@@ -2389,7 +2152,6 @@
 "%@h" = "%@u";
 "Unavailable account" = "Account: Niet beschikbaar";
 "%@ over" = "%@ overschreden";
-"Paste the Cookie header from a Chrome request to www.workbuddy.cn/profile/plans-usage." = "Plak de Cookie-header van een Chrome-verzoek aan www.workbuddy.cn/profile/plans-usage.";
 "Reserved" = "Gereserveerd";
 
 "Add folder…" = "Map toevoegen…";
@@ -2435,7 +2197,6 @@
 "Next day" = "Volgende dag";
 "Click to isolate a source. Click again to show all." = "Klik om één bron te tonen. Klik opnieuw om alles te tonen.";
 "Recorded hourly spend" = "Geregistreerde uitgaven per uur";
-"Highest spend" = "Hoogste uitgaven";
 "Models for this day" = "Modellen voor deze dag";
 
 "Click a bar to explore. Use the menu below for exact amounts." = "Klik op een balk voor details. Het menu hieronder toont exacte bedragen.";
@@ -2476,9 +2237,7 @@
 /* Provider menu bar color */
 "Color by provider" = "Kleur per provider";
 
-"show_most_used_provider_subtitle" = "De menubalk toont automatisch de aanbieder die het dichtst bij de tarieflimiet zit.";
 
-"show_most_used_provider_title" = "Toon meest gebruikte provider";
 
 /* Tool activity (English fallback pending translation) */
 "spend_tools_title" = "Tool activity";
@@ -2708,7 +2467,6 @@
 "Sign in to Trae CN at trae.cn, then refresh CodexBar." = "Log in bij Trae CN op trae.cn en vernieuw daarna CodexBar.";
 "Trae CN usage response format changed." = "De indeling van het Trae CN-gebruiksantwoord is gewijzigd.";
 "Trae CN request failed. Try refreshing later." = "Het Trae CN-verzoek is mislukt. Probeer later opnieuw te vernieuwen.";
-"Use --provider copilot." = "Gebruik --provider copilot.";
 "Config changed during login. Please try again." = "De configuratie is gewijzigd tijdens het inloggen. Probeer het opnieuw.";
 
 // Session usage browser
@@ -2872,3 +2630,34 @@
 "Skip cost refresh" = "Vernieuwen van kosten overslaan";
 
 "≈ %@ credits/day" = "≈ %@ credits/dag";
+"Mistral API mode cannot use a saved cookie account. Remove the account selection." = "De API-modus van Mistral kan geen opgeslagen cookieaccount gebruiken. Hef de accountselectie op.";
+"Set MISTRAL_API_KEY or the Mistral provider's apiKey to read allowances." = "Stel MISTRAL_API_KEY of apiKey van de Mistral-provider in om quota op te halen.";
+"The Mistral API key is malformed." = "De Mistral-API-sleutel heeft een ongeldige indeling.";
+"Mistral rejected the API key. Check that it grants see_org_inference_usage." = "Mistral heeft de API-sleutel geweigerd. Controleer of deze de machtiging see_org_inference_usage heeft.";
+"Mistral's billing API did not return usable allowances." = "De facturerings-API van Mistral heeft geen bruikbare quota teruggegeven.";
+"Could not reach the Mistral billing API." = "De facturerings-API van Mistral kon niet worden bereikt.";
+"Mistral billing budget request failed." = "Het verzoek om het factureringsbudget van Mistral is mislukt.";
+"Large models (monthly)" = "Grote modellen (maandelijks)";
+"cycle_provider_shortcut_title" = "Volgende aanbieder";
+"cycle_provider_shortcut_subtitle" = "Wisselt het ingeklapte pictogram bij samengevoegde pictogrammen en de huidige selectie. Het menu blijft gesloten en je app houdt de focus.";
+"Show fewer accounts" = "Minder accounts tonen";
+"Morse" = "Morse";
+"Show Morse usage" = "Morse-gebruik tonen";
+"Morse is rate limiting requests. Try again later." = "Morse beperkt het aantal verzoeken. Probeer het later opnieuw.";
+"Morse request failed. Try refreshing later." = "Het Morse-verzoek is mislukt. Probeer later opnieuw te vernieuwen.";
+"Morse returned an unrecognized response. Update CodexBar and try again." = "Morse heeft een onbekend antwoord teruggegeven. Werk CodexBar bij en probeer het opnieuw.";
+"cache_savings_title" = "Cachebesparing tegen API-catalogusprijzen";
+"cache_savings_help" = "Schatting voor dezelfde prompts als gewone invoer tegen API-catalogusprijzen, los van abonnementskosten. Bij onbekende schrijfduren geldt het uurtarief. Verzoeken zonder prijs of zonder API-prijs worden uitgesloten.";
+"cache_savings_ratio" = "Besparing / API-kosten van dezelfde verzoeken: %@×.";
+"claude_cost_directories_title" = "Mappen voor lokale kosten: %@";
+"claude_cost_directories_help" = "Kies Claude-configuratiemappen die al onder Deze Mac worden gescand. Overlappende accounttoewijzingen worden geweigerd.";
+"claude_cost_directories_invalid" = "Kies een gescande map die niet overlapt met een ander account.";
+"claude_cost_symlink" = "Deze projects-map is een symbolische koppeling. Toewijzing volgt het opgeloste pad.";
+"Shared" = "Gedeeld";
+"Unassigned" = "Niet toegewezen";
+"claude_cost_unlisted_account" = "Niet-vermeld account %@";
+"Weekly reset" = "Wekelijkse reset";
+"G W" = "G W";
+"C/G W" = "C/G W";
+"Gemini weekly" = "Gemini wekelijks";
+"Claude/GPT weekly" = "Claude/GPT wekelijks";

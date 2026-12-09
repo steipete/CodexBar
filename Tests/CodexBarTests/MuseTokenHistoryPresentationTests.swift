@@ -54,8 +54,8 @@ struct MuseTokenHistoryPresentationTests {
                 totalTokens: nil,
                 incompleteRequestCount: 1)],
             unmeteredRequestCount: 1)
-        #expect(CostHistoryChartMenuView._availableMetricsForTesting(provider: .muse, daily: [entry]) == [.tokens])
-        #expect(CostHistoryChartMenuView._defaultMetricForTesting(provider: .muse, daily: []) == .tokens)
+        #expect(CostHistoryChartMenuView.availableMetrics(provider: .muse, daily: [entry]) == [.tokens])
+        #expect(CostHistoryChartMenuView.defaultMetric(provider: .muse, daily: []) == .tokens)
         #expect(CostHistoryChartMenuView._chartValuesForTesting(provider: .muse, daily: [entry], metric: .cost).isEmpty)
     }
 
@@ -100,24 +100,15 @@ struct MuseTokenHistoryPresentationTests {
                 accountEmail: "fixture@example.com",
                 accountOrganization: nil,
                 loginMethod: "Muse Code Power Usage"))
-        return try UsageMenuCardView.Model.make(.init(
+        return try ProviderMenuCardTestFixture.make(
             provider: .muse,
             metadata: #require(ProviderDefaults.metadata[.muse]),
             snapshot: usage,
-            credits: nil,
-            creditsError: nil,
-            dashboardError: nil,
             tokenSnapshot: history,
-            tokenError: nil,
             account: AccountInfo(email: nil, plan: "Muse Code Power Usage"),
-            isRefreshing: false,
-            lastError: nil,
             usageBarsShowUsed: true,
-            resetTimeDisplayStyle: .countdown,
             tokenCostUsageEnabled: true,
             costComparisonPeriodsEnabled: true,
-            showOptionalCreditsAndExtraUsage: true,
-            hidePersonalInfo: true,
-            now: self.now))
+            now: self.now)
     }
 }

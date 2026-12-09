@@ -55,6 +55,33 @@ enum MistralSubscriptionBudgetParser {
         return budgets
     }
 
+    private struct APIBudgetResponse: Decodable {
+        let api: RawBudget?
+        let vibe: RawBudget?
+
+        enum CodingKeys: String, CodingKey {
+            case api = "api_budget"
+            case vibe = "vibe_budget"
+        }
+
+        init(from decoder: any Decoder) throws {
+            let container = try decoder.container(keyedBy: CodingKeys.self)
+            self.api = try? container.decode(RawBudget.self, forKey: .api)
+            self.vibe = try? container.decode(RawBudget.self, forKey: .vibe)
+        }
+    }
+
+    static func parseAPIResponse(_ data: Data) throws -> MistralSubscriptionBudgets {
+        guard let response = try? JSONDecoder().decode(APIBudgetResponse.self, from: data) else {
+            throw ParseError.budgetNotFound
+        }
+        let budgets = MistralSubscriptionBudgets(
+            api: response.api.flatMap(Self.validatedBudget),
+            vibe: response.vibe.flatMap(Self.validatedBudget))
+        guard budgets.api != nil || budgets.vibe != nil else { throw ParseError.budgetNotFound }
+        return budgets
+    }
+
     private static func flightChunks(in html: String) -> [String] {
         let data = Data(html.utf8)
         var cursor = data.startIndex
@@ -186,6 +213,10 @@ enum MistralSubscriptionBudgetParser {
               let data = try? JSONSerialization.data(withJSONObject: dictionary),
               let raw = try? JSONDecoder().decode(RawBudget.self, from: data)
         else { return nil }
+        return self.validatedBudget(raw)
+    }
+
+    private static func validatedBudget(_ raw: RawBudget) -> MistralSubscriptionBudget? {
         let currency = raw.currency.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
         guard raw.usagePercentage.isFinite, raw.usagePercentage >= 0,
               raw.initialBudget.isFinite, raw.initialBudget > 0, !currency.isEmpty

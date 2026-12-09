@@ -1,17 +1,11 @@
 import Foundation
+import Testing
+@testable import CodexBarCore
 #if canImport(FoundationNetworking)
 import FoundationNetworking
 #endif
-import Testing
-@testable import CodexBarCore
 
 struct AixyPluginTests {
-    #if canImport(JavaScriptCore)
-    static let engines: [ProviderPluginEngineKind] = [.quickJS, .javaScriptCore]
-    #else
-    static let engines: [ProviderPluginEngineKind] = [.quickJS]
-    #endif
-
     static func runtime(
         _ name: String,
         engine: ProviderPluginEngineKind,
@@ -162,7 +156,7 @@ struct AixyPluginTests {
     }
     """#
 
-    @Test(arguments: AixyPluginTests.engines)
+    @Test(arguments: BundledPluginTestSupport.engines)
     func `key usage keeps overlapping budgets and reservations separate`(
         engine: ProviderPluginEngineKind) async throws
     {
@@ -185,7 +179,7 @@ struct AixyPluginTests {
         #expect(usage.details[1].rows.first?.secondaryValue == "$20.00 spent · $10.00 reserved")
     }
 
-    @Test(arguments: AixyPluginTests.engines)
+    @Test(arguments: BundledPluginTestSupport.engines)
     func `absent budgets never become an invented quota and absent analytics stays unknown`(
         engine: ProviderPluginEngineKind) async throws
     {
@@ -201,7 +195,7 @@ struct AixyPluginTests {
         #expect(usage.details.last?.rows.first?.value == "Unavailable")
     }
 
-    @Test(arguments: AixyPluginTests.engines)
+    @Test(arguments: BundledPluginTestSupport.engines)
     func `zero activity preserves budgets and distinguishes zero from unavailable spend`(
         engine: ProviderPluginEngineKind) async throws
     {
@@ -229,14 +223,14 @@ struct AixyPluginTests {
         await Self.expectFailure(.parseFailure) { try await Self.fetch(encoded, engine: engine) }
     }
 
-    @Test(arguments: AixyPluginTests.engines)
+    @Test(arguments: BundledPluginTestSupport.engines)
     func `all supported base URL forms request only key usage`(engine: ProviderPluginEngineKind) async throws {
         for base in ["https://api.aixy-gateway.com", "https://aixy.example.com/prefix/v1/", "http://localhost:8080"] {
             _ = try await Self.fetch(Self.fixture, engine: engine, base: base)
         }
     }
 
-    @Test(arguments: AixyPluginTests.engines)
+    @Test(arguments: BundledPluginTestSupport.engines)
     func `invalid auth and service responses are classified without echoing bodies`(
         engine: ProviderPluginEngineKind) async
     {
@@ -253,7 +247,7 @@ struct AixyPluginTests {
         }
     }
 
-    @Test(arguments: AixyPluginTests.engines)
+    @Test(arguments: BundledPluginTestSupport.engines)
     func `invalid or cross-key responses cannot publish misleading balances`(
         engine: ProviderPluginEngineKind) async throws
     {

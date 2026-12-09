@@ -21,10 +21,10 @@ struct ProvidersPaneCoverageTests {
         let store = Self.makeUsageStore(settings: settings)
         let pane = ProvidersPane(settings: settings, store: store)
 
-        let claudeDescriptor = try #require(pane._test_tokenAccountDescriptor(for: .claude))
+        let claudeDescriptor = try #require(pane.tokenAccountDescriptor(for: .claude))
         #expect(claudeDescriptor.showsOrganizationField)
 
-        let copilotDescriptor = try #require(pane._test_tokenAccountDescriptor(for: .copilot))
+        let copilotDescriptor = try #require(pane.tokenAccountDescriptor(for: .copilot))
         #expect(!copilotDescriptor.showsOrganizationField)
     }
 
@@ -34,11 +34,11 @@ struct ProvidersPaneCoverageTests {
         let store = Self.makeUsageStore(settings: settings)
         let pane = ProvidersPane(settings: settings, store: store)
 
-        let zaiDescriptor = try #require(pane._test_tokenAccountDescriptor(for: .zai))
+        let zaiDescriptor = try #require(pane.tokenAccountDescriptor(for: .zai))
         #expect(zaiDescriptor.showsTeamModeControls)
         #expect(!zaiDescriptor.showsOrganizationField)
 
-        let claudeDescriptor = try #require(pane._test_tokenAccountDescriptor(for: .claude))
+        let claudeDescriptor = try #require(pane.tokenAccountDescriptor(for: .claude))
         #expect(!claudeDescriptor.showsTeamModeControls)
         #expect(claudeDescriptor.showsOrganizationField)
     }
@@ -131,16 +131,20 @@ struct ProvidersPaneCoverageTests {
     @Test
     func `provider reordering is inert while alphabetical sorting is enabled`() {
         let settings = Self.makeSettingsStore(suite: "ProvidersPaneCoverageTests-sorted-reorder")
-        let store = Self.makeUsageStore(settings: settings)
-        let pane = ProvidersPane(settings: settings, store: store)
         let original = settings.orderedProviders()
 
         settings.providersSortedAlphabetically = true
-        pane._test_moveProviders(fromOffsets: IndexSet(integer: 0), toOffset: original.count)
+        settings.moveVisibleProviders(
+            settings.orderedFirstPartyProviders().map(\.instanceID),
+            fromOffsets: IndexSet(integer: 0),
+            toOffset: original.count)
         #expect(settings.orderedProviders() == original)
 
         settings.providersSortedAlphabetically = false
-        pane._test_moveProviders(fromOffsets: IndexSet(integer: 0), toOffset: original.count)
+        settings.moveVisibleProviders(
+            settings.orderedFirstPartyProviders().map(\.instanceID),
+            fromOffsets: IndexSet(integer: 0),
+            toOffset: original.count)
         #expect(settings.orderedProviders().last == original.first)
     }
 
@@ -176,10 +180,10 @@ struct ProvidersPaneCoverageTests {
             provider: .copilot)
         let pane = ProvidersPane(settings: settings, store: store)
 
-        #expect(!pane._test_menuCardModel(for: .copilot).metrics.map(\.title).contains(budgetTitle))
+        #expect(!pane.store.menuCardModel(for: .copilot, context: .settings).metrics.map(\.title).contains(budgetTitle))
 
         settings.copilotBudgetExtrasEnabled = true
-        #expect(pane._test_menuCardModel(for: .copilot).metrics.map(\.title).contains(budgetTitle))
+        #expect(pane.store.menuCardModel(for: .copilot, context: .settings).metrics.map(\.title).contains(budgetTitle))
     }
 
     @Test
@@ -217,10 +221,11 @@ struct ProvidersPaneCoverageTests {
             provider: .claude)
         let pane = ProvidersPane(settings: settings, store: store)
 
-        #expect(pane._test_menuCardModel(for: .claude).metrics.contains { $0.id == "claude-routines" })
+        #expect(pane.store.menuCardModel(for: .claude, context: .settings).metrics
+            .contains { $0.id == "claude-routines" })
 
         settings.setUsageItemVisible(false, itemID: .metric("claude-routines"), for: .claude)
-        let hiddenModel = pane._test_menuCardModel(for: .claude)
+        let hiddenModel = pane.store.menuCardModel(for: .claude, context: .settings)
         #expect(!hiddenModel.metrics.contains { $0.id == "claude-routines" })
         #expect(hiddenModel.metrics.contains { $0.id == "claude-weekly-scoped-fable" })
     }
@@ -260,7 +265,7 @@ struct ProvidersPaneCoverageTests {
             provider: .codex)
         let pane = ProvidersPane(settings: settings, store: store)
 
-        #expect(pane._test_menuCardModel(for: .codex).metrics.contains {
+        #expect(pane.store.menuCardModel(for: .codex, context: .settings).metrics.contains {
             $0.id == CodexAdditionalRateLimitMapper.sparkWindowID
         })
 
@@ -268,7 +273,7 @@ struct ProvidersPaneCoverageTests {
             false,
             itemID: .metric(CodexAdditionalRateLimitMapper.sparkWindowID),
             for: .codex)
-        let hiddenModel = pane._test_menuCardModel(for: .codex)
+        let hiddenModel = pane.store.menuCardModel(for: .codex, context: .settings)
         #expect(!hiddenModel.metrics.contains { $0.id == CodexAdditionalRateLimitMapper.sparkWindowID })
         #expect(hiddenModel.metrics.contains { $0.id == "codex-other-limit" })
     }
@@ -360,7 +365,7 @@ struct ProvidersPaneCoverageTests {
         defer { CookieHeaderCache.clear(provider: .opencode) }
 
         let pane = ProvidersPane(settings: settings, store: store)
-        let picker = pane._test_settingsPickers(for: .opencode).first { $0.id == "opencode-cookie-source" }
+        let picker = pane.settingsPickersForTesting(for: .opencode).first { $0.id == "opencode-cookie-source" }
 
         #expect(picker?.dynamicSubtitle?() == "Paste a Cookie header captured from the billing page.")
         #expect(picker?.trailingText?() == nil)
@@ -376,7 +381,7 @@ struct ProvidersPaneCoverageTests {
         defer { CookieHeaderCache.clear(provider: .opencodego) }
 
         let pane = ProvidersPane(settings: settings, store: store)
-        let picker = pane._test_settingsPickers(for: .opencodego).first { $0.id == "opencodego-cookie-source" }
+        let picker = pane.settingsPickersForTesting(for: .opencodego).first { $0.id == "opencodego-cookie-source" }
 
         #expect(picker?.dynamicSubtitle?() == "Paste a Cookie header captured from the billing page.")
         #expect(picker?.trailingText?() == nil)
@@ -423,7 +428,7 @@ struct ProvidersPaneCoverageTests {
             provider: .codex)
 
         let pane = ProvidersPane(settings: settings, store: store)
-        let model = pane._test_menuCardModel(for: .codex)
+        let model = pane.store.menuCardModel(for: .codex, context: .settings)
 
         #expect(model.email == "managed@example.com")
         #expect(model.planText == "Enterprise")

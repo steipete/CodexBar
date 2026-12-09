@@ -87,8 +87,15 @@ Only verified refreshed credentials reach the existing saved-account updater. Th
 under the shared config-file lock, advancing its comparison only after its own successful write. A concurrent
 writer or externally changed credential skips the best-effort update.
 The app retains its account-token and config-revision guards. The temporary home is removed on success,
-failure, and cancellation. Scoped failures retain the ambient diagnostic and allow account-scoped OAuth
-fallback; cancellation stops the pipeline. Linux keeps its existing OAuth fallback.
+failure, and cancellation. Scoped failures allow account-scoped OAuth fallback. A rejected Google bearer
+reports the saved-account sign-in error, and other scoped failures retain the ambient diagnostic.
+Cancellation stops the pipeline. Linux keeps its existing OAuth fallback.
+
+Saved Google accounts fetched through OAuth or scoped CLI reports resolve their widget owner through
+Google's userinfo endpoint using the same bearer as the quota fetch. A matching profile with a stable Google ID
+can populate Account Usage and Accounts widgets. A missing ID leaves the quota usable without assigning a widget
+owner; mismatched or rejected bearers are rejected. This widget-only identity leaves existing Cloud Sync and hook
+account identifiers unchanged. A saved bearer rejected by Google directs the user to Antigravity login.
 
 Scoped runs share the ambient runner's three-second version check, 90-second command limit, 1 MiB output
 limit, and descendant cleanup. Identity verification has a 15-second request and resource deadline.
@@ -290,11 +297,12 @@ Differences from the desktop local probe:
 
 - Before `agy` 1.2.2, the CLI HTTPS endpoint does **not** require `X-Codeium-Csrf-Token`; 1.2.2 and later
   require a token that CodexBar cannot obtain.
-- Before launching `agy`, both menu-bar refreshes and one-shot CLI invocations spend at most two seconds looking for
+- Before launching `agy`, both menu-bar refreshes and one-shot CLI invocations spend at most six seconds looking for
   an already-running, same-user `agy` at the selected binary path and reuse its tokenless local HTTPS endpoint when it
-  returns parseable usage for the selected account. CodexBar-owned pids are excluded from external reuse so managed
-  probe/idle lifecycle accounting stays balanced; if no eligible external server answers, CodexBar uses its managed
-  session as before.
+  returns parseable usage for the selected account, preferring a full `RetrieveUserQuotaSummary` snapshot over a
+  degraded legacy `GetUserStatus` fallback when multiple warm processes exist. CodexBar-owned pids are excluded from
+  external reuse so managed probe/idle lifecycle accounting stays balanced; if no eligible external server answers,
+  CodexBar uses its managed session as before.
 - On macOS, external reuse matches the selected binary against the kernel executable path, not the spelling of
   `argv[0]`; a bare `agy` command can match, but a conflicting executable cannot. Platforms without that identity
   retain the absolute command-path check. User/account and managed-process exclusions are unchanged.
@@ -353,8 +361,9 @@ Quota values, account ownership, and family selection remain unchanged.
     bucket ID/display name only when the cadence is absent.
   - Use the most constrained known bucket as the compact/menu-bar metric.
 - Legacy user-facing quota groups:
-  - `Gemini` groups Gemini Pro and Gemini Flash text models.
+  - `Gemini` groups Gemini Pro and Gemini Flash text models (falling back to unclassified selectable Gemini text models only when no Pro/Flash models exist and all share one exact balance and concrete reset timestamp).
   - `Claude + GPT` groups Claude text models and GPT/GPT-OSS text models.
+  - An ordinary Gemini row with unknown usage keeps its unavailable reset context. An unnamed Gemini allowance is compared only with the Gemini pool, even if its balance and reset happen to match Claude/GPT.
 - Representative selection:
   - Quota summaries prefer measured ordinary Gemini buckets (`gemini-5h` and `gemini-weekly`, including supported
     cadence aliases) over model-specific Gemini allowances. Stable bucket IDs determine this preference independently
@@ -379,7 +388,7 @@ Quota values, account ownership, and family selection remain unchanged.
 - Antigravity exposes many model rows, but current local payloads show them collapsing into two real usage pools:
   Gemini and Claude/GPT. Detailed usage should not list every raw Gemini tier unless a future source exposes a genuinely
   distinct unknown or consumed quota window.
-- Remote non-selectable variants are omitted only when their known remaining fraction and concrete reset timestamp exactly match the selected pool representative. Local rows, unknown usage, differing fractions, and missing or different reset timestamps remain distinct. Extra rows retain canonical model IDs; equal display titles do not establish a shared quota identity. When one canonical model has both known and reset-only observations, known usage wins.
+- Remote non-selectable variants are omitted only when their known remaining fraction and concrete reset timestamp exactly match the selected pool representative. Unclassified selectable text models (such as shared-pool versioned Gemini or orchestrator rows) are also omitted only when their known remaining fraction and concrete reset timestamp exactly match an already-represented usage pool, preserving independently metered versioned Gemini allowances without overwriting ordinary Gemini usage. Local non-selectable rows, unknown usage, differing fractions, and missing or different reset timestamps remain distinct. Extra rows retain canonical model IDs; equal display titles do not establish a shared quota identity. When one canonical model has both known and reset-only observations, known usage wins.
 - Some Antigravity local/CLI model config entries include reset metadata but omit `remainingFraction`. Those windows stay
   in `extraRateWindows` for reset context and are marked with `usageKnown: false`; clients should not render their
   `usedPercent` as a real exhausted quota.
@@ -392,7 +401,13 @@ Quota values, account ownership, and family selection remain unchanged.
   and add **Gemini weekly %** and **Claude/GPT weekly %** from Usage. Add a **Line break** between them for
   a stacked display. These choices appear when the corresponding known quota-summary windows are available;
   a missing or unknown family allowance hides only its token, without substituting its session quota or the
-  other family's weekly quota. The existing **Weekly %** token still shows the most constrained family.
+  other family's weekly quota. The existing **Weekly %** token still shows the most constrained family. When usage ties,
+  the session and weekly menu-bar chips, reset times, and pace follow Gemini; higher usage still takes priority.
+  a stacked display. In English, the menu bar uses `G W` and `C/G W`, respectively; labels are localized and
+  VoiceOver keeps the full titles. These choices appear when the corresponding known quota-summary windows
+  are available. A saved token shows a dash for a missing or unknown family allowance, without substituting
+  its session quota or the other family's weekly quota. The existing **Weekly %** token still shows the most
+  constrained family.
 - Antigravity reports every model family the plan covers, so an account that only uses Gemini still receives a
   Claude/GPT pair pinned at 0%. Menu cards and widgets hide a family once every lane in it reports known zero usage.
   A family with unknown usage stays visible, and every family remains visible when all are untouched, for example
@@ -404,6 +419,12 @@ Quota values, account ownership, and family selection remain unchanged.
   the family rule in JavaScript. See `docs/dashboard-api.md`.
 - CLI text and `cards` render quota-summary buckets once, using the same idle-family visibility rule. Missing or disabled quota stays unavailable, including in brief cards, while reset context remains visible. Raw JSON retains every bucket.
 - Linux and Omarchy list each measured quota-summary bucket once with its family title. Each family's selected representative stays first for the tray meters; stable bucket IDs preserve row and notification identity when titles change or quota values match.
+
+When a single model-family quota is selected in the menu-bar layout, the merged switcher uses that same
+allowance. Missing, unknown, nonfinite, or placeholder readings stay unavailable instead of switching to
+another family's quota. The existing percentage-window picker also offers reported Antigravity family
+buckets and retains a saved family choice while its reading is unavailable; mixed multi-window layouts
+remain under the layout editor's control.
 
 ## Quota observation history
 
@@ -417,6 +438,15 @@ Structured session/weekly summaries keep their existing peak history and session
 When a response includes a usable known session or weekly summary cadence, the chart continues to use structured history.
 A pool reset timestamp alone does not establish a five-hour cycle: session pace forecasts require an explicit
 five-hour duration.
+
+## Quota warnings
+
+Known quota-summary families have independent low-quota warnings labeled with the reported family and
+allowance. They use the existing session/weekly warning preferences and thresholds; unknown readings do
+not become low-quota warnings. The existing `quota_low` hooks follow those same family windows.
+Switching between structured summaries and legacy quotas establishes a new warning baseline.
+Warning history remains in memory and starts fresh when CodexBar restarts; no warning-history storage
+is added.
 
 ## Local token history
 
@@ -494,7 +524,15 @@ Incomplete reads that return validated rows may publish those rows, with their t
 the menu, Usage & Spend, exported JSON, and the CLI; they never establish empty history. A partial refresh preserves any previously complete report for the same source and history scope, independently for the menu and dashboard. A pricing rescan also preserves a complete first scan if the files become partial meanwhile. Neither regular refresh nor the dashboard publishes unavailable results as confirmed
 zero. Failed or retained-partial dashboard attempts do not acknowledge successful incorporation of a refresh trigger. Overflowed aggregate
 totals remain unknown rather than becoming saturated or wrapping.
-Hard database-count, row-count, cumulative-byte, or duration budget exhaustion does not publish a newly truncated report; it remains unavailable and preserves prior complete history.
+SQLite database-count, row-count, cumulative-byte, and duration limits bound each refresh batch. Validated conversations
+are cached using the cost scanner's atomic fragment/manifest storage, so later refreshes resume unfinished work instead
+of decoding the same prefix again. A batch that stops early publishes the validated conversations as partial history,
+subject to the same lower-bound labeling and prior-complete-report rules. Coverage becomes complete only after
+discovery and every conversation finish successfully. Database and WAL file identity, size, and nanosecond modification
+time are checked before reuse and after reading; changes discard that conversation's cached result. SHM read marks do
+not invalidate usage. Parser/cache-version changes start a fresh scan. The cache contains typed usage metadata,
+not prompts or conversation text, and is stored under the refresh environment's HOME cache directory.
+JSONL fallback retains its existing hard-exhaustion behavior.
 Schema-budget exhaustion withholds only the database whose schema exceeded a limit. Validated rows from the other databases remain partial history, subject to the same lower-bound labeling and prior-complete-report rules.
 
 The schema evidence is [Tokscale's pinned SQLite parser](https://github.com/junhoyeo/tokscale/blob/62ca1eb1677556972ba963fdfa3a41ab23c1eb4b/crates/tokscale-core/src/sessions/antigravity_cli.rs),
@@ -552,10 +590,13 @@ explicit usage timestamps, including equality with session start: equality does 
 generation from the producer's fallback. Identical session/line
 copies deduplicate, while contradictory copies remain partial.
 
-One cancellable job on `CostUsageScanExecutor` owns discovery, SQL, decoding, and fallback. Limits are 500 files,
+One cancellable job on `CostUsageScanExecutor` owns discovery, SQL, decoding, and fallback. Limits are 500 newly read files per batch,
 10,000 directory entries, 10,000 rows per file, 100,000 rows overall, 16 MiB per record, 64 MiB per file,
 512 MiB of attempted payload bytes overall, and a 30-second cooperative scan deadline. Rejected rows consume the budget;
-exactly 500 complete databases are accepted. Discovery is incremental and JSONL is read in bounded chunks.
+unchanged cached conversations do not consume the SQL row/byte/file allowances. Discovery still inspects every immediate
+directory entry (up to its safety limit) rather than filtering history by file mtime. JSONL is read in bounded chunks.
+A single conversation must fit the per-file and per-batch safeguards; an oversized or malformed conversation remains
+incomplete without preventing later conversations from being scanned.
 Schema inspection bounds each catalogue walk to 128 entries and each table to 64 columns (one additional row detects
 truncation), with a shared 64 KiB allowance per database for inspected schema text and the same cooperative deadline/cancellation.
 An ordinary conversation database uses a few hundred bytes of that allowance. A job-wide allowance let a long history of
