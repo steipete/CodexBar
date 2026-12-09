@@ -32,6 +32,7 @@ struct ClaudeProviderImplementation: ProviderImplementation {
         _ = settings.claudeSwapShowSingleAccount
         _ = settings.claudeSwapExecutablePath
         _ = settings.claudeSwapSource
+        _ = settings.claudeSwapCostDeclarations
     }
 
     @MainActor
@@ -71,6 +72,58 @@ struct ClaudeProviderImplementation: ProviderImplementation {
         case .web: .web
         case .cli: .cli
         }
+    }
+
+    @MainActor
+    func settingsDirectoryLists(context: ProviderSettingsContext) -> [ProviderSettingsDirectoryListDescriptor] {
+        guard context.settings.claudeSwapEnabled else { return [] }
+        let accounts = context.store.claudeSwapAccountSnapshots
+        let declaredKeys = context.settings.claudeSwapCostDeclarations.map(\.accountKey)
+        let keys = Array(Set(accounts.compactMap(\.localCostAccountKey) + declaredKeys)).sorted()
+        return keys.enumerated().map { index, key in
+            let label = ClaudeSwapAccountMenuDisplay.costAccountLabel(
+                for: key,
+                ordinal: (declaredKeys.firstIndex(of: key) ?? index) + 1,
+                accounts: accounts,
+                hidePersonalInfo: context.settings.hidePersonalInfo)
+            let binding = Binding<[String]>(get: {
+                context.settings.claudeSwapCostDeclarations.first { $0.accountKey == key }?.configDirectories ?? []
+            }, set: { paths in
+                let declarations = Self.costDeclarations(replacing: key, paths: paths, settings: context.settings)
+                guard paths.isEmpty || ClaudeCostDeclaration.accepts(
+                    declarations, scannedRoots: ClaudeConfigPaths.costProjectsRoots(
+                        environment: context.store.environmentBase)) else { return }
+                context.settings.claudeSwapCostDeclarations = declarations
+            })
+            let symlink = binding.wrappedValue.contains { path in
+                let projects = URL(fileURLWithPath: path).appendingPathComponent("projects").standardizedFileURL
+                return projects.path != projects.resolvingSymlinksInPath().path
+            }
+            return ProviderSettingsDirectoryListDescriptor(
+                id: "claude-cost-" + key,
+                title: L("claude_cost_directories_title", label),
+                subtitle: L("claude_cost_directories_help") + (symlink ? " " + L("claude_cost_symlink") : ""),
+                binding: binding,
+                validationError: { paths in
+                    let declarations = Self.costDeclarations(replacing: key, paths: paths, settings: context.settings)
+                    return ClaudeCostDeclaration.accepts(
+                        declarations, scannedRoots: ClaudeConfigPaths.costProjectsRoots(
+                            environment: context.store.environmentBase)) ? nil : L("claude_cost_directories_invalid")
+                })
+        }
+    }
+
+    @MainActor
+    private static func costDeclarations(
+        replacing key: String, paths: [String], settings: SettingsStore) -> [ClaudeCostDeclaration]
+    {
+        var declarations = settings.claudeSwapCostDeclarations
+        if let index = declarations.firstIndex(where: { $0.accountKey == key }) {
+            if paths.isEmpty { declarations.remove(at: index) } else { declarations[index].configDirectories = paths }
+        } else if !paths.isEmpty {
+            declarations.append(ClaudeCostDeclaration(accountKey: key, configDirectories: paths))
+        }
+        return declarations
     }
 
     @MainActor
