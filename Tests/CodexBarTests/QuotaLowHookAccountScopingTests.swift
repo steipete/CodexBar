@@ -85,7 +85,7 @@ struct QuotaLowHookAccountScopingTests {
         store.pruneQuotaLowHookUsage(
             provider: .claude,
             accountDiscriminator: "account",
-            keepingExtraWindowIDs: ["retained"])
+            keepingWindowIDs: [nil, "retained"])
 
         #expect(store.quotaLowHookUsage[retained] == 0.4)
         #expect(store.quotaLowHookUsage[vanished] == nil)
