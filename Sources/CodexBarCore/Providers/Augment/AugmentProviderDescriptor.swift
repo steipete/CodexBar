@@ -118,10 +118,6 @@ struct AugmentStatusFetchStrategy: ProviderFetchStrategy {
             sourceLabel: "web")
     }
 
-    func shouldFallback(on _: Error, context _: ProviderFetchContext) -> Bool {
-        false
-    }
-
     private static func manualCookieHeader(from context: ProviderFetchContext) -> String? {
         guard context.settings?.augment?.cookieSource == .manual else { return nil }
         return CookieHeaderNormalizer.normalize(context.settings?.augment?.manualCookieHeader)

@@ -1571,7 +1571,6 @@
 "5-hour usage" = "Uso de 5 horas";
 "7-day usage" = "Uso de 7 días";
 "Total usage" = "Uso total";
-"Total usage is unavailable. Sign in to Kimi in a browser or the Desktop app, then refresh." = "O uso total non está dispoñible. Inicia sesión en Kimi nun navegador ou na aplicación de escritorio e actualiza.";
 "claude_oauth_keychain_access_disabled" = "O acceso ao Keychain está desactivado, polo que CodexBar non pode ler os datos de inicio de sesión de Claude.";
 "claude_oauth_keychain_access_revoked" = "As credenciais OAuth de Claude non están dispoñibles actualmente para CodexBar. Preme Actualizar para tentar acceder de novo ou cambia a orixe de uso de Claude a CLI/Web.";
 "claude_showing_last_known_usage" = "Mostrando o último uso coñecido, capturado %@.";
@@ -1818,7 +1817,6 @@
 "Gemini CLI login is no longer supported" = "O inicio de sesión Gemini CLI xa non é compatible";
 "Gemini CLI migration" = "Migración Gemini CLI";
 "Gemini app" = "Aplicación Gemini";
-"Google requires browser verification. Open gemini.google.com/usage in your signed-in browser, then refresh." = "Google require unha verificación no navegador. Abre gemini.google.com/usage no navegador onde iniciaches sesión e despois actualiza.";
 "Gemini CLI" = "Gemini CLI";
 "Gemini app limits use your browser account and are separate from Gemini CLI quotas." = "Os límites da aplicación Gemini corresponden á túa conta do navegador e son independentes das cotas de Gemini CLI.";
 "Generated locally by CodexBar · Data through %@" = "Xerado localmente por CodexBar · Datos ata %@";
@@ -2874,4 +2872,30 @@
 "MiMo request failed. Try refreshing later." = "Fallou a solicitude a MiMo. Tenta actualizar máis tarde.";
 "Skip cost refresh" = "Omitir a actualización do custo";
 
+"Large models (monthly)" = "Modelos grandes (mensual)";
+"Google requires browser verification. Open gemini.google.com/usage in your signed-in browser, then refresh." = "Google require unha verificación no navegador. Abre gemini.google.com/usage no navegador onde iniciaches sesión e despois actualiza.";
 "≈ %@ credits/day" = "≈ %@ créditos/día";
+"cycle_provider_shortcut_title" = "Alternar provedor";
+"cycle_provider_shortcut_subtitle" = "Cambia a icona contraída coas iconas combinadas e a selección actual. Mantén o menú pechado e o foco na túa aplicación.";
+"Show fewer accounts" = "Amosar menos contas";
+"Morse" = "Morse";
+"Show Morse usage" = "Mostrar o uso de Morse";
+"Morse is rate limiting requests. Try again later." = "Morse está a limitar as solicitudes. Téntao de novo máis tarde.";
+"Morse request failed. Try refreshing later." = "Fallou a solicitude a Morse. Tenta actualizar máis tarde.";
+"Morse returned an unrecognized response. Update CodexBar and try again." = "Morse devolveu unha resposta descoñecida. Actualiza CodexBar e téntao de novo.";
+"cache_savings_title" = "Aforro da caché a prezos de catálogo da API";
+"cache_savings_help" = "Estimación dos mesmos prompts facturados como entrada normal a prezos de catálogo da API, á parte da subscrición. Se a duración de escritura é descoñecida, úsase a tarifa dunha hora. Exclúense as solicitudes sen prezo ou sen prezo de API.";
+"cache_savings_ratio" = "Aforro / custo API das mesmas solicitudes: %@×.";
+"claude_cost_directories_title" = "Cartafoles de custos locais: %@";
+"claude_cost_directories_help" = "Escolle cartafoles de configuración de Claude xa analizados en Este Mac. Rexéitanse as declaracións de contas que se superpoñan.";
+"claude_cost_directories_invalid" = "Escolle un cartafol analizado que non se superpoña con outra conta.";
+"claude_cost_symlink" = "Este cartafol projects é unha ligazón simbólica. A atribución segue a súa ruta resolta.";
+"Shared" = "Compartido";
+"Unassigned" = "Sen asignar";
+"claude_cost_unlisted_account" = "Conta non listada %@";
+"Total usage is unavailable. Sign in to Kimi in a browser or the Desktop app, then refresh." = "O uso total non está dispoñible. Inicia sesión en Kimi nun navegador ou na aplicación de escritorio e actualiza.";
+"Weekly reset" = "Restablecemento semanal";
+"G W" = "G S";
+"C/G W" = "C/G S";
+"Gemini weekly" = "Gemini semanal";
+"Claude/GPT weekly" = "Claude/GPT semanal";
