@@ -2868,6 +2868,13 @@
 "TrustedRouter is rate limiting requests. Try again later." = "TrustedRouter đang giới hạn tần suất yêu cầu. Hãy thử lại sau.";
 "TrustedRouter request failed. Try refreshing later." = "Yêu cầu TrustedRouter không thành công. Hãy thử làm mới sau.";
 "TrustedRouter returned an unrecognized response. Update CodexBar and try again." = "TrustedRouter trả về phản hồi không nhận dạng được. Hãy cập nhật CodexBar rồi thử lại.";
+
+"Morse" = "Morse";
+"Show Morse usage" = "Hiển thị mức sử dụng Morse";
+"Morse is rate limiting requests. Try again later." = "Morse đang giới hạn tần suất yêu cầu. Hãy thử lại sau.";
+"Morse request failed. Try refreshing later." = "Yêu cầu Morse không thành công. Hãy thử làm mới sau.";
+"Morse returned an unrecognized response. Update CodexBar and try again." = "Morse trả về phản hồi không nhận dạng được. Hãy cập nhật CodexBar rồi thử lại.";
+
 "MiMo returned an unrecognized response. Update CodexBar and try again." = "MiMo trả về phản hồi không nhận dạng được. Hãy cập nhật CodexBar rồi thử lại.";
 "China mainland" = "Trung Quốc đại lục";
 "Singapore" = "Singapore";

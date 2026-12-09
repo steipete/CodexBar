@@ -2868,6 +2868,13 @@
 "TrustedRouter is rate limiting requests. Try again later." = "TrustedRouter обмежує частоту запитів. Спробуйте пізніше.";
 "TrustedRouter request failed. Try refreshing later." = "Запит до TrustedRouter не виконано. Спробуйте оновити пізніше.";
 "TrustedRouter returned an unrecognized response. Update CodexBar and try again." = "TrustedRouter повернув невідому відповідь. Оновіть CodexBar і спробуйте знову.";
+
+"Morse" = "Morse";
+"Show Morse usage" = "Показувати використання Morse";
+"Morse is rate limiting requests. Try again later." = "Morse обмежує частоту запитів. Спробуйте пізніше.";
+"Morse request failed. Try refreshing later." = "Запит до Morse не виконано. Спробуйте оновити пізніше.";
+"Morse returned an unrecognized response. Update CodexBar and try again." = "Morse повернув невідому відповідь. Оновіть CodexBar і спробуйте знову.";
+
 "MiMo returned an unrecognized response. Update CodexBar and try again." = "MiMo повернув невідому відповідь. Оновіть CodexBar і спробуйте знову.";
 "China mainland" = "Материковий Китай";
 "Singapore" = "Сінгапур";
