@@ -245,9 +245,6 @@ struct DashboardSnapshotContext: Sendable {
 }
 
 private struct ServeCostContext: Sendable {
-    let period: CostReportingPeriod
-    let now: Date
-    let calendar: Calendar
     let config: CodexBarConfig
     let collection: ServeCostCollectionContext
 }
@@ -258,6 +255,9 @@ struct ServeCostCollectionContext: Sendable {
     let requestDeadline: ContinuousClock.Instant?
     let now: @Sendable () -> ContinuousClock.Instant
     let providerOperations: CLIServeOperationCoordinator<CostPayload>
+    var period: CostReportingPeriod = .rolling(days: 30)
+    var snapshotDate = Date()
+    var calendar = Calendar.current
 }
 
 actor CLIServeResponseCache {
@@ -980,16 +980,16 @@ extension CodexBarCLI {
                     await Self.serveCost(
                         provider: provider,
                         context: ServeCostContext(
-                            period: period,
-                            now: now,
-                            calendar: calendar,
                             config: snapshot.config,
                             collection: ServeCostCollectionContext(
-                                configFingerprint: snapshot.cacheToken + periodIdentity,
+                                configFingerprint: snapshot.cacheToken,
                                 providerTimeout: providerTimeout,
                                 requestDeadline: requestDeadline,
                                 now: { ContinuousClock().now },
-                                providerOperations: runtime.costOperations)))
+                                providerOperations: runtime.costOperations,
+                                period: period,
+                                snapshotDate: now,
+                                calendar: calendar)))
                 }))
         case let .dashboardSnapshot(provider, rawDetail):
             return await Self.serveDashboardSnapshotRoute(
@@ -1490,7 +1490,7 @@ extension CodexBarCLI {
                 message: "cost is only supported for \(Self.costSupportedProviderNames())")
         }
 
-        let fetcher = CostUsageFetcher(calendar: context.calendar)
+        let fetcher = CostUsageFetcher(calendar: context.collection.calendar)
         let piSessionProcessContexts = await Self.piSessionProcessContextsForCost(
             providers: providers,
             includePiSessions: true)
@@ -1504,9 +1504,10 @@ extension CodexBarCLI {
                     provider: provider,
                     antigravityAdditionalProfileHomes:
                     context.config.providerConfig(for: provider.instanceID)?.antigravityAdditionalProfileHomes ?? [],
-                    now: context.now,
+                    now: context.collection.snapshotDate,
                     forceRefresh: false,
-                    historyDays: context.period.days(now: context.now, calendar: context.calendar),
+                    historyDays: context.collection.period.days(
+                        now: context.collection.snapshotDate, calendar: context.collection.calendar),
                     cursorCookieHeaderOverride: cursorCookieHeaderOverride,
                     refreshPricingInBackground: Self.serveCostRefreshesPricingInBackground,
                     includePiSessions: Self.costIncludePiSessions(
@@ -1515,12 +1516,12 @@ extension CodexBarCLI {
                         groupBy: .none,
                         format: .json,
                         includePiSessions: true),
-                    piSessionProcessContexts: piSessionProcessContexts).reporting(context.period)
+                    piSessionProcessContexts: piSessionProcessContexts).reporting(context.collection.period)
                 return Self.makeCostPayload(
                     provider: provider,
                     snapshot: snapshot,
                     error: nil,
-                    calendar: context.calendar)
+                    calendar: context.collection.calendar)
             } catch {
                 return Self.makeCostPayload(provider: provider, snapshot: nil, error: error)
             }
@@ -1591,7 +1592,9 @@ extension CodexBarCLI {
                 format: .json,
                 includePiSessions: true)
             let mode = includesPi ? "inclusive" : "native"
-            let operationFingerprint = "\(context.configFingerprint)|piAccounting=\(provider.rawValue):\(mode)"
+            let operationFingerprint = context.configFingerprint
+                + context.period.identity(now: context.snapshotDate, calendar: context.calendar)
+                + "|piAccounting=\(provider.rawValue):\(mode)"
             let item = await context.providerOperations.value(
                 for: provider.rawValue,
                 fingerprint: operationFingerprint,

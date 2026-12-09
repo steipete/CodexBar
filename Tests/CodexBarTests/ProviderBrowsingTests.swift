@@ -39,6 +39,29 @@ struct ProviderBrowsingTests {
     }
 
     @Test
+    func `weekly sorting persists and restoring keeps the saved order reversible`() {
+        let defaults = InMemoryUserDefaults()
+        let settings = self.store(defaults: defaults)
+        let order = settings.orderedProviders()
+        #expect(!settings.providersSortedByWeeklyReset)
+        settings.providersSortedByWeeklyReset = true
+        #expect(self.store(defaults: defaults).providersSortedByWeeklyReset)
+        #expect(settings.orderedProviders() == order)
+        #expect(!settings.moveVisibleProviders(order, fromOffsets: [0], toOffset: 2))
+
+        #expect(settings.restoreDefaultProviderOrder())
+        #expect(!settings.providersSortedByWeeklyReset)
+        #expect(settings.undoProviderOrderChange())
+        #expect(settings.providersSortedByWeeklyReset)
+
+        #expect(settings.restoreDefaultProviderOrder())
+        settings.providersSortedAlphabetically = true
+        #expect(settings.undoProviderOrderChange())
+        #expect(settings.providersSortedAlphabetically)
+        #expect(!settings.providersSortedByWeeklyReset)
+    }
+
+    @Test
     func `visible move preserves hidden slots and rejects stale or invalid positions`() throws {
         let plugin = try #require(ProviderInstanceID(rawValue: "synthetic-plugin"))
         let full: [ProviderInstanceID] = [.codex, plugin, .claude, .gemini]

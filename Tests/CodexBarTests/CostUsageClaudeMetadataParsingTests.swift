@@ -57,7 +57,8 @@ struct CostUsageClaudeMetadataParsingTests {
                 cacheCreate1h: expectedHours[index],
                 output: 1,
                 costNanos: 0,
-                costPriced: false))
+                costPriced: false,
+                isVertexAI: vertex ? true : nil))
         }
         let content = try env.jsonl(entries).replacingOccurrences(of: "sessionId", with: #"session\u0049d"#)
         let file = try env.writeClaudeProjectFile(relativePath: "project/subagents/scalars.jsonl", contents: content)
