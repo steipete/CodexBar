@@ -49,6 +49,23 @@ struct ClaudeCLISpendCapTests {
     }
 
     @Test
+    func `trailing status screen keeps the newest usage panel authoritative`() throws {
+        let header = "Settings:  Status   Config   Usage"
+        let status = "\(header)\nLogin method: Claude Max Account\nAccount: user@example.com\n"
+        let quota = "\(header)\nCurrent session\n10% used\nCurrent week (all models)\n20% used\n"
+        let snap = try ClaudeStatusProbe.parse(text: quota + status)
+        #expect(snap.sessionPercentLeft == 90)
+        #expect(snap.weeklyPercentLeft == 80)
+        let garbled = "\(header)\nCurretsession\n30% used"
+        #expect(ClaudeStatusProbe.trimToLatestUsagePanel(quota + garbled + "\n" + status) == garbled)
+        for newer in ["Loading usage data", "No usage data"] {
+            #expect(throws: ClaudeStatusProbeError.self) {
+                try ClaudeStatusProbe.parse(text: quota + "\(header)\n\(newer)\n" + status)
+            }
+        }
+    }
+
+    @Test
     func `newest invalid or incomplete spend frame never falls back to stale amounts`() {
         let old = "Usage credits\n$25.00 / $100.00 spent\n"
         #expect(ClaudeCLISpendCapParser.parse(old + "Usage credits\n€40.00 / €100.00 spent") == nil)

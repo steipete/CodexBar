@@ -790,11 +790,13 @@ extension ClaudeStatusProbe {
         for (offset, start) in headers.enumerated().reversed() {
             let end = offset + 1 < headers.count ? headers[offset + 1] : lines.endIndex
             let panel = lines[start..<end].joined(separator: "\n")
-            if self.usageOutputLooksRelevant(panel)
-                || panel.lowercased().filter({ !$0.isWhitespace }).contains("nousagedata")
-            {
-                return panel
+            // Same one-edit session-label tolerance as `parse`, so a garbled newest panel is not skipped for stale
+            // rows.
+            let isUsagePanel = self.usageOutputLooksRelevant(panel) || lines[start..<end].contains {
+                let label = self.normalizedForLabelSearch($0)
+                return label.contains("nousagedata") || self.editDistance(label, "currentsession") <= 1
             }
+            if isUsagePanel { return panel }
         }
         return nil
     }
