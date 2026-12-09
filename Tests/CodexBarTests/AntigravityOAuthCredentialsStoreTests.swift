@@ -119,10 +119,30 @@ struct AntigravityOAuthCredentialsStoreTests {
 
     /// Synthetic Mach-O with the two adjacent Go string fields observed in Google's signed 2.19.1 binaries.
     /// Constants are pooled separately from the instructions; string order does not establish ownership.
+    @Test
+    func `oauth discovery supports Antigravity 2_38_0 arm64 register allocation`() {
+        let other = AntigravityOAuthClient(
+            clientID: self.googleClientID("hub"),
+            clientSecret: self.googleClientSecret(repeating: "a"))
+        let consumer = AntigravityOAuthClient(
+            clientID: AntigravityOAuthConfig.consumerClientID,
+            clientSecret: self.googleClientSecret(repeating: "b"))
+        let data = self.binaryFixture(
+            clients: [other, consumer],
+            intel: false,
+            reverseSecrets: true,
+            arm64PtrReg: 5,
+            arm64LenReg: 6)
+
+        #expect(AntigravityOAuthConfig.parseClient(fromInstalledArtifactData: data) == consumer)
+    }
+
     private func binaryFixture(
         clients: [AntigravityOAuthClient],
         intel: Bool,
-        reverseSecrets: Bool = false) -> Data
+        reverseSecrets: Bool = false,
+        arm64PtrReg: UInt32 = 1,
+        arm64LenReg: UInt32 = 2) -> Data
     {
         var data = Data(repeating: 0, count: 16384)
         func word(_ offset: Int, _ value: UInt32) {
@@ -168,10 +188,11 @@ struct AntigravityOAuthCredentialsStoreTests {
                 for (field, address, length) in [(0, id, client.clientID.utf8.count), (1, secret, 35)] {
                     let offset = instruction + field * 16
                     let pages = UInt32((address >> 12) - (offset >> 12))
-                    word(offset, 0x9000_0001 | (pages & 3) << 29 | (pages >> 2) << 5)
-                    word(offset + 4, 0x9100_0021 | UInt32(address & 4095) << 10)
-                    word(offset + 8, 0xD280_0002 | UInt32(length) << 5)
-                    word(offset + 12, field == 0 ? 0xA900_0801 : 0xA901_0801)
+                    word(offset, 0x9000_0000 | arm64PtrReg | (pages & 3) << 29 | (pages >> 2) << 5)
+                    word(offset + 4, 0x9100_0000 | (arm64PtrReg << 5) | arm64PtrReg | UInt32(address & 4095) << 10)
+                    word(offset + 8, 0xD280_0000 | arm64LenReg | UInt32(length) << 5)
+                    let stpBase: UInt32 = field == 0 ? 0xA900_0000 : 0xA901_0000
+                    word(offset + 12, stpBase | (arm64LenReg << 10) | arm64PtrReg)
                 }
             }
         }

@@ -321,91 +321,169 @@ public enum AntigravityOAuthConfig {
     /// Prefers the consumer sign-in client when a bundle pairs several; otherwise the first record wins.
     private static func binaryClient(in data: Data) -> AntigravityOAuthClient? {
         var firstClient: AntigravityOAuthClient?
-        func word(_ offset: Int) -> UInt32 {
-            data.withUnsafeBytes { $0.loadUnaligned(fromByteOffset: offset, as: UInt32.self).littleEndian }
-        }
-        guard data.count >= 32, word(0) == 0xFEED_FACF,
-              [0x0100_000C, 0x0100_0007].contains(word(4)),
-              Int(word(20)) <= data.count - 32 else { return nil }
-        let commandsEnd = 32 + Int(word(20))
+        guard data.count >= 32, Self.littleEndianWord(in: data, at: 0) == 0xFEED_FACF,
+              [0x0100_000C, 0x0100_0007].contains(Self.littleEndianWord(in: data, at: 4)),
+              Int(Self.littleEndianWord(in: data, at: 20)) <= data.count - 32 else { return nil }
+        let intel = Self.littleEndianWord(in: data, at: 4) == 0x0100_0007
+        let commandsEnd = 32 + Int(Self.littleEndianWord(in: data, at: 20))
         var command = 32
-        for _ in 0..<min(word(16), 4096) {
+        for _ in 0..<min(Self.littleEndianWord(in: data, at: 16), 4096) {
             guard command <= commandsEnd - 8 else { return nil }
-            let size = Int(word(command + 4))
+            let size = Int(Self.littleEndianWord(in: data, at: command + 4))
             guard size >= 8, size <= commandsEnd - command else { return nil }
             defer { command += size }
-            guard word(command) == 0x19, size >= 72,
-                  data[command + 8..<command + 24].starts(with: Data("__TEXT\0".utf8)),
-                  word(command + 24) & 4095 == 0,
-                  word(command + 40) == 0, word(command + 44) == 0,
-                  word(command + 52) == 0,
-                  Int(word(command + 48)) <= data.count else { continue }
-            let textEnd = Int(word(command + 48))
-            let sections = Int(word(command + 64))
-            guard sections <= (size - 72) / 80 else { return nil }
-            for index in 0..<sections {
-                let section = command + 72 + index * 80
-                guard data[section..<section + 16].starts(with: Data("__text\0".utf8)),
-                      word(section + 44) == 0 else { continue }
-                let start = Int(word(section + 48))
-                let length = Int(word(section + 40))
-                guard start >= commandsEnd, start <= textEnd, length <= textEnd - start else { return nil }
-                let intel = word(4) == 0x0100_0007
-                let marker = Data(intel ? [0x48, 0xC7, 0x40, 0x08] : [0x01, 0x08, 0x00, 0xA9])
-                var range = start..<(start + length)
-                while let match = data.range(of: marker, in: range) {
-                    range = match.upperBound..<range.upperBound
-                    let record = match.lowerBound - (intel ? 0 : 12)
-                    guard record >= start, record <= start + length - (intel ? 37 : 32) else { continue }
-                    /// __TEXT has an aligned VM base and file offset 0,
-                    /// so PC-relative addresses map to file offsets.
-                    func reference(_ offset: Int) -> (Int, Int)? {
-                        if intel {
-                            guard word(offset) & 0x00FF_FFFF == 0x000D_8D48 else { return nil }
-                            return (offset + 7 + Int(Int32(bitPattern: word(offset + 3))), 0)
-                        }
-                        let page = word(offset)
-                        let add = word(offset + 4)
-                        let count = word(offset + 8)
-                        guard offset % 4 == 0, page & 0x9F00_001F == 0x9000_0001,
-                              add & 0xFFC0_03FF == 0x9100_0021,
-                              count & 0xFFE0_001F == 0xD280_0002 else { return nil }
-                        let immediate = ((page >> 5) & 0x7FFFF) << 2 | ((page >> 29) & 3)
-                        let pages = Int(Int32(bitPattern: immediate << 11) >> 11)
-                        return (
-                            (offset & ~4095) + pages * 4096 + Int((add >> 10) & 4095),
-                            Int((count >> 5) & 0xFFFF))
-                    }
-                    let id: (Int, Int)
-                    let secret: (Int, Int)
-                    if intel {
-                        guard let idRef = reference(record + 8), let secretRef = reference(record + 26),
-                              data[record + 15..<record + 22] == Data([0x48, 0x89, 0x08, 0x48, 0xC7, 0x40, 0x18]),
-                              word(record + 33) == 0x1048_8948 else { continue }
-                        id = (idRef.0, Int(word(record + 4)))
-                        secret = (secretRef.0, Int(word(record + 22)))
-                    } else {
-                        guard let idRef = reference(record), let secretRef = reference(record + 16),
-                              word(record + 28) == 0xA901_0801 else { continue }
-                        id = idRef
-                        secret = secretRef
-                    }
-                    guard (30...256).contains(id.1), secret.1 == 35,
-                          id.0 >= commandsEnd, id.0 <= textEnd - id.1,
-                          secret.0 >= commandsEnd, secret.0 <= textEnd - secret.1,
-                          let clientID = String(data: data[id.0..<id.0 + id.1], encoding: .ascii),
-                          let clientSecret = String(data: data[secret.0..<secret.0 + secret.1], encoding: .ascii),
-                          clientID.range(
-                              of: #"^[0-9]+-[A-Za-z0-9_-]+\.apps\.googleusercontent\.com$"#,
-                              options: .regularExpression) != nil,
-                          clientSecret.range(
-                              of: #"^GOCSPX-[A-Za-z0-9_-]{28}$"#,
-                              options: .regularExpression) != nil else { continue }
-                    let client = AntigravityOAuthClient(clientID: clientID, clientSecret: clientSecret)
-                    if clientID == Self.consumerClientID { return client }
-                    if firstClient == nil { firstClient = client }
-                }
+            guard let (textEnd, start, length) = Self.machOTextSection(
+                in: data, command: command, size: size, commandsEnd: commandsEnd) else { continue }
+            let match = intel
+                ? Self.intelBinaryClient(
+                    in: data,
+                    start: start,
+                    length: length,
+                    commandsEnd: commandsEnd,
+                    textEnd: textEnd)
+                : Self.arm64BinaryClient(
+                    in: data,
+                    start: start,
+                    length: length,
+                    commandsEnd: commandsEnd,
+                    textEnd: textEnd)
+            if let match {
+                if match.clientID == Self.consumerClientID { return match }
+                if firstClient == nil { firstClient = match }
             }
+        }
+        return firstClient
+    }
+
+    private static func littleEndianWord(in data: Data, at offset: Int) -> UInt32 {
+        data.withUnsafeBytes { $0.loadUnaligned(fromByteOffset: offset, as: UInt32.self).littleEndian }
+    }
+
+    private static func machOTextSection(
+        in data: Data,
+        command: Int,
+        size: Int,
+        commandsEnd: Int) -> (textEnd: Int, start: Int, length: Int)?
+    {
+        guard self.littleEndianWord(in: data, at: command) == 0x19, size >= 72,
+              data[command + 8..<command + 24].starts(with: Data("__TEXT\0".utf8)),
+              self.littleEndianWord(in: data, at: command + 24) & 4095 == 0,
+              self.littleEndianWord(in: data, at: command + 40) == 0,
+              self.littleEndianWord(in: data, at: command + 44) == 0,
+              self.littleEndianWord(in: data, at: command + 52) == 0,
+              Int(self.littleEndianWord(in: data, at: command + 48)) <= data.count else { return nil }
+        let textEnd = Int(Self.littleEndianWord(in: data, at: command + 48))
+        let sections = Int(Self.littleEndianWord(in: data, at: command + 64))
+        guard sections <= (size - 72) / 80 else { return nil }
+        for index in 0..<sections {
+            let section = command + 72 + index * 80
+            guard data[section..<section + 16].starts(with: Data("__text\0".utf8)),
+                  Self.littleEndianWord(in: data, at: section + 44) == 0 else { continue }
+            let start = Int(Self.littleEndianWord(in: data, at: section + 48))
+            let length = Int(Self.littleEndianWord(in: data, at: section + 40))
+            guard start >= commandsEnd, start <= textEnd, length <= textEnd - start else { continue }
+            return (textEnd, start, length)
+        }
+        return nil
+    }
+
+    private static func validateBinaryClient(
+        in data: Data,
+        id: (Int, Int),
+        secret: (Int, Int),
+        commandsEnd: Int,
+        textEnd: Int) -> AntigravityOAuthClient?
+    {
+        guard (30...256).contains(id.1), secret.1 == 35,
+              id.0 >= commandsEnd, id.0 <= textEnd - id.1,
+              secret.0 >= commandsEnd, secret.0 <= textEnd - secret.1,
+              let clientID = String(data: data[id.0..<id.0 + id.1], encoding: .ascii),
+              let clientSecret = String(data: data[secret.0..<secret.0 + secret.1], encoding: .ascii),
+              clientID.range(
+                  of: #"^[0-9]+-[A-Za-z0-9_-]+\.apps\.googleusercontent\.com$"#,
+                  options: .regularExpression) != nil,
+              clientSecret.range(
+                  of: #"^GOCSPX-[A-Za-z0-9_-]{28}$"#,
+                  options: .regularExpression) != nil else { return nil }
+        return AntigravityOAuthClient(clientID: clientID, clientSecret: clientSecret)
+    }
+
+    private static func intelBinaryClient(
+        in data: Data,
+        start: Int,
+        length: Int,
+        commandsEnd: Int,
+        textEnd: Int) -> AntigravityOAuthClient?
+    {
+        var firstClient: AntigravityOAuthClient?
+        let marker = Data([0x48, 0xC7, 0x40, 0x08])
+        var range = start..<(start + length)
+        while let match = data.range(of: marker, in: range) {
+            range = match.upperBound..<range.upperBound
+            let record = match.lowerBound
+            guard record <= start + length - 37 else { continue }
+            func intelReference(_ offset: Int) -> Int? {
+                guard Self.littleEndianWord(in: data, at: offset) & 0x00FF_FFFF == 0x000D_8D48 else { return nil }
+                return offset + 7 + Int(Int32(bitPattern: Self.littleEndianWord(in: data, at: offset + 3)))
+            }
+            guard let idOff = intelReference(record + 8),
+                  let secretOff = intelReference(record + 26),
+                  data[record + 15..<record + 22] == Data([0x48, 0x89, 0x08, 0x48, 0xC7, 0x40, 0x18]),
+                  Self.littleEndianWord(in: data, at: record + 33) == 0x1048_8948,
+                  let client = Self.validateBinaryClient(
+                      in: data,
+                      id: (idOff, Int(Self.littleEndianWord(in: data, at: record + 4))),
+                      secret: (secretOff, Int(Self.littleEndianWord(in: data, at: record + 22))),
+                      commandsEnd: commandsEnd,
+                      textEnd: textEnd) else { continue }
+            if client.clientID == Self.consumerClientID { return client }
+            if firstClient == nil { firstClient = client }
+        }
+        return firstClient
+    }
+
+    private static func arm64BinaryClient(
+        in data: Data,
+        start: Int,
+        length: Int,
+        commandsEnd: Int,
+        textEnd: Int) -> AntigravityOAuthClient?
+    {
+        var firstClient: AntigravityOAuthClient?
+        /// __TEXT has an aligned VM base and file offset 0,
+        /// so PC-relative addresses map to file offsets.
+        func arm64Reference(_ offset: Int, ptrReg: UInt32, lenReg: UInt32) -> (Int, Int)? {
+            let page = Self.littleEndianWord(in: data, at: offset)
+            let add = Self.littleEndianWord(in: data, at: offset + 4)
+            let count = Self.littleEndianWord(in: data, at: offset + 8)
+            guard ptrReg < 31, lenReg < 31, ptrReg != lenReg,
+                  page & 0x9F00_001F == 0x9000_0000 | ptrReg,
+                  add & 0xFFC0_03FF == 0x9100_0000 | (ptrReg << 5) | ptrReg,
+                  count & 0xFFE0_001F == 0xD280_0000 | lenReg else { return nil }
+            let immediate = ((page >> 5) & 0x7FFFF) << 2 | ((page >> 29) & 3)
+            let pages = Int(Int32(bitPattern: immediate << 11) >> 11)
+            return (
+                (offset & ~4095) + pages * 4096 + Int((add >> 10) & 4095),
+                Int((count >> 5) & 0xFFFF))
+        }
+        let alignedStart = (start + 3) & ~3
+        guard alignedStart <= start + length - 32 else { return nil }
+        for record in stride(from: alignedStart, through: start + length - 32, by: 4) {
+            let stp1 = Self.littleEndianWord(in: data, at: record + 12)
+            let stp2 = Self.littleEndianWord(in: data, at: record + 28)
+            guard stp1 & 0xFFFF_8000 == 0xA900_0000,
+                  stp2 & 0xFFFF_8000 == 0xA901_0000,
+                  (stp1 >> 5) & 0x1F == (stp2 >> 5) & 0x1F else { continue }
+            guard let idRef = arm64Reference(record, ptrReg: stp1 & 0x1F, lenReg: (stp1 >> 10) & 0x1F),
+                  let secretRef = arm64Reference(record + 16, ptrReg: stp2 & 0x1F, lenReg: (stp2 >> 10) & 0x1F),
+                  let client = Self.validateBinaryClient(
+                      in: data,
+                      id: idRef,
+                      secret: secretRef,
+                      commandsEnd: commandsEnd,
+                      textEnd: textEnd) else { continue }
+            if client.clientID == Self.consumerClientID { return client }
+            if firstClient == nil { firstClient = client }
         }
         return firstClient
     }
