@@ -688,6 +688,8 @@
 "agent_session_unknown_project" = "未知專案";
 "section_keyboard_shortcut" = "快速鍵";
 "open_menu_shortcut_title" = "開啟選單";
+"cycle_provider_shortcut_title" = "循環切換供應商";
+"cycle_provider_shortcut_subtitle" = "使用合併圖示和目前選擇時，循環切換收合的圖示。選單保持關閉，焦點仍在目前 App 中。";
 "open_menu_shortcut_subtitle" = "從任意位置觸發選單列選單。";
 "record_shortcut" = "設定快速鍵";
 "press_shortcut" = "按下快速鍵";
@@ -1734,6 +1736,7 @@
 "%d DAYS" = "%d 天";
 "%d days" = "%d天";
 "%d more accounts ready" = "另有 %d 個帳戶可用";
+"Show fewer accounts" = "顯示較少帳戶";
 "%d subscriptions" = "%d 個訂閱";
 "%d-DAY SPEND" = "%d 天支出";
 "%d/%d days" = "%1$d/%2$d 天";
@@ -1832,7 +1835,6 @@
 "Gemini CLI login is no longer supported" = "Gemini CLI 不再支援登入";
 "Gemini CLI migration" = "Gemini CLI 遷移";
 "Gemini app" = "Gemini 應用程式";
-"Google requires browser verification. Open gemini.google.com/usage in your signed-in browser, then refresh." = "Google 要求進行瀏覽器驗證。請在已登入的瀏覽器中開啟 gemini.google.com/usage，然後重新整理。";
 "Gemini CLI" = "Gemini CLI";
 "Gemini app limits use your browser account and are separate from Gemini CLI quotas." = "Gemini 應用程式的限額適用於你在瀏覽器中登入的帳號，與 Gemini CLI 配額相互獨立。";
 "Generated locally by CodexBar · Data through %@" = "由 CodexBar 本地生成 · 數據截至 %@";
@@ -2699,6 +2701,7 @@
 "Cached input is included in input; reasoning is included in output." = "快取輸入已包含在輸入中；推理 Token 已包含在輸出中。";
 "Recent activity" = "最近活動";
 "Sort by" = "排序依據";
+"Weekly reset" = "每週重設";
 "Ascending" = "升冪";
 "Descending" = "降冪";
 "Each turn includes its recorded model calls within this period. Messages sharing a turn cannot be priced separately." = "每輪包含該時間範圍內記錄的模型請求；同一輪中的多則訊息無法分別計費。";
@@ -2845,9 +2848,23 @@
 "TrustedRouter is rate limiting requests. Try again later." = "TrustedRouter 正在限制請求頻率。請稍後再試。";
 "TrustedRouter request failed. Try refreshing later." = "TrustedRouter 請求失敗。請稍後嘗試重新整理。";
 "TrustedRouter returned an unrecognized response. Update CodexBar and try again." = "TrustedRouter 傳回了無法辨識的回應。請更新 CodexBar 後再試。";
+
+"Morse" = "Morse";
+"Show Morse usage" = "顯示 Morse 用量";
+"Morse is rate limiting requests. Try again later." = "Morse 正在限制請求頻率。請稍後再試。";
+"Morse request failed. Try refreshing later." = "Morse 請求失敗。請稍後嘗試重新整理。";
+"Morse returned an unrecognized response. Update CodexBar and try again." = "Morse 傳回了無法辨識的回應。請更新 CodexBar 後再試。";
+
 "MiMo returned an unrecognized response. Update CodexBar and try again." = "MiMo 傳回了無法辨識的回應。請更新 CodexBar 後再試。";
 "China mainland" = "中國大陸";
 "Singapore" = "新加坡";
 "MiMo is rate limiting requests. Try again later." = "MiMo 正在限制請求頻率。請稍後再試。";
 "MiMo request failed. Try refreshing later." = "MiMo 請求失敗。請稍後嘗試重新整理。";
 "Skip cost refresh" = "略過費用重新整理";
+"G W" = "G 週";
+"C/G W" = "C/G 週";
+"Gemini weekly" = "Gemini 每週";
+"Claude/GPT weekly" = "Claude/GPT 每週";
+"Total usage is unavailable. Sign in to Kimi in a browser or the Desktop app, then refresh." = "無法取得總用量。請在瀏覽器或桌面應用程式中登入 Kimi，然後重新整理。";
+"Google requires browser verification. Open gemini.google.com/usage in your signed-in browser, then refresh." = "Google 要求進行瀏覽器驗證。請在已登入的瀏覽器中開啟 gemini.google.com/usage，然後重新整理。";
+"≈ %@ credits/day" = "每天約 %@ 額度";

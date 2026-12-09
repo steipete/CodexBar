@@ -245,6 +245,7 @@ struct SettingsStoreAdditionalTests {
             .soniox: [.automatic, .primary],
             .abliteration: [.automatic, .primary],
             .trustedrouter: [.automatic, .primary],
+            .morse: [.automatic, .primary],
             .coderabbit: [.automatic],
             .replicate: [.automatic],
             .lithosai: [.automatic],

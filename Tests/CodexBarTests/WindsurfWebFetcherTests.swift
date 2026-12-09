@@ -13,6 +13,44 @@ struct WindsurfWebFetcherTests {
         #expect(message?.contains("windsurf.com") == true)
     }
 
+    @Test
+    func `exhausted weekly quota keeps its reset when the percentage is omitted`() throws {
+        let weeklyReset: UInt64 = 1_800_000_000
+        let plan = Self.message([
+            Self.varintField(14, 72), // Daily percentage present, weekly percentage omitted.
+            Self.varintField(18, weeklyReset),
+        ])
+        let snapshot = try WindsurfPlanStatusProtoCodec.decodeResponse(Self.messageField(1, plan)).toUsageSnapshot()
+
+        #expect(snapshot.primary?.remainingPercent == 72)
+        let weekly = try #require(snapshot.secondary)
+        #expect(weekly.remainingPercent == 0)
+        #expect(weekly.resetsAt == Date(timeIntervalSince1970: TimeInterval(weeklyReset)))
+    }
+
+    @Test
+    func `exhausted daily quota does not imply a weekly quota`() throws {
+        let dailyReset: UInt64 = 1_799_500_000
+        let plan = Self.message([Self.varintField(17, dailyReset)])
+        let snapshot = try WindsurfPlanStatusProtoCodec.decodeResponse(Self.messageField(1, plan)).toUsageSnapshot()
+
+        let daily = try #require(snapshot.primary)
+        #expect(daily.remainingPercent == 0)
+        #expect(daily.resetsAt == Date(timeIntervalSince1970: TimeInterval(dailyReset)))
+        #expect(snapshot.secondary == nil)
+    }
+
+    @Test
+    func `a zero reset alone does not create a quota window`() throws {
+        let plan = Self.message([Self.varintField(17, 0), Self.varintField(15, 0)])
+        let snapshot = try WindsurfPlanStatusProtoCodec.decodeResponse(Self.messageField(1, plan)).toUsageSnapshot()
+
+        #expect(snapshot.primary == nil)
+        let weekly = try #require(snapshot.secondary)
+        #expect(weekly.remainingPercent == 0)
+        #expect(weekly.resetsAt == nil)
+    }
+
     private struct ResponseFixture {
         let planName: String
         let dailyRemaining: Int
