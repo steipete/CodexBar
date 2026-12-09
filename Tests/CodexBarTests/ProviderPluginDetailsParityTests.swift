@@ -1,9 +1,9 @@
 import Foundation
+import Testing
+@testable import CodexBarCore
 #if canImport(FoundationNetworking)
 import FoundationNetworking
 #endif
-import Testing
-@testable import CodexBarCore
 
 struct ProviderPluginDetailsParityTests {
     #if canImport(JavaScriptCore)
@@ -691,36 +691,6 @@ struct ProviderPluginDetailsParityTests {
         chart: ProviderDetailSection.Chart? = nil) throws -> ProviderDetailSection
     {
         try ProviderDetailSection(title: title, rows: rows, chart: chart)
-    }
-
-    private static func expectCoreParity(_ swift: UsageSnapshot, _ script: UsageSnapshot) {
-        #expect(swift.primary == script.primary)
-        #expect(swift.secondary == script.secondary)
-        #expect(swift.tertiary == script.tertiary)
-        #expect(swift.extraRateWindows == script.extraRateWindows)
-        #expect(swift.subscriptionRenewsAt == script.subscriptionRenewsAt)
-        #expect(swift.subscriptionExpiresAt == script.subscriptionExpiresAt)
-        #expect(swift.providerCost?.used == script.providerCost?.used)
-        #expect(swift.providerCost?.limit == script.providerCost?.limit)
-        #expect(swift.providerCost?.currencyCode == script.providerCost?.currencyCode)
-        #expect(swift.providerCost?.period == script.providerCost?.period)
-        #expect(swift.providerCost?.resetsAt == script.providerCost?.resetsAt)
-        #expect(swift.providerCost?.nextRegenAmount == script.providerCost?.nextRegenAmount)
-        #expect(swift.identity?.providerID == script.identity?.providerID)
-        #expect(swift.identity?.accountEmail == script.identity?.accountEmail)
-        #expect(swift.identity?.accountOrganization == script.identity?.accountOrganization)
-        #expect(swift.identity?.loginMethod == script.identity?.loginMethod)
-        #expect(swift.identity?.accountID == script.identity?.accountID)
-    }
-
-    private static func environment(for provider: UsageProvider) -> [String: String] {
-        switch provider {
-        case .openai: [OpenAIAPISettingsReader.apiKeyEnvironmentKey: "fixture-key"]
-        case .openrouter: [OpenRouterSettingsReader.envKey: "fixture-key"]
-        case .poe: [PoeSettingsReader.apiKeyEnvironmentKey: "fixture-key"]
-        case .clawrouter: [ClawRouterSettingsReader.apiKeyEnvironmentKey: "fixture-key"]
-        default: [:]
-        }
     }
 
     private static func context(
