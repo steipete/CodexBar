@@ -318,7 +318,7 @@ enum MiniMaxLocalStorageImporter {
         return Int(parts[1])
     }
 
-    private static func extractAccessTokens(from value: String) -> [String] {
+    static func extractAccessTokens(from value: String) -> [String] {
         var tokens = Set<String>()
 
         let patterns = [
@@ -417,7 +417,7 @@ enum MiniMaxLocalStorageImporter {
         }
     }
 
-    private static func isMiniMaxJWT(_ token: String) -> Bool {
+    static func isMiniMaxJWT(_ token: String) -> Bool {
         guard let claims = self.decodeJWTClaims(token) else { return false }
         if let iss = claims["iss"] as? String, iss.localizedCaseInsensitiveContains("minimax") {
             return true
@@ -436,7 +436,7 @@ enum MiniMaxLocalStorageImporter {
         return false
     }
 
-    private static func extractGroupID(from value: String) -> String? {
+    static func extractGroupID(from value: String) -> String? {
         if let data = value.data(using: .utf8),
            let json = try? JSONSerialization.jsonObject(with: data, options: []),
            let match = self.extractGroupID(from: json)
@@ -484,7 +484,7 @@ enum MiniMaxLocalStorageImporter {
         return nil
     }
 
-    private static func groupID(fromJWT token: String) -> String? {
+    static func groupID(fromJWT token: String) -> String? {
         guard token.contains("."), let claims = self.decodeJWTClaims(token) else { return nil }
 
         let directKeys = [
@@ -561,26 +561,6 @@ enum MiniMaxLocalStorageImporter {
             return String(text[tokenRange])
         }
         return candidates.max(by: { $0.count < $1.count })
-    }
-}
-#endif
-
-#if DEBUG && os(macOS)
-extension MiniMaxLocalStorageImporter {
-    static func _extractAccessTokensForTesting(_ value: String) -> [String] {
-        self.extractAccessTokens(from: value)
-    }
-
-    static func _extractGroupIDForTesting(_ value: String) -> String? {
-        self.extractGroupID(from: value)
-    }
-
-    static func _groupIDFromJWTForTesting(_ token: String) -> String? {
-        self.groupID(fromJWT: token)
-    }
-
-    static func _isMiniMaxJWTForTesting(_ token: String) -> Bool {
-        self.isMiniMaxJWT(token)
     }
 }
 #endif

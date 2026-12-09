@@ -1208,8 +1208,12 @@ extension ClaudeUsageFetcher {
         from snap: ClaudeStatusSnapshot,
         now: Date = .init()) throws -> ClaudeUsageSnapshot
     {
+        let rendered = ClaudeCLIScreen.render(snap.rawText, preservePlainReports: true)
+        let providerCost = snap.providerCost
+            ?? ClaudeCLISpendCapParser.parse(ClaudeStatusProbe.trimToLatestUsagePanel(rendered) ?? rendered)
         guard snap.sessionPercentLeft != nil || snap.weeklyPercentLeft != nil || snap.opusPercentLeft != nil
             || snap.extraRateWindows.contains(where: { $0.usageKnown && !$0.window.isSyntheticPlaceholder })
+            || providerCost != nil
         else {
             throw ClaudeUsageError.parseFailed("missing session data")
         }
@@ -1246,9 +1250,7 @@ extension ClaudeUsageFetcher {
             secondary: weekly,
             opus: opus,
             extraRateWindows: snap.extraRateWindows,
-            providerCost: ClaudeCLISpendCapParser.parse(ClaudeCLIScreen.render(
-                snap.rawText,
-                preservePlainReports: true)),
+            providerCost: providerCost,
             updatedAt: now,
             accountEmail: snap.accountEmail,
             accountOrganization: snap.accountOrganization,
