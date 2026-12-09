@@ -19,24 +19,12 @@ struct GeminiMenuCardTests {
             identity: identity)
         let metadata = try #require(ProviderDefaults.metadata[.gemini])
 
-        let model = UsageMenuCardView.Model.make(.init(
+        let model = ProviderMenuCardTestFixture.make(
             provider: .gemini,
             metadata: metadata,
             snapshot: snapshot,
-            credits: nil,
-            creditsError: nil,
-            dashboardError: nil,
-            tokenSnapshot: nil,
-            tokenError: nil,
-            account: AccountInfo(email: nil, plan: nil),
-            isRefreshing: false,
-            lastError: nil,
-            usageBarsShowUsed: false,
-            resetTimeDisplayStyle: .countdown,
-            tokenCostUsageEnabled: false,
-            showOptionalCreditsAndExtraUsage: true,
             hidePersonalInfo: false,
-            now: Date(timeIntervalSince1970: 0)))
+            now: Date(timeIntervalSince1970: 0))
 
         #expect(model.planText == "Gemini Code Assist in Google One AI Pro")
     }
@@ -69,24 +57,13 @@ struct GeminiMenuCardTests {
             identity: identity)
         let metadata = try #require(ProviderDefaults.metadata[.gemini])
 
-        let model = UsageMenuCardView.Model.make(.init(
+        let model = ProviderMenuCardTestFixture.make(
             provider: .gemini,
             metadata: metadata,
             snapshot: snapshot,
-            credits: nil,
-            creditsError: nil,
-            dashboardError: nil,
-            tokenSnapshot: nil,
-            tokenError: nil,
             account: AccountInfo(email: "gemini@example.com", plan: "Paid"),
-            isRefreshing: false,
-            lastError: nil,
-            usageBarsShowUsed: false,
-            resetTimeDisplayStyle: .countdown,
-            tokenCostUsageEnabled: false,
-            showOptionalCreditsAndExtraUsage: true,
             hidePersonalInfo: false,
-            now: now))
+            now: now)
 
         #expect(model.metrics.map(\.title) == ["Pro", "Flash", "Flash Lite"])
     }
@@ -114,24 +91,12 @@ struct GeminiMenuCardTests {
                 loginMethod: "Pro"))
         let metadata = try #require(ProviderDefaults.metadata[.gemini])
 
-        let model = UsageMenuCardView.Model.make(.init(
+        let model = ProviderMenuCardTestFixture.make(
             provider: .gemini,
             metadata: metadata,
             snapshot: snapshot,
-            credits: nil,
-            creditsError: nil,
-            dashboardError: nil,
-            tokenSnapshot: nil,
-            tokenError: nil,
-            account: AccountInfo(email: nil, plan: nil),
-            isRefreshing: false,
-            lastError: nil,
-            usageBarsShowUsed: false,
-            resetTimeDisplayStyle: .countdown,
-            tokenCostUsageEnabled: false,
-            showOptionalCreditsAndExtraUsage: true,
             hidePersonalInfo: false,
-            now: now))
+            now: now)
 
         let titles = model.metrics.map(\.title)
         #expect(titles.count == 2)

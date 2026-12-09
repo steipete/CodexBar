@@ -86,10 +86,6 @@ struct VeniceWebFetchStrategy: ProviderFetchStrategy {
         throw lastError ?? VeniceUsageError.missingCredentials
     }
 
-    func shouldFallback(on _: Error, context _: ProviderFetchContext) -> Bool {
-        false
-    }
-
     #if os(macOS)
     private static func defaultSessions(browserDetection: BrowserDetection) throws
     -> AnySequence<VeniceResolvedSession> {
