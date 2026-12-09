@@ -426,6 +426,15 @@ When a response includes a usable known session or weekly summary cadence, the c
 A pool reset timestamp alone does not establish a five-hour cycle: session pace forecasts require an explicit
 five-hour duration.
 
+## Quota warnings
+
+Known quota-summary families have independent low-quota warnings labeled with the reported family and
+allowance. They use the existing session/weekly warning preferences and thresholds; unknown readings do
+not become low-quota warnings. The existing `quota_low` hooks follow those same family windows.
+Switching between structured summaries and legacy quotas establishes a new warning baseline.
+Warning history remains in memory and starts fresh when CodexBar restarts; no warning-history storage
+is added.
+
 ## Local token history
 
 Recognized Gemini 3.1 Pro product and effort aliases use the catalog’s preview-model rates while retaining their
