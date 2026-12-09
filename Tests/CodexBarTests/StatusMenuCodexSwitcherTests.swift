@@ -787,7 +787,7 @@ struct StatusMenuCodexSwitcherTests {
             settings: settings,
             store: store,
             managedCodexAccountCoordinator: coordinator)
-        let state = try #require(pane._test_codexAccountsSectionState())
+        let state = try #require(pane.codexAccountsSectionState(for: .codex))
 
         #expect(state.canAddAccount == false)
         #expect(state.isAuthenticatingManagedAccount)
@@ -818,7 +818,7 @@ struct StatusMenuCodexSwitcherTests {
         let fetcher = UsageFetcher()
         let store = UsageStore(fetcher: fetcher, browserDetection: BrowserDetection(cacheTTL: 0), settings: settings)
         let pane = ProvidersPane(settings: settings, store: store)
-        let state = try #require(pane._test_codexAccountsSectionState())
+        let state = try #require(pane.codexAccountsSectionState(for: .codex))
 
         #expect(state.hasUnreadableManagedAccountStore)
         #expect(state.canAddAccount == false)

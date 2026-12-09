@@ -156,7 +156,6 @@ extension UsageMenuCardView.Model.TokenUsageSection {
             MenuCardHeightFingerprint.field("session", self.sessionLine),
             MenuCardHeightFingerprint.field("month", self.monthLine),
             MenuCardHeightFingerprint.field("metered", self.meteredLine),
-            MenuCardHeightFingerprint.field("grokBot", self.grokBotLine),
             MenuCardHeightFingerprint.field("comparisons", self.comparisonLines.joined(separator: "|")),
             MenuCardHeightFingerprint.field("hint", self.hintLine),
             MenuCardHeightFingerprint.field("error", self.errorLine),

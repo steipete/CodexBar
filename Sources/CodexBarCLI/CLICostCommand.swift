@@ -740,7 +740,8 @@ extension CodexBarCLI {
             daily: daily,
             projects: projects,
             totals: snapshot.flatMap { Self.costTotals($0, calendar: calendar) },
-            provenance: summary?.provenance.rawValue,
+            provenance: snapshot?.cursorGrokBot == nil
+                ? summary?.provenance.rawValue : snapshot?.costProvenance.rawValue,
             coverage: summary?.coverage,
             error: error.map { Self.makeErrorPayload($0) },
             incompleteRequestCount: snapshot

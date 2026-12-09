@@ -307,7 +307,7 @@ struct DeepSeekUsageFetcherTests {
     }
 
     @Test
-    func `full bar when balance available`() throws {
+    func `funded balance retains binary JSON availability flag`() throws {
         let json = """
         {
           "is_available": true,
