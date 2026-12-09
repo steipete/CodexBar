@@ -36,6 +36,7 @@ public enum MistralUsageFetcher {
         }
 
         var request = URLRequest(url: url, timeoutInterval: timeout)
+        request.httpShouldHandleCookies = false
         request.setValue("*/*", forHTTPHeaderField: "Accept")
         request.setValue(cookieHeader, forHTTPHeaderField: "Cookie")
         request.setValue("https://admin.mistral.ai/organization/usage", forHTTPHeaderField: "Referer")
@@ -113,6 +114,7 @@ public enum MistralUsageFetcher {
     {
         let url = self.baseURL.appendingPathComponent("/api/billing/credits")
         var request = URLRequest(url: url, timeoutInterval: timeout)
+        request.httpShouldHandleCookies = false
         request.setValue("*/*", forHTTPHeaderField: "Accept")
         request.setValue(cookieHeader, forHTTPHeaderField: "Cookie")
         request.setValue("https://admin.mistral.ai/organization/billing", forHTTPHeaderField: "Referer")
@@ -150,8 +152,7 @@ public enum MistralUsageFetcher {
         case 300...399 where self.isLoginRedirect(response.response):
             throw MistralUsageError.invalidCredentials
         default:
-            let body = String(data: response.data.prefix(200), encoding: .utf8) ?? ""
-            throw MistralUsageError.apiError("HTTP \(response.statusCode): \(body)")
+            throw MistralUsageError.httpStatus(response.statusCode)
         }
     }
 
@@ -248,6 +249,10 @@ public enum MistralUsageFetcher {
             (billing.fineTuning?.training, false, false),
             (billing.fineTuning?.storage, false, false),
         ]
+        // An unrelated successful JSON response does not establish zero billing usage.
+        guard categories.contains(where: { $0.models != nil }) ||
+            (billing.startDate != nil && billing.endDate != nil && billing.prices != nil)
+        else { throw MistralUsageError.parseFailed(UsageFormatter.localized("Detailed usage unavailable.")) }
         for category in categories {
             for (modelName, modelData) in category.models ?? [:] {
                 let aggregate = try Self.aggregateModel(modelData, prices: prices, countsTokens: category.monthTokens)
