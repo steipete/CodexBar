@@ -46,14 +46,15 @@ public enum ProviderVersionDetector {
 
     #if DEBUG
     public static func resetHooksAndCache() {
-        self.claudeState.lock.lock()
-        self.claudeState.claudeVersionCache = nil
-        self.claudeState.claudePendingDetections.removeAll()
-        self.claudeState.whichHook = nil
-        self.claudeState.attributesHook = nil
-        self.claudeState.runClaudeVersionHook = nil
-        self.claudeState.nowHook = nil
-        self.claudeState.lock.unlock()
+        let state = self.claudeState
+        state.lock.lock()
+        state.claudeVersionCache = nil
+        state.claudePendingDetections.removeAll()
+        state.whichHook = nil
+        state.attributesHook = nil
+        state.runClaudeVersionHook = nil
+        state.nowHook = nil
+        state.lock.unlock()
     }
     #endif
 
@@ -79,9 +80,11 @@ public enum ProviderVersionDetector {
     private static func getClaudeFingerprint(forPath path: String) -> ClaudeExecutableFingerprint? {
         let resolvedPath = self.resolveRealPath(path)
         #if DEBUG
-        let attributesOpt = self.claudeState.attributesHook != nil ? self.claudeState
-            .attributesHook?(resolvedPath) : try? FileManager.default
-            .attributesOfItem(atPath: resolvedPath)
+        let attributesOpt = if let attributesHook = self.claudeState.attributesHook {
+            attributesHook(resolvedPath)
+        } else {
+            try? FileManager.default.attributesOfItem(atPath: resolvedPath)
+        }
         #else
         let attributesOpt = try? FileManager.default.attributesOfItem(atPath: resolvedPath)
         #endif
@@ -192,30 +195,31 @@ public enum ProviderVersionDetector {
             else { return nil }
             return self.runClaudeVersionCommand(path: path)
         }
-        self.claudeState.lock.lock()
+        let state = self.claudeState
+        state.lock.lock()
         let now = self.currentDate()
-        let cacheAge = self.claudeState.claudeVersionCache.map { now.timeIntervalSince($0.cachedAt) }
-        if let cached = self.claudeState.claudeVersionCache,
+        let cacheAge = state.claudeVersionCache.map { now.timeIntervalSince($0.cachedAt) }
+        if let cached = state.claudeVersionCache,
            cached.fingerprint == fingerprint,
            let cacheAge,
            cacheAge >= 0,
            cacheAge < self.claudeVersionCacheTTL
         {
-            self.claudeState.lock.unlock()
+            state.lock.unlock()
             return cached.version
         }
-        self.claudeState.claudeVersionCache = nil
+        state.claudeVersionCache = nil
         guard allowCommandExecution else {
-            self.claudeState.lock.unlock()
+            state.lock.unlock()
             return nil
         }
 
-        if let pending = self.claudeState.claudePendingDetections[fingerprint] {
-            self.claudeState.lock.unlock()
+        if let pending = state.claudePendingDetections[fingerprint] {
+            state.lock.unlock()
             pending.group.wait()
-            self.claudeState.lock.lock()
+            state.lock.lock()
             let result = pending.result
-            self.claudeState.lock.unlock()
+            state.lock.unlock()
             return result
         }
 
@@ -223,29 +227,29 @@ public enum ProviderVersionDetector {
             binary: path,
             environment: environment)
         else {
-            self.claudeState.lock.unlock()
+            state.lock.unlock()
             return nil
         }
 
         let pending = PendingDetection()
         pending.group.enter()
-        self.claudeState.claudePendingDetections[fingerprint] = pending
-        self.claudeState.lock.unlock()
+        state.claudePendingDetections[fingerprint] = pending
+        state.lock.unlock()
 
         let result = self.runClaudeVersionCommand(path: path)
         let completedAt = self.currentDate()
 
-        self.claudeState.lock.lock()
+        state.lock.lock()
         pending.result = result
         if let version = result {
-            self.claudeState.claudeVersionCache = ClaudeVersionCacheEntry(
+            state.claudeVersionCache = ClaudeVersionCacheEntry(
                 fingerprint: fingerprint,
                 version: version,
                 cachedAt: completedAt)
         }
-        self.claudeState.claudePendingDetections.removeValue(forKey: fingerprint)
+        state.claudePendingDetections.removeValue(forKey: fingerprint)
         pending.group.leave()
-        self.claudeState.lock.unlock()
+        state.lock.unlock()
 
         return result
     }
