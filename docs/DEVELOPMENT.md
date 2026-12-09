@@ -516,8 +516,8 @@ launch-count, isolation, and stale-artifact assertions remain independent of the
 Ordinary tests deny Codex credential-file access at the Codex-owned I/O boundaries, before reads,
 existence probes, or writes. Detection uses the actual process name/environment, independently of
 the credential environment under test. `HOME`, `CODEX_HOME`, `XDG_DATA_HOME`, and
-`CODEXBAR_ALLOW_TEST_KEYCHAIN_ACCESS` do not authorize files. The disabled live-account test remains
-disabled; neither `LIVE_TEST` nor Keychain permission alone bypasses this boundary.
+`CODEXBAR_ALLOW_TEST_KEYCHAIN_ACCESS` do not authorize files. Neither live-test flags nor Keychain
+permission alone bypass this boundary.
 
 Use `CodexCredentialFileAccess.withFixtureScope(.init(files: [...], roots: [...]))` for an explicitly
 owned fixture. Synchronous and asynchronous forms restore the previous scope on return or throw.
