@@ -697,6 +697,8 @@
 /* Advanced Pane */
 "section_keyboard_shortcut" = "میانبر کیبورد";
 "open_menu_shortcut_title" = "منوی باز";
+"cycle_provider_shortcut_title" = "جابه‌جایی بین ارائه‌دهندگان";
+"cycle_provider_shortcut_subtitle" = "با ادغام نمادها و انتخاب فعلی، نماد نوار منو را تغییر می‌دهد. منو بسته می‌ماند و تمرکز روی برنامهٔ شما حفظ می‌شود.";
 "open_menu_shortcut_subtitle" = "منوی نوار منو را از هر جایی فعال کنید.";
 "record_shortcut" = "ثبت میانبر";
 "press_shortcut" = "میانبر را فشار دهید";
@@ -1707,6 +1709,7 @@
 "%d DAYS" = "%d روز";
 "%d days" = "%d روز";
 "%d more accounts ready" = "%d حساب های بیشتر آماده است";
+"Show fewer accounts" = "نمایش حساب‌های کمتر";
 "%d percent" = "درصد %d";
 "%d subscriptions" = "%d اشتراک";
 "%d-DAY SPEND" = "هزینه در %d روز";
@@ -2871,9 +2874,35 @@
 "TrustedRouter is rate limiting requests. Try again later." = "TrustedRouter تعداد درخواست‌ها را محدود کرده است. بعداً دوباره امتحان کنید.";
 "TrustedRouter request failed. Try refreshing later." = "درخواست TrustedRouter ناموفق بود. بعداً دوباره تازه‌سازی کنید.";
 "TrustedRouter returned an unrecognized response. Update CodexBar and try again." = "TrustedRouter پاسخی ناشناخته برگرداند. CodexBar را به‌روز کنید و دوباره امتحان کنید.";
+
+"Morse" = "Morse";
+"Show Morse usage" = "نمایش مصرف Morse";
+"Morse is rate limiting requests. Try again later." = "Morse تعداد درخواست‌ها را محدود کرده است. بعداً دوباره امتحان کنید.";
+"Morse request failed. Try refreshing later." = "درخواست Morse ناموفق بود. بعداً دوباره تازه‌سازی کنید.";
+"Morse returned an unrecognized response. Update CodexBar and try again." = "Morse پاسخی ناشناخته برگرداند. CodexBar را به‌روز کنید و دوباره امتحان کنید.";
+
 "MiMo returned an unrecognized response. Update CodexBar and try again." = "MiMo پاسخی ناشناخته برگرداند. CodexBar را به‌روز کنید و دوباره امتحان کنید.";
 "China mainland" = "سرزمین اصلی چین";
 "Singapore" = "سنگاپور";
 "MiMo is rate limiting requests. Try again later." = "MiMo تعداد درخواست‌ها را محدود کرده است. بعداً دوباره امتحان کنید.";
 "MiMo request failed. Try refreshing later." = "درخواست MiMo ناموفق بود. بعداً دوباره تازه‌سازی کنید.";
 "Skip cost refresh" = "رد کردن به‌روزرسانی هزینه";
+
+/* Exclusive local cost attribution and API-price cache counterfactual. */
+"cache_savings_title" = "صرفه‌جویی حافظهٔ نهان با قیمت فهرست API";
+"cache_savings_help" = "برآورد همان پرامپت‌ها به‌صورت ورودی عادی با قیمت فهرست API، جدا از هزینهٔ اشتراک. برای مدت نامشخص نوشتن حافظهٔ نهان از نرخ یک‌ساعته استفاده می‌شود. درخواست‌های بدون قیمت یا خارج از قیمت‌گذاری API لحاظ نمی‌شوند.";
+"cache_savings_ratio" = "صرفه‌جویی / هزینهٔ API همان درخواست‌ها: %@ برابر.";
+"claude_cost_directories_title" = "پوشه‌های هزینهٔ محلی: %@";
+"claude_cost_directories_help" = "پوشه‌های پیکربندی Claude را که از قبل در این Mac اسکن می‌شوند انتخاب کنید. تعریف‌های هم‌پوشان حساب‌ها رد می‌شوند.";
+"claude_cost_directories_invalid" = "پوشه‌ای اسکن‌شده انتخاب کنید که با حساب دیگری هم‌پوشانی نداشته باشد.";
+"claude_cost_symlink" = "این پوشهٔ projects پیوند نمادین است. مالکیت بر پایهٔ مسیر نهایی تعیین می‌شود.";
+"Shared" = "مشترک";
+"Unassigned" = "تخصیص‌نیافته";
+"claude_cost_unlisted_account" = "حساب فهرست‌نشدهٔ %@";
+"Total usage is unavailable. Sign in to Kimi in a browser or the Desktop app, then refresh." = "مصرف کل در دسترس نیست. در مرورگر یا برنامه دسکتاپ به Kimi وارد شوید و سپس به‌روزرسانی کنید.";
+"≈ %@ credits/day" = "حدود %@ اعتبار در روز";
+"Weekly reset" = "بازنشانی هفتگی";
+"G W" = "G ه";
+"C/G W" = "C/G ه";
+"Gemini weekly" = "Gemini هفتگی";
+"Claude/GPT weekly" = "Claude/GPT هفتگی";

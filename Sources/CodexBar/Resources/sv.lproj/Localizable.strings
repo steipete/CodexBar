@@ -690,6 +690,8 @@
 /* Advanced Pane */
 "section_keyboard_shortcut" = "Kortkommando";
 "open_menu_shortcut_title" = "Öppna meny";
+"cycle_provider_shortcut_title" = "Växla leverantör";
+"cycle_provider_shortcut_subtitle" = "Växlar den hopfällda ikonen med sammanslagna ikoner och aktuellt val. Menyn förblir stängd och din app behåller fokus.";
 "open_menu_shortcut_subtitle" = "Öppna menyradsmenyn var du än är.";
 "record_shortcut" = "Spela in kortkommando";
 "press_shortcut" = "Tryck på kortkommandot";
@@ -1702,6 +1704,7 @@
 "%d DAYS" = "%d DAGAR";
 "%d days" = "%d dagar";
 "%d more accounts ready" = "%d fler konton redo";
+"Show fewer accounts" = "Visa färre konton";
 "%d percent" = "%d procent";
 "%d subscriptions" = "%d prenumerationer";
 "%d-DAY SPEND" = "%d-DAGSSPENDERING";
@@ -2866,9 +2869,35 @@
 "TrustedRouter is rate limiting requests. Try again later." = "TrustedRouter begränsar antalet förfrågningar. Försök igen senare.";
 "TrustedRouter request failed. Try refreshing later." = "TrustedRouter-förfrågan misslyckades. Försök uppdatera senare.";
 "TrustedRouter returned an unrecognized response. Update CodexBar and try again." = "TrustedRouter returnerade ett okänt svar. Uppdatera CodexBar och försök igen.";
+
+"Morse" = "Morse";
+"Show Morse usage" = "Visa Morse-användning";
+"Morse is rate limiting requests. Try again later." = "Morse begränsar antalet förfrågningar. Försök igen senare.";
+"Morse request failed. Try refreshing later." = "Morse-förfrågan misslyckades. Försök uppdatera senare.";
+"Morse returned an unrecognized response. Update CodexBar and try again." = "Morse returnerade ett okänt svar. Uppdatera CodexBar och försök igen.";
+
 "MiMo returned an unrecognized response. Update CodexBar and try again." = "MiMo returnerade ett okänt svar. Uppdatera CodexBar och försök igen.";
 "China mainland" = "Fastlandskina";
 "Singapore" = "Singapore";
 "MiMo is rate limiting requests. Try again later." = "MiMo begränsar antalet förfrågningar. Försök igen senare.";
 "MiMo request failed. Try refreshing later." = "MiMo-förfrågan misslyckades. Försök uppdatera senare.";
 "Skip cost refresh" = "Hoppa över kostnadsuppdatering";
+
+/* Exclusive local cost attribution and API-price cache counterfactual. */
+"cache_savings_title" = "Cachebesparing till API-listpriser";
+"cache_savings_help" = "Uppskattning för samma promptar som vanlig indata till API-listpriser, separat från abonnemangsavgifter. Okänd skrivtid använder entimmespriset. Förfrågningar utan pris eller API-pris undantas.";
+"cache_savings_ratio" = "Besparing / API-kostnad för samma förfrågningar: %@×.";
+"claude_cost_directories_title" = "Mappar för lokala kostnader: %@";
+"claude_cost_directories_help" = "Välj Claude-konfigurationsmappar som redan skannas under Denna Mac. Överlappande kontotilldelningar avvisas.";
+"claude_cost_directories_invalid" = "Välj en skannad mapp som inte överlappar ett annat konto.";
+"claude_cost_symlink" = "Denna projects-mapp är en symbolisk länk. Tilldelningen följer den upplösta sökvägen.";
+"Shared" = "Delat";
+"Unassigned" = "Ej tilldelat";
+"claude_cost_unlisted_account" = "Konto som inte listas %@";
+"Total usage is unavailable. Sign in to Kimi in a browser or the Desktop app, then refresh." = "Total användning är inte tillgänglig. Logga in på Kimi i en webbläsare eller i skrivbordsappen och uppdatera sedan.";
+"≈ %@ credits/day" = "≈ %@ krediter/dag";
+"Weekly reset" = "Veckoåterställning";
+"G W" = "G v";
+"C/G W" = "C/G v";
+"Gemini weekly" = "Gemini per vecka";
+"Claude/GPT weekly" = "Claude/GPT per vecka";
