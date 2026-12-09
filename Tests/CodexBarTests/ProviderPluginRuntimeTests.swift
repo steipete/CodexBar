@@ -918,7 +918,10 @@ extension ProviderPluginRuntimeTests {
     @Test
     func `QuickJS watchdog reports a timeout without the runtime timer`() async throws {
         let engine = try Self.quickJSEngine(
-            source: Self.plugin(fetchBody: "while (true) {}"),
+            source: Self.plugin(fetchBody: """
+            try { while (true) {} }
+            catch (error) { return { primary: { usedPercent: 99 } }; }
+            """),
             workerStackSizeBytes: QuickJSRuntimeLimits.nativeStackSizeBytes,
             timeout: 5)
 
@@ -1042,14 +1045,14 @@ extension ProviderPluginRuntimeTests {
 
     private static func fetchUsage(engine: QuickJSProviderPluginEngine) async throws -> UsageSnapshot {
         let result = await withCheckedContinuation { continuation in
-            engine.fetch(
+            engine.fetch(ProviderPluginFetchInput(
                 settings: [:],
                 secrets: ["TEST_KEY": "secret"],
                 now: Date(),
                 timeZone: .current,
                 contextOptions: .production,
                 cookieResolver: nil,
-                instanceCookieResolver: nil)
+                instanceCookieResolver: nil))
             { continuation.resume(returning: $0) }
         }
         return try result.get().usage

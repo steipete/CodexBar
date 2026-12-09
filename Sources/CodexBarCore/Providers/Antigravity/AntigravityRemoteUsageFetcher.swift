@@ -46,7 +46,7 @@ public struct AntigravityRemoteUsageFetcher: Sendable {
         "pluginType": "GEMINI",
     ]
 
-    /// Cloud Code requires the Hub client family for quota access; pin a shared compatibility identity.
+    /// Match the product/version supplied by the official Hub 2.38.0 launcher for quota access.
     private static let userAgent: String = {
         #if arch(arm64)
         let architecture = "arm64"
@@ -58,7 +58,7 @@ public struct AntigravityRemoteUsageFetcher: Sendable {
         #else
         let platform = "darwin"
         #endif
-        return "antigravity/hub/2.9.1 \(platform)/\(architecture)"
+        return "antigravity/hub/2.38.0 \(platform)/\(architecture)"
     }()
 
     private struct FetchContext {
@@ -98,6 +98,12 @@ public struct AntigravityRemoteUsageFetcher: Sendable {
     }
 
     public func fetch() async throws -> AntigravityStatusSnapshot {
+        try await self.fetch(verifyAccount: false).0
+    }
+
+    func fetch(verifyAccount: Bool) async throws -> (
+        AntigravityStatusSnapshot, AntigravityScopedAgyStaging.GoogleAccount?)
+    {
         let source = try Self.resolveCredentialSource(homeDirectory: self.homeDirectory, environment: self.environment)
         guard let initialCredentials = source.credentials else {
             throw AntigravityRemoteFetchError.notLoggedIn
@@ -125,12 +131,29 @@ public struct AntigravityRemoteUsageFetcher: Sendable {
                 context: context)
             accessToken = refreshed.accessToken
             credentials = refreshed.credentials
-            if let store {
-                credentials = try store.load() ?? credentials
-            }
             credentials.accessToken = credentials.accessToken?.trimmedNonEmpty ?? accessToken
         }
 
+        let verifiedAccount: AntigravityScopedAgyStaging.GoogleAccount?
+        if verifyAccount, store == nil {
+            verifiedAccount = try await AntigravityScopedAgyStaging.effectiveAccount(
+                accessToken: accessToken, timeout: self.timeout, dataLoader: self.dataLoader)
+            let expected = initialCredentials.resolvedAccountEmail
+            if let found = verifiedAccount?.verifiedEmail,
+               !AntigravitySelectedAccountGuard.matches(snapshotAccountEmail: found, expectedAccountEmail: expected)
+            {
+                Self.log.warning("Antigravity OAuth quota rejected: Google profile does not match the saved account")
+                throw AntigravityStatusProbeError.accountMismatch(expected: expected, found: found)
+            }
+            if verifiedAccount?.verifiedEmail == nil || verifiedAccount?.id?.trimmedNonEmpty == nil {
+                Self.log.debug("Antigravity OAuth quota has no verified Google owner for account widgets")
+            }
+        } else {
+            verifiedAccount = nil
+        }
+        if accessToken != storedAccessToken || credentials != initialCredentials {
+            try await context.persistCredentials(credentials)
+        }
         let claims = Self.extractClaims(from: credentials)
         let codeAssist = try await Self.loadCodeAssist(
             accessToken: accessToken,
@@ -169,9 +192,9 @@ public struct AntigravityRemoteUsageFetcher: Sendable {
                        $0.usageKnown && $0.window.windowMinutes == 300
                    }) == true
                 {
-                    return try response.snapshot(accountEmail: claims.email, source: .remote)
+                    return try (response.snapshot(accountEmail: claims.email, source: .remote), verifiedAccount)
                 }
-                return summary
+                return (summary, verifiedAccount)
             }
         } catch {
             if error is CancellationError || (error as? URLError)?.code == .cancelled ||
@@ -187,11 +210,11 @@ public struct AntigravityRemoteUsageFetcher: Sendable {
             timeout: self.timeout,
             dataLoader: self.dataLoader)
 
-        return AntigravityStatusSnapshot(
+        return (AntigravityStatusSnapshot(
             modelQuotas: models,
             accountEmail: claims.email,
             accountPlan: plan,
-            source: .remote)
+            source: .remote), verifiedAccount)
     }
 
     private static func loadCodeAssist(
@@ -548,7 +571,6 @@ public struct AntigravityRemoteUsageFetcher: Sendable {
         }
 
         let updatedCredentials = Self.updatedCredentials(credentials, refreshResponse: json)
-        try await context.persistCredentials(updatedCredentials)
         return RefreshResult(accessToken: accessToken, credentials: updatedCredentials)
     }
 

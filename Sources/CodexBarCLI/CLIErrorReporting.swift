@@ -40,16 +40,6 @@ extension CodexBarCLI {
             error: ProviderErrorPayload(code: code.rawValue, message: message, kind: kind))
     }
 
-    static func makeCLIErrorPayload(
-        message: String,
-        code: ExitCode,
-        kind: CLIErrorKind,
-        pretty: Bool) -> String?
-    {
-        let payload = self.makeCLIErrorProviderPayload(message: message, code: code, kind: kind)
-        return self.encodeJSON([payload], pretty: pretty)
-    }
-
     static func makeProviderErrorPayload(
         provider: UsageProvider,
         account: String?,
