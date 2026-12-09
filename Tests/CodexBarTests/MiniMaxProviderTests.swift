@@ -904,8 +904,8 @@ struct MiniMaxUsageParserTests {
         }
         """
 
-        let summary = try MiniMaxBillingHistoryParser.parse(
-            data: Data(json.utf8),
+        let summary = try MiniMaxBillingHistoryParser.aggregate(
+            records: MiniMaxBillingHistoryParser.decodePayload(data: Data(json.utf8)).chargeRecords,
             now: now,
             calendar: calendar)
 
@@ -938,8 +938,8 @@ struct MiniMaxUsageParserTests {
         }
         """
 
-        let summary = try MiniMaxBillingHistoryParser.parse(
-            data: Data(json.utf8),
+        let summary = try MiniMaxBillingHistoryParser.aggregate(
+            records: MiniMaxBillingHistoryParser.decodePayload(data: Data(json.utf8)).chargeRecords,
             now: now,
             calendar: calendar)
 
@@ -995,8 +995,8 @@ struct MiniMaxUsageParserTests {
         }
         """
 
-        let summary = try MiniMaxBillingHistoryParser.parse(
-            data: Data(json.utf8),
+        let summary = try MiniMaxBillingHistoryParser.aggregate(
+            records: MiniMaxBillingHistoryParser.decodePayload(data: Data(json.utf8)).chargeRecords,
             now: now,
             calendar: calendar)
 
