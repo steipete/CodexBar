@@ -7,6 +7,26 @@ import Testing
 @Suite(.serialized)
 struct StatusMenuMergedOverviewRefreshTests {
     @Test
+    func `weekly sorting preserves the selected overview providers`() {
+        let settings = self.makeSettings()
+        let activeProviders: [UsageProvider] = [.claude, .codex, .cursor, .gemini, .kimi, .opencode, .deepseek]
+        self.enableOnly(Set(activeProviders), settings: settings)
+        let controller = self.makeController(settings: settings)
+        defer { controller.releaseStatusItemsForTesting() }
+        let active = controller.store.enabledProvidersForDisplay()
+        settings.setMergedOverviewProviderSelection(provider: .codex, isSelected: false, activeProviders: active)
+        let previousSelection = controller.overviewProviderScopes(enabledProviders: activeProviders).visible
+        #expect(previousSelection.count <= SettingsStore.mergedOverviewProviderLimit)
+        #expect(!previousSelection.contains(.codex))
+
+        settings.providersSortedByWeeklyReset = true
+        #expect(controller.includesOverviewTab(enabledProviders: activeProviders))
+        #expect(controller.overviewProviderScopes(enabledProviders: activeProviders).visible == previousSelection)
+        settings.providersSortedByWeeklyReset = false
+        #expect(controller.overviewProviderScopes(enabledProviders: activeProviders).visible == previousSelection)
+    }
+
+    @Test
     func `overview stays busy for an omitted provider refresh`() async throws {
         let settings = self.makeSettings()
         settings.refreshFrequency = .manual
@@ -20,6 +40,7 @@ struct StatusMenuMergedOverviewRefreshTests {
         settings.mergedMenuLastSelectedWasOverview = true
 
         let controller = self.makeController(settings: settings)
+        defer { controller.releaseStatusItemsForTesting() }
         let menu = try #require(controller.makeMenu() as? StatusItemMenu)
         controller.mergedMenu = menu
         controller.menuWillOpen(menu)
@@ -49,26 +70,25 @@ struct StatusMenuMergedOverviewRefreshTests {
     }
 
     private func makeSettings() -> SettingsStore {
-        let suite = "StatusMenuMergedOverviewRefreshTests-\(UUID().uuidString)"
-        let defaults = UserDefaults(suiteName: suite)!
-        defaults.removePersistentDomain(forName: suite)
-        return SettingsStore(
-            userDefaults: defaults,
-            configStore: testConfigStore(suiteName: suite),
-            zaiTokenStore: NoopZaiTokenStore(),
-            syntheticTokenStore: NoopSyntheticTokenStore())
+        testSettingsStore(suiteName: #function, userDefaults: InMemoryUserDefaults())
     }
 
     private func makeController(settings: SettingsStore) -> StatusItemController {
-        let fetcher = UsageFetcher()
-        let store = UsageStore(fetcher: fetcher, browserDetection: BrowserDetection(cacheTTL: 0), settings: settings)
+        let fetcher = UsageFetcher(environment: [:])
+        let store = UsageStore(
+            fetcher: fetcher,
+            browserDetection: BrowserDetection(cacheTTL: 0),
+            settings: settings,
+            startupBehavior: .testing)
         return StatusItemController(
             store: store,
             settings: settings,
-            account: fetcher.loadAccountInfo(),
+            account: AccountInfo(email: nil, plan: nil),
             updater: DisabledUpdaterController(),
-            preferencesSelection: PreferencesSelection(),
-            statusBar: .system)
+            preferencesSelection: PreferencesSelection(userDefaults: InMemoryUserDefaults()),
+            statusBar: testStatusBar(),
+            menuCardRenderingEnabled: false,
+            menuRefreshEnabled: false)
     }
 
     private func enableOnly(_ providers: Set<UsageProvider>, settings: SettingsStore) {

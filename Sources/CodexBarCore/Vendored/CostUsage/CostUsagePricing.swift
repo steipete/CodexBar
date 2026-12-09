@@ -954,6 +954,19 @@ extension CostUsagePricing {
             return value
         }
 
+        func hasCacheTariffs(
+            model: String, read: Int, fiveMinute: Int, oneHour: Int, pricingDate: Date?) -> Bool
+        {
+            let key = self.normalize(model)
+            // Provider-specific by design: Claude cache tariffs include its dated context and one-hour write rates.
+            if pricingDate != nil, CostUsagePricing.claudeHistoricalLongContext[key] != nil,
+               CostUsagePricing.claude[key] != nil { return true }
+            guard let pricing = self.lookup(model)?.pricing else { return CostUsagePricing.claude[key] != nil }
+            return (read == 0 || pricing.cacheReadInputCostPerToken != nil)
+                && (fiveMinute == 0 || pricing.cacheCreationInputCostPerToken != nil)
+                && (oneHour == 0 || pricing.providerID == CostUsagePricing.claudeModelsDevProviderID)
+        }
+
         func costUSD(
             model: String,
             providerID: String? = nil,

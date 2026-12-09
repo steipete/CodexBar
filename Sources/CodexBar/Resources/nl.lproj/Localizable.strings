@@ -691,6 +691,8 @@
 /* Advanced Pane */
 "section_keyboard_shortcut" = "Sneltoets";
 "open_menu_shortcut_title" = "Menu openen";
+"cycle_provider_shortcut_title" = "Volgende aanbieder";
+"cycle_provider_shortcut_subtitle" = "Wisselt het ingeklapte pictogram bij samengevoegde pictogrammen en de huidige selectie. Het menu blijft gesloten en je app houdt de focus.";
 "open_menu_shortcut_subtitle" = "Activeer het menubalkmenu vanaf elke locatie.";
 "record_shortcut" = "Toetscombinatie opnemen";
 "press_shortcut" = "Voer toetscombinatie in";
@@ -1571,7 +1573,6 @@
 "5-hour usage" = "5-uursgebruik";
 "7-day usage" = "7-dagengebruik";
 "Total usage" = "Totaal gebruik";
-"Total usage is unavailable. Sign in to Kimi in a browser or the Desktop app, then refresh." = "Totaal gebruik is niet beschikbaar. Log in bij Kimi in een browser of de desktopapp en ververs daarna.";
 "claude_oauth_keychain_access_disabled" = "Toegang tot Keychain is uitgeschakeld, waardoor CodexBar de aanmeldgegevens van Claude niet kan lezen.";
 "claude_oauth_keychain_access_revoked" = "CodexBar heeft momenteel geen toegang tot de OAuth-inloggegevens van Claude. Klik op Vernieuwen om opnieuw te proberen toegang te krijgen of zet de Claude-gebruiksbron op CLI/Web.";
 "claude_showing_last_known_usage" = "De laatst bekende gebruiksgegevens worden weergegeven (vastgelegd: %@).";
@@ -1703,6 +1704,7 @@
 "%d DAYS" = "%d DAGEN";
 "%d days" = "%d dagen";
 "%d more accounts ready" = "%d meer accounts klaar";
+"Show fewer accounts" = "Minder accounts tonen";
 "%d percent" = "%d procent";
 "%d subscriptions" = "%d abonnementen";
 "%d-DAY SPEND" = "%d-DAGEN BESTEDEN";
@@ -2865,6 +2867,13 @@
 "TrustedRouter is rate limiting requests. Try again later." = "TrustedRouter beperkt het aantal verzoeken. Probeer het later opnieuw.";
 "TrustedRouter request failed. Try refreshing later." = "Het TrustedRouter-verzoek is mislukt. Probeer later opnieuw te vernieuwen.";
 "TrustedRouter returned an unrecognized response. Update CodexBar and try again." = "TrustedRouter heeft een onbekend antwoord teruggegeven. Werk CodexBar bij en probeer het opnieuw.";
+
+"Morse" = "Morse";
+"Show Morse usage" = "Morse-gebruik tonen";
+"Morse is rate limiting requests. Try again later." = "Morse beperkt het aantal verzoeken. Probeer het later opnieuw.";
+"Morse request failed. Try refreshing later." = "Het Morse-verzoek is mislukt. Probeer later opnieuw te vernieuwen.";
+"Morse returned an unrecognized response. Update CodexBar and try again." = "Morse heeft een onbekend antwoord teruggegeven. Werk CodexBar bij en probeer het opnieuw.";
+
 "MiMo returned an unrecognized response. Update CodexBar and try again." = "MiMo heeft een onbekend antwoord teruggegeven. Werk CodexBar bij en probeer het opnieuw.";
 "China mainland" = "Vasteland van China";
 "Singapore" = "Singapore";
@@ -2872,4 +2881,21 @@
 "MiMo request failed. Try refreshing later." = "Het MiMo-verzoek is mislukt. Probeer later opnieuw te vernieuwen.";
 "Skip cost refresh" = "Vernieuwen van kosten overslaan";
 
+/* Exclusive local cost attribution and API-price cache counterfactual. */
+"cache_savings_title" = "Cachebesparing tegen API-catalogusprijzen";
+"cache_savings_help" = "Schatting voor dezelfde prompts als gewone invoer tegen API-catalogusprijzen, los van abonnementskosten. Bij onbekende schrijfduren geldt het uurtarief. Verzoeken zonder prijs of zonder API-prijs worden uitgesloten.";
+"cache_savings_ratio" = "Besparing / API-kosten van dezelfde verzoeken: %@×.";
+"claude_cost_directories_title" = "Mappen voor lokale kosten: %@";
+"claude_cost_directories_help" = "Kies Claude-configuratiemappen die al onder Deze Mac worden gescand. Overlappende accounttoewijzingen worden geweigerd.";
+"claude_cost_directories_invalid" = "Kies een gescande map die niet overlapt met een ander account.";
+"claude_cost_symlink" = "Deze projects-map is een symbolische koppeling. Toewijzing volgt het opgeloste pad.";
+"Shared" = "Gedeeld";
+"Unassigned" = "Niet toegewezen";
+"claude_cost_unlisted_account" = "Niet-vermeld account %@";
+"Total usage is unavailable. Sign in to Kimi in a browser or the Desktop app, then refresh." = "Totaal gebruik is niet beschikbaar. Log in bij Kimi in een browser of de desktopapp en ververs daarna.";
 "≈ %@ credits/day" = "≈ %@ credits/dag";
+"Weekly reset" = "Wekelijkse reset";
+"G W" = "G W";
+"C/G W" = "C/G W";
+"Gemini weekly" = "Gemini wekelijks";
+"Claude/GPT weekly" = "Claude/GPT wekelijks";

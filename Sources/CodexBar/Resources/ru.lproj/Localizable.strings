@@ -692,6 +692,8 @@
 /* Advanced Pane */
 "section_keyboard_shortcut" = "Сочетание клавиш";
 "open_menu_shortcut_title" = "Открыть меню";
+"cycle_provider_shortcut_title" = "Переключить провайдера";
+"cycle_provider_shortcut_subtitle" = "Меняет свёрнутый значок при объединении значков и текущем выборе. Меню остаётся закрытым, а фокус — в вашем приложении.";
 "open_menu_shortcut_subtitle" = "Вызывать меню строки меню из любого места.";
 "record_shortcut" = "Добавить";
 "press_shortcut" = "Запись…";
@@ -1573,7 +1575,6 @@
 "5-hour usage" = "Использование за 5 часов";
 "7-day usage" = "Использование за 7 дней";
 "Total usage" = "Общее использование";
-"Total usage is unavailable. Sign in to Kimi in a browser or the Desktop app, then refresh." = "Общее использование недоступно. Войдите в Kimi в браузере или в приложении для компьютера и обновите.";
 "claude_oauth_keychain_access_disabled" = "Доступ к Keychain отключён, поэтому CodexBar не может прочитать данные входа в Claude.";
 "claude_oauth_keychain_access_revoked" = "Учётные данные OAuth Claude сейчас недоступны для CodexBar. Нажмите «Обновить», чтобы повторить попытку доступа, или переключите источник использования Claude на CLI/Web.";
 "claude_showing_last_known_usage" = "Показаны последние известные данные об использовании (получены %@).";
@@ -1705,6 +1706,7 @@
 "%d DAYS" = "%d ДНЕЙ";
 "%d days" = "%d дней";
 "%d more accounts ready" = "%d готовы дополнительные аккаунты";
+"Show fewer accounts" = "Показать меньше аккаунтов";
 "%d percent" = "%d процентов";
 "%d subscriptions" = "%d подписок";
 "%d-DAY SPEND" = "%d-ДНЕВНЫЕ РАСХОДЫ";
@@ -2869,6 +2871,13 @@
 "TrustedRouter is rate limiting requests. Try again later." = "TrustedRouter ограничивает частоту запросов. Повторите попытку позже.";
 "TrustedRouter request failed. Try refreshing later." = "Запрос к TrustedRouter не выполнен. Попробуйте обновить позже.";
 "TrustedRouter returned an unrecognized response. Update CodexBar and try again." = "TrustedRouter вернул неизвестный ответ. Обновите CodexBar и повторите попытку.";
+
+"Morse" = "Morse";
+"Show Morse usage" = "Показывать использование Morse";
+"Morse is rate limiting requests. Try again later." = "Morse ограничивает частоту запросов. Повторите попытку позже.";
+"Morse request failed. Try refreshing later." = "Запрос к Morse не выполнен. Попробуйте обновить позже.";
+"Morse returned an unrecognized response. Update CodexBar and try again." = "Morse вернул неизвестный ответ. Обновите CodexBar и повторите попытку.";
+
 "MiMo returned an unrecognized response. Update CodexBar and try again." = "MiMo вернул неизвестный ответ. Обновите CodexBar и повторите попытку.";
 "China mainland" = "Материковый Китай";
 "Singapore" = "Сингапур";
@@ -2876,4 +2885,21 @@
 "MiMo request failed. Try refreshing later." = "Запрос к MiMo не выполнен. Попробуйте обновить позже.";
 "Skip cost refresh" = "Пропустить обновление стоимости";
 
+/* Exclusive local cost attribution and API-price cache counterfactual. */
+"cache_savings_title" = "Экономия кеша по прайс-листу API";
+"cache_savings_help" = "Оценка тех же запросов как обычного ввода по прайс-листу API, отдельно от подписки. Для неизвестного срока записи кеша применяется часовой тариф. Запросы без цены или без тарифа API исключены.";
+"cache_savings_ratio" = "Экономия / стоимость API тех же запросов: %@×.";
+"claude_cost_directories_title" = "Папки локальных расходов: %@";
+"claude_cost_directories_help" = "Выберите папки конфигурации Claude, уже сканируемые в «Этот Mac». Пересекающиеся назначения аккаунтов отклоняются.";
+"claude_cost_directories_invalid" = "Выберите сканируемую папку, не пересекающуюся с другим аккаунтом.";
+"claude_cost_symlink" = "Эта папка projects — символическая ссылка. Принадлежность определяется её конечным путём.";
+"Shared" = "Общие";
+"Unassigned" = "Без назначения";
+"claude_cost_unlisted_account" = "Аккаунт вне списка %@";
+"Total usage is unavailable. Sign in to Kimi in a browser or the Desktop app, then refresh." = "Общее использование недоступно. Войдите в Kimi в браузере или в приложении для компьютера и обновите.";
 "≈ %@ credits/day" = "≈ %@ кредитов/день";
+"Weekly reset" = "Еженедельный сброс";
+"G W" = "G Н";
+"C/G W" = "C/G Н";
+"Gemini weekly" = "Gemini за неделю";
+"Claude/GPT weekly" = "Claude/GPT за неделю";

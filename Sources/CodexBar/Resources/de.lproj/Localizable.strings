@@ -691,6 +691,8 @@
 /* Advanced Pane */
 "section_keyboard_shortcut" = "Tastenkombination";
 "open_menu_shortcut_title" = "Menü öffnen";
+"cycle_provider_shortcut_title" = "Anbieter durchschalten";
+"cycle_provider_shortcut_subtitle" = "Wechselt das eingeklappte Symbol bei zusammengeführten Symbolen und aktueller Auswahl. Das Menü bleibt geschlossen und Ihre App behält den Fokus.";
 "open_menu_shortcut_subtitle" = "Lösen Sie das Menü der Menüleiste von überall aus aus.";
 "record_shortcut" = "Kurzbefehl aufnehmen";
 "press_shortcut" = "Kurzbefehl wählen…";
@@ -1574,7 +1576,6 @@
 "5-hour usage" = "5-Stunden-Nutzung";
 "7-day usage" = "7-Tage-Nutzung";
 "Total usage" = "Gesamtnutzung";
-"Total usage is unavailable. Sign in to Kimi in a browser or the Desktop app, then refresh." = "Die Gesamtnutzung ist nicht verfügbar. Melden Sie sich in einem Browser oder in der Desktop-App bei Kimi an und aktualisieren Sie anschließend.";
 "claude_oauth_keychain_access_disabled" = "Der Keychain-Zugriff ist deaktiviert, daher kann CodexBar die Anmeldedaten von Claude nicht lesen.";
 "claude_oauth_keychain_access_revoked" = "CodexBar kann derzeit nicht auf die OAuth-Anmeldedaten von Claude zugreifen. Klicken Sie auf „Aktualisieren“, um den Zugriff erneut zu versuchen, oder stellen Sie die Claude-Nutzungsquelle auf CLI/Web um.";
 "claude_showing_last_known_usage" = "Letzte bekannte Nutzung wird angezeigt (erfasst: %@).";
@@ -1706,6 +1707,7 @@
 "%d DAYS" = "%d TAGE";
 "%d days" = "%d Tage";
 "%d more accounts ready" = "%d weitere Konten bereit";
+"Show fewer accounts" = "Weniger Konten anzeigen";
 "%d percent" = "%d Prozent";
 "%d subscriptions" = "%d Abonnements";
 "%d-DAY SPEND" = "%d-TAGESAUSGABEN";
@@ -2866,6 +2868,13 @@
 "TrustedRouter is rate limiting requests. Try again later." = "TrustedRouter begrenzt die Anzahl der Anfragen. Versuche es später erneut.";
 "TrustedRouter request failed. Try refreshing later." = "Die Anfrage an TrustedRouter ist fehlgeschlagen. Versuche es später erneut.";
 "TrustedRouter returned an unrecognized response. Update CodexBar and try again." = "TrustedRouter hat eine unbekannte Antwort zurückgegeben. Aktualisiere CodexBar und versuche es erneut.";
+
+"Morse" = "Morse";
+"Show Morse usage" = "Nutzung von Morse anzeigen";
+"Morse is rate limiting requests. Try again later." = "Morse begrenzt die Anzahl der Anfragen. Versuche es später erneut.";
+"Morse request failed. Try refreshing later." = "Die Anfrage an Morse ist fehlgeschlagen. Versuche es später erneut.";
+"Morse returned an unrecognized response. Update CodexBar and try again." = "Morse hat eine unbekannte Antwort zurückgegeben. Aktualisiere CodexBar und versuche es erneut.";
+
 "MiMo returned an unrecognized response. Update CodexBar and try again." = "MiMo hat eine unbekannte Antwort zurückgegeben. Aktualisiere CodexBar und versuche es erneut.";
 "China mainland" = "Festlandchina";
 "Singapore" = "Singapur";
@@ -2873,4 +2882,21 @@
 "MiMo request failed. Try refreshing later." = "Die Anfrage an MiMo ist fehlgeschlagen. Versuche es später erneut.";
 "Skip cost refresh" = "Kostenaktualisierung überspringen";
 
+/* Exclusive local cost attribution and API-price cache counterfactual. */
+"cache_savings_title" = "Cache-Ersparnis zu API-Listenpreisen";
+"cache_savings_help" = "Schätzung für dieselben Prompts als normale Eingabe zu API-Listenpreisen, unabhängig von Abogebühren. Bei unbekannter Cache-Schreibdauer gilt der Stundentarif. Anfragen ohne Preis oder API-Bepreisung sind ausgeschlossen.";
+"cache_savings_ratio" = "Ersparnis / Kosten derselben API-bepreisten Anfragen: %@×.";
+"claude_cost_directories_title" = "Lokale Kostenverzeichnisse: %@";
+"claude_cost_directories_help" = "Wähle Claude-Konfigurationsverzeichnisse, die unter „Dieser Mac“ bereits erfasst werden. Überschneidungen zwischen Konten werden abgelehnt.";
+"claude_cost_directories_invalid" = "Wähle ein erfasstes Verzeichnis, das sich nicht mit einem anderen Konto überschneidet.";
+"claude_cost_symlink" = "Dieses projects-Verzeichnis ist ein symbolischer Link. Für die Zuordnung gilt der aufgelöste Pfad.";
+"Shared" = "Geteilt";
+"Unassigned" = "Nicht zugeordnet";
+"claude_cost_unlisted_account" = "Nicht aufgeführtes Konto %@";
+"Total usage is unavailable. Sign in to Kimi in a browser or the Desktop app, then refresh." = "Die Gesamtnutzung ist nicht verfügbar. Melden Sie sich in einem Browser oder in der Desktop-App bei Kimi an und aktualisieren Sie anschließend.";
 "≈ %@ credits/day" = "≈ %@ Credits/Tag";
+"Weekly reset" = "Wöchentliche Zurücksetzung";
+"G W" = "G W";
+"C/G W" = "C/G W";
+"Gemini weekly" = "Gemini wöchentlich";
+"Claude/GPT weekly" = "Claude/GPT wöchentlich";

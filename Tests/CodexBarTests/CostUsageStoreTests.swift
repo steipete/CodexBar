@@ -956,7 +956,9 @@ extension CostUsageStoreTests {
 
 extension CostUsageStoreTests {
     private static let testedPredecessorParserHashes = [
-        "ec1741e7e7d7a118", // Released in 0.85.0; Claude/Vertex dedupe preserves native rows and checkpoints.
+        "0c3e9fb1ee09ae07", // Cache savings and provider dedupe preserve native rows and checkpoints.
+        "cdd260221e806a7a", // Main before cache savings; native rows and checkpoints are unchanged.
+        "ec1741e7e7d7a118", // Released in 0.85.0; native rows and checkpoints remain compatible.
         "0e253ad335df6daa", // Preserve rows and checkpoints when adopting native Ultrafast pricing.
         "51f8655d53d65b3d", // Current main before Terra and Luna Fast repricing.
         "ad011f05e9ab733a", // Released in 0.84.0; retain history while recalculating Fast prices.

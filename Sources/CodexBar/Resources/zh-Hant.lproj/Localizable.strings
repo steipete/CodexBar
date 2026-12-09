@@ -688,6 +688,8 @@
 "agent_session_unknown_project" = "未知專案";
 "section_keyboard_shortcut" = "快速鍵";
 "open_menu_shortcut_title" = "開啟選單";
+"cycle_provider_shortcut_title" = "循環切換供應商";
+"cycle_provider_shortcut_subtitle" = "使用合併圖示和目前選擇時，循環切換收合的圖示。選單保持關閉，焦點仍在目前 App 中。";
 "open_menu_shortcut_subtitle" = "從任意位置觸發選單列選單。";
 "record_shortcut" = "設定快速鍵";
 "press_shortcut" = "按下快速鍵";
@@ -1602,7 +1604,6 @@
 "5-hour usage" = "5 小時用量";
 "7-day usage" = "7 天用量";
 "Total usage" = "總用量";
-"Total usage is unavailable. Sign in to Kimi in a browser or the Desktop app, then refresh." = "無法取得總用量。請在瀏覽器或桌面應用程式中登入 Kimi，然後重新整理。";
 "claude_oauth_keychain_access_disabled" = "Keychain 存取已停用，因此 CodexBar 無法讀取 Claude 的登入資訊。";
 "claude_oauth_keychain_access_revoked" = "CodexBar 目前無法存取 Claude OAuth 憑證。按一下「重新整理」以重新嘗試存取，或將 Claude 使用量來源切換為 CLI/Web。";
 "claude_showing_last_known_usage" = "正在顯示於 %@ 擷取的最後已知使用量。";
@@ -1735,6 +1736,7 @@
 "%d DAYS" = "%d 天";
 "%d days" = "%d天";
 "%d more accounts ready" = "另有 %d 個帳戶可用";
+"Show fewer accounts" = "顯示較少帳戶";
 "%d subscriptions" = "%d 個訂閱";
 "%d-DAY SPEND" = "%d 天支出";
 "%d/%d days" = "%1$d/%2$d 天";
@@ -2846,6 +2848,13 @@
 "TrustedRouter is rate limiting requests. Try again later." = "TrustedRouter 正在限制請求頻率。請稍後再試。";
 "TrustedRouter request failed. Try refreshing later." = "TrustedRouter 請求失敗。請稍後嘗試重新整理。";
 "TrustedRouter returned an unrecognized response. Update CodexBar and try again." = "TrustedRouter 傳回了無法辨識的回應。請更新 CodexBar 後再試。";
+
+"Morse" = "Morse";
+"Show Morse usage" = "顯示 Morse 用量";
+"Morse is rate limiting requests. Try again later." = "Morse 正在限制請求頻率。請稍後再試。";
+"Morse request failed. Try refreshing later." = "Morse 請求失敗。請稍後嘗試重新整理。";
+"Morse returned an unrecognized response. Update CodexBar and try again." = "Morse 傳回了無法辨識的回應。請更新 CodexBar 後再試。";
+
 "MiMo returned an unrecognized response. Update CodexBar and try again." = "MiMo 傳回了無法辨識的回應。請更新 CodexBar 後再試。";
 "China mainland" = "中國大陸";
 "Singapore" = "新加坡";
@@ -2853,4 +2862,21 @@
 "MiMo request failed. Try refreshing later." = "MiMo 請求失敗。請稍後嘗試重新整理。";
 "Skip cost refresh" = "略過費用重新整理";
 
+/* Exclusive local cost attribution and API-price cache counterfactual. */
+"cache_savings_title" = "依 API 牌價估算的快取節省";
+"cache_savings_help" = "估算相同提示詞作為一般輸入依 API 牌價計費的差額，與訂閱費用分開。快取寫入時長不明時使用一小時費率。未定價或不適用 API 價格的請求不計入。";
+"cache_savings_ratio" = "節省額 / 同批請求的 API 估算費用：%@ 倍。";
+"claude_cost_directories_title" = "本機費用目錄：%@";
+"claude_cost_directories_help" = "選擇「這部 Mac」中已掃描的 Claude 設定目錄。不允許不同帳號的宣告互相重疊。";
+"claude_cost_directories_invalid" = "請選擇已掃描且不與其他帳號重疊的目錄。";
+"claude_cost_symlink" = "此 projects 目錄是符號連結。歸屬依據解析後的路徑。";
+"Shared" = "共用";
+"Unassigned" = "未指派";
+"claude_cost_unlisted_account" = "未列出的帳號 %@";
+"Total usage is unavailable. Sign in to Kimi in a browser or the Desktop app, then refresh." = "無法取得總用量。請在瀏覽器或桌面應用程式中登入 Kimi，然後重新整理。";
 "≈ %@ credits/day" = "每天約 %@ 額度";
+"Weekly reset" = "每週重設";
+"G W" = "G 週";
+"C/G W" = "C/G 週";
+"Gemini weekly" = "Gemini 每週";
+"Claude/GPT weekly" = "Claude/GPT 每週";
