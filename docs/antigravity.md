@@ -87,8 +87,15 @@ Only verified refreshed credentials reach the existing saved-account updater. Th
 under the shared config-file lock, advancing its comparison only after its own successful write. A concurrent
 writer or externally changed credential skips the best-effort update.
 The app retains its account-token and config-revision guards. The temporary home is removed on success,
-failure, and cancellation. Scoped failures retain the ambient diagnostic and allow account-scoped OAuth
-fallback; cancellation stops the pipeline. Linux keeps its existing OAuth fallback.
+failure, and cancellation. Scoped failures allow account-scoped OAuth fallback. A rejected Google bearer
+reports the saved-account sign-in error, and other scoped failures retain the ambient diagnostic.
+Cancellation stops the pipeline. Linux keeps its existing OAuth fallback.
+
+Saved Google accounts fetched through OAuth or scoped CLI reports resolve their widget owner through
+Google's userinfo endpoint using the same bearer as the quota fetch. A matching profile with a stable Google ID
+can populate Account Usage and Accounts widgets. A missing ID leaves the quota usable without assigning a widget
+owner; mismatched or rejected bearers are rejected. This widget-only identity leaves existing Cloud Sync and hook
+account identifiers unchanged. A saved bearer rejected by Google directs the user to Antigravity login.
 
 Scoped runs share the ambient runner's three-second version check, 90-second command limit, 1 MiB output
 limit, and descendant cleanup. Identity verification has a 15-second request and resource deadline.
@@ -116,7 +123,7 @@ Antigravity supports four usage data sources:
 ## When the Antigravity app is closed
 
 OAuth Cloud Code requests use the fixed compatibility identity
-`antigravity/hub/2.9.1 <darwin|linux>/<arm64|amd64>`. The shared request builder applies it to
+`antigravity/hub/2.38.0 <darwin|linux>/<arm64|amd64>`. The shared request builder applies it to
 account setup, quota summaries, and legacy model/quota fallbacks for shared and selected Google accounts,
 including the OAuth fallback after a scoped `agy` run. The external `agy` process owns its own quota requests;
 the scoped ephemeral HTTP session in CodexBar verifies identity through Google's userinfo endpoint.
@@ -169,7 +176,7 @@ be polled within the readiness deadline.
 
 - OAuth refresh form-encodes credential values, preserving literal plus signs, separators, and percent escapes.
 - Login still uses Antigravity's Google OAuth client, discovered from `Antigravity.app` or overridden with `ANTIGRAVITY_OAUTH_CLIENT_ID` and `ANTIGRAVITY_OAUTH_CLIENT_SECRET`.
-- Discovery reads the ID and secret initialized together in the language server's OAuth configuration. Antigravity 2.19.1 on Apple Silicon and Intel stores two clients in separately pooled strings; their order does not identify a pair. Among recognized records, CodexBar prefers the client used by agy's consumer sign-in, then falls back to the first matched record. Older artifacts with a single pair remain supported; ambiguous artifacts without a recognized record are rejected.
+- Discovery reads the ID and secret initialized together in the language server's OAuth configuration. Antigravity 2.19.1 on Apple Silicon and Intel stores two clients in separately pooled strings; their order does not identify a pair. Among recognized records, CodexBar prefers the client used by agy's consumer sign-in, then falls back to the first matched record. Apple Silicon discovery also supports the register allocation used by Antigravity 2.38.0. Older artifacts with a single pair remain supported; ambiguous artifacts without a recognized record are rejected.
 - Accounts previously signed in with the other client may receive `GOOGLE_TOS_NOT_SUPPORTED_BY_CLIENT` with no current tier or project. Without a saved project, CodexBar asks you to sign in again instead of displaying placeholder 100% quotas. Refresh tokens remain bound to their original client; discovery does not migrate an existing grant. The Hub request User-Agent is independent of this OAuth client selection.
 - If discovery fails or Google rejects the client with `invalid_client`, update Antigravity or set both overrides to a matching client ID and secret before retrying. These failures do not add or replace a saved account.
 - A successful login writes the latest shared credentials to `~/.codexbar/antigravity/oauth_creds.json` and upserts a token-account entry for the Google account.
@@ -541,6 +548,7 @@ of fields 9/10.
 Historical model IDs are retained; missing models stay unknown unless an unambiguous raw label maps to a
 model within the same session.
 Conflicting mappings remain unresolved. Every repeated known protobuf envelope is validated and merged.
+Each daily entry records `modelsUsed` alongside sorted `modelBreakdowns`, and the report populates full summary token totals (input, output, cache read, cache creation, reasoning, and total tokens), hour-aligned `hourly` buckets, and exact event-time `quotaSlices` for reset-day splitting.
 The supported database layout is an ordinary `gen_metadata` table with stored `idx` and `data` columns.
 Extra ordinary columns and `WITHOUT ROWID` tables are supported; views, virtual tables, and generated/hidden columns
 are rejected before querying payloads. Schema inspection and the payload scan share one read transaction.

@@ -1335,6 +1335,7 @@
 "5-hour usage" = "Uso de 5 horas";
 "7-day usage" = "Uso de 7 días";
 "Total usage" = "Uso total";
+"Total usage is unavailable. Sign in to Kimi in a browser or the Desktop app, then refresh." = "El uso total no está disponible. Inicia sesión en Kimi en un navegador o en la app de escritorio y actualiza.";
 "claude_oauth_keychain_access_disabled" = "El acceso a Keychain está desactivado, por lo que CodexBar no puede leer los datos de inicio de sesión de Claude.";
 "claude_oauth_keychain_access_revoked" = "CodexBar no puede acceder actualmente a las credenciales OAuth de Claude. Haz clic en Actualizar para volver a intentar el acceso o cambia el origen del uso de Claude a CLI/Web.";
 "claude_showing_last_known_usage" = "Mostrando el último uso conocido, capturado %@.";
@@ -1579,6 +1580,7 @@
 "Gemini CLI login is no longer supported" = "El inicio de sesión Gemini CLI ya no es compatible";
 "Gemini CLI migration" = "Migración Gemini CLI";
 "Gemini app" = "Aplicación Gemini";
+"Google requires browser verification. Open gemini.google.com/usage in your signed-in browser, then refresh." = "Google requiere una verificación en el navegador. Abre gemini.google.com/usage en el navegador donde has iniciado sesión y luego actualiza.";
 "Gemini CLI" = "Gemini CLI";
 "Gemini app limits use your browser account and are separate from Gemini CLI quotas." = "Los límites de la aplicación Gemini corresponden a tu cuenta del navegador y son independientes de las cuotas de Gemini CLI.";
 "Generated locally by CodexBar · Data through %@" = "Generado localmente por CodexBar · Datos hasta %@";
@@ -2628,9 +2630,15 @@
 "MiMo request failed. Try refreshing later." = "La solicitud a MiMo ha fallado. Intenta actualizar más tarde.";
 "Skip cost refresh" = "Omitir la actualización de costes";
 
-"Large models (monthly)" = "Modelos grandes (mensual)";
-"Google requires browser verification. Open gemini.google.com/usage in your signed-in browser, then refresh." = "Google requiere una verificación en el navegador. Abre gemini.google.com/usage en el navegador donde has iniciado sesión y luego actualiza.";
 "≈ %@ credits/day" = "≈ %@ créditos/día";
+"Mistral API mode cannot use a saved cookie account. Remove the account selection." = "El modo API de Mistral no puede usar una cuenta de cookies guardada. Quita la selección de cuenta.";
+"Set MISTRAL_API_KEY or the Mistral provider's apiKey to read allowances." = "Configura MISTRAL_API_KEY o apiKey del proveedor Mistral para consultar las cuotas.";
+"The Mistral API key is malformed." = "La clave API de Mistral tiene un formato incorrecto.";
+"Mistral rejected the API key. Check that it grants see_org_inference_usage." = "Mistral rechazó la clave API. Comprueba que tenga el permiso see_org_inference_usage.";
+"Mistral's billing API did not return usable allowances." = "La API de facturación de Mistral no devolvió cuotas utilizables.";
+"Could not reach the Mistral billing API." = "No se pudo conectar con la API de facturación de Mistral.";
+"Mistral billing budget request failed." = "Falló la solicitud del presupuesto de facturación de Mistral.";
+"Large models (monthly)" = "Modelos grandes (mensual)";
 "cycle_provider_shortcut_title" = "Alternar proveedor";
 "cycle_provider_shortcut_subtitle" = "Cambia el icono contraído con los iconos combinados y la selección actual. Mantiene el menú cerrado y el foco en tu aplicación.";
 "Show fewer accounts" = "Mostrar menos cuentas";
@@ -2649,7 +2657,6 @@
 "Shared" = "Compartido";
 "Unassigned" = "Sin asignar";
 "claude_cost_unlisted_account" = "Cuenta no incluida %@";
-"Total usage is unavailable. Sign in to Kimi in a browser or the Desktop app, then refresh." = "El uso total no está disponible. Inicia sesión en Kimi en un navegador o en la app de escritorio y actualiza.";
 "Weekly reset" = "Restablecimiento semanal";
 "G W" = "G S";
 "C/G W" = "C/G S";
