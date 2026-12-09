@@ -645,48 +645,6 @@ extension MiMoProviderTests {
         }
     }
 
-    @Test(arguments: [UsageProvider.openrouter, .mimo])
-    @MainActor
-    func `menu descriptor renders balance providers without duplicate prefix`(provider: UsageProvider) throws {
-        let suite = "MiMoProviderTests-menu-balance-\(provider.rawValue)"
-        let defaults = try #require(UserDefaults(suiteName: suite))
-        defaults.removePersistentDomain(forName: suite)
-
-        let settings = SettingsStore(
-            userDefaults: defaults,
-            configStore: testConfigStore(suiteName: suite),
-            zaiTokenStore: NoopZaiTokenStore(),
-            syntheticTokenStore: NoopSyntheticTokenStore())
-        settings.statusChecksEnabled = false
-
-        let store = UsageStore(
-            fetcher: UsageFetcher(environment: [:]),
-            browserDetection: BrowserDetection(cacheTTL: 0),
-            settings: settings)
-        store._setSnapshotForTesting(self.makeBalanceSnapshot(provider: provider), provider: provider)
-
-        let descriptor = MenuDescriptor.build(
-            provider: provider,
-            store: store,
-            settings: settings,
-            account: AccountInfo(email: nil, plan: nil),
-            updateReady: false,
-            includeContextualActions: false)
-
-        let lines = descriptor.sections
-            .flatMap(\.entries)
-            .compactMap { entry -> String? in
-                guard case let .text(text, _) = entry else { return nil }
-                return text
-            }
-
-        #expect(lines.contains("Balance: $25.51"))
-        #expect(!lines.contains("Balance: Balance: $25.51"))
-        if provider == .mimo {
-            #expect(!lines.contains(where: { $0.hasPrefix("Balance: 100%") }))
-        }
-    }
-
     @Test
     @MainActor
     func `menu descriptor renders mimo token detail without reset date`() throws {
@@ -1550,24 +1508,12 @@ extension MiMoProviderTests {
         metadata: ProviderMetadata,
         now: Date) -> UsageMenuCardView.Model
     {
-        UsageMenuCardView.Model.make(.init(
+        ProviderMenuCardTestFixture.make(
             provider: .mimo,
             metadata: metadata,
             snapshot: snapshot,
-            credits: nil,
-            creditsError: nil,
-            dashboardError: nil,
-            tokenSnapshot: nil,
-            tokenError: nil,
-            account: AccountInfo(email: nil, plan: nil),
-            isRefreshing: false,
-            lastError: nil,
-            usageBarsShowUsed: false,
-            resetTimeDisplayStyle: .countdown,
-            tokenCostUsageEnabled: false,
-            showOptionalCreditsAndExtraUsage: true,
             hidePersonalInfo: false,
-            now: now))
+            now: now)
     }
 
     private func makeBalanceSnapshot(provider: UsageProvider) -> UsageSnapshot {

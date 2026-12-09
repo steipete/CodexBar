@@ -15,45 +15,16 @@ struct DeepSeekUsageCostParserTests {
 
     @Test
     func `amount parser decodes total and days`() throws {
-        let json = """
-        {
-          "code": 0,
-          "msg": "",
-          "data": {
-            "biz_code": 0,
-            "biz_msg": "",
-            "biz_data": {
-              "total": [
-                {
-                  "model": "deepseek-v4-flash",
-                  "usage": [
-                    {"type": "PROMPT_CACHE_HIT_TOKEN", "amount": "100686720"},
-                    {"type": "PROMPT_CACHE_MISS_TOKEN", "amount": "1305432"},
-                    {"type": "RESPONSE_TOKEN", "amount": "656338"},
-                    {"type": "REQUEST", "amount": "1212"}
-                  ]
-                }
-              ],
-              "days": [
-                {
-                  "date": "2026-05-26",
-                  "data": [
-                    {
-                      "model": "deepseek-v4-flash",
-                      "usage": [
-                        {"type": "PROMPT_CACHE_HIT_TOKEN", "amount": "100686720"},
-                        {"type": "PROMPT_CACHE_MISS_TOKEN", "amount": "1305432"},
-                        {"type": "RESPONSE_TOKEN", "amount": "656338"},
-                        {"type": "REQUEST", "amount": "1212"}
-                      ]
-                    }
-                  ]
-                }
-              ]
-            }
-          }
-        }
-        """
+        let json = try Self.payload(
+            models: [
+                Self.model(usage: [
+                    ("PROMPT_CACHE_HIT_TOKEN", "100686720"),
+                    ("PROMPT_CACHE_MISS_TOKEN", "1305432"),
+                    ("RESPONSE_TOKEN", "656338"),
+                    ("REQUEST", "1212"),
+                ]),
+            ],
+            includeDay: true)
         let payload = try DeepSeekUsageCostParser.decodeAmountPayload(data: Data(json.utf8))
         #expect(payload.code == 0)
         #expect(payload.data?.bizCode == 0)
@@ -82,48 +53,17 @@ struct DeepSeekUsageCostParserTests {
 
     @Test
     func `cost parser decodes total, days, and currency`() throws {
-        let json = """
-        {
-          "code": 0,
-          "msg": "",
-          "data": {
-            "biz_code": 0,
-            "biz_msg": "",
-            "biz_data": [
-              {
-                "total": [
-                  {
-                    "model": "deepseek-v4-flash",
-                    "usage": [
-                      {"type": "PROMPT_CACHE_HIT_TOKEN", "amount": "2.0137344000000000"},
-                      {"type": "PROMPT_CACHE_MISS_TOKEN", "amount": "1.3054320000000000"},
-                      {"type": "RESPONSE_TOKEN", "amount": "1.3126760000000000"},
-                      {"type": "REQUEST", "amount": "0"}
-                    ]
-                  }
-                ],
-                "days": [
-                  {
-                    "date": "2026-05-26",
-                    "data": [
-                      {
-                        "model": "deepseek-v4-flash",
-                        "usage": [
-                          {"type": "PROMPT_CACHE_HIT_TOKEN", "amount": "2.0137344000000000"},
-                          {"type": "PROMPT_CACHE_MISS_TOKEN", "amount": "1.3054320000000000"},
-                          {"type": "RESPONSE_TOKEN", "amount": "1.3126760000000000"},
-                          {"type": "REQUEST", "amount": "0"}
-                        ]
-                      }
-                    ]
-                  }
-                ],
-                "currency": "CNY"
-              }
-            ]
-          }
-        }
-        """
+        let json = try Self.payload(
+            models: [
+                Self.model(usage: [
+                    ("PROMPT_CACHE_HIT_TOKEN", "2.0137344000000000"),
+                    ("PROMPT_CACHE_MISS_TOKEN", "1.3054320000000000"),
+                    ("RESPONSE_TOKEN", "1.3126760000000000"),
+                    ("REQUEST", "0"),
+                ]),
+            ],
+            includeDay: true,
+            currency: "CNY")
         let payload = try DeepSeekUsageCostParser.decodeCostPayload(data: Data(json.utf8))
         #expect(payload.code == 0)
         #expect(payload.data?.bizCode == 0)
@@ -155,28 +95,14 @@ struct DeepSeekUsageCostParserTests {
 
     @Test
     func `string token parsing works`() throws {
-        let json = """
-        {
-          "code": 0,
-          "msg": "",
-          "data": {
-            "biz_code": 0,
-            "biz_msg": "",
-            "biz_data": {
-              "total": [
-                {
-                  "model": "deepseek-v4-flash",
-                  "usage": [
-                    {"type": "PROMPT_CACHE_HIT_TOKEN", "amount": "100686720"},
-                    {"type": "RESPONSE_TOKEN", "amount": "656338"}
-                  ]
-                }
-              ],
-              "days": []
-            }
-          }
-        }
-        """
+        let json = try Self.payload(
+            models: [
+                Self.model(usage: [
+                    ("PROMPT_CACHE_HIT_TOKEN", "100686720"),
+                    ("RESPONSE_TOKEN", "656338"),
+                ]),
+            ],
+            includeDay: false)
         let payload = try DeepSeekUsageCostParser.decodeAmountPayload(data: Data(json.utf8))
         #expect(payload.data?.bizData?.total?[0].usage?[0].type == "PROMPT_CACHE_HIT_TOKEN")
         #expect(payload.data?.bizData?.total?[0].usage?[0].amount == "100686720")
@@ -184,30 +110,14 @@ struct DeepSeekUsageCostParserTests {
 
     @Test
     func `decimal cost parsing works`() throws {
-        let json = """
-        {
-          "code": 0,
-          "msg": "",
-          "data": {
-            "biz_code": 0,
-            "biz_msg": "",
-            "biz_data": [
-              {
-                "total": [
-                  {
-                    "model": "deepseek-v4-flash",
-                    "usage": [
-                      {"type": "PROMPT_CACHE_HIT_TOKEN", "amount": "2.0137344000000000"}
-                    ]
-                  }
-                ],
-                "days": [],
-                "currency": "CNY"
-              }
-            ]
-          }
-        }
-        """
+        let json = try Self.payload(
+            models: [
+                Self.model(usage: [
+                    ("PROMPT_CACHE_HIT_TOKEN", "2.0137344000000000"),
+                ]),
+            ],
+            includeDay: false,
+            currency: "CNY")
         let payload = try DeepSeekUsageCostParser.decodeCostPayload(data: Data(json.utf8))
         #expect(payload.data?.bizData?[0].total?[0].usage?[0].amount == "2.0137344000000000")
     }
@@ -216,88 +126,28 @@ struct DeepSeekUsageCostParserTests {
 
     @Test
     func `aggregation computes today token totals`() throws {
-        let amountJSON = """
-        {
-          "code": 0,
-          "msg": "",
-          "data": {
-            "biz_code": 0,
-            "biz_msg": "",
-            "biz_data": {
-              "total": [
-                {
-                  "model": "deepseek-v4-flash",
-                  "usage": [
-                    {"type": "PROMPT_CACHE_HIT_TOKEN", "amount": "100686720"},
-                    {"type": "PROMPT_CACHE_MISS_TOKEN", "amount": "1305432"},
-                    {"type": "RESPONSE_TOKEN", "amount": "656338"},
-                    {"type": "REQUEST", "amount": "1212"}
-                  ]
-                }
-              ],
-              "days": [
-                {
-                  "date": "2026-05-26",
-                  "data": [
-                    {
-                      "model": "deepseek-v4-flash",
-                      "usage": [
-                        {"type": "PROMPT_CACHE_HIT_TOKEN", "amount": "100686720"},
-                        {"type": "PROMPT_CACHE_MISS_TOKEN", "amount": "1305432"},
-                        {"type": "RESPONSE_TOKEN", "amount": "656338"},
-                        {"type": "REQUEST", "amount": "1212"}
-                      ]
-                    }
-                  ]
-                }
-              ]
-            }
-          }
-        }
-        """
+        let amountJSON = try Self.payload(
+            models: [
+                Self.model(usage: [
+                    ("PROMPT_CACHE_HIT_TOKEN", "100686720"),
+                    ("PROMPT_CACHE_MISS_TOKEN", "1305432"),
+                    ("RESPONSE_TOKEN", "656338"),
+                    ("REQUEST", "1212"),
+                ]),
+            ],
+            includeDay: true)
 
-        let costJSON = """
-        {
-          "code": 0,
-          "msg": "",
-          "data": {
-            "biz_code": 0,
-            "biz_msg": "",
-            "biz_data": [
-              {
-                "total": [
-                  {
-                    "model": "deepseek-v4-flash",
-                    "usage": [
-                      {"type": "PROMPT_CACHE_HIT_TOKEN", "amount": "2.0137344000000000"},
-                      {"type": "PROMPT_CACHE_MISS_TOKEN", "amount": "1.3054320000000000"},
-                      {"type": "RESPONSE_TOKEN", "amount": "1.3126760000000000"},
-                      {"type": "REQUEST", "amount": "0"}
-                    ]
-                  }
-                ],
-                "days": [
-                  {
-                    "date": "2026-05-26",
-                    "data": [
-                      {
-                        "model": "deepseek-v4-flash",
-                        "usage": [
-                          {"type": "PROMPT_CACHE_HIT_TOKEN", "amount": "2.0137344000000000"},
-                          {"type": "PROMPT_CACHE_MISS_TOKEN", "amount": "1.3054320000000000"},
-                          {"type": "RESPONSE_TOKEN", "amount": "1.3126760000000000"},
-                          {"type": "REQUEST", "amount": "0"}
-                        ]
-                      }
-                    ]
-                  }
-                ],
-                "currency": "CNY"
-              }
-            ]
-          }
-        }
-        """
+        let costJSON = try Self.payload(
+            models: [
+                Self.model(usage: [
+                    ("PROMPT_CACHE_HIT_TOKEN", "2.0137344000000000"),
+                    ("PROMPT_CACHE_MISS_TOKEN", "1.3054320000000000"),
+                    ("RESPONSE_TOKEN", "1.3126760000000000"),
+                    ("REQUEST", "0"),
+                ]),
+            ],
+            includeDay: true,
+            currency: "CNY")
 
         let summary = try DeepSeekUsageFetcher._parseUsageSummaryForTesting(
             amountData: Data(amountJSON.utf8),
@@ -313,58 +163,19 @@ struct DeepSeekUsageCostParserTests {
 
     @Test
     func `aggregation uses injected now and calendar for today bucket`() throws {
-        let amountJSON = """
-        {
-          "code": 0,
-          "msg": "",
-          "data": {
-            "biz_code": 0,
-            "biz_msg": "",
-            "biz_data": {
-              "total": [
-                {
-                  "model": "deepseek-v4-flash",
-                  "usage": [
-                    {"type": "PROMPT_CACHE_HIT_TOKEN", "amount": "100"},
-                    {"type": "REQUEST", "amount": "1"}
-                  ]
-                }
-              ],
-              "days": [
-                {
-                  "date": "2026-05-26",
-                  "data": [
-                    {
-                      "model": "deepseek-v4-flash",
-                      "usage": [
-                        {"type": "PROMPT_CACHE_HIT_TOKEN", "amount": "100"},
-                        {"type": "REQUEST", "amount": "1"}
-                      ]
-                    }
-                  ]
-                }
-              ]
-            }
-          }
-        }
-        """
-        let costJSON = """
-        {
-          "code": 0,
-          "msg": "",
-          "data": {
-            "biz_code": 0,
-            "biz_msg": "",
-            "biz_data": [
-              {
-                "total": [],
-                "days": [],
-                "currency": "CNY"
-              }
-            ]
-          }
-        }
-        """
+        let amountJSON = try Self.payload(
+            models: [
+                Self.model(usage: [
+                    ("PROMPT_CACHE_HIT_TOKEN", "100"),
+                    ("REQUEST", "1"),
+                ]),
+            ],
+            includeDay: true)
+        let costJSON = try Self.payload(
+            models: [
+            ],
+            includeDay: false,
+            currency: "CNY")
 
         var nextMonthUTC = Calendar(identifier: .gregorian)
         nextMonthUTC.timeZone = TimeZone(identifier: "UTC") ?? .current
@@ -382,80 +193,24 @@ struct DeepSeekUsageCostParserTests {
 
     @Test
     func `aggregation computes today cost totals`() throws {
-        let amountJSON = """
-        {
-          "code": 0,
-          "msg": "",
-          "data": {
-            "biz_code": 0,
-            "biz_msg": "",
-            "biz_data": {
-              "total": [
-                {
-                  "model": "deepseek-v4-flash",
-                  "usage": [
-                    {"type": "PROMPT_CACHE_HIT_TOKEN", "amount": "100686720"},
-                    {"type": "RESPONSE_TOKEN", "amount": "656338"}
-                  ]
-                }
-              ],
-              "days": [
-                {
-                  "date": "2026-05-26",
-                  "data": [
-                    {
-                      "model": "deepseek-v4-flash",
-                      "usage": [
-                        {"type": "PROMPT_CACHE_HIT_TOKEN", "amount": "100686720"},
-                        {"type": "RESPONSE_TOKEN", "amount": "656338"}
-                      ]
-                    }
-                  ]
-                }
-              ]
-            }
-          }
-        }
-        """
+        let amountJSON = try Self.payload(
+            models: [
+                Self.model(usage: [
+                    ("PROMPT_CACHE_HIT_TOKEN", "100686720"),
+                    ("RESPONSE_TOKEN", "656338"),
+                ]),
+            ],
+            includeDay: true)
 
-        let costJSON = """
-        {
-          "code": 0,
-          "msg": "",
-          "data": {
-            "biz_code": 0,
-            "biz_msg": "",
-            "biz_data": [
-              {
-                "total": [
-                  {
-                    "model": "deepseek-v4-flash",
-                    "usage": [
-                      {"type": "PROMPT_CACHE_HIT_TOKEN", "amount": "2.0137344000000000"},
-                      {"type": "RESPONSE_TOKEN", "amount": "1.3126760000000000"}
-                    ]
-                  }
-                ],
-                "days": [
-                  {
-                    "date": "2026-05-26",
-                    "data": [
-                      {
-                        "model": "deepseek-v4-flash",
-                        "usage": [
-                          {"type": "PROMPT_CACHE_HIT_TOKEN", "amount": "2.0137344000000000"},
-                          {"type": "RESPONSE_TOKEN", "amount": "1.3126760000000000"}
-                        ]
-                      }
-                    ]
-                  }
-                ],
-                "currency": "CNY"
-              }
-            ]
-          }
-        }
-        """
+        let costJSON = try Self.payload(
+            models: [
+                Self.model(usage: [
+                    ("PROMPT_CACHE_HIT_TOKEN", "2.0137344000000000"),
+                    ("RESPONSE_TOKEN", "1.3126760000000000"),
+                ]),
+            ],
+            includeDay: true,
+            currency: "CNY")
 
         let summary = try DeepSeekUsageFetcher._parseUsageSummaryForTesting(
             amountData: Data(amountJSON.utf8),
@@ -469,56 +224,26 @@ struct DeepSeekUsageCostParserTests {
 
     @Test
     func `aggregation computes model and category breakdown`() throws {
-        let amountJSON = """
-        {
-          "code": 0,
-          "msg": "",
-          "data": {
-            "biz_code": 0,
-            "biz_msg": "",
-            "biz_data": {
-              "total": [
-                {
-                  "model": "deepseek-v4-flash",
-                  "usage": [
-                    {"type": "PROMPT_CACHE_HIT_TOKEN", "amount": "100686720"},
-                    {"type": "PROMPT_CACHE_MISS_TOKEN", "amount": "1305432"},
-                    {"type": "RESPONSE_TOKEN", "amount": "656338"}
-                  ]
-                }
-              ],
-              "days": []
-            }
-          }
-        }
-        """
+        let amountJSON = try Self.payload(
+            models: [
+                Self.model(usage: [
+                    ("PROMPT_CACHE_HIT_TOKEN", "100686720"),
+                    ("PROMPT_CACHE_MISS_TOKEN", "1305432"),
+                    ("RESPONSE_TOKEN", "656338"),
+                ]),
+            ],
+            includeDay: false)
 
-        let costJSON = """
-        {
-          "code": 0,
-          "msg": "",
-          "data": {
-            "biz_code": 0,
-            "biz_msg": "",
-            "biz_data": [
-              {
-                "total": [
-                  {
-                    "model": "deepseek-v4-flash",
-                    "usage": [
-                      {"type": "PROMPT_CACHE_HIT_TOKEN", "amount": "2.0137344000000000"},
-                      {"type": "PROMPT_CACHE_MISS_TOKEN", "amount": "1.3054320000000000"},
-                      {"type": "RESPONSE_TOKEN", "amount": "1.3126760000000000"}
-                    ]
-                  }
-                ],
-                "days": [],
-                "currency": "CNY"
-              }
-            ]
-          }
-        }
-        """
+        let costJSON = try Self.payload(
+            models: [
+                Self.model(usage: [
+                    ("PROMPT_CACHE_HIT_TOKEN", "2.0137344000000000"),
+                    ("PROMPT_CACHE_MISS_TOKEN", "1.3054320000000000"),
+                    ("RESPONSE_TOKEN", "1.3126760000000000"),
+                ]),
+            ],
+            includeDay: false,
+            currency: "CNY")
 
         let summary = try DeepSeekUsageFetcher._parseUsageSummaryForTesting(
             amountData: Data(amountJSON.utf8),
@@ -546,56 +271,26 @@ struct DeepSeekUsageCostParserTests {
 
     @Test
     func `unknown usage types are ignored safely`() throws {
-        let amountJSON = """
-        {
-          "code": 0,
-          "msg": "",
-          "data": {
-            "biz_code": 0,
-            "biz_msg": "",
-            "biz_data": {
-              "total": [
-                {
-                  "model": "deepseek-v4-flash",
-                  "usage": [
-                    {"type": "PROMPT_CACHE_HIT_TOKEN", "amount": "100"},
-                    {"type": "UNKNOWN_TYPE", "amount": "999"},
-                    {"type": "RESPONSE_TOKEN", "amount": "200"}
-                  ]
-                }
-              ],
-              "days": []
-            }
-          }
-        }
-        """
+        let amountJSON = try Self.payload(
+            models: [
+                Self.model(usage: [
+                    ("PROMPT_CACHE_HIT_TOKEN", "100"),
+                    ("UNKNOWN_TYPE", "999"),
+                    ("RESPONSE_TOKEN", "200"),
+                ]),
+            ],
+            includeDay: false)
 
-        let costJSON = """
-        {
-          "code": 0,
-          "msg": "",
-          "data": {
-            "biz_code": 0,
-            "biz_msg": "",
-            "biz_data": [
-              {
-                "total": [
-                  {
-                    "model": "deepseek-v4-flash",
-                    "usage": [
-                      {"type": "PROMPT_CACHE_HIT_TOKEN", "amount": "1.0"},
-                      {"type": "UNKNOWN_TYPE", "amount": "99.0"},
-                      {"type": "RESPONSE_TOKEN", "amount": "2.0"}
-                    ]
-                  }
-                ],
-                "days": [],
-                "currency": "CNY"
-              }
-            ]
-          }
-        }
-        """
+        let costJSON = try Self.payload(
+            models: [
+                Self.model(usage: [
+                    ("PROMPT_CACHE_HIT_TOKEN", "1.0"),
+                    ("UNKNOWN_TYPE", "99.0"),
+                    ("RESPONSE_TOKEN", "2.0"),
+                ]),
+            ],
+            includeDay: false,
+            currency: "CNY")
 
         let summary = try DeepSeekUsageFetcher._parseUsageSummaryForTesting(
             amountData: Data(amountJSON.utf8),
@@ -612,7 +307,7 @@ struct DeepSeekUsageCostParserTests {
     // MARK: - Error Handling
 
     @Test
-    func `missing fields fails closed`() {
+    func `missing fields fails closed`() throws {
         let amountJSON = """
         {
           "code": 0,
@@ -621,23 +316,11 @@ struct DeepSeekUsageCostParserTests {
         }
         """
 
-        let costJSON = """
-        {
-          "code": 0,
-          "msg": "",
-          "data": {
-            "biz_code": 0,
-            "biz_msg": "",
-            "biz_data": [
-              {
-                "total": [],
-                "days": [],
-                "currency": "CNY"
-              }
-            ]
-          }
-        }
-        """
+        let costJSON = try Self.payload(
+            models: [
+            ],
+            includeDay: false,
+            currency: "CNY")
 
         #expect {
             _ = try DeepSeekUsageFetcher._parseUsageSummaryForTesting(
@@ -652,7 +335,7 @@ struct DeepSeekUsageCostParserTests {
     }
 
     @Test
-    func `non-zero biz_code fails closed`() {
+    func `non-zero biz_code fails closed`() throws {
         let amountJSON = """
         {
           "code": 0,
@@ -668,23 +351,11 @@ struct DeepSeekUsageCostParserTests {
         }
         """
 
-        let costJSON = """
-        {
-          "code": 0,
-          "msg": "",
-          "data": {
-            "biz_code": 0,
-            "biz_msg": "",
-            "biz_data": [
-              {
-                "total": [],
-                "days": [],
-                "currency": "CNY"
-              }
-            ]
-          }
-        }
-        """
+        let costJSON = try Self.payload(
+            models: [
+            ],
+            includeDay: false,
+            currency: "CNY")
 
         #expect {
             _ = try DeepSeekUsageFetcher._parseUsageSummaryForTesting(
@@ -712,38 +383,16 @@ struct DeepSeekUsageCostParserTests {
 
     @Test
     func `empty days array works`() throws {
-        let amountJSON = """
-        {
-          "code": 0,
-          "msg": "",
-          "data": {
-            "biz_code": 0,
-            "biz_msg": "",
-            "biz_data": {
-              "total": [],
-              "days": []
-            }
-          }
-        }
-        """
+        let amountJSON = try Self.payload(
+            models: [
+            ],
+            includeDay: false)
 
-        let costJSON = """
-        {
-          "code": 0,
-          "msg": "",
-          "data": {
-            "biz_code": 0,
-            "biz_msg": "",
-            "biz_data": [
-              {
-                "total": [],
-                "days": [],
-                "currency": "CNY"
-              }
-            ]
-          }
-        }
-        """
+        let costJSON = try Self.payload(
+            models: [
+            ],
+            includeDay: false,
+            currency: "CNY")
 
         let summary = try DeepSeekUsageFetcher._parseUsageSummaryForTesting(
             amountData: Data(amountJSON.utf8),
@@ -760,88 +409,32 @@ struct DeepSeekUsageCostParserTests {
 
     @Test
     func `multiple models works`() throws {
-        let amountJSON = """
-        {
-          "code": 0,
-          "msg": "",
-          "data": {
-            "biz_code": 0,
-            "biz_msg": "",
-            "biz_data": {
-              "total": [
-                {
-                  "model": "deepseek-v4-flash",
-                  "usage": [
-                    {"type": "PROMPT_CACHE_HIT_TOKEN", "amount": "100"},
-                    {"type": "RESPONSE_TOKEN", "amount": "50"}
-                  ]
-                },
-                {
-                  "model": "deepseek-chat",
-                  "usage": [
-                    {"type": "PROMPT_CACHE_HIT_TOKEN", "amount": "200"},
-                    {"type": "RESPONSE_TOKEN", "amount": "100"}
-                  ]
-                }
-              ],
-              "days": [
-                {
-                  "date": "2026-05-26",
-                  "data": [
-                    {
-                      "model": "deepseek-v4-flash",
-                      "usage": [
-                        {"type": "PROMPT_CACHE_HIT_TOKEN", "amount": "100"},
-                        {"type": "RESPONSE_TOKEN", "amount": "50"}
-                      ]
-                    },
-                    {
-                      "model": "deepseek-chat",
-                      "usage": [
-                        {"type": "PROMPT_CACHE_HIT_TOKEN", "amount": "200"},
-                        {"type": "RESPONSE_TOKEN", "amount": "100"}
-                      ]
-                    }
-                  ]
-                }
-              ]
-            }
-          }
-        }
-        """
+        let amountJSON = try Self.payload(
+            models: [
+                Self.model(usage: [
+                    ("PROMPT_CACHE_HIT_TOKEN", "100"),
+                    ("RESPONSE_TOKEN", "50"),
+                ]),
+                Self.model(usage: [
+                    ("PROMPT_CACHE_HIT_TOKEN", "200"),
+                    ("RESPONSE_TOKEN", "100"),
+                ], name: "deepseek-chat"),
+            ],
+            includeDay: true)
 
-        let costJSON = """
-        {
-          "code": 0,
-          "msg": "",
-          "data": {
-            "biz_code": 0,
-            "biz_msg": "",
-            "biz_data": [
-              {
-                "total": [
-                  {
-                    "model": "deepseek-v4-flash",
-                    "usage": [
-                      {"type": "PROMPT_CACHE_HIT_TOKEN", "amount": "1.0"},
-                      {"type": "RESPONSE_TOKEN", "amount": "0.5"}
-                    ]
-                  },
-                  {
-                    "model": "deepseek-chat",
-                    "usage": [
-                      {"type": "PROMPT_CACHE_HIT_TOKEN", "amount": "2.0"},
-                      {"type": "RESPONSE_TOKEN", "amount": "1.0"}
-                    ]
-                  }
-                ],
-                "days": [],
-                "currency": "CNY"
-              }
-            ]
-          }
-        }
-        """
+        let costJSON = try Self.payload(
+            models: [
+                Self.model(usage: [
+                    ("PROMPT_CACHE_HIT_TOKEN", "1.0"),
+                    ("RESPONSE_TOKEN", "0.5"),
+                ]),
+                Self.model(usage: [
+                    ("PROMPT_CACHE_HIT_TOKEN", "2.0"),
+                    ("RESPONSE_TOKEN", "1.0"),
+                ], name: "deepseek-chat"),
+            ],
+            includeDay: false,
+            currency: "CNY")
 
         let summary = try DeepSeekUsageFetcher._parseUsageSummaryForTesting(
             amountData: Data(amountJSON.utf8),
@@ -968,6 +561,31 @@ extension DeepSeekUsageCostParserTests {
             calendar: self.fixtureCalendar)
         #expect(summary.currency == "USD")
         #expect(summary.todayCost == 1)
+    }
+
+    private static func model(
+        usage: [(String, String)],
+        name: String = "deepseek-v4-flash") -> [String: Any]
+    {
+        ["model": name, "usage": usage.map { ["type": $0.0, "amount": $0.1] }]
+    }
+
+    private static func payload(
+        models: [[String: Any]],
+        includeDay: Bool,
+        currency: String? = nil) throws -> String
+    {
+        var data: [String: Any] = [
+            "total": models,
+            "days": includeDay ? [["date": "2026-05-26", "data": models]] : [],
+        ]
+        if let currency { data["currency"] = currency }
+        let businessData: Any = currency == nil ? data : [data]
+        let envelope: [String: Any] = [
+            "code": 0, "msg": "",
+            "data": ["biz_code": 0, "biz_msg": "", "biz_data": businessData],
+        ]
+        return try #require(String(data: JSONSerialization.data(withJSONObject: envelope), encoding: .utf8))
     }
 }
 

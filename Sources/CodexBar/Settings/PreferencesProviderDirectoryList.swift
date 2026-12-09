@@ -5,6 +5,7 @@ import SwiftUI
 struct ProviderSettingsDirectoryListRowView: View {
     let descriptor: ProviderSettingsDirectoryListDescriptor
     @Binding private var paths: [String]
+    @State private var validationMessage: String?
 
     init(descriptor: ProviderSettingsDirectoryListDescriptor) {
         self.descriptor = descriptor
@@ -21,6 +22,7 @@ struct ProviderSettingsDirectoryListRowView: View {
                         .help(path)
                     Spacer(minLength: 8)
                     Button(L("Remove")) {
+                        self.validationMessage = nil
                         self.paths.removeAll { $0 == path }
                     }
                     .controlSize(.small)
@@ -40,13 +42,21 @@ struct ProviderSettingsDirectoryListRowView: View {
                     for url in panel.urls where !paths.contains(url.path) {
                         paths.append(url.path)
                     }
-                    self.paths = paths
+                    if let error = self.descriptor.validationError?(paths) {
+                        self.validationMessage = error
+                    } else {
+                        self.validationMessage = nil
+                        self.paths = paths
+                    }
                 }
             }
         } header: {
             Text(L(self.descriptor.title))
         } footer: {
             SettingsSectionFooter(L(self.descriptor.subtitle))
+            if let validationMessage {
+                Text(validationMessage).foregroundStyle(.orange)
+            }
         }
     }
 }
