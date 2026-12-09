@@ -114,7 +114,7 @@ package enum CodexAdditionalRateLimitMapper {
 
     private static func windowID(for entry: CodexUsageResponse.AdditionalRateLimit) -> String? {
         guard let source = self.firstNonEmpty(entry.meteredFeature, entry.limitName) else { return nil }
-        let slug = self.slug(source)
+        let slug = TextParsing.slug(source)
         return slug.isEmpty ? nil : "codex-\(slug)"
     }
 
@@ -134,20 +134,5 @@ package enum CodexAdditionalRateLimitMapper {
             if let trimmed, !trimmed.isEmpty { return trimmed }
         }
         return nil
-    }
-
-    private static func slug(_ value: String) -> String {
-        var result = ""
-        var lastWasDash = false
-        for scalar in value.lowercased().unicodeScalars {
-            if CharacterSet.alphanumerics.contains(scalar) {
-                result.unicodeScalars.append(scalar)
-                lastWasDash = false
-            } else if !lastWasDash {
-                result.append("-")
-                lastWasDash = true
-            }
-        }
-        return result.trimmingCharacters(in: CharacterSet(charactersIn: "-"))
     }
 }
