@@ -311,10 +311,6 @@ struct MiniMaxCodingPlanFetchStrategy: ProviderFetchStrategy {
         throw MiniMaxSettingsError.missingCookie
     }
 
-    func shouldFallback(on _: Error, context _: ProviderFetchContext) -> Bool {
-        false
-    }
-
     static func allowsBrowserCookieImport(context: ProviderFetchContext) -> Bool {
         // The shared cookie gate keeps automatic recovery noninteractive.
         context.runtime == .app && (context.settings?.minimax?.cookieSource ?? .auto) == .auto
