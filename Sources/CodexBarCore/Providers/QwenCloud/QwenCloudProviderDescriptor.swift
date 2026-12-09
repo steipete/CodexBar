@@ -79,7 +79,7 @@ public enum QwenCloudProviderDescriptor {
         switch context.sourceMode {
         case .auto, .web:
             return [QwenCloudTeamFetchStrategy(), QwenCloudWebFetchStrategy()]
-        case .api, .cli, .oauth:
+        case .api, .cli, .oauth, .statusline:
             return []
         }
     }
@@ -140,10 +140,6 @@ struct QwenCloudWebFetchStrategy: ProviderFetchStrategy {
             throw error
             #endif
         }
-    }
-
-    func shouldFallback(on _: Error, context _: ProviderFetchContext) -> Bool {
-        false
     }
 
     func diagnostic(forPriorFailure error: Error) -> String? {

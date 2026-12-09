@@ -40,7 +40,6 @@
 "(System)" = "(سیستم)";
 "30d" = "30 روز";
 "7d" = "7 روز";
-"A managed Codex login is already running. Wait for it to finish before adding " = "یک ورود Codex مدیریت شده هم اکنون در حال اجرا است. صبر کنید تا تمام شود و بعد   را اضافه کنید";
 "API key" = "کلید API";
 
 /* Future AGI provider */
@@ -66,14 +65,10 @@
 "All" = "همه";
 "Always allow prompts" = "همیشه اجازه دهید پرامپت ها";
 "Animation pattern" = "الگوی انیمیشن";
-"Antigravity login is managed in the app" = "ورود Antigravity در اپلیکیشن مدیریت می شود";
-"Applies only to the Security.framework OAuth keychain reader." = "فقط برای Security.framework OAuth خواننده جاکلیدی کاربرد دارد.";
 "Alternatively, set a custom path in Settings." = "یا در تنظیمات یک مسیر سفارشی تعیین کنید.";
 "Auto falls back to the next source if the preferred one fails." = "اگر منبع ترجیحی خراب شود، خودکار به منبع بعدی برمی گردد.";
 "Auto uses API first, then falls back to CLI on auth failures." = "خودکار اول از API استفاده می کند، سپس در صورت خطاهای احراز هویت به CLI برمی گردد.";
 "Auto-detect" = "تشخیص خودکار";
-"Auto-refresh is off; use the menu's Refresh command." = "تازه سازی خودکار خاموش است؛ از فرمان تازه سازی منو استفاده کنید.";
-"Auto-refresh: hourly · Timeout: 10m" = "بازخوانی خودکار: ساعتی · مهلت: 10m";
 "Automatic" = "اتوماتیک";
 "Automatic imports browser cookies and WorkOS tokens." = "به طور خودکار کوکی های مرورگر و توکن های WorkOS را وارد می کند.";
 "Automatic imports browser cookies and local storage tokens." = "به طور خودکار کوکی های مرورگر و توکن های ذخیره سازی محلی را وارد می کند.";
@@ -85,10 +80,6 @@
 "Automatic imports browser cookies or stored sessions." = "به طور خودکار کوکی های مرورگر یا جلسات ذخیره شده را وارد می کند.";
 "Automatic imports browser cookies." = "کوکی های مرورگر را به صورت خودکار وارد می کند.";
 "Automatically imports browser session cookie." = "به طور خودکار کوکی نشست مرورگر را وارد می کند.";
-"Automatically opens CodexBar when you start your Mac." = "وقتی مک را روشن می کنید، CodexBar به طور خودکار باز می شود.";
-"Automation" = "اتوماسیون";
-"Average (\\(label1) + \\(label2))" = "میانگین (\\(label1) + \\(label2))";
-"Average (\\(metadata.sessionLabel) + \\(metadata.weeklyLabel))" = "میانگین (\\(metadata.sessionLabel) + \\(metadata.weeklyLabel))";
 "Avoid Keychain prompts" = "از درخواست های Keychain اجتناب کنید";
 "Balance" = "موجودی";
 "Cloud credits" = "اعتبار ابری";
@@ -96,28 +87,18 @@
 "Battery Saver" = "باتری سیور";
 "Bordered" = "مرز";
 "Build" = "ساخت";
-"Built \\(buildTimestamp)" = "ساخته شده \\(buildTimestamp)";
 "Buy Credits..." = "خرید اعتبار...";
-"Buy Credits…" = "خرید اعتبار...";
-"CLI paths" = "مسیرهای CLI";
 "CLI sessions" = "جلسات CLI";
 "Caches" = "کش ها";
 "Cancel" = "لغو";
 "Check for Updates…" = "به روزرسانی ها را بررسی کنید...";
 "Check for updates automatically" = "به طور خودکار به روزرسانی ها را بررسی کنید";
-"Check if you like your agents having some fun up there." = "بررسی کن که آیا دوست داری مأمورانت آنجا خوش بگذرانند یا نه.";
-"Check provider status" = "وضعیت ارائه دهنده را بررسی کنید";
 "Choose a supported browser so CodexBar can read the matching account." = "یک مرورگر پشتیبانی‌شده انتخاب کنید تا CodexBar بتواند حساب منطبق را بخواند.";
 "Choose Codex workspace" = "فضای کاری Codex را انتخاب کنید";
 "Choose Cursor account" = "حساب Cursor را انتخاب کنید";
 "Choose the MiniMax host (global .io or China mainland .com)." = "میزبان MiniMax را انتخاب کنید (جهانی .io یا .com سرزمین اصلی چین).";
-"Choose up to " = "تا   انتخاب کنید";
-"Choose up to \\(Self.maxOverviewProviders) providers" = "تا \\(Self.maxOverviewProviders) ارائه دهنده را انتخاب کنید";
-"Choose up to \\(count) providers" = "تا \\(count) ارائه دهنده را انتخاب کنید";
-"Choose what to show in the menu bar (Pace shows usage vs. expected)." = "انتخاب کنید که در نوار منو چه چیزی نمایش داده شود (Pace میزان مصرف در مقابل مورد انتظار را نشان می دهد).";
 "Choose which Codex account CodexBar should follow." = "انتخاب کنید که کدام حساب Codex را دنبال CodexBar.";
 "Choose which Cursor account CodexBar should use." = "انتخاب کنید CodexBar از کدام حساب Cursor استفاده کند.";
-"Choose which window drives the menu bar percent." = "انتخاب کنید کدام پنجره درصد نوار منو را تنظیم کند.";
 "Chrome" = "Chrome";
 "Claude CLI not found" = "Claude CLI پیدا نشد";
 "Claude binary" = "Claude دودویی";
@@ -128,21 +109,14 @@
 "Code review" = "بررسی کد";
 "Codex CLI not found" = "Codex CLI پیدا نشد";
 "Codex account login already running" = "ورود Codex حساب کاربری در حال اجرا است";
-"Codex binary" = "Codex دودویی";
 "Codex login failed" = "ورود Codex ناموفق";
 "Codex login timed out" = "ورود Codex به پایان رسید";
-"CodexBar Lifecycle Keepalive" = "CodexBar چرخه زندگی زنده نگه داشتن";
 "CodexBar can't show its menu bar icon" = "CodexBar نمی تواند آیکون نوار منویش را نشان دهد";
 "CodexBar could not read managed account storage. " = "CodexBar نمی توانست ذخیره سازی حساب مدیریت شده را بخواند.  ";
-"Configure…" = "پیکربندی کن...";
 "Connected" = "متصل";
-"Controls how much detail is logged." = "میزان جزئیات ثبت شده را کنترل می کند.";
 "Cookie header" = "هدر کوکی";
 "Cookie source" = "منبع کوکی";
 "Cookie: ..." = "کوکی: ...";
-"Cookie: \\u{2026}\\\n\\\nor paste a cURL capture from the Abacus AI dashboard" = "کوکی: \\u{2026}\\\n\\\n یا یک cURL capture از داشبورد Abacus AI پیست کنید";
-"Cookie: \\u{2026}\\\n\\\nor paste the __Secure-next-auth.session-token value" = "کوکی: \\u{2026}\\\n\\\nیا مقدار توکن __Secure-next-auth.session-token را بچسبانید";
-"Cookie: \\u{2026}\\\n\\\nor paste the kimi-auth token value" = "کوکی: \\u{2026}\\\n\\\nیا مقدار توکن kimi-authentic را بچسبانید";
 "Cookie: …" = "کوکی: ...";
 "CopilotDeviceFlow" = "CopilotDeviceFlow";
 "Cost" = "هزینه";
@@ -174,27 +148,18 @@
 "Disconnected" = "قطع ارتباط";
 "Display" = "نمایش";
 "Display mode" = "حالت نمایش";
-"Display reset times as absolute clock values instead of countdowns." = "زمان بازنشانی را به جای شمارش معکوس، به صورت مقادیر مطلق ساعت نمایش دهید.";
 "Done" = "انجام شد";
-"Effective PATH" = "PATH مؤثر";
 "Email" = "ایمیل";
-"Enable Merge Icons to configure Overview tab providers." = "فعال سازی Merge Icons برای پیکربندی ارائه دهندگان تب نمای کلی.";
-"Enable file logging" = "فعال سازی ثبت فایل";
 "Enabled" = "فعال";
 "Error" = "خطا";
-"Error simulation" = "شبیه سازی خطا";
-"Expose troubleshooting tools in the Debug tab." = "ابزارهای عیب یابی را در تب اشکال زدایی آشکار کنید.";
 "Failed" = "شکست خورد";
 "False" = "نادرست";
-"Fetch strategy attempts" = "تلاش های استراتژی جمع آوری";
 "Fetching" = "جمع آوری";
 "Field" = "میدان";
 "Field subtitle" = "زیرنویس فیلد";
 "Finish the current managed account change before switching the system account." = "قبل از تغییر حساب سیستم، تغییر حساب مدیریت شده فعلی را تکمیل کنید.";
-"Force animation on next refresh" = "انیمیشن فورس در رفرش بعدی";
 "Gateway region" = "منطقه گیت وی";
 "Gemini CLI not found" = "Gemini CLI پیدا نشد";
-"Gemini/Antigravity, surfacing incidents in the icon and menu." = "Gemini/Antigravity، نمایش حوادث در آیکون و منو.";
 "General" = "عمومی";
 "GitHub" = "GitHub";
 "GitHub Copilot Login" = "GitHub Copilot ورود";
@@ -202,40 +167,24 @@
 "Hide details" = "مخفی کردن جزئیات";
 "Hide personal information" = "مخفی کردن اطلاعات شخصی";
 "Historical tracking" = "ردیابی تاریخی";
-"How often CodexBar polls providers in the background." = "چند وقت یکبار CodexBar ارائه دهندگان نظرسنجی در پس زمینه انجام می دهند.";
 "Inactive" = "غیرفعال";
-"Install CLI" = "نصب CLI";
 "Install the Claude CLI (npm i -g @anthropic-ai/claude-code) and try again." = "Claude CLI (npm i -g @anthropic-ai/claude-code) را نصب کنید و دوباره امتحان کنید.";
 "Install the Codex CLI (npm i -g @openai/codex) and try again." = "Codex CLI (npm i -g @openai/codex) را نصب کنید و دوباره امتحان کنید.";
 "Install the Gemini CLI (npm i -g @google/gemini-cli) and try again." = "Gemini CLI (npm i -g @google/gemini-cli) را نصب کنید و دوباره امتحان کنید.";
 "Install a JetBrains IDE with AI Assistant enabled, then refresh CodexBar." = "یک IDE از JetBrains با AI Assistant فعال نصب کنید، سپس CodexBar را تازه‌سازی کنید.";
 "JetBrains AI is ready" = "JetBrains هوش مصنوعی آماده است";
 "JetBrains IDE" = "JetBrains IDE";
-"Keep CLI sessions alive" = "جلسات CLI را زنده نگه دارید";
-"Keyboard shortcut" = "میانبر کیبورد";
 "Keychain access" = "دسترسی Keychain";
 "Keychain prompt policy" = "سیاست Keychain سرعت";
-"Last \\(name) fetch failed:" = "آخرین \\(name) آوردن ناموفق بود:";
-"Last \\(self.store.metadata(for: self.provider).displayName) fetch failed:" = "آخرین \\(self.store.metadata(for: self.provider).displayName) واکشی ناموفق بود:";
-"Last attempt" = "آخرین تلاش";
 "Link" = "لینک";
-"Loading animations" = "انیمیشن های بارگذاری";
 "Loading…" = "در حال بارگذاری...";
 "Local" = "محلی";
 "Logging" = "چوب بری";
 "Login failed" = "ورود ناموفق";
-"Login shell PATH (startup capture)" = "PATH پوسته ورود (ضبط راه انداز)";
 "Login timed out" = "زمان ورود تمام شد";
-"MCP details" = "جزئیات MCP";
 "Managed Codex accounts unavailable" = "حساب های مدیریت شده Codex در دسترس نیستند";
-"Managed account storage is unreadable. Live account access is still available, " = "ذخیره سازی حساب مدیریت شده قابل خواندن نیست. دسترسی به حساب زنده هنوز در دسترس است  ";
 "Manual" = "دستی";
-"May your tokens never run out—keep agent limits in view." = "امیدوارم توکن های شما هرگز تمام نشوند—محدودیت های عامل را در نظر داشته باشید.";
 "Menu bar" = "نوار منو";
-"Menu bar auto-shows the provider closest to its rate limit." = "نوار منو به طور خودکار ارائه دهنده ای را نشان می دهد که به محدودیت نرخ خود نزدیک تر است.";
-"Menu bar metric" = "معیار نوار منو";
-"Menu bar shows percent" = "نوار منو درصد را نشان می دهد";
-"Menu content" = "محتوای منو";
 "Merge Icons" = "آیکون های ادغام";
 "Never prompt" = "هرگز پرامپت نکنید";
 "No" = "نه";
@@ -243,17 +192,13 @@
 "No JetBrains IDE detected" = "هیچ JetBrains IDE ای شناسایی نشد.";
 "No cost history data." = "داده های تاریخچه رایگان.";
 "No data available" = "داده ای در دسترس نیست";
-"No data yet" = "هنوز داده ای وجود ندارد";
 "Workspaces" = "فضاهای کاری";
-"No enabled providers available for Overview." = "هیچ ارائه دهنده فعالی برای مرور کلی در دسترس نیست.";
 "No providers selected" = "هیچ ارائه دهنده ای انتخاب نشده است";
 "No token accounts yet." = "هنوز حساب توکنی ندارم.";
 "No usage breakdown data." = "هیچ داده ای درباره تقسیم بندی مصرف وجود ندارد.";
 "None" = "هیچ کدام";
 "Notifications" = "اعلان ها";
-"Notifies when the 5-hour session quota hits 0% and when it becomes " = "هنگامی که سهمیه جلسه پنج‌ساعته به 0% می‌رسد و دوباره ";
 "OK" = "باشه";
-"Obscure email addresses in the menu bar and menu UI." = "آدرس های ایمیل مبهم در نوار منو و رابط کاربری منو.";
 "Off" = "خاموش";
 "Offline" = "آفلاین";
 "On" = "روشن است";
@@ -262,7 +207,6 @@
 "Open" = "باز";
 "Open API Keys" = "کلیدهای API باز";
 "Open Amp Settings" = "تنظیمات باز Amp";
-"Open Antigravity to sign in, then refresh CodexBar." = "Antigravity را باز کنید تا وارد شوید، سپس CodexBar را تازه کنید.";
 "Open Browser" = "مرورگر باز";
 "Open Coding Plan" = "طرح کدگذاری باز";
 "Open Console" = "کنسول باز";
@@ -273,7 +217,6 @@
 "Open Terminal" = "ترمینال باز";
 "Open Usage Page" = "صفحه استفاده باز";
 "Open Warp API Key Guide" = "راهنمای کلید باز Warp API";
-"Open menu" = "منوی باز";
 "Open token file" = "فایل توکن باز";
 "OpenAI cookies" = "OpenAI کوکی";
 "OpenAI web extras" = "OpenAI افزونه های وب";
@@ -283,12 +226,9 @@
 "Options" = "گزینه ها";
 "Override auto-detection with a custom IDE base path" = "لغو تشخیص خودکار با یک مسیر پایه سفارشی IDE";
 "Overview" = "بررسی اجمالی";
-"Overview rows always follow provider order." = "ردیف های نمای کلی همیشه مطابق با ترتیب ارائه دهنده انجام می شوند.";
-"Overview tab providers" = "ارائه دهندگان تب مرور کلی";
 "Paste API key…" = "کلید API بچسبان...";
 "Paste API token…" = "توکن API بچسبان...";
 "Paste key…" = "کلید چسباندن...";
-"Paste sessionKey or OAuth token…" = "sessionKey یا توکن OAuth را پیست کنید...";
 "Paste the Cookie header from a request to admin.mistral.ai. " = "هدر کوکی را از درخواست به admin.mistral.ai. ";
 "Paste token…" = "توکن چسباندن...";
 "Personal" = "زندگی شخصی";
@@ -297,67 +237,27 @@
 "Placeholder" = "جایگزین جایگزین";
 "Plan" = "طرح";
 "Plan Usage" = "استفاده از طرح";
-"Play full-screen confetti when weekly usage resets." = "وقتی استفاده هفتگی ریست می شود، کنفتی تمام صفحه را پخش کنید.";
-"Polls OpenAI/Claude status pages and Google Workspace for " = "نظرسنجی ها OpenAI/Claude صفحات وضعیت و Google Workspace for ";
-"Prevents any Keychain access while enabled." = "در حالت فعال بودن از هرگونه دسترسی Keychain جلوگیری می کند.";
-"Primary (API key limit)" = "کلید اصلی (API حد کلید)";
-"Primary (\\(label))" = "ابتدایی (\\(label))";
-"Primary (\\(metadata.sessionLabel))" = "ابتدایی (\\(metadata.sessionLabel))";
-"Probe logs" = "گزارش های کاوشگر";
-"Progress bars fill as you consume quota (instead of showing remaining)." = "نوارهای پیشرفت هنگام مصرف سهمیه پر می شوند (به جای اینکه باقی مانده را نشان دهند).";
 "Provider" = "ارائه دهنده";
 "Providers" = "ارائه دهندگان";
-"Quit CodexBar" = "ترک CodexBar";
-"Random (default)" = "تصادفی (پیش فرض)";
-"Reads local usage logs. Shows today + last 30 days cost in the menu." = "گزارش های استفاده محلی را می خواند. امروز نمایش داده می شود + پنجره تاریخچه انتخاب شده در منو.";
 "Refresh" = "تازه سازی";
-"Refresh cadence" = "کادانس تازه سازی";
 "Remote" = "دورافتاده";
 "Remove" = "حذف";
-"Remove Codex account?" = "حساب Codex حذف کنم؟";
-"Remove \\(account.email) from CodexBar? Its managed Codex home will be deleted." = "حذف \\(account.email) از CodexBar؟ مدیریت Codex خانه آن حذف خواهد شد.";
-"Remove \\(email) from CodexBar? Its managed Codex home will be deleted." = "حذف \\(email) از CodexBar؟ مدیریت Codex خانه آن حذف خواهد شد.";
-"Remove selected account" = "حذف حساب انتخاب شده";
-"Replace critter bars with provider branding icons and a percentage." = "بارهای کریتر را با آیکون های برندینگ ارائه دهنده و درصدی جایگزین کنید.";
-"Replay selected animation" = "بازپخش انیمیشن انتخاب شده";
-"Requires authentication via GitHub Device Flow." = "نیاز به احراز هویت از طریق جریان دستگاه GitHub دارد.";
-"Resets: \\(reset)" = "بازنشانی: \\(reset)";
 "Rolling five-hour limit" = "محدودیت پنج ساعته متحرک";
 "Search hourly" = "جستجو ساعتی";
-"Secondary (\\(label))" = "ثانویه (\\(label))";
-"Secondary (\\(metadata.weeklyLabel))" = "ثانویه (\\(metadata.weeklyLabel))";
-"Select a provider" = "یک ارائه دهنده انتخاب کنید";
 "Select the IDE to monitor" = "IDE را برای مانیتور انتخاب کنید";
 "Session quota notifications" = "اعلان های سهمیه نشست";
 "Session tokens" = "توکن های جلسه";
 "provider_section_connection" = "اتصال";
 "provider_section_menu_bar" = "نوار منو";
-"Show Codex Credits and Claude Extra usage sections in the menu." = "بخش های Codex اعتبارها و Claude استفاده اضافی را در منو نمایش دهید.";
-"Show Debug Settings" = "نمایش تنظیمات اشکال زدایی";
-"Show all token accounts" = "نمایش همه حساب های توکن";
-"Show cost summary" = "خلاصه هزینه نمایش";
-"Show credits + extra usage" = "نمایش اعتبارها + استفاده اضافی";
 "Show details" = "جزئیات برنامه";
-"Show most-used provider" = "نمایش ارائه دهنده پرکاربرد";
-"Show provider icons in the switcher (otherwise show a weekly progress line)." = "آیکون های ارائه دهنده را در سوئیچر نشان دهید (در غیر این صورت یک خط پیشرفت هفتگی نمایش دهید).";
-"Show reset time as clock" = "نمایش زمان بازنشانی به صورت ساعت";
-"Show usage as used" = "کاربرد نمایش همان طور که استفاده می شود";
 "Sign in with Claude Code..." = "ورود با Claude Code...";
-"Sign in via button below" = "از طریق دکمه زیر وارد شوید";
-"Skip teardown between probes (debug-only)." = "رد کردن بین پروب ها (فقط برای اشکال زدایی).";
-"Stack token accounts in the menu (otherwise show an account switcher bar)." = "حساب های توکن را در منو انباشته کنید (در غیر این صورت نوار تعویض حساب نمایش داده شود).";
-"Start at Login" = "شروع از ورود";
 "Status" = "وضعیت";
-"Store Claude sessionKey cookies or OAuth access tokens." = "کوکی های sessionKey Claude یا توکن های دسترسی OAuth را ذخیره کنید.";
 "Store multiple Abacus AI Cookie headers." = "چندین هدر Abacus AI کوکی را ذخیره کنید.";
 "Store multiple Augment Cookie headers." = "چندین هدر Augment کوکی را ذخیره کنید.";
 "Store multiple Cursor Cookie headers." = "چندین هدر Cursor کوکی را ذخیره کنید.";
-"Store multiple Factory Cookie headers." = "چندین هدر Factory کوکی را ذخیره کنید.";
 "Store multiple MiniMax Cookie headers." = "چندین هدر MiniMax کوکی را ذخیره کنید.";
 "Store multiple Mistral Cookie headers." = "چندین هدر Mistral کوکی را ذخیره کنید.";
-"Store multiple Ollama Cookie headers." = "چندین هدر Ollama کوکی را ذخیره کنید.";
 "Store multiple OpenCode Cookie headers." = "چندین هدر OpenCode کوکی را ذخیره کنید.";
-"Store multiple OpenCode Go Cookie headers." = "چندین هدر OpenCode Go Cookie را ذخیره کنید.";
 "Stored in the CodexBar config file." = "در فایل پیکربندی CodexBar ذخیره شده است.";
 "Stored in ~/.codexbar/config.json. " = "ذخیره شده در ~/.codexbar/config.json. ";
 "Stored in ~/.codexbar/config.json. Paste the key from the Synthetic dashboard." = "ذخیره شده در ~/.codexbar/config.json. کلید را از داشبورد Synthetic پیست کنید.";
@@ -365,65 +265,34 @@
 "Stored in ~/.codexbar/config.json. Paste your MiniMax API key." = "ذخیره شده در ~/.codexbar/config.json. کلید MiniMax API خود را بچسبانید.";
 "Stored in ~/.codexbar/config.json. You can also provide KILO_API_KEY or " = "ذخیره شده در ~/.codexbar/config.json. همچنین می توانید KILO_API_KEY or  ارائه دهید";
 "Stores local Codex usage history (8 weeks) to personalize Pace predictions." = "تاریخچه استفاده Codex محلی (۸ هفته) را برای شخصی سازی پیش بینی های سرعت ذخیره می کند.";
-"Surprise me" = "سورپرایزم کن";
-"Switcher shows icons" = "سوئیچر آیکون ها را نشان می دهد";
-"Symlink CodexBarCLI to /usr/local/bin and /opt/homebrew/bin as codexbar." = "Symlink CodexBarCLI به /usr/local/bin و /opt/homebrew/bin به عنوان codexbar.";
 "System" = "سیستم";
-"Temporarily shows the loading animation after the next refresh." = "انیمیشن بارگذاری پس از تازه سازی بعدی به طور موقت نمایش داده می شود.";
 "terminal_app_subtitle" = "ترمینال مورد استفاده در عملکرد ترمینال باز";
 "terminal_app_title" = "ترمینال پیش فرض";
-"Tertiary (\\(label))" = "دوره سوم (\\(label))";
-"Tertiary (\\(tertiaryTitle))" = "دوره سوم (\\(tertiaryTitle))";
 "The default Codex account on this Mac." = "حساب پیش فرض Codex این مک.";
 "Toggle" = "تغییر وضعیت";
 "Toggle subtitle" = "تغییر زیرنویس";
 "Token" = "توکن";
-"Trigger the menu bar menu from anywhere." = "منوی نوار منو را از هر جایی فعال کنید.";
 "True" = "درسته";
-"Twitter" = "توییتر";
 "Unsupported" = "بدون پشتیبانی";
-"Update Channel" = "به روزرسانی کانال";
 "Updated" = "به روزرسانی شده";
 "Updates unavailable in this build." = "به روزرسانی ها در این نسخه در دسترس نیستند.";
 "Usage" = "کاربرد";
 "Usage breakdown" = "تفکیک استفاده";
-"Usage history (30 days)" = "تاریخچه استفاده";
 "Usage source" = "منبع استفاده";
 "Use Account" = "استفاده از حساب";
-"Use BigModel for the China mainland endpoints (open.bigmodel.cn)." = "برای نقاط پایانی سرزمین اصلی چین از BigModel استفاده کنید (open.bigmodel.cn).";
-"Use a single menu bar icon with a provider switcher." = "از یک آیکون نوار منو با یک تغییر دهنده ارائه دهنده استفاده کنید.";
 "Use international or China mainland console gateways for quota fetches." = "برای دریافت سهمیه از دروازه های کنسول بین المللی یا چین استفاده کنید.";
 "Version" = "نسخه";
-"Version \\(self.versionString)" = "نسخه \\(self.versionString)";
-"Version \\(version)" = "نسخه \\(version)";
-"Version \\(versionString)" = "نسخه \\(versionString)";
 "Vertex AI Login" = "Vertex AI ورود";
 "Wait for the current managed Codex login to finish before adding another account." = "صبر کنید تا ورود مدیریت شده فعلی Codex کامل شود و بعد حساب جدیدی اضافه کنید.";
 "Waiting for Authentication..." = "منتظر احراز هویت...";
 "Website" = "وب سایت";
-"Weekly limit confetti" = "کنفتی محدود هفتگی";
 "Weekly token limit" = "محدودیت هفتگی توکن";
 "Weekly usage" = "استفاده هفتگی";
 "Weekly usage unavailable for this account." = "استفاده هفتگی برای این حساب در دسترس نیست.";
-"Window: \\(window)" = "پنجره: \\(window)";
-"Write logs to \\(self.fileLogPath) for debugging." = "لاگ ها را برای \\(self.fileLogPath) برای اشکال زدایی بنویسید.";
 "Yes" = "بله";
-"\\(detail.modelCode): \\(usage)" = "\\(detail.modelCode): \\(usage)";
-"\\(name): \\(truncated)" = "\\(name): \\(truncated)";
-"\\(name): \\(updated) · 30d \\(cost)" = "\\(name): \\(updated) · 30d \\(cost)";
-"\\(name): fetching…\\(elapsed)" = "\\(name): جالب است... \\(elapsed)";
-"\\(name): last attempt \\(when)" = "\\(name): آخرین تلاش \\(when)";
-"\\(name): no data yet" = "\\(name): هنوز داده ای وجود ندارد";
-"\\(name): unsupported" = "\\(name): بدون پشتیبانی";
-"all browsers" = "تمام مرورگرها";
-"available again." = "دوباره در دسترس است.";
 "built_format" = "ساخته شده %@";
-"copilot_complete_in_browser" = "ورود کامل به مرورگر خود را انجام دهید.";
 "copilot_device_code" = "کد دستگاه کپی شده به کلیپ بورد: %1$@\n\nVerify در: %2$@";
-"copilot_device_code_copied" = "کد دستگاه کپی شد.";
-"copilot_verify_at" = "تأیید کنید در %@";
 "copilot_waiting_text" = "ورود کامل به مرورگر خود را انجام دهید. \nاین پنجره به طور خودکار پس از تکمیل ورود بسته می شود.";
-"copilot_window_closes_auto" = "این پنجره به طور خودکار هنگام تکمیل ورود بسته می شود.";
 "cost_status_error" = "%1$@: %2$@";
 "cost_status_fetching" = "%1$@: جالب است... %2$@";
 "cost_status_last_attempt" = "%1$@: آخرین تلاش %2$@";
@@ -438,21 +307,12 @@
 "jetbrains_detected_select" = "شناسایی شد: %@. IDE مورد علاقه تان را در تنظیمات انتخاب کنید، سپس CodexBar را تازه کنید.";
 "last_fetch_failed_with_provider" = "آخرین %@ آوردن ناموفق بود:";
 "last_spend" = "آخرین هزینه ها: %@";
-"mcp_model_usage" = "%1$@: %2$@";
-"mcp_resets" = "بازنشانی: %@";
-"mcp_window" = "پنجره: %@";
-"metric_average" = "میانگین (%1$@ + %2$@)";
-"metric_primary" = "ابتدایی (%@)";
-"metric_secondary" = "ثانویه (%@)";
-"metric_tertiary" = "دوره سوم (%@)";
 "multiple_workspaces_found" = "CodexBar چندین فضای کاری برای %@ پیدا کردم. لطفا فضای کاری را برای افزودن انتخاب کنید.";
 "ory_session_…=…; csrftoken=…" = "ory_session_...=...; csrftoken=...";
 "overview_choose_providers" = "تا %@ ارائه دهنده را انتخاب کنید";
 "remove_account_message" = "حذف %@ از CodexBar؟ مدیریت Codex خانه آن حذف خواهد شد.";
 "version_format" = "نسخه %@";
 "vertex_ai_login_instructions" = "برای پیگیری Vertex AI استفاده، با Google Cloud.\n\n1 احراز هویت کنید. ترمینال باز\n2. اجرا: gcloud auth application-default login\n3. دستورالعمل های مرورگر را دنبال کنید تا in\n4 را امضا کنید. پروژه ات را تنظیم کن: gcloud config set project PROJECT_ID\n\nOpen Terminal را همین حالا؟";
-"workspaceID is set but only opencode, opencodego, and deepgram support workspaceID." = "workspaceID فعال است اما فقط opencode، opencodego و deepgram از workspaceID پشتیبانی می کنند.";
-"© 2026 Peter Steinberger. MIT License." = "© ۲۰۲۶ پیتر استاینبرگر. MIT مجوز.";
 
 /* General Pane */
 "section_system" = "سیستم";
@@ -489,9 +349,7 @@
 "language_italian" = "ایتالیانو";
 "language_polish" = "پولسکی";
 "start_at_login_title" = "شروع از ورود";
-"start_at_login_subtitle" = "وقتی مک را روشن می کنید، CodexBar به طور خودکار باز می شود.";
 "show_cost_summary_subtitle" = "گزارش های استفاده محلی را می خواند. امروز نمایش داده می شود + پنجره تاریخچه انتخاب شده در منو.";
-"cost_summary_style_title" = "سبک نمایش";
 "cost_summary_style_inline" = "فقط درون‌خطی";
 "cost_summary_style_submenu" = "فقط زیرمنو";
 "cost_summary_style_both" = "هر دو";
@@ -500,7 +358,6 @@
 "cost_summary_style_both_help" = "هم خلاصه منوی اصلی و هم زیرمنوی جزئیات هزینه را نشان می‌دهد.";
 "Month to date" = "از ابتدای ماه تاکنون";
 "cost_history_window_title" = "پنجره تاریخچه";
-"cost_history_window_help" = "تعیین می‌کند چند روز از گزارش‌های استفاده محلی در منو نشان داده شود.";
 "cost_history_days_title" = "پنجره تاریخچه: %d روز";
 "cost_comparison_periods_title" = "نمایش دوره‌های مقایسه کوتاه‌تر";
 "cost_comparison_periods_subtitle" = "وقتی در پنجره تاریخچه انتخاب‌شده جا می‌گیرند، مجموع‌های ۷، ۳۰ و ۹۰ روزه را اضافه کنید. این مجموع‌ها از همان اسکن محلی استفاده می‌کنند.";
@@ -508,7 +365,6 @@
 "refresh_interval_title" = "فاصله تازه‌سازی";
 "manual_refresh_hint" = "تازه سازی خودکار خاموش است؛ از فرمان تازه سازی منو استفاده کنید.";
 "refresh_on_open_title" = "بازخوانی هنگام باز کردن منو";
-"refresh_on_open_subtitle" = "هر بار که منو را باز می‌کنید، آخرین میزان مصرف هر ارائه‌دهنده دریافت می‌شود.";
 "check_provider_status_title" = "وضعیت ارائه دهنده را بررسی کنید";
 "check_provider_status_subtitle" = "نظرسنجی ها OpenAI/Claude صفحات وضعیت و Google Workspace برای Gemini/Antigravity که حوادث را در آیکون و منو نمایش می دهد.";
 "credential_expiry_notifications_title" = "انقضای اطلاعات ورود";
@@ -550,7 +406,6 @@
 "limit_reset_notification_title" = "محدودیت %2$@ در %1$@ بازنشانی شد";
 "limit_reset_notification_body" = "سهمیه جدید در دسترس است.";
 "limit_reset_notification_body_with_account" = "حساب %@. سهمیه جدید در دسترس است.";
-"quota_warning_warn_at" = "هشدار در";
 "quota_warning_global_threshold_subtitle" = "درصدهای باقی مانده برای جلسات و بازه های هفتگی مگر اینکه ارائه دهنده آن ها را لغو کند.";
 "quota_warning_sound" = "صدای اعلان پخش کن";
 "quota_warning_onscreen_alert" = "نمایش هشدار متنی روی صفحه";
@@ -558,14 +413,9 @@
 "quota_warning_provider_disabled" = "اعلان‌های هشدار سهمیه و نشانگرهای نوار استفاده غیرفعال هستند. برای ویرایش این تنظیمات ذخیره‌شده، یکی از آن‌ها را فعال کنید.";
 "quota_warning_provider_markers_only" = "اعلان‌های هشدار سهمیه در سطح سراسری غیرفعال هستند. این تنظیمات همچنان نشانگرهای نوار استفاده را کنترل می‌کنند.";
 "quota_warning_global" = "سراسری";
-"quota_warning_customize_thresholds" = "آستانه های %@ شخصی سازی کنید";
-"quota_warning_enable_warnings" = "فعال کردن هشدارهای %@";
-"quota_warning_window_warn_at" = "%@ هشدار می دهد";
 "quota_warning_off" = "خاموش";
 "quota_warning_inherited" = "به ارث رسیده: %@";
 "quota_warning_depleted_only" = "فقط کاهش یافته";
-"quota_warning_upper" = "بالاتر";
-"quota_warning_lower" = "پایین تر";
 "quota_warning_warning" = "هشدار";
 "quota_warning_critical" = "بحرانی";
 "apply" = "درخواست بده";
@@ -604,7 +454,6 @@
 "tab_debug" = "اشکال زدایی";
 
 /* Providers Pane */
-"select_a_provider" = "یک ارائه دهنده انتخاب کنید";
 "cancel" = "لغو";
 "last_fetch_failed" = "آخرین واکشی شکست خورد";
 "usage_not_fetched_yet" = "هنوز استفاده را دریافت نکرده ایم";
@@ -621,11 +470,7 @@
 "unsafe_managed_home" = "CodexBar از تغییر مسیر خانه مدیریت شده غیرمنتظره خودداری کرد: %@";
 "menu_bar_metric_title" = "معیار نوار منو";
 "menu_bar_metric_subtitle" = "انتخاب کنید کدام پنجره درصد نوار منو را تنظیم کند.";
-"menu_bar_metric_subtitle_deepseek" = "موجودی DeepSeek را در نوار منو نشان می دهد.";
-"menu_bar_metric_subtitle_moonshot" = "موجودی Moonshot / Kimi API را در نوار منو نشان می دهد.";
-"menu_bar_metric_subtitle_mistral" = "هزینه های Mistral API ماه جاری را در نوار منو نشان می دهد.";
 "automatic" = "اتوماتیک";
-"primary_api_key_limit" = "کلید اصلی (API حد کلید)";
 
 /* Display Pane */
 "menu_bar_style_title" = "سبک نوار منو";
@@ -653,14 +498,11 @@
 "merged_icon_style_stacked" = "پشته‌ای";
 "merge_icon_stacked_top_provider_title" = "ردیف بالا";
 "merge_icon_stacked_bottom_provider_title" = "ردیف پایین";
-"display_mode_title" = "حالت نمایش";
-"display_mode_subtitle" = "انتخاب کنید که در نوار منو چه چیزی نمایش داده شود (Pace میزان مصرف در مقابل مورد انتظار را نشان می دهد).";
 "show_quota_warning_markers_title" = "نشانگرهای هشدار سهمیه را نشان دهید";
 "show_quota_warning_markers_subtitle" = "علامت تیک آستانه را روی نوارهای استفاده هنگام پیکربندی هشدارهای سهمیه رسم کنید.";
 "show_pace_title" = "نمایش آهنگ مصرف";
 "show_pace_subtitle" = "نوار جلوتر یا عقب‌تر بودن و متن پیش‌بینی را روی نوارهای مصرف نشان می‌دهد.";
 "weekly_progress_work_days_title" = "روزهای کاری پیشرفت هفتگی";
-"weekly_progress_work_days_subtitle" = "روزهای کاری را برای نشانگرهای نوار مصرف هفتگی و محاسبات سرعت تعیین کنید.";
 "workday_tick_appearance_title" = "نمایش نشانه‌های روز کاری";
 "workday_tick_appearance_subtitle" = "نحوهٔ نمایش مرز روزهای کاری در نوارهای مصرف هفتگی را انتخاب کنید.";
 "workday_tick_appearance_hidden" = "پنهان";
@@ -668,11 +510,9 @@
 "workday_tick_appearance_high_contrast" = "کنتراست بالا";
 "show_provider_changelog_links_title" = "لینک های تغییرات ارائه دهنده را نمایش دهید";
 "highlight_menu_cards_on_hover_title" = "برجسته‌کردن کارت‌های منو هنگام قرارگیری نشانگر";
-"show_provider_changelog_links_subtitle" = "لینک های یادداشت های انتشار برای ارائه دهندگان پشتیبانی شده با پشتیبانی CLI به منو اضافه می شود.";
 "show_credits_extra_usage_title" = "نمایش اعتبارها + استفاده اضافی";
 "show_credits_extra_usage_subtitle" = "اعتبارها و استفادهٔ اضافی را برای ارائه‌دهندگان پشتیبانی‌شده نمایش دهید.";
 "multi_account_layout_title" = "چیدمان چندحسابی";
-"multi_account_layout_subtitle" = "کارت های حساب سوئیچینگ تقسیم شده یا کارت های حساب انباشته را انتخاب کنید.";
 "multi_account_layout_segmented" = "بخش بندی شده";
 "multi_account_layout_stacked" = "انباشته شده";
 "overview_tab_providers_title" = "ارائه دهندگان تب مرور کلی";
@@ -686,7 +526,6 @@
 "agent_sessions_remote_subtitle" = "میزبان‌های راه دور را پیدا کنید و به آن‌ها متصل شوید. برای پایش فقط این Mac، این گزینه را خاموش کنید.";
 "agent_sessions_subtitle" = "جلسات محلی و جلسات Codex و Claude Code یافته‌شده از طریق SSH را در منو نمایش دهید.";
 "agent_sessions_hosts_title" = "میزبان‌های SSH اضافی";
-"agent_sessions_footer" = "مک‌های موجود در tailnet شما به‌طور خودکار شناسایی می‌شوند. جلسات محلی هر ۳۰ ثانیه و میزبان‌های راه دور هر ۶۰ ثانیه و هنگام باز شدن منو تازه‌سازی می‌شوند.";
 "agent_session_labels_title" = "برچسب‌های جلسه";
 "agent_session_labels_subtitle" = "نحوه نام‌گذاری جلسات عامل را انتخاب کنید.";
 "agent_session_label_project" = "پروژه";
@@ -697,7 +536,6 @@
 /* Advanced Pane */
 "section_keyboard_shortcut" = "میانبر کیبورد";
 "open_menu_shortcut_title" = "منوی باز";
-"open_menu_shortcut_subtitle" = "منوی نوار منو را از هر جایی فعال کنید.";
 "record_shortcut" = "ثبت میانبر";
 "press_shortcut" = "میانبر را فشار دهید";
 "install_cli" = "نصب CLI";
@@ -715,7 +553,6 @@
 "Source %d" = "منبع %d";
 "show_provider_storage_usage_title" = "استفاده از ذخیره سازی ارائه دهنده را نمایش دهید";
 "show_provider_storage_usage_subtitle" = "استفاده محلی از دیسک را در منوها نمایش دهید. مسیرهای شناخته شده متعلق به ارائه دهندگان را در پس زمینه اسکن می کند.";
-"section_keychain_access" = "دسترسی Keychain";
 "keychain_access_caption" = "تمام قابلیت های خواندن و نوشتن Keychain را غیرفعال کنید. اگر macOS حتی بعد از کلیک روی همیشه اجازه مدام درخواست «ذخیره سازی امن» Chrome/Brave/Edge کند، از این گزینه استفاده کنید. وارد کردن کوکی مرورگر در حالت فعال بودن در دسترس نیست؛ هدرهای کوکی را به صورت دستی در Providers پیست کنید. Claude/Codex OAuth از طریق CLI هنوز کار می کند.";
 "disable_keychain_access_title" = "غیرفعال کردن دسترسی Keychain";
 "disable_keychain_access_subtitle" = "در حالت فعال بودن از هرگونه دسترسی Keychain جلوگیری می کند.";
@@ -828,8 +665,6 @@
 "display_mode_pace_desc" = "نمایش شاخص سرعت (مثلا +5%)";
 "display_mode_both_desc" = "هم درصد و هم سرعت را نشان دهید (مثلا 45% · +5%)";
 "display_mode_reset_time_desc" = "زمان بازنشانی متریک انتخاب شده را نشان دهید (مثلا ↻ ساعت ۳:۵۶ بعدازظهر)";
-"menu_bar_reset_when_exhausted_title" = "نمایش زمان بازنشانی هنگام اتمام سهمیه";
-"menu_bar_reset_when_exhausted_subtitle" = "در ۰٪ باقی‌مانده، به‌جای درصد، زمان تا بازنشانی نمایش داده می‌شود";
 
 /* Provider status */
 "status_operational" = "عملیاتی";
@@ -862,13 +697,10 @@
 "codex_api_estimate_hint" = "برآوردشده از مصرف توکن · صورتحساب اشتراک نیست";
 "cost_data_explanation" = "هزینه‌ها ممکن است توسط ارائه‌دهنده گزارش شوند یا بر اساس مصرف توکن و قیمت‌های عمومی API برآورد شوند. برآوردها هزینه اشتراک نیستند.";
 "No JetBrains IDE with AI Assistant detected. Install a JetBrains IDE and enable AI Assistant." = "هیچ JetBrains IDE ای با AI Assistant شناسایی نشد. یک JetBrains IDE نصب کنید و AI Assistant را فعال کنید.";
-"OpenRouter API token not configured. Set OPENROUTER_API_KEY environment variable or configure in Settings." = "OpenRouter API توکن پیکربندی نشده است. متغیر محیطی OPENROUTER_API_KEY تنظیم کنید یا در تنظیمات پیکربندی کنید.";
 "z.ai API token not found. Set apiKey in ~/.codexbar/config.json or Z_AI_API_KEY." = "z.ai API توکن پیدا نشد. apiKey را در ~/.codexbar/config.json یا Z_AI_API_KEY تنظیم کنید.";
 "Missing DeepSeek API key." = "کلید DeepSeek API گم شده.";
-"%@ is unavailable in the current environment." = "%@ در شرایط فعلی در دسترس نیست.";
 "All Systems Operational" = "تمام سیستم ها عملیاتی هستند";
 "Last 30 days" = "۳۰ روز آخر";
-"Last 30 days:" = "۳۰ روز آخر:";
 "This month" = "این ماه";
 "Store multiple OpenAI API keys." = "چند کلید OpenAI API را ذخیره کنید.";
 "Admin API key" = "کلید API مدیریت";
@@ -885,7 +717,6 @@
 "Credits unavailable; keep Codex running to refresh." = "اعتبارها در دسترس نیست؛ Codex را روشن نگه دارید تا تازه شوید.";
 "No available fetch strategy for minimax." = "هیچ استراتژی جمع آوری برای مینیمکس در دسترس نیست.";
 "No OpenCode session cookies found in browsers." = "هیچ کوکی نشست OpenCode در مرورگرها یافت نمی شود.";
-"No available fetch strategy for %@." = "استراتژی جمع آوری برای %@ موجود نیست.";
 "Today" = "امروز";
 "Today tokens" = "توکن های امروزی";
 "30d cost" = "هزینه 30d";
@@ -933,25 +764,15 @@
 "This week" = "این هفته";
 "Current window" = "پنجره فعلی";
 "Last week" = "هفته گذشته";
-"%d weeks ago" = "%d هفته پیش";
 "Previous window" = "پنجره قبلی";
 "%d windows ago" = "%d پنجره پیش";
 "Recent windows" = "پنجره‌های اخیر";
 "Week" = "هفته";
 "Month" = "ماه";
 "Models" = "مدل ها";
-"24h tokens" = "توکن های 24h";
-"Latest hour" = "آخرین ساعت";
-"Peak hour" = "ساعت اوج";
 "Top method" = "روش تاپ";
 "30d cash" = "30d پول نقد";
-"30d billing history from MiniMax web session" = "تاریخچه صورتحساب 30d از جلسه وب MiniMax";
 "AWS Cost Explorer billing can lag." = "AWS صورتحساب اکسپلورر هزینه ممکن است کند شود.";
-"Rate limit: %d / %@" = "محدودیت نرخ: %d / %@";
-"Key remaining" = "کلید باقی مانده";
-"No limit set for the API key" = "هیچ محدودیتی برای کلید API تعیین نشده است";
-"API key limit unavailable right now" = "API محدودیت کلید در حال حاضر در دسترس نیست";
-"This month: %@ tokens" = "این ماه: توکن های %@";
 "No utilization data yet." = "هنوز داده ای برای استفاده وجود ندارد.";
 "No %@ utilization data yet." = "هنوز داده های استفاده %@ نشده است.";
 "%@: %@%% used" = "%@: استفاده %@%%";
@@ -964,23 +785,17 @@
 "Switch Account..." = "حساب را عوض کن...";
 "Update ready, restart now?" = "به روزرسانی آماده ای؟ الان ریستارت می کنی؟";
 "Daily" = "روزانه";
-"Hourly Tokens" = "توکن های ساعتی";
 "No data" = "داده ای وجود ندارد";
 "No usage breakdown data available." = "هیچ داده ای درباره تقسیم بندی استفاده در دسترس نیست.";
 
 "Today: %@ · %@ tokens" = "امروز: %@ · توکن های %@";
 "Today: %@" = "امروز: %@";
-"Today: %@ tokens" = "امروز: توکن های %@";
-"Last 30 days: %@ · %@ tokens" = "۳۰ روز آخر: %@ · توکن های %@";
-"Last 30 days: %@" = "۳۰ روز آخر: %@";
-"Est. total (30d): %@" = "برآورد کل (30d): %@";
 "Est. total (%@): %@" = "برآورد کل (%@): %@";
 "Hover a bar for details" = "برای جزئیات بیشتر روی یک نوار نگه دارید";
 "%@: %@ · %@ tokens" = "%@: %@ · توکن های %@";
 "%@: %@" = "%@: %@";
 "No providers selected for Overview." = "هیچ ارائه دهنده ای برای مرور کلی انتخاب نشده است.";
 "No overview data available." = "داده های کلی در دسترس نیست.";
-"Auto uses the local IDE API first, then Google OAuth when the IDE is closed." = "Auto ابتدا از IDE API محلی استفاده می کند، سپس وقتی IDE بسته است Google OAuth می کند.";
 "Login with Google" = "با Google وارد شوید";
 
 /* Popup panels */
@@ -1004,7 +819,6 @@
 "CodexBar is up to date" = "CodexBar به‌روز است";
 "Checking for updates…" = "در حال بررسی به‌روزرسانی…";
 "Updating with Homebrew…" = "در حال به‌روزرسانی با Homebrew…";
-"Homebrew update failed. You can run this command in Terminal instead:" = "به‌روزرسانی با Homebrew ناموفق بود. می‌توانید به‌جای آن این فرمان را در Terminal اجرا کنید:";
 "Copy error" = "خطای کپی";
 "Copy path" = "مسیر کپی";
 "Extra usage spent" = "استفاده اضافی صرف شده";
@@ -1015,8 +829,6 @@
 "%@ of %@ credits left" = "%@ از %@ اعتبار باقی مانده";
 "of %@" = "از %@";
 "%@ of %@ bonus credits left" = "%@ از %@ اعتبار اضافی باقی مانده";
-"%@ / %@ (%@ remaining)" = "%@ / %@ (%@ باقی مانده)";
-"%@/%@ left" = "%@/%@ باقی مانده";
 "Gemini Flash" = "Gemini فلش";
 "Regenerates %@" = "بازسازی %@";
 "used after next regen" = "استفاده شده بعد از بازسازی بعدی";
@@ -1036,7 +848,6 @@
 "%.0f%% used" = "%.0f%% استفاده می شود";
 "Usage history (today)" = "تاریخچه استفاده (امروز)";
 "Usage history (%d days)" = "تاریخچه استفاده (%d روز)";
-"%d percent remaining" = "%d درصد باقی مانده";
 "Unknown" = "نامشخص";
 "stale data" = "داده های کهنه";
 "No credits history data." = "هیچ داده ای درباره سابقه اعتباری وجود ندارد.";
@@ -1049,29 +860,17 @@
 "%d days of cost data" = "%d روز داده های هزینه";
 "Plan utilization chart" = "نمودار استفاده از برنامه";
 "%d utilization samples" = "نمونه های %d استفاده";
-"Hourly Usage" = "استفاده ساعتی";
 "Usage remaining" = "کاربرد باقی مانده";
 "Usage used" = "کاربرد مورد استفاده";
-"API key verified. Cloud quotas need browser cookies. Sign in to Ollama." = "کلید API تأیید شد. سهمیه‌های Cloud به کوکی‌های مرورگر نیاز دارند. وارد Ollama شوید.";
-"Last 30 days: %@ tokens" = "۳۰ روز آخر: توکن های %@";
 "7d spend" = "7d خرج می کنم";
 "30d spend" = "30d خرج می کنم";
 "Cache read" = "خواندن کش";
-"Claude Admin API 30 day spend trend" = "Claude روند مدیریت API هزینه ۳۰ روزه";
-"OpenRouter API key spend trend" = "OpenRouter API روند کلیدی هزینه کرد";
-"z.ai hourly token trend" = "z.ai روند توکن ساعتی";
-"MiniMax 30 day token usage trend" = "MiniMax روند استفاده ۳۰ روزه از توکن";
 "Today cash" = "امروزه پول نقد";
-"DeepSeek 30 day token usage trend" = "DeepSeek روند استفاده ۳۰ روزه از توکن";
 "Detailed usage unavailable." = "جزئیات استفاده در دسترس نیست.";
-"DeepSeek this month token usage trend" = "روند استفاده از توکن DeepSeek در این ماه";
 "Choose which signed-in DeepSeek Platform session supplies detailed usage." = "انتخاب کنید کدام نشست واردشدهٔ DeepSeek Platform جزئیات استفاده را ارائه دهد.";
 "Select profile…" = "انتخاب نمایه…";
-"cache-hit input" = "ورودی کش و ضربه";
-"cache-miss input" = "ورودی کش-خطا";
 "output" = "خروجی";
 "Requests" = "درخواست ها";
-"Reported by OpenAI Admin API organization usage." = "گزارش شده توسط مدیر OpenAI API استفاده سازمانی.";
 "Reported by Mistral billing usage." = "بر اساس Mistral استفاده از صورتحساب گزارش شده است.";
 "Google OAuth" = "Google OAuth";
 "Add accounts via GitHub OAuth Device Flow on the selected host." = "حساب ها را از طریق GitHub OAuth Device Flow روی میزبان انتخاب شده اضافه کنید.";
@@ -1105,7 +904,6 @@
 "Manual cleanup: temporary data" = "پاک سازی دستی: داده های موقتی";
 "Clearing removes local temporary provider data." = "پاک سازی داده های ارائه دهنده موقت محلی را حذف می کند.";
 "Total: %@" = "کل: %@";
-"%d more items" = "%d آیتم های بیشتر";
 "Other (%d items)" = "موارد دیگر (%d مورد)";
 "Expand" = "گسترش";
 "Collapse" = "جمع کردن";
@@ -1127,15 +925,6 @@
 "Weekly" = "هفتگی";
 "not detected" = "شناسایی نشد";
 "Estimated from local Codex logs for the selected account." = "برآورد شده از لاگ های محلی Codex حساب انتخاب شده.";
-"minimax_usage_amount_format" = "استفاده: %@ / %@";
-"minimax_used_percent_format" = "%@ استفاده شده";
-"minimax_service_text_generation" = "تولید متن";
-"minimax_service_text_to_speech" = "تبدیل متن به گفتار";
-"minimax_service_music_generation" = "تولید موسیقی";
-"minimax_service_image_generation" = "تولید تصویر";
-"minimax_service_lyrics_generation" = "تولید اشعار";
-"minimax_service_coding_plan_vlm" = "برنامه کدنویسی VLM";
-"minimax_service_coding_plan_search" = "جستجوی برنامه کدنویسی";
 
 /* Additional provider settings and alerts */
 "%@ is waiting for permission" = "%@ منتظر اجازه است";
@@ -1145,7 +934,6 @@
 "4 days" = "۴ روز";
 "5 days" = "۵ روز";
 "7 days" = "۷ روز";
-"API key verifies Ollama Cloud access; cookies still expose quota limits." = "API کلید دسترسی Ollama ابری را تأیید می کند؛ کوکی ها هنوز محدودیت سهمیه را نشان می دهند.";
 "AWS access key ID. Can also be set with AWS_ACCESS_KEY_ID." = "AWS شناسه کلید دسترسی داشته باشید. همچنین می توان آن را با AWS_ACCESS_KEY_ID تنظیم کرد.";
 "AWS region. Can also be set with AWS_REGION." = "AWS منطقه. همچنین می توان آن را با AWS_REGION تنظیم کرد.";
 "AWS secret access key. Can also be set with AWS_SECRET_ACCESS_KEY." = "AWS کلید دسترسی مخفی. همچنین می توان آن را با AWS_SECRET_ACCESS_KEY تنظیم کرد.";
@@ -1157,7 +945,6 @@
 "Auth source" = "منبع احراز هویت";
 "Automatic imports browser cookies from Xiaomi MiMo." = "کوکی های مرورگر را به طور خودکار از شیائومی MiMo وارد می کند.";
 "Automatic imports Windsurf session data from Chromium browser localStorage." = "وارد کردن خودکار داده های نشست Windsurf از مرورگر Chromium localStorage.";
-"Automatic imports browser cookies from Bailian." = "کوکی های مرورگر را به طور خودکار از Bailian وارد می کند.";
 "Automatically imports browser cookies." = "کوکی های مرورگر را به طور خودکار وارد می کند.";
 "Automatically imports browser session cookies." = "کوکی های نشست مرورگر را به طور خودکار وارد می کند.";
 "Azure OpenAI deployment name. AZURE_OPENAI_DEPLOYMENT_NAME is also supported." = "Azure OpenAI نام اعزام. AZURE_OPENAI_DEPLOYMENT_NAME نیز پشتیبانی می شود.";
@@ -1171,7 +958,6 @@
 "Capacity End" = "پایان ظرفیت";
 "Capacity Start" = "شروع ظرفیت";
 "Changelog" = "فهرست تغییرات";
-"Choose the Moonshot/Kimi API host for international or China mainland accounts." = "میزبان Moonshot/Kimi API را برای حساب های بین المللی یا حساب های سرزمین اصلی چین انتخاب کنید.";
 "CodexBar can't replace a system account that is signed in with an API key only setup." = "نمی CodexBar حساب سیستمی که فقط با کلید API وارد شده جایگزین شود.";
 "CodexBar could not find saved auth for that account. Re-authenticate it and try again." = "CodexBar نتوانستم احراز هویت ذخیره شده آن حساب را پیدا کنم. دوباره احراز هویت کنید و دوباره تلاش کنید.";
 "CodexBar could not read managed account storage. Recover the store before adding another account." = "CodexBar نمی توانست ذخیره سازی حساب مدیریت شده را بخواند. قبل از اضافه کردن حساب جدید، فروشگاه را بازیابی کنید.";
@@ -1197,7 +983,6 @@
 "Credits used" = "اعتبارات استفاده شده";
 "Day" = "روز";
 "Deployment" = "استقرار";
-"Drag to reorder" = "درگ برای بازآرایی";
 "Sort providers alphabetically" = "مرتب‌سازی ارائه‌دهندگان بر اساس حروف الفبا";
 "Sort providers alphabetically (enabled first)" = "مرتب‌سازی الفبایی ارائه‌دهندگان (فعال‌ها ابتدا)";
 "Sorted alphabetically (enabled first) — click to use your custom order" = "مرتب‌شده بر اساس حروف الفبا (فعال‌ها ابتدا) — برای استفاده از ترتیب سفارشی کلیک کنید";
@@ -1218,7 +1003,6 @@
 "Open Command Code Settings" = "تنظیمات باز Command Code";
 "Open Manus" = "Manus باز";
 "Open MiMo Balance" = "باز کردن موجودی MiMo";
-"Open Moonshot Console" = "کنسول Moonshot باز";
 "Open Ollama API Keys" = "کلیدهای باز Ollama API";
 "Open llmman" = "باز کردن llmman";
 "Stored in ~/.codexbar/config.json. Only needed when llmman serve requires API keys." = "در ~/.codexbar/config.json ذخیره می‌شود. فقط زمانی لازم است که llmman serve به کلید API نیاز داشته باشد.";
@@ -1226,7 +1010,6 @@
 "Open StepFun Platform" = "پلتفرم StepFun باز";
 "Open T3 Chat Settings" = "تنظیمات باز T3 Chat";
 "Open Volcengine Ark Console" = "کنسول Open Volcengine Ark";
-"Open legacy provider docs" = "مستندات ارائه دهنده قدیمی باز";
 "Open projects" = "پروژه های باز";
 "Open this URL manually to continue login:\n\n%@" = "این URL را به صورت دستی باز کنید تا ورود ادامه یابد \n\n%@";
 "Optional organization ID for accounts linked to multiple Anthropic organizations." = "شناسه سازمان اختیاری برای حساب هایی که به چندین سازمان انسان شناس متصل هستند.";
@@ -1247,7 +1030,6 @@
 "Paste a Cookie header captured from %@." = "یک هدر کوکی که از %@ گرفته شده بچسبان.";
 "Paste a Cookie header from %@." = "یک هدر کوکی از %@ بچسبان.";
 "Paste a Cookie header or cURL capture from %@." = "یک هدر کوکی یا cURL را از %@ کپچر بچسبانید.";
-"Paste a Cookie header or full cURL capture from %@." = "یک هدر کوکی یا ضبط کامل cURL از %@ را بچسبانید.";
 "Paste a Cookie or Authorization header from %@." = "یک هدر کوکی یا مجوز از %@ بچسبانید.";
 "Paste a full cookie header or the %@ value." = "یک هدر کامل کوکی یا مقدار %@ را بچسبانید.";
 "Paste a Cookie header or full cURL capture from T3 Chat settings." = "یک هدر کوکی یا ضبط کامل CURL از تنظیمات T3 Chat بچسبان.";
@@ -1275,15 +1057,10 @@
 "StepFun platform account (phone number or email)." = "StepFun حساب پلتفرم (شماره تلفن یا ایمیل).";
 "Stored in ~/.codexbar/config.json." = "ذخیره شده در ~/.codexbar/config.json.";
 "Stored in ~/.codexbar/config.json. AZURE_OPENAI_API_KEY is also supported." = "ذخیره سازی در ~/.codexbar/config.json. AZURE_OPENAI_API_KEY نیز پشتیبانی می شود.";
-"Stored in ~/.codexbar/config.json. For the official Kimi API, use Moonshot / Kimi API." = "ذخیره شده در ~/.codexbar/config.json. برای Kimi API رسمی، از Moonshot / Kimi API استفاده کنید.";
-"Stored in ~/.codexbar/config.json. Get your API key from the Volcengine Ark console." = "ذخیره شده در ~/.codexbar/config.json. کلید API خود را از کنسول Volcengine Ark دریافت کنید.";
 "Stored in ~/.codexbar/config.json. Get your key from Ollama settings." = "ذخیره شده در ~/.codexbar/config.json. کلید خود را از تنظیمات Ollama بگیرید.";
 "Stored in ~/.codexbar/config.json. Get your key from console.deepgram.com." = "ذخیره شده در ~/.codexbar/config.json. کلیدت را از console.deepgram.com بگیر.";
 "Stored in ~/.codexbar/config.json. Get your key from elevenlabs.io/app/settings/api-keys." = "ذخیره شده در ~/.codexbar/config.json. کلید خود را از elevenlabs.io/app/settings/api-keys. دریافت کنید";
-"Stored in ~/.codexbar/config.json. Get your key from openrouter.ai/settings/keys and set a key spending limit there to enable API key quota tracking." = "ذخیره شده در ~/.codexbar/config.json. کلید خود را از openrouter.ai/settings/keys بگیرید و یک محدودیت هزینه کلید آنجا تعیین کنید تا ردیابی سهمیه کلید فعال API.";
 "Stored in ~/.codexbar/config.json. In Warp, open Settings > Platform > API Keys, then create one." = "ذخیره شده در ~/.codexbar/config.json. در Warp، تنظیمات را > Platform > API Keys باز کنید و سپس یکی بسازید.";
-"Stored in ~/.codexbar/config.json. Metrics require Groq Enterprise Prometheus access." = "ذخیره سازی در معیارهای ~/.codexbar/config.json. نیازمند دسترسی Groq پرومتئوس سازمانی است.";
-"Stored in ~/.codexbar/config.json. OPENAI_ADMIN_KEY is preferred; OPENAI_API_KEY still works." = "نگهداری در ~/.codexbar/config.json. OPENAI_ADMIN_KEY ترجیح داده می شود؛ OPENAI_API_KEY هنوز کار می کند.";
 "Stored in ~/.codexbar/config.json. Requires an Anthropic Admin API key." = "ذخیره سازی در ~/.codexbar/config.json. نیاز به کلید API مدیریت انسان شناسی دارد.";
 "Stored in ~/.codexbar/config.json. Used for /v1/quota-stats." = "ذخیره شده در ~/.codexbar/config.json. برای /v1/quota-stats.";
 "Stored in ~/.codexbar/config.json. You can also provide CODEBUFF_API_KEY or let CodexBar read ~/.config/manicode/credentials.json (created by `codebuff login`)." = "ذخیره شده در ~/.codexbar/config.json. همچنین می توانید CODEBUFF_API_KEY ارائه دهید یا اجازه دهید CodexBar ~/.config/manicode/credentials.json (ایجاد شده توسط `codebuff login`) را بخوانند.";
@@ -1297,7 +1074,6 @@
 "Today requests" = "درخواست های امروز";
 "Total (30d): %@ credits" = "مجموع (30d): %@ اعتبار";
 "Username" = "نام کاربری";
-"Uses username + password to login and obtain an Oasis-Token automatically." = "برای ورود و دریافت خودکار توکن اوسیس از نام کاربری + رمز عبور استفاده می کند.";
 "Uses username + password to login and obtain an %@ automatically." = "از نام کاربری + رمز عبور برای ورود و دریافت خودکار %@ استفاده می کند.";
 "Utilization End" = "پایان استفاده";
 "Utilization Start" = "شروع استفاده";
@@ -1318,7 +1094,6 @@
 "language_vietnamese" = "ویتنامی ها";
 "language_indonesian" = "زبان اندونزی";
 
-"Request quota: %@ / %@" = "سهمیه درخواستی: %@ / %@";
 "language_arabic" = "العربية";
 "language_persian" = "فارسی";
 "language_thai" = "ไทย";
@@ -1326,7 +1101,6 @@
 "Limit Reset Credits" = "اعتبارهای بازنشانی محدودیت";
 "1 available" = "۱ مورد موجود";
 "%d available" = "%d مورد موجود";
-"Next expires %@" = "مورد بعدی در %@ منقضی می‌شود";
 "Expires %@" = "انقضا %@";
 "No expiry" = "بدون انقضا";
 "byte_unit_byte" = "بایت";
@@ -1348,10 +1122,6 @@
 "section_diagnostics" = "عیب‌یابی";
 "section_updates" = "به‌روزرسانی‌ها";
 "section_links" = "پیوندها";
-"Show Codex Spark usage" = "نمایش استفاده از Codex Spark";
-"Shows Codex Spark quota rows in the menu and provider preview. Requires optional credits and extra usage in Display settings." = "ردیف‌های سهمیه Codex Spark را در منو و پیش‌نمایش ارائه‌دهنده نمایش می‌دهد. لازم است «نمایش اعتبارها + استفاده اضافی» در تنظیمات نمایش فعال باشد.";
-"Show Daily Routines usage" = "نمایش استفاده از روال روزانه";
-"Shows the Daily Routines quota row in the menu and provider preview. Requires optional credits and extra usage in Display settings." = "ردیف سهمیه روال روزانه را در منو و پیش‌نمایش ارائه‌دهنده نمایش می‌دهد. لازم است «نمایش اعتبارها + استفاده اضافی» در تنظیمات نمایش فعال باشد.";
 "Scroll to see more models" = "برای دیدن مدل‌های بیشتر پیمایش کنید";
 /* Shareable usage card */
 "Copy Image" = "کپی تصویر";
@@ -1379,7 +1149,6 @@
 "No local cost history yet" = "هنوز تاریخچه هزینه محلی وجود ندارد";
 "Turn on cost tracking or refresh after using a supported provider." = "پیگیری هزینه را روشن کنید یا پس از استفاده از یک ارائه‌دهنده پشتیبانی‌شده تازه‌سازی کنید.";
 "Refresh failures" = "خطاهای تازه‌سازی";
-"Native currencies stay separate; Codex account rows exclude Pi session history." = "ارزهای اصلی جدا نگه داشته می‌شوند؛ ردیف‌های حساب Codex تاریخچه نشست‌های Pi را دربر نمی‌گیرند.";
 "Spend unavailable" = "هزینه در دسترس نیست";
 "Model breakdown unavailable" = "تفکیک مدل در دسترس نیست";
 "Partial estimate" = "برآورد جزئی";
@@ -1390,8 +1159,6 @@
 "Estimated spend" = "برآورد هزینه";
 "Tracked tokens" = "توکن‌های پیگیری‌شده";
 "Subscriptions" = "اشتراک‌ها";
-"By subscription" = "بر اساس اشتراک";
-"By source" = "بر اساس منبع";
 "%d of %d sources have spend" = "داده های هزینه برای %1$d از منابع %2$d در دسترس است";
 "No model-level history" = "تاریخچه‌ای در سطح مدل وجود ندارد";
 "Daily estimated spend" = "برآورد هزینه روزانه";
@@ -1402,7 +1169,6 @@
 "%d hours of usage data across 1 service" = "%d ساعت داده استفاده در 1 سرویس";
 "1 hour of usage data across %d services" = "1 ساعت داده استفاده در %d سرویس";
 "≈%d full 5h windows of weekly left · %d windows until reset" = "حدود %d بازه کامل ۵ ساعته از سهم هفتگی مانده · %d بازه تا بازنشانی";
-"Weekly cannot run out before reset at this pace" = "با این روند، سهم هفتگی پیش از بازنشانی تمام نمی‌شود";
 "Weekly can run out ≈%d windows early" = "سهم هفتگی ممکن است حدود %d بازه زودتر تمام شود";
 "Estimated: %@" = "برآوردی: %@";
 "session_quota_estimate_value_format" = "%1$@ %2$@";
@@ -1454,7 +1220,6 @@
 "menu_bar_layout_gap_regular" = "معمولی";
 "menu_bar_layout_vertical_adjustment" = "تنظیم عمودی";
 "menu_bar_layout_sample_account" = "حساب";
-"menu_bar_layout_sample_runs_out" = "جمعه تمام می‌شود";
 "menu_bar_layout_token_icon" = "آیکون";
 "menu_bar_layout_token_provider" = "نام ارائه‌دهنده";
 "menu_bar_layout_token_account" = "حساب";
@@ -1748,13 +1513,11 @@
 "Auto tries the signed-in Bailian CLI, then browser cookies." = "خودکار Bailian CLI وارد سیستم شده و سپس مرورگر cookies را امتحان می‌کند.";
 "Auto uses the API key. Web reads the signed-in venice.ai browser session." = "خودکار از کلید API استفاده می کند. وب جلسه مرورگر وارد شده به سیستم venice.ai را می خواند.";
 "Automatic imports browser cookies from Qwen Cloud." = "وارد کردن خودکار مرورگر cookies از Qwen Cloud.";
-"Automatic imports grok.com cookies from Chrome." = "واردات اتوماتیک grok.com cookies از Chrome.";
 "Automatic imports longcat.chat cookies from your browser." = "واردات خودکار longcat.chat cookies از مرورگر شما.";
 "Automatically imports browser cookies for budget extras." = "به طور خودکار مرورگر cookies را برای بودجه اضافی وارد می کند.";
 "Automatically imports browser cookies for github.com budget extras." = "مرورگر cookies را به صورت خودکار برای بودجه اضافی github.com وارد می کند.";
 "Automatically imports the app.devin.ai session from the Devin app or Chromium browsers." = "به طور خودکار جلسه app.devin.ai را از برنامه Devin یا مرورگرهای Chromium وارد می کند.";
 "Automatically imports the browser session cookie." = "به طور خودکار جلسه مرورگر cookie را وارد می کند.";
-"Automatically signs in using your ZoomMate session cookies from Chrome." = "به طور خودکار با استفاده از جلسه ZoomMate cookies از Chrome وارد سیستم می شود.";
 "BY USAGE" = "رتبه بندی بر اساس استفاده";
 "Bailian CLI" = "Bailian CLI";
 "Bearer eyJ..." = "Bearer eyJ...";
@@ -2273,7 +2036,6 @@
 "Saved in CodexBar's local config file. Or set ATLASCLOUD_API_KEY." = "در فایل پیکربندی محلی CodexBar ذخیره شده است. یا ATLASCLOUD_API_KEY را تنظیم کنید.";
 "Five-hour quota" = "پنج ساعته سهمیه";
 "Weekly tokens" = "هفتگی توکن ها";
-"Weekly token quota regenerates continuously." = "هفتگی توکن ها سهمیه به طور مداوم بازسازی می شود.";
 "Synthetic cost summary is not supported." = "خلاصه هزینه Synthetic پشتیبانی نمی شود.";
 "Add-on credits" = "افزونه اعتبارات";
 "Store multiple Replicate Cookie headers." = "چندین هدر Replicate Cookie را ذخیره کنید.";
@@ -2395,7 +2157,6 @@
 "%@h" = "%@س";
 "Unavailable account" = "حساب: در دسترس نیست";
 "%@ over" = "مازاد %@";
-"Paste the Cookie header from a Chrome request to www.workbuddy.cn/profile/plans-usage." = "هدر Cookie را از یک درخواست Chrome به www.workbuddy.cn/profile/plans-usage جای‌گذاری کنید.";
 "Reserved" = "رزروشده";
 
 "Add folder…" = "افزودن پوشه…";
@@ -2441,7 +2202,6 @@
 "Next day" = "روز بعد";
 "Click to isolate a source. Click again to show all." = "برای نمایش یک منبع کلیک کنید. برای نمایش همه دوباره کلیک کنید.";
 "Recorded hourly spend" = "هزینه ساعتی ثبت‌شده";
-"Highest spend" = "بیشترین هزینه";
 "Models for this day" = "مدل‌های این روز";
 
 "Click a bar to explore. Use the menu below for exact amounts." = "برای مشاهده جزئیات روی ستون کلیک کنید. مبلغ دقیق را در منوی زیر ببینید.";
@@ -2482,9 +2242,7 @@
 /* Provider menu bar color */
 "Color by provider" = "رنگ بر اساس ارائه‌دهنده";
 
-"show_most_used_provider_subtitle" = "نوار منو به طور خودکار ارائه دهنده ای را نشان می دهد که به محدودیت نرخ خود نزدیک تر است.";
 
-"show_most_used_provider_title" = "نمایش ارائه دهنده پرکاربرد";
 
 /* Tool activity (English fallback pending translation) */
 "spend_tools_title" = "Tool activity";
@@ -2716,7 +2474,6 @@
 "Sign in to Trae CN at trae.cn, then refresh CodexBar." = "در trae.cn وارد Trae CN شوید، سپس CodexBar را تازه‌سازی کنید.";
 "Trae CN usage response format changed." = "قالب پاسخ مصرف Trae CN تغییر کرده است.";
 "Trae CN request failed. Try refreshing later." = "درخواست Trae CN ناموفق بود. بعداً دوباره تازه‌سازی کنید.";
-"Use --provider copilot." = "از --provider copilot استفاده کنید.";
 "Config changed during login. Please try again." = "پیکربندی هنگام ورود تغییر کرد. لطفاً دوباره تلاش کنید.";
 
 // Session usage browser
@@ -2882,3 +2639,40 @@
 "≈ %@ credits/day" = "حدود %@ اعتبار در روز";
 
 "Claude/GPT" = "Claude/GPT";
+"cycle_provider_shortcut_title" = "جابه‌جایی بین ارائه‌دهندگان";
+"cycle_provider_shortcut_subtitle" = "با ادغام نمادها و انتخاب فعلی، نماد نوار منو را تغییر می‌دهد. منو بسته می‌ماند و تمرکز روی برنامهٔ شما حفظ می‌شود.";
+"Show fewer accounts" = "نمایش حساب‌های کمتر";
+"Morse" = "Morse";
+"Show Morse usage" = "نمایش مصرف Morse";
+"Morse is rate limiting requests. Try again later." = "Morse تعداد درخواست‌ها را محدود کرده است. بعداً دوباره امتحان کنید.";
+"Morse request failed. Try refreshing later." = "درخواست Morse ناموفق بود. بعداً دوباره تازه‌سازی کنید.";
+"Morse returned an unrecognized response. Update CodexBar and try again." = "Morse پاسخی ناشناخته برگرداند. CodexBar را به‌روز کنید و دوباره امتحان کنید.";
+"CLI statusLine (local snapshot)" = "‏statusLine در CLI (تصویر لحظه‌ای محلی)";
+"Set agy’s statusLine command to codexbar antigravity-statusline. The menu shows the last quota received from the CLI." = "فرمان statusLine در agy را روی codexbar antigravity-statusline بگذارید. منو آخرین سهمیهٔ دریافتی از CLI را نمایش می‌دهد.";
+"cache_savings_title" = "صرفه‌جویی حافظهٔ نهان با قیمت فهرست API";
+"cache_savings_help" = "برآورد همان پرامپت‌ها به‌صورت ورودی عادی با قیمت فهرست API، جدا از هزینهٔ اشتراک. برای مدت نامشخص نوشتن حافظهٔ نهان از نرخ یک‌ساعته استفاده می‌شود. درخواست‌های بدون قیمت یا خارج از قیمت‌گذاری API لحاظ نمی‌شوند.";
+"cache_savings_ratio" = "صرفه‌جویی / هزینهٔ API همان درخواست‌ها: %@ برابر.";
+"claude_cost_directories_title" = "پوشه‌های هزینهٔ محلی: %@";
+"claude_cost_directories_help" = "پوشه‌های پیکربندی Claude را که از قبل در این Mac اسکن می‌شوند انتخاب کنید. تعریف‌های هم‌پوشان حساب‌ها رد می‌شوند.";
+"claude_cost_directories_invalid" = "پوشه‌ای اسکن‌شده انتخاب کنید که با حساب دیگری هم‌پوشانی نداشته باشد.";
+"claude_cost_symlink" = "این پوشهٔ projects پیوند نمادین است. مالکیت بر پایهٔ مسیر نهایی تعیین می‌شود.";
+"Shared" = "مشترک";
+"Unassigned" = "تخصیص‌نیافته";
+"claude_cost_unlisted_account" = "حساب فهرست‌نشدهٔ %@";
+"Waiting for an agy statusLine quota. Configure codexbar antigravity-statusline and open agy." = "در انتظار سهمیهٔ agy statusLine. دستور codexbar antigravity-statusline را پیکربندی کنید و agy را باز کنید.";
+"The Antigravity statusLine quota snapshot could not be read." = "خواندن تصویر لحظه‌ای سهمیهٔ Antigravity statusLine ممکن نشد.";
+"Weekly reset" = "بازنشانی هفتگی";
+"G W" = "G ه";
+"C/G W" = "C/G ه";
+"Gemini weekly" = "Gemini هفتگی";
+"Claude/GPT weekly" = "Claude/GPT هفتگی";
+"Mistral API mode cannot use a saved cookie account. Remove the account selection." = "حالت API در Mistral نمی‌تواند از حساب کوکی ذخیره‌شده استفاده کند. انتخاب حساب را لغو کنید.";
+"Set MISTRAL_API_KEY or the Mistral provider's apiKey to read allowances." = "برای خواندن سهمیه‌ها، MISTRAL_API_KEY یا apiKey ارائه‌دهندهٔ Mistral را تنظیم کنید.";
+"The Mistral API key is malformed." = "قالب کلید API در Mistral نامعتبر است.";
+"Mistral rejected the API key. Check that it grants see_org_inference_usage." = "Mistral کلید API را رد کرد. بررسی کنید که مجوز see_org_inference_usage را داشته باشد.";
+"Mistral's billing API did not return usable allowances." = "API صورتحساب Mistral سهمیهٔ قابل‌استفاده‌ای برنگرداند.";
+"Could not reach the Mistral billing API." = "اتصال به API صورتحساب Mistral ممکن نشد.";
+"Mistral billing budget request failed." = "درخواست بودجهٔ صورتحساب Mistral ناموفق بود.";
+"Large models (monthly)" = "مدل‌های بزرگ (ماهانه)";
+"Gemini 5-hour" = "Gemini پنج‌ساعته";
+"Claude/GPT 5-hour" = "Claude/GPT پنج‌ساعته";

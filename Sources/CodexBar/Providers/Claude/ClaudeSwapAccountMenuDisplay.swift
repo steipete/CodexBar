@@ -29,6 +29,15 @@ struct ClaudeSwapAccountMenuDisplay {
             ordinal: self.privacyOrdinal(for: account))
     }
 
+    static func costAccountLabel(
+        for key: String, ordinal: Int, accounts: [ProviderAccountUsageSnapshot], hidePersonalInfo: Bool) -> String
+    {
+        guard let account = accounts.first(where: { $0.localCostAccountKey == key }) else {
+            return L("claude_cost_unlisted_account", String(ordinal))
+        }
+        return self.label(for: account, hidePersonalInfo: hidePersonalInfo)
+    }
+
     static func activatesAccount(_ account: ProviderAccountUsageSnapshot) -> Bool {
         !account.isActive && account.canActivate
     }
@@ -69,6 +78,7 @@ struct ClaudeSwapAccountMenuDisplay {
             lastKnownUsageCapturedAt: account.usesLastKnownUsage ? account.snapshot?.updatedAt : nil,
             sourceLabel: ClaudeSwapAccountSource(identitySource: account.id.source)?.label
                 ?? ClaudeSwapAccountProjection.sourceLabel,
+            localCostAccountKey: account.localCostAccountKey,
             includesStoredTokenCosts: includesStoredTokenCosts))
     }
 

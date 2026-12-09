@@ -109,7 +109,7 @@ public enum AlibabaTokenPlanProviderDescriptor {
             return context.settings?.alibabaTokenPlan?.cookieSource == .off
                 ? []
                 : [AlibabaTokenPlanWebFetchStrategy()]
-        case .api, .oauth:
+        case .api, .oauth, .statusline:
             return []
         }
     }
@@ -128,12 +128,6 @@ struct AlibabaTokenPlanCLIFetchStrategy: ProviderFetchStrategy {
         try await AlibabaTokenPlanCLIUsageFetcher.fetch(region: region, environment: environment)
     }) {
         self.fetchUsage = fetchUsage
-    }
-
-    func isAvailable(_: ProviderFetchContext) async -> Bool {
-        // Run explicit CLI mode even when the binary is absent so the user gets an actionable error.
-        // Auto uses the same path and falls through softly when any CLI step fails.
-        true
     }
 
     func fetch(_ context: ProviderFetchContext) async throws -> ProviderFetchResult {
