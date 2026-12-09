@@ -53,22 +53,6 @@ public enum OpenCodeCookieImporter {
 
         throw OpenCodeCookieImportError.noCookies
     }
-
-    public static func hasSession(
-        browserDetection: BrowserDetection,
-        preferredBrowsers: [Browser] = [.chrome],
-        logger: ((String) -> Void)? = nil) -> Bool
-    {
-        do {
-            _ = try self.importSession(
-                browserDetection: browserDetection,
-                preferredBrowsers: preferredBrowsers,
-                logger: logger)
-            return true
-        } catch {
-            return false
-        }
-    }
 }
 
 enum OpenCodeCookieImportError: LocalizedError {

@@ -122,7 +122,11 @@ final class ProviderPluginCookieBroker: @unchecked Sendable {
             } ?? .init(cookieSource: .auto, manualCookieHeader: nil),
             batches: importer ?? { domain, batch in
                 try Self.importCookieHeaders(
-                    provider: provider, domain: domain, browserDetection: context.browserDetection, batch: batch)
+                    provider: provider,
+                    domain: domain,
+                    browserDetection: context.browserDetection,
+                    batch: batch,
+                    declaredDomains: domains)
             },
             jarImporter: jarImporter,
             policy: policy,
@@ -437,9 +441,8 @@ final class ProviderPluginCookieBroker: @unchecked Sendable {
     }
 
     private func matchesLegacyUnscopedCache(domain: String, sourceLabel: String) -> Bool {
-        if sourceLabel.hasSuffix(" / \(domain)") { return true }
-        guard let legacyDomain = self.legacyUnscopedCacheDomain, legacyDomain == domain else { return false }
-        return !self.domains.contains { other in other != domain && sourceLabel.hasSuffix(" / \(other)") }
+        if let legacyUnscopedCacheDomain { return domain == legacyUnscopedCacheDomain }
+        return sourceLabel.hasSuffix(" / \(domain)")
     }
 
     private func scope(_ domain: String) -> CookieHeaderCache.Scope? {
@@ -447,15 +450,19 @@ final class ProviderPluginCookieBroker: @unchecked Sendable {
     }
 
     static func importCookieHeaders(
-        provider: UsageProvider? = nil, domain: String, browserDetection: BrowserDetection, batch: Int = 0) throws
+        provider: UsageProvider? = nil,
+        domain: String,
+        browserDetection: BrowserDetection,
+        batch: Int = 0,
+        declaredDomains: Set<String> = []) throws
         -> [(header: String, source: String)]?
     {
         #if os(macOS)
-        let query = Self.cookieQuery(domain: domain)
+        let query = Self.cookieQuery(domain: domain, declaredDomains: declaredDomains)
         return try Self.importRecords(
             provider: provider, query: query, browserDetection: browserDetection, batch: batch)?.compactMap { source in
             let cookies = Self.cookiesForRequest(
-                Self.httpCookies(from: source.records, origin: query.origin), domain: domain)
+                Self.httpCookies(from: source.records), domain: domain)
             let rawHeader = cookies.map { "\($0.name)=\($0.value)" }.joined(separator: "; ")
             return CookieHeaderNormalizer.normalize(rawHeader).map { ($0, source.label) }
         }
@@ -499,38 +506,12 @@ final class ProviderPluginCookieBroker: @unchecked Sendable {
             load: { try BrowserCookieClient().codexBarRecords(matching: query, in: $0) }))
     }
 
-    static func httpCookies(
-        from records: [BrowserCookieRecord],
-        origin: BrowserCookieOriginStrategy = .domainBased) -> [HTTPCookie]
-    {
+    static func httpCookies(from records: [BrowserCookieRecord]) -> [HTTPCookie] {
         records.compactMap { record in
-            let normalized = Self.normalizedDomain(record.domain)
-            guard !normalized.isEmpty else { return nil }
-            var properties: [HTTPCookiePropertyKey: Any] = [
-                .domain: record.scope == .domain ? ".\(normalized)" : normalized,
-                .path: record.path.isEmpty ? "/" : record.path,
-                .name: record.name,
-                .value: record.value,
-                .secure: record.isSecure,
-            ]
-            switch origin {
-            case .domainBased:
-                if let originURL = URL(string: "https://\(normalized)") {
-                    properties[.originURL] = originURL
-                }
-            case let .fixed(url):
-                properties[.originURL] = url
-            case let .custom(resolver):
-                if let originURL = resolver(normalized) {
-                    properties[.originURL] = originURL
-                }
-            }
-            if record.isHTTPOnly {
-                properties[.init("HttpOnly")] = "TRUE"
-            }
-            if let expires = record.expires {
-                properties[.expires] = expires
-            }
+            guard let cookie = BrowserCookieClient.makeHTTPCookies([record]).first,
+                  var properties = cookie.properties else { return nil }
+            let host = Self.normalizedDomain(record.domain)
+            properties[.domain] = record.scope == .domain ? ".\(host)" : host
             return HTTPCookie(properties: properties)
         }
     }
@@ -541,7 +522,8 @@ final class ProviderPluginCookieBroker: @unchecked Sendable {
         var order: [String] = []
         for cookie in cookies where Self.matches(cookieDomain: cookie.domain, domain: domain) {
             if let existing = chosen[cookie.name] {
-                if Self.prefers(cookie, over: existing, for: domain) {
+                // Prefer the closest matching host over a same-name parent cookie.
+                if Self.normalizedDomain(cookie.domain).count > Self.normalizedDomain(existing.domain).count {
                     chosen[cookie.name] = cookie
                 }
             } else {
@@ -552,66 +534,28 @@ final class ProviderPluginCookieBroker: @unchecked Sendable {
         return order.compactMap { chosen[$0] }
     }
 
-    private static func prefers(_ candidate: HTTPCookie, over existing: HTTPCookie, for domain: String) -> Bool {
-        // A host-specific session must not be shadowed by its parent-domain cookie.
-        let candidateHost = Self.normalizedDomain(candidate.domain)
-        let existingHost = Self.normalizedDomain(existing.domain)
-        let candidateIsExact = candidateHost == domain
-        let existingIsExact = existingHost == domain
-        if candidateIsExact != existingIsExact {
-            return candidateIsExact
+    static func cookieQuery(domain: String, declaredDomains: Set<String> = []) -> BrowserCookieQuery {
+        let host = Self.normalizedDomain(domain)
+        // Query only declared parents; do not guess registrable domains from a partial public-suffix list.
+        var parents = declaredDomains.filter { host.hasSuffix("." + $0) }.sorted()
+        if host.hasPrefix("www.") {
+            let apex = String(host.dropFirst(4))
+            if !parents.contains(apex) { parents.append(apex) }
         }
-        return candidateHost.count > existingHost.count
-    }
-
-    static func cookieQuery(domain: String) -> BrowserCookieQuery {
-        BrowserCookieQuery(domains: self.queryDomains(for: domain), domainMatch: .exact)
+        return BrowserCookieQuery(domains: [host] + parents, domainMatch: .exact)
     }
     #endif
-
-    static func queryDomains(for domain: String) -> [String] {
-        let normalized = Self.normalizedDomain(domain)
-        let parents = Self.parentDomains(of: normalized)
-        if parents.isEmpty {
-            return [normalized, "www.\(normalized)"]
-        }
-        return [normalized] + parents
-    }
-
-    private static let twoLabelPublicSuffixes: Set<String> = [
-        "ac.uk", "co.in", "co.jp", "co.kr", "co.nz", "co.uk", "co.za",
-        "com.au", "com.br", "com.cn", "com.hk", "com.mx", "com.sg", "com.tw",
-        "gov.cn", "gov.uk", "net.au", "net.cn", "org.au", "org.cn", "org.uk",
-    ]
-
-    private static func parentDomains(of domain: String) -> [String] {
-        let labels = domain.split(separator: ".").map(String.init)
-        guard labels.count >= 3 else { return [] }
-        var parents: [String] = []
-        for index in 1..<(labels.count - 1) {
-            let candidate = labels[index...].joined(separator: ".")
-            if labels.count - index == 2, Self.twoLabelPublicSuffixes.contains(candidate) {
-                continue
-            }
-            parents.append(candidate)
-        }
-        return parents
-    }
 
     private static func normalizedDomain(_ domain: String) -> String {
         domain.lowercased().trimmingCharacters(in: CharacterSet(charactersIn: "."))
     }
 
     static func matches(cookieDomain: String, domain: String) -> Bool {
-        let domain = Self.normalizedDomain(domain)
-        let trimmedCookie = cookieDomain.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        let isDomainCookie = trimmedCookie.hasPrefix(".")
-        let cookieHost = Self.normalizedDomain(trimmedCookie)
-        guard !cookieHost.isEmpty, !domain.isEmpty else { return false }
-        if cookieHost == domain || cookieHost == "www.\(domain)" || domain == "www.\(cookieHost)" {
-            return true
-        }
-        return isDomainCookie && Self.parentDomains(of: domain).contains(cookieHost)
+        let host = Self.normalizedDomain(domain)
+        let cookieHost = Self.normalizedDomain(cookieDomain)
+        guard !host.isEmpty, !cookieHost.isEmpty else { return false }
+        let isAddress = host.contains(":") || host.allSatisfy { $0.isNumber || $0 == "." }
+        return host == cookieHost || (!isAddress && cookieDomain.hasPrefix(".") && host.hasSuffix("." + cookieHost))
     }
 }
 

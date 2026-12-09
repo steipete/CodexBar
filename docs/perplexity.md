@@ -53,7 +53,8 @@ host-only cookies, legacy consumer caches, and pinned manual headers) and reques
 Each API organization's `customerInfo.balance` is shown separately as a USD balance under **API balance** (default
 organization first, never summed across organizations). Pending amounts and total spend remain omitted until their
 semantics and period are confirmed. Manual cookie headers remain scoped to `www.perplexity.ai`, so reading API
-Console balances requires **Automatic** browser cookie mode where supported.
+Console balances requires **Automatic** browser cookie mode where supported. A refresh supports up to 24 organizations
+within a 60-second budget; a larger list reports an error rather than displaying incomplete balances.
 
 Automatic mode tries any cached Perplexity cookie first, then imports browser cookies, then falls back to environment
 variables. Browser-imported cookies are cached and invalid cached cookies are cleared after a rejected request.

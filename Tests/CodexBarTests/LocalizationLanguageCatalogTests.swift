@@ -425,8 +425,6 @@ struct LocalizationLanguageCatalogTests {
                 "Copy Image": "Copia la imatge",
                 "hooks_add_rule": "Afegeix una regla",
                 "menu_bar_layout_scope_help": "Editeu la disposició predeterminada o substituïu-la per a un proveïdor.",
-                "A managed Codex login is already running. Wait for it to finish before adding ":
-                    "Ja hi ha un inici de sessió gestionat de Codex en curs. Espereu que acabi abans d'afegir ",
                 "%@: %@": "%@: %@",
                 "Sign in with Claude Code...": "Inicia sessió amb Claude Code...",
                 "keychain_access_caption":
@@ -436,12 +434,8 @@ struct LocalizationLanguageCatalogTests {
                     "estarà disponible mentre aquesta opció estigui activada; enganxeu manualment les " +
                     "capçaleres Cookie a Proveïdors. L'OAuth de Claude/Codex mitjançant la CLI continuarà funcionant.",
                 "language_catalan": "Català",
-                "menu_bar_metric_subtitle_mistral":
-                    "Trieu entre la despesa de l'API de Mistral i l'ús del Monthly Plan per a la barra de menús.",
                 "quota_warning_notifications_subtitle":
                     "Avisa quan la quota restant de sessió o setmanal baixa per sota dels llindars configurats.",
-                "refresh_on_open_subtitle":
-                    "Obté l'ús més recent de cada proveïdor cada vegada que obriu el menú.",
             ],
         ]
 
@@ -596,8 +590,6 @@ struct LocalizationLanguageCatalogTests {
             let stringsURL = catalogURL.appendingPathComponent("Localizable.strings")
             let catalog = try #require(NSDictionary(contentsOf: stringsURL) as? [String: String])
             let title = catalog["weekly_progress_work_days_title"]?.trimmingCharacters(in: .whitespacesAndNewlines)
-            let subtitle = catalog["weekly_progress_work_days_subtitle"]?
-                .trimmingCharacters(in: .whitespacesAndNewlines)
             let appearanceKeys = [
                 "workday_tick_appearance_title",
                 "workday_tick_appearance_subtitle",
@@ -607,7 +599,6 @@ struct LocalizationLanguageCatalogTests {
             ]
 
             #expect(title?.isEmpty == false, "Missing workday title in \(catalogURL.lastPathComponent)")
-            #expect(subtitle?.isEmpty == false, "Missing workday subtitle in \(catalogURL.lastPathComponent)")
             for key in appearanceKeys {
                 let value = catalog[key]?.trimmingCharacters(in: .whitespacesAndNewlines)
                 #expect(value?.isEmpty == false, "Missing \(key) in \(catalogURL.lastPathComponent)")
@@ -672,7 +663,7 @@ struct LocalizationLanguageCatalogTests {
         #expect(catalog["language_korean"] == "한국어")
         #expect(catalog["tab_general"] == "일반")
         #expect(catalog["quota_warning_session"] == "세션")
-        #expect(catalog["quota_warning_warn_at"] == "경고 기준")
+        #expect(catalog["quota_warning_warning"] == "경고")
         #expect(catalog["quit_app"] == "CodexBar 종료")
     }
 
@@ -702,12 +693,12 @@ struct LocalizationLanguageCatalogTests {
             arguments: ["12 Haz", "45"])
         #expect(historyLabel == "12 Haz: 45% kullanıldı")
 
-        let miniMaxFormat = try #require(turkish["minimax_used_percent_format"])
-        let miniMaxLabel = String(
-            format: miniMaxFormat,
+        let usedFormat = try #require(turkish["%@ used"])
+        let usedLabel = String(
+            format: usedFormat,
             locale: Locale(identifier: "tr_TR"),
             arguments: ["45%"])
-        #expect(miniMaxLabel == "45% kullanıldı")
+        #expect(usedLabel == "45% kullanıldı")
     }
 
     @Test

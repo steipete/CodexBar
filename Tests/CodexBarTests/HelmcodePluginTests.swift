@@ -332,7 +332,8 @@ struct HelmcodePluginTests {
             label: "Synthetic",
             databaseURL: database)
         let cookieHeader: @Sendable (String) throws -> String = { domain in
-            let query = ProviderPluginCookieBroker.cookieQuery(domain: domain)
+            let query = ProviderPluginCookieBroker.cookieQuery(
+                domain: domain, declaredDomains: ["helmcode.com", "cloud-api.helmcode.com", "nan.builders"])
             let cookies = try ChromeCookieImporter.loadCookies(
                 from: store,
                 matchingDomains: query.domains,

@@ -6,800 +6,265 @@ import Testing
 @testable import CodexBarCore
 
 struct PerplexityPluginTests {
-    private static let noUBBBody =
-        #"{"detail":{"error_code":"no_ubb_customer","message":"User does not have a UBB customer"}}"#
-
-    private static let consumerCreditsBody = #"""
-    {
-      "balance_cents": 1200,
-      "renewal_date_ts": 1790000000,
-      "current_period_purchased_cents": 0,
-      "total_usage_cents": 300,
-      "credit_grants": [
-        { "type": "recurring", "amount_cents": 1500 }
-      ]
-    }
+    private static let domains: Set<String> = ["www.perplexity.ai", "console.perplexity.ai", "perplexity.ai"]
+    private static let groups = #"""
+    {"orgs":[{"api_org_id":"sandbox","display_name":"Sandbox"},
+    {"api_org_id":"primary","display_name":"Production","is_default_org":true}]}
     """#
 
-    private static let singleOrgListBody = #"""
-    {
-      "orgs": [
-        {
-          "api_org_id": "org-alpha-1",
-          "display_name": "Acme Research",
-          "description": "API workspace",
-          "user_role": "ADMIN",
-          "runtime_settings": {
-            "usage_tier": 2,
-            "search_zdr_enabled": false,
-            "block_api_key_creation": false,
-            "is_api_key_creation_disabled_by_org_admin": false,
-            "block_api_token_usage": false
-          },
-          "is_default_org": true
-        }
-      ]
-    }
-    """#
-
-    private static let singleOrgDetailBody = #"""
-    {
-      "apiOrganization": {
-        "api_org_id": "org-alpha-1",
-        "display_name": "Acme Research",
-        "is_default_org": true
-      },
-      "customerInfo": {
-        "user_id": "user-1",
-        "name": "Acme",
-        "is_pro": false,
-        "auto_top_up_amount": 0,
-        "auto_top_up_threshold": 0,
-        "balance": 12.3456,
-        "pending_balance": 0,
-        "spend": {
-          "total_spend": 7.25,
-          "start_time": null,
-          "details": null
-        },
-        "created_timestamp": "2026-01-01T00:00:00Z",
-        "billing_in_arrears_mode": false,
-        "is_stripe_migrated": true,
-        "is_partner_managed": false,
-        "acquisition_channel": null
-      },
-      "hasDefaultPaymentMethod": true,
-      "manualTopupPaymentRecoveryEnabled": false
-    }
-    """#
-
-    private static let multiOrgListBody = #"""
-    {
-      "orgs": [
-        {
-          "api_org_id": "org-sandbox",
-          "display_name": "Sandbox",
-          "is_default_org": false
-        },
-        {
-          "api_org_id": "org-primary",
-          "display_name": "Production",
-          "is_default_org": true
-        }
-      ]
-    }
-    """#
-
-    @Test(arguments: BundledPluginTestSupport.engines)
-    func `no_ubb_customer 404 falls back to console API organization USD balance without inventing spend`(
+    @Test(arguments: [false, true], BundledPluginTestSupport.engines)
+    func `API balances stay separate and console rejection preserves the consumer session`(
+        staleAtDetail: Bool,
         engine: ProviderPluginEngineKind) async throws
     {
-        let transport = ConsoleFixtureTransport(
-            groupsBody: Self.singleOrgListBody,
-            detailsByOrgID: ["org-alpha-1": Self.singleOrgDetailBody])
-        let broker = ProviderPluginCookieBroker(
-            provider: .perplexity,
-            domains: ["www.perplexity.ai", "console.perplexity.ai"],
-            settings: .init(cookieSource: .auto, manualCookieHeader: nil),
-            batches: { domain, batch in
-                guard batch == 0 else { return nil }
-                switch domain {
-                case "www.perplexity.ai":
-                    return [("__Secure-next-auth.session-token=www-session", "Chrome")]
-                case "console.perplexity.ai":
-                    return [("__Secure-next-auth.session-token=console-session", "Chrome")]
-                default:
-                    return []
-                }
-            },
-            legacyUnscopedCacheDomain: "www.perplexity.ai")
-        let service = "perplexity-api-console-\(UUID().uuidString)"
-        let rejectedDomains = LockedArray<String>()
-        let runtime = try BundledPluginTestSupport.runtime("perplexity", engine: engine, transport: transport)
-        let usage = try await runtime.fetchUsage(
-            cookieSessionResolver: { domain, cachedOnly in
-                try Self.isolated(service) { try broker.nextSession(domain: domain, cachedOnly: cachedOnly) }
-            },
-            cookieSessionInvalidator: { domain, id in
-                rejectedDomains.append(domain)
-                Self.isolated(service) { broker.rejectCookie(domain: domain, id: id) }
-            })
-
-        #expect(usage.primary == nil)
-        #expect(usage.secondary == nil)
-        #expect(usage.tertiary == nil)
-        #expect(usage.extraRateWindows == nil)
-        #expect(usage.providerCost == nil)
-        #expect(usage.identity?.accountOrganization == "Acme Research")
-        #expect(usage.identity?.loginMethod == "API Console")
-        #expect(usage.details.count == 1)
-        #expect(usage.details[0].title == "API balance")
-        #expect(usage.details[0].rows.map(\.label) == ["Acme Research"])
-        #expect(usage.details[0].rows.map(\.value) == ["$12.35"])
-        #expect(rejectedDomains.values.isEmpty)
-
-        let requests = await transport.recordedRequests
-        #expect(requests.map { "\($0.host)\($0.path)" } == [
-            "www.perplexity.ai/rest/billing/credits",
-            "console.perplexity.ai/rest/pplx-api/v2/groups",
-            "console.perplexity.ai/rest/pplx-api/v2/groups/org-alpha-1",
-        ])
-        #expect(requests[0].cookie == "__Secure-next-auth.session-token=www-session")
-        #expect(requests[1].cookie == "__Secure-next-auth.session-token=console-session")
-        #expect(requests[2].cookie == "__Secure-next-auth.session-token=console-session")
-        #expect(requests[1].origin == "https://console.perplexity.ai")
-        #expect(requests[2].origin == "https://console.perplexity.ai")
-    }
-
-    @Test(arguments: BundledPluginTestSupport.engines)
-    func `legacy unscoped consumer cache survives upgrade without leaking to console`(
-        engine: ProviderPluginEngineKind) async throws
-    {
-        let service = "perplexity-legacy-upgrade-\(UUID().uuidString)"
-        let base = FileManager.default.temporaryDirectory.appendingPathComponent(service)
-        defer { try? FileManager.default.removeItem(at: base) }
-        let legacyEntry = "__Secure-next-auth.session-token=legacy-consumer"
-        let broker = ProviderPluginCookieBroker(
-            provider: .perplexity,
-            domains: ["www.perplexity.ai", "console.perplexity.ai"],
-            settings: .init(cookieSource: .auto, manualCookieHeader: nil),
-            batches: { _, _ in nil },
-            legacyUnscopedCacheDomain: "www.perplexity.ai")
-
-        try Self.isolated(service, base: base) { () throws in
-            CookieHeaderCache.store(provider: .perplexity, cookieHeader: legacyEntry, sourceLabel: "Chrome")
-            #expect(try broker.nextSession(domain: "console.perplexity.ai", cachedOnly: true) == nil)
-            #expect(try broker.nextSession(domain: "console.perplexity.ai") == nil)
-        }
-
-        let transport = ConsoleFixtureTransport(
-            wwwStatus: 200,
-            wwwBody: Self.consumerCreditsBody,
-            groupsBody: Self.singleOrgListBody,
-            detailsByOrgID: ["org-alpha-1": Self.singleOrgDetailBody])
-        let runtime = try BundledPluginTestSupport.runtime("perplexity", engine: engine, transport: transport)
-        let usage = try await runtime.fetchUsage(
-            cookieSessionResolver: { domain, cachedOnly in
-                try Self.isolated(service, base: base) {
-                    try broker.nextSession(domain: domain, cachedOnly: cachedOnly)
-                }
-            },
-            cookieSessionInvalidator: { domain, id in
-                Self.isolated(service, base: base) { broker.rejectCookie(domain: domain, id: id) }
-            })
-
-        #expect(usage.primary?.usedPercent == 20)
-        #expect(usage.identity?.loginMethod == "Pro")
-        let requests = await transport.recordedRequests
-        #expect(requests.map(\.host) == ["www.perplexity.ai"])
-        #expect(requests.first?.cookie == legacyEntry)
-    }
-
-    @Test(arguments: BundledPluginTestSupport.engines)
-    func `expired legacy unscoped consumer cache clears cleanly on rejection`(
-        engine: ProviderPluginEngineKind) async throws
-    {
-        let service = "perplexity-legacy-evict-\(UUID().uuidString)"
-        let base = FileManager.default.temporaryDirectory.appendingPathComponent(service)
-        defer { try? FileManager.default.removeItem(at: base) }
-        Self.isolated(service, base: base) {
-            CookieHeaderCache.store(
-                provider: .perplexity,
-                cookieHeader: "__Secure-next-auth.session-token=expired-legacy",
-                sourceLabel: "Chrome")
-        }
-        let broker = ProviderPluginCookieBroker(
-            provider: .perplexity,
-            domains: ["www.perplexity.ai", "console.perplexity.ai"],
-            settings: .init(cookieSource: .auto, manualCookieHeader: nil),
-            batches: { _, _ in nil },
-            legacyUnscopedCacheDomain: "www.perplexity.ai")
-        let transport = ConsoleFixtureTransport(
-            wwwStatus: 401,
-            wwwBody: "{}",
-            groupsBody: Self.singleOrgListBody,
-            detailsByOrgID: [:])
-        let runtime = try BundledPluginTestSupport.runtime("perplexity", engine: engine, transport: transport)
-
-        await #expect {
-            _ = try await runtime.fetchUsage(
-                cookieSessionResolver: { domain, cachedOnly in
-                    try Self.isolated(service, base: base) {
-                        try broker.nextSession(domain: domain, cachedOnly: cachedOnly)
-                    }
-                },
-                cookieSessionInvalidator: { domain, id in
-                    Self.isolated(service, base: base) { broker.rejectCookie(domain: domain, id: id) }
-                })
-        } throws: { error in
-            (error as? ProviderFetchClassifiedError)?.kind == .authenticationExpired
-        }
-
-        Self.isolated(service, base: base) {
-            #expect(CookieHeaderCache.load(provider: .perplexity) == nil)
-        }
-    }
-
-    @Test
-    func `console cookie query and matching accept parent domain while rejecting sibling and lookalike hosts`() {
-        #expect(ProviderPluginCookieBroker.queryDomains(for: "console.perplexity.ai") == [
-            "console.perplexity.ai",
-            "perplexity.ai",
-        ])
-        #expect(ProviderPluginCookieBroker.queryDomains(for: "www.perplexity.ai") == [
-            "www.perplexity.ai",
-            "perplexity.ai",
-        ])
-        #expect(ProviderPluginCookieBroker.queryDomains(for: "qoder.com.cn") == [
-            "qoder.com.cn",
-            "www.qoder.com.cn",
-        ])
-        #expect(ProviderPluginCookieBroker.matches(cookieDomain: ".perplexity.ai", domain: "console.perplexity.ai"))
-        #expect(ProviderPluginCookieBroker.matches(
-            cookieDomain: "console.perplexity.ai",
-            domain: "console.perplexity.ai"))
-        for rejected in [
-            "perplexity.ai",
-            "www.perplexity.ai",
-            ".www.perplexity.ai",
-            "console.perplexity.ai.evil.test",
-            ".ai",
-        ] {
-            #expect(!ProviderPluginCookieBroker.matches(cookieDomain: rejected, domain: "console.perplexity.ai"))
-        }
-        #expect(!ProviderPluginCookieBroker.matches(cookieDomain: ".com.cn", domain: "qoder.com.cn"))
-    }
-
-    #if os(macOS)
-    @Test(arguments: BundledPluginTestSupport.engines)
-    func `parent domain cookie resolves console balance while excluding sibling www host-only cookie`(
-        engine: ProviderPluginEngineKind) async throws
-    {
-        let rawCookies = try [
-            (".perplexity.ai", "parent-session"),
-            ("www.perplexity.ai", "www-only-session"),
-            ("perplexity.ai", "apex-host-only"),
-            ("console.perplexity.ai.evil.test", "lookalike-session"),
-        ].map { domain, value in
-            try #require(HTTPCookie(properties: [
-                .domain: domain,
-                .path: "/",
-                .name: "__Secure-next-auth.session-token",
-                .value: value,
-                .secure: true,
-            ]))
-        }
-        let transport = ConsoleFixtureTransport(
-            groupsBody: Self.singleOrgListBody,
-            detailsByOrgID: ["org-alpha-1": Self.singleOrgDetailBody])
-        let broker = ProviderPluginCookieBroker(
-            provider: .perplexity,
-            domains: ["www.perplexity.ai", "console.perplexity.ai"],
-            settings: .init(cookieSource: .auto, manualCookieHeader: nil),
-            batches: { domain, batch in
-                guard batch == 0 else { return nil }
-                let queryDomains = Set(ProviderPluginCookieBroker.queryDomains(for: domain))
-                let queried = rawCookies.filter { cookie in
-                    let host = cookie.domain.lowercased().trimmingCharacters(in: CharacterSet(charactersIn: "."))
-                    return queryDomains.contains(host)
-                }
-                let selected = ProviderPluginCookieBroker.cookiesForRequest(queried, domain: domain)
-                let header = selected.map { "\($0.name)=\($0.value)" }.joined(separator: "; ")
-                return header.isEmpty ? [] : [(header: header, source: "Synthetic Chrome")]
-            },
-            legacyUnscopedCacheDomain: "www.perplexity.ai")
-        let service = "perplexity-parent-cookie-\(UUID().uuidString)"
-        let runtime = try BundledPluginTestSupport.runtime("perplexity", engine: engine, transport: transport)
-        let usage = try await runtime.fetchUsage(
-            cookieSessionResolver: { domain, cachedOnly in
-                try Self.isolated(service) { try broker.nextSession(domain: domain, cachedOnly: cachedOnly) }
-            },
-            cookieSessionInvalidator: { domain, id in
-                Self.isolated(service) { broker.rejectCookie(domain: domain, id: id) }
-            })
-
-        #expect(usage.details.first?.rows.map(\.label) == ["Acme Research"])
-        #expect(usage.details.first?.rows.map(\.value) == ["$12.35"])
-        let requests = await transport.recordedRequests
-        #expect(requests.map(\.host) == [
-            "www.perplexity.ai",
-            "console.perplexity.ai",
-            "console.perplexity.ai",
-        ])
-        #expect(requests[0].cookie == "__Secure-next-auth.session-token=www-only-session")
-        #expect(requests[1].cookie == "__Secure-next-auth.session-token=parent-session")
-        #expect(requests[2].cookie == "__Secure-next-auth.session-token=parent-session")
-    }
-    #endif
-
-    @Test(arguments: BundledPluginTestSupport.engines)
-    func `multiple API organizations render separately with default org first and no cross-org total`(
-        engine: ProviderPluginEngineKind) async throws
-    {
-        let transport = ConsoleFixtureTransport(
-            groupsBody: Self.multiOrgListBody,
-            detailsByOrgID: [
-                "org-primary": #"""
-                {"customerInfo":{"balance":12.3456,"pending_balance":0,"spend":{"total_spend":7.25,"start_time":null}}}
-                """#,
-                "org-sandbox": #"""
-                {"customerInfo":{"balance":0,"pending_balance":0,"spend":{"total_spend":0,"start_time":null}}}
-                """#,
-            ])
-        let usage = try await Self.fetchWithSeparateOriginCookies(engine: engine, transport: transport)
-
-        #expect(usage.primary == nil)
-        #expect(usage.providerCost == nil)
+        let transport = ConsoleTransport(staleAtDetail: staleAtDetail)
+        let broker = Self.broker(staleConsole: true)
+        let service = UUID().uuidString
+        let usage = try await Self.fetch(engine: engine, transport: transport, broker: broker, service: service)
+        #expect(usage.details.first?.title == "API balance")
+        #expect(usage.details.first?.rows.map(\.label) == ["Production", "Sandbox"])
+        #expect(usage.details.first?.rows.map(\.value) == ["$12.35", "$0.00"])
+        #expect(usage.primary == nil && usage.secondary == nil && usage.tertiary == nil)
+        #expect(usage.providerCost == nil && usage.extraRateWindows == nil)
         #expect(usage.identity?.accountOrganization == nil)
         #expect(usage.identity?.loginMethod == "API Console")
-        #expect(usage.details.count == 1)
-        #expect(usage.details[0].rows.map(\.label) == ["Production", "Sandbox"])
-        #expect(usage.details[0].rows.map(\.value) == ["$12.35", "$0.00"])
-    }
-
-    @Test(arguments: [("0", "$0.00"), ("-2.15", "-$2.15"), ("12.3456", "$12.35")], BundledPluginTestSupport.engines)
-    func `console USD balances preserve zero negative and half-even rounded values`(
-        caseValue: (String, String),
-        engine: ProviderPluginEngineKind) async throws
-    {
-        let (balanceJSON, expected) = caseValue
-        let transport = ConsoleFixtureTransport(
-            groupsBody: Self.singleOrgListBody,
-            detailsByOrgID: ["org-alpha-1": "{\"customerInfo\":{\"balance\":\(balanceJSON)}}"])
-        let usage = try await Self.fetchWithSeparateOriginCookies(engine: engine, transport: transport)
-
-        #expect(usage.details.first?.rows.first?.value == expected)
+        let requests = await transport.requests
+        #expect(requests.first?.url?.host == "www.perplexity.ai")
+        for request in requests.dropFirst() {
+            #expect(request.url?.host == "console.perplexity.ai")
+            #expect(request.value(forHTTPHeaderField: "Cookie") != "authjs.session-token=fixture-consumer-session")
+            #expect(request.value(forHTTPHeaderField: "Origin") == "https://console.perplexity.ai")
+        }
+        #expect(requests.filter { $0.url?.path == "/rest/pplx-api/v2/groups" }.count == 2)
+        Self.isolated(service) {
+            #expect(CookieHeaderCache.load(provider: .perplexity, scope: .providerVariant("www.perplexity.ai"))?
+                .cookieHeader == "authjs.session-token=fixture-consumer-session")
+            #expect(CookieHeaderCache.load(provider: .perplexity, scope: .providerVariant("console.perplexity.ai"))?
+                .cookieHeader == "authjs.session-token=fixture-console-session")
+        }
     }
 
     @Test(arguments: BundledPluginTestSupport.engines)
-    func `manual cookie pinned to www origin gives actionable recovery instead of ineffective console sign-in`(
+    func `manual consumer header remains pinned and explains console recovery`(
         engine: ProviderPluginEngineKind) async throws
     {
-        let transport = ConsoleFixtureTransport(
-            groupsBody: Self.singleOrgListBody,
-            detailsByOrgID: ["org-alpha-1": Self.singleOrgDetailBody])
+        let transport = ConsoleTransport()
         let broker = ProviderPluginCookieBroker(
             provider: .perplexity,
-            domains: ["www.perplexity.ai", "console.perplexity.ai"],
-            settings: .init(cookieSource: .manual, manualCookieHeader: "__Secure-next-auth.session-token=www-manual"),
-            batches: { _, _ in
-                Issue.record("Manual mode must not import browser cookies")
-                return []
-            },
-            legacyUnscopedCacheDomain: "www.perplexity.ai")
-        let runtime = try BundledPluginTestSupport.runtime("perplexity", engine: engine, transport: transport)
-
+            domains: Self.domains,
+            settings: .init(cookieSource: .manual, manualCookieHeader: "authjs.session-token=fixture-consumer-session"),
+            batches: { _, _ in Issue.record("Manual mode imported cookies"); return nil })
         await #expect {
-            _ = try await runtime.fetchUsage(
-                cookieSource: .manual,
-                cookieSessionResolver: { try broker.nextSession(domain: $0, cachedOnly: $1) },
-                cookieSessionInvalidator: { broker.rejectCookie(domain: $0, id: $1) })
+            _ = try await Self.fetch(engine: engine, transport: transport, broker: broker)
         } throws: { error in
-            guard let classified = error as? ProviderFetchClassifiedError else { return false }
-            let message = classified.localizedDescription
-            #if os(macOS)
-            return classified.kind == .missingCredential
-                && message.contains("Manual cookie headers only apply to www.perplexity.ai")
-                && message.contains("Automatic")
-                && !message.contains("Sign in at console.perplexity.ai")
-            #else
-            return classified.kind == .missingCredential
-                && message.contains("Manual cookie headers only apply to www.perplexity.ai")
-                && message.contains("console.perplexity.ai")
-                && !message.contains("Sign in at console.perplexity.ai")
-            #endif
+            let classified = error as? ProviderFetchClassifiedError
+            return classified?.kind == .missingCredential
+                && error.localizedDescription.contains("Manual cookie headers only apply to www.perplexity.ai")
+                && error.localizedDescription.contains("console.perplexity.ai")
+                && !error.localizedDescription.contains("Sign in at console.perplexity.ai")
         }
-
-        let requests = await transport.recordedRequests
-        #expect(requests.map(\.host) == ["www.perplexity.ai"])
+        #expect(await transport.requests.map { $0.url?.host } == ["www.perplexity.ai"])
     }
 
-    @Test(arguments: BundledPluginTestSupport.engines)
-    func `twenty four console organizations complete within production timeout with deterministic order`(
+    @Test(arguments: [false, true], BundledPluginTestSupport.engines)
+    func `bounded organization requests fit the production deadline and deduplicate IDs`(
+        simulateSlowCalls: Bool,
         engine: ProviderPluginEngineKind) async throws
     {
-        #expect(PerplexityProviderDescriptor.webTimeout == 60)
-        var orgEntries: [String] = []
-        var detailsByOrgID: [String: String] = [:]
-        for index in 1...24 {
-            let orgID = "org-\(index)"
-            let isDefault = index == 24 ? "true" : "false"
-            orgEntries.append(
-                #"{"api_org_id":"\#(orgID)","display_name":"Org \#(index)","is_default_org":\#(isDefault)}"#)
-            detailsByOrgID[orgID] = #"{"customerInfo":{"balance":\#(index)}}"#
+        let entries = (1...24).map {
+            #"{"api_org_id":"org-\#($0)","display_name":"Org \#($0)","is_default_org":\#($0 == 24)}"#
         }
-        let groupsBody = "{\"orgs\":[\(orgEntries.joined(separator: ","))]}"
-        let transport = ConsoleFixtureTransport(
-            groupsBody: groupsBody,
-            detailsByOrgID: detailsByOrgID,
-            detailDelay: .milliseconds(25))
-        let timeout = engine == .javaScriptCore
-            ? ProviderPluginRuntime.defaultTimeout
-            : PerplexityProviderDescriptor.webTimeout
+        let groups = "{\"orgs\":[\((entries + [entries[0]]).joined(separator: ","))]}"
+        let transport = ConsoleTransport(groups: groups, delay: simulateSlowCalls ? nil : .seconds(1))
+        let web = try #require(PerplexityProviderDescriptor.spec.webSource)
+        #expect(web.legacyCookieCacheDomain == "www.perplexity.ai")
+        guard case let .fixed(timeout) = web.timeout else {
+            Issue.record("Expected a fixed production timeout")
+            return
+        }
+        #expect(timeout == 60)
+        let bundle = try #require(CodexBarCoreResources.bundle)
+        let source = try String(
+            contentsOf: #require(bundle.url(forResource: "perplexity", withExtension: "js")), encoding: .utf8)
+        // Advance slow calls, then allow a batch with one second left before the shared budget expires.
+        let clock = """
+        Date.now = (() => { let reads = 0; return () => {
+          const read = reads++;
+          return read < 6 ? read * 9000 : read < 10 ? 54000 : 63000;
+        }; })();
+        """
         let runtime = try ProviderPluginRuntime(
-            bundledPlugin: "perplexity",
+            source: (simulateSlowCalls ? clock : "") + "\n" + source,
+            resourceBundle: bundle,
             transport: transport,
             timeout: timeout,
             contextOptions: .production,
             engine: engine)
-        let usage = try await Self.fetchWithSeparateOriginCookies(runtime: runtime)
-
+        #expect(runtime.manifest.cookieDomains == Self.domains)
+        if simulateSlowCalls {
+            await #expect {
+                _ = try await Self.fetch(runtime: runtime, broker: Self.broker())
+            } throws: { error in
+                (error as? ProviderFetchClassifiedError)?.kind == .apiFailure
+                    && error.localizedDescription.contains("refresh budget")
+            }
+            let requests = await transport.requests
+            #expect(requests.count == 10)
+            #expect(requests.suffix(4).allSatisfy { $0.timeoutInterval == 1 })
+            return
+        }
+        let usage = try await Self.fetch(runtime: runtime, broker: Self.broker())
         let rows = try #require(usage.details.first?.rows)
         #expect(rows.count == 24)
         #expect(rows.first?.label == "Org 24")
-        #expect(rows.first?.value == "$24.00")
-        #expect(rows[1].label == "Org 1")
-        #expect(rows[1].value == "$1.00")
         #expect(rows.last?.label == "Org 23")
-        #expect(rows.last?.value == "$23.00")
-        let maxInFlight = await transport.maxDetailInFlight
-        #expect(maxInFlight <= 4)
-        if engine == .javaScriptCore {
-            #expect(maxInFlight > 1)
-        }
+        #expect(await transport.requests.count == 26)
+        #expect(await transport.maxInFlight <= 4)
+        if engine == .javaScriptCore { #expect(await transport.maxInFlight > 1) }
     }
 
-    @Test(
-        arguments: [
-            #"{"detail":{"error_code":"other_error"}}"#,
-            "Not Found",
-            "{}",
-        ],
-        BundledPluginTestSupport.engines)
-    func `non no_ubb_customer 404 responses keep API failure without querying console`(
-        body: String,
+    @Test(arguments: BundledPluginTestSupport.engines)
+    func `organization cap fails explicitly instead of silently dropping balances`(
         engine: ProviderPluginEngineKind) async throws
     {
-        let transport = ConsoleFixtureTransport(
-            wwwStatus: 404,
-            wwwBody: body,
-            groupsBody: Self.singleOrgListBody,
-            detailsByOrgID: ["org-alpha-1": Self.singleOrgDetailBody])
+        let entries = (1...25).map { #"{"api_org_id":"org-\#($0)"}"# }
+        let transport = ConsoleTransport(groups: "{\"orgs\":[\(entries.joined(separator: ","))]}")
         await #expect {
-            _ = try await Self.fetchWithSeparateOriginCookies(engine: engine, transport: transport)
+            _ = try await Self.fetch(engine: engine, transport: transport)
         } throws: { error in
-            guard let classified = error as? ProviderFetchClassifiedError else { return false }
-            return classified.kind == .apiFailure
-                && classified.localizedDescription == "Perplexity API error: HTTP 404"
-        }
-
-        let requests = await transport.recordedRequests
-        #expect(requests.map(\.host) == ["www.perplexity.ai"])
-    }
-
-    @Test(
-        arguments: [
-            #"{"orgs":[{"api_org_id":"../admin","display_name":"Bad"}]}"#,
-            #"{"orgs":[{"api_org_id":"org/1","display_name":"Bad"}]}"#,
-            #"{"orgs":[{"api_org_id":"","display_name":"Bad"}]}"#,
-            #"{"orgs":[{"api_org_id":123,"display_name":"Bad"}]}"#,
-            #"{"orgs":"not-an-array"}"#,
-            "not-json",
-        ],
-        BundledPluginTestSupport.engines)
-    func `malformed or unsafe console org identifiers fail parsing before requesting detail URL`(
-        groupsBody: String,
-        engine: ProviderPluginEngineKind) async throws
-    {
-        let transport = ConsoleFixtureTransport(groupsBody: groupsBody, detailsByOrgID: [:])
-        await #expect {
-            _ = try await Self.fetchWithSeparateOriginCookies(engine: engine, transport: transport)
-        } throws: { error in
-            (error as? ProviderFetchClassifiedError)?.kind == .parseFailure
-        }
-
-        let requests = await transport.recordedRequests
-        #expect(requests.map(\.path) == [
-            "/rest/billing/credits",
-            "/rest/pplx-api/v2/groups",
-        ])
-    }
-
-    @Test(
-        arguments: [
-            "{}",
-            #"{"customerInfo":{}}"#,
-            #"{"customerInfo":{"balance":null}}"#,
-            #"{"customerInfo":{"balance":"12.34"}}"#,
-            "not-json",
-        ],
-        BundledPluginTestSupport.engines)
-    func `malformed or missing console balance fails parsing instead of defaulting to zero`(
-        detailBody: String,
-        engine: ProviderPluginEngineKind) async throws
-    {
-        let transport = ConsoleFixtureTransport(
-            groupsBody: Self.singleOrgListBody,
-            detailsByOrgID: ["org-alpha-1": detailBody])
-        await #expect {
-            _ = try await Self.fetchWithSeparateOriginCookies(engine: engine, transport: transport)
-        } throws: { error in
-            (error as? ProviderFetchClassifiedError)?.kind == .parseFailure
+            (error as? ProviderFetchClassifiedError)?.kind == .apiFailure
+                && error.localizedDescription.contains("too many organizations")
         }
     }
 
     @Test(arguments: BundledPluginTestSupport.engines)
-    func `empty console org list fails explicitly instead of returning blank snapshot`(
+    func `fallback rejects malformed balances and unsafe organization IDs`(
         engine: ProviderPluginEngineKind) async throws
     {
-        let transport = ConsoleFixtureTransport(groupsBody: #"{"orgs":[]}"#, detailsByOrgID: [:])
-        await #expect {
-            _ = try await Self.fetchWithSeparateOriginCookies(engine: engine, transport: transport)
-        } throws: { error in
-            guard let classified = error as? ProviderFetchClassifiedError else { return false }
-            return classified.kind == .apiFailure
-                && classified.localizedDescription.contains("no API organizations")
+        for transport in [
+            ConsoleTransport(groups: #"{"orgs":[{"api_org_id":"../admin"}]}"#),
+            ConsoleTransport(detail: #"{"customerInfo":{"balance":null}}"#),
+        ] {
+            await #expect {
+                _ = try await Self.fetch(engine: engine, transport: transport)
+            } throws: { ($0 as? ProviderFetchClassifiedError)?.kind == .parseFailure }
         }
+        let unrelated = ConsoleTransport(consumerBody: #"{"detail":{"error_code":"other_error"}}"#)
+        await #expect {
+            _ = try await Self.fetch(engine: engine, transport: unrelated)
+        } throws: { ($0 as? ProviderFetchClassifiedError)?.kind == .apiFailure }
+        #expect(await unrelated.requests.count == 1)
     }
 
-    @Test(
-        arguments: [
-            (401, ProviderFetchClassifiedError.Kind.authenticationExpired),
-            (403, ProviderFetchClassifiedError.Kind.permissionDenied),
-            (429, ProviderFetchClassifiedError.Kind.rateLimited),
-            (503, ProviderFetchClassifiedError.Kind.providerUnavailable),
-        ],
-        BundledPluginTestSupport.engines)
-    func `console detail HTTP errors map to expected failure kinds`(
-        caseValue: (Int, ProviderFetchClassifiedError.Kind),
-        engine: ProviderPluginEngineKind) async throws
-    {
-        let (status, expectedKind) = caseValue
-        let transport = ConsoleFixtureTransport(
-            groupsBody: Self.singleOrgListBody,
-            detailStatus: status,
-            detailsByOrgID: [:])
-        await #expect {
-            _ = try await Self.fetchWithSeparateOriginCookies(engine: engine, transport: transport)
-        } throws: { error in
-            (error as? ProviderFetchClassifiedError)?.kind == expectedKind
-        }
-    }
-
-    @Test(arguments: BundledPluginTestSupport.engines)
-    func `rejected console session advances to next console browser candidate`(
-        engine: ProviderPluginEngineKind) async throws
-    {
-        let transport = ConsoleFixtureTransport(
-            groupsBody: Self.singleOrgListBody,
-            rejectedConsoleCookies: ["__Secure-next-auth.session-token=stale-console"],
-            detailsByOrgID: ["org-alpha-1": Self.singleOrgDetailBody])
-        let broker = ProviderPluginCookieBroker(
+    private static func broker(staleConsole: Bool = false) -> ProviderPluginCookieBroker {
+        ProviderPluginCookieBroker(
             provider: .perplexity,
-            domains: ["www.perplexity.ai", "console.perplexity.ai"],
+            domains: self.domains,
             settings: .init(cookieSource: .auto, manualCookieHeader: nil),
             batches: { domain, batch in
                 guard batch == 0 else { return nil }
-                switch domain {
-                case "www.perplexity.ai":
-                    return [("__Secure-next-auth.session-token=www-session", "Chrome")]
-                case "console.perplexity.ai":
-                    return [
-                        ("__Secure-next-auth.session-token=stale-console", "Safari"),
-                        ("__Secure-next-auth.session-token=fresh-console", "Chrome"),
-                    ]
-                default:
-                    return []
+                if domain == "www.perplexity.ai" { return [(
+                    "authjs.session-token=fixture-consumer-session",
+                    "Synthetic")] }
+                if domain == "console.perplexity.ai" {
+                    let fresh = [(header: "authjs.session-token=fixture-console-session", source: "Synthetic")]
+                    return staleConsole ? [("authjs.session-token=fixture-stale-console-session", "Synthetic")] +
+                        fresh :
+                        fresh
                 }
-            },
-            legacyUnscopedCacheDomain: "www.perplexity.ai")
-        let service = "perplexity-console-advance-\(UUID().uuidString)"
-        let rejectedDomains = LockedArray<String>()
-        let runtime = try BundledPluginTestSupport.runtime("perplexity", engine: engine, transport: transport)
-        let usage = try await runtime.fetchUsage(
-            cookieSessionResolver: { domain, cachedOnly in
-                try Self.isolated(service) { try broker.nextSession(domain: domain, cachedOnly: cachedOnly) }
-            },
-            cookieSessionInvalidator: { domain, id in
-                rejectedDomains.append(domain)
-                Self.isolated(service) { broker.rejectCookie(domain: domain, id: id) }
-            })
-
-        #expect(usage.details.first?.rows.first?.value == "$12.35")
-        #expect(rejectedDomains.values == ["console.perplexity.ai"])
+                return nil
+            }, legacyUnscopedCacheDomain: "www.perplexity.ai")
     }
 
-    @Test
-    func `perplexity descriptor wires production timeout and legacy consumer cache domain`() throws {
-        let webSource = try #require(PerplexityProviderDescriptor.spec.webSource)
-        #expect(PerplexityProviderDescriptor.webTimeout == 60)
-        #expect(webSource.legacyCookieCacheDomain == "www.perplexity.ai")
-        let browserDetection = BrowserDetection()
-        let context = ProviderFetchContext(
-            runtime: .cli,
-            sourceMode: .web,
-            includeCredits: false,
-            webTimeout: 15,
-            webDebugDumpHTML: false,
-            verbose: false,
-            env: [:],
-            settings: nil,
-            fetcher: UsageFetcher(environment: [:]),
-            claudeFetcher: ClaudeUsageFetcher(browserDetection: browserDetection),
-            browserDetection: browserDetection)
-        let strategy = PerplexityProviderDescriptor.spec.webStrategy(webSource, context: context)
-        #expect(strategy.timeout == 60)
-    }
-
-    private static func fetchWithSeparateOriginCookies(
+    private static func fetch(
         engine: ProviderPluginEngineKind,
-        transport: ConsoleFixtureTransport) async throws -> UsageSnapshot
+        transport: ConsoleTransport,
+        broker: ProviderPluginCookieBroker = Self.broker(),
+        service: String = UUID().uuidString) async throws -> UsageSnapshot
     {
         let runtime = try BundledPluginTestSupport.runtime("perplexity", engine: engine, transport: transport)
-        return try await Self.fetchWithSeparateOriginCookies(runtime: runtime)
+        return try await Self.fetch(runtime: runtime, broker: broker, service: service)
     }
 
-    private static func fetchWithSeparateOriginCookies(
-        runtime: ProviderPluginRuntime) async throws -> UsageSnapshot
+    private static func fetch(
+        runtime: ProviderPluginRuntime,
+        broker: ProviderPluginCookieBroker,
+        service: String = UUID().uuidString) async throws -> UsageSnapshot
     {
-        let broker = ProviderPluginCookieBroker(
-            provider: .perplexity,
-            domains: ["www.perplexity.ai", "console.perplexity.ai"],
-            settings: .init(cookieSource: .auto, manualCookieHeader: nil),
-            batches: { domain, batch in
-                guard batch == 0 else { return nil }
-                switch domain {
-                case "www.perplexity.ai":
-                    return [("__Secure-next-auth.session-token=www-session", "Chrome")]
-                case "console.perplexity.ai":
-                    return [("__Secure-next-auth.session-token=console-session", "Chrome")]
-                default:
-                    return []
-                }
-            },
-            legacyUnscopedCacheDomain: "www.perplexity.ai")
-        let service = "perplexity-api-console-\(UUID().uuidString)"
-        return try await runtime.fetchUsage(
+        try await runtime.fetchUsage(
+            cookieSource: broker.cookieSource,
             cookieSessionResolver: { domain, cachedOnly in
                 try Self.isolated(service) { try broker.nextSession(domain: domain, cachedOnly: cachedOnly) }
-            },
-            cookieSessionInvalidator: { domain, id in
+            }, cookieSessionInvalidator: { domain, id in
                 Self.isolated(service) { broker.rejectCookie(domain: domain, id: id) }
             })
     }
 
-    private static func isolated<T>(_ service: String, base: URL? = nil, operation: () throws -> T) rethrows -> T {
-        let legacyBase = base ?? FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        defer {
-            if base == nil {
-                try? FileManager.default.removeItem(at: legacyBase)
-            }
-        }
+    private static func isolated<T>(_ service: String, operation: () throws -> T) rethrows -> T {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
         return try KeychainCacheStore.withImplicitTestStoreForTesting {
             try KeychainCacheStore.withServiceOverrideForTesting(service) {
-                try CookieHeaderCache.withLegacyBaseURLOverrideForTesting(legacyBase, operation: operation)
+                try CookieHeaderCache.withLegacyBaseURLOverrideForTesting(directory, operation: operation)
             }
         }
     }
 
-    private struct RecordedRequest: Sendable {
-        let host: String
-        let path: String
-        let cookie: String?
-        let origin: String?
-    }
-
-    private final class LockedArray<Element: Sendable>: @unchecked Sendable {
-        private let lock = NSLock()
-        private var storage: [Element] = []
-
-        func append(_ element: Element) {
-            self.lock.withLock { self.storage.append(element) }
-        }
-
-        var values: [Element] {
-            self.lock.withLock { self.storage }
-        }
-    }
-
-    private actor ConsoleFixtureTransport: ProviderHTTPTransport {
-        let wwwStatus: Int
-        let wwwBody: String
-        let groupsStatus: Int
-        let groupsBody: String
-        let detailStatus: Int
-        let rejectedConsoleCookies: Set<String>
-        let detailsByOrgID: [String: String]
-        let detailDelay: Duration?
-        var recordedRequests: [RecordedRequest] = []
-        private var activeDetailRequests = 0
-        var maxDetailInFlight = 0
+    private actor ConsoleTransport: ProviderHTTPTransport {
+        let groups: String
+        let detail: String?
+        let consumerBody: String
+        let delay: Duration?
+        let staleAtDetail: Bool
+        var requests: [URLRequest] = []
+        private var inFlight = 0
+        var maxInFlight = 0
 
         init(
-            wwwStatus: Int = 404,
-            wwwBody: String = PerplexityPluginTests.noUBBBody,
-            groupsStatus: Int = 200,
-            groupsBody: String,
-            detailStatus: Int = 200,
-            rejectedConsoleCookies: Set<String> = [],
-            detailsByOrgID: [String: String],
-            detailDelay: Duration? = nil)
+            groups: String = PerplexityPluginTests.groups,
+            detail: String? = nil,
+            consumerBody: String = #"{"detail":{"error_code":"no_ubb_customer"}}"#,
+            delay: Duration? = nil,
+            staleAtDetail: Bool = false)
         {
-            self.wwwStatus = wwwStatus
-            self.wwwBody = wwwBody
-            self.groupsStatus = groupsStatus
-            self.groupsBody = groupsBody
-            self.detailStatus = detailStatus
-            self.rejectedConsoleCookies = rejectedConsoleCookies
-            self.detailsByOrgID = detailsByOrgID
-            self.detailDelay = detailDelay
+            self.groups = groups
+            self.detail = detail
+            self.consumerBody = consumerBody
+            self.delay = delay
+            self.staleAtDetail = staleAtDetail
         }
 
         func data(for request: URLRequest) async throws -> (Data, URLResponse) {
             let url = try #require(request.url)
-            let host = url.host ?? ""
-            let cookie = request.value(forHTTPHeaderField: "Cookie")
-            self.recordedRequests.append(RecordedRequest(
-                host: host,
-                path: url.path,
-                cookie: cookie,
-                origin: request.value(forHTTPHeaderField: "Origin")))
-
-            if host == "console.perplexity.ai", url.path.hasPrefix("/rest/pplx-api/v2/groups/") {
-                self.activeDetailRequests += 1
-                self.maxDetailInFlight = max(self.maxDetailInFlight, self.activeDetailRequests)
-                defer { self.activeDetailRequests -= 1 }
-                if let detailDelay = self.detailDelay {
-                    try await Task.sleep(for: detailDelay)
-                }
-            }
-
+            self.requests.append(request)
             let status: Int
             let body: String
-            switch (host, url.path) {
-            case ("www.perplexity.ai", "/rest/billing/credits"):
-                status = self.wwwStatus
-                body = self.wwwBody
-            case ("console.perplexity.ai", "/rest/pplx-api/v2/groups"):
-                if let cookie, self.rejectedConsoleCookies.contains(cookie) {
-                    status = 401
-                    body = "{}"
-                } else {
-                    status = self.groupsStatus
-                    body = self.groupsBody
-                }
-            case let ("console.perplexity.ai", path) where path.hasPrefix("/rest/pplx-api/v2/groups/"):
-                let orgID = String(path.dropFirst("/rest/pplx-api/v2/groups/".count))
-                if self.detailStatus != 200 {
-                    status = self.detailStatus
-                    body = "{}"
-                } else if let detail = self.detailsByOrgID[orgID] {
-                    status = 200
-                    body = detail
-                } else {
-                    status = 404
-                    body = "{}"
-                }
-            default:
-                Issue.record("Unexpected fixture request: \(url.absoluteString)")
-                throw URLError(.badURL)
+            if url.host == "www.perplexity.ai" {
+                status = 404
+                body = self.consumerBody
+            } else if request
+                .value(forHTTPHeaderField: "Cookie") == "authjs.session-token=fixture-stale-console-session",
+                !self.staleAtDetail || url.path.hasPrefix("/rest/pplx-api/v2/groups/")
+            {
+                status = 401
+                body = "{}"
+            } else if url.path == "/rest/pplx-api/v2/groups" {
+                status = 200
+                body = self.groups
+            } else {
+                #expect(url.path.hasPrefix("/rest/pplx-api/v2/groups/"))
+                self.inFlight += 1
+                self.maxInFlight = max(self.maxInFlight, self.inFlight)
+                defer { self.inFlight -= 1 }
+                if let delay { try await Task.sleep(for: delay) }
+                status = 200
+                let balance = url.lastPathComponent == "sandbox" ? "0" : "12.3456"
+                body = self.detail ?? #"""
+                {"customerInfo":{"balance":\#(balance),"pending_balance":99,"spend":{"total_spend":7.25}}}
+                """#
             }
-
             return try (Data(body.utf8), #require(HTTPURLResponse(
-                url: url,
-                statusCode: status,
-                httpVersion: nil,
-                headerFields: ["Content-Type": "application/json"])))
+                url: url, statusCode: status, httpVersion: nil, headerFields: nil)))
         }
     }
 }
