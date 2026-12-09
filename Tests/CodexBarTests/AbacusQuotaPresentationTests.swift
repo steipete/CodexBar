@@ -74,25 +74,13 @@ struct AbacusQuotaPresentationTests {
         #expect(primary.usedPercent == (hasReset ? 25 : 0))
         #expect((primary.windowMinutes ?? 0) >= 28 * 24 * 60)
         let metadata = try #require(ProviderDefaults.metadata[.abacus])
-        let model = UsageMenuCardView.Model.make(.init(
+        let model = ProviderMenuCardTestFixture.make(
             provider: .abacus,
             metadata: metadata,
             snapshot: snapshot,
-            credits: nil,
-            creditsError: nil,
-            dashboardError: nil,
-            tokenSnapshot: nil,
-            tokenError: nil,
-            account: AccountInfo(email: nil, plan: nil),
-            isRefreshing: false,
-            lastError: nil,
-            usageBarsShowUsed: false,
-            resetTimeDisplayStyle: .countdown,
-            tokenCostUsageEnabled: false,
-            showOptionalCreditsAndExtraUsage: true,
             hidePersonalInfo: false,
             weeklyPace: pace,
-            now: Self.now))
+            now: Self.now)
         let metric = try #require(model.metrics.first)
         #expect(metric.detailText == detail)
         #expect(metric.resetText == (hasReset ? "Resets in 2h" : nil))

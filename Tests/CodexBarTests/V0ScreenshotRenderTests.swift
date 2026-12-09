@@ -1,6 +1,4 @@
-import AppKit
 import CodexBarCore
-import SwiftUI
 import XCTest
 @testable import CodexBar
 
@@ -16,29 +14,6 @@ final class V0ScreenshotRenderTests: XCTestCase {
         XCTAssertTrue(model.providerDetails.flatMap(\.rows).contains {
             $0.label == "Billing remaining" && $0.value == "Unavailable"
         })
-    }
-
-    func test_renderSyntheticBillingCards() async throws {
-        guard let path = ProcessInfo.processInfo.environment["CODEXBAR_V0_SCREENSHOT_DIR"] else {
-            throw XCTSkip("Set CODEXBAR_V0_SCREENSHOT_DIR to render synthetic v0 cards")
-        }
-        let directory = URL(fileURLWithPath: path, isDirectory: true)
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        for sparse in [false, true] {
-            let model = try await Self.model(Self.snapshot(sparse: sparse))
-            try CodexBarLocalizationOverride.$appLanguage.withValue("en") {
-                let view = AnyView(UsageMenuCardView(model: model, width: 360)
-                    .environment(\.locale, Locale(identifier: "en_US_POSIX"))
-                    .environment(\.colorScheme, .light)
-                    .environment(\.displayScale, 2)
-                    .background(Color(nsColor: .windowBackgroundColor)))
-                let hosting = NSHostingView(rootView: view)
-                hosting.appearance = NSAppearance(named: .aqua)
-                let name = sparse ? "v0-sparse-billing.png" : "v0-token-billing.png"
-                try XCTUnwrap(MenuLayoutScreenshotRenderTests.pngDataWithWindow(hosting: hosting))
-                    .write(to: directory.appendingPathComponent(name))
-            }
-        }
     }
 
     private static func snapshot(sparse: Bool) async throws -> UsageSnapshot {

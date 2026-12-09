@@ -16,7 +16,6 @@ struct MistralTokenPresentationTests {
             let dashboard = try #require(UsageMenuCardView.Model.inlineUsageDashboard(input: Self.input(snapshot)))
             #expect(dashboard.detailLines.contains("Top model: fixture-beta"))
             #expect(dashboard.kpis.contains { $0.value == "$9.25" })
-            try Self.capture("normal", dashboard: dashboard)
         }
     }
 
@@ -44,7 +43,6 @@ struct MistralTokenPresentationTests {
             let dashboard = try #require(UsageMenuCardView.Model.inlineUsageDashboard(input: Self.input(snapshot)))
             #expect(dashboard.kpis.contains { $0.value == "$9.25" })
             #expect(snapshot.toCostUsageTokenSnapshot().daily.first?.modelBreakdowns?.first?.costUSD == 9.25)
-            if !roundTrip { try Self.capture("overflow-counts", dashboard: dashboard) }
         }
     }
 
@@ -58,7 +56,6 @@ struct MistralTokenPresentationTests {
             let dashboard = try #require(UsageMenuCardView.Model.inlineUsageDashboard(input: Self.input(snapshot)))
             #expect(!dashboard.detailLines.contains { $0.hasPrefix("Top model:") })
             #expect(dashboard.kpis.contains { $0.value == "$12.50" })
-            try Self.capture("overflow-ranking", dashboard: dashboard)
         }
     }
 
@@ -174,27 +171,5 @@ struct MistralTokenPresentationTests {
             showOptionalCreditsAndExtraUsage: false,
             hidePersonalInfo: true,
             now: self.now)
-    }
-
-    private static func capture(
-        _ name: String,
-        dashboard: InlineUsageDashboardModel?) throws
-    {
-        guard let path = ProcessInfo.processInfo.environment["CODEXBAR_MISTRAL_SCREENSHOT_DIR"] else { return }
-        try #require(SettingsStore.isRunningTests)
-        try #require(ProcessInfo.processInfo.environment["CODEXBAR_SUPPRESS_TEST_KEYCHAIN_ACCESS"] == "1")
-        let directory = URL(fileURLWithPath: path, isDirectory: true)
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        if let dashboard {
-            let hosting = NSHostingView(rootView: AnyView(
-                InlineUsageDashboardContent(model: dashboard)
-                    .frame(width: 320)
-                    .padding(12)
-                    .environment(\.colorScheme, .light)
-                    .background(Color(nsColor: .windowBackgroundColor))))
-            hosting.appearance = NSAppearance(named: .aqua)
-            let png = try #require(MenuLayoutScreenshotRenderTests.pngDataWithWindow(hosting: hosting))
-            try png.write(to: directory.appendingPathComponent("\(name)-inline.png"))
-        }
     }
 }

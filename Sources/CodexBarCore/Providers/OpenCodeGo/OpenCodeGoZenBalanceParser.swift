@@ -140,14 +140,8 @@ enum OpenCodeGoZenBalanceParser {
     }
 
     private static func extractNumber(pattern: String, text: String) -> Double? {
-        guard let regex = try? NSRegularExpression(pattern: pattern, options: []) else { return nil }
-        let nsrange = NSRange(text.startIndex..<text.endIndex, in: text)
-        guard let match = regex.firstMatch(in: text, options: [], range: nsrange),
-              let range = Range(match.range(at: 1), in: text)
-        else {
-            return nil
-        }
-        return Double(text[range].replacingOccurrences(of: ",", with: ""))
+        guard let raw = TextParsing.firstCapture(pattern: pattern, text: text) else { return nil }
+        return Double(raw.replacingOccurrences(of: ",", with: ""))
     }
 
     private static func doubleValue(from value: Any?) -> Double? {

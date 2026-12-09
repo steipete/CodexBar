@@ -1,5 +1,3 @@
-import AppKit
-import SwiftUI
 import XCTest
 @testable import CodexBar
 @testable import CodexBarCore
@@ -51,24 +49,6 @@ final class MistralAllowanceMenuScreenshotRenderTests: XCTestCase {
                 let primary = try XCTUnwrap(model.metrics.first { $0.id == "primary" })
                 XCTAssertEqual(primary.title, "Included API")
                 XCTAssertEqual(primary.detailText, "€10.00 / €50.00 · €40.00 left")
-            }
-            guard let path = ProcessInfo.processInfo.environment["CODEXBAR_MISTRAL_ALLOWANCE_PROOF_DIR"]
-            else { continue }
-            guard ProcessInfo.processInfo.environment["CODEXBAR_SUPPRESS_TEST_KEYCHAIN_ACCESS"] == "1" else {
-                return XCTFail("Use isolated synthetic proof")
-            }
-            let directory = URL(fileURLWithPath: path, isDirectory: true)
-            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-            for dark in [false, true] {
-                let view = AnyView(UsageMenuCardView(model: model, width: 360)
-                    .environment(\.locale, Locale(identifier: "en_US_POSIX"))
-                    .environment(\.colorScheme, dark ? .dark : .light)
-                    .environment(\.displayScale, 2)
-                    .background(Color(nsColor: .windowBackgroundColor)))
-                let hosting = NSHostingView(rootView: view)
-                hosting.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
-                try XCTUnwrap(MenuLayoutScreenshotRenderTests.pngDataWithWindow(hosting: hosting))
-                    .write(to: directory.appendingPathComponent("\(stage)-\(dark ? "dark" : "light").png"))
             }
         }
     }
