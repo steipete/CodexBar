@@ -20,13 +20,6 @@ struct NotionProviderImplementation: ProviderImplementation {
     }
 
     @MainActor
-    func observeSettings(_ settings: SettingsStore) {
-        _ = settings.notionCookieSource
-        _ = settings.notionCookieHeader
-        _ = settings.notionWorkspaceID
-    }
-
-    @MainActor
     func settingsSnapshot(context: ProviderSettingsSnapshotContext) -> ProviderSettingsSnapshotContribution? {
         .notion(context.settings.notionSettingsSnapshot(tokenOverride: context.tokenOverride))
     }

@@ -30,7 +30,7 @@ public struct WidgetSnapshot: Codable, Sendable {
         public let dailyUsage: [DailyUsagePoint]
         public let providerCost: ProviderCostSnapshot?
         public let quotaOwnerKey: String?
-        public let balanceText: String?
+        public var balanceText: String?
         public let details: [ProviderDetailSection]?
 
         public init(

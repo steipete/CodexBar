@@ -14,6 +14,7 @@ public struct ClaudeUsageSnapshot: Sendable {
     public internal(set) var providerCost: ProviderCostSnapshot?
     public let resetCredits: ClaudeRateLimitResetCreditsSnapshot?
     public let cloudCredits: ClaudeCloudCreditsSnapshot?
+    public let weeklyProductBreakdown: ClaudeWeeklyProductBreakdown?
     public let updatedAt: Date
     public internal(set) var accountEmail: String?
     public let accountOrganization: String?
@@ -43,6 +44,7 @@ public struct ClaudeUsageSnapshot: Sendable {
         providerCost: ProviderCostSnapshot? = nil,
         resetCredits: ClaudeRateLimitResetCreditsSnapshot? = nil,
         cloudCredits: ClaudeCloudCreditsSnapshot? = nil,
+        weeklyProductBreakdown: ClaudeWeeklyProductBreakdown? = nil,
         updatedAt: Date,
         accountEmail: String?,
         accountOrganization: String?,
@@ -63,6 +65,7 @@ public struct ClaudeUsageSnapshot: Sendable {
         self.providerCost = providerCost
         self.resetCredits = resetCredits
         self.cloudCredits = cloudCredits
+        self.weeklyProductBreakdown = weeklyProductBreakdown
         self.updatedAt = updatedAt
         self.accountEmail = accountEmail
         self.accountOrganization = accountOrganization
@@ -1000,6 +1003,7 @@ extension ClaudeUsageFetcher {
             treatAsSpendLimit: treatAsSpendLimit)
 
         guard hasUsageWindow || providerCost?.spendLimitWindow != nil
+            || (treatAsSpendLimit && usage.extraUsage?.monthlyLimit == nil && providerCost != nil)
         else {
             throw ClaudeUsageError.parseFailed("missing session data")
         }
@@ -1013,6 +1017,7 @@ extension ClaudeUsageFetcher {
             providerCost: providerCost,
             resetCredits: usage.resetStatus?.snapshot(updatedAt: updatedAt),
             cloudCredits: usage.cloudCredits,
+            weeklyProductBreakdown: usage.sevenDay?.utilization == nil ? nil : usage.weeklyProductBreakdown,
             updatedAt: updatedAt,
             accountEmail: nil,
             accountOrganization: nil,
@@ -1030,7 +1035,7 @@ extension ClaudeUsageFetcher {
     {
         guard let extra, extra.isEnabled == true else { return nil }
         guard let used = extra.usedCredits,
-              let limit = extra.monthlyLimit
+              let limit = extra.monthlyLimit ?? (treatAsSpendLimit ? 0 : nil)
         else { return nil }
         let currency = extra.currency?.trimmingCharacters(in: .whitespacesAndNewlines)
         let code = (currency?.isEmpty ?? true) ? "USD" : currency!
@@ -1040,7 +1045,8 @@ extension ClaudeUsageFetcher {
             used: used / 100,
             limit: limit / 100,
             currencyCode: code,
-            period: isSpendLimit ? "Spend limit" : "Monthly cap",
+            period: treatAsSpendLimit && extra.monthlyLimit == nil
+                ? "This month" : (isSpendLimit ? "Spend limit" : "Monthly cap"),
             resetsAt: nil,
             updatedAt: Date())
     }
@@ -1136,6 +1142,7 @@ extension ClaudeUsageFetcher {
             providerCost: webData.extraUsageCost,
             resetCredits: webData.resetCredits,
             cloudCredits: webData.cloudCredits,
+            weeklyProductBreakdown: webData.weeklyProductBreakdown,
             updatedAt: Date(),
             accountEmail: webData.accountEmail,
             accountOrganization: webData.accountOrganization,
@@ -1201,8 +1208,12 @@ extension ClaudeUsageFetcher {
         from snap: ClaudeStatusSnapshot,
         now: Date = .init()) throws -> ClaudeUsageSnapshot
     {
+        let rendered = ClaudeCLIScreen.render(snap.rawText, preservePlainReports: true)
+        let providerCost = snap.providerCost
+            ?? ClaudeCLISpendCapParser.parse(ClaudeStatusProbe.trimToLatestUsagePanel(rendered) ?? rendered)
         guard snap.sessionPercentLeft != nil || snap.weeklyPercentLeft != nil || snap.opusPercentLeft != nil
             || snap.extraRateWindows.contains(where: { $0.usageKnown && !$0.window.isSyntheticPlaceholder })
+            || providerCost != nil
         else {
             throw ClaudeUsageError.parseFailed("missing session data")
         }
@@ -1239,9 +1250,7 @@ extension ClaudeUsageFetcher {
             secondary: weekly,
             opus: opus,
             extraRateWindows: snap.extraRateWindows,
-            providerCost: ClaudeCLISpendCapParser.parse(ClaudeCLIScreen.render(
-                snap.rawText,
-                preservePlainReports: true)),
+            providerCost: providerCost,
             updatedAt: now,
             accountEmail: snap.accountEmail,
             accountOrganization: snap.accountOrganization,
