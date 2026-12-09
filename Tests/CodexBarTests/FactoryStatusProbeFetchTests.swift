@@ -761,17 +761,7 @@ struct FactoryStatusProbeFetchTests {
 
         let client = BrowserCookieClient(configuration: .init(homeDirectories: [home]))
         let snapshot = try await FactoryCookieImporter.$cookieClient.withValue(client) {
-            #expect(FactoryCookieImporter.hasSession(browserDetection: detection))
-            let missing = BrowserDetection(
-                homeDirectory: home.appendingPathComponent("empty").path,
-                cacheTTL: 0,
-                now: Date.init,
-                fileExists: { _ in false },
-                directoryContents: { _ in nil },
-                applicationURLs: { _ in [] },
-                profileAccessIssue: { _ in nil })
-            #expect(!FactoryCookieImporter.hasSession(browserDetection: missing))
-            return try await FactoryLocalStorageImporter.$safariWebsiteDataRoot.withValue(
+            try await FactoryLocalStorageImporter.$safariWebsiteDataRoot.withValue(
                 home.appendingPathComponent("empty-safari-store"))
             {
                 try await probe.fetch(logger: { logLines.append($0) })

@@ -156,7 +156,7 @@ struct ClaudeOAuthCredentialsProfileCacheTests {
                                                 allowClaudeKeychainRepairWithoutPrompt: false)
                                         }
                                         switch scenario {
-                                        case .adopt, .codexbarOwner, .unchangedFingerprint,
+                                        case .adopt, .customProfile, .codexbarOwner, .unchangedFingerprint,
                                              .expiredFile, .expiredFileUnchangedFingerprint,
                                              .cacheUnavailableDuringPreviousRepair:
                                             let adopted = try #require(record)

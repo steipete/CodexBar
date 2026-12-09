@@ -40,7 +40,6 @@
 "(System)" = "(Sistem)";
 "30d" = "30 gün";
 "7d" = "7 gün";
-"A managed Codex login is already running. Wait for it to finish before adding " = "Yönetilen bir Codex girişi zaten çalışıyor. Eklemeden önce bitmesini bekleyin ";
 "API key" = "API anahtarı";
 
 /* Future AGI provider */
@@ -66,14 +65,10 @@
 "All" = "Tümü";
 "Always allow prompts" = "İstemlere her zaman izin ver";
 "Animation pattern" = "Animasyon deseni";
-"Antigravity login is managed in the app" = "Antigravity girişi uygulama içinden yönetilir";
-"Applies only to the Security.framework OAuth keychain reader." = "Yalnızca Security.framework OAuth Anahtar Zinciri okuyucusu için geçerlidir.";
 "Alternatively, set a custom path in Settings." = "Alternatif olarak Ayarlar'da özel bir yol belirleyin.";
 "Auto falls back to the next source if the preferred one fails." = "Otomatik mod, tercih edilen kaynak başarısız olursa bir sonrakine geçer.";
 "Auto uses API first, then falls back to CLI on auth failures." = "Otomatik mod önce API'yi kullanır, kimlik doğrulama başarısız olursa CLI'ya geçer.";
 "Auto-detect" = "Otomatik algılama";
-"Auto-refresh is off; use the menu's Refresh command." = "Otomatik yenileme kapalı; menüdeki Yenile komutunu kullanın.";
-"Auto-refresh: hourly · Timeout: 10m" = "Otomatik yenileme: saatlik · Zaman aşımı: 10 dk";
 "Automatic" = "Otomatik";
 "Automatic imports browser cookies and WorkOS tokens." = "Otomatik olarak tarayıcı çerezlerini ve WorkOS tokenlarını içe aktarır.";
 "Automatic imports browser cookies and local storage tokens." = "Otomatik olarak tarayıcı çerezlerini ve yerel depolama tokenlarını içe aktarır.";
@@ -85,10 +80,6 @@
 "Automatic imports browser cookies or stored sessions." = "Otomatik olarak tarayıcı çerezlerini veya kayıtlı oturumları içe aktarır.";
 "Automatic imports browser cookies." = "Otomatik olarak tarayıcı çerezlerini içe aktarır.";
 "Automatically imports browser session cookie." = "Otomatik olarak tarayıcı oturum çerezini içe aktarır.";
-"Automatically opens CodexBar when you start your Mac." = "Mac'inizi başlattığınızda CodexBar'ı otomatik olarak açar.";
-"Automation" = "Otomasyon";
-"Average (\\(label1) + \\(label2))" = "Ortalama (\\(label1) + \\(label2))";
-"Average (\\(metadata.sessionLabel) + \\(metadata.weeklyLabel))" = "Ortalama (\\(metadata.sessionLabel) + \\(metadata.weeklyLabel))";
 "Avoid Keychain prompts" = "Anahtar Zinciri istemlerini atla";
 "Balance" = "Bakiye";
 "Cloud credits" = "Bulut kredileri";
@@ -96,28 +87,18 @@
 "Battery Saver" = "Pil tasarrufu";
 "Bordered" = "Kenarlıklı";
 "Build" = "Derleme";
-"Built \\(buildTimestamp)" = "Derlenme \\(buildTimestamp)";
 "Buy Credits..." = "Kredi satın al...";
-"Buy Credits…" = "Kredi satın al…";
-"CLI paths" = "CLI yolları";
 "CLI sessions" = "CLI oturumları";
 "Caches" = "Önbellekler";
 "Cancel" = "İptal";
 "Check for Updates…" = "Güncellemeleri denetle…";
 "Check for updates automatically" = "Güncellemeleri otomatik denetle";
-"Check if you like your agents having some fun up there." = "Ajanlarınızın yukarıda biraz eğlenmesini istiyorsanız seçin.";
-"Check provider status" = "Sağlayıcı durumunu denetle";
 "Choose a supported browser so CodexBar can read the matching account." = "CodexBar'ın eşleşen hesabı okuyabilmesi için desteklenen bir tarayıcı seçin.";
 "Choose Codex workspace" = "Codex çalışma alanını seçin";
 "Choose Cursor account" = "Cursor hesabını seçin";
 "Choose the MiniMax host (global .io or China mainland .com)." = "MiniMax sunucusunu seçin (küresel .io veya Çin anakarası .com).";
-"Choose up to " = "En fazla ";
-"Choose up to \\(Self.maxOverviewProviders) providers" = "En fazla \\(Self.maxOverviewProviders) sağlayıcı seçin";
-"Choose up to \\(count) providers" = "En fazla \\(count) sağlayıcı seçin";
-"Choose what to show in the menu bar (Pace shows usage vs. expected)." = "Menü çubuğunda ne gösterileceğini seçin (Tempo, kullanımı beklentiyle karşılaştırır).";
 "Choose which Codex account CodexBar should follow." = "CodexBar'ın hangi Codex hesabını izleyeceğini seçin.";
 "Choose which Cursor account CodexBar should use." = "CodexBar'ın hangi Cursor hesabını kullanacağını seçin.";
-"Choose which window drives the menu bar percent." = "Menü çubuğu yüzdesini hangi pencerenin belirleyeceğini seçin.";
 "Chrome" = "Chrome";
 "Claude CLI not found" = "Claude CLI bulunamadı";
 "Claude binary" = "Claude çalıştırılabilir dosyası";
@@ -128,21 +109,14 @@
 "Code review" = "Kod incelemesi";
 "Codex CLI not found" = "Codex CLI bulunamadı";
 "Codex account login already running" = "Codex hesap girişi zaten çalışıyor";
-"Codex binary" = "Codex çalıştırılabilir dosyası";
 "Codex login failed" = "Codex girişi başarısız";
 "Codex login timed out" = "Codex girişi zaman aşımına uğradı";
-"CodexBar Lifecycle Keepalive" = "CodexBar yaşam döngüsünü canlı tutma";
 "CodexBar can't show its menu bar icon" = "CodexBar menü çubuğu simgesini gösteremiyor";
 "CodexBar could not read managed account storage. " = "CodexBar yönetilen hesap depolamasını okuyamadı. ";
-"Configure…" = "Yapılandır…";
 "Connected" = "Bağlı";
-"Controls how much detail is logged." = "Ne kadar ayrıntının günlüğe kaydedileceğini denetler.";
 "Cookie header" = "Çerez başlığı";
 "Cookie source" = "Çerez kaynağı";
 "Cookie: ..." = "Çerez: ...";
-"Cookie: \\u{2026}\\\n\\\nor paste a cURL capture from the Abacus AI dashboard" = "Çerez: \\u{2026}\\\n\\\nveya Abacus AI panelinden bir cURL yakalaması yapıştırın";
-"Cookie: \\u{2026}\\\n\\\nor paste the __Secure-next-auth.session-token value" = "Çerez: \\u{2026}\\\n\\\nveya __Secure-next-auth.session-token değerini yapıştırın";
-"Cookie: \\u{2026}\\\n\\\nor paste the kimi-auth token value" = "Çerez: \\u{2026}\\\n\\\nveya kimi-auth token değerini yapıştırın";
 "Cookie: …" = "Çerez: …";
 "CopilotDeviceFlow" = "CopilotDeviceFlow";
 "Cost" = "Maliyet";
@@ -174,27 +148,18 @@
 "Disconnected" = "Bağlantı kesildi";
 "Display" = "Görünüm";
 "Display mode" = "Görünüm modu";
-"Display reset times as absolute clock values instead of countdowns." = "Sıfırlama sürelerini geri sayım yerine mutlak saat değerleri olarak göster.";
 "Done" = "Bitti";
-"Effective PATH" = "Etkili PATH";
 "Email" = "E-posta";
-"Enable Merge Icons to configure Overview tab providers." = "Genel Bakış sekmesindeki sağlayıcıları yapılandırmak için Simgeleri birleştir'i etkinleştirin.";
-"Enable file logging" = "Dosya günlüğünü etkinleştir";
 "Enabled" = "Etkin";
 "Error" = "Hata";
-"Error simulation" = "Hata simülasyonu";
-"Expose troubleshooting tools in the Debug tab." = "Sorun giderme araçlarını hata ayıklama sekmesinde göster.";
 "Failed" = "Başarısız";
 "False" = "Yanlış";
-"Fetch strategy attempts" = "Veri alma stratejisi denemeleri";
 "Fetching" = "Alınıyor";
 "Field" = "Alan";
 "Field subtitle" = "Alan alt başlığı";
 "Finish the current managed account change before switching the system account." = "Sistem hesabını değiştirmeden önce geçerli yönetilen hesap değişikliğini tamamlayın.";
-"Force animation on next refresh" = "Sonraki yenilemede animasyonu zorla";
 "Gateway region" = "Ağ geçidi bölgesi";
 "Gemini CLI not found" = "Gemini CLI bulunamadı";
-"Gemini/Antigravity, surfacing incidents in the icon and menu." = "Gemini/Antigravity, olayları simge ve menüde gösterir.";
 "General" = "Genel";
 "GitHub" = "GitHub";
 "GitHub Copilot Login" = "GitHub Copilot girişi";
@@ -202,40 +167,24 @@
 "Hide details" = "Ayrıntıları gizle";
 "Hide personal information" = "Kişisel bilgileri gizle";
 "Historical tracking" = "Geçmiş takibi";
-"How often CodexBar polls providers in the background." = "CodexBar'ın arka planda sağlayıcıları ne sıklıkla sorgulayacağı.";
 "Inactive" = "Etkin değil";
-"Install CLI" = "CLI'yi yükle";
 "Install the Claude CLI (npm i -g @anthropic-ai/claude-code) and try again." = "Claude CLI'yi kurun (npm i -g @anthropic-ai/claude-code) ve tekrar deneyin.";
 "Install the Codex CLI (npm i -g @openai/codex) and try again." = "Codex CLI'yi kurun (npm i -g @openai/codex) ve tekrar deneyin.";
 "Install the Gemini CLI (npm i -g @google/gemini-cli) and try again." = "Gemini CLI'yi kurun (npm i -g @google/gemini-cli) ve tekrar deneyin.";
 "Install a JetBrains IDE with AI Assistant enabled, then refresh CodexBar." = "AI Assistant etkin bir JetBrains IDE kurun, ardından CodexBar'ı yenileyin.";
 "JetBrains AI is ready" = "JetBrains AI hazır";
 "JetBrains IDE" = "JetBrains IDE";
-"Keep CLI sessions alive" = "CLI oturumlarını açık tut";
-"Keyboard shortcut" = "Klavye kısayolu";
 "Keychain access" = "Anahtar Zinciri erişimi";
 "Keychain prompt policy" = "Anahtar Zinciri istem ilkesi";
-"Last \\(name) fetch failed:" = "Son \\(name) veri alma işlemi başarısız:";
-"Last \\(self.store.metadata(for: self.provider).displayName) fetch failed:" = "Son \\(self.store.metadata(for: self.provider).displayName) veri alma işlemi başarısız:";
-"Last attempt" = "Son deneme";
 "Link" = "Bağlantı";
-"Loading animations" = "Yükleme animasyonları";
 "Loading…" = "Yükleniyor…";
 "Local" = "Yerel";
 "Logging" = "Günlükleme";
 "Login failed" = "Giriş başarısız";
-"Login shell PATH (startup capture)" = "Oturum kabuğu PATH (başlangıç yakalaması)";
 "Login timed out" = "Giriş zaman aşımına uğradı";
-"MCP details" = "MCP ayrıntıları";
 "Managed Codex accounts unavailable" = "Yönetilen Codex hesapları kullanılamıyor";
-"Managed account storage is unreadable. Live account access is still available, " = "Yönetilen hesap depolaması okunamıyor. Canlı hesap erişimi hâlâ kullanılabilir, ";
 "Manual" = "El ile";
-"May your tokens never run out—keep agent limits in view." = "Tokenlarınız hiç bitmesin—ajan limitlerini göz önünde bulundurun.";
 "Menu bar" = "Menü çubuğu";
-"Menu bar auto-shows the provider closest to its rate limit." = "Menü çubuğu, kota sınırına en yakın sağlayıcıyı otomatik olarak gösterir.";
-"Menu bar metric" = "Menü çubuğu metriği";
-"Menu bar shows percent" = "Menü çubuğu yüzde gösterir";
-"Menu content" = "Menü içeriği";
 "Merge Icons" = "Simgeleri birleştir";
 "Never prompt" = "Hiçbir zaman istem gösterme";
 "No" = "Hayır";
@@ -243,17 +192,13 @@
 "No JetBrains IDE detected" = "JetBrains IDE algılanmadı";
 "No cost history data." = "Maliyet geçmişi verisi yok.";
 "No data available" = "Kullanılabilir veri yok";
-"No data yet" = "Henüz veri yok";
 "Workspaces" = "Çalışma Alanları";
-"No enabled providers available for Overview." = "Genel Bakış için etkin sağlayıcı yok.";
 "No providers selected" = "Sağlayıcı seçilmedi";
 "No token accounts yet." = "Henüz token hesabı yok.";
 "No usage breakdown data." = "Kullanım dökümü verisi yok.";
 "None" = "Hiçbiri";
 "Notifications" = "Bildirimler";
-"Notifies when the 5-hour session quota hits 0% and when it becomes " = "5 saatlik oturum kotası %0'a ulaştığında ve tekrar ";
 "OK" = "Tamam";
-"Obscure email addresses in the menu bar and menu UI." = "Menü çubuğu ve menü arayüzünde e-posta adreslerini gizle.";
 "Off" = "Kapalı";
 "Offline" = "Çevrimdışı";
 "On" = "Açık";
@@ -262,7 +207,6 @@
 "Open" = "Aç";
 "Open API Keys" = "API anahtarlarını aç";
 "Open Amp Settings" = "Amp ayarlarını aç";
-"Open Antigravity to sign in, then refresh CodexBar." = "Giriş yapmak için Antigravity'yi açın, ardından CodexBar'ı yenileyin.";
 "Open Browser" = "Tarayıcıyı aç";
 "Open Coding Plan" = "Kodlama planını aç";
 "Open Console" = "Konsolu aç";
@@ -273,7 +217,6 @@
 "Open Terminal" = "Terminali aç";
 "Open Usage Page" = "Kullanım sayfasını aç";
 "Open Warp API Key Guide" = "Warp API anahtarı kılavuzunu aç";
-"Open menu" = "Menüyü aç";
 "Open token file" = "Token dosyasını aç";
 "OpenAI cookies" = "OpenAI çerezleri";
 "OpenAI web extras" = "OpenAI web ek özellikleri";
@@ -283,12 +226,9 @@
 "Options" = "Seçenekler";
 "Override auto-detection with a custom IDE base path" = "Otomatik algılamayı özel bir IDE temel yoluyla geçersiz kıl";
 "Overview" = "Genel Bakış";
-"Overview rows always follow provider order." = "Genel Bakış satırları her zaman sağlayıcı sırasını takip eder.";
-"Overview tab providers" = "Genel Bakış sekmesi sağlayıcıları";
 "Paste API key…" = "API anahtarı yapıştır…";
 "Paste API token…" = "API tokenı yapıştır…";
 "Paste key…" = "Anahtar yapıştır…";
-"Paste sessionKey or OAuth token…" = "sessionKey veya OAuth tokenı yapıştır…";
 "Paste the Cookie header from a request to admin.mistral.ai. " = "admin.mistral.ai'a yapılan bir istekten çerez başlığını yapıştırın. ";
 "Paste token…" = "Token yapıştır…";
 "Personal" = "Kişisel";
@@ -297,67 +237,27 @@
 "Placeholder" = "Yer tutucu";
 "Plan" = "Plan";
 "Plan Usage" = "Plan kullanımı";
-"Play full-screen confetti when weekly usage resets." = "Haftalık kullanım sıfırlandığında tam ekran konfeti göster.";
-"Polls OpenAI/Claude status pages and Google Workspace for " = "OpenAI/Claude durum sayfalarını ve Google Workspace'i ";
-"Prevents any Keychain access while enabled." = "Etkinleştirildiğinde tüm Anahtar Zinciri erişimini engeller.";
-"Primary (API key limit)" = "Birincil (API anahtarı limiti)";
-"Primary (\\(label))" = "Birincil (\\(label))";
-"Primary (\\(metadata.sessionLabel))" = "Birincil (\\(metadata.sessionLabel))";
-"Probe logs" = "Sorgu günlükleri";
-"Progress bars fill as you consume quota (instead of showing remaining)." = "İlerleme çubukları kota kullandıkça dolar (kalanı göstermek yerine).";
 "Provider" = "Sağlayıcı";
 "Providers" = "Sağlayıcılar";
-"Quit CodexBar" = "CodexBar'dan çık";
-"Random (default)" = "Rastgele (varsayılan)";
-"Reads local usage logs. Shows today + last 30 days cost in the menu." = "Yerel kullanım günlüklerini okur. Menüde bugünün ve son 30 günün maliyetini gösterir.";
 "Refresh" = "Yenile";
-"Refresh cadence" = "Yenileme sıklığı";
 "Remote" = "Uzak";
 "Remove" = "Kaldır";
-"Remove Codex account?" = "Codex hesabı kaldırılsın mı?";
-"Remove \\(account.email) from CodexBar? Its managed Codex home will be deleted." = "\\(account.email) CodexBar'dan kaldırılsın mı? Yönetilen Codex ana dizini silinecek.";
-"Remove \\(email) from CodexBar? Its managed Codex home will be deleted." = "\\(email) CodexBar'dan kaldırılsın mı? Yönetilen Codex ana dizini silinecek.";
-"Remove selected account" = "Seçili hesabı kaldır";
-"Replace critter bars with provider branding icons and a percentage." = "Canavar çubuklarını sağlayıcı marka simgeleri ve yüzde ile değiştir.";
-"Replay selected animation" = "Seçili animasyonu yeniden oynat";
-"Requires authentication via GitHub Device Flow." = "GitHub cihaz akışı ile kimlik doğrulaması gerektirir.";
-"Resets: \\(reset)" = "Sıfırlama: \\(reset)";
 "Rolling five-hour limit" = "Kayan beş saatlik limit";
 "Search hourly" = "Saatlik ara";
-"Secondary (\\(label))" = "İkincil (\\(label))";
-"Secondary (\\(metadata.weeklyLabel))" = "İkincil (\\(metadata.weeklyLabel))";
-"Select a provider" = "Bir sağlayıcı seçin";
 "Select the IDE to monitor" = "İzlenecek IDE'yi seçin";
 "Session quota notifications" = "Oturum kota bildirimleri";
 "Session tokens" = "Oturum tokenları";
 "provider_section_connection" = "Bağlantı";
 "provider_section_menu_bar" = "Menü çubuğu";
-"Show Codex Credits and Claude Extra usage sections in the menu." = "Menüde Codex kredileri ve Claude ek kullanım bölümlerini göster.";
-"Show Debug Settings" = "Hata ayıklama ayarlarını göster";
-"Show all token accounts" = "Tüm token hesaplarını göster";
-"Show cost summary" = "Maliyet özetini göster";
-"Show credits + extra usage" = "Krediler + ek kullanımı göster";
 "Show details" = "Ayrıntıları göster";
-"Show most-used provider" = "En çok kullanılan sağlayıcıyı göster";
-"Show provider icons in the switcher (otherwise show a weekly progress line)." = "Sağlayıcı seçicide simgeleri göster (aksi takdirde haftalık ilerleme çizgisini göster).";
-"Show reset time as clock" = "Sıfırlama süresini saat olarak göster";
-"Show usage as used" = "Kullanımı kullanılan miktar olarak göster";
 "Sign in with Claude Code..." = "Claude Code ile giriş yap...";
-"Sign in via button below" = "Aşağıdaki düğmeyle giriş yapın";
-"Skip teardown between probes (debug-only)." = "Sorgular arasında temizlemeyi atla (yalnızca hata ayıklama için).";
-"Stack token accounts in the menu (otherwise show an account switcher bar)." = "Token hesaplarını menüde alt alta göster (aksi takdirde hesap seçici çubuğunu göster).";
-"Start at Login" = "Girişte başlat";
 "Status" = "Durum";
-"Store Claude sessionKey cookies or OAuth access tokens." = "Claude sessionKey çerezlerini veya OAuth erişim tokenlarını depolayın.";
 "Store multiple Abacus AI Cookie headers." = "Birden fazla Abacus AI çerez başlığı depolayın.";
 "Store multiple Augment Cookie headers." = "Birden fazla Augment çerez başlığı depolayın.";
 "Store multiple Cursor Cookie headers." = "Birden fazla Cursor çerez başlığı depolayın.";
-"Store multiple Factory Cookie headers." = "Birden fazla Factory çerez başlığı depolayın.";
 "Store multiple MiniMax Cookie headers." = "Birden fazla MiniMax çerez başlığı depolayın.";
 "Store multiple Mistral Cookie headers." = "Birden fazla Mistral çerez başlığı depolayın.";
-"Store multiple Ollama Cookie headers." = "Birden fazla Ollama çerez başlığı depolayın.";
 "Store multiple OpenCode Cookie headers." = "Birden fazla OpenCode çerez başlığı depolayın.";
-"Store multiple OpenCode Go Cookie headers." = "Birden fazla OpenCode Go çerez başlığı depolayın.";
 "Stored in the CodexBar config file." = "CodexBar yapılandırma dosyasında depolandı.";
 "Stored in ~/.codexbar/config.json. " = "~/.codexbar/config.json dosyasında depolandı. ";
 "Stored in ~/.codexbar/config.json. Paste the key from the Synthetic dashboard." = "~/.codexbar/config.json dosyasında depolandı. Synthetic panelinden anahtarı yapıştırın.";
@@ -365,63 +265,32 @@
 "Stored in ~/.codexbar/config.json. Paste your MiniMax API key." = "~/.codexbar/config.json dosyasında depolandı. MiniMax API anahtarınızı yapıştırın.";
 "Stored in ~/.codexbar/config.json. You can also provide KILO_API_KEY or " = "~/.codexbar/config.json dosyasında depolandı. Ayrıca KILO_API_KEY sağlayabilirsiniz veya ";
 "Stores local Codex usage history (8 weeks) to personalize Pace predictions." = "Tempo tahminlerini kişiselleştirmek için yerel Codex kullanım geçmişini (8 hafta) depolar.";
-"Surprise me" = "Beni şaşırt";
-"Switcher shows icons" = "Seçicide simgeleri gösterir";
-"Symlink CodexBarCLI to /usr/local/bin and /opt/homebrew/bin as codexbar." = "CodexBarCLI'yi codexbar olarak /usr/local/bin ve /opt/homebrew/bin dizinlerine sembolik bağlayın.";
 "System" = "Sistem";
-"Temporarily shows the loading animation after the next refresh." = "Sonraki yenilemeden sonra yükleme animasyonunu geçici olarak gösterir.";
-"Tertiary (\\(label))" = "Üçüncül (\\(label))";
-"Tertiary (\\(tertiaryTitle))" = "Üçüncül (\\(tertiaryTitle))";
 "The default Codex account on this Mac." = "Bu Mac'teki varsayılan Codex hesabı.";
 "Toggle" = "Aç/kapat";
 "Toggle subtitle" = "Aç/kapat alt başlığı";
 "Token" = "Token";
-"Trigger the menu bar menu from anywhere." = "Menü çubuğu menüsünü herhangi bir yerden tetikleyin.";
 "True" = "Doğru";
-"Twitter" = "Twitter";
 "Unsupported" = "Desteklenmiyor";
-"Update Channel" = "Güncelleme kanalı";
 "Updated" = "Güncellendi";
 "Updates unavailable in this build." = "Bu derlemede güncellemeler kullanılamıyor.";
 "Usage" = "Kullanım";
 "Usage breakdown" = "Kullanım dökümü";
-"Usage history (30 days)" = "Kullanım geçmişi";
 "Usage source" = "Kullanım kaynağı";
 "Use Account" = "Hesabı kullan";
-"Use BigModel for the China mainland endpoints (open.bigmodel.cn)." = "Çin anakarası uç noktaları için BigModel kullanın (open.bigmodel.cn).";
-"Use a single menu bar icon with a provider switcher." = "Sağlayıcı seçicili tek bir menü çubuğu simgesi kullan.";
 "Use international or China mainland console gateways for quota fetches." = "Kota verilerini almak için uluslararası veya Çin anakarası konsol ağ geçitlerini kullanın.";
 "Version" = "Sürüm";
-"Version \\(self.versionString)" = "Sürüm \\(self.versionString)";
-"Version \\(version)" = "Sürüm \\(version)";
-"Version \\(versionString)" = "Sürüm \\(versionString)";
 "Vertex AI Login" = "Vertex AI girişi";
 "Wait for the current managed Codex login to finish before adding another account." = "Başka bir hesap eklemeden önce geçerli yönetilen Codex girişinin bitmesini bekleyin.";
 "Waiting for Authentication..." = "Kimlik doğrulaması bekleniyor...";
 "Website" = "Web sitesi";
-"Weekly limit confetti" = "Haftalık limit konfetisi";
 "Weekly token limit" = "Haftalık token limiti";
 "Weekly usage" = "Haftalık kullanım";
 "Weekly usage unavailable for this account." = "Bu hesap için haftalık kullanım verisi kullanılamıyor.";
-"Window: \\(window)" = "Pencere: \\(window)";
-"Write logs to \\(self.fileLogPath) for debugging." = "Hata ayıklama için günlükleri \\(self.fileLogPath) konumuna yaz.";
 "Yes" = "Evet";
-"\\(detail.modelCode): \\(usage)" = "\\(detail.modelCode): \\(usage)";
-"\\(name): \\(truncated)" = "\\(name): \\(truncated)";
-"\\(name): \\(updated) · 30d \\(cost)" = "\\(name): \\(updated) · 30 gün \\(cost)";
-"\\(name): fetching…\\(elapsed)" = "\\(name): alınıyor…\\(elapsed)";
-"\\(name): last attempt \\(when)" = "\\(name): son deneme \\(when)";
-"\\(name): no data yet" = "\\(name): henüz veri yok";
-"\\(name): unsupported" = "\\(name): desteklenmiyor";
-"all browsers" = "tüm tarayıcılar";
-"available again." = "tekrar kullanılabilir olduğunda bildirir.";
 "built_format" = "Derlenme %@";
-"copilot_complete_in_browser" = "Tarayıcınızda oturum açmayı tamamlayın.";
 "copilot_device_code" = "Cihaz kodu panoya kopyalandı: %1$@\n\nDoğrulayın: %2$@";
-"copilot_device_code_copied" = "Cihaz kodu kopyalandı.";
-"copilot_verify_at" = "Doğrulayın: %@";
 "copilot_waiting_text" = "Tarayıcınızda oturum açmayı tamamlayın.\nOturum açma tamamlandığında bu pencere otomatik olarak kapanır.";
-"copilot_window_closes_auto" = "Oturum açma tamamlandığında bu pencere otomatik olarak kapanır.";
 "cost_status_error" = "%1$@: %2$@";
 "cost_status_fetching" = "%1$@: alınıyor… %2$@";
 "cost_status_last_attempt" = "%1$@: son deneme %2$@";
@@ -436,21 +305,12 @@
 "jetbrains_detected_select" = "Algılandı: %@. Ayarlar'da tercih ettiğiniz IDE'yi seçin, ardından CodexBar'ı yenileyin.";
 "last_fetch_failed_with_provider" = "Son %@ veri alma işlemi başarısız:";
 "last_spend" = "Son harcama: %@";
-"mcp_model_usage" = "%1$@: %2$@";
-"mcp_resets" = "Sıfırlama: %@";
-"mcp_window" = "Pencere: %@";
-"metric_average" = "Ortalama (%1$@ + %2$@)";
-"metric_primary" = "Birincil (%@)";
-"metric_secondary" = "İkincil (%@)";
-"metric_tertiary" = "Üçüncül (%@)";
 "multiple_workspaces_found" = "CodexBar %@ için birden fazla çalışma alanı buldu. Lütfen eklenecek çalışma alanını seçin.";
 "ory_session_…=…; csrftoken=…" = "ory_session_…=…; csrftoken=…";
 "overview_choose_providers" = "En fazla %@ sağlayıcı seçin";
 "remove_account_message" = "%@ CodexBar'dan kaldırılsın mı? Yönetilen Codex ana dizini silinecek.";
 "version_format" = "Sürüm %@";
 "vertex_ai_login_instructions" = "Vertex AI kullanımını izlemek için Google Cloud ile kimlik doğrulaması yapın.\n\n1. Terminal'i açın\n2. Şunu çalıştırın: gcloud auth application-default login\n3. Tarayıcıdaki adımları takip ederek oturum açın\n4. Projenizi ayarlayın: gcloud config set project PROJECT_ID\n\nTerminal şimdi açılsın mı?";
-"workspaceID is set but only opencode, opencodego, and deepgram support workspaceID." = "workspaceID ayarlandı, ancak yalnızca opencode, opencodego ve deepgram workspaceID destekler.";
-"© 2026 Peter Steinberger. MIT License." = "© 2026 Peter Steinberger. MIT Lisansı.";
 
 /* General Pane */
 "section_system" = "Sistem";
@@ -489,9 +349,7 @@
 "language_indonesian" = "Endonezce";
 "language_polish" = "Lehçe";
 "start_at_login_title" = "Girişte başlat";
-"start_at_login_subtitle" = "Mac'inizi başlattığınızda CodexBar'ı otomatik olarak açar.";
 "show_cost_summary_subtitle" = "Yerel kullanım günlüklerini okur. Menüde bugünün ve seçilen geçmiş aralığının maliyetini gösterir.";
-"cost_summary_style_title" = "Görüntüleme stili";
 "cost_summary_style_inline" = "Yalnızca satır içi";
 "cost_summary_style_submenu" = "Yalnızca alt menü";
 "cost_summary_style_both" = "İkisi de";
@@ -500,7 +358,6 @@
 "cost_summary_style_both_help" = "Hem ana menü özetini hem de ayrıntılı Maliyet alt menüsünü gösterir.";
 "Month to date" = "Ay başından bugüne";
 "cost_history_window_title" = "Geçmiş penceresi";
-"cost_history_window_help" = "Menüde kaç günlük yerel kullanım günlüğünün gösterileceğini belirler.";
 "cost_history_days_title" = "Geçmiş penceresi: %d gün";
 "cost_comparison_periods_title" = "Daha kısa karşılaştırma dönemlerini göster";
 "cost_comparison_periods_subtitle" = "Seçilen geçmiş aralığına sığdığında 7, 30 ve 90 günlük toplamları ekler. Bu toplamlar aynı yerel taramayı yeniden kullanır.";
@@ -508,7 +365,6 @@
 "refresh_interval_title" = "Yenileme aralığı";
 "manual_refresh_hint" = "Otomatik yenileme kapalı; menüdeki Yenile komutunu kullanın.";
 "refresh_on_open_title" = "Menü açıldığında yenile";
-"refresh_on_open_subtitle" = "Menüyü her açtığınızda her sağlayıcının en güncel kullanım verisini alır.";
 "check_provider_status_title" = "Sağlayıcı durumunu denetle";
 "check_provider_status_subtitle" = "OpenAI/Claude durum sayfalarını ve Google Workspace'i (Gemini/Antigravity) sorgular, olayları simge ve menüde gösterir.";
 "credential_expiry_notifications_title" = "Kimlik bilgilerinin süresi dolması";
@@ -550,7 +406,6 @@
 "limit_reset_notification_title" = "%1$@ %2$@ limiti sıfırlandı";
 "limit_reset_notification_body" = "Yeni kota kullanılabilir.";
 "limit_reset_notification_body_with_account" = "Hesap %@. Yeni kota kullanılabilir.";
-"quota_warning_warn_at" = "Uyarı eşikleri";
 "quota_warning_global_threshold_subtitle" = "Bir sağlayıcı kendi değerini belirlemedikçe oturum ve haftalık pencereler için kalan kota yüzdesi eşiklerini belirler.";
 "quota_warning_sound" = "Bildirim sesi çal";
 "quota_warning_onscreen_alert" = "Ekranda metin uyarısı göster";
@@ -558,14 +413,9 @@
 "quota_warning_provider_disabled" = "Kota uyarı bildirimleri ve kullanım çubuğu işaretleri devre dışı. Kaydedilmiş ayarları düzenlemek için ikisinden birini etkinleştirin.";
 "quota_warning_provider_markers_only" = "Kota uyarısı bildirimleri uygulama genelinde devre dışı. Bu ayarlar kullanım çubuğu işaretlerini belirlemeye devam eder.";
 "quota_warning_global" = "Genel";
-"quota_warning_customize_thresholds" = "%@ eşiklerini özelleştir";
-"quota_warning_enable_warnings" = "%@ uyarılarını etkinleştir";
-"quota_warning_window_warn_at" = "%@ uyarı eşiği";
 "quota_warning_off" = "Kapalı";
 "quota_warning_inherited" = "Devralınan: %@";
 "quota_warning_depleted_only" = "yalnızca tükenme";
-"quota_warning_upper" = "Daha yüksek";
-"quota_warning_lower" = "Düşük";
 "quota_warning_warning" = "Uyarı";
 "quota_warning_critical" = "Kritik";
 "apply" = "Uygula";
@@ -604,7 +454,6 @@
 "tab_debug" = "Hata ayıklama";
 
 /* Providers Pane */
-"select_a_provider" = "Bir sağlayıcı seçin";
 "cancel" = "İptal";
 "last_fetch_failed" = "son veri alma işlemi başarısız";
 "usage_not_fetched_yet" = "kullanım verisi henüz alınmadı";
@@ -621,11 +470,7 @@
 "unsafe_managed_home" = "CodexBar beklenmeyen bir yönetilen ev yolunu değiştirmeyi reddetti: %@";
 "menu_bar_metric_title" = "Menü çubuğu metriği";
 "menu_bar_metric_subtitle" = "Menü çubuğu yüzdesini hangi pencerenin belirleyeceğini seçin.";
-"menu_bar_metric_subtitle_deepseek" = "Menü çubuğunda DeepSeek bakiyesini gösterir.";
-"menu_bar_metric_subtitle_moonshot" = "Menü çubuğunda Moonshot / Kimi API bakiyesini gösterir.";
-"menu_bar_metric_subtitle_mistral" = "Menü çubuğunda Mistral API'sinin geçerli ay harcamasını gösterir.";
 "automatic" = "Otomatik";
-"primary_api_key_limit" = "Birincil (API anahtarı limiti)";
 
 /* Display Pane */
 "menu_bar_style_title" = "Menü çubuğu stili";
@@ -653,14 +498,11 @@
 "merged_icon_style_stacked" = "Yığılmış";
 "merge_icon_stacked_top_provider_title" = "Üst satır";
 "merge_icon_stacked_bottom_provider_title" = "Alt satır";
-"display_mode_title" = "Görünüm modu";
-"display_mode_subtitle" = "Menü çubuğunda ne gösterileceğini seçin (Tempo, kullanımı beklentiyle karşılaştırır).";
 "show_quota_warning_markers_title" = "Kota uyarı işaretlerini göster";
 "show_quota_warning_markers_subtitle" = "Kota uyarıları yapılandırıldığında kullanım çubuklarına eşik çizgileri çizer.";
 "show_pace_title" = "Kullanım temposunu göster";
 "show_pace_subtitle" = "Kullanım çubuklarında önde veya geride olduğunuzu gösteren şeridi ve tahmin metnini gösterir.";
 "weekly_progress_work_days_title" = "Haftalık ilerleme iş günleri";
-"weekly_progress_work_days_subtitle" = "Haftalık kullanım çubuğu işaretleri ve tempo hesaplamaları için iş günlerini belirler.";
 "workday_tick_appearance_title" = "İş günü işaretlerinin görünümü";
 "workday_tick_appearance_subtitle" = "İş günü sınırlarının haftalık kullanım çubuklarında nasıl görüneceğini seçin.";
 "workday_tick_appearance_hidden" = "Gizli";
@@ -668,11 +510,9 @@
 "workday_tick_appearance_high_contrast" = "Yüksek kontrast";
 "show_provider_changelog_links_title" = "Sağlayıcı değişiklik günlüğü bağlantılarını göster";
 "highlight_menu_cards_on_hover_title" = "Üzerine gelindiğinde menü kartlarını vurgula";
-"show_provider_changelog_links_subtitle" = "CLI kullanan desteklenen sağlayıcıların menüsüne sürüm notları bağlantıları ekler.";
 "show_credits_extra_usage_title" = "Krediler + ek kullanımı göster";
 "show_credits_extra_usage_subtitle" = "Desteklenen sağlayıcılar için kredileri ve ek kullanımı göster.";
 "multi_account_layout_title" = "Çoklu hesap düzeni";
-"multi_account_layout_subtitle" = "Bölümlü hesap seçiciyi veya alt alta hesap kartlarını seçin.";
 "multi_account_layout_segmented" = "Bölümlü";
 "multi_account_layout_stacked" = "Alt alta";
 "overview_tab_providers_title" = "Genel Bakış sekmesi sağlayıcıları";
@@ -686,7 +526,6 @@
 "agent_sessions_remote_subtitle" = "Uzak makineleri keşfedin ve bağlanın. Yalnızca bu Mac’i izlemek için kapatın.";
 "agent_sessions_subtitle" = "Menüde yerel ve SSH ile keşfedilen Codex ve Claude Code oturumlarını göster.";
 "agent_sessions_hosts_title" = "Ek SSH sunucuları";
-"agent_sessions_footer" = "Tailnet'inizdeki Mac'ler otomatik olarak keşfedilir. Yerel oturumlar 30 saniyede bir; uzak sunucular 60 saniyede bir ve menü açıldığında yenilenir.";
 "agent_session_labels_title" = "Oturum etiketleri";
 "agent_session_labels_subtitle" = "Ajan oturumlarının nasıl adlandırılacağını seçin.";
 "agent_session_label_project" = "Proje";
@@ -697,7 +536,6 @@
 /* Advanced Pane */
 "section_keyboard_shortcut" = "Klavye kısayolu";
 "open_menu_shortcut_title" = "Menüyü aç";
-"open_menu_shortcut_subtitle" = "Menü çubuğu menüsünü herhangi bir yerden tetikleyin.";
 "record_shortcut" = "Kısayolu kaydet";
 "press_shortcut" = "Kısayola basın";
 "install_cli" = "CLI'yi yükle";
@@ -715,7 +553,6 @@
 "Source %d" = "Kaynak %d";
 "show_provider_storage_usage_title" = "Sağlayıcı depolama kullanımını göster";
 "show_provider_storage_usage_subtitle" = "Menülerde yerel disk kullanımını göster. Bilinen sağlayıcıya ait yolları arka planda tarar.";
-"section_keychain_access" = "Anahtar Zinciri erişimi";
 "keychain_access_caption" = "Tüm Anahtar Zinciri okuma ve yazma işlemlerini devre dışı bırakın. macOS, 'Chrome/Brave/Edge Güvenli Depolama' için sürekli istem gösteriyorsa ve Her Zaman İzin Ver'e tıkladıktan sonra bile bu istemler devam ediyorsa bu seçeneği kullanın. Etkinleştirildiğinde tarayıcı çerezleri içe aktarılamaz; çerez başlıklarını Sağlayıcılar bölümüne elle yapıştırın. CLI üzerinden Claude/Codex OAuth çalışmaya devam eder.";
 "disable_keychain_access_title" = "Anahtar Zinciri erişimini devre dışı bırak";
 "disable_keychain_access_subtitle" = "Etkinleştirildiğinde tüm Anahtar Zinciri erişimini engeller.";
@@ -858,13 +695,10 @@
 "codex_api_estimate_hint" = "Token kullanımından tahmin edilmiştir · abonelik faturası değildir";
 "cost_data_explanation" = "Maliyetler sağlayıcı tarafından bildirilebilir veya herkese açık API fiyatlarıyla token kullanımından tahmin edilebilir. Tahminler abonelik ücreti değildir.";
 "No JetBrains IDE with AI Assistant detected. Install a JetBrains IDE and enable AI Assistant." = "AI Asistan içeren JetBrains IDE algılanmadı. Bir JetBrains IDE kurun ve AI Asistan'ı etkinleştirin.";
-"OpenRouter API token not configured. Set OPENROUTER_API_KEY environment variable or configure in Settings." = "OpenRouter API tokenı yapılandırılmamış. OPENROUTER_API_KEY ortam değişkenini ayarlayın veya Ayarlar'dan yapılandırın.";
 "z.ai API token not found. Set apiKey in ~/.codexbar/config.json or Z_AI_API_KEY." = "z.ai API tokenı bulunamadı. ~/.codexbar/config.json dosyasında apiKey ayarlayın veya Z_AI_API_KEY kullanın.";
 "Missing DeepSeek API key." = "DeepSeek API anahtarı eksik.";
-"%@ is unavailable in the current environment." = "%@ geçerli ortamda kullanılamıyor.";
 "All Systems Operational" = "Tüm sistemler çalışır durumda";
 "Last 30 days" = "Son 30 gün";
-"Last 30 days:" = "Son 30 gün:";
 "This month" = "Bu ay";
 "Store multiple OpenAI API keys." = "Birden fazla OpenAI API anahtarı depolayın.";
 "Admin API key" = "Yönetici API anahtarı";
@@ -881,7 +715,6 @@
 "Credits unavailable; keep Codex running to refresh." = "Krediler kullanılamıyor; yenilemek için Codex'i çalışır durumda tutun.";
 "No available fetch strategy for minimax." = "MiniMax için kullanılabilir veri alma stratejisi yok.";
 "No OpenCode session cookies found in browsers." = "Tarayıcılarda OpenCode oturum çerezleri bulunamadı.";
-"No available fetch strategy for %@." = "%@ için kullanılabilir veri alma stratejisi yok.";
 "Today" = "Bugün";
 "Today tokens" = "Bugünkü tokenlar";
 "30d cost" = "30 günlük maliyet";
@@ -929,25 +762,15 @@
 "This week" = "Bu hafta";
 "Current window" = "Geçerli pencere";
 "Last week" = "Geçen hafta";
-"%d weeks ago" = "%d hafta önce";
 "Previous window" = "Önceki pencere";
 "%d windows ago" = "%d pencere önce";
 "Recent windows" = "Son pencereler";
 "Week" = "Hafta";
 "Month" = "Ay";
 "Models" = "Modeller";
-"24h tokens" = "24 saatlik tokenlar";
-"Latest hour" = "Son saat";
-"Peak hour" = "Yoğun saat";
 "Top method" = "En çok kullanılan yöntem";
 "30d cash" = "30 günlük nakit";
-"30d billing history from MiniMax web session" = "MiniMax web oturumundan 30 günlük faturalandırma geçmişi";
 "AWS Cost Explorer billing can lag." = "AWS Cost Explorer faturalandırması gecikmeli olabilir.";
-"Rate limit: %d / %@" = "Hız limiti: %d / %@";
-"Key remaining" = "Anahtar kalan";
-"No limit set for the API key" = "API anahtarı için limit ayarlanmamış";
-"API key limit unavailable right now" = "API anahtarı limiti şu anda kullanılamıyor";
-"This month: %@ tokens" = "Bu ay: %@ token";
 "No utilization data yet." = "Henüz kullanım verisi yok.";
 "No %@ utilization data yet." = "Henüz %@ kullanım verisi yok.";
 "%@: %@%% used" = "%@: %@%% kullanıldı";
@@ -960,23 +783,17 @@
 "Switch Account..." = "Hesap değiştir...";
 "Update ready, restart now?" = "Güncelleme hazır, şimdi yeniden başlatılsın mı?";
 "Daily" = "Günlük";
-"Hourly Tokens" = "Saatlik tokenlar";
 "No data" = "Veri yok";
 "No usage breakdown data available." = "Kullanılabilir kullanım dökümü verisi yok.";
 
 "Today: %@ · %@ tokens" = "Bugün: %@ · %@ token";
 "Today: %@" = "Bugün: %@";
-"Today: %@ tokens" = "Bugün: %@ token";
-"Last 30 days: %@ · %@ tokens" = "Son 30 gün: %@ · %@ token";
-"Last 30 days: %@" = "Son 30 gün: %@";
-"Est. total (30d): %@" = "Tah. toplam (30 gün): %@";
 "Est. total (%@): %@" = "Tah. toplam (%@): %@";
 "Hover a bar for details" = "Ayrıntılar için bir çubuğun üzerine gelin";
 "%@: %@ · %@ tokens" = "%@: %@ · %@ token";
 "%@: %@" = "%@: %@";
 "No providers selected for Overview." = "Genel Bakış için sağlayıcı seçilmedi.";
 "No overview data available." = "Kullanılabilir genel bakış verisi yok.";
-"Auto uses the local IDE API first, then Google OAuth when the IDE is closed." = "Otomatik mod önce yerel IDE API'sini kullanır, IDE kapatıldığında Google OAuth'a geçer.";
 "Login with Google" = "Google ile giriş yap";
 
 /* Popup panels */
@@ -1000,7 +817,6 @@
 "CodexBar is up to date" = "CodexBar güncel";
 "Checking for updates…" = "Güncellemeler denetleniyor…";
 "Updating with Homebrew…" = "Homebrew ile güncelleniyor…";
-"Homebrew update failed. You can run this command in Terminal instead:" = "Homebrew güncellemesi başarısız oldu. Bunun yerine bu komutu Terminal'de çalıştırabilirsiniz:";
 "Copy error" = "Kopyalama hatası";
 "Copy path" = "Yolu kopyala";
 "Extra usage spent" = "Harcanan ek kullanım";
@@ -1011,8 +827,6 @@
 "%@ of %@ credits left" = "%@ / %@ kredi kaldı";
 "of %@" = "/ %@";
 "%@ of %@ bonus credits left" = "%@ / %@ bonus kredi kaldı";
-"%@ / %@ (%@ remaining)" = "%@ / %@ (%@ kaldı)";
-"%@/%@ left" = "%@/%@ kaldı";
 "Gemini Flash" = "Gemini Flash";
 "Regenerates %@" = "Yenilenme: %@";
 "used after next regen" = "sonraki yenilemeden sonra kullanıldı";
@@ -1032,7 +846,6 @@
 "%.0f%% used" = "%%%.0f kullanıldı";
 "Usage history (today)" = "Kullanım geçmişi (bugün)";
 "Usage history (%d days)" = "Kullanım geçmişi (%d gün)";
-"%d percent remaining" = "%%%d kaldı";
 "Unknown" = "Bilinmiyor";
 "stale data" = "eski veri";
 "No credits history data." = "Kredi geçmişi verisi yok.";
@@ -1045,29 +858,17 @@
 "%d days of cost data" = "%d günlük maliyet verisi";
 "Plan utilization chart" = "Plan kullanım grafiği";
 "%d utilization samples" = "%d kullanım örneği";
-"Hourly Usage" = "Saatlik kullanım";
 "Usage remaining" = "Kalan kullanım";
 "Usage used" = "Kullanılan miktar";
-"API key verified. Cloud quotas need browser cookies. Sign in to Ollama." = "API anahtarı doğrulandı. Cloud kotaları için tarayıcı çerezleri gerekir. Ollama'da oturum açın.";
-"Last 30 days: %@ tokens" = "Son 30 gün: %@ token";
 "7d spend" = "7 günlük harcama";
 "30d spend" = "30 günlük harcama";
 "Cache read" = "Önbellek okuması";
-"Claude Admin API 30 day spend trend" = "Claude Yönetici API 30 günlük harcama trendi";
-"OpenRouter API key spend trend" = "OpenRouter API anahtarı harcama trendi";
-"z.ai hourly token trend" = "z.ai saatlik token trendi";
-"MiniMax 30 day token usage trend" = "MiniMax 30 günlük token kullanım trendi";
 "Today cash" = "Bugünkü nakit";
-"DeepSeek 30 day token usage trend" = "DeepSeek 30 günlük token kullanım trendi";
-"DeepSeek this month token usage trend" = "DeepSeek bu ayki token kullanım trendi";
 "Choose which signed-in DeepSeek Platform session supplies detailed usage." = "Ayrıntılı kullanımı sağlayacak oturum açılmış DeepSeek Platform hesabını seçin.";
 "Detailed usage unavailable." = "Ayrıntılı kullanım kullanılamıyor.";
 "Select profile…" = "Profil seç…";
-"cache-hit input" = "önbellekten alınan girdi";
-"cache-miss input" = "önbellekte bulunmayan girdi";
 "output" = "çıktı";
 "Requests" = "İstekler";
-"Reported by OpenAI Admin API organization usage." = "OpenAI Yönetici API'sinin kuruluş kullanım verilerinden alınmıştır.";
 "Reported by Mistral billing usage." = "Mistral faturalandırma kullanım verilerinden alınmıştır.";
 "Google OAuth" = "Google OAuth";
 "Add accounts via GitHub OAuth Device Flow on the selected host." = "Seçili sunucuda GitHub OAuth Cihaz Akışı ile hesap ekleyin.";
@@ -1101,7 +902,6 @@
 "Manual cleanup: temporary data" = "El ile temizlik: geçici veriler";
 "Clearing removes local temporary provider data." = "Temizleme, yerel geçici sağlayıcı verilerini kaldırır.";
 "Total: %@" = "Toplam: %@";
-"%d more items" = "%d öğe daha";
 "Other (%d items)" = "Diğer (%d öğe)";
 "Expand" = "Genişlet";
 "Collapse" = "Daralt";
@@ -1122,15 +922,6 @@
 "Weekly" = "Haftalık";
 "not detected" = "algılanmadı";
 "Estimated from local Codex logs for the selected account." = "Seçili hesap için yerel Codex günlüklerinden tahmin edildi.";
-"minimax_usage_amount_format" = "Kullanım: %@ / %@";
-"minimax_used_percent_format" = "%@ kullanıldı";
-"minimax_service_text_generation" = "Metin üretimi";
-"minimax_service_text_to_speech" = "Metinden sese";
-"minimax_service_music_generation" = "Müzik üretimi";
-"minimax_service_image_generation" = "Görsel üretimi";
-"minimax_service_lyrics_generation" = "Şarkı sözü üretimi";
-"minimax_service_coding_plan_vlm" = "Kodlama planı VLM";
-"minimax_service_coding_plan_search" = "Kodlama planı arama";
 
 /* Additional provider settings and alerts */
 "%@ is waiting for permission" = "%@ izin bekliyor";
@@ -1140,7 +931,6 @@
 "4 days" = "4 gün";
 "5 days" = "5 gün";
 "7 days" = "7 gün";
-"API key verifies Ollama Cloud access; cookies still expose quota limits." = "API anahtarı Ollama Cloud erişimini doğrular; çerezler kota limitlerini göstermeye devam eder.";
 "AWS access key ID. Can also be set with AWS_ACCESS_KEY_ID." = "AWS erişim anahtarı kimliği. AWS_ACCESS_KEY_ID ile de ayarlanabilir.";
 "AWS region. Can also be set with AWS_REGION." = "AWS bölgesi. AWS_REGION ile de ayarlanabilir.";
 "AWS secret access key. Can also be set with AWS_SECRET_ACCESS_KEY." = "AWS gizli erişim anahtarı. AWS_SECRET_ACCESS_KEY ile de ayarlanabilir.";
@@ -1152,7 +942,6 @@
 "Auth source" = "Kimlik doğrulama kaynağı";
 "Automatic imports browser cookies from Xiaomi MiMo." = "Xiaomi MiMo'dan tarayıcı çerezlerini otomatik olarak içe aktarır.";
 "Automatic imports Windsurf session data from Chromium browser localStorage." = "Otomatik olarak Chromium tarayıcı yerel depolamasından Windsurf oturum verilerini içe aktarır.";
-"Automatic imports browser cookies from Bailian." = "Otomatik olarak Bailian'dan tarayıcı çerezlerini içe aktarır.";
 "Automatically imports browser cookies." = "Otomatik olarak tarayıcı çerezlerini içe aktarır.";
 "Automatically imports browser session cookies." = "Otomatik olarak tarayıcı oturum çerezlerini içe aktarır.";
 "Azure OpenAI deployment name. AZURE_OPENAI_DEPLOYMENT_NAME is also supported." = "Azure OpenAI dağıtım adı. AZURE_OPENAI_DEPLOYMENT_NAME de desteklenir.";
@@ -1166,7 +955,6 @@
 "Capacity End" = "Kapasite sonu";
 "Capacity Start" = "Kapasite başlangıcı";
 "Changelog" = "Değişiklik günlüğü";
-"Choose the Moonshot/Kimi API host for international or China mainland accounts." = "Uluslararası veya Çin anakarası hesapları için Moonshot/Kimi API sunucusunu seçin.";
 "CodexBar can't replace a system account that is signed in with an API key only setup." = "CodexBar, yalnızca API anahtarı ile oturum açmış bir sistem hesabını değiştiremez.";
 "CodexBar could not find saved auth for that account. Re-authenticate it and try again." = "CodexBar bu hesap için kaydedilmiş kimlik doğrulaması bulamadı. Yeniden kimlik doğrulayın ve tekrar deneyin.";
 "CodexBar could not read managed account storage. Recover the store before adding another account." = "CodexBar yönetilen hesap depolamasını okuyamadı. Başka bir hesap eklemeden önce depoyu kurtarın.";
@@ -1192,7 +980,6 @@
 "Credits used" = "Kullanılan krediler";
 "Day" = "Gün";
 "Deployment" = "Dağıtım";
-"Drag to reorder" = "Yeniden sıralamak için sürükleyin";
 "Sort providers alphabetically" = "Sağlayıcıları alfabetik sırala";
 "Sort providers alphabetically (enabled first)" = "Sağlayıcıları alfabetik sırala (etkin olanlar önce)";
 "Sorted alphabetically (enabled first) — click to use your custom order" = "Alfabetik sıralandı (etkin olanlar önce) — özel sıranızı kullanmak için tıklayın";
@@ -1213,7 +1000,6 @@
 "Open Command Code Settings" = "Command Code ayarlarını aç";
 "Open Manus" = "Manus'u aç";
 "Open MiMo Balance" = "MiMo bakiyesini aç";
-"Open Moonshot Console" = "Moonshot konsolunu aç";
 "Open Ollama API Keys" = "Ollama API anahtarlarını aç";
 "Open llmman" = "llmman'ı aç";
 "Stored in ~/.codexbar/config.json. Only needed when llmman serve requires API keys." = "~/.codexbar/config.json dosyasında saklanır. Yalnızca llmman serve API anahtarı gerektirdiğinde gereklidir.";
@@ -1221,7 +1007,6 @@
 "Open StepFun Platform" = "StepFun platformunu aç";
 "Open T3 Chat Settings" = "T3 Chat ayarlarını aç";
 "Open Volcengine Ark Console" = "Volcengine Ark konsolunu aç";
-"Open legacy provider docs" = "Eski sağlayıcı belgelerini aç";
 "Open projects" = "Projeleri aç";
 "Open this URL manually to continue login:\n\n%@" = "Girişe devam etmek için bu URL'yi el ile açın:\n\n%@";
 "Optional organization ID for accounts linked to multiple Anthropic organizations." = "Birden fazla Anthropic kuruluşuna bağlı hesaplar için isteğe bağlı kuruluş kimliği.";
@@ -1242,7 +1027,6 @@
 "Paste a Cookie header captured from %@." = "%@ üzerinden yakalanan bir çerez başlığı yapıştırın.";
 "Paste a Cookie header from %@." = "%@ üzerinden bir çerez başlığı yapıştırın.";
 "Paste a Cookie header or cURL capture from %@." = "%@ üzerinden bir çerez başlığı veya cURL yakalaması yapıştırın.";
-"Paste a Cookie header or full cURL capture from %@." = "%@ üzerinden bir çerez başlığı veya tam cURL yakalaması yapıştırın.";
 "Paste a Cookie or Authorization header from %@." = "%@ üzerinden bir çerez veya yetkilendirme başlığı yapıştırın.";
 "Paste a full cookie header or the %@ value." = "Tam bir çerez başlığı veya %@ değerini yapıştırın.";
 "Paste a Cookie header or full cURL capture from T3 Chat settings." = "T3 Chat ayarlarından bir çerez başlığı veya tam cURL yakalaması yapıştırın.";
@@ -1269,15 +1053,10 @@
 "StepFun platform account (phone number or email)." = "StepFun platform hesabı (telefon numarası veya e-posta).";
 "Stored in ~/.codexbar/config.json." = "~/.codexbar/config.json dosyasında depolandı.";
 "Stored in ~/.codexbar/config.json. AZURE_OPENAI_API_KEY is also supported." = "~/.codexbar/config.json dosyasında depolandı. AZURE_OPENAI_API_KEY de desteklenir.";
-"Stored in ~/.codexbar/config.json. For the official Kimi API, use Moonshot / Kimi API." = "~/.codexbar/config.json dosyasında depolandı. Resmi Kimi API'si için Moonshot / Kimi API kullanın.";
-"Stored in ~/.codexbar/config.json. Get your API key from the Volcengine Ark console." = "~/.codexbar/config.json dosyasında depolandı. API anahtarınızı Volcengine Ark konsolundan alın.";
 "Stored in ~/.codexbar/config.json. Get your key from Ollama settings." = "~/.codexbar/config.json dosyasında depolandı. Anahtarınızı Ollama ayarlarından alın.";
 "Stored in ~/.codexbar/config.json. Get your key from console.deepgram.com." = "~/.codexbar/config.json dosyasında depolandı. Anahtarınızı console.deepgram.com'dan alın.";
 "Stored in ~/.codexbar/config.json. Get your key from elevenlabs.io/app/settings/api-keys." = "~/.codexbar/config.json dosyasında depolandı. Anahtarınızı elevenlabs.io/app/settings/api-keys adresinden alın.";
-"Stored in ~/.codexbar/config.json. Get your key from openrouter.ai/settings/keys and set a key spending limit there to enable API key quota tracking." = "~/.codexbar/config.json dosyasında depolandı. Anahtarınızı openrouter.ai/settings/keys adresinden alın ve API anahtarı kota izlemeyi etkinleştirmek için orada bir anahtar harcama limiti ayarlayın.";
 "Stored in ~/.codexbar/config.json. In Warp, open Settings > Platform > API Keys, then create one." = "~/.codexbar/config.json dosyasında depolandı. Warp'ta Ayarlar > Platform > API anahtarları'nı açın, ardından bir tane oluşturun.";
-"Stored in ~/.codexbar/config.json. Metrics require Groq Enterprise Prometheus access." = "~/.codexbar/config.json dosyasında depolandı. Metrikler Groq Enterprise Prometheus erişimi gerektirir.";
-"Stored in ~/.codexbar/config.json. OPENAI_ADMIN_KEY is preferred; OPENAI_API_KEY still works." = "~/.codexbar/config.json dosyasında depolandı. OPENAI_ADMIN_KEY tercih edilir; OPENAI_API_KEY hâlâ çalışır.";
 "Stored in ~/.codexbar/config.json. Requires an Anthropic Admin API key." = "~/.codexbar/config.json dosyasında depolandı. Anthropic Yönetici API anahtarı gerektirir.";
 "Stored in ~/.codexbar/config.json. Used for /v1/quota-stats." = "~/.codexbar/config.json dosyasında depolandı. /v1/quota-stats için kullanılır.";
 "Stored in ~/.codexbar/config.json. You can also provide CODEBUFF_API_KEY or let CodexBar read ~/.config/manicode/credentials.json (created by `codebuff login`)." = "~/.codexbar/config.json dosyasında depolandı. Ayrıca CODEBUFF_API_KEY sağlayabilir veya CodexBar'ın ~/.config/manicode/credentials.json dosyasını okumasına izin verebilirsiniz (`codebuff login` tarafından oluşturulur).";
@@ -1291,7 +1070,6 @@
 "Today requests" = "Bugünkü istekler";
 "Total (30d): %@ credits" = "Toplam (30 gün): %@ kredi";
 "Username" = "Kullanıcı adı";
-"Uses username + password to login and obtain an Oasis-Token automatically." = "Oturum açmak ve otomatik olarak bir Oasis-Token almak için kullanıcı adı + parola kullanır.";
 "Uses username + password to login and obtain an %@ automatically." = "Oturum açmak ve otomatik olarak bir %@ almak için kullanıcı adı + parola kullanır.";
 "Utilization End" = "Kullanım sonu";
 "Utilization Start" = "Kullanım başlangıcı";
@@ -1309,11 +1087,8 @@
 "No matching settings or providers" = "Eşleşen ayar veya sağlayıcı yok";
 "Search settings" = "Ayarlarda ara";
 "Re-login at claude.ai" = "claude.ai'da yeniden oturum aç";
-"Request quota: %@ / %@" = "İstek kotası: %@ / %@";
 "display_mode_reset_time" = "Sıfırlama zamanı";
 "display_mode_reset_time_desc" = "Seçilen metrik için sıfırlama zamanını göster (örn. ↻ 15:56)";
-"menu_bar_reset_when_exhausted_title" = "Kota bittiğinde sıfırlama zamanını göster";
-"menu_bar_reset_when_exhausted_subtitle" = "%0 kaldığında yüzde yerine sıfırlamaya kalan süreyi gösterir";
 "terminal_app_title" = "Varsayılan Terminal";
 "terminal_app_subtitle" = "Terminali aç eyleminde kullanılan terminal";
 "language_arabic" = "العربية";
@@ -1323,7 +1098,6 @@
 "Limit Reset Credits" = "Limit sıfırlama kredileri";
 "1 available" = "1 kullanılabilir";
 "%d available" = "%d kullanılabilir";
-"Next expires %@" = "Sonraki sona erme %@";
 "Expires %@" = "%@ sona eriyor";
 "No expiry" = "Son kullanma yok";
 "byte_unit_byte" = "bayt";
@@ -1345,10 +1119,6 @@
 "section_diagnostics" = "Tanılama";
 "section_updates" = "Güncellemeler";
 "section_links" = "Bağlantılar";
-"Show Codex Spark usage" = "Codex Spark kullanımını göster";
-"Shows Codex Spark quota rows in the menu and provider preview. Requires optional credits and extra usage in Display settings." = "Codex Spark kota satırlarını menüde ve sağlayıcı önizlemesinde gösterir. Görünüm ayarlarında “Krediler + ek kullanımı göster” seçeneğinin etkin olmasını gerektirir.";
-"Show Daily Routines usage" = "Günlük rutinler kullanımını göster";
-"Shows the Daily Routines quota row in the menu and provider preview. Requires optional credits and extra usage in Display settings." = "Günlük rutinler kota satırını menüde ve sağlayıcı önizlemesinde gösterir. Görünüm ayarlarında “Krediler + ek kullanımı göster” seçeneğinin etkin olmasını gerektirir.";
 "Scroll to see more models" = "Daha fazla model görmek için kaydırın";
 
 /* Shareable usage card */
@@ -1377,7 +1147,6 @@
 "No local cost history yet" = "Henüz yerel maliyet geçmişi yok";
 "Turn on cost tracking or refresh after using a supported provider." = "Maliyet takibini açın veya desteklenen bir sağlayıcıyı kullandıktan sonra yenileyin.";
 "Refresh failures" = "Yenileme hataları";
-"Native currencies stay separate; Codex account rows exclude Pi session history." = "Kaynak para birimleri ayrı tutulur; Codex hesap satırlarına Pi oturum geçmişi dahil edilmez.";
 "Spend unavailable" = "Harcama verisi kullanılamıyor";
 "Model breakdown unavailable" = "Model dökümü kullanılamıyor";
 "Partial estimate" = "Kısmi tahmin";
@@ -1388,8 +1157,6 @@
 "Estimated spend" = "Tahmini harcama";
 "Tracked tokens" = "İzlenen tokenlar";
 "Subscriptions" = "Abonelikler";
-"By subscription" = "Aboneliğe göre";
-"By source" = "Kaynağa göre";
 "%d of %d sources have spend" = "%2$d kaynaklarından %1$d için harcama verileri mevcut";
 "No model-level history" = "Model düzeyinde geçmiş yok";
 "Daily estimated spend" = "Günlük tahmini harcama";
@@ -1400,7 +1167,6 @@
 "%d hours of usage data across 1 service" = "%d saat kullanım verisi, 1 hizmet";
 "1 hour of usage data across %d services" = "1 saat kullanım verisi, %d hizmet";
 "≈%d full 5h windows of weekly left · %d windows until reset" = "Haftalık kotadan ≈%d tam 5 saatlik pencere kaldı · sıfırlamaya %d pencere";
-"Weekly cannot run out before reset at this pace" = "Bu tempoda haftalık kota sıfırlanmadan önce tükenemez";
 "Weekly can run out ≈%d windows early" = "Haftalık kota ≈%d pencere erken tükenebilir";
 "Estimated: %@" = "Tahmini: %@";
 "session_quota_estimate_value_format" = "%1$@ %2$@";
@@ -1452,7 +1218,6 @@
 "menu_bar_layout_gap_regular" = "Normal";
 "menu_bar_layout_vertical_adjustment" = "Dikey ayar";
 "menu_bar_layout_sample_account" = "hesap";
-"menu_bar_layout_sample_runs_out" = "Cuma biter";
 "menu_bar_layout_token_icon" = "Simge";
 "menu_bar_layout_token_provider" = "Sağlayıcı adı";
 "menu_bar_layout_token_account" = "Hesap";
@@ -1746,13 +1511,11 @@
 "Auto tries the signed-in Bailian CLI, then browser cookies." = "Otomatik olarak oturum açılmış Bailian CLI'yi ve ardından cookies tarayıcısını dener.";
 "Auto uses the API key. Web reads the signed-in venice.ai browser session." = "Otomatik API anahtarını kullanır. Web, oturum açılan venice.ai tarayıcı oturumunu okur.";
 "Automatic imports browser cookies from Qwen Cloud." = "Tarayıcı cookies'yi Qwen Cloud'den otomatik olarak içe aktarır.";
-"Automatic imports grok.com cookies from Chrome." = "grok.com cookies'yi Chrome'den otomatik olarak içe aktarır.";
 "Automatic imports longcat.chat cookies from your browser." = "longcat.chat cookies tarayıcınızdan otomatik olarak içe aktarılır.";
 "Automatically imports browser cookies for budget extras." = "Bütçe ekstraları için cookies tarayıcısını otomatik olarak içe aktarır.";
 "Automatically imports browser cookies for github.com budget extras." = "github.com bütçe ekstraları için cookies tarayıcısını otomatik olarak içe aktarır.";
 "Automatically imports the app.devin.ai session from the Devin app or Chromium browsers." = "app.devin.ai oturumunu Devin uygulamasından veya Chromium tarayıcılarından otomatik olarak içe aktarır.";
 "Automatically imports the browser session cookie." = "cookie tarayıcı oturumunu otomatik olarak içe aktarır.";
-"Automatically signs in using your ZoomMate session cookies from Chrome." = "Chrome'den ZoomMate cookies oturumunuzu kullanarak otomatik olarak oturum açın.";
 "BY USAGE" = "Kullanıma göre sıralanmıştır";
 "Bailian CLI" = "Bailian CLI";
 "Bearer eyJ..." = "Bearer eyJ...";
@@ -2270,7 +2033,6 @@
 "Saved in CodexBar's local config file. Or set ATLASCLOUD_API_KEY." = "CodexBar'nin yerel yapılandırma dosyasına kaydedildi. Veya ATLASCLOUD_API_KEY'yi ayarlayın.";
 "Five-hour quota" = "Beş saatlik Kota";
 "Weekly tokens" = "Haftalık token";
-"Weekly token quota regenerates continuously." = "Haftalık token Kota sürekli olarak yenilenir.";
 "Synthetic cost summary is not supported." = "Synthetic maliyet özeti desteklenmiyor.";
 "Add-on credits" = "Eklenti Krediler";
 "Store multiple Replicate Cookie headers." = "Birden fazla Replicate Cookie başlığını saklayın.";
@@ -2392,7 +2154,6 @@
 "%@h" = "%@sa";
 "Unavailable account" = "Hesap: kullanılamıyor";
 "%@ over" = "%@ aşım";
-"Paste the Cookie header from a Chrome request to www.workbuddy.cn/profile/plans-usage." = "Chrome’dan www.workbuddy.cn/profile/plans-usage adresine gönderilen isteğin Cookie başlığını yapıştırın.";
 "Reserved" = "Ayrılmış";
 
 "Add folder…" = "Klasör ekle…";
@@ -2438,7 +2199,6 @@
 "Next day" = "Sonraki gün";
 "Click to isolate a source. Click again to show all." = "Tek kaynağı görmek için tıklayın. Tümünü görmek için tekrar tıklayın.";
 "Recorded hourly spend" = "Kaydedilen saatlik harcama";
-"Highest spend" = "En yüksek harcama";
 "Models for this day" = "Bu günün modelleri";
 
 "Click a bar to explore. Use the menu below for exact amounts." = "Ayrıntılar için bir çubuğa tıklayın. Kesin tutarlar için aşağıdaki menüyü kullanın.";
@@ -2479,9 +2239,7 @@
 /* Provider menu bar color */
 "Color by provider" = "Sağlayıcıya göre renk";
 
-"show_most_used_provider_subtitle" = "Menü çubuğu, kota sınırına en yakın sağlayıcıyı otomatik olarak gösterir.";
 
-"show_most_used_provider_title" = "En çok kullanılan sağlayıcıyı göster";
 
 /* Tool activity (English fallback pending translation) */
 "spend_tools_title" = "Tool activity";
@@ -2713,7 +2471,6 @@
 "Sign in to Trae CN at trae.cn, then refresh CodexBar." = "trae.cn üzerinden Trae CN’ye giriş yapıp CodexBar’ı yenileyin.";
 "Trae CN usage response format changed." = "Trae CN kullanım yanıtının biçimi değişti.";
 "Trae CN request failed. Try refreshing later." = "Trae CN isteği başarısız oldu. Daha sonra yeniden yenileyin.";
-"Use --provider copilot." = "--provider copilot kullanın.";
 "Config changed during login. Please try again." = "Giriş sırasında yapılandırma değişti. Lütfen tekrar deneyin.";
 
 // Session usage browser
@@ -2723,7 +2480,6 @@
 "Cached input is included in input; reasoning is included in output." = "Önbelleğe alınan girdi, girdiye dahildir; akıl yürütme tokenleri çıktıya dahildir.";
 "Recent activity" = "Son etkinlik";
 "Sort by" = "Sıralama ölçütü";
-"Weekly reset" = "Haftalık sıfırlama";
 "Ascending" = "Artan";
 "Descending" = "Azalan";
 "Each turn includes its recorded model calls within this period. Messages sharing a turn cannot be priced separately." = "Her tur, bu dönemde kaydedilen model isteklerini içerir. Aynı turdaki mesajlar ayrı ayrı fiyatlandırılamaz.";
@@ -2876,10 +2632,31 @@
 "MiMo is rate limiting requests. Try again later." = "MiMo istek sıklığını sınırlıyor. Daha sonra tekrar deneyin.";
 "MiMo request failed. Try refreshing later." = "MiMo isteği başarısız oldu. Daha sonra yeniden yenileyin.";
 "Skip cost refresh" = "Maliyet yenilemeyi atla";
+
+"Large models (monthly)" = "Büyük modeller (aylık)";
+"Google requires browser verification. Open gemini.google.com/usage in your signed-in browser, then refresh." = "Google, tarayıcı doğrulaması gerektiriyor. Oturum açtığınız tarayıcıda gemini.google.com/usage adresini açın, ardından yenileyin.";
+"≈ %@ credits/day" = "≈ %@ kredi/gün";
+"cycle_provider_shortcut_title" = "Sağlayıcılar arasında geçiş yap";
+"cycle_provider_shortcut_subtitle" = "Simgeleri Birleştir ve Geçerli seçim kullanılırken daraltılmış simgeyi değiştirir. Menü kapalı kalır ve uygulamanız odağı korur.";
+"Show fewer accounts" = "Daha az hesap göster";
+"Morse" = "Morse";
+"Show Morse usage" = "Morse kullanımını göster";
+"Morse is rate limiting requests. Try again later." = "Morse istek sıklığını sınırlıyor. Daha sonra tekrar deneyin.";
+"Morse request failed. Try refreshing later." = "Morse isteği başarısız oldu. Daha sonra yeniden yenileyin.";
+"Morse returned an unrecognized response. Update CodexBar and try again." = "Morse tanınmayan bir yanıt döndürdü. CodexBar’ı güncelleyip tekrar deneyin.";
+"cache_savings_title" = "API liste fiyatlarıyla önbellek tasarrufu";
+"cache_savings_help" = "Aynı istemlerin API liste fiyatlarıyla normal girdi olarak ücretlendirilme tahmini; abonelik ücretlerinden ayrıdır. Bilinmeyen önbellek yazma süreleri için bir saatlik tarife kullanılır. Fiyatı veya API fiyatı olmayan istekler hariç tutulur.";
+"cache_savings_ratio" = "Tasarruf / aynı isteklerin API maliyeti: %@×.";
+"claude_cost_directories_title" = "Yerel maliyet klasörleri: %@";
+"claude_cost_directories_help" = "Bu Mac’te zaten taranan Claude yapılandırma klasörlerini seçin. Çakışan hesap bildirimleri reddedilir.";
+"claude_cost_directories_invalid" = "Başka bir hesapla çakışmayan, taranan bir klasör seçin.";
+"claude_cost_symlink" = "Bu projects klasörü sembolik bağlantıdır. Sahiplik, çözümlenen yolu izler.";
+"Shared" = "Paylaşılan";
+"Unassigned" = "Atanmamış";
+"claude_cost_unlisted_account" = "Listelenmeyen hesap %@";
+"Total usage is unavailable. Sign in to Kimi in a browser or the Desktop app, then refresh." = "Toplam kullanım kullanılamıyor. Kimi'ye bir tarayıcıda veya masaüstü uygulamasında oturum açıp yenileyin.";
+"Weekly reset" = "Haftalık sıfırlama";
 "G W" = "G H";
 "C/G W" = "C/G H";
 "Gemini weekly" = "Gemini haftalık";
 "Claude/GPT weekly" = "Claude/GPT haftalık";
-"Total usage is unavailable. Sign in to Kimi in a browser or the Desktop app, then refresh." = "Toplam kullanım kullanılamıyor. Kimi'ye bir tarayıcıda veya masaüstü uygulamasında oturum açıp yenileyin.";
-"Google requires browser verification. Open gemini.google.com/usage in your signed-in browser, then refresh." = "Google, tarayıcı doğrulaması gerektiriyor. Oturum açtığınız tarayıcıda gemini.google.com/usage adresini açın, ardından yenileyin.";
-"≈ %@ credits/day" = "≈ %@ kredi/gün";
