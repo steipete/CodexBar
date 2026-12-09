@@ -280,6 +280,14 @@ public enum ClaudeOAuthRefreshFailureGate {
         }
     }
 
+    public static func recordAuthFailure(
+        environment: [String: String] = ProcessInfo.processInfo.environment,
+        now: Date = Date())
+    {
+        // Legacy shim: treat as terminal auth failure.
+        self.recordTerminalAuthFailure(environment: environment, now: now, refreshTokenHash: nil)
+    }
+
     public static func recordSuccess(
         environment: [String: String] = ProcessInfo.processInfo.environment)
     {
@@ -531,6 +539,10 @@ public enum ClaudeOAuthRefreshFailureGate {
         environment _: [String: String] = ProcessInfo.processInfo.environment,
         now _: Date = Date(),
         refreshTokenHash _: String? = nil) {}
+
+    public static func recordAuthFailure(
+        environment _: [String: String] = ProcessInfo.processInfo.environment,
+        now _: Date = Date()) {}
 
     public static func recordSuccess(
         environment _: [String: String] = ProcessInfo.processInfo.environment) {}

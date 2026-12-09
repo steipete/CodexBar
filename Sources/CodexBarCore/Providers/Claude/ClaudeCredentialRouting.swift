@@ -19,6 +19,11 @@ public enum ClaudeCredentialRouting: Sendable, Equatable {
         return .webCookie(header: manualCookieHeader)
     }
 
+    public var oauthAccessToken: String? {
+        guard case let .oauth(accessToken) = self else { return nil }
+        return accessToken
+    }
+
     public var manualCookieHeader: String? {
         guard case let .webCookie(header) = self else { return nil }
         return header
