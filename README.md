@@ -10,7 +10,7 @@
 [![License: MIT](https://img.shields.io/badge/license-MIT-6e5aff?style=flat-square)](LICENSE)
 [![Site](https://img.shields.io/badge/site-codexbar.app-16d3b4?style=flat-square)](https://codexbar.app)
 
-<a href="https://codexbar.app"><img src="docs/social.png?v=b34db92095031795" alt="CodexBar — every AI coding limit in your menu bar. 115 providers." width="100%" /></a>
+<a href="https://codexbar.app"><img src="docs/social.png?v=c748ba0754e2b1f9" alt="CodexBar — every AI coding limit in your menu bar. 116 providers." width="100%" /></a>
 
 Tiny macOS 14+ menu bar app that keeps **AI coding-provider limits visible** and shows when each window resets. See the [supported providers](#providers) below. One status item per provider, or Merge Icons mode with a provider switcher. No Dock icon, minimal UI, dynamic bar icons.
 
@@ -208,6 +208,7 @@ See [CLI configuration](docs/cli-configuration.md) for the full flow.
 - [Tripo](docs/tripo.md) — API key for available and reserved account credits from the official account balance endpoint.
 - [Google Developer Program](docs/googledeveloper.md) — Browser or manual me.developers.google.com session cookies for the current monthly Gen AI & Cloud credit of Google AI Pro and Ultra.
 - [TrustedRouter](docs/trustedrouter.md) — API key for the key's remaining limit and daily, weekly, monthly, and total spend.
+- [Morse](docs/morse.md) — API key for the account's credit balance, or a limited key's remaining spend and limit.
 <!-- End generated provider additions -->
 - Open to new providers: [provider authoring guide](docs/provider.md).
 
@@ -247,7 +248,7 @@ Wondering if CodexBar scans your disk? It doesn’t crawl your filesystem; it re
   that CodexBar launches. Manual cookie headers, API keys, and file-backed sources remain alternatives where
   supported. See [Keychain prompts](docs/keychain-prompts.md) for Allow Once vs. Always Allow, recurring grants, and
   safe troubleshooting.
-- **Files & Folders prompts (folder/volume access)**: CodexBar launches provider CLIs and local probes for some providers. If those helpers read a project directory or external drive, macOS may ask CodexBar for that folder/volume (e.g., Desktop or an external volume). This is driven by the helper’s working directory, not background disk scanning; background Codex cost-scan worktree resolution skips macOS-protected folders (`Desktop`, `Documents`, `Downloads`, iCloud/CloudStorage, `/Volumes`) and indirect links into them without touching those locations, keeping the raw session path instead.
+- **Files & Folders prompts (folder/volume access)**: Provider CLIs and local probes may read a project directory or external drive and cause macOS to request folder/volume access. Background Codex cost grouping skips protected folders (`Desktop`, `Documents`, `Downloads`, iCloud/CloudStorage, `/Volumes`) and keeps their raw session paths. It reads only unprotected Git metadata and never launches Git; linked worktrees can identify a protected source repository from their local `.git` pointer without reading that repository.
 - **What we do not request in the background**: no Screen Recording or Accessibility permissions; user-triggered helper actions may ask macOS for Automation permission to open Terminal. No passwords are stored (browser cookies are reused when you opt in).
 
 ## Docs

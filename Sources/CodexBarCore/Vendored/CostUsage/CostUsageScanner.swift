@@ -10,8 +10,6 @@ import Foundation
 import Darwin
 #elseif canImport(Glibc)
 import Glibc
-#elseif canImport(Musl)
-import Musl
 #endif
 
 // swiftlint:disable type_body_length file_length
@@ -185,6 +183,7 @@ enum CostUsageScanner {
         /// provenance-labelled regardless.
         var includeOpenCodeLocalHistory = false
         var claudeProjectsRoots: [URL]?
+        var claudeCostDeclarations: [ClaudeCostDeclaration] = []
         var cacheRoot: URL?
         var codexTraceDatabaseURL: URL?
         var codexScanBudgetForTesting: CodexScanBudget?
@@ -1110,529 +1109,110 @@ enum CostUsageScanner {
     }
 
     final class CodexCanonicalProjectPathResolver {
-        private enum SafePathResolution {
-            case resolved(path: String, mode: mode_t)
-            case protectedTarget(String)
-            case unavailable
-        }
-
-        private enum GitDirectoryEntry {
-            case regularFile(repoRoot: String, filePath: String)
-            case directory(repoRoot: String)
-            case protectedMetadata
-        }
-
-        private static let protectedHomeRelativePaths = [
-            "Desktop",
-            "Documents",
-            "Downloads",
-            "Library/Mobile Documents",
-            "Library/CloudStorage",
-        ]
-        private static let protectedGlobalPaths = [
-            "/Volumes",
-        ]
-        private static let maxSymlinkExpansions = 32
-        private static let maxGitPointerBytes = 64 * 1024
-
         private var cache: [String: String] = [:]
-        private let homeDirectoryPath: String
-        private let homeCodexWorktreesPrefix: String
-        private let protectedRoots: [String]
-        private let gitWorktreeListRunner: (String, String?) -> String?
-        private let filesystemProbeObserver: ((String) -> Void)?
+        private let homeDirectory: String
+        private let fileManager: FileManager
 
         init(
             homeDirectory: URL = FileManager.default.homeDirectoryForCurrentUser,
-            environment: [String: String] = ProcessInfo.processInfo.environment,
-            gitWorktreeListRunner: ((String, String?) -> String?)? = nil,
-            filesystemProbeObserver: ((String) -> Void)? = nil)
+            fileManager: FileManager = .default)
         {
-            // Provider-specific by design: Codex worktree sessions canonicalize to their source project path.
-            let normalizedHome = Self.lexicalStandardizedPath(homeDirectory.path) ?? homeDirectory.standardizedFileURL
-                .path
-            self.homeDirectoryPath = normalizedHome
-            self.homeCodexWorktreesPrefix = Self.lexicalStandardizedPath("\(normalizedHome)/.codex/worktrees")
-                ?? homeDirectory
-                .appendingPathComponent(".codex/worktrees", isDirectory: true)
-                .standardizedFileURL
-                .path
-            self.protectedRoots = Self.buildProtectedRoots(
-                homeDirectoryPath: normalizedHome,
-                environmentHome: environment["HOME"])
-            self.gitWorktreeListRunner = gitWorktreeListRunner ?? { projectPath, ceilingDirectory in
-                Self.gitWorktreeList(projectPath: projectPath, ceilingDirectory: ceilingDirectory)
-            }
-            self.filesystemProbeObserver = filesystemProbeObserver
+            self.homeDirectory = homeDirectory.path
+            self.fileManager = fileManager
         }
 
         func canonicalProjectPath(for projectPath: String?) -> String? {
             guard let projectPath else { return nil }
-            if let cached = self.cache[projectPath] {
-                return cached
-            }
+            if let cached = self.cache[projectPath] { return cached }
             let resolved = self.resolveCanonicalProjectPath(projectPath) ?? projectPath
             self.cache[projectPath] = resolved
             return resolved
         }
 
         private func resolveCanonicalProjectPath(_ projectPath: String) -> String? {
-            guard let lexicalPath = Self.standardizedAbsolutePath(
-                projectPath,
-                homeDirectoryPath: self.homeDirectoryPath)
+            guard let path = self.safePath(projectPath),
+                  path.type == .typeDirectory
             else { return nil }
-            // Never stat, read, or spawn git inside macOS-protected folders.
-            guard !self.isPrivacyProtected(lexicalPath) else { return nil }
-
-            guard case let .resolved(safeDirectory, mode) = self.safeResolvePath(lexicalPath),
-                  mode == S_IFDIR
-            else { return nil }
-
-            guard let gitEntry = self.findSafeGitEntry(startingAt: safeDirectory) else { return nil }
-            switch gitEntry {
-            case .protectedMetadata:
-                return nil
-            case let .directory(repoRoot):
-                if !self.isEphemeralWorktreePath(repoRoot) {
-                    return Self.canonicalOutputPath(repoRoot)
+            var directory = path.path
+            while directory != "/" {
+                let gitFile = directory + "/.git"
+                if let attributes = try? self.fileManager.attributesOfItem(atPath: gitFile),
+                   let type = attributes[.type] as? FileAttributeType
+                {
+                    if type == .typeDirectory { return self.projectRoot(directory) }
+                    // Do not follow .git symlinks or read their targets.
+                    guard type == .typeRegular, (attributes[.size] as? NSNumber)?.intValue ?? 65537 <= 65536,
+                          let data = self.fileManager.contents(atPath: gitFile), data.count <= 65536,
+                          let text = String(data: data, encoding: .utf8), text.hasPrefix("gitdir: ")
+                    else { return nil }
+                    let target = text.dropFirst(8).trimmingCharacters(in: .whitespacesAndNewlines)
+                    let gitDir = Self.lexicalPath(target.hasPrefix("/") ? target : directory + "/" + target)
+                    // The pointer is sufficient; neither git nor a stat may follow it into a protected folder.
+                    guard let range = gitDir.range(of: "/.git/worktrees/", options: .backwards) else { return nil }
+                    return self.projectRoot(String(gitDir[..<range.lowerBound]))
                 }
-                guard !self.gitWorktreeAdminReferencesProtectedPath(gitDir: "\(repoRoot)/.git") else { return nil }
-                return self.resolveFromGitWorktreeList(projectPath: safeDirectory, repoRoot: repoRoot)
-            case let .regularFile(repoRoot, filePath):
-                return self.resolveLinkedWorktree(
-                    safeDirectory: safeDirectory,
-                    repoRoot: repoRoot,
-                    filePath: filePath)
+                directory = (directory as NSString).deletingLastPathComponent
             }
+            return nil
         }
 
-        private func resolveLinkedWorktree(
-            safeDirectory: String,
-            repoRoot: String,
-            filePath: String) -> String?
-        {
-            guard let gitDirPath = self.gitDirFromGitFile(filePath, relativeTo: repoRoot) else { return nil }
-            switch self.safeResolvePath(gitDirPath) {
-            case let .protectedTarget(protectedGitDir):
-                guard let derived = Self.mainRepositoryPath(fromWorktreeGitDir: protectedGitDir),
-                      !self.isEphemeralWorktreePath(derived)
+        private func safePath(_ rawPath: String, remainingLinks: Int = 32) -> (path: String, type: FileAttributeType)? {
+            guard rawPath.hasPrefix("/"), remainingLinks > 0 else { return nil }
+            let path = Self.lexicalPath(rawPath)
+            guard !self.isPrivacyProtected(path) else { return nil }
+            let components = path.split(separator: "/")
+            var current = ""
+            var type = FileAttributeType.typeDirectory
+            for (index, component) in components.enumerated() {
+                current += "/" + component
+                guard !self.isPrivacyProtected(current),
+                      let attributes = try? self.fileManager.attributesOfItem(atPath: current),
+                      let entryType = attributes[.type] as? FileAttributeType
                 else { return nil }
-                return Self.canonicalOutputPath(derived)
-            case .unavailable:
-                return nil
-            case let .resolved(safeGitDir, gitDirMode):
-                guard gitDirMode == S_IFDIR else { return nil }
-                if let commonDir = self.commonGitDir(forWorktreeGitDir: safeGitDir) {
-                    if let resolvedFromCommon = self.resolveCommonGitDirOrFallback(commonDir) {
-                        return resolvedFromCommon.path
-                    }
+                type = entryType
+                if type == .typeSymbolicLink {
+                    guard let target = try? self.fileManager.destinationOfSymbolicLink(atPath: current)
+                    else { return nil }
+                    let parent = (current as NSString).deletingLastPathComponent
+                    let absolute = target.hasPrefix("/") ? target : parent + "/" + target
+                    let suffix = components.dropFirst(index + 1).joined(separator: "/")
+                    return self.safePath(absolute + "/" + suffix, remainingLinks: remainingLinks - 1)
                 }
-                return self.resolveFromGitWorktreeList(projectPath: safeDirectory, repoRoot: repoRoot)
+                if index < components.count - 1, type != .typeDirectory { return nil }
             }
-        }
-
-        private struct CommonGitDirOutcome {
-            let path: String?
-        }
-
-        /// Returns `nil` when `commonDir` is safe for `git worktree list`, or a terminal outcome
-        /// (derived path or `nil` fail-closed) when `git` must not run.
-        private func resolveCommonGitDirOrFallback(_ commonDir: String) -> CommonGitDirOutcome? {
-            switch self.safeResolvePath(commonDir) {
-            case let .protectedTarget(protectedCommonDir):
-                guard let derived = Self.mainRepositoryPath(fromCommonGitDir: protectedCommonDir),
-                      !self.isEphemeralWorktreePath(derived)
-                else { return CommonGitDirOutcome(path: nil) }
-                return CommonGitDirOutcome(path: Self.canonicalOutputPath(derived))
-            case .unavailable:
-                return CommonGitDirOutcome(path: nil)
-            case let .resolved(safeCommonDir, commonMode):
-                guard commonMode == S_IFDIR else { return CommonGitDirOutcome(path: nil) }
-                if self.gitWorktreeAdminReferencesProtectedPath(gitDir: safeCommonDir) {
-                    guard let derived = Self.mainRepositoryPath(fromCommonGitDir: safeCommonDir),
-                          !self.isEphemeralWorktreePath(derived)
-                    else { return CommonGitDirOutcome(path: nil) }
-                    return CommonGitDirOutcome(path: Self.canonicalOutputPath(derived))
-                }
-                return nil
-            }
-        }
-
-        private func resolveFromGitWorktreeList(projectPath: String, repoRoot: String) -> String? {
-            let ceiling = Self.parentDirectoryPath(repoRoot)
-            guard let output = self.gitWorktreeListRunner(projectPath, ceiling) else { return nil }
-            let worktrees = output
-                .split(separator: "\n")
-                .compactMap { line -> String? in
-                    guard line.hasPrefix("worktree ") else { return nil }
-                    let rawPath = line.dropFirst("worktree ".count)
-                    return Self.standardizedAbsolutePath(String(rawPath), homeDirectoryPath: self.homeDirectoryPath)
-                }
-            guard !worktrees.isEmpty else { return nil }
-            return worktrees
-                .first { !self.isEphemeralWorktreePath($0) }
-                .map(Self.canonicalOutputPath)
-        }
-
-        private func findSafeGitEntry(startingAt directory: String) -> GitDirectoryEntry? {
-            var current = directory
-            while true {
-                if self.isPrivacyProtected(current) {
-                    return .protectedMetadata
-                }
-                let gitPath = current == "/" ? "/.git" : "\(current)/.git"
-                if self.isPrivacyProtected(gitPath) {
-                    return .protectedMetadata
-                }
-                if let entryMode = self.safeLstatMode(gitPath) {
-                    if entryMode == S_IFLNK {
-                        switch self.safeResolvePath(gitPath) {
-                        case .protectedTarget:
-                            return .protectedMetadata
-                        case .unavailable:
-                            return nil
-                        case let .resolved(targetPath, targetMode):
-                            if targetMode == S_IFREG {
-                                return .regularFile(repoRoot: current, filePath: targetPath)
-                            }
-                            if targetMode == S_IFDIR {
-                                return .directory(repoRoot: current)
-                            }
-                            return nil
-                        }
-                    }
-                    if entryMode == S_IFREG {
-                        return .regularFile(repoRoot: current, filePath: gitPath)
-                    }
-                    if entryMode == S_IFDIR {
-                        return .directory(repoRoot: current)
-                    }
-                    return nil
-                }
-                guard let parent = Self.parentDirectoryPath(current) else {
-                    return nil
-                }
-                current = parent
-            }
-        }
-
-        private func safeResolvePath(_ lexicalPath: String) -> SafePathResolution {
-            guard !self.isPrivacyProtected(lexicalPath) else {
-                return .protectedTarget(lexicalPath)
-            }
-            var pending = lexicalPath
-            var symlinkExpansions = 0
-
-            while true {
-                guard let normalized = Self.lexicalStandardizedPath(pending) else { return .unavailable }
-                if self.isPrivacyProtected(normalized) {
-                    return .protectedTarget(normalized)
-                }
-                if normalized == "/" {
-                    guard let rootMode = self.safeLstatMode("/") else { return .unavailable }
-                    return .resolved(path: "/", mode: rootMode)
-                }
-
-                let components = normalized.split(separator: "/").map(String.init)
-                var current = ""
-                var restarted = false
-
-                for (index, component) in components.enumerated() {
-                    let candidate = current.isEmpty ? "/\(component)" : "\(current)/\(component)"
-                    if self.isPrivacyProtected(candidate) {
-                        return .protectedTarget(candidate)
-                    }
-                    guard let mode = self.safeLstatMode(candidate) else {
-                        return .unavailable
-                    }
-                    if mode == S_IFLNK {
-                        symlinkExpansions += 1
-                        guard symlinkExpansions <= Self.maxSymlinkExpansions,
-                              let linkTarget = self.safeReadLink(candidate)
-                        else { return .unavailable }
-                        let base = current.isEmpty ? "/" : current
-                        let combinedTarget = linkTarget.hasPrefix("/") ? linkTarget : "\(base)/\(linkTarget)"
-                        let remaining = components[(index + 1)...].joined(separator: "/")
-                        let expandedRaw = remaining.isEmpty ? combinedTarget : "\(combinedTarget)/\(remaining)"
-                        guard let expanded = Self.lexicalStandardizedPath(expandedRaw) else { return .unavailable }
-                        if self.isPrivacyProtected(expanded) {
-                            return .protectedTarget(expanded)
-                        }
-                        pending = expanded
-                        restarted = true
-                        break
-                    }
-                    if index < components.count - 1 {
-                        guard mode == S_IFDIR else { return .unavailable }
-                        current = candidate
-                    } else {
-                        return .resolved(path: candidate, mode: mode)
-                    }
-                }
-
-                if !restarted {
-                    return .unavailable
-                }
-            }
-        }
-
-        private func safeLstatMode(_ path: String) -> mode_t? {
-            guard !self.isPrivacyProtected(path) else { return nil }
-            self.filesystemProbeObserver?(path)
-            var status = stat()
-            guard lstat(path, &status) == 0 else { return nil }
-            return status.st_mode & S_IFMT
-        }
-
-        private func safeReadLink(_ path: String) -> String? {
-            guard !self.isPrivacyProtected(path) else { return nil }
-            var buffer = [CChar](repeating: 0, count: Int(PATH_MAX) + 1)
-            let length = readlink(path, &buffer, buffer.count - 1)
-            guard length > 0 else { return nil }
-            buffer[length] = 0
-            let bytes = buffer.prefix(length).map { UInt8(bitPattern: $0) }
-            return String(bytes: bytes, encoding: .utf8)
-        }
-
-        private func readBoundedSmallFile(_ path: String) -> String? {
-            guard !self.isPrivacyProtected(path) else { return nil }
-            self.filesystemProbeObserver?(path)
-            guard let handle = FileHandle(forReadingAtPath: path) else { return nil }
-            defer { try? handle.close() }
-            guard let data = try? handle.read(upToCount: Self.maxGitPointerBytes) else { return nil }
-            return String(bytes: data, encoding: .utf8)
-        }
-
-        private func gitDirFromGitFile(_ filePath: String, relativeTo repoRoot: String) -> String? {
-            guard let content = self.readBoundedSmallFile(filePath) else { return nil }
-            for rawLine in content.split(whereSeparator: \.isNewline) {
-                let line = rawLine.trimmingCharacters(in: .whitespacesAndNewlines)
-                guard line.lowercased().hasPrefix("gitdir:") else { continue }
-                let rawTarget = line.dropFirst("gitdir:".count).trimmingCharacters(in: .whitespacesAndNewlines)
-                guard !rawTarget.isEmpty else { return nil }
-                if rawTarget.hasPrefix("/") {
-                    return Self.lexicalStandardizedPath(rawTarget)
-                }
-                return Self.lexicalStandardizedPath("\(repoRoot)/\(rawTarget)")
-            }
-            return nil
-        }
-
-        private func commonGitDir(forWorktreeGitDir worktreeGitDir: String) -> String? {
-            let commonDirFile = "\(worktreeGitDir)/commondir"
-            if case let .resolved(resolvedFile, mode) = self.safeResolvePath(commonDirFile),
-               mode == S_IFREG,
-               let content = self.readBoundedSmallFile(resolvedFile)
-            {
-                let trimmed = content.trimmingCharacters(in: .whitespacesAndNewlines)
-                if !trimmed.isEmpty {
-                    let raw = trimmed.hasPrefix("/") ? trimmed : "\(worktreeGitDir)/\(trimmed)"
-                    return Self.lexicalStandardizedPath(raw)
-                }
-            }
-            if let range = worktreeGitDir.range(of: "/worktrees/", options: .backwards) {
-                let candidate = String(worktreeGitDir[..<range.lowerBound])
-                return candidate.isEmpty ? nil : candidate
-            }
-            return nil
-        }
-
-        private func gitWorktreeAdminReferencesProtectedPath(gitDir: String) -> Bool {
-            let worktreesDir = "\(gitDir)/worktrees"
-            guard case let .resolved(safeWorktreesDir, mode) = self.safeResolvePath(worktreesDir),
-                  mode == S_IFDIR
-            else { return false }
-            self.filesystemProbeObserver?(safeWorktreesDir)
-            guard let entries = try? FileManager.default.contentsOfDirectory(atPath: safeWorktreesDir) else {
-                return false
-            }
-            for entry in entries {
-                let pointerPath = "\(safeWorktreesDir)/\(entry)/gitdir"
-                guard case let .resolved(safePointerPath, pointerMode) = self.safeResolvePath(pointerPath),
-                      pointerMode == S_IFREG,
-                      let content = self.readBoundedSmallFile(safePointerPath)
-                else { continue }
-                let target = content.trimmingCharacters(in: .whitespacesAndNewlines)
-                guard !target.isEmpty else { continue }
-                let normalized = target.hasPrefix("/")
-                    ? Self.lexicalStandardizedPath(target)
-                    : Self.lexicalStandardizedPath("\(safeWorktreesDir)/\(entry)/\(target)")
-                if let normalized {
-                    if self.isPrivacyProtected(normalized) {
-                        return true
-                    }
-                    if case .protectedTarget = self.safeResolvePath(normalized) {
-                        return true
-                    }
-                }
-            }
-            return false
-        }
-
-        private static func mainRepositoryPath(fromWorktreeGitDir gitDir: String) -> String? {
-            guard let range = gitDir.range(of: "/.git/worktrees/", options: .backwards) else { return nil }
-            let repoPath = String(gitDir[..<range.lowerBound])
-            return repoPath.isEmpty ? nil : repoPath
-        }
-
-        private static func mainRepositoryPath(fromCommonGitDir commonGitDir: String) -> String? {
-            guard commonGitDir.hasSuffix("/.git") else { return nil }
-            let repoPath = String(commonGitDir.dropLast("/.git".count))
-            return repoPath.isEmpty ? nil : repoPath
-        }
-
-        private static func gitWorktreeList(projectPath: String, ceilingDirectory: String?) -> String? {
-            let process = Process()
-            var environment = TTYCommandRunner.enrichedEnvironment()
-            if let ceilingDirectory, !ceilingDirectory.isEmpty {
-                environment["GIT_CEILING_DIRECTORIES"] = ceilingDirectory
-            }
-            process.environment = environment
-            process.executableURL = URL(fileURLWithPath: "/usr/bin/env")
-            process.arguments = ["git", "-C", projectPath, "worktree", "list", "--porcelain"]
-
-            let outputPipe = Pipe()
-            let errorPipe = Pipe()
-            process.standardOutput = outputPipe
-            process.standardError = errorPipe
-            let outputCapture = ProcessPipeCapture(pipe: outputPipe)
-            let errorCapture = ProcessPipeCapture(pipe: errorPipe)
-
-            let semaphore = DispatchSemaphore(value: 0)
-            process.terminationHandler = { _ in semaphore.signal() }
-            do {
-                try process.run()
-            } catch {
-                return nil
-            }
-            defer { ProcessExitRelease.afterExit(process) }
-            outputCapture.start()
-            errorCapture.start()
-
-            if semaphore.wait(timeout: .now() + .seconds(1)) == .timedOut {
-                process.terminate()
-                outputCapture.stop()
-                errorCapture.stop()
-                return nil
-            }
-            let data = outputCapture.finishSynchronously(timeout: 0.1)
-            errorCapture.stop()
-            guard process.terminationStatus == 0 else { return nil }
-            return String(data: data, encoding: .utf8)
+            return (path, type)
         }
 
         private func isPrivacyProtected(_ path: String) -> Bool {
-            let candidate = Self.comparisonKey(path)
-            return self.protectedRoots.contains { root in
-                candidate == root || candidate.hasPrefix(root + "/")
+            let roots = ["Desktop", "Documents", "Downloads", "Library/Mobile Documents", "Library/CloudStorage"]
+                .map { self.homeDirectory + "/" + $0 } + ["/Volumes"]
+            /// macOS commonly uses case-insensitive volumes. Comparing strings must not probe those volumes.
+            func comparisonPath(_ value: String) -> String {
+                let value = value.lowercased()
+                let dataVolume = "/system/volumes/data"
+                return value.hasPrefix(dataVolume + "/") ? String(value.dropFirst(dataVolume.count)) : value
             }
+            let candidate = comparisonPath(path)
+            return roots.contains { candidate == comparisonPath($0) || candidate.hasPrefix(comparisonPath($0) + "/") }
         }
 
-        private static func buildProtectedRoots(homeDirectoryPath: String, environmentHome: String?) -> [String] {
-            var homeBases = Set<String>()
-            func registerHomeBase(_ raw: String?) {
-                guard let raw, !raw.isEmpty,
-                      let normalized = Self.lexicalStandardizedPath(raw)
-                else { return }
-                homeBases.insert(normalized)
-                if let resolved = Self.posixRealPath(normalized),
-                   let resolvedNormalized = Self.lexicalStandardizedPath(resolved)
-                {
-                    homeBases.insert(resolvedNormalized)
-                }
-                let urlResolved = URL(fileURLWithPath: normalized, isDirectory: true)
-                    .resolvingSymlinksInPath()
-                    .standardizedFileURL
-                    .path
-                if let urlNormalized = Self.lexicalStandardizedPath(urlResolved) {
-                    homeBases.insert(urlNormalized)
-                }
-            }
-            registerHomeBase(homeDirectoryPath)
-            registerHomeBase(environmentHome)
-
-            var roots = Set<String>()
-            for base in homeBases {
-                for relative in Self.protectedHomeRelativePaths {
-                    if let full = Self.lexicalStandardizedPath("\(base)/\(relative)") {
-                        roots.insert(Self.comparisonKey(full))
-                    }
-                }
-            }
-            for globalRoot in Self.protectedGlobalPaths {
-                roots.insert(Self.comparisonKey(globalRoot))
-            }
-            return roots.sorted()
+        private func projectRoot(_ path: String) -> String? {
+            guard !path.contains("/.codex/worktrees/"), !path.hasSuffix("/.codex/worktrees"),
+                  path != "/private/tmp", !path.hasPrefix("/private/tmp/")
+            else { return nil }
+            return path.hasPrefix("/private/var/") ? String(path.dropFirst("/private".count)) : path
         }
 
-        private static func posixRealPath(_ path: String) -> String? {
-            guard let resolvedPointer = realpath(path, nil) else { return nil }
-            defer { free(resolvedPointer) }
-            return String(cString: resolvedPointer)
-        }
-
-        private static func canonicalOutputPath(_ path: String) -> String {
-            #if os(macOS)
-            if path.hasPrefix("/private/var/") {
-                return String(path.dropFirst("/private".count))
-            }
-            #endif
-            return path
-        }
-
-        private static func comparisonKey(_ path: String) -> String {
-            #if os(macOS)
-            return path.lowercased()
-            #else
-            return path
-            #endif
-        }
-
-        private static func parentDirectoryPath(_ path: String) -> String? {
-            guard path != "/", path.hasPrefix("/") else { return nil }
-            guard let slash = path.lastIndex(of: "/") else { return nil }
-            if slash == path.startIndex {
-                return "/"
-            }
-            return String(path[..<slash])
-        }
-
-        private func isEphemeralWorktreePath(_ path: String) -> Bool {
-            path == self.homeCodexWorktreesPrefix
-                || path.hasPrefix(self.homeCodexWorktreesPrefix + "/")
-                || path.hasSuffix("/.codex/worktrees")
-                || path.contains("/.codex/worktrees/")
-                || path == "/private/tmp"
-                || path.hasPrefix("/private/tmp/")
-        }
-
-        private static func standardizedAbsolutePath(_ path: String, homeDirectoryPath: String) -> String? {
-            let expanded: String = if path == "~" {
-                homeDirectoryPath
-            } else if path.hasPrefix("~/") {
-                "\(homeDirectoryPath)/\(path.dropFirst(2))"
-            } else {
-                path
-            }
-            return Self.lexicalStandardizedPath(expanded)
-        }
-
-        private static func lexicalStandardizedPath(_ raw: String) -> String? {
-            guard raw.hasPrefix("/") else { return nil }
-            var stack: [Substring] = []
-            for part in raw.split(separator: "/", omittingEmptySubsequences: true) {
-                if part == "." {
-                    continue
-                }
+        private static func lexicalPath(_ path: String) -> String {
+            var parts: [Substring] = []
+            for part in path.split(separator: "/") {
                 if part == ".." {
-                    if !stack.isEmpty {
-                        stack.removeLast()
-                    }
-                    continue
+                    if !parts.isEmpty { parts.removeLast() }
+                } else if part != "." {
+                    parts.append(part)
                 }
-                stack.append(part)
             }
-            return stack.isEmpty ? "/" : "/" + stack.joined(separator: "/")
+            return "/" + parts.joined(separator: "/")
         }
     }
 
@@ -2607,6 +2187,7 @@ enum CostUsageScanner {
         let costNanos: Int
         let costPriced: Bool?
         var isIncomplete: Bool?
+        var cacheCreateUnknown: Int?
         var isVertexAI: Bool?
     }
 
