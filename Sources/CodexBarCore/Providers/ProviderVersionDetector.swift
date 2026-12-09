@@ -308,8 +308,7 @@ public enum ProviderVersionDetector {
         args: [String],
         timeout: TimeInterval = 2.0,
         environment: [String: String]? = nil,
-        mergeStandardError: Bool = false,
-        entireOutput: Bool = false) -> String?
+        mergeStandardError: Bool = false) -> String?
     {
         let proc = Process()
         proc.executableURL = URL(fileURLWithPath: path)
@@ -342,13 +341,12 @@ public enum ProviderVersionDetector {
         }
 
         let data = outputCapture.finishSynchronously(timeout: 0.25)
-        guard proc.terminationStatus == 0 else { return nil }
-        let decoded = ProcessPipeCapture.decodeUTF8(data)
-        let text = entireOutput
-            ? decoded.trimmingCharacters(in: .whitespacesAndNewlines)
-            : String(decoded.split(whereSeparator: \.isNewline).first ?? "")
-                .trimmingCharacters(in: .whitespacesAndNewlines)
-        return text.isEmpty ? nil : text
+        guard proc.terminationStatus == 0,
+              let text = ProcessPipeCapture.decodeUTF8(data)
+                  .split(whereSeparator: \.isNewline).first
+        else { return nil }
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.isEmpty ? nil : trimmed
     }
 
     private static func forceExit(_ proc: Process, exitSemaphore: DispatchSemaphore) -> Bool {
