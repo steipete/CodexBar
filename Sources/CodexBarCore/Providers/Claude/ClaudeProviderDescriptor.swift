@@ -718,7 +718,7 @@ struct ClaudeOAuthFetchStrategy: ProviderFetchStrategy {
         {
             return false
         }
-        return ClaudeOAuthCredentialsStore.hasClaudeKeychainCredentialsWithoutPrompt()
+        return ClaudeOAuthCredentialsStore.hasClaudeKeychainCredentialsWithoutPrompt(environment: environment)
     }
 
     private static func hasMcpOAuthOnlyClaudeKeychainPayload(environment: [String: String]) -> Bool {
@@ -820,6 +820,9 @@ struct ClaudeOAuthFetchStrategy: ProviderFetchStrategy {
             details.append(.makeSection(rows: [
                 .makeRow(id: ClaudeStatusProbe.modelBreakdownDetailRowID, label: "Status", value: notice),
             ]))
+        }
+        if usage.secondary != nil {
+            details += usage.weeklyProductBreakdown?.detailSections() ?? []
         }
         if includeOptionalUsage {
             details += usage.cloudCredits?.detailSections(now: usage.updatedAt) ?? []

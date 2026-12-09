@@ -6,12 +6,6 @@ struct VercelProviderImplementation: ProviderImplementation {
     private let base = PluginAPIKeyProviderImplementation(spec: VercelProviderDescriptor.spec)
 
     @MainActor
-    func observeSettings(_ settings: SettingsStore) {
-        self.base.observeSettings(settings)
-        _ = settings.providerConfig(for: self.id)
-    }
-
-    @MainActor
     func settingsFields(context: ProviderSettingsContext) -> [ProviderSettingsFieldDescriptor] {
         var fields = self.base.settingsFields(context: context)
         fields.insert(
