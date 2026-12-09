@@ -687,8 +687,6 @@
 /* Advanced Pane */
 "section_keyboard_shortcut" = "Phím tắt";
 "open_menu_shortcut_title" = "Mở menu";
-"cycle_provider_shortcut_title" = "Chuyển nhà cung cấp";
-"cycle_provider_shortcut_subtitle" = "Chuyển biểu tượng thu gọn khi dùng Gộp biểu tượng và Lựa chọn hiện tại. Giữ menu đóng và ứng dụng của bạn được tập trung.";
 "open_menu_shortcut_subtitle" = "Kích hoạt menu thanh menu từ mọi nơi.";
 "record_shortcut" = "Ghi phím tắt";
 "press_shortcut" = "Nhấn phím tắt";
@@ -1706,7 +1704,6 @@
 "%d DAYS" = "%d NGÀY";
 "%d days" = "%d ngày";
 "%d more accounts ready" = "%d sẵn sàng thêm tài khoản";
-"Show fewer accounts" = "Hiển thị ít tài khoản hơn";
 "%d percent" = "%d phần trăm";
 "%d subscriptions" = "%d gói đăng ký";
 "%d-DAY SPEND" = "%d-NGÀY CHI TIÊU";
@@ -1822,7 +1819,6 @@
 "Gemini CLI login is no longer supported" = "Đăng nhập Gemini CLI không còn được hỗ trợ";
 "Gemini CLI migration" = "Di chuyển Gemini CLI";
 "Gemini app" = "Ứng dụng Gemini";
-"Google requires browser verification. Open gemini.google.com/usage in your signed-in browser, then refresh." = "Google yêu cầu xác minh trong trình duyệt. Mở gemini.google.com/usage trong trình duyệt đã đăng nhập, rồi làm mới.";
 "Gemini CLI" = "Gemini CLI";
 "Gemini app limits use your browser account and are separate from Gemini CLI quotas." = "Giới hạn của ứng dụng Gemini áp dụng cho tài khoản của bạn trong trình duyệt và tách biệt với hạn mức của Gemini CLI.";
 "Generated locally by CodexBar · Data through %@" = "Được tạo cục bộ bởi CodexBar · Dữ liệu đến %@";
@@ -2871,13 +2867,6 @@
 "TrustedRouter is rate limiting requests. Try again later." = "TrustedRouter đang giới hạn tần suất yêu cầu. Hãy thử lại sau.";
 "TrustedRouter request failed. Try refreshing later." = "Yêu cầu TrustedRouter không thành công. Hãy thử làm mới sau.";
 "TrustedRouter returned an unrecognized response. Update CodexBar and try again." = "TrustedRouter trả về phản hồi không nhận dạng được. Hãy cập nhật CodexBar rồi thử lại.";
-
-"Morse" = "Morse";
-"Show Morse usage" = "Hiển thị mức sử dụng Morse";
-"Morse is rate limiting requests. Try again later." = "Morse đang giới hạn tần suất yêu cầu. Hãy thử lại sau.";
-"Morse request failed. Try refreshing later." = "Yêu cầu Morse không thành công. Hãy thử làm mới sau.";
-"Morse returned an unrecognized response. Update CodexBar and try again." = "Morse trả về phản hồi không nhận dạng được. Hãy cập nhật CodexBar rồi thử lại.";
-
 "MiMo returned an unrecognized response. Update CodexBar and try again." = "MiMo trả về phản hồi không nhận dạng được. Hãy cập nhật CodexBar rồi thử lại.";
 "China mainland" = "Trung Quốc đại lục";
 "Singapore" = "Singapore";
@@ -2885,7 +2874,17 @@
 "MiMo request failed. Try refreshing later." = "Yêu cầu MiMo không thành công. Hãy thử làm mới sau.";
 "Skip cost refresh" = "Bỏ qua làm mới chi phí";
 
-/* Exclusive local cost attribution and API-price cache counterfactual. */
+"Large models (monthly)" = "Mô hình lớn (hàng tháng)";
+"Google requires browser verification. Open gemini.google.com/usage in your signed-in browser, then refresh." = "Google yêu cầu xác minh trong trình duyệt. Mở gemini.google.com/usage trong trình duyệt đã đăng nhập, rồi làm mới.";
+"≈ %@ credits/day" = "≈ %@ tín dụng/ngày";
+"cycle_provider_shortcut_title" = "Chuyển nhà cung cấp";
+"cycle_provider_shortcut_subtitle" = "Chuyển biểu tượng thu gọn khi dùng Gộp biểu tượng và Lựa chọn hiện tại. Giữ menu đóng và ứng dụng của bạn được tập trung.";
+"Show fewer accounts" = "Hiển thị ít tài khoản hơn";
+"Morse" = "Morse";
+"Show Morse usage" = "Hiển thị mức sử dụng Morse";
+"Morse is rate limiting requests. Try again later." = "Morse đang giới hạn tần suất yêu cầu. Hãy thử lại sau.";
+"Morse request failed. Try refreshing later." = "Yêu cầu Morse không thành công. Hãy thử làm mới sau.";
+"Morse returned an unrecognized response. Update CodexBar and try again." = "Morse trả về phản hồi không nhận dạng được. Hãy cập nhật CodexBar rồi thử lại.";
 "cache_savings_title" = "Tiết kiệm bộ nhớ đệm theo giá niêm yết API";
 "cache_savings_help" = "Ước tính cùng các lời nhắc được tính phí như đầu vào thường theo giá niêm yết API, tách biệt với phí đăng ký. Thời hạn ghi bộ nhớ đệm không rõ dùng mức giá một giờ. Loại trừ yêu cầu chưa có giá hoặc không được định giá API.";
 "cache_savings_ratio" = "Tiết kiệm / chi phí API của cùng các yêu cầu: %@×.";
@@ -2897,7 +2896,6 @@
 "Unassigned" = "Chưa gán";
 "claude_cost_unlisted_account" = "Tài khoản không có trong danh sách %@";
 "Total usage is unavailable. Sign in to Kimi in a browser or the Desktop app, then refresh." = "Tổng mức sử dụng không khả dụng. Đăng nhập Kimi trên trình duyệt hoặc ứng dụng máy tính rồi làm mới.";
-"≈ %@ credits/day" = "≈ %@ tín dụng/ngày";
 "Weekly reset" = "Đặt lại hằng tuần";
 "G W" = "G tuần";
 "C/G W" = "C/G tuần";

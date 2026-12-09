@@ -244,23 +244,6 @@ public enum OllamaCookieImporter {
         }
     }
 
-    public static func importSession(
-        browserDetection: BrowserDetection,
-        preferredBrowsers: [Browser] = [.chrome],
-        allowFallbackBrowsers: Bool = false,
-        logger: ((String) -> Void)? = nil) throws -> SessionInfo
-    {
-        let sessions = try self.importSessions(
-            browserDetection: browserDetection,
-            preferredBrowsers: preferredBrowsers,
-            allowFallbackBrowsers: allowFallbackBrowsers,
-            logger: logger)
-        guard let first = sessions.first else {
-            throw OllamaUsageError.noSessionCookie
-        }
-        return first
-    }
-
     static func selectSessionInfos(
         from candidates: [SessionInfo],
         logger: ((String) -> Void)? = nil) throws -> [SessionInfo]
