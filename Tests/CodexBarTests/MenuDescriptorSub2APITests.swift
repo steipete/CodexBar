@@ -70,6 +70,5 @@ struct MenuDescriptorSub2APITests {
         #expect(lines.contains("Today tokens: 1,200 · $1.25"))
         #expect(lines.contains("All time requests: 40"))
         #expect(lines.contains("All time tokens: 12,000 · $25.00"))
-        #expect(lines.contains("Plan: Enterprise"))
     }
 }

@@ -1840,14 +1840,17 @@ public struct CostUsageFetcher: Sendable {
     private static func windowedDailyReport(
         _ report: CostUsageDailyReport, historyDays: Int, now: Date, calendar: Calendar) -> CostUsageDailyReport
     {
-        let entries = CostReportingPeriod.rolling(days: historyDays).entries(report.data, now: now, calendar: calendar)
-        let costs = entries.compactMap(\.costUSD)
-        let summary: CostUsageDailyReport.Summary? = entries.isEmpty ? nil : .init(
-            totalInputTokens: nil,
-            totalOutputTokens: nil,
-            totalTokens: CheckedSum.integers(entries.compactMap(\.totalTokens)),
-            totalCostUSD: costs.isEmpty ? nil : costs.reduce(0, +))
-        return CostUsageDailyReport(data: entries, summary: summary)
+        let period = CostReportingPeriod.rolling(days: historyDays)
+        let entries = period.entries(report.data, now: now, calendar: calendar)
+        let allowedDays = Set(entries.map(\.date))
+        let hourly = report.hourly.filter { entry in
+            allowedDays.contains(CostUsageLocalDay.key(from: entry.hour, calendar: calendar))
+        }
+        let quotaSlices = report.quotaSlices.filter { slice in
+            allowedDays.contains(CostUsageLocalDay.key(from: slice.timestamp, calendar: calendar))
+        }
+        let summary = entries.isEmpty ? nil : CostUsageDailyReport.summary(for: entries)
+        return CostUsageDailyReport(data: entries, summary: summary, hourly: hourly, quotaSlices: quotaSlices)
     }
 
     static func tokenSnapshot(

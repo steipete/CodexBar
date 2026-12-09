@@ -248,7 +248,7 @@ Wondering if CodexBar scans your disk? It doesn’t crawl your filesystem; it re
   that CodexBar launches. Manual cookie headers, API keys, and file-backed sources remain alternatives where
   supported. See [Keychain prompts](docs/keychain-prompts.md) for Allow Once vs. Always Allow, recurring grants, and
   safe troubleshooting.
-- **Files & Folders prompts (folder/volume access)**: CodexBar launches provider CLIs and local probes for some providers. If those helpers read a project directory or external drive, macOS may ask CodexBar for that folder/volume (e.g., Desktop or an external volume). This is driven by the helper’s working directory, not background disk scanning.
+- **Files & Folders prompts (folder/volume access)**: Provider CLIs and local probes may read a project directory or external drive and cause macOS to request folder/volume access. Background Codex cost grouping skips protected folders (`Desktop`, `Documents`, `Downloads`, iCloud/CloudStorage, `/Volumes`) and keeps their raw session paths. It reads only unprotected Git metadata and never launches Git; linked worktrees can identify a protected source repository from their local `.git` pointer without reading that repository.
 - **What we do not request in the background**: no Screen Recording or Accessibility permissions; user-triggered helper actions may ask macOS for Automation permission to open Terminal. No passwords are stored (browser cookies are reused when you opt in).
 
 ## Docs
