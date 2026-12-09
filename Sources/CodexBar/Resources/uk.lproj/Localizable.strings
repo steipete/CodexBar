@@ -530,6 +530,8 @@
 /* Advanced Pane */
 "section_keyboard_shortcut" = "Комбінація клавіш";
 "open_menu_shortcut_title" = "Відкрити меню";
+"cycle_provider_shortcut_title" = "Перемкнути провайдера";
+"cycle_provider_shortcut_subtitle" = "Змінює згорнуту піктограму з об’єднаними піктограмами та поточним вибором. Меню залишається закритим, а фокус — у вашій програмі.";
 "record_shortcut" = "Записати комбінацію";
 "press_shortcut" = "Натисніть комбінацію";
 "install_cli" = "Встановити CLI";
@@ -1336,7 +1338,6 @@
 "5-hour usage" = "Використання за 5 годин";
 "7-day usage" = "Використання за 7 днів";
 "Total usage" = "Загальне використання";
-"Total usage is unavailable. Sign in to Kimi in a browser or the Desktop app, then refresh." = "Загальне використання недоступне. Увійдіть у Kimi у браузері або в застосунку для комп'ютера й оновіть.";
 "claude_oauth_keychain_access_disabled" = "Доступ до Keychain вимкнено, тому CodexBar не може прочитати дані входу в Claude.";
 "claude_oauth_keychain_access_revoked" = "Облікові дані OAuth Claude наразі недоступні для CodexBar. Натисніть «Оновити», щоб повторити спробу доступу, або перемкніть джерело використання Claude на CLI/Web.";
 "claude_showing_last_known_usage" = "Показано останні відомі дані про використання (отримано %@).";
@@ -1469,6 +1470,7 @@
 "%d DAYS" = "%d ДНІВ";
 "%d days" = "%d днів";
 "%d more accounts ready" = "Додаткових облікових записів, готових до використання: %d";
+"Show fewer accounts" = "Показати менше облікових записів";
 "%d percent" = "%d відсотків";
 "%d subscriptions" = "%d підписок";
 "%d-DAY SPEND" = "%d-ДЕННІ ВИТРАТИ";
@@ -2625,30 +2627,23 @@
 "TrustedRouter is rate limiting requests. Try again later." = "TrustedRouter обмежує частоту запитів. Спробуйте пізніше.";
 "TrustedRouter request failed. Try refreshing later." = "Запит до TrustedRouter не виконано. Спробуйте оновити пізніше.";
 "TrustedRouter returned an unrecognized response. Update CodexBar and try again." = "TrustedRouter повернув невідому відповідь. Оновіть CodexBar і спробуйте знову.";
+
+"Morse" = "Morse";
+"Show Morse usage" = "Показувати використання Morse";
+"Morse is rate limiting requests. Try again later." = "Morse обмежує частоту запитів. Спробуйте пізніше.";
+"Morse request failed. Try refreshing later." = "Запит до Morse не виконано. Спробуйте оновити пізніше.";
+"Morse returned an unrecognized response. Update CodexBar and try again." = "Morse повернув невідому відповідь. Оновіть CodexBar і спробуйте знову.";
+
 "MiMo returned an unrecognized response. Update CodexBar and try again." = "MiMo повернув невідому відповідь. Оновіть CodexBar і спробуйте знову.";
 "China mainland" = "Материковий Китай";
 "Singapore" = "Сінгапур";
 "MiMo is rate limiting requests. Try again later." = "MiMo обмежує частоту запитів. Спробуйте пізніше.";
 "MiMo request failed. Try refreshing later." = "Запит до MiMo не виконано. Спробуйте оновити пізніше.";
 "Skip cost refresh" = "Пропустити оновлення вартості";
+"CLI statusLine (local snapshot)" = "statusLine CLI (локальний знімок)";
+"Set agy’s statusLine command to codexbar antigravity-statusline. The menu shows the last quota received from the CLI." = "Вкажіть codexbar antigravity-statusline як команду statusLine в agy. У меню з’явиться остання квота, отримана від CLI.";
 
-"≈ %@ credits/day" = "≈ %@ кредитів/день";
-"Mistral API mode cannot use a saved cookie account. Remove the account selection." = "Режим API Mistral не може використовувати збережений обліковий запис із cookie. Скасуйте вибір облікового запису.";
-"Set MISTRAL_API_KEY or the Mistral provider's apiKey to read allowances." = "Установіть MISTRAL_API_KEY або apiKey постачальника Mistral, щоб отримувати квоти.";
-"The Mistral API key is malformed." = "Неправильний формат ключа API Mistral.";
-"Mistral rejected the API key. Check that it grants see_org_inference_usage." = "Mistral відхилив ключ API. Перевірте, чи має він дозвіл see_org_inference_usage.";
-"Mistral's billing API did not return usable allowances." = "API розрахунків Mistral не повернув придатних даних про квоти.";
-"Could not reach the Mistral billing API." = "Не вдалося з’єднатися з API розрахунків Mistral.";
-"Mistral billing budget request failed." = "Не вдалося отримати бюджет розрахунків Mistral.";
-"Large models (monthly)" = "Великі моделі (за місяць)";
-"cycle_provider_shortcut_title" = "Перемкнути провайдера";
-"cycle_provider_shortcut_subtitle" = "Змінює згорнуту піктограму з об’єднаними піктограмами та поточним вибором. Меню залишається закритим, а фокус — у вашій програмі.";
-"Show fewer accounts" = "Показати менше облікових записів";
-"Morse" = "Morse";
-"Show Morse usage" = "Показувати використання Morse";
-"Morse is rate limiting requests. Try again later." = "Morse обмежує частоту запитів. Спробуйте пізніше.";
-"Morse request failed. Try refreshing later." = "Запит до Morse не виконано. Спробуйте оновити пізніше.";
-"Morse returned an unrecognized response. Update CodexBar and try again." = "Morse повернув невідому відповідь. Оновіть CodexBar і спробуйте знову.";
+/* Exclusive local cost attribution and API-price cache counterfactual. */
 "cache_savings_title" = "Економія кешу за прайс-листом API";
 "cache_savings_help" = "Оцінка тих самих запитів як звичайного вводу за прайс-листом API, окремо від передплати. Для невідомого строку запису кешу застосовується годинний тариф. Запити без ціни або без тарифу API виключено.";
 "cache_savings_ratio" = "Економія / вартість API тих самих запитів: %@×.";
@@ -2659,10 +2654,22 @@
 "Shared" = "Спільні";
 "Unassigned" = "Не призначено";
 "claude_cost_unlisted_account" = "Обліковий запис поза списком %@";
+"Total usage is unavailable. Sign in to Kimi in a browser or the Desktop app, then refresh." = "Загальне використання недоступне. Увійдіть у Kimi у браузері або в застосунку для комп'ютера й оновіть.";
+"≈ %@ credits/day" = "≈ %@ кредитів/день";
+"Waiting for an agy statusLine quota. Configure codexbar antigravity-statusline and open agy." = "Очікування даних про квоту agy statusLine. Налаштуйте codexbar antigravity-statusline і відкрийте agy.";
+"The Antigravity statusLine quota snapshot could not be read." = "Не вдалося прочитати знімок квоти Antigravity statusLine.";
 "Weekly reset" = "Щотижневе скидання";
 "G W" = "G Т";
 "C/G W" = "C/G Т";
 "Gemini weekly" = "Gemini за тиждень";
 "Claude/GPT weekly" = "Claude/GPT за тиждень";
+"Mistral API mode cannot use a saved cookie account. Remove the account selection." = "Режим API Mistral не може використовувати збережений обліковий запис із cookie. Скасуйте вибір облікового запису.";
+"Set MISTRAL_API_KEY or the Mistral provider's apiKey to read allowances." = "Установіть MISTRAL_API_KEY або apiKey постачальника Mistral, щоб отримувати квоти.";
+"The Mistral API key is malformed." = "Неправильний формат ключа API Mistral.";
+"Mistral rejected the API key. Check that it grants see_org_inference_usage." = "Mistral відхилив ключ API. Перевірте, чи має він дозвіл see_org_inference_usage.";
+"Mistral's billing API did not return usable allowances." = "API розрахунків Mistral не повернув придатних даних про квоти.";
+"Could not reach the Mistral billing API." = "Не вдалося з’єднатися з API розрахунків Mistral.";
+"Mistral billing budget request failed." = "Не вдалося отримати бюджет розрахунків Mistral.";
+"Large models (monthly)" = "Великі моделі (за місяць)";
 "Gemini 5-hour" = "Gemini за 5 годин";
 "Claude/GPT 5-hour" = "Claude/GPT за 5 годин";

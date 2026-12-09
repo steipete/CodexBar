@@ -505,6 +505,8 @@
 /* Advanced Pane */
 "section_keyboard_shortcut" = "Atallo de teclado";
 "open_menu_shortcut_title" = "Abrir o menú";
+"cycle_provider_shortcut_title" = "Alternar provedor";
+"cycle_provider_shortcut_subtitle" = "Cambia a icona contraída coas iconas combinadas e a selección actual. Mantén o menú pechado e o foco na túa aplicación.";
 "record_shortcut" = "Gravar atallo";
 "press_shortcut" = "Preme o atallo";
 "install_cli" = "Instalar a CLI";
@@ -1336,7 +1338,6 @@
 "5-hour usage" = "Uso de 5 horas";
 "7-day usage" = "Uso de 7 días";
 "Total usage" = "Uso total";
-"Total usage is unavailable. Sign in to Kimi in a browser or the Desktop app, then refresh." = "O uso total non está dispoñible. Inicia sesión en Kimi nun navegador ou na aplicación de escritorio e actualiza.";
 "claude_oauth_keychain_access_disabled" = "O acceso ao Keychain está desactivado, polo que CodexBar non pode ler os datos de inicio de sesión de Claude.";
 "claude_oauth_keychain_access_revoked" = "As credenciais OAuth de Claude non están dispoñibles actualmente para CodexBar. Preme Actualizar para tentar acceder de novo ou cambia a orixe de uso de Claude a CLI/Web.";
 "claude_showing_last_known_usage" = "Mostrando o último uso coñecido, capturado %@.";
@@ -1468,6 +1469,7 @@
 "%d DAYS" = "%d DÍAS";
 "%d days" = "%d días";
 "%d more accounts ready" = "%d máis contas listas";
+"Show fewer accounts" = "Amosar menos contas";
 "%d percent" = "%d por cento";
 "%d subscriptions" = "%d subscricións";
 "%d-DAY SPEND" = "%d GASTOS DÍAS";
@@ -2624,30 +2626,23 @@
 "TrustedRouter is rate limiting requests. Try again later." = "TrustedRouter está a limitar as solicitudes. Téntao de novo máis tarde.";
 "TrustedRouter request failed. Try refreshing later." = "Fallou a solicitude a TrustedRouter. Tenta actualizar máis tarde.";
 "TrustedRouter returned an unrecognized response. Update CodexBar and try again." = "TrustedRouter devolveu unha resposta descoñecida. Actualiza CodexBar e téntao de novo.";
+
+"Morse" = "Morse";
+"Show Morse usage" = "Mostrar o uso de Morse";
+"Morse is rate limiting requests. Try again later." = "Morse está a limitar as solicitudes. Téntao de novo máis tarde.";
+"Morse request failed. Try refreshing later." = "Fallou a solicitude a Morse. Tenta actualizar máis tarde.";
+"Morse returned an unrecognized response. Update CodexBar and try again." = "Morse devolveu unha resposta descoñecida. Actualiza CodexBar e téntao de novo.";
+
 "MiMo returned an unrecognized response. Update CodexBar and try again." = "MiMo devolveu unha resposta descoñecida. Actualiza CodexBar e téntao de novo.";
 "China mainland" = "China continental";
 "Singapore" = "Singapur";
 "MiMo is rate limiting requests. Try again later." = "MiMo está a limitar as solicitudes. Téntao de novo máis tarde.";
 "MiMo request failed. Try refreshing later." = "Fallou a solicitude a MiMo. Tenta actualizar máis tarde.";
 "Skip cost refresh" = "Omitir a actualización do custo";
+"CLI statusLine (local snapshot)" = "statusLine da CLI (copia local)";
+"Set agy’s statusLine command to codexbar antigravity-statusline. The menu shows the last quota received from the CLI." = "Configura codexbar antigravity-statusline como orde statusLine de agy. O menú amosa a última cota recibida da CLI.";
 
-"≈ %@ credits/day" = "≈ %@ créditos/día";
-"Mistral API mode cannot use a saved cookie account. Remove the account selection." = "O modo API de Mistral non pode usar unha conta de cookies gardada. Quita a selección da conta.";
-"Set MISTRAL_API_KEY or the Mistral provider's apiKey to read allowances." = "Configura MISTRAL_API_KEY ou apiKey do provedor Mistral para consultar as cotas.";
-"The Mistral API key is malformed." = "A clave API de Mistral ten un formato incorrecto.";
-"Mistral rejected the API key. Check that it grants see_org_inference_usage." = "Mistral rexeitou a clave API. Comproba que teña o permiso see_org_inference_usage.";
-"Mistral's billing API did not return usable allowances." = "A API de facturación de Mistral non devolveu cotas utilizables.";
-"Could not reach the Mistral billing API." = "Non se puido conectar coa API de facturación de Mistral.";
-"Mistral billing budget request failed." = "Fallou a solicitude do orzamento de facturación de Mistral.";
-"Large models (monthly)" = "Modelos grandes (mensual)";
-"cycle_provider_shortcut_title" = "Alternar provedor";
-"cycle_provider_shortcut_subtitle" = "Cambia a icona contraída coas iconas combinadas e a selección actual. Mantén o menú pechado e o foco na túa aplicación.";
-"Show fewer accounts" = "Amosar menos contas";
-"Morse" = "Morse";
-"Show Morse usage" = "Mostrar o uso de Morse";
-"Morse is rate limiting requests. Try again later." = "Morse está a limitar as solicitudes. Téntao de novo máis tarde.";
-"Morse request failed. Try refreshing later." = "Fallou a solicitude a Morse. Tenta actualizar máis tarde.";
-"Morse returned an unrecognized response. Update CodexBar and try again." = "Morse devolveu unha resposta descoñecida. Actualiza CodexBar e téntao de novo.";
+/* Exclusive local cost attribution and API-price cache counterfactual. */
 "cache_savings_title" = "Aforro da caché a prezos de catálogo da API";
 "cache_savings_help" = "Estimación dos mesmos prompts facturados como entrada normal a prezos de catálogo da API, á parte da subscrición. Se a duración de escritura é descoñecida, úsase a tarifa dunha hora. Exclúense as solicitudes sen prezo ou sen prezo de API.";
 "cache_savings_ratio" = "Aforro / custo API das mesmas solicitudes: %@×.";
@@ -2658,10 +2653,22 @@
 "Shared" = "Compartido";
 "Unassigned" = "Sen asignar";
 "claude_cost_unlisted_account" = "Conta non listada %@";
+"Total usage is unavailable. Sign in to Kimi in a browser or the Desktop app, then refresh." = "O uso total non está dispoñible. Inicia sesión en Kimi nun navegador ou na aplicación de escritorio e actualiza.";
+"≈ %@ credits/day" = "≈ %@ créditos/día";
+"Waiting for an agy statusLine quota. Configure codexbar antigravity-statusline and open agy." = "Agardando unha cota de agy statusLine. Configura codexbar antigravity-statusline e abre agy.";
+"The Antigravity statusLine quota snapshot could not be read." = "Non se puido ler a instantánea da cota de Antigravity statusLine.";
 "Weekly reset" = "Restablecemento semanal";
 "G W" = "G S";
 "C/G W" = "C/G S";
 "Gemini weekly" = "Gemini semanal";
 "Claude/GPT weekly" = "Claude/GPT semanal";
+"Mistral API mode cannot use a saved cookie account. Remove the account selection." = "O modo API de Mistral non pode usar unha conta de cookies gardada. Quita a selección da conta.";
+"Set MISTRAL_API_KEY or the Mistral provider's apiKey to read allowances." = "Configura MISTRAL_API_KEY ou apiKey do provedor Mistral para consultar as cotas.";
+"The Mistral API key is malformed." = "A clave API de Mistral ten un formato incorrecto.";
+"Mistral rejected the API key. Check that it grants see_org_inference_usage." = "Mistral rexeitou a clave API. Comproba que teña o permiso see_org_inference_usage.";
+"Mistral's billing API did not return usable allowances." = "A API de facturación de Mistral non devolveu cotas utilizables.";
+"Could not reach the Mistral billing API." = "Non se puido conectar coa API de facturación de Mistral.";
+"Mistral billing budget request failed." = "Fallou a solicitude do orzamento de facturación de Mistral.";
+"Large models (monthly)" = "Modelos grandes (mensual)";
 "Gemini 5-hour" = "Gemini de 5 horas";
 "Claude/GPT 5-hour" = "Claude/GPT de 5 horas";

@@ -9,6 +9,46 @@ read_when:
 
 # Antigravity provider
 
+## Read the official CLI status line offline
+
+Choose **Settings → Providers → Antigravity → Usage source → CLI statusLine (local snapshot)**.
+In the [official Antigravity CLI status line](https://antigravity.google/docs/cli/statusline/),
+configure the bundled CodexBar CLI as the capture command. For a standard macOS installation,
+merge this field into `~/.gemini/antigravity-cli/settings.json`:
+
+```json
+{
+  "statusLine": {
+    "type": "command",
+    "command": "/Applications/CodexBar.app/Contents/Helpers/CodexBarCLI antigravity-statusline",
+    "enabled": true,
+    "stack_with_default": true
+  }
+}
+```
+
+Open an interactive `agy` session. The capture command reads the event on stdin and prints nothing.
+If you have your own renderer, pass it and the capture command the same stdin and keep the renderer's
+normal stdout. A standalone CodexBar CLI installation can use its own absolute binary path.
+To read the result from a terminal, run `codexbar usage --provider antigravity --source statusline`.
+
+Only quota values, reset times and the capture timestamp are saved to
+`~/.codexbar/antigravity/statusline.json` (owner-only). The most recent local session supplies the
+snapshot. Saved Google accounts are inactive in this mode. Menu and timer refreshes read that file
+even after agy exits. Source → Updated shows the captured event time; the snapshot's `updatedAt`
+records the current fetch time. Empty events leave the last reading in place.
+History uses the original capture time, so repeatedly reading a cached snapshot does not add new observations.
+The callback and reader both honor `HOME` when locating the snapshot, including on Linux.
+The source waits for its first quota-bearing event and has no network or CLI-probe fallback.
+The macOS menu uses the shared idle-family rule; provider details retain every reported family.
+Explicit CLI `--status` requests can still fetch the public service status.
+Other providers keep their configured refresh cadence.
+
+If capture fails, check the callback's error output, fix the reported input or storage problem, then retry it.
+Re-enable the status line or restart `agy` if repeated failures disabled the callback for the session.
+
+## Local and OAuth sources
+
 The CLI launch lock lives in the user application-support directory under `CodexBar/antigravity/agy-session.lock` (`~/Library/Application Support` on macOS). Config-file overrides do not split this lock. Existing credential and session-record paths, and legacy lock files, are unchanged.
 
 For Google individual, AI Pro, and Ultra accounts blocked by the June 2026 Gemini CLI OAuth
@@ -410,7 +450,7 @@ Quota values, account ownership, and family selection remain unchanged.
   Reset tokens remain independent: plain **Resets in** follows Auto, and **Weekly: Resets in** follows the generic
   weekly cadence. Family-pinned reset tokens are not available.
 - Antigravity reports every model family the plan covers, so an account that only uses Gemini still receives a
-  Claude/GPT pair pinned at 0%. Menu cards and widgets hide a family once every lane in it reports known zero usage.
+  Claude/GPT pair pinned at 0%. Widgets and menus using the local-probe or OAuth sources hide a family once every lane in it reports known zero usage.
   A family with unknown usage stays visible, and every family remains visible when all are untouched, for example
   right after a weekly reset. Provider details is the diagnostic surface and always lists every family, the same
   principle it already applies to cost data. The filter is display-only: the snapshot, raw CLI JSON, and menu-bar

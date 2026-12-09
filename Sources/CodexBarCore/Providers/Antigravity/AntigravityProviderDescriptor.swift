@@ -9,7 +9,7 @@ public enum AntigravityProviderDescriptor {
         injection: .environment(key: AntigravityOAuthCredentialsStore.environmentCredentialsKey),
         requiresManualCookieSource: false,
         cookieName: nil,
-        passiveSourceModes: [.cli]))
+        passiveSourceModes: [.cli, .statusline]))
 
     static func makeDescriptor() -> ProviderDescriptor {
         ProviderDescriptor(
@@ -106,7 +106,7 @@ public enum AntigravityProviderDescriptor {
                     // observations name unrelated families' resets and must not become boundaries.
                     ignoresObservedQuotaResetBoundaries: true)),
             fetchPlan: ProviderFetchPlan(
-                sourceModes: [.auto, .cli, .oauth],
+                sourceModes: [.auto, .cli, .oauth, .statusline],
                 pipeline: ProviderFetchPipeline(
                     resolveStrategies: self.resolveStrategies,
                     resolveFallbackError: self.resolveFallbackError)),
@@ -240,6 +240,8 @@ public enum AntigravityProviderDescriptor {
         let oauth = AntigravityOAuthFetchStrategy()
         let offline = AntigravityOfflineFetchStrategy()
         switch context.sourceMode {
+        case .statusline:
+            return [AntigravityStatusLineFetchStrategy()]
         case .cli:
             return [app, cli, ide, offline]
         case .oauth:
