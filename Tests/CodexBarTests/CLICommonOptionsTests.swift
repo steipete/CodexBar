@@ -33,9 +33,10 @@ struct CLICommonOptionsTests {
     @Test
     func `common option names help and parsing remain stable`() {
         let signatures = [
-            CodexBarCLI._cacheSignatureForTesting(), CodexBarCLI._costSignatureForTesting(),
-            CodexBarCLI._configSetAPIKeySignatureForTesting(), CodexBarCLI._configDumpSignatureForTesting(),
-            CodexBarCLI._configProviderToggleSignatureForTesting(),
+            CommandSignature.describe(CacheOptions()).flattened(), CommandSignature.describe(CostOptions()).flattened(),
+            CommandSignature.describe(ConfigSetAPIKeyOptions()).flattened(),
+            CommandSignature.describe(ConfigDumpOptions()).flattened(),
+            CommandSignature.describe(ConfigProviderToggleOptions()).flattened(),
         ]
         let flags: [FlagDefinition] = [
             .make(label: "verbose", names: [.short("v"), .long("verbose")], help: "Enable verbose logging"),

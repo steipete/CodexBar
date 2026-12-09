@@ -119,25 +119,4 @@ struct LongCatQuotaPresentationTests {
         #expect(!output.contains("Resets 250/") && !output.contains("Resets Fuel pack:"))
         #expect(output.contains("Resets in 2h") == hasExpiry)
     }
-
-    @Test
-    func `render synthetic quota cards`() throws {
-        guard let path = ProcessInfo.processInfo.environment["CODEXBAR_LONGCAT_SCREENSHOT_DIR"] else { return }
-        let directory = URL(fileURLWithPath: path, isDirectory: true)
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        for hasExpiry in [false, true] {
-            let model = try self.model(self.snapshot(hasExpiry: hasExpiry))
-            for dark in [false, true] {
-                let view = UsageMenuCardView(model: model, width: 340)
-                    .environment(\.locale, Locale(identifier: "en_US_POSIX"))
-                    .environment(\.colorScheme, dark ? .dark : .light)
-                    .background(Color(nsColor: NSColor(calibratedWhite: dark ? 0.12 : 1, alpha: 1)))
-                let hosting = NSHostingView(rootView: view)
-                hosting.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
-                let png = try #require(MenuLayoutScreenshotRenderTests.pngDataWithWindow(hosting: hosting))
-                let name = "longcat-\(hasExpiry ? "expiry" : "balance")-\(dark ? "dark" : "light").png"
-                try png.write(to: directory.appendingPathComponent(name))
-            }
-        }
-    }
 }

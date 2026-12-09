@@ -86,8 +86,4 @@ struct KiroCLIFetchStrategy: ProviderFetchStrategy {
             usage: snap.toUsageSnapshot(),
             sourceLabel: "cli")
     }
-
-    func shouldFallback(on _: Error, context _: ProviderFetchContext) -> Bool {
-        false
-    }
 }
