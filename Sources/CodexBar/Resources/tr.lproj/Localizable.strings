@@ -536,8 +536,6 @@
 /* Advanced Pane */
 "section_keyboard_shortcut" = "Klavye kısayolu";
 "open_menu_shortcut_title" = "Menüyü aç";
-"cycle_provider_shortcut_title" = "Sağlayıcılar arasında geçiş yap";
-"cycle_provider_shortcut_subtitle" = "Simgeleri Birleştir ve Geçerli seçim kullanılırken daraltılmış simgeyi değiştirir. Menü kapalı kalır ve uygulamanız odağı korur.";
 "record_shortcut" = "Kısayolu kaydet";
 "press_shortcut" = "Kısayola basın";
 "install_cli" = "CLI'yi yükle";
@@ -1340,6 +1338,7 @@
 "5-hour usage" = "5 saatlik kullanım";
 "7-day usage" = "7 günlük kullanım";
 "Total usage" = "Toplam kullanım";
+"Total usage is unavailable. Sign in to Kimi in a browser or the Desktop app, then refresh." = "Toplam kullanım kullanılamıyor. Kimi'ye bir tarayıcıda veya masaüstü uygulamasında oturum açıp yenileyin.";
 "claude_oauth_keychain_access_disabled" = "Keychain erişimi devre dışı olduğundan CodexBar, Claude oturum açma bilgilerini okuyamıyor.";
 "claude_oauth_keychain_access_revoked" = "CodexBar şu anda Claude OAuth kimlik bilgilerine erişemiyor. Erişimi yeniden denemek için Yenile'ye tıklayın veya Claude kullanım kaynağını CLI/Web olarak değiştirin.";
 "claude_showing_last_known_usage" = "Bilinen son kullanım gösteriliyor (yakalanma zamanı: %@).";
@@ -1473,7 +1472,6 @@
 "%d DAYS" = "%d GÜNLER";
 "%d days" = "%d gün";
 "%d more accounts ready" = "%d daha fazla hesap hazır";
-"Show fewer accounts" = "Daha az hesap göster";
 "%d percent" = "Yüzde %d";
 "%d subscriptions" = "%d abonelik";
 "%d-DAY SPEND" = "%d-GÜN HARCAMA";
@@ -2630,23 +2628,26 @@
 "TrustedRouter is rate limiting requests. Try again later." = "TrustedRouter istek sıklığını sınırlıyor. Daha sonra tekrar deneyin.";
 "TrustedRouter request failed. Try refreshing later." = "TrustedRouter isteği başarısız oldu. Daha sonra yeniden yenileyin.";
 "TrustedRouter returned an unrecognized response. Update CodexBar and try again." = "TrustedRouter tanınmayan bir yanıt döndürdü. CodexBar’ı güncelleyip tekrar deneyin.";
-
-"Morse" = "Morse";
-"Show Morse usage" = "Morse kullanımını göster";
-"Morse is rate limiting requests. Try again later." = "Morse istek sıklığını sınırlıyor. Daha sonra tekrar deneyin.";
-"Morse request failed. Try refreshing later." = "Morse isteği başarısız oldu. Daha sonra yeniden yenileyin.";
-"Morse returned an unrecognized response. Update CodexBar and try again." = "Morse tanınmayan bir yanıt döndürdü. CodexBar’ı güncelleyip tekrar deneyin.";
-
 "MiMo returned an unrecognized response. Update CodexBar and try again." = "MiMo tanınmayan bir yanıt döndürdü. CodexBar’ı güncelleyip tekrar deneyin.";
 "China mainland" = "Çin ana karası";
 "Singapore" = "Singapur";
 "MiMo is rate limiting requests. Try again later." = "MiMo istek sıklığını sınırlıyor. Daha sonra tekrar deneyin.";
 "MiMo request failed. Try refreshing later." = "MiMo isteği başarısız oldu. Daha sonra yeniden yenileyin.";
 "Skip cost refresh" = "Maliyet yenilemeyi atla";
+
+"≈ %@ credits/day" = "≈ %@ kredi/gün";
+
+"Claude/GPT" = "Claude/GPT";
+"cycle_provider_shortcut_title" = "Sağlayıcılar arasında geçiş yap";
+"cycle_provider_shortcut_subtitle" = "Simgeleri Birleştir ve Geçerli seçim kullanılırken daraltılmış simgeyi değiştirir. Menü kapalı kalır ve uygulamanız odağı korur.";
+"Show fewer accounts" = "Daha az hesap göster";
+"Morse" = "Morse";
+"Show Morse usage" = "Morse kullanımını göster";
+"Morse is rate limiting requests. Try again later." = "Morse istek sıklığını sınırlıyor. Daha sonra tekrar deneyin.";
+"Morse request failed. Try refreshing later." = "Morse isteği başarısız oldu. Daha sonra yeniden yenileyin.";
+"Morse returned an unrecognized response. Update CodexBar and try again." = "Morse tanınmayan bir yanıt döndürdü. CodexBar’ı güncelleyip tekrar deneyin.";
 "CLI statusLine (local snapshot)" = "CLI statusLine (yerel anlık görüntü)";
 "Set agy’s statusLine command to codexbar antigravity-statusline. The menu shows the last quota received from the CLI." = "agy için statusLine komutunu codexbar antigravity-statusline olarak ayarlayın. Menüde CLI tarafından bildirilen son kota gösterilir.";
-
-/* Exclusive local cost attribution and API-price cache counterfactual. */
 "cache_savings_title" = "API liste fiyatlarıyla önbellek tasarrufu";
 "cache_savings_help" = "Aynı istemlerin API liste fiyatlarıyla normal girdi olarak ücretlendirilme tahmini; abonelik ücretlerinden ayrıdır. Bilinmeyen önbellek yazma süreleri için bir saatlik tarife kullanılır. Fiyatı veya API fiyatı olmayan istekler hariç tutulur.";
 "cache_savings_ratio" = "Tasarruf / aynı isteklerin API maliyeti: %@×.";
@@ -2657,8 +2658,6 @@
 "Shared" = "Paylaşılan";
 "Unassigned" = "Atanmamış";
 "claude_cost_unlisted_account" = "Listelenmeyen hesap %@";
-"Total usage is unavailable. Sign in to Kimi in a browser or the Desktop app, then refresh." = "Toplam kullanım kullanılamıyor. Kimi'ye bir tarayıcıda veya masaüstü uygulamasında oturum açıp yenileyin.";
-"≈ %@ credits/day" = "≈ %@ kredi/gün";
 "Waiting for an agy statusLine quota. Configure codexbar antigravity-statusline and open agy." = "agy statusLine kotası bekleniyor. codexbar antigravity-statusline komutunu yapılandırın ve agy uygulamasını açın.";
 "The Antigravity statusLine quota snapshot could not be read." = "Antigravity statusLine kota anlık görüntüsü okunamadı.";
 "Weekly reset" = "Haftalık sıfırlama";

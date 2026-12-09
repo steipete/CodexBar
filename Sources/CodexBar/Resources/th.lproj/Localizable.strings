@@ -536,8 +536,6 @@
 /* Advanced Pane */
 "section_keyboard_shortcut" = "แป้นพิมพ์ลัด";
 "open_menu_shortcut_title" = "เปิดเมนู";
-"cycle_provider_shortcut_title" = "สลับผู้ให้บริการ";
-"cycle_provider_shortcut_subtitle" = "สลับไอคอนที่ย่ออยู่เมื่อใช้การรวมไอคอนและการเลือกปัจจุบัน เมนูจะยังปิดอยู่และโฟกัสจะคงอยู่ที่แอปของคุณ";
 "record_shortcut" = "บันทึกปุ่มลัด";
 "press_shortcut" = "กดปุ่มลัด";
 "install_cli" = "ติดตั้ง CLI";
@@ -1342,6 +1340,7 @@
 "5-hour usage" = "การใช้งาน 5 ชั่วโมง";
 "7-day usage" = "การใช้งาน 7 วัน";
 "Total usage" = "การใช้งานทั้งหมด";
+"Total usage is unavailable. Sign in to Kimi in a browser or the Desktop app, then refresh." = "ไม่สามารถดูการใช้งานทั้งหมดได้ ลงชื่อเข้าใช้ Kimi ในเบราว์เซอร์หรือแอปเดสก์ท็อปแล้วรีเฟรช";
 "claude_oauth_keychain_access_disabled" = "การเข้าถึง Keychain ถูกปิดใช้งาน จึงทำให้ CodexBar ไม่สามารถอ่านข้อมูลการลงชื่อเข้าใช้ Claude ได้";
 "claude_oauth_keychain_access_revoked" = "ขณะนี้ CodexBar ไม่สามารถเข้าถึงข้อมูลรับรอง OAuth ของ Claude ได้ คลิกรีเฟรชเพื่อลองเข้าถึงอีกครั้ง หรือเปลี่ยนแหล่งที่มาการใช้งาน Claude เป็น CLI/Web";
 "claude_showing_last_known_usage" = "กำลังแสดงการใช้งานล่าสุดที่ทราบ ซึ่งบันทึกเมื่อ %@";
@@ -1474,7 +1473,6 @@
 "%d DAYS" = "%d วัน";
 "%d days" = "%d วัน";
 "%d more accounts ready" = "%d มีบัญชีเพิ่มเติมพร้อมแล้ว";
-"Show fewer accounts" = "แสดงบัญชีน้อยลง";
 "%d percent" = "%d เปอร์เซ็นต์";
 "%d subscriptions" = "%d การสมัครสมาชิก";
 "%d-DAY SPEND" = "การใช้จ่าย %d วัน";
@@ -2629,23 +2627,26 @@
 "TrustedRouter is rate limiting requests. Try again later." = "TrustedRouter กำลังจำกัดความถี่ของคำขอ ลองอีกครั้งในภายหลัง";
 "TrustedRouter request failed. Try refreshing later." = "คำขอ TrustedRouter ล้มเหลว ลองรีเฟรชอีกครั้งในภายหลัง";
 "TrustedRouter returned an unrecognized response. Update CodexBar and try again." = "TrustedRouter ส่งการตอบกลับที่ไม่รู้จัก โปรดอัปเดต CodexBar แล้วลองอีกครั้ง";
-
-"Morse" = "Morse";
-"Show Morse usage" = "แสดงการใช้งาน Morse";
-"Morse is rate limiting requests. Try again later." = "Morse กำลังจำกัดความถี่ของคำขอ ลองอีกครั้งในภายหลัง";
-"Morse request failed. Try refreshing later." = "คำขอ Morse ล้มเหลว ลองรีเฟรชอีกครั้งในภายหลัง";
-"Morse returned an unrecognized response. Update CodexBar and try again." = "Morse ส่งการตอบกลับที่ไม่รู้จัก โปรดอัปเดต CodexBar แล้วลองอีกครั้ง";
-
 "MiMo returned an unrecognized response. Update CodexBar and try again." = "MiMo ส่งการตอบกลับที่ไม่รู้จัก โปรดอัปเดต CodexBar แล้วลองอีกครั้ง";
 "China mainland" = "จีนแผ่นดินใหญ่";
 "Singapore" = "สิงคโปร์";
 "MiMo is rate limiting requests. Try again later." = "MiMo กำลังจำกัดความถี่ของคำขอ ลองอีกครั้งในภายหลัง";
 "MiMo request failed. Try refreshing later." = "คำขอ MiMo ล้มเหลว ลองรีเฟรชอีกครั้งในภายหลัง";
 "Skip cost refresh" = "ข้ามการรีเฟรชค่าใช้จ่าย";
+
+"≈ %@ credits/day" = "ประมาณ %@ เครดิต/วัน";
+
+"Claude/GPT" = "Claude/GPT";
+"cycle_provider_shortcut_title" = "สลับผู้ให้บริการ";
+"cycle_provider_shortcut_subtitle" = "สลับไอคอนที่ย่ออยู่เมื่อใช้การรวมไอคอนและการเลือกปัจจุบัน เมนูจะยังปิดอยู่และโฟกัสจะคงอยู่ที่แอปของคุณ";
+"Show fewer accounts" = "แสดงบัญชีน้อยลง";
+"Morse" = "Morse";
+"Show Morse usage" = "แสดงการใช้งาน Morse";
+"Morse is rate limiting requests. Try again later." = "Morse กำลังจำกัดความถี่ของคำขอ ลองอีกครั้งในภายหลัง";
+"Morse request failed. Try refreshing later." = "คำขอ Morse ล้มเหลว ลองรีเฟรชอีกครั้งในภายหลัง";
+"Morse returned an unrecognized response. Update CodexBar and try again." = "Morse ส่งการตอบกลับที่ไม่รู้จัก โปรดอัปเดต CodexBar แล้วลองอีกครั้ง";
 "CLI statusLine (local snapshot)" = "statusLine ของ CLI (ข้อมูลที่บันทึกในเครื่อง)";
 "Set agy’s statusLine command to codexbar antigravity-statusline. The menu shows the last quota received from the CLI." = "ตั้งคำสั่ง statusLine ของ agy เป็น codexbar antigravity-statusline เมนูจะแสดงโควตาล่าสุดที่ได้รับจาก CLI";
-
-/* Exclusive local cost attribution and API-price cache counterfactual. */
 "cache_savings_title" = "ยอดประหยัดจากแคชตามราคาปลีก API";
 "cache_savings_help" = "ค่าประมาณเมื่อคิดพรอมต์เดิมเป็นอินพุตปกติตามราคาปลีก API แยกจากค่าสมัครสมาชิก หากไม่ทราบระยะเวลาการเขียนแคช จะใช้อัตราหนึ่งชั่วโมง โดยไม่รวมคำขอที่ไม่มีราคาหรือไม่ได้คิดราคาตาม API";
 "cache_savings_ratio" = "ยอดประหยัด / ค่า API ของคำขอชุดเดียวกัน: %@ เท่า";
@@ -2656,8 +2657,6 @@
 "Shared" = "ใช้ร่วมกัน";
 "Unassigned" = "ยังไม่กำหนด";
 "claude_cost_unlisted_account" = "บัญชีที่ไม่อยู่ในรายการ %@";
-"Total usage is unavailable. Sign in to Kimi in a browser or the Desktop app, then refresh." = "ไม่สามารถดูการใช้งานทั้งหมดได้ ลงชื่อเข้าใช้ Kimi ในเบราว์เซอร์หรือแอปเดสก์ท็อปแล้วรีเฟรช";
-"≈ %@ credits/day" = "ประมาณ %@ เครดิต/วัน";
 "Waiting for an agy statusLine quota. Configure codexbar antigravity-statusline and open agy." = "กำลังรอโควตา agy statusLine ตั้งค่า codexbar antigravity-statusline แล้วเปิด agy";
 "The Antigravity statusLine quota snapshot could not be read." = "ไม่สามารถอ่านสแนปช็อตโควตา Antigravity statusLine ได้";
 "Weekly reset" = "รีเซ็ตรายสัปดาห์";

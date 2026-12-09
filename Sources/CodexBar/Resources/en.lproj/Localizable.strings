@@ -521,8 +521,6 @@
 /* Advanced Pane */
 "section_keyboard_shortcut" = "Keyboard shortcut";
 "open_menu_shortcut_title" = "Open menu";
-"cycle_provider_shortcut_title" = "Cycle provider";
-"cycle_provider_shortcut_subtitle" = "Cycles the collapsed icon with Merge Icons and Current selection. Keeps the menu closed and your app focused.";
 "record_shortcut" = "Record Shortcut";
 "press_shortcut" = "Press Shortcut";
 "install_cli" = "Install CLI";
@@ -1374,6 +1372,7 @@
 "5-hour usage" = "5-hour usage";
 "7-day usage" = "7-day usage";
 "Total usage" = "Total usage";
+"Total usage is unavailable. Sign in to Kimi in a browser or the Desktop app, then refresh." = "Total usage is unavailable. Sign in to Kimi in a browser or the Desktop app, then refresh.";
 "menu_bar_layout_token_conditional" = "Conditional";
 "menu_bar_layout_group_conditionals" = "Conditionals";
 "menu_bar_layout_conditional_add" = "New Conditional";
@@ -1475,7 +1474,6 @@
 "%d DAYS" = "%d DAYS";
 "%d days" = "%d days";
 "%d more accounts ready" = "%d more accounts ready";
-"Show fewer accounts" = "Show fewer accounts";
 "%d percent" = "%d percent";
 "%d subscriptions" = "%d subscriptions";
 "%d-DAY SPEND" = "%d-DAY SPEND";
@@ -2632,23 +2630,26 @@
 "TrustedRouter is rate limiting requests. Try again later." = "TrustedRouter is rate limiting requests. Try again later.";
 "TrustedRouter request failed. Try refreshing later." = "TrustedRouter request failed. Try refreshing later.";
 "TrustedRouter returned an unrecognized response. Update CodexBar and try again." = "TrustedRouter returned an unrecognized response. Update CodexBar and try again.";
-
-"Morse" = "Morse";
-"Show Morse usage" = "Show Morse usage";
-"Morse is rate limiting requests. Try again later." = "Morse is rate limiting requests. Try again later.";
-"Morse request failed. Try refreshing later." = "Morse request failed. Try refreshing later.";
-"Morse returned an unrecognized response. Update CodexBar and try again." = "Morse returned an unrecognized response. Update CodexBar and try again.";
-
 "MiMo returned an unrecognized response. Update CodexBar and try again." = "MiMo returned an unrecognized response. Update CodexBar and try again.";
 "China mainland" = "China mainland";
 "Singapore" = "Singapore";
 "MiMo is rate limiting requests. Try again later." = "MiMo is rate limiting requests. Try again later.";
 "MiMo request failed. Try refreshing later." = "MiMo request failed. Try refreshing later.";
 "Skip cost refresh" = "Skip cost refresh";
+
+"≈ %@ credits/day" = "≈ %@ credits/day";
+
+"Claude/GPT" = "Claude/GPT";
+"cycle_provider_shortcut_title" = "Cycle provider";
+"cycle_provider_shortcut_subtitle" = "Cycles the collapsed icon with Merge Icons and Current selection. Keeps the menu closed and your app focused.";
+"Show fewer accounts" = "Show fewer accounts";
+"Morse" = "Morse";
+"Show Morse usage" = "Show Morse usage";
+"Morse is rate limiting requests. Try again later." = "Morse is rate limiting requests. Try again later.";
+"Morse request failed. Try refreshing later." = "Morse request failed. Try refreshing later.";
+"Morse returned an unrecognized response. Update CodexBar and try again." = "Morse returned an unrecognized response. Update CodexBar and try again.";
 "CLI statusLine (local snapshot)" = "CLI statusLine (local snapshot)";
 "Set agy’s statusLine command to codexbar antigravity-statusline. The menu shows the last quota received from the CLI." = "Set agy’s statusLine command to codexbar antigravity-statusline. The menu shows the last quota received from the CLI.";
-
-/* Exclusive local cost attribution and API-price cache counterfactual. */
 "cache_savings_title" = "Cache savings at API list prices";
 "cache_savings_help" = "Estimate for the same prompts billed as plain input at API list prices, separate from subscription charges. Unknown cache-write durations use the one-hour rate. Unpriced and non-API-priced requests are excluded.";
 "cache_savings_ratio" = "Savings / matching API-priced cost: %@×.";
@@ -2659,8 +2660,6 @@
 "Shared" = "Shared";
 "Unassigned" = "Unassigned";
 "claude_cost_unlisted_account" = "Unlisted account %@";
-"Total usage is unavailable. Sign in to Kimi in a browser or the Desktop app, then refresh." = "Total usage is unavailable. Sign in to Kimi in a browser or the Desktop app, then refresh.";
-"≈ %@ credits/day" = "≈ %@ credits/day";
 "Waiting for an agy statusLine quota. Configure codexbar antigravity-statusline and open agy." = "Waiting for an agy statusLine quota. Configure codexbar antigravity-statusline and open agy.";
 "The Antigravity statusLine quota snapshot could not be read." = "The Antigravity statusLine quota snapshot could not be read.";
 "Weekly reset" = "Weekly reset";

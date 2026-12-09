@@ -513,8 +513,6 @@
 /* Advanced Pane */
 "section_keyboard_shortcut" = "Drecera de teclat";
 "open_menu_shortcut_title" = "Obriu el menú";
-"cycle_provider_shortcut_title" = "Canvieu de proveïdor";
-"cycle_provider_shortcut_subtitle" = "Alterna la icona de la barra de menús amb les icones combinades i la selecció actual. Manté el menú tancat i el focus a la vostra aplicació.";
 "record_shortcut" = "Enregistra la drecera";
 "press_shortcut" = "Premeu la drecera";
 "install_cli" = "Instal·la la CLI";
@@ -1345,6 +1343,7 @@
 "5-hour usage" = "Ús de 5 hores";
 "7-day usage" = "Ús de 7 dies";
 "Total usage" = "Ús total";
+"Total usage is unavailable. Sign in to Kimi in a browser or the Desktop app, then refresh." = "L'ús total no està disponible. Inicieu sessió a Kimi en un navegador o a l'aplicació d'escriptori i actualitzeu.";
 "claude_oauth_keychain_access_disabled" = "L’accés al Keychain està desactivat, de manera que CodexBar no pot llegir les dades d’inici de sessió de Claude.";
 "claude_oauth_keychain_access_revoked" = "Les credencials OAuth de Claude no estan disponibles actualment per a CodexBar. Feu clic a Actualitza per tornar a provar l'accés, o canvieu l'origen d'ús de Claude a CLI/Web.";
 "claude_showing_last_known_usage" = "Es mostra l'últim ús conegut capturat %@.";
@@ -1474,7 +1473,6 @@
 "%d DAYS" = "%d DIES";
 "%d days" = "%d dies";
 "%d more accounts ready" = "%d més comptes preparats";
-"Show fewer accounts" = "Mostra menys comptes";
 "%d percent" = "%d percentatge";
 "%d subscriptions" = "%d subscripcions";
 "%d-DAY SPEND" = "%d-DIA DE DEPENSA";
@@ -2629,23 +2627,26 @@
 "TrustedRouter is rate limiting requests. Try again later." = "TrustedRouter limita la freqüència de les sol·licituds. Torna-ho a provar més tard.";
 "TrustedRouter request failed. Try refreshing later." = "La sol·licitud a TrustedRouter ha fallat. Torna a actualitzar més tard.";
 "TrustedRouter returned an unrecognized response. Update CodexBar and try again." = "TrustedRouter ha retornat una resposta desconeguda. Actualitza CodexBar i torna-ho a provar.";
-
-"Morse" = "Morse";
-"Show Morse usage" = "Mostra l’ús de Morse";
-"Morse is rate limiting requests. Try again later." = "Morse limita la freqüència de les sol·licituds. Torna-ho a provar més tard.";
-"Morse request failed. Try refreshing later." = "La sol·licitud a Morse ha fallat. Torna a actualitzar més tard.";
-"Morse returned an unrecognized response. Update CodexBar and try again." = "Morse ha retornat una resposta desconeguda. Actualitza CodexBar i torna-ho a provar.";
-
 "MiMo returned an unrecognized response. Update CodexBar and try again." = "MiMo ha retornat una resposta desconeguda. Actualitza CodexBar i torna-ho a provar.";
 "China mainland" = "Xina continental";
 "Singapore" = "Singapur";
 "MiMo is rate limiting requests. Try again later." = "MiMo limita la freqüència de les sol·licituds. Torna-ho a provar més tard.";
 "MiMo request failed. Try refreshing later." = "La sol·licitud a MiMo ha fallat. Torna a actualitzar més tard.";
 "Skip cost refresh" = "Omet l’actualització dels costos";
+
+"≈ %@ credits/day" = "≈ %@ crèdits/dia";
+
+"Claude/GPT" = "Claude/GPT";
+"cycle_provider_shortcut_title" = "Canvieu de proveïdor";
+"cycle_provider_shortcut_subtitle" = "Alterna la icona de la barra de menús amb les icones combinades i la selecció actual. Manté el menú tancat i el focus a la vostra aplicació.";
+"Show fewer accounts" = "Mostra menys comptes";
+"Morse" = "Morse";
+"Show Morse usage" = "Mostra l’ús de Morse";
+"Morse is rate limiting requests. Try again later." = "Morse limita la freqüència de les sol·licituds. Torna-ho a provar més tard.";
+"Morse request failed. Try refreshing later." = "La sol·licitud a Morse ha fallat. Torna a actualitzar més tard.";
+"Morse returned an unrecognized response. Update CodexBar and try again." = "Morse ha retornat una resposta desconeguda. Actualitza CodexBar i torna-ho a provar.";
 "CLI statusLine (local snapshot)" = "statusLine de la CLI (còpia local)";
 "Set agy’s statusLine command to codexbar antigravity-statusline. The menu shows the last quota received from the CLI." = "Configureu codexbar antigravity-statusline com a ordre statusLine de l’agy. El menú mostra la darrera quota rebuda de la CLI.";
-
-/* Exclusive local cost attribution and API-price cache counterfactual. */
 "cache_savings_title" = "Estalvi de memòria cau a preus de catàleg de l’API";
 "cache_savings_help" = "Estimació dels mateixos prompts facturats com a entrada normal a preus de catàleg de l’API, separada de la subscripció. Si es desconeix la durada d’escriptura, s’aplica la tarifa d’una hora. Se n’exclouen les sol·licituds sense preu o sense preu d’API.";
 "cache_savings_ratio" = "Estalvi / cost API de les mateixes sol·licituds: %@×.";
@@ -2656,8 +2657,6 @@
 "Shared" = "Compartit";
 "Unassigned" = "Sense assignar";
 "claude_cost_unlisted_account" = "Compte no llistat %@";
-"Total usage is unavailable. Sign in to Kimi in a browser or the Desktop app, then refresh." = "L'ús total no està disponible. Inicieu sessió a Kimi en un navegador o a l'aplicació d'escriptori i actualitzeu.";
-"≈ %@ credits/day" = "≈ %@ crèdits/dia";
 "Waiting for an agy statusLine quota. Configure codexbar antigravity-statusline and open agy." = "S’està esperant una quota d’agy statusLine. Configureu codexbar antigravity-statusline i obriu agy.";
 "The Antigravity statusLine quota snapshot could not be read." = "No s’ha pogut llegir la instantània de quota d’Antigravity statusLine.";
 "Weekly reset" = "Restabliment setmanal";

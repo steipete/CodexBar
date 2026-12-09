@@ -527,8 +527,6 @@
 /* Advanced Pane */
 "section_keyboard_shortcut" = "キーボードショートカット";
 "open_menu_shortcut_title" = "メニューを開く";
-"cycle_provider_shortcut_title" = "プロバイダーを順に切り替え";
-"cycle_provider_shortcut_subtitle" = "アイコンの統合と現在の選択を使用しているとき、閉じたメニューのアイコンを切り替えます。メニューは開かず、アプリのフォーカスを維持します。";
 "record_shortcut" = "キーを記録";
 "press_shortcut" = "キーを押してください";
 "install_cli" = "CLI をインストール";
@@ -1339,6 +1337,7 @@
 "5-hour usage" = "5時間の使用量";
 "7-day usage" = "7日間の使用量";
 "Total usage" = "合計使用量";
+"Total usage is unavailable. Sign in to Kimi in a browser or the Desktop app, then refresh." = "合計使用量を取得できません。ブラウザまたはデスクトップアプリで Kimi にサインインしてから更新してください。";
 "claude_oauth_keychain_access_disabled" = "Keychain へのアクセスが無効になっているため、CodexBar は Claude のサインイン情報を読み取れません。";
 "claude_oauth_keychain_access_revoked" = "現在、CodexBar は Claude の OAuth 認証情報にアクセスできません。「更新」をクリックしてアクセスを再試行するか、Claude の使用量の取得元を CLI/Web に切り替えてください。";
 "claude_showing_last_known_usage" = "最後に取得した既知の使用量を表示しています（取得: %@）。";
@@ -1470,7 +1469,6 @@
 "%d DAYS" = "%d 日";
 "%d days" = "%d日間";
 "%d more accounts ready" = "%d より多くのアカウントの準備ができました";
-"Show fewer accounts" = "表示するアカウントを減らす";
 "%d percent" = "%d パーセント";
 "%d subscriptions" = "%d 件のサブスクリプション";
 "%d-DAY SPEND" = "%d 日の支出";
@@ -2627,23 +2625,26 @@
 "TrustedRouter is rate limiting requests. Try again later." = "TrustedRouter がリクエストの頻度を制限しています。後でもう一度お試しください。";
 "TrustedRouter request failed. Try refreshing later." = "TrustedRouter へのリクエストに失敗しました。後でもう一度更新してください。";
 "TrustedRouter returned an unrecognized response. Update CodexBar and try again." = "TrustedRouter から認識できない応答が返されました。CodexBar を更新して、もう一度お試しください。";
-
-"Morse" = "Morse";
-"Show Morse usage" = "Morse の使用状況を表示";
-"Morse is rate limiting requests. Try again later." = "Morse がリクエストの頻度を制限しています。後でもう一度お試しください。";
-"Morse request failed. Try refreshing later." = "Morse へのリクエストに失敗しました。後でもう一度更新してください。";
-"Morse returned an unrecognized response. Update CodexBar and try again." = "Morse から認識できない応答が返されました。CodexBar を更新して、もう一度お試しください。";
-
 "MiMo returned an unrecognized response. Update CodexBar and try again." = "MiMo から認識できない応答が返されました。CodexBar を更新して、もう一度お試しください。";
 "China mainland" = "中国本土";
 "Singapore" = "シンガポール";
 "MiMo is rate limiting requests. Try again later." = "MiMo がリクエストの頻度を制限しています。後でもう一度お試しください。";
 "MiMo request failed. Try refreshing later." = "MiMo へのリクエストに失敗しました。後でもう一度更新してください。";
 "Skip cost refresh" = "コストの更新をスキップ";
+
+"≈ %@ credits/day" = "1日あたり約%@クレジット";
+
+"Claude/GPT" = "Claude/GPT";
+"cycle_provider_shortcut_title" = "プロバイダーを順に切り替え";
+"cycle_provider_shortcut_subtitle" = "アイコンの統合と現在の選択を使用しているとき、閉じたメニューのアイコンを切り替えます。メニューは開かず、アプリのフォーカスを維持します。";
+"Show fewer accounts" = "表示するアカウントを減らす";
+"Morse" = "Morse";
+"Show Morse usage" = "Morse の使用状況を表示";
+"Morse is rate limiting requests. Try again later." = "Morse がリクエストの頻度を制限しています。後でもう一度お試しください。";
+"Morse request failed. Try refreshing later." = "Morse へのリクエストに失敗しました。後でもう一度更新してください。";
+"Morse returned an unrecognized response. Update CodexBar and try again." = "Morse から認識できない応答が返されました。CodexBar を更新して、もう一度お試しください。";
 "CLI statusLine (local snapshot)" = "CLI statusLine（ローカルスナップショット）";
 "Set agy’s statusLine command to codexbar antigravity-statusline. The menu shows the last quota received from the CLI." = "agy の statusLine コマンドを codexbar antigravity-statusline に設定します。メニューには CLI から最後に受け取った利用枠が表示されます。";
-
-/* Exclusive local cost attribution and API-price cache counterfactual. */
 "cache_savings_title" = "API定価でのキャッシュ節約額";
 "cache_savings_help" = "同じプロンプトを通常入力としてAPI定価で課金した場合の推定で、サブスクリプション料金とは別です。保存期間が不明なキャッシュ書き込みには1時間の料金を適用します。価格不明またはAPI価格の対象外のリクエストは除外します。";
 "cache_savings_ratio" = "節約額 / 同じリクエストのAPI推定費用：%@倍。";
@@ -2654,8 +2655,6 @@
 "Shared" = "共有";
 "Unassigned" = "未割り当て";
 "claude_cost_unlisted_account" = "一覧にないアカウント %@";
-"Total usage is unavailable. Sign in to Kimi in a browser or the Desktop app, then refresh." = "合計使用量を取得できません。ブラウザまたはデスクトップアプリで Kimi にサインインしてから更新してください。";
-"≈ %@ credits/day" = "1日あたり約%@クレジット";
 "Waiting for an agy statusLine quota. Configure codexbar antigravity-statusline and open agy." = "agy statusLineのクォータを待っています。codexbar antigravity-statuslineを設定し、agyを開いてください。";
 "The Antigravity statusLine quota snapshot could not be read." = "Antigravity statusLineのクォータスナップショットを読み取れませんでした。";
 "Weekly reset" = "週次リセット";
