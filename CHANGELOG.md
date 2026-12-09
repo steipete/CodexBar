@@ -6,6 +6,10 @@
 
 - Nous Portal: show daily, weekly, monthly, and large-model allowances while preserving legacy credits (#5241). Thanks @FaisalPixels!
 
+### Added
+
+- Mistral: `codexbar usage --provider mistral --source api` reads API and Vibe allowances with an API key on macOS and Linux, without browser cookies. Detailed billing still uses the web source.
+
 ### Fixed
 
 - Google Developer Program: combine applied, unexpired monthly credit grants so renewals keep showing the spendable balance and its next expiry (#5404, #5310). Thanks @trendelkamp!
