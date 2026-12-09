@@ -17,13 +17,17 @@ public enum AntigravityProviderDescriptor {
             menuBarMetrics: ProviderMenuBarMetricCapabilities(
                 supported: [.automatic, .primary, .secondary],
                 namedExtras: [
+                    "antigravity-quota-summary-gemini-5h": "Gemini 5-hour",
                     "antigravity-quota-summary-gemini-weekly": "Gemini weekly",
+                    "antigravity-quota-summary-3p-5h": "Claude/GPT 5-hour",
                     "antigravity-quota-summary-3p-weekly": "Claude/GPT weekly",
                 ],
                 namedExtraShortLabels: [
+                    "antigravity-quota-summary-gemini-5h": "5h",
                     "antigravity-quota-summary-gemini-weekly": "G W",
                     "antigravity-quota-summary-3p-weekly": "C/G W",
-                ]),
+                ],
+                pickerLabels: [.primary: "Session", .secondary: "Weekly"]),
             credentials: self.credentials,
             metadata: ProviderMetadata(
                 id: .antigravity,
@@ -610,6 +614,7 @@ struct AntigravityCLIHTTPSFetchStrategy: ProviderFetchStrategy {
                 } catch let scopedError {
                     try Task.checkCancellation()
                     if scopedError is CancellationError { throw scopedError }
+                    if (scopedError as? AntigravityRemoteFetchError) == .notLoggedIn { throw scopedError }
                     Self.log.info(
                         "Scoped agy usage fetch failed; preserving ambient error (reason: \(type(of: scopedError)))")
                     throw error
@@ -1021,10 +1026,11 @@ struct AntigravityOAuthFetchStrategy: ProviderFetchStrategy {
 
     static func usageSnapshot(
         from snapshot: AntigravityStatusSnapshot,
-        updatedAt: Date = Date()) throws -> UsageSnapshot
+        updatedAt: Date = Date(),
+        verifiedAccount: AntigravityScopedAgyStaging.GoogleAccount? = nil) throws -> UsageSnapshot
     {
-        if snapshot.modelQuotas.isEmpty, snapshot.quotaSummary == nil {
-            return UsageSnapshot(
+        let usage: UsageSnapshot = if snapshot.modelQuotas.isEmpty, snapshot.quotaSummary == nil {
+            UsageSnapshot(
                 primary: nil,
                 secondary: nil,
                 tertiary: nil,
@@ -1034,16 +1040,19 @@ struct AntigravityOAuthFetchStrategy: ProviderFetchStrategy {
                     accountEmail: snapshot.accountEmail,
                     accountOrganization: nil,
                     loginMethod: snapshot.accountPlan))
+        } else {
+            try snapshot.toUsageSnapshot()
         }
-        return try snapshot.toUsageSnapshot()
+        return verifiedAccount?.identify(usage) ?? usage
     }
 
     func fetch(_ context: ProviderFetchContext) async throws -> ProviderFetchResult {
         let fetcher = AntigravityRemoteUsageFetcher(
             environment: context.env,
             credentialsUpdateHandler: { try await Self.persistCredentials($0, context: context) })
-        let snapshot = try await fetcher.fetch()
-        let usage = try Self.usageSnapshot(from: snapshot)
+        let (snapshot, account) = try await fetcher.fetch(
+            verifyAccount: context.includeAccountIdentity && context.selectedTokenAccountID != nil)
+        let usage = try Self.usageSnapshot(from: snapshot, verifiedAccount: account)
         return self.makeResult(
             usage: usage,
             sourceLabel: "oauth")

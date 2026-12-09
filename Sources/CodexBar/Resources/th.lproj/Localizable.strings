@@ -1340,6 +1340,7 @@
 "5-hour usage" = "การใช้งาน 5 ชั่วโมง";
 "7-day usage" = "การใช้งาน 7 วัน";
 "Total usage" = "การใช้งานทั้งหมด";
+"Total usage is unavailable. Sign in to Kimi in a browser or the Desktop app, then refresh." = "ไม่สามารถดูการใช้งานทั้งหมดได้ ลงชื่อเข้าใช้ Kimi ในเบราว์เซอร์หรือแอปเดสก์ท็อปแล้วรีเฟรช";
 "claude_oauth_keychain_access_disabled" = "การเข้าถึง Keychain ถูกปิดใช้งาน จึงทำให้ CodexBar ไม่สามารถอ่านข้อมูลการลงชื่อเข้าใช้ Claude ได้";
 "claude_oauth_keychain_access_revoked" = "ขณะนี้ CodexBar ไม่สามารถเข้าถึงข้อมูลรับรอง OAuth ของ Claude ได้ คลิกรีเฟรชเพื่อลองเข้าถึงอีกครั้ง หรือเปลี่ยนแหล่งที่มาการใช้งาน Claude เป็น CLI/Web";
 "claude_showing_last_known_usage" = "กำลังแสดงการใช้งานล่าสุดที่ทราบ ซึ่งบันทึกเมื่อ %@";
@@ -1585,6 +1586,7 @@
 "Gemini CLI login is no longer supported" = "ไม่รองรับการเข้าสู่ระบบ Gemini CLI อีกต่อไป";
 "Gemini CLI migration" = "การโยกย้าย Gemini CLI";
 "Gemini app" = "แอป Gemini";
+"Google requires browser verification. Open gemini.google.com/usage in your signed-in browser, then refresh." = "Google กำหนดให้ยืนยันผ่านเบราว์เซอร์ เปิด gemini.google.com/usage ในเบราว์เซอร์ที่คุณลงชื่อเข้าใช้อยู่ แล้วรีเฟรช";
 "Gemini CLI" = "Gemini CLI";
 "Gemini app limits use your browser account and are separate from Gemini CLI quotas." = "ขีดจำกัดของแอป Gemini ใช้กับบัญชีของคุณในเบราว์เซอร์และแยกจากโควต้าของ Gemini CLI";
 "Generated locally by CodexBar · Data through %@" = "สร้างในเครื่องโดย CodexBar · ข้อมูลถึง %@";
@@ -2632,9 +2634,15 @@
 "MiMo request failed. Try refreshing later." = "คำขอ MiMo ล้มเหลว ลองรีเฟรชอีกครั้งในภายหลัง";
 "Skip cost refresh" = "ข้ามการรีเฟรชค่าใช้จ่าย";
 
-"Large models (monthly)" = "โมเดลขนาดใหญ่ (รายเดือน)";
-"Google requires browser verification. Open gemini.google.com/usage in your signed-in browser, then refresh." = "Google กำหนดให้ยืนยันผ่านเบราว์เซอร์ เปิด gemini.google.com/usage ในเบราว์เซอร์ที่คุณลงชื่อเข้าใช้อยู่ แล้วรีเฟรช";
 "≈ %@ credits/day" = "ประมาณ %@ เครดิต/วัน";
+"Mistral API mode cannot use a saved cookie account. Remove the account selection." = "โหมด API ของ Mistral ไม่สามารถใช้บัญชีคุกกี้ที่บันทึกไว้ได้ โปรดยกเลิกการเลือกบัญชี";
+"Set MISTRAL_API_KEY or the Mistral provider's apiKey to read allowances." = "ตั้งค่า MISTRAL_API_KEY หรือ apiKey ของผู้ให้บริการ Mistral เพื่ออ่านโควตา";
+"The Mistral API key is malformed." = "รูปแบบคีย์ API ของ Mistral ไม่ถูกต้อง";
+"Mistral rejected the API key. Check that it grants see_org_inference_usage." = "Mistral ปฏิเสธคีย์ API ตรวจสอบว่าคีย์มีสิทธิ์ see_org_inference_usage";
+"Mistral's billing API did not return usable allowances." = "API การเรียกเก็บเงินของ Mistral ไม่ส่งคืนโควตาที่ใช้ได้";
+"Could not reach the Mistral billing API." = "ไม่สามารถเชื่อมต่อกับ API การเรียกเก็บเงินของ Mistral ได้";
+"Mistral billing budget request failed." = "คำของบประมาณการเรียกเก็บเงินของ Mistral ล้มเหลว";
+"Large models (monthly)" = "โมเดลขนาดใหญ่ (รายเดือน)";
 "cycle_provider_shortcut_title" = "สลับผู้ให้บริการ";
 "cycle_provider_shortcut_subtitle" = "สลับไอคอนที่ย่ออยู่เมื่อใช้การรวมไอคอนและการเลือกปัจจุบัน เมนูจะยังปิดอยู่และโฟกัสจะคงอยู่ที่แอปของคุณ";
 "Show fewer accounts" = "แสดงบัญชีน้อยลง";
@@ -2653,9 +2661,10 @@
 "Shared" = "ใช้ร่วมกัน";
 "Unassigned" = "ยังไม่กำหนด";
 "claude_cost_unlisted_account" = "บัญชีที่ไม่อยู่ในรายการ %@";
-"Total usage is unavailable. Sign in to Kimi in a browser or the Desktop app, then refresh." = "ไม่สามารถดูการใช้งานทั้งหมดได้ ลงชื่อเข้าใช้ Kimi ในเบราว์เซอร์หรือแอปเดสก์ท็อปแล้วรีเฟรช";
 "Weekly reset" = "รีเซ็ตรายสัปดาห์";
 "G W" = "G สัปดาห์";
 "C/G W" = "C/G สัปดาห์";
 "Gemini weekly" = "Gemini รายสัปดาห์";
 "Claude/GPT weekly" = "Claude/GPT รายสัปดาห์";
+"Gemini 5-hour" = "Gemini 5 ชั่วโมง";
+"Claude/GPT 5-hour" = "Claude/GPT 5 ชั่วโมง";
