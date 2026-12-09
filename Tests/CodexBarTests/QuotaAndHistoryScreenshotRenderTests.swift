@@ -31,6 +31,28 @@ final class QuotaAndHistoryScreenshotRenderTests: XCTestCase {
         XCTAssertEqual(model.metrics.map(\.percent), [100, 100])
     }
 
+    func test_renderClaudeOrganizationFallback() throws {
+        let now = Date(timeIntervalSince1970: 1_735_000_000)
+        let before = UsageSnapshot(primary: nil, secondary: nil, updatedAt: now)
+        let after = UsageSnapshot(
+            primary: RateWindow(usedPercent: 12, windowMinutes: 300, resetsAt: nil, resetDescription: nil),
+            secondary: RateWindow(usedPercent: 34, windowMinutes: 10080, resetsAt: nil, resetDescription: nil),
+            updatedAt: now,
+            identity: .init(
+                providerID: .claude,
+                accountEmail: nil,
+                accountOrganization: "Synthetic Team",
+                loginMethod: "Claude Team"))
+        for (name, snapshot) in [("before", before), ("after", after)] {
+            let model = try self.model(provider: .claude, snapshot: snapshot)
+            _ = try self.render(
+                UsageMenuCardView(model: model, width: 360)
+                    .padding(12).frame(width: 384).background(Color.white),
+                name: "claude-organization-\(name)")
+        }
+        XCTAssertEqual(try self.model(provider: .claude, snapshot: after).metrics.map(\.percent), [88, 66])
+    }
+
     private func model(provider: UsageProvider, snapshot: UsageSnapshot) throws -> UsageMenuCardView.Model {
         try UsageMenuCardView.Model.make(.init(
             provider: provider,
