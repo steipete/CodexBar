@@ -1045,14 +1045,14 @@ extension ProviderPluginRuntimeTests {
 
     private static func fetchUsage(engine: QuickJSProviderPluginEngine) async throws -> UsageSnapshot {
         let result = await withCheckedContinuation { continuation in
-            engine.fetch(
+            engine.fetch(ProviderPluginFetchInput(
                 settings: [:],
                 secrets: ["TEST_KEY": "secret"],
                 now: Date(),
                 timeZone: .current,
                 contextOptions: .production,
                 cookieResolver: nil,
-                instanceCookieResolver: nil)
+                instanceCookieResolver: nil))
             { continuation.resume(returning: $0) }
         }
         return try result.get().usage
