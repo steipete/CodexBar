@@ -457,13 +457,10 @@ struct VeniceWebUsageFetcherTests {
         settings: ProviderSettingsSnapshot? = nil) -> ProviderFetchContext
     {
         let browserDetection = BrowserDetection(cacheTTL: 0)
-        return ProviderFetchContext(
+        return ProviderFetchTestFixture.make(
             runtime: .cli,
             sourceMode: sourceMode,
             includeCredits: true,
-            webTimeout: 1,
-            webDebugDumpHTML: false,
-            verbose: false,
             env: environment,
             settings: settings,
             fetcher: UsageFetcher(),

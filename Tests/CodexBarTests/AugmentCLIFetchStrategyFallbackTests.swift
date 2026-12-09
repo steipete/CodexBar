@@ -7,34 +7,12 @@ import Testing
 /// Regression tests for #474: verify that CLI timeout errors trigger fallback
 /// to the web strategy instead of stalling the refresh cycle.
 struct AugmentCLIFetchStrategyFallbackTests {
-    private struct StubClaudeFetcher: ClaudeUsageFetching {
-        func loadLatestUsage(model _: String) async throws -> ClaudeUsageSnapshot {
-            throw ClaudeUsageError.parseFailed("stub")
-        }
-
-        func debugRawProbe(model _: String) async -> String {
-            "stub"
-        }
-
-        func detectVersion() -> String? {
-            nil
-        }
-    }
-
     private func makeContext(sourceMode: ProviderSourceMode = .auto) -> ProviderFetchContext {
         let env: [String: String] = [:]
-        return ProviderFetchContext(
+        return ProviderFetchTestFixture.make(
             runtime: .app,
             sourceMode: sourceMode,
-            includeCredits: false,
-            webTimeout: 1,
-            webDebugDumpHTML: false,
-            verbose: false,
-            env: env,
-            settings: nil,
-            fetcher: UsageFetcher(environment: env),
-            claudeFetcher: StubClaudeFetcher(),
-            browserDetection: BrowserDetection(cacheTTL: 0))
+            env: env)
     }
 
     // SubprocessRunnerError is not an AuggieCLIError, so it hits the default

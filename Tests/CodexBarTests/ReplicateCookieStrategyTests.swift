@@ -157,14 +157,11 @@ struct ReplicateCookieStrategyTests {
 
     private static func context(_ source: ProviderCookieSource, header: String? = nil) -> ProviderFetchContext {
         let browser = BrowserDetection(cacheTTL: 0)
-        return ProviderFetchContext(
+        return ProviderFetchTestFixture.make(
             runtime: .cli,
             sourceMode: .web,
             includeCredits: true,
             webTimeout: 20,
-            webDebugDumpHTML: false,
-            verbose: false,
-            env: [:],
             settings: .make(replicate: .init(cookieSource: source, manualCookieHeader: header)),
             fetcher: UsageFetcher(),
             claudeFetcher: ClaudeUsageFetcher(browserDetection: browser),

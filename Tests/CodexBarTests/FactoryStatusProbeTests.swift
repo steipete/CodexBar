@@ -43,180 +43,61 @@ struct FactoryStatusSnapshotTests {
         #expect(usage.loginMethod(for: .factory) == "Factory Enterprise - Pro")
     }
 
-    @Test
-    func `treats large allowances as unlimited`() {
-        let snapshot = FactoryStatusSnapshot(
-            standardUserTokens: 50_000_000,
-            standardOrgTokens: 0,
-            standardAllowance: 2_000_000_000_000,
-            premiumUserTokens: 0,
-            premiumOrgTokens: 0,
-            premiumAllowance: 0,
-            periodStart: nil,
-            periodEnd: nil,
-            planName: nil,
-            tier: nil,
-            organizationName: nil,
-            accountEmail: nil,
-            userId: nil,
-            rawJSON: nil)
-
-        let usage = snapshot.toUsageSnapshot()
-
-        #expect(usage.primary?.usedPercent == 50)
+    @Test(arguments: [
+        (Self.snapshot(tokens: 50_000_000, allowance: 2_000_000_000_000), 50.0),
+        (Self.snapshot(tokens: 0, allowance: 0, ratio: 10), 10),
+        (Self.snapshot(tokens: 50_000_000, allowance: 100_000_000), 50),
+        (Self.snapshot(tokens: 50_000_000, allowance: 100_000_000, ratio: 1.5, premiumRatio: -0.5), 50),
+        (Self.snapshot(tokens: 100_000_000, allowance: 100_000_000, ratio: 1.0005), 100),
+    ] as [(FactoryStatusSnapshot, Double)])
+    func `maps unlimited missing invalid and clamped usage ratios`(snapshot: FactoryStatusSnapshot, expected: Double) {
+        #expect(snapshot.toUsageSnapshot().primary?.usedPercent == expected)
     }
 
-    @Test
-    func `prefers API used ratio when allowance missing`() {
-        let snapshot = FactoryStatusSnapshot(
-            standardUserTokens: 72_311_737,
-            standardOrgTokens: 72_311_737,
-            standardAllowance: 0,
-            standardUsedRatio: 0.3615586850,
-            premiumUserTokens: 0,
-            premiumOrgTokens: 0,
-            premiumAllowance: 0,
-            premiumUsedRatio: 0.0,
-            periodStart: nil,
-            periodEnd: nil,
-            planName: "Max",
-            tier: nil,
-            organizationName: nil,
-            accountEmail: nil,
-            userId: nil,
-            rawJSON: nil)
-
+    @Test(arguments: [
+        (Self.snapshot(
+            tokens: 72_311_737,
+            orgTokens: 72_311_737,
+            allowance: 0,
+            ratio: 0.3615586850,
+            premiumRatio: 0,
+            plan: "Max"), 36.0, 37.0, false),
+        (Self.snapshot(tokens: 5_826_293, allowance: 20_000_000, ratio: 0, premiumRatio: 0), 29, 30, true),
+    ] as [(FactoryStatusSnapshot, Double, Double, Bool)])
+    func `uses published ratio or falls back from zero to usage`(
+        snapshot: FactoryStatusSnapshot, lowerBound: Double, upperBound: Double, checksPremium: Bool)
+    {
         let usage = snapshot.toUsageSnapshot()
-
-        #expect(usage.primary?.usedPercent ?? 0 > 36)
-        #expect(usage.primary?.usedPercent ?? 0 < 37)
+        #expect(usage.primary?.usedPercent ?? 0 > lowerBound)
+        #expect(usage.primary?.usedPercent ?? 0 < upperBound)
+        if checksPremium { #expect(usage.secondary?.usedPercent == 0) }
     }
 
-    @Test
-    func `uses percent scale ratio when allowance missing`() {
-        let snapshot = FactoryStatusSnapshot(
-            standardUserTokens: 0,
-            standardOrgTokens: 0,
-            standardAllowance: 0,
-            standardUsedRatio: 10.0,
+    private static func snapshot(
+        tokens: Int64,
+        orgTokens: Int64 = 0,
+        allowance: Int64,
+        ratio: Double? = nil,
+        premiumRatio: Double? = nil,
+        plan: String? = nil) -> FactoryStatusSnapshot
+    {
+        FactoryStatusSnapshot(
+            standardUserTokens: tokens,
+            standardOrgTokens: orgTokens,
+            standardAllowance: allowance,
+            standardUsedRatio: ratio,
             premiumUserTokens: 0,
             premiumOrgTokens: 0,
             premiumAllowance: 0,
-            premiumUsedRatio: nil,
+            premiumUsedRatio: premiumRatio,
             periodStart: nil,
             periodEnd: nil,
-            planName: nil,
+            planName: plan,
             tier: nil,
             organizationName: nil,
             accountEmail: nil,
             userId: nil,
             rawJSON: nil)
-
-        let usage = snapshot.toUsageSnapshot()
-
-        #expect(usage.primary?.usedPercent == 10)
-    }
-
-    @Test
-    func `falls back to calculation when API ratio is zero but usage and allowance are present`() {
-        let snapshot = FactoryStatusSnapshot(
-            standardUserTokens: 5_826_293,
-            standardOrgTokens: 0,
-            standardAllowance: 20_000_000,
-            standardUsedRatio: 0,
-            premiumUserTokens: 0,
-            premiumOrgTokens: 0,
-            premiumAllowance: 0,
-            premiumUsedRatio: 0,
-            periodStart: nil,
-            periodEnd: nil,
-            planName: nil,
-            tier: nil,
-            organizationName: nil,
-            accountEmail: nil,
-            userId: nil,
-            rawJSON: nil)
-
-        let usage = snapshot.toUsageSnapshot()
-
-        #expect(usage.primary?.usedPercent ?? 0 > 29)
-        #expect(usage.primary?.usedPercent ?? 0 < 30)
-        #expect(usage.secondary?.usedPercent == 0)
-    }
-
-    @Test
-    func `falls back to calculation when API ratio missing`() {
-        let snapshot = FactoryStatusSnapshot(
-            standardUserTokens: 50_000_000,
-            standardOrgTokens: 0,
-            standardAllowance: 100_000_000,
-            standardUsedRatio: nil,
-            premiumUserTokens: 0,
-            premiumOrgTokens: 0,
-            premiumAllowance: 0,
-            premiumUsedRatio: nil,
-            periodStart: nil,
-            periodEnd: nil,
-            planName: nil,
-            tier: nil,
-            organizationName: nil,
-            accountEmail: nil,
-            userId: nil,
-            rawJSON: nil)
-
-        let usage = snapshot.toUsageSnapshot()
-
-        #expect(usage.primary?.usedPercent == 50)
-    }
-
-    @Test
-    func `falls back when API ratio is invalid`() {
-        let snapshot = FactoryStatusSnapshot(
-            standardUserTokens: 50_000_000,
-            standardOrgTokens: 0,
-            standardAllowance: 100_000_000,
-            standardUsedRatio: 1.5,
-            premiumUserTokens: 0,
-            premiumOrgTokens: 0,
-            premiumAllowance: 0,
-            premiumUsedRatio: -0.5,
-            periodStart: nil,
-            periodEnd: nil,
-            planName: nil,
-            tier: nil,
-            organizationName: nil,
-            accountEmail: nil,
-            userId: nil,
-            rawJSON: nil)
-
-        let usage = snapshot.toUsageSnapshot()
-
-        #expect(usage.primary?.usedPercent == 50)
-    }
-
-    @Test
-    func `clamps slightly out of range ratios`() {
-        let snapshot = FactoryStatusSnapshot(
-            standardUserTokens: 100_000_000,
-            standardOrgTokens: 0,
-            standardAllowance: 100_000_000,
-            standardUsedRatio: 1.0005,
-            premiumUserTokens: 0,
-            premiumOrgTokens: 0,
-            premiumAllowance: 0,
-            premiumUsedRatio: nil,
-            periodStart: nil,
-            periodEnd: nil,
-            planName: nil,
-            tier: nil,
-            organizationName: nil,
-            accountEmail: nil,
-            userId: nil,
-            rawJSON: nil)
-
-        let usage = snapshot.toUsageSnapshot()
-
-        #expect(usage.primary?.usedPercent == 100)
     }
 }
 

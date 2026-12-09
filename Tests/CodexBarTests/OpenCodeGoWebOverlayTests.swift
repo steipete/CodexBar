@@ -24,20 +24,6 @@ struct OpenCodeGoWebOverlayTests {
         }
     }
 
-    private struct StubClaudeFetcher: ClaudeUsageFetching {
-        func loadLatestUsage(model _: String) async throws -> ClaudeUsageSnapshot {
-            throw ClaudeUsageError.parseFailed("stub")
-        }
-
-        func debugRawProbe(model _: String) async -> String {
-            "stub"
-        }
-
-        func detectVersion() -> String? {
-            nil
-        }
-    }
-
     private static func dailyEntry() -> CostUsageDailyReport.Entry {
         CostUsageDailyReport.Entry(
             date: "2026-07-20",
@@ -86,19 +72,12 @@ struct OpenCodeGoWebOverlayTests {
         env: [String: String] = [:],
         selectedTokenAccountID: UUID? = nil) -> ProviderFetchContext
     {
-        ProviderFetchContext(
+        ProviderFetchTestFixture.make(
             runtime: .app,
             sourceMode: .auto,
-            includeCredits: false,
             includeOptionalUsage: includeOptionalUsage,
-            webTimeout: 1,
-            webDebugDumpHTML: false,
-            verbose: false,
             env: env,
             settings: settings,
-            fetcher: UsageFetcher(environment: env),
-            claudeFetcher: StubClaudeFetcher(),
-            browserDetection: BrowserDetection(cacheTTL: 0),
             selectedTokenAccountID: selectedTokenAccountID)
     }
 

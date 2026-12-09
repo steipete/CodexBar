@@ -663,16 +663,10 @@ struct CopilotBudgetWebFetcherTests {
 
     private static func makeFetchContext(settings: ProviderSettingsSnapshot) -> ProviderFetchContext {
         let browserDetection = BrowserDetection(cacheTTL: 0)
-        return ProviderFetchContext(
+        return ProviderFetchTestFixture.make(
             runtime: .app,
             sourceMode: .api,
-            includeCredits: false,
-            webTimeout: 1,
-            webDebugDumpHTML: false,
-            verbose: false,
-            env: [:],
             settings: settings,
-            fetcher: UsageFetcher(environment: [:]),
             claudeFetcher: ClaudeUsageFetcher(browserDetection: browserDetection),
             browserDetection: browserDetection)
     }
@@ -715,8 +709,7 @@ final class CopilotBudgetBindingStubURLProtocol: URLProtocol {
     }
 
     override static func canInit(with request: URLRequest) -> Bool {
-        guard self.hasHandler else { return false }
-        guard request.url?.scheme == "https" else { return false }
+        guard self.hasHandler, request.url?.scheme == "https" else { return false }
         switch (request.url?.host, request.url?.path) {
         case ("api.github.com", "/copilot_internal/user"),
              ("api.example.ghe.com", "/copilot_internal/user"),

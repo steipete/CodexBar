@@ -7,20 +7,6 @@ private enum DoubaoProviderTestError: Error {
     case arkShouldNotRun
 }
 
-private struct DoubaoProviderTestClaudeFetcher: ClaudeUsageFetching {
-    func loadLatestUsage(model _: String) async throws -> ClaudeUsageSnapshot {
-        throw DoubaoProviderTestError.signedFailed
-    }
-
-    func debugRawProbe(model _: String) async -> String {
-        "stub"
-    }
-
-    func detectVersion() -> String? {
-        nil
-    }
-}
-
 struct DoubaoProviderTests {
     @Test(arguments: [false, true], [false, true])
     func `icon windows fall back to agent plan without changing snapshot identity`(
@@ -411,17 +397,11 @@ struct DoubaoProviderTests {
         -> ProviderFetchContext
     {
         let browserDetection = BrowserDetection(cacheTTL: 0)
-        return ProviderFetchContext(
+        return ProviderFetchTestFixture.make(
             runtime: .app,
             sourceMode: sourceMode,
-            includeCredits: false,
-            webTimeout: 1,
-            webDebugDumpHTML: false,
-            verbose: false,
             env: environment,
-            settings: nil,
-            fetcher: UsageFetcher(environment: environment),
-            claudeFetcher: DoubaoProviderTestClaudeFetcher(),
+            claudeFetcher: ProviderTestClaudeFetcher(error: DoubaoProviderTestError.signedFailed),
             browserDetection: browserDetection)
     }
 }

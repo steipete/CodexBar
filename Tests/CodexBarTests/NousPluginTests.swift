@@ -1,9 +1,9 @@
 import Foundation
+import Testing
+@testable import CodexBarCore
 #if canImport(FoundationNetworking)
 import FoundationNetworking
 #endif
-import Testing
-@testable import CodexBarCore
 
 struct NousPluginTests {
     static let account = #"""
@@ -140,16 +140,11 @@ struct NousPluginTests {
             #expect(request.url?.absoluteString == "https://portal.nousresearch.com/api/oauth/account")
             return try Self.response(request, body: Self.account)
         })
-        return try await strategy.fetch(ProviderFetchContext(
+        return try await strategy.fetch(ProviderFetchTestFixture.make(
             runtime: runtime,
             sourceMode: .api,
-            includeCredits: false,
-            webTimeout: 1,
-            webDebugDumpHTML: false,
             verbose: verbose,
             env: env,
-            settings: nil,
-            fetcher: UsageFetcher(environment: env),
             claudeFetcher: ClaudeUsageFetcher(browserDetection: browser, environment: env),
             browserDetection: browser))
     }
