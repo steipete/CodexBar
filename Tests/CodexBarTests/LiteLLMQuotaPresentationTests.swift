@@ -107,24 +107,12 @@ struct LiteLLMQuotaPresentationTests {
         #expect(text.contains { $0.hasPrefix("Resets ") } == hasReset)
 
         let metadata = try #require(ProviderDefaults.metadata[.litellm])
-        let model = UsageMenuCardView.Model.make(.init(
+        let model = ProviderMenuCardTestFixture.make(
             provider: .litellm,
             metadata: metadata,
             snapshot: snapshot,
-            credits: nil,
-            creditsError: nil,
-            dashboardError: nil,
-            tokenSnapshot: nil,
-            tokenError: nil,
-            account: AccountInfo(email: nil, plan: nil),
-            isRefreshing: false,
-            lastError: nil,
-            usageBarsShowUsed: false,
-            resetTimeDisplayStyle: .countdown,
-            tokenCostUsageEnabled: false,
-            showOptionalCreditsAndExtraUsage: true,
             hidePersonalInfo: false,
-            now: Self.now))
+            now: Self.now)
         let team = try #require(model.metrics.first { $0.id == "secondary" })
         #expect(team.percent == 93)
         #expect(team.detailText == Self.teamDetail)

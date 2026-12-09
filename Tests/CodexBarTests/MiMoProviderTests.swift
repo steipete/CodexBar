@@ -1550,24 +1550,12 @@ extension MiMoProviderTests {
         metadata: ProviderMetadata,
         now: Date) -> UsageMenuCardView.Model
     {
-        UsageMenuCardView.Model.make(.init(
+        ProviderMenuCardTestFixture.make(
             provider: .mimo,
             metadata: metadata,
             snapshot: snapshot,
-            credits: nil,
-            creditsError: nil,
-            dashboardError: nil,
-            tokenSnapshot: nil,
-            tokenError: nil,
-            account: AccountInfo(email: nil, plan: nil),
-            isRefreshing: false,
-            lastError: nil,
-            usageBarsShowUsed: false,
-            resetTimeDisplayStyle: .countdown,
-            tokenCostUsageEnabled: false,
-            showOptionalCreditsAndExtraUsage: true,
             hidePersonalInfo: false,
-            now: now))
+            now: now)
     }
 
     private func makeBalanceSnapshot(provider: UsageProvider) -> UsageSnapshot {
