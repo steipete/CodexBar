@@ -51,48 +51,21 @@ struct CLIOutputTests {
         #expect(output.format == .json)
     }
 
-    @Test
-    func `argv bootstrap preferences recognize toon before Commander parsing`() {
-        // This is the scanner CLIEntry uses to render a Program.resolve parse failure (an unknown
-        // option, before ParsedValues exists), so it has to recognize --format toon independently
-        // of the post-parse resolveUsageOutputPreferences path.
-        let spaceForm = CLIOutputPreferences.from(argv: ["usage", "--format", "toon"])
-        #expect(spaceForm.toonRequested)
-        #expect(spaceForm.format == .json)
-        #expect(spaceForm.usesJSONOutput)
-
-        let equalsForm = CLIOutputPreferences.from(argv: ["usage", "--format=toon"])
-        #expect(equalsForm.toonRequested)
-        #expect(equalsForm.format == .json)
-
-        let notRequested = CLIOutputPreferences.from(argv: ["usage", "--format", "json"])
-        #expect(!notRequested.toonRequested)
-        #expect(notRequested.format == .json)
-    }
-
-    @Test
-    func `explicit toon format wins over a json shortcut in argv bootstrap`() {
-        let toonThenJSON = CLIOutputPreferences.from(argv: ["usage", "--format", "toon", "--json"])
-        #expect(toonThenJSON.toonRequested)
-        #expect(toonThenJSON.format == .json)
-
-        let jsonThenToon = CLIOutputPreferences.from(argv: ["usage", "--json", "--format", "toon"])
-        #expect(jsonThenToon.toonRequested)
-        #expect(jsonThenToon.format == .json)
-    }
-
-    @Test
-    func `a later explicit format overrides an earlier toon request`() {
-        let output = CLIOutputPreferences.from(argv: ["usage", "--format", "toon", "--format", "json"])
-        #expect(!output.toonRequested)
+    @Test(arguments: [
+        (["usage", "--format", "toon"], true),
+        (["usage", "--format=toon"], true),
+        (["usage", "--format", "json"], false),
+        (["usage", "--format", "toon", "--json"], true),
+        (["usage", "--json", "--format", "toon"], true),
+        (["usage", "--format", "toon", "--format", "json"], false),
+        (["usage", "--format", "toon", "--json", "--bogus"], true),
+        (["--format", "toon"], true),
+    ])
+    func `argv bootstrap preserves explicit format precedence`(arguments: [String], toonRequested: Bool) {
+        let output = CLIOutputPreferences.from(argv: arguments)
+        #expect(output.toonRequested == toonRequested)
         #expect(output.format == .json)
-    }
-
-    @Test
-    func `parse failure argv bootstrap matches explicit format precedence for toon plus json`() {
-        let output = CLIOutputPreferences.from(argv: ["usage", "--format", "toon", "--json", "--bogus"])
-        #expect(output.toonRequested)
-        #expect(output.format == .json)
+        #expect(output.usesJSONOutput)
     }
 
     @Test
@@ -114,15 +87,15 @@ struct CLIOutputTests {
     @Test
     func `toon does not change the decoded format of non usage commands`() {
         let toonOnly = ParsedValues(positional: [], options: ["format": ["toon"]], flags: [])
-        #expect(CodexBarCLI._decodeFormatForTesting(from: toonOnly) == .text)
+        #expect(CLIOutputPreferences.from(values: toonOnly).format == .text)
 
         // An unrecognized --format still loses to nothing, so --json keeps deciding the format.
         let toonWithJSONShortcut = ParsedValues(positional: [], options: ["format": ["toon"]], flags: ["json"])
-        #expect(CodexBarCLI._decodeFormatForTesting(from: toonWithJSONShortcut) == .json)
+        #expect(CLIOutputPreferences.from(values: toonWithJSONShortcut).format == .json)
 
         // An unrelated unsupported value behaves identically, which is the pre-TOON contract.
         let unsupported = ParsedValues(positional: [], options: ["format": ["xml"]], flags: [])
-        #expect(CodexBarCLI._decodeFormatForTesting(from: unsupported) == .text)
+        #expect(CLIOutputPreferences.from(values: unsupported).format == .text)
     }
 
     @Test
@@ -136,22 +109,15 @@ struct CLIOutputTests {
             #expect(!equalsForm.toonRequested, "\(command) must not accept --format=toon")
             #expect(equalsForm.format == .json, "\(command) must still honor --json")
         }
-
-        // `effectiveArgv` routes a bare `codexbar --format toon` to the implicit usage command.
-        let implicitUsage = CLIOutputPreferences.from(argv: ["--format", "toon"])
-        #expect(implicitUsage.toonRequested)
-        #expect(implicitUsage.format == .json)
     }
 
     @Test
     func `cli error payload is JSON array`() throws {
-        let payload = CodexBarCLI.makeCLIErrorPayload(
-            message: "Nope",
-            code: .failure,
-            kind: .args,
-            pretty: false)
-        #expect(payload != nil)
-        let data = payload?.data(using: .utf8) ?? Data()
+        let errorPayload = CodexBarCLI.makeCLIErrorProviderPayload(message: "Nope", code: .failure, kind: .args)
+        let payload = CodexBarCLI.renderProviderPayloads(
+            [errorPayload], output: CLIOutputPreferences(format: .json, jsonOnly: false, pretty: false))
+        #expect(!payload.isEmpty)
+        let data = Data(payload.utf8)
         let json = try JSONSerialization.jsonObject(with: data) as? [Any]
         #expect(json?.isEmpty == false)
         let first = json?.first as? [String: Any]
@@ -375,6 +341,23 @@ struct CLIOutputTests {
                 resetStyle: .countdown))
 
         #expect(text.contains("Extra usage balance: $100.00"))
+    }
+
+    @Test(arguments: [0.0, 100.0])
+    func `text renderer omits a nonexistent spend cap`(limit: Double) {
+        let now = Date(timeIntervalSince1970: 0)
+        let snapshot = UsageSnapshot(
+            primary: nil,
+            secondary: nil,
+            providerCost: ProviderCostSnapshot(
+                used: 42.5, limit: limit, currencyCode: "USD", period: "This month", updatedAt: now),
+            updatedAt: now)
+        let text = CLIRenderer.renderText(
+            provider: .claude,
+            snapshot: snapshot,
+            credits: nil,
+            context: RenderContext(header: "Claude (oauth)", status: nil, useColor: false, resetStyle: .countdown))
+        #expect(text.split(separator: "\n").contains(limit == 0 ? "Cost: 42.5" : "Cost: 42.5 / 100.0"))
     }
 
     @Test

@@ -21,6 +21,8 @@ struct LocalizationLanguageCatalogTests {
         let english = try #require(NSDictionary(contentsOf: resources
                 .appendingPathComponent("en.lproj/Localizable.strings")) as? [String: String])
         let keys = [
+            "cycle_provider_shortcut_title",
+            "cycle_provider_shortcut_subtitle",
             "Skip cost refresh",
             "%@ accounts",
             "All accounts",
@@ -46,6 +48,7 @@ struct LocalizationLanguageCatalogTests {
             "Refresh all accounts",
             "Refreshes up to %@ accounts at a time.",
             "Show OpenDesign usage",
+            "Show fewer accounts",
             "Sign in to OpenDesign, then refresh CodexBar.",
             "Speed range needs 4 completed turns.",
             "Unknown model",
@@ -750,6 +753,7 @@ struct LocalizationLanguageCatalogTests {
             "Input",
             "Kimi Code",
             "LLMMAN_API_KEY",
+            "Morse",
             "NaN Builders",
             "No",
             "Oasis-Token",
