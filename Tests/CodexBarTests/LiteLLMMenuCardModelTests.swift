@@ -32,24 +32,12 @@ struct LiteLLMMenuCardModelTests {
         let snapshot = try await LiteLLMPluginTestSupport.fetch(
             json, key: #"{"info":{"user_id":"user-123","team_id":"team-123"}}"#, now: now)
 
-        let model = UsageMenuCardView.Model.make(.init(
+        let model = ProviderMenuCardTestFixture.make(
             provider: .litellm,
             metadata: metadata,
             snapshot: snapshot,
-            credits: nil,
-            creditsError: nil,
-            dashboardError: nil,
-            tokenSnapshot: nil,
-            tokenError: nil,
-            account: AccountInfo(email: nil, plan: nil),
-            isRefreshing: false,
-            lastError: nil,
-            usageBarsShowUsed: false,
-            resetTimeDisplayStyle: .countdown,
-            tokenCostUsageEnabled: false,
-            showOptionalCreditsAndExtraUsage: true,
             hidePersonalInfo: false,
-            now: now))
+            now: now)
 
         let personal = try #require(model.metrics.first { $0.id == "primary" })
         #expect(personal.title == "Personal budget")
@@ -106,24 +94,12 @@ struct LiteLLMMenuCardModelTests {
                 updatedAt: now),
             updatedAt: now)
 
-        let model = UsageMenuCardView.Model.make(.init(
+        let model = ProviderMenuCardTestFixture.make(
             provider: .litellm,
             metadata: metadata,
             snapshot: snapshot,
-            credits: nil,
-            creditsError: nil,
-            dashboardError: nil,
-            tokenSnapshot: nil,
-            tokenError: nil,
-            account: AccountInfo(email: nil, plan: nil),
-            isRefreshing: false,
-            lastError: nil,
-            usageBarsShowUsed: false,
-            resetTimeDisplayStyle: .countdown,
-            tokenCostUsageEnabled: false,
-            showOptionalCreditsAndExtraUsage: true,
             hidePersonalInfo: false,
-            now: now))
+            now: now)
 
         #expect(model.metrics.map(\.id) == ["secondary"])
         #expect(model.metrics.first?.detailText == "Team Platform: $250.00 / $1,000.00")
@@ -145,25 +121,13 @@ struct LiteLLMMenuCardModelTests {
                 updatedAt: now),
             updatedAt: now)
 
-        let model = UsageMenuCardView.Model.make(.init(
+        let model = ProviderMenuCardTestFixture.make(
             provider: .litellm,
             metadata: metadata,
             snapshot: snapshot,
-            credits: nil,
-            creditsError: nil,
-            dashboardError: nil,
-            tokenSnapshot: nil,
-            tokenError: nil,
-            account: AccountInfo(email: nil, plan: nil),
-            isRefreshing: false,
-            lastError: nil,
-            usageBarsShowUsed: false,
-            resetTimeDisplayStyle: .countdown,
-            tokenCostUsageEnabled: false,
             costSummaryInlineEnabled: true,
-            showOptionalCreditsAndExtraUsage: true,
             hidePersonalInfo: false,
-            now: now))
+            now: now)
 
         #expect(model.providerCost?.title == "API spend")
         #expect(model.providerCost?.spendLine == "Personal spend: $12.50")
@@ -194,23 +158,10 @@ struct LiteLLMMenuCardModelTests {
         let snapshot = try await LiteLLMPluginTestSupport.fetch(
             json, key: #"{"info":{"user_id":"user-123","team_id":"team-123"}}"#, now: now)
 
-        return UsageMenuCardView.Model.make(.init(
+        return ProviderMenuCardTestFixture.make(
             provider: .litellm,
             metadata: metadata,
             snapshot: snapshot,
-            credits: nil,
-            creditsError: nil,
-            dashboardError: nil,
-            tokenSnapshot: nil,
-            tokenError: nil,
-            account: AccountInfo(email: nil, plan: nil),
-            isRefreshing: false,
-            lastError: nil,
-            usageBarsShowUsed: false,
-            resetTimeDisplayStyle: .countdown,
-            tokenCostUsageEnabled: false,
-            showOptionalCreditsAndExtraUsage: true,
-            hidePersonalInfo: true,
-            now: now))
+            now: now)
     }
 }

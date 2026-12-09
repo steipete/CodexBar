@@ -351,11 +351,12 @@ public enum AntigravityOAuthConfig {
                 let length = Int(word(section + 40))
                 guard start >= commandsEnd, start <= textEnd, length <= textEnd - start else { return nil }
                 let intel = word(4) == 0x0100_0007
-                let marker = Data(intel ? [0x48, 0xC7, 0x40, 0x08] : [0x01, 0x08, 0x00, 0xA9])
+                // STP's high byte is stable across register allocations; validate the complete record below.
+                let marker = Data(intel ? [0x48, 0xC7, 0x40, 0x08] : [0xA9])
                 var range = start..<(start + length)
                 while let match = data.range(of: marker, in: range) {
                     range = match.upperBound..<range.upperBound
-                    let record = match.lowerBound - (intel ? 0 : 12)
+                    let record = match.lowerBound - (intel ? 0 : 15)
                     guard record >= start, record <= start + length - (intel ? 37 : 32) else { continue }
                     /// __TEXT has an aligned VM base and file offset 0,
                     /// so PC-relative addresses map to file offsets.
@@ -367,13 +368,21 @@ public enum AntigravityOAuthConfig {
                         let page = word(offset)
                         let add = word(offset + 4)
                         let count = word(offset + 8)
-                        guard offset % 4 == 0, page & 0x9F00_001F == 0x9000_0001,
-                              add & 0xFFC0_03FF == 0x9100_0021,
-                              count & 0xFFE0_001F == 0xD280_0002 else { return nil }
+                        let store = word(offset + 12)
+                        let pointer = store & 31
+                        let countRegister = (store >> 10) & 31
+                        let base = (store >> 5) & 31
+                        guard offset % 4 == 0, pointer < 31, countRegister < 31,
+                              pointer != countRegister, base != pointer, base != countRegister,
+                              page & 0x9F00_0000 == 0x9000_0000, page & 31 < 31, page & 31 != base,
+                              add & 0xFF80_0000 == 0x9100_0000,
+                              (add >> 5) & 31 == page & 31, add & 31 == pointer,
+                              count & 0xFFE0_001F == 0xD280_0000 | countRegister else { return nil }
                         let immediate = ((page >> 5) & 0x7FFFF) << 2 | ((page >> 29) & 3)
                         let pages = Int(Int32(bitPattern: immediate << 11) >> 11)
                         return (
-                            (offset & ~4095) + pages * 4096 + Int((add >> 10) & 4095),
+                            (offset & ~4095) + pages * 4096 +
+                                (Int((add >> 10) & 4095) << (add & (1 << 22) == 0 ? 0 : 12)),
                             Int((count >> 5) & 0xFFFF))
                     }
                     let id: (Int, Int)
@@ -385,8 +394,12 @@ public enum AntigravityOAuthConfig {
                         id = (idRef.0, Int(word(record + 4)))
                         secret = (secretRef.0, Int(word(record + 22)))
                     } else {
-                        guard let idRef = reference(record), let secretRef = reference(record + 16),
-                              word(record + 28) == 0xA901_0801 else { continue }
+                        let idStore = word(record + 12)
+                        let secretStore = word(record + 28)
+                        guard idStore & 0xFFFF_8000 == 0xA900_0000,
+                              secretStore & 0xFFFF_8000 == 0xA901_0000,
+                              (idStore >> 5) & 31 == (secretStore >> 5) & 31,
+                              let idRef = reference(record), let secretRef = reference(record + 16) else { continue }
                         id = idRef
                         secret = secretRef
                     }

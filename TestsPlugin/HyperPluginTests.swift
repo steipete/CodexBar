@@ -1,17 +1,11 @@
 import Foundation
+import Testing
+@testable import CodexBarCore
 #if canImport(FoundationNetworking)
 import FoundationNetworking
 #endif
-import Testing
-@testable import CodexBarCore
 
 struct HyperPluginTests {
-    #if canImport(JavaScriptCore)
-    private static let engines: [ProviderPluginEngineKind] = [.quickJS, .javaScriptCore]
-    #else
-    private static let engines: [ProviderPluginEngineKind] = [.quickJS]
-    #endif
-
     private static let teamID = "11111111-2222-3333-4444-555555555555"
     private static let dashboardURL = "https://hyper.charm.land/teams/\(Self.teamID)/dashboard"
     private static let landingURL = "https://hyper.charm.land/"
@@ -46,7 +40,7 @@ struct HyperPluginTests {
     </body></html>
     """
 
-    @Test(arguments: Self.engines)
+    @Test(arguments: BundledPluginTestSupport.engines)
     func `draft balance fixtures retain native HC without fabricated limits`(
         engine: ProviderPluginEngineKind) async throws
     {
@@ -63,7 +57,7 @@ struct HyperPluginTests {
         }
     }
 
-    @Test(arguments: Self.engines)
+    @Test(arguments: BundledPluginTestSupport.engines)
     func `session dashboard wins over key without a credits request`(engine: ProviderPluginEngineKind) async throws {
         let snapshot = try await Self.fetch(
             engine: engine, cookie: "JSESSIONID=fixture-session",
@@ -77,7 +71,7 @@ struct HyperPluginTests {
         #expect(labels == ["Balance"])
     }
 
-    @Test(arguments: Self.engines)
+    @Test(arguments: BundledPluginTestSupport.engines)
     func `automatic browser session works without an API key`(engine: ProviderPluginEngineKind) async throws {
         let snapshot = try await Self.fetch(
             engine: engine, key: "", cookie: "JSESSIONID=fixture-session", cookieSource: .auto,
@@ -86,13 +80,13 @@ struct HyperPluginTests {
         #expect(snapshot.identity?.loginMethod == "Browser session")
     }
 
-    @Test(arguments: Self.engines)
+    @Test(arguments: BundledPluginTestSupport.engines)
     func `API source bypasses cookie resolver`(engine: ProviderPluginEngineKind) async throws {
         let snapshot = try await Self.fetch(engine: engine, cookie: "session=unused", mode: .api)
         #expect(snapshot.identity?.loginMethod == "API key")
     }
 
-    @Test(arguments: Self.engines)
+    @Test(arguments: BundledPluginTestSupport.engines)
     func `missing session falls back to key`(engine: ProviderPluginEngineKind) async throws {
         let snapshot = try await Self.fetch(engine: engine, cookie: "")
         #expect(snapshot.identity?.loginMethod == "API key")
@@ -103,7 +97,7 @@ struct HyperPluginTests {
         (403, Self.dashboardHTML, Self.dashboardURL),
         (302, Self.landingHTML, Self.landingURL),
         (200, Self.landingHTML, Self.landingURL),
-    ], Self.engines)
+    ], BundledPluginTestSupport.engines)
     func `expired session is rejected before API fallback`(
         fixture: (Int, String, String),
         engine: ProviderPluginEngineKind) async throws
@@ -119,7 +113,7 @@ struct HyperPluginTests {
         (403, Self.dashboardHTML, Self.dashboardURL),
         (302, Self.landingHTML, Self.landingURL),
         (200, Self.landingHTML, Self.landingURL),
-    ], Self.engines)
+    ], BundledPluginTestSupport.engines)
     func `web only never falls back to configured key`(
         fixture: (Int, String, String),
         engine: ProviderPluginEngineKind) async
@@ -137,7 +131,7 @@ struct HyperPluginTests {
     @Test(arguments: [
         (ProviderCookieSource.manual, "Paste a fresh Cookie header in Settings"),
         (ProviderCookieSource.auto, "Sign in again at hyper.charm.land"),
-    ], Self.engines)
+    ], BundledPluginTestSupport.engines)
     func `expired session guidance matches the cookie source`(
         expected: (ProviderCookieSource, String),
         engine: ProviderPluginEngineKind) async
@@ -153,7 +147,7 @@ struct HyperPluginTests {
         } catch { Issue.record("Unexpected error: \(error)") }
     }
 
-    @Test(arguments: Self.engines)
+    @Test(arguments: BundledPluginTestSupport.engines)
     func `dashboard without a balance card fails closed instead of guessing`(engine: ProviderPluginEngineKind) async {
         let body = """
         <html><body><a href="/teams/\(Self.teamID)/dashboard">Dashboard</a>
@@ -168,7 +162,7 @@ struct HyperPluginTests {
         } catch { Issue.record("Unexpected error: \(error)") }
     }
 
-    @Test(arguments: Self.engines)
+    @Test(arguments: BundledPluginTestSupport.engines)
     func `dashboard balance rejects a numeric prefix of malformed text`(engine: ProviderPluginEngineKind) async {
         do {
             _ = try await Self.fetch(
@@ -191,7 +185,7 @@ struct HyperPluginTests {
         #"{"balance":1e400}"#,
         "null",
         "[]"
-    ], Self.engines)
+    ], BundledPluginTestSupport.engines)
     func `malformed API balances fail closed`(
         body: String, engine: ProviderPluginEngineKind) async
     {
@@ -210,7 +204,7 @@ struct HyperPluginTests {
         (429, .rateLimited),
         (503, .providerUnavailable),
         (404, .apiFailure)
-    ], Self.engines)
+    ], BundledPluginTestSupport.engines)
     func `HTTP errors are classified without exposing response or key`(
         fixture: (Int, ProviderFetchClassifiedError.Kind), engine: ProviderPluginEngineKind) async
     {
@@ -225,7 +219,7 @@ struct HyperPluginTests {
         } catch { Issue.record("Unexpected error: \(error)") }
     }
 
-    @Test(arguments: Self.engines)
+    @Test(arguments: BundledPluginTestSupport.engines)
     func `no credentials produce guidance without HTTP`(engine: ProviderPluginEngineKind) async {
         do {
             _ = try await Self.fetch(engine: engine, key: "", expectedRequests: [])
@@ -271,7 +265,7 @@ struct HyperPluginTests {
         apiStatus: Int = 200,
         expectedRequests: [String]? = nil) async throws -> UsageSnapshot
     {
-        let rejected = HyperRejectionRecorder()
+        let rejected = Counter()
         let requests = HyperRequestRecorder()
         let source = cookieSource ?? (cookie == nil ? .off : .manual)
         let expectsSession = cookie?.isEmpty == false && mode != .api && source != .off
@@ -307,7 +301,7 @@ struct HyperPluginTests {
             sourceMode: mode, cookieSource: source,
             cookieInvalidator: { domain in
                 #expect(domain == "hyper.charm.land")
-                rejected.record()
+                rejected.increment()
             },
             cookieResolver: { provider, domain in
                 #expect(mode != .api)
@@ -317,22 +311,12 @@ struct HyperPluginTests {
                 return cookie
             })
         #expect(result.sourceLabel == (sessionSucceeded ? "web" : "api"))
-        #expect(rejected.count == (expectsSession && !sessionSucceeded ? 1 : 0))
+        #expect(rejected.value == (expectsSession && !sessionSucceeded ? 1 : 0))
         if let expectedRequests {
             #expect(requests.urls == expectedRequests)
         }
         return result.usage
     }
-}
-
-private final class HyperRejectionRecorder: @unchecked Sendable {
-    private let lock = NSLock()
-    private var value = 0
-    var count: Int {
-        self.lock.withLock { self.value }
-    }
-
-    func record() { self.lock.withLock { self.value += 1 } }
 }
 
 private final class HyperRequestRecorder: @unchecked Sendable {

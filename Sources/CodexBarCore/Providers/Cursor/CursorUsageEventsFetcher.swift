@@ -543,8 +543,7 @@ struct CursorUsageEventsFetcher: Sendable {
         for event in events {
             guard event.validTimestampMS != nil else { continue }
             sawValidEvent = true
-            guard let cents = event.chargedCents else { return nil }
-            guard cents >= 0 else { return nil }
+            guard let cents = event.chargedCents, cents >= 0 else { return nil }
             let nextTotal = totalCents + cents
             guard nextTotal.isFinite else { return nil }
             totalCents = nextTotal
@@ -747,7 +746,8 @@ struct CursorUsageEventsFetcher: Sendable {
     /// disjointly, so the original counters are preserved for the Claude fallback.
     /// Cursor emits dotted Claude aliases such as "claude-4.5-sonnet"; the bundled
     /// Claude catalog keys on "claude-sonnet-4-5", so the alias order is swapped before
-    /// that lookup.
+    /// that lookup. Grok models then try the models.dev `xai` catalog with disjoint counters,
+    /// and finally bundled xAI and Cursor Composer list prices for exact model IDs.
     private static func estimatedListPriceCents(
         for usage: CursorEventTokenUsage,
         eventDate: Date,
@@ -775,6 +775,31 @@ struct CursorUsageEventsFetcher: Sendable {
             outputTokens: usage.outputTokens,
             pricingDate: eventDate,
             modelsDevCatalog: modelsDevCatalog)
+        {
+            return usd * 100
+        }
+        // Provider-specific by design: Cursor Grok usage events are priced from models.dev's xAI
+        // catalog after Codex/Claude miss; this is an estimate route, not Grok provider ownership.
+        if model.hasPrefix("grok-"),
+           let usd = CostUsagePricing.providerCostUSD(
+               providerID: "xai",
+               model: model,
+               inputTokens: usage.inputTokens,
+               cachedInputTokens: usage.cacheReadTokens,
+               cacheWriteInputTokens: usage.cacheWriteTokens,
+               outputTokens: usage.outputTokens,
+               pricingDate: eventDate,
+               catalog: modelsDevCatalog,
+               customPricing: .empty)
+        {
+            return usd * 100
+        }
+        if let usd = CursorBundledListPricing.costUSD(
+            model: model,
+            inputTokens: usage.inputTokens,
+            cacheReadTokens: usage.cacheReadTokens,
+            cacheWriteTokens: usage.cacheWriteTokens,
+            outputTokens: usage.outputTokens)
         {
             return usd * 100
         }
