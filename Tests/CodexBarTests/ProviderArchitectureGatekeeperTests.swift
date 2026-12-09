@@ -156,9 +156,9 @@ struct ProviderArchitectureGatekeeperTests {
             Self.hash(descriptor.branding.burnDownWidgetColor, into: &burnDownFingerprint)
         }
 
-        // TrustedRouter extends the audited palette without changing existing provider colors.
-        #expect(widgetFingerprint == 1_688_303_607_022_776_362)
-        #expect(burnDownFingerprint == 7_370_152_328_349_125_313)
+        // Morse extends the audited palette without changing existing provider colors.
+        #expect(widgetFingerprint == 13_058_425_145_569_973_681)
+        #expect(burnDownFingerprint == 7_212_788_088_786_106_237)
     }
 
     @Test
@@ -204,7 +204,7 @@ struct ProviderArchitectureGatekeeperTests {
             .perplexity,
             .warp, .kilo, .mistral, .deepseek, .deepinfra, .qoder, .chutes, .longcat, .litellm, .bifrost, .manus,
             .mimo, .neuralwatt, .abacus, .v0, .llmman, .aixy, .raycast, .workbuddy, .claudeplatform, .abliteration,
-            .googledeveloper, .trustedrouter,
+            .googledeveloper, .trustedrouter, .morse,
         ])
         #if os(macOS)
         // Antigravity and Muse use bounded local usage readers.
@@ -1595,7 +1595,7 @@ struct ProviderArchitectureGatekeeperTests {
     private static let allowedProviderConstructs: [AllowedProviderConstruct] = [
         AllowedProviderConstruct(
             path: "Sources/CodexBar/Menu/MenuBarLayout.swift",
-            anchor: "let windows = provider == .cursor",
+            anchor: "provider == .cursor",
             expectedProviderIDs: ["cursor"],
             expectedReferenceCount: 1,
             expectedReferenceFingerprint: ["cursor@0"],
@@ -3227,9 +3227,9 @@ struct ProviderArchitectureGatekeeperTests {
             occurrence: 2,
             anchor: "if provider == .codex || provider == .claude {",
             expectedProviderIDs: ["claude", "codex"],
-            expectedReferenceCount: 2,
-            expectedReferenceFingerprint: ["claude@0", "codex@0"],
-            reason: "Codex and Claude project totals merge native-ledger and Pi contributions before publication."),
+            expectedReferenceCount: 5,
+            expectedReferenceFingerprint: ["claude@0", "codex@0", "claude@10", "claude@19", "codex@19"],
+            reason: "Codex and Claude merge Pi projects; Claude keeps Pi outside declared account ownership."),
         AllowedProviderConstruct(
             path: "Sources/CodexBarCore/CostUsageFetcher.swift",
             anchor: "if provider == .vertexai,",

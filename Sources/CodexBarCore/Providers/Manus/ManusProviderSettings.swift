@@ -1,14 +1,6 @@
 import Foundation
 
-public struct ManusProviderSettings: ProviderCookieSettings {
-    public let cookieSource: ProviderCookieSource
-    public let manualCookieHeader: String?
-
-    public init(cookieSource: ProviderCookieSource, manualCookieHeader: String?) {
-        self.cookieSource = cookieSource
-        self.manualCookieHeader = manualCookieHeader
-    }
-}
+public typealias ManusProviderSettings = CookieHeaderProviderSettings<ManusProviderSettingsKey>
 
 public enum ManusProviderSettingsKey: ProviderSettingsSectionKey {
     public static let providerID = ProviderInstanceID.manus
