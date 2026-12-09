@@ -3,8 +3,8 @@ set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 MAX_BYTES=$((2 * 1024 * 1024))
-# Audited size of pristine QuickJS-NG v0.17.0; do not trim vendored upstream source to fit the default.
-QUICKJS_MAX_BYTES=2148068
+# Audited size of pristine QuickJS-NG v0.18.0; do not trim vendored upstream source to fit the default.
+QUICKJS_MAX_BYTES=2151165
 failures=0
 tracked_files=0
 declare -a blob_paths=()
