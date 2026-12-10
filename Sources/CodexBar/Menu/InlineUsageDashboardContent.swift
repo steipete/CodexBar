@@ -712,17 +712,26 @@ struct InlineUsageDashboardContent: View {
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
+    private var kpiRows: [(first: InlineUsageDashboardModel.KPI, second: InlineUsageDashboardModel.KPI?)] {
+        stride(from: 0, to: self.model.kpis.count, by: 2).map { index in
+            let second = index + 1 < self.model.kpis.count ? self.model.kpis[index + 1] : nil
+            return (first: self.model.kpis[index], second: second)
+        }
+    }
+
     private var kpis: some View {
-        LazyVGrid(
-            columns: [
-                GridItem(.flexible(minimum: 118), alignment: .leading),
-                GridItem(.flexible(minimum: 100), alignment: .leading),
-            ],
-            alignment: .leading,
-            spacing: 6)
-        {
-            ForEach(Array(self.model.kpis.enumerated()), id: \.offset) { _, kpi in
-                KPIBlock(title: kpi.title, value: kpi.value, emphasis: kpi.emphasis)
+        VStack(alignment: .leading, spacing: 6) {
+            ForEach(Array(self.kpiRows.enumerated()), id: \.offset) { _, row in
+                HStack(alignment: .top, spacing: 8) {
+                    KPIBlock(title: row.first.title, value: row.first.value, emphasis: row.first.emphasis)
+                    if let second = row.second {
+                        KPIBlock(title: second.title, value: second.value, emphasis: second.emphasis)
+                    } else {
+                        Color.clear
+                            .frame(maxWidth: .infinity, maxHeight: 0)
+                            .accessibilityHidden(true)
+                    }
+                }
             }
         }
     }
@@ -772,6 +781,7 @@ struct InlineUsageDashboardContent: View {
                     .font(.caption)
                     .foregroundStyle(MenuHighlightStyle.secondary(self.isHighlighted))
                     .lineLimit(1)
+                    .fixedSize(horizontal: false, vertical: true)
             }
         }
     }

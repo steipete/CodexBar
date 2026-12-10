@@ -53,15 +53,66 @@ struct InlineUsageDashboardLayoutTests {
         }
     }
 
+    @Test
+    func `five KPI dashboard measures strictly taller than four KPI dashboard at height one`() {
+        let width: CGFloat = 296
+        let detailLines = [
+            "Top model: claude-sonnet-4",
+            "30d requests: 456 requests",
+            "Estimated from local logs",
+        ]
+        let fourKPIs: [InlineUsageDashboardModel.KPI] = [
+            .init(title: "Today", value: "$1.23", emphasis: true),
+            .init(title: "30d cost", value: "$45.67", emphasis: false),
+            .init(title: "30d tokens", value: "12.3M", emphasis: false),
+            .init(title: "Requests", value: "456", emphasis: false),
+        ]
+        var fiveKPIs = fourKPIs
+        fiveKPIs.insert(.init(title: "Metered", value: "$12.34", emphasis: true), at: 0)
+
+        let fourView = InlineUsageDashboardContent(
+            model: Self.model(kpis: fourKPIs, detailLines: detailLines),
+            showsChart: false)
+            .frame(width: width, alignment: .leading)
+        let fiveView = InlineUsageDashboardContent(
+            model: Self.model(kpis: fiveKPIs, detailLines: detailLines),
+            showsChart: false)
+            .frame(width: width, alignment: .leading)
+        let fiveWithoutDetailsView = InlineUsageDashboardContent(
+            model: Self.model(kpis: fiveKPIs, detailLines: []),
+            showsChart: false)
+            .frame(width: width, alignment: .leading)
+
+        let fourMeasured = MenuHostingView(rootView: fourView).measuredFittingHeight(width: width)
+        let fiveMeasured = MenuHostingView(rootView: fiveView).measuredFittingHeight(width: width)
+        let fiveWithoutDetailsMeasured = MenuHostingView(rootView: fiveWithoutDetailsView)
+            .measuredFittingHeight(width: width)
+        let fiveIdeal = NSHostingController(rootView: fiveView)
+            .sizeThatFits(in: CGSize(width: width, height: .greatestFiniteMagnitude)).height
+
+        #expect(fiveMeasured > fourMeasured)
+        #expect(fiveMeasured > fiveWithoutDetailsMeasured)
+        #expect(abs(fiveMeasured - fiveIdeal) <= 1)
+    }
+
     private static func model(title: String) -> InlineUsageDashboardModel {
-        InlineUsageDashboardModel(
-            accessibilityLabel: "Synthetic statistics",
-            valueStyle: .tokens,
+        Self.model(
             kpis: [
                 .init(title: L("Latest tokens"), value: "1K", emphasis: false),
                 .init(title: title, value: "2K", emphasis: false),
             ],
-            points: [],
             detailLines: [])
+    }
+
+    private static func model(
+        kpis: [InlineUsageDashboardModel.KPI],
+        detailLines: [String]) -> InlineUsageDashboardModel
+    {
+        InlineUsageDashboardModel(
+            accessibilityLabel: "Synthetic statistics",
+            valueStyle: .tokens,
+            kpis: kpis,
+            points: [],
+            detailLines: detailLines)
     }
 }
