@@ -732,7 +732,7 @@ struct UsageFormatterTests {
         #expect(exchange.rate(for: "UAH") == 44.86)
         let stored = defaults.dictionary(forKey: "CodexBar.CurrencyExchangeRates") as? [String: Double]
         #expect(stored?["EUR"] == 0.9)
-        #expect(stored?["UAH"] == 44.86)
+        #expect(stored?["UAH"] == nil)
         #expect(defaults.object(forKey: "CodexBar.CurrencyExchangeLastFetch") == nil)
     }
 
@@ -758,6 +758,40 @@ struct UsageFormatterTests {
         await exchange.fetchLatestRatesIfNeeded(preferredCurrencyCode: "UAH")
         #expect(exchange.rate(for: "UAH") == 2.0)
         #expect(defaults.object(forKey: "CodexBar.CurrencyExchangeLastFetch") != nil)
+    }
+
+    @Test
+    func `rate refresh drops unusable rates`() async {
+        let defaults = InMemoryUserDefaults()
+        let exchange = CurrencyExchange(defaults: defaults, loadData: { request in
+            let body = Data(#"{"result":"success","rates":{"USD":1,"EUR":0.9,"GBP":0,"JPY":-150}}"#.utf8)
+            return (body, HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!)
+        })
+        await exchange.fetchLatestRatesIfNeeded(preferredCurrencyCode: "EUR")
+        #expect(exchange.rate(for: "EUR") == 0.9)
+        #expect(exchange.rate(for: "GBP") == 0.79)
+        #expect(exchange.rate(for: "JPY") == 154.0)
+        let stored = defaults.dictionary(forKey: "CodexBar.CurrencyExchangeRates") as? [String: Double]
+        #expect(stored == ["USD": 1, "EUR": 0.9])
+    }
+
+    @Test(arguments: [
+        (200, #"{"result":"success","rates":{"USD":1,"GBP":0.75}}"#), // no EUR
+        (200, #"{"result":"success","rates":"#), // malformed
+        (503, #"{"result":"success","rates":{"USD":1,"EUR":0.9}}"#),
+    ])
+    func `rate refresh ignores an unusable second source response`(status: Int, body: String) async {
+        let defaults = InMemoryUserDefaults()
+        let exchange = CurrencyExchange(defaults: defaults, loadData: { request in
+            guard let url = request.url, url.host != "open.er-api.com" else { throw URLError(.timedOut) }
+            return (
+                Data(body.utf8),
+                HTTPURLResponse(url: url, statusCode: status, httpVersion: nil, headerFields: nil)!)
+        })
+        await exchange.fetchLatestRatesIfNeeded(preferredCurrencyCode: "EUR")
+        #expect(exchange.rate(for: "EUR") == 0.92)
+        #expect(exchange.rate(for: "GBP") == 0.79)
+        #expect(defaults.dictionary(forKey: "CodexBar.CurrencyExchangeRates") == nil)
     }
 
     @Test

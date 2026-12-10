@@ -69,6 +69,8 @@ public final class CurrencyExchange: @unchecked Sendable {
     private let defaults: UserDefaults
     private let loadData: DataLoader
     private var rates = Dictionary(uniqueKeysWithValues: CurrencyExchange.currencies.map { ($0.code, $0.rate) })
+    /// Rates that came from a source, without the built-in ones. This is what gets persisted.
+    private var fetchedRates: [String: Double] = [:]
     private var lastFetchTime: Date?
 
     private static let userDefaultsKey = "CodexBar.CurrencyExchangeRates"
@@ -86,6 +88,7 @@ public final class CurrencyExchange: @unchecked Sendable {
         self.defaults = defaults
         self.loadData = loadData
         if let cached = defaults.dictionary(forKey: Self.userDefaultsKey) as? [String: Double] {
+            self.fetchedRates = cached
             self.rates.merge(cached) { _, new in new }
         }
         self.lastFetchTime = defaults.object(forKey: Self.lastFetchKey) as? Date
@@ -145,14 +148,16 @@ public final class CurrencyExchange: @unchecked Sendable {
             // A source that omits a supported currency must not mark the whole table fresh, or that
             // currency would keep its old rate for 24 hours after the primary source recovers.
             let fetchTime = Self.supportedCurrencies.allSatisfy { newRates[$0] != nil } ? Date() : nil
-            // Persist the merged table so currencies a source omits keep their last known rate.
-            let merged = self.lock.withLock {
+            // Persist fetched rates only. Storing the built-in table too would let its old values
+            // override corrected ones shipped in a later release.
+            let fetched = self.lock.withLock {
                 self.rates.merge(newRates) { _, new in new }
+                self.fetchedRates.merge(newRates) { _, new in new }
                 if let fetchTime { self.lastFetchTime = fetchTime }
-                return self.rates
+                return self.fetchedRates
             }
 
-            self.defaults.set(merged, forKey: Self.userDefaultsKey)
+            self.defaults.set(fetched, forKey: Self.userDefaultsKey)
             if let fetchTime { self.defaults.set(fetchTime, forKey: Self.lastFetchKey) }
             return
         }
@@ -169,7 +174,8 @@ public final class CurrencyExchange: @unchecked Sendable {
               (response as? HTTPURLResponse)?.statusCode == 200,
               let decoded = try? JSONDecoder().decode(ExchangeResponse.self, from: data),
               decoded.result == "success",
-              let rates = decoded.rates, !rates.isEmpty
+              let rates = decoded.rates?.filter({ $0.value.isFinite && $0.value > 0 }),
+              rates["EUR"] != nil
         else { return nil }
         return rates
     }
