@@ -26,6 +26,8 @@ struct FactorySwitcherWeeklyTests {
             showUsed: showUsed) == (showUsed ? 100 : 0))
     }
 
+    /// Preserves switcherWeeklyWindow's pre-existing fallback (secondary ?? primary) when no
+    /// 7-day standard window exists, keeping the switcher bar visible on primary instead of Core.
     @Test
     func `missing standard weekly falls back to primary not core`() {
         let snapshot = Self.snapshot(weeklyUsed: nil, coreUsed: 100)

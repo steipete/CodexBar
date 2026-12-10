@@ -9,7 +9,8 @@ extension UsageSnapshot {
         // Keep the existing provider-specific fallback for providers without a weekly allowance.
         switch provider {
         case .factory:
-            // Factory prefers secondary window
+            // Intentional fallback when no standard 7-day lane exists (legacy plans or missing
+            // secondary): preserve the existing bar fallback (secondary ?? primary) instead of nil.
             return self.secondary ?? self.primary
         case .perplexity:
             return self.automaticPerplexityWindow()
@@ -49,7 +50,7 @@ extension UsageSnapshot {
                     !named.id.hasPrefix("claude-weekly-scoped-") && named.id != "claude-routines"
                 case .factory:
                     // Core is a separate pool shown on the detail card, not account Weekly.
-                    !named.id.hasPrefix("factory-core-")
+                    !FactoryStatusSnapshot.isCoreWindowID(named.id)
                 default:
                     true
                 }
