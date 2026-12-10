@@ -142,15 +142,18 @@ public final class CurrencyExchange: @unchecked Sendable {
 
         for source in Self.rateSources {
             guard let newRates = await self.fetchRates(from: source.url, timeout: source.timeout) else { continue }
+            // A source that omits a supported currency must not mark the whole table fresh, or that
+            // currency would keep its old rate for 24 hours after the primary source recovers.
+            let fetchTime = Self.supportedCurrencies.allSatisfy { newRates[$0] != nil } ? Date() : nil
             // Persist the merged table so currencies a source omits keep their last known rate.
             let merged = self.lock.withLock {
                 self.rates.merge(newRates) { _, new in new }
-                self.lastFetchTime = Date()
+                if let fetchTime { self.lastFetchTime = fetchTime }
                 return self.rates
             }
 
             self.defaults.set(merged, forKey: Self.userDefaultsKey)
-            self.defaults.set(Date(), forKey: Self.lastFetchKey)
+            if let fetchTime { self.defaults.set(fetchTime, forKey: Self.lastFetchKey) }
             return
         }
         // All sources failed: keep using fallback / cached rates.

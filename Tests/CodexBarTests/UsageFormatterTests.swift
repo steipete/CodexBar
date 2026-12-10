@@ -733,6 +733,31 @@ struct UsageFormatterTests {
         let stored = defaults.dictionary(forKey: "CodexBar.CurrencyExchangeRates") as? [String: Double]
         #expect(stored?["EUR"] == 0.9)
         #expect(stored?["UAH"] == 44.86)
+        #expect(defaults.object(forKey: "CodexBar.CurrencyExchangeLastFetch") == nil)
+    }
+
+    @Test
+    func `rate refresh asks the recovered primary for currencies the second source omitted`() async {
+        final class Primary: @unchecked Sendable { var isUp = false }
+        let primary = Primary()
+        let defaults = InMemoryUserDefaults()
+        let full = Dictionary(uniqueKeysWithValues: CurrencyExchange.supportedCurrencies.map { ($0, 2.0) })
+        let exchange = CurrencyExchange(defaults: defaults, loadData: { request in
+            guard let url = request.url else { throw URLError(.badURL) }
+            let isPrimary = url.host == "open.er-api.com"
+            if isPrimary, !primary.isUp { throw URLError(.timedOut) }
+            let rates = isPrimary ? full : ["USD": 1.0, "EUR": 0.9]
+            let body = try JSONSerialization.data(withJSONObject: ["result": "success", "rates": rates])
+            return (body, HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil)!)
+        })
+        await exchange.fetchLatestRatesIfNeeded(preferredCurrencyCode: "UAH")
+        #expect(exchange.rate(for: "EUR") == 0.9)
+        #expect(exchange.rate(for: "UAH") == 44.86)
+
+        primary.isUp = true
+        await exchange.fetchLatestRatesIfNeeded(preferredCurrencyCode: "UAH")
+        #expect(exchange.rate(for: "UAH") == 2.0)
+        #expect(defaults.object(forKey: "CodexBar.CurrencyExchangeLastFetch") != nil)
     }
 
     @Test
