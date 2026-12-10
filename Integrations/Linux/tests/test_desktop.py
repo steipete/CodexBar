@@ -33,7 +33,8 @@ with (root/'calls.jsonl').open('a') as log: log.write(json.dumps({'pid':os.getpi
 time.sleep(state.get('delay',0))
 if state.get('invalid') or state.get('failProvider')==provider: print('broken'); sys.exit(1)
 if args[0]=='cost':
- print(json.dumps([{'provider':'codex','historyCoverageIsEstablished':True,'last30DaysCostUSD':12,
+ print(json.dumps([{'provider':'codex','historyCoverageIsEstablished':not state.get('partialCost',False),
+ 'last30DaysCostUSD':state.get('costMonth',12),
  'daily':[{'date':datetime.date.today().isoformat(),'totalCost':3}], 'totals':{'inputTokens':100}}]))
 else:
  usage=state.get('usage',{'identity':{'accountEmail':'private@example.com'},
@@ -67,8 +68,8 @@ else:
             self.fail(result.stderr + result.stdout)
         return json.loads(result.stdout) if result.stdout.strip() else {}
 
-    def wait_for(self, predicate):
-        end = time.monotonic() + 12
+    def wait_for(self, predicate, timeout=12):
+        end = time.monotonic() + timeout
         last = {}
         while time.monotonic() < end:
             if self.process.poll() is not None:
@@ -225,6 +226,26 @@ else:
         value = self.wait_for(lambda value: bool(value.get('spending')) and not value['costBusy'])
         self.assertEqual(value['costError'], '')
         self.assertEqual(value['spending'][0]['month'], 12)
+
+    def test_manual_spending_refresh_continues_partial_codex_history(self):
+        state = self.root / 'state.json'
+        state.write_text('{"partialCost":true,"costMonth":4}')
+        self.client('--snapshot', '--with-spending')
+        initial = self.wait_for(lambda value: value.get('spending') and not value['costBusy'])
+        self.assertFalse(initial.get('costRetryPending'))
+
+        self.client('--refresh')
+        partial = self.wait_for(lambda value: value.get('spending') and value['spending'][0]['month'] == 4
+                                and not value['costBusy'] and value.get('costRetryPending'))
+        self.assertEqual(partial['costError'], '')
+
+        state.write_text('{"costMonth":12}')
+        finished = self.wait_for(lambda value: value.get('spending') and value['spending'][0]['month'] == 12
+                                 and not value['costBusy'], timeout=75)
+        self.assertFalse(finished['costRetryPending'])
+        calls = [json.loads(line)['args'] for line in (self.root / 'calls.jsonl').read_text().splitlines()]
+        self.assertEqual([args for args in calls if args[0] == 'cost'],
+                         [['cost', '--provider', 'both', '--format', 'json', '--days', '30']] * 3)
 
     def test_bar_detail_caps_and_pace_are_independent_preferences(self):
         usage = {'primary': {'usedPercent': 63, 'windowMinutes': 300, 'resetsAt': '2030-01-01T05:00:00Z'},

@@ -1,0 +1,2 @@
+After one Refresh button click: 0.1 seconds {'costBusy': False, 'costRetryPending': True, 'costError': ''} month 4
+After automatic continuation: 60.1 seconds {'costBusy': False, 'costRetryPending': False, 'costError': ''} month 12
