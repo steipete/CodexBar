@@ -78,6 +78,32 @@ TestCase {
         tryVerify(function() { return shown("Cost across accounts"); });
         grabImage(view.contentItem).save("quick-view-synthetic.png");
     }
+    function test_overviewShowsAntigravityWeeklyPools() {
+        const previousEntries = desktop.entries;
+        const antigravity = {
+            provider: "antigravity", accountLabel: "", windows: [
+                {label: "Gemini 5-hour", minutes: 300, remaining: 97},
+                {label: "Claude/GPT weekly", minutes: 10080, remaining: 0},
+                {label: "Gemini weekly", minutes: 10080, remaining: 72}
+            ]
+        };
+        try {
+            view.selectedIndex = -1;
+            desktop.entries = previousEntries.concat([antigravity]);
+            verify(shown("Gemini weekly") && shown("Claude/GPT weekly"));
+            verify(shown("72% left") && shown("0% left") && shown("60% left"));
+            verify(!shown("97% left"));
+            desktop.settings = Object.assign({}, desktop.settings, {quotaDisplay: "used"});
+            verify(shown("28% used") && shown("100% used"));
+            desktop.entries = previousEntries.concat([Object.assign({}, antigravity, {
+                windows: antigravity.windows.filter(quota => quota.label !== "Claude/GPT weekly")
+            })]);
+            verify(shown("Gemini weekly"));
+            verify(!shown("Claude/GPT weekly"));
+        } finally {
+            desktop.entries = previousEntries;
+        }
+    }
     function test_tabQuotaFillMatchesDisplayPreference() {
         var fill = findChild(view.contentItem, "tabQuotaFill-0");
         verify(fill);
