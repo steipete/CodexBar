@@ -283,14 +283,11 @@ extension UsageMenuCardView.Model {
             return String(format: L("Cursor-metered: %@ (%@)"), amount, windowLabel.lowercased())
         }
         let grokBotLine: String? = (tokensOnly ? nil : snapshot.cursorGrokBot).map { spend in
-            let amount = UsageFormatter.convertedCostString(
-                spend.chargedUSD,
-                preferredCurrency: preferredCurrencyCode,
-                providerCurrency: snapshot.currencyCode)
-            let format = spend.requests == 1
-                ? L("Grok Bot: %@ charged · %d request (%@)")
-                : L("Grok Bot: %@ charged · %d requests (%@)")
-            return String(format: format, amount, spend.requests, windowLabel.lowercased())
+            Self.cursorGrokBotLine(
+                spend: spend,
+                preferredCurrencyCode: preferredCurrencyCode,
+                providerCurrencyCode: snapshot.currencyCode,
+                windowLabel: windowLabel)
         }
         let incompleteCount = CostUsageIncompleteRequests.sum(snapshot.daily.map(\.incompleteRequestCount))
         let todayIncompleteCount = snapshot.summary(forLastDays: 1, calendar: calendar).incompleteRequestCount
@@ -321,6 +318,22 @@ extension UsageMenuCardView.Model {
             hintLine: hints.isEmpty ? nil : hints.joined(separator: "\n"),
             errorLine: err,
             errorCopyText: (error?.isEmpty ?? true) ? nil : error)
+    }
+
+    static func cursorGrokBotLine(
+        spend: CursorGrokBotSpend,
+        preferredCurrencyCode: String,
+        providerCurrencyCode: String?,
+        windowLabel: String) -> String
+    {
+        let amount = UsageFormatter.convertedCostString(
+            spend.chargedUSD,
+            preferredCurrency: preferredCurrencyCode,
+            providerCurrency: providerCurrencyCode)
+        let format = spend.requests == 1
+            ? L("Grok Bot: %@ charged · %d request (%@)")
+            : L("Grok Bot: %@ charged · %d requests (%@)")
+        return String(format: format, amount, spend.requests, windowLabel.lowercased())
     }
 
     static func costWindowLine(

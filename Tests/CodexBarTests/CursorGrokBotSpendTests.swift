@@ -222,6 +222,41 @@ struct CursorGrokBotSpendTests {
     }
 
     @Test
+    @MainActor
+    func `inline cost summary renders Grok Bot breakdown when token section is disabled`() throws {
+        try CodexBarLocalizationOverride.$appLanguage.withValue("en") {
+            let absent = try Self.makeModel(
+                grokBot: nil,
+                costSummaryInlineEnabled: true,
+                tokenCostMenuSectionEnabled: false,
+                hasMeteredTotal: true)
+            let grokOnly = try Self.makeModel(
+                grokBot: CursorGrokBotSpend(chargedUSD: 0.25, requests: 1),
+                costSummaryInlineEnabled: true,
+                tokenCostMenuSectionEnabled: false,
+                hasMeteredTotal: false)
+
+            #expect(grokOnly.tokenUsage == nil)
+            let expectedLine = "Grok Bot: $0.25 charged · 1 request (last 30 days)"
+            #expect(grokOnly.inlineUsageDashboard?.detailLines.contains(expectedLine) == true)
+            #expect(absent.inlineUsageDashboard?.detailLines.contains { $0.contains("Grok Bot:") } == false)
+            #expect(absent.heightFingerprint(section: "card") != grokOnly.heightFingerprint(section: "card"))
+        }
+
+        try CodexBarLocalizationOverride.$appLanguage.withValue("de") {
+            let localized = try Self.makeModel(
+                grokBot: CursorGrokBotSpend(chargedUSD: 1.25, requests: 2),
+                costSummaryInlineEnabled: true,
+                tokenCostMenuSectionEnabled: false,
+                hasMeteredTotal: false)
+            #expect(localized.tokenUsage == nil)
+            let hasLocalizedLine = localized.inlineUsageDashboard?.detailLines
+                .contains { $0.contains("berechnet") && $0.contains("2 Anfragen") } == true
+            #expect(hasLocalizedLine)
+        }
+    }
+
+    @Test
     func `window provenance excludes Grok spend while the complete CLI payload includes it`() {
         let now = Date(timeIntervalSince1970: 1_796_200_000)
         let calendar = CostUsageBucketTimeZone.calendar(identifier: "UTC")
@@ -284,6 +319,8 @@ struct CursorGrokBotSpendTests {
     static func makeModel(
         grokBot: CursorGrokBotSpend?,
         showCost: Bool = true,
+        costSummaryInlineEnabled: Bool? = nil,
+        tokenCostMenuSectionEnabled: Bool? = nil,
         hasMeteredTotal: Bool = true) throws -> UsageMenuCardView.Model
     {
         let now = Date(timeIntervalSince1970: 1_796_200_000)
@@ -320,6 +357,8 @@ struct CursorGrokBotSpendTests {
             usageBarsShowUsed: true,
             resetTimeDisplayStyle: .countdown,
             tokenCostUsageEnabled: showCost,
+            costSummaryInlineEnabled: costSummaryInlineEnabled,
+            tokenCostMenuSectionEnabled: tokenCostMenuSectionEnabled,
             showOptionalCreditsAndExtraUsage: true,
             hidePersonalInfo: false,
             now: now))
