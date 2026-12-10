@@ -125,19 +125,19 @@ struct ClaudeResetWindowProgressSuffixTests {
     @Test
     func `parser ignores the window progress suffix after the reset time`() throws {
         var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = try #require(TimeZone(identifier: "Europe/Rome"))
+        calendar.timeZone = try #require(TimeZone(identifier: "Europe/Paris"))
         let now = try #require(calendar.date(from: DateComponents(
-            year: 2026, month: 12, day: 10, hour: 11, minute: 30)))
+            year: 2026, month: 3, day: 12, hour: 9, minute: 45)))
         let weeklyReset = try #require(calendar.date(from: DateComponents(
-            year: 2026, month: 12, day: 16, hour: 15)))
+            year: 2026, month: 3, day: 17, hour: 8)))
         let sessionReset = try #require(calendar.date(from: DateComponents(
-            year: 2026, month: 12, day: 10, hour: 16, minute: 20)))
+            year: 2026, month: 3, day: 12, hour: 13, minute: 30)))
 
         #expect(ClaudeStatusProbe.parseResetDate(
-            from: "Resets Dec 16 at 3pm (Europe/Rome) · day 1 of 7",
+            from: "Resets Mar 17 at 8am (Europe/Paris) · day 2 of 7",
             now: now) == weeklyReset)
         #expect(ClaudeStatusProbe.parseResetDate(
-            from: "Resets 4:20pm (Europe/Rome) · 31m of 5h",
+            from: "Resets 1:30pm (Europe/Paris) · 1h 15m of 5h",
             now: now) == sessionReset)
     }
 
@@ -145,15 +145,15 @@ struct ClaudeResetWindowProgressSuffixTests {
     func `status parse resolves reset dates when lines carry window progress`() throws {
         let sample = """
         Current session
-        ██████████████████████████████████████████████████   9% used
-        Resets 4:20pm (Europe/Rome) · 31m of 5h
+        ██████████████████████████████████████████████████   26% used
+        Resets 1:30pm (Europe/Paris) · 1h 15m of 5h
         Current week (all models)
-        ██████████████████████████████████████████████████   2% used
-        Resets Dec 16 at 3pm (Europe/Rome) · day 1 of 7
+        ██████████████████████████████████████████████████   14% used
+        Resets Mar 17 at 8am (Europe/Paris) · day 2 of 7
         """
         let snap = try ClaudeStatusProbe.parse(text: sample)
-        #expect(snap.primaryResetDescription == "Resets 4:20pm (Europe/Rome) · 31m of 5h")
-        #expect(snap.secondaryResetDescription == "Resets Dec 16 at 3pm (Europe/Rome) · day 1 of 7")
+        #expect(snap.primaryResetDescription == "Resets 1:30pm (Europe/Paris) · 1h 15m of 5h")
+        #expect(snap.secondaryResetDescription == "Resets Mar 17 at 8am (Europe/Paris) · day 2 of 7")
         #expect(ClaudeStatusProbe.parseResetDate(from: snap.secondaryResetDescription) != nil)
         #expect(ClaudeStatusProbe.parseResetDate(from: snap.primaryResetDescription) != nil)
     }
