@@ -2,7 +2,8 @@ import CodexBarCore
 
 @MainActor
 extension StatusItemController {
-    func runCodexLoginFlow() async {
+    /// - Returns: Whether the caller should run the user-initiated post-login refresh.
+    func runCodexLoginFlow() async -> Bool {
         // This menu action still follows the ambient Codex login behavior. Managed-account authentication is
         // implemented separately, but wiring add/switch/re-auth UI through that service needs its own account-aware
         // flow so this entry point does not silently change what "Switch Account" means for existing users.
@@ -20,7 +21,7 @@ extension StatusItemController {
         #else
         let result = await CodexLoginRunner.run(timeout: 120)
         #endif
-        guard !Task.isCancelled else { return }
+        guard !Task.isCancelled else { return false }
         self.loginPhase = .idle
         self.presentCodexLoginResult(result)
         let outcome = self.describe(result.outcome)
@@ -28,6 +29,8 @@ extension StatusItemController {
         self.loginLogger.info("Codex login", metadata: ["outcome": outcome, "length": "\(length)"])
         if case .success = result.outcome {
             self.postLoginNotification(for: .codex)
+            return true
         }
+        return false
     }
 }

@@ -155,7 +155,9 @@ extension CostUsageScanner {
         var unkeyedRows: [ClaudeUsageRow] = []
         let fallbackSessionKey = Self.claudeFallbackSessionKey(filePath: fileURL.path)
 
-        let maxLineBytes = 512 * 1024
+        // Assistant lines carrying large tool inputs (Write/Edit bodies) routinely exceed 512 KB; truncated lines
+        // are skipped below, so the cap must stay above realistic sizes or their usage is silently lost.
+        let maxLineBytes = 16 * 1024 * 1024
         // Keep the full line so usage at the tail isn't dropped on large tool outputs.
         let prefixBytes = maxLineBytes
         let costScale = 1_000_000_000.0

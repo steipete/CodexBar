@@ -623,8 +623,9 @@ extension CostUsageScanner.ClaudeUsageRow {
 /// Claude and Vertex retain their transcript cache. Codex deliberately has no route
 /// through this JSON I/O boundary; its only persistence authority is `CostUsageStore`.
 enum CostUsageClaudeCacheIO {
-    /// v8 retains provider identity and unknown cache-write durations; older artifacts rebuild from transcripts.
-    private static let schemaVersion = 8
+    /// v8 retains provider identity and unknown cache-write durations; v9 recounts assistant lines larger than
+    /// 512 KB that earlier parsers skipped. Older artifacts rebuild from transcripts.
+    private static let schemaVersion = 9
 
     #if DEBUG
     @TaskLocal static var readForTesting: (@Sendable (URL, Data.ReadingOptions) -> Data?)?

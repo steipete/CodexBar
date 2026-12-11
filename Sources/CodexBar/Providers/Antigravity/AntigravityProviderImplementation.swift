@@ -123,6 +123,5 @@ struct AntigravityProviderImplementation: ProviderImplementation {
     @MainActor
     func runLoginFlow(context: ProviderLoginContext) async -> Bool {
         await context.controller.runAntigravityLoginFlow()
-        return false
     }
 }

@@ -14,6 +14,10 @@
 - Google Developer Program: combine applied, unexpired monthly credit grants so renewals keep showing the spendable balance and its next expiry (#5404, #5310). Thanks @trendelkamp!
 - Claude: stop re-encoding unchanged local cost reports on progress-only refreshes, which caused long CPU spikes with large histories (#5403, #5108). Thanks @tkafka and @gg3971!
 - Qoder: show Teams organization balances when member credits are empty, preserve plan refresh dates, and select available credits automatically (#5140, #5103). Thanks @gushan1wood!
+- Antigravity: the refresh after Google login now runs as a user-initiated request that replaces in-flight work, instead of a background request that could join a refresh started with the old credentials and keep showing the previous account.
+- Codex: menu login only triggers the post-login refresh when `codex login` succeeds.
+- Codex: bare usage rows from `codex exec`/headless rollouts keep cached input inside total input like `token_count` events, fixing undercounted tokens and cost, and bucket days with the configured calendar.
+- Claude: assistant transcript lines larger than 512 KB (large tool inputs) are no longer skipped when counting local tokens; the Claude cost cache rebuilds once to recount them.
 
 ## 0.86.0 — 2026-12-08
 

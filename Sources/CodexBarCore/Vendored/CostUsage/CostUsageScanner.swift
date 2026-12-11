@@ -3902,8 +3902,11 @@ enum CostUsageScanner {
 
         let cachedTokens = Self.codexBareUsageInt(
             usage, keys: ["cached_input_tokens", "cache_read_input_tokens", "cached_tokens"]) ?? 0
-        let billedInput = max(0, inputTokens - cachedTokens)
-        guard billedInput > 0 || outputTokens > 0 || cachedTokens > 0 else { return nil }
+        // Same contract as token_count events: Codex packs store input INCLUDING cached reads, and pricing/total
+        // math treats cached as a subset. Subtracting here double-discounted cached input (#3120 regression).
+        let totalInput = max(0, inputTokens)
+        let cached = min(max(0, cachedTokens), totalInput)
+        guard totalInput > 0 || outputTokens > 0 else { return nil }
 
         func modelEvidence(_ container: [String: Any]?) -> String? {
             Self.codexModelEvidence(container?["model"] as? String)
@@ -3912,8 +3915,8 @@ enum CostUsageScanner {
 
         return (
             CostUsageCodexTotals(
-                input: billedInput,
-                cached: cachedTokens,
+                input: totalInput,
+                cached: cached,
                 output: outputTokens,
                 reasoning: nil),
             modelEvidence(obj) ?? (obj["data"] as? [String: Any]).flatMap(modelEvidence))
@@ -4531,7 +4534,7 @@ enum CostUsageScanner {
 
         /// Counts one-shot codex exec / headless rollout rows whose usage object is not wrapped in the
         /// interactive event_msg/token_count envelope. Tokscale parity: accept OpenAI and completion-style
-        /// aliases, subtract cached input from billed input, and fall back to the last accepted timestamp
+        /// aliases, keep cached input as a subset of input, and fall back to the last accepted timestamp
         /// so timestamp-less responses remain attributable to the active day.
         func handleBareUsage(
             totals: CostUsageCodexTotals,
@@ -4541,7 +4544,8 @@ enum CostUsageScanner {
         {
             let resolvedTimestamp = timestamp ?? lastAcceptedTokenTimestamp
             guard let dayKey = resolvedTimestamp.flatMap({
-                Self.dayKeyFromTimestamp($0) ?? Self.dayKeyFromParsedISO($0)
+                Self.dayKeyFromTimestamp($0, calendar: range.calendar)
+                    ?? Self.dayKeyFromParsedISO($0, calendar: range.calendar)
             }) else { return false }
 
             // A counted request between two observations means they are not adjacent mirrors.

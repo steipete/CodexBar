@@ -171,7 +171,7 @@ struct CostUsageScannerClaudeCacheUpgradeTests {
 
         let savedCache = CostUsageClaudeCacheIO.load(provider: provider, cacheRoot: env.cacheRoot)
         let savedMemo = try self.readMemo(at: memoURL)
-        #expect(savedCache.usage.version == 8)
+        #expect(savedCache.usage.version == 9)
         #expect(savedCache.usage.files.count == 1)
         #expect(savedCache.usage.files[path]?.claudeRows?.map(\.output).sorted() == [19, 100])
         #expect(savedCache.usage.files[path]?.claudeRows?.filter {
@@ -238,7 +238,7 @@ struct CostUsageScannerClaudeCacheUpgradeTests {
         #expect(work.transcriptParses == 1)
         #expect(work.incrementalTranscriptParses == 0)
         let saved = CostUsageClaudeCacheIO.load(provider: provider, cacheRoot: env.cacheRoot)
-        #expect(saved.usage.version == 8)
+        #expect(saved.usage.version == 9)
         let row = try #require(saved.usage.files[path]?.claudeRows?.first)
         #expect((row.isVertexAI == true) == (provider == .vertexai))
         #expect(row.cacheCreateUnknown == 100)
@@ -305,7 +305,7 @@ struct CostUsageScannerClaudeCacheUpgradeTests {
             costNanos: 611_593_000,
             costPriced: true)]
         cache.usage.days[dayKey]?[model]?[4] = 611_593_000
-        #expect(cache.usage.version == 8)
+        #expect(cache.usage.version == 9)
         try JSONEncoder().encode(cache).write(to: cacheURL)
         let cacheStamp = try #require(CostUsageClaudeFileStamp.read(at: cacheURL))
         var memo = try self.readMemo(at: memoURL)
@@ -557,7 +557,7 @@ struct CostUsageScannerClaudeCacheUpgradeTests {
         #expect(work.transcriptParses == 1)
         #expect(work.cacheEncodes == 1)
         let savedCache = CostUsageClaudeCacheIO.load(provider: .claude, cacheRoot: env.cacheRoot)
-        #expect(savedCache.usage.version == 8)
+        #expect(savedCache.usage.version == 9)
         #expect(savedCache.usage.files[path]?.claudeRows?.first?.isIncomplete == true)
         let savedMemo = try self.readMemo(at: memoURL)
         #expect(savedMemo.reportSemanticsVersion == CostUsageClaudeReportMemo.reportSemanticsVersion)
@@ -609,7 +609,7 @@ struct CostUsageScannerClaudeCacheUpgradeTests {
         let (fresh, _) = try load()
         let cacheURL = CostUsageClaudeCacheIO.cacheFileURL(provider: .claude, cacheRoot: env.cacheRoot)
         var cache = CostUsageClaudeCacheIO.load(provider: .claude, cacheRoot: env.cacheRoot)
-        #expect(cache.usage.version == 8)
+        #expect(cache.usage.version == 9)
         #expect(cache.sourceProjectPaths.count == cache.usage.files.count)
         cache.usage.version = 5
         cache.sourceProjectPaths = [:]
@@ -623,7 +623,7 @@ struct CostUsageScannerClaudeCacheUpgradeTests {
         #expect(upgraded.projects == fresh.projects)
         #expect(upgraded.projects.map(\.name) == ["alpha", "beta"])
         let saved = CostUsageClaudeCacheIO.load(provider: .claude, cacheRoot: env.cacheRoot)
-        #expect(saved.usage.version == 8)
+        #expect(saved.usage.version == 9)
         #expect(Set(saved.sourceProjectPaths.values.flatMap(\.values))
             == ["/Users/test/projects/alpha", "/Users/test/projects/beta"])
 

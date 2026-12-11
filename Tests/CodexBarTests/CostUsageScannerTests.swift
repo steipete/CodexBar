@@ -678,7 +678,7 @@ struct CostUsageScannerTests {
     }
 
     @Test
-    func `codex bare usage rows count exec aliases with cached input subtraction`() throws {
+    func `codex bare usage rows keep cached input inside total input like token_count events`() throws {
         let env = try CostUsageTestEnvironment()
         defer { env.cleanup() }
 
@@ -716,9 +716,39 @@ struct CostUsageScannerTests {
         let parsed = CostUsageScanner.parseCodexFile(fileURL: fileURL, range: range)
         let dayKey = CostUsageScanner.CostUsageDayRange.dayKey(from: day)
 
-        #expect(parsed.days[dayKey]?["gpt-5.2-codex"] == [100, 20, 30])
+        // Codex daily packs store input INCLUDING cached reads (same as token_count events), so pricing and
+        // total-token math can treat cached as a subset. Subtracting here would bill 80 full-rate tokens
+        // instead of 100 and report 130 total tokens instead of 150.
+        #expect(parsed.days[dayKey]?["gpt-5.2-codex"] == [120, 20, 30])
         #expect(parsed.days[dayKey]?["unknown"] == [10, 0, 4])
         #expect(parsed.rows.count == 2)
+    }
+
+    @Test
+    func `codex bare usage rows bucket days with the range calendar like token_count events`() throws {
+        let env = try CostUsageTestEnvironment()
+        defer { env.cleanup() }
+
+        // UTC+14 puts 12:00Z on the next calendar day; the system zone used by default must not win.
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = try #require(TimeZone(identifier: "Pacific/Kiritimati"))
+        let day = try env.makeLocalNoon(year: 2026, month: 8, day: 21)
+        let nextDay = try #require(Calendar.current.date(byAdding: .day, value: 1, to: day))
+        let fileURL = try env.writeCodexSessionFile(
+            day: day,
+            filename: "bare-usage-calendar.jsonl",
+            contents: env.jsonl([
+                [
+                    "timestamp": "2026-08-21T12:00:00.000Z",
+                    "usage": ["input_tokens": 10, "output_tokens": 4],
+                ],
+            ]))
+        let range = CostUsageScanner.CostUsageDayRange(since: day, until: nextDay, calendar: calendar)
+
+        let parsed = CostUsageScanner.parseCodexFile(fileURL: fileURL, range: range)
+
+        #expect(parsed.days["2026-08-22"]?["unknown"] == [10, 0, 4])
+        #expect(parsed.days["2026-08-21"] == nil)
     }
 
     @Test
