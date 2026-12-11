@@ -293,6 +293,11 @@ extension SpendDashboardModel {
         }
     }
 
+    /// A finished native Codex read whose only gap is a fork with a confirmed missing parent.
+    static func hasSettledCodexForkGap(_ input: ProviderInput) -> Bool {
+        input.provider == .codex && input.sourceKind == .native && input.snapshot.hasSettledMissingParentGap
+    }
+
     /// A settled missing parent can contribute a coverage marker without any measured usage.
     static func isUnmeteredCodexForkDay(_ entry: CostUsageDailyReport.Entry, input: ProviderInput) -> Bool {
         guard input.provider == .codex, input.sourceKind == .native, input.snapshot.historyScanIsPartial,

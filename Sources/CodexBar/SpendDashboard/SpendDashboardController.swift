@@ -732,6 +732,7 @@ enum SpendDashboardSource {
         let coverageDate = coverageCalendar?.startOfDay(for: snapshot.updatedAt) ?? snapshot.updatedAt
         encoder.append(coverageDate.timeIntervalSinceReferenceDate)
         encoder.append(snapshot.historyScanIsPartial)
+        encoder.append(snapshot.hasSettledMissingParentGap)
         encoder.append(snapshot.meteredCostUSD)
         encoder.append(snapshot.costProvenance.rawValue)
         encoder.append(snapshot.last30DaysTokens)
@@ -1328,7 +1329,10 @@ final class SpendDashboardController {
                   previous.provider == incoming.provider, previous.sourceKind == incoming.sourceKind
             else { return incoming }
             var input = incoming
-            if !incoming.snapshot.historyCoverageIsEstablished, previous.snapshot.historyCoverageIsEstablished {
+            if !incoming.snapshot.historyCoverageIsEstablished,
+               !SpendDashboardModel.hasSettledCodexForkGap(incoming),
+               previous.snapshot.historyCoverageIsEstablished
+            {
                 input.snapshot = previous.snapshot
             }
             let details = previous.retainedDetailSnapshot ?? previous.snapshot

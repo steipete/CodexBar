@@ -272,7 +272,7 @@ extension UsageStore {
             throw CancellationError()
         }
         guard let result,
-              result.snapshot.historyCoverageIsEstablished,
+              result.snapshot.historyCoverageIsEstablished || result.snapshot.hasSettledMissingParentGap,
               result.staleSnapshotUpdatedAt == nil,
               self.tokenAccountingScopeIsCurrent(result.accounting, for: .codex)
         else { return nil }

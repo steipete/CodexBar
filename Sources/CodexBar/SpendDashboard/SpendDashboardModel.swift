@@ -1326,7 +1326,8 @@ struct SpendDashboardModel: Equatable, Sendable {
         displayCalendar: Calendar) -> ClosedRange<Date>?
     {
         let sourceCoverage: ClosedRange<Date>
-        if input.snapshot.historyCoverageIsEstablished {
+        // A settled Codex fork gap finished reading the whole window; only the fork itself is unmetered.
+        if input.snapshot.historyCoverageIsEstablished || Self.hasSettledCodexForkGap(input) {
             sourceCoverage = Self.sourceCoverageInterval(input: input, displayCalendar: displayCalendar)
         } else {
             // A truncated scan proves nothing about days it never reached, so it covers only the

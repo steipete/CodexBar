@@ -907,4 +907,49 @@ extension SpendDashboardDateTruthTests {
         #expect(overview.primarySpendText.hasPrefix("~"))
         #expect(overview.tokenText == "~30 tokens")
     }
+
+    @Test
+    func `a settled Codex fork gap covers quiet days through the end of the scan`() throws {
+        let missingParent = CostUsageDailyReport.Entry(
+            date: "2026-06-06",
+            inputTokens: nil,
+            outputTokens: nil,
+            totalTokens: nil,
+            costUSD: nil,
+            modelsUsed: nil,
+            modelBreakdowns: nil,
+            unmeteredRequestCount: 1)
+        let snapshot = CostUsageTokenSnapshot(
+            sessionTokens: nil,
+            sessionCostUSD: nil,
+            last30DaysTokens: 30,
+            last30DaysCostUSD: 5,
+            historyDays: 90,
+            historyCoverageIsEstablished: false,
+            historyScanIsPartial: true,
+            daily: [
+                missingParent,
+                Self.entry(day: "2026-06-07", cost: 2),
+                Self.entry(day: "2026-07-10", cost: 3, tokens: 20),
+            ],
+            updatedAt: Self.now)
+            .markingSettledMissingParentGap(true)
+        let input = SpendDashboardModel.ProviderInput(provider: .codex, displayName: "Codex", snapshot: snapshot)
+
+        let week = try #require(SpendDashboardModel.build(
+            inputs: [input], requestedDays: 7, now: Self.now, calendar: Self.calendar).groups.first)
+        #expect(week.coveredDayCount == 7)
+        #expect(week.totalCost == 3)
+        #expect(week.totalTokens == 20)
+        #expect(week.providers.first?.costIsLowerBound == true)
+
+        // The scan read these quiet days, so they are a proven floor rather than unavailable.
+        let quiet = try #require(SpendDashboardModel.build(
+            inputs: [input], requestedDays: 3, now: Self.now, calendar: Self.calendar).groups.first)
+        #expect(quiet.coveredDayCount == 3)
+        #expect(quiet.totalCost == 0)
+        #expect(quiet.totalTokens == 0)
+        #expect(quiet.providers.first?.costIsLowerBound == true)
+        #expect(quiet.providers.first?.tokensAreLowerBound == true)
+    }
 }

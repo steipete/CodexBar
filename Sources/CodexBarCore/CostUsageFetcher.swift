@@ -861,6 +861,7 @@ public struct CostUsageFetcher: Sendable {
             sessions: scanResult.inclusive.sessions,
             detailsAreComplete: scanResult.inclusive.detailsAreComplete,
             updatedAt: scanResult.inclusive.staleSnapshotUpdatedAt)
+            .markingSettledMissingParentGap(scanResult.inclusive.hasSettledMissingParentGap)
         // Provider-specific by design: native projections exist for the two transcript families.
         let accounting: PiSnapshotAccounting? = if let scope = scanResult.piScope {
             .includesPi(scope: scope, native: Self.tokenSnapshot(
@@ -874,7 +875,8 @@ public struct CostUsageFetcher: Sendable {
                 projects: scanResult.native.projects,
                 sessions: scanResult.native.sessions,
                 detailsAreComplete: scanResult.native.detailsAreComplete,
-                updatedAt: scanResult.native.staleSnapshotUpdatedAt))
+                updatedAt: scanResult.native.staleSnapshotUpdatedAt)
+                .markingSettledMissingParentGap(scanResult.native.hasSettledMissingParentGap))
         } else if provider == .codex || provider == .claude {
             .nativeOnly
         } else {
@@ -890,6 +892,8 @@ public struct CostUsageFetcher: Sendable {
         let staleSnapshotUpdatedAt: Date?
         let historyCoverageIsEstablished: Bool
         let historyScanIsPartial: Bool
+        /// The only gap is a settled missing-parent fork; see `CostUsageTokenSnapshot.hasSettledMissingParentGap`.
+        let hasSettledMissingParentGap: Bool
         let detailsAreComplete: Bool
     }
 
@@ -1029,6 +1033,7 @@ public struct CostUsageFetcher: Sendable {
                 staleSnapshotUpdatedAt: staleSnapshotUpdatedAt,
                 historyCoverageIsEstablished: historyCoverageIsEstablished,
                 historyScanIsPartial: historyScanIsPartial,
+                hasSettledMissingParentGap: historyScanIsPartial,
                 detailsAreComplete: detailsAreComplete)
             var piScope: String?
             if options.includePiSessions,
@@ -1083,6 +1088,8 @@ public struct CostUsageFetcher: Sendable {
                     historyCoverageIsEstablished: native.historyCoverageIsEstablished && piScanIsComplete,
                     historyScanIsPartial: native.historyScanIsPartial
                         || (native.historyCoverageIsEstablished && !piScanIsComplete),
+                    // Unfinished Pi history is not final, so it cannot count as a settled gap.
+                    hasSettledMissingParentGap: native.hasSettledMissingParentGap && piScanIsComplete,
                     detailsAreComplete: native.detailsAreComplete && piScanIsComplete && piScope == nil),
                 native: native,
                 piScope: piScope)
@@ -1504,7 +1511,8 @@ public struct CostUsageFetcher: Sendable {
             var staleSnapshotUpdatedAt: Date?
             let nativeHistoryCoverage = cache.historyCoverage(range: range, rootsFingerprint: rootsFingerprint)
             // Final catch-up publication must not fall back to the report from before a new pending scan.
-            guard !requireCompleteHistory || nativeHistoryCoverage == .established else { return nil }
+            // A settled missing parent is final too; its snapshot carries lower-bound totals.
+            guard !requireCompleteHistory || nativeHistoryCoverage != .unavailable else { return nil }
 
             if nativeHistoryCoverage == .unavailable,
                let previous = cache.previousReport(
@@ -1574,6 +1582,7 @@ public struct CostUsageFetcher: Sendable {
                 sessions: sessions,
                 detailsAreComplete: nativeDetailsAreComplete,
                 updatedAt: scanTimes.min())
+                .markingSettledMissingParentGap(nativeHistoryCoverage == .settledMissingParent)
             var accounting: PiSnapshotAccounting = .nativeOnly
 
             if piHistoryRequested {
@@ -1616,6 +1625,9 @@ public struct CostUsageFetcher: Sendable {
             // `staleSnapshotUpdatedAt` keeps refresh scheduling and stale presentation explicit.
             let displayedHistoryCoverageIsEstablished = (nativeHistoryCoverage == .established
                 || staleSnapshotUpdatedAt != nil) && (!piHistoryRequested || piHistoryIsComplete)
+            // Match the fresh scan: established native rows with unfinished Pi history are a lower bound.
+            let displayedHistoryScanIsPartial = nativeHistoryCoverage == .settledMissingParent
+                || (nativeHistoryCoverage == .established && piHistoryRequested && !piHistoryIsComplete)
             // updatedAt keeps the caches' real (oldest) scan time; stamping the hydration time
             // would let stale token rows inherit app-start freshness (#1964). lastRefreshAt
             // drives TTL suppression and stays native-only: a merged load must never delay a
@@ -1627,12 +1639,14 @@ public struct CostUsageFetcher: Sendable {
                     historyDays: clampedHistoryDays,
                     calendar: options.calendar,
                     historyCoverageIsEstablished: displayedHistoryCoverageIsEstablished,
-                    historyScanIsPartial: nativeHistoryCoverage == .settledMissingParent,
+                    historyScanIsPartial: displayedHistoryScanIsPartial,
                     costProvenance: .listPriceEstimate,
                     projects: Self.mergedProjectBreakdowns(projects),
                     sessions: sessions,
                     detailsAreComplete: nativeDetailsAreComplete && !piHistoryRequested,
-                    updatedAt: scanTimes.min()),
+                    updatedAt: scanTimes.min())
+                    .markingSettledMissingParentGap(nativeHistoryCoverage == .settledMissingParent
+                        && (!piHistoryRequested || piHistoryIsComplete)),
                 accounting: accounting,
                 lastRefreshAt: piHistoryRequested || staleSnapshotUpdatedAt != nil ? nil : nativeScanAt,
                 staleSnapshotUpdatedAt: staleSnapshotUpdatedAt)

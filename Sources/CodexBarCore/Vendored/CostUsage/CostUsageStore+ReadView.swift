@@ -109,10 +109,9 @@ struct CostUsageStoreReadView: Sendable {
         {
             return .unavailable
         }
-        if hasSettledMissingParent {
-            // Once discovery and parsing finish, the other reads can support a lower bound.
-            return hasPendingScan ? .unavailable : .settledMissingParent
-        }
+        // Once discovery finishes and no other work can reach this window, the other reads support a lower bound.
+        let provenCoverage: HistoryCoverage = hasSettledMissingParent ? .settledMissingParent : .established
+        if !hasPendingScan { return provenCoverage }
 
         // Omitted day maps and unfinished or unowned work cannot prove absence from this window.
         guard scoped.purpose != .status,
@@ -158,7 +157,7 @@ struct CostUsageStoreReadView: Sendable {
             }
         }
 
-        return .established
+        return provenCoverage
     }
 
     func previousReport(
@@ -249,8 +248,9 @@ struct CostUsageStoreReadView: Sendable {
             completedFiles: self.cache.codexScanCompletedFiles ?? 0,
             totalFiles: self.cache.codexScanTotalFiles ?? 0,
             staleSnapshotUpdatedAt: pending ? self.cache.codexPreviousReport?.updatedAt : nil,
+            // A settled missing parent finishes scheduling; publication marks its totals as lower bounds.
             completionIsConfirmed: !pending && requiredRange.map {
-                self.historyCoverageIsEstablished(range: $0, rootsFingerprint: rootsFingerprint)
+                self.historyCoverage(range: $0, rootsFingerprint: rootsFingerprint) != .unavailable
             } == true)
     }
 }

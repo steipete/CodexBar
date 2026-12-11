@@ -334,6 +334,39 @@ struct UsageStoreCodexCostCatchUpTests {
     }
 
     @Test
+    func `settled fork gap replaces an established same-scope snapshot`() throws {
+        let store = try Self.makeStore(suite: "settled-fork-gap")
+        store.publishTokenSnapshot(Self.tokenSnapshot(cost: 3, now: Date()), for: .codex)
+        let establishedRevision = store.tokenSnapshotPublicationRevision(for: .codex)
+        let measured = Self.tokenSnapshot(cost: 9, now: Date().addingTimeInterval(1))
+        let marker = CostUsageDailyReport.Entry(
+            date: "2026-07-29",
+            inputTokens: nil,
+            outputTokens: nil,
+            totalTokens: nil,
+            costUSD: nil,
+            modelsUsed: nil,
+            modelBreakdowns: nil,
+            unmeteredRequestCount: 1)
+        let settled = CostUsageTokenSnapshot(
+            sessionTokens: measured.sessionTokens,
+            sessionCostUSD: measured.sessionCostUSD,
+            last30DaysTokens: measured.last30DaysTokens,
+            last30DaysCostUSD: measured.last30DaysCostUSD,
+            historyCoverageIsEstablished: false,
+            historyScanIsPartial: true,
+            daily: [marker] + measured.daily,
+            updatedAt: measured.updatedAt)
+            .markingSettledMissingParentGap(true)
+
+        store.publishTokenSnapshot(settled, for: .codex)
+
+        #expect(store.tokenSnapshot(for: .codex)?.last30DaysCostUSD == 9)
+        #expect(store.tokenSnapshot(for: .codex)?.historyScanIsPartial == true)
+        #expect(store.tokenSnapshotPublicationRevision(for: .codex) == establishedRevision + 1)
+    }
+
+    @Test
     func `incomplete refresh does not retain an established snapshot from another scope`() throws {
         let store = try Self.makeStore(suite: "scope-change")
         store.publishTokenSnapshot(Self.tokenSnapshot(cost: 3, now: Date()), for: .codex)

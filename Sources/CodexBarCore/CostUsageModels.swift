@@ -175,6 +175,11 @@ public struct CostUsageTokenSnapshot: Sendable, Equatable {
     /// exhausted scan budget, or rows that failed to decode. The rows present are usable, but every
     /// total derived from them is a lower bound, so no surface may present them as complete.
     public let historyScanIsPartial: Bool
+    /// Set by the Codex fetcher when the only gap in an otherwise finished read is a fork whose
+    /// parent is confirmed missing (and any merged Pi history is complete). The scan window is
+    /// covered and the snapshot is final until the parent appears; totals stay lower bounds
+    /// because the fork carries no measured usage. Copies made through `init` start `false`.
+    package var hasSettledMissingParentGap = false
     public var historyLabel: String?
     public var reportingPeriod: CostReportingPeriod?
     /// Provider-metered spend over the same window as `last30DaysCostUSD` — what the plan
@@ -260,6 +265,12 @@ public struct CostUsageTokenSnapshot: Sendable, Equatable {
     /// window complete — must gate on this rather than on `historyCoverageIsEstablished` alone.
     public var historyIsFullyScanned: Bool {
         self.historyCoverageIsEstablished && !self.historyScanIsPartial
+    }
+
+    package func markingSettledMissingParentGap(_ value: Bool) -> Self {
+        var copy = self
+        copy.hasSettledMissingParentGap = value
+        return copy
     }
 
     public func currentDayEntry(calendar: Calendar = .current) -> CostUsageDailyReport.Entry? {

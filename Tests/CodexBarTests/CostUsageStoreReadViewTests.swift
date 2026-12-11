@@ -327,6 +327,7 @@ extension CostUsageStoreReadWorkTests {
         #expect(cached.snapshot.summary(forLastDays: 1, calendar: fixture.calendar).coverage.unmetered == 1)
         #expect(!cached.snapshot.historyCoverageIsEstablished)
         #expect(cached.snapshot.historyScanIsPartial == !pending)
+        #expect(cached.snapshot.hasSettledMissingParentGap == !pending)
         #expect(report.summary?.totalTokens == 52)
         let view = fixture.store.syncLoadCodexReadView(calendar: fixture.calendar, purpose: .report)
         let sessions = view.sessions(

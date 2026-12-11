@@ -86,6 +86,35 @@ struct SpendDashboardDetailStabilityTests {
     }
 
     @Test
+    func `settled Codex fork gap refresh replaces retained totals`() async throws {
+        var next = Self.input(cost: 9, complete: false, coverageEstablished: false)
+        let marker = CostUsageDailyReport.Entry(
+            date: "2026-07-14",
+            inputTokens: nil,
+            outputTokens: nil,
+            totalTokens: nil,
+            costUSD: nil,
+            modelsUsed: nil,
+            modelBreakdowns: nil,
+            unmeteredRequestCount: 1)
+        next.snapshot = CostUsageTokenSnapshot(
+            sessionTokens: nil,
+            sessionCostUSD: nil,
+            last30DaysTokens: 80,
+            last30DaysCostUSD: 9,
+            historyDays: 30,
+            historyCoverageIsEstablished: false,
+            historyScanIsPartial: true,
+            daily: [marker] + next.snapshot.daily,
+            updatedAt: Self.now)
+            .markingSettledMissingParentGap(true)
+        let controller = try await Self.refreshed(old: Self.input(cost: 8, details: true), next: next)
+        let group = try #require(controller.model.groups.first)
+        #expect(group.totalCost == 9)
+        #expect(group.providers.first?.costIsLowerBound == true)
+    }
+
+    @Test
     func `complete empty refresh clears previous details`() async throws {
         let controller = try await Self.refreshed(old: Self.input(cost: 8, details: true), next: Self.input(cost: 0))
         #expect(controller.model.groups.first?.projects.isEmpty == true)
