@@ -14,18 +14,8 @@ enum WindsurfDevinSessionImporter {
         }
     }
 
-    @TaskLocal private static var taskImportSessionsOverrideStore: ImportSessionsOverrideStore?
     @TaskLocal private static var taskImportPreferredSessionsOverrideStore: ImportSessionsOverrideStore?
     @TaskLocal private static var taskImportFallbackSessionsOverrideStore: ImportSessionsOverrideStore?
-
-    static func withImportSessionsOverrideForTesting<T>(
-        _ override: ((BrowserDetection, ((String) -> Void)?) -> [SessionInfo])?,
-        operation: () async throws -> T) async rethrows -> T
-    {
-        try await self.$taskImportSessionsOverrideStore.withValue(override.map(ImportSessionsOverrideStore.init)) {
-            try await operation()
-        }
-    }
 
     static func withImportPreferredSessionsOverrideForTesting<T>(
         _ override: ((BrowserDetection, ((String) -> Void)?) -> [SessionInfo])?,
@@ -57,38 +47,6 @@ enum WindsurfDevinSessionImporter {
         let sourceLabel: String
     }
 
-    static func importSessions(
-        browserDetection: BrowserDetection,
-        logger: ((String) -> Void)? = nil) -> [SessionInfo]
-    {
-        #if DEBUG
-        if let override = self.taskImportSessionsOverrideStore?.importSessions {
-            return override(browserDetection, logger)
-        }
-        #endif
-
-        let log: (String) -> Void = { msg in logger?("[windsurf-storage] \(msg)") }
-        let preferredSessions = self.importSessions(
-            browserDetection: browserDetection,
-            browsers: self.defaultPreferredBrowsers,
-            logger: log)
-        if !preferredSessions.isEmpty {
-            return preferredSessions
-        }
-
-        log("No Windsurf devin session found in Chrome; trying fallback Chromium browsers")
-        let sessions = self.importSessions(
-            browserDetection: browserDetection,
-            browsers: self.fallbackBrowsersExcluding(self.defaultPreferredBrowsers),
-            logger: log)
-
-        if sessions.isEmpty {
-            log("No Windsurf devin session found in browser local storage")
-        }
-
-        return sessions
-    }
-
     static func importPreferredSessions(
         browserDetection: BrowserDetection,
         logger: ((String) -> Void)? = nil) -> [SessionInfo]
@@ -117,13 +75,8 @@ enum WindsurfDevinSessionImporter {
         let log: (String) -> Void = { msg in logger?("[windsurf-storage] \(msg)") }
         return self.importSessions(
             browserDetection: browserDetection,
-            browsers: self.fallbackBrowsersExcluding(self.defaultPreferredBrowsers),
+            browsers: self.fallbackBrowsers,
             logger: log)
-    }
-
-    static func fallbackBrowsersExcluding(_ preferredBrowsers: [Browser]) -> [Browser] {
-        let preferred = Set(preferredBrowsers)
-        return self.fallbackBrowsers.filter { !preferred.contains($0) }
     }
 
     static func deduplicateSessions(_ sessions: [SessionInfo]) -> [SessionInfo] {
