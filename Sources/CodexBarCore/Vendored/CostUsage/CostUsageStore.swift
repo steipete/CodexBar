@@ -122,6 +122,7 @@ actor CostUsageStore {
         parserHash: CodexParserHash.value)
     static let cacheGeneration = "sqlite:\(CostUsageStore.schemaVersion)"
     static let compatiblePredecessorParserHashes: Set<String> = [
+        "822b2792490a7205", // Revision 16 reparses bare usage rows; stored rows and checkpoints are kept.
         "8d78f6fd21825c2c", // Native Codex rows survive the xAI-only pricing change.
         "11344871927afaa0", // Retain native rows and checkpoints from the pre-merge Cursor pricing head.
         "4248b8b3f0f14d2d", // Protected-folder grouping leaves native token rows and checkpoints unchanged.

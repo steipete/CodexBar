@@ -725,6 +725,61 @@ struct CostUsageScannerTests {
     }
 
     @Test
+    func `revision 15 bare usage rows reparse once with cached input inside total input`() throws {
+        let env = try CostUsageTestEnvironment()
+        defer { env.cleanup() }
+        let day = try env.makeLocalNoon(year: 2026, month: 8, day: 22)
+        let iso = env.isoString(for: day)
+        let file = try env.writeCodexSessionFile(
+            day: day,
+            filename: "bare-usage-upgrade.jsonl",
+            contents: env.jsonl([
+                // A session id lets an unchanged, complete file skip reparsing unless its parser revision is stale.
+                ["type": "session_meta", "timestamp": iso, "payload": ["id": "bare-usage-upgrade"]],
+                [
+                    "timestamp": iso,
+                    "model": "openai/gpt-5.2-codex",
+                    "usage": ["prompt_tokens": 120, "cached_tokens": 20, "completion_tokens": 30],
+                ],
+            ]))
+        var options = CostUsageScanner.Options(
+            codexSessionsRoot: env.codexSessionsRoot,
+            cacheRoot: env.cacheRoot,
+            codexTraceDatabaseURL: env.root.appendingPathComponent("missing-traces.sqlite"))
+        options.refreshMinIntervalSeconds = 0
+        let fresh = CostUsageScanner.loadDailyReport(
+            provider: .codex, since: day, until: day, now: day, options: options)
+        #expect(fresh.summary?.totalTokens == 150)
+
+        // Revision 15 stored bare usage input without cached reads; compatible stores keep those rows.
+        let dayKey = CostUsageScanner.CostUsageDayRange.dayKey(from: day)
+        var cache = CostUsageStoreAccess.read(cacheRoot: env.cacheRoot, home: env.codexStoreHome)
+        #expect(cache.files[file.path]?.days[dayKey]?["gpt-5.2-codex"] == [120, 20, 30])
+        cache.files[file.path]?.codexParserRevision = 15
+        cache.files[file.path]?.days[dayKey]?["gpt-5.2-codex"] = [100, 20, 30]
+        cache.days[dayKey]?["gpt-5.2-codex"] = [100, 20, 30]
+        let row = try #require(cache.files[file.path]?.codexRows?.first)
+        var rowObject = try #require(
+            JSONSerialization.jsonObject(with: JSONEncoder().encode(row)) as? [String: Any])
+        rowObject["input"] = 100
+        cache.files[file.path]?.codexRows?[0] = try JSONDecoder().decode(
+            CostUsageScanner.CodexUsageRow.self,
+            from: JSONSerialization.data(withJSONObject: rowObject))
+        _ = CostUsageStoreAccess.replace(cacheRoot: env.cacheRoot, home: env.codexStoreHome, cache: cache)
+        let stale = CostUsageStoreAccess.read(cacheRoot: env.cacheRoot, home: env.codexStoreHome)
+        #expect(stale.files[file.path]?.days[dayKey]?["gpt-5.2-codex"] == [100, 20, 30])
+        #expect(stale.days[dayKey]?["gpt-5.2-codex"] == [100, 20, 30])
+
+        let upgraded = CostUsageScanner.loadDailyReport(
+            provider: .codex, since: day, until: day, now: day.addingTimeInterval(20), options: options)
+        let restored = CostUsageStoreAccess.read(cacheRoot: env.cacheRoot, home: env.codexStoreHome)
+        #expect(restored.files[file.path]?.days[dayKey]?["gpt-5.2-codex"] == [120, 20, 30])
+        #expect(restored.files[file.path]?.codexParserRevision == CostUsageFileUsage.currentCodexParserRevision)
+        #expect(upgraded.summary?.totalTokens == 150)
+        #expect(upgraded.summary?.totalCostUSD == fresh.summary?.totalCostUSD)
+    }
+
+    @Test
     func `codex bare usage rows bucket days with the range calendar like token_count events`() throws {
         let env = try CostUsageTestEnvironment()
         defer { env.cleanup() }
