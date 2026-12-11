@@ -45,15 +45,12 @@ extension UsageSnapshot {
         let namedWindows = (self.extraRateWindows ?? [])
             .filter(\.usageKnown)
             .filter { named in
-                switch provider {
-                case .claude:
-                    !named.id.hasPrefix("claude-weekly-scoped-") && named.id != "claude-routines"
-                case .factory:
+                if provider == .factory {
                     // Core is a separate pool shown on the detail card, not account Weekly.
-                    !FactoryStatusSnapshot.isCoreWindowID(named.id)
-                default:
-                    true
+                    return !FactoryStatusSnapshot.isCoreWindowID(named.id)
                 }
+                guard provider == .claude else { return true }
+                return !named.id.hasPrefix("claude-weekly-scoped-") && named.id != "claude-routines"
             }
             .map(\.window)
         return (standardWindows + namedWindows)
