@@ -38,19 +38,7 @@ public enum CursorCookieImporter {
         "authenticator.cursor.sh",
     ]
 
-    public struct SessionInfo: Sendable {
-        public let cookies: [HTTPCookie]
-        public let sourceLabel: String
-
-        public init(cookies: [HTTPCookie], sourceLabel: String) {
-            self.cookies = cookies
-            self.sourceLabel = sourceLabel
-        }
-
-        public var cookieHeader: String {
-            self.cookies.map { "\($0.name)=\($0.value)" }.joined(separator: "; ")
-        }
-    }
+    public typealias SessionInfo = BrowserCookieImportSupport.SessionInfo<CursorCookieImporter>
 
     /// Whether Cursor cookie import may inspect this browser. This only checks browser/profile availability and the
     /// cookie-access circuit breaker; it does not read cookies or request Keychain access.

@@ -39,25 +39,16 @@ struct NotionMenuCardModelTests {
         hidePersonalInfo: Bool = false) throws -> UsageMenuCardView.Model
     {
         let metadata = try #require(ProviderDefaults.metadata[.notion])
-        return UsageMenuCardView.Model.make(.init(
+        return ProviderMenuCardTestFixture.make(
             provider: .notion,
             metadata: metadata,
             snapshot: snapshot,
-            credits: nil,
-            creditsError: nil,
-            dashboardError: nil,
-            tokenSnapshot: nil,
-            tokenError: nil,
-            account: AccountInfo(email: nil, plan: nil),
-            isRefreshing: false,
             lastError: lastError,
             usageBarsShowUsed: true,
-            resetTimeDisplayStyle: .countdown,
-            tokenCostUsageEnabled: false,
             showOptionalCreditsAndExtraUsage: showOptional,
             hidePersonalInfo: hidePersonalInfo,
             weeklyPace: weeklyPace,
-            now: now))
+            now: now)
     }
 
     @Test

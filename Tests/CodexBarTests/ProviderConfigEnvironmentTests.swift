@@ -811,7 +811,7 @@ struct ProviderConfigEnvironmentTests {
             provider: .poe,
             config: config)
 
-        #expect(env[PoeSettingsReader.apiKeyEnvironmentKey] == "poe-token")
+        #expect(env[PoeProviderDescriptor.spec.environmentKey] == "poe-token")
         #expect(ProviderTokenResolver.token(for: .poe, environment: env) == "poe-token")
     }
 

@@ -557,7 +557,17 @@ extension UsageMenuCardView.Model {
 
         if style == .claude {
             if cost.limit <= 0 {
-                guard let balance = cost.balance else { return nil }
+                guard let balance = cost.balance else {
+                    // Uncapped spend-only accounts have no quota denominator, including at zero spend.
+                    guard cost.limit == 0, cost.period == "This month", cost.used.isFinite, cost.used >= 0
+                    else { return nil }
+                    let periodLabel = Self.localizedPeriodLabel("This month")
+                    return ProviderCostSection(
+                        title: L("Extra usage"),
+                        percentUsed: nil,
+                        spendLine: "\(periodLabel): \(formatCost(cost.used))",
+                        percentLine: nil)
+                }
                 let value = formatCost(balance)
                 return .inlineBalance(
                     title: L("Credits"),
