@@ -731,6 +731,7 @@ mode. The additive field is omitted after recovery and from shell rows.
     IDs and distinct fallback sessions remain separate. Explicit blank request IDs and session fallback keys stay provider-local. Rows without sufficient identity are counted individually.
     Within a file, the final complete cumulative chunk wins, including later appends. Copied records retain the
     existing preference for parent and non-sidechain records.
+    Reconciliation checks ordinary ASCII identifiers without constructing trimmed strings; original identifier bytes, provider-local fallback keys, and duplicate precedence are unchanged.
   - pi and OMP sessions attribute `anthropic` assistant usage to Claude and bucket it by assistant-turn timestamp, so a
     single pi-compatible session can contribute to multiple models/days.
   - Matching assistant entry IDs within the same session are counted once across roots; distinct turns are retained. If a Pi/OMP mirror scan is incomplete, established native spend remains usable as a marked partial estimate. The combined history is still incomplete, and native-only reports keep their own coverage.

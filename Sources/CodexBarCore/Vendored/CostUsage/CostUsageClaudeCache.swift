@@ -429,6 +429,7 @@ extension CostUsageScanner {
         case artifactWrite
         case reprice
         case normalizationCacheMiss
+        case identifierTrim
         case vertexMetadataWalk
         case claudeLineDecode
         case claudeCostCalculation

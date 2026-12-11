@@ -136,7 +136,7 @@ extension CostUsageScanner {
             let file = Int(fileIndex)
             let row = rows[rowIndex]
             let sessionKey: String
-            if let key = Self.claudeSessionKey(row.sessionId) {
+            if let key = Self.claudeTrimmedNonEmpty(row.sessionId) {
                 sessionKey = key
             } else if let key = fallbackKeys[file] {
                 sessionKey = key
@@ -270,10 +270,6 @@ extension CostUsageScanner {
             projectBySession.merge(file.paths) { first, _ in first }
         }
         return projectBySession
-    }
-
-    static func claudeSessionKey(_ sessionId: String?) -> String? {
-        self.claudeTrimmedNonEmpty(sessionId)
     }
 
     /// Trims only when an edge is whitespace; transcript ids and paths almost never need it.
