@@ -3,7 +3,7 @@ import Testing
 @testable import CodexBarCore
 
 #if os(macOS)
-@Suite(.serialized)
+@Suite(.serialized, ClaudeOAuthDefaultsFixtures())
 struct ClaudeOAuthFetchStrategyAvailabilityTests {
     private struct StubClaudeFetcher: ClaudeUsageFetching {
         func loadLatestUsage(model _: String) async throws -> ClaudeUsageSnapshot {
@@ -17,6 +17,40 @@ struct ClaudeOAuthFetchStrategyAvailabilityTests {
         func detectVersion() -> String? {
             nil
         }
+    }
+
+    private static let enrichmentTransport = ProviderHTTPTransportHandler { request in
+        let url = try #require(request.url)
+        let body: String
+        let statusCode: Int
+        switch url.path {
+        case "/api/organizations":
+            body = #"[{"uuid":"org-123","name":"Test Org","capabilities":["chat"]}]"#
+            statusCode = 200
+        case "/api/organizations/org-123/usage":
+            body = #"{"five_hour":{"utilization":44}}"#
+            statusCode = 200
+        case "/api/organizations/org-123/prepaid/credits":
+            body = #"{"amount":10000,"currency":"USD"}"#
+            statusCode = 200
+        case "/api/account":
+            body = """
+            {
+              "email_address": "user@example.com",
+              "memberships": [{"organization": {"uuid": "org-123"}}]
+            }
+            """
+            statusCode = 200
+        default:
+            body = "{}"
+            statusCode = 404
+        }
+        let response = try #require(HTTPURLResponse(
+            url: url,
+            statusCode: statusCode,
+            httpVersion: "HTTP/1.1",
+            headerFields: ["Content-Type": "application/json"]))
+        return (Data(body.utf8), response)
     }
 
     private func makeContext(
@@ -41,6 +75,15 @@ struct ClaudeOAuthFetchStrategyAvailabilityTests {
             browserDetection: BrowserDetection(cacheTTL: 0))
     }
 
+    private static func freshCredentials() -> ClaudeOAuthCredentials {
+        ClaudeOAuthCredentials(
+            accessToken: "oauth-token",
+            refreshToken: nil,
+            expiresAt: Date(timeIntervalSinceNow: 3600),
+            scopes: ["user:profile"],
+            rateLimitTier: "claude_pro")
+    }
+
     private func expiredRecord(owner: ClaudeOAuthCredentialOwner = .claudeCLI) -> ClaudeOAuthCredentialRecord {
         ClaudeOAuthCredentialRecord(
             credentials: ClaudeOAuthCredentials(
@@ -61,12 +104,7 @@ struct ClaudeOAuthFetchStrategyAvailabilityTests {
             cookieSource: .manual,
             manualCookieHeader: "sessionKey=sk-ant-session-token"))
         let context = self.makeContext(sourceMode: .auto, settings: settings)
-        let credentials = ClaudeOAuthCredentials(
-            accessToken: "oauth-token",
-            refreshToken: nil,
-            expiresAt: Date(timeIntervalSinceNow: 3600),
-            scopes: ["user:profile"],
-            rateLimitTier: "claude_pro")
+        let credentials = Self.freshCredentials()
         let usageResponse = try ClaudeOAuthUsageFetcher._decodeUsageResponseForTesting(Data("""
         {
           "five_hour": { "utilization": 7 },
@@ -78,39 +116,7 @@ struct ClaudeOAuthFetchStrategyAvailabilityTests {
           }
         }
         """.utf8))
-        let transport = ProviderHTTPTransportHandler { request in
-            let url = try #require(request.url)
-            let body: String
-            let statusCode: Int
-            switch url.path {
-            case "/api/organizations":
-                body = #"[{"uuid":"org-123","name":"Test Org","capabilities":["chat"]}]"#
-                statusCode = 200
-            case "/api/organizations/org-123/usage":
-                body = #"{"five_hour":{"utilization":44}}"#
-                statusCode = 200
-            case "/api/organizations/org-123/prepaid/credits":
-                body = #"{"amount":10000,"currency":"USD"}"#
-                statusCode = 200
-            case "/api/account":
-                body = """
-                {
-                  "email_address": "user@example.com",
-                  "memberships": [{"organization": {"uuid": "org-123"}}]
-                }
-                """
-                statusCode = 200
-            default:
-                body = "{}"
-                statusCode = 404
-            }
-            let response = try #require(HTTPURLResponse(
-                url: url,
-                statusCode: statusCode,
-                httpVersion: "HTTP/1.1",
-                headerFields: ["Content-Type": "application/json"]))
-            return (Data(body.utf8), response)
-        }
+        let transport = Self.enrichmentTransport
         let loadCredentials: @Sendable (
             [String: String],
             Bool,
@@ -147,12 +153,7 @@ struct ClaudeOAuthFetchStrategyAvailabilityTests {
                 cookieSource: .auto,
                 manualCookieHeader: nil))
             let context = self.makeContext(sourceMode: .auto, settings: settings)
-            let credentials = ClaudeOAuthCredentials(
-                accessToken: "oauth-token",
-                refreshToken: nil,
-                expiresAt: Date(timeIntervalSinceNow: 3600),
-                scopes: ["user:profile"],
-                rateLimitTier: "claude_pro")
+            let credentials = Self.freshCredentials()
             let usageResponse = try ClaudeOAuthUsageFetcher._decodeUsageResponseForTesting(Data("""
             {"five_hour":{"utilization":7}}
             """.utf8))
@@ -199,12 +200,7 @@ struct ClaudeOAuthFetchStrategyAvailabilityTests {
             cookieSource: .manual,
             manualCookieHeader: "   "))
         let context = self.makeContext(sourceMode: .oauth, settings: settings)
-        let credentials = ClaudeOAuthCredentials(
-            accessToken: "oauth-token",
-            refreshToken: nil,
-            expiresAt: Date(timeIntervalSinceNow: 3600),
-            scopes: ["user:profile"],
-            rateLimitTier: "claude_pro")
+        let credentials = Self.freshCredentials()
         let usageResponse = try ClaudeOAuthUsageFetcher._decodeUsageResponseForTesting(Data("""
         {
           "five_hour": { "utilization": 7 }
@@ -243,12 +239,7 @@ struct ClaudeOAuthFetchStrategyAvailabilityTests {
             sourceMode: .oauth,
             settings: settings,
             webTimeout: 0.02)
-        let credentials = ClaudeOAuthCredentials(
-            accessToken: "oauth-token",
-            refreshToken: nil,
-            expiresAt: Date(timeIntervalSinceNow: 3600),
-            scopes: ["user:profile"],
-            rateLimitTier: "claude_pro")
+        let credentials = Self.freshCredentials()
         let usageResponse = try ClaudeOAuthUsageFetcher._decodeUsageResponseForTesting(Data("""
         {"five_hour":{"utilization":7}}
         """.utf8))
@@ -305,39 +296,7 @@ struct ClaudeOAuthFetchStrategyAvailabilityTests {
                 rateLimitTier: nil),
             owner: .claudeCLI,
             source: .environment)
-        let transport = ProviderHTTPTransportHandler { request in
-            let url = try #require(request.url)
-            let body: String
-            let statusCode: Int
-            switch url.path {
-            case "/api/organizations":
-                body = #"[{"uuid":"org-123","name":"Test Org","capabilities":["chat"]}]"#
-                statusCode = 200
-            case "/api/organizations/org-123/usage":
-                body = #"{"five_hour":{"utilization":44}}"#
-                statusCode = 200
-            case "/api/organizations/org-123/prepaid/credits":
-                body = #"{"amount":10000,"currency":"USD"}"#
-                statusCode = 200
-            case "/api/account":
-                body = """
-                {
-                  "email_address": "user@example.com",
-                  "memberships": [{"organization": {"uuid": "org-123"}}]
-                }
-                """
-                statusCode = 200
-            default:
-                body = "{}"
-                statusCode = 404
-            }
-            let response = try #require(HTTPURLResponse(
-                url: url,
-                statusCode: statusCode,
-                httpVersion: "HTTP/1.1",
-                headerFields: ["Content-Type": "application/json"]))
-            return (Data(body.utf8), response)
-        }
+        let transport = Self.enrichmentTransport
         let cliFetch: @Sendable (String, TimeInterval, Bool) async throws -> ClaudeStatusSnapshot = { _, _, _ in
             ClaudeStatusSnapshot(
                 sessionPercentLeft: 93,
@@ -408,113 +367,62 @@ struct ClaudeOAuthFetchStrategyAvailabilityTests {
         #expect(available == true)
     }
 
-    @Test
-    func `auto mode expired CLI creds with MCP-only keychain returns unavailable in background`() async {
+    @Test(arguments: [
+        (
+            ProviderSourceMode.auto,
+            ProviderInteraction.background,
+            (false, false),
+            ClaudeOAuthKeychainReadStrategy.securityFramework,
+            false),
+        (.auto, .userInitiated, (false, false), .securityFramework, true),
+        (.oauth, .background, (false, false), .securityFramework, true),
+        (.auto, .background, (true, false), .securityCLIExperimental, false),
+        (.auto, .background, (false, true), .securityFramework, false),
+    ])
+    func `expired CLI availability honors source interaction payload and stored policy`(
+        source: ProviderSourceMode,
+        interaction: ProviderInteraction,
+        keychain: (ordinaryPayload: Bool, disabled: Bool),
+        reader: ClaudeOAuthKeychainReadStrategy,
+        expected: Bool) async
+    {
         let available = await self.expiredCLIAvailability(
-            sourceMode: .auto,
-            interaction: .background,
-            keychainData: self.mcpOAuthOnlyKeychainPayload)
-
-        #expect(!available)
+            sourceMode: source,
+            interaction: interaction,
+            keychainData: keychain.ordinaryPayload ? self.ordinaryOAuthKeychainPayload : self
+                .mcpOAuthOnlyKeychainPayload,
+            keychainAccessDisabled: keychain.disabled,
+            readStrategy: reader)
+        #expect(available == expected)
     }
 
-    @Test
-    func `auto mode expired CLI creds with MCP-only keychain remains available for user action`() async {
-        let available = await self.expiredCLIAvailability(
-            sourceMode: .auto,
-            interaction: .userInitiated,
-            keychainData: self.mcpOAuthOnlyKeychainPayload)
-
-        #expect(available)
-    }
-
-    @Test
-    func `explicit O auth keeps expired CLI credentials available with MCP-only keychain`() async {
-        let available = await self.expiredCLIAvailability(
-            sourceMode: .oauth,
-            interaction: .background,
-            keychainData: self.mcpOAuthOnlyKeychainPayload)
-
-        #expect(available)
-    }
-
-    @Test
-    func `stored user action policy blocks expired CLI credentials with experimental reader`() async {
-        let available = await self.expiredCLIAvailability(
-            sourceMode: .auto,
-            interaction: .background,
-            keychainData: self.ordinaryOAuthKeychainPayload,
-            readStrategy: .securityCLIExperimental)
-
-        #expect(!available)
-    }
-
-    @Test
-    func `auto mode disables expired Claude CLI credentials when keychain access is disabled`() async {
-        let available = await self.expiredCLIAvailability(
-            sourceMode: .auto,
-            interaction: .background,
-            keychainData: self.mcpOAuthOnlyKeychainPayload,
-            keychainAccessDisabled: true)
-
-        #expect(!available)
-    }
-
-    @Test
-    func `auto mode expired creds cli unavailable returns unavailable`() async {
-        let context = self.makeContext(sourceMode: .auto)
+    @Test(arguments: [
+        (ProviderSourceMode.auto, ClaudeOAuthCredentialOwner.claudeCLI, false, false),
+        (.oauth, .claudeCLI, true, true),
+        (.auto, .codexbar, false, true),
+    ])
+    func `expired credentials availability respects owner source and CLI presence`(
+        source: ProviderSourceMode,
+        owner: ClaudeOAuthCredentialOwner,
+        cliAvailable: Bool,
+        expected: Bool) async
+    {
+        let context = self.makeContext(sourceMode: source)
         let strategy = ClaudeOAuthFetchStrategy()
         let available = await ClaudeOAuthFetchStrategy.$nonInteractiveCredentialRecordOverride
-            .withValue(self.expiredRecord()) {
-                await ClaudeOAuthFetchStrategy.$claudeCLIAvailableOverride.withValue(false) {
+            .withValue(self.expiredRecord(owner: owner)) {
+                await ClaudeOAuthFetchStrategy.$claudeCLIAvailableOverride.withValue(cliAvailable) {
                     await strategy.isAvailable(context)
                 }
             }
-        #expect(available == false)
+        #expect(available == expected)
     }
 
-    @Test
-    func `oauth mode expired creds cli available returns available`() async {
-        let context = self.makeContext(sourceMode: .oauth)
-        let strategy = ClaudeOAuthFetchStrategy()
-        let available = await ClaudeOAuthFetchStrategy.$nonInteractiveCredentialRecordOverride
-            .withValue(self.expiredRecord()) {
-                await ClaudeOAuthFetchStrategy.$claudeCLIAvailableOverride.withValue(true) {
-                    await strategy.isAvailable(context)
-                }
-            }
-        #expect(available == true)
-    }
-
-    @Test
-    func `auto mode expired codexbar creds cli unavailable still available`() async {
-        let context = self.makeContext(sourceMode: .auto)
-        let strategy = ClaudeOAuthFetchStrategy()
-        let available = await ClaudeOAuthFetchStrategy.$nonInteractiveCredentialRecordOverride
-            .withValue(self.expiredRecord(owner: .codexbar)) {
-                await ClaudeOAuthFetchStrategy.$claudeCLIAvailableOverride.withValue(false) {
-                    await strategy.isAvailable(context)
-                }
-            }
-        #expect(available == true)
-    }
-
-    @Test
-    func `oauth mode does not fallback after O auth failure`() {
-        let context = self.makeContext(sourceMode: .oauth)
-        let strategy = ClaudeOAuthFetchStrategy()
-        #expect(strategy.shouldFallback(
+    @Test(arguments: [(ProviderSourceMode.oauth, false), (.auto, true)])
+    func `only auto mode falls back after OAuth failure`(source: ProviderSourceMode, expected: Bool) {
+        #expect(ClaudeOAuthFetchStrategy().shouldFallback(
             on: ClaudeUsageError.oauthFailed("oauth failed"),
-            context: context) == false)
-    }
-
-    @Test
-    func `auto mode falls back after O auth failure`() {
-        let context = self.makeContext(sourceMode: .auto)
-        let strategy = ClaudeOAuthFetchStrategy()
-        #expect(strategy.shouldFallback(
-            on: ClaudeUsageError.oauthFailed("oauth failed"),
-            context: context) == true)
+            context: self.makeContext(sourceMode: source)) == expected)
     }
 
     @Test
@@ -552,8 +460,10 @@ struct ClaudeOAuthFetchStrategyAvailabilityTests {
         }
     }
 
-    @Test
-    func `auto mode only on user action background startup without cache is unavailable`() async throws {
+    @Test(arguments: [false, true])
+    func `background startup without cache respects prompt policy for explicit and default readers`(
+        defaultReaderWithFailedSecurityCommand: Bool) async throws
+    {
         let context = self.makeContext(sourceMode: .auto)
         let strategy = ClaudeOAuthFetchStrategy()
         let service = "com.steipete.codexbar.cache.tests.\(UUID().uuidString)"
@@ -579,7 +489,7 @@ struct ClaudeOAuthFetchStrategyAvailabilityTests {
 
                 let available = await KeychainAccessGate.withTaskOverrideForTesting(false) {
                     await ClaudeOAuthCredentialsStore.withCredentialsURLOverrideForTesting(fileURL) {
-                        await ClaudeOAuthKeychainReadStrategyPreference.withTaskOverrideForTesting(.securityFramework) {
+                        await self.withStartupReader(defaultReader: defaultReaderWithFailedSecurityCommand) {
                             await ClaudeOAuthKeychainPromptPreference.withTaskOverrideForTesting(.onlyOnUserAction) {
                                 await self.withAvailabilityKeychainDoubles {
                                     await ProviderRefreshContext.$current.withValue(.startup) {
@@ -623,52 +533,6 @@ struct ClaudeOAuthFetchStrategyAvailabilityTests {
         }
 
         #expect(available == true)
-    }
-
-    @Test
-    func `auto mode default reader does not bypass background startup prompt policy`() async throws {
-        let context = self.makeContext(sourceMode: .auto)
-        let strategy = ClaudeOAuthFetchStrategy()
-        let service = "com.steipete.codexbar.cache.tests.\(UUID().uuidString)"
-
-        try await KeychainCacheStore.withServiceOverrideForTesting(service) {
-            KeychainCacheStore.setTestStoreForTesting(true)
-            defer { KeychainCacheStore.setTestStoreForTesting(false) }
-
-            try await ClaudeOAuthCredentialsStore.withIsolatedMemoryCacheForTesting {
-                ClaudeOAuthCredentialsStore.invalidateCache()
-                ClaudeOAuthCredentialsStore._resetCredentialsFileTrackingForTesting()
-                ClaudeOAuthKeychainAccessGate.resetForTesting()
-                defer {
-                    ClaudeOAuthCredentialsStore.invalidateCache()
-                    ClaudeOAuthCredentialsStore._resetCredentialsFileTrackingForTesting()
-                    ClaudeOAuthKeychainAccessGate.resetForTesting()
-                }
-
-                let tempDir = FileManager.default.temporaryDirectory
-                    .appendingPathComponent(UUID().uuidString, isDirectory: true)
-                try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
-                let fileURL = tempDir.appendingPathComponent("credentials.json")
-
-                let available = await KeychainAccessGate.withTaskOverrideForTesting(false) {
-                    await ClaudeOAuthCredentialsStore.withCredentialsURLOverrideForTesting(fileURL) {
-                        await ClaudeOAuthKeychainPromptPreference.withTaskOverrideForTesting(.onlyOnUserAction) {
-                            await ClaudeOAuthCredentialsStore.withSecurityCLIReadOverrideForTesting(.nonZeroExit) {
-                                await self.withAvailabilityKeychainDoubles {
-                                    await ProviderRefreshContext.$current.withValue(.startup) {
-                                        await ProviderInteractionContext.$current.withValue(.background) {
-                                            await strategy.isAvailable(context)
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-
-                #expect(available == false)
-            }
-        }
     }
 
     @Test
@@ -774,6 +638,17 @@ struct ClaudeOAuthFetchStrategyAvailabilityTests {
         }
 
         #expect(available == false)
+    }
+
+    private func withStartupReader<T>(defaultReader: Bool, operation: () async -> T) async -> T {
+        if defaultReader {
+            return await ClaudeOAuthCredentialsStore.withSecurityCLIReadOverrideForTesting(.nonZeroExit) {
+                await operation()
+            }
+        }
+        return await ClaudeOAuthKeychainReadStrategyPreference.withTaskOverrideForTesting(.securityFramework) {
+            await operation()
+        }
     }
 
     private func withAvailabilityKeychainDoubles<T>(

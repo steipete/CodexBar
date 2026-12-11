@@ -2,6 +2,7 @@ import Foundation
 import Testing
 @testable import CodexBarCore
 
+@Suite(ClaudeOAuthDefaultsFixtures())
 struct ClaudeCLIBackgroundAvailabilityTests {
     @Test(arguments: [
         (false, ClaudeStatusProbeError.timedOut, false),
@@ -35,79 +36,35 @@ struct ClaudeCLIBackgroundAvailabilityTests {
         }
     }
 
-    @Test
-    func `disabled Keychain allows cold background Auto usage without an established marker`() async throws {
+    @Test(arguments: [
+        (true, ClaudeOAuthKeychainPromptMode.never, false, Bool?.none, true),
+        (false, .always, false, false, false),
+        (true, .never, true, nil, true),
+        (false, .onlyOnUserAction, true, nil, false),
+        (false, .always, true, nil, true),
+        (false, .always, false, true, true),
+        (false, .onlyOnUserAction, false, true, false),
+        (false, .onlyOnUserAction, false, false, false),
+    ])
+    func `background Auto availability honors stored policy marker and credential absence`(
+        keychainDisabled: Bool,
+        promptMode: ClaudeOAuthKeychainPromptMode,
+        established: Bool,
+        credentialsMissing: Bool?,
+        expected: Bool) async throws
+    {
         let strategy = self.makeStrategy()
         let profile = try self.makeProfile(accountID: "account-a")
         defer { try? FileManager.default.removeItem(at: profile.root) }
         let context = self.makeContext(environment: profile.environment)
-
-        await self.withBackgroundGates(keychainDisabled: true, promptMode: .never) {
-            #expect(await strategy.isAvailable(context))
-        }
-    }
-
-    @Test
-    func `enabled Keychain rejects cold background Auto usage without an established marker`() async throws {
-        let strategy = self.makeStrategy()
-        let profile = try self.makeProfile(accountID: "account-a")
-        defer { try? FileManager.default.removeItem(at: profile.root) }
-        let context = self.makeContext(environment: profile.environment)
-
-        // Credentials are present-but-denied here, not durably absent, so the deadlock-breaker must not fire.
-        await self.withBackgroundGates(keychainDisabled: false, promptMode: .always, oauthCredentialsMissing: false) {
-            #expect(await !strategy.isAvailable(context))
-        }
-    }
-
-    @Test
-    func `disabled Keychain allows background Auto after foreground availability is established`() async throws {
-        let strategy = self.makeStrategy()
-        let profile = try self.makeProfile(accountID: "account-a")
-        defer { try? FileManager.default.removeItem(at: profile.root) }
-        let context = self.makeContext(environment: profile.environment)
-
         await self.withBackgroundGates(
-            keychainDisabled: true,
-            promptMode: .never,
-            establishedBinary: "/bin/echo",
-            establishedEnvironment: context.env)
+            keychainDisabled: keychainDisabled,
+            promptMode: promptMode,
+            establishedBinary: established ? "/bin/echo" : nil,
+            establishedEnvironment: established ? context.env : nil,
+            oauthCredentialsMissing: credentialsMissing)
         {
-            #expect(await strategy.isAvailable(context))
-        }
-    }
-
-    @Test
-    func `background Auto CLI keeps prompt policy after foreground availability is established`() async throws {
-        let strategy = self.makeStrategy()
-        let profile = try self.makeProfile(accountID: "account-a")
-        defer { try? FileManager.default.removeItem(at: profile.root) }
-        let context = self.makeContext(environment: profile.environment)
-
-        await self.withBackgroundGates(
-            keychainDisabled: false,
-            promptMode: .onlyOnUserAction,
-            establishedBinary: "/bin/echo",
-            establishedEnvironment: context.env)
-        {
-            #expect(await !strategy.isAvailable(context))
-        }
-    }
-
-    @Test
-    func `background Auto CLI uses foreground availability with explicit prompt opt in`() async throws {
-        let strategy = self.makeStrategy()
-        let profile = try self.makeProfile(accountID: "account-a")
-        defer { try? FileManager.default.removeItem(at: profile.root) }
-        let context = self.makeContext(environment: profile.environment)
-
-        await self.withBackgroundGates(
-            keychainDisabled: false,
-            promptMode: .always,
-            establishedBinary: "/bin/echo",
-            establishedEnvironment: context.env)
-        {
-            #expect(await strategy.isAvailable(context))
+            #expect(await strategy.isAvailable(context) == expected)
         }
     }
 
@@ -270,67 +227,6 @@ struct ClaudeCLIBackgroundAvailabilityTests {
         {
             #expect(await strategy.isAvailable(contextA))
             #expect(await !strategy.isAvailable(contextB))
-        }
-    }
-
-    @Test
-    func `background Auto CLI falls back without an established marker when OAuth absence prompts are allowed`()
-        async throws
-    {
-        let strategy = self.makeStrategy()
-        let profile = try self.makeProfile(accountID: "account-a")
-        defer { try? FileManager.default.removeItem(at: profile.root) }
-        let context = self.makeContext(environment: profile.environment)
-
-        // A confirmed absence of CodexBar-readable credentials does not by itself prove the interactive
-        // CLI is safe to launch unattended, so the deadlock-breaker still requires the same explicit
-        // background opt-in (`.always`) that the pre-existing opaque-child gate requires.
-        await self.withBackgroundGates(
-            keychainDisabled: false,
-            promptMode: .always,
-            oauthCredentialsMissing: true)
-        {
-            #expect(await strategy.isAvailable(context))
-        }
-    }
-
-    @Test
-    func `background Auto CLI stays blocked without an established marker when OAuth absence prompts are not allowed`()
-        async throws
-    {
-        let strategy = self.makeStrategy()
-        let profile = try self.makeProfile(accountID: "account-a")
-        defer { try? FileManager.default.removeItem(at: profile.root) }
-        let context = self.makeContext(environment: profile.environment)
-
-        // Even a durable, confirmed absence of OAuth credentials must not launch the interactive CLI
-        // unattended without the user's explicit background opt-in.
-        await self.withBackgroundGates(
-            keychainDisabled: false,
-            promptMode: .onlyOnUserAction,
-            oauthCredentialsMissing: true)
-        {
-            #expect(await !strategy.isAvailable(context))
-        }
-    }
-
-    @Test
-    func `background Auto CLI stays blocked without an established marker when OAuth credentials are merely denied`()
-        async throws
-    {
-        let strategy = self.makeStrategy()
-        let profile = try self.makeProfile(accountID: "account-a")
-        defer { try? FileManager.default.removeItem(at: profile.root) }
-        let context = self.makeContext(environment: profile.environment)
-
-        // Credentials exist but are transiently unreadable/denied (not a durable absence) — the
-        // deadlock-breaker must not fire here, only for a confirmed "credentials not found" signal.
-        await self.withBackgroundGates(
-            keychainDisabled: false,
-            promptMode: .onlyOnUserAction,
-            oauthCredentialsMissing: false)
-        {
-            #expect(await !strategy.isAvailable(context))
         }
     }
 
