@@ -39,21 +39,18 @@ extension UsageMenuCardView.Model {
                 return try? ProviderDetailSection(title: section.title, rows: rows, chart: section.chart)
             }
         }
-        // Claude draws cloud credits separately and hides a Duet balance after its reset or expiry.
+        // Claude draws cloud credits separately and formats the current Duet balance's deadline.
         if input.provider == .claude {
-            details.removeAll { section in
-                if section.title == ClaudeDuetCreditSnapshot.detailTitle {
-                    guard let row = section.rows.first, let timing = ClaudeDuetCreditSnapshot.detailTiming(in: row)
-                    else { return true }
-                    return timing.deadline <= input.now
-                }
-                return section.title == ClaudeCloudCreditsSnapshot.detailTitle
+            details = details.compactMap { section in
+                guard section.title != ClaudeCloudCreditsSnapshot.detailTitle else { return nil }
+                guard section.title == ClaudeDuetCreditSnapshot.detailTitle else { return section }
+                return Self.visibleClaudeDuetCredit(section, now: input.now)
             }
         }
         let pairs = details.flatMap { rawSection in
             let localized = input.provider == .sub2api
                 ? Self.sub2APILocalizedDetails([rawSection]) : [rawSection]
-            return Self.localizedProviderDetails(localized, provider: input.provider, now: input.now).map {
+            return Self.localizedProviderDetails(localized, provider: input.provider).map {
                 (section: $0, rawTitle: rawSection.title)
             }
         }
@@ -91,5 +88,30 @@ extension UsageMenuCardView.Model {
             return redacted.map { (section: $0, rawTitle: pair.rawTitle) }
         }
         return (visible.map(\.section), visible.map(\.rawTitle))
+    }
+
+    private static func visibleClaudeDuetCredit(
+        _ section: ProviderDetailSection,
+        now: Date) -> ProviderDetailSection?
+    {
+        guard let row = section.rows.first,
+              let timing = ClaudeDuetCreditSnapshot.detailTiming(in: row),
+              timing.deadline > now
+        else { return nil }
+
+        let date = UsageFormatter.resetDescription(from: timing.deadline, now: now)
+        guard let localizedRow = try? ProviderDetailSection.Row(
+            id: row.id,
+            label: row.label,
+            value: row.value,
+            secondaryValue: timing.expires ? L("Expires %@", date) : L("Resets %@", date),
+            progress: row.progress,
+            severity: row.severity,
+            usageValue: row.usageValue)
+        else { return nil }
+        return try? ProviderDetailSection(
+            title: section.title,
+            rows: [localizedRow] + section.rows.dropFirst(),
+            chart: section.chart)
     }
 }
