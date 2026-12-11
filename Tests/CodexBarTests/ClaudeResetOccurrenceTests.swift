@@ -143,14 +143,7 @@ struct ClaudeResetWindowProgressSuffixTests {
 
     @Test
     func `status parse resolves reset dates when lines carry window progress`() throws {
-        let sample = """
-        Current session
-        ██████████████████████████████████████████████████   26% used
-        Resets 1:30pm (Europe/Paris) · 1h 15m of 5h
-        Current week (all models)
-        ██████████████████████████████████████████████████   14% used
-        Resets Mar 17 at 8am (Europe/Paris) · day 2 of 7
-        """
+        let sample = try ClaudeCLIScreenProbeTests.capture("usage-pty-2.1.341-window-progress")
         let snap = try ClaudeStatusProbe.parse(text: sample)
         #expect(snap.primaryResetDescription == "Resets 1:30pm (Europe/Paris) · 1h 15m of 5h")
         #expect(snap.secondaryResetDescription == "Resets Mar 17 at 8am (Europe/Paris) · day 2 of 7")
