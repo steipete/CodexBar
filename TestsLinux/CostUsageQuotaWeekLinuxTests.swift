@@ -649,135 +649,43 @@ extension CostUsageQuotaWeekLinuxTests {
         #expect(previous?.totalCostUSD == 4)
     }
 
-    @Test
-    func `new exact and hourly data combines with legacy hourly without double counting`() {
+    @Test(arguments: [(true, 11, 0, 400), (false, 11, 0, 400), (true, 10, 30, 100)])
+    func `mixed exact and legacy hourly reports preserve reset boundaries`(
+        hasExactHour: Bool, resetHour: Int, resetMinute: Int, previousTokens: Int)
+    {
         let hour = Self.utcDate(year: 2026, month: 7, day: 11, hour: 10)
         let exactTimestamp = Self.utcDate(year: 2026, month: 7, day: 11, hour: 10, minute: 15)
         let newer = CostUsageDailyReport(
             data: [],
             summary: nil,
-            hourly: [
-                CostUsageHourlyEntry(hour: hour, totalTokens: 100, costUSD: 1),
-            ],
-            quotaSlices: [
-                CostUsageTimedEntry(timestamp: exactTimestamp, totalTokens: 100, costUSD: 1),
-            ])
+            hourly: hasExactHour ? [CostUsageHourlyEntry(hour: hour, totalTokens: 100, costUSD: 1)] : [],
+            quotaSlices: [CostUsageTimedEntry(timestamp: exactTimestamp, totalTokens: 100, costUSD: 1)])
         let legacyHourly = CostUsageDailyReport(
             data: [],
             summary: nil,
-            hourly: [
-                CostUsageHourlyEntry(hour: hour, totalTokens: 300, costUSD: 3),
-            ])
-
-        let merged = CostUsageDailyReport.merged(
-            [newer, legacyHourly],
-            calendar: Self.utcCalendar)
+            hourly: [CostUsageHourlyEntry(hour: hour, totalTokens: 300, costUSD: 3)])
+        let merged = CostUsageDailyReport.merged([newer, legacyHourly], calendar: Self.utcCalendar)
         #expect(merged.data.isEmpty)
         #expect(merged.quotaSlices == newer.quotaSlices)
-        #expect(merged.hourly == [
-            CostUsageHourlyEntry(hour: hour, totalTokens: 400, costUSD: 4),
-        ])
+        #expect(merged.hourly == [CostUsageHourlyEntry(hour: hour, totalTokens: 400, costUSD: 4)])
 
         let now = Self.utcDate(year: 2026, month: 7, day: 11, hour: 12)
         let snapshot = CostUsageFetcher.tokenSnapshot(
-            from: merged,
-            now: now,
-            historyDays: 30,
-            calendar: Self.utcCalendar)
-        let previous = snapshot.quotaWeekSummaries(
-            resetAt: Self.utcDate(year: 2026, month: 7, day: 11, hour: 11),
-            windowMinutes: CostUsageTokenSnapshot.quotaWeekMinutes,
-            now: now,
-            calendar: Self.utcCalendar).first { $0.offset == 1 }
-
-        // Projection keeps the exact event plus only the hourly-minus-exact legacy residual.
-        #expect(previous?.totalTokens == 400)
-        #expect(previous?.totalCostUSD == 4)
-    }
-
-    @Test
-    func `exact-only report combines with legacy hourly without daily rows`() {
-        let hour = Self.utcDate(year: 2026, month: 7, day: 11, hour: 10)
-        let exactTimestamp = Self.utcDate(year: 2026, month: 7, day: 11, hour: 10, minute: 15)
-        let merged = CostUsageDailyReport.merged(
-            [
-                CostUsageDailyReport(
-                    data: [],
-                    summary: nil,
-                    quotaSlices: [
-                        CostUsageTimedEntry(timestamp: exactTimestamp, totalTokens: 100, costUSD: 1),
-                    ]),
-                CostUsageDailyReport(
-                    data: [],
-                    summary: nil,
-                    hourly: [
-                        CostUsageHourlyEntry(hour: hour, totalTokens: 300, costUSD: 3),
-                    ]),
-            ],
-            calendar: Self.utcCalendar)
-
-        #expect(merged.data.isEmpty)
-        #expect(merged.hourly == [
-            CostUsageHourlyEntry(hour: hour, totalTokens: 400, costUSD: 4),
-        ])
-        let now = Self.utcDate(year: 2026, month: 7, day: 11, hour: 12)
-        let snapshot = CostUsageFetcher.tokenSnapshot(
-            from: merged,
-            now: now,
-            historyDays: 30,
-            calendar: Self.utcCalendar)
-        let previous = snapshot.quotaWeekSummaries(
-            resetAt: Self.utcDate(year: 2026, month: 7, day: 11, hour: 11),
-            windowMinutes: CostUsageTokenSnapshot.quotaWeekMinutes,
-            now: now,
-            calendar: Self.utcCalendar).first { $0.offset == 1 }
-
-        #expect(previous?.totalTokens == 400)
-        #expect(previous?.totalCostUSD == 4)
-    }
-
-    @Test
-    func `reset inside a mixed exact and legacy residual hour keeps the exact event`() {
-        let hour = Self.utcDate(year: 2026, month: 7, day: 11, hour: 10)
-        let exactTimestamp = Self.utcDate(year: 2026, month: 7, day: 11, hour: 10, minute: 15)
-        let merged = CostUsageDailyReport.merged(
-            [
-                CostUsageDailyReport(
-                    data: [],
-                    summary: nil,
-                    hourly: [
-                        CostUsageHourlyEntry(hour: hour, totalTokens: 100, costUSD: 1),
-                    ],
-                    quotaSlices: [
-                        CostUsageTimedEntry(timestamp: exactTimestamp, totalTokens: 100, costUSD: 1),
-                    ]),
-                CostUsageDailyReport(
-                    data: [],
-                    summary: nil,
-                    hourly: [
-                        CostUsageHourlyEntry(hour: hour, totalTokens: 300, costUSD: 3),
-                    ]),
-            ],
-            calendar: Self.utcCalendar)
-
-        let now = Self.utcDate(year: 2026, month: 7, day: 11, hour: 12)
-        let snapshot = CostUsageFetcher.tokenSnapshot(
-            from: merged,
-            now: now,
-            historyDays: 30,
-            calendar: Self.utcCalendar)
+            from: merged, now: now, historyDays: 30, calendar: Self.utcCalendar)
         let weeks = snapshot.quotaWeekSummaries(
-            resetAt: Self.utcDate(year: 2026, month: 7, day: 11, hour: 10, minute: 30),
+            resetAt: Self.utcDate(year: 2026, month: 7, day: 11, hour: resetHour, minute: resetMinute),
             windowMinutes: CostUsageTokenSnapshot.quotaWeekMinutes,
             now: now,
             calendar: Self.utcCalendar)
-        let current = weeks.first { $0.offset == 0 }
         let previous = weeks.first { $0.offset == 1 }
-
-        #expect(previous?.totalTokens == 100)
-        #expect(previous?.totalCostUSD == 1)
-        #expect(current?.totalTokens == nil)
-        #expect(current?.totalCostUSD == nil)
+        #expect(previous?.totalTokens == previousTokens)
+        #expect(previous?.totalCostUSD == Double(previousTokens) / 100)
+        if resetMinute == 30 {
+            // A split legacy hour cannot be attributed; the exact event still belongs to the previous window.
+            let current = weeks.first { $0.offset == 0 }
+            #expect(current?.totalTokens == nil)
+            #expect(current?.totalCostUSD == nil)
+        }
     }
 
     @Test(arguments: ["total", "input", "output", "cacheRead", "cacheCreation"])

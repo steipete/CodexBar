@@ -4,6 +4,8 @@ struct MenuBarLayoutRenderExtra: Hashable {
     let id: String
     let title: String
     let window: MenuBarLayoutRenderWindow?
+    var pace: String?
+    var paceDelta: Double?
 
     init(_ namedWindow: NamedRateWindow) {
         self.id = namedWindow.id

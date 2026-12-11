@@ -9,7 +9,7 @@ public enum AntigravityProviderDescriptor {
         injection: .environment(key: AntigravityOAuthCredentialsStore.environmentCredentialsKey),
         requiresManualCookieSource: false,
         cookieName: nil,
-        passiveSourceModes: [.cli]))
+        passiveSourceModes: [.cli, .statusline]))
 
     static func makeDescriptor() -> ProviderDescriptor {
         ProviderDescriptor(
@@ -17,13 +17,17 @@ public enum AntigravityProviderDescriptor {
             menuBarMetrics: ProviderMenuBarMetricCapabilities(
                 supported: [.automatic, .primary, .secondary],
                 namedExtras: [
+                    "antigravity-quota-summary-gemini-5h": "Gemini 5-hour",
                     "antigravity-quota-summary-gemini-weekly": "Gemini weekly",
+                    "antigravity-quota-summary-3p-5h": "Claude/GPT 5-hour",
                     "antigravity-quota-summary-3p-weekly": "Claude/GPT weekly",
                 ],
                 namedExtraShortLabels: [
+                    "antigravity-quota-summary-gemini-5h": "5h",
                     "antigravity-quota-summary-gemini-weekly": "G W",
                     "antigravity-quota-summary-3p-weekly": "C/G W",
-                ]),
+                ],
+                pickerLabels: [.primary: "Session", .secondary: "Weekly"]),
             credentials: self.credentials,
             metadata: ProviderMetadata(
                 id: .antigravity,
@@ -102,7 +106,7 @@ public enum AntigravityProviderDescriptor {
                     // observations name unrelated families' resets and must not become boundaries.
                     ignoresObservedQuotaResetBoundaries: true)),
             fetchPlan: ProviderFetchPlan(
-                sourceModes: [.auto, .cli, .oauth],
+                sourceModes: [.auto, .cli, .oauth, .statusline],
                 pipeline: ProviderFetchPipeline(
                     resolveStrategies: self.resolveStrategies,
                     resolveFallbackError: self.resolveFallbackError)),
@@ -236,6 +240,8 @@ public enum AntigravityProviderDescriptor {
         let oauth = AntigravityOAuthFetchStrategy()
         let offline = AntigravityOfflineFetchStrategy()
         switch context.sourceMode {
+        case .statusline:
+            return [AntigravityStatusLineFetchStrategy()]
         case .cli:
             return [app, cli, ide, offline]
         case .oauth:
