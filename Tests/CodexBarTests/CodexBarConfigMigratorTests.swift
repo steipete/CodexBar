@@ -6,6 +6,28 @@ import Testing
 @Suite(.serialized)
 struct CodexBarConfigMigratorTests {
     @Test
+    func `startup migration preserves a concurrent secret rotation without clearing legacy stores`() throws {
+        let store = testConfigStore(suiteName: "migration-race-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: store.fileURL.deletingLastPathComponent()) }
+        let original = CodexBarConfig.makeDefault()
+        try store.save(original)
+        var rotated = original
+        var provider = try #require(rotated.providerConfig(for: .fireworks))
+        provider.pluginSecrets = ["TOKEN": "synthetic-rotated"]
+        rotated.setProviderConfig(provider)
+        let secrets = CountingLegacySecretStore(token: "synthetic-legacy")
+        secrets.beforeNextLoad = { try store.save(rotated) }
+        let result = try CodexBarConfigMigrator.loadOrMigrate(
+            configStore: store,
+            userDefaults: InMemoryUserDefaults(),
+            keychainAccessDisabled: false,
+            stores: Self.legacyStores(secrets: secrets, accountStore: CountingTokenAccountStore()))
+        #expect(try store.load()?.providerConfig(for: .fireworks)?.pluginSecrets?["TOKEN"] == "synthetic-rotated")
+        #expect(result.config.providerConfig(for: .fireworks)?.pluginSecrets?["TOKEN"] == "synthetic-rotated")
+        #expect(secrets.clearAttempts == 0)
+    }
+
+    @Test
     func `shared legacy migration preserves provider fields and configured values`() throws {
         let defaults = InMemoryUserDefaults(values: [
             "minimaxAPIRegion": "cn",
@@ -290,7 +312,7 @@ struct CodexBarConfigMigratorTests {
                 secrets: CountingLegacySecretStore(),
                 accountStore: CountingTokenAccountStore()))
 
-        #expect(migrated.providerConfig(for: .moonshot)?.apiKeyRegion == MoonshotRegion.china.rawValue)
+        #expect(migrated.config.providerConfig(for: .moonshot)?.apiKeyRegion == MoonshotRegion.china.rawValue)
         #expect(try configStore.load()?.providerConfig(for: .moonshot)?.apiKeyRegion == MoonshotRegion.china.rawValue)
     }
 
@@ -442,7 +464,7 @@ struct CodexBarConfigMigratorTests {
             keychainAccessDisabled: false,
             stores: stores)
 
-        #expect(first.providerConfig(for: .zai)?.apiKey == "legacy-token")
+        #expect(first.config.providerConfig(for: .zai)?.apiKey == "legacy-token")
         #expect(try configStore.load()?.providerConfig(for: .zai)?.apiKey == "legacy-token")
         #expect(readableSecrets.clearAttempts == 0)
         #expect(unreadableSecrets.clearAttempts == 0)
@@ -483,7 +505,7 @@ struct CodexBarConfigMigratorTests {
             keychainAccessDisabled: true,
             stores: stores)
 
-        #expect(deferred.providerConfig(for: .kimi)?.cookieHeader != nil)
+        #expect(deferred.config.providerConfig(for: .kimi)?.cookieHeader != nil)
         #expect(try configStore.load()?.providerConfig(for: .kimi)?.cookieHeader != nil)
         #expect(!defaults.bool(forKey: Self.legacyMigrationCompletedKey))
         #expect(secrets.clearAttempts == 0)
@@ -507,7 +529,7 @@ struct CodexBarConfigMigratorTests {
             configStore: configStore,
             userDefaults: defaults,
             keychainAccessDisabled: false,
-            stores: stores)
+            stores: stores).config
     }
 
     private static func legacyStores(
@@ -542,6 +564,7 @@ private final class CountingLegacySecretStore: ZaiTokenStoring, SyntheticTokenSt
     var throwOnLoad: Bool
     var throwOnStore: Bool
     var hideTokenOnLoad = false
+    var beforeNextLoad: (() throws -> Void)?
     private(set) var loadCount = 0
     private(set) var clearAttempts = 0
     private(set) var keychainAccessOverridesAtLoad: [Bool?] = []
@@ -555,6 +578,9 @@ private final class CountingLegacySecretStore: ZaiTokenStoring, SyntheticTokenSt
     func loadToken() throws -> String? {
         self.lock.lock()
         defer { self.lock.unlock() }
+        let beforeLoad = self.beforeNextLoad
+        self.beforeNextLoad = nil
+        try beforeLoad?()
         self.loadCount += 1
         self.keychainAccessOverridesAtLoad.append(KeychainAccessGate.currentOverrideForTesting)
         if self.throwOnLoad {

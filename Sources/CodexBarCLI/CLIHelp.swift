@@ -18,6 +18,19 @@ extension CodexBarCLI {
         """
     }
 
+    static func pluginSecretHelp(version: String) -> String {
+        """
+        CodexBar \(version)
+        Usage:
+          codexbar plugin secret set <plugin> <key> [--json] < secret-file
+          codexbar plugin secret unset <plugin> <key> [--json]
+
+        Values come only from piped stdin and are never printed. Keys must be declared secure
+        settings of an installed user plugin. A concurrent config change fails with
+        "config changed, retry"; reload and retry instead of overwriting another writer.
+        """
+    }
+
     static func pluginsHelp(version: String) -> String {
         """
         CodexBar \(version)
@@ -561,6 +574,7 @@ extension CodexBarCLI {
           codexbar hooks <list|enable|disable> [--format text|json] [--pretty]
           codexbar hooks test <event> --provider <name>
           codexbar plugins <list|fetch <id>> [--json] [--pretty]
+          codexbar plugin secret <set|unset> <plugin> <key> [--json]
           codexbar cache clear <--cookies|--cost|--all> [--provider <name>]
           codexbar cookie refresh <--provider <name>|--all> [--allow-keychain-prompt]
           codexbar diagnose --provider <name|all> --format json [--redact] [--output <path>] [--pretty]
