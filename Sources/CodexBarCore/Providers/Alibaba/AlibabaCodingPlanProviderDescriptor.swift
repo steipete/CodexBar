@@ -84,7 +84,7 @@ public enum AlibabaCodingPlanProviderDescriptor {
             return [AlibabaCodingPlanWebFetchStrategy()]
         case .api:
             return [AlibabaCodingPlanAPIFetchStrategy()]
-        case .cli, .oauth:
+        case .cli, .oauth, .statusline:
             return []
         case .auto:
             break
@@ -259,11 +259,11 @@ struct AlibabaCodingPlanAPIFetchStrategy: ProviderFetchStrategy {
     let kind: ProviderFetchKind = .apiToken
 
     func isAvailable(_ context: ProviderFetchContext) async -> Bool {
-        Self.resolveToken(environment: context.env) != nil
+        ProviderTokenResolver.token(for: .alibaba, environment: context.env) != nil
     }
 
     func fetch(_ context: ProviderFetchContext) async throws -> ProviderFetchResult {
-        guard let apiKey = Self.resolveToken(environment: context.env) else {
+        guard let apiKey = ProviderTokenResolver.token(for: .alibaba, environment: context.env) else {
             throw AlibabaCodingPlanSettingsError.missingToken
         }
         let region = context.settings?.alibaba?.apiRegion ?? .international
@@ -274,13 +274,5 @@ struct AlibabaCodingPlanAPIFetchStrategy: ProviderFetchStrategy {
         return self.makeResult(
             usage: usage.toUsageSnapshot(),
             sourceLabel: "api")
-    }
-
-    func shouldFallback(on _: Error, context _: ProviderFetchContext) -> Bool {
-        false
-    }
-
-    private static func resolveToken(environment: [String: String]) -> String? {
-        ProviderTokenResolver.token(for: .alibaba, environment: environment)
     }
 }

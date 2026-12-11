@@ -85,17 +85,5 @@ struct XAPISettingsTests {
         let balanceRows = model.providerDetails.flatMap(\.rows).filter { $0.label == "Balance" }
         #expect(balanceRows.count == 1)
         #expect(balanceRows.first?.value == expected)
-        guard let path = ProcessInfo.processInfo.environment["CODEXBAR_XAPI_SCREENSHOT_DIR"] else { return }
-        let directory = URL(fileURLWithPath: path, isDirectory: true)
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        let view = AnyView(UsageMenuCardView(model: model, width: 360)
-            .environment(\.locale, Locale(identifier: "en_US_POSIX"))
-            .environment(\.colorScheme, .light)
-            .environment(\.displayScale, 2)
-            .background(Color(nsColor: .windowBackgroundColor)))
-        let hosting = NSHostingView(rootView: view)
-        hosting.appearance = NSAppearance(named: .aqua)
-        try #require(MenuLayoutScreenshotRenderTests.pngDataWithWindow(hosting: hosting))
-            .write(to: directory.appendingPathComponent("xapi-\(balance).png"))
     }
 }

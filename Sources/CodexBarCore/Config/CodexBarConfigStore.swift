@@ -75,7 +75,7 @@ public struct CodexBarConfigStore: @unchecked Sendable {
 
     /// App writers can revalidate a snapshot after staging, while still holding the file lock.
     package func saveEncodedData(_ data: Data, beforePublish: @escaping () throws -> Void) throws {
-        try self.withWriteLock {
+        try PrivateFileWriteLock.withLock(for: self.fileURL, fileManager: self.fileManager) {
             try CredentialFileWriter.writePrivate(data, to: self.fileURL) { _ in
                 try beforePublish()
             }
@@ -85,7 +85,7 @@ public struct CodexBarConfigStore: @unchecked Sendable {
     /// Best-effort refreshes must compare and publish under the same lock as ordinary config writes.
     /// Skip contention rather than delaying an interactive writer or publishing a stale credential.
     package func updateIfAvailable(_ update: (inout CodexBarConfig) throws -> Bool) throws {
-        try self.withWriteLock(wait: false) {
+        try PrivateFileWriteLock.withLock(for: self.fileURL, fileManager: self.fileManager, wait: false) {
             guard var config = try self.load(), try update(&config) else { return }
             try CredentialFileWriter.writePrivate(self.encodedData(for: config), to: self.fileURL)
         }
@@ -93,35 +93,11 @@ public struct CodexBarConfigStore: @unchecked Sendable {
 
     public func deleteIfPresent() throws {
         guard self.fileManager.fileExists(atPath: self.fileURL.path) else { return }
-        try self.withWriteLock {
+        try PrivateFileWriteLock.withLock(for: self.fileURL, fileManager: self.fileManager) {
             if self.fileManager.fileExists(atPath: self.fileURL.path) {
                 try self.fileManager.removeItem(at: self.fileURL)
             }
         }
-    }
-
-    private func withWriteLock(wait: Bool = true, _ body: () throws -> Void) throws {
-        try self.fileManager.createDirectory(
-            at: self.fileURL.deletingLastPathComponent(),
-            withIntermediateDirectories: true)
-        // Keep this inode: unlinking the lock could give simultaneous writers different locks.
-        let descriptor = open(
-            self.fileURL.appendingPathExtension("lock").path,
-            O_CREAT | O_RDWR | O_CLOEXEC | O_NOFOLLOW | O_NONBLOCK,
-            0o600)
-        guard descriptor >= 0 else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
-        defer { close(descriptor) }
-        var metadata = stat()
-        guard fstat(descriptor, &metadata) == 0,
-              metadata.st_mode & mode_t(S_IFMT) == mode_t(S_IFREG), metadata.st_uid == geteuid()
-        else { throw POSIXError(.EINVAL) }
-        while flock(descriptor, LOCK_EX | (wait ? 0 : LOCK_NB)) != 0 {
-            if errno == EINTR { continue }
-            if !wait, errno == EWOULDBLOCK { return }
-            throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
-        }
-        defer { _ = flock(descriptor, LOCK_UN) }
-        try body()
     }
 
     public static func defaultURL(
@@ -164,5 +140,34 @@ public struct CodexBarConfigStore: @unchecked Sendable {
         }
 
         return xdgDefault
+    }
+}
+
+/// Serializes compare-and-replace across processes without locking the inode replaced by rename.
+enum PrivateFileWriteLock {
+    static func withLock(
+        for fileURL: URL, fileManager: FileManager = .default, wait: Bool = true, _ body: () throws -> Void) throws
+    {
+        try fileManager.createDirectory(
+            at: fileURL.deletingLastPathComponent(),
+            withIntermediateDirectories: true)
+        // Keep this inode: unlinking the lock could give simultaneous writers different locks.
+        let descriptor = open(
+            fileURL.appendingPathExtension("lock").path,
+            O_CREAT | O_RDWR | O_CLOEXEC | O_NOFOLLOW | O_NONBLOCK,
+            0o600)
+        guard descriptor >= 0 else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
+        defer { close(descriptor) }
+        var metadata = stat()
+        guard fstat(descriptor, &metadata) == 0,
+              metadata.st_mode & mode_t(S_IFMT) == mode_t(S_IFREG), metadata.st_uid == geteuid()
+        else { throw POSIXError(.EINVAL) }
+        while flock(descriptor, LOCK_EX | (wait ? 0 : LOCK_NB)) != 0 {
+            if errno == EINTR { continue }
+            if !wait, errno == EWOULDBLOCK { return }
+            throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
+        }
+        defer { _ = flock(descriptor, LOCK_UN) }
+        try body()
     }
 }

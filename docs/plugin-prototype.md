@@ -22,13 +22,11 @@ limit, and a 2 MiB JavaScript stack limit. On Apple platforms, set `CODEXBAR_PLU
 JavaScriptCore rollback in **Settings → Debug → Provider Plugins** and restart CodexBar. An explicit engine environment
 value overrides the persisted Debug setting. JavaScriptCore remains in-tree for rollback and A/B drift detection.
 
-## Engine benchmark
+## Historical engine benchmark
 
-The test-only `ProviderPluginEngineBenchmarkTests` instrumentation compares both engines without pass/fail thresholds.
-Run it on macOS with
-`CODEXBAR_PLUGIN_BENCHMARK=1 swift test --filter ProviderPluginEngineBenchmarkTests`. The August 8, 2026 baseline below
-was captured from a Swift debug build on an Apple M3 Ultra. Creation includes loading and linting each bundled source,
-creating its runtime, and reading its manifest; values are the median of five samples in milliseconds.
+The August 8, 2026 baseline below was captured from a Swift debug build on an Apple M3 Ultra. Creation includes loading
+and linting each bundled source, creating its runtime, and reading its manifest; values are the median of five samples
+in milliseconds. These historical measurements are not rerun by the test suite.
 
 | Bundled plugin | JavaScriptCore | QuickJS |
 | --- | ---: | ---: |

@@ -12,15 +12,6 @@ struct KimiProviderImplementation: ProviderImplementation {
     }
 
     @MainActor
-    func observeSettings(_ settings: SettingsStore) {
-        _ = settings.kimiRegion
-        _ = settings.kimiUsageDataSource
-        _ = settings.kimiAPIKey
-        _ = settings.kimiCookieSource
-        _ = settings.kimiManualCookieHeader
-    }
-
-    @MainActor
     func settingsSnapshot(context: ProviderSettingsSnapshotContext) -> ProviderSettingsSnapshotContribution? {
         let cookies: CookieProviderSettings = context.settings.resolvedCookieSettings(
             provider: .kimi,
@@ -41,7 +32,7 @@ struct KimiProviderImplementation: ProviderImplementation {
         switch context.settings.kimiUsageDataSource {
         case .api: .api
         case .web: .web
-        case .auto, .cli, .oauth: .auto
+        case .auto, .cli, .oauth, .statusline: .auto
         }
     }
 

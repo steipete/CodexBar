@@ -33,10 +33,12 @@ struct CostUsageClaudeReconciliationMemoryTests {
             range: CostUsageClaudeRebuildTests.range,
             now: CostUsageClaudeRebuildTests.now,
             modelsDevCacheRoot: env.cacheRoot)
+        #expect(report.data.contains { $0.cacheSavings != nil })
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys]
         let bytes = try [
-            encoder.encode(rows), encoder.encode(cache.days), encoder.encode(report),
+            encoder.encode(rows), encoder.encode(cache.days),
+            encoder.encode(CostUsageClaudeRebuildTests.withoutCacheSavings(report)),
             encoder.encode(report.hourly.map(CostUsageCodexPreviousReport.HourlyEntry.init)),
             encoder.encode(report.quotaSlices.map(CostUsageCodexPreviousReport.QuotaSlice.init)),
         ]

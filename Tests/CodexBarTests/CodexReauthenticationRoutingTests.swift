@@ -14,13 +14,13 @@ struct CodexReauthenticationRoutingTests {
     func `reauthentication follows the visible credential owner`(_ kind: Kind) async throws {
         let fixture = try self.fixture(kind: kind)
         defer { fixture.store.stopSharedSpendDashboardPublication() }
-        let row = try #require(fixture.pane._test_codexAccountsSectionState()?.visibleAccounts.first)
+        let row = try #require(fixture.pane.codexAccountsSectionState(for: .codex)?.visibleAccounts.first)
         if kind == .merged {
             #expect(row.storedAccountID != nil)
             #expect(row.selectionSource == .liveSystem)
         }
 
-        await fixture.pane._test_reauthenticateCodexAccount(row)
+        await fixture.pane.reauthenticateCodexAccount(row)
 
         #expect(await fixture.runner.calls == [kind == .managed ? "managed" : "system"])
         #expect(fixture.refreshes.value == (kind == .managed ? 0 : 1))
@@ -32,18 +32,18 @@ struct CodexReauthenticationRoutingTests {
     func `queued reauthentication rejects a row whose credential owner changed`() async throws {
         let fixture = try self.fixture(kind: .merged)
         defer { fixture.store.stopSharedSpendDashboardPublication() }
-        let row = try #require(fixture.pane._test_codexAccountsSectionState()?.visibleAccounts.first)
+        let row = try #require(fixture.pane.codexAccountsSectionState(for: .codex)?.visibleAccounts.first)
         let stored = try #require(fixture.snapshot.value.storedAccounts.first)
         fixture.snapshot.setValue(Self.snapshot(
             stored: stored,
             live: nil,
             activeSource: .managedAccount(id: stored.id)))
         fixture.settings.invalidateCodexAccountReconciliationSnapshotCache()
-        let current = try #require(fixture.pane._test_codexAccountsSectionState()?.visibleAccounts.first)
+        let current = try #require(fixture.pane.codexAccountsSectionState(for: .codex)?.visibleAccounts.first)
         #expect(current.id == row.id)
         #expect(current.selectionSource != row.selectionSource)
 
-        await fixture.pane._test_reauthenticateCodexAccount(row)
+        await fixture.pane.reauthenticateCodexAccount(row)
 
         #expect(await fixture.runner.calls.isEmpty)
         #expect(fixture.refreshes.value == 0)
@@ -53,11 +53,11 @@ struct CodexReauthenticationRoutingTests {
     func `queued reauthentication rejects a removed row`() async throws {
         let fixture = try self.fixture(kind: .merged)
         defer { fixture.store.stopSharedSpendDashboardPublication() }
-        let row = try #require(fixture.pane._test_codexAccountsSectionState()?.visibleAccounts.first)
+        let row = try #require(fixture.pane.codexAccountsSectionState(for: .codex)?.visibleAccounts.first)
         fixture.snapshot.setValue(Self.snapshot(stored: nil, live: nil, activeSource: .liveSystem))
         fixture.settings.invalidateCodexAccountReconciliationSnapshotCache()
 
-        await fixture.pane._test_reauthenticateCodexAccount(row)
+        await fixture.pane.reauthenticateCodexAccount(row)
 
         #expect(await fixture.runner.calls.isEmpty)
         #expect(fixture.refreshes.value == 0)
@@ -67,7 +67,7 @@ struct CodexReauthenticationRoutingTests {
     func `queued system reauthentication rejects a different workspace with the same row id`() async throws {
         let fixture = try self.fixture(kind: .live)
         defer { fixture.store.stopSharedSpendDashboardPublication() }
-        let row = try #require(fixture.pane._test_codexAccountsSectionState()?.visibleAccounts.first)
+        let row = try #require(fixture.pane.codexAccountsSectionState(for: .codex)?.visibleAccounts.first)
         let live = ObservedSystemCodexAccount(
             email: row.email,
             workspaceAccountID: "workspace-other",
@@ -76,12 +76,12 @@ struct CodexReauthenticationRoutingTests {
             identity: .providerAccount(id: "workspace-other"))
         fixture.snapshot.setValue(Self.snapshot(stored: nil, live: live, activeSource: .liveSystem))
         fixture.settings.invalidateCodexAccountReconciliationSnapshotCache()
-        let current = try #require(fixture.pane._test_codexAccountsSectionState()?.visibleAccounts.first)
+        let current = try #require(fixture.pane.codexAccountsSectionState(for: .codex)?.visibleAccounts.first)
         #expect(current.id == row.id)
         #expect(current.selectionSource == row.selectionSource)
         #expect(current.workspaceAccountID != row.workspaceAccountID)
 
-        await fixture.pane._test_reauthenticateCodexAccount(row)
+        await fixture.pane.reauthenticateCodexAccount(row)
 
         #expect(await fixture.runner.calls.isEmpty)
         #expect(fixture.refreshes.value == 0)
@@ -91,7 +91,7 @@ struct CodexReauthenticationRoutingTests {
     func `merged system row uses live progress and does not require the managed store`() throws {
         let fixture = try self.fixture(kind: .merged)
         defer { fixture.store.stopSharedSpendDashboardPublication() }
-        let row = try #require(fixture.pane._test_codexAccountsSectionState()?.visibleAccounts.first)
+        let row = try #require(fixture.pane.codexAccountsSectionState(for: .codex)?.visibleAccounts.first)
         func state(unreadable: Bool, authenticatingLive: Bool) -> CodexAccountsSectionState {
             CodexAccountsSectionState(
                 visibleAccounts: [row],

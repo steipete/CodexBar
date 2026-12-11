@@ -84,7 +84,7 @@ struct CLIConfigCookieCommandTests {
         #expect(values.options["provider"] == ["claude"])
         #expect(values.flags.contains("stdin"))
         #expect(values.flags.contains("noEnable"))
-        #expect(CodexBarCLI._decodeFormatForTesting(from: values) == .json)
+        #expect(CLIOutputPreferences.from(values: values).format == .json)
         #expect(CodexBarCLI.configHelp(version: "fixture").contains("config set-cookie --provider <name>"))
     }
 

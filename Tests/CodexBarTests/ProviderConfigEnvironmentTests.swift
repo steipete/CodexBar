@@ -9,7 +9,7 @@ struct ProviderConfigEnvironmentTests {
         (UsageProvider.elevenlabs, ElevenLabsSettingsReader.apiKeyEnvironmentKey, "xi-token"),
         (UsageProvider.groq, GroqSettingsReader.apiKeyEnvironmentKey, "gsk-token"),
         (UsageProvider.deepgram, DeepgramSettingsReader.apiKeyEnvironmentKey, "dg-token"),
-        (UsageProvider.poe, PoeSettingsReader.apiKeyEnvironmentKey, "poe-token"),
+        (UsageProvider.poe, PoeProviderDescriptor.spec.environmentKey, "poe-token"),
     ])
     func `API key overrides reach provider environment and token resolution`(
         provider: UsageProvider, key: String, token: String)
