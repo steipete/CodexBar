@@ -6,27 +6,32 @@ import Testing
 @Suite(.serialized)
 struct CodexBarConfigMigratorTests {
     @Test
-    func `completed legacy migrations still erase retired Antigravity accounts from disk`() throws {
-        let store = testConfigStore(suiteName: "antigravity-retirement-\(UUID().uuidString)")
-        defer { try? FileManager.default.removeItem(at: store.fileURL.deletingLastPathComponent()) }
+    func `completed legacy migrations erase retired Antigravity accounts in each config file`() throws {
+        let defaults = InMemoryUserDefaults(values: [CodexBarConfigMigrator.legacyMigrationCompletedKey: true])
+        let stores = Self.legacyStores(secrets: CountingLegacySecretStore(), accountStore: CountingTokenAccountStore())
         let account = ProviderTokenAccount(
             id: UUID(), label: "Retired", token: "synthetic-retired", addedAt: 0, lastUsed: nil)
-        let raw = CodexBarConfig(providers: [ProviderConfig(
-            id: .antigravity,
-            source: .oauth,
-            tokenAccounts: ProviderTokenAccountData(version: 1, accounts: [account], activeIndex: 0))])
-        try FileManager.default.createDirectory(
-            at: store.fileURL.deletingLastPathComponent(),
-            withIntermediateDirectories: true)
-        try raw.encodedData().write(to: store.fileURL)
-        let defaults = InMemoryUserDefaults(values: [CodexBarConfigMigrator.legacyMigrationCompletedKey: true])
-        _ = try Self.migrate(
-            configStore: store,
-            defaults: defaults,
-            stores: Self.legacyStores(secrets: CountingLegacySecretStore(), accountStore: CountingTokenAccountStore()))
-        let saved = try CodexBarConfig.decode(from: Data(contentsOf: store.fileURL))
-        #expect(saved.providerConfig(for: .antigravity)?.source == .auto)
-        #expect(saved.providerConfig(for: .antigravity)?.tokenAccounts == nil)
+        var claude = ProviderConfig(id: .claude)
+        claude.claudeResetCreditsVisibilityMigrated = true
+        let raw = CodexBarConfig(providers: [
+            ProviderConfig(
+                id: .antigravity,
+                source: .oauth,
+                tokenAccounts: ProviderTokenAccountData(version: 1, accounts: [account], activeIndex: 0)),
+            claude,
+        ])
+        for _ in 0..<2 {
+            let store = testConfigStore(suiteName: "antigravity-retirement-\(UUID().uuidString)")
+            defer { try? FileManager.default.removeItem(at: store.fileURL.deletingLastPathComponent()) }
+            try FileManager.default.createDirectory(
+                at: store.fileURL.deletingLastPathComponent(),
+                withIntermediateDirectories: true)
+            try raw.encodedData().write(to: store.fileURL)
+            _ = try Self.migrate(configStore: store, defaults: defaults, stores: stores)
+            let saved = try CodexBarConfig.decode(from: Data(contentsOf: store.fileURL))
+            #expect(saved.providerConfig(for: .antigravity)?.source == .auto)
+            #expect(saved.providerConfig(for: .antigravity)?.tokenAccounts == nil)
+        }
     }
 
     @Test

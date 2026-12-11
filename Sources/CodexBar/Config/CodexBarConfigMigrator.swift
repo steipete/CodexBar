@@ -37,7 +37,7 @@ struct CodexBarConfigMigrator {
         let log = CodexBarLog.logger(LogCategories.configMigration)
         let existing = try configStore.load()
         var config = (existing ?? CodexBarConfig.makeDefault()).normalized()
-        let retirementKey = "codexbar.antigravitySupportedCLIMigrated"
+        let retirementKey = "codexbar.antigravitySupportedCLIMigrated." + configStore.fileURL.standardizedFileURL.path
         var state = MigrationState()
         // Provider normalization retires Antigravity accounts and source choices before any fetch.
         state.didUpdate = !userDefaults.bool(forKey: retirementKey)

@@ -50,10 +50,12 @@ ambient reading; account widgets cannot publish it as verified per-account usage
 unavailable. Local cost history, quota history, and burndown charts are preserved.
 
 On app launch CodexBar deletes only its own `~/.codexbar/antigravity/oauth_creds.json`, the Antigravity entry
-in its legacy `token-accounts.json`, and Antigravity token accounts in its current config. Cleanup is file-only
+in its legacy `token-accounts.json`, and Antigravity token accounts in each loaded config path. Cleanup is file-only
 and retries after a failure. Redirected credential directories are left dormant rather than following symlinks.
 Cleanup uses file-only removal and leaves a directory at the credential path untouched.
 It never reads, changes, or deletes agy's or Google's credentials or settings.
+Automatic file cleanup runs when the app launches. For CLI-only installations or an old config restored after
+migration, manually remove the retired CodexBar file and only its Antigravity account records; the CLI ignores them.
 No Keychain cleanup or access is attempted. If an older installation left a CodexBar-owned Antigravity item in
 Keychain, it remains dormant: open Keychain Access, verify that the item belongs to CodexBar and Antigravity,
 and remove only that item manually. Do not remove Google's or agy's login items.
