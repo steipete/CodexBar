@@ -88,7 +88,7 @@ extension StatusItemController {
             mergeIcons: self.shouldMergeIcons)
     }
 
-    func stackedMergeIconProvidersIfActive() -> MergedIconPresentation.Pair? {
+    func stackedMergeIconProvidersIfActive() -> MergedIconPresentation.Rows? {
         self.mergedIconPresentation.stackedProviders
     }
 
@@ -99,25 +99,23 @@ extension StatusItemController {
 
     /// Uses the existing merged status item so its identity, menu, and placement stay stable.
     func applyStoredStackedMenuBarLayoutIfNeeded(
-        top: UsageProvider,
-        bottom: UsageProvider,
+        rows: MergedIconPresentation.Rows,
         now: Date = .init())
         -> Bool?
     {
         guard self.settings.menuBarShowsBrandIconWithPercent,
               self.settings.menuBarIconStyle == .iconAndPercent,
-              let button = self.statusItem.button,
-              let topRow = self.renderStackedProviderRow(provider: top, now: now),
-              let bottomRow = self.renderStackedProviderRow(provider: bottom, now: now)
+              let button = self.statusItem.button
         else {
             self.statusItem.length = NSStatusItem.variableLength
             return nil
         }
-        let rendered = MenuBarLayoutRenderer.composeStackedProviderRows(
-            top: topRow,
-            bottom: bottomRow,
-            topProviderName: L(self.store.metadata(for: top).displayName),
-            bottomProviderName: L(self.store.metadata(for: bottom).displayName))
+        let cells = rows.providers.map { provider in
+            (
+                name: L(self.store.metadata(for: provider).displayName),
+                row: self.renderStackedProviderRow(provider: provider, now: now))
+        }
+        let rendered = MenuBarLayoutRenderer.composeProviderGrid(cells, gap: self.settings.menuBarLayoutGap)
         let wasCached = button.image == nil && button.attributedTitle.isEqual(to: rendered.attributedTitle)
         self.lastAppliedMergedIconRenderSignature = nil
         self.statusItem.length = Self.applyMenuBarLayoutContent(
@@ -127,7 +125,7 @@ extension StatusItemController {
         return wasCached
     }
 
-    private func renderStackedProviderRow(provider: UsageProvider, now: Date) -> MenuBarLayoutRenderedTitle? {
+    private func renderStackedProviderRow(provider: UsageProvider, now: Date) -> MenuBarLayoutRenderedTitle {
         let resolution = self.renderedMenuBarLayoutResolution(for: provider)
         let warningFlash = self.quotaWarningFlashActive(provider: provider)
         let snapshot = self.menuBarUsageSource(for: provider).snapshot

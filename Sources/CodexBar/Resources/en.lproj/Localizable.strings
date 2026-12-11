@@ -476,7 +476,7 @@
 "merge_icons_title" = "Merge icons";
 "merge_icons_subtitle" = "Use a single menu bar icon with a provider switcher.";
 "merged_icon_style_title" = "Combined icon style";
-"merged_icon_style_subtitle" = "Switcher cycles through providers one at a time; Stacked shows two providers at once, one row each.";
+"merged_icon_style_subtitle" = "Switcher shows one provider, Stacked shows two, and 2×2 fills each column in provider order, up to four.";
 "merged_icon_style_switcher" = "Switcher";
 "merged_icon_style_stacked" = "Stacked";
 "merge_icon_stacked_top_provider_title" = "Top row";

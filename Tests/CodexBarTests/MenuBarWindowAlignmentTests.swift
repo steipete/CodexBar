@@ -121,6 +121,35 @@ struct MenuBarWindowAlignmentTests {
         }
     }
 
+    @Test(arguments: [3, 4], MenuBarLayoutGap.allCases)
+    func `grid aligns the right cells after the wider left cell and fits both columns`(
+        count: Int, gap: MenuBarLayoutGap) throws
+    {
+        let fixture = MenuBarLayoutRendererTests()
+        let renderer = MenuBarLayoutRenderer()
+        let labels = ["W 6%", "5h 100%", "R 9%", "R 100%"]
+        let cells = labels.prefix(count).map { label in
+            let row = renderer.render(
+                layout: .init(lines: [[.accountLabel]]),
+                data: fixture.data(accountLabel: label),
+                icon: nil,
+                options: fixture.options(forceStackedStyle: true))
+            return (name: label, row: row)
+        }
+        let grid = MenuBarLayoutRenderer.composeProviderGrid(cells, gap: gap)
+        let origins = Self.origins(of: "R ", in: grid.attributedTitle)
+        let gutter: CGFloat = gap == .tight ? 3 : 10
+        let leftWidth = try #require(cells[1].row.statusImage).size.width
+        let rightWidth = try #require(cells[count - 1].row.statusImage).size.width
+        #expect(origins.count == count - 2)
+        #expect(origins.allSatisfy { abs($0 - leftWidth - gutter) < 0.5 })
+        let image = try #require(grid.statusImage)
+        #expect(image.isTemplate)
+        #expect(image.size.height == 22)
+        #expect(abs(image.size.width - leftWidth - gutter - rightWidth) <= 1)
+        #expect(grid.statusItemWidth(gap: gap) >= image.size.width + gutter)
+    }
+
     private static func origins(of needle: String, in title: NSAttributedString) -> [CGFloat] {
         let storage = NSTextStorage(attributedString: title)
         let manager = NSLayoutManager()

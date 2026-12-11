@@ -1,12 +1,13 @@
 import CodexBarCore
 
 struct MergedIconPresentation: Equatable {
-    struct Pair: Equatable {
+    struct Rows: Equatable {
         let top: UsageProvider
         let bottom: UsageProvider
+        var secondColumn: [UsageProvider] = []
 
         var providers: [UsageProvider] {
-            [self.top, self.bottom]
+            [self.top, self.bottom] + self.secondColumn
         }
     }
 
@@ -14,11 +15,8 @@ struct MergedIconPresentation: Equatable {
     let topSelection: UsageProvider?
     let bottomSelection: UsageProvider?
     let canStack: Bool
-    let stackedProviders: Pair?
-
-    var effectiveStyle: MergedIconDisplayStyle {
-        self.stackedProviders == nil ? .switcher : .stacked
-    }
+    let stackedProviders: Rows?
+    let effectiveStyle: MergedIconDisplayStyle
 
     init(
         mergeIcons: Bool,
@@ -37,12 +35,19 @@ struct MergedIconPresentation: Equatable {
         self.bottomSelection = bottom
         self.canStack = mergeIcons && iconStyle == .iconAndPercent && providers.count >= 2
 
+        self.effectiveStyle = self.canStack ? requestedStyle : .switcher
+
         // Reserve explicit choices before filling Automatic; stale choices never erase persisted intent.
-        if self.canStack, requestedStyle == .stacked,
-           let resolvedTop = top ?? providers.first(where: { $0 != bottom }),
-           let resolvedBottom = bottom ?? providers.first(where: { $0 != resolvedTop })
+        if self.effectiveStyle == .grid {
+            self.stackedProviders = Rows(
+                top: providers[0],
+                bottom: providers[1],
+                secondColumn: Array(providers.dropFirst(2).prefix(2)))
+        } else if self.effectiveStyle == .stacked,
+                  let resolvedTop = top ?? providers.first(where: { $0 != bottom }),
+                  let resolvedBottom = bottom ?? providers.first(where: { $0 != resolvedTop })
         {
-            self.stackedProviders = Pair(top: resolvedTop, bottom: resolvedBottom)
+            self.stackedProviders = Rows(top: resolvedTop, bottom: resolvedBottom)
         } else {
             self.stackedProviders = nil
         }

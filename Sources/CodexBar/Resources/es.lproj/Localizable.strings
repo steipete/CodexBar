@@ -474,7 +474,7 @@
 "merge_icons_title" = "Combinar iconos";
 "merge_icons_subtitle" = "Usar un único icono en la barra de menús con un selector de proveedor.";
 "merged_icon_style_title" = "Estilo de icono combinado";
-"merged_icon_style_subtitle" = "El selector recorre los proveedores uno a uno; Apilado muestra dos proveedores a la vez, uno por fila.";
+"merged_icon_style_subtitle" = "El selector recorre los proveedores uno a uno; Apilado muestra dos proveedores a la vez, uno por fila. La cuadrícula 2×2 muestra hasta cuatro proveedores en el orden configurado.";
 "merged_icon_style_switcher" = "Selector";
 "merged_icon_style_stacked" = "Apilado";
 "merge_icon_stacked_top_provider_title" = "Fila superior";

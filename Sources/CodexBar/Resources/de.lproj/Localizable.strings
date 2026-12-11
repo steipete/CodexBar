@@ -485,7 +485,7 @@
 "merge_icons_title" = "Symbole zusammenführen";
 "merge_icons_subtitle" = "Verwenden Sie ein einzelnes Menüleistensymbol mit einem Anbieter-Umschalter.";
 "merged_icon_style_title" = "Kombinierter Symbolstil";
-"merged_icon_style_subtitle" = "Der Umschalter wechselt nacheinander zwischen den Anbietern; Gestapelt zeigt zwei Anbieter gleichzeitig, jeweils in einer eigenen Zeile.";
+"merged_icon_style_subtitle" = "Der Umschalter wechselt nacheinander zwischen den Anbietern; Gestapelt zeigt zwei Anbieter gleichzeitig, jeweils in einer eigenen Zeile. Das 2×2-Raster zeigt bis zu vier Anbieter in der eingestellten Reihenfolge.";
 "merged_icon_style_switcher" = "Umschalter";
 "merged_icon_style_stacked" = "Gestapelt";
 "merge_icon_stacked_top_provider_title" = "Obere Zeile";

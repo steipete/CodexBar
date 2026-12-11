@@ -483,7 +483,7 @@
 "merge_icons_title" = "Hợp nhất các biểu tượng";
 "merge_icons_subtitle" = "Sử dụng một biểu tượng thanh menu duy nhất với trình chuyển đổi Nhà cung cấp.";
 "merged_icon_style_title" = "Kiểu biểu tượng kết hợp";
-"merged_icon_style_subtitle" = "Bộ chuyển đổi lần lượt hiển thị từng nhà cung cấp; Xếp chồng hiển thị hai nhà cung cấp cùng lúc, mỗi nhà cung cấp một dòng.";
+"merged_icon_style_subtitle" = "Bộ chuyển đổi lần lượt hiển thị từng nhà cung cấp; Xếp chồng hiển thị hai nhà cung cấp cùng lúc, mỗi nhà cung cấp một dòng. Lưới 2×2 hiển thị tối đa bốn nhà cung cấp theo thứ tự đã chọn.";
 "merged_icon_style_switcher" = "Bộ chuyển đổi";
 "merged_icon_style_stacked" = "Xếp chồng";
 "merge_icon_stacked_top_provider_title" = "Dòng trên";

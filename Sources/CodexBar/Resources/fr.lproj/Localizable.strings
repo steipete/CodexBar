@@ -487,7 +487,7 @@
 "merge_icons_title" = "Fusionner les icônes";
 "merge_icons_subtitle" = "Utilisez une seule icône de barre de menu avec un sélecteur de fournisseur.";
 "merged_icon_style_title" = "Style d'icône combinée";
-"merged_icon_style_subtitle" = "Le sélecteur bascule entre les fournisseurs un par un ; Empilé affiche deux fournisseurs à la fois, chacun sur sa ligne.";
+"merged_icon_style_subtitle" = "Le sélecteur bascule entre les fournisseurs un par un ; Empilé affiche deux fournisseurs à la fois, chacun sur sa ligne. La grille 2×2 affiche jusqu’à quatre fournisseurs dans l’ordre choisi.";
 "merged_icon_style_switcher" = "Sélecteur";
 "merged_icon_style_stacked" = "Empilé";
 "merge_icon_stacked_top_provider_title" = "Ligne du haut";

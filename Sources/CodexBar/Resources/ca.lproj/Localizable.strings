@@ -470,7 +470,7 @@
 "merge_icons_title" = "Combina les icones";
 "merge_icons_subtitle" = "Feu servir una sola icona a la barra de menús amb un selector de proveïdor.";
 "merged_icon_style_title" = "Estil d'icona combinada";
-"merged_icon_style_subtitle" = "El commutador recorre els proveïdors d'un en un; Apilat mostra dos proveïdors alhora, una fila cadascun.";
+"merged_icon_style_subtitle" = "El commutador recorre els proveïdors d'un en un; Apilat mostra dos proveïdors alhora, una fila cadascun. La graella 2×2 mostra fins a quatre proveïdors en l’ordre configurat.";
 "merged_icon_style_switcher" = "Commutador";
 "merged_icon_style_stacked" = "Apilat";
 "merge_icon_stacked_top_provider_title" = "Fila superior";

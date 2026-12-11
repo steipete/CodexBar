@@ -3160,6 +3160,48 @@ extension MenuBarLayoutRendererTests {
         #expect(ink.allSatisfy { $0 > 50 }, "Both stacked rows must remain visible")
     }
 
+    @Test(arguments: [false, true], MenuBarLayoutSize.allCases)
+    func `grid shares the stacked baselines and preserves provider colors`(
+        colored: Bool, size: MenuBarLayoutSize) throws
+    {
+        let renderer = MenuBarLayoutRenderer()
+        let providers: [UsageProvider] = [.codex, .claude, .gemini, .cursor]
+        let cells = providers.map { provider in
+            (name: provider.rawValue, row: renderer.render(
+                layout: MenuBarLayout(lines: [[.percent(window: .automatic)]]),
+                data: self.data(provider: provider),
+                icon: nil,
+                options: self.options(
+                    size: size,
+                    verticalAdjustment: 1,
+                    colorByProvider: colored,
+                    forceStackedStyle: true)))
+        }
+        func image(count: Int) throws -> NSImage {
+            let output = MenuBarLayoutRenderer.composeProviderGrid(Array(cells.prefix(count)), gap: .regular)
+            let button = NSButton()
+            _ = StatusItemController.applyMenuBarLayoutContent(output, for: button, gap: .regular)
+            let image = try #require(button.image)
+            #expect(image.isTemplate == !colored)
+            #expect(button.imagePosition == .imageOnly)
+            return image
+        }
+        let pair = try Self.statusBitmap(image: image(count: 2), scale: 2)
+        let grid = try Self.statusBitmap(image: image(count: 4), scale: 2)
+        /// Compare the actual ink row by row, including the baseline adjustment and empty margins.
+        func inkRows(_ bitmap: NSBitmapImageRep, xOffset: Int) -> [Int] {
+            (0..<bitmap.pixelsHigh).filter { y in
+                (0..<pair.pixelsWide).contains { x in
+                    (bitmap.colorAt(x: x + xOffset, y: y)?.alphaComponent ?? 0) > 0.1
+                }
+            }
+        }
+        let expected = inkRows(pair, xOffset: 0)
+        #expect(!expected.isEmpty)
+        #expect(inkRows(grid, xOffset: 0) == expected)
+        #expect(inkRows(grid, xOffset: grid.pixelsWide - pair.pixelsWide) == expected)
+    }
+
     @Test
     func `stacked templates preserve colored provider marks warnings and second row emoji`() {
         let renderer = MenuBarLayoutRenderer()

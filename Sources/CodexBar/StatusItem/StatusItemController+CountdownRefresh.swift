@@ -156,7 +156,7 @@ extension StatusItemController {
 
     private func menuBarRefreshProviders() -> [ProviderInstanceID] {
         if let stackedProviders = self.stackedMergeIconProvidersIfActive() {
-            return [stackedProviders.top.instanceID, stackedProviders.bottom.instanceID]
+            return stackedProviders.providers.map(\.instanceID)
         }
         if self.shouldMergeIcons {
             return [self.primaryProviderForUnifiedIcon()]

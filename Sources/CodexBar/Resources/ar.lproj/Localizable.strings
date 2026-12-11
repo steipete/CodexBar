@@ -493,7 +493,7 @@
 "merge_icons_title" = "أيقونات الدمج";
 "merge_icons_subtitle" = "استخدم أيقونة شريط قائمة واحدة مع محول المزود.";
 "merged_icon_style_title" = "نمط الأيقونة المدمجة";
-"merged_icon_style_subtitle" = "يتنقل المبدّل بين المزوّدين واحدًا تلو الآخر؛ يعرض المكدّس مزوّدين في آن واحد، كل منهما في صف.";
+"merged_icon_style_subtitle" = "يتنقل المبدّل بين المزوّدين واحدًا تلو الآخر؛ يعرض المكدّس مزوّدين في آن واحد، كل منهما في صف. يعرض خيار 2×2 ما يصل إلى أربعة مزوّدين حسب ترتيبهم في الإعدادات.";
 "merged_icon_style_switcher" = "المبدّل";
 "merged_icon_style_stacked" = "مكدّس";
 "merge_icon_stacked_top_provider_title" = "الصف العلوي";

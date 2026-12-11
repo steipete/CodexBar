@@ -464,7 +464,7 @@
 "merge_icons_title" = "合并图标";
 "merge_icons_subtitle" = "使用单个菜单栏图标并带提供商切换器。";
 "merged_icon_style_title" = "合并图标样式";
-"merged_icon_style_subtitle" = "“切换”逐个轮流显示各提供方；“堆叠”同时显示两个提供方,各占一行。";
+"merged_icon_style_subtitle" = "“切换”逐个轮流显示各提供方；“堆叠”同时显示两个提供方,各占一行。2×2 网格按设定的顺序显示最多四个提供商。";
 "merged_icon_style_switcher" = "切换";
 "merged_icon_style_stacked" = "堆叠";
 "merge_icon_stacked_top_provider_title" = "上排";

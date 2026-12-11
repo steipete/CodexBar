@@ -495,7 +495,7 @@
 "merge_icons_title" = "Scal ikony";
 "merge_icons_subtitle" = "Używaj jednej ikony paska menu z przełącznikiem dostawcy.";
 "merged_icon_style_title" = "Styl połączonej ikony";
-"merged_icon_style_subtitle" = "Przełącznik pokazuje dostawców po kolei; Ułożone w stosie pokazuje dwóch dostawców naraz, każdy w osobnym wierszu.";
+"merged_icon_style_subtitle" = "Przełącznik pokazuje dostawców po kolei; Ułożone w stosie pokazuje dwóch dostawców naraz, każdy w osobnym wierszu. Siatka 2×2 pokazuje do czterech dostawców w wybranej kolejności.";
 "merged_icon_style_switcher" = "Przełącznik";
 "merged_icon_style_stacked" = "Ułożone w stosie";
 "merge_icon_stacked_top_provider_title" = "Górny wiersz";
