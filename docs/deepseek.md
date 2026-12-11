@@ -96,6 +96,8 @@ Full Disk Access grants broad access to files on your Mac. It is not necessarily
 - The API separates granted balance from topped-up balance; CodexBar labels these as granted vs. paid credit.
 - With optional extra usage enabled, the menu shows today's and last-30-days cost and tokens,
   request counts, API-key count, the top model, per-model spend, a daily token chart, and a daily spend chart.
+- Platform request counts include model requests and separately reported server-side tool calls from
+  `function_series`; tool calls do not add tokens or cost to the reported totals.
 - The same Platform data supplies the menu-bar **Today cost** and **Cost (history window)** elements and
   **Usage & Spend**. Amounts retain their reported billing currency; the monthly fallback keeps its **This month**
   label and Gregorian UTC reporting dates. A balance-only refresh does not establish zero spend. Missing detailed

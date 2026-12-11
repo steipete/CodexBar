@@ -134,7 +134,6 @@ struct ClaudeWebRecoveryMenuTests {
         return MenuDescriptor.build(
             provider: .claude,
             store: store,
-            settings: settings,
             account: AccountInfo(email: nil, plan: nil),
             updateReady: false)
             .sections

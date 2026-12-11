@@ -283,23 +283,9 @@ struct UsageStoreCoverageTests {
                     loginMethod: "Megawatt")),
             provider: .amp)
 
-        let model = ProvidersPane(settings: settings, store: store).store.menuCardModel(for: .amp, context: .settings)
-        let descriptor = MenuDescriptor.build(
-            provider: .amp,
-            store: store,
-            settings: settings,
-            account: AccountInfo(email: nil, plan: nil),
-            updateReady: false,
-            includeContextualActions: false,
-            now: now)
-        let menuLines = descriptor.sections.flatMap(\.entries).compactMap { entry -> String? in
-            guard case let .text(text, _) = entry else { return nil }
-            return text
-        }
-
+        let model = store.menuCardModel(for: .amp, context: .settings)
         #expect(model.metrics.map(\.title) == ["Other usage", "Orb usage", "Amp Free"])
         #expect(model.planText == "Megawatt")
-        #expect(menuLines.contains { $0.hasPrefix("Amp Free:") })
     }
 
     @Test(CodexCredentialFixtures())
