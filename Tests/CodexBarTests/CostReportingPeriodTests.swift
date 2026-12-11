@@ -231,6 +231,7 @@ struct CostReportingPeriodTests {
             historyDays: 90,
             calendar: self.calendar,
             meteredCostUSD: 52,
+            costProvenance: .mixed,
             historyLabel: "Billing cycle")
         let selected = source.selecting(.rolling(days: 7), now: now, calendar: self.calendar)
         #expect(selected.daily.map(\.date) == ["2026-02-02"])
@@ -238,6 +239,7 @@ struct CostReportingPeriodTests {
         #expect(selected.last30DaysTokens == 10)
         #expect(selected.historyDays == 7)
         #expect(selected.periodLabel == "Last 7 days")
+        #expect(selected.costProvenance == .unknown)
         #expect(selected.meteredCostUSD == nil)
         #expect(selected.historyCoverageIsEstablished)
         #expect(selected.selecting(.rolling(days: 30), now: now, calendar: self.calendar) == selected)
@@ -288,7 +290,43 @@ struct CostReportingPeriodTests {
             #expect(selected.last30DaysCostUSD == (total == 0 ? 0 : nil))
             #expect(selected.last30DaysTokens == (total == 0 ? 0 : nil))
             #expect(selected.last30DaysRequests == (total == 0 ? 0 : nil))
+            #expect(selected.historyCoverageIsEstablished == (total == 0))
         }
+    }
+
+    @Test @MainActor
+    func `OpenRouter completed UTC days cannot become local today`() throws {
+        let settings = testSettingsStore(
+            suiteName: "CostReportingPeriodTests.UTC",
+            userDefaults: InMemoryUserDefaults())
+        settings.providerDetectionCompleted = true
+        settings.refreshFrequency = .manual
+        settings.statusChecksEnabled = false
+        settings.costUsageBucketTimeZoneIdentifier = "Pacific/Auckland"
+        settings.costReportingPeriod = .rolling(days: 1)
+        let store = UsageStore(
+            fetcher: UsageFetcher(environment: [:]),
+            browserDetection: BrowserDetection(
+                homeDirectory: "/nonexistent", cacheTTL: 0, fileExists: { _ in false }, directoryContents: { _ in [] }),
+            settings: settings,
+            startupBehavior: .testing,
+            environmentBase: [:])
+        let now = self.date("2026-02-02T03:00:00Z")
+        let source = CostUsageTokenSnapshot(
+            sessionTokens: nil,
+            sessionCostUSD: nil,
+            last30DaysTokens: 10,
+            last30DaysCostUSD: 4,
+            historyDays: 30,
+            daily: [self.entry("2026-02-01", cost: 4)],
+            updatedAt: self.date("2026-02-01T12:00:00Z"))
+        let selected = try #require(store.tokenSnapshot(
+            fromProviderSnapshot: UsageSnapshot(primary: nil, secondary: nil, costUsage: source, updatedAt: now),
+            provider: .openrouter,
+            now: now))
+        #expect(selected.daily.isEmpty)
+        #expect(selected.last30DaysCostUSD == nil)
+        #expect(!selected.historyCoverageIsEstablished)
     }
 
     private func entry(_ day: String, cost: Double, requests: Int? = nil) -> CostUsageDailyReport.Entry {

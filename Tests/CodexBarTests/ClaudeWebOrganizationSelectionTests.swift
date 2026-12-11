@@ -3,9 +3,9 @@ import Testing
 @testable import CodexBarCore
 
 struct ClaudeWebOrganizationSelectionTests {
-    @Test
-    func `free personal organization falls through to team quotas within the same session`() async throws {
-        let usage = try await self.fetch()
+    @Test(arguments: [200, 403])
+    func `empty or forbidden personal organization falls through to team quotas`(statusCode: Int) async throws {
+        let usage = try await self.fetch(personalStatusCode: statusCode)
         #expect(usage.sessionPercentUsed == 12)
         #expect(usage.weeklyPercentUsed == 34)
         #expect(usage.accountOrganizationID == "team")
@@ -30,8 +30,7 @@ struct ClaudeWebOrganizationSelectionTests {
 
     @Test
     func `spend only organization remains usable`() async throws {
-        let usage = try await self.fetch(teamUsage:
-            #"{"extra_usage":{"monthly_limit":100000,"used_credits":4132}}"#)
+        let usage = try await self.fetch(teamUsage: #"{"extra_usage":{"monthly_limit":100000,"used_credits":4132}}"#)
         #expect(usage.accountOrganizationID == "team")
         #expect(usage.extraUsageCost?.used == 41.32)
         #expect(usage.extraUsageCost?.limit == 1000)
@@ -54,10 +53,10 @@ struct ClaudeWebOrganizationSelectionTests {
         #expect(account?.loginMethod == nil)
     }
 
-    @Test
-    func `optional organization failure preserves spend but authentication still fails`() async throws {
+    @Test(arguments: [404, 403])
+    func `optional organization failure preserves spend but authentication still fails`(statusCode: Int) async throws {
         let spending = #"{"extra_usage":{"monthly_limit":100000,"used_credits":4132}}"#
-        let usage = try await self.fetch(personalUsage: spending, teamStatusCode: 404)
+        let usage = try await self.fetch(personalUsage: spending, teamStatusCode: statusCode)
         #expect(usage.accountOrganizationID == "free")
         #expect(usage.extraUsageCost?.used == 41.32)
         let error = await #expect(throws: ClaudeWebAPIFetcher.FetchError.self) {
@@ -68,6 +67,7 @@ struct ClaudeWebOrganizationSelectionTests {
 
     private func fetch(
         target: String? = nil,
+        personalStatusCode: Int = 200,
         personalUsage: String = #"{"five_hour":null,"seven_day":null}"#,
         teamStatusCode: Int = 200,
         teamUsage: String = #"{"five_hour":{"utilization":12},"seven_day":{"utilization":34}}"#,
@@ -105,6 +105,7 @@ struct ClaudeWebOrganizationSelectionTests {
                 body = "{}"
             }
             let code = switch url.path {
+            case "/api/organizations/free/usage": personalStatusCode
             case "/api/organizations/team/usage": teamStatusCode
             case "/api/organizations/free/overage_spend_limit": 404
             default: 200

@@ -309,7 +309,8 @@ Automatic organization selection tries chat organizations within the same sessio
 organizations. If a personal Free organization has no quota windows, the next organization with reported windows
 is used, with its own organization identity and billing details. A saved token account's explicit `organizationId`
 pin remains exclusive. Valid spend-only accounts remain supported even if another organization has a request
-failure; authentication, cancellation, and rate-limit errors still stop the fetch. An unpinned login with neither
+failure, including organization-level access denials. Session authentication failures, cancellation, and rate limits
+still stop the fetch. An unpinned login with neither
 quotas nor billing data fails softly, allowing CLI Auto to continue to its next configured source instead of publishing an
 empty successful quota result. No organization retry changes the account's credentials.
 

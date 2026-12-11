@@ -725,7 +725,8 @@ extension UsageStore {
     func tokenSnapshot(
         fromProviderSnapshot snapshot: UsageSnapshot?,
         provider: UsageProvider,
-        historyDays: Int? = nil)
+        historyDays: Int? = nil,
+        now: Date = Date())
         -> CostUsageTokenSnapshot?
     {
         let windowDays = historyDays ?? self.settings.costUsageHistoryDays
@@ -755,10 +756,10 @@ extension UsageStore {
             nil
         }
         guard historyDays == nil else { return result }
-        return result?.selecting(
-            self.settings.costReportingPeriod,
-            now: Date(),
-            calendar: self.settings.costUsageBucketCalendar)
+        // OpenRouter's Activity API reports completed UTC days, independent of the local-log bucket calendar.
+        let calendar = provider == .openrouter
+            ? CostUsageBucketTimeZone.calendar(identifier: "UTC") : self.settings.costUsageBucketCalendar
+        return result?.selecting(self.settings.costReportingPeriod, now: now, calendar: calendar)
     }
 
     nonisolated static func tokenCostRequiresProviderSnapshot(_ provider: UsageProvider) -> Bool {

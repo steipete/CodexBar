@@ -705,6 +705,10 @@ extension ClaudeWebAPIFetcher {
         if httpResponse.statusCode == 200 {
             return try self.parseUsageResponse(data, logger: logger)
         }
+        // An organization-level denial does not invalidate the session for its other organizations.
+        if httpResponse.statusCode == 403, !self.isCloudflareChallenge(response: httpResponse, data: data) {
+            throw FetchError.serverError(statusCode: 403)
+        }
         throw self.fetchError(response: httpResponse, data: data)
     }
 
@@ -1258,9 +1262,9 @@ private enum ClaudeWebExtraUsageCost {
     }
 
     static func parse(from value: Any?) -> ProviderCostSnapshot? {
-        guard let extraUsage = value as? [String: Any] else { return nil }
-        guard let used = Self.doubleValue(extraUsage["used_credits"]),
-              let limit = Self.doubleValue(extraUsage["monthly_limit"] ?? extraUsage["monthly_credit_limit"]),
+        guard let extraUsage = value as? [String: Any],
+              let used = doubleValue(extraUsage["used_credits"]),
+              let limit = doubleValue(extraUsage["monthly_limit"] ?? extraUsage["monthly_credit_limit"]),
               limit > 0 else { return nil }
         let currency = (extraUsage["currency"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines)
         let currencyCode = currency?.isEmpty == false ? currency ?? "USD" : "USD"
@@ -1305,9 +1309,9 @@ private enum ClaudeWebExtraUsageCost {
     }
 
     static func parseOverageSpendLimit(_ data: Data) -> ProviderCostSnapshot? {
-        guard let decoded = try? JSONDecoder().decode(OverageSpendLimitResponse.self, from: data) else { return nil }
-        guard decoded.isEnabled == true else { return nil }
-        guard let used = decoded.usedCredits,
+        guard let decoded = try? JSONDecoder().decode(OverageSpendLimitResponse.self, from: data),
+              decoded.isEnabled == true,
+              let used = decoded.usedCredits,
               let limit = decoded.monthlyCreditLimit,
               let currency = decoded.currency,
               !currency.isEmpty else { return nil }

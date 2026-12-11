@@ -94,17 +94,5 @@ struct TrustedRouterProviderTests {
             now: now)
         #expect(text.contains("$3.40 / $10.00"))
         #expect(!text.contains("Resets $"))
-        guard let directory = ProcessInfo.processInfo.environment["CODEXBAR_TRUSTEDROUTER_PROOF_DIR"] else { return }
-        for after in [false, true] {
-            let preview = try card(after ? snapshot : nil)
-            let renderer = ImageRenderer(content: UsageMenuCardView(model: preview, width: 380)
-                .environment(\.locale, Locale(identifier: "en_US_POSIX"))
-                .environment(\.colorScheme, .light).background(Color.white))
-            renderer.scale = 2
-            let bitmap = try NSBitmapImageRep(cgImage: #require(renderer.cgImage))
-            try #require(bitmap.representation(using: .png, properties: [:])).write(
-                to: URL(fileURLWithPath: directory)
-                    .appendingPathComponent(after ? "trustedrouter-after.png" : "trustedrouter-before.png"))
-        }
     }
 }

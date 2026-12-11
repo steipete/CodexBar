@@ -141,13 +141,16 @@ extension CostUsageTokenSnapshot {
             now: self.updatedAt,
             calendar: calendar)
         let entries = period.entries(self.daily, now: now, calendar: calendar)
-        let established = self.historyCoverageIsEstablished
-            && coverage.lowerBound <= bounds.lowerBound && coverage.upperBound >= bounds.upperBound
-        let provenEmpty = established && !self.historyScanIsPartial
         // A positive aggregate cannot establish an empty slice without dated values.
         let tracksCost = self.last30DaysCostUSD == 0 || self.daily.contains { $0.costUSD != nil }
         let tracksTokens = self.last30DaysTokens == 0 || self.daily.contains { $0.totalTokens != nil }
         let tracksRequests = self.last30DaysRequests == 0 || self.daily.contains { $0.requestCount != nil }
+        let established = self.historyCoverageIsEstablished
+            && coverage.lowerBound <= bounds.lowerBound && coverage.upperBound >= bounds.upperBound
+            && (self.last30DaysCostUSD == nil || tracksCost)
+            && (self.last30DaysTokens == nil || tracksTokens)
+            && (self.last30DaysRequests == nil || tracksRequests)
+        let provenEmpty = established && !self.historyScanIsPartial
         let sliced = CostUsageFetcher.tokenSnapshot(
             from: .init(data: entries, summary: nil),
             now: now,
@@ -170,7 +173,8 @@ extension CostUsageTokenSnapshot {
             // A wider label and metered total describe coverage the narrower window no longer has.
             historyLabel: nil,
             meteredCostUSD: nil,
-            costProvenance: self.costProvenance,
+            // Daily rows do not retain the metered/estimated dollar split of a mixed source.
+            costProvenance: self.costProvenance == .mixed ? .unknown : self.costProvenance,
             credentialScopeFingerprint: self.credentialScopeFingerprint,
             daily: entries,
             updatedAt: self.updatedAt)

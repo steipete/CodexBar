@@ -9,6 +9,47 @@ read_when:
 
 # Antigravity provider
 
+## Read the official CLI status line offline
+
+Choose **Settings → Providers → Antigravity → Usage source → CLI statusLine (local snapshot)**.
+In the [official Antigravity CLI status line](https://antigravity.google/docs/cli/statusline/),
+configure the bundled CodexBar CLI as the capture command. For a standard macOS installation,
+merge this field into `~/.gemini/antigravity-cli/settings.json`:
+
+```json
+{
+  "statusLine": {
+    "type": "command",
+    "command": "/Applications/CodexBar.app/Contents/Helpers/CodexBarCLI antigravity-statusline",
+    "enabled": true,
+    "stack_with_default": true
+  }
+}
+```
+
+Open an interactive `agy` session. The capture command reads the event on stdin and prints nothing.
+If you have your own renderer, pass it and the capture command the same stdin and keep the renderer's
+normal stdout. A standalone CodexBar CLI installation can use its own absolute binary path.
+To read the result from a terminal, run `codexbar usage --provider antigravity --source statusline`.
+
+Only quota values, reset times and the capture timestamp are saved to
+`~/.codexbar/antigravity/statusline.json` (owner-only). The most recent local session supplies the
+snapshot. Saved Google accounts are inactive in this mode. Menu and timer refreshes read that file
+even after agy exits. Source → Updated shows the captured event time; the snapshot's `updatedAt`
+records the current fetch time. Empty events leave the last reading in place.
+History uses the original capture time, so repeatedly reading a cached snapshot does not add new observations.
+The callback and reader both honor `HOME` when locating the snapshot, including on Linux.
+The source waits for its first quota-bearing event and has no network or CLI-probe fallback.
+The macOS menu honors Visible usage items for every reported family, including unused quotas; provider details
+retain every reported family.
+Explicit CLI `--status` requests can still fetch the public service status.
+Other providers keep their configured refresh cadence.
+
+If capture fails, check the callback's error output, fix the reported input or storage problem, then retry it.
+Re-enable the status line or restart `agy` if repeated failures disabled the callback for the session.
+
+## Local and OAuth sources
+
 The CLI launch lock lives in the user application-support directory under `CodexBar/antigravity/agy-session.lock` (`~/Library/Application Support` on macOS). Config-file overrides do not split this lock. Existing credential and session-record paths, and legacy lock files, are unchanged.
 
 For Google individual, AI Pro, and Ultra accounts blocked by the June 2026 Gemini CLI OAuth
@@ -87,8 +128,15 @@ Only verified refreshed credentials reach the existing saved-account updater. Th
 under the shared config-file lock, advancing its comparison only after its own successful write. A concurrent
 writer or externally changed credential skips the best-effort update.
 The app retains its account-token and config-revision guards. The temporary home is removed on success,
-failure, and cancellation. Scoped failures retain the ambient diagnostic and allow account-scoped OAuth
-fallback; cancellation stops the pipeline. Linux keeps its existing OAuth fallback.
+failure, and cancellation. Scoped failures allow account-scoped OAuth fallback. A rejected Google bearer
+reports the saved-account sign-in error, and other scoped failures retain the ambient diagnostic.
+Cancellation stops the pipeline. Linux keeps its existing OAuth fallback.
+
+Saved Google accounts fetched through OAuth or scoped CLI reports resolve their widget owner through
+Google's userinfo endpoint using the same bearer as the quota fetch. A matching profile with a stable Google ID
+can populate Account Usage and Accounts widgets. A missing ID leaves the quota usable without assigning a widget
+owner; mismatched or rejected bearers are rejected. This widget-only identity leaves existing Cloud Sync and hook
+account identifiers unchanged. A saved bearer rejected by Google directs the user to Antigravity login.
 
 Scoped runs share the ambient runner's three-second version check, 90-second command limit, 1 MiB output
 limit, and descendant cleanup. Identity verification has a 15-second request and resource deadline.
@@ -116,7 +164,7 @@ Antigravity supports four usage data sources:
 ## When the Antigravity app is closed
 
 OAuth Cloud Code requests use the fixed compatibility identity
-`antigravity/hub/2.9.1 <darwin|linux>/<arm64|amd64>`. The shared request builder applies it to
+`antigravity/hub/2.38.0 <darwin|linux>/<arm64|amd64>`. The shared request builder applies it to
 account setup, quota summaries, and legacy model/quota fallbacks for shared and selected Google accounts,
 including the OAuth fallback after a scoped `agy` run. The external `agy` process owns its own quota requests;
 the scoped ephemeral HTTP session in CodexBar verifies identity through Google's userinfo endpoint.
@@ -169,7 +217,7 @@ be polled within the readiness deadline.
 
 - OAuth refresh form-encodes credential values, preserving literal plus signs, separators, and percent escapes.
 - Login still uses Antigravity's Google OAuth client, discovered from `Antigravity.app` or overridden with `ANTIGRAVITY_OAUTH_CLIENT_ID` and `ANTIGRAVITY_OAUTH_CLIENT_SECRET`.
-- Discovery reads the ID and secret initialized together in the language server's OAuth configuration. Antigravity 2.19.1 on Apple Silicon and Intel stores two clients in separately pooled strings; their order does not identify a pair. Among recognized records, CodexBar prefers the client used by agy's consumer sign-in, then falls back to the first matched record. Older artifacts with a single pair remain supported; ambiguous artifacts without a recognized record are rejected.
+- Discovery reads the ID and secret initialized together in the language server's OAuth configuration. Antigravity 2.19.1 on Apple Silicon and Intel stores two clients in separately pooled strings; their order does not identify a pair. Among recognized records, CodexBar prefers the client used by agy's consumer sign-in, then falls back to the first matched record. Apple Silicon discovery also supports the register allocation used by Antigravity 2.38.0. Older artifacts with a single pair remain supported; ambiguous artifacts without a recognized record are rejected.
 - Accounts previously signed in with the other client may receive `GOOGLE_TOS_NOT_SUPPORTED_BY_CLIENT` with no current tier or project. Without a saved project, CodexBar asks you to sign in again instead of displaying placeholder 100% quotas. Refresh tokens remain bound to their original client; discovery does not migrate an existing grant. The Hub request User-Agent is independent of this OAuth client selection.
 - If discovery fails or Google rejects the client with `invalid_client`, update Antigravity or set both overrides to a matching client ID and secret before retrying. These failures do not add or replace a saved account.
 - A successful login writes the latest shared credentials to `~/.codexbar/antigravity/oauth_creds.json` and upserts a token-account entry for the Google account.
@@ -390,21 +438,22 @@ Quota values, account ownership, and family selection remain unchanged.
   represent different cadences. Unknown or missing summary cadences remain unavailable; snapshots without summary
   rows retain the standard cadence fallback. Automatic selection, its exhausted-quota option, and explicit family
   metrics retain their existing selection policies.
-- To pin both weekly allowances, open **Settings → Display → Menu Bar → Layout**, select **Antigravity**,
-  and add **Gemini weekly %** and **Claude/GPT weekly %** from Usage. Add a **Line break** between them for
-  a stacked display. These choices appear when the corresponding known quota-summary windows are available;
-  a missing or unknown family allowance hides only its token, without substituting its session quota or the
-  other family's weekly quota. The existing **Weekly %** token still shows the most constrained family. When usage ties,
-  the session and weekly menu-bar chips, reset times, and pace follow Gemini; higher usage still takes priority.
-  a stacked display. In English, the menu bar uses `G W` and `C/G W`, respectively; labels are localized and
-  VoiceOver keeps the full titles. These choices appear when the corresponding known quota-summary windows
-  are available. A saved token shows a dash for a missing or unknown family allowance, without substituting
-  its session quota or the other family's weekly quota. The existing **Weekly %** token still shows the most
-  constrained family.
+- The **Menu bar metric** picker calls its generic choices **Session** and **Weekly**, matching their cadence
+  selection across families. Choosing one rewrites every top-level generic percentage; it does not select a family
+  or change reset tokens. Use Layout for a mixed pair.
+- To pin one family's quotas, open **Settings → Display → Menu Bar → Layout**, select **Antigravity**, and add
+  **Gemini 5-hour %** plus **Gemini weekly %**, or the corresponding **Claude/GPT** choices from Usage. Add a
+  **Line break** for a stacked display. In English, Gemini five-hour uses `5h`; the weekly chips use `G W` and `C/G W`.
+  Labels are localized and VoiceOver keeps the full titles. These choices appear when the corresponding known
+  quota-summary windows are available. A saved token shows a dash for a missing or unknown family allowance,
+  without borrowing another cadence or family. The generic **Weekly %** still shows the most constrained family.
+  When usage ties, session and weekly chips, reset times, and pace follow Gemini; higher usage still takes priority.
+  Reset tokens remain independent: plain **Resets in** follows Auto, and **Weekly: Resets in** follows the generic
+  weekly cadence. Family-pinned reset tokens are not available.
 - Menu cards honor **Visible usage items** for every reported quota family, including known 100%-remaining
   Gemini windows beside partially used Claude/GPT windows. A reset does not hide an enabled row. Missing windows
   stay absent and unknown usage stays unavailable; the menu does not invent quotas from placeholder resets.
-  Provider details also lists every reported family. Widgets retain their compact idle-family filter: a family
+  Provider details also list every reported family. Widgets retain their compact idle-family filter: a family
   hides only when every lane reports known zero usage and another family is active. Snapshots, raw CLI JSON,
   and menu-bar ranking retain every window; menu-bar selection still ranks by highest used.
 - The dashboard-v1 payload keeps every family for its script clients and marks the lanes of an untouched family with
@@ -426,7 +475,13 @@ without changed or available reset metadata. Unknown/omitted summary cadences us
 History adoption and persistence preserve these observations without inventing a duration or blank reset periods.
 Unavailable responses show the most recently captured history format; structured windows win timestamp ties.
 
-Structured session/weekly summaries keep their existing peak history and session-equivalent forecast behavior.
+Structured session/weekly summaries retain separate Gemini and Claude/GPT series for known five-hour and weekly
+windows, within the existing account-scoped history. The Usage History menu uses the shared quota burndown charts;
+legacy weekly observations keep a neutral Weekly label rather than being reassigned to a model family.
+Cadence-less pools remain observations and never produce a burndown curve. With a current weekly reading, the
+utilization chart focuses on weekly history; the burndown picker includes every supported active cadence. Cached
+history without a current snapshot retains all recorded series; more than three series use a compact menu picker
+so every window stays reachable. Structured summaries keep peak-history and session-equivalent forecast behavior.
 When a response includes a usable known session or weekly summary cadence, the chart continues to use structured history.
 A pool reset timestamp alone does not establish a five-hour cycle: session pace forecasts require an explicit
 five-hour duration.
@@ -539,6 +594,7 @@ of fields 9/10.
 Historical model IDs are retained; missing models stay unknown unless an unambiguous raw label maps to a
 model within the same session.
 Conflicting mappings remain unresolved. Every repeated known protobuf envelope is validated and merged.
+Each daily entry records `modelsUsed` alongside sorted `modelBreakdowns`, and the report populates full summary token totals (input, output, cache read, cache creation, reasoning, and total tokens), hour-aligned `hourly` buckets, and exact event-time `quotaSlices` for reset-day splitting.
 The supported database layout is an ordinary `gen_metadata` table with stored `idx` and `data` columns.
 Extra ordinary columns and `WITHOUT ROWID` tables are supported; views, virtual tables, and generated/hidden columns
 are rejected before querying payloads. Schema inspection and the payload scan share one read transaction.
