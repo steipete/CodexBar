@@ -617,23 +617,22 @@ extension UsageStore {
                 context: context)
         } catch let OpenAIDashboardFetcher.FetchError.noDashboardData(body) {
             guard self.shouldContinueOpenAIDashboardRefresh(token: context.refreshTaskToken) else { return }
-            await self.retryOpenAIDashboardAfterNoData(
-                body: body,
+            await self.retryOpenAIDashboard(
+                after: OpenAIDashboardFetcher.FetchError.noDashboardData(body: body),
                 context: context,
-                latestCookieImportStatus: &latestCookieImportStatus,
                 logger: log)
         } catch OpenAIDashboardFetcher.FetchError.loginRequired {
             guard self.shouldContinueOpenAIDashboardRefresh(token: context.refreshTaskToken) else { return }
-            await self.retryOpenAIDashboardAfterLoginRequired(
+            await self.retryOpenAIDashboard(
+                after: OpenAIDashboardFetcher.FetchError.loginRequired,
                 context: context,
-                latestCookieImportStatus: &latestCookieImportStatus,
                 logger: log)
         } catch {
             guard self.shouldContinueOpenAIDashboardRefresh(token: context.refreshTaskToken) else { return }
             if Self.isOpenAIDashboardTimeout(error) {
-                await self.retryOpenAIDashboardAfterTimeout(
+                await self.retryOpenAIDashboard(
+                    after: error,
                     context: context,
-                    latestCookieImportStatus: &latestCookieImportStatus,
                     logger: log)
                 return
             }
@@ -651,12 +650,13 @@ extension UsageStore {
         OpenAIDashboardFetcher.evictIdleCachedWebViews()
     }
 
-    private func retryOpenAIDashboardAfterTimeout(
+    private func retryOpenAIDashboard(
+        after error: Error,
         context: OpenAIDashboardRefreshContext,
-        latestCookieImportStatus: inout String?,
         logger: @escaping (String) -> Void) async
     {
-        if !context.force {
+        let isTimeout = Self.isOpenAIDashboardTimeout(error)
+        if isTimeout, !context.force {
             OpenAIDashboardFetcher.evictAllCachedWebViews()
             logger("OpenAI web refresh timed out; skipping immediate background retry.")
             await self.applyOpenAIDashboardFailure(
@@ -675,9 +675,9 @@ extension UsageStore {
         let imported = await self.importOpenAIDashboardCookiesIfNeeded(
             targetEmail: targetEmail,
             force: true,
-            preferCachedCookieHeader: true)
+            preferCachedCookieHeader: isTimeout ? true : nil)
         guard self.shouldContinueOpenAIDashboardRefresh(token: context.refreshTaskToken) else { return }
-        latestCookieImportStatus = self.openAIDashboardCookieImportStatus
+        let latestCookieImportStatus = self.openAIDashboardCookieImportStatus
         if await self.abortOpenAIDashboardRetryAfterImportFailure(
             importedEmail: imported,
             targetEmail: targetEmail,
@@ -702,132 +702,32 @@ extension UsageStore {
                 dash,
                 targetEmail: effectiveEmail,
                 context: context)
-        } catch {
+        } catch let retryError {
             guard self.shouldContinueOpenAIDashboardRefresh(token: context.refreshTaskToken) else { return }
-            let message = self.preferredOpenAIDashboardFailureMessage(
-                error: error,
-                targetEmail: targetEmail,
-                cookieImportStatus: latestCookieImportStatus)
-            await self.applyOpenAIDashboardFailure(
-                message: message,
-                expectedGuard: context.expectedGuard,
-                refreshTaskToken: context.refreshTaskToken,
-                routingTargetEmail: targetEmail)
-        }
-    }
-
-    private func retryOpenAIDashboardAfterNoData(
-        body: String,
-        context: OpenAIDashboardRefreshContext,
-        latestCookieImportStatus: inout String?,
-        logger: @escaping (String) -> Void) async
-    {
-        let targetEmail = self.currentCodexOpenAIWebTargetEmail(
-            allowCurrentSnapshotFallback: context.allowCurrentSnapshotFallback,
-            allowLastKnownLiveFallback: context.expectedGuard?.identity != .unresolved)
-        var effectiveEmail = targetEmail
-        let imported = await self.importOpenAIDashboardCookiesIfNeeded(targetEmail: targetEmail, force: true)
-        guard self.shouldContinueOpenAIDashboardRefresh(token: context.refreshTaskToken) else { return }
-        latestCookieImportStatus = self.openAIDashboardCookieImportStatus
-        if await self.abortOpenAIDashboardRetryAfterImportFailure(
-            importedEmail: imported,
-            targetEmail: targetEmail,
-            expectedGuard: context.expectedGuard,
-            cookieImportStatus: latestCookieImportStatus,
-            refreshTaskToken: context.refreshTaskToken)
-        {
-            return
-        }
-        if let imported {
-            effectiveEmail = imported
-        }
-        do {
-            let dash = try await self.loadLatestOpenAIDashboard(
-                accountEmail: effectiveEmail,
-                logger: logger,
-                allowNavigationTimeoutRetry: context.force,
-                timeout: Self.openAIWebRetryDashboardFetchTimeout(afterCookieImport: true),
-                force: context.force)
-            guard self.shouldContinueOpenAIDashboardRefresh(token: context.refreshTaskToken) else { return }
-            await self.applyOpenAIDashboardAndScheduleSubscriptionEnrichment(
-                dash,
-                targetEmail: effectiveEmail,
-                context: context)
-        } catch let OpenAIDashboardFetcher.FetchError.noDashboardData(retryBody) {
-            guard self.shouldContinueOpenAIDashboardRefresh(token: context.refreshTaskToken) else { return }
-            let finalBody = retryBody.isEmpty ? body : retryBody
-            let message = self.openAIDashboardFriendlyError(
-                body: finalBody,
-                targetEmail: targetEmail,
-                cookieImportStatus: latestCookieImportStatus)
-                ?? OpenAIDashboardFetcher.FetchError.noDashboardData(body: finalBody).localizedDescription
-            await self.applyOpenAIDashboardFailure(
-                message: message,
-                expectedGuard: context.expectedGuard,
-                refreshTaskToken: context.refreshTaskToken,
-                routingTargetEmail: targetEmail)
-        } catch {
-            guard self.shouldContinueOpenAIDashboardRefresh(token: context.refreshTaskToken) else { return }
-            let message = self.preferredOpenAIDashboardFailureMessage(
-                error: error,
-                targetEmail: targetEmail,
-                cookieImportStatus: latestCookieImportStatus)
-            await self.applyOpenAIDashboardFailure(
-                message: message,
-                expectedGuard: context.expectedGuard,
-                refreshTaskToken: context.refreshTaskToken,
-                routingTargetEmail: targetEmail)
-        }
-    }
-
-    private func retryOpenAIDashboardAfterLoginRequired(
-        context: OpenAIDashboardRefreshContext,
-        latestCookieImportStatus: inout String?,
-        logger: @escaping (String) -> Void) async
-    {
-        let targetEmail = self.currentCodexOpenAIWebTargetEmail(
-            allowCurrentSnapshotFallback: context.allowCurrentSnapshotFallback,
-            allowLastKnownLiveFallback: context.expectedGuard?.identity != .unresolved)
-        var effectiveEmail = targetEmail
-        let imported = await self.importOpenAIDashboardCookiesIfNeeded(targetEmail: targetEmail, force: true)
-        guard self.shouldContinueOpenAIDashboardRefresh(token: context.refreshTaskToken) else { return }
-        latestCookieImportStatus = self.openAIDashboardCookieImportStatus
-        if await self.abortOpenAIDashboardRetryAfterImportFailure(
-            importedEmail: imported,
-            targetEmail: targetEmail,
-            expectedGuard: context.expectedGuard,
-            cookieImportStatus: latestCookieImportStatus,
-            refreshTaskToken: context.refreshTaskToken)
-        {
-            return
-        }
-        if let imported {
-            effectiveEmail = imported
-        }
-        do {
-            let dash = try await self.loadLatestOpenAIDashboard(
-                accountEmail: effectiveEmail,
-                logger: logger,
-                allowNavigationTimeoutRetry: context.force,
-                timeout: Self.openAIWebRetryDashboardFetchTimeout(afterCookieImport: true),
-                force: context.force)
-            guard self.shouldContinueOpenAIDashboardRefresh(token: context.refreshTaskToken) else { return }
-            await self.applyOpenAIDashboardAndScheduleSubscriptionEnrichment(
-                dash,
-                targetEmail: effectiveEmail,
-                context: context)
-        } catch OpenAIDashboardFetcher.FetchError.loginRequired {
-            guard self.shouldContinueOpenAIDashboardRefresh(token: context.refreshTaskToken) else { return }
-            await self.applyOpenAIDashboardLoginRequiredFailure(
-                expectedGuard: context.expectedGuard,
-                refreshTaskToken: context.refreshTaskToken,
-                routingTargetEmail: targetEmail)
-        } catch {
-            guard self.shouldContinueOpenAIDashboardRefresh(token: context.refreshTaskToken) else { return }
-            let message = self.preferredOpenAIDashboardFailureMessage(
-                error: error,
-                targetEmail: targetEmail,
-                cookieImportStatus: latestCookieImportStatus)
+            let message: String
+            if case let .noDashboardData(body) = error as? OpenAIDashboardFetcher.FetchError,
+               case let .noDashboardData(retryBody) = retryError as? OpenAIDashboardFetcher.FetchError
+            {
+                let finalBody = retryBody.isEmpty ? body : retryBody
+                message = self.openAIDashboardFriendlyError(
+                    body: finalBody,
+                    targetEmail: targetEmail,
+                    cookieImportStatus: latestCookieImportStatus)
+                    ?? OpenAIDashboardFetcher.FetchError.noDashboardData(body: finalBody).localizedDescription
+            } else if case .loginRequired = error as? OpenAIDashboardFetcher.FetchError,
+                      case .loginRequired = retryError as? OpenAIDashboardFetcher.FetchError
+            {
+                await self.applyOpenAIDashboardLoginRequiredFailure(
+                    expectedGuard: context.expectedGuard,
+                    refreshTaskToken: context.refreshTaskToken,
+                    routingTargetEmail: targetEmail)
+                return
+            } else {
+                message = self.preferredOpenAIDashboardFailureMessage(
+                    error: retryError,
+                    targetEmail: targetEmail,
+                    cookieImportStatus: latestCookieImportStatus)
+            }
             await self.applyOpenAIDashboardFailure(
                 message: message,
                 expectedGuard: context.expectedGuard,
