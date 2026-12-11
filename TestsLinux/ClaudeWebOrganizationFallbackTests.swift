@@ -378,6 +378,153 @@ struct ClaudeWebOrganizationFallbackTests {
         #expect(!recorded.values.contains { $0.contains("org-team") })
     }
 
+    @Test(arguments: ["/usage", "/overage_spend_limit"])
+    func `fallback time budget expires cleanly and retains primary empty response`(
+        hangingEndpoint: String) async throws
+    {
+        let threeOrgsJSON = #"""
+        [
+          { "uuid": "org-personal", "name": "Personal", "capabilities": ["chat"] },
+          { "uuid": "org-slow", "name": "Slow Org", "capabilities": ["chat"] },
+          { "uuid": "org-team", "name": "Acme Team", "capabilities": ["raven", "chat"] }
+        ]
+        """#
+        let recorded = RecordedPaths()
+        let transport = ProviderHTTPTransportHandler { request in
+            let url = try #require(request.url)
+            recorded.append(url.path)
+            switch url.path {
+            case "/api/organizations":
+                return try Self.json(url, threeOrgsJSON)
+            case "/api/organizations/org-personal/usage":
+                return try Self.json(url, Self.emptyUsageJSON)
+            case "/api/organizations/org-personal/overage_spend_limit",
+                 "/api/organizations/org-personal/prepaid/credits":
+                return try Self.json(url, "{}", status: 404)
+            case "/api/organizations/org-slow\(hangingEndpoint)":
+                try await Task.sleep(for: .seconds(5))
+                return try Self.json(url, Self.emptyUsageJSON)
+            case "/api/organizations/org-slow/usage":
+                return try Self.json(url, Self.emptyUsageJSON)
+            case "/api/account":
+                return try Self.json(url, Self.accountJSON)
+            default:
+                Issue.record("Budget expiry must stop before querying \(url.path)")
+                return try Self.json(url, "{}", status: 404)
+            }
+        }
+
+        let start = ContinuousClock.now
+        let usage = try await ClaudeWebOrganizationFallbackBudget.$budgetOverrideForTesting.withValue(
+            .milliseconds(80))
+        {
+            try await ClaudeWebHTTPTransport.$overrideForTesting.withValue(transport) {
+                try await ClaudeWebAPIFetcher.fetchUsage(cookieHeader: Self.manualHeader)
+            }
+        }
+        let elapsed = start.duration(to: ContinuousClock.now)
+
+        #expect(elapsed < .seconds(2))
+        #expect(usage.accountOrganizationID == "org-personal")
+        #expect(usage.accountOrganization == "Personal")
+        #expect(usage.sessionPercentUsed == nil)
+        #expect(!recorded.values.contains { $0.contains("org-team") })
+    }
+
+    @Test(arguments: ["/overage_spend_limit", "/prepaid/credits"])
+    func `optional endpoint rate limit on fallback organization stops further probing`(
+        rateLimitedEndpoint: String) async throws
+    {
+        let threeOrgsJSON = #"""
+        [
+          { "uuid": "org-personal", "name": "Personal", "capabilities": ["chat"] },
+          { "uuid": "org-limited", "name": "Limited Org", "capabilities": ["chat"] },
+          { "uuid": "org-team", "name": "Acme Team", "capabilities": ["raven", "chat"] }
+        ]
+        """#
+        let recorded = RecordedPaths()
+        let transport = ProviderHTTPTransportHandler { request in
+            let url = try #require(request.url)
+            recorded.append(url.path)
+            switch url.path {
+            case "/api/organizations":
+                return try Self.json(url, threeOrgsJSON)
+            case "/api/organizations/org-personal/usage",
+                 "/api/organizations/org-limited/usage":
+                return try Self.json(url, Self.emptyUsageJSON)
+            case "/api/organizations/org-limited\(rateLimitedEndpoint)":
+                return try Self.json(url, "{}", status: 429)
+            case "/api/organizations/org-personal/overage_spend_limit",
+                 "/api/organizations/org-personal/prepaid/credits",
+                 "/api/organizations/org-limited/overage_spend_limit",
+                 "/api/organizations/org-limited/prepaid/credits":
+                return try Self.json(url, "{}", status: 404)
+            case "/api/account":
+                return try Self.json(url, Self.accountJSON)
+            default:
+                Issue.record("Must stop probing after optional 429; unexpected request \(url.path)")
+                return try Self.json(url, "{}", status: 404)
+            }
+        }
+
+        let usage = try await ClaudeWebHTTPTransport.$overrideForTesting.withValue(transport) {
+            try await ClaudeWebAPIFetcher.fetchUsage(cookieHeader: Self.manualHeader)
+        }
+
+        #expect(usage.accountOrganizationID == "org-personal")
+        #expect(!recorded.values.contains { $0.contains("org-team") })
+    }
+
+    @Test(arguments: ["/overage_spend_limit", "/prepaid/credits"])
+    func `optional endpoint cloudflare challenge on fallback organization propagates immediately`(
+        challengedEndpoint: String) async
+    {
+        let threeOrgsJSON = #"""
+        [
+          { "uuid": "org-personal", "name": "Personal", "capabilities": ["chat"] },
+          { "uuid": "org-challenged", "name": "Challenged Org", "capabilities": ["chat"] },
+          { "uuid": "org-team", "name": "Acme Team", "capabilities": ["raven", "chat"] }
+        ]
+        """#
+        let recorded = RecordedPaths()
+        let transport = ProviderHTTPTransportHandler { request in
+            let url = try #require(request.url)
+            recorded.append(url.path)
+            switch url.path {
+            case "/api/organizations":
+                return try Self.json(url, threeOrgsJSON)
+            case "/api/organizations/org-personal/usage",
+                 "/api/organizations/org-challenged/usage":
+                return try Self.json(url, Self.emptyUsageJSON)
+            case "/api/organizations/org-challenged\(challengedEndpoint)":
+                let response = try #require(HTTPURLResponse(
+                    url: url,
+                    statusCode: 403,
+                    httpVersion: nil,
+                    headerFields: ["cf-mitigated": "challenge"]))
+                return (Data("Just a moment".utf8), response)
+            case "/api/organizations/org-personal/overage_spend_limit",
+                 "/api/organizations/org-personal/prepaid/credits",
+                 "/api/organizations/org-challenged/overage_spend_limit",
+                 "/api/organizations/org-challenged/prepaid/credits":
+                return try Self.json(url, "{}", status: 404)
+            default:
+                Issue.record("Must stop probing after optional Cloudflare challenge; unexpected \(url.path)")
+                return try Self.json(url, "{}", status: 404)
+            }
+        }
+
+        await #expect {
+            _ = try await ClaudeWebHTTPTransport.$overrideForTesting.withValue(transport) {
+                try await ClaudeWebAPIFetcher.fetchUsage(cookieHeader: Self.manualHeader)
+            }
+        } throws: { error in
+            if case ClaudeWebAPIFetcher.FetchError.cloudflareChallenge = error { return true }
+            return false
+        }
+        #expect(!recorded.values.contains { $0.contains("org-team") })
+    }
+
     private static func json(_ url: URL, _ body: String, status: Int = 200) throws -> (Data, URLResponse) {
         let response = try #require(HTTPURLResponse(
             url: url,
