@@ -73,6 +73,8 @@ enum CodexBarCLI {
                 await self.runDiagnose(invocation.parsedValues)
             case ["guard"]:
                 await self.runGuard(invocation.parsedValues)
+            case let path where path.first == "plugin":
+                self.runPluginSecret(path: path, values: invocation.parsedValues)
             case let path where path.first == "plugins":
                 await self.runPlugins(path: path, values: invocation.parsedValues)
             default:
@@ -84,7 +86,13 @@ enum CodexBarCLI {
             }
         } catch let error as CommanderProgramError {
             let exitCode: ExitCode = argv.first == "guard" ? .usage : .failure
-            Self.exit(code: exitCode, message: error.description, output: errorOutputPreferences, kind: .args)
+            Self.exit(
+                code: exitCode,
+                message: argv.starts(with: ["plugin", "secret"])
+                    ? "Use codexbar plugin secret set|unset <plugin> <key>; pipe the value into stdin."
+                    : error.description,
+                output: errorOutputPreferences,
+                kind: .args)
         } catch {
             Self.exit(
                 code: .failure,
@@ -239,6 +247,7 @@ enum CodexBarCLI {
                     options: DiagnoseOptions())
             }),
             ("plugins", Self.pluginsCommandDescriptor),
+            ("plugin", Self.pluginCommandDescriptor),
         ]
         // Build option signatures only for the command being invoked.
         if let factory = factories.first(where: { $0.name == command }) {

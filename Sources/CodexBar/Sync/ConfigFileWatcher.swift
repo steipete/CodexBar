@@ -15,13 +15,14 @@ final class ConfigFileWatcher: @unchecked Sendable {
 
     init(
         fileURL: URL,
+        initialData: Data?,
         beforeRegistrationForTesting: ChangeHandler? = nil,
         changeHandler: @escaping ChangeHandler)
     {
         self.fileURL = fileURL
         self.changeHandler = changeHandler
         self.beforeRegistrationForTesting = beforeRegistrationForTesting
-        self.observedHash = (try? Data(contentsOf: fileURL)).map { CanonicalSyncJSON.hash(data: $0) }
+        self.observedHash = initialData.map { CanonicalSyncJSON.hash(data: $0) }
     }
 
     func start() {
@@ -106,8 +107,16 @@ final class ConfigFileWatcher: @unchecked Sendable {
 
     private func processChange() {
         let changed = self.lock.withLock {
-            guard !self.stopped, let data = try? Data(contentsOf: self.fileURL) else { return false }
-            let hash = CanonicalSyncJSON.hash(data: data)
+            guard !self.stopped else { return false }
+            let data: Data?
+            do {
+                data = try Data(contentsOf: self.fileURL)
+            } catch let error as CocoaError where error.code == .fileReadNoSuchFile {
+                data = nil
+            } catch {
+                return false
+            }
+            let hash = data.map { CanonicalSyncJSON.hash(data: $0) }
             defer { self.observedHash = hash }
             return self.observedHash != hash
         }

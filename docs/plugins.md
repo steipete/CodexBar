@@ -622,6 +622,16 @@ After successfully compiling a new revision, CodexBar removes that file's supers
 runtimes keep their own source in memory and continue running. Transpile failures preserve the previous cache output
 and appear as that plugin's Settings error.
 
+## Rotate saved secrets
+
+Use `codexbar plugin secret set <plugin> <key> < secret-file` to rotate a declared `secure` setting, or
+`codexbar plugin secret unset <plugin> <key>` to remove it. Values are accepted only from piped stdin,
+never command arguments or interactive terminal input. Empty input is rejected; trailing line endings are removed.
+Both commands support `--json` without exposing the value. They use the app's private `config.json` store and
+reject concurrent config changes with `config changed, retry`. The app reloads on its next config-file event and
+rejects stale pending saves, including termination saves. Retry local edits after reloading a conflict.
+CLI environment overrides continue to take precedence over saved secrets.
+
 ## Install, approve, run, and delete
 
 1. Open **Settings → Plugins** and choose **Install…**, or copy one `.js`/`.ts` file into the providers directory.

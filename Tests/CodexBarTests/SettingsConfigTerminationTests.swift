@@ -7,6 +7,80 @@ import Testing
 @MainActor
 struct SettingsConfigTerminationTests {
     @Test
+    func `read only plugin discovery cannot authorize stale app saves`() async throws {
+        try await self.withSettings { settings in
+            settings.configFileWatcher?.stop()
+            settings[providerConfig: .fireworks, field: .apiKey] = "fixture-key"
+            try #require(await settings.savePluginSettings(
+                provider: .fireworks,
+                values: ["ACCOUNT_SLUG": "fixture"],
+                isCurrent: { true }) == .saved)
+            var rotated = try #require(try settings.configStore.load())
+            var provider = try #require(rotated.providerConfig(for: .opencode))
+            provider.pluginSecrets = ["TOKEN": "synthetic-rotated"]
+            rotated.setProviderConfig(provider)
+            try settings.configStore.save(rotated)
+            let expected = try Data(contentsOf: settings.configStore.fileURL)
+            #expect(await settings.savePluginSettings(
+                provider: .fireworks,
+                values: ["ACCOUNT_SLUG": "fixture"],
+                isCurrent: { true }) == .unchanged)
+            settings.opencodeWorkspaceID = "stale-local-edit"
+            await self.drainSaves(settings)
+            #expect(try Data(contentsOf: settings.configStore.fileURL) == expected)
+            settings.reloadConfig(reason: "discovery-conflict", origin: .localFile)
+            #expect(settings.configSnapshot.providerConfig(for: .opencode)?.pluginSecrets?["TOKEN"]
+                == "synthetic-rotated")
+        }
+    }
+
+    @Test
+    func `external schema edit rejects a pending termination save`() async throws {
+        try await self.withSettings { settings in
+            settings.configFileWatcher?.stop()
+            settings.opencodeWorkspaceID = "pending-local-edit"
+            var changed = try Data(contentsOf: settings.configStore.fileURL)
+            let version = try #require(changed.range(of: Data("\"version\" : 1".utf8)))
+            changed.replaceSubrange(version, with: Data("\"version\" : 2".utf8))
+            try changed.write(to: settings.configStore.fileURL)
+            await settings.persistPendingConfigForTermination()?.value
+            await self.drainSaves(settings)
+            #expect(try Data(contentsOf: settings.configStore.fileURL) == changed)
+        }
+    }
+
+    @Test(arguments: [false, true])
+    func `external secret rotation rejects pending app saves before watcher reload`(_ terminating: Bool) async throws {
+        try await self.withSettings { settings in
+            settings.configFileWatcher?.stop()
+            settings.opencodeWorkspaceID = "pending-local-edit"
+            if terminating {
+                settings.updateProviderConfig(provider: .fireworks) {
+                    $0.pluginSecrets = ["TOKEN": "synthetic-pending-secret"]
+                }
+            }
+            var rotated = try #require(try settings.configStore.load())
+            var provider = try #require(rotated.providerConfig(for: .fireworks))
+            provider.pluginSecrets = ["TOKEN": "synthetic-rotated-secret"]
+            rotated.setProviderConfig(provider)
+            try settings.configStore.save(rotated)
+            let expected = try Data(contentsOf: settings.configStore.fileURL)
+
+            if terminating { await settings.persistPendingConfigForTermination()?.value }
+            await self.drainSaves(settings)
+            #expect(try Data(contentsOf: settings.configStore.fileURL) == expected)
+
+            settings.reloadConfig(reason: "rotation", origin: .localFile)
+            #expect(settings.configSnapshot.providerConfig(for: .fireworks)?.pluginSecrets?["TOKEN"]
+                == "synthetic-rotated-secret")
+            settings.opencodeWorkspaceID = "retried-local-edit"
+            await self.drainSaves(settings)
+            #expect(try settings.configStore.load()?.providerConfig(for: .opencode)?
+                .workspaceID == "retried-local-edit")
+        }
+    }
+
+    @Test
     func `failed physical save preserves a repair until full reload`() async throws {
         try await self.withSettings { settings in
             settings.configFileWatcher?.stop()

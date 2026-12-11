@@ -8,12 +8,15 @@ import Musl
 #endif
 
 public enum CodexBarConfigStoreError: LocalizedError {
+    case configChanged
     case invalidURL
     case decodeFailed(String)
     case encodeFailed(String)
 
     public var errorDescription: String? {
         switch self {
+        case .configChanged:
+            "config changed, retry"
         case .invalidURL:
             "Invalid CodexBar config path."
         case let .decodeFailed(details):
@@ -37,14 +40,22 @@ public struct CodexBarConfigStore: @unchecked Sendable {
     }
 
     public func load() throws -> CodexBarConfig? {
-        guard self.fileManager.fileExists(atPath: self.fileURL.path) else { return nil }
-        let data = try Data(contentsOf: self.fileURL)
-        guard !data.allSatisfy({ $0 == 0x20 || $0 == 0x09 || $0 == 0x0A || $0 == 0x0D }) else { return nil }
+        try self.loadSnapshot().config
+    }
+
+    package func loadSnapshot() throws -> (config: CodexBarConfig?, data: Data?) {
+        guard let data = try self.readData() else { return (nil, nil) }
+        guard !data.allSatisfy({ $0 == 0x20 || $0 == 0x09 || $0 == 0x0A || $0 == 0x0D }) else { return (nil, data) }
         do {
-            return try CodexBarConfig.decode(from: data).normalized()
+            return try (CodexBarConfig.decode(from: data).normalized(), data)
         } catch {
             throw CodexBarConfigStoreError.decodeFailed(error.localizedDescription)
         }
+    }
+
+    private func readData() throws -> Data? {
+        guard self.fileManager.fileExists(atPath: self.fileURL.path) else { return nil }
+        return try Data(contentsOf: self.fileURL)
     }
 
     public func loadOrCreateDefault() throws -> CodexBarConfig {
@@ -59,6 +70,18 @@ public struct CodexBarConfigStore: @unchecked Sendable {
     public func save(_ config: CodexBarConfig) throws {
         let data = try self.encodedData(for: config)
         try self.saveEncodedData(data)
+    }
+
+    /// Compare and publish under the same interprocess lock used by app saves.
+    @discardableResult
+    package func save(_ config: CodexBarConfig, ifUnchanged baseline: Data?) throws -> Data {
+        let data = try self.encodedData(for: config)
+        try self.saveEncodedData(data) {
+            guard try self.readData() == baseline else {
+                throw CodexBarConfigStoreError.configChanged
+            }
+        }
+        return data
     }
 
     public func encodedData(for config: CodexBarConfig) throws -> Data {
