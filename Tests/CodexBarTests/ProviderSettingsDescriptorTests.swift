@@ -496,10 +496,16 @@ struct ProviderSettingsDescriptorTests {
         let pickers = AntigravityProviderImplementation().settingsPickers(context: context)
         let usagePicker = try #require(pickers.first(where: { $0.id == "antigravity-usage-source" }))
 
-        #expect(usagePicker.options.map(\.title) == ["Auto", "Google OAuth", "Local API / agy CLI"])
+        #expect(usagePicker.options.map(\.title) == [
+            "Auto", "Google OAuth", "Local API / agy CLI", "CLI statusLine (local snapshot)",
+        ])
         #expect(usagePicker.subtitle ==
             "Auto skips agy reports without account identity for selected or injected Google accounts. " +
             "Try Local API / agy CLI to use the local app or agy's signed-in account, which may differ.")
+        fixture.settings.antigravityUsageDataSource = .statusline
+        #expect(fixture.settings.antigravityUsageDataSource == .statusline)
+        #expect(AntigravityProviderImplementation().settingsActions(context: context).isEmpty)
+        fixture.settings.antigravityUsageDataSource = .auto
         if let directory = ProcessInfo.processInfo.environment["CODEXBAR_ANTIGRAVITY_GUIDANCE_PROOF_DIR"] {
             let previous = ProviderSettingsPickerDescriptor(
                 id: usagePicker.id,

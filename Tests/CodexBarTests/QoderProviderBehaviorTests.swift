@@ -534,7 +534,7 @@ extension QoderProviderBehaviorTests {
     }
 
     @Test
-    func `importer exact domain filter keeps global cookies out of China sessions`() {
+    func `China domain filtering rejects global and www child cookies`() {
         let records = [
             Self.cookieRecord(domain: ".qoder.com", name: "global", value: "1"),
             Self.cookieRecord(domain: "qoder.com.cn", name: "china", value: "1"),
@@ -546,7 +546,10 @@ extension QoderProviderBehaviorTests {
             domain: "qoder.com.cn") }
 
         #expect(ProviderPluginCookieBroker.cookieQuery(domain: "qoder.com.cn").domainMatch == .exact)
-        #expect(filtered.map(\.name) == ["china", "china-www"])
+        #expect(filtered.map(\.name) == ["china"])
+        #expect(records.filter {
+            ProviderPluginCookieBroker.matches(cookieDomain: $0.domain, domain: "www.qoder.com.cn")
+        }.map(\.name) == ["china-www"])
     }
     #endif
 

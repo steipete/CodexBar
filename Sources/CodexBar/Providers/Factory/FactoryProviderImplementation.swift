@@ -15,7 +15,7 @@ struct FactoryProviderImplementation: ProviderImplementation {
         switch context.settings.factoryUsageDataSource {
         case .api: .api
         case .web: .web
-        case .auto, .cli, .oauth: .auto
+        case .auto, .cli, .oauth, .statusline: .auto
         }
     }
 
