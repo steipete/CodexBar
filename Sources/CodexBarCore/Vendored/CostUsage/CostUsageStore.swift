@@ -691,7 +691,7 @@ extension CostUsageStore {
             try? Self.execute(database, "ROLLBACK")
             throw error
         }
-        if state.isCurrent {
+        if state.isCurrent, try Self.hasUniqueHomePathIndex(database) {
             return
         }
 
@@ -704,14 +704,26 @@ extension CostUsageStore {
                 throw StoreError.incompatibleSchema
             }
             try Self.validateDatabaseIntegrity(database, recorder: self.scopedReadWorkRecorderForTesting)
-            if lockedState.canAdoptPredecessor {
+            if !lockedState.isCurrent {
                 try self.adoptCompatiblePredecessor(database, storedHash: lockedState.storedHash)
+            }
+            // The index is compatible with older readers; keep the persisted schema version unchanged.
+            if try !Self.hasUniqueHomePathIndex(database) {
+                try Self.execute(database, "DROP INDEX IF EXISTS files_home_path_idx")
+                try Self.execute(database, "CREATE UNIQUE INDEX files_home_path_idx ON files(home, path)")
             }
             try Self.execute(database, "COMMIT")
         } catch {
             try? Self.execute(database, "ROLLBACK")
             throw error
         }
+    }
+
+    private static func hasUniqueHomePathIndex(_ database: OpaquePointer) throws -> Bool {
+        try self.scalarInt(
+            database,
+            "SELECT count(*) FROM pragma_index_list('files') "
+                + "WHERE name = 'files_home_path_idx' AND \"unique\" = 1") == 1
     }
 
     private func databaseCompatibilityState(_ database: OpaquePointer) throws -> (
@@ -950,7 +962,7 @@ extension CostUsageStore {
         updated_at_ms INTEGER NOT NULL
     );
     CREATE INDEX files_path_idx ON files(path);
-    CREATE INDEX files_home_path_idx ON files(home, path);
+    CREATE UNIQUE INDEX files_home_path_idx ON files(home, path);
     CREATE INDEX files_session_idx ON files(session_id);
     CREATE INDEX files_coverage_idx ON files(coverage_since_day, coverage_until_day);
     CREATE INDEX files_updated_idx ON files(updated_at_ms);
