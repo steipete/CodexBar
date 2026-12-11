@@ -3,30 +3,16 @@ import CryptoKit
 import Foundation
 
 struct TokenAccountUsageSnapshot: Identifiable {
-    let id: UUID
+    var id: UUID {
+        self.account.id
+    }
+
     let account: ProviderTokenAccount
     let snapshot: UsageSnapshot?
     let error: String?
     let sourceLabel: String?
     let cacheKey: String
-    let fetchError: (any Error)?
-
-    init(
-        account: ProviderTokenAccount,
-        snapshot: UsageSnapshot?,
-        error: String?,
-        sourceLabel: String?,
-        cacheKey: String,
-        fetchError: (any Error)? = nil)
-    {
-        self.id = account.id
-        self.account = account
-        self.snapshot = snapshot
-        self.error = error
-        self.sourceLabel = sourceLabel
-        self.cacheKey = cacheKey
-        self.fetchError = fetchError
-    }
+    var fetchError: (any Error)?
 }
 
 extension UsageStore {

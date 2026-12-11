@@ -73,28 +73,28 @@ struct TokenAccountCLISelectionTests {
         #expect(automatic.providerSelectionError([.jetbrains, .claude]) == nil)
     }
 
-    @Test
-    func `antigravity CLI leaves saved OAuth accounts passive`() throws {
+    @Test(arguments: [ProviderSourceMode.cli, .statusline])
+    func `antigravity CLI leaves saved OAuth accounts passive`(source: ProviderSourceMode) throws {
         let context = try Self.context(provider: .antigravity, source: .auto)
-        #expect(try context.resolvedAccounts(for: .antigravity, sourceMode: .cli).isEmpty)
-        let configuredCLI = try Self.context(provider: .antigravity, source: .cli)
+        #expect(try context.resolvedAccounts(for: .antigravity, sourceMode: source).isEmpty)
+        let configuredCLI = try Self.context(provider: .antigravity, source: source)
         #expect(try configuredCLI.resolvedAccounts(for: .antigravity).isEmpty)
     }
 
-    @Test
-    func `antigravity explicit CLI rejects every saved account override`() throws {
+    @Test(arguments: [ProviderSourceMode.cli, .statusline])
+    func `antigravity explicit CLI rejects every saved account override`(source: ProviderSourceMode) throws {
         for selection in Self.accountOverrides {
             let context = try Self.context(provider: .antigravity, source: .auto, selection: selection)
             Self.expectCLIAccountConflict {
-                try context.resolvedAccounts(for: .antigravity, sourceMode: .cli)
+                try context.resolvedAccounts(for: .antigravity, sourceMode: source)
             }
         }
     }
 
-    @Test
-    func `antigravity configured CLI rejects every saved account override`() throws {
+    @Test(arguments: [ProviderSourceMode.cli, .statusline])
+    func `antigravity configured CLI rejects every saved account override`(source: ProviderSourceMode) throws {
         for selection in Self.accountOverrides {
-            let context = try Self.context(provider: .antigravity, source: .cli, selection: selection)
+            let context = try Self.context(provider: .antigravity, source: source, selection: selection)
             Self.expectCLIAccountConflict {
                 try context.resolvedAccounts(for: .antigravity)
             }

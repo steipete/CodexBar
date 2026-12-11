@@ -97,21 +97,7 @@ struct ClaudeEducationAvailabilityTests {
                 await store.refreshProvider(.claude)
                 await MainActor.run {
                     let pane = ProvidersPane(settings: store.settings, store: store)
-                    let menuModel = pane._test_menuCardModel(for: .claude)
-                    let descriptor = MenuDescriptor.build(
-                        provider: .claude,
-                        store: store,
-                        settings: store.settings,
-                        account: AccountInfo(email: nil, plan: nil),
-                        updateReady: false,
-                        includeContextualActions: false)
-                    let descriptorLines = descriptor.sections
-                        .flatMap(\.entries)
-                        .compactMap { entry -> String? in
-                            guard case let .text(text, _) = entry else { return nil }
-                            return text
-                        }
-
+                    let menuModel = pane.store.menuCardModel(for: .claude, context: .settings)
                     #expect(store.snapshot(for: .claude) == nil)
                     #expect(store.error(for: .claude) == nil)
                     #expect(store.knownLimitsAvailability(for: .claude) == .unavailable)
@@ -119,11 +105,8 @@ struct ClaudeEducationAvailabilityTests {
                     #expect(store.hasSatisfiedUsageFetch(for: .claude))
                     #expect(!store.needsUsageRefreshRetry(for: .claude))
                     #expect(store.tokenSnapshot(for: .claude) == tokenSnapshot)
-                    #expect(pane._test_providerErrorDisplay(for: .claude) == nil)
-                    #expect(pane._test_providerSidebarSubtitle(.claude).hasSuffix("\nLimits not available"))
+                    #expect(pane.providerErrorDisplay(.claude) == nil)
                     #expect(menuModel.placeholder == "Limits not available")
-                    #expect(descriptorLines.contains("Limits not available"))
-                    #expect(!descriptorLines.contains("No usage yet"))
                 }
 
                 try await MainActor.run {

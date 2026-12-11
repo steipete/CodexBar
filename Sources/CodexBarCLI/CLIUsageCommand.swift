@@ -787,7 +787,7 @@ extension CodexBarCLI {
                 if await strategy.isAvailable(context) { return false }
             }
             return true
-        case .cli, .oauth, .api:
+        case .cli, .oauth, .api, .statusline:
             return false
         }
     }

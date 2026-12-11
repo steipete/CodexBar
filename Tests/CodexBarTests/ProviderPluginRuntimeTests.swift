@@ -930,18 +930,19 @@ extension ProviderPluginRuntimeTests {
         }
     }
 
-    @Test(.timeLimit(.minutes(1)))
-    func `hung script times out and next fetch uses a fresh context`() async throws {
+    @Test(.timeLimit(.minutes(1)), arguments: Self.labelValidationEngines)
+    func `hung script times out and next fetch uses a fresh context`(engine: ProviderPluginEngineKind) async throws {
+        let hang = engine == .quickJS ? "while (true) {}" : "await new Promise(() => {});"
         let runtime = try ProviderPluginRuntime(
             source: Self.plugin(fetchBody: """
             if (ctx.settings.getSecret("TEST_KEY") === "hang") {
               globalThis.poisoned = true;
-              while (true) {}
+              \(hang)
             }
             return { primary: { usedPercent: globalThis.poisoned ? 99 : 7 } };
             """),
             timeout: 5,
-            engine: .quickJS)
+            engine: engine)
 
         await #expect(throws: ProviderPluginError.timedOut) {
             _ = try await runtime.fetchUsage(secrets: ["TEST_KEY": "hang"])
@@ -977,27 +978,6 @@ extension ProviderPluginRuntimeTests {
         let recovered = try await runtime.fetchUsage(secrets: ["TEST_KEY": "ok"])
         #expect(recovered.primary?.usedPercent == 7)
     }
-
-    #if canImport(JavaScriptCore)
-    @Test
-    func `JSC pending script times out and next fetch uses a fresh context`() async throws {
-        let runtime = try ProviderPluginRuntime(
-            source: Self.plugin(fetchBody: """
-            if (ctx.settings.getSecret("TEST_KEY") === "hang") {
-              globalThis.poisoned = true;
-              await new Promise(() => {});
-            }
-            return { primary: { usedPercent: globalThis.poisoned ? 99 : 7 } };
-            """),
-            timeout: 5,
-            engine: .javaScriptCore)
-        await #expect(throws: ProviderPluginError.timedOut) {
-            _ = try await runtime.fetchUsage(secrets: ["TEST_KEY": "hang"])
-        }
-        let recovered = try await runtime.fetchUsage(secrets: ["TEST_KEY": "ok"])
-        #expect(recovered.primary?.usedPercent == 7)
-    }
-    #endif
 
     private static func plugin(
         id: String = "synthetic",
@@ -1045,14 +1025,14 @@ extension ProviderPluginRuntimeTests {
 
     private static func fetchUsage(engine: QuickJSProviderPluginEngine) async throws -> UsageSnapshot {
         let result = await withCheckedContinuation { continuation in
-            engine.fetch(
+            engine.fetch(ProviderPluginFetchInput(
                 settings: [:],
                 secrets: ["TEST_KEY": "secret"],
                 now: Date(),
                 timeZone: .current,
                 contextOptions: .production,
                 cookieResolver: nil,
-                instanceCookieResolver: nil)
+                instanceCookieResolver: nil))
             { continuation.resume(returning: $0) }
         }
         return try result.get().usage
