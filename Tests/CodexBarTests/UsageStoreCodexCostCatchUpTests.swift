@@ -367,6 +367,22 @@ struct UsageStoreCodexCostCatchUpTests {
     }
 
     @Test
+    func `empty settled fork gap publishes a zero lower bound`() throws {
+        let store = try Self.makeStore(suite: "settled-fork-gap-empty")
+        let empty = CostUsageTokenSnapshot(
+            sessionTokens: nil,
+            sessionCostUSD: nil,
+            last30DaysTokens: 0,
+            last30DaysCostUSD: 0,
+            historyCoverageIsEstablished: false,
+            historyScanIsPartial: true,
+            daily: [],
+            updatedAt: Date())
+            .markingSettledMissingParentGap(true)
+        #expect(try !store.regularTokenSnapshotIsConfirmedEmpty(empty, for: .codex))
+    }
+
+    @Test
     func `incomplete refresh does not retain an established snapshot from another scope`() throws {
         let store = try Self.makeStore(suite: "scope-change")
         store.publishTokenSnapshot(Self.tokenSnapshot(cost: 3, now: Date()), for: .codex)

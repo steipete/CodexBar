@@ -105,7 +105,10 @@ struct CostUsageOrphanForkTests {
             provider: .codex, since: now, until: now, now: clock, options: options)
         let pending = CostUsageStoreAccess.read(cacheRoot: env.cacheRoot, home: env.codexStoreHome, calendar: calendar)
         #expect(pending.codexScanCatchUpPending == true)
-        #expect((pending.codexPreviousReport != nil) == !currentTokens)
+        // A settled missing-parent window is retained too, marked so reuse stays a lower bound.
+        #expect(pending.codexPreviousReport != nil)
+        #expect(pending.codexPreviousReport?.hasMissingParentGap(sinceKey: range.sinceKey, untilKey: range.untilKey)
+            == currentTokens)
         if !currentTokens {
             #expect(pending.codexPreviousReport?.report.data.first?.inputTokens == 20)
         }

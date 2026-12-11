@@ -282,7 +282,8 @@ extension UsageStore {
             self.lastTokenFetchAt[.codex] = lastRefreshAt
             self.lastTokenFetchScope[.codex] = context.scopeSignature
         }
-        if snapshot.daily.isEmpty, snapshot.meteredCostUSD == nil {
+        // A settled fork gap with no rows is a zero lower bound, so it is published like usage.
+        if snapshot.daily.isEmpty, snapshot.meteredCostUSD == nil, !snapshot.hasSettledMissingParentGap {
             self.publishTokenSnapshot(nil, for: .codex, accounting: result.accounting)
             self.tokenErrors[.codex] = Self.tokenCostNoDataMessage(for: .codex)
         } else {

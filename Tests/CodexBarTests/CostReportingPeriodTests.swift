@@ -165,6 +165,28 @@ struct CostReportingPeriodTests {
     }
 
     @Test
+    func `empty month under a settled fork gap is a lower-bound zero`() {
+        let now = self.date("2026-02-02T20:00:00Z")
+        let source = CostUsageFetcher.tokenSnapshot(
+            from: .init(data: [self.entry("2026-01-31", cost: 100, requests: 8)], summary: nil),
+            now: now,
+            historyDays: 90,
+            calendar: self.calendar,
+            historyCoverageIsEstablished: false,
+            historyScanIsPartial: true,
+            hasSettledMissingParentGap: true)
+        #expect(source.hasSettledMissingParentGap)
+        let selected = source.selecting(.monthToDate, now: now, calendar: self.calendar)
+        #expect(selected.daily.isEmpty)
+        #expect(selected.hasSettledMissingParentGap)
+        #expect(selected.historyScanIsPartial)
+        #expect(!selected.historyCoverageIsEstablished)
+        #expect(selected.last30DaysCostUSD == 0)
+        #expect(selected.last30DaysTokens == 0)
+        #expect(selected.sessionCostUSD == nil)
+    }
+
+    @Test
     func `cost cache cannot reuse a previous period after a failed refresh`() async {
         let cache = CLIServeResponseCache()
         let now = Date(timeIntervalSince1970: 1_784_179_200)

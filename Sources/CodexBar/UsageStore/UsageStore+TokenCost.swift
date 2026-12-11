@@ -822,6 +822,8 @@ extension UsageStore {
         for provider: UsageProvider) throws -> Bool
     {
         guard snapshot.daily.isEmpty, snapshot.meteredCostUSD == nil else { return false }
+        // A settled missing-parent gap with no rows is a zero lower bound, not "no data": publish it.
+        if snapshot.hasSettledMissingParentGap { return false }
         if snapshot.historyCoverageIsEstablished { return true }
         guard self.retainsEstablishedTokenHistory(snapshot, for: provider) else {
             throw TokenSnapshotError.historyUnavailable

@@ -6060,11 +6060,12 @@ enum CostUsageScanner {
         // A routine bounded refresh can turn an established cache back into pending while it
         // validates a growing active tail. Snapshot the established report before any refresh,
         // not only explicit rescans, so presentation can remain stable until catch-up converges.
+        // A settled missing-parent window is final too; the report records its gap.
         guard plan.shouldRefresh,
               !currentScanIsPending,
               !cache.days.isEmpty,
-              CostUsageStoreReadView(cache: cache, purpose: .report).historyCoverageIsEstablished(
-                  range: range, rootsFingerprint: plan.rootsFingerprint)
+              CostUsageStoreReadView(cache: cache, purpose: .report).historyCoverage(
+                  range: range, rootsFingerprint: plan.rootsFingerprint) != .unavailable
         else { return nil }
 
         let priorityTurns = if plan.priorityValidationPending {
@@ -6082,7 +6083,8 @@ enum CostUsageScanner {
             report: report,
             cache: cache,
             reportSinceKey: range.sinceKey,
-            reportUntilKey: range.untilKey)
+            reportUntilKey: range.untilKey,
+            calendar: range.calendar)
     }
 
     static func codexPreviousReport(

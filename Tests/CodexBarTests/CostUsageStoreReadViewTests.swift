@@ -328,6 +328,14 @@ extension CostUsageStoreReadWorkTests {
         #expect(!cached.snapshot.historyCoverageIsEstablished)
         #expect(cached.snapshot.historyScanIsPartial == !pending)
         #expect(cached.snapshot.hasSettledMissingParentGap == !pending)
+        // Settled details carry the fork as unmetered coverage, so they replace older retained details.
+        #expect(cached.snapshot.detailsAreComplete == !pending)
+        let previous = try #require(CostUsageCodexPreviousReport(
+            report: report,
+            cache: cache,
+            reportSinceKey: fixture.range.sinceKey,
+            reportUntilKey: fixture.range.untilKey))
+        #expect(previous.hasMissingParentGap(sinceKey: fixture.range.sinceKey, untilKey: fixture.range.untilKey))
         #expect(report.summary?.totalTokens == 52)
         let view = fixture.store.syncLoadCodexReadView(calendar: fixture.calendar, purpose: .report)
         let sessions = view.sessions(

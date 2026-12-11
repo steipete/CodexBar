@@ -1101,7 +1101,8 @@ extension CostUsageStore {
             report: report,
             cache: cache,
             reportSinceKey: sinceKey,
-            reportUntilKey: untilKey)
+            reportUntilKey: untilKey,
+            calendar: calendar)
     }
 
     private static func fileAggregates(
