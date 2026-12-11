@@ -90,6 +90,8 @@ TestCase {
         try {
             view.selectedIndex = -1;
             desktop.entries = previousEntries.concat([antigravity]);
+            waitForRendering(view.contentItem);
+            grabImage(view.contentItem).save("antigravity-overview-synthetic.png");
             verify(shown("Gemini weekly") && shown("Claude/GPT weekly"));
             verify(shown("72% left") && shown("0% left") && shown("60% left"));
             verify(!shown("97% left"));
@@ -100,6 +102,13 @@ TestCase {
             })]);
             verify(shown("Gemini weekly"));
             verify(!shown("Claude/GPT weekly"));
+            desktop.entries = previousEntries.concat([Object.assign({}, antigravity, {
+                windows: antigravity.windows.filter(quota => quota.minutes !== 10080)
+            })]);
+            verify(!shown("Gemini weekly") && !shown("Claude/GPT weekly"));
+            verify(shown("3% used"));
+            desktop.entries = previousEntries.concat([Object.assign({}, antigravity, {windows: []})]);
+            verify(shown("—"));
         } finally {
             desktop.entries = previousEntries;
         }
