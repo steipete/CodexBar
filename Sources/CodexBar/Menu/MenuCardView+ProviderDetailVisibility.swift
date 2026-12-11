@@ -39,14 +39,21 @@ extension UsageMenuCardView.Model {
                 return try? ProviderDetailSection(title: section.title, rows: rows, chart: section.chart)
             }
         }
-        // Provider-specific by design: Claude draws cloud credits as its own balance row beside prepaid credits.
+        // Claude draws cloud credits separately and hides a Duet balance after its reset or expiry.
         if input.provider == .claude {
-            details.removeAll { $0.title == ClaudeCloudCreditsSnapshot.detailTitle }
+            details.removeAll { section in
+                if section.title == ClaudeDuetCreditSnapshot.detailTitle {
+                    guard let row = section.rows.first, let timing = ClaudeDuetCreditSnapshot.detailTiming(in: row)
+                    else { return true }
+                    return timing.deadline <= input.now
+                }
+                return section.title == ClaudeCloudCreditsSnapshot.detailTitle
+            }
         }
         let pairs = details.flatMap { rawSection in
             let localized = input.provider == .sub2api
                 ? Self.sub2APILocalizedDetails([rawSection]) : [rawSection]
-            return Self.localizedProviderDetails(localized, provider: input.provider).map {
+            return Self.localizedProviderDetails(localized, provider: input.provider, now: input.now).map {
                 (section: $0, rawTitle: rawSection.title)
             }
         }

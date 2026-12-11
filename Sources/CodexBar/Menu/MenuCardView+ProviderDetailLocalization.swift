@@ -4,7 +4,8 @@ import Foundation
 extension UsageMenuCardView.Model {
     static func localizedProviderDetails(
         _ details: [ProviderDetailSection],
-        provider: UsageProvider) -> [ProviderDetailSection]
+        provider: UsageProvider,
+        now: Date = .init()) -> [ProviderDetailSection]
     {
         // Provider-specific by design: DeepSeek, z.ai, Kiro, Grok, Kimi, and Notion rewrite value phrasing.
         // Other providers localize section titles and row labels through the shared catalog; values stay canonical.
@@ -17,7 +18,7 @@ extension UsageMenuCardView.Model {
                         id: row.id,
                         label: L(row.label),
                         value: row.value,
-                        secondaryValue: self.localizedProviderDetailSecondaryValue(row, provider: provider),
+                        secondaryValue: self.localizedProviderDetailSecondaryValue(row, provider: provider, now: now),
                         progress: row.progress,
                         severity: row.severity,
                         usageValue: row.usageValue)
@@ -57,8 +58,13 @@ extension UsageMenuCardView.Model {
 
     private static func localizedProviderDetailSecondaryValue(
         _ row: ProviderDetailSection.Row,
-        provider: UsageProvider) -> String?
+        provider: UsageProvider,
+        now: Date) -> String?
     {
+        if provider == .claude, let timing = ClaudeDuetCreditSnapshot.detailTiming(in: row) {
+            let date = UsageFormatter.resetDescription(from: timing.deadline, now: now)
+            return timing.expires ? L("Expires %@", date) : L("Resets %@", date)
+        }
         if provider == .amp {
             switch row.secondaryValue {
             case "For agent and orb usage": return L("For agent and orb usage")

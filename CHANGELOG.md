@@ -7,6 +7,7 @@
 - Nous Portal: show daily, weekly, monthly, and large-model allowances while preserving legacy credits (#5241). Thanks @FaisalPixels!
 - Mistral: `codexbar usage --provider mistral --source api` reads API and Vibe allowances with an API key on macOS and Linux, without browser cookies. Detailed billing still uses the web source.
 - Antigravity can display quota from the official CLI status line. The opt-in source reads the last local snapshot and shows its capture time.
+- Claude: show the weekly Claude Duet credit balance and reset from the Web usage source (#5199).
 
 ### Fixed
 

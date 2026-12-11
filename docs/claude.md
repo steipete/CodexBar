@@ -494,6 +494,17 @@ Changing a cap changes the percentage, not its rollover. A stale observation doe
 - The response shape is based on [Pane's implementation and live-shape test](https://github.com/ItsJazii/pane/blob/beb4bbfd4e7c776d970a56d254e8cce4d61154d9/src-tauri/src/providers/claude.rs#L443).
   CodexBar's fixtures validate parsing and presentation; they are not independent live Pro/Max verification.
 
+## Claude Duet credit
+
+Claude Web can report a weekly promotional Duet balance in the `maple_sundial` block of the existing usage response.
+The menu and CLI show the remaining USD amount, weekly allowance, and reset time when optional credits are enabled.
+If the promotion ends sooner, the row shows its expiration instead. The menu hides a retained reading once its
+reset or expiration passes. Missing or malformed Duet data leaves ordinary usage available.
+
+CLI JSON exposes the balance in `usage.details`. Duet credit is separate from cloud-session credit and prepaid
+Extra usage. It is available with the Web source or when Auto selects Web as its primary source, without another
+request.
+
 ## claude-swap accounts (opt-in)
 
 The accepted multi-account design in
