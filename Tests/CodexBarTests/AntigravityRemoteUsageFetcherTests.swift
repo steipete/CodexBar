@@ -17,6 +17,61 @@ private actor AntigravityCredentialUpdateCapture {
 @Suite(.serialized)
 // swiftlint:disable:next type_body_length
 struct AntigravityRemoteUsageFetcherTests {
+    @Test(arguments: ["matching", "different", "missing-id", "unauthorized"])
+    func `saved quota ownership comes from the effective bearer profile`(scenario: String) async throws {
+        let credentials = AntigravityOAuthCredentials(
+            accessToken: "fixture-access",
+            refreshToken: nil,
+            expiryDate: nil,
+            email: "saved@example.com",
+            projectID: "fixture-project")
+        let environment = try [
+            AntigravityOAuthCredentialsStore.environmentCredentialsKey:
+                AntigravityOAuthCredentialsStore.tokenAccountValue(for: credentials),
+        ]
+        let loader = GeminiAPITestHelpers.dataLoader { request in
+            let url = try #require(request.url)
+            #expect(request.value(forHTTPHeaderField: "Authorization") == "Bearer fixture-access")
+            let body: [String: Any]
+            switch url.path {
+            case "/oauth2/v2/userinfo":
+                var profile = ["email": scenario == "different" ? "other@example.com" : "saved@example.com"]
+                if scenario != "missing-id" { profile["id"] = "fixture-google-owner" }
+                body = profile
+            case "/v1internal:loadCodeAssist":
+                body = ["paidTier": ["id": "standard-tier"]]
+            case "/v1internal:retrieveUserQuotaSummary":
+                body = ["groups": [["displayName": "Claude and GPT", "buckets": [
+                    ["bucketId": "3p-weekly", "window": "weekly", "remainingFraction": 0.5],
+                    ["bucketId": "3p-5h", "window": "5h", "disabled": true],
+                ]]]]
+            default:
+                throw URLError(.unsupportedURL)
+            }
+            let status = scenario == "unauthorized" && url == AntigravityOAuthConfig.userInfoURL ? 401 : 200
+            return GeminiAPITestHelpers.response(
+                url: url.absoluteString, status: status, body: GeminiAPITestHelpers.jsonData(body))
+        }
+        let fetcher = AntigravityRemoteUsageFetcher(environment: environment, dataLoader: loader)
+        if scenario == "unauthorized" {
+            await #expect(throws: AntigravityRemoteFetchError.notLoggedIn) {
+                _ = try await fetcher.fetch(verifyAccount: true)
+            }
+        } else if scenario == "different" {
+            await #expect(throws: AntigravityStatusProbeError.self) {
+                _ = try await fetcher.fetch(verifyAccount: true)
+            }
+        } else {
+            let (snapshot, account) = try await fetcher.fetch(verifyAccount: true)
+            let usage = try AntigravityOAuthFetchStrategy.usageSnapshot(from: snapshot, verifiedAccount: account)
+            #expect(usage.identity?.widgetAccountOwnerID == (scenario == "matching" ? "fixture-google-owner" : nil))
+            #expect(usage.identity?.accountID == nil)
+            #expect(usage.primary == nil)
+            #expect(usage.extraRateWindows?.contains { $0.usageKnown && $0.window.usedPercent == 50 } == true)
+            #expect(usage.extraRateWindows?.contains { !$0.usageKnown && $0.window.windowMinutes == 300 } == true)
+        }
+    }
+
     @Test(arguments: ["paid-tier", "paid-tier-id", "five-hour", "weekly", "disabled", "unmeasured"])
     func `remote plan respects paid metadata and measured five hour quotas`(scenario: String) async throws {
         let env = try GeminiTestEnvironment()
@@ -1120,7 +1175,7 @@ struct AntigravityRemoteUsageFetcherTests {
     @Test
     func `antigravity descriptor advertises oauth mode`() {
         let descriptor = ProviderDescriptorRegistry.descriptor(for: .antigravity)
-        #expect(descriptor.fetchPlan.sourceModes == [.auto, .cli, .oauth])
+        #expect(descriptor.fetchPlan.sourceModes == [.auto, .cli, .oauth, .statusline])
     }
 
     @Test

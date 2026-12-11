@@ -96,6 +96,8 @@ Full Disk Access grants broad access to files on your Mac. It is not necessarily
 - The API separates granted balance from topped-up balance; CodexBar labels these as granted vs. paid credit.
 - With optional extra usage enabled, the menu shows today's and last-30-days cost and tokens,
   request counts, API-key count, the top model, per-model spend, a daily token chart, and a daily spend chart.
+- Platform request counts include model requests and separately reported server-side tool calls from
+  `function_series`; tool calls do not add tokens or cost to the reported totals.
 - The same Platform data supplies the menu-bar **Today cost** and **Cost (history window)** elements and
   **Usage & Spend**. Amounts retain their reported billing currency; the monthly fallback keeps its **This month**
   label and Gregorian UTC reporting dates. A balance-only refresh does not establish zero spend. Missing detailed
@@ -111,7 +113,9 @@ Full Disk Access grants broad access to files on your Mac. It is not necessarily
   other account cards remain balance-only so website usage is never duplicated across accounts.
 - When multiple currencies are present, USD is shown preferentially.
 - If total balance is zero, CodexBar shows an add-credits message. If balance is nonzero but `is_available` is false, it shows "Balance unavailable for API calls".
-- There is no session or weekly window — DeepSeek does not expose per-window quota via API.
+- There is no session or weekly window — DeepSeek does not expose per-window quota via API. The legacy menu-bar icon
+  uses the neutral DeepSeek glyph instead of interpreting balance availability as quota progress. Numeric balance,
+  add-credits warnings, and the binary `primary` window in JSON remain unchanged.
 - Token-account selection injects the selected key into the fetch environment; otherwise CodexBar reads `DEEPSEEK_API_KEY` / `DEEPSEEK_KEY`.
 
 ## Key files

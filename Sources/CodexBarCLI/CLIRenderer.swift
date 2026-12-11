@@ -525,7 +525,8 @@ enum CLIRenderer {
         guard presentation.showsGenericFallback, let cost = snapshot.providerCost else { return }
         // Fallback to cost/quota display if no primary rate window.
         let label = cost.currencyCode == "Quota" ? "Quota" : "Cost"
-        let value = "\(String(format: "%.1f", cost.used)) / \(String(format: "%.1f", cost.limit))"
+        let used = String(format: "%.1f", cost.used)
+        let value = cost.limit == 0 ? used : "\(used) / \(String(format: "%.1f", cost.limit))"
         lines.append(self.labelValueLine(label, value: value, useColor: context.useColor))
     }
 

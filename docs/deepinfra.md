@@ -53,6 +53,9 @@ DeepInfra represents prepaid funds as a negative `stripe_balance`; CodexBar conv
 - If the account has a positive spending limit, CodexBar shows billing-cycle spend against that limit.
 - A suspended account is shown as exhausted with DeepInfra's suspension reason when one is provided.
 
+The legacy menu-bar icon uses a neutral provider glyph for the binary available/empty balance window.
+Balance amounts, suspension messages, billing-cycle spend, and the JSON window remain unchanged.
+
 ## Troubleshooting
 
 - `401`: DeepInfra rejected the API key. Remove the saved token, create a new API key, and enter it without a `Bearer ` prefix.

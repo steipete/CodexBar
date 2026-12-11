@@ -3,6 +3,34 @@ import Foundation
 import Testing
 
 struct ConfigValidationTests {
+    @Test(arguments: [
+        (ProviderConfig(id: .alibabatokenplan, region: "nowhere"), "invalid_region", true, true),
+        (ProviderConfig(id: .gemini, source: .cli), "unsupported_source", true, true),
+        (ProviderConfig(id: .zai, source: .api, apiKey: nil), "api_key_missing", true, false),
+        (
+            ProviderConfig(id: .wayfinder, source: .api, enterpriseHost: "http://127.0.0.1:9191"),
+            "api_key_missing",
+            false,
+            true),
+        (ProviderConfig(id: .minimax, region: "nowhere"), "invalid_region", true, false),
+        (ProviderConfig(id: .deepgram, workspaceID: "project-123"), "workspace_unused", false, true),
+        (
+            ProviderConfig(id: .litellm, apiKey: "sk-test", enterpriseHost: "https://litellm.example.com"),
+            "enterprise_host_unused",
+            false,
+            true),
+        (ProviderConfig(id: .openai, workspaceID: "proj_abc"), "workspace_unused", false, true),
+    ])
+    func `provider fields report the expected validation issue`(
+        provider: ProviderConfig, code: String, expected: Bool, scoped: Bool)
+    {
+        var config = CodexBarConfig.makeDefault()
+        config.setProviderConfig(provider)
+        let issues = CodexBarConfigValidator.validate(config)
+        #expect(issues
+            .contains { $0.code == code && (!scoped || $0.provider == provider.id.firstPartyProvider) } == expected)
+    }
+
     @Test
     func `reports unsafe hook rule fields`() {
         let invalidRules = [
@@ -71,28 +99,6 @@ struct ConfigValidationTests {
     }
 
     @Test
-    func `reports invalid Alibaba Token Plan region`() {
-        var config = CodexBarConfig.makeDefault()
-        config.setProviderConfig(ProviderConfig(id: .alibabatokenplan, region: "nowhere"))
-        let issues = CodexBarConfigValidator.validate(config)
-
-        #expect(issues.contains(where: {
-            $0.provider == .alibabatokenplan && $0.code == "invalid_region"
-        }))
-    }
-
-    @Test
-    func `reports unsupported source`() {
-        var config = CodexBarConfig.makeDefault()
-        // Gemini has no CLI source; Codex now accepts `.api` for PAT.
-        config.setProviderConfig(ProviderConfig(id: .gemini, source: .cli))
-        let issues = CodexBarConfigValidator.validate(config)
-        #expect(issues.contains(where: {
-            $0.provider == .gemini && $0.code == "unsupported_source"
-        }))
-    }
-
-    @Test
     func `allows Codex API source without config apiKey`() {
         var config = CodexBarConfig.makeDefault()
         config.setProviderConfig(ProviderConfig(id: .codex, source: .api))
@@ -125,35 +131,15 @@ struct ConfigValidationTests {
         #expect(FactoryProviderDescriptor.descriptor.fetchPlan.sourceModes.contains(.cli))
     }
 
-    @Test
-    func `reports missing API key when source API`() {
-        var config = CodexBarConfig.makeDefault()
-        config.setProviderConfig(ProviderConfig(id: .zai, source: .api, apiKey: nil))
-        let issues = CodexBarConfigValidator.validate(config)
-        #expect(issues.contains(where: { $0.code == "api_key_missing" }))
-    }
-
-    @Test
-    func `allows credentialless Wayfinder API source`() {
-        var config = CodexBarConfig.makeDefault()
-        config.setProviderConfig(ProviderConfig(
-            id: .wayfinder,
-            source: .api,
-            enterpriseHost: "http://127.0.0.1:9191"))
-        let issues = CodexBarConfigValidator.validate(config)
-
-        #expect(!issues.contains(where: { $0.provider == .wayfinder && $0.code == "api_key_missing" }))
-    }
-
-    @Test
-    func `sub2api token accounts satisfy API credentials`() {
+    @Test(arguments: [("Primary", "fixture", false), ("Blank", "   ", true)])
+    func `sub2api token accounts require nonblank API credentials`(label: String, token: String, missing: Bool) {
         let accounts = ProviderTokenAccountData(
             version: 1,
             accounts: [
                 ProviderTokenAccount(
                     id: UUID(),
-                    label: "Primary",
-                    token: "fixture",
+                    label: label,
+                    token: token,
                     addedAt: 0,
                     lastUsed: nil),
             ],
@@ -166,7 +152,7 @@ struct ConfigValidationTests {
             tokenAccounts: accounts))
         let issues = CodexBarConfigValidator.validate(config)
 
-        #expect(!issues.contains(where: { $0.provider == .sub2api && $0.code == "api_key_missing" }))
+        #expect(issues.contains { $0.provider == .sub2api && $0.code == "api_key_missing" } == missing)
     }
 
     @Test
@@ -212,38 +198,6 @@ struct ConfigValidationTests {
     }
 
     @Test
-    func `sub2api rejects blank token accounts as API credentials`() {
-        let accounts = ProviderTokenAccountData(
-            version: 1,
-            accounts: [
-                ProviderTokenAccount(
-                    id: UUID(),
-                    label: "Blank",
-                    token: "   ",
-                    addedAt: 0,
-                    lastUsed: nil),
-            ],
-            activeIndex: 0)
-        var config = CodexBarConfig.makeDefault()
-        config.setProviderConfig(ProviderConfig(
-            id: .sub2api,
-            source: .api,
-            enterpriseHost: "https://sub2api.example.com",
-            tokenAccounts: accounts))
-        let issues = CodexBarConfigValidator.validate(config)
-
-        #expect(issues.contains(where: { $0.provider == .sub2api && $0.code == "api_key_missing" }))
-    }
-
-    @Test
-    func `reports invalid region`() {
-        var config = CodexBarConfig.makeDefault()
-        config.setProviderConfig(ProviderConfig(id: .minimax, region: "nowhere"))
-        let issues = CodexBarConfigValidator.validate(config)
-        #expect(issues.contains(where: { $0.code == "invalid_region" }))
-    }
-
-    @Test
     func `warns on unsupported token accounts`() {
         let accounts = ProviderTokenAccountData(
             version: 1,
@@ -276,14 +230,6 @@ struct ConfigValidationTests {
     }
 
     @Test
-    func `allows deepgram project workspace ID`() {
-        var config = CodexBarConfig.makeDefault()
-        config.setProviderConfig(ProviderConfig(id: .deepgram, workspaceID: "project-123"))
-        let issues = CodexBarConfigValidator.validate(config)
-        #expect(!issues.contains(where: { $0.provider == .deepgram && $0.code == "workspace_unused" }))
-    }
-
-    @Test
     func `allows Azure OpenAI endpoint and deployment fields`() {
         var config = CodexBarConfig.makeDefault()
         config.setProviderConfig(ProviderConfig(
@@ -294,18 +240,6 @@ struct ConfigValidationTests {
 
         #expect(!issues.contains(where: { $0.provider == .azureopenai && $0.code == "workspace_unused" }))
         #expect(!issues.contains(where: { $0.provider == .azureopenai && $0.code == "enterprise_host_unused" }))
-    }
-
-    @Test
-    func `allows LiteLLM endpoint`() {
-        var config = CodexBarConfig.makeDefault()
-        config.setProviderConfig(ProviderConfig(
-            id: .litellm,
-            apiKey: "sk-test",
-            enterpriseHost: "https://litellm.example.com"))
-        let issues = CodexBarConfigValidator.validate(config)
-
-        #expect(!issues.contains(where: { $0.provider == .litellm && $0.code == "enterprise_host_unused" }))
     }
 
     @Test
@@ -333,15 +267,6 @@ struct ConfigValidationTests {
             "enterpriseHost is set but only aixy, azureopenai, bifrost, clawrouter, copilot, kimi, litellm, llmman, " +
             "llmproxy, openrouter, siliconflow, sub2api, and wayfinder " +
             "support enterpriseHost.")
-    }
-
-    @Test
-    func `allows OpenAI API project workspace ID`() {
-        var config = CodexBarConfig.makeDefault()
-        config.setProviderConfig(ProviderConfig(id: .openai, workspaceID: "proj_abc"))
-        let issues = CodexBarConfigValidator.validate(config)
-
-        #expect(!issues.contains(where: { $0.provider == .openai && $0.code == "workspace_unused" }))
     }
 
     @Test

@@ -55,15 +55,5 @@ struct QwenCloudTeamMenuTests {
             #expect(model.metrics.map(\.title) == ["Team"])
             #expect(model.metrics.first?.percentLabel == "75% used")
         }
-        guard let directory = ProcessInfo.processInfo.environment["CODEXBAR_QWEN_TEAM_PROOF_DIR"] else { return }
-        let hosting = NSHostingView(rootView: UsageMenuCardView(model: model, width: 340)
-            .padding(16)
-            .background(Color(nsColor: .windowBackgroundColor))
-            .environment(\.colorScheme, .light))
-        hosting.appearance = NSAppearance(named: .aqua)
-        let data = try #require(MenuLayoutScreenshotRenderTests.pngDataWithWindow(hosting: hosting))
-        let output = URL(fileURLWithPath: directory, isDirectory: true)
-        try FileManager.default.createDirectory(at: output, withIntermediateDirectories: true)
-        try data.write(to: output.appendingPathComponent(before ? "before.png" : "after.png"))
     }
 }
