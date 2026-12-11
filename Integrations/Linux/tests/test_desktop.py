@@ -247,6 +247,28 @@ else:
         self.assertEqual([args for args in calls if args[0] == 'cost'],
                          [['cost', '--provider', 'both', '--format', 'json', '--days', '30']] * 3)
 
+    def test_spending_continuations_stop_after_three_retries(self):
+        (self.root / 'state.json').write_text('{"partialCost":true,"costMonth":4}')
+        self.client('--refresh')
+        self.wait_for(lambda value: value.get('costRetryPending') and not value['costBusy'])
+        value = self.wait_for(lambda value: not value['costRetryPending'] and not value['costBusy'], timeout=195)
+        self.assertEqual(value['spending'][0]['month'], 4)
+        calls = [json.loads(line)['args'] for line in (self.root / 'calls.jsonl').read_text().splitlines()]
+        self.assertEqual(sum(args[0] == 'cost' for args in calls), 4)
+        self.client('--refresh')
+        self.wait_for(lambda value: value['costRetryPending'] and not value['costBusy'])
+
+    def test_query_changes_cancel_spending_continuations(self):
+        (self.root / 'state.json').write_text('{"partialCost":true,"costMonth":4}')
+        self.client('--refresh')
+        self.wait_for(lambda value: value.get('costRetryPending') and not value['costBusy'])
+        self.assertTrue(self.client('--configure', '{"showCosts":false}')['ok'])
+        self.assertFalse(self.client('--snapshot')['costRetryPending'])
+        self.assertTrue(self.client('--configure', '{"showCosts":true}')['ok'])
+        self.client('--snapshot', '--with-spending')
+        value = self.wait_for(lambda value: value.get('spending') and not value['costBusy'])
+        self.assertFalse(value['costRetryPending'])
+
     def test_bar_detail_caps_and_pace_are_independent_preferences(self):
         usage = {'primary': {'usedPercent': 63, 'windowMinutes': 300, 'resetsAt': '2030-01-01T05:00:00Z'},
                  'secondary': {'usedPercent': 39, 'windowMinutes': 10080, 'resetsAt': '2030-01-03T00:00:00Z'},
