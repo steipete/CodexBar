@@ -47,6 +47,7 @@ struct OverviewSpendSummary: Equatable {
             providerCount)
 
         let tokens = Self.safeTokenSum(model.groups.compactMap(\.totalTokens))
+        let hasPartialTokens = model.groups.contains(where: \.hasPartialTokens)
         self.tokenText = tokens.map {
             let value = ShareStatsFormatting.compactCount($0)
             let resolvedKnownTokenProviderCount = knownTokenProviderCount.map {
@@ -57,7 +58,7 @@ struct OverviewSpendSummary: Equatable {
             } else {
                 tokenProviderCount < providerCount
             }
-            return L("%@ tokens", isPartial ? "~\(value)" : value)
+            return L("%@ tokens", isPartial || hasPartialTokens ? "~\(value)" : value)
         }
 
         let coveredDays = model.groups.map(\.coveredDayCount).min() ?? 0

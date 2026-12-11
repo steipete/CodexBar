@@ -757,7 +757,9 @@ struct SpendDashboardModel: Equatable, Sendable {
             ? nil
             : entries.isEmpty
             ? (coveredDayCount > 0 && hasCompleteTokenHistory ? 0 : nil)
-            : Self.completeIntSum(entries.filter { !$0.entry.hasOnlyIncompleteRequests }.map {
+            : Self.completeIntSum(entries.filter {
+                !$0.entry.hasOnlyIncompleteRequests && !Self.isUnmeteredCodexForkDay($0.entry, input: input)
+            }.map {
                 Self.nonnegative($0.entry.totalTokens)
             })
         let hasConsistentCostHistory = Self.hasConsistentCostHistory(input, displayCalendar: calendar)
@@ -999,6 +1001,7 @@ struct SpendDashboardModel: Equatable, Sendable {
             guard let cost = validCost(entry.costUSD) else {
                 // Provider-specific by design: Codex and Cursor can omit prices on some model/day rows.
                 let isKnownUnpriced = entry.hasOnlyIncompleteRequests ||
+                    Self.isUnmeteredCodexForkDay(entry, input: input) ||
                     Self.hasExplicitlyUnpriceableLedgerCost(input.provider, entry) ||
                     (input.snapshot.costProvenance == .listPriceEstimate
                         && (entry.unpricedRequestCount ?? 0) > 0)
@@ -1027,7 +1030,7 @@ struct SpendDashboardModel: Equatable, Sendable {
             }
             guard coverage.contains(day) else { continue }
             guard let tokens = nonnegative(entry.totalTokens) else {
-                if entry.hasOnlyIncompleteRequests { continue }
+                if entry.hasOnlyIncompleteRequests || Self.isUnmeteredCodexForkDay(entry, input: input) { continue }
                 return false
             }
             let addition = dailyTotal.addingReportingOverflow(tokens)

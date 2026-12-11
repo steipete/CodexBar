@@ -856,3 +856,55 @@ struct SpendDashboardDateTruthTests {
         return calendar
     }
 }
+
+extension SpendDashboardDateTruthTests {
+    @Test
+    func `a settled Codex fork gap does not suppress other days from spend totals`() throws {
+        let missingParent = CostUsageDailyReport.Entry(
+            date: "2026-06-06",
+            inputTokens: nil,
+            outputTokens: nil,
+            totalTokens: nil,
+            costUSD: nil,
+            modelsUsed: nil,
+            modelBreakdowns: nil,
+            unmeteredRequestCount: 1)
+        let snapshot = CostUsageTokenSnapshot(
+            sessionTokens: 20,
+            sessionCostUSD: 3,
+            last30DaysTokens: 30,
+            last30DaysCostUSD: 5,
+            historyDays: 90,
+            historyCoverageIsEstablished: false,
+            historyScanIsPartial: true,
+            daily: [
+                missingParent,
+                Self.entry(day: "2026-06-07", cost: 2),
+                Self.entry(day: "2026-07-16", cost: 3, tokens: 20),
+            ],
+            updatedAt: Self.now)
+        let input = SpendDashboardModel.ProviderInput(provider: .codex, displayName: "Codex", snapshot: snapshot)
+
+        let recent = try #require(SpendDashboardModel.build(
+            inputs: [input], requestedDays: 30, now: Self.now, calendar: Self.calendar).groups.first)
+        #expect(recent.totalCost == 3)
+        #expect(recent.totalTokens == 20)
+        #expect(recent.dailyPoints.count == 1)
+
+        let widerModel = SpendDashboardModel.build(
+            inputs: [input], requestedDays: 90, now: Self.now, calendar: Self.calendar)
+        let wider = try #require(widerModel.groups.first)
+        #expect(wider.totalCost == 5)
+        #expect(wider.totalTokens == 30)
+        #expect(wider.providers.first?.costIsLowerBound == true)
+        #expect(wider.providers.first?.tokensAreLowerBound == true)
+        #expect(wider.coverage.unmetered == 1)
+        #expect(wider.dailyPoints.count == 2)
+        #expect(wider.dailySummaries.first?.totalCost == nil)
+        let overview = CodexBarLocalizationOverride.$appLanguage.withValue("en") {
+            OverviewSpendSummary(model: widerModel, providerCount: 1)
+        }
+        #expect(overview.primarySpendText.hasPrefix("~"))
+        #expect(overview.tokenText == "~30 tokens")
+    }
+}

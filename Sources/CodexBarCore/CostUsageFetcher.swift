@@ -855,8 +855,7 @@ public struct CostUsageFetcher: Sendable {
             historyDays: clampedHistoryDays,
             calendar: scanOptions.calendar,
             historyCoverageIsEstablished: scanResult.inclusive.historyCoverageIsEstablished,
-            historyScanIsPartial: scanResult.native.historyCoverageIsEstablished
-                && !scanResult.inclusive.historyCoverageIsEstablished,
+            historyScanIsPartial: scanResult.inclusive.historyScanIsPartial,
             costProvenance: .listPriceEstimate,
             projects: scanResult.inclusive.projects,
             sessions: scanResult.inclusive.sessions,
@@ -870,6 +869,7 @@ public struct CostUsageFetcher: Sendable {
                 historyDays: clampedHistoryDays,
                 calendar: scanOptions.calendar,
                 historyCoverageIsEstablished: scanResult.native.historyCoverageIsEstablished,
+                historyScanIsPartial: scanResult.native.historyScanIsPartial,
                 costProvenance: .listPriceEstimate,
                 projects: scanResult.native.projects,
                 sessions: scanResult.native.sessions,
@@ -889,6 +889,7 @@ public struct CostUsageFetcher: Sendable {
         let sessions: [CostUsageSessionBreakdown]
         let staleSnapshotUpdatedAt: Date?
         let historyCoverageIsEstablished: Bool
+        let historyScanIsPartial: Bool
         let detailsAreComplete: Bool
     }
 
@@ -991,18 +992,21 @@ public struct CostUsageFetcher: Sendable {
             var staleSnapshotUpdatedAt: Date?
             var detailsAreComplete = true
             var historyCoverageIsEstablished = provider != .codex
+            var historyScanIsPartial = false
             if provider == .codex {
                 let roots = CostUsageScanner.codexSessionsRoots(options: options.scanOptions)
                 let rootsFingerprint = CostUsageScanner.codexRootsFingerprint(options: options.scanOptions)
                 let range = CostUsageScanner.CostUsageDayRange(
                     since: since, until: now, calendar: options.scanOptions.calendar)
                 let view = Self.codexReportView(options: options.scanOptions, range: range, sourceScope: sourceScope)
-                historyCoverageIsEstablished = view.historyCoverageIsEstablished(
+                let coverage = view.historyCoverage(
                     range: range,
-                    rootsFingerprint: rootsFingerprint) && sourceRefreshSucceeded
+                    rootsFingerprint: rootsFingerprint)
+                historyCoverageIsEstablished = coverage == .established && sourceRefreshSucceeded
+                historyScanIsPartial = coverage == .settledMissingParent && sourceRefreshSucceeded
                 detailsAreComplete = historyCoverageIsEstablished &&
                     (view.days.isEmpty || view.projectMetadataVersion == CostUsageScanner.codexProjectMetadataVersion)
-                if !historyCoverageIsEstablished,
+                if !historyCoverageIsEstablished, !historyScanIsPartial,
                    let previous = view.previousReport(range: range, rootsFingerprint: rootsFingerprint)
                 {
                     staleSnapshotUpdatedAt = previous.updatedAt
@@ -1024,6 +1028,7 @@ public struct CostUsageFetcher: Sendable {
                 sessions: sessions,
                 staleSnapshotUpdatedAt: staleSnapshotUpdatedAt,
                 historyCoverageIsEstablished: historyCoverageIsEstablished,
+                historyScanIsPartial: historyScanIsPartial,
                 detailsAreComplete: detailsAreComplete)
             var piScope: String?
             if options.includePiSessions,
@@ -1076,6 +1081,8 @@ public struct CostUsageFetcher: Sendable {
                     sessions: sessions,
                     staleSnapshotUpdatedAt: staleSnapshotUpdatedAt,
                     historyCoverageIsEstablished: native.historyCoverageIsEstablished && piScanIsComplete,
+                    historyScanIsPartial: native.historyScanIsPartial
+                        || (native.historyCoverageIsEstablished && !piScanIsComplete),
                     detailsAreComplete: native.detailsAreComplete && piScanIsComplete && piScope == nil),
                 native: native,
                 piScope: piScope)
@@ -1495,13 +1502,11 @@ public struct CostUsageFetcher: Sendable {
             var scanTimes: [Date] = []
             var piHistoryIsComplete = false
             var staleSnapshotUpdatedAt: Date?
-            let nativeHistoryCoverageIsEstablished = cache.historyCoverageIsEstablished(
-                range: range,
-                rootsFingerprint: rootsFingerprint)
+            let nativeHistoryCoverage = cache.historyCoverage(range: range, rootsFingerprint: rootsFingerprint)
             // Final catch-up publication must not fall back to the report from before a new pending scan.
-            guard !requireCompleteHistory || nativeHistoryCoverageIsEstablished else { return nil }
+            guard !requireCompleteHistory || nativeHistoryCoverage == .established else { return nil }
 
-            if !nativeHistoryCoverageIsEstablished,
+            if nativeHistoryCoverage == .unavailable,
                let previous = cache.previousReport(
                    range: range,
                    rootsFingerprint: rootsFingerprint)
@@ -1546,7 +1551,7 @@ public struct CostUsageFetcher: Sendable {
             // A completed scan can legitimately have no rows (a fresh account or a quiet
             // window). Keep that established-empty state across app restarts instead of
             // collapsing it back to "unavailable" merely because the cache has no day map.
-            if reports.isEmpty, nativeHistoryCoverageIsEstablished {
+            if reports.isEmpty, nativeHistoryCoverage == .established {
                 reports.append(Self.establishedEmptyCodexDailyReport)
                 if cache.lastScanUnixMs > 0 {
                     let scanAt = Date(timeIntervalSince1970: TimeInterval(cache.lastScanUnixMs) / 1000)
@@ -1555,15 +1560,15 @@ public struct CostUsageFetcher: Sendable {
                 }
             }
 
-            let nativeDetailsAreComplete = includeProjectAndSessionBreakdowns && nativeHistoryCoverageIsEstablished
+            let nativeDetailsAreComplete = includeProjectAndSessionBreakdowns && nativeHistoryCoverage == .established
                 && (cache.days.isEmpty || cache.projectMetadataVersion == CostUsageScanner.codexProjectMetadataVersion)
             let nativeSnapshot: CostUsageTokenSnapshot? = reports.isEmpty ? nil : Self.tokenSnapshot(
                 from: CostUsageDailyReport.merged(reports, calendar: options.calendar),
                 now: now,
                 historyDays: clampedHistoryDays,
                 calendar: options.calendar,
-                historyCoverageIsEstablished: nativeHistoryCoverageIsEstablished
-                    || staleSnapshotUpdatedAt != nil,
+                historyCoverageIsEstablished: nativeHistoryCoverage == .established || staleSnapshotUpdatedAt != nil,
+                historyScanIsPartial: nativeHistoryCoverage == .settledMissingParent,
                 costProvenance: .listPriceEstimate,
                 projects: Self.mergedProjectBreakdowns(projects),
                 sessions: sessions,
@@ -1609,7 +1614,7 @@ public struct CostUsageFetcher: Sendable {
             // `previous` is an exact report captured before the current bounded refresh became
             // pending. Its rows remain established even though native catch-up is still active;
             // `staleSnapshotUpdatedAt` keeps refresh scheduling and stale presentation explicit.
-            let displayedHistoryCoverageIsEstablished = (nativeHistoryCoverageIsEstablished
+            let displayedHistoryCoverageIsEstablished = (nativeHistoryCoverage == .established
                 || staleSnapshotUpdatedAt != nil) && (!piHistoryRequested || piHistoryIsComplete)
             // updatedAt keeps the caches' real (oldest) scan time; stamping the hydration time
             // would let stale token rows inherit app-start freshness (#1964). lastRefreshAt
@@ -1622,6 +1627,7 @@ public struct CostUsageFetcher: Sendable {
                     historyDays: clampedHistoryDays,
                     calendar: options.calendar,
                     historyCoverageIsEstablished: displayedHistoryCoverageIsEstablished,
+                    historyScanIsPartial: nativeHistoryCoverage == .settledMissingParent,
                     costProvenance: .listPriceEstimate,
                     projects: Self.mergedProjectBreakdowns(projects),
                     sessions: sessions,

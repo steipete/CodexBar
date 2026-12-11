@@ -300,9 +300,11 @@ extension CostUsageStoreReadWorkTests {
         #expect(try #require(breakdown.costUSD) > 0.006)
     }
 
-    @Test
-    func `missing parent forks retain unmetered coverage in project and session reports`() async throws {
-        let fixture = try ReadWorkFixture(fileCount: 2, rowsPerFile: 4, incomplete: true)
+    @Test(arguments: [false, true])
+    func `missing parent forks retain unmetered coverage in project and session reports`(
+        pending: Bool) async throws
+    {
+        let fixture = try ReadWorkFixture(fileCount: 2, rowsPerFile: 4, incomplete: pending)
         defer { fixture.remove() }
         var cache = fixture.canonical
         let path = try #require(cache.files.keys.min())
@@ -323,6 +325,8 @@ extension CostUsageStoreReadWorkTests {
         let cached = try #require(await fixture.cachedSnapshot(details: true))
         #expect(cached.snapshot.daily.first?.coverageCounts == report.data.first?.coverageCounts)
         #expect(cached.snapshot.summary(forLastDays: 1, calendar: fixture.calendar).coverage.unmetered == 1)
+        #expect(!cached.snapshot.historyCoverageIsEstablished)
+        #expect(cached.snapshot.historyScanIsPartial == !pending)
         #expect(report.summary?.totalTokens == 52)
         let view = fixture.store.syncLoadCodexReadView(calendar: fixture.calendar, purpose: .report)
         let sessions = view.sessions(

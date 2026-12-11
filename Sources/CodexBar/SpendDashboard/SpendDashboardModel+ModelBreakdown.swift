@@ -293,6 +293,22 @@ extension SpendDashboardModel {
         }
     }
 
+    /// A settled missing parent can contribute a coverage marker without any measured usage.
+    static func isUnmeteredCodexForkDay(_ entry: CostUsageDailyReport.Entry, input: ProviderInput) -> Bool {
+        guard input.provider == .codex, input.sourceKind == .native, input.snapshot.historyScanIsPartial,
+              (entry.unmeteredRequestCount ?? 0) > 0,
+              entry.totalTokens == nil, entry.costUSD == nil, entry.requestCount == nil,
+              entry.modelsUsed?.isEmpty != false, entry.modelBreakdowns?.isEmpty != false
+        else { return false }
+        return [
+            entry.inputTokens,
+            entry.outputTokens,
+            entry.cacheReadTokens,
+            entry.cacheCreationTokens,
+            entry.reasoningTokens,
+        ].allSatisfy { $0 == nil }
+    }
+
     private static func hasCompleteModelCostCoverage(_ entry: CostUsageDailyReport.Entry) -> Bool {
         guard entry.incompleteRequestCount == 0 else { return false }
         var totalCost = 0.0
