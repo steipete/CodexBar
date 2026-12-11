@@ -115,7 +115,6 @@ struct CopilotAccountCreditEntitlementTests {
             augmentCookieStore: InMemoryCookieHeaderStore(),
             ampCookieStore: InMemoryCookieHeaderStore(),
             copilotTokenStore: InMemoryCopilotTokenStore(),
-            tokenAccountStore: InMemoryTokenAccountStore(),
-            antigravityOAuthCredentialsStore: AntigravityOAuthCredentialsStore())
+            tokenAccountStore: InMemoryTokenAccountStore())
     }
 }

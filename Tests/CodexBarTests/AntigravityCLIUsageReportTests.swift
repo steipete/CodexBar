@@ -7,22 +7,14 @@ import Darwin
 import Glibc
 #endif
 
-private actor SpawnCounter {
-    private(set) var count = 0
-
-    func record() {
-        self.count += 1
-    }
-}
-
-extension AntigravityCLIHTTPSFetchStrategyTests {
+struct AntigravityCLIUsageReportTests {
     @Test
     func `unchanged agy executable reuses its version across refreshes and rechecks replacements`() async throws {
         let fixture = try Self.printExecutable("exit 0", version: "1.2.2")
         defer { try? FileManager.default.removeItem(at: fixture.directory) }
-        let versionCache = AntigravityCLIHTTPSFetchStrategy.AgyVersionCache()
+        let versionCache = AntigravityCLIUsageFetchStrategy.AgyVersionCache()
         for _ in 0..<3 {
-            let version = try await AntigravityCLIHTTPSFetchStrategy.agyVersion(
+            let version = try await AntigravityCLIUsageFetchStrategy.agyVersion(
                 binary: fixture.binary.path,
                 environment: fixture.environment,
                 versionCache: versionCache)
@@ -32,7 +24,7 @@ extension AntigravityCLIHTTPSFetchStrategyTests {
         try FileManager.default.setAttributes(
             [.modificationDate: Date(timeIntervalSince1970: 1000)],
             ofItemAtPath: fixture.binary.path)
-        _ = try await AntigravityCLIHTTPSFetchStrategy.agyVersion(
+        _ = try await AntigravityCLIUsageFetchStrategy.agyVersion(
             binary: fixture.binary.path,
             environment: fixture.environment,
             versionCache: versionCache)
@@ -46,7 +38,7 @@ extension AntigravityCLIHTTPSFetchStrategyTests {
         try FileManager.default.setAttributes(
             [.modificationDate: Date(timeIntervalSince1970: 1000), .posixPermissions: 0o700],
             ofItemAtPath: fixture.binary.path)
-        let updated = try await AntigravityCLIHTTPSFetchStrategy.agyVersion(
+        let updated = try await AntigravityCLIUsageFetchStrategy.agyVersion(
             binary: fixture.binary.path,
             environment: fixture.environment,
             versionCache: versionCache)
@@ -200,84 +192,10 @@ extension AntigravityCLIHTTPSFetchStrategyTests {
     }
 
     @Test
-    func `verified HTTPS result keeps its identity without running print`() async throws {
-        let strategy = AntigravityCLIHTTPSFetchStrategy()
-        let expected = strategy.makeResult(usage: self.makeUsage(accountEmail: "owner@example.com"), sourceLabel: "cli")
-        let result = try await AntigravityCLIHTTPSFetchStrategy.fetchWithReportFallback(
-            context: self.makeFetchContext(),
-            legacyFetch: { expected },
-            reportFetch: {
-                Issue.record("A successful HTTPS response must not be replaced")
-                return expected
-            })
-        #expect(result.usage.identity?.accountEmail == "owner@example.com")
-    }
-
-    @Test(arguments: [ProviderSourceMode.auto, .cli])
-    func `unselected fetch falls back to identity free print`(mode: ProviderSourceMode) async throws {
-        let expected = AntigravityCLIHTTPSFetchStrategy().makeResult(
-            usage: self.makeUsage(accountEmail: nil), sourceLabel: "cli")
-        let result = try await AntigravityCLIHTTPSFetchStrategy.fetchWithReportFallback(
-            context: self.makeFetchContext(sourceMode: mode),
-            legacyFetch: { throw AntigravityStatusProbeError.apiError("usage endpoint unavailable") },
-            reportFetch: { expected })
-        #expect(result.usage.identity?.accountEmail == nil)
-        #expect(result.sourceLabel == "cli")
-    }
-
-    @Test
-    func `selected and injected auto accounts never use identity free print`() async {
-        let injectedKey = AntigravityOAuthCredentialsStore.environmentCredentialsKey
-        let contexts = [
-            self.makeFetchContext(selectedTokenAccountID: UUID(), env: self.accountEnv(email: "selected@example.com")),
-            self.makeFetchContext(env: self.accountEnv(email: "injected@example.com")),
-            self.makeFetchContext(env: [injectedKey: "malformed"]),
-            self.makeFetchContext(env: [injectedKey: ""]),
-        ]
-        for context in contexts {
-            await #expect(throws: AntigravityStatusProbeError.timedOut) {
-                try await AntigravityCLIHTTPSFetchStrategy.fetchWithReportFallback(
-                    context: context,
-                    legacyFetch: { throw AntigravityStatusProbeError.timedOut },
-                    reportFetch: {
-                        Issue.record("Print cannot prove the requested OAuth account")
-                        throw AntigravityStatusProbeError.notRunning
-                    })
-            }
-        }
-    }
-
-    @Test
-    func `explicit CLI mode retains its source authority`() async throws {
-        let context = self.makeFetchContext(
-            sourceMode: .cli, selectedTokenAccountID: UUID(), env: self.accountEnv(email: "selected@example.com"))
-        let expected = AntigravityCLIHTTPSFetchStrategy().makeResult(
-            usage: self.makeUsage(accountEmail: nil), sourceLabel: "cli")
-        let result = try await AntigravityCLIHTTPSFetchStrategy.fetchWithReportFallback(
-            context: context,
-            legacyFetch: { throw AntigravityStatusProbeError.timedOut },
-            reportFetch: { expected })
-        #expect(result.usage.identity?.accountEmail == nil)
-    }
-
-    @Test
-    func `cancelled HTTPS work never starts print fallback`() async {
-        await #expect(throws: CancellationError.self) {
-            try await AntigravityCLIHTTPSFetchStrategy.fetchWithReportFallback(
-                context: self.makeFetchContext(),
-                legacyFetch: { throw CancellationError() },
-                reportFetch: {
-                    Issue.record("Cancellation must stop the provider pipeline")
-                    throw AntigravityStatusProbeError.notRunning
-                })
-        }
-    }
-
-    @Test
     func `version and ambient print disable auto update`() async throws {
         let fixture = try Self.printExecutable("""
         printf '%s:%s\\n' "$1" "${AGY_CLI_DISABLE_AUTO_UPDATE:-missing}" >> "$HOME/update-guards"
-        if [ "$1" = --version ]; then echo 1.2.2; exit 0; fi
+        if [ "$1" = --version ]; then echo 1.5.22; exit 0; fi
         /bin/cat <<'REPORT'
         \(Self.reportJSON())
         REPORT
@@ -286,11 +204,11 @@ extension AntigravityCLIHTTPSFetchStrategyTests {
         var environment = fixture.environment
         environment["AGY_CLI_DISABLE_AUTO_UPDATE"] = "false"
 
-        _ = try await AntigravityCLIHTTPSFetchStrategy().fetchPrintUsage(
+        _ = try await AntigravityCLIUsageFetchStrategy().fetchUsage(
             binary: fixture.binary.path, environment: environment)
 
         let guards = try String(contentsOf: fixture.directory.appendingPathComponent("update-guards"), encoding: .utf8)
-        #expect(guards == "--version:true\n-p:true\n")
+        #expect(guards == "--version:true\nusage:true\n")
     }
 
     @Test
@@ -323,7 +241,7 @@ extension AntigravityCLIHTTPSFetchStrategyTests {
         environment["BROWSER"] = fixture.directory.appendingPathComponent("browser").path
         await ProviderInteractionContext.$current.withValue(.background) {
             await #expect(throws: AntigravityStatusProbeError.authenticationRequired) {
-                try await AntigravityCLIHTTPSFetchStrategy().fetchPrintUsage(
+                try await AntigravityCLIUsageFetchStrategy().fetchUsage(
                     binary: fixture.binary.path, environment: environment)
             }
         }
@@ -334,11 +252,11 @@ extension AntigravityCLIHTTPSFetchStrategyTests {
         #expect(!FileManager.default.fileExists(atPath: openPath))
     }
 
-    @Test(arguments: ["1.1.11", "1.2.2", "2.0.0"])
+    @Test(arguments: ["1.5.22", "1.5.25", "2.0.0"])
     func `print subprocess uses the pinned executable and supported command`(version: String) async throws {
         let report = try Self.reportJSON()
         let fixture = try Self.printExecutable("""
-        [ "$*" = '-p /usage --output-format json --print-timeout 90s' ] || exit 9
+        [ "$*" = 'usage --json' ] || exit 9
         [ "$PWD" != "$HOME" ] || exit 10
         [ -n "$CODEXBAR_PROBE_OWNER" ] || exit 12
         [ -z "${ANTIGRAVITY_OAUTH_CREDENTIALS_JSON+x}" ] || exit 11
@@ -350,24 +268,24 @@ extension AntigravityCLIHTTPSFetchStrategyTests {
         let binary = try #require(BinaryLocator.resolveAntigravityBinary(env: fixture.environment))
         #expect(binary == fixture.binary.path)
         var environment = fixture.environment
-        environment[AntigravityOAuthCredentialsStore.environmentCredentialsKey] = "synthetic-app-owned-credential"
-        let result = try await AntigravityCLIHTTPSFetchStrategy().fetchPrintUsage(
+        environment["ANTIGRAVITY_OAUTH_CREDENTIALS_JSON"] = "synthetic-app-owned-credential"
+        let result = try await AntigravityCLIUsageFetchStrategy().fetchUsage(
             binary: binary, environment: environment)
-        #expect(environment[AntigravityOAuthCredentialsStore.environmentCredentialsKey] ==
+        #expect(environment["ANTIGRAVITY_OAUTH_CREDENTIALS_JSON"] ==
             "synthetic-app-owned-credential")
         #expect(abs((result.usage.primary?.usedPercent ?? -1) - 40) < 0.001)
         #expect(result.usage.identity?.accountEmail == nil)
         #expect(result.usage.identity?.loginMethod == nil)
     }
 
-    @Test(arguments: ["1.1.10", "1.0.99", "running", "", "1.2.2-preview", "1.2.2.3", "+1.2.2"])
+    @Test(arguments: ["1.5.21", "1.2.2", "1.1.10", "running", "", "1.5.22-preview"])
     func `unsupported versions never execute a print prompt`(version: String) async throws {
         let fixture = try Self.printExecutable("touch \"$HOME/unexpected-print\"; exit 9", version: version)
         defer { try? FileManager.default.removeItem(at: fixture.directory) }
         await #expect(throws: AntigravityStatusProbeError
-            .parseFailed("CLI usage reports require agy 1.1.11 or later"))
+            .requiresUpdate)
         {
-            try await AntigravityCLIHTTPSFetchStrategy().fetchPrintUsage(
+            try await AntigravityCLIUsageFetchStrategy().fetchUsage(
                 binary: fixture.binary.path, environment: fixture.environment)
         }
         #expect(!FileManager.default
@@ -379,7 +297,7 @@ extension AntigravityCLIHTTPSFetchStrategyTests {
         let fixture = try Self.printExecutable("printf 'synthetic-private-diagnostic' >&2; exit 7")
         defer { try? FileManager.default.removeItem(at: fixture.directory) }
         do {
-            _ = try await AntigravityCLIHTTPSFetchStrategy().fetchPrintUsage(
+            _ = try await AntigravityCLIUsageFetchStrategy().fetchUsage(
                 binary: fixture.binary.path, environment: fixture.environment)
             Issue.record("Expected a classified print failure")
         } catch let error as AntigravityStatusProbeError {
@@ -418,7 +336,7 @@ extension AntigravityCLIHTTPSFetchStrategyTests {
         """)
         defer { try? FileManager.default.removeItem(at: fixture.directory) }
         do {
-            _ = try await AntigravityCLIHTTPSFetchStrategy().fetchPrintUsage(
+            _ = try await AntigravityCLIUsageFetchStrategy().fetchUsage(
                 binary: fixture.binary.path, environment: fixture.environment)
             Issue.record("Expected a classified print failure")
         } catch let error as AntigravityStatusProbeError {
@@ -448,7 +366,7 @@ extension AntigravityCLIHTTPSFetchStrategyTests {
         let fixture = try Self.printExecutable("/usr/bin/head -c 1100000 /dev/zero")
         defer { try? FileManager.default.removeItem(at: fixture.directory) }
         await #expect(throws: AntigravityStatusProbeError.parseFailed("CLI usage report failed")) {
-            try await AntigravityCLIHTTPSFetchStrategy().fetchPrintUsage(
+            try await AntigravityCLIUsageFetchStrategy().fetchUsage(
                 binary: fixture.binary.path, environment: fixture.environment)
         }
     }
@@ -458,7 +376,7 @@ extension AntigravityCLIHTTPSFetchStrategyTests {
         let fixture = try Self.printExecutable(
             "echo $$ > \"$HOME/pid.tmp\"; /bin/mv \"$HOME/pid.tmp\" \"$HOME/pid\"; " +
                 "exec /usr/bin/python3 -c 'import signal; signal.pause()'",
-            version: versionKnown ? "1.2.2" : nil)
+            version: versionKnown ? "1.5.22" : nil)
         defer { try? FileManager.default.removeItem(at: fixture.directory) }
         let timeouts = AsyncStream.makeStream(of: (@Sendable () -> Void).self)
         defer { timeouts.continuation.finish() }
@@ -468,7 +386,7 @@ extension AntigravityCLIHTTPSFetchStrategyTests {
         }
         let task = Task {
             try await SubprocessRunner.$scheduleTimeout.withValue(schedule) {
-                try await AntigravityCLIHTTPSFetchStrategy().fetchPrintUsage(
+                try await AntigravityCLIUsageFetchStrategy().fetchUsage(
                     binary: fixture.binary.path, environment: fixture.environment, timeout: 0)
             }
         }
@@ -491,12 +409,12 @@ extension AntigravityCLIHTTPSFetchStrategyTests {
         let fixture = try Self.printExecutable(
             "echo $$ > \"$HOME/pid.tmp\"; /bin/mv \"$HOME/pid.tmp\" \"$HOME/pid\"; " +
                 "exec /usr/bin/python3 -c 'import signal; signal.pause()'",
-            version: versionKnown ? "1.2.2" : nil)
+            version: versionKnown ? "1.5.22" : nil)
         defer { try? FileManager.default.removeItem(at: fixture.directory) }
         let ignoreTimeout: @Sendable (TimeInterval, @escaping @Sendable () -> Void) -> Void = { _, _ in }
         let task = Task {
             try await SubprocessRunner.$scheduleTimeout.withValue(ignoreTimeout) {
-                try await AntigravityCLIHTTPSFetchStrategy().fetchPrintUsage(
+                try await AntigravityCLIUsageFetchStrategy().fetchUsage(
                     binary: fixture.binary.path, environment: fixture.environment, timeout: .infinity)
             }
         }
@@ -511,250 +429,16 @@ extension AntigravityCLIHTTPSFetchStrategyTests {
         #expect(kill(pid, 0) == -1)
     }
 
-    @Test(arguments: [
-        ("1.1.28", true),
-        ("1.2.0", true),
-        ("1.2.1", true),
-        ("1.2.2", false),
-        ("1.2.4", false),
-        ("1.10.0", false),
-        ("2.0.0", false),
-        ("1.2.2-preview", true),
-        ("", true),
-    ])
-    func `only CSRF gated agy versions skip the managed spawn`(version: String, spawns: Bool) async {
-        let parsed = AntigravityCLIHTTPSFetchStrategy.parseVersion(version)
-        let counter = SpawnCounter()
-        _ = try? await AntigravityCLIHTTPSFetchStrategy.fetchBySpawningIfReachable(version: parsed) {
-            await counter.record()
-            throw AntigravityStatusProbeError.notRunning
-        }
-        #expect(await counter.count == (spawns ? 1 : 0))
-    }
-
     @Test
-    func `CSRF gated agy never starts a managed spawn`() async {
-        await #expect(throws: AntigravityStatusProbeError
-            .apiError("agy 1.2.2 or later requires a local CSRF token"))
-        {
-            try await AntigravityCLIHTTPSFetchStrategy.fetchBySpawningIfReachable(version: (1, 2, 2)) {
-                Issue.record("A tokenless spawn cannot become ready on agy 1.2.2 or later")
-                throw AntigravityStatusProbeError.notRunning
-            }
-        }
-    }
-
-    @Test(arguments: ["", "1.2.1"])
-    func `older or unknown agy keeps the managed spawn`(version: String) async throws {
-        let expected = AntigravityCLIHTTPSFetchStrategy().makeResult(
-            usage: self.makeUsage(accountEmail: "owner@example.com"), sourceLabel: "cli")
-        let result = try await AntigravityCLIHTTPSFetchStrategy.fetchBySpawningIfReachable(
-            version: AntigravityCLIHTTPSFetchStrategy.parseVersion(version))
-        {
-            expected
-        }
-        #expect(result.usage.identity?.accountEmail == "owner@example.com")
-    }
-
-    @Test
-    func `CSRF gated CLI fetch reaches the print report without spawning`() async throws {
+    func `direct quota payload matches the established command envelope`() throws {
         let report = try Self.reportJSON()
-        let fixture = try Self.printExecutable("""
-        if [ "${1:-}" != -p ]; then exit 9; fi
-        /bin/cat <<'REPORT'
-        \(report)
-        REPORT
-        """, version: "1.2.2")
-        defer { try? FileManager.default.removeItem(at: fixture.directory) }
-        let result = try await AntigravityCLIHTTPSFetchStrategy().fetch(
-            self.makeFetchContext(sourceMode: .cli, env: fixture.environment),
-            warmDependencies: Self.noWarmSession(),
-            spawnFetch: { _, _, _, _ in
-                Issue.record("A CSRF-gated CLI must not touch the managed session")
-                throw AntigravityStatusProbeError.timedOut
-            })
-        #expect(abs((result.usage.primary?.usedPercent ?? -1) - 40) < 0.001)
-    }
-
-    @Test(arguments: ["", "1.2.1"])
-    func `full fetch retains managed spawning for older and unknown versions`(version: String) async throws {
-        let fixture = try Self.printExecutable("exit 19", version: version)
-        defer { try? FileManager.default.removeItem(at: fixture.directory) }
-        let strategy = AntigravityCLIHTTPSFetchStrategy()
-        let expected = strategy.makeResult(
-            usage: self.makeUsage(accountEmail: "fixture@example.com"),
-            sourceLabel: "fixture-spawn")
-        let result = try await strategy.fetch(
-            self.makeFetchContext(sourceMode: .cli, env: fixture.environment),
-            warmDependencies: Self.noWarmSession(),
-            spawnFetch: { binary, _, _, expectedEmail in
-                #expect(binary == fixture.binary.path)
-                #expect(expectedEmail == nil)
-                return expected
-            })
-        #expect(result.sourceLabel == "fixture-spawn")
-    }
-
-    @Test
-    func `CSRF gated CLI fetch resolves the agy version once`() async throws {
-        let report = try Self.reportJSON()
-        let fixture = try Self.printExecutable("""
-        if [ "${1:-}" != -p ]; then exit 9; fi
-        /bin/cat <<'REPORT'
-        \(report)
-        REPORT
-        """, version: "1.2.2")
-        defer { try? FileManager.default.removeItem(at: fixture.directory) }
-        let context = self.makeFetchContext(sourceMode: .cli, env: fixture.environment)
-        for _ in 0..<2 {
-            _ = try await AntigravityCLIHTTPSFetchStrategy().fetch(
-                context,
-                warmDependencies: Self.noWarmSession(),
-                spawnFetch: { _, _, _, _ in throw AntigravityStatusProbeError.timedOut })
-        }
-        // Other parallel fixtures can evict the shared single-binary cache between these fetches.
-        #expect((1...2).contains(Self.versionCallCount(in: fixture.directory)))
-    }
-
-    @Test
-    func `unknown agy version is resolved once and still fails the print guard`() async throws {
-        let fixture = try Self.printExecutable("touch \"$HOME/unexpected-print\"; exit 9", version: "")
-        defer { try? FileManager.default.removeItem(at: fixture.directory) }
-        let spawns = SpawnCounter()
-        await #expect(throws: AntigravityStatusProbeError
-            .parseFailed("CLI usage reports require agy 1.1.11 or later"))
-        {
-            try await AntigravityCLIHTTPSFetchStrategy().fetch(
-                self.makeFetchContext(sourceMode: .cli, env: fixture.environment),
-                warmDependencies: Self.noWarmSession(),
-                spawnFetch: { _, _, _, _ in
-                    await spawns.record()
-                    throw AntigravityStatusProbeError.apiError("spawn failed")
-                })
-        }
-        #expect(await spawns.count == 1)
-        #expect(Self.versionCallCount(in: fixture.directory) == 1)
-        #expect(!FileManager.default
-            .fileExists(atPath: fixture.directory.appendingPathComponent("unexpected-print").path))
-    }
-
-    @Test
-    func `shared resolver serves the legacy gate and the print report from one run`() async throws {
-        let report = try Self.reportJSON()
-        let fixture = try Self.printExecutable("""
-        if [ "${1:-}" != -p ]; then exit 9; fi
-        /bin/cat <<'REPORT'
-        \(report)
-        REPORT
-        """, version: "1.2.2")
-        defer { try? FileManager.default.removeItem(at: fixture.directory) }
-        let resolver = AntigravityCLIHTTPSFetchStrategy.AgyVersionResolver()
-        let gate = try await AntigravityCLIHTTPSFetchStrategy.agyVersion(
-            binary: fixture.binary.path, environment: fixture.environment, resolver: resolver)
-        #expect(gate?.0 == 1 && gate?.1 == 2 && gate?.2 == 2)
-        let snapshot = try await AntigravityCLIHTTPSFetchStrategy.runPrintUsage(
-            binary: fixture.binary.path,
-            environment: fixture.environment,
-            directory: fixture.directory,
-            timeout: 10,
-            versionResolver: resolver)
-        let usage = try snapshot.toUsageSnapshot()
-        #expect(abs((usage.primary?.usedPercent ?? -1) - 40) < 0.001)
-        #expect(Self.versionCallCount(in: fixture.directory) == 1)
-    }
-
-    @Test
-    func `version resolver replays a probe failure to the print report`() async throws {
-        let fixture = try Self.printExecutable("exit 9", version: "1.2.2")
-        defer { try? FileManager.default.removeItem(at: fixture.directory) }
-        let resolver = AntigravityCLIHTTPSFetchStrategy.AgyVersionResolver()
-        let missing = fixture.directory.appendingPathComponent("missing-agy").path
-        let gate = try? await AntigravityCLIHTTPSFetchStrategy.agyVersion(
-            binary: missing, environment: fixture.environment, resolver: resolver)
-        #expect(gate == nil)
-        await #expect(throws: AntigravityStatusProbeError.cliReportFailed(.executableNotFound)) {
-            try await AntigravityCLIHTTPSFetchStrategy.runPrintUsage(
-                binary: fixture.binary.path,
-                environment: fixture.environment,
-                directory: fixture.directory,
-                timeout: 10,
-                versionResolver: resolver)
-        }
-        #expect(Self.versionCallCount(in: fixture.directory) == 0)
-    }
-
-    @Test
-    func `version resolver does not cache cancellation`() async throws {
-        let resolver = AntigravityCLIHTTPSFetchStrategy.AgyVersionResolver()
-        await #expect(throws: CancellationError.self) {
-            try await resolver.resolve { throw CancellationError() }
-        }
-        let version = try await resolver.resolve { (1, 2, 2) }
-        #expect(version?.0 == 1 && version?.1 == 2 && version?.2 == 2)
-    }
-
-    @Test(arguments: [false, true])
-    func `CSRF skip cannot enable identity free reports for scoped Auto accounts`(selected: Bool) async throws {
-        let fixture = try Self.printExecutable("echo invoked > \"$HOME/printed\"; exit 19")
-        defer { try? FileManager.default.removeItem(at: fixture.directory) }
-        var environment = fixture.environment
-        if !selected {
-            environment.merge(self.accountEnv(email: "fixture@example.com")) { _, new in new }
-        }
-        let context = self.makeFetchContext(
-            sourceMode: .auto,
-            selectedTokenAccountID: selected ? UUID() : nil,
-            env: environment)
-        await #expect(throws: AntigravityStatusProbeError
-            .apiError("agy 1.2.2 or later requires a local CSRF token"))
-        {
-            try await AntigravityCLIHTTPSFetchStrategy().fetch(
-                context,
-                warmDependencies: Self.noWarmSession(),
-                spawnFetch: { _, _, _, _ in
-                    Issue.record("A CSRF-gated CLI must not touch the managed session")
-                    throw AntigravityStatusProbeError.timedOut
-                })
-        }
-        #expect(!FileManager.default.fileExists(atPath: fixture.directory.appendingPathComponent("printed").path))
-    }
-
-    @Test
-    func `warm usage bypasses version probing and print subprocesses`() async throws {
-        let fixture = try Self.printExecutable("echo invoked > \"$HOME/invoked\"; exit 19", version: nil)
-        defer { try? FileManager.default.removeItem(at: fixture.directory) }
-        let snapshot = try AntigravityStatusProbe.parseCLIUsageReport(Data(Self.reportJSON().utf8))
-        let process = AntigravityStatusProbe.ProcessInfoResult(
-            pid: 9901,
-            extensionPort: nil,
-            extensionServerCSRFToken: nil,
-            csrfToken: "",
-            commandLine: fixture.binary.path)
-        let result = try await AntigravityCLIHTTPSFetchStrategy().fetch(
-            self.makeFetchContext(sourceMode: .cli, env: fixture.environment),
-            warmDependencies: makeAntigravityWarmDependencies(
-                processInfos: { _ in [process] },
-                listeningPorts: { _, _ in [56789] },
-                fetchSnapshot: { _, _ in snapshot }),
-            spawnFetch: { _, _, _, _ in
-                Issue.record("Reusable external usage must not start a managed session")
-                throw AntigravityStatusProbeError.timedOut
-            })
-        #expect(abs((result.usage.primary?.usedPercent ?? -1) - 40) < 0.001)
-        #expect(!FileManager.default.fileExists(atPath: fixture.directory.appendingPathComponent("invoked").path))
-    }
-
-    private static func noWarmSession() -> AntigravityCLIHTTPSFetchStrategy.WarmAgyDependencies {
-        makeAntigravityWarmDependencies(
-            processInfos: { _ in [] },
-            listeningPorts: { _, _ in
-                Issue.record("Empty discovery must not inspect ports")
-                return []
-            },
-            fetchSnapshot: { _, _ in
-                Issue.record("Empty discovery must not fetch a server")
-                throw AntigravityStatusProbeError.notRunning
-            })
+        let root = try #require(try JSONSerialization.jsonObject(with: Data(report.utf8)) as? [String: Any])
+        let command = try #require(root["command"] as? [String: Any])
+        let data = try JSONSerialization.data(withJSONObject: #require(command["data"]))
+        let direct = try AntigravityStatusProbe.parseCLIUsageReport(data).toUsageSnapshot()
+        let wrapped = try AntigravityStatusProbe.parseCLIUsageReport(Data(report.utf8)).toUsageSnapshot()
+        #expect(direct.extraRateWindows == wrapped.extraRateWindows)
+        #expect(direct.identity?.accountEmail == nil)
     }
 
     private static func versionCallCount(in directory: URL) -> Int {
@@ -768,7 +452,7 @@ extension AntigravityCLIHTTPSFetchStrategyTests {
         #expect(kill(pid, 0) == -1)
     }
 
-    private static func printExecutable(_ body: String, version: String? = "1.2.2") throws
+    private static func printExecutable(_ body: String, version: String? = "1.5.22") throws
     -> (directory: URL, binary: URL, environment: [String: String]) {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)

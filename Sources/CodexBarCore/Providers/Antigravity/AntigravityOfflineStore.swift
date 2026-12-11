@@ -2,8 +2,7 @@ import Foundation
 
 /// Offline Antigravity CLI store (tokscale lesson): counts local SQLite conversations
 /// at `~/.gemini/antigravity-cli/conversations/*.db` without requiring a running
-/// language server or OAuth. Used as a last-resort fallback when live quota
-/// probes and OAuth both fail.
+/// CLI session. Used as a last-resort fallback when documented quota sources fail.
 public enum AntigravityOfflineStore {
     /// Resolve the base Gemini home directory. Mirrors tokscale's `GEMINI_CLI_HOME`
     /// override: if the env var is set and non-empty, use it; otherwise `~/.gemini`.

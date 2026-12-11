@@ -37,16 +37,8 @@ struct AntigravityOfflineFallbackProofTests {
         let conv = AntigravityOfflineStore.conversationsDirectory(home: tmp, env: [:])
         try FileManager.default.createDirectory(at: conv, withIntermediateDirectories: true)
         FileManager.default.createFile(atPath: conv.appendingPathComponent("x.db").path, contents: Data())
-        let credentials = AntigravityOAuthCredentials(
-            accessToken: "ya29.fake",
-            refreshToken: "1//fake",
-            expiryDate: Date().addingTimeInterval(3600),
-            email: "selected@example.com")
-        guard let tokenValue = try? AntigravityOAuthCredentialsStore.tokenAccountValue(for: credentials) else {
-            Issue.record("failed to encode credentials"); return
-        }
         let context = Self.makeContext(
-            env: ["HOME": tmp.path, AntigravityOAuthCredentialsStore.environmentCredentialsKey: tokenValue],
+            env: ["HOME": tmp.path, "ANTIGRAVITY_OAUTH_CREDENTIALS_JSON": "synthetic-retired"],
             selectedTokenAccountID: UUID())
         let strategy = AntigravityOfflineFetchStrategy()
         let result = try await strategy.fetch(context)
@@ -72,29 +64,16 @@ struct AntigravityOfflineFallbackProofTests {
         let expired = strategy.diagnostic(forPriorFailure:
             AntigravityStatusProbeError.apiError("HTTP 403: {\"detail\":\"private\"}"))
         #expect(expired?.contains("private") == false)
-        #expect(expired?.contains("session expired") == true)
+        #expect(expired?.contains("CLI is signed out") == true)
 
         let classified = strategy.diagnostic(forPriorFailure:
             AntigravityStatusProbeError.cliReportFailed(.exited(code: 1, reason: .unspecified)))
         #expect(classified?.contains("agy exited 1") == true)
 
-        let remote = strategy.diagnostic(forPriorFailure:
-            AntigravityRemoteFetchError.apiError("HTTP 429: {\"retry\":\"secret-hint\"}"))
-        #expect(remote?.contains("secret-hint") == false)
-
-        let signedOut = strategy.diagnostic(forPriorFailure: AntigravityRemoteFetchError.notLoggedIn)
-        #expect(signedOut?.contains("Google auth not found") == true)
-
         let bareAPI = strategy.diagnostic(forPriorFailure:
             AntigravityStatusProbeError.apiError("quota service warming up"))
         #expect(bareAPI?.hasSuffix("the usage request failed") == true)
         #expect(bareAPI?.contains("warming") == false)
-
-        let mismatch = strategy.diagnostic(forPriorFailure:
-            AntigravityStatusProbeError.accountMismatch(expected: "me@example.com", found: "other@example.com"))
-        #expect(mismatch?.contains("me@example.com") == false)
-        #expect(mismatch?.contains("other@example.com") == false)
-        #expect(mismatch?.contains("does not match the selected account") == true)
 
         // Free-form messages are reduced to a fixed hint even though today's
         // throw sites only pass fixed literals.
@@ -125,27 +104,6 @@ struct AntigravityOfflineFallbackProofTests {
             + URLError(code).localizedDescription)
         #expect(diagnostic?.contains("synthetic-private") == false)
         #expect(diagnostic?.contains("account@example.com") == false)
-    }
-
-    @Test
-    func `oauth shouldFallback when offline data exists`() {
-        let tmp = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        try? FileManager.default.createDirectory(at: tmp, withIntermediateDirectories: true)
-        defer { try? FileManager.default.removeItem(at: tmp) }
-        let conv = AntigravityOfflineStore.conversationsDirectory(home: tmp, env: [:])
-        try? FileManager.default.createDirectory(at: conv, withIntermediateDirectories: true)
-        FileManager.default.createFile(atPath: conv.appendingPathComponent("a.db").path, contents: Data())
-        let ctxWithData = Self.makeContext(env: ["HOME": tmp.path])
-        let ctxEmpty = Self.makeContext(env: ["HOME": "/tmp/empty-\(UUID().uuidString)"])
-        let oauth = AntigravityOAuthFetchStrategy()
-        let shouldFallbackWithData = oauth.shouldFallback(
-            on: ProviderFetchError.noAvailableStrategy(.antigravity),
-            context: ctxWithData)
-        let shouldFallbackEmpty = oauth.shouldFallback(
-            on: ProviderFetchError.noAvailableStrategy(.antigravity),
-            context: ctxEmpty)
-        #expect(shouldFallbackWithData == true)
-        #expect(shouldFallbackEmpty == false)
     }
 
     private static func makeContext(

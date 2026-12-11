@@ -84,7 +84,6 @@ struct ProcessEnvironmentTests {
             AgentProcessRecord(
                 pid: 1, ppid: 0, startedAt: nil, command: "pi", piSelectorEnvironment: ["PI_PROFILE": Self.sentinel]),
             DefaultCodexAccountReconciler(baseEnvironment: environment),
-            AntigravityRemoteUsageFetcher(homeDirectory: "/synthetic-home", environment: environment),
             QwenCloudTokenPlanAPIClient.Context(
                 secToken: "",
                 secTokenSource: "fixture",

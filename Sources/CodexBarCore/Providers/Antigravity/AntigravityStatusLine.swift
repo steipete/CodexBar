@@ -1,6 +1,6 @@
 import Foundation
 
-/// The agy callback publishes only quota fields. Opening the menu cannot trigger a CLI or network request.
+/// The agy callback publishes only quota fields. Reading its snapshot never launches a CLI or network request.
 package enum AntigravityStatusLine {
     struct Bucket: Codable, Equatable {
         let fraction: Double?
@@ -192,5 +192,7 @@ struct AntigravityStatusLineFetchStrategy: ProviderFetchStrategy {
             usage: snapshot.usage(), sourceLabel: "statusline", observedAt: snapshot.capturedAt)
     }
 
-    func shouldFallback(on _: Error, context _: ProviderFetchContext) -> Bool { false }
+    func shouldFallback(on error: Error, context: ProviderFetchContext) -> Bool {
+        context.sourceMode == .auto && !(error is CancellationError)
+    }
 }

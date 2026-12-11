@@ -257,7 +257,6 @@ final class SettingsStore {
     @ObservationIgnored lazy var httpServer = HTTPServerController(
         configURL: self.configStore.fileURL.deletingLastPathComponent().appendingPathComponent("http-server.json"))
     @ObservationIgnored let configStore: CodexBarConfigStore
-    @ObservationIgnored let antigravityOAuthCredentialsStore: AntigravityOAuthCredentialsStore
     @ObservationIgnored let keychainAccessPolicy: SettingsStoreKeychainAccessPolicy
     @ObservationIgnored let legacyCredentialStores: CodexBarConfigMigrator.LegacyStores
     @ObservationIgnored var legacyCredentialRecoverySources: Set<String>
@@ -338,7 +337,6 @@ final class SettingsStore {
             promptKind: .ampCookie),
         copilotTokenStore: any CopilotTokenStoring = KeychainCopilotTokenStore(),
         tokenAccountStore: any ProviderTokenAccountStoring = FileTokenAccountStore(),
-        antigravityOAuthCredentialsStore: AntigravityOAuthCredentialsStore = AntigravityOAuthCredentialsStore(),
         keychainAccessPolicy: SettingsStoreKeychainAccessPolicy = .defaultPolicy,
         performInitialProviderDetection: Bool = !SettingsStore.isRunningTests)
     {
@@ -387,6 +385,16 @@ final class SettingsStore {
             ampCookieStore: ampCookieStore,
             copilotTokenStore: copilotTokenStore,
             tokenAccountStore: tokenAccountStore)
+        if !Self.isRunningTests {
+            do {
+                try AntigravityCredentialRetirement.run(
+                    home: FileManager.default.homeDirectoryForCurrentUser,
+                    legacyAccountsURL: FileTokenAccountStore.defaultURL())
+            } catch {
+                CodexBarLog.logger(LogCategories.configMigration).warning(
+                    "Could not remove retired Antigravity credential files; cleanup will retry on next launch")
+            }
+        }
         let config: CodexBarConfig
         do {
             config = try ProviderInteractionContext.$current.withValue(.background) {
@@ -407,7 +415,6 @@ final class SettingsStore {
             userDefaults: userDefaults, config: config, hadExistingConfig: hadExistingConfig)
         self.userDefaults = userDefaults
         self.configStore = configStore
-        self.antigravityOAuthCredentialsStore = antigravityOAuthCredentialsStore
         self.keychainAccessPolicy = keychainAccessPolicy
         self.legacyCredentialStores = legacyStores
         self.legacyCredentialRecoverySources = Set(CodexBarConfigMigrator.legacySecretSources(stores: legacyStores)

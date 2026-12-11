@@ -50,15 +50,6 @@ public struct ProviderFetchContext: Sendable {
     /// Restricts a Claude retry to the credential-owning CLI after an ambient account mismatch rejects OAuth.
     /// The original source mode remains intact so background interaction gates still apply.
     public let claudeOwnerCLIRecoveryOnly: Bool
-    /// Whether warm CLI helper sessions (such as the managed Antigravity `agy`
-    /// process) may outlive a single fetch. True for long-lived hosts (the app,
-    /// `codexbar serve`); false for one-shot CLI invocations that should reset
-    /// the session after each fetch.
-    public let persistsCLISessions: Bool
-    /// Minimum idle lifetime for persistent CLI helper sessions. Long-lived
-    /// hosts set this beyond their refresh cadence so a slow cold start can
-    /// recover on the next refresh.
-    public let persistentCLISessionIdleWindow: TimeInterval?
     /// Already-resolved CLI version from Settings (or the CLI's shared detector).
     /// Codex PAT User-Agent consumes this instead of spawning `codex --version`.
     public let resolvedCLIVersion: String?
@@ -84,8 +75,6 @@ public struct ProviderFetchContext: Sendable {
         settingsWriter: SettingsWriter? = nil,
         costUsageHistoryDays: Int = 30,
         claudeOwnerCLIRecoveryOnly: Bool = false,
-        persistsCLISessions: Bool = false,
-        persistentCLISessionIdleWindow: TimeInterval? = nil,
         resolvedCLIVersion: String? = nil)
     {
         self.runtime = runtime
@@ -108,15 +97,7 @@ public struct ProviderFetchContext: Sendable {
         self.settingsWriter = settingsWriter
         self.costUsageHistoryDays = max(1, min(365, costUsageHistoryDays))
         self.claudeOwnerCLIRecoveryOnly = claudeOwnerCLIRecoveryOnly
-        self.persistsCLISessions = persistsCLISessions
-        self.persistentCLISessionIdleWindow = persistentCLISessionIdleWindow
         self.resolvedCLIVersion = resolvedCLIVersion
-    }
-}
-
-public enum ProviderCLISessionLifecycle {
-    public static func shutdownPersistentSessions() async {
-        await AntigravityCLISession.shared.reset()
     }
 }
 

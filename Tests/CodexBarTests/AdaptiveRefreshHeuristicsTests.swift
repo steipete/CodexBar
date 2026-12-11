@@ -133,44 +133,6 @@ struct AdaptiveRefreshHeuristicsTests {
         #expect(adaptiveInterval == manualInterval * 15)
     }
 
-    @Test
-    func `registry nominal interval maps adaptive to the policy nominal and keeps manual nil`() {
-        #expect(ProviderRegistry.nominalRefreshInterval(for: .adaptive)
-            == AdaptiveRefreshPolicy.nominalIntervalForHeuristics)
-        #expect(ProviderRegistry.nominalRefreshInterval(for: .manual) == nil)
-        #expect(ProviderRegistry.nominalRefreshInterval(for: .thirtyMinutes) == 1800.0)
-    }
-
-    @Test
-    func `provider specs give adaptive a nominal cli session idle window instead of the floor`() {
-        let adaptiveStore = Self.makeStore(suite: "heuristics-spec-adaptive", frequency: .adaptive)
-        let manualStore = Self.makeStore(suite: "heuristics-spec-manual", frequency: .manual)
-
-        // Registry specs have no UsageStore to ask, so adaptive maps to the policy's nominal
-        // 300s steady-state interval: max(180, 300 + 60) = 360.
-        let adaptiveWindow = adaptiveStore.providerSpecs[.codex]?
-            .makeFetchContext().persistentCLISessionIdleWindow
-        let manualWindow = manualStore.providerSpecs[.codex]?
-            .makeFetchContext().persistentCLISessionIdleWindow
-        #expect(adaptiveWindow == 360)
-        #expect(manualWindow == 180)
-    }
-
-    @Test
-    func `account-scoped fetch contexts derive the idle window from the live adaptive interval`() {
-        let adaptiveStore = Self.makeStore(suite: "heuristics-account-adaptive", frequency: .adaptive)
-        let manualStore = Self.makeStore(suite: "heuristics-account-manual", frequency: .manual)
-
-        // Unlike registry specs, this path runs inside UsageStore, so adaptive uses the live
-        // decision: 1800s with no menu open, giving max(180, 1800 + 60) = 1860.
-        let adaptiveWindow = adaptiveStore
-            .makeFetchContext(provider: .codex, override: nil).persistentCLISessionIdleWindow
-        let manualWindow = manualStore
-            .makeFetchContext(provider: .codex, override: nil).persistentCLISessionIdleWindow
-        #expect(adaptiveWindow == 1860)
-        #expect(manualWindow == 180)
-    }
-
     private static var machineIsUnconstrained: Bool {
         let thermalState = ProcessInfo.processInfo.thermalState
         return !ProcessInfo.processInfo.isLowPowerModeEnabled

@@ -689,148 +689,6 @@ struct SettingsStoreCoverageTests {
     }
 
     @Test
-    func `upsert antigravity oauth account adds and updates active token account`() throws {
-        let settings = Self.makeSettingsStore()
-        let first = AntigravityOAuthCredentials(
-            accessToken: "first-access",
-            refreshToken: "first-refresh",
-            expiryDate: Date(timeIntervalSince1970: 1_700_000_000),
-            email: "user@example.com")
-        let updated = AntigravityOAuthCredentials(
-            accessToken: "updated-access",
-            refreshToken: "first-refresh",
-            expiryDate: Date(timeIntervalSince1970: 1_700_000_100),
-            email: "user@example.com")
-
-        settings.upsertAntigravityOAuthAccount(first)
-        settings.upsertAntigravityOAuthAccount(updated)
-
-        let accounts = settings.tokenAccounts(for: .antigravity)
-        #expect(accounts.count == 1)
-        let account = try #require(accounts.first)
-        #expect(account.label == "user@example.com")
-        #expect(account.externalIdentifier == "user@example.com")
-        #expect(settings.selectedTokenAccount(for: .antigravity)?.id == account.id)
-
-        let decoded = try #require(AntigravityOAuthCredentialsStore.credentials(fromTokenAccountValue: account.token))
-        #expect(decoded.accessToken == "updated-access")
-    }
-
-    @Test
-    func `upsert antigravity oauth account does not merge missing email accounts by fallback label`() {
-        let settings = Self.makeSettingsStore()
-        let first = AntigravityOAuthCredentials(
-            accessToken: "first-access",
-            refreshToken: "first-refresh",
-            expiryDate: Date(timeIntervalSince1970: 1_700_000_000),
-            email: nil)
-        let second = AntigravityOAuthCredentials(
-            accessToken: "second-access",
-            refreshToken: "second-refresh",
-            expiryDate: Date(timeIntervalSince1970: 1_700_000_100),
-            email: nil)
-
-        settings.upsertAntigravityOAuthAccount(first)
-        settings.upsertAntigravityOAuthAccount(second)
-
-        let accounts = settings.tokenAccounts(for: .antigravity)
-        #expect(accounts.count == 2)
-        #expect(accounts.map(\.label) == ["Google Account 1", "Google Account 2"])
-        #expect(settings.selectedTokenAccount(for: .antigravity)?.id == accounts.last?.id)
-    }
-
-    @Test
-    func `removing last antigravity oauth account clears matching shared credentials`() throws {
-        let root = FileManager.default.temporaryDirectory
-            .appendingPathComponent("antigravity-shared-removal-\(UUID().uuidString)", isDirectory: true)
-        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
-        defer { try? FileManager.default.removeItem(at: root) }
-
-        let sharedStore = AntigravityOAuthCredentialsStore(
-            fileURL: root.appendingPathComponent("oauth_creds.json"))
-        let credentials = AntigravityOAuthCredentials(
-            accessToken: "shared-access",
-            refreshToken: "shared-refresh",
-            expiryDate: Date(timeIntervalSince1970: 1_700_000_000),
-            email: "user@example.com")
-        try sharedStore.save(credentials)
-        let settings = Self.makeSettingsStore(
-            suiteName: "SettingsStoreCoverageTests-antigravity-remove-shared",
-            antigravityOAuthCredentialsStore: sharedStore)
-
-        settings.upsertAntigravityOAuthAccount(credentials)
-        let account = try #require(settings.selectedTokenAccount(for: .antigravity))
-        settings.removeTokenAccount(provider: .antigravity, accountID: account.id)
-
-        #expect(settings.tokenAccounts(for: .antigravity).isEmpty)
-        #expect(try sharedStore.load() == nil)
-    }
-
-    @Test
-    func `removing antigravity oauth account preserves freshly reauthenticated credentials`() throws {
-        let root = FileManager.default.temporaryDirectory
-            .appendingPathComponent("antigravity-shared-reauth-\(UUID().uuidString)", isDirectory: true)
-        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
-        defer { try? FileManager.default.removeItem(at: root) }
-
-        let sharedStore = AntigravityOAuthCredentialsStore(
-            fileURL: root.appendingPathComponent("oauth_creds.json"))
-        let removed = AntigravityOAuthCredentials(
-            accessToken: "removed-access",
-            refreshToken: "removed-refresh",
-            expiryDate: Date(timeIntervalSince1970: 1_700_000_000),
-            email: "user@example.com")
-        let refreshed = AntigravityOAuthCredentials(
-            accessToken: "fresh-access",
-            refreshToken: "fresh-refresh",
-            expiryDate: Date(timeIntervalSince1970: 1_700_000_100),
-            email: "user@example.com")
-        try sharedStore.save(refreshed)
-        let settings = Self.makeSettingsStore(
-            suiteName: "SettingsStoreCoverageTests-antigravity-preserve-reauth",
-            antigravityOAuthCredentialsStore: sharedStore)
-
-        settings.upsertAntigravityOAuthAccount(removed)
-        let account = try #require(settings.selectedTokenAccount(for: .antigravity))
-        settings.removeTokenAccount(provider: .antigravity, accountID: account.id)
-
-        #expect(try sharedStore.load() == refreshed)
-    }
-
-    @Test
-    func `removing antigravity oauth account preserves different shared credentials`() async throws {
-        let root = FileManager.default.temporaryDirectory
-            .appendingPathComponent("antigravity-shared-preserve-\(UUID().uuidString)", isDirectory: true)
-        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
-        defer { try? FileManager.default.removeItem(at: root) }
-
-        let sharedStore = AntigravityOAuthCredentialsStore(
-            fileURL: root.appendingPathComponent("oauth_creds.json"))
-        let removed = AntigravityOAuthCredentials(
-            accessToken: "removed-access",
-            refreshToken: "removed-refresh",
-            expiryDate: Date(timeIntervalSince1970: 1_700_000_000),
-            email: "removed@example.com")
-        let shared = AntigravityOAuthCredentials(
-            accessToken: "shared-access",
-            refreshToken: "shared-refresh",
-            expiryDate: Date(timeIntervalSince1970: 1_700_000_000),
-            email: "shared@example.com")
-        try sharedStore.save(shared)
-        let settings = Self.makeSettingsStore(
-            suiteName: "SettingsStoreCoverageTests-antigravity-preserve-shared",
-            antigravityOAuthCredentialsStore: sharedStore)
-
-        settings.upsertAntigravityOAuthAccount(removed)
-        let account = try #require(settings.selectedTokenAccount(for: .antigravity))
-        settings.removeTokenAccount(provider: .antigravity, accountID: account.id)
-
-        #expect(settings.tokenAccounts(for: .antigravity).isEmpty)
-        try await Task.sleep(nanoseconds: 50_000_000)
-        #expect(try sharedStore.load() == shared)
-    }
-
-    @Test
     func `weekly progress work days defaults to nil and persists across store reload`() throws {
         let suite = "SettingsStoreCoverageTests-weekly-progress-work-days-\(UUID().uuidString)"
         let defaults = try #require(UserDefaults(suiteName: suite))
@@ -924,8 +782,7 @@ struct SettingsStoreCoverageTests {
     }
 
     private static func makeSettingsStore(
-        suiteName: String = "SettingsStoreCoverageTests",
-        antigravityOAuthCredentialsStore: AntigravityOAuthCredentialsStore = AntigravityOAuthCredentialsStore())
+        suiteName: String = "SettingsStoreCoverageTests")
         -> SettingsStore
     {
         let defaults = InMemoryUserDefaults()
@@ -933,14 +790,12 @@ struct SettingsStoreCoverageTests {
         let configStore = testConfigStore(suiteName: "\(suiteName)-\(UUID().uuidString)")
         return Self.makeSettingsStore(
             userDefaults: defaults,
-            configStore: configStore,
-            antigravityOAuthCredentialsStore: antigravityOAuthCredentialsStore)
+            configStore: configStore)
     }
 
     private static func makeSettingsStore(
         userDefaults: UserDefaults,
-        configStore: CodexBarConfigStore,
-        antigravityOAuthCredentialsStore: AntigravityOAuthCredentialsStore = AntigravityOAuthCredentialsStore())
+        configStore: CodexBarConfigStore)
         -> SettingsStore
     {
         SettingsStore(
@@ -959,22 +814,6 @@ struct SettingsStoreCoverageTests {
             augmentCookieStore: InMemoryCookieHeaderStore(),
             ampCookieStore: InMemoryCookieHeaderStore(),
             copilotTokenStore: InMemoryCopilotTokenStore(),
-            tokenAccountStore: InMemoryTokenAccountStore(),
-            antigravityOAuthCredentialsStore: antigravityOAuthCredentialsStore)
-    }
-
-    private static func waitForSharedAntigravityCredentials(
-        in store: AntigravityOAuthCredentialsStore,
-        matches predicate: (AntigravityOAuthCredentials?) -> Bool) async throws
-        -> AntigravityOAuthCredentials?
-    {
-        for _ in 0..<100 {
-            let credentials = try store.load()
-            if predicate(credentials) {
-                return credentials
-            }
-            try await Task.sleep(nanoseconds: 10_000_000)
-        }
-        return try store.load()
+            tokenAccountStore: InMemoryTokenAccountStore())
     }
 }

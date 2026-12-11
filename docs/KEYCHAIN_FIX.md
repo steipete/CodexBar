@@ -40,7 +40,7 @@ unchanged. This does not reset browser-denial cooldowns, read cookies, or introd
 Credential-bearing file writes share `CredentialFileWriter`: each write creates its own `0700` staging directory
 beside the destination and an exclusive `0600` file before writing bytes. The writer syncs the file and atomically
 renames it over the destination on the same volume, then removes its staging directory. A failed write leaves the
-previous destination intact. Config, token accounts, Codex auth/promotion, Antigravity OAuth, Gemini OAuth/curl requests,
+previous destination intact. Config, token accounts, Codex auth/promotion, Gemini OAuth/curl requests,
 and file-backed cookie/session stores use this path.
 
 ## Unified legacy migration

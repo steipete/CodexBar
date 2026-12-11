@@ -1162,13 +1162,6 @@ struct CLIServeRouterTests {
     }
 
     @Test
-    func `serve helper idle window outlives the refresh cadence`() {
-        #expect(CodexBarCLI.serveCLISessionIdleWindow(refreshInterval: 0) == 180)
-        #expect(CodexBarCLI.serveCLISessionIdleWindow(refreshInterval: 60) == 180)
-        #expect(CodexBarCLI.serveCLISessionIdleWindow(refreshInterval: 300) == 360)
-    }
-
-    @Test
     func `local HTTP server stops its accept loop`() async throws {
         let listening = ServeListeningSignal()
         let server = CLILocalHTTPServer(host: "127.0.0.1", port: 0) { _ in
