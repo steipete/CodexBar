@@ -139,10 +139,11 @@ extension CostUsageStore {
         self.bindFileScope(path: nil, home: home, to: statement)
         defer { sqlite3_finalize(statement) }
         var values: [CostUsageStoreFile] = []
+        let decoder = JSONDecoder()
         var result = sqlite3_step(statement)
         while result == SQLITE_ROW {
             recorder?.recordFile()
-            try values.append(self.decodeFile(statement))
+            try values.append(self.decodeFile(statement, decoder: decoder))
             result = sqlite3_step(statement)
         }
         guard result == SQLITE_DONE else { throw StoreError.sqlite(result) }
@@ -159,11 +160,14 @@ extension CostUsageStore {
         return try self.decodeFile(statement)
     }
 
-    static func decodeFile(_ statement: OpaquePointer) throws -> CostUsageStoreFile {
+    static func decodeFile(
+        _ statement: OpaquePointer,
+        decoder: JSONDecoder = JSONDecoder()) throws -> CostUsageStoreFile
+    {
         guard let path = self.columnText(statement, at: 0),
               let stateData = self.columnData(statement, at: 8)
         else { throw StoreError.invalidData }
-        var state = try JSONDecoder().decode(CostUsageStoreScanState.self, from: stateData)
+        var state = try decoder.decode(CostUsageStoreScanState.self, from: stateData)
         state.targetSize = self.columnInt64(statement, at: 9)
         state.isComplete = sqlite3_column_int(statement, 10) == 1
         let anchor: CostUsageStoreValidationAnchor? = if let sha = self.columnText(statement, at: 7),

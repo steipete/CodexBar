@@ -541,8 +541,9 @@ Every participating CLI must support schema 2. This opt-in mode does not change 
     External writes invalidate cached data; database replacement or incompatible metadata reopens the reader through
     existing validation on its next access. Every read still reconciles file identities, and detailed report history
     remains transient. Scanner and writer connections keep separate ownership.
-    Status and activity views omit per-file request ledgers to reduce retained memory. Detailed reports, scanner
-    reconciliation, and persisted caches keep the ledger, including native turn-performance data.
+    Report selection uses those shared readers and skips redundant status/activity loads when exact details are needed.
+    Status, activity, and single-session details skip decoding request ledgers. Reports decode only native turn-performance
+    data from the ledger; scanner reconciliation and persisted caches retain the complete ledger unchanged.
   - Cached Codex rows share byte-identical turn-ID strings within each read, reducing retained memory for repeated turns.
     The temporary string index ends with that read; persisted row values, Unicode spellings, and pricing stay unchanged.
   - Report, scan-baseline, and workspace reads decode stored usage rows as SQLite yields them, avoiding a second copy of the
