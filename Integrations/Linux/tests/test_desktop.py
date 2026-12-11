@@ -33,9 +33,11 @@ with (root/'calls.jsonl').open('a') as log: log.write(json.dumps({'pid':os.getpi
 time.sleep(state.get('delay',0))
 if state.get('invalid') or state.get('failProvider')==provider: print('broken'); sys.exit(1)
 if args[0]=='cost':
- print(json.dumps([{'provider':'codex','historyCoverageIsEstablished':not state.get('partialCost',False),
+ costs=[{'provider':'codex','historyCoverageIsEstablished':not state.get('partialCost',False),
  'last30DaysCostUSD':state.get('costMonth',12),
- 'daily':[{'date':datetime.date.today().isoformat(),'totalCost':3}], 'totals':{'inputTokens':100}}]))
+ 'daily':[{'date':datetime.date.today().isoformat(),'totalCost':3}], 'totals':{'inputTokens':100}}]
+ if state.get('claudeCostError'): costs.append({'provider':'claude','error':'Synthetic failure'})
+ print(json.dumps(costs)); sys.exit(1 if state.get('claudeCostError') else 0)
 else:
  usage=state.get('usage',{'identity':{'accountEmail':'private@example.com'},
  'primary':{'usedPercent':40,'windowMinutes':300,'resetsAt':'2030-01-01T00:00:00Z'}})
@@ -229,7 +231,7 @@ else:
 
     def test_manual_spending_refresh_continues_partial_codex_history(self):
         state = self.root / 'state.json'
-        state.write_text('{"partialCost":true,"costMonth":4}')
+        state.write_text('{"partialCost":true,"costMonth":4,"claudeCostError":true}')
         self.client('--snapshot', '--with-spending')
         initial = self.wait_for(lambda value: value.get('spending') and not value['costBusy'])
         self.assertFalse(initial.get('costRetryPending'))
@@ -238,6 +240,7 @@ else:
         partial = self.wait_for(lambda value: value.get('spending') and value['spending'][0]['month'] == 4
                                 and not value['costBusy'] and value.get('costRetryPending'))
         self.assertEqual(partial['costError'], '')
+        self.assertEqual(partial['spending'][1]['error'], 'Local cost history unavailable')
 
         state.write_text('{"costMonth":12}')
         finished = self.wait_for(lambda value: value.get('spending') and value['spending'][0]['month'] == 12
