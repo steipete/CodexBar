@@ -199,6 +199,55 @@ struct CostUsageScannerClaudeCacheUpgradeTests {
         #expect(CostUsageClaudeFileStamp.read(at: sourceURL) == sourceStamp)
     }
 
+    @Test
+    func `schema 8 caches with an unchanged inventory recount lines larger than 512 KB once`() throws {
+        let env = try CostUsageTestEnvironment()
+        defer { env.cleanup() }
+        let day = try env.makeLocalNoon(year: 2026, month: 10, day: 17)
+        var chunk = self.chunk(env: env, day: day, provider: .claude, output: 23)
+        var message = try #require(chunk["message"] as? [String: Any])
+        // Schema 8 parsers skipped assistant lines over 512 KB, such as large Write tool inputs.
+        message["content"] = [[
+            "type": "tool_use",
+            "name": "Write",
+            "input": ["content": String(repeating: "x", count: 600 * 1024)],
+        ]]
+        chunk["message"] = message
+        let source = try env.writeClaudeProjectFile(relativePath: "project/large.jsonl", contents: env.jsonl([chunk]))
+        let sourceStamp = try #require(CostUsageClaudeFileStamp.read(at: source))
+        var options = CostUsageScanner.Options(claudeProjectsRoots: [env.claudeProjectsRoot], cacheRoot: env.cacheRoot)
+        options.claudeLogProviderFilter = .excludeVertexAI
+        options.refreshMinIntervalSeconds = 60
+        let (fresh, _) = self.recordedLoad(provider: .claude, day: day, options: options)
+        #expect(fresh.summary?.totalOutputTokens == 23)
+
+        // Recreate what a schema 8 install persisted: no rows for the skipped line, and a memo of that report.
+        let cacheURL = CostUsageClaudeCacheIO.cacheFileURL(provider: .claude, cacheRoot: env.cacheRoot)
+        let memoURL = CostUsageClaudeReportMemo.reportMemoFileURL(cacheFileURL: cacheURL)
+        var cache = CostUsageClaudeCacheIO.load(provider: .claude, cacheRoot: env.cacheRoot)
+        let path = try #require(cache.usage.files.keys.first)
+        cache.usage.version = 8
+        cache.usage.files[path]?.claudeRows = []
+        cache.usage.days = [:]
+        try JSONEncoder().encode(cache).write(to: cacheURL)
+        var memo = try self.readMemo(at: memoURL)
+        memo.reportSemanticsVersion = 13
+        memo.report = CostUsageDailyReport(data: [], summary: nil)
+        memo.reportKey = try self.replacingCacheStamp(
+            in: memo.reportKey, with: #require(CostUsageClaudeFileStamp.read(at: cacheURL)))
+        try JSONEncoder().encode(memo).write(to: memoURL)
+        CostUsageScanner.evictClaudeReportMemoForTesting(provider: .claude, cacheRoot: env.cacheRoot)
+
+        let (upgraded, work) = self.recordedLoad(provider: .claude, day: day, options: options)
+        #expect(upgraded.data == fresh.data)
+        #expect(upgraded.summary == fresh.summary)
+        #expect(work.transcriptParses == 1)
+        #expect(CostUsageClaudeCacheIO.load(provider: .claude, cacheRoot: env.cacheRoot).usage.version == 9)
+        #expect(try self.readMemo(at: memoURL).reportSemanticsVersion
+            == CostUsageClaudeReportMemo.reportSemanticsVersion)
+        #expect(CostUsageClaudeFileStamp.read(at: source) == sourceStamp)
+    }
+
     @Test(arguments: [UsageProvider.claude, .vertexai], [6, 7])
     func `released caches recover provider identity and unknown cache duration once`(
         provider: UsageProvider, schema: Int) throws

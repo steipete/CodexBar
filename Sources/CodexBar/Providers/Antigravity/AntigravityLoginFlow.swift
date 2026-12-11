@@ -43,10 +43,16 @@ extension StatusItemController {
         self.presentAntigravityLoginResult(result)
         let outcome = self.describe(result.outcome)
         self.loginLogger.info("Antigravity login", metadata: ["outcome": outcome])
-        if case .success = result.outcome {
-            self.postLoginNotification(for: .antigravity)
-            return true
-        }
+        guard result.requestsPostLoginRefresh else { return false }
+        self.postLoginNotification(for: .antigravity)
+        return true
+    }
+}
+
+extension AntigravityLoginRunner.Result {
+    /// Whether `startLoginFlow` should run its user-initiated post-login refresh for this outcome.
+    var requestsPostLoginRefresh: Bool {
+        if case .success = self.outcome { return true }
         return false
     }
 }

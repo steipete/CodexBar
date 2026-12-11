@@ -134,8 +134,9 @@ final class CostUsageClaudeReportMemo: @unchecked Sendable {
     #endif
     static let persistedVersion = 1
     /// Bump when bundled pricing, model aliases, daily-report aggregation, or the persisted session/project
-    /// breakdown attribution changes without new artifact stamps.
-    static let reportSemanticsVersion = 13
+    /// breakdown attribution changes without new artifact stamps. Also bump it with the transcript cache
+    /// `schemaVersion`: an unchanged inventory serves the memo before the stale cache is loaded and rejected.
+    static let reportSemanticsVersion = 14
 
     private struct PersistedEnvelope: Codable {
         var version: Int

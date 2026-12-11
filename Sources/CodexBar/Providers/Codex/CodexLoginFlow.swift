@@ -27,10 +27,15 @@ extension StatusItemController {
         let outcome = self.describe(result.outcome)
         let length = result.output.count
         self.loginLogger.info("Codex login", metadata: ["outcome": outcome, "length": "\(length)"])
-        if case .success = result.outcome {
-            self.postLoginNotification(for: .codex)
-            return true
-        }
-        return false
+        guard result.requestsPostLoginRefresh else { return false }
+        self.postLoginNotification(for: .codex)
+        return true
+    }
+}
+
+extension CLILoginRunner.Result {
+    /// Whether `startLoginFlow` should run its user-initiated post-login refresh for this outcome.
+    var requestsPostLoginRefresh: Bool {
+        self.outcome == .success
     }
 }
