@@ -1306,7 +1306,6 @@
 "5-hour usage" = "5시간 사용량";
 "7-day usage" = "7일 사용량";
 "Total usage" = "총 사용량";
-"Total usage is unavailable. Sign in to Kimi in a browser or the Desktop app, then refresh." = "총 사용량을 확인할 수 없습니다. 브라우저나 데스크톱 앱에서 Kimi에 로그인한 후 새로 고치세요.";
 "claude_oauth_keychain_access_disabled" = "Keychain 접근이 비활성화되어 CodexBar가 Claude 로그인 정보를 읽을 수 없습니다.";
 "claude_oauth_keychain_access_revoked" = "현재 CodexBar에서 Claude OAuth 자격 증명에 접근할 수 없습니다. 새로 고침을 클릭해 접근을 다시 시도하거나 Claude 사용량 소스를 CLI/Web으로 전환하세요.";
 "claude_showing_last_known_usage" = "마지막으로 확인된 사용량을 표시 중입니다(캡처: %@).";
@@ -1551,7 +1550,6 @@
 "Gemini CLI login is no longer supported" = "Gemini CLI 로그인은 더 이상 지원되지 않습니다.";
 "Gemini CLI migration" = "Gemini CLI 마이그레이션";
 "Gemini app" = "Gemini 앱";
-"Google requires browser verification. Open gemini.google.com/usage in your signed-in browser, then refresh." = "Google에서 브라우저 확인을 요구합니다. 로그인한 브라우저에서 gemini.google.com/usage를 연 다음 새로고침하세요.";
 "Gemini CLI" = "Gemini CLI";
 "Gemini app limits use your browser account and are separate from Gemini CLI quotas." = "Gemini 앱의 한도는 브라우저 계정에 적용되며 Gemini CLI 할당량과는 별개입니다.";
 "Generated locally by CodexBar · Data through %@" = "CodexBar에 의해 로컬에서 생성됨 · %@ 기준 데이터";
@@ -2600,15 +2598,9 @@
 "MiMo request failed. Try refreshing later." = "MiMo 요청에 실패했습니다. 나중에 다시 새로 고침하세요.";
 "Skip cost refresh" = "비용 새로 고침 건너뛰기";
 
-"≈ %@ credits/day" = "하루 약 %@ 크레딧";
-"Mistral API mode cannot use a saved cookie account. Remove the account selection." = "Mistral API 모드에서는 저장된 쿠키 계정을 사용할 수 없습니다. 계정 선택을 해제하세요.";
-"Set MISTRAL_API_KEY or the Mistral provider's apiKey to read allowances." = "할당량을 읽으려면 MISTRAL_API_KEY 또는 Mistral 제공자의 apiKey를 설정하세요.";
-"The Mistral API key is malformed." = "Mistral API 키의 형식이 잘못되었습니다.";
-"Mistral rejected the API key. Check that it grants see_org_inference_usage." = "Mistral이 API 키를 거부했습니다. see_org_inference_usage 권한이 있는지 확인하세요.";
-"Mistral's billing API did not return usable allowances." = "Mistral 청구 API가 사용 가능한 할당량을 반환하지 않았습니다.";
-"Could not reach the Mistral billing API." = "Mistral 청구 API에 연결할 수 없습니다.";
-"Mistral billing budget request failed." = "Mistral 청구 예산 요청에 실패했습니다.";
 "Large models (monthly)" = "대형 모델(월간)";
+"Google requires browser verification. Open gemini.google.com/usage in your signed-in browser, then refresh." = "Google에서 브라우저 확인을 요구합니다. 로그인한 브라우저에서 gemini.google.com/usage를 연 다음 새로고침하세요.";
+"≈ %@ credits/day" = "하루 약 %@ 크레딧";
 "cycle_provider_shortcut_title" = "제공업체 순환";
 "cycle_provider_shortcut_subtitle" = "아이콘 통합 및 현재 선택을 사용할 때 접힌 아이콘을 전환합니다. 메뉴를 닫힌 상태로 유지하고 앱 포커스를 유지합니다.";
 "Show fewer accounts" = "계정 간략히 보기";
@@ -2627,8 +2619,23 @@
 "Shared" = "공유";
 "Unassigned" = "미할당";
 "claude_cost_unlisted_account" = "목록에 없는 계정 %@";
+"Total usage is unavailable. Sign in to Kimi in a browser or the Desktop app, then refresh." = "총 사용량을 확인할 수 없습니다. 브라우저나 데스크톱 앱에서 Kimi에 로그인한 후 새로 고치세요.";
 "Weekly reset" = "주간 초기화";
 "G W" = "G 주";
 "C/G W" = "C/G 주";
 "Gemini weekly" = "Gemini 주간";
 "Claude/GPT weekly" = "Claude/GPT 주간";
+"Gemini 5-hour" = "Gemini 5시간";
+"Claude/GPT 5-hour" = "Claude/GPT 5시간";
+"Claude/GPT" = "Claude/GPT";
+"CLI statusLine (local snapshot)" = "CLI statusLine(로컬 스냅샷)";
+"Set agy’s statusLine command to codexbar antigravity-statusline. The menu shows the last quota received from the CLI." = "agy의 statusLine 명령을 codexbar antigravity-statusline으로 설정하세요. 메뉴에 CLI에서 마지막으로 받은 잔여 할당량이 표시됩니다.";
+"Waiting for an agy statusLine quota. Configure codexbar antigravity-statusline and open agy." = "agy statusLine 할당량을 기다리는 중입니다. codexbar antigravity-statusline을 설정하고 agy를 여세요.";
+"The Antigravity statusLine quota snapshot could not be read." = "Antigravity statusLine 할당량 스냅샷을 읽을 수 없습니다.";
+"Mistral API mode cannot use a saved cookie account. Remove the account selection." = "Mistral API 모드에서는 저장된 쿠키 계정을 사용할 수 없습니다. 계정 선택을 해제하세요.";
+"Set MISTRAL_API_KEY or the Mistral provider's apiKey to read allowances." = "할당량을 읽으려면 MISTRAL_API_KEY 또는 Mistral 제공자의 apiKey를 설정하세요.";
+"The Mistral API key is malformed." = "Mistral API 키의 형식이 잘못되었습니다.";
+"Mistral rejected the API key. Check that it grants see_org_inference_usage." = "Mistral이 API 키를 거부했습니다. see_org_inference_usage 권한이 있는지 확인하세요.";
+"Mistral's billing API did not return usable allowances." = "Mistral 청구 API가 사용 가능한 할당량을 반환하지 않았습니다.";
+"Could not reach the Mistral billing API." = "Mistral 청구 API에 연결할 수 없습니다.";
+"Mistral billing budget request failed." = "Mistral 청구 예산 요청에 실패했습니다.";

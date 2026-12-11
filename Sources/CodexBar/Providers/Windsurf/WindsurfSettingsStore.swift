@@ -49,7 +49,7 @@ extension SettingsStore {
     private static func windsurfUsageDataSource(from source: ProviderSourceMode?) -> WindsurfUsageDataSource {
         guard let source else { return .auto }
         switch source {
-        case .auto, .oauth, .api:
+        case .auto, .oauth, .api, .statusline:
             return .auto
         case .web:
             return .web
