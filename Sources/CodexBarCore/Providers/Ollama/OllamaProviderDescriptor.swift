@@ -134,7 +134,7 @@ public enum OllamaProviderDescriptor {
             return [OllamaStatusFetchStrategy()]
         case .api:
             return [self.apiStrategy()]
-        case .cli, .oauth:
+        case .cli, .oauth, .statusline:
             return []
         case .auto:
             break

@@ -956,11 +956,14 @@ extension CostUsageStoreTests {
 
 extension CostUsageStoreTests {
     private static let testedPredecessorParserHashes = [
-        "8d78f6fd21825c2c", // Missing-source scheduling preserves current rows and checkpoints.
+        "822b2792490a7205", // Missing-source scheduling preserves current rows and checkpoints.
+        "8d78f6fd21825c2c", // Native Codex rows survive the xAI-only pricing change.
+        "11344871927afaa0", // Retain native rows and checkpoints from the pre-merge Cursor pricing head.
         "4248b8b3f0f14d2d", // Protected-folder grouping leaves native token rows and checkpoints unchanged.
         "0c3e9fb1ee09ae07", // Cache savings and provider dedupe preserve native rows and checkpoints.
         "cdd260221e806a7a", // Main before cache savings; native rows and checkpoints are unchanged.
         "ec1741e7e7d7a118", // Released in 0.85.0; native rows and checkpoints remain compatible.
+        "697b988ae1344634", // Cursor pricing branch before merging main; preserve native rows and checkpoints.
         "0e253ad335df6daa", // Preserve rows and checkpoints when adopting native Ultrafast pricing.
         "51f8655d53d65b3d", // Current main before Terra and Luna Fast repricing.
         "ad011f05e9ab733a", // Released in 0.84.0; retain history while recalculating Fast prices.
@@ -1111,7 +1114,9 @@ extension CostUsageStoreTests {
         let current = CostUsageStore(cacheRoot: fixture.root)
         let after = await current.readSnapshot()
         var expected = before
-        if predecessorHash != "8d78f6fd21825c2c" { expected.metadata.previousReportPayload = nil }
+        if !["822b2792490a7205", "8d78f6fd21825c2c"].contains(predecessorHash) {
+            expected.metadata.previousReportPayload = nil
+        }
         #expect(after == expected)
         let legacy = try JSONDecoder().decode(
             CostUsageScanner.CodexBufferedFastLine.self, from: #require(after.bufferedLines.first).payload)

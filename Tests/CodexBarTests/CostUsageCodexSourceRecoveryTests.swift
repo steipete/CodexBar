@@ -1314,8 +1314,8 @@ extension CostUsageCodexSourceRecoveryTests {
 }
 
 extension CostUsageCodexSourceRecoveryTests {
-    @Test
-    func `current main cache upgrade retains the complete report during catch up`() async throws {
+    @Test(arguments: ["822b2792490a7205", "8d78f6fd21825c2c"])
+    func `current main cache upgrade retains the complete report during catch up`(parserHash: String) async throws {
         let fixture = try ReadWorkFixture(fileCount: 2, rowsPerFile: 2, incomplete: true)
         defer { fixture.remove() }
         var cache = fixture.canonical
@@ -1335,9 +1335,9 @@ extension CostUsageCodexSourceRecoveryTests {
         await fixture.store.closeConnectionForTesting()
 
         let writer = try BaselineSQLiteConnection(url: fixture.store.databaseURL)
-        let version = CostUsageStore.combinedSchemaVersion(base: 5, parserHash: "8d78f6fd21825c2c")
+        let version = CostUsageStore.combinedSchemaVersion(base: 5, parserHash: parserHash)
         try writer.execute(
-            "UPDATE meta SET value = '8d78f6fd21825c2c' WHERE key = 'parser_hash'; "
+            "UPDATE meta SET value = '\(parserHash)' WHERE key = 'parser_hash'; "
                 + "PRAGMA user_version = \(version)")
 
         let reopened = CostUsageStore(cacheRoot: fixture.env.cacheRoot, home: fixture.env.codexStoreHome)
