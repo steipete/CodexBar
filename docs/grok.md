@@ -15,8 +15,8 @@ The grok.com billing gRPC-web endpoint remains a best-effort fallback.
 
 ## Settings source picker
 
-- **Auto**: Grok CLI, then SuperGrok OAuth CLI-proxy, then browser cookies, then bearer gRPC.
-- **Grok CLI**: `grok agent stdio` only.
+- **Auto**: ACP billing, then SuperGrok OAuth CLI-proxy, then browser cookies, then bearer gRPC, then CLI command recovery.
+- **Grok CLI**: `grok agent stdio`, then `grok usage --json` when ACP billing is unavailable.
 - **SuperGrok OAuth**: `~/.grok/auth.json` or a pasted bearer / `GROK_OAUTH_TOKEN`. CLI-proxy credits, then bearer gRPC. No cookies.
 - **Browser cookies**: grok.com Cookie header / supported-browser import. No OAuth bearer.
 - Token accounts classify at fetch time: bearer → OAuth, `Cookie:` / `name=value` → cookies, `xai-` management keys rejected.
@@ -45,8 +45,20 @@ The grok.com billing gRPC-web endpoint remains a best-effort fallback.
      active period can restore the weekly Credits window; the ACP period, plan, and prepaid balance
      stay authoritative, and failed, slow, or absent enrichment leaves usage unknown without
      dropping the wallet. Missing or expired `auth.json` tokens skip the retry entirely.
-   - If the extension returns `-32601`, personal/unknown principals continue to the web fallback,
-     while a team principal degrades to identity-only with the unsupported-team-usage diagnostic.
+   - In **Grok CLI** mode, personal or unknown principals fall back from extension error `-32601` to
+     `grok usage --json` on the same binary. Known Team principals retain the supported identity-only fallback;
+     the command response does not establish ownership of team quota.
+     **Auto** keeps the existing ACP, OAuth, and browser source order so working accounts retain their source.
+     Only after those sources fail does a final CLI retry recheck ACP and allow command recovery. If that retry
+     also fails, the prior billing or sign-in diagnostic remains authoritative.
+     The command's JSON object is used only when `status` is `ok`, `usedPercent` is a finite number between 0 and 100,
+     and `partialFailure` is JSON null. `period: weekly` sets a 10080-minute window; any other
+     period keeps a reported `resetsAt` and does not invent a duration or reset. The command has
+     closed stdin, a 15-second deadline, and a 128 KiB output limit. CodexBar still reads `auth.json`
+     for identity but does not write or renew it; the CLI owns authentication for this command,
+     so an expired cached bearer can still show the CLI's own quota. A missing command, non-zero exit, or unusable
+     payload leaves the original RPC error in place: personal/unknown principals continue to the
+     web fallback, while a team principal degrades to identity-only with the unsupported-team-usage diagnostic.
    - Missing methods are classified by JSON-RPC code `-32601`, independently of
      the error message. The team fallback retains local token history even when
      the CLI changes its wording; other RPC errors remain failures.
@@ -181,8 +193,9 @@ The grok.com billing gRPC-web endpoint remains a best-effort fallback.
 - Required fields per entry: `key` (bearer token), `refresh_token`, `expires_at`,
   `auth_mode`, `email`, `team_id`, `user_id`, `first_name`/`last_name`.
   `principal_type` is optional because older auth files do not include it.
-- Tokens are issued by `grok login` and expire after ~7 days; refresh is handled by
-  the CLI itself (CodexBar does not refresh; it just reads the cached credential).
+- Tokens are issued by `grok login`; CodexBar respects their stored `expires_at` rather than
+  assuming a fixed lifetime. The CLI owns renewal. CodexBar only reads the cached credential;
+  the usage-command fallback above can recover quota when that cached bearer has expired.
 - If `auth.json` is missing or expired, paste a SuperGrok bearer into Grok token
   accounts or set `GROK_OAUTH_TOKEN`. Cookie-shaped values and `xai-` management
   keys are rejected. The pasted token uses the same CLI-proxy credits URL.

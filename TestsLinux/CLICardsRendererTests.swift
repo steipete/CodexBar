@@ -88,26 +88,18 @@ struct CLICardsRendererTests {
 
     @Test
     func `renders two card grid at fixed width`() {
-        let codex = CLICardModel(
+        let codex = Self.card(
             provider: .codex,
             title: "Codex",
             sourceLabel: "oauth",
             planBadge: "Pro",
-            accountLine: nil,
-            infoLines: [],
-            metrics: [CLICardMetric(label: "Session", remainingPercent: 88, resetText: nil)],
-            extraLines: [],
-            statusLine: nil)
-        let claude = CLICardModel(
+            metrics: [CLICardMetric(label: "Session", remainingPercent: 88, resetText: nil)])
+        let claude = Self.card(
             provider: .claude,
             title: "Claude",
             sourceLabel: "web",
             planBadge: "Max",
-            accountLine: nil,
-            infoLines: [],
-            metrics: [CLICardMetric(label: "Session", remainingPercent: 50, resetText: nil)],
-            extraLines: [],
-            statusLine: nil)
+            metrics: [CLICardMetric(label: "Session", remainingPercent: 50, resetText: nil)])
 
         let output = CLICardsRenderer.render(cards: [codex, claude], failures: [], terminalWidth: 120, useColor: false)
 
@@ -131,16 +123,11 @@ struct CLICardsRendererTests {
 
     @Test
     func `appends failure footer after successful cards`() {
-        let card = CLICardModel(
+        let card = Self.card(
             provider: .codex,
             title: "Codex",
             sourceLabel: "oauth",
-            planBadge: nil,
-            accountLine: nil,
-            infoLines: [],
-            metrics: [CLICardMetric(label: "Session", remainingPercent: 88, resetText: nil)],
-            extraLines: [],
-            statusLine: nil)
+            metrics: [CLICardMetric(label: "Session", remainingPercent: 88, resetText: nil)])
         let failures = [
             CLICardFailure(provider: .grok, accountLabel: nil, message: "timeout"),
         ]
@@ -154,16 +141,12 @@ struct CLICardsRendererTests {
 
     @Test
     func `brief mode renders usage table`() {
-        let card = CLICardModel(
+        let card = Self.card(
             provider: .claude,
             title: "Claude",
             sourceLabel: "web",
             planBadge: "Max",
-            accountLine: nil,
-            infoLines: [],
-            metrics: [CLICardMetric(label: "Session", remainingPercent: 2, resetText: "⏳ Resets in 1h 49m")],
-            extraLines: [],
-            statusLine: nil)
+            metrics: [CLICardMetric(label: "Session", remainingPercent: 2, resetText: "⏳ Resets in 1h 49m")])
         let rows = CLICardsBriefRenderer.makeRows(cards: [card])
         let output = CLICardsBriefRenderer.render(
             rows: rows,
@@ -222,20 +205,16 @@ struct CLICardsRendererTests {
     @Test
     func `brief reset summary wraps to terminal width`() {
         let now = Date(timeIntervalSince1970: 1_700_000_000)
-        let card = CLICardModel(
+        let card = Self.card(
             provider: .alibabatokenplan,
             title: "Alibaba Token Plan",
             sourceLabel: "web",
             planBadge: "International",
-            accountLine: nil,
-            infoLines: [],
             metrics: [CLICardMetric(
                 label: "Monthly budget",
                 remainingPercent: 50,
                 resetText: "⏳ Resets July 30 at 11:59 PM",
-                resetAt: now.addingTimeInterval(3600))],
-            extraLines: [],
-            statusLine: nil)
+                resetAt: now.addingTimeInterval(3600))])
 
         let output = CLICardsBriefRenderer.render(
             rows: CLICardsBriefRenderer.makeRows(cards: [card]),
@@ -327,16 +306,12 @@ struct CLICardsRendererTests {
 
     @Test
     func `long detail rows stay within card width`() {
-        let card = CLICardModel(
+        let card = Self.card(
             provider: .clawrouter,
             title: "ClawRouter",
             sourceLabel: "api",
-            planBadge: nil,
-            accountLine: nil,
             infoLines: ["Workspace: " + String(repeating: "long-name-", count: 12)],
-            metrics: [],
-            extraLines: [],
-            statusLine: nil)
+            metrics: [])
 
         let lines = CLICardsRenderer.renderCard(card, width: 38, useColor: true, enhanced: true)
         #expect(lines.allSatisfy { TextParsing.stripANSICodes($0).count == 38 })
@@ -344,16 +319,11 @@ struct CLICardsRendererTests {
 
     @Test
     func `brief warnings name the actual quota metric`() {
-        let card = CLICardModel(
+        let card = Self.card(
             provider: .openrouter,
             title: "OpenRouter",
             sourceLabel: "api",
-            planBadge: nil,
-            accountLine: nil,
-            infoLines: [],
-            metrics: [CLICardMetric(label: "Spend", remainingPercent: 10, resetText: nil)],
-            extraLines: [],
-            statusLine: nil)
+            metrics: [CLICardMetric(label: "Spend", remainingPercent: 10, resetText: nil)])
 
         let output = CLICardsBriefRenderer.render(
             rows: CLICardsBriefRenderer.makeRows(cards: [card]),
@@ -369,26 +339,20 @@ struct CLICardsRendererTests {
     @Test
     func `brief rows preserve account identity`() {
         let cards = [
-            CLICardModel(
+            Self.card(
                 provider: .codex,
                 title: "Codex",
                 sourceLabel: "oauth",
                 planBadge: "Pro",
                 accountLine: "one@x.dev",
-                infoLines: [],
-                metrics: [CLICardMetric(label: "Session", remainingPercent: 80, resetText: nil)],
-                extraLines: [],
-                statusLine: nil),
-            CLICardModel(
+                metrics: [CLICardMetric(label: "Session", remainingPercent: 80, resetText: nil)]),
+            Self.card(
                 provider: .codex,
                 title: "Codex",
                 sourceLabel: "oauth",
                 planBadge: "Pro",
                 accountLine: "two@x.dev",
-                infoLines: [],
-                metrics: [CLICardMetric(label: "Session", remainingPercent: 60, resetText: nil)],
-                extraLines: [],
-                statusLine: nil),
+                metrics: [CLICardMetric(label: "Session", remainingPercent: 60, resetText: nil)]),
         ]
 
         let output = CLICardsBriefRenderer.render(
@@ -405,16 +369,11 @@ struct CLICardsRendererTests {
     @Test
     func `brief warnings wrap to terminal width`() {
         let cards = ["OpenRouter", "Antigravity", "CommandCode"].map { title in
-            CLICardModel(
+            Self.card(
                 provider: .openrouter,
                 title: title,
                 sourceLabel: "api",
-                planBadge: nil,
-                accountLine: nil,
-                infoLines: [],
-                metrics: [CLICardMetric(label: "Monthly budget", remainingPercent: 5, resetText: nil)],
-                extraLines: [],
-                statusLine: nil)
+                metrics: [CLICardMetric(label: "Monthly budget", remainingPercent: 5, resetText: nil)])
         }
 
         let output = CLICardsBriefRenderer.render(
@@ -435,30 +394,21 @@ struct CLICardsRendererTests {
     func `brief summary ignores unparseable reset labels and fits narrow terminals`() {
         let now = Date(timeIntervalSince1970: 1_700_000_000)
         let rows = CLICardsBriefRenderer.makeRows(cards: [
-            CLICardModel(
+            Self.card(
                 provider: .kilo,
                 title: "Kilo",
                 sourceLabel: "api",
-                planBadge: nil,
-                accountLine: nil,
-                infoLines: [],
-                metrics: [CLICardMetric(label: "Credits", remainingPercent: 75, resetText: "Reset Unlimited")],
-                extraLines: [],
-                statusLine: nil),
-            CLICardModel(
+                metrics: [CLICardMetric(label: "Credits", remainingPercent: 75, resetText: "Reset Unlimited")]),
+            Self.card(
                 provider: .codex,
                 title: "Codex",
                 sourceLabel: "oauth",
                 planBadge: "Pro",
-                accountLine: nil,
-                infoLines: [],
                 metrics: [CLICardMetric(
                     label: "Session",
                     remainingPercent: 50,
                     resetText: "⏳ Resets in 5h",
-                    resetAt: now.addingTimeInterval(5 * 3600))],
-                extraLines: [],
-                statusLine: nil),
+                    resetAt: now.addingTimeInterval(5 * 3600))]),
         ])
 
         let output = CLICardsBriefRenderer.render(
@@ -474,38 +424,28 @@ struct CLICardsRendererTests {
         #expect(lines.allSatisfy { $0.count <= 40 })
     }
 
-    @Test
-    func `enhanced brief mode fills bars from used percentage`() {
+    @Test(arguments: [false, true])
+    func `brief mode fills bars from used percentage`(enhanced: Bool) {
         let rows = CLICardsBriefRenderer.makeRows(cards: [
-            CLICardModel(
+            Self.card(
                 provider: .codex,
                 title: "Unused",
                 sourceLabel: "oauth",
-                planBadge: nil,
-                accountLine: nil,
-                infoLines: [],
-                metrics: [CLICardMetric(label: "Session", remainingPercent: 100, resetText: nil)],
-                extraLines: [],
-                statusLine: nil),
-            CLICardModel(
+                metrics: [CLICardMetric(label: "Session", remainingPercent: 100, resetText: nil)]),
+            Self.card(
                 provider: .openrouter,
                 title: "Exhausted",
                 sourceLabel: "api",
-                planBadge: nil,
-                accountLine: nil,
-                infoLines: [],
-                metrics: [CLICardMetric(label: "Session", remainingPercent: 0, resetText: nil)],
-                extraLines: [],
-                statusLine: nil),
+                metrics: [CLICardMetric(label: "Session", remainingPercent: 0, resetText: nil)]),
         ])
         let output = CLICardsBriefRenderer.render(
             rows: rows,
             failures: [],
             terminalWidth: 80,
-            useColor: true,
-            enhanced: true,
+            useColor: enhanced,
+            enhanced: enhanced,
             now: Date(timeIntervalSince1970: 0))
-        let plainLines = TextParsing.stripANSICodes(output).split(separator: "\n")
+        let plainLines = (enhanced ? TextParsing.stripANSICodes(output) : output).split(separator: "\n")
         let unusedLine = String(plainLines.first { $0.contains("Unused") } ?? "")
         let exhaustedLine = String(plainLines.first { $0.contains("Exhausted") } ?? "")
 
@@ -515,94 +455,31 @@ struct CLICardsRendererTests {
         #expect(exhaustedLine.filter { $0 == "░" }.isEmpty)
     }
 
-    @Test
-    func `standard brief mode fills bars from used percentage`() {
-        let rows = CLICardsBriefRenderer.makeRows(cards: [
-            CLICardModel(
-                provider: .codex,
-                title: "Unused",
-                sourceLabel: "oauth",
-                planBadge: nil,
-                accountLine: nil,
-                infoLines: [],
-                metrics: [CLICardMetric(label: "Session", remainingPercent: 100, resetText: nil)],
-                extraLines: [],
-                statusLine: nil),
-            CLICardModel(
-                provider: .openrouter,
-                title: "Exhausted",
-                sourceLabel: "api",
-                planBadge: nil,
-                accountLine: nil,
-                infoLines: [],
-                metrics: [CLICardMetric(label: "Session", remainingPercent: 0, resetText: nil)],
-                extraLines: [],
-                statusLine: nil),
-        ])
-        let output = CLICardsBriefRenderer.render(
-            rows: rows,
-            failures: [],
-            terminalWidth: 80,
-            useColor: false,
-            enhanced: false,
-            now: Date(timeIntervalSince1970: 0))
-        let plainLines = output.split(separator: "\n")
-        let unusedLine = String(plainLines.first { $0.contains("Unused") } ?? "")
-        let exhaustedLine = String(plainLines.first { $0.contains("Exhausted") } ?? "")
-
-        #expect(unusedLine.contains("0%"))
-        #expect(unusedLine.filter { $0 == "█" }.isEmpty)
-        #expect(exhaustedLine.contains("100%"))
-        #expect(exhaustedLine.filter { $0 == "░" }.isEmpty)
-    }
-
-    @Test
-    func `standard card grid shows empty remaining bar at exhaustion`() {
-        let card = CLICardModel(
+    @Test(arguments: [false, true])
+    func `card grid shows empty remaining bar at exhaustion`(enhanced: Bool) {
+        let card = Self.card(
             provider: .openrouter,
             title: "Exhausted",
             sourceLabel: "api",
-            planBadge: nil,
-            accountLine: nil,
-            infoLines: [],
-            metrics: [CLICardMetric(label: "Session", remainingPercent: 0, resetText: nil)],
-            extraLines: [],
-            statusLine: nil)
-        let lines = CLICardsRenderer.renderCard(card, width: 48, useColor: false, enhanced: false)
+            metrics: [CLICardMetric(label: "Session", remainingPercent: 0, resetText: nil)])
+        let lines = CLICardsRenderer.renderCard(card, width: 48, useColor: enhanced, enhanced: enhanced)
         let barLine = String(lines.first { $0.contains("[ ") && $0.contains("]") } ?? "")
-        #expect(barLine.filter { $0 == "━" }.isEmpty)
-    }
-
-    @Test
-    func `enhanced card grid shows empty remaining bar at exhaustion`() {
-        let card = CLICardModel(
-            provider: .openrouter,
-            title: "Exhausted",
-            sourceLabel: "api",
-            planBadge: nil,
-            accountLine: nil,
-            infoLines: [],
-            metrics: [CLICardMetric(label: "Session", remainingPercent: 0, resetText: nil)],
-            extraLines: [],
-            statusLine: nil)
-        let lines = CLICardsRenderer.renderCard(card, width: 48, useColor: true, enhanced: true)
-        let plainBarLine = TextParsing.stripANSICodes(
-            String(lines.first { $0.contains("[ ") && $0.contains("]") } ?? ""))
-        #expect(plainBarLine.filter { !$0.isWhitespace && $0 != "│" && $0 != "[" && $0 != "]" }.isEmpty)
+        if enhanced {
+            let plainBarLine = TextParsing.stripANSICodes(barLine)
+            #expect(plainBarLine.filter { !$0.isWhitespace && $0 != "│" && $0 != "[" && $0 != "]" }.isEmpty)
+        } else {
+            #expect(barLine.filter { $0 == "━" }.isEmpty)
+        }
     }
 
     @Test
     func `enhanced mode uses truecolor gradient bars`() {
-        let card = CLICardModel(
+        let card = Self.card(
             provider: .codex,
             title: "Codex",
             sourceLabel: "oauth",
             planBadge: "Pro",
-            accountLine: nil,
-            infoLines: [],
-            metrics: [CLICardMetric(label: "Session", remainingPercent: 50, resetText: nil)],
-            extraLines: [],
-            statusLine: nil)
+            metrics: [CLICardMetric(label: "Session", remainingPercent: 50, resetText: nil)])
         let output = CLICardsRenderer.render(
             cards: [card],
             failures: [],
@@ -698,5 +575,28 @@ struct CLICardsRendererTests {
         #expect(brief.contains("API-key account"))
         #expect(briefRow.hasSuffix(" — │"))
         #expect(card.metrics.isEmpty)
+    }
+
+    private static func card(
+        provider: UsageProvider,
+        title: String,
+        sourceLabel: String,
+        planBadge: String? = nil,
+        accountLine: String? = nil,
+        infoLines: [String] = [],
+        metrics: [CLICardMetric],
+        extraLines: [String] = [],
+        statusLine: String? = nil) -> CLICardModel
+    {
+        CLICardModel(
+            provider: provider,
+            title: title,
+            sourceLabel: sourceLabel,
+            planBadge: planBadge,
+            accountLine: accountLine,
+            infoLines: infoLines,
+            metrics: metrics,
+            extraLines: extraLines,
+            statusLine: statusLine)
     }
 }

@@ -20,7 +20,7 @@ struct HelmcodePluginTests {
         engine: ProviderPluginEngineKind) async throws
     {
         let domains = try await Self.browserFixture(engine: engine, domain: ".helmcode.com")
-        #expect(domains.contains("helmcode.com"))
+        #expect(domains == ["cloud-api.helmcode.com"])
         #expect(!domains.contains("nan.builders"))
     }
 
@@ -332,7 +332,8 @@ struct HelmcodePluginTests {
             label: "Synthetic",
             databaseURL: database)
         let cookieHeader: @Sendable (String) throws -> String = { domain in
-            let query = ProviderPluginCookieBroker.cookieQuery(domain: domain)
+            let query = ProviderPluginCookieBroker.cookieQuery(
+                domain: domain, declaredDomains: ["helmcode.com", "cloud-api.helmcode.com", "nan.builders"])
             let cookies = try ChromeCookieImporter.loadCookies(
                 from: store,
                 matchingDomains: query.domains,

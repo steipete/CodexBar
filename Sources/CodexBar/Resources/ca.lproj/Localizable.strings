@@ -1343,7 +1343,6 @@
 "5-hour usage" = "Ús de 5 hores";
 "7-day usage" = "Ús de 7 dies";
 "Total usage" = "Ús total";
-"Total usage is unavailable. Sign in to Kimi in a browser or the Desktop app, then refresh." = "L'ús total no està disponible. Inicieu sessió a Kimi en un navegador o a l'aplicació d'escriptori i actualitzeu.";
 "claude_oauth_keychain_access_disabled" = "L’accés al Keychain està desactivat, de manera que CodexBar no pot llegir les dades d’inici de sessió de Claude.";
 "claude_oauth_keychain_access_revoked" = "Les credencials OAuth de Claude no estan disponibles actualment per a CodexBar. Feu clic a Actualitza per tornar a provar l'accés, o canvieu l'origen d'ús de Claude a CLI/Web.";
 "claude_showing_last_known_usage" = "Es mostra l'últim ús conegut capturat %@.";
@@ -1586,7 +1585,6 @@
 "Gemini CLI login is no longer supported" = "L'inici de sessió Gemini CLI ja no és compatible";
 "Gemini CLI migration" = "Migració Gemini CLI";
 "Gemini app" = "Aplicació Gemini";
-"Google requires browser verification. Open gemini.google.com/usage in your signed-in browser, then refresh." = "Google requereix una verificació al navegador. Obre gemini.google.com/usage al navegador on has iniciat la sessió i després actualitza.";
 "Gemini CLI" = "Gemini CLI";
 "Gemini app limits use your browser account and are separate from Gemini CLI quotas." = "Els límits de l’aplicació Gemini corresponen al vostre compte del navegador i són independents de les quotes de Gemini CLI.";
 "Generated locally by CodexBar · Data through %@" = "Generat localment per CodexBar · Dades fins al %@";
@@ -2634,15 +2632,9 @@
 "MiMo request failed. Try refreshing later." = "La sol·licitud a MiMo ha fallat. Torna a actualitzar més tard.";
 "Skip cost refresh" = "Omet l’actualització dels costos";
 
-"≈ %@ credits/day" = "≈ %@ crèdits/dia";
-"Mistral API mode cannot use a saved cookie account. Remove the account selection." = "El mode API de Mistral no pot utilitzar un compte amb galetes desat. Desmarqueu el compte.";
-"Set MISTRAL_API_KEY or the Mistral provider's apiKey to read allowances." = "Definiu MISTRAL_API_KEY o l’apiKey del proveïdor Mistral per llegir les quotes.";
-"The Mistral API key is malformed." = "La clau API de Mistral té un format incorrecte.";
-"Mistral rejected the API key. Check that it grants see_org_inference_usage." = "Mistral ha rebutjat la clau API. Comproveu que tingui el permís see_org_inference_usage.";
-"Mistral's billing API did not return usable allowances." = "L’API de facturació de Mistral no ha retornat quotes utilitzables.";
-"Could not reach the Mistral billing API." = "No s’ha pogut contactar amb l’API de facturació de Mistral.";
-"Mistral billing budget request failed." = "La sol·licitud del pressupost de facturació de Mistral ha fallat.";
 "Large models (monthly)" = "Models grans (mensual)";
+"Google requires browser verification. Open gemini.google.com/usage in your signed-in browser, then refresh." = "Google requereix una verificació al navegador. Obre gemini.google.com/usage al navegador on has iniciat la sessió i després actualitza.";
+"≈ %@ credits/day" = "≈ %@ crèdits/dia";
 "cycle_provider_shortcut_title" = "Canvieu de proveïdor";
 "cycle_provider_shortcut_subtitle" = "Alterna la icona de la barra de menús amb les icones combinades i la selecció actual. Manté el menú tancat i el focus a la vostra aplicació.";
 "Show fewer accounts" = "Mostra menys comptes";
@@ -2661,8 +2653,23 @@
 "Shared" = "Compartit";
 "Unassigned" = "Sense assignar";
 "claude_cost_unlisted_account" = "Compte no llistat %@";
+"Total usage is unavailable. Sign in to Kimi in a browser or the Desktop app, then refresh." = "L'ús total no està disponible. Inicieu sessió a Kimi en un navegador o a l'aplicació d'escriptori i actualitzeu.";
 "Weekly reset" = "Restabliment setmanal";
 "G W" = "G S";
 "C/G W" = "C/G S";
 "Gemini weekly" = "Gemini setmanal";
 "Claude/GPT weekly" = "Claude/GPT setmanal";
+"Gemini 5-hour" = "Gemini de 5 hores";
+"Claude/GPT 5-hour" = "Claude/GPT de 5 hores";
+"Claude/GPT" = "Claude/GPT";
+"CLI statusLine (local snapshot)" = "statusLine de la CLI (còpia local)";
+"Set agy’s statusLine command to codexbar antigravity-statusline. The menu shows the last quota received from the CLI." = "Configureu codexbar antigravity-statusline com a ordre statusLine de l’agy. El menú mostra la darrera quota rebuda de la CLI.";
+"Waiting for an agy statusLine quota. Configure codexbar antigravity-statusline and open agy." = "S’està esperant una quota d’agy statusLine. Configureu codexbar antigravity-statusline i obriu agy.";
+"The Antigravity statusLine quota snapshot could not be read." = "No s’ha pogut llegir la instantània de quota d’Antigravity statusLine.";
+"Mistral API mode cannot use a saved cookie account. Remove the account selection." = "El mode API de Mistral no pot utilitzar un compte amb galetes desat. Desmarqueu el compte.";
+"Set MISTRAL_API_KEY or the Mistral provider's apiKey to read allowances." = "Definiu MISTRAL_API_KEY o l’apiKey del proveïdor Mistral per llegir les quotes.";
+"The Mistral API key is malformed." = "La clau API de Mistral té un format incorrecte.";
+"Mistral rejected the API key. Check that it grants see_org_inference_usage." = "Mistral ha rebutjat la clau API. Comproveu que tingui el permís see_org_inference_usage.";
+"Mistral's billing API did not return usable allowances." = "L’API de facturació de Mistral no ha retornat quotes utilitzables.";
+"Could not reach the Mistral billing API." = "No s’ha pogut contactar amb l’API de facturació de Mistral.";
+"Mistral billing budget request failed." = "La sol·licitud del pressupost de facturació de Mistral ha fallat.";
