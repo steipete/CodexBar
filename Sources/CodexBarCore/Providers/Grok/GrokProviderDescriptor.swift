@@ -145,7 +145,7 @@ public enum GrokProviderDescriptor {
             [GrokOAuthFetchStrategy()]
         case .web:
             [GrokWebFetchStrategy()]
-        case .api:
+        case .api, .statusline:
             []
         }
     }

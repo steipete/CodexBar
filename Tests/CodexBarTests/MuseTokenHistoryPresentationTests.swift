@@ -100,24 +100,15 @@ struct MuseTokenHistoryPresentationTests {
                 accountEmail: "fixture@example.com",
                 accountOrganization: nil,
                 loginMethod: "Muse Code Power Usage"))
-        return try UsageMenuCardView.Model.make(.init(
+        return try ProviderMenuCardTestFixture.make(
             provider: .muse,
             metadata: #require(ProviderDefaults.metadata[.muse]),
             snapshot: usage,
-            credits: nil,
-            creditsError: nil,
-            dashboardError: nil,
             tokenSnapshot: history,
-            tokenError: nil,
             account: AccountInfo(email: nil, plan: "Muse Code Power Usage"),
-            isRefreshing: false,
-            lastError: nil,
             usageBarsShowUsed: true,
-            resetTimeDisplayStyle: .countdown,
             tokenCostUsageEnabled: true,
             costComparisonPeriodsEnabled: true,
-            showOptionalCreditsAndExtraUsage: true,
-            hidePersonalInfo: true,
-            now: self.now))
+            now: self.now)
     }
 }

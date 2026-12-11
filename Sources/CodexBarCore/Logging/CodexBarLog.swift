@@ -81,32 +81,33 @@ public enum CodexBarLog {
         guard !self.isBootstrapped else { return }
         self.currentLevel = config.level
 
-        let baseFactory: @Sendable (String) -> any LogHandler = { label in
-            switch config.destination {
-            case .stderr:
-                if config.json { return JSONStderrLogHandler(label: label) }
-                return StreamLogHandler.standardError(label: label)
-            case .discard:
-                return DiscardLogHandler()
-            case let .oslog(subsystem):
-                #if canImport(os)
-                return OSLogLogHandler(label: label, subsystem: subsystem)
-                #else
-                if config.json { return JSONStderrLogHandler(label: label) }
-                return StreamLogHandler.standardError(label: label)
-                #endif
-            }
-        }
-
         LoggingSystem.bootstrap { label in
-            let primary = baseFactory(label)
-            let fileHandler = FileLogHandler(label: label)
-            var handler = CompositeLogHandler(primary: primary, secondary: fileHandler)
-            handler.logLevel = .trace
-            return handler
+            self.makeHandler(label: label, config: config)
         }
-
         self.isBootstrapped = true
+    }
+
+    static func makeHandler(
+        label: String,
+        config: Configuration,
+        fileSink: FileLogSink = .shared) -> MultiplexLogHandler
+    {
+        let primary: any LogHandler
+        switch config.destination {
+        case .stderr:
+            primary = config.json ? JSONStderrLogHandler(label: label) : StreamLogHandler.standardError(label: label)
+        case .discard:
+            primary = SwiftLogNoOpLogHandler()
+        case let .oslog(subsystem):
+            #if canImport(os)
+            primary = OSLogLogHandler(label: label, subsystem: subsystem)
+            #else
+            primary = config.json ? JSONStderrLogHandler(label: label) : StreamLogHandler.standardError(label: label)
+            #endif
+        }
+        var handler = MultiplexLogHandler([primary, FileLogHandler(label: label, sink: fileSink)])
+        handler.logLevel = .trace
+        return handler
     }
 
     public static func logger(_ category: String) -> CodexBarLogger {
@@ -156,18 +157,6 @@ public enum CodexBarLog {
         let logger = self.logger(LogCategories.logging)
         logger.info("File logging \(state)", metadata: ["path": self.fileLogURL.path])
     }
-}
-
-private struct DiscardLogHandler: LogHandler {
-    var metadata: Logger.Metadata = [:]
-    var logLevel: Logger.Level = .critical
-
-    subscript(metadataKey metadataKey: String) -> Logger.Metadata.Value? {
-        get { self.metadata[metadataKey] }
-        set { self.metadata[metadataKey] = newValue }
-    }
-
-    func log(event _: LogEvent) {}
 }
 
 public struct CodexBarLogger: Sendable {
