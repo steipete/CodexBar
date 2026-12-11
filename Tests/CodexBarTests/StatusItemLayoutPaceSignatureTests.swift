@@ -7,6 +7,56 @@ import Testing
 @Suite(.serialized)
 struct StatusItemLayoutPaceSignatureTests {
     @Test
+    func `named pace observes its own reset even without a generic quota`() {
+        let id = "antigravity-quota-summary-gemini-weekly"
+        let settings = testSettingsStore(suiteName: #function, userDefaults: InMemoryUserDefaults())
+        settings.refreshFrequency = .manual
+        settings.statusChecksEnabled = false
+        settings.menuBarShowsBrandIconWithPercent = true
+        settings.menuBarLayout = MenuBarLayout(lines: [[.extraPace(id: id)]])
+        let store = UsageStore(
+            fetcher: UsageFetcher(environment: [:]),
+            browserDetection: BrowserDetection(cacheTTL: 0),
+            settings: settings,
+            startupBehavior: .testing)
+        let now = Date()
+        let resolution = settings.menuBarLayoutResolution(for: .antigravity)
+        func signature(days: Double) -> String? {
+            let snapshot = UsageSnapshot(
+                primary: nil,
+                secondary: nil,
+                extraRateWindows: [NamedRateWindow(
+                    id: id,
+                    title: "Gemini weekly",
+                    window: RateWindow(
+                        usedPercent: 20,
+                        windowMinutes: 10080,
+                        resetsAt: now.addingTimeInterval(days * 86400),
+                        resetDescription: nil))],
+                updatedAt: now)
+            return StatusItemController.storedMenuBarLayoutPaceSignature(
+                for: .antigravity,
+                snapshot: snapshot,
+                resolution: resolution,
+                store: store)
+            { _ in
+                MenuBarLayoutWindows(
+                    primary: nil,
+                    secondary: nil,
+                    tertiary: nil,
+                    session: nil,
+                    weekly: nil,
+                    automatic: nil,
+                    spend: nil)
+            }
+        }
+        let first = signature(days: 3)
+        #expect(first?.hasPrefix("\(id)=") == true)
+        #expect(first != "\(id)=nil")
+        #expect(signature(days: 6) != first)
+    }
+
+    @Test
     func `selected weekly reset date changes icon signature without usage changes`() {
         let settings = testSettingsStore(suiteName: "StatusItemLayoutPaceSignatureTests-weekly-reset")
         settings.statusChecksEnabled = false

@@ -70,7 +70,7 @@ struct CLIConfigSourceCommandTests {
         let values = try parser.parse(arguments: ["--provider", "claude", "--source", "cli", "--json", "--pretty"])
         #expect(values.options["provider"] == ["claude"])
         #expect(values.options["source"] == ["cli"])
-        #expect(CodexBarCLI._decodeFormatForTesting(from: values) == .json)
+        #expect(CLIOutputPreferences.from(values: values).format == .json)
         #expect(values.flags.contains("pretty"))
         #expect(CodexBarCLI.configHelp(version: "fixture").contains("config set-source"))
     }

@@ -1072,20 +1072,16 @@ extension OpenAIDashboardFetcher {
     nonisolated static func dashboardUsageAPIRequest(
         cookieHeader: String,
         bearerToken: String? = nil,
-        timeout: TimeInterval = 4) -> URLRequest
+        timeout: TimeInterval = 4,
+        url: URL? = nil) -> URLRequest
     {
-        var request = URLRequest(
-            url: Self.dashboardUsageAPIURL,
-            cachePolicy: .reloadIgnoringLocalCacheData,
-            timeoutInterval: timeout)
-        request.httpMethod = "GET"
-        request.setValue(cookieHeader, forHTTPHeaderField: "Cookie")
+        var request = self.dashboardIdentityAPIRequest(
+            url: url ?? Self.dashboardUsageAPIURL,
+            cookieHeader: cookieHeader,
+            timeout: timeout)
         if let bearerToken {
             request.setValue("Bearer \(bearerToken)", forHTTPHeaderField: "Authorization")
         }
-        request.setValue("application/json", forHTTPHeaderField: "Accept")
-        request.setValue(Self.dashboardAcceptLanguage, forHTTPHeaderField: "Accept-Language")
-        request.setValue("CodexBar", forHTTPHeaderField: "User-Agent")
         return request
     }
 
@@ -1117,18 +1113,11 @@ extension OpenAIDashboardFetcher {
         guard let url = self.dashboardWorkspaceRemainingBalanceAPIURL(accountId: accountId) else {
             return nil
         }
-        var request = URLRequest(
-            url: url,
-            cachePolicy: .reloadIgnoringLocalCacheData,
-            timeoutInterval: timeout)
-        request.httpMethod = "GET"
-        request.setValue(cookieHeader, forHTTPHeaderField: "Cookie")
-        if let bearerToken {
-            request.setValue("Bearer \(bearerToken)", forHTTPHeaderField: "Authorization")
-        }
-        request.setValue("application/json", forHTTPHeaderField: "Accept")
-        request.setValue(Self.dashboardAcceptLanguage, forHTTPHeaderField: "Accept-Language")
-        request.setValue("CodexBar", forHTTPHeaderField: "User-Agent")
+        var request = self.dashboardUsageAPIRequest(
+            cookieHeader: cookieHeader,
+            bearerToken: bearerToken,
+            timeout: timeout,
+            url: url)
         request.setValue(accountId, forHTTPHeaderField: "ChatGPT-Account-Id")
         return request
     }
@@ -1142,19 +1131,11 @@ extension OpenAIDashboardFetcher {
         guard let url = self.dashboardSpendControlsMonthlyUsageAPIURL(accountId: accountId) else {
             return nil
         }
-        var request = URLRequest(
-            url: url,
-            cachePolicy: .reloadIgnoringLocalCacheData,
-            timeoutInterval: timeout)
-        request.httpMethod = "GET"
-        request.setValue(cookieHeader, forHTTPHeaderField: "Cookie")
-        if let bearerToken {
-            request.setValue("Bearer \(bearerToken)", forHTTPHeaderField: "Authorization")
-        }
-        request.setValue("application/json", forHTTPHeaderField: "Accept")
-        request.setValue(Self.dashboardAcceptLanguage, forHTTPHeaderField: "Accept-Language")
-        request.setValue("CodexBar", forHTTPHeaderField: "User-Agent")
-        return request
+        return self.dashboardUsageAPIRequest(
+            cookieHeader: cookieHeader,
+            bearerToken: bearerToken,
+            timeout: timeout,
+            url: url)
     }
 
     nonisolated static func dashboardIdentityAPIRequest(
@@ -1182,19 +1163,14 @@ extension OpenAIDashboardFetcher {
         let url = authentication.map {
             Self.dashboardSubscriptionAPIURL.appending(queryItems: [.init(name: "account_id", value: $0.accountID)])
         } ?? Self.dashboardSubscriptionAPIURL
-        var request = URLRequest(
-            url: url,
-            cachePolicy: .reloadIgnoringLocalCacheData,
-            timeoutInterval: timeout)
-        request.httpMethod = "GET"
-        request.setValue(cookieHeader, forHTTPHeaderField: "Cookie")
+        var request = self.dashboardUsageAPIRequest(
+            cookieHeader: cookieHeader,
+            bearerToken: authentication?.bearerToken,
+            timeout: timeout,
+            url: url)
         if let authentication {
-            request.setValue("Bearer \(authentication.bearerToken)", forHTTPHeaderField: "Authorization")
             request.setValue(authentication.accountID, forHTTPHeaderField: "ChatGPT-Account-Id")
         }
-        request.setValue("application/json", forHTTPHeaderField: "Accept")
-        request.setValue(Self.dashboardAcceptLanguage, forHTTPHeaderField: "Accept-Language")
-        request.setValue("CodexBar", forHTTPHeaderField: "User-Agent")
         return request
     }
 

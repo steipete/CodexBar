@@ -1097,13 +1097,13 @@ extension KiroStatusProbeTests {
         return cliURL
     }
 
-    @Test
-    func `parses output with bonus credits`() throws {
+    @Test(arguments: [" ", "\n"])
+    func `parses legacy bonus credits on the same or following line`(separator: String) throws {
         let output = """
         | KIRO PRO                                           |
         ████████████████████████████████████████████████████ 80%
         (40.00 of 50 covered in plan), resets on 02/01
-        Bonus credits: 5.00/10 credits used, expires in 7 days
+        Bonus credits:\(separator)5.00/10 credits used, expires in 7 days
         """
 
         let probe = KiroStatusProbe()
@@ -1151,13 +1151,13 @@ extension KiroStatusProbeTests {
         #expect(snapshot.creditsPercent == 25)
     }
 
-    @Test
-    func `parses bonus credits without expiry`() throws {
+    @Test(arguments: ["", " credits used"])
+    func `parses bonus credits without expiry`(suffix: String) throws {
         let output = """
         | KIRO FREE                                          |
         ████████████████████████████████████████████████████ 60%
         (30.00 of 50 covered in plan), resets on 04/01
-        Bonus credits: 2.00/5 credits used
+        Bonus credits: 2.00/5\(suffix)
         """
 
         let probe = KiroStatusProbe()
@@ -1293,12 +1293,12 @@ extension KiroStatusProbeTests {
         #expect(snapshot.resetsAt != nil)
     }
 
-    @Test
-    func `parses kiro cli two usage format`() throws {
+    @Test(arguments: [" ", "\n    "])
+    func `parses kiro cli two usage format`(expirySeparator: String) throws {
         let output = """
         \u{001B}[1mEstimated Usage\u{001B}[0m | resets on 2026-06-01 | \u{001B}[mKIRO FREE\u{001B}[0m
 
-        🎁 Bonus credits: 45.53/2000 credits used, expires in 19 days
+        🎁 Bonus credits: 45.53/2000 credits used,\(expirySeparator)expires in 19 days
 
         \u{001B}[1mCredits\u{001B}[0m (0.17 of 50 covered in plan)
         ████████████████████████████████████████████████████████████████████████████████ 0%
