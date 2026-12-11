@@ -125,8 +125,6 @@ struct ProviderQuotaWarningSettingsView: View {
         switch self.overrideMode(for: window) {
         case .custom:
             QuotaWarningThresholdField(
-                title: "",
-                subtitle: "",
                 accessibilityContext: window.localizedCapitalizedDisplayName,
                 shouldCommitOnDisappear: {
                     self.shouldCommitThresholdEditorOnDisappear(for: window)
@@ -272,8 +270,6 @@ private struct QuotaWarningWindowThresholdRows: View {
             .gridColumnAlignment(.leading)
 
             QuotaWarningThresholdField(
-                title: "",
-                subtitle: "",
                 accessibilityContext: window.localizedCapitalizedDisplayName,
                 thresholds: { self.settings.quotaWarningThresholds(window) },
                 setThresholds: { self.settings.setQuotaWarningThresholds(window, thresholds: $0) })
@@ -288,30 +284,30 @@ private struct QuotaWarningWindowThresholdRows: View {
 private struct QuotaWarningThresholdField: View {
     private static let defaultFieldWidth: CGFloat = 44
 
-    let title: String
-    let subtitle: String
     var accessibilityContext: String = ""
     var shouldCommitOnDisappear: () -> Bool = { true }
     let thresholds: () -> [Int]
     let setThresholds: ([Int]) -> Void
     var fieldWidth: CGFloat = Self.defaultFieldWidth
     var controlFont: Font = .footnote
-    var titleFont: Font = .footnote.weight(.semibold)
 
     @State private var draft = QuotaWarningThresholdEditorText.Draft()
     @FocusState private var focusedField: QuotaWarningThresholdEditorText.Field?
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 7) {
-            self.horizontalEditor
-
-            if !self.subtitle.isEmpty {
-                Text(self.subtitle)
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
+        HStack(alignment: .firstTextBaseline, spacing: 10) {
+            self.thresholdInput(
+                label: L("quota_warning_warning"),
+                placeholder: "50",
+                text: self.thresholdTextBinding(.upper),
+                field: .upper)
+            self.thresholdInput(
+                label: L("quota_warning_critical"),
+                placeholder: "20",
+                text: self.thresholdTextBinding(.lower),
+                field: .lower)
         }
+        .fixedSize(horizontal: true, vertical: false)
         .onAppear { self.updateText(from: self.thresholds()) }
         .onChange(of: self.focusedField) { previous, current in
             if previous != nil, current == nil {
@@ -329,41 +325,6 @@ private struct QuotaWarningThresholdField: View {
             }
         }
         .background(self.focusMonitor)
-    }
-
-    private var horizontalEditor: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 10) {
-            self.titleView
-
-            self.upperField
-            self.lowerField
-        }
-        .fixedSize(horizontal: true, vertical: false)
-    }
-
-    @ViewBuilder
-    private var titleView: some View {
-        if !self.title.isEmpty {
-            Text(self.title)
-                .font(self.titleFont)
-                .frame(width: 110, alignment: .leading)
-        }
-    }
-
-    private var upperField: some View {
-        self.thresholdInput(
-            label: L("quota_warning_warning"),
-            placeholder: "50",
-            text: self.thresholdTextBinding(.upper),
-            field: .upper)
-    }
-
-    private var lowerField: some View {
-        self.thresholdInput(
-            label: L("quota_warning_critical"),
-            placeholder: "20",
-            text: self.thresholdTextBinding(.lower),
-            field: .lower)
     }
 
     private func thresholdInput(
@@ -413,9 +374,8 @@ private struct QuotaWarningThresholdField: View {
     }
 
     private func accessibilityLabel(for label: String) -> String {
-        let context = self.title.isEmpty ? self.accessibilityContext : self.title
-        guard !context.isEmpty else { return label }
-        return "\(context), \(label)"
+        guard !self.accessibilityContext.isEmpty else { return label }
+        return "\(self.accessibilityContext), \(label)"
     }
 
     @ViewBuilder

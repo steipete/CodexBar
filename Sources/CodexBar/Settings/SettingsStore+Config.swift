@@ -338,20 +338,6 @@ extension SettingsStore {
             config.events.removeAll { $0.id == id }
         }
     }
-
-    var tokenAccountsByProvider: [UsageProvider: ProviderTokenAccountData] {
-        get {
-            Dictionary(uniqueKeysWithValues: self.configSnapshot.providers.compactMap { entry in
-                guard let provider = entry.id.firstPartyProvider,
-                      let accounts = entry.tokenAccounts
-                else { return nil }
-                return (provider, accounts)
-            })
-        }
-        set {
-            self.updateProviderTokenAccounts(newValue)
-        }
-    }
 }
 
 extension SettingsStore {

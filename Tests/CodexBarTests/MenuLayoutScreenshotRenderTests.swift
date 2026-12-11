@@ -1442,4 +1442,41 @@ extension MenuLayoutScreenshotRenderTests {
             try png.write(to: directory.appendingPathComponent("account-reveal-\(name).png"))
         }
     }
+
+    func test_renderQuotaWarningEditorProof() throws {
+        guard let dir = ProcessInfo.processInfo.environment["CODEXBAR_LAYOUT_OVERRIDE_SCREENSHOT_DIR"] else {
+            throw XCTSkip("Set CODEXBAR_LAYOUT_OVERRIDE_SCREENSHOT_DIR to render the quota editor proof.")
+        }
+        let settings = testSettingsStore(
+            suiteName: "MenuLayoutScreenshotRenderTests-quota-editor",
+            userDefaults: InMemoryUserDefaults(),
+            config: testConfigWithAllProvidersDisabled())
+        settings.quotaWarningNotificationsEnabled = true
+        settings.setQuotaWarningOverride(provider: .claude, window: .session, thresholds: [70, 30], enabled: true)
+        let directory = URL(fileURLWithPath: dir, isDirectory: true)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        try CodexBarLocalizationOverride.$appLanguage.withValue("en") {
+            for dark in [false, true] {
+                let view = Form {
+                    Section {
+                        GlobalQuotaWarningSettingsView(settings: settings)
+                    }
+                    ProviderQuotaWarningSettingsView(provider: .claude, settings: settings)
+                }
+                .formStyle(.grouped)
+                .frame(width: 560, height: 390)
+                .environment(\.locale, Locale(identifier: "en_US_POSIX"))
+                .environment(\.colorScheme, dark ? .dark : .light)
+                .environment(\.accessibilityEnabled, true)
+                .background(Color(nsColor: .windowBackgroundColor))
+                let hosting = NSHostingView(rootView: view)
+                hosting.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
+                let png = try XCTUnwrap(Self.pngDataWithWindow(hosting: hosting))
+                XCTAssertFalse(png.isEmpty)
+                let appearance = dark ? "dark" : "light"
+                try png.write(to: directory.appendingPathComponent("quota-editor-\(appearance).png"))
+            }
+        }
+        XCTAssertEqual(settings.explicitQuotaWarningThresholds(provider: .claude, window: .session), [70, 30])
+    }
 }
