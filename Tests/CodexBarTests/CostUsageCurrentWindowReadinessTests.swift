@@ -134,7 +134,7 @@ extension CostUsageStoreReadWorkTests {
             var hooks = CostUsageStoreTestHooks.current
             hooks.codexCatchUpReconciliationVisit = {
                 let work = recorder.snapshot()
-                guard work.readViewConversions == 2, writes.value == 0 else { return }
+                guard work.readViewConversions == 1, writes.value == 0 else { return }
                 writes.setValue(1)
                 inTransaction.setValue(work.readViewConversionsInTransaction)
                 do {
@@ -155,7 +155,7 @@ extension CostUsageStoreReadWorkTests {
                 #expect(writes.value == 1)
                 #expect(failure.value == nil)
                 #expect(inTransaction.value == 0)
-                #expect(work.readViewConversions == 3)
+                #expect(work.readViewConversions == 2)
                 #expect(work.readViewConversionsInTransaction == 0)
                 #expect(work.usageRowDecodeAttempts > 0)
                 #expect(work.tokenSnapshotRows == 0)

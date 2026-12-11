@@ -122,10 +122,14 @@ actor CostUsageStore {
         parserHash: CodexParserHash.value)
     static let cacheGeneration = "sqlite:\(CostUsageStore.schemaVersion)"
     static let compatiblePredecessorParserHashes: Set<String> = [
+        "822b2792490a7205", // Missing-source scheduling preserves current rows and checkpoints.
+        "8d78f6fd21825c2c", // Native Codex rows survive the xAI-only pricing change.
+        "11344871927afaa0", // Retain native rows and checkpoints from the pre-merge Cursor pricing head.
         "4248b8b3f0f14d2d", // Protected-folder grouping leaves native token rows and checkpoints unchanged.
         "0c3e9fb1ee09ae07", // Cache savings and provider dedupe preserve native rows and checkpoints.
         "cdd260221e806a7a", // Main before cache savings; native rows and checkpoints are unchanged.
         "ec1741e7e7d7a118", // Released in 0.85.0; native rows and checkpoints remain compatible.
+        "697b988ae1344634", // The merged main changes preserve the Cursor pricing branch's native rows.
         "0e253ad335df6daa", // Preserve released rows and checkpoints while native tier evidence is reparsed.
         "51f8655d53d65b3d", // Current main before Terra and Luna Fast repricing.
         "ad011f05e9ab733a", // 0.84.0 rows and checkpoints survive Terra and Luna Fast repricing.
@@ -208,6 +212,7 @@ actor CostUsageStore {
     ]
     /// Keep corrected report totals; earlier predecessors still need Fast repricing.
     static let incompatibleRetainedReportPredecessorParserHashes = CostUsageStore.compatiblePredecessorParserHashes
+        .subtracting(["822b2792490a7205", "8d78f6fd21825c2c"])
 
     /// Connections to one canonical database share a serial queue, preserving the single-writer
     /// contract without letting a busy database stall independent account stores.
@@ -362,6 +367,12 @@ extension CostUsageStore {
     {
         self.syncWithStoreIsolation { store in
             store.loadCodexReadView(calendar: calendar, purpose: purpose, sourceScope: sourceScope)
+        }
+    }
+
+    nonisolated func syncLoadCodexReportView(_ request: CodexReportViewRequest) -> CostUsageStoreReadView {
+        self.syncWithStoreIsolation { store in
+            store.loadCodexReportView(request)
         }
     }
 
@@ -688,7 +699,7 @@ extension CostUsageStore {
             try? Self.execute(database, "ROLLBACK")
             throw error
         }
-        if state.isCurrent {
+        if state.isCurrent, try Self.hasUniqueHomePathIndex(database) {
             return
         }
 
@@ -701,14 +712,26 @@ extension CostUsageStore {
                 throw StoreError.incompatibleSchema
             }
             try Self.validateDatabaseIntegrity(database, recorder: self.scopedReadWorkRecorderForTesting)
-            if lockedState.canAdoptPredecessor {
+            if !lockedState.isCurrent {
                 try self.adoptCompatiblePredecessor(database, storedHash: lockedState.storedHash)
+            }
+            // The index is compatible with older readers; keep the persisted schema version unchanged.
+            if try !Self.hasUniqueHomePathIndex(database) {
+                try Self.execute(database, "DROP INDEX IF EXISTS files_home_path_idx")
+                try Self.execute(database, "CREATE UNIQUE INDEX files_home_path_idx ON files(home, path)")
             }
             try Self.execute(database, "COMMIT")
         } catch {
             try? Self.execute(database, "ROLLBACK")
             throw error
         }
+    }
+
+    private static func hasUniqueHomePathIndex(_ database: OpaquePointer) throws -> Bool {
+        try self.scalarInt(
+            database,
+            "SELECT count(*) FROM pragma_index_list('files') "
+                + "WHERE name = 'files_home_path_idx' AND \"unique\" = 1") == 1
     }
 
     private func databaseCompatibilityState(_ database: OpaquePointer) throws -> (
@@ -947,7 +970,7 @@ extension CostUsageStore {
         updated_at_ms INTEGER NOT NULL
     );
     CREATE INDEX files_path_idx ON files(path);
-    CREATE INDEX files_home_path_idx ON files(home, path);
+    CREATE UNIQUE INDEX files_home_path_idx ON files(home, path);
     CREATE INDEX files_session_idx ON files(session_id);
     CREATE INDEX files_coverage_idx ON files(coverage_since_day, coverage_until_day);
     CREATE INDEX files_updated_idx ON files(updated_at_ms);

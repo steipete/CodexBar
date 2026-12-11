@@ -89,7 +89,9 @@ the chat loop, not browser authentication; the preflight contains offline backgr
   - `windowMinutes`: the monthly sentinel when a reset date is known, so the gauge gets calendar-month pace,
     a Plan Usage history series, and the recorded quota burndown.
 - **Secondary window**: Bonus credits (when present).
-  - CLI fallback accepts both `Bonus credits:` and named lowercase labels such as `Kiro re:Invent bonus credits:`.
+  - CLI fallback accepts legacy `Bonus credits:` rows, named legacy labels, and grant rows under a
+    `Bonus credits` heading. CLI grants are summed; the displayed expiry is the earliest reported grant
+    expiry, not the expiry of the entire balance. Monthly plan credits stay separate.
   - Valid `GetUsageLimits.bonuses[]` entries supply per-source balances and expiry dates. Each grant is shown
     separately; the first unexpired grant supplies the bonus gauge and its matching remaining-credit caption.
     Exhausted grants stay visible, and expired grants remain in the details without supplying the gauge.

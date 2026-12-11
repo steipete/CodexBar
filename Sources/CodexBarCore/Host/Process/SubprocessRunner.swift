@@ -8,18 +8,12 @@ import Musl
 import Foundation
 
 extension FileManager {
-    /// True when `path` can be launched as a program.
-    ///
-    /// `isExecutableFile(atPath:)` follows the execute bit, and a directory carries that bit too, so a directory
-    /// that shares a program's name on the PATH would otherwise be launched and fail. A path whose type cannot be
-    /// read keeps the `isExecutableFile(atPath:)` answer.
     func isExecutableProgram(atPath path: String) -> Bool {
         guard self.isExecutableFile(atPath: path) else { return false }
-        let resolved = URL(fileURLWithPath: path).resolvingSymlinksInPath().path
-        guard let attributes = try? self.attributesOfItem(atPath: resolved),
-              let type = attributes[.type] as? FileAttributeType
-        else { return true }
-        return type != .typeDirectory
+        // Execute permission makes directories searchable; they still cannot be launched.
+        var isDirectory: ObjCBool = false
+        _ = self.fileExists(atPath: path, isDirectory: &isDirectory)
+        return !isDirectory.boolValue
     }
 }
 

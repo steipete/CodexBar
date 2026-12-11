@@ -2661,3 +2661,17 @@
 "C/G W" = "C/G ه";
 "Gemini weekly" = "Gemini هفتگی";
 "Claude/GPT weekly" = "Claude/GPT هفتگی";
+"Gemini 5-hour" = "Gemini پنج‌ساعته";
+"Claude/GPT 5-hour" = "Claude/GPT پنج‌ساعته";
+"Claude/GPT" = "Claude/GPT";
+"CLI statusLine (local snapshot)" = "‏statusLine در CLI (تصویر لحظه‌ای محلی)";
+"Set agy’s statusLine command to codexbar antigravity-statusline. The menu shows the last quota received from the CLI." = "فرمان statusLine در agy را روی codexbar antigravity-statusline بگذارید. منو آخرین سهمیهٔ دریافتی از CLI را نمایش می‌دهد.";
+"Waiting for an agy statusLine quota. Configure codexbar antigravity-statusline and open agy." = "در انتظار سهمیهٔ agy statusLine. دستور codexbar antigravity-statusline را پیکربندی کنید و agy را باز کنید.";
+"The Antigravity statusLine quota snapshot could not be read." = "خواندن تصویر لحظه‌ای سهمیهٔ Antigravity statusLine ممکن نشد.";
+"Mistral API mode cannot use a saved cookie account. Remove the account selection." = "حالت API در Mistral نمی‌تواند از حساب کوکی ذخیره‌شده استفاده کند. انتخاب حساب را لغو کنید.";
+"Set MISTRAL_API_KEY or the Mistral provider's apiKey to read allowances." = "برای خواندن سهمیه‌ها، MISTRAL_API_KEY یا apiKey ارائه‌دهندهٔ Mistral را تنظیم کنید.";
+"The Mistral API key is malformed." = "قالب کلید API در Mistral نامعتبر است.";
+"Mistral rejected the API key. Check that it grants see_org_inference_usage." = "Mistral کلید API را رد کرد. بررسی کنید که مجوز see_org_inference_usage را داشته باشد.";
+"Mistral's billing API did not return usable allowances." = "API صورتحساب Mistral سهمیهٔ قابل‌استفاده‌ای برنگرداند.";
+"Could not reach the Mistral billing API." = "اتصال به API صورتحساب Mistral ممکن نشد.";
+"Mistral billing budget request failed." = "درخواست بودجهٔ صورتحساب Mistral ناموفق بود.";

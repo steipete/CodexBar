@@ -67,7 +67,9 @@ struct ExecutableSearchSecurityTests {
         }
         // isExecutableFile(atPath:) follows the execute bit, and a directory carries it.
         #expect(FileManager.default.isExecutableFile(atPath: decoyPath.path))
-        try FakeExecutable.install("printf installed", at: installed)
+        let program = root.appendingPathComponent("real-tool")
+        try FakeExecutable.install("printf installed", at: program)
+        try FileManager.default.createSymbolicLink(at: installed, withDestinationURL: program)
         let found = BinaryLocator.resolveBinary(
             name: "synthetic-tool",
             overrideKey: "SYNTHETIC_TOOL_PATH",

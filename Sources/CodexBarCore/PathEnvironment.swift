@@ -545,11 +545,7 @@ public enum CodexLaunchPreflight {
             return true
         }
 
-        guard let native = pathsToCheck.first(where: isMachOExecutable) else {
-            return !hasQuarantine
-        }
-
-        guard let assessment = spctlAssessment(native)
+        guard let native = pathsToCheck.first(where: isMachOExecutable), let assessment = spctlAssessment(native)
         else {
             return !hasQuarantine
         }
@@ -1074,14 +1070,12 @@ public enum ShellCommandLocator {
                     return path
                 }
             }
-            if line.lowercased().contains("aliased to") {
-                if let range = line.range(of: "aliased to") {
-                    let value = line[range.upperBound...].trimmingCharacters(in: .whitespacesAndNewlines)
-                    if let path = self.extractAliasExpansion(String(value), home: home),
-                       fileManager.isExecutableProgram(atPath: path)
-                    {
-                        return path
-                    }
+            if line.lowercased().contains("aliased to"), let range = line.range(of: "aliased to") {
+                let value = line[range.upperBound...].trimmingCharacters(in: .whitespacesAndNewlines)
+                if let path = self.extractAliasExpansion(String(value), home: home),
+                   fileManager.isExecutableProgram(atPath: path)
+                {
+                    return path
                 }
             }
         }

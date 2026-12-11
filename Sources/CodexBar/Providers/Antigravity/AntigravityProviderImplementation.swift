@@ -24,6 +24,7 @@ struct AntigravityProviderImplementation: ProviderImplementation {
         case .auto: .auto
         case .oauth: .oauth
         case .cli: .cli
+        case .statusline: .statusline
         }
     }
 
@@ -51,7 +52,10 @@ struct AntigravityProviderImplementation: ProviderImplementation {
             ProviderSettingsPickerDescriptor(
                 id: "antigravity-usage-source",
                 title: "Usage source",
-                subtitle: "Auto skips agy reports without account identity for selected or injected Google accounts. " +
+                subtitle: context.settings.antigravityUsageDataSource == .statusline ?
+                    "Set agy’s statusLine command to codexbar antigravity-statusline. " +
+                    "The menu shows the last quota received from the CLI." :
+                    "Auto skips agy reports without account identity for selected or injected Google accounts. " +
                     "Try Local API / agy CLI to use the local app or agy's signed-in account, which may differ.",
                 binding: context.rawValueBinding(\.antigravityUsageDataSource, fallback: .auto),
                 options: AntigravityUsageDataSource.allCases.map {
@@ -79,6 +83,7 @@ struct AntigravityProviderImplementation: ProviderImplementation {
 
     @MainActor
     func settingsActions(context: ProviderSettingsContext) -> [ProviderSettingsActionsDescriptor] {
+        guard context.settings.antigravityUsageDataSource != .statusline else { return [] }
         let accountCount = context.settings.tokenAccounts(for: .antigravity).count
         let loginTitle = accountCount > 0 ? "Add Google Account" : "Login with Google"
         let subtitle = """
@@ -110,8 +115,9 @@ struct AntigravityProviderImplementation: ProviderImplementation {
     }
 
     @MainActor
-    func loginMenuAction(context _: ProviderMenuLoginContext) -> (label: String, action: MenuDescriptor.MenuAction)? {
-        ("Add Account...", .switchAccount(.antigravity))
+    func loginMenuAction(context: ProviderMenuLoginContext) -> (label: String, action: MenuDescriptor.MenuAction)? {
+        guard context.settings.antigravityUsageDataSource != .statusline else { return nil }
+        return ("Add Account...", .switchAccount(.antigravity))
     }
 
     @MainActor

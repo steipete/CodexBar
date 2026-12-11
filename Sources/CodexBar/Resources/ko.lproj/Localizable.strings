@@ -2625,3 +2625,17 @@
 "C/G W" = "C/G 주";
 "Gemini weekly" = "Gemini 주간";
 "Claude/GPT weekly" = "Claude/GPT 주간";
+"Gemini 5-hour" = "Gemini 5시간";
+"Claude/GPT 5-hour" = "Claude/GPT 5시간";
+"Claude/GPT" = "Claude/GPT";
+"CLI statusLine (local snapshot)" = "CLI statusLine(로컬 스냅샷)";
+"Set agy’s statusLine command to codexbar antigravity-statusline. The menu shows the last quota received from the CLI." = "agy의 statusLine 명령을 codexbar antigravity-statusline으로 설정하세요. 메뉴에 CLI에서 마지막으로 받은 잔여 할당량이 표시됩니다.";
+"Waiting for an agy statusLine quota. Configure codexbar antigravity-statusline and open agy." = "agy statusLine 할당량을 기다리는 중입니다. codexbar antigravity-statusline을 설정하고 agy를 여세요.";
+"The Antigravity statusLine quota snapshot could not be read." = "Antigravity statusLine 할당량 스냅샷을 읽을 수 없습니다.";
+"Mistral API mode cannot use a saved cookie account. Remove the account selection." = "Mistral API 모드에서는 저장된 쿠키 계정을 사용할 수 없습니다. 계정 선택을 해제하세요.";
+"Set MISTRAL_API_KEY or the Mistral provider's apiKey to read allowances." = "할당량을 읽으려면 MISTRAL_API_KEY 또는 Mistral 제공자의 apiKey를 설정하세요.";
+"The Mistral API key is malformed." = "Mistral API 키의 형식이 잘못되었습니다.";
+"Mistral rejected the API key. Check that it grants see_org_inference_usage." = "Mistral이 API 키를 거부했습니다. see_org_inference_usage 권한이 있는지 확인하세요.";
+"Mistral's billing API did not return usable allowances." = "Mistral 청구 API가 사용 가능한 할당량을 반환하지 않았습니다.";
+"Could not reach the Mistral billing API." = "Mistral 청구 API에 연결할 수 없습니다.";
+"Mistral billing budget request failed." = "Mistral 청구 예산 요청에 실패했습니다.";
