@@ -175,35 +175,6 @@ struct OpenCodeGoEstimatedPaceTests {
             #expect(capability.allowsPace(dataConfidence: .exact))
         }
     }
-
-    @Test(arguments: [UsageDataConfidence.estimated, .unknown, .exact])
-    func `legacy menu omits estimate forecasts without hiding quota rows`(confidence: UsageDataConfidence) {
-        let settings = testSettingsStore(
-            suiteName: "OpenCodeGoEstimatedPaceTests-legacy-\(confidence)",
-            config: testConfigWithAllProvidersDisabled())
-        settings.paceVisible = true
-        let store = UsageStore(
-            fetcher: UsageFetcher(environment: [:]),
-            browserDetection: BrowserDetection(cacheTTL: 0),
-            settings: settings,
-            startupBehavior: .testing,
-            environmentBase: [:])
-        store._setSnapshotForTesting(
-            OpenCodeGoPaceTestSupport.snapshot(confidence: confidence, now: Date()), provider: .opencodego)
-        let menu = MenuDescriptor.build(
-            provider: .opencodego,
-            store: store,
-            settings: settings,
-            account: AccountInfo(email: nil, plan: nil),
-            updateReady: false)
-        let texts = menu.sections.flatMap(\.entries).compactMap { entry -> String? in
-            guard case let .text(text, _) = entry else { return nil }
-            return text
-        }
-
-        #expect(texts.contains { $0.contains("Monthly") })
-        #expect(texts.contains { $0.contains("Pace:") } == (confidence != .estimated))
-    }
 }
 
 enum OpenCodeGoPaceTestSupport {

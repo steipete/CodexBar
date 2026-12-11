@@ -122,10 +122,13 @@ actor CostUsageStore {
         parserHash: CodexParserHash.value)
     static let cacheGeneration = "sqlite:\(CostUsageStore.schemaVersion)"
     static let compatiblePredecessorParserHashes: Set<String> = [
+        "8d78f6fd21825c2c", // Native Codex rows survive the xAI-only pricing change.
+        "11344871927afaa0", // Retain native rows and checkpoints from the pre-merge Cursor pricing head.
         "4248b8b3f0f14d2d", // Protected-folder grouping leaves native token rows and checkpoints unchanged.
         "0c3e9fb1ee09ae07", // Cache savings and provider dedupe preserve native rows and checkpoints.
         "cdd260221e806a7a", // Main before cache savings; native rows and checkpoints are unchanged.
         "ec1741e7e7d7a118", // Released in 0.85.0; native rows and checkpoints remain compatible.
+        "697b988ae1344634", // The merged main changes preserve the Cursor pricing branch's native rows.
         "0e253ad335df6daa", // Preserve released rows and checkpoints while native tier evidence is reparsed.
         "51f8655d53d65b3d", // Current main before Terra and Luna Fast repricing.
         "ad011f05e9ab733a", // 0.84.0 rows and checkpoints survive Terra and Luna Fast repricing.

@@ -108,7 +108,7 @@ public enum FactoryProviderDescriptor {
             // Legacy `source: cli` behaves as Auto (API key first, then cookies/WorkOS on macOS).
             // Recoverable API failures fall through to web; explicit `.api` does not.
             [FactoryAPIFetchStrategy(), FactoryStatusFetchStrategy()]
-        case .oauth:
+        case .oauth, .statusline:
             []
         }
     }

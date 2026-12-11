@@ -733,6 +733,7 @@ struct LocalizationLanguageCatalogTests {
             "Bonus",
             "Chatbox AI",
             "Chrome",
+            "Claude/GPT",
             "Cookie: ...",
             "Cookie: llama_dev_sess=...",
             "Cookie: …",
