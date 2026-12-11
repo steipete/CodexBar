@@ -54,7 +54,6 @@ extension StatusItemController {
         if !self.settings.mergedMenuLastSelectedWasOverview, self.selectedMenuProvider == provider { return }
         self.preservingMergedSwitcherContentCachesDuringInvalidation {
             self.settings.mergedMenuLastSelectedWasOverview = false
-            self.lastMergedSwitcherSelection = .provider(provider)
             self.selectedMenuProvider = provider
             self.lastMenuProvider = provider
             self.refreshProviderSelectionDependentUI(deferRendering: true)
