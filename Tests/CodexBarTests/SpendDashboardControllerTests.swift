@@ -150,22 +150,22 @@ struct SpendDashboardControllerTests {
         #expect(controller.model.groups.first?.totalCost == 2)
     }
 
-    @Test
-    func `failed same configuration refresh retains last good model`() async {
+    @Test(arguments: [false, true])
+    func `refresh retains failed sources and drops omitted sources`(omittedSource: Bool) async {
         let gate = SpendDashboardLoaderGate()
         let controller = Self.controller(gate: gate)
         let configuration = Self.configuration(account: "same")
+        var inputs = [
+            Self.input(cost: 7),
+            Self.input(id: "claude", provider: .claude, cost: 3),
+        ]
+        if omittedSource { inputs.append(Self.input(id: "openai", provider: .openai, cost: 2)) }
 
         controller.update(configuration: configuration)
         await Self.waitForPendingCount(1, gate: gate)
-        await gate.resume(at: 0, result: .init(
-            inputs: [
-                Self.input(cost: 7),
-                Self.input(id: "claude", provider: .claude, cost: 3),
-            ],
-            failedSourceIDs: []))
+        await gate.resume(at: 0, result: .init(inputs: inputs, failedSourceIDs: []))
         await Self.waitUntil { !controller.isRefreshing }
-        #expect(controller.model.groups.first?.totalCost == 10)
+        #expect(controller.model.groups.first?.totalCost == (omittedSource ? 12 : 10))
 
         controller.refresh()
         await Self.waitForPendingCount(1, gate: gate)
@@ -173,36 +173,8 @@ struct SpendDashboardControllerTests {
         await Self.waitUntil { !controller.isRefreshing }
         #expect(controller.model.groups.first?.totalCost == 11)
         #expect(controller.model.groups.first?.providers.count == 2)
+        #expect(Set(controller.model.groups.flatMap(\.providers).map(\.id)) == ["codex", "claude"])
         #expect(controller.failedSourceCount == 1)
-    }
-
-    @Test
-    func `refresh retains only sources that actually failed`() async {
-        let gate = SpendDashboardLoaderGate()
-        let controller = Self.controller(gate: gate)
-        let configuration = Self.configuration(account: "same")
-
-        controller.update(configuration: configuration)
-        await Self.waitForPendingCount(1, gate: gate)
-        await gate.resume(at: 0, result: .init(
-            inputs: [
-                Self.input(cost: 7),
-                Self.input(id: "claude", provider: .claude, cost: 3),
-                Self.input(id: "openai", provider: .openai, cost: 2),
-            ],
-            failedSourceIDs: []))
-        await Self.waitUntil { !controller.isRefreshing }
-
-        controller.refresh()
-        await Self.waitForPendingCount(1, gate: gate)
-        await gate.resume(at: 0, result: .init(
-            inputs: [Self.input(cost: 8)],
-            failedSourceIDs: ["claude"]))
-        await Self.waitUntil { !controller.isRefreshing }
-
-        let providerIDs = Set(controller.model.groups.flatMap(\.providers).map(\.id))
-        #expect(providerIDs == ["codex", "claude"])
-        #expect(controller.model.groups.first?.totalCost == 11)
     }
 
     @Test
@@ -241,18 +213,10 @@ struct SpendDashboardControllerTests {
         let controller = Self.controller(gate: gate)
         let firstInput = Self.input(provider: .claude, cost: 3)
         let replacementInput = Self.input(provider: .claude, cost: 8)
-        let settings = testSettingsStore(suiteName: "SpendDashboardControllerTests-snapshot-replacement")
-        settings.costUsageEnabled = true
-        for provider in UsageProvider.allCases {
-            guard let metadata = ProviderRegistry.shared.metadata[provider] else { continue }
-            settings.setProviderEnabled(provider: provider, metadata: metadata, enabled: provider == .claude)
-        }
-        let store = UsageStore(
-            fetcher: UsageFetcher(environment: [:]),
-            browserDetection: BrowserDetection(cacheTTL: 0),
-            settings: settings,
-            startupBehavior: .testing,
-            environmentBase: [:])
+        let settings = SpendDashboardTestStore.settings(
+            suiteName: "SpendDashboardControllerTests-snapshot-replacement",
+            provider: .claude)
+        let store = SpendDashboardTestStore.make(settings: settings)
 
         store._setTokenSnapshotForTesting(firstInput.snapshot, provider: .claude)
         let firstConfiguration = SpendDashboardSource.configuration(settings: settings, store: store)
@@ -282,19 +246,10 @@ struct SpendDashboardControllerTests {
 
     @Test
     func `identical successful republication reloads and clears retained failure warning`() async {
-        let settings = testSettingsStore(
-            suiteName: "SpendDashboardControllerTests-identical-republication")
-        settings.costUsageEnabled = true
-        for provider in UsageProvider.allCases {
-            guard let metadata = ProviderRegistry.shared.metadata[provider] else { continue }
-            settings.setProviderEnabled(provider: provider, metadata: metadata, enabled: provider == .claude)
-        }
-        let store = UsageStore(
-            fetcher: UsageFetcher(environment: [:]),
-            browserDetection: BrowserDetection(cacheTTL: 0),
-            settings: settings,
-            startupBehavior: .testing,
-            environmentBase: [:])
+        let settings = SpendDashboardTestStore.settings(
+            suiteName: "SpendDashboardControllerTests-identical-republication",
+            provider: .claude)
+        let store = SpendDashboardTestStore.make(settings: settings)
         let snapshot = Self.input(id: "claude", provider: .claude, cost: 3).snapshot
         store._setTokenSnapshotForTesting(snapshot, provider: .claude)
         store._test_tokenUsageRefreshOverride = { _, _ in }
@@ -328,19 +283,10 @@ struct SpendDashboardControllerTests {
 
     @Test
     func `capture request distinguishes confirmed empty provider from unavailable provider`() async {
-        let settings = testSettingsStore(
-            suiteName: "SpendDashboardControllerTests-confirmed-empty-capture")
-        settings.costUsageEnabled = true
-        for provider in UsageProvider.allCases {
-            guard let metadata = ProviderRegistry.shared.metadata[provider] else { continue }
-            settings.setProviderEnabled(provider: provider, metadata: metadata, enabled: provider == .claude)
-        }
-        let store = UsageStore(
-            fetcher: UsageFetcher(environment: [:]),
-            browserDetection: BrowserDetection(cacheTTL: 0),
-            settings: settings,
-            startupBehavior: .testing,
-            environmentBase: [:])
+        let settings = SpendDashboardTestStore.settings(
+            suiteName: "SpendDashboardControllerTests-confirmed-empty-capture",
+            provider: .claude)
+        let store = SpendDashboardTestStore.make(settings: settings)
         store._setSpendDashboardTokenSnapshotForTesting(nil, for: .claude)
 
         let request = await SpendDashboardSource.makeRequest(
@@ -399,21 +345,13 @@ struct SpendDashboardControllerTests {
 
     @Test
     func `changed provider ownership requires a confirmed fresh store snapshot`() async {
-        let settings = testSettingsStore(suiteName: "SpendDashboardControllerTests-owner-freshness")
-        settings.costUsageEnabled = true
-        for provider in UsageProvider.allCases {
-            guard let metadata = ProviderRegistry.shared.metadata[provider] else { continue }
-            settings.setProviderEnabled(provider: provider, metadata: metadata, enabled: provider == .claude)
-        }
+        let settings = SpendDashboardTestStore.settings(
+            suiteName: "SpendDashboardControllerTests-owner-freshness",
+            provider: .claude)
         settings.updateProviderConfig(provider: .claude) { config in
             config.enterpriseHost = "owner-one.invalid"
         }
-        let store = UsageStore(
-            fetcher: UsageFetcher(environment: [:]),
-            browserDetection: BrowserDetection(cacheTTL: 0),
-            settings: settings,
-            startupBehavior: .testing,
-            environmentBase: [:])
+        let store = SpendDashboardTestStore.make(settings: settings)
         store._setTokenSnapshotForTesting(Self.input(provider: .claude, cost: 3).snapshot, provider: .claude)
         store._test_tokenUsageRefreshOverride = { _, _ in }
         let controller = Self.dashboardController(settings: settings, store: store)
@@ -460,21 +398,13 @@ struct SpendDashboardControllerTests {
 
     @Test
     func `selected token account ownership ignores inactive edits and drops failed replacement`() async throws {
-        let settings = testSettingsStore(suiteName: "SpendDashboardControllerTests-token-account-owner")
-        settings.costUsageEnabled = true
-        for provider in UsageProvider.allCases {
-            guard let metadata = ProviderRegistry.shared.metadata[provider] else { continue }
-            settings.setProviderEnabled(provider: provider, metadata: metadata, enabled: provider == .mistral)
-        }
+        let settings = SpendDashboardTestStore.settings(
+            suiteName: "SpendDashboardControllerTests-token-account-owner",
+            provider: .mistral)
         settings.addTokenAccount(provider: .mistral, label: "Primary", token: UUID().uuidString)
         settings.addTokenAccount(provider: .mistral, label: "Backup", token: UUID().uuidString)
         settings.setActiveTokenAccountIndex(0, for: .mistral)
-        let store = UsageStore(
-            fetcher: UsageFetcher(environment: [:]),
-            browserDetection: BrowserDetection(cacheTTL: 0),
-            settings: settings,
-            startupBehavior: .testing,
-            environmentBase: [:])
+        let store = SpendDashboardTestStore.make(settings: settings)
 
         let primaryConfiguration = SpendDashboardSource.configuration(settings: settings, store: store)
         let accounts = settings.tokenAccounts(for: .mistral)
@@ -515,18 +445,10 @@ struct SpendDashboardControllerTests {
 
     @Test
     func `ordinary force failure retains same owner last good snapshot with warning`() async {
-        let settings = testSettingsStore(suiteName: "SpendDashboardControllerTests-force-failure")
-        settings.costUsageEnabled = true
-        for provider in UsageProvider.allCases {
-            guard let metadata = ProviderRegistry.shared.metadata[provider] else { continue }
-            settings.setProviderEnabled(provider: provider, metadata: metadata, enabled: provider == .claude)
-        }
-        let store = UsageStore(
-            fetcher: UsageFetcher(environment: [:]),
-            browserDetection: BrowserDetection(cacheTTL: 0),
-            settings: settings,
-            startupBehavior: .testing,
-            environmentBase: [:])
+        let settings = SpendDashboardTestStore.settings(
+            suiteName: "SpendDashboardControllerTests-force-failure",
+            provider: .claude)
+        let store = SpendDashboardTestStore.make(settings: settings)
         store._setTokenSnapshotForTesting(Self.input(provider: .claude, cost: 4).snapshot, provider: .claude)
         store._test_tokenUsageRefreshOverride = { _, _ in }
         let controller = Self.dashboardController(settings: settings, store: store)
@@ -543,18 +465,10 @@ struct SpendDashboardControllerTests {
 
     @Test
     func `menu history scope change does not drop spend dashboard ownership`() async {
-        let settings = testSettingsStore(suiteName: "SpendDashboardControllerTests-history-scope")
-        settings.costUsageEnabled = true
-        for provider in UsageProvider.allCases {
-            guard let metadata = ProviderRegistry.shared.metadata[provider] else { continue }
-            settings.setProviderEnabled(provider: provider, metadata: metadata, enabled: provider == .claude)
-        }
-        let store = UsageStore(
-            fetcher: UsageFetcher(environment: [:]),
-            browserDetection: BrowserDetection(cacheTTL: 0),
-            settings: settings,
-            startupBehavior: .testing,
-            environmentBase: [:])
+        let settings = SpendDashboardTestStore.settings(
+            suiteName: "SpendDashboardControllerTests-history-scope",
+            provider: .claude)
+        let store = SpendDashboardTestStore.make(settings: settings)
         store._setTokenSnapshotForTesting(Self.input(provider: .claude, cost: 5).snapshot, provider: .claude)
         store._test_tokenUsageRefreshOverride = { _, _ in }
         let controller = Self.dashboardController(settings: settings, store: store)
@@ -577,18 +491,10 @@ struct SpendDashboardControllerTests {
 
     @Test
     func `Vertex spend ownership includes Claude fallback enablement`() {
-        let settings = testSettingsStore(suiteName: "SpendDashboardControllerTests-vertex-scope")
-        settings.costUsageEnabled = true
-        for provider in UsageProvider.allCases {
-            guard let metadata = ProviderRegistry.shared.metadata[provider] else { continue }
-            settings.setProviderEnabled(provider: provider, metadata: metadata, enabled: provider == .vertexai)
-        }
-        let store = UsageStore(
-            fetcher: UsageFetcher(environment: [:]),
-            browserDetection: BrowserDetection(cacheTTL: 0),
-            settings: settings,
-            startupBehavior: .testing,
-            environmentBase: [:])
+        let settings = SpendDashboardTestStore.settings(
+            suiteName: "SpendDashboardControllerTests-vertex-scope",
+            provider: .vertexai)
+        let store = SpendDashboardTestStore.make(settings: settings)
         store._setTokenSnapshotForTesting(Self.input(provider: .vertexai, cost: 6).snapshot, provider: .vertexai)
         let firstConfiguration = SpendDashboardSource.configuration(settings: settings, store: store)
         let firstVertexOwnership = firstConfiguration.sourceOwnershipFingerprints.first {
@@ -610,18 +516,10 @@ struct SpendDashboardControllerTests {
 
     @Test
     func `cost tracking disable and reenable cannot revive the prior snapshot`() async {
-        let settings = testSettingsStore(suiteName: "SpendDashboardControllerTests-cost-enable-epoch")
-        settings.costUsageEnabled = true
-        for provider in UsageProvider.allCases {
-            guard let metadata = ProviderRegistry.shared.metadata[provider] else { continue }
-            settings.setProviderEnabled(provider: provider, metadata: metadata, enabled: provider == .claude)
-        }
-        let store = UsageStore(
-            fetcher: UsageFetcher(environment: [:]),
-            browserDetection: BrowserDetection(cacheTTL: 0),
-            settings: settings,
-            startupBehavior: .testing,
-            environmentBase: [:])
+        let settings = SpendDashboardTestStore.settings(
+            suiteName: "SpendDashboardControllerTests-cost-enable-epoch",
+            provider: .claude)
+        let store = SpendDashboardTestStore.make(settings: settings)
         store._setTokenSnapshotForTesting(Self.input(provider: .claude, cost: 5).snapshot, provider: .claude)
         store._test_tokenUsageRefreshOverride = { _, _ in }
         let controller = Self.dashboardController(settings: settings, store: store)
@@ -887,18 +785,10 @@ struct SpendDashboardControllerTests {
 extension SpendDashboardControllerTests {
     @Test
     func `capture keeps inclusive claude totals when pi source is absent`() async throws {
-        let settings = testSettingsStore(suiteName: "SpendDashboardControllerTests-pi-absent-projection")
-        settings.costUsageEnabled = true
-        for provider in UsageProvider.allCases {
-            guard let metadata = ProviderRegistry.shared.metadata[provider] else { continue }
-            settings.setProviderEnabled(provider: provider, metadata: metadata, enabled: provider == .claude)
-        }
-        let store = UsageStore(
-            fetcher: UsageFetcher(environment: [:]),
-            browserDetection: BrowserDetection(cacheTTL: 0),
-            settings: settings,
-            startupBehavior: .testing,
-            environmentBase: [:])
+        let settings = SpendDashboardTestStore.settings(
+            suiteName: "SpendDashboardControllerTests-pi-absent-projection",
+            provider: .claude)
+        let store = SpendDashboardTestStore.make(settings: settings)
         let inclusive = Self.input(provider: .claude, cost: 9).snapshot
         let native = Self.input(provider: .claude, cost: 4).snapshot
         store._setSpendDashboardTokenSnapshotForTesting(
@@ -929,12 +819,7 @@ extension SpendDashboardControllerTests {
                 enabled: provider == .claude || provider == .pi)
         }
         settings.spendDashboardHiddenSourceIDs = [UsageProvider.pi.rawValue]
-        let store = UsageStore(
-            fetcher: UsageFetcher(environment: [:]),
-            browserDetection: BrowserDetection(cacheTTL: 0),
-            settings: settings,
-            startupBehavior: .testing,
-            environmentBase: [:])
+        let store = SpendDashboardTestStore.make(settings: settings)
         let inclusive = Self.input(provider: .claude, cost: 9).snapshot
         let native = Self.input(provider: .claude, cost: 4).snapshot
         let pi = Self.input(provider: .pi, cost: 5).snapshot
@@ -998,18 +883,8 @@ struct SpendDashboardRequestTimeTests {
     }
 
     private static func store(suiteName: String) -> (SettingsStore, UsageStore) {
-        let settings = testSettingsStore(suiteName: suiteName)
-        settings.costUsageEnabled = true
-        for provider in UsageProvider.allCases {
-            guard let metadata = ProviderRegistry.shared.metadata[provider] else { continue }
-            settings.setProviderEnabled(provider: provider, metadata: metadata, enabled: provider == .claude)
-        }
-        let store = UsageStore(
-            fetcher: UsageFetcher(environment: [:]),
-            browserDetection: BrowserDetection(cacheTTL: 0),
-            settings: settings,
-            startupBehavior: .testing,
-            environmentBase: [:])
+        let settings = SpendDashboardTestStore.settings(suiteName: suiteName, provider: .claude)
+        let store = SpendDashboardTestStore.make(settings: settings)
         return (settings, store)
     }
 }
@@ -1212,21 +1087,8 @@ struct SpendDashboardControllerRevisionTests {
     }
 
     private static func revisionStore(suiteName: String) -> (SettingsStore, UsageStore) {
-        let settings = testSettingsStore(suiteName: suiteName)
-        settings.costUsageEnabled = true
-        for provider in UsageProvider.allCases {
-            guard let metadata = ProviderRegistry.shared.metadata[provider] else { continue }
-            settings.setProviderEnabled(
-                provider: provider,
-                metadata: metadata,
-                enabled: provider == .claude)
-        }
-        let store = UsageStore(
-            fetcher: UsageFetcher(environment: [:]),
-            browserDetection: BrowserDetection(cacheTTL: 0),
-            settings: settings,
-            startupBehavior: .testing,
-            environmentBase: [:])
+        let settings = SpendDashboardTestStore.settings(suiteName: suiteName, provider: .claude)
+        let store = SpendDashboardTestStore.make(settings: settings)
         return (settings, store)
     }
 

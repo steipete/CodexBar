@@ -7,13 +7,9 @@ struct OSLogLogHandler: LogHandler {
     var metadata: Logging.Logger.Metadata = [:]
     var logLevel: Logging.Logger.Level = .info
 
-    private let label: String
-    private let subsystem: String
     private let logger: os.Logger
 
     init(label: String, subsystem: String) {
-        self.label = label
-        self.subsystem = subsystem
         let category = Self.category(from: label, subsystem: subsystem)
         self.logger = os.Logger(subsystem: subsystem, category: category)
     }
@@ -26,15 +22,11 @@ struct OSLogLogHandler: LogHandler {
     func log(event: LogEvent) {
         let msg = Self.decorate(
             message: event.message.description,
-            label: self.label,
-            subsystem: self.subsystem,
             metadata: self.metadata,
             extraMetadata: event.metadata)
 
         switch event.level {
-        case .trace:
-            self.logger.debug("\(msg, privacy: .public)")
-        case .debug:
+        case .trace, .debug:
             self.logger.debug("\(msg, privacy: .public)")
         case .info, .notice:
             self.logger.info("\(msg, privacy: .public)")
@@ -55,8 +47,6 @@ struct OSLogLogHandler: LogHandler {
 
     private static func decorate(
         message: String,
-        label: String,
-        subsystem: String,
         metadata: Logging.Logger.Metadata,
         extraMetadata: Logging.Logger.Metadata?)
         -> String
@@ -69,8 +59,6 @@ struct OSLogLogHandler: LogHandler {
             .sorted(by: { $0.key < $1.key })
             .map { "\($0.key)=\($0.value)" }
             .joined(separator: " ")
-        _ = label
-        _ = subsystem
         return "\(message) (\(suffix))"
     }
 }

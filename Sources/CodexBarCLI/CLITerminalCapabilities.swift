@@ -1,22 +1,6 @@
 import Foundation
 
-enum CLITerminalBackend: Equatable, Sendable {
-    case standard
-    case truecolor
-    case kittyGraphics
-}
-
 enum CLITerminalCapabilities {
-    static func detect(environment: [String: String] = ProcessInfo.processInfo.environment) -> CLITerminalBackend {
-        if self.supportsKittyGraphics(environment: environment) {
-            return .kittyGraphics
-        }
-        if self.supportsTruecolor(environment: environment) {
-            return .truecolor
-        }
-        return .standard
-    }
-
     static func supportsEnhancedCards(
         useColor: Bool,
         environment: [String: String] = ProcessInfo.processInfo.environment) -> Bool

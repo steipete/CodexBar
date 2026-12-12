@@ -115,6 +115,9 @@ struct ProviderSettingsToggleDescriptor: Identifiable {
     /// Optional text fields shown inline under the toggle when enabled.
     let inlineFields: [ProviderSettingsFieldDescriptor]
 
+    /// Optional pickers shown inline under the toggle when enabled, above its inline fields.
+    let inlinePickers: [ProviderSettingsPickerDescriptor]
+
     /// Optional runtime visibility gate.
     let isVisible: (() -> Bool)?
 
@@ -138,6 +141,7 @@ struct ProviderSettingsToggleDescriptor: Identifiable {
         statusText: (() -> String?)?,
         actions: [ProviderSettingsActionDescriptor],
         inlineFields: [ProviderSettingsFieldDescriptor] = [],
+        inlinePickers: [ProviderSettingsPickerDescriptor] = [],
         isVisible: (() -> Bool)?,
         isEnabled: (() -> Bool)? = nil,
         onChange: ((_ enabled: Bool) async -> Void)?,
@@ -151,6 +155,7 @@ struct ProviderSettingsToggleDescriptor: Identifiable {
         self.statusText = statusText
         self.actions = actions
         self.inlineFields = inlineFields
+        self.inlinePickers = inlinePickers
         self.isVisible = isVisible
         self.isEnabled = isEnabled
         self.onChange = onChange
@@ -185,6 +190,7 @@ struct ProviderSettingsDirectoryListDescriptor: Identifiable {
     let title: String
     let subtitle: String
     let binding: Binding<[String]>
+    var validationError: (([String]) -> String?)?
 }
 
 /// Shared per-model throughput editor; providers contribute only data and actions.

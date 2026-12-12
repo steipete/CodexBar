@@ -63,16 +63,9 @@ public enum CookieHeaderNormalizer {
 
     static func extractHeader(from raw: String, patterns: [String]) -> String? {
         for pattern in patterns {
-            guard let regex = try? NSRegularExpression(pattern: pattern, options: []) else { continue }
-            let range = NSRange(raw.startIndex..<raw.endIndex, in: raw)
-            guard let match = regex.firstMatch(in: raw, options: [], range: range),
-                  match.numberOfRanges >= 2,
-                  let captureRange = Range(match.range(at: 1), in: raw)
-            else {
-                continue
-            }
-            let captured = raw[captureRange].trimmingCharacters(in: .whitespacesAndNewlines)
-            if !captured.isEmpty { return String(captured) }
+            guard let capture = TextParsing.firstCapture(pattern: pattern, text: raw) else { continue }
+            let captured = capture.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !captured.isEmpty { return captured }
         }
         return nil
     }

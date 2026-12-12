@@ -9,11 +9,6 @@ struct GroqProviderImplementation: ProviderImplementation {
         ProviderPresentation { _ in "metrics" }
     }
 
-    @MainActor
-    func observeSettings(_ settings: SettingsStore) {
-        _ = settings[providerConfig: .groq, field: .apiKey]
-    }
-
     // No `isAvailable` override: when Groq is enabled, the fetch pipeline resolves
     // the console browser session (primary) or the optional API key (Enterprise
     // Prometheus fallback). Matches the MiMo cookie provider.

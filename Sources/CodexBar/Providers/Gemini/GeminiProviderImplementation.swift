@@ -16,13 +16,6 @@ struct GeminiProviderImplementation: ProviderImplementation {
     }
 
     @MainActor
-    func observeSettings(_ settings: SettingsStore) {
-        _ = settings.providerConfig(for: .gemini)?.source
-        _ = settings.geminiCookieSource
-        _ = settings.geminiCookieHeader
-    }
-
-    @MainActor
     func sourceMode(context: ProviderSourceModeContext) -> ProviderSourceMode {
         context.settings.providerConfig(for: .gemini)?.source == .web ? .web : .api
     }

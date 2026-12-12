@@ -43,6 +43,82 @@ struct ExecutableSearchSecurityTests {
         #expect(found == nil)
     }
 
+    @Test(arguments: [
+        "directory",
+        "symlink to a directory",
+    ])
+    func `implicit lookup skips a folder that shares the program's name`(decoy: String) throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let searched = root.appendingPathComponent("searched")
+        let installed = root.appendingPathComponent("installed/synthetic-tool")
+        try FileManager.default.createDirectory(at: searched, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(
+            at: installed.deletingLastPathComponent(), withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let decoyPath = searched.appendingPathComponent("synthetic-tool")
+        if decoy == "directory" {
+            try FileManager.default.createDirectory(at: decoyPath, withIntermediateDirectories: true)
+        } else {
+            try FileManager.default.createDirectory(
+                at: root.appendingPathComponent("elsewhere"),
+                withIntermediateDirectories: true)
+            try FileManager.default.createSymbolicLink(
+                at: decoyPath, withDestinationURL: root.appendingPathComponent("elsewhere"))
+        }
+        // isExecutableFile(atPath:) follows the execute bit, and a directory carries it.
+        #expect(FileManager.default.isExecutableFile(atPath: decoyPath.path))
+        let program = root.appendingPathComponent("real-tool")
+        try FakeExecutable.install("printf installed", at: program)
+        try FileManager.default.createSymbolicLink(at: installed, withDestinationURL: program)
+        let found = BinaryLocator.resolveBinary(
+            name: "synthetic-tool",
+            overrideKey: "SYNTHETIC_TOOL_PATH",
+            env: ["PATH": "\(searched.path):\(installed.deletingLastPathComponent().path)"],
+            loginPATH: nil,
+            commandV: { _, _, _, _ in nil },
+            aliasResolver: { _, _, _, _, _ in nil },
+            fileManager: .default,
+            home: root.path)
+        #expect(found == installed.path)
+    }
+
+    @Test
+    func `explicit override pointing at a folder is ignored`() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let folder = root.appendingPathComponent("synthetic-tool")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let found = BinaryLocator.resolveBinary(
+            name: "synthetic-tool",
+            overrideKey: "SYNTHETIC_TOOL_PATH",
+            env: ["SYNTHETIC_TOOL_PATH": folder.path],
+            loginPATH: nil,
+            commandV: { _, _, _, _ in nil },
+            aliasResolver: { _, _, _, _, _ in nil },
+            fileManager: .default,
+            home: root.path)
+        #expect(found == nil)
+    }
+
+    @Test
+    func `subprocess launcher reports a folder as a missing binary`() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let folder = root.appendingPathComponent("synthetic-tool")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        await #expect {
+            try await SubprocessRunner.run(
+                binary: folder.path,
+                arguments: [],
+                environment: [:],
+                timeout: 5,
+                label: "synthetic folder fixture")
+        } throws: { error in
+            guard case let SubprocessRunnerError.binaryNotFound(binary) = error else { return false }
+            return binary.hasSuffix("synthetic-tool")
+        }
+    }
+
     @Test
     func `explicit relative shell and PTY executables remain usable`() throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
