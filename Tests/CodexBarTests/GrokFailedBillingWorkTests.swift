@@ -5,7 +5,7 @@ import Testing
 struct GrokFailedBillingWorkTests {
     enum Scenario: String, CaseIterable, Sendable {
         case personalUnavailable, teamUnauthorized, initializationFailure, expiredTeam, teamFallback, billingSuccess
-        case expiresDuringScan, expiresDuringVersion, acceptedIdentity
+        case expiresDuringScan, acceptedIdentity
         case methodUnavailableAlternateMessage, methodMessageWrongCode
         case nestedBillingSuccess, nestedBillingPeriodFallback, prepaidOnlyBillingSuccess, unknownBillingResult
 
@@ -27,7 +27,7 @@ struct GrokFailedBillingWorkTests {
         }
 
         var scansBeforeResult: Bool {
-            self.acceptsSnapshot || self == .expiresDuringScan || self == .expiresDuringVersion
+            self.acceptsSnapshot || self == .expiresDuringScan
         }
 
         var errorMessage: String {
@@ -109,7 +109,7 @@ struct GrokFailedBillingWorkTests {
         let script = """
         #!/bin/sh
         if [ "$1" = "--version" ]; then
-            if [ "$GROK_TEST_MARK_EXPIRY" = "1" ]; then : > "$GROK_HOME/expiry-marker"; fi
+            : > "$GROK_HOME/version-marker"
             printf '%s\\n' 'grok synthetic-version'
             exit 0
         fi
@@ -126,19 +126,14 @@ struct GrokFailedBillingWorkTests {
             "GROK_HOME": root.path,
             "GROK_CLI_PATH": binary.path,
             "PATH": "/usr/bin:/bin",
-            "GROK_TEST_MARK_EXPIRY": scenario == .expiresDuringVersion ? "1" : "0",
         ]
         let calls = GrokFetchWorkRecorder()
         let summary = GrokLocalSessionSummary(
-            sessionCount: 2,
             totalTokens: 42,
-            lastSessionAt: nil,
-            primaryModel: "example-model",
-            models: ["example-model"],
             daily: [.init(date: "2026-09-11", totalTokens: 42, sessionCount: 2, models: [])])
         let expiryMarker = root.appendingPathComponent("expiry-marker")
         var probe = GrokStatusProbe()
-        if scenario == .expiresDuringScan || scenario == .expiresDuringVersion {
+        if scenario == .expiresDuringScan {
             probe.identityOnlyFallback = { credentials, attempted, error in
                 GrokStatusProbe.shouldUseIdentityOnlyFallback(
                     credentials: credentials, billingAttempted: attempted, error: error)
@@ -168,7 +163,6 @@ struct GrokFailedBillingWorkTests {
             #expect(snapshot.localSummary?.totalTokens == 42)
             #expect(snapshot.localSummary?.daily == summary.daily)
             #expect(snapshot.toUsageSnapshot().costUsage?.last30DaysTokens == 42)
-            #expect(snapshot.cliVersion == "synthetic-version")
             if !scenario.hasBilling {
                 #expect(snapshot.billing == nil)
                 #expect(snapshot.credentials?.email == "team@example.com")
@@ -215,6 +209,7 @@ struct GrokFailedBillingWorkTests {
             }
             #expect(methods == ["_x.ai/billing"])
         }
+        #expect(!FileManager.default.fileExists(atPath: root.appendingPathComponent("version-marker").path))
         #expect(await calls.scans == (scenario.scansBeforeResult ? 1 : 0))
         #expect(await calls
             .settings == ([.teamFallback, .methodUnavailableAlternateMessage].contains(scenario) ? 1 : 0))
