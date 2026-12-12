@@ -6586,7 +6586,8 @@ enum CostUsageScanner {
                 {
                     guard let old = cache.files[key], old.codexArchived != true else { continue }
                     if plan.preserveUnavailableHistoryDuringRecovery
-                        || (preserveMissingStaleFiles && !old.hasCurrentCodexParser),
+                        || (preserveMissingStaleFiles && !old.hasCurrentCodexParser
+                            && Self.isWithinCodexRoots(fileURL: URL(fileURLWithPath: key), roots: plan.roots)),
                         !FileManager.default.fileExists(atPath: key) { continue }
                     let shouldDrop = shouldDropAllUnscannedFiles ||
                         old.touchesCodexScanWindow(
@@ -6609,7 +6610,9 @@ enum CostUsageScanner {
                     else { continue }
                     guard FileManager.default.fileExists(atPath: key) else {
                         if plan.preserveUnavailableHistoryDuringRecovery
-                            || (preserveMissingStaleFiles && !old.hasCurrentCodexParser) { continue }
+                            || (preserveMissingStaleFiles && !old.hasCurrentCodexParser
+                                && Self.isWithinCodexRoots(fileURL: URL(fileURLWithPath: key), roots: plan.roots))
+                        { continue }
                         Self.applyFileDays(cache: &cache, fileDays: old.days, sign: -1)
                         cache.files.removeValue(forKey: key)
                         continue

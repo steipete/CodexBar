@@ -4,6 +4,58 @@ import Testing
 
 struct CostUsageCodexSymlinkTests {
     @Test
+    func `timed parser upgrade drops missing history from replaced roots`() throws {
+        let env = try CostUsageTestEnvironment()
+        defer { env.cleanup() }
+        let fm = FileManager.default
+        let day = try env.makeLocalNoon(year: 2026, month: 8, day: 22)
+        func write(root: URL, id: String, input: Int) throws -> URL {
+            try fm.createDirectory(at: root, withIntermediateDirectories: true)
+            let file = root.appendingPathComponent("rollout-2026-08-22-\(id).jsonl")
+            try env.jsonl([
+                ["type": "session_meta", "timestamp": env.isoString(for: day), "payload": ["id": id]],
+                [
+                    "timestamp": env.isoString(for: day),
+                    "model": "gpt-5.2-codex",
+                    "usage": ["input_tokens": input, "output_tokens": 4],
+                ],
+            ]).write(to: file, atomically: true, encoding: .utf8)
+            return file
+        }
+        let oldRoot = env.root.appendingPathComponent("old-archive")
+        let newRoot = env.root.appendingPathComponent("new-archive")
+        let oldFile = try write(root: oldRoot, id: "old", input: 10)
+        _ = try write(root: newRoot, id: "new", input: 20)
+        try fm.removeItem(at: env.codexArchivedSessionsRoot)
+        try fm.createSymbolicLink(at: env.codexArchivedSessionsRoot, withDestinationURL: oldRoot)
+        var options = CostUsageScanner.Options(
+            codexSessionsRoot: env.codexSessionsRoot,
+            cacheRoot: env.cacheRoot,
+            codexTraceDatabaseURL: env.root.appendingPathComponent("missing.sqlite"))
+        options.refreshMinIntervalSeconds = 0
+        let warm = CostUsageScanner.loadDailyReport(
+            provider: .codex, since: day, until: day, now: day, options: options)
+        #expect(warm.summary?.totalTokens == 14)
+        let home = CodexHomeCostStoreScope.key(options: options)
+        var cache = CostUsageStoreAccess.read(cacheRoot: env.cacheRoot, home: home)
+        let oldPath = try #require(cache.files.keys.first)
+        cache.files[oldPath]?.codexParserRevision = 15
+        _ = CostUsageStoreAccess.replace(cacheRoot: env.cacheRoot, home: home, cache: cache)
+        try fm.removeItem(at: oldFile)
+        try fm.removeItem(at: env.codexArchivedSessionsRoot)
+        try fm.createSymbolicLink(at: env.codexArchivedSessionsRoot, withDestinationURL: newRoot)
+        options.maxCodexScanDurationPerRefresh = 60
+        var report = warm
+        for elapsed in [1.0, 2.0, 3.0] {
+            report = CostUsageScanner.loadDailyReport(
+                provider: .codex, since: day, until: day, now: day.addingTimeInterval(elapsed), options: options)
+        }
+        #expect(report.summary?.totalTokens == 24)
+        let refreshed = CostUsageStoreAccess.read(cacheRoot: env.cacheRoot, home: home)
+        #expect(refreshed.files[oldPath] == nil)
+    }
+
+    @Test
     func `session directory links preserve inventory and accounting without following nested links`() throws {
         let env = try CostUsageTestEnvironment()
         defer { env.cleanup() }
