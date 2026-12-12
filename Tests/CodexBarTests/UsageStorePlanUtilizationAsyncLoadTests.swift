@@ -3,17 +3,6 @@ import Foundation
 import Testing
 @testable import CodexBar
 
-/// Tests for the startup async plan-utilization history load.
-///
-/// The decode of the persisted `PlanUtilizationHistoryStore` is moved off the
-/// startup main thread because a mature two-year history can take ~150 ms to
-/// parse. These tests pin the contract:
-///   - `UsageStore.init` returns before disk I/O completes
-///   - the load publishes exactly once after the gate releases
-///   - sync menu accessors return the empty stub (no migration, no persistence
-///     enqueue) while the load is in flight
-///   - mutation paths wait for the load before touching the dictionary so a
-///     startup refresh cannot overwrite real disk history with empty stubs
 struct UsageStorePlanUtilizationAsyncLoadTests {
     @MainActor
     @Test
@@ -91,14 +80,7 @@ struct UsageStorePlanUtilizationAsyncLoadTests {
     @Test
     func `testing startup without an injected history store skips disk loading`() {
         let suiteName = "UsageStorePlanUtilizationAsyncLoad-default-test-\(UUID().uuidString)"
-        let settings = Self.makeSettings(suiteName: suiteName)
-        defer { UserDefaults().removePersistentDomain(forName: suiteName) }
-
-        let store = UsageStore(
-            fetcher: UsageFetcher(),
-            browserDetection: BrowserDetection(cacheTTL: 0),
-            settings: settings,
-            startupBehavior: .testing)
+        let store = Self.makeStore(suiteName: suiteName)
 
         #expect(store.planUtilizationHistoryLoadTask == nil)
         #expect(store.planUtilizationHistoryLoaded == true)
@@ -118,15 +100,7 @@ struct UsageStorePlanUtilizationAsyncLoadTests {
                 windowMinutes: 300,
                 entries: [planEntry(at: Date(timeIntervalSince1970: 1_700_000_000), usedPercent: 42)])],
             accounts: [:])])
-        let settings = Self.makeSettings(suiteName: suiteName)
-        defer { UserDefaults().removePersistentDomain(forName: suiteName) }
-
-        let store = UsageStore(
-            fetcher: UsageFetcher(),
-            browserDetection: BrowserDetection(cacheTTL: 0),
-            settings: settings,
-            planUtilizationHistoryStore: historyStore,
-            startupBehavior: .testing)
+        let store = Self.makeStore(suiteName: suiteName, historyStore: historyStore)
 
         #expect(store.planUtilizationHistoryLoadTask == nil)
         #expect(store.planUtilizationHistoryLoaded)
@@ -139,16 +113,7 @@ struct UsageStorePlanUtilizationAsyncLoadTests {
         let suiteName = "UsageStorePlanUtilizationAsyncLoad-init-\(UUID().uuidString)"
         let gate = PlanUtilizationHistoryLoadGate()
         let historyStore = testPlanUtilizationHistoryStore(suiteName: suiteName, reset: false)
-        let settings = Self.makeSettings(suiteName: suiteName)
-        defer { UserDefaults().removePersistentDomain(forName: suiteName) }
-        _ = settings // silence unused
-        let store = UsageStore(
-            fetcher: UsageFetcher(),
-            browserDetection: BrowserDetection(cacheTTL: 0),
-            settings: settings,
-            planUtilizationHistoryStore: historyStore,
-            startupBehavior: .testing,
-            planUtilizationHistoryLoadGateForTesting: gate)
+        let store = Self.makeStore(suiteName: suiteName, historyStore: historyStore, gate: gate)
         defer { store._cancelPlanUtilizationHistoryLoadForTesting() }
 
         // The gate is still closed, so the background load has not run.
@@ -172,16 +137,7 @@ struct UsageStorePlanUtilizationAsyncLoadTests {
             unscoped: [codexSeries],
             accounts: [:])
         historyStore.save([.codex: buckets])
-        let settings = Self.makeSettings(suiteName: suiteName)
-        defer { UserDefaults().removePersistentDomain(forName: suiteName) }
-        _ = settings
-        let store = UsageStore(
-            fetcher: UsageFetcher(),
-            browserDetection: BrowserDetection(cacheTTL: 0),
-            settings: settings,
-            planUtilizationHistoryStore: historyStore,
-            startupBehavior: .testing,
-            planUtilizationHistoryLoadGateForTesting: gate)
+        let store = Self.makeStore(suiteName: suiteName, historyStore: historyStore, gate: gate)
         defer { store._cancelPlanUtilizationHistoryLoadForTesting() }
 
         let revisionBeforeOpen = store.planUtilizationHistoryRevision
@@ -209,16 +165,7 @@ struct UsageStorePlanUtilizationAsyncLoadTests {
             preferredAccountKey: nil,
             unscoped: [series],
             accounts: [:])])
-        let settings = Self.makeSettings(suiteName: suiteName)
-        defer { UserDefaults().removePersistentDomain(forName: suiteName) }
-        _ = settings
-        let store = UsageStore(
-            fetcher: UsageFetcher(),
-            browserDetection: BrowserDetection(cacheTTL: 0),
-            settings: settings,
-            planUtilizationHistoryStore: historyStore,
-            startupBehavior: .testing,
-            planUtilizationHistoryLoadGateForTesting: gate)
+        let store = Self.makeStore(suiteName: suiteName, historyStore: historyStore, gate: gate)
         defer { store._cancelPlanUtilizationHistoryLoadForTesting() }
 
         let selection = store.planUtilizationHistorySelection(for: .claude)
@@ -233,16 +180,7 @@ struct UsageStorePlanUtilizationAsyncLoadTests {
         let suiteName = "UsageStorePlanUtilizationAsyncLoad-empty-\(UUID().uuidString)"
         let gate = PlanUtilizationHistoryLoadGate()
         let historyStore = testPlanUtilizationHistoryStore(suiteName: suiteName, reset: true)
-        let settings = Self.makeSettings(suiteName: suiteName)
-        defer { UserDefaults().removePersistentDomain(forName: suiteName) }
-        _ = settings
-        let store = UsageStore(
-            fetcher: UsageFetcher(),
-            browserDetection: BrowserDetection(cacheTTL: 0),
-            settings: settings,
-            planUtilizationHistoryStore: historyStore,
-            startupBehavior: .testing,
-            planUtilizationHistoryLoadGateForTesting: gate)
+        let store = Self.makeStore(suiteName: suiteName, historyStore: historyStore, gate: gate)
         defer { store._cancelPlanUtilizationHistoryLoadForTesting() }
 
         gate.open()
@@ -263,16 +201,7 @@ struct UsageStorePlanUtilizationAsyncLoadTests {
         try? FileManager.default.createDirectory(at: directoryURL, withIntermediateDirectories: true)
         let badURL = directoryURL.appendingPathComponent("codex.json")
         try? Data("{not valid json".utf8).write(to: badURL)
-        let settings = Self.makeSettings(suiteName: suiteName)
-        defer { UserDefaults().removePersistentDomain(forName: suiteName) }
-        _ = settings
-        let store = UsageStore(
-            fetcher: UsageFetcher(),
-            browserDetection: BrowserDetection(cacheTTL: 0),
-            settings: settings,
-            planUtilizationHistoryStore: historyStore,
-            startupBehavior: .testing,
-            planUtilizationHistoryLoadGateForTesting: gate)
+        let store = Self.makeStore(suiteName: suiteName, historyStore: historyStore, gate: gate)
         defer { store._cancelPlanUtilizationHistoryLoadForTesting() }
 
         gate.open()
@@ -303,16 +232,7 @@ struct UsageStorePlanUtilizationAsyncLoadTests {
             unscoped: [],
             accounts: [accountKey: [codexSession, claudeWeekly]])
         historyStore.save([.codex: buckets, .claude: buckets])
-        let settings = Self.makeSettings(suiteName: suiteName)
-        defer { UserDefaults().removePersistentDomain(forName: suiteName) }
-        _ = settings
-        let store = UsageStore(
-            fetcher: UsageFetcher(),
-            browserDetection: BrowserDetection(cacheTTL: 0),
-            settings: settings,
-            planUtilizationHistoryStore: historyStore,
-            startupBehavior: .testing,
-            planUtilizationHistoryLoadGateForTesting: gate)
+        let store = Self.makeStore(suiteName: suiteName, historyStore: historyStore, gate: gate)
         defer { store._cancelPlanUtilizationHistoryLoadForTesting() }
 
         gate.open()
@@ -338,15 +258,7 @@ struct UsageStorePlanUtilizationAsyncLoadTests {
                 windowMinutes: 300,
                 entries: [planEntry(at: oldCapture, usedPercent: 20)])],
             accounts: [:])])
-        let settings = Self.makeSettings(suiteName: suiteName)
-        defer { UserDefaults().removePersistentDomain(forName: suiteName) }
-        let store = UsageStore(
-            fetcher: UsageFetcher(),
-            browserDetection: BrowserDetection(cacheTTL: 0),
-            settings: settings,
-            planUtilizationHistoryStore: historyStore,
-            startupBehavior: .testing,
-            planUtilizationHistoryLoadGateForTesting: gate)
+        let store = Self.makeStore(suiteName: suiteName, historyStore: historyStore, gate: gate)
         let snapshot = UsageSnapshot(
             primary: RateWindow(
                 usedPercent: 42,
@@ -398,41 +310,6 @@ struct UsageStorePlanUtilizationAsyncLoadTests {
 
     @MainActor
     @Test
-    func `init work is independent of history size`() throws {
-        // With a closed load gate, UsageStore.init must return even when the
-        // persisted history would dominate startup time at production scale.
-        // The closed gate decouples the assertion from wall-clock variance;
-        // we verify the init returned before the load completed, not the
-        // decode duration itself.
-        let suiteName = "UsageStorePlanUtilizationAsyncLoad-perf-\(UUID().uuidString)"
-        let gate = PlanUtilizationHistoryLoadGate()
-        let historyStore = testPlanUtilizationHistoryStore(suiteName: suiteName, reset: true)
-        // Write a multi-megabyte synthetic payload so a real load would block.
-        let directoryURL = try #require(historyStore.directoryURL)
-        try? FileManager.default.createDirectory(at: directoryURL, withIntermediateDirectories: true)
-        let bigURL = directoryURL.appendingPathComponent("codex.json")
-        let payload = Self.makeSyntheticHistoryPayload(entriesPerProvider: 50000)
-        try? payload.write(to: bigURL)
-        let settings = Self.makeSettings(suiteName: suiteName)
-        defer { UserDefaults().removePersistentDomain(forName: suiteName) }
-        _ = settings
-
-        let store = UsageStore(
-            fetcher: UsageFetcher(),
-            browserDetection: BrowserDetection(cacheTTL: 0),
-            settings: settings,
-            planUtilizationHistoryStore: historyStore,
-            startupBehavior: .testing,
-            planUtilizationHistoryLoadGateForTesting: gate)
-        defer { store._cancelPlanUtilizationHistoryLoadForTesting() }
-
-        // Init returned without waiting on the disk load.
-        #expect(store.planUtilizationHistoryLoaded == false)
-        #expect(gate.isOpen == false)
-    }
-
-    @MainActor
-    @Test
     func `cancel before load wait is registered still drains the task`() async throws {
         // Cancel immediately after init, intentionally without yielding. The
         // cancellation state must remain visible when the load task later
@@ -440,16 +317,7 @@ struct UsageStorePlanUtilizationAsyncLoadTests {
         let suiteName = "UsageStorePlanUtilizationAsyncLoad-cancel-\(UUID().uuidString)"
         let gate = PlanUtilizationHistoryLoadGate()
         let historyStore = testPlanUtilizationHistoryStore(suiteName: suiteName, reset: true)
-        let settings = Self.makeSettings(suiteName: suiteName)
-        defer { UserDefaults().removePersistentDomain(forName: suiteName) }
-        _ = settings
-        let store = UsageStore(
-            fetcher: UsageFetcher(),
-            browserDetection: BrowserDetection(cacheTTL: 0),
-            settings: settings,
-            planUtilizationHistoryStore: historyStore,
-            startupBehavior: .testing,
-            planUtilizationHistoryLoadGateForTesting: gate)
+        let store = Self.makeStore(suiteName: suiteName, historyStore: historyStore, gate: gate)
 
         let loadTask = try #require(store.planUtilizationHistoryLoadTask)
         store._cancelPlanUtilizationHistoryLoadForTesting()
@@ -465,20 +333,17 @@ struct UsageStorePlanUtilizationAsyncLoadTests {
     // MARK: - Helpers
 
     @MainActor
-    private static func makeSettings(suiteName: String) -> SettingsStore {
-        testSettingsStore(suiteName: suiteName, userDefaults: InMemoryUserDefaults())
-    }
-
-    private static func makeSyntheticHistoryPayload(entriesPerProvider: Int) -> Data {
-        // A non-decodable but valid JSON shape keeps the test independent of
-        // the schema version while still forcing the JSON decoder to do real
-        // work when the load runs.
-        var entries: [String] = []
-        entries.reserveCapacity(entriesPerProvider)
-        for index in 0..<entriesPerProvider {
-            entries.append("{\"i\":\(index),\"p\":0.5,\"r\":\"2026-01-01T00:00:00Z\"}")
-        }
-        let body = "{\"v\":1,\"u\":[\(entries.joined(separator: ","))],\"a\":{}}"
-        return Data(body.utf8)
+    private static func makeStore(
+        suiteName: String,
+        historyStore: PlanUtilizationHistoryStore? = nil,
+        gate: PlanUtilizationHistoryLoadGate? = nil) -> UsageStore
+    {
+        UsageStore(
+            fetcher: UsageFetcher(),
+            browserDetection: BrowserDetection(cacheTTL: 0),
+            settings: testSettingsStore(suiteName: suiteName, userDefaults: InMemoryUserDefaults()),
+            planUtilizationHistoryStore: historyStore,
+            startupBehavior: .testing,
+            planUtilizationHistoryLoadGateForTesting: gate)
     }
 }
