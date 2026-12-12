@@ -1609,13 +1609,6 @@ struct ProviderArchitectureGatekeeperTests {
             reason: "This exact shared renderer maps provider-owned presentation data into the generic UI model."),
         AllowedProviderConstruct(
             path: "Sources/CodexBar/Menu/InlineUsageDashboardContent.swift",
-            anchor: "if input.provider == .cursor, let grokBot = snapshot.cursorGrokBot {",
-            expectedProviderIDs: ["cursor"],
-            expectedReferenceCount: 1,
-            expectedReferenceFingerprint: ["cursor@0"],
-            reason: "Grok Bot spend belongs to Cursor billing and must remain scoped to that provider."),
-        AllowedProviderConstruct(
-            path: "Sources/CodexBar/Menu/InlineUsageDashboardContent.swift",
             anchor: "if input.provider == .cursor, let meteredCostUSD = snapshot.meteredCostUSD {",
             expectedProviderIDs: ["cursor"],
             expectedReferenceCount: 1,
