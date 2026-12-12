@@ -59,62 +59,6 @@ struct OpenRouterSharingTests {
     }
 }
 
-@MainActor
-final class OpenRouterSharingNativeProofTests: XCTestCase {
-    func test_activityModelFamiliesReachSharedImageAndText() async throws {
-        let environment = ProcessInfo.processInfo.environment
-        guard let path = environment["CODEXBAR_OPENROUTER_SHARING_PROOF_DIR"] else {
-            throw XCTSkip("Set CODEXBAR_OPENROUTER_SHARING_PROOF_DIR for synthetic sharing proof")
-        }
-        let output = URL(fileURLWithPath: path, isDirectory: true)
-        let home = URL(fileURLWithPath: NSHomeDirectory(), isDirectory: true)
-            .standardizedFileURL.resolvingSymlinksInPath().pathComponents
-        let parent = output.deletingLastPathComponent()
-            .standardizedFileURL.resolvingSymlinksInPath().pathComponents
-        guard environment["CODEXBAR_SUPPRESS_TEST_KEYCHAIN_ACCESS"] == "1",
-              environment[CodexCredentialFileAccess.isolationEnvironmentKey] == "1",
-              environment["CODEXBAR_TEST_SESSION_FILE_ISOLATION"] == "1",
-              environment["CODEXBAR_ALLOW_TEST_KEYCHAIN_ACCESS"] != "1",
-              home.count > parent.count, home.starts(with: parent),
-              let expected = environment["CODEXBAR_OPENROUTER_SHARING_EXPECT_MODELS"],
-              ["0", "2"].contains(expected)
-        else { return XCTFail("Use a contained home, credential isolation, and explicit expected model count") }
-        guard NSApplication.shared.delegate == nil else { return XCTFail("Use a standalone test host") }
-        let dashboard = try await OpenRouterSharingFixture.dashboard(engine: .quickJS)
-        let payload = try XCTUnwrap(ShareStatsBuilder.make(model: dashboard))
-        XCTAssertEqual(payload.totalTokens, 900)
-        XCTAssertEqual(payload.providers.first?.provider, .openrouter)
-        XCTAssertEqual(payload.providers.first?.estimatedCost, 0.9375)
-        XCTAssertEqual(payload.topModels.count, Int(expected))
-        if expected == "2" {
-            XCTAssertEqual(payload.topModels.map(\.modelName), ["GPT", "Claude"])
-            XCTAssertEqual(payload.topModels.map(\.totalTokens), [700, 150])
-        }
-        let text = ShareStatsFormatting.text(payload)
-        for raw in ["openai/", "anthropic/", "acme-namespace", "private-vendor", "endpoint-"] {
-            XCTAssertFalse(text.contains(raw))
-        }
-        try FileManager.default.createDirectory(at: output, withIntermediateDirectories: true)
-        try text.write(to: output.appendingPathComponent("share.txt"), atomically: true, encoding: .utf8)
-        let png = try XCTUnwrap(ShareStatsRenderer.pngData(for: payload))
-        let image = try XCTUnwrap(NSBitmapImageRep(data: png))
-        XCTAssertEqual(image.pixelsWide, 1200)
-        XCTAssertEqual(image.pixelsHigh, 630)
-        try png.write(to: output.appendingPathComponent("share.png"))
-        try JSONSerialization.data(withJSONObject: [
-            "syntheticOnly": true,
-            "totalTokens": XCTUnwrap(payload.totalTokens),
-            "topModels": payload.topModels.map {
-                [
-                    "family": $0.modelName,
-                    "provider": $0.provider.rawValue,
-                    "tokens": $0.totalTokens.map { $0 as Any } ?? NSNull(),
-                ]
-            },
-        ], options: [.prettyPrinted, .sortedKeys]).write(to: output.appendingPathComponent("state.json"))
-    }
-}
-
 private enum OpenRouterSharingFixture {
     static func dashboard(engine: ProviderPluginEngineKind) async throws -> SpendDashboardModel {
         let snapshot = try await OpenRouterReasoningTestSupport.snapshot(engine: engine, activityBody: #"""

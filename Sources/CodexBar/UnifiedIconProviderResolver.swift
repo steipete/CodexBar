@@ -6,6 +6,19 @@ struct UnifiedIconContext: Equatable, Sendable {
     let isMergedMenuOpen: Bool
     let isStacked: Bool
 
+    func nextProvider(
+        after current: ProviderInstanceID?,
+        mergeIcons: Bool,
+        enabledProviders: [ProviderInstanceID]) -> ProviderInstanceID?
+    {
+        guard mergeIcons, !self.isStacked, !self.isMergedMenuOpen, self.source == .currentSelection,
+              !enabledProviders.isEmpty else { return nil }
+        guard let current, let index = enabledProviders.firstIndex(of: current) else {
+            return enabledProviders.first
+        }
+        return enabledProviders[(index + 1) % enabledProviders.count]
+    }
+
     func resolve(
         fallback: ProviderInstanceID,
         mergeIcons: Bool,

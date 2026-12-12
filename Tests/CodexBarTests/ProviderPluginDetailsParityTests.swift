@@ -717,7 +717,7 @@ struct ProviderPluginDetailsParityTests {
         switch provider {
         case .openai: [OpenAIAPISettingsReader.apiKeyEnvironmentKey: "fixture-key"]
         case .openrouter: [OpenRouterSettingsReader.envKey: "fixture-key"]
-        case .poe: [PoeSettingsReader.apiKeyEnvironmentKey: "fixture-key"]
+        case .poe: [PoeProviderDescriptor.spec.environmentKey: "fixture-key"]
         case .clawrouter: [ClawRouterSettingsReader.apiKeyEnvironmentKey: "fixture-key"]
         default: [:]
         }

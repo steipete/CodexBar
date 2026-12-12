@@ -7,25 +7,25 @@ package final class ProcessTermination: @unchecked Sendable {
 
     package init() {}
 
+    package var value: Int32? {
+        self.lock.withLock { self.status }
+    }
+
     package func resolve(_ status: Int32) {
-        let continuation: CheckedContinuation<Int32, Never>?
-        self.lock.lock()
-        self.status = status
-        continuation = self.continuation
-        self.continuation = nil
-        self.lock.unlock()
+        let continuation = self.lock.withLock {
+            self.status = status
+            defer { self.continuation = nil }
+            return self.continuation
+        }
         continuation?.resume(returning: status)
     }
 
     package func wait() async -> Int32 {
         await withCheckedContinuation { continuation in
-            let status: Int32?
-            self.lock.lock()
-            status = self.status
-            if status == nil {
-                self.continuation = continuation
+            let status = self.lock.withLock {
+                self.continuation = self.status == nil ? continuation : nil
+                return self.status
             }
-            self.lock.unlock()
 
             if let status {
                 continuation.resume(returning: status)

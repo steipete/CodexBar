@@ -10,14 +10,6 @@ struct StepFunProviderImplementation: ProviderImplementation {
     }
 
     @MainActor
-    func observeSettings(_ settings: SettingsStore) {
-        _ = settings.stepfunCookieSource
-        _ = settings.stepfunUsername
-        _ = settings.stepfunPassword
-        _ = settings.stepfunToken
-    }
-
-    @MainActor
     func isAvailable(context: ProviderAvailabilityContext) -> Bool {
         // Available if any auth method is configured
         if !context.settings.stepfunUsername.isEmpty, !context.settings.stepfunPassword.isEmpty {
