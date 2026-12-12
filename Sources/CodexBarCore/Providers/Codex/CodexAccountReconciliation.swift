@@ -134,17 +134,38 @@ public struct CodexAccountReconciliationSnapshot: Equatable, Sendable {
     }
 
     public static func == (lhs: CodexAccountReconciliationSnapshot, rhs: CodexAccountReconciliationSnapshot) -> Bool {
-        lhs.storedAccounts.map(AccountIdentity.init) == rhs.storedAccounts.map(AccountIdentity.init)
-            && lhs.activeStoredAccount.map(AccountIdentity.init) == rhs.activeStoredAccount.map(AccountIdentity.init)
+        lhs.storedAccounts.elementsEqual(rhs.storedAccounts, by: { Self.accountsMatch($0, $1) })
+            && self.accountsMatch(lhs.activeStoredAccount, rhs.activeStoredAccount)
             && lhs.liveSystemAccount == rhs.liveSystemAccount
             && lhs.profileHomeAccounts == rhs.profileHomeAccounts
             && lhs.profileHomePaths == rhs.profileHomePaths
-            && lhs.matchingStoredAccountForLiveSystemAccount.map(AccountIdentity.init)
-            == rhs.matchingStoredAccountForLiveSystemAccount.map(AccountIdentity.init)
+            && self.accountsMatch(
+                lhs.matchingStoredAccountForLiveSystemAccount,
+                rhs.matchingStoredAccountForLiveSystemAccount)
             && lhs.activeSource == rhs.activeSource
             && lhs.hasUnreadableAddedAccountStore == rhs.hasUnreadableAddedAccountStore
             && lhs.storedAccountRuntimeIdentities == rhs.storedAccountRuntimeIdentities
             && lhs.storedAccountRuntimeEmails == rhs.storedAccountRuntimeEmails
+    }
+
+    private static func accountsMatch(_ lhs: ManagedCodexAccount?, _ rhs: ManagedCodexAccount?) -> Bool {
+        switch (lhs, rhs) {
+        case (nil, nil):
+            true
+        case let (lhs?, rhs?):
+            lhs.id == rhs.id
+                && lhs.email == rhs.email
+                && lhs.providerAccountID == rhs.providerAccountID
+                && lhs.workspaceLabel == rhs.workspaceLabel
+                && lhs.workspaceAccountID == rhs.workspaceAccountID
+                && lhs.managedHomePath == rhs.managedHomePath
+                && lhs.createdAt == rhs.createdAt
+                && lhs.updatedAt == rhs.updatedAt
+                && lhs.lastAuthenticatedAt == rhs.lastAuthenticatedAt
+                && lhs.authFingerprint == rhs.authFingerprint
+        default:
+            false
+        }
     }
 
     public func runtimeIdentity(for storedAccount: ManagedCodexAccount) -> CodexIdentity {
@@ -161,7 +182,7 @@ public struct CodexAccountReconciliationSnapshot: Equatable, Sendable {
 
     public func runtimeEmail(for storedAccount: ManagedCodexAccount) -> String {
         self.storedAccountRuntimeEmails[storedAccount.id]
-            ?? Self.normalizeEmail(storedAccount.email)
+            ?? ManagedCodexAccount.normalizeEmail(storedAccount.email)
     }
 
     public func runtimeIdentity(for liveSystemAccount: ObservedSystemCodexAccount) -> CodexIdentity {
@@ -184,10 +205,6 @@ public struct CodexAccountReconciliationSnapshot: Equatable, Sendable {
         return normalizedPath
     }
 
-    private static func normalizeEmail(_ email: String) -> String {
-        email.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-    }
-
     private static func uniqueProfileHomeAccounts(
         _ accounts: [ObservedSystemCodexAccount]) -> [ObservedSystemCodexAccount]
     {
@@ -201,7 +218,7 @@ public struct CodexAccountReconciliationSnapshot: Equatable, Sendable {
         return result
     }
 
-    private static func uniqueNormalizedPaths(_ paths: [String]) -> [String] {
+    static func uniqueNormalizedPaths(_ paths: [String]) -> [String] {
         var seen: Set<String> = []
         return paths.compactMap { path in
             guard let normalizedPath = CodexHomeScope.normalizedHomePath(path),
@@ -239,7 +256,7 @@ public struct DefaultCodexAccountReconciler: Sendable {
         self.systemObserver = systemObserver
         self.activeSource = activeSource
         self.baseEnvironment = baseEnvironment
-        self.profileHomePaths = Self.uniqueNormalizedPaths(profileHomePaths)
+        self.profileHomePaths = CodexAccountReconciliationSnapshot.uniqueNormalizedPaths(profileHomePaths)
         self.managedEnvironmentBuilder = managedEnvironmentBuilder
     }
 
@@ -357,7 +374,7 @@ public struct DefaultCodexAccountReconciler: Sendable {
             guard let account = try self.systemObserver.loadSystemAccount(environment: self.baseEnvironment) else {
                 return nil
             }
-            let normalizedEmail = Self.normalizeEmail(account.email)
+            let normalizedEmail = ManagedCodexAccount.normalizeEmail(account.email)
             guard !normalizedEmail.isEmpty else {
                 return nil
             }
@@ -374,14 +391,10 @@ public struct DefaultCodexAccountReconciler: Sendable {
         }
     }
 
-    private static func normalizeEmail(_ email: String) -> String {
-        email.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-    }
-
     private func loadRuntimeAccount(for account: ManagedCodexAccount) -> RuntimeManagedCodexAccount {
         let scopedEnvironment = self.managedEnvironmentBuilder(self.baseEnvironment, account)
         let authBackedAccount = UsageFetcher(environment: scopedEnvironment).loadAuthBackedCodexAccount()
-        let email = Self.normalizeEmail(authBackedAccount.email ?? account.email)
+        let email = ManagedCodexAccount.normalizeEmail(authBackedAccount.email ?? account.email)
         let identity = CodexIdentityMatcher.normalized(authBackedAccount.identity, fallbackEmail: email)
 
         return RuntimeManagedCodexAccount(
@@ -419,16 +432,6 @@ public struct DefaultCodexAccountReconciler: Sendable {
 
     private func runtimeIdentity(for liveSystemAccount: ObservedSystemCodexAccount) -> CodexIdentity {
         CodexIdentityMatcher.normalized(liveSystemAccount)
-    }
-
-    private static func uniqueNormalizedPaths(_ paths: [String]) -> [String] {
-        var seen: Set<String> = []
-        var result: [String] = []
-        for path in paths.compactMap({ CodexHomeScope.normalizedHomePath($0) }) {
-            guard seen.insert(path).inserted else { continue }
-            result.append(path)
-        }
-        return result
     }
 }
 
@@ -507,30 +510,4 @@ public enum CodexIdentityMatcher {
 private struct RuntimeManagedCodexAccount {
     let email: String
     let identity: CodexIdentity
-}
-
-private struct AccountIdentity: Equatable {
-    let id: UUID
-    let email: String
-    let providerAccountID: String?
-    let workspaceLabel: String?
-    let workspaceAccountID: String?
-    let managedHomePath: String
-    let createdAt: TimeInterval
-    let updatedAt: TimeInterval
-    let lastAuthenticatedAt: TimeInterval?
-    let authFingerprint: String?
-
-    init(_ account: ManagedCodexAccount) {
-        self.id = account.id
-        self.email = account.email
-        self.providerAccountID = account.providerAccountID
-        self.workspaceLabel = account.workspaceLabel
-        self.workspaceAccountID = account.workspaceAccountID
-        self.managedHomePath = account.managedHomePath
-        self.createdAt = account.createdAt
-        self.updatedAt = account.updatedAt
-        self.lastAuthenticatedAt = account.lastAuthenticatedAt
-        self.authFingerprint = account.authFingerprint
-    }
 }
