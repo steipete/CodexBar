@@ -181,25 +181,9 @@ public enum GrokWebBillingFetcher {
         endpoint: URL = Self.defaultEndpoint) async throws -> GrokWebBillingSnapshot
     {
         try await self.fetch(
+            authorizationHeader: nil,
             cookieHeader: cookieHeader,
-            credentials: nil,
-            session: transport,
-            endpoint: endpoint)
-    }
-
-    public static func fetch(
-        cookieHeader: String,
-        credentials: GrokCredentials?,
-        session transport: any ProviderHTTPTransport = ProviderHTTPClient.shared,
-        endpoint: URL = Self.defaultEndpoint) async throws -> GrokWebBillingSnapshot
-    {
-        let authorizationHeader = credentials.flatMap { credential in
-            credential.isExpired ? nil : "Bearer \(credential.accessToken)"
-        }
-        return try await self.fetch(
-            authorizationHeader: authorizationHeader,
-            cookieHeader: cookieHeader,
-            principalType: credentials.flatMap { $0.isExpired ? nil : $0.principalType },
+            principalType: nil,
             transport: transport,
             endpoint: endpoint)
     }

@@ -428,17 +428,13 @@ struct TypeSafeCookieStrategyTests {
 
     private static func context(_ source: ProviderCookieSource, header: String? = nil) -> ProviderFetchContext {
         let browser = BrowserDetection(cacheTTL: 0)
-        return ProviderFetchContext(
+        return ProviderFetchTestFixture.make(
             runtime: .cli,
             sourceMode: .web,
-            includeCredits: false,
             webTimeout: 20,
-            webDebugDumpHTML: false,
-            verbose: false,
-            env: [:],
             settings: .make(typesafe: .init(cookieSource: source, manualCookieHeader: header)),
             fetcher: UsageFetcher(),
-            claudeFetcher: TypeSafeCookieStrategyClaudeFetcher(),
+            claudeFetcher: ProviderTestClaudeFetcher(error: ProviderPluginError.script("unused"), debug: "unused"),
             browserDetection: browser)
     }
 }
@@ -451,12 +447,4 @@ private actor RequestLog {
     }
 }
 
-private struct TypeSafeCookieStrategyClaudeFetcher: ClaudeUsageFetching {
-    func detectVersion() -> String? { nil }
-    func loadLatestUsage(model _: String) async throws -> ClaudeUsageSnapshot {
-        throw ProviderPluginError.script("unused")
-    }
-
-    func debugRawProbe(model _: String) async -> String { "unused" }
-}
 #endif

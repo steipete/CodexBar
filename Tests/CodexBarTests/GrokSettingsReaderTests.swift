@@ -5,11 +5,11 @@ import Testing
 struct GrokSettingsReaderTests {
     @Test
     func `normalizes a pasted SuperGrok bearer and rejects cookies`() {
-        #expect(GrokSettingsReader.normalizedOAuthToken("  Bearer abc.def.ghi  ") == "abc.def.ghi")
-        #expect(GrokSettingsReader.normalizedOAuthToken("Cookie: sso=abc") == nil)
-        #expect(GrokSettingsReader.normalizedOAuthToken("sso=abc; sso-rw=def") == nil)
-        #expect(GrokSettingsReader.normalizedOAuthToken("xai-mgmt-key") == nil)
-        #expect(GrokSettingsReader.normalizedOAuthToken("   ") == nil)
+        #expect(GrokCredentialRouting.normalizedOAuthToken("  Bearer abc.def.ghi  ") == "abc.def.ghi")
+        #expect(GrokCredentialRouting.normalizedOAuthToken("Cookie: sso=abc") == nil)
+        #expect(GrokCredentialRouting.normalizedOAuthToken("sso=abc; sso-rw=def") == nil)
+        #expect(GrokCredentialRouting.normalizedOAuthToken("xai-mgmt-key") == nil)
+        #expect(GrokCredentialRouting.normalizedOAuthToken("   ") == nil)
     }
 
     @Test
@@ -164,15 +164,9 @@ struct GrokSettingsReaderTests {
     func `auto tries SuperGrok OAuth before cookies and after the CLI`() async {
         let browserDetection = BrowserDetection(cacheTTL: 0)
         func makeContext(sourceMode: ProviderSourceMode) -> ProviderFetchContext {
-            ProviderFetchContext(
+            ProviderFetchTestFixture.make(
                 runtime: .app,
                 sourceMode: sourceMode,
-                includeCredits: false,
-                webTimeout: 1,
-                webDebugDumpHTML: false,
-                verbose: false,
-                env: [:],
-                settings: nil,
                 fetcher: UsageFetcher(),
                 claudeFetcher: ClaudeUsageFetcher(browserDetection: browserDetection),
                 browserDetection: browserDetection)
