@@ -1197,13 +1197,7 @@ enum MiniMaxUsageParser {
     }
 
     private static func extractFirst(pattern: String, text: String) -> String? {
-        guard let regex = try? NSRegularExpression(pattern: pattern, options: []) else { return nil }
-        let range = NSRange(text.startIndex..<text.endIndex, in: text)
-        guard let match = regex.firstMatch(in: text, options: [], range: range),
-              match.numberOfRanges >= 2,
-              let captureRange = Range(match.range(at: 1), in: text)
-        else { return nil }
-        return String(text[captureRange]).trimmingCharacters(in: .whitespacesAndNewlines)
+        TextParsing.firstCapture(pattern: pattern, text: text)?.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
     private static func extractMatch(pattern: String, text: String) -> [String]? {

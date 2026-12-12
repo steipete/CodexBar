@@ -120,6 +120,7 @@ enum BurnProviderChoice: String, AppEnum {
     case tripo
     case googledeveloper
     case trustedrouter
+    case morse
 
     static let typeDisplayRepresentation = TypeDisplayRepresentation(name: "Provider")
 
@@ -130,7 +131,7 @@ enum BurnProviderChoice: String, AppEnum {
         .azureopenai: DisplayRepresentation(title: "Azure OpenAI"),
         .claude: DisplayRepresentation(title: "Claude"),
         .clinepass: DisplayRepresentation(title: "ClinePass"),
-        .cursor: DisplayRepresentation(title: "Cursor"),
+        .cursor: DisplayRepresentation(title: "Grok Build"),
         .opencode: DisplayRepresentation(title: "OpenCode"),
         .opencodego: DisplayRepresentation(title: "OpenCode Go"),
         .alibaba: DisplayRepresentation(title: "Alibaba"),
@@ -242,6 +243,7 @@ enum BurnProviderChoice: String, AppEnum {
         .tripo: DisplayRepresentation(title: "Tripo"),
         .googledeveloper: DisplayRepresentation(title: "Google Developer Program"),
         .trustedrouter: DisplayRepresentation(title: "TrustedRouter"),
+        .morse: DisplayRepresentation(title: "Morse"),
     ]
 
     var provider: UsageProvider {

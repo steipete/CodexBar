@@ -1,4 +1,15 @@
+import CodexBarCore
+
 struct MenuSessionCoordinator<MenuID: Hashable> {
+    /// Provider choices survive menu lifetimes, but do not create a persisted setting.
+    private(set) var expandedHealthyTailProviders: Set<ProviderInstanceID> = []
+
+    mutating func toggleHealthyTail(for provider: ProviderInstanceID) {
+        if self.expandedHealthyTailProviders.remove(provider) == nil {
+            self.expandedHealthyTailProviders.insert(provider)
+        }
+    }
+
     enum ClosedPreparationPlan: Equatable {
         case none
         case nonDeferred

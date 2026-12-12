@@ -77,7 +77,7 @@ struct UsageBreakdownChartMenuView: View {
                             .foregroundStyle(by: .value(L("Service"), point.service))
                     }
                     if let peak = model.peakPoint {
-                        let capStart = max(peak.creditsUsed - Self.capHeight(maxValue: model.maxCreditsUsed), 0)
+                        let capStart = max(peak.creditsUsed - model.maxCreditsUsed * 0.05, 0)
                         BarMark(
                             x: .value(L("Day"), peak.date, unit: .day),
                             yStart: .value(L("Cap start"), capStart),
@@ -111,40 +111,16 @@ struct UsageBreakdownChartMenuView: View {
                             model.points.count,
                             model.services.count))
                 .chartOverlay { proxy in
-                    GeometryReader { geo in
-                        ZStack(alignment: .topLeading) {
-                            if let rect = self.selectionBandRect(model: model, proxy: proxy, geo: geo) {
-                                Rectangle()
-                                    .fill(Self.selectionBandColor)
-                                    .frame(width: rect.width, height: rect.height)
-                                    .position(x: rect.midX, y: rect.midY)
-                                    .allowsHitTesting(false)
-                            }
-                            MouseLocationReader { location in
-                                self.updateSelection(location: location, model: model, proxy: proxy, geo: geo)
-                            }
-                            .frame(maxWidth: .infinity, maxHeight: .infinity)
-                            .contentShape(Rectangle())
-                        }
-                    }
+                    DailyBarChartOverlay(
+                        proxy: proxy,
+                        dates: model.selectableDayDates,
+                        selectedKey: self.$selectedDayKey)
                 }
 
-                let detail = self.detailLines(model: model)
-                VStack(alignment: .leading, spacing: 0) {
-                    Text(detail.primary)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                        .truncationMode(.tail)
-                        .frame(height: 16, alignment: .leading)
-                    Text(detail.secondary ?? " ")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                        .truncationMode(.tail)
-                        .frame(height: 16, alignment: .leading)
-                        .opacity(detail.secondary == nil ? 0 : 1)
-                }
+                DailyBarChartDetailLines(detail: DailyBarChartDetailLines.detailLines(
+                    dayKey: self.selectedDayKey,
+                    breakdownByDayKey: model.breakdownByDayKey,
+                    primary: { "\($0): \($1)" }))
 
                 LazyVGrid(
                     columns: [GridItem(.adaptive(minimum: 110), alignment: .leading)],
@@ -183,8 +159,7 @@ struct UsageBreakdownChartMenuView: View {
     private struct Model {
         let points: [Point]
         let breakdownByDayKey: [String: OpenAIDashboardDailyBreakdown]
-        let dayDates: [(dayKey: String, date: Date)]
-        let selectableDayDates: [(dayKey: String, date: Date)]
+        let selectableDayDates: [(key: String, date: Date)]
         let peakPoint: (date: Date, creditsUsed: Double)?
         let services: [String]
         let serviceColors: [Color]
@@ -198,8 +173,6 @@ struct UsageBreakdownChartMenuView: View {
             return self.serviceColors[idx]
         }
     }
-
-    private static let selectionBandColor = Color(nsColor: .labelColor).opacity(0.1)
 
     private func summaryMetric(title: String, credits: Double?) -> some View {
         VStack(alignment: .leading, spacing: 1) {
@@ -230,19 +203,15 @@ struct UsageBreakdownChartMenuView: View {
         var breakdownByDayKey: [String: OpenAIDashboardDailyBreakdown] = [:]
         breakdownByDayKey.reserveCapacity(sorted.count)
 
-        var dayDates: [(dayKey: String, date: Date)] = []
-        dayDates.reserveCapacity(sorted.count)
-
-        var selectableDayDates: [(dayKey: String, date: Date)] = []
+        var selectableDayDates: [(key: String, date: Date)] = []
         selectableDayDates.reserveCapacity(sorted.count)
 
         var peak: (date: Date, creditsUsed: Double)?
         var maxCreditsUsed: Double = 0
 
         for day in sorted {
-            guard let date = self.dateFromDayKey(day.day) else { continue }
+            guard let date = DailyBarChartDetailLines.dateFromDayKey(day.day) else { continue }
             breakdownByDayKey[day.day] = day
-            dayDates.append((dayKey: day.day, date: date))
             if day.totalCreditsUsed > 0 {
                 if let cur = peak {
                     if day.totalCreditsUsed > cur.creditsUsed {
@@ -257,7 +226,7 @@ struct UsageBreakdownChartMenuView: View {
             for service in day.services where service.creditsUsed > 0 {
                 points.append(Point(date: date, service: service.service, creditsUsed: service.creditsUsed))
                 if !addedSelectable {
-                    selectableDayDates.append((dayKey: day.day, date: date))
+                    selectableDayDates.append((key: day.day, date: date))
                     addedSelectable = true
                 }
             }
@@ -270,17 +239,12 @@ struct UsageBreakdownChartMenuView: View {
         return Model(
             points: points,
             breakdownByDayKey: breakdownByDayKey,
-            dayDates: dayDates,
             selectableDayDates: selectableDayDates,
             peakPoint: peak,
             services: services,
             serviceColors: colors,
             axisDates: axisDates,
             maxCreditsUsed: maxCreditsUsed)
-    }
-
-    private static func capHeight(maxValue: Double) -> Double {
-        maxValue * 0.05
     }
 
     private static func serviceOrder(from breakdown: [OpenAIDashboardDailyBreakdown]) -> [String] {
@@ -321,8 +285,8 @@ struct UsageBreakdownChartMenuView: View {
 
     private static func axisDates(fromSortedDays sortedDays: [OpenAIDashboardDailyBreakdown]) -> [Date] {
         guard let first = sortedDays.first, let last = sortedDays.last else { return [] }
-        guard let firstDate = self.dateFromDayKey(first.day),
-              let lastDate = self.dateFromDayKey(last.day)
+        guard let firstDate = DailyBarChartDetailLines.dateFromDayKey(first.day),
+              let lastDate = DailyBarChartDetailLines.dateFromDayKey(last.day)
         else {
             return []
         }
@@ -330,106 +294,5 @@ struct UsageBreakdownChartMenuView: View {
             return [firstDate]
         }
         return [firstDate, lastDate]
-    }
-
-    private static func dateFromDayKey(_ key: String) -> Date? {
-        let parts = key.split(separator: "-")
-        guard parts.count == 3,
-              let year = Int(parts[0]),
-              let month = Int(parts[1]),
-              let day = Int(parts[2])
-        else {
-            return nil
-        }
-
-        var comps = DateComponents()
-        comps.calendar = Calendar.current
-        comps.timeZone = TimeZone.current
-        comps.year = year
-        comps.month = month
-        comps.day = day
-        // Noon avoids off-by-one-day shifts if anything ends up interpreted in UTC.
-        comps.hour = 12
-        return comps.date
-    }
-
-    private func selectionBandRect(model: Model, proxy: ChartProxy, geo: GeometryProxy) -> CGRect? {
-        guard let key = self.selectedDayKey else { return nil }
-        guard let index = model.selectableDayDates.firstIndex(where: { $0.dayKey == key }) else { return nil }
-        guard let geometry = self.hoverGeometry(model: model, proxy: proxy, geo: geo) else { return nil }
-        return geometry.bars[index].frame
-    }
-
-    private func updateSelection(
-        location: CGPoint?,
-        model: Model,
-        proxy: ChartProxy,
-        geo: GeometryProxy)
-    {
-        guard let location else {
-            if self.selectedDayKey != nil {
-                self.selectedDayKey = nil
-            }
-            return
-        }
-
-        guard let geometry = self.hoverGeometry(model: model, proxy: proxy, geo: geo),
-              let selection = ChartBarHoverSelection.selection(
-                  at: location,
-                  plotFrame: geometry.plotFrame,
-                  bars: geometry.bars)
-        else { return }
-        let key = model.selectableDayDates[selection.index].dayKey
-
-        if self.selectedDayKey != key {
-            self.selectedDayKey = key
-        }
-    }
-
-    private func hoverGeometry(
-        model: Model,
-        proxy: ChartProxy,
-        geo: GeometryProxy) -> (plotFrame: CGRect, bars: [ChartBarHoverSelection.Bar])?
-    {
-        guard let plotAnchor = proxy.plotFrame else { return nil }
-        let plotFrame = geo[plotAnchor]
-        guard let bars = ChartBarHoverSelection.calendarDayBars(
-            dates: model.selectableDayDates.map(\.date),
-            plotFrame: plotFrame,
-            position: { proxy.position(forX: $0) })
-        else { return nil }
-        return (plotFrame, bars)
-    }
-
-    private func detailLines(model: Model) -> (primary: String, secondary: String?) {
-        guard let key = self.selectedDayKey,
-              let day = model.breakdownByDayKey[key],
-              let date = Self.dateFromDayKey(key)
-        else {
-            return (L("Hover a bar for details"), nil)
-        }
-
-        let dayLabel = date.formatted(.dateTime.month(.abbreviated).day())
-        let total = day.totalCreditsUsed.formatted(.number.precision(.fractionLength(0...2)))
-        if day.services.isEmpty {
-            return ("\(dayLabel): \(total)", nil)
-        }
-        if day.services.count <= 1, let first = day.services.first {
-            let used = first.creditsUsed.formatted(.number.precision(.fractionLength(0...2)))
-            return ("\(dayLabel): \(used)", first.service)
-        }
-
-        let services = day.services
-            .sorted { lhs, rhs in
-                if lhs.creditsUsed == rhs.creditsUsed {
-                    return lhs.service < rhs.service
-                }
-                return lhs.creditsUsed > rhs.creditsUsed
-            }
-            .prefix(3)
-            .map { "\($0.service) \($0.creditsUsed.formatted(.number.precision(.fractionLength(0...2))))" }
-            .joined(separator: " · ")
-
-        return ("\(dayLabel): \(total)", services)
     }
 }

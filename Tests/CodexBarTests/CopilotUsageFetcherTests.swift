@@ -4,6 +4,26 @@ import Testing
 
 struct CopilotUsageFetcherTests {
     @Test
+    func `token billing overage cannot appear as unused quota or zero credit progress`() throws {
+        let data = Data("""
+        {"copilot_plan":"individual","token_based_billing":true,"quota_reset_date":"2026-12-01",
+         "quota_snapshots":{
+           "premium_interactions":{"entitlement":1500,"remaining":1500,"quota_remaining":1500,
+             "percent_remaining":100,"credits_used":0,"overage_count":100,
+             "quota_id":"premium_interactions","unlimited":false,"token_based_billing":true},
+           "chat":{"unlimited":true,"credits_used":0}}}
+        """.utf8)
+        let response = try JSONDecoder().decode(CopilotUsageResponse.self, from: data)
+        let usage = try CopilotUsageFetcher(token: "fixture-token", seatEntitlement: 7000).snapshot(from: response)
+
+        #expect(usage.primary == nil)
+        #expect(usage.secondary == nil)
+        #expect(usage.detailRow(id: CopilotCreditDetailRows.seatRowID) == nil)
+        #expect(usage.copilotMeteredZeroCredits == false)
+        #expect(usage.detailRow(label: "Status")?.value == "Unavailable")
+    }
+
+    @Test
     func `ended subscription explains why quotas are unavailable`() async throws {
         let transport = ProviderHTTPTransportStub { request in
             let url = try #require(request.url)

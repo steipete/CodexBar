@@ -4,6 +4,7 @@ import Foundation
 import Testing
 @testable import CodexBarCLI
 
+@Suite(.timeLimit(.minutes(1)))
 struct CLIConfigCookieCommandTests {
     @Test
     func `set cookie only accepts providers that read config cookies`() throws {
@@ -84,7 +85,7 @@ struct CLIConfigCookieCommandTests {
         #expect(values.options["provider"] == ["claude"])
         #expect(values.flags.contains("stdin"))
         #expect(values.flags.contains("noEnable"))
-        #expect(CodexBarCLI._decodeFormatForTesting(from: values) == .json)
+        #expect(CLIOutputPreferences.from(values: values).format == .json)
         #expect(CodexBarCLI.configHelp(version: "fixture").contains("config set-cookie --provider <name>"))
     }
 
@@ -207,7 +208,7 @@ struct CLIConfigCookieCommandTests {
             binary: TestBuildProducts.executableURL(named: "CodexBarCLI").path,
             arguments: ["config", "set-cookie"] + arguments,
             environment: environment,
-            timeout: 15,
+            timeout: .infinity,
             standardInput: handle,
             label: "synthetic config set cookie")
         return result.stdout

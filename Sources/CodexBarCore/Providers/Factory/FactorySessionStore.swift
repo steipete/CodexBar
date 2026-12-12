@@ -68,11 +68,6 @@ public actor FactorySessionStore {
         try? FileManager.default.removeItem(at: self.fileURL)
     }
 
-    public func hasValidSession() -> Bool {
-        self.loadFromDiskIfNeeded()
-        return !self.sessionCookies.isEmpty || self.bearerToken != nil || self.refreshToken != nil
-    }
-
     func resetInMemoryForTesting() {
         self.sessionCookies = []
         self.bearerToken = nil

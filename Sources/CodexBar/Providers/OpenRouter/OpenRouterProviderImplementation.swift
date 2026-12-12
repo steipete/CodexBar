@@ -10,12 +10,6 @@ struct OpenRouterProviderImplementation: ProviderImplementation {
     }
 
     @MainActor
-    func observeSettings(_ settings: SettingsStore) {
-        _ = settings[providerConfig: .openrouter, field: .apiKey]
-        _ = settings[providerConfig: .openrouter, field: .endpoint]
-    }
-
-    @MainActor
     func settingsSnapshot(context: ProviderSettingsSnapshotContext) -> ProviderSettingsSnapshotContribution? {
         ProviderDescriptorRegistry.descriptor(for: self.id).settingsSection.credentialContribution(
             context: ProviderCredentialSettingsContext(

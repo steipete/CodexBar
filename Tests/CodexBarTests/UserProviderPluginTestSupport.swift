@@ -1,5 +1,4 @@
 #if canImport(JavaScriptCore)
-import AppKit
 import Foundation
 import Testing
 @testable import CodexBarCore
@@ -70,17 +69,6 @@ extension UserProviderPluginTests {
                 httpVersion: nil,
                 headerFields: headers)!
             return (Data(response.body.utf8), httpResponse)
-        }
-    }
-
-    @MainActor
-    final class PluginMenuProofCanvas: NSView {
-        override var isFlipped: Bool {
-            true
-        }
-
-        override var fittingSize: NSSize {
-            self.frame.size
         }
     }
 

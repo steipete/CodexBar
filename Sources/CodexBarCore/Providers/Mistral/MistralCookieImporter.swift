@@ -91,22 +91,6 @@ public enum MistralCookieImporter {
             includeExpired: false,
             referenceDate: referenceDate)
     }
-
-    public static func hasSession(
-        browserDetection: BrowserDetection,
-        preferredBrowsers: [Browser]? = nil,
-        logger: ((String) -> Void)? = nil) -> Bool
-    {
-        do {
-            _ = try self.importSession(
-                browserDetection: browserDetection,
-                preferredBrowsers: preferredBrowsers,
-                logger: logger)
-            return true
-        } catch {
-            return false
-        }
-    }
 }
 
 enum MistralCookieImportError: LocalizedError {

@@ -1,3 +1,4 @@
+import CodexBarCore
 import Foundation
 import Testing
 @testable import CodexBar
@@ -172,6 +173,93 @@ struct QuotaBurndownChartMenuViewTests {
         let view = QuotaBurndownChartMenuView(
             provider: .codex,
             histories: [history],
+            width: 400,
+            referenceDate: now)
+
+        #expect(!view.hasSeries)
+    }
+
+    @Test
+    func `antigravity structured families render separate burndown lanes`() {
+        let now = Date(timeIntervalSince1970: 1_700_000_000)
+        let gemini5hReset = now.addingTimeInterval(3 * 3600)
+        let geminiWeeklyReset = now.addingTimeInterval(3 * 86400)
+        let claudeWeeklyReset = now.addingTimeInterval(5 * 86400)
+        let histories = [
+            PlanUtilizationSeriesHistory(
+                name: .session,
+                windowMinutes: 300,
+                entries: [
+                    .init(capturedAt: now.addingTimeInterval(-3600), usedPercent: 10, resetsAt: gemini5hReset),
+                    .init(capturedAt: now, usedPercent: 25, resetsAt: gemini5hReset),
+                ]),
+            PlanUtilizationSeriesHistory(
+                name: .weekly,
+                windowMinutes: 10080,
+                entries: [
+                    .init(capturedAt: now.addingTimeInterval(-86400), usedPercent: 20, resetsAt: geminiWeeklyReset),
+                    .init(capturedAt: now, usedPercent: 42, resetsAt: geminiWeeklyReset),
+                ]),
+            PlanUtilizationSeriesHistory(
+                name: .antigravityClaudeGPTSession,
+                windowMinutes: 300,
+                entries: [
+                    .init(capturedAt: now, usedPercent: 0, resetsAt: nil),
+                ]),
+            PlanUtilizationSeriesHistory(
+                name: .antigravityClaudeGPTWeekly,
+                windowMinutes: 10080,
+                entries: [
+                    .init(capturedAt: now.addingTimeInterval(-86400), usedPercent: 30, resetsAt: claudeWeeklyReset),
+                    .init(capturedAt: now, usedPercent: 50, resetsAt: claudeWeeklyReset),
+                ]),
+        ]
+
+        let view = QuotaBurndownChartMenuView(
+            provider: .antigravity,
+            histories: histories,
+            width: 400,
+            referenceDate: now)
+
+        #expect(view._seriesTitlesForTesting == [
+            "session:300": "5h",
+            "weekly:10080": L("Weekly"),
+            "antigravityClaudeGPTWeekly:10080": "Claude/GPT",
+        ])
+        #expect(view._seriesRemainingForTesting == [
+            "session:300": 75,
+            "weekly:10080": 58,
+            "antigravityClaudeGPTWeekly:10080": 50,
+        ])
+        #expect(view._seriesSampleCountsForTesting == [
+            "session:300": 2,
+            "weekly:10080": 2,
+            "antigravityClaudeGPTWeekly:10080": 2,
+        ])
+    }
+
+    @Test
+    func `antigravity pool observations suppress burndown`() {
+        let now = Date(timeIntervalSince1970: 1_700_000_000)
+        let poolSnapshot = UsageSnapshot(
+            primary: .init(
+                usedPercent: 40,
+                windowMinutes: nil,
+                resetsAt: now.addingTimeInterval(3600),
+                resetDescription: nil),
+            secondary: nil,
+            updatedAt: now)
+        let histories = [
+            PlanUtilizationSeriesHistory(
+                name: .weekly,
+                windowMinutes: 10080,
+                entries: [.init(capturedAt: now, usedPercent: 40, resetsAt: now.addingTimeInterval(86400))]),
+        ]
+
+        let view = QuotaBurndownChartMenuView(
+            provider: .antigravity,
+            histories: histories,
+            snapshot: poolSnapshot,
             width: 400,
             referenceDate: now)
 

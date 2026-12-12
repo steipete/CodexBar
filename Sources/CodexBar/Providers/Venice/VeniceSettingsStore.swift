@@ -33,7 +33,7 @@ extension SettingsStore {
     private static func veniceUsageDataSource(from source: ProviderSourceMode?) -> VeniceUsageDataSource {
         guard let source else { return .auto }
         switch source {
-        case .auto:
+        case .auto, .statusline:
             return .auto
         case .api:
             return .api

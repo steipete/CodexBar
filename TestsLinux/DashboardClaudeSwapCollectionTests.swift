@@ -21,8 +21,7 @@ struct DashboardClaudeSwapCollectionTests {
             providerDeadline: nil,
             providerOperations: operations,
             includeAllCodexAccounts: expanded,
-            includeAllAccounts: expanded,
-            persistCLISessions: false)
+            includeAllAccounts: expanded)
         let usage = try JSONDecoder().decode(
             OAuthUsageResponse.self, from: Data(#"{"five_hour":{"utilization":25}}"#.utf8))
         let output = try await CodexBarCLI.serveUsageOutput(
