@@ -95,24 +95,13 @@ extension CodexAccountScopedRefreshTests {
         case .emailOnly, .unresolved:
             nil
         }
-        return ObservedSystemCodexAccount(
-            email: email,
-            workspaceAccountID: workspaceAccountID,
-            codexHomePath: "/Users/test/.codex",
-            observedAt: Date(),
-            identity: identity)
+        return CodexAccountTestFixtures.live(email: email, workspaceAccountID: workspaceAccountID, identity: identity)
     }
 
     func codexSnapshot(email: String, usedPercent: Double) -> UsageSnapshot {
-        UsageSnapshot(
-            primary: RateWindow(usedPercent: usedPercent, windowMinutes: 300, resetsAt: nil, resetDescription: nil),
-            secondary: nil,
-            updatedAt: Date(),
-            identity: ProviderIdentitySnapshot(
-                providerID: .codex,
-                accountEmail: email,
-                accountOrganization: nil,
-                loginMethod: "Pro"))
+        CodexAccountTestFixtures.usage(
+            usedPercent: usedPercent,
+            identity: CodexAccountTestFixtures.identity(email: email, loginMethod: "Pro"))
     }
 
     func credits(remaining: Double) -> CreditsSnapshot {
@@ -161,13 +150,10 @@ extension CodexAccountScopedRefreshTests {
         settings.codexActiveSource = .liveSystem
 
         let managedAccountID = try #require(UUID(uuidString: "AAAAAAAA-BBBB-CCCC-DDDD-111111111111"))
-        let managedAccount = ManagedCodexAccount(
+        let managedAccount = CodexAccountTestFixtures.managed(
             id: managedAccountID,
             email: "managed@example.com",
-            managedHomePath: "/tmp/managed-home",
-            createdAt: 1,
-            updatedAt: 2,
-            lastAuthenticatedAt: 2)
+            managedHomePath: "/tmp/managed-home")
         let storeURL = try self.makeManagedAccountStoreURL(accounts: [managedAccount])
         defer {
             settings._test_managedCodexAccountStoreURL = nil
@@ -523,12 +509,9 @@ extension CodexAccountScopedRefreshTests {
         resetCredits: CodexRateLimitResetCreditsSnapshot? = nil,
         dataConfidence: UsageDataConfidence = .unknown) -> UsageSnapshot
     {
-        UsageSnapshot(
-            primary: RateWindow(
-                usedPercent: sessionUsedPercent,
-                windowMinutes: 300,
-                resetsAt: updatedAt.addingTimeInterval(4 * 60 * 60),
-                resetDescription: nil),
+        CodexAccountTestFixtures.usage(
+            usedPercent: sessionUsedPercent,
+            resetsAt: updatedAt.addingTimeInterval(4 * 60 * 60),
             secondary: weeklyUsedPercent.map {
                 RateWindow(
                     usedPercent: $0,
@@ -538,11 +521,7 @@ extension CodexAccountScopedRefreshTests {
             },
             codexResetCredits: resetCredits,
             updatedAt: updatedAt,
-            identity: ProviderIdentitySnapshot(
-                providerID: .codex,
-                accountEmail: email,
-                accountOrganization: nil,
-                loginMethod: "Pro"),
+            identity: CodexAccountTestFixtures.identity(email: email, loginMethod: "Pro"),
             dataConfidence: dataConfidence)
     }
 
@@ -587,17 +566,14 @@ extension CodexAccountScopedRefreshTests {
             plan: "Pro",
             accountId: workspaceID)
         let fingerprint = try #require(CodexAuthFingerprint.fingerprint(homePath: homeURL.path))
-        return ManagedCodexAccount(
+        return CodexAccountTestFixtures.managed(
             id: id,
             email: email,
             providerAccountID: workspaceID,
             workspaceLabel: workspaceLabel,
             workspaceAccountID: workspaceID,
             authFingerprint: fingerprint,
-            managedHomePath: homeURL.path,
-            createdAt: 1,
-            updatedAt: 2,
-            lastAuthenticatedAt: 2)
+            managedHomePath: homeURL.path)
     }
 
     func seedCodexWeeklyPublicationState(

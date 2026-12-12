@@ -15,24 +15,19 @@ struct CodexManagedRemoteOwnerReconciliationTests {
             email: "member@example.com",
             accountID: "auth-default")
         let fingerprint = try #require(CodexAuthFingerprint.fingerprint(homePath: managedHome.path))
-        let stored = ManagedCodexAccount(
-            id: UUID(),
+        let stored = CodexAccountTestFixtures.managed(
             email: "member@example.com",
             providerAccountID: "selected-workspace",
             workspaceLabel: "Selected",
             workspaceAccountID: nil,
             authFingerprint: fingerprint,
             managedHomePath: managedHome.path,
-            createdAt: 1,
-            updatedAt: 2,
             lastAuthenticatedAt: 3)
-        let live = ObservedSystemCodexAccount(
+        let live = CodexAccountTestFixtures.live(
             email: "member@example.com",
             workspaceLabel: "Default",
             workspaceAccountID: "auth-default",
             authFingerprint: fingerprint,
-            codexHomePath: "/Users/test/.codex",
-            observedAt: Date(),
             identity: .providerAccount(id: "auth-default"))
         let reconciler = DefaultCodexAccountReconciler(
             storeLoader: { ManagedCodexAccountSet(version: 1, accounts: [stored]) },
@@ -67,13 +62,10 @@ struct CodexManagedRemoteOwnerReconciliationTests {
             homeURL: managedHome,
             email: "member@example.com",
             accountID: "auth-default")
-        let stored = ManagedCodexAccount(
-            id: UUID(),
+        let stored = CodexAccountTestFixtures.managed(
             email: "member@example.com",
             providerAccountID: "selected-workspace",
             managedHomePath: managedHome.path,
-            createdAt: 1,
-            updatedAt: 2,
             lastAuthenticatedAt: 3)
         let reconciler = DefaultCodexAccountReconciler(
             storeLoader: { ManagedCodexAccountSet(version: 1, accounts: [stored]) },
@@ -114,13 +106,10 @@ struct CodexManagedRemoteOwnerReconciliationTests {
             homeURL: managedHome,
             email: "member@example.com",
             accountID: nil)
-        let stored = ManagedCodexAccount(
-            id: UUID(),
+        let stored = CodexAccountTestFixtures.managed(
             email: "member@example.com",
             workspaceAccountID: "selected-workspace",
             managedHomePath: managedHome.path,
-            createdAt: 1,
-            updatedAt: 2,
             lastAuthenticatedAt: 3)
         let reconciler = DefaultCodexAccountReconciler(
             storeLoader: { ManagedCodexAccountSet(version: 1, accounts: [stored]) },

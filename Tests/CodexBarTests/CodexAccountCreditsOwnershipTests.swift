@@ -10,12 +10,10 @@ extension CodexAccountScopedRefreshTests {
         let settings = self.makeSettingsStore(
             suite: "CodexAccountScopedRefreshTests-credits-provider-fingerprint-rotation")
         settings.refreshFrequency = .manual
-        settings._test_liveSystemCodexAccount = ObservedSystemCodexAccount(
+        settings._test_liveSystemCodexAccount = CodexAccountTestFixtures.live(
             email: "alpha@example.com",
             workspaceAccountID: "acct-alpha",
             authFingerprint: "old-token-material",
-            codexHomePath: "/Users/test/.codex",
-            observedAt: Date(),
             identity: .providerAccount(id: "acct-alpha"))
 
         let store = self.makeUsageStore(settings: settings)
@@ -28,12 +26,10 @@ extension CodexAccountScopedRefreshTests {
         }
         defer { store._test_codexCreditsLoaderOverride = nil }
 
-        settings._test_liveSystemCodexAccount = ObservedSystemCodexAccount(
+        settings._test_liveSystemCodexAccount = CodexAccountTestFixtures.live(
             email: "alpha@example.com",
             workspaceAccountID: "acct-alpha",
             authFingerprint: "new-token-material",
-            codexHomePath: "/Users/test/.codex",
-            observedAt: Date(),
             identity: .providerAccount(id: "acct-alpha"))
 
         await store.refreshCreditsIfNeeded()
