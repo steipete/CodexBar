@@ -450,6 +450,7 @@ public enum UsageFormatter {
             cleaned.removeSubrange(trailing)
         }
 
+        if cleaned == "gpt-6.3-astra" || cleaned == "openai/gpt-6.3-astra" { return "GPT-6.3 Astra" }
         return cleaned.isEmpty ? raw : cleaned
     }
 
