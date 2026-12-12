@@ -51,8 +51,19 @@ struct ClaudeWatchdogTests {
 
         let harnessFile = directory.appendingPathComponent("harness.txt")
         let harnessScript = directory.appendingPathComponent("harness.sh")
+        // Another parallel probe can have an inheritable PTY or pipe open during this spawn.
+        let unrelatedPipe = Pipe()
+        let unrelatedDescriptor = fcntl(unrelatedPipe.fileHandleForReading.fileDescriptor, F_DUPFD, 64)
+        try #require(unrelatedDescriptor >= 0)
+        defer { close(unrelatedDescriptor) }
+        let descriptorResult = directory.appendingPathComponent("descriptor.txt")
         try """
         #!/bin/sh
+        if [ -e /dev/fd/\(unrelatedDescriptor) ]; then
+          printf 'inherited\\n' > '\(descriptorResult.path)'
+        else
+          printf 'closed\\n' > '\(descriptorResult.path)'
+        fi
         /bin/sleep 30 &
         sibling=$!
         '\(watchdogURL.path)' -- '\(childScript.path)' &
@@ -74,7 +85,9 @@ struct ClaudeWatchdogTests {
         var attr: posix_spawnattr_t?
         #expect(posix_spawnattr_init(&attr) == 0)
         defer { posix_spawnattr_destroy(&attr) }
-        #expect(posix_spawnattr_setflags(&attr, Int16(POSIX_SPAWN_SETPGROUP | POSIX_SPAWN_SETSIGMASK)) == 0)
+        #expect(posix_spawnattr_setflags(
+            &attr,
+            Int16(POSIX_SPAWN_SETPGROUP | POSIX_SPAWN_SETSIGMASK | POSIX_SPAWN_CLOEXEC_DEFAULT)) == 0)
         #expect(posix_spawnattr_setpgroup(&attr, 0) == 0)
         var emptyMask = sigset_t()
         sigemptyset(&emptyMask)
@@ -110,6 +123,7 @@ struct ClaudeWatchdogTests {
             .compactMap { pid_t($0) }
         #expect(harnessParts.count == 2)
         #expect(childParts.count == 2)
+        #expect(try String(contentsOf: descriptorResult, encoding: .utf8) == "closed\n")
 
         let siblingPID = try #require(harnessParts.first)
         let watchdogPID = try #require(harnessParts.last)
@@ -135,6 +149,7 @@ struct ClaudeWatchdogTests {
             try await Task.sleep(for: .milliseconds(25))
         }
         #expect(reapedHarness == harnessPID)
+        try #require(harnessStatus == 143 << 8, "Harness wait status: \(harnessStatus)")
         let resultParts = try String(
             contentsOf: directory.appendingPathComponent("result.txt"),
             encoding: .utf8)

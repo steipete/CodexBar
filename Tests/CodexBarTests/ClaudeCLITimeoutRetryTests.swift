@@ -3,7 +3,7 @@ import Testing
 @testable import CodexBar
 @testable import CodexBarCore
 
-@Suite(.serialized)
+@Suite(.serialized, ClaudeOAuthDefaultsFixtures())
 struct ClaudeCLITimeoutRetryTests {
     private actor AttemptRecorder {
         private var count = 0
@@ -276,6 +276,9 @@ struct ClaudeCLITimeoutRetryTests {
         ClaudeCLIRateLimitGate.resetForTesting()
         defer { ClaudeCLIRateLimitGate.resetForTesting() }
         ClaudeCLIRateLimitGate.recordRateLimit()
+        ClaudeOAuthKeychainPromptPreference.withApplicationUserDefaultsOverrideForTesting(InMemoryUserDefaults()) {
+            ClaudeCLIRateLimitGate.recordSuccess()
+        }
 
         let attempts = AttemptRecorder()
         let fetcher = ClaudeUsageFetcher(

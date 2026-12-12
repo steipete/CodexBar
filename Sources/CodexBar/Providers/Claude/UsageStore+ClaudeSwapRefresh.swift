@@ -97,6 +97,7 @@ extension UsageStore {
             let list = try await ClaudeSwapAccountReader.readAccountList(
                 executablePath: executablePath,
                 source: source)
+            self._test_claudeSwapAccountListDidLoad?()
             // Finish the pending history load before validating and publishing this source's response.
             if !self.planUtilizationHistoryLoaded {
                 _ = await self.planUtilizationHistoryLoadTask?.result
