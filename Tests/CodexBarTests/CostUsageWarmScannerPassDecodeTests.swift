@@ -304,7 +304,7 @@ extension CostUsageWarmScannerPassDecodeTests {
 }
 
 extension CostUsageStore {
-    fileprivate func rejectSaveCommitForTesting(_ reject: Bool = true) -> Bool {
+    func rejectSaveCommitForTesting(_ reject: Bool = true) -> Bool {
         self.withDatabase(default: false) { database in
             guard reject else { return sqlite3_set_authorizer(database, nil, nil) == SQLITE_OK }
             return sqlite3_set_authorizer(

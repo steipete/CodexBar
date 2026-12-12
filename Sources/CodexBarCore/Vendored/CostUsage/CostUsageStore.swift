@@ -1118,6 +1118,19 @@ extension CostUsageStore {
         guard result == SQLITE_DONE else { throw StoreError.sqlite(result) }
     }
 
+    /// Executes a DML statement and returns its direct `sqlite3_changes` count, or `nil`
+    /// when `sqlite3_total_changes64` advanced by a different amount (e.g. a trigger or cascade).
+    static func stepDoneCountingDirectChanges(
+        _ statement: OpaquePointer,
+        database: OpaquePointer) throws -> Int64?
+    {
+        let before = sqlite3_total_changes64(database)
+        try self.stepDone(statement, database: database)
+        let direct = Int64(sqlite3_changes(database))
+        let total = sqlite3_total_changes64(database) - before
+        return total == direct ? direct : nil
+    }
+
     static func scalarInt(_ database: OpaquePointer, _ sql: String) throws -> Int64 {
         let statement = try self.prepare(database, sql)
         defer { sqlite3_finalize(statement) }

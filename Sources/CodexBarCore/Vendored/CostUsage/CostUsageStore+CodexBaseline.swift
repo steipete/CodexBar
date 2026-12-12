@@ -94,6 +94,16 @@ extension CostUsageStore {
         let hasTokenSnapshots: Bool
     }
 
+    enum PersistedFileResult {
+        case unchanged
+        case written(PersistedFileUpdate, expectedChanges: Int64?)
+        case failed
+    }
+
+    struct SingletonWriteOutcome {
+        let expectedChanges: Int64?
+    }
+
     struct RetainedSaveAccumulator {
         var filesByPath: [String: CostUsageStoreFile]
         var decodedFiles: [String: CostUsageFileUsage]
@@ -101,11 +111,13 @@ extension CostUsageStore {
         var rowCounts: [String: Int]
         var unloadedPaths: Set<String>
         var mutatedFiles: Bool
+        var expectedStamp: DatabaseStamp?
 
         init(
             baseline: CodexDecodedBaseline,
             previousFilesByPath: [String: CostUsageStoreFile],
-            removedPaths: [String])
+            removedPaths: [String],
+            hasOpenCodeLocalHistory: Bool)
         {
             self.filesByPath = previousFilesByPath
             self.decodedFiles = baseline.decoded.files
@@ -113,6 +125,11 @@ extension CostUsageStore {
             self.rowCounts = baseline.persistence.rowCounts
             self.unloadedPaths = baseline.unloadedTokenSnapshotPaths
             self.mutatedFiles = !removedPaths.isEmpty
+            // Certify retained state only when every SQLite row change in this transaction
+            // has an exact expected count (no ON DELETE CASCADE from removed files and no
+            // OpenCode delta merges).
+            self.expectedStamp = (!baseline.tokenSnapshotsLoaded && !hasOpenCodeLocalHistory && removedPaths.isEmpty)
+                ? baseline.stamp : nil
             for path in removedPaths {
                 self.filesByPath.removeValue(forKey: path)
                 self.decodedFiles.removeValue(forKey: path)
@@ -122,7 +139,15 @@ extension CostUsageStore {
             }
         }
 
-        mutating func record(_ update: PersistedFileUpdate, path: String) {
+        mutating func recordExpectedChanges(_ delta: Int64?) {
+            if let delta {
+                self.expectedStamp?.totalChanges += delta
+            } else {
+                self.expectedStamp = nil
+            }
+        }
+
+        mutating func record(_ update: PersistedFileUpdate, path: String, expectedChanges: Int64?) {
             self.mutatedFiles = true
             self.filesByPath[path] = update.file
             self.decodedFiles[path] = update.decodedUsage
@@ -133,6 +158,7 @@ extension CostUsageStore {
             } else {
                 self.unloadedPaths.remove(path)
             }
+            self.recordExpectedChanges(expectedChanges)
         }
 
         func makeBaseline(
@@ -226,7 +252,7 @@ extension CostUsageStore {
         cache: CostUsageCache,
         baseline: CodexDecodedBaseline,
         previous: CodexPersistenceState,
-        hasOpenCodeLocalHistory: Bool) -> [CostUsageStoreDayAggregate]?
+        hasOpenCodeLocalHistory: Bool) -> (aggregates: [CostUsageStoreDayAggregate], expectedChanges: Int64?)?
     {
         let after = Self.globalAggregates(cache: cache, recorder: self.scopedReadWorkRecorderForTesting)
         if hasOpenCodeLocalHistory {
@@ -240,35 +266,87 @@ extension CostUsageStore {
                 }
                 return true
             }
-            return ok ? after : nil
+            return ok ? (after, nil) : nil
         }
-        let ok = self.withDatabase(default: false) { database in
-            try Self.updateDayAggregates(
+        let result: (ok: Bool, expectedChanges: Int64) = self.withDatabase(default: (false, 0)) { database in
+            let changes = try Self.updateDayAggregates(
                 database,
                 previous: previous.dayAggregates,
                 current: after,
                 home: self.home)
-            return true
+            return (true, changes)
         }
-        return ok ? after : nil
+        return result.ok ? (after, result.expectedChanges) : nil
     }
 
     func persistSaveSingletons(
         metadata: CostUsageStoreMetadata,
         cache: CostUsageCache,
-        baseline: CodexDecodedBaseline)
+        baseline: CodexDecodedBaseline) -> SingletonWriteOutcome?
     {
-        _ = self.setMetadata(metadata)
+        let metadataResult = self.setSingletonCountingChanges(metadata, table: "scan_metadata")
+        guard metadataResult.ok else { return nil }
+        var expectedChanges = metadataResult.expectedChanges
         if cache.codexSessionDiscovery == nil
             || cache.codexSessionDiscovery != baseline.decoded.codexSessionDiscovery
         {
-            _ = self.setDiscoveryState(Self.discoveryState(cache.codexSessionDiscovery))
+            let discoveryResult = self.setSingletonCountingChanges(
+                Self.discoveryState(cache.codexSessionDiscovery),
+                table: "discovery_state")
+            guard discoveryResult.ok else { return nil }
+            expectedChanges = Self.combineExpectedChanges(expectedChanges, discoveryResult.expectedChanges)
         }
         if cache.codexActiveLookbackState == nil
             || cache.codexActiveLookbackState != baseline.decoded.codexActiveLookbackState
         {
-            _ = self.setLookbackState(Self.lookbackState(cache.codexActiveLookbackState))
+            let lookbackResult = self.setSingletonCountingChanges(
+                Self.lookbackState(cache.codexActiveLookbackState),
+                table: "lookback_state")
+            guard lookbackResult.ok else { return nil }
+            expectedChanges = Self.combineExpectedChanges(expectedChanges, lookbackResult.expectedChanges)
         }
+        return SingletonWriteOutcome(expectedChanges: expectedChanges)
+    }
+
+    static func combineExpectedChanges(_ lhs: Int64?, _ rhs: Int64?) -> Int64? {
+        guard let lhs, let rhs else { return nil }
+        return lhs + rhs
+    }
+
+    func persistBuffers(path: String, usage: CostUsageFileUsage) -> (ok: Bool, expectedChanges: Int64?) {
+        var expectedChanges: Int64? = 0
+        let evidence: [(CostUsageStoreBufferedLineKind, Data?)] = [
+            (.sourcePricingEvidence, usage.codexPendingSourcePricing.flatMap { try? JSONEncoder().encode($0) }),
+            (.sourcePricingAnchor, usage.codexPendingSourcePricingAnchor.flatMap { try? JSONEncoder().encode($0) }),
+            (.pricingEvidence, usage.codexPendingPricing.flatMap { try? JSONEncoder().encode($0) }),
+        ]
+        for (kind, payload) in evidence {
+            let result = self.replaceBufferedLinesCountingChanges(path: path, kind: kind, lines: payload.map {
+                [CostUsageStoreBufferedLine(path: path, kind: kind, lineIndex: 0, payload: $0)]
+            } ?? [])
+            guard result.ok else { return (false, nil) }
+            expectedChanges = Self.combineExpectedChanges(expectedChanges, result.expectedChanges)
+        }
+        let pairs: [(CostUsageStoreBufferedLineKind, [CostUsageScanner.CodexBufferedFastLine]?)] = [
+            (.subagent, usage.codexBufferedSubagentLines),
+            (.unresolvedFork, usage.codexBufferedUnresolvedForkLines),
+        ]
+        for (kind, source) in pairs {
+            let lines = (source ?? []).enumerated().compactMap { index, line -> CostUsageStoreBufferedLine? in
+                guard let payload = try? JSONEncoder().encode(line) else { return nil }
+                return CostUsageStoreBufferedLine(
+                    path: path,
+                    kind: kind,
+                    lineIndex: index,
+                    ordinal: nil,
+                    endOffset: nil,
+                    payload: payload)
+            }
+            let result = self.replaceBufferedLinesCountingChanges(path: path, kind: kind, lines: lines)
+            guard result.ok else { return (false, nil) }
+            expectedChanges = Self.combineExpectedChanges(expectedChanges, result.expectedChanges)
+        }
+        return (true, expectedChanges)
     }
 
     func loadCodexScan(calendar: Calendar) -> CostUsageStoreLoad {

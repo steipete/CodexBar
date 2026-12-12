@@ -258,4 +258,174 @@ struct CostUsageCatchUpPerformanceTests {
         #expect(result.rowCount == 2)
         #expect(!result.catchUpRequired)
     }
+
+    @Test
+    func `changed codex save does not certify retained baseline after unaccounted trigger write`() async throws {
+        let env = try CostUsageTestEnvironment()
+        defer { env.cleanup() }
+        let day = try env.makeLocalNoon(year: 2026, month: 5, day: 10)
+        let calendar = Calendar.current
+        let dayKey = CostUsageScanner.CostUsageDayRange.dayKey(from: day, calendar: calendar)
+        let store = CostUsageStore(cacheRoot: env.cacheRoot, home: env.codexStoreHome)
+
+        let seedLoad = await store.loadCodexScan(calendar: calendar)
+        var seedCache = seedLoad.cache
+        seedCache.scanSinceKey = dayKey
+        seedCache.scanUntilKey = dayKey
+        seedCache.days[dayKey] = ["gpt-5.4": [100, 10, 5]]
+        seedCache.files["/session-a.jsonl"] = CostUsageFileUsage(
+            mtimeUnixMs: Int64(day.timeIntervalSince1970 * 1000),
+            size: 100,
+            days: [dayKey: ["gpt-5.4": [100, 10, 5]]],
+            parsedBytes: 100,
+            sessionId: "sess-a",
+            codexCostCacheComplete: true,
+            codexRows: [
+                CostUsageScanner.CodexUsageRow(
+                    day: dayKey, model: "gpt-5.4", turnID: "t1", eventIndex: 0, input: 100, cached: 10, output: 5),
+            ],
+            codexScanComplete: true)
+        let seedSave = await store.saveCodexCache(
+            seedCache,
+            calendar: calendar,
+            requestedScanWindow: (sinceKey: dayKey, untilKey: dayKey),
+            receipt: seedLoad.receipt)
+        #expect(!seedSave.catchUpRequired)
+
+        // Install the same unaccounted-write trigger used by CostUsageWarmScannerPassDecodeTests.
+        let writer = try BaselineSQLiteConnection(url: store.databaseURL)
+        try writer.execute("""
+        CREATE TRIGGER change_content AFTER UPDATE ON scan_metadata
+        BEGIN DELETE FROM usage_rows WHERE rowid = (SELECT MIN(rowid) FROM usage_rows); END
+        """)
+
+        let recorder = CostUsageStoreReadWorkRecorder(databaseURL: store.databaseURL)
+        var hooks = CostUsageStoreTestHooks.current
+        hooks.readWorkRecorder = recorder
+        await CostUsageStoreTestHooks.$current.withValue(hooks) {
+            let load = await store.loadCodexScan(calendar: calendar)
+            var updated = load.cache
+            updated.days[dayKey] = ["gpt-5.4": [300, 30, 15]]
+            updated.files["/session-b.jsonl"] = CostUsageFileUsage(
+                mtimeUnixMs: Int64(day.timeIntervalSince1970 * 1000),
+                size: 200,
+                days: [dayKey: ["gpt-5.4": [200, 20, 10]]],
+                parsedBytes: 200,
+                sessionId: "sess-b",
+                codexCostCacheComplete: true,
+                codexRows: [
+                    CostUsageScanner.CodexUsageRow(
+                        day: dayKey,
+                        model: "gpt-5.4",
+                        turnID: "t2",
+                        eventIndex: 0,
+                        input: 200,
+                        cached: 20,
+                        output: 10),
+                ],
+                codexScanComplete: true)
+            _ = await store.saveCodexCache(
+                updated,
+                calendar: calendar,
+                requestedScanWindow: (sinceKey: dayKey, untilKey: dayKey),
+                receipt: load.receipt)
+
+            // The trigger deleted 1 of the 2 usage rows inside setMetadata, so total_changes
+            // exceeded the expected write count. Next load must reload from SQLite and match
+            // a fresh store read rather than returning the deleted row from memory.
+            recorder.reset()
+            let reloaded = await store.loadCodexScan(calendar: calendar)
+            let reloadWork = recorder.snapshot()
+            #expect(reloadWork.usageRowDecodeAttempts == 1)
+            let persistedRows = await store.readSnapshot().usageRows.count
+            #expect(persistedRows == 1)
+            let freshStore = CostUsageStore(cacheRoot: env.cacheRoot, home: env.codexStoreHome)
+            let freshLoad = await freshStore.loadCodexScan(calendar: calendar)
+            #expect(reloaded.cache.files["/session-a.jsonl"]?.codexRows
+                == freshLoad.cache.files["/session-a.jsonl"]?.codexRows)
+            #expect(reloaded.cache.files["/session-a.jsonl"]?.codexRows?.contains(where: { $0.turnID == "t1" })
+                == false)
+            #expect(reloaded.cache.files["/session-b.jsonl"]?.codexRows
+                == freshLoad.cache.files["/session-b.jsonl"]?.codexRows)
+        }
+    }
+
+    @Test(arguments: ["write", "commit"])
+    func `changed codex save rolls back and avoids retaining baseline on failure`(failure: String) async throws {
+        let env = try CostUsageTestEnvironment()
+        defer { env.cleanup() }
+        let day = try env.makeLocalNoon(year: 2026, month: 5, day: 10)
+        let calendar = Calendar.current
+        let dayKey = CostUsageScanner.CostUsageDayRange.dayKey(from: day, calendar: calendar)
+        let store = CostUsageStore(cacheRoot: env.cacheRoot, home: env.codexStoreHome)
+
+        let seedLoad = await store.loadCodexScan(calendar: calendar)
+        var seedCache = seedLoad.cache
+        seedCache.scanSinceKey = dayKey
+        seedCache.scanUntilKey = dayKey
+        seedCache.days[dayKey] = ["gpt-5.4": [100, 10, 5]]
+        seedCache.files["/session-a.jsonl"] = CostUsageFileUsage(
+            mtimeUnixMs: Int64(day.timeIntervalSince1970 * 1000),
+            size: 100,
+            days: [dayKey: ["gpt-5.4": [100, 10, 5]]],
+            parsedBytes: 100,
+            sessionId: "sess-a",
+            codexCostCacheComplete: true,
+            codexRows: [
+                CostUsageScanner.CodexUsageRow(
+                    day: dayKey, model: "gpt-5.4", turnID: "t1", eventIndex: 0, input: 100, cached: 10, output: 5),
+            ],
+            codexScanComplete: true)
+        let seedSave = await store.saveCodexCache(
+            seedCache,
+            calendar: calendar,
+            requestedScanWindow: (sinceKey: dayKey, untilKey: dayKey),
+            receipt: seedLoad.receipt)
+        #expect(!seedSave.catchUpRequired)
+
+        if failure == "write" {
+            let writer = try BaselineSQLiteConnection(url: store.databaseURL)
+            try writer.execute("""
+            CREATE TRIGGER reject_metadata BEFORE UPDATE ON scan_metadata
+            BEGIN SELECT RAISE(ABORT, 'synthetic metadata failure'); END
+            """)
+        }
+
+        let load = await store.loadCodexScan(calendar: calendar)
+        if failure == "commit" {
+            #expect(await store.rejectSaveCommitForTesting())
+        }
+        var updated = load.cache
+        updated.files["/session-b.jsonl"] = CostUsageFileUsage(
+            mtimeUnixMs: Int64(day.timeIntervalSince1970 * 1000),
+            size: 200,
+            days: [dayKey: ["gpt-5.4": [200, 20, 10]]],
+            parsedBytes: 200,
+            sessionId: "sess-b",
+            codexCostCacheComplete: true,
+            codexRows: [
+                CostUsageScanner.CodexUsageRow(
+                    day: dayKey, model: "gpt-5.4", turnID: "t2", eventIndex: 0, input: 200, cached: 20, output: 10),
+            ],
+            codexScanComplete: true)
+        let saveResult = await store.saveCodexCache(
+            updated,
+            calendar: calendar,
+            requestedScanWindow: (sinceKey: dayKey, untilKey: dayKey),
+            receipt: load.receipt)
+        #expect(saveResult.catchUpRequired)
+        if failure == "commit" {
+            #expect(await store.rejectSaveCommitForTesting(false))
+        }
+
+        let recorder = CostUsageStoreReadWorkRecorder(databaseURL: store.databaseURL)
+        var hooks = CostUsageStoreTestHooks.current
+        hooks.readWorkRecorder = recorder
+        await CostUsageStoreTestHooks.$current.withValue(hooks) {
+            let fresh = await store.loadCodexScan(calendar: calendar)
+            #expect(recorder.snapshot().usageRowDecodeAttempts == 1)
+            #expect(fresh.cache.files.count == 1)
+            #expect(fresh.cache.files["/session-b.jsonl"] == nil)
+        }
+    }
 }
