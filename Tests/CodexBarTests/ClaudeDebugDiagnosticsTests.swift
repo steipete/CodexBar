@@ -5,31 +5,6 @@ import Testing
 
 @Suite(.serialized)
 struct ClaudeDebugDiagnosticsTests {
-    private func makeCredentialsData(
-        accessToken: String,
-        expiresAt: Date,
-        refreshToken: String? = nil) -> Data
-    {
-        let refreshTokenLine = if let refreshToken {
-            """
-                "refreshToken": "\(refreshToken)",
-            """
-        } else {
-            ""
-        }
-        let json = """
-        {
-          "claudeAiOauth": {
-            "accessToken": "\(accessToken)",
-        \(refreshTokenLine)
-            "expiresAt": \(Int(expiresAt.timeIntervalSince1970 * 1000)),
-            "scopes": ["user:profile"]
-          }
-        }
-        """
-        return Data(json.utf8)
-    }
-
     @Test
     func `debug log uses planner derived order and reasons`() async throws {
         let suite = "ClaudeDebugDiagnosticsTests-\(UUID().uuidString)"
@@ -305,7 +280,7 @@ struct ClaudeDebugDiagnosticsTests {
             .appendingPathComponent(UUID().uuidString, isDirectory: true)
         try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
         let missingCredentialsURL = tempDir.appendingPathComponent("missing-credentials.json")
-        let securityData = self.makeCredentialsData(
+        let securityData = ClaudeCredentialTestFixture.data(
             accessToken: "user-initiated-oauth",
             expiresAt: Date(timeIntervalSinceNow: 3600))
         let deniedStore = ClaudeOAuthKeychainAccessGate.DeniedUntilStore()
