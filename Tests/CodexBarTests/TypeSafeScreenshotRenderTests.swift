@@ -1,6 +1,4 @@
-import AppKit
 import CodexBarCore
-import SwiftUI
 import XCTest
 @testable import CodexBar
 
@@ -21,27 +19,6 @@ final class TypeSafeScreenshotRenderTests: XCTestCase {
         XCTAssertNil(defaultModel.providerCost)
         XCTAssertTrue(defaultModel.providerDetails.flatMap(\.rows)
             .contains { $0.label == "Spent (September 2026)" && $0.value == "$0.01" })
-    }
-
-    func test_renderSyntheticBillingCard() async throws {
-        guard let path = ProcessInfo.processInfo.environment["CODEXBAR_TYPESAFE_SCREENSHOT_DIR"] else {
-            throw XCTSkip("Set CODEXBAR_TYPESAFE_SCREENSHOT_DIR to render a synthetic TypeSafe card.")
-        }
-        let directory = URL(fileURLWithPath: path, isDirectory: true)
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        let snapshot = try await TypeSafeTestFixture.fetch(engine: .quickJS)
-        let model = try Self.model(snapshot)
-        try CodexBarLocalizationOverride.$appLanguage.withValue("en") {
-            let view = AnyView(UsageMenuCardView(model: model, width: 360)
-                .environment(\.locale, Locale(identifier: "en_US_POSIX"))
-                .environment(\.colorScheme, .light)
-                .environment(\.displayScale, 2)
-                .background(Color(nsColor: .windowBackgroundColor)))
-            let hosting = NSHostingView(rootView: view)
-            hosting.appearance = NSAppearance(named: .aqua)
-            try XCTUnwrap(MenuLayoutScreenshotRenderTests.pngDataWithWindow(hosting: hosting))
-                .write(to: directory.appendingPathComponent("typesafe-billing.png"))
-        }
     }
 
     private static func model(

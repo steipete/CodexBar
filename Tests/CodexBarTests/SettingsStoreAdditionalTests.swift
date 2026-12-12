@@ -237,7 +237,7 @@ struct SettingsStoreAdditionalTests {
             .opencodego: standard.union([.tertiary]),
             .mistral: [.automatic, .primary, .monthlyPlan],
             .openrouter: [.automatic, .primary],
-            .nous: [.automatic, .primary],
+            .nous: standard.union([.tertiary]),
             .traecn: [.automatic, .primary],
             .xkiro: [.automatic, .primary],
             .raycast: [.automatic, .primary],

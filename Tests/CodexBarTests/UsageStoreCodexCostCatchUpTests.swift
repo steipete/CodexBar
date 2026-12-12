@@ -817,12 +817,7 @@ struct UsageStoreCodexCostCatchUpTests {
         settings.costUsageHistoryDays = 30
         let metadata = try #require(ProviderRegistry.shared.metadata[.codex])
         settings.setProviderEnabled(provider: .codex, metadata: metadata, enabled: true)
-        let store = UsageStore(
-            fetcher: UsageFetcher(environment: [:]),
-            browserDetection: BrowserDetection(cacheTTL: 0),
-            settings: settings,
-            startupBehavior: .testing,
-            environmentBase: [:])
+        let store = testUsageStore(settings: settings, fetcherEnvironment: [:], environmentBase: [:])
         store._test_cachedCodexTokenSnapshotLoaderOverride = { now, _, _ in
             (Self.tokenSnapshot(cost: 1, now: now), now, nil)
         }

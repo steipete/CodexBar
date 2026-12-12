@@ -3,6 +3,7 @@ import Foundation
 enum ClaudeCLIRateLimitGate {
     private static let blockedUntilKey = "claudeCLIUsageRateLimitBlockedUntilV1"
     private static let defaultCooldown: TimeInterval = 60 * 5
+
     private static var defaults: UserDefaults {
         ClaudeOAuthKeychainPromptPreference.userDefaults(or: .standard)
     }
@@ -61,7 +62,7 @@ enum ClaudeCLIRateLimitGate {
 
     #if DEBUG
     static func resetForTesting() {
-        self.recordSuccess()
+        self.defaults.removeObject(forKey: self.blockedUntilKey)
     }
     #endif
 }

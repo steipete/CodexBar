@@ -29,17 +29,10 @@ struct JetBrainsParserLinuxTests {
             "&#10;  }&#10;}",
         ].joined()
 
-        let xml = """
-        <?xml version="1.0" encoding="UTF-8"?>
-        <application>
-          <component name="AIAssistantQuotaManager2">
-            <option name="quotaInfo" value="\(quotaInfo)" />
-            <option name="nextRefill" value="\(nextRefill)" />
-          </component>
-        </application>
-        """
-
-        let data = Data(xml.utf8)
+        let data = Self.document(options: [
+            "<option name=\"quotaInfo\" value=\"\(quotaInfo)\" />",
+            "<option name=\"nextRefill\" value=\"\(nextRefill)\" />",
+        ])
         let snapshot = try JetBrainsStatusProbe.parseXMLData(data, detectedIDE: nil)
 
         #expect(snapshot.quotaInfo.type == "Available")
@@ -52,18 +45,11 @@ struct JetBrainsParserLinuxTests {
 
     @Test
     func parsesQuotaXMLWithOnlyQuotaInfo() throws {
-        let quotaInfo = "{&quot;type&quot;:&quot;free&quot;,&quot;current&quot;:&quot;5000&quot;,&quot;maximum&quot;:&quot;100000&quot;}"
-
-        let xml = """
-        <?xml version="1.0" encoding="UTF-8"?>
-        <application>
-          <component name="AIAssistantQuotaManager2">
-            <option name="quotaInfo" value="\(quotaInfo)" />
-          </component>
-        </application>
+        let quotaInfo = """
+        {&quot;type&quot;:&quot;free&quot;,&quot;current&quot;:&quot;5000&quot;,&quot;maximum&quot;:&quot;100000&quot;}
         """
 
-        let data = Data(xml.utf8)
+        let data = Self.document(options: ["<option name=\"quotaInfo\" value=\"\(quotaInfo)\" />"])
         let snapshot = try JetBrainsStatusProbe.parseXMLData(data, detectedIDE: nil)
 
         #expect(snapshot.quotaInfo.type == "free")
@@ -75,18 +61,11 @@ struct JetBrainsParserLinuxTests {
     @Test
     func parsesXMLWithReversedAttributeOrder() throws {
         // Test that parser handles value before name (different attribute order)
-        let quotaInfo = "{&quot;type&quot;:&quot;paid&quot;,&quot;current&quot;:&quot;1000&quot;,&quot;maximum&quot;:&quot;50000&quot;}"
-
-        let xml = """
-        <?xml version="1.0" encoding="UTF-8"?>
-        <application>
-          <component name="AIAssistantQuotaManager2">
-            <option value="\(quotaInfo)" name="quotaInfo" />
-          </component>
-        </application>
+        let quotaInfo = """
+        {&quot;type&quot;:&quot;paid&quot;,&quot;current&quot;:&quot;1000&quot;,&quot;maximum&quot;:&quot;50000&quot;}
         """
 
-        let data = Data(xml.utf8)
+        let data = Self.document(options: ["<option value=\"\(quotaInfo)\" name=\"quotaInfo\" />"])
         let snapshot = try JetBrainsStatusProbe.parseXMLData(data, detectedIDE: nil)
 
         #expect(snapshot.quotaInfo.type == "paid")
@@ -102,67 +81,22 @@ struct JetBrainsParserLinuxTests {
             ",&quot;maximum&quot;:&quot;50000&quot;}",
         ].joined()
 
-        let xml = """
-        <?xml version="1.0" encoding="UTF-8"?>
-        <application>
-          <component name="AIAssistantQuotaManager2">
-            <option name="quotaInfo" value="\(quotaInfo)" />
-          </component>
-        </application>
-        """
-
-        let data = Data(xml.utf8)
+        let data = Self.document(options: ["<option name=\"quotaInfo\" value=\"\(quotaInfo)\" />"])
         let snapshot = try JetBrainsStatusProbe.parseXMLData(data, detectedIDE: nil)
 
         #expect(snapshot.quotaInfo.type == "test")
         #expect(snapshot.quotaInfo.maximum == 50000)
     }
 
-    @Test
-    func throwsOnMissingQuotaInfo() throws {
-        let xml = """
-        <?xml version="1.0" encoding="UTF-8"?>
-        <application>
-          <component name="AIAssistantQuotaManager2">
-          </component>
-        </application>
-        """
+    private static let invalidDocuments: [(String, [String])] = [
+        ("\"AIAssistantQuotaManager2\"", []),
+        ("\"SomeOtherComponent\"", ["<option name=\"quotaInfo\" value=\"{}\" />"]),
+        ("\"AIAssistantQuotaManager2\"", ["<option name=\"quotaInfo\" value=\"\" />"]),
+    ]
 
-        let data = Data(xml.utf8)
-        #expect(throws: JetBrainsStatusProbeError.noQuotaInfo) {
-            _ = try JetBrainsStatusProbe.parseXMLData(data, detectedIDE: nil)
-        }
-    }
-
-    @Test
-    func throwsOnMissingComponent() throws {
-        let xml = """
-        <?xml version="1.0" encoding="UTF-8"?>
-        <application>
-          <component name="SomeOtherComponent">
-            <option name="quotaInfo" value="{}" />
-          </component>
-        </application>
-        """
-
-        let data = Data(xml.utf8)
-        #expect(throws: JetBrainsStatusProbeError.noQuotaInfo) {
-            _ = try JetBrainsStatusProbe.parseXMLData(data, detectedIDE: nil)
-        }
-    }
-
-    @Test
-    func throwsOnEmptyQuotaInfo() throws {
-        let xml = """
-        <?xml version="1.0" encoding="UTF-8"?>
-        <application>
-          <component name="AIAssistantQuotaManager2">
-            <option name="quotaInfo" value="" />
-          </component>
-        </application>
-        """
-
-        let data = Data(xml.utf8)
+    @Test(arguments: Self.invalidDocuments)
+    func `missing component or quota info is rejected`(component: String, options: [String]) {
+        let data = Self.document(component: component, options: options)
         #expect(throws: JetBrainsStatusProbeError.noQuotaInfo) {
             _ = try JetBrainsStatusProbe.parseXMLData(data, detectedIDE: nil)
         }
@@ -170,18 +104,13 @@ struct JetBrainsParserLinuxTests {
 
     @Test
     func parsesXMLWithSingleQuotes() throws {
-        let quotaInfo = "{&quot;type&quot;:&quot;single&quot;,&quot;current&quot;:&quot;100&quot;,&quot;maximum&quot;:&quot;10000&quot;}"
-
-        let xml = """
-        <?xml version="1.0" encoding="UTF-8"?>
-        <application>
-          <component name='AIAssistantQuotaManager2'>
-            <option name='quotaInfo' value='\(quotaInfo)' />
-          </component>
-        </application>
+        let quotaInfo = """
+        {&quot;type&quot;:&quot;single&quot;,&quot;current&quot;:&quot;100&quot;,&quot;maximum&quot;:&quot;10000&quot;}
         """
 
-        let data = Data(xml.utf8)
+        let data = Self.document(
+            component: "'AIAssistantQuotaManager2'",
+            options: ["<option name='quotaInfo' value='\(quotaInfo)' />"])
         let snapshot = try JetBrainsStatusProbe.parseXMLData(data, detectedIDE: nil)
 
         #expect(snapshot.quotaInfo.type == "single")
@@ -204,5 +133,19 @@ struct JetBrainsParserLinuxTests {
         let result = JetBrainsXMLParser.parse(data: Data(xml.utf8))
         #expect(result.quotaInfo == "quota &quot;fixture&quot;")
         #expect(result.nextRefill == "refill")
+    }
+
+    private static func document(
+        component: String = "\"AIAssistantQuotaManager2\"",
+        options: [String]) -> Data
+    {
+        let body = options.map { "    \($0)\n" }.joined()
+        return Data("""
+        <?xml version="1.0" encoding="UTF-8"?>
+        <application>
+          <component name=\(component)>
+        \(body)  </component>
+        </application>
+        """.utf8)
     }
 }

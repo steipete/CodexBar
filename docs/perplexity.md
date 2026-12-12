@@ -42,6 +42,20 @@ CodexBar requests:
 The request sends the resolved Perplexity session cookie, `Origin: https://www.perplexity.ai`, and
 `Referer: https://www.perplexity.ai/account/usage`.
 
+For API-platform accounts without consumer usage-based billing, `/rest/billing/credits` returns HTTP 404 with
+`detail.error_code = "no_ubb_customer"`. On that structured response, CodexBar resolves console-origin cookies for
+`console.perplexity.ai` (including applicable `.perplexity.ai` parent-domain cookies, while excluding sibling
+host-only cookies, legacy consumer caches, and pinned manual headers) and requests:
+
+- `GET https://console.perplexity.ai/rest/pplx-api/v2/groups?version=2.18&source=default`
+- `GET https://console.perplexity.ai/rest/pplx-api/v2/groups/{api_org_id}?version=2.18&source=default`
+
+Each API organization's `customerInfo.balance` is shown separately as a USD balance under **API balance** (default
+organization first, never summed across organizations). Pending amounts and total spend remain omitted until their
+semantics and period are confirmed. Manual cookie headers remain scoped to `www.perplexity.ai`, so reading API
+Console balances requires **Automatic** browser cookie mode where supported. A refresh supports up to 24 organizations
+within a 60-second budget; a larger list reports an error rather than displaying incomplete balances.
+
 Automatic mode tries any cached Perplexity cookie first, then imports browser cookies, then falls back to environment
 variables. Browser-imported cookies are cached and invalid cached cookies are cleared after a rejected request.
 The bundled JavaScript provider owns fetching and credit parsing on QuickJS and JavaScriptCore. It retries the four

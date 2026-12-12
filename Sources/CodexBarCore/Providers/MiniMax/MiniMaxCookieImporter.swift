@@ -81,17 +81,6 @@ public enum MiniMaxCookieImporter {
         return sessions
     }
 
-    public static func importSession(
-        browserDetection: BrowserDetection,
-        logger: ((String) -> Void)? = nil) throws -> SessionInfo
-    {
-        let sessions = try self.sessionCandidates(browserDetection: browserDetection, logger: logger)
-        guard let first = sessions.first(where: { _ in true }) else {
-            throw MiniMaxCookieImportError.noCookies
-        }
-        return first
-    }
-
     public static func hasSession(browserDetection: BrowserDetection, logger: ((String) -> Void)? = nil) -> Bool {
         (try? self.sessionCandidates(browserDetection: browserDetection, logger: logger)
             .contains(where: { _ in true })) ?? false
