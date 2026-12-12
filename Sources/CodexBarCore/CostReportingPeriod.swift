@@ -76,16 +76,17 @@ public enum CostReportingPeriod: Hashable, Sendable, RawRepresentable {
 }
 
 extension CostUsageTokenSnapshot {
-    public func displayHistoryDays(calendar: Calendar = .current) -> Int {
+    public func displayHistoryDays(calendar sourceCalendar: Calendar = .current) -> Int {
         guard self.reportingPeriod == .allTime else { return self.historyDays }
+        let calendar = self.bucketCalendar ?? sourceCalendar
         let earliest = self.daily.compactMap {
             Self.localDayKey(for: $0.date, calendar: calendar)
                 .flatMap { CostUsageLocalDay.date(fromKey: $0, calendar: calendar) }
         }.min()
         return CostReportingPeriod.allTime.days(
-            now: self.updatedAt,
+            now: self.historyEndDate ?? self.updatedAt,
             calendar: calendar,
-            earliest: earliest ?? self.updatedAt)
+            earliest: earliest ?? self.historyEndDate ?? self.updatedAt)
     }
 
     public var periodLabel: String {
@@ -102,11 +103,15 @@ extension CostUsageTokenSnapshot {
     }
 
     /// Daily-backed provider reports can cover a billing cycle wider than the selected calendar window.
-    public func selecting(_ period: CostReportingPeriod, now: Date, calendar: Calendar) -> Self {
+    public func selecting(_ period: CostReportingPeriod, now: Date, calendar sourceCalendar: Calendar) -> Self {
+        let calendar = self.bucketCalendar ?? sourceCalendar
+        if case let .rolling(days) = period, days < self.historyDays {
+            return self.slicing(toRollingDays: max(1, days), now: now, calendar: calendar)
+        }
         guard period == .monthToDate else { return self.reporting(period) }
         let bounds = period.bounds(now: now, calendar: calendar)
         let coverage = CostReportingPeriod.rolling(days: self.historyDays).bounds(
-            now: self.updatedAt,
+            now: self.historyEndDate ?? self.updatedAt,
             calendar: calendar)
         var result = CostUsageFetcher.tokenSnapshot(
             from: .init(data: period.entries(self.daily, now: now, calendar: calendar), summary: nil),
@@ -121,10 +126,64 @@ extension CostUsageTokenSnapshot {
             costProvenance: self.costProvenance,
             credentialScopeFingerprint: self.credentialScopeFingerprint,
             updatedAt: self.updatedAt).reporting(period)
+        result.historyEndDate = bounds.upperBound
+        result.bucketCalendar = calendar
         if result.daily.isEmpty, result.historyIsFullyScanned, self.last30DaysRequests != nil {
             result.sessionRequests = 0
             result.last30DaysRequests = 0
         }
+        return result
+    }
+
+    /// Narrows dated totals without widening coverage or inventing unavailable metrics. Session values survive
+    /// only on their original billing day; a completed-days source must not turn missing Today data into zero.
+    private func slicing(toRollingDays days: Int, now: Date, calendar: Calendar) -> Self {
+        let period = CostReportingPeriod.rolling(days: days)
+        let bounds = period.bounds(now: now, calendar: calendar)
+        let coverage = CostReportingPeriod.rolling(days: self.historyDays).bounds(
+            now: self.historyEndDate ?? self.updatedAt,
+            calendar: calendar)
+        let entries = period.entries(self.daily, now: now, calendar: calendar)
+        // A positive aggregate cannot establish an empty slice without dated values.
+        let tracksCost = self.last30DaysCostUSD == 0 || self.daily.contains { $0.costUSD != nil }
+        let tracksTokens = self.last30DaysTokens == 0 || self.daily.contains { $0.totalTokens != nil }
+        let tracksRequests = self.last30DaysRequests == 0 || self.daily.contains { $0.requestCount != nil }
+        let established = self.historyCoverageIsEstablished
+            && coverage.lowerBound <= bounds.lowerBound && coverage.upperBound >= bounds.upperBound
+            && (self.last30DaysCostUSD == nil || tracksCost)
+            && (self.last30DaysTokens == nil || tracksTokens)
+            && (self.last30DaysRequests == nil || tracksRequests)
+        let provenEmpty = established && !self.historyScanIsPartial
+        let sliced = CostUsageFetcher.tokenSnapshot(
+            from: .init(data: entries, summary: nil),
+            now: now,
+            historyDays: days,
+            calendar: calendar,
+            historyCoverageIsEstablished: established,
+            historyScanIsPartial: self.historyScanIsPartial,
+            monetaryValuesAreAvailable: tracksCost)
+        let retainsSession = calendar.isDate(self.historyEndDate ?? self.updatedAt, inSameDayAs: now)
+        var result = Self(
+            sessionTokens: retainsSession ? self.sessionTokens : nil,
+            sessionCostUSD: retainsSession ? self.sessionCostUSD : nil,
+            sessionRequests: retainsSession ? self.sessionRequests : nil,
+            last30DaysTokens: tracksTokens ? sliced.last30DaysTokens : nil,
+            last30DaysCostUSD: sliced.last30DaysCostUSD,
+            last30DaysRequests: entries.isEmpty && provenEmpty && tracksRequests ? 0 : sliced.last30DaysRequests,
+            currencyCode: self.currencyCode,
+            historyDays: days,
+            historyCoverageIsEstablished: established,
+            historyScanIsPartial: self.historyScanIsPartial,
+            // A wider label and metered total describe coverage the narrower window no longer has.
+            historyLabel: sliced.historyIsFullyScanned ? nil : "\(period.label) (partial)",
+            meteredCostUSD: nil,
+            // Daily rows do not retain the metered/estimated dollar split of a mixed source.
+            costProvenance: self.costProvenance == .mixed ? .unknown : self.costProvenance,
+            credentialScopeFingerprint: self.credentialScopeFingerprint,
+            daily: entries,
+            updatedAt: self.updatedAt)
+        result.historyEndDate = bounds.upperBound
+        result.bucketCalendar = calendar
         return result
     }
 }

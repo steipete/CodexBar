@@ -43,6 +43,7 @@ public struct ProviderTokenCostConfig: Sendable {
     public let showsRequestHistory: Bool
     public let hintPlacement: ProviderTokenCostHintPlacement
     public let chartEstimateDisclaimer: ProviderTokenCostHint?
+    /// Billing-day calendar for history selection and charts; nil follows the local-log bucket calendar.
     public let chartCalendar: Calendar?
     public let presentation: ProviderTokenHistoryPresentation
 

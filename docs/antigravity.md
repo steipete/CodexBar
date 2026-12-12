@@ -40,7 +40,8 @@ records the current fetch time. Empty events leave the last reading in place.
 History uses the original capture time, so repeatedly reading a cached snapshot does not add new observations.
 The callback and reader both honor `HOME` when locating the snapshot, including on Linux.
 The source waits for its first quota-bearing event and has no network or CLI-probe fallback.
-The macOS menu uses the shared idle-family rule; provider details retain every reported family.
+The macOS menu honors Visible usage items for every reported family, including unused quotas; provider details
+retain every reported family.
 Explicit CLI `--status` requests can still fetch the public service status.
 Other providers keep their configured refresh cadence.
 
@@ -449,15 +450,14 @@ Quota values, account ownership, and family selection remain unchanged.
   When usage ties, session and weekly chips, reset times, and pace follow Gemini; higher usage still takes priority.
   Reset tokens remain independent: plain **Resets in** follows Auto, and **Weekly: Resets in** follows the generic
   weekly cadence. Family-pinned reset tokens are not available.
-- Antigravity reports every model family the plan covers, so an account that only uses Gemini still receives a
-  Claude/GPT pair pinned at 0%. Widgets and menus using the local-probe or OAuth sources hide a family once every lane in it reports known zero usage.
-  A family with unknown usage stays visible, and every family remains visible when all are untouched, for example
-  right after a weekly reset. Provider details is the diagnostic surface and always lists every family, the same
-  principle it already applies to cost data. The filter is display-only: the snapshot, raw CLI JSON, and menu-bar
-  ranking still see every window, and menu-bar selection ranks by highest used, so an untouched family never wins.
+- Menu cards honor **Visible usage items** for every reported quota family, including known 100%-remaining
+  Gemini windows beside partially used Claude/GPT windows. A reset does not hide an enabled row. Missing windows
+  stay absent and unknown usage stays unavailable; the menu does not invent quotas from placeholder resets.
+  Provider details also list every reported family. Widgets retain their compact idle-family filter: a family
+  hides only when every lane reports known zero usage and another family is active. Snapshots, raw CLI JSON,
+  and menu-bar ranking retain every window; menu-bar selection still ranks by highest used.
 - The dashboard-v1 payload keeps every family for its script clients and marks the lanes of an untouched family with
-  `idle` instead. The `codexbar serve` web UI skips those rows, so the web card matches the menu without repeating
-  the family rule in JavaScript. See `docs/dashboard-api.md`.
+  `idle` instead. The `codexbar serve` web UI skips those rows without repeating the family rule in JavaScript. See `docs/dashboard-api.md`.
 - CLI text and `cards` render quota-summary buckets once, using the same idle-family visibility rule. Missing or disabled quota stays unavailable, including in brief cards, while reset context remains visible. Raw JSON retains every bucket.
 - Linux and Omarchy list each measured quota-summary bucket once with its family title. Each family's selected representative stays first for the tray meters; stable bucket IDs preserve row and notification identity when titles change or quota values match.
 

@@ -1902,7 +1902,7 @@ public struct CostUsageFetcher: Sendable {
                 ? CheckedSum.integers(daily.data.compactMap(\.totalTokens))
                 : establishedEmptyHistory ? 0 : nil)
 
-        return CostUsageTokenSnapshot(
+        var result = CostUsageTokenSnapshot(
             sessionTokens: sessionEntry.map(\.totalTokens) ?? emptySession,
             sessionCostUSD: sessionCostUSD,
             sessionRequests: sessionEntry.map(\.requestCount) ?? (requests.isEmpty ? nil : emptySession),
@@ -1924,6 +1924,11 @@ public struct CostUsageFetcher: Sendable {
             hourly: daily.hourly,
             quotaSlices: daily.quotaSlices,
             updatedAt: updatedAt ?? now)
+        if let updatedAt, !calendar.isDate(updatedAt, inSameDayAs: now) {
+            result.historyEndDate = calendar.startOfDay(for: now)
+            result.bucketCalendar = calendar
+        }
+        return result
     }
 
     package static func resolvedCodexScanDurationPerRefresh(

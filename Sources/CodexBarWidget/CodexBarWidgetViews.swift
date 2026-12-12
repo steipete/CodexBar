@@ -637,11 +637,16 @@ struct UsageHistoryChart: View {
                 }
             }
             GeometryReader { geometry in
-                HStack(alignment: .bottom, spacing: 3) {
-                    ForEach(values.indices, id: \.self) { index in
-                        let fraction = scale.fraction(for: values[index])
+                let bars = Self.barValues(values, width: geometry.size.width)
+                let spacing = min(3, max(
+                    0,
+                    (geometry.size.width - CGFloat(bars.count) * 2)
+                        / CGFloat(max(1, bars.count - 1))))
+                HStack(alignment: .bottom, spacing: spacing) {
+                    ForEach(bars.indices, id: \.self) { index in
+                        let fraction = scale.fraction(for: bars[index])
                         RoundedRectangle(cornerRadius: 2.5, style: .continuous)
-                            .fill(self.color.opacity(index == values.indices.last ? 1 : 0.55))
+                            .fill(self.color.opacity(index == bars.indices.last ? 1 : 0.55))
                             .frame(maxWidth: .infinity)
                             .frame(height: max(fraction > 0 ? 2 : 0, CGFloat(fraction) * geometry.size.height))
                     }
@@ -663,6 +668,17 @@ struct UsageHistoryChart: View {
                 .lineLimit(1)
             }
         }
+    }
+
+    /// Dense histories group adjacent days by peak, preserving a flat baseline and the daily peak label.
+    /// Align equal-sized groups to the newest day so resizing cannot create alternating bucket sizes.
+    static func barValues(_ values: [Double], width: CGFloat) -> [Double] {
+        guard !values.isEmpty, width.isFinite, width > 0 else { return [] }
+        let capacity = max(1, Int(min(CGFloat(values.count), width / 2)))
+        let stride = (values.count + capacity - 1) / capacity
+        return Array(Swift.stride(from: values.count, to: 0, by: -stride).map { end in
+            values[max(0, end - stride)..<end].max() ?? 0
+        }.reversed())
     }
 }
 

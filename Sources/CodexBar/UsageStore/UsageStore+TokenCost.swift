@@ -725,7 +725,8 @@ extension UsageStore {
     func tokenSnapshot(
         fromProviderSnapshot snapshot: UsageSnapshot?,
         provider: UsageProvider,
-        historyDays: Int? = nil)
+        historyDays: Int? = nil,
+        now: Date = Date())
         -> CostUsageTokenSnapshot?
     {
         let windowDays = historyDays ?? self.settings.costUsageHistoryDays
@@ -755,10 +756,9 @@ extension UsageStore {
             nil
         }
         guard historyDays == nil else { return result }
-        return result?.selecting(
-            self.settings.costReportingPeriod,
-            now: Date(),
-            calendar: self.settings.costUsageBucketCalendar)
+        let calendar = ProviderDescriptorRegistry.descriptor(for: provider).tokenCost.chartCalendar
+            ?? self.settings.costUsageBucketCalendar
+        return result?.selecting(self.settings.costReportingPeriod, now: now, calendar: calendar)
     }
 
     nonisolated static func tokenCostRequiresProviderSnapshot(_ provider: UsageProvider) -> Bool {

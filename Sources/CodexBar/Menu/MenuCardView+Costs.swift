@@ -213,14 +213,12 @@ extension UsageMenuCardView.Model {
         snapshot: CostUsageTokenSnapshot?,
         error: String?,
         preferredCurrencyCode: String = "auto",
-        calendar: Calendar = .current) -> TokenUsageSection?
+        calendar sourceCalendar: Calendar = .current) -> TokenUsageSection?
     {
-        guard ProviderDescriptorRegistry.descriptor(for: provider).tokenCost.supportsTokenCost else {
-            return nil
-        }
-        guard enabled else { return nil }
-        guard let snapshot else { return nil }
-        let tokensOnly = ProviderDescriptorRegistry.descriptor(for: provider).tokenCost.presentation == .tokensOnly
+        let tokenCost = ProviderDescriptorRegistry.descriptor(for: provider).tokenCost
+        guard tokenCost.supportsTokenCost, enabled, let snapshot else { return nil }
+        let tokensOnly = tokenCost.presentation == .tokensOnly
+        let calendar = tokenCost.chartCalendar ?? sourceCalendar
 
         let sessionCost = snapshot.sessionCostUSD.map {
             UsageFormatter.convertedCostString(
@@ -308,7 +306,8 @@ extension UsageMenuCardView.Model {
                             currencyCode: UsageFormatter.effectiveCurrencyCode(
                                 preferred: preferredCurrencyCode,
                                 providerCurrency: snapshot.currencyCode),
-                            sourceCurrencyCode: snapshot.currencyCode)
+                            sourceCurrencyCode: snapshot.currencyCode,
+                            historyIsFullyScanned: snapshot.historyIsFullyScanned)
                 }
                 : [],
             hintLine: hints.isEmpty ? nil : hints.joined(separator: "\n"),
@@ -319,9 +318,11 @@ extension UsageMenuCardView.Model {
     static func costWindowLine(
         summary: CostUsageWindowSummary,
         currencyCode: String,
-        sourceCurrencyCode: String? = nil) -> String
+        sourceCurrencyCode: String? = nil,
+        historyIsFullyScanned: Bool = true) -> String
     {
-        let label = Self.costHistoryWindowLabel(days: summary.days)
+        let period = Self.costHistoryWindowLabel(days: summary.days)
+        let label = historyIsFullyScanned ? period : L("%@ (partial)", period)
         let cost = summary.totalCostUSD.map {
             UsageFormatter.convertedCostString(
                 $0,

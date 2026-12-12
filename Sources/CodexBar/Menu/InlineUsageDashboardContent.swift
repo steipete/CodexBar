@@ -128,14 +128,14 @@ extension UsageMenuCardView.Model {
         if menuCard.usesProviderCostHistoryAsPrimaryDashboard,
            input.costSummaryInlineEnabled,
            let tokenSnapshot = primaryCostHistorySnapshot(input: input),
-           !tokenSnapshot.daily.isEmpty
+           !tokenSnapshot.daily.isEmpty || tokenSnapshot.historyEndDate != nil
         {
             return self.costHistoryInlineDashboard(input: input, snapshot: tokenSnapshot)
         }
         if menuCard.supportsInlineTokenCostDashboard,
            input.costSummaryInlineEnabled,
            let tokenSnapshot = input.tokenSnapshot,
-           !tokenSnapshot.daily.isEmpty || tokenSnapshot.meteredCostUSD != nil
+           !tokenSnapshot.daily.isEmpty || tokenSnapshot.historyEndDate != nil || tokenSnapshot.meteredCostUSD != nil
         {
             return Self.costHistoryInlineDashboard(input: input, snapshot: tokenSnapshot)
         }
@@ -229,17 +229,19 @@ extension UsageMenuCardView.Model {
         input: Input,
         snapshot: CostUsageTokenSnapshot,
         requestHistoryTitle: String,
-        displayCurrencyCode: String) -> [String]
+        displayCurrencyCode: String,
+        calendar: Calendar) -> [String]
     {
         let incompleteCount = CostUsageIncompleteRequests.sum(snapshot.daily.map(\.incompleteRequestCount))
         let unpricedCount = snapshot.daily.reduce(0) { $0 + max(0, $1.unpricedRequestCount ?? 0) }
         var details: [String] = []
         if input.costComparisonPeriodsEnabled {
-            details.append(contentsOf: snapshot.comparisonSummaries(calendar: input.costUsageBucketCalendar).map {
+            details.append(contentsOf: snapshot.comparisonSummaries(calendar: calendar).map {
                 Self.costWindowLine(
                     summary: $0,
                     currencyCode: displayCurrencyCode,
-                    sourceCurrencyCode: snapshot.currencyCode)
+                    sourceCurrencyCode: snapshot.currencyCode,
+                    historyIsFullyScanned: snapshot.historyIsFullyScanned)
             })
         }
         if let coverage = Self.tokenHistoryCoverageHint(snapshot) { details.append(coverage) }
@@ -273,12 +275,14 @@ extension UsageMenuCardView.Model {
         input: Input,
         snapshot: CostUsageTokenSnapshot) -> InlineUsageDashboardModel
     {
-        if ProviderDescriptorRegistry.descriptor(for: input.provider).tokenCost.presentation == .tokensOnly {
+        let tokenCost = ProviderDescriptorRegistry.descriptor(for: input.provider).tokenCost
+        let calendar = tokenCost.chartCalendar ?? input.costUsageBucketCalendar
+        if tokenCost.presentation == .tokensOnly {
             return self.tokenHistoryInlineDashboard(
                 provider: input.provider,
                 snapshot: snapshot,
                 comparisonPeriodsEnabled: input.costComparisonPeriodsEnabled,
-                calendar: input.costUsageBucketCalendar)
+                calendar: calendar)
         }
         let displayCurrencyCode = UsageFormatter.convertedCost(
             0,
@@ -297,8 +301,6 @@ extension UsageMenuCardView.Model {
                 providerCurrency: snapshot.currencyCode)
         }
 
-        let tokenCost = ProviderDescriptorRegistry.descriptor(for: input.provider).tokenCost
-        let calendar = tokenCost.chartCalendar ?? input.costUsageBucketCalendar
         let historyDays = snapshot.displayHistoryDays(calendar: calendar)
         let explicitLabel = snapshot.historyLabel.map { L($0) }
         let period = explicitLabel ?? (historyDays == 1 ? L("Today") : String(format: L("Last %d days"), historyDays))
@@ -323,7 +325,7 @@ extension UsageMenuCardView.Model {
         let primaryCostUSD = usesLatestPrimary ? latest?.costUSD : snapshot.sessionCostUSD
         let incompleteCount = CostUsageIncompleteRequests.sum(snapshot.daily.map(\.incompleteRequestCount))
         let primaryIncompleteCount = usesLatestPrimary ? latest?.incompleteRequestCount ?? 0
-            : snapshot.summary(forLastDays: 1, calendar: input.costUsageBucketCalendar).incompleteRequestCount
+            : snapshot.summary(forLastDays: 1, calendar: calendar).incompleteRequestCount
         let primarySuffix = UsageFormatter.incompleteUsageSuffix(primaryIncompleteCount)
         let historySuffix = UsageFormatter.incompleteUsageSuffix(incompleteCount)
         let quota = Self.costHistoryQuotaPresentation(
@@ -338,7 +340,8 @@ extension UsageMenuCardView.Model {
             input: input,
             snapshot: snapshot,
             requestHistoryTitle: requestHistoryTitle,
-            displayCurrencyCode: displayCurrencyCode)
+            displayCurrencyCode: displayCurrencyCode,
+            calendar: calendar)
         if !quota.rows.isEmpty, let note = menuCardPresentation(for: input.provider).quotaWindowNote {
             details.append(L(note))
         }
@@ -567,23 +570,27 @@ extension UsageMenuCardView.Model {
         return "\(rawDay)"
     }
 
-    private static func inlineCostHistoryDays(
+    static func inlineCostHistoryDays(
         snapshot: CostUsageTokenSnapshot,
         historyDays: Int,
         calendar sourceCalendar: Calendar)
         -> [(date: String, costUSD: Double?, totalTokens: Int?, incompleteRequestCount: Int)]
     {
-        guard !snapshot.daily.isEmpty || snapshot.last30DaysTokens != nil || snapshot.last30DaysCostUSD != nil else {
+        guard snapshot.historyEndDate != nil || !snapshot.daily.isEmpty
+            || snapshot.last30DaysTokens != nil || snapshot.last30DaysCostUSD != nil
+        else {
             return []
         }
         var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = sourceCalendar.timeZone
-        let endDate = calendar.startOfDay(for: snapshot.updatedAt)
+        calendar.timeZone = (snapshot.bucketCalendar ?? sourceCalendar).timeZone
+        let endDate = calendar.startOfDay(for: snapshot.historyEndDate ?? snapshot.updatedAt)
         guard let startDate = calendar.date(byAdding: .day, value: -(historyDays - 1), to: endDate) else {
             return []
         }
 
         let entriesByDay = Dictionary(snapshot.daily.map { ($0.date, $0) }, uniquingKeysWith: { _, newer in newer })
+        let tracksCost = snapshot.last30DaysCostUSD != nil || snapshot.daily.contains { $0.costUSD != nil }
+        let tracksTokens = snapshot.last30DaysTokens != nil || snapshot.daily.contains { $0.totalTokens != nil }
         return (0..<historyDays).compactMap { offset in
             guard let date = calendar.date(byAdding: .day, value: offset, to: startDate) else { return nil }
             let dayKey = Self.inlineCostHistoryDayKey(date, calendar: calendar)
@@ -597,8 +604,8 @@ extension UsageMenuCardView.Model {
             // A missing date is zero only after the scan has covered the requested history.
             return (
                 date: dayKey,
-                costUSD: snapshot.historyIsFullyScanned ? 0 : nil,
-                totalTokens: snapshot.historyIsFullyScanned ? 0 : nil,
+                costUSD: snapshot.historyIsFullyScanned && tracksCost ? 0 : nil,
+                totalTokens: snapshot.historyIsFullyScanned && tracksTokens ? 0 : nil,
                 incompleteRequestCount: 0)
         }
     }
