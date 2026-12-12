@@ -43,25 +43,14 @@ struct MiniMaxMenuCardBillingTests {
         let snapshot = minimax.toUsageSnapshot()
         let metadata = try #require(ProviderDefaults.metadata[.minimax])
 
-        let model = UsageMenuCardView.Model.make(.init(
+        let model = ProviderMenuCardTestFixture.make(
             provider: .minimax,
             metadata: metadata,
             snapshot: snapshot,
-            credits: nil,
-            creditsError: nil,
-            dashboardError: nil,
-            tokenSnapshot: nil,
-            tokenError: nil,
-            account: AccountInfo(email: nil, plan: nil),
-            isRefreshing: false,
-            lastError: nil,
             usageBarsShowUsed: true,
-            resetTimeDisplayStyle: .countdown,
-            tokenCostUsageEnabled: false,
             costSummaryInlineEnabled: true,
-            showOptionalCreditsAndExtraUsage: true,
             hidePersonalInfo: false,
-            now: now))
+            now: now)
 
         #expect(model.inlineUsageDashboard == nil)
         #expect(model.providerDetails.last?.rows.first?.value == 1234.formatted())
@@ -70,25 +59,15 @@ struct MiniMaxMenuCardBillingTests {
             $0.label == "30d tokens" && $0.value == 5678.formatted()
         } == true)
 
-        let hiddenModel = UsageMenuCardView.Model.make(.init(
+        let hiddenModel = ProviderMenuCardTestFixture.make(
             provider: .minimax,
             metadata: metadata,
             snapshot: snapshot,
-            credits: nil,
-            creditsError: nil,
-            dashboardError: nil,
-            tokenSnapshot: nil,
-            tokenError: nil,
-            account: AccountInfo(email: nil, plan: nil),
-            isRefreshing: false,
-            lastError: nil,
             usageBarsShowUsed: true,
-            resetTimeDisplayStyle: .countdown,
-            tokenCostUsageEnabled: false,
             costSummaryInlineEnabled: true,
             showOptionalCreditsAndExtraUsage: false,
             hidePersonalInfo: false,
-            now: now))
+            now: now)
 
         #expect(hiddenModel.inlineUsageDashboard == nil)
         #expect(hiddenModel.providerDetails.allSatisfy { $0.title != "Billing history" })

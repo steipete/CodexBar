@@ -55,15 +55,9 @@ Quotio is a similar macOS menu bar app for AI quota tracking with **2k stars** a
 **Effort:** Medium (requires background task scheduler)
 **Value:** High for providers with session timeouts (Claude, Augment)
 
-### 2. **Account Switching for Antigravity** ⭐⭐
-**What:** Switch active Antigravity account by injecting OAuth tokens into IDE's SQLite database
-**Why:** Allows multi-account workflows without manual IDE logout/login
-**Implementation:**
-- Read/write to `~/Library/Application Support/Antigravity/User/globalStorage/state.vscdb`
-- Protobuf encode/decode for OAuth tokens
-- Process management (close IDE → backup → inject → restart)
-**Effort:** High (complex SQLite + protobuf + process management)
-**Value:** Medium (niche use case, but powerful for multi-account users)
+### 2. **Account Switching for Antigravity** (not planned)
+CodexBar uses [documented Antigravity CLI interfaces](antigravity.md#supported-quota-sources).
+Users manage sign-in through agy; CodexBar does not inject tokens or change the IDE's account.
 
 ### 3. **Standalone Quota Mode** ⭐
 **What:** View quotas without running proxy server
