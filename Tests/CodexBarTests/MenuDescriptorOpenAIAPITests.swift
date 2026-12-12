@@ -6,16 +6,9 @@ import Testing
 @MainActor
 struct MenuDescriptorOpenAIAPITests {
     @Test
-    func `openai api admin usage appears in descriptor summaries`() throws {
+    func `openai api admin usage reaches the live card model`() throws {
         let suite = "MenuDescriptorOpenAIAPITests-admin-summary"
-        let defaults = try #require(UserDefaults(suiteName: suite))
-        defaults.removePersistentDomain(forName: suite)
-
-        let settings = SettingsStore(
-            userDefaults: defaults,
-            configStore: testConfigStore(suiteName: suite),
-            zaiTokenStore: NoopZaiTokenStore(),
-            syntheticTokenStore: NoopSyntheticTokenStore())
+        let settings = testSettingsStore(suiteName: suite, userDefaults: InMemoryUserDefaults())
         settings.statusChecksEnabled = false
 
         let store = UsageStore(
@@ -71,25 +64,13 @@ struct MenuDescriptorOpenAIAPITests {
             updatedAt: now)
         store._setSnapshotForTesting(usage.toUsageSnapshot(), provider: .openai)
 
-        let descriptor = MenuDescriptor.build(
-            provider: .openai,
-            store: store,
-            settings: settings,
-            account: AccountInfo(email: nil, plan: nil),
-            updateReady: false,
-            includeContextualActions: false)
-        let lines = descriptor.sections
-            .flatMap(\.entries)
-            .compactMap { entry -> String? in
-                guard case let .text(text, _) = entry else { return nil }
-                return text
-            }
-
-        #expect(lines.contains("Today: $0.00 · 0 tokens"))
-        #expect(lines.contains("7d: $17.50 · 48 requests"))
-        #expect(lines.contains("30d: $17.50 · 48 requests"))
-        #expect(lines.contains("Top model: gpt-5.2-codex"))
-        #expect(!lines.contains("No usage yet"))
+        let model = store.menuCardModel(for: .openai, now: now)
+        let visibleUsage = try #require(model.openAIAPIUsage)
+        #expect(model.hasUsageContent)
+        #expect(visibleUsage.currentDay.costUSD == 0)
+        #expect(visibleUsage.last7Days.costUSD == 17.5)
+        #expect(visibleUsage.last30Days.requests == 48)
+        #expect(visibleUsage.topModels.first?.name == "gpt-5.2-codex")
     }
 
     private static func localNoon(year: Int, month: Int, day: Int) throws -> Date {

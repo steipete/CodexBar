@@ -4,8 +4,16 @@ import Testing
 @testable import CodexBarCore
 
 struct ClaudeWebRefreshResilienceTests {
-    @Test
-    func `web challenge respects failure gate while keeping prior Claude snapshot`() async throws {
+    @Test(arguments: [false, true])
+    func `web access failures respect the failure gate while keeping prior Claude snapshot`(
+        challenge: Bool) async throws
+    {
+        let strategy: any ProviderFetchStrategy = challenge
+            ? ClaudeCloudflareChallengeFetchStrategy()
+            : ClaudeWebUnauthorizedFetchStrategy()
+        let expectedError = challenge
+            ? ClaudeCloudflareChallengeStubError().localizedDescription
+            : ClaudeWebAPIFetcher.FetchError.unauthorized.localizedDescription
         try await ClaudeOAuthCredentialsStore.withIsolatedCredentialsFileTrackingForTesting {
             let tempDir = FileManager.default.temporaryDirectory
                 .appendingPathComponent(UUID().uuidString, isDirectory: true)
@@ -18,7 +26,7 @@ struct ClaudeWebRefreshResilienceTests {
                     try Self.makeStore(
                         suite: "ClaudeWebRefreshResilienceTests-web-challenge",
                         prior: prior,
-                        strategy: ClaudeCloudflareChallengeFetchStrategy())
+                        strategy: strategy)
                 }
 
                 await store.refreshProvider(.claude)
@@ -37,46 +45,7 @@ struct ClaudeWebRefreshResilienceTests {
                         error: store.error(for: .claude))
                 }
                 #expect(secondResult.updatedAt == prior.updatedAt)
-                #expect(secondResult.error == ClaudeCloudflareChallengeStubError().localizedDescription)
-            }
-        }
-    }
-
-    @Test
-    func `web unauthorized respects failure gate while keeping prior Claude snapshot`() async throws {
-        try await ClaudeOAuthCredentialsStore.withIsolatedCredentialsFileTrackingForTesting {
-            let tempDir = FileManager.default.temporaryDirectory
-                .appendingPathComponent(UUID().uuidString, isDirectory: true)
-            try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
-            let fileURL = tempDir.appendingPathComponent("missing-credentials.json")
-
-            try await ClaudeOAuthCredentialsStore.withCredentialsURLOverrideForTesting(fileURL) {
-                let prior = Self.makePriorSnapshot()
-                let store = try await MainActor.run {
-                    try Self.makeStore(
-                        suite: "ClaudeWebRefreshResilienceTests-web-unauthorized",
-                        prior: prior)
-                }
-
-                await store.refreshProvider(.claude)
-                let firstResult = await MainActor.run {
-                    (
-                        updatedAt: store.snapshot(for: .claude)?.updatedAt,
-                        hasError: store.error(for: .claude) != nil)
-                }
-
-                #expect(firstResult.updatedAt == prior.updatedAt)
-                #expect(!firstResult.hasError)
-
-                await store.refreshProvider(.claude)
-                let secondResult = await MainActor.run {
-                    (
-                        updatedAt: store.snapshot(for: .claude)?.updatedAt,
-                        error: store.error(for: .claude))
-                }
-
-                #expect(secondResult.updatedAt == prior.updatedAt)
-                #expect(secondResult.error == ClaudeWebAPIFetcher.FetchError.unauthorized.localizedDescription)
+                #expect(secondResult.error == expectedError)
             }
         }
     }
@@ -155,44 +124,11 @@ struct ClaudeWebRefreshResilienceTests {
         prior: UsageSnapshot?,
         strategy: any ProviderFetchStrategy = ClaudeWebUnauthorizedFetchStrategy()) throws -> UsageStore
     {
-        let settings = self.makeSettingsStore(suite: suite)
-        settings.refreshFrequency = .manual
-        settings.statusChecksEnabled = false
-        settings.claudeUsageDataSource = .web
-
-        let metadata = ProviderRegistry.shared.metadata
-        for provider in UsageProvider.allCases {
-            try settings.setProviderEnabled(
-                provider: provider,
-                metadata: #require(metadata[provider]),
-                enabled: provider == .claude)
-        }
-
-        let store = UsageStore(
-            fetcher: UsageFetcher(environment: [:]),
-            browserDetection: BrowserDetection(cacheTTL: 0),
-            settings: settings,
-            startupBehavior: .testing,
-            environmentBase: [:])
+        let store = try ClaudeResilienceTestFixture.makeStore(suite: suite, source: .web)
         if let prior {
             store._setSnapshotForTesting(prior, provider: .claude)
         }
-
-        let baseSpec = try #require(store.providerSpecs[.claude])
-        let descriptor = ProviderDescriptor(
-            id: .claude,
-            metadata: baseSpec.descriptor.metadata,
-            branding: baseSpec.descriptor.branding,
-            tokenCost: baseSpec.descriptor.tokenCost,
-            fetchPlan: ProviderFetchPlan(
-                sourceModes: [.web],
-                pipeline: ProviderFetchPipeline { _ in [strategy] }),
-            cli: baseSpec.descriptor.cli)
-        store.providerSpecs[.claude] = ProviderSpec(
-            style: baseSpec.style,
-            isEnabled: baseSpec.isEnabled,
-            descriptor: descriptor,
-            makeFetchContext: baseSpec.makeFetchContext)
+        try ClaudeResilienceTestFixture.install(strategy, in: store, source: .web)
         return store
     }
 
@@ -210,31 +146,6 @@ struct ClaudeWebRefreshResilienceTests {
                 accountEmail: "claude@example.com",
                 accountOrganization: nil,
                 loginMethod: "Pro"))
-    }
-
-    @MainActor
-    private static func makeSettingsStore(suite: String) -> SettingsStore {
-        let defaults = UserDefaults(suiteName: suite)!
-        defaults.removePersistentDomain(forName: suite)
-        let settings = SettingsStore(
-            userDefaults: defaults,
-            configStore: testConfigStore(suiteName: suite),
-            zaiTokenStore: NoopZaiTokenStore(),
-            syntheticTokenStore: NoopSyntheticTokenStore(),
-            codexCookieStore: InMemoryCookieHeaderStore(),
-            claudeCookieStore: InMemoryCookieHeaderStore(),
-            cursorCookieStore: InMemoryCookieHeaderStore(),
-            opencodeCookieStore: InMemoryCookieHeaderStore(),
-            factoryCookieStore: InMemoryCookieHeaderStore(),
-            minimaxCookieStore: InMemoryMiniMaxCookieStore(),
-            minimaxAPITokenStore: InMemoryMiniMaxAPITokenStore(),
-            kimiTokenStore: InMemoryKimiTokenStore(),
-            augmentCookieStore: InMemoryCookieHeaderStore(),
-            ampCookieStore: InMemoryCookieHeaderStore(),
-            copilotTokenStore: InMemoryCopilotTokenStore(),
-            tokenAccountStore: InMemoryTokenAccountStore())
-        settings.providerDetectionCompleted = true
-        return settings
     }
 }
 

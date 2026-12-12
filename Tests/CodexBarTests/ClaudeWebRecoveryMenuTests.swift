@@ -46,8 +46,6 @@ struct ClaudeWebRecoveryMenuTests {
             ampCookieStore: InMemoryCookieHeaderStore(),
             copilotTokenStore: InMemoryCopilotTokenStore(),
             tokenAccountStore: InMemoryTokenAccountStore(fileURL: root.appendingPathComponent("accounts.json")),
-            antigravityOAuthCredentialsStore: AntigravityOAuthCredentialsStore(
-                fileURL: root.appendingPathComponent("antigravity.json")),
             keychainAccessPolicy: SettingsStoreKeychainAccessPolicy(
                 setDisabled: { _ in }, isExplicitlyDisabled: { false }),
             performInitialProviderDetection: false)
@@ -136,7 +134,6 @@ struct ClaudeWebRecoveryMenuTests {
         return MenuDescriptor.build(
             provider: .claude,
             store: store,
-            settings: settings,
             account: AccountInfo(email: nil, plan: nil),
             updateReady: false)
             .sections

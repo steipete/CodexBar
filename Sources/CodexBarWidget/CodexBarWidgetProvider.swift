@@ -39,7 +39,7 @@ enum ProviderChoice: String, AppEnum {
         .alibabatokenplan: DisplayRepresentation(title: "Alibaba Token Plan"),
         .qwencloud: DisplayRepresentation(title: "Qwen Cloud"),
         .antigravity: DisplayRepresentation(title: "Antigravity"),
-        .cursor: DisplayRepresentation(title: "Cursor"),
+        .cursor: DisplayRepresentation(title: "Grok Build"),
         .zai: DisplayRepresentation(title: "z.ai / GLM"),
         .copilot: DisplayRepresentation(title: "Copilot"),
         .devin: DisplayRepresentation(title: "Devin"),

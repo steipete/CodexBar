@@ -647,11 +647,7 @@ struct PredictivePaceWarningTests {
         let snapshot = UsageSnapshot(
             primary: nil,
             secondary: nil,
-            tertiary: RateWindow(
-                usedPercent: 90,
-                windowMinutes: 30 * 24 * 60,
-                resetsAt: now.addingTimeInterval(2 * 24 * 3600),
-                resetDescription: nil),
+            tertiary: paceWindow(90, minutes: 30 * 24 * 60, resetsAt: now.addingTimeInterval(2 * 24 * 3600)),
             updatedAt: now,
             identity: ProviderIdentitySnapshot(
                 providerID: .claude,
@@ -708,16 +704,8 @@ struct PredictivePaceWarningTests {
         provider: UsageProvider = .claude) -> UsageSnapshot
     {
         UsageSnapshot(
-            primary: RateWindow(
-                usedPercent: sessionUsed,
-                windowMinutes: 300,
-                resetsAt: now.addingTimeInterval(2 * 3600),
-                resetDescription: nil),
-            secondary: RateWindow(
-                usedPercent: weeklyUsed,
-                windowMinutes: 7 * 24 * 60,
-                resetsAt: now.addingTimeInterval(2 * 24 * 3600),
-                resetDescription: nil),
+            primary: paceWindow(sessionUsed, minutes: 300, resetsAt: now.addingTimeInterval(2 * 3600)),
+            secondary: paceWindow(weeklyUsed, minutes: 7 * 24 * 60, resetsAt: now.addingTimeInterval(2 * 24 * 3600)),
             updatedAt: now,
             identity: ProviderIdentitySnapshot(
                 providerID: provider.instanceID,

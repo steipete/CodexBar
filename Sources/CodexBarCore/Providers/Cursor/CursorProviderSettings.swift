@@ -1,14 +1,6 @@
 import Foundation
 
-public struct CursorProviderSettings: ProviderCookieSettings {
-    public let cookieSource: ProviderCookieSource
-    public let manualCookieHeader: String?
-
-    public init(cookieSource: ProviderCookieSource, manualCookieHeader: String?) {
-        self.cookieSource = cookieSource
-        self.manualCookieHeader = manualCookieHeader
-    }
-}
+public typealias CursorProviderSettings = CookieHeaderProviderSettings<CursorProviderSettingsKey>
 
 public enum CursorProviderSettingsKey: ProviderSettingsSectionKey {
     public static let providerID = ProviderInstanceID.cursor

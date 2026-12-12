@@ -63,25 +63,11 @@ enum KimiUsageNotesTestSupport {
     }
 
     static func model(snapshot: UsageSnapshot?) -> UsageMenuCardView.Model {
-        UsageMenuCardView.Model.make(.init(
+        ProviderMenuCardTestFixture.make(
             provider: .kimi,
             metadata: ProviderDescriptorRegistry.descriptor(for: .kimi).metadata,
             snapshot: snapshot,
-            credits: nil,
-            creditsError: nil,
-            dashboardError: nil,
-            tokenSnapshot: nil,
-            tokenError: nil,
-            account: AccountInfo(email: nil, plan: nil),
-            isRefreshing: false,
-            lastError: nil,
             usageBarsShowUsed: true,
-            resetTimeDisplayStyle: .countdown,
-            tokenCostUsageEnabled: false,
-            showOptionalCreditsAndExtraUsage: true,
-            sourceLabel: nil,
-            hidePersonalInfo: true,
-            usesLiveSubtitle: false,
-            now: self.now))
+            now: self.now)
     }
 }

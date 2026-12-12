@@ -82,6 +82,7 @@ private final class DummyStatusController: StatusItemControlling {
     }
 
     func openMenuFromShortcut() {}
+    func cycleProviderFromShortcut() {}
     func runLoginFlowFromSettings(provider _: UsageProvider) async {}
     func prepareForAppShutdown() {
         self.shutdowns += 1

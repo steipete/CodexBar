@@ -7,7 +7,7 @@ extension SettingsStore {
             switch self.configSnapshot.providerConfig(for: .factory)?.source {
             case .api: .api
             case .web: .web
-            case .auto, .cli, .oauth, .none: .auto
+            case .auto, .cli, .oauth, .statusline, .none: .auto
             }
         }
         set {
@@ -15,7 +15,7 @@ extension SettingsStore {
             case .auto: .auto
             case .api: .api
             case .web: .web
-            case .cli, .oauth: .auto
+            case .cli, .oauth, .statusline: .auto
             }
             self.updateProviderConfig(provider: .factory) { entry in
                 entry.source = source

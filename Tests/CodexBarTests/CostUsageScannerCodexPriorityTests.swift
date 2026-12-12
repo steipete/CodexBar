@@ -167,8 +167,11 @@ struct CostUsageScannerCodexPriorityTests {
         #expect(anchorLookupPlan.contains { $0.contains("USING INTEGER PRIMARY KEY") })
     }
 
-    @Test
-    func `sqlite scan upgrades priority request alias with completed response model`() throws {
+    @Test(arguments: [
+        #"{"type":"response.completed","response":{"model":"completed-model","input":"private"}}"#,
+        #"{"type": "response.completed", "response": {"model": "completed-model"}}"#,
+    ])
+    func `sqlite scan resolves completed models from compact and spaced JSON`(completedJSON: String) throws {
         let env = try CostUsageTestEnvironment()
         defer { env.cleanup() }
         let dbURL = env.root.appendingPathComponent("logs_2.sqlite")
@@ -182,29 +185,7 @@ struct CostUsageScannerCodexPriorityTests {
             dbURL: dbURL,
             timestamp: "2026-05-10T12:00:01Z",
             body: "thread_id=thread turn.id=turn websocket event: "
-                + #"{"type":"response.completed","response":{"model":"completed-model","input":"private"}}"#)
-
-        let turns = CostUsageScanner.codexPriorityTurns(databaseURL: dbURL)
-
-        #expect(turns["turn"]?.model == "completed-model")
-    }
-
-    @Test
-    func `sqlite scan matches spaced completed response json`() throws {
-        let env = try CostUsageTestEnvironment()
-        defer { env.cleanup() }
-        let dbURL = env.root.appendingPathComponent("logs_2.sqlite")
-        try Self.createTestLogsDatabase(at: dbURL)
-        try Self.insertTestLog(
-            dbURL: dbURL,
-            timestamp: "2026-05-10T12:00:00Z",
-            body: "thread_id=thread turn.id=turn websocket request: "
-                + #"{"type":"response.create","model":"request-alias","service_tier":"priority"}"#)
-        try Self.insertTestLog(
-            dbURL: dbURL,
-            timestamp: "2026-05-10T12:00:01Z",
-            body: "thread_id=thread turn.id=turn websocket event: "
-                + #"{"type": "response.completed", "response": {"model": "completed-model"}}"#)
+                + completedJSON)
 
         let turns = CostUsageScanner.codexPriorityTurns(databaseURL: dbURL)
 

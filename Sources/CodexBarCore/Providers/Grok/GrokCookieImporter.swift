@@ -12,30 +12,18 @@ public enum GrokCookieImporter {
     private static let cookieImportOrder: BrowserCookieImportOrder =
         ProviderDefaults.metadata[.grok]?.browserCookieOrder ?? Browser.defaultImportOrder
 
-    public struct SessionInfo: Sendable {
-        public let cookies: [HTTPCookie]
-        public let sourceLabel: String
-
-        public init(cookies: [HTTPCookie], sourceLabel: String) {
-            self.cookies = cookies
-            self.sourceLabel = sourceLabel
-        }
-
-        public var cookieHeader: String {
-            self.cookies.map { "\($0.name)=\($0.value)" }.joined(separator: "; ")
-        }
-    }
+    public typealias SessionInfo = BrowserCookieImportSupport.SessionInfo<GrokCookieImporter>
 
     public static func importSessions(
         browserDetection: BrowserDetection = BrowserDetection(),
         logger: ((String) -> Void)? = nil) throws -> [SessionInfo]
     {
-        if let cached = self.cachedImportSessions() {
+        if let cached = self.importSessionCache.load(now: Date()) {
             return cached
         }
 
         let sessions = try Array(self.sessionCandidates(browserDetection: browserDetection, logger: logger))
-        self.storeImportSessions(sessions)
+        self.importSessionCache.store(sessions, now: Date())
         return sessions
     }
 
@@ -107,21 +95,9 @@ public enum GrokCookieImporter {
         }
     }
 
-    static func invalidateImportSessionCache() {
-        self.importSessionCache.invalidate()
-    }
-
     private static func emit(_ message: String, logger: ((String) -> Void)?) {
         logger?("[grok-cookie] \(message)")
         self.log.debug("\(message)")
-    }
-
-    private static func cachedImportSessions(now: Date = Date()) -> [SessionInfo]? {
-        self.importSessionCache.load(now: now)
-    }
-
-    private static func storeImportSessions(_ sessions: [SessionInfo], now: Date = Date()) {
-        self.importSessionCache.store(sessions, now: now)
     }
 }
 #else
