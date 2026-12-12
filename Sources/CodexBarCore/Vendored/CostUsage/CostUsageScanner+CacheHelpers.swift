@@ -615,7 +615,7 @@ extension CostUsageScanner {
         return cached.codexTokenIndexAnchor.map {
             Self.codexTokenIndexAnchorMatches(
                 $0,
-                fileURL: URL(fileURLWithPath: metadata.path),
+                fileURL: URL(fileURLWithPath: metadata.path, isDirectory: false),
                 metadata: metadata)
         } == true
     }
@@ -641,7 +641,7 @@ extension CostUsageScanner {
         return cached.codexTokenIndexAnchor.map {
             Self.codexTokenIndexAnchorMatches(
                 $0,
-                fileURL: URL(fileURLWithPath: metadata.path),
+                fileURL: URL(fileURLWithPath: metadata.path, isDirectory: false),
                 metadata: metadata)
         } == true
     }
@@ -1200,6 +1200,19 @@ extension CostUsageScanner {
         return out
     }
 
+    private static func codexFileTouchesReportWindow(
+        _ usage: CostUsageFileUsage,
+        range: CostUsageDayRange) -> Bool
+    {
+        usage.days.keys.contains {
+            CostUsageDayRange.isInRange(dayKey: $0, since: range.sinceKey, until: range.untilKey)
+        } || (usage.codexPriorityTokens?.keys.contains {
+            CostUsageDayRange.isInRange(dayKey: $0, since: range.sinceKey, until: range.untilKey)
+        } ?? false) || (usage.codexRows?.contains {
+            CostUsageDayRange.isInRange(dayKey: $0.day, since: range.sinceKey, until: range.untilKey)
+        } ?? false)
+    }
+
     static func buildCodexReportFromCache(
         cache: CostUsageCache,
         range: CostUsageDayRange,
@@ -1270,7 +1283,7 @@ extension CostUsageScanner {
             modelsDevCacheRoot: modelsDevCacheRoot,
             customPricing: customPricing,
             pricingResolver: pricingResolver ?? CostUsagePricing.CodexResolver(catalog: catalog))
-        for usage in reportCache.files.values {
+        for usage in reportCache.files.values where self.codexFileTouchesReportWindow(usage, range: range) {
             let reconciled = self.codexCanonicalPricingRows(usage)
             pricing.unresolvedRowGroups.formUnion(reconciled.unresolvedGroups)
             let modeEvidence = self.codexPricingModeEvidence(

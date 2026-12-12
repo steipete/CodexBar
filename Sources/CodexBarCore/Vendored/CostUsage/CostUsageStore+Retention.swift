@@ -344,6 +344,7 @@ extension CostUsageStore {
             }
 
             var catchUpRequired = false
+            var canEvictRetainedFiles = true
             // The row and byte budgets only remove files outside the requested window. Once
             // only protected data remains, preserving report fidelity takes precedence over
             // forcing the database under its best-effort byte cap.
@@ -353,7 +354,11 @@ extension CostUsageStore {
                     home: self.home,
                     sinceDay: sinceDay,
                     untilDay: untilDay,
-                    calendar: calendar) else { break }
+                    calendar: calendar)
+                else {
+                    canEvictRetainedFiles = false
+                    break
+                }
                 catchUpRequired = true
             }
             // Unchanged native saves use SQLite's normal WAL checkpoint policy.
@@ -363,7 +368,7 @@ extension CostUsageStore {
             }
 
             var fileBytes = try Self.allocatedFileBytes(database, at: self.databaseURL)
-            while fileBytes > byteLimit {
+            while canEvictRetainedFiles, fileBytes > byteLimit {
                 guard try Self.deleteOldestRetainedFile(
                     database,
                     home: self.home,

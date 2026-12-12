@@ -566,9 +566,16 @@ enum CostUsageScanner {
     }
 
     struct CodexScanState {
+        struct PendingRowBatch {
+            let sessionId: String?
+            let fileIdentity: String
+            let rows: [CodexUsageRow]
+        }
+
         var contributingSessionIds: Set<String> = []
         var seenFileIds: Set<String> = []
         var seenCodexUsageRowKeys: Set<String> = []
+        var pendingCodexUsageRowsByScope: [String: [PendingRowBatch]] = [:]
         var deferredCachePaths: Set<String> = []
     }
 
@@ -1387,14 +1394,14 @@ enum CostUsageScanner {
                 self.discovery.filePathBySessionId.removeValue(forKey: sessionId)
                 return nil
             }
-            return URL(fileURLWithPath: path)
+            return URL(fileURLWithPath: path, isDirectory: false)
         }
 
         private func cachedSessionFiles() -> [String: URL] {
             self.discovery.filePathBySessionId.reduce(into: [:]) { result, entry in
                 guard FileManager.default.fileExists(atPath: entry.value) || CostUsageScanner
                     .isArchivedCodexRollout(entry.value) else { return }
-                result[entry.key] = URL(fileURLWithPath: entry.value)
+                result[entry.key] = URL(fileURLWithPath: entry.value, isDirectory: false)
             }
         }
 
@@ -1427,7 +1434,7 @@ enum CostUsageScanner {
 
         private func scanNextFileHead() throws -> Bool {
             let path = self.discovery.filePaths[self.discovery.nextFileIndex]
-            let fileURL = URL(fileURLWithPath: path)
+            let fileURL = URL(fileURLWithPath: path, isDirectory: false)
             let metadata = CostUsageScanner.codexFileMetadata(fileURL: fileURL)
             guard metadata.fileId != nil else {
                 if let scanBudget = self.scanBudget {
@@ -2361,7 +2368,7 @@ enum CostUsageScanner {
     {
         cache.files.compactMap { path, usage in
             guard !excludingPaths.contains(path),
-                  !excludingPaths.contains(Self.codexPathKey(URL(fileURLWithPath: path, isDirectory: false)))
+                  !excludingPaths.contains(Self.codexPathKey(path: path))
             else { return nil }
             let hasRelevantDay = usage.days.keys.contains {
                 CostUsageDayRange.isInRange(dayKey: $0, since: range.scanSinceKey, until: range.scanUntilKey)
@@ -2370,7 +2377,7 @@ enum CostUsageScanner {
                 || !usage.hasCurrentCodexParser
             else { return nil }
             guard FileManager.default.fileExists(atPath: path) else { return nil }
-            let fileURL = URL(fileURLWithPath: path)
+            let fileURL = URL(fileURLWithPath: path, isDirectory: false)
             guard Self.isWithinCodexRoots(fileURL: fileURL, roots: roots) else { return nil }
             return fileURL
         }
@@ -2386,12 +2393,12 @@ enum CostUsageScanner {
         for (path, usage) in cache.files {
             guard !archivedOnly || usage.codexArchived == true else { continue }
             guard let sessionId = usage.sessionId, !sessionId.isEmpty else { continue }
-            if knownExistingPaths.contains(Self.codexPathKey(URL(fileURLWithPath: path))) {
-                out[sessionId] = URL(fileURLWithPath: path)
+            if knownExistingPaths.contains(Self.codexPathKey(path: path)) {
+                out[sessionId] = URL(fileURLWithPath: path, isDirectory: false)
                 continue
             }
             guard FileManager.default.fileExists(atPath: path) || usage.codexArchived == true else { continue }
-            let fileURL = URL(fileURLWithPath: path)
+            let fileURL = URL(fileURLWithPath: path, isDirectory: false)
             guard Self.isWithinCodexRoots(fileURL: fileURL, roots: roots) else { continue }
             out[sessionId] = fileURL
         }
@@ -2703,6 +2710,20 @@ enum CostUsageScanner {
 
     static func codexPathKey(_ url: URL) -> String {
         self.codexPathKey(standardizedPath: url.standardizedFileURL.path)
+    }
+
+    static func codexPathKey(path: String) -> String {
+        if path.hasPrefix("/"),
+           !path.contains("//"),
+           !path.contains("/./"),
+           !path.contains("/../"),
+           !path.hasSuffix("/."),
+           !path.hasSuffix("/.."),
+           path.count == 1 || !path.hasSuffix("/")
+        {
+            return self.codexPathKey(standardizedPath: path)
+        }
+        return self.codexPathKey(URL(fileURLWithPath: path, isDirectory: false))
     }
 
     static func codexPathKey(standardizedPath path: String) -> String {
@@ -3046,7 +3067,7 @@ enum CostUsageScanner {
             remainingDiscoveryVisits -= page.visits
             discoveredFilePaths.append(contentsOf: page.files.compactMap { fileURL in
                 let path = Self.codexResolvedPath(fileURL)
-                return excludedPendingPathKeys.contains(Self.codexPathKey(URL(fileURLWithPath: path)))
+                return excludedPendingPathKeys.contains(Self.codexPathKey(path: path))
                     ? nil
                     : path
             })
@@ -3080,7 +3101,7 @@ enum CostUsageScanner {
             remainingDiscoveryVisits -= page.visits
             discoveredFilePaths.append(contentsOf: page.files.compactMap { fileURL in
                 let path = Self.codexResolvedPath(fileURL)
-                return excludedPendingPathKeys.contains(Self.codexPathKey(URL(fileURLWithPath: path)))
+                return excludedPendingPathKeys.contains(Self.codexPathKey(path: path))
                     ? nil
                     : path
             })
@@ -3093,7 +3114,7 @@ enum CostUsageScanner {
         }
 
         if !discoveredFilePaths.isEmpty {
-            let discoveredFiles = discoveredFilePaths.map { URL(fileURLWithPath: $0) }
+            let discoveredFiles = discoveredFilePaths.map { URL(fileURLWithPath: $0, isDirectory: false) }
             Self.appendCodexActiveLookbackPaths(
                 preferNewest ? Self
                     .sortedCodexSessionFilesNewestFirst(discoveredFiles, metadata: listingMetadata) : discoveredFiles,
@@ -3181,12 +3202,12 @@ enum CostUsageScanner {
             files: page.files,
             modifiedSince: modifiedSince).compactMap { fileURL in
             let path = Self.codexResolvedPath(fileURL)
-            return excludedPendingPathKeys.contains(Self.codexPathKey(URL(fileURLWithPath: path)))
+            return excludedPendingPathKeys.contains(Self.codexPathKey(path: path))
                 ? nil
                 : path
         }
         if !discoveredFilePaths.isEmpty {
-            let discoveredFiles = discoveredFilePaths.map { URL(fileURLWithPath: $0) }
+            let discoveredFiles = discoveredFilePaths.map { URL(fileURLWithPath: $0, isDirectory: false) }
             Self.appendCodexActiveLookbackPaths(
                 preferNewest ? Self
                     .sortedCodexSessionFilesNewestFirst(discoveredFiles, metadata: listingMetadata) : discoveredFiles,
@@ -3257,7 +3278,7 @@ enum CostUsageScanner {
             }
             return
         }
-        guard let previousDiscovery = context.previousDiscovery else { return }
+        guard !context.discoveredFiles.isEmpty, let previousDiscovery = context.previousDiscovery else { return }
         let previousPaths = Set(previousDiscovery.fileStamps.keys.map {
             Self.codexResolvedPath(URL(fileURLWithPath: $0, isDirectory: false))
         })
@@ -3276,7 +3297,7 @@ enum CostUsageScanner {
         var queuedPaths: Set<String> = []
         var reseededPaths: [String] = []
         func append(_ path: String) {
-            let pathKey = Self.codexPathKey(URL(fileURLWithPath: path))
+            let pathKey = Self.codexPathKey(path: path)
             guard queuedPaths.insert(pathKey).inserted else { return }
             reseededPaths.append(pathKey)
         }
@@ -3289,18 +3310,28 @@ enum CostUsageScanner {
         state.pendingFilePaths = reseededPaths
     }
 
+    private static func cacheWideMigrationRequiredPathKeys(
+        plan: CodexRefreshPlan,
+        inventoryPathKeys: Set<String>) -> Set<String>
+    {
+        guard plan.requiresCacheWideFileReprocessing else { return [] }
+        return plan.requiresAllFilesForCacheWideMigration
+            ? inventoryPathKeys
+            : plan.cacheWideMigrationPendingPathKeys.intersection(inventoryPathKeys)
+    }
+
     private static func cacheWideMigrationNeedsQueueReseed(
         plan: CodexRefreshPlan,
         inventoryPathKeys: Set<String>,
         state: CostUsageCodexActiveLookbackState) -> Bool
     {
-        guard plan.requiresCacheWideFileReprocessing else { return false }
+        let requiredPathKeys = Self.cacheWideMigrationRequiredPathKeys(
+            plan: plan,
+            inventoryPathKeys: inventoryPathKeys)
+        guard !requiredPathKeys.isEmpty else { return false }
         let queuedPathKeys = Set(state.pendingFilePaths.map {
-            Self.codexPathKey(URL(fileURLWithPath: $0))
+            Self.codexPathKey(path: $0)
         })
-        let requiredPathKeys = plan.requiresAllFilesForCacheWideMigration
-            ? inventoryPathKeys
-            : plan.cacheWideMigrationPendingPathKeys.intersection(inventoryPathKeys)
         return !requiredPathKeys.isSubset(of: queuedPathKeys)
     }
 
@@ -3375,8 +3406,8 @@ enum CostUsageScanner {
             guard selectionVisits < candidateLimit else { return }
             selectionVisits += 1
             context.workRecorder?.recordCodexCandidateSelectionVisit()
-            let pendingURL = URL(fileURLWithPath: path)
-            let pathKey = Self.codexPathKey(pendingURL)
+            let pendingURL = URL(fileURLWithPath: path, isDirectory: false)
+            let pathKey = Self.codexPathKey(path: path)
             candidates.append(context.fileURLsByPathKey[pathKey] ?? pendingURL)
         }
 
@@ -5812,7 +5843,7 @@ enum CostUsageScanner {
             })
         let pricingMetadataMigrationPathKeys = Set(cache.files.compactMap { path, usage in
             usage.codexArchived != true && Self.needsCodexPricingMetadata(usage, range: range)
-                ? Self.codexPathKey(URL(fileURLWithPath: path))
+                ? Self.codexPathKey(path: path)
                 : nil
         })
         let needsPricingMetadataMigration = !pricingMetadataMigrationPathKeys.isEmpty
@@ -5822,7 +5853,7 @@ enum CostUsageScanner {
             guard !usage.hasCurrentCodexParser,
                   options.forceRescan || rootsChanged || FileManager.default.isReadableFile(atPath: path)
             else { return nil }
-            return Self.codexPathKey(URL(fileURLWithPath: path))
+            return Self.codexPathKey(path: path)
         })
         let needsProjectMetadataMigration = cache.codexProjectMetadataVersion != Self.codexProjectMetadataVersion
         let modelsDevLoad = ModelsDevCache.load(now: now, cacheRoot: options.cacheRoot)
@@ -5839,7 +5870,7 @@ enum CostUsageScanner {
                 sinceKey: range.scanSinceKey,
                 untilKey: range.scanUntilKey,
                 calendar: range.calendar)
-                ? Self.codexPathKey(URL(fileURLWithPath: path))
+                ? Self.codexPathKey(path: path)
                 : nil
         }) : []
         let needsTurnIDCacheMigration = !turnIDCacheMigrationPathKeys.isEmpty
@@ -5985,7 +6016,7 @@ enum CostUsageScanner {
                 self.unloadedTokenPaths.remove(path)
                 return
             }
-            let key = CostUsageScanner.codexPathKey(URL(fileURLWithPath: path))
+            let key = CostUsageScanner.codexPathKey(path: path)
             self.keyByPath[path] = key
             self.pathsByKey[key, default: []].insert(path)
             if let sessionID = usage.sessionId, !sessionID.isEmpty {
@@ -6295,13 +6326,13 @@ enum CostUsageScanner {
                             && (cache.files[$0]?.hasCurrentCodexParser == true
                                 || FileManager.default.isReadableFile(atPath: $0))
                     }
-                    .map { URL(fileURLWithPath: $0) },
+                    .map { URL(fileURLWithPath: $0, isDirectory: false) },
                     state: &activeLookbackState)
             }
             let migrationQueueOwnsCachedPaths = plan.requiresCacheWideFileReprocessing
                 || activeLookbackState.cacheWideMigrationQueueActive == true
             let discoveryExcludedPathKeys = migrationQueueOwnsCachedPaths
-                ? Set(cache.files.keys.map { Self.codexPathKey(URL(fileURLWithPath: $0)) })
+                ? Set(cache.files.keys.map { Self.codexPathKey(path: $0) })
                 : []
             var seenPaths: Set<String> = []
             var fileURLsByPathKey: [String: URL] = [:]
@@ -6408,7 +6439,7 @@ enum CostUsageScanner {
             }
 
             let inventoryPathKeys = shouldPageDiscovery
-                ? Set(cache.files.keys.map { Self.codexPathKey(URL(fileURLWithPath: $0)) })
+                ? Set(cache.files.keys.map { Self.codexPathKey(path: $0) })
                 .union(fileURLsByPathKey.keys)
                 : Set(fileURLsByPathKey.keys)
             if shouldBoundCatchUp, !scanBudget.hasTimeLimit {
@@ -6431,13 +6462,16 @@ enum CostUsageScanner {
                 plan: plan,
                 inventoryPathKeys: inventoryPathKeys,
                 state: activeLookbackState)
+            let migrationSeedSourcePathKeys = cacheWideMigrationNeedsQueueReseed
+                ? Self.cacheWideMigrationRequiredPathKeys(plan: plan, inventoryPathKeys: inventoryPathKeys)
+                : []
             let migrationSeedPathKeys = cacheWideMigrationNeedsQueueReseed
                 ? (options.preferNewestCodexSessionsFirst
                     ? Self.sortedCodexSessionFilesNewestFirst(
-                        inventoryPathKeys.map { URL(fileURLWithPath: $0, isDirectory: false) },
+                        migrationSeedSourcePathKeys.map { URL(fileURLWithPath: $0, isDirectory: false) },
                         metadata: listingMetadata)
-                    : inventoryPathKeys.sorted().map { URL(fileURLWithPath: $0) })
-                .map(Self.codexPathKey)
+                    .map(Self.codexPathKey)
+                    : migrationSeedSourcePathKeys.sorted())
                 : nil
             if cacheWideMigrationNeedsQueueReseed {
                 activeLookbackState.cacheWideMigrationQueueActive = true
@@ -6522,14 +6556,14 @@ enum CostUsageScanner {
                 cache: &cache,
                 inheritedResolver: inheritedResolver)
             filePathsInScan.formUnion(scanResult.scannedPaths.map {
-                Self.codexPathKey(URL(fileURLWithPath: $0))
+                Self.codexPathKey(path: $0)
             })
             filePathsInScan.formUnion(scanResult.deferredCachePaths.map {
-                Self.codexPathKey(URL(fileURLWithPath: $0))
+                Self.codexPathKey(path: $0)
             })
             let processedWithoutCachePathKeys = Set(scanResult.processedPaths.compactMap { path -> String? in
                 guard cache.files[path] == nil else { return nil }
-                return Self.codexPathKey(URL(fileURLWithPath: path))
+                return Self.codexPathKey(path: path)
             })
             filePathsInScan.subtract(processedWithoutCachePathKeys)
             let hasDeferredWork = scanBudget.resumedPartialFileCount > 0
@@ -6539,7 +6573,8 @@ enum CostUsageScanner {
                hasDeferredWork || fileIndex.hasPendingDiscovery
             {
                 Self.appendCodexActiveLookbackPaths(
-                    filesScheduledForRefresh + scanResult.deferredCachePaths.sorted().map { URL(fileURLWithPath: $0) },
+                    filesScheduledForRefresh
+                        + scanResult.deferredCachePaths.sorted().map { URL(fileURLWithPath: $0, isDirectory: false) },
                     state: &activeLookbackState)
             }
             let pendingLookbackPathCount = shouldBoundCatchUp
@@ -6600,7 +6635,7 @@ enum CostUsageScanner {
             let preserveMissingStaleFiles = !options.forceRescan
             if !shouldPageDiscovery {
                 for key in cache.files.keys
-                    where !filePathsInScan.contains(Self.codexPathKey(URL(fileURLWithPath: key)))
+                    where !filePathsInScan.contains(Self.codexPathKey(path: key))
                 {
                     guard let old = cache.files[key], old.codexArchived != true else { continue }
                     if plan.preserveUnavailableHistoryDuringRecovery
@@ -6849,7 +6884,7 @@ enum CostUsageScanner {
         includePreviouslyCompletedSnapshots: Bool) -> [String: Bool]
     {
         paths.reduce(into: [String: Bool]()) { result, path in
-            let standardizedPath = URL(fileURLWithPath: path).standardizedFileURL.path
+            let standardizedPath = URL(fileURLWithPath: path, isDirectory: false).standardizedFileURL.path
             guard let usage = cache.files[path] ?? cache.files[standardizedPath],
                   !usage.hasPendingCodexForkRetry
             else {

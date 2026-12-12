@@ -27,6 +27,17 @@ extension CostUsageScanner {
         fileIdentity: String,
         state: inout CodexScanState) -> [CodexUsageRow]
     {
+        let scope = sessionId ?? fileIdentity
+        if let pendingBatches = state.pendingCodexUsageRowsByScope.removeValue(forKey: scope) {
+            for batch in pendingBatches {
+                for row in batch.rows {
+                    state.seenCodexUsageRowKeys.insert(self.codexCrossFileRowKey(
+                        sessionId: batch.sessionId,
+                        fileIdentity: batch.fileIdentity,
+                        row: row))
+                }
+            }
+        }
         var unique: [CodexUsageRow] = []
         var acceptedKeys = Set<String>()
         for row in rows {
@@ -46,21 +57,43 @@ extension CostUsageScanner {
         fileIdentity: String,
         state: inout CodexScanState)
     {
-        for row in rows {
-            state.seenCodexUsageRowKeys.insert(self.codexCrossFileRowKey(
+        guard !rows.isEmpty else { return }
+        let scope = sessionId ?? fileIdentity
+        state.pendingCodexUsageRowsByScope[scope, default: []].append(
+            CodexScanState.PendingRowBatch(
                 sessionId: sessionId,
                 fileIdentity: fileIdentity,
-                row: row))
-        }
+                rows: rows))
     }
 
     /// Reconcile both scan orders against responses that actually contributed a row.
     static func reconcileCodexRequestMirrors(cache: inout CostUsageCache, context: CodexFileScanContext) {
+        var candidatePaths: [String] = []
+        var candidateScopes: Set<String> = []
+        for (path, file) in cache.files where file.hasCurrentCodexParser {
+            guard let rows = file.codexRows, !rows.isEmpty else { continue }
+            let hasMirrorCandidate = rows.contains { row in
+                row.responseID == nil
+                    && !(row.requestMirrorKeys ?? []).isEmpty
+                    && CostUsageDayRange.isInRange(
+                        dayKey: row.day,
+                        since: context.range.scanSinceKey,
+                        until: context.range.scanUntilKey)
+            }
+            if hasMirrorCandidate {
+                candidatePaths.append(path)
+                candidateScopes.insert(file.sessionId ?? path)
+            }
+        }
+        guard !candidateScopes.isEmpty else { return }
         var aliases: [String: String] = [:]
         var owned: [String: (path: String, index: Int)] = [:]
         for (path, file) in cache.files where file.hasCurrentCodexParser {
-            guard let mirrors = file.codexRequestLedgerState?.mirroredResponses, !mirrors.isEmpty else { continue }
             let scope = file.sessionId ?? path
+            guard candidateScopes.contains(scope),
+                  let mirrors = file.codexRequestLedgerState?.mirroredResponses,
+                  !mirrors.isEmpty
+            else { continue }
             for (snapshot, responseID) in mirrors {
                 aliases[scope + "\u{1F}" + snapshot] = Self.codexResponseKey(scope: scope, responseID: responseID)
             }
@@ -71,7 +104,8 @@ extension CostUsageScanner {
         guard !aliases.isEmpty, !owned.isEmpty else { return }
         var replacements: [String: [CodexUsageRow]] = [:]
         var removals: [String: Set<Int>] = [:]
-        for (path, file) in cache.files where file.hasCurrentCodexParser {
+        for path in candidatePaths {
+            guard let file = cache.files[path] else { continue }
             let scope = file.sessionId ?? path
             let rows = file.codexRows ?? []
             for (index, row) in rows.enumerated() {

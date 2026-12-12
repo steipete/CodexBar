@@ -122,6 +122,7 @@ actor CostUsageStore {
         parserHash: CodexParserHash.value)
     static let cacheGeneration = "sqlite:\(CostUsageStore.schemaVersion)"
     static let compatiblePredecessorParserHashes: Set<String> = [
+        "403b8ded0101b120", // Scan scheduling, path-key, and pricing-lookup optimizations preserve rows and reports.
         "08c0f6e34497a122", // Retain native history while revision 16 reparses bare usage.
         "822b2792490a7205", // Missing-source scheduling preserves current rows and checkpoints.
         "8d78f6fd21825c2c", // Native Codex rows survive the xAI-only pricing change.
@@ -213,7 +214,7 @@ actor CostUsageStore {
     ]
     /// Keep corrected report totals; earlier predecessors still need Fast repricing.
     static let incompatibleRetainedReportPredecessorParserHashes = CostUsageStore.compatiblePredecessorParserHashes
-        .subtracting(["822b2792490a7205", "8d78f6fd21825c2c"])
+        .subtracting(["403b8ded0101b120", "822b2792490a7205", "8d78f6fd21825c2c"])
 
     /// Connections to one canonical database share a serial queue, preserving the single-writer
     /// contract without letting a busy database stall independent account stores.

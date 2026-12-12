@@ -76,6 +76,7 @@ public struct CostUsageCustomPricing: Sendable, Equatable {
     }
 
     public func rates(providerID: String? = nil, model: String) -> Rates? {
+        guard !self.entries.isEmpty else { return nil }
         let modelKey = Self.normalizeKey(model)
         guard !modelKey.isEmpty else { return nil }
         if let exact = self.entries[modelKey] {
