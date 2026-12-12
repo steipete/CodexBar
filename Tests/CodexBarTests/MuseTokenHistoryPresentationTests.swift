@@ -46,9 +46,19 @@ struct MuseTokenHistoryPresentationTests {
         let section = try #require(model.tokenUsage)
         #expect(section.sessionLine.contains("$1.25"))
         #expect(section.sessionLine.contains("300 tokens"))
+        #expect(section.hintLine?.contains("Estimated") == true)
+        #expect(CostHistoryChartMenuView.estimateDisclaimer(provider: .muse)?.contains("Estimated") == true)
         let dashboard = try #require(model.inlineUsageDashboard)
+        #expect(dashboard.detailLines.contains { $0.contains("Estimated") })
         #expect(dashboard.kpis.contains { $0.value.contains("$1.25") })
         #expect(CostHistoryChartMenuView.defaultMetric(provider: .muse, daily: snapshot.daily) == .cost)
+    }
+
+    @Test
+    func `partial priced Muse history shows its coverage warning once`() throws {
+        let model = try self.model(history: self.history(complete: false, cost: 1.25))
+        let dashboard = try #require(model.inlineUsageDashboard)
+        #expect(dashboard.detailLines.filter { $0.contains("Partial local history") }.count == 1)
     }
 
     @Test
@@ -64,6 +74,15 @@ struct MuseTokenHistoryPresentationTests {
         #expect(group.totalCost == 1.25)
         #expect(group.provenance == .listPriceEstimate)
         #expect(group.providers.first?.costIsLowerBound == true)
+        let chart = CostHistoryChartMenuView(
+            provider: .muse,
+            daily: input.snapshot.daily,
+            totalCostUSD: 1.25,
+            historyCoverageIsEstablished: false,
+            hidePersonalInfo: true,
+            width: 320)
+        #expect(chart.totalCostText.contains("Est. subtotal"))
+        #expect(chart.accessibilitySuffix(for: .cost).contains("Partial estimate"))
     }
 
     @Test
@@ -80,7 +99,7 @@ struct MuseTokenHistoryPresentationTests {
             modelsUsed: nil,
             modelBreakdowns: [
                 .init(modelName: "muse-wonder-1.0", costUSD: 1.25, totalTokens: 200),
-                .init(modelName: "muse-wonder-full-1.0", costUSD: nil, totalTokens: 100),
+                .init(modelName: "muse-custom-model", costUSD: nil, totalTokens: 100),
             ],
             unpricedRequestCount: 1,
             estimatedRequestCount: 1)
@@ -89,13 +108,6 @@ struct MuseTokenHistoryPresentationTests {
             now: self.now,
             calendar: calendar,
             costProvenance: .listPriceEstimate)
-        let card = try self.model(history: snapshot)
-        let hint = try #require(card.tokenUsage?.hintLine)
-        #expect(hint.contains("Partial estimate"))
-        #expect(hint.contains("Unpriced 1"))
-        #expect(card.inlineUsageDashboard?.detailLines.contains(hint) == true)
-        let chart = CostHistoryChartMenuView.renderFingerprint(from: snapshot, provider: .muse)
-        #expect(chart.unpricedHint == hint)
         let input = SpendDashboardModel.ProviderInput(provider: .muse, displayName: "Muse Code", snapshot: snapshot)
         let model = SpendDashboardModel.build(inputs: [input], requestedDays: 30, now: self.now, calendar: calendar)
         let group = try #require(model.groups.first)
@@ -104,9 +116,30 @@ struct MuseTokenHistoryPresentationTests {
         #expect(group.modelHistoryCompleteness == .incomplete)
         #expect(group.models.count == 2)
         #expect(group.models.first { $0.modelName == "muse-wonder-1.0" }?.totalCost == 1.25)
-        let full = try #require(group.models.first { $0.modelName == "muse-wonder-full-1.0" })
+        let full = try #require(group.models.first { $0.modelName == "muse-custom-model" })
         #expect(full.totalCost == nil)
         #expect(full.totalTokens == 100)
+        let card = try self.model(history: snapshot)
+        #expect(card.tokenUsage?.hintLine?.contains("Partial estimate") == true)
+        #expect(card.tokenUsage?.hintLine?.contains("Unpriced 1") == true)
+        let chart = CostHistoryChartMenuView(
+            provider: .muse, daily: snapshot.daily, totalCostUSD: 1.25, hidePersonalInfo: true, width: 320)
+        #expect(chart.totalCostText.contains("Est. subtotal"))
+        #expect(chart.totalCostText.contains("$1.25"))
+        #expect(chart.accessibilitySuffix(for: .cost).contains("Unpriced 1"))
+        #expect(!chart.accessibilitySuffix(for: .tokens).contains("Unpriced"))
+        let entryJSON = try #require(String(data: JSONEncoder().encode(entry), encoding: .utf8))
+        let repriced = try JSONDecoder().decode(CostUsageDailyReport.Entry.self, from: Data(
+            entryJSON.replacingOccurrences(of: "\"unpricedRequestCount\":1", with: "\"unpricedRequestCount\":0").utf8))
+        let updated = CostUsageFetcher.tokenSnapshot(
+            from: .init(data: [repriced], summary: nil),
+            now: self.now,
+            calendar: calendar,
+            costProvenance: .listPriceEstimate)
+        #expect(CostHistoryChartMenuView.renderFingerprint(from: snapshot, provider: .muse)
+            != CostHistoryChartMenuView.renderFingerprint(from: updated, provider: .muse))
+        #expect(CostHistoryChartMenuView.estimateDisclaimer(provider: .muse, daily: snapshot.daily)?
+            .contains("Unpriced 1") == true)
     }
 
     @Test
@@ -140,6 +173,61 @@ struct MuseTokenHistoryPresentationTests {
         #expect(snapshot.sessionCostUSD == nil)
         #expect(snapshot.last30DaysCostUSD == nil)
         #expect(snapshot.meteredCostUSD == nil)
+    }
+
+    @Test
+    func `menu bar marks only the period containing unpriced requests as a lower bound`() throws {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = .gmt
+        let today = try #require(self.history(cost: 1.25).daily.first)
+        let unpriced = CostUsageDailyReport.Entry(
+            date: "2026-08-30",
+            inputTokens: 100,
+            outputTokens: 0,
+            totalTokens: 100,
+            requestCount: 1,
+            costUSD: nil,
+            modelsUsed: nil,
+            modelBreakdowns: nil,
+            unpricedRequestCount: 1)
+        let snapshot = CostUsageFetcher.tokenSnapshot(
+            from: .init(data: [today, unpriced], summary: .init(
+                totalInputTokens: 300, totalOutputTokens: 100, totalTokens: 400, totalCostUSD: 1.25)),
+            now: self.now,
+            calendar: calendar,
+            costProvenance: .listPriceEstimate)
+        let values = MenuBarLayoutCostResolver.values(
+            snapshot: snapshot, preferredCurrencyCode: "USD", now: self.now, calendar: calendar)
+        #expect(values.today == "Est. $1.25")
+        #expect(values.last30Days == "Est. ≥$1.25")
+        #expect(values.todayUSD == 1.25)
+        #expect(values.last30DaysUSD == 1.25)
+    }
+
+    @Test
+    func `menu bar prices identify list price estimates without relabeling vendor spend`() {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = .gmt
+        let cases: [(CostProvenance, String)] = [(.listPriceEstimate, "Est. $1.25"), (.vendorMetered, "$1.25")]
+        for (provenance, expected) in cases {
+            let snapshot = CostUsageFetcher.tokenSnapshot(
+                from: .init(data: self.history(cost: 1.25).daily, summary: .init(
+                    totalInputTokens: 200, totalOutputTokens: 100, totalTokens: 300, totalCostUSD: 1.25)),
+                now: self.now,
+                calendar: calendar,
+                costProvenance: provenance)
+            let values = MenuBarLayoutCostResolver.values(
+                snapshot: snapshot, preferredCurrencyCode: "USD", now: self.now, calendar: calendar)
+            #expect(values.today == expected)
+            #expect(values.last30Days == expected)
+        }
+        let partial = MenuBarLayoutCostResolver.values(
+            snapshot: self.history(complete: false, cost: 1.25),
+            preferredCurrencyCode: "USD",
+            now: self.now,
+            calendar: calendar)
+        #expect(partial.today == "Est. ≥$1.25")
+        #expect(partial.last30Days == "Est. ≥$1.25")
     }
 
     private func history(complete: Bool = true, cost: Double? = nil) -> CostUsageTokenSnapshot {

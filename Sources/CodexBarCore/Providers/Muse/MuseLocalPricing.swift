@@ -11,15 +11,19 @@ enum MuseLocalPricing {
             ?? self.publishedRates(model: model, inputTokens: event.inputTokens)
         else { return nil }
 
+        // Standard rates include writes in input; an explicit override may price them separately.
+        let writes = rates.cacheWrite == nil ? 0 : event.cacheWriteTokens
+        guard event.cacheReadTokens <= event.inputTokens - writes else { return nil }
         return CostUsageCustomPricing.costUSD(
             rates: rates,
-            inputTokens: event.inputTokens - event.cacheReadTokens,
+            inputTokens: event.inputTokens - event.cacheReadTokens - writes,
             outputTokens: event.outputTokens,
             cacheReadTokens: event.cacheReadTokens,
-            cacheWriteTokens: 0).flatMap { $0.isFinite ? $0 : nil }
+            cacheWriteTokens: writes).flatMap { $0.isFinite ? $0 : nil }
     }
 
-    /// Official per-model rate cards. Subscription-only model IDs require a user-supplied rate.
+    /// Standard list prices from https://dev.meta.ai/docs/pricing-rate-limits, excluding temporary promotions.
+    /// Models without a published rate require a user-supplied override.
     private static func publishedRates(model: String, inputTokens: Int) -> CostUsageCustomPricing.Rates? {
         switch model {
         case "muse-wonder-1.0":

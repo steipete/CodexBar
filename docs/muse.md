@@ -13,13 +13,16 @@ Published token rates cover Wonder 1.0, Spark 1.1–1.3, the explicit Spark 1.2 
 and Ember 1.0 and 1.1. Ember 1.0 uses long-context pricing for the entire turn above 200,000 input tokens,
 including cache hits. Cached input is charged once. These estimates exclude separate tool and media fees.
 
-In **Settings → Providers → Muse Code → Model pricing → Edit**, select Wonder Full or another observed Muse model.
-Enter input, cached input, and output rates in USD per million tokens. Zero means free. Clear all three fields
-and save to remove an override. Wonder Full has no default price. Unpriced turns still contribute tokens.
-The app and CLI share [custom-pricing.json](model-pricing.md) via keys such as `muse/muse-wonder-full-1.0`.
-A global bare-model override takes precedence and must be edited in the file.
+Use the existing [custom-pricing.json overlay](model-pricing.md) to override rates or price an otherwise
+unknown model, for example with a scoped `muse/muse-custom-model` key. A bare-model override takes
+precedence over a provider-scoped one. No additional pricing editor or provider request is needed.
+The next local-history refresh recalculates cached turns using the current overlay. An explicit
+`cacheWrite` rate prices recorded writes separately; otherwise they use the standard input rate.
 
-<img src="muse-model-pricing.png" alt="Muse Code model pricing with empty Wonder Full rates" width="359">
+These are standard API list-price estimates, not subscription charges or a billing receipt. Temporary
+promotions are excluded (including Meta's Ember 1.1 free-use promotion for December 8–15, 2026).
+Unknown models retain token totals without inventing a dollar amount; mixed history shows a partial estimate.
+Menu-bar cost tokens use `Est.` and mark a period with missing prices or a partial scan with `≥`.
 
 ## Authentication
 

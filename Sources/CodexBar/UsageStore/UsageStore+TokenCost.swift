@@ -491,10 +491,6 @@ extension UsageStore {
     }
 
     func tokenCostScope(for provider: UsageProvider) -> (codexHomePath: String?, signature: String) {
-        // A scan started before a Muse price edit cannot publish into either refreshed view.
-        if provider == .muse {
-            return (nil, "muse:pricing=\(self.musePricingRevision)")
-        }
         // Provider-specific by design: Antigravity history ownership includes every explicitly selected Gemini home.
         if provider == .antigravity {
             return (nil, "antigravity:" + CostUsageFetcher.antigravityHistoryScope(

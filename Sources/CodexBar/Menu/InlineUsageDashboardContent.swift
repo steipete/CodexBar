@@ -233,6 +233,7 @@ extension UsageMenuCardView.Model {
         displayCurrencyCode: String) -> [String]
     {
         let incompleteCount = CostUsageIncompleteRequests.sum(snapshot.daily.map(\.incompleteRequestCount))
+        let unpricedCount = snapshot.daily.reduce(0) { $0 + max(0, $1.unpricedRequestCount ?? 0) }
         var details: [String] = []
         if input.costComparisonPeriodsEnabled {
             details.append(contentsOf: snapshot.comparisonSummaries(calendar: input.costUsageBucketCalendar).map {
@@ -243,7 +244,7 @@ extension UsageMenuCardView.Model {
             })
         }
         if let coverage = Self.tokenHistoryCoverageHint(snapshot) { details.append(coverage) }
-        if let hint = Self.unpricedUsageHint(snapshot.daily) { details.append(hint) }
+        if let note = UsageFormatter.unpricedUsageNote(unpricedCount) { details.append(note) }
         if let note = UsageFormatter.incompleteUsageNote(incompleteCount) { details.append(note) }
         if let topModel = Self.topCostModel(from: snapshot.daily) {
             details.append("\(L("Top model")): \(Self.shortModelName(topModel))")
@@ -506,7 +507,7 @@ extension UsageMenuCardView.Model {
                 value: L("%@ tokens", snapshot.last30DaysTokens.map(UsageFormatter.tokenCountString) ?? "—"),
                 emphasis: false))
         }
-        var details = Self.tokenUsageHintLines(provider: provider)
+        var details = Self.tokenUsageHintLines(provider: provider, tokensOnly: true)
         if details.isEmpty { details.append(L("Local token history · dollar costs unavailable")) }
         if let coverage = Self.tokenHistoryCoverageHint(snapshot) { details.append(coverage) }
         if comparisonPeriodsEnabled {

@@ -642,7 +642,7 @@ public struct CostUsageFetcher: Sendable {
                 }
             }
         }
-        // Muse estimates spend directly from its local session history and per-model rates.
+        // Provider-specific by design: Muse and Pi use independent local-history readers.
         if provider == .muse {
             return try await CostUsageTokenResult(snapshot: Self.loadMuseLocalSnapshot(
                 environment: environment,

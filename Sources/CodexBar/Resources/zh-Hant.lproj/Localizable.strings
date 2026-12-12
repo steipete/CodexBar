@@ -2652,9 +2652,3 @@
 "Mistral billing budget request failed." = "Mistral 計費預算請求失敗。";
 "Grok Bot: %@ charged · %d request (%@)" = "Grok Bot：%1$@ 已計費 · %2$d 次請求（%3$@）";
 "Grok Bot: %@ charged · %d requests (%@)" = "Grok Bot：%1$@ 已計費 · %2$d 次請求（%3$@）";
-"Model pricing" = "模型定價";
-"USD per million tokens. Published rates apply by default." = "每百萬個 token 的美元價格。預設採用公開費率。";
-"Enter three nonnegative prices or clear all three fields." = "請填寫三個非負價格，或清空全部三個欄位。";
-"Check the format of custom-pricing.json." = "請檢查 custom-pricing.json 的格式。";
-"Edit the global price for this model in custom-pricing.json." = "請在 custom-pricing.json 中編輯此模型的全域費率。";
-"Prices changed on disk. Reopen the editor." = "價格檔案已變更，請重新開啟編輯器。";

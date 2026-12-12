@@ -97,7 +97,7 @@ struct MuseLocalUsageReaderTests {
     func `Muse spend uses cached rates and preserves unpriced requests`() throws {
         let root = try Self.makeTree([
             Self.record(id: "wonder", usage: Self.cachedTurnUsage, model: "\"muse-wonder-1.0\""),
-            Self.record(id: "full", usage: Self.cachedTurnUsage, model: "\"muse-wonder-full-1.0\""),
+            Self.record(id: "full", usage: Self.cachedTurnUsage, model: "\"muse-custom-model\""),
             Self.record(id: "unknown"),
         ])
         defer { try? FileManager.default.removeItem(at: root) }
@@ -107,15 +107,42 @@ struct MuseLocalUsageReaderTests {
         #expect(abs((withoutOverride.costUSD ?? -1) - 0.0103602) < 0.0000001)
 
         let customPricing = CostUsageCustomPricing.parse(Data("""
-        {"muse/muse-wonder-full-1.0":{"input":8,"cacheRead":0.20,"output":40}}
+        {"muse/muse-custom-model":{"input":8,"cacheRead":0.20,"output":40}}
         """.utf8))
         let report = try Self.read(root: root, cacheRoot: cache, customPricing: customPricing).report
         let entry = try #require(report.data.first)
         #expect(entry.unpricedRequestCount == 1)
         #expect(entry.estimatedRequestCount == 2)
         #expect(abs((report.summary?.totalCostUSD ?? -1) - 0.0228404) < 0.0000001)
-        let full = try #require(entry.modelBreakdowns?.first { $0.modelName == "muse-wonder-full-1.0" })
+        let full = try #require(entry.modelBreakdowns?.first { $0.modelName == "muse-custom-model" })
         #expect(abs((full.costUSD ?? -1) - 0.0124802) < 0.0000001)
+    }
+
+    @Test
+    func `Muse overrides price cache writes once at the explicit rate`() throws {
+        let event = MuseLocalUsageCache.Event(
+            id: "written-cache",
+            day: "2026-08-31",
+            model: "muse-custom-model",
+            inputTokens: 1000,
+            outputTokens: 100,
+            cacheReadTokens: 200,
+            cacheWriteTokens: 300,
+            reasoningTokens: 0,
+            totalTokens: 1100)
+        let pricing = CostUsageCustomPricing.parse(Data("""
+        {"muse/muse-custom-model":{"input":1,"output":10,"cacheRead":0.1,"cacheWrite":2}}
+        """.utf8))
+        let actual = try #require(MuseLocalPricing.estimate(event, customPricing: pricing))
+        #expect(abs(actual - 0.00212) < 0.0000001)
+        let ordinary = CostUsageCustomPricing.parse(Data("""
+        {"muse/muse-custom-model":{"input":1,"output":10,"cacheRead":0.1}}
+        """.utf8))
+        let inputRateCost = try #require(MuseLocalPricing.estimate(event, customPricing: ordinary))
+        #expect(abs(inputRateCost - 0.00182) < 0.0000001)
+        var overlapping = event
+        overlapping.cacheWriteTokens = 900
+        #expect(MuseLocalPricing.estimate(overlapping, customPricing: pricing) == nil)
     }
 
     @Test(arguments: [

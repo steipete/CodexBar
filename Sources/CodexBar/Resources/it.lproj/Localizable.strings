@@ -2680,9 +2680,3 @@
 "Mistral billing budget request failed." = "La richiesta del budget di fatturazione di Mistral non è riuscita.";
 "Grok Bot: %@ charged · %d request (%@)" = "Grok Bot: %1$@ addebitati · %2$d richiesta (%3$@)";
 "Grok Bot: %@ charged · %d requests (%@)" = "Grok Bot: %1$@ addebitati · %2$d richieste (%3$@)";
-"Model pricing" = "Prezzi dei modelli";
-"USD per million tokens. Published rates apply by default." = "USD per milione di token. Per impostazione predefinita si applicano le tariffe pubblicate.";
-"Enter three nonnegative prices or clear all three fields." = "Inserisci tre prezzi non negativi o svuota tutti e tre i campi.";
-"Check the format of custom-pricing.json." = "Verifica il formato di custom-pricing.json.";
-"Edit the global price for this model in custom-pricing.json." = "Modifica il prezzo globale di questo modello in custom-pricing.json.";
-"Prices changed on disk. Reopen the editor." = "I prezzi salvati sono cambiati. Riapri l’editor.";

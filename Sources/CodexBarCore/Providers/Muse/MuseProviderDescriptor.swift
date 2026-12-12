@@ -63,8 +63,10 @@ public enum MuseProviderDescriptor {
             tokenCost: ProviderTokenCostConfig(
                 supportsTokenCost: true,
                 noDataMessage: { "No readable Muse session token history found." },
+                menuHintLines: [.estimate],
                 supportsTokenSnapshot: true,
                 showsHintInProviderDetails: true,
+                chartEstimateDisclaimer: .estimate,
                 presentation: .costWhenAvailable),
             presentation: ProviderUsagePresentation(
                 menuCard: ProviderMenuCardPresentation(supportsInlineTokenCostDashboard: true)),

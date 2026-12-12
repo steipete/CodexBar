@@ -171,6 +171,7 @@ extension SpendDashboardModel {
 
     /// Antigravity and Muse can report a priced subtotal alongside named models with token counts only.
     static func canRetainPartialEstimatedModelHistory(_ summary: InputSummary) -> Bool {
+        // Provider-specific by design: these readers keep named unpriced token rows beside a priced subtotal.
         guard summary.input.provider == .antigravity || summary.input.provider == .muse,
               summary.input.snapshot.costProvenance == .listPriceEstimate
         else { return false }
