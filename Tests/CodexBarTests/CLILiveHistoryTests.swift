@@ -36,7 +36,7 @@ struct CLILiveHistoryTests {
         #expect(text.contains("API key used: $5.00"))
         #expect(snapshot.primary?.usedPercent == 25)
         #expect(!text.contains("local logs"))
-        #expect(!text.contains("Cursor-metered"))
+        #expect(!text.contains("Grok Build-metered"))
 
         let data = try JSONEncoder().encode(snapshot)
         let json = try #require(JSONSerialization.jsonObject(with: data) as? [String: Any])

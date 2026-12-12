@@ -347,7 +347,32 @@ Menu fixtures use `enableTestProviders` to arrange their initial provider select
 already-correct config entries. The real setter still handles changed flags and selected-provider cleanup. Keep
 provider-toggle actions under test on the production setter; the fixture helper is for setup before observing changes.
 
+### Subprocess timeout fixtures
+
+`SubprocessRunner` shares the direct `SpawnedProcessGroup` launcher with PTY/pipe probes. Child exit is observed
+with `waitid`/`waitpid`, independently of output EOF. Swift Foundation's Linux `Process` passes a lifecycle socket
+into its child; an inheriting sibling or descendant can keep it open after the command exits and cause false
+timeouts. The shared launcher closes unrelated descriptors, while preserving explicit stdin and working directories.
+Owned waiter threads keep blocking `waitid` calls off the timeout worker pool. Timeout/cancellation cleanup reserves
+the unreaped leader through escalation, so its process-group ID cannot be reused while descendants are terminated.
+
+Port-discovery policy tests inject lsof results and errors instead of racing shell startup against a short deadline.
+The injected runner checks the executable, arguments, and forwarded budget, and yields a fixed amount of work;
+CLI readiness advances its synthetic clock with discovery attempts. The Linux listener test still reads real procfs.
+
+Ownership timeout fixtures use the task-local `SubprocessRunner.scheduleTimeout` seam to retain the real termination
+handler and fire it only after the child acknowledges readiness. The scheduler records callbacks without blocking
+a queue or cooperative executor. Success and nonzero-exit fixtures disable the command timer; suite deadlines and
+readiness/cleanup watchdogs guard hangs. Real timer tests hold stdin open in `cat`, so natural completion cannot
+mask a missing timeout. Production timer scheduling and termination budgets are unchanged.
+CLI print timeout/cancellation tests use the same scheduler and PID readiness gate for both version-probe and
+print-report phases; their held child has no natural expiry that could conceal missing termination.
+
 ### Cost scanner CPU regressions
+
+Claude request reconciliation accepts an initial printable ASCII byte as proof that an identifier is not blank; other inputs keep Foundation's whitespace predicate. The original identifier bytes, duplicate winners, and provider scoping are unchanged. `CostUsageClaudeIdentityWorkTests` pins Foundation trim counts and checks whitespace, Unicode, and empty identities against the original predicate.
+
+Claude projects with one conversation reuse its report instead of repricing the same rows again. Projects with multiple conversations still aggregate in reconciled row order. `CostUsageClaudeSessionProjectTests` pins the repricing count on a changed refresh containing both shapes and checks their partition of the native report.
 
 Native cache loads decode each file's saved details once, at cache conversion, rather than decoding its request ledger again just to admit usage rows. The read-work counter guards this per-file decode count. Malformed details still exclude the file from the restored cache, and persisted row counts remain intact. Storage-only changes do not alter the parser hash or invalidate existing accounting.
 

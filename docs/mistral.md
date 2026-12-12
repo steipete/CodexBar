@@ -23,8 +23,9 @@ page does not expose a Vibe allowance.
 Manual cookies must include an `ory_session_*` cookie. A `csrftoken` cookie enables fallback Vibe requests that
 require the `X-CSRFTOKEN` header.
 
-On Linux, browser import is unavailable, so the CLI reads Mistral only in Manual mode: set the provider's
-`cookieSource` to `manual` and its `cookieHeader` to the pasted header in `~/.config/codexbar/config.json`.
+On Linux, browser import is unavailable. For browser-backed billing, set the provider's `cookieSource` to
+`manual` and its `cookieHeader` to the pasted header in `~/.config/codexbar/config.json`. For allowances
+without cookies, use the explicit API source below.
 
 Automatic import follows the shared supported-browser order. Safari requires Full Disk Access.
 The shared access gate bounds Keychain prompts. Automatic import reads only unexpired cookies from
@@ -91,6 +92,24 @@ Text output includes both Included API and the optional Monthly Plan, each with 
 available, and used / total / remaining amounts. Amounts are shown as detail, never as a reset time. This uses the
 existing snapshot; no additional requests are made. JSON output is unchanged: the Monthly Plan remains in
 `extraRateWindows` with the ID `mistral-monthly-plan`.
+
+### Allowances with an API key
+
+With `MISTRAL_API_KEY` set (or `apiKey` configured for the Mistral provider), run:
+
+```bash
+codexbar usage --provider mistral --source api
+```
+
+This works without browser cookies, including on Linux. It reads the current API and Vibe allowances from
+Mistral's [Beta Billing API](https://docs.mistral.ai/api/endpoint/beta/billing). The key must grant
+`see_org_inference_usage`. API mode does not report billed spend, credit balance, or token history and
+cannot be combined with a saved cookie account. Auto and Web retain the existing browser-session path.
+
+Store the key with `codexbar config set-api-key --provider mistral --stdin`. A command-line `--source api`
+override applies only to that command. Persisting `"source": "api"` in Mistral's shared config also selects API
+allowances in the app and leaves saved cookie accounts inactive. Selecting a saved cookie account in the app
+returns to Web; editing an inactive saved account does not change the selected source.
 
 ## Troubleshooting
 

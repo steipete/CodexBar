@@ -424,8 +424,15 @@ struct OpenCodeUsageFetcherErrorTests {
         OpenCodeStubURLProtocol.handler = { request in
             guard let url = request.url else { throw URLError(.badURL) }
             methods.append(request.httpMethod ?? "GET")
+            #expect(request.timeoutInterval == 2)
+            #expect(request.value(forHTTPHeaderField: "Cookie") == "auth=test")
+            #expect(request.value(forHTTPHeaderField: "Origin") == "https://opencode.ai")
+            #expect(request.value(forHTTPHeaderField: "Referer") == "https://opencode.ai/workspace/wrk_TEST123/billing")
+            #expect(request.value(forHTTPHeaderField: "X-Server-Instance")?.hasPrefix("server-fn:") == true)
 
             if request.httpMethod?.uppercased() == "GET" {
+                let query = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
+                #expect(query.first { $0.name == "args" }?.value == #"["wrk_TEST123"]"#)
                 return Self.makeResponse(
                     url: url,
                     body: #"{"ok":true}"#,
@@ -433,6 +440,8 @@ struct OpenCodeUsageFetcherErrorTests {
                     contentType: "application/json")
             }
 
+            #expect(url.query == nil)
+            #expect(request.value(forHTTPHeaderField: "Content-Type") == "application/json")
             let body = """
             {
               "rollingUsage": { "usagePercent": 22, "resetInSec": 300 },
