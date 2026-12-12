@@ -249,7 +249,7 @@ extension UsageMenuCardView.Model {
         if let topModel = Self.topCostModel(from: snapshot.daily) {
             details.append("\(L("Top model")): \(Self.shortModelName(topModel))")
         }
-        if input.provider == .cursor, let grokBot = snapshot.cursorGrokBot {
+        if let grokBot = snapshot.cursorGrokBot {
             details.append(Self.cursorGrokBotLine(
                 spend: grokBot,
                 preferredCurrencyCode: input.preferredCurrencyCode,
