@@ -5,15 +5,32 @@
 ### Added
 
 - Nous Portal: show daily, weekly, monthly, and large-model allowances while preserving legacy credits (#5241). Thanks @FaisalPixels!
-- Mistral: `codexbar usage --provider mistral --source api` reads API and Vibe allowances with an API key on macOS and Linux, without browser cookies. Detailed billing still uses the web source.
-- Antigravity can display quota from the official CLI status line. The opt-in source reads the last local snapshot and shows its capture time.
+- Mistral: `codexbar usage --provider mistral --source api` reads API and Vibe allowances with an API key on macOS and Linux, without browser cookies. Detailed billing still uses the web source (#5304). Thanks @huaxel!
+- Antigravity can display quota from the official CLI status line. The opt-in source reads the last local snapshot and shows its capture time (#5298). Thanks @primerch!
+- Antigravity: offer independent five-hour family layout choices and clarify the generic Session/Weekly metric labels (#5174, #5196). Thanks @ViaxCo!
+- Antigravity: add separate Claude/GPT quota history and burndown lanes for explicit five-hour and weekly windows (#5290). Thanks @Volutionn!
+- Menu bar: show each named allowance's own pace (#5177). Thanks @ViaxCo!
+- Cursor: estimate omitted Grok and Composer usage costs from published list prices (#5240). Thanks @Chipagosfinest!
 
 ### Fixed
 
-- Antigravity: make saved accounts selectable in account widgets when Google verifies the quota request's account.
+- Antigravity: make saved accounts selectable in account widgets when Google verifies the quota request's account (#5303). Thanks @ArmantG!
 - Google Developer Program: combine applied, unexpired monthly credit grants so renewals keep showing the spendable balance and its next expiry (#5404, #5310). Thanks @trendelkamp!
 - Claude: stop re-encoding unchanged local cost reports on progress-only refreshes, which caused long CPU spikes with large histories (#5403, #5108). Thanks @tkafka and @gg3971!
 - Qoder: show Teams organization balances when member credits are empty, preserve plan refresh dates, and select available credits automatically (#5140, #5103). Thanks @gushan1wood!
+- Antigravity: fix 2.38 OAuth sign-in discovery on Apple Silicon while preserving older ARM64 and Intel client matching (#5438, #5405, #5415). Thanks @Lellansin!
+- Antigravity: split local usage correctly across midday quota resets and preserve hourly history (#5299). Thanks @chadneal!
+- Perplexity: show separate API Console organization balances for API-only accounts that failed with `no_ubb_customer`, while preserving consumer sessions (#5436, #5167). Thanks @LeoLin990405!
+- Kiro: include named CLI bonus grants and their earliest expiry while keeping monthly plan credits separate (#5296, #5295). Thanks @MadanChaollaPark!
+- Codex: stop missing logs from repeatedly forcing cost-cache recovery while preserving history and the last complete report (#5425, #5407). Thanks @Valexander7 and @dennech!
+- Grok: recover weekly usage when ACP billing is unavailable, preserving existing sources and Team-account ownership (#5427, #5426). Thanks @fun0120!
+- DeepSeek: include server-side tool calls in Platform request totals without changing token or cost totals (#5418). Thanks @AmrMohamad!
+
+### Changed
+
+- Codex: eliminate temporary SQLite sort writes when reading local cost history, without rebuilding existing caches (#5410, #5407). Thanks @dennech!
+- Codex: reduce local cost report CPU use by reusing reads and skipping unused request-ledger decoding (#5409, #5407). Thanks @dennech!
+- Docs: update the community integration listing to Sterna, formerly omp-codexbar (#5293). Thanks @materemias!
 
 ## 0.86.0 — 2026-12-08
 
