@@ -231,7 +231,10 @@ public enum ClaudeProviderDescriptor {
                     supportsInlineTokenCostDashboard: true,
                     showsQuotaWeekCost: true),
                 optionalDetails: ProviderOptionalDetailsPresentation(
-                    hiddenTitlesWithoutOptionalUsage: [ClaudeCloudCreditsSnapshot.detailTitle],
+                    hiddenTitlesWithoutOptionalUsage: [
+                        ClaudeCloudCreditsSnapshot.detailTitle,
+                        ClaudeDuetCreditSnapshot.detailTitle,
+                    ],
                     costSummaryTitles: ["Usage summary", "Cost items"])),
             fetchPlan: ProviderFetchPlan(
                 sourceModes: [.auto, .api, .web, .cli, .oauth],
@@ -826,6 +829,9 @@ struct ClaudeOAuthFetchStrategy: ProviderFetchStrategy {
         }
         if includeOptionalUsage {
             details += usage.cloudCredits?.detailSections(now: usage.updatedAt) ?? []
+            if let duetCredit = usage.duetCredit?.detailSection(now: usage.updatedAt) {
+                details.append(duetCredit)
+            }
         }
         let snapshot = UsageSnapshot(
             primary: usage.primary,
@@ -1008,26 +1014,29 @@ struct ClaudeWebFetchStrategy: ProviderFetchStrategy {
             try Task.checkCancellation()
             throw ClaudeWebFetchStrategyError.timedOut(seconds: timeout)
         }
+        let deadline = ContinuousClock.now.advanced(by: remainingBudget)
         let sourceTask = Task<ClaudeUsageSnapshot, Error> {
-            if let usageLoader = self.usageLoader {
-                return try await usageLoader(context)
+            try await ClaudeWebHTTPTransport.$callerDeadline.withValue(deadline) {
+                if let usageLoader = self.usageLoader {
+                    return try await usageLoader(context)
+                }
+                #if DEBUG
+                if let usageLoader = Self.usageLoaderOverrideForTesting {
+                    return try await usageLoader(context)
+                }
+                #endif
+                let fetcher = ClaudeUsageFetcher(
+                    browserDetection: self.browserDetection,
+                    dataSource: .web,
+                    useDesktopCookies: context.settings?.claude?.desktopCookiesEnabled ?? false,
+                    useWebExtras: false,
+                    manualCookieHeader: Self.manualCookieHeader(from: context),
+                    webOrganizationID: context.settings?.claude?.organizationID,
+                    includePrepaidBalance: context.includeOptionalUsage,
+                    // Billing uses the owner already present in the authenticated web response.
+                    includeAccountIdentity: true)
+                return try await fetcher.loadLatestUsage(model: "sonnet")
             }
-            #if DEBUG
-            if let usageLoader = Self.usageLoaderOverrideForTesting {
-                return try await usageLoader(context)
-            }
-            #endif
-            let fetcher = ClaudeUsageFetcher(
-                browserDetection: self.browserDetection,
-                dataSource: .web,
-                useDesktopCookies: context.settings?.claude?.desktopCookiesEnabled ?? false,
-                useWebExtras: false,
-                manualCookieHeader: Self.manualCookieHeader(from: context),
-                webOrganizationID: context.settings?.claude?.organizationID,
-                includePrepaidBalance: context.includeOptionalUsage,
-                // Billing uses the owner already present in the authenticated web response.
-                includeAccountIdentity: true)
-            return try await fetcher.loadLatestUsage(model: "sonnet")
         }
         let race = BoundedTaskJoin(sourceTask: sourceTask)
         switch await race.value(joinGrace: remainingBudget) {

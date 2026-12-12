@@ -407,6 +407,13 @@ is stored on the token account in the config file and does not change quota fetc
     usage** hides it from the menu card and the Balance element immediately. Otherwise a fresh snapshot without a
     successful prepaid credits response has no balance, while a failed refresh keeps the last snapshot and its balance.
   - Account email + inferred plan.
+- An unpinned Web session whose first organization has no quotas, spend, or credit details tries the remaining
+  eligible organizations in the same session, preferring chat organizations and excluding API-only organizations.
+  Fallback considers at most four additional organizations, spending at most five seconds from the caller’s remaining
+  timeout. Explicit organization choices and spend-only results stay authoritative. If all candidates are empty,
+  the first organization’s empty result is retained. Usage, plan, and organization identity always come from the
+  selected organization; no ambient CLI account is substituted.
+  Optional billing timeouts or rate limits retain quotas already recovered from that organization.
   - Limit Reset Credits (see below).
 - A Cloudflare challenge on `claude.ai` is a network-path restriction, not a stale-cookie signal. CodexBar keeps the
   cached cookie and prior quota snapshot, identifies the challenge, and links to Settings. Select OAuth for live
@@ -493,6 +500,21 @@ Changing a cap changes the percentage, not its rollover. A stale observation doe
   credits/extra usage setting remains its master switch; the individual visibility choice does not change CLI output.
 - The response shape is based on [Pane's implementation and live-shape test](https://github.com/ItsJazii/pane/blob/beb4bbfd4e7c776d970a56d254e8cce4d61154d9/src-tauri/src/providers/claude.rs#L443).
   CodexBar's fixtures validate parsing and presentation; they are not independent live Pro/Max verification.
+
+## Claude Duet credit
+
+Claude Web can report a weekly promotional Duet balance in the `maple_sundial` block of the existing usage response.
+The response fields and reset semantics are documented in the redacted Web response supplied in [#5453](https://github.com/steipete/CodexBar/pull/5453).
+The menu and CLI show the remaining USD amount, weekly allowance, and reset time when optional credits are enabled.
+If the promotion ends sooner, the row shows its expiration instead. The menu hides a retained reading once its
+reset or expiration passes. Missing or malformed Duet data leaves ordinary usage available.
+
+CLI JSON exposes the balance in `usage.details`. Duet credit is separate from cloud-session credit and prepaid
+Extra usage. It is available with the Web source or when Auto selects Web as its primary source, without another
+request.
+Duet arrives in the usage response, so hiding its optional row does not make a valid balance empty for organization
+selection. An expired balance does not prevent fallback. Separate optional billing requests, including prepaid-credit
+discovery, retain their existing fetch controls.
 
 ## claude-swap accounts (opt-in)
 
