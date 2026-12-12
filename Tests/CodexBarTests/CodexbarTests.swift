@@ -310,43 +310,26 @@ struct CodexBarTests {
         #expect(windows.secondary == nil)
     }
 
-    @Test
-    func `perplexity icon falls back to purchased lane when bonus is exhausted`() {
+    @Test(arguments: [
+        (nil, 100.0, 20.0),
+        (100.0, 100.0, 20.0),
+        (nil, 20.0, 45.0),
+    ] as [(Double?, Double, Double)])
+    func `perplexity icon prefers purchased credits over recurring and bonus lanes`(
+        recurring: Double?, bonus: Double, purchased: Double)
+    {
         let snapshot = UsageSnapshot(
-            primary: nil,
-            secondary: RateWindow(usedPercent: 100, windowMinutes: nil, resetsAt: nil, resetDescription: nil),
-            tertiary: RateWindow(usedPercent: 20, windowMinutes: nil, resetsAt: nil, resetDescription: nil),
+            primary: recurring.map { RateWindow(
+                usedPercent: $0,
+                windowMinutes: nil,
+                resetsAt: nil,
+                resetDescription: nil) },
+            secondary: RateWindow(usedPercent: bonus, windowMinutes: nil, resetsAt: nil, resetDescription: nil),
+            tertiary: RateWindow(usedPercent: purchased, windowMinutes: nil, resetsAt: nil, resetDescription: nil),
             updatedAt: Date())
-
         let remaining = IconRemainingResolver.resolvedPercents(snapshot: snapshot, style: .perplexity, showUsed: false)
-        #expect(remaining.primary == 80)
-        #expect(remaining.secondary == 0)
-    }
-
-    @Test
-    func `perplexity icon skips exhausted recurring lane when purchased credits remain`() {
-        let snapshot = UsageSnapshot(
-            primary: RateWindow(usedPercent: 100, windowMinutes: nil, resetsAt: nil, resetDescription: nil),
-            secondary: RateWindow(usedPercent: 100, windowMinutes: nil, resetsAt: nil, resetDescription: nil),
-            tertiary: RateWindow(usedPercent: 20, windowMinutes: nil, resetsAt: nil, resetDescription: nil),
-            updatedAt: Date())
-
-        let remaining = IconRemainingResolver.resolvedPercents(snapshot: snapshot, style: .perplexity, showUsed: false)
-        #expect(remaining.primary == 80)
-        #expect(remaining.secondary == 0)
-    }
-
-    @Test
-    func `perplexity icon prefers purchased lane before bonus`() {
-        let snapshot = UsageSnapshot(
-            primary: nil,
-            secondary: RateWindow(usedPercent: 20, windowMinutes: nil, resetsAt: nil, resetDescription: nil),
-            tertiary: RateWindow(usedPercent: 45, windowMinutes: nil, resetsAt: nil, resetDescription: nil),
-            updatedAt: Date())
-
-        let remaining = IconRemainingResolver.resolvedPercents(snapshot: snapshot, style: .perplexity, showUsed: false)
-        #expect(remaining.primary == 55)
-        #expect(remaining.secondary == 80)
+        #expect(remaining.primary == 100 - purchased)
+        #expect(remaining.secondary == 100 - bonus)
     }
 
     @Test
@@ -569,91 +552,24 @@ struct CodexBarTests {
         #expect(percents.secondary == 65)
     }
 
-    @Test
-    func `warp icon preserves exhausted bonus layout in show used mode`() {
+    @Test(arguments: [(100.0, 0.0), (0.0, 0.1)])
+    func `warp icon keeps exhausted and unused bonus lanes in show used mode`(bonus: Double, expected: Double) {
         let snapshot = UsageSnapshot(
             primary: RateWindow(usedPercent: 10, windowMinutes: nil, resetsAt: nil, resetDescription: nil),
-            secondary: RateWindow(usedPercent: 100, windowMinutes: nil, resetsAt: nil, resetDescription: nil),
+            secondary: RateWindow(usedPercent: bonus, windowMinutes: nil, resetsAt: nil, resetDescription: nil),
             updatedAt: Date())
-
-        let percents = IconRemainingResolver.resolvedPercents(
-            snapshot: snapshot,
-            style: .warp,
-            showUsed: true)
-
+        let percents = IconRemainingResolver.resolvedPercents(snapshot: snapshot, style: .warp, showUsed: true)
         #expect(percents.primary == 10)
-        #expect(percents.secondary == 0)
+        #expect(percents.secondary == expected)
     }
 
-    @Test
-    func `warp icon keeps unused bonus lane visible in show used mode`() {
-        let snapshot = UsageSnapshot(
-            primary: RateWindow(usedPercent: 10, windowMinutes: nil, resetsAt: nil, resetDescription: nil),
-            secondary: RateWindow(usedPercent: 0, windowMinutes: nil, resetsAt: nil, resetDescription: nil),
-            updatedAt: Date())
-
-        let percents = IconRemainingResolver.resolvedPercents(
-            snapshot: snapshot,
-            style: .warp,
-            showUsed: true)
-
-        #expect(percents.primary == 10)
-        #expect(percents.secondary == 0.1)
-    }
-
-    @Test
-    func `merged icon preserves exhausted warp bonus layout`() {
-        let snapshot = UsageSnapshot(
-            primary: RateWindow(usedPercent: 10, windowMinutes: nil, resetsAt: nil, resetDescription: nil),
-            secondary: RateWindow(usedPercent: 100, windowMinutes: nil, resetsAt: nil, resetDescription: nil),
-            updatedAt: Date())
-
-        let percents = IconRemainingResolver.resolvedPercents(
-            snapshot: snapshot,
-            style: .warp,
-            showUsed: true)
-
-        #expect(percents.primary == 10)
-        #expect(percents.secondary == 0)
-    }
-
-    @Test
-    func `merged icon keeps unused warp bonus lane visible`() {
-        let snapshot = UsageSnapshot(
-            primary: RateWindow(usedPercent: 10, windowMinutes: nil, resetsAt: nil, resetDescription: nil),
-            secondary: RateWindow(usedPercent: 0, windowMinutes: nil, resetsAt: nil, resetDescription: nil),
-            updatedAt: Date())
-
-        let percents = IconRemainingResolver.resolvedPercents(
-            snapshot: snapshot,
-            style: .warp,
-            showUsed: true)
-
-        #expect(percents.primary == 10)
-        #expect(percents.secondary == 0.1)
-    }
-
-    @Test
-    func `codex icon promotes weekly only window into primary display lane`() {
+    @Test(arguments: [10080, 11040])
+    func `codex icon promotes semantic weekly only windows despite duration drift`(minutes: Int) {
         let snapshot = UsageSnapshot(
             primary: nil,
-            secondary: RateWindow(usedPercent: 25, windowMinutes: 10080, resetsAt: nil, resetDescription: nil),
+            secondary: RateWindow(usedPercent: 25, windowMinutes: minutes, resetsAt: nil, resetDescription: nil),
             tertiary: nil,
             updatedAt: Date())
-
-        let remaining = IconRemainingResolver.resolvedPercents(snapshot: snapshot, style: .codex, showUsed: false)
-        #expect(remaining.primary == 75)
-        #expect(remaining.secondary == nil)
-    }
-
-    @Test
-    func `codex icon uses semantic projection lanes when durations drift`() {
-        let snapshot = UsageSnapshot(
-            primary: nil,
-            secondary: RateWindow(usedPercent: 25, windowMinutes: 11040, resetsAt: nil, resetDescription: nil),
-            tertiary: nil,
-            updatedAt: Date())
-
         let remaining = IconRemainingResolver.resolvedPercents(snapshot: snapshot, style: .codex, showUsed: false)
         #expect(remaining.primary == 75)
         #expect(remaining.secondary == nil)
@@ -774,8 +690,7 @@ struct CodexBarTests {
         queue.reserveCapacity(w * 2 + h * 2)
 
         func enqueueIfOutside(_ x: Int, _ y: Int) {
-            guard x >= 0, x < w, y >= 0, y < h else { return }
-            guard !visited[y][x], isTransparent(x, y) else { return }
+            guard x >= 0, x < w, y >= 0, y < h, !visited[y][x], isTransparent(x, y) else { return }
             visited[y][x] = true
             queue.append((x, y))
         }
@@ -861,8 +776,8 @@ struct CodexBarTests {
         #expect(midAlpha > 0.05)
     }
 
-    @Test
-    func `account info parses snake case auth token`() throws {
+    @Test(arguments: [false, true])
+    func `account info parses snake and legacy camel case auth tokens`(legacy: Bool) throws {
         let tmp = try FileManager.default.url(
             for: .itemReplacementDirectory,
             in: .userDomainMask,
@@ -871,30 +786,11 @@ struct CodexBarTests {
         defer { try? FileManager.default.removeItem(at: tmp) }
 
         let token = Self.fakeJWT(email: "user@example.com", plan: "pro")
-        let auth = ["tokens": ["id_token": token, "access_token": "access", "refresh_token": "refresh"]]
-        let data = try JSONSerialization.data(withJSONObject: auth)
-        let authURL = tmp.appendingPathComponent("auth.json")
-        try data.write(to: authURL)
-
-        let fetcher = UsageFetcher(environment: ["CODEX_HOME": tmp.path])
-        let account = CodexCredentialFileAccess.withFixtureScope(.init(files: [authURL])) {
-            fetcher.loadAccountInfo()
-        }
-        #expect(account.email == "user@example.com")
-        #expect(account.plan == "pro")
-    }
-
-    @Test
-    func `account info parses legacy camel case auth token`() throws {
-        let tmp = try FileManager.default.url(
-            for: .itemReplacementDirectory,
-            in: .userDomainMask,
-            appropriateFor: URL(fileURLWithPath: NSTemporaryDirectory()),
-            create: true)
-        defer { try? FileManager.default.removeItem(at: tmp) }
-
-        let token = Self.fakeJWT(email: "user@example.com", plan: "pro")
-        let auth = ["tokens": ["idToken": token, "accessToken": "access", "refreshToken": "refresh"]]
+        let auth = ["tokens": [
+            legacy ? "idToken" : "id_token": token,
+            legacy ? "accessToken" : "access_token": "access",
+            legacy ? "refreshToken" : "refresh_token": "refresh",
+        ]]
         let data = try JSONSerialization.data(withJSONObject: auth)
         let authURL = tmp.appendingPathComponent("auth.json")
         try data.write(to: authURL)
