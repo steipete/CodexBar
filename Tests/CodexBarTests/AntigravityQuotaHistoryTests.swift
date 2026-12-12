@@ -311,6 +311,178 @@ struct AntigravityQuotaHistoryTests {
         #expect(session.latestCapturedAt == hour.addingTimeInterval(10 * 60))
     }
 
+    @MainActor
+    @Test
+    func `structured summaries record separate Claude GPT session and weekly series`() async {
+        let store = UsageStorePlanUtilizationTests.makeStore()
+        let gemini5h = RateWindow(
+            usedPercent: 12,
+            windowMinutes: 300,
+            resetsAt: self.now.addingTimeInterval(3 * 3600),
+            resetDescription: nil)
+        let geminiWeekly = RateWindow(
+            usedPercent: 42,
+            windowMinutes: 10080,
+            resetsAt: self.now.addingTimeInterval(3 * 86400),
+            resetDescription: nil)
+        let claude5h = RateWindow(
+            usedPercent: 5,
+            windowMinutes: 300,
+            resetsAt: self.now.addingTimeInterval(4 * 3600),
+            resetDescription: nil)
+        let claudeWeekly = RateWindow(
+            usedPercent: 50,
+            windowMinutes: 10080,
+            resetsAt: self.now.addingTimeInterval(5 * 86400),
+            resetDescription: nil)
+        let snapshot = UsageSnapshot(
+            primary: geminiWeekly,
+            secondary: claudeWeekly,
+            extraRateWindows: [
+                .init(id: "antigravity-quota-summary-gemini-5h", title: "Gemini 5-hour", window: gemini5h),
+                .init(id: "antigravity-quota-summary-gemini-weekly", title: "Gemini weekly", window: geminiWeekly),
+                .init(id: "antigravity-quota-summary-3p-5h", title: "Claude/GPT 5-hour", window: claude5h),
+                .init(id: "antigravity-quota-summary-3p-weekly", title: "Claude/GPT weekly", window: claudeWeekly),
+            ],
+            updatedAt: self.now)
+
+        await store.recordPlanUtilizationHistorySample(provider: .antigravity, snapshot: snapshot, now: self.now)
+        let histories = store.planUtilizationHistory(for: .antigravity)
+
+        #expect(Set(histories.map(\.name)) == [
+            .session,
+            .weekly,
+            .antigravityClaudeGPTSession,
+            .antigravityClaudeGPTWeekly,
+        ])
+        #expect(histories.first { $0.name == .antigravityClaudeGPTSession }?.entries.last?.usedPercent == 5)
+        #expect(histories.first { $0.name == .antigravityClaudeGPTWeekly }?.entries.last?.usedPercent == 50)
+
+        let chart = PlanUtilizationHistoryChartMenuView._modelSnapshotForTesting(
+            histories: histories,
+            provider: .antigravity,
+            snapshot: snapshot,
+            referenceDate: self.now)
+        // The shared utilization chart selects weekly lanes when available; burndown uses every supported cadence.
+        #expect(chart.visibleSeries == ["weekly:10080", "antigravityClaudeGPTWeekly:10080"])
+        #expect(chart.visibleSeriesTitles == [L("Weekly"), L("Claude/GPT")])
+    }
+
+    @MainActor
+    @Test
+    func `legacy weekly only history stays neutral across weekly only summaries until pinned pair starts`()
+        async
+    {
+        let store = UsageStorePlanUtilizationTests.makeStore()
+        let legacyReset = self.now.addingTimeInterval(4 * 86400)
+        store.planUtilizationHistory[.antigravity] = PlanUtilizationHistoryBuckets(unscoped: [
+            PlanUtilizationSeriesHistory(
+                name: .weekly,
+                windowMinutes: 10080,
+                entries: [
+                    .init(
+                        capturedAt: self.now.addingTimeInterval(-3600),
+                        usedPercent: 80,
+                        resetsAt: legacyReset),
+                ]),
+        ])
+
+        let starterGeminiWeekly = RateWindow(
+            usedPercent: 20,
+            windowMinutes: 10080,
+            resetsAt: self.now.addingTimeInterval(5 * 86400),
+            resetDescription: nil)
+        let starterClaudeWeekly = RateWindow(
+            usedPercent: 65,
+            windowMinutes: 10080,
+            resetsAt: self.now.addingTimeInterval(6 * 86400),
+            resetDescription: nil)
+        let weeklyOnlySnapshot = UsageSnapshot(
+            primary: starterGeminiWeekly,
+            secondary: starterClaudeWeekly,
+            extraRateWindows: [
+                .init(
+                    id: "antigravity-quota-summary-gemini-weekly",
+                    title: "Gemini weekly",
+                    window: starterGeminiWeekly),
+                .init(
+                    id: "antigravity-quota-summary-3p-weekly",
+                    title: "Claude/GPT weekly",
+                    window: starterClaudeWeekly),
+            ],
+            updatedAt: self.now)
+
+        await store.recordPlanUtilizationHistorySample(
+            provider: .antigravity,
+            snapshot: weeklyOnlySnapshot,
+            now: self.now)
+        let weeklyOnlyHistories = store.planUtilizationHistory(for: .antigravity)
+
+        #expect(Set(weeklyOnlyHistories.map(\.name)) == [.weekly, .antigravityClaudeGPTWeekly])
+        #expect(weeklyOnlyHistories.first { $0.name == .weekly }?.entries.last?.usedPercent == 80)
+
+        let neutralChart = PlanUtilizationHistoryChartMenuView._modelSnapshotForTesting(
+            histories: weeklyOnlyHistories,
+            provider: .antigravity,
+            snapshot: weeklyOnlySnapshot,
+            referenceDate: self.now)
+        #expect(neutralChart.visibleSeries == ["weekly:10080", "antigravityClaudeGPTWeekly:10080"])
+        #expect(neutralChart.visibleSeriesTitles == [L("Weekly"), "Claude/GPT"])
+
+        let neutralBurndown = QuotaBurndownChartMenuView(
+            provider: .antigravity,
+            histories: weeklyOnlyHistories,
+            snapshot: weeklyOnlySnapshot,
+            width: 400,
+            referenceDate: self.now)
+        #expect(neutralBurndown._seriesTitlesForTesting == [
+            "weekly:10080": L("Weekly"),
+            "antigravityClaudeGPTWeekly:10080": "Claude/GPT",
+        ])
+
+        let gemini5h = RateWindow(
+            usedPercent: 12,
+            windowMinutes: 300,
+            resetsAt: self.now.addingTimeInterval(3 * 3600),
+            resetDescription: nil)
+        let geminiWeekly = RateWindow(
+            usedPercent: 25,
+            windowMinutes: 10080,
+            resetsAt: self.now.addingTimeInterval(5 * 86400),
+            resetDescription: nil)
+        let fullSnapshot = UsageSnapshot(
+            primary: geminiWeekly,
+            secondary: starterClaudeWeekly,
+            extraRateWindows: [
+                .init(id: "antigravity-quota-summary-gemini-5h", title: "Gemini 5-hour", window: gemini5h),
+                .init(id: "antigravity-quota-summary-gemini-weekly", title: "Gemini weekly", window: geminiWeekly),
+                .init(
+                    id: "antigravity-quota-summary-3p-weekly",
+                    title: "Claude/GPT weekly",
+                    window: starterClaudeWeekly),
+            ],
+            updatedAt: self.now.addingTimeInterval(3600))
+
+        await store.recordPlanUtilizationHistorySample(
+            provider: .antigravity,
+            snapshot: fullSnapshot,
+            now: self.now.addingTimeInterval(3600))
+        let migratedHistories = store.planUtilizationHistory(for: .antigravity)
+
+        #expect(migratedHistories.first { $0.name == .weekly }?.entries.map(\.usedPercent) == [25])
+        let migratedBurndown = QuotaBurndownChartMenuView(
+            provider: .antigravity,
+            histories: migratedHistories,
+            snapshot: fullSnapshot,
+            width: 400,
+            referenceDate: self.now.addingTimeInterval(3600))
+        #expect(migratedBurndown._seriesTitlesForTesting == [
+            "session:300": "5h",
+            "weekly:10080": L("Weekly"),
+            "antigravityClaudeGPTWeekly:10080": "Claude/GPT",
+        ])
+    }
+
     private func poolSnapshot() -> UsageSnapshot {
         UsageSnapshot(
             primary: .init(usedPercent: 82, windowMinutes: nil, resetsAt: self.now, resetDescription: nil),

@@ -13,13 +13,6 @@ struct VeniceProviderImplementation: ProviderImplementation {
     }
 
     @MainActor
-    func observeSettings(_ settings: SettingsStore) {
-        _ = settings.veniceUsageDataSource
-        _ = settings.veniceCookieSource
-        _ = settings.veniceCookieHeader
-    }
-
-    @MainActor
     func isAvailable(context: ProviderAvailabilityContext) -> Bool {
         // Web source reads the signed-in browser session, so cookie-only
         // setups without an API key are servable once selected.

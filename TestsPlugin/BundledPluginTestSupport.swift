@@ -1,6 +1,9 @@
 import Foundation
 import Testing
 @testable import CodexBarCore
+#if canImport(FoundationNetworking)
+import FoundationNetworking
+#endif
 
 enum BundledPluginTestSupport {
     #if canImport(JavaScriptCore)
@@ -8,6 +11,13 @@ enum BundledPluginTestSupport {
     #else
     static let engines: [ProviderPluginEngineKind] = [.quickJS]
     #endif
+
+    static func response(_ request: URLRequest, body: String, status: Int = 200) throws -> (Data, URLResponse) {
+        let response = try #require(HTTPURLResponse(
+            url: request.url!, statusCode: status, httpVersion: nil,
+            headerFields: ["Content-Type": "application/json"]))
+        return (Data(body.utf8), response)
+    }
 
     static let timeout: TimeInterval = 300
     static let contextOptions = ProviderPluginContextOptions(

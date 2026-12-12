@@ -775,8 +775,10 @@ final class MenuLayoutScreenshotRenderTests: XCTestCase {
     }
 
     @ViewBuilder
-    private static func compactPreview(accounts: [ProviderAccountUsageSnapshot]) -> some View {
-        let plan = AccountMenuLayoutPlanner.plan(accounts: accounts)
+    private static func compactPreview(
+        accounts: [ProviderAccountUsageSnapshot], healthyTailExpanded: Bool = false) -> some View
+    {
+        let plan = AccountMenuLayoutPlanner.plan(accounts: accounts, healthyTailExpanded: healthyTailExpanded)
         let accountsByID = Dictionary(uniqueKeysWithValues: accounts.map { ($0.id, $0) })
         let progressColor = UsageMenuCardView.Model.progressColor(for: .claude)
         VStack(alignment: .leading, spacing: 0) {
@@ -799,6 +801,8 @@ final class MenuLayoutScreenshotRenderTests: XCTestCase {
                         width: self.width)
                 case let .collapsedHealthy(count):
                     MenuCardCollapsedAccountsRowView(count: count, width: self.width)
+                case .collapseHealthy:
+                    MenuCardCollapsedAccountsRowView(count: 0, width: self.width, isExpanded: true)
                 }
             }
         }
@@ -1394,6 +1398,96 @@ extension MenuLayoutScreenshotRenderTests {
             hosting.appearance = NSAppearance(named: .aqua)
             let png = try XCTUnwrap(Self.pngData(hosting: hosting))
             try png.write(to: directory.appendingPathComponent("hover-\(highlighted ? "on" : "off").png"))
+        }
+    }
+}
+
+extension MenuLayoutScreenshotRenderTests {
+    func test_renderRememberedAccountRevealProof() throws {
+        guard let dir = ProcessInfo.processInfo.environment["CODEXBAR_ACCOUNT_REVEAL_PROOF_DIR"] else {
+            throw XCTSkip("Set CODEXBAR_ACCOUNT_REVEAL_PROOF_DIR for synthetic account reveal proof.")
+        }
+        let directory = URL(fileURLWithPath: dir, isDirectory: true)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let accounts = (1...6).map { (slot: Int) -> ProviderAccountUsageSnapshot in
+            let window = RateWindow(
+                usedPercent: slot == 5 ? 95 : Double(slot),
+                windowMinutes: 300,
+                resetsAt: Self.now.addingTimeInterval(3600),
+                resetDescription: nil)
+            let snapshot = UsageSnapshot(primary: window, secondary: nil, updatedAt: Self.now)
+            return ProviderAccountUsageSnapshot(
+                id: ProviderAccountIdentity(source: "synthetic", opaqueID: String(slot)),
+                provider: .claude,
+                displayLabel: "Account \(slot)",
+                isActive: slot == 1,
+                canActivate: slot != 1,
+                snapshot: snapshot,
+                error: nil,
+                sourceLabel: "synthetic")
+        }
+        var session = MenuSessionCoordinator<String>()
+        session.toggleHealthyTail(for: .claude)
+        session.beginTrackingSession("menu")
+        session.endTrackingSession("menu")
+        let reopened = session.expandedHealthyTailProviders.contains(.claude)
+        XCTAssertTrue(reopened)
+        session.toggleHealthyTail(for: .claude)
+        let collapsed = session.expandedHealthyTailProviders.contains(.claude)
+        XCTAssertFalse(collapsed)
+        for (name, expanded) in [("before", false), ("after", reopened), ("collapsed", collapsed)] {
+            let view = AnyView(Self.compactPreview(
+                accounts: accounts, healthyTailExpanded: expanded))
+            let png = try XCTUnwrap(Self.pngData(for: view))
+            try png.write(to: directory.appendingPathComponent("account-reveal-\(name).png"))
+        }
+    }
+}
+
+extension MenuLayoutScreenshotRenderTests {
+    func test_renderMergedGridProof() throws {
+        guard let path = ProcessInfo.processInfo.environment["CODEXBAR_GRID_SCREENSHOT_DIR"] else {
+            throw XCTSkip("Set CODEXBAR_GRID_SCREENSHOT_DIR to render merged icons.")
+        }
+        let directory = URL(fileURLWithPath: path, isDirectory: true)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let fixture = MenuBarLayoutRendererTests()
+        let renderer = MenuBarLayoutRenderer()
+        let providers: [UsageProvider] = [.codex, .claude, .gemini, .cursor]
+        let percentages = [18.0, 67.0, 42.0, 100.0]
+        for colored in [false, true] {
+            let cells = zip(providers, percentages).map { provider, percent in
+                (name: provider.rawValue, row: renderer.render(
+                    layout: MenuBarLayout(lines: [[.icon, .percent(window: .automatic)]]),
+                    data: fixture.data(automaticUsedPercent: percent, provider: provider, accountLabel: nil),
+                    icon: ProviderBrandIcon.image(for: provider),
+                    options: fixture.options(colorByProvider: colored, forceStackedStyle: true)))
+            }
+            let before = MenuBarLayoutRenderer.composeStackedProviderRows(
+                top: cells[0].row,
+                bottom: cells[1].row,
+                topProviderName: cells[0].name,
+                bottomProviderName: cells[1].name)
+            for (name, rendered) in [
+                ("stacked-before", before),
+                ("grid-three-after", MenuBarLayoutRenderer.composeProviderGrid(Array(cells.prefix(3)), gap: .regular)),
+                ("grid-four-after", MenuBarLayoutRenderer.composeProviderGrid(cells, gap: .regular)),
+            ] {
+                let button = NSButton()
+                _ = StatusItemController.applyMenuBarLayoutContent(rendered, for: button, gap: .regular)
+                let image = try XCTUnwrap(button.image)
+                XCTAssertEqual(image.size.height, 22)
+                let view = AnyView(Image(nsImage: image)
+                    .foregroundStyle(.primary)
+                    .frame(width: 180, height: 24)
+                    .padding(12)
+                    .environment(\.colorScheme, .light)
+                    .background(Color.white))
+                let hosting = NSHostingView(rootView: view)
+                hosting.appearance = NSAppearance(named: .aqua)
+                let png = try XCTUnwrap(Self.pngData(hosting: hosting))
+                try png.write(to: directory.appendingPathComponent("\(name)-\(colored ? "color" : "mono").png"))
+            }
         }
     }
 }

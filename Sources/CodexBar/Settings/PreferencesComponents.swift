@@ -77,7 +77,8 @@ extension SettingsSectionFooter where Content == Text {
 }
 
 @MainActor
-struct OpenMenuShortcutRecorder: NSViewRepresentable {
+struct GlobalShortcutRecorder: NSViewRepresentable {
+    let name: KeyboardShortcuts.Name
     static let preferredWidth: CGFloat = 170
 
     func makeCoordinator() -> Coordinator {
@@ -85,13 +86,13 @@ struct OpenMenuShortcutRecorder: NSViewRepresentable {
     }
 
     func makeNSView(context: Context) -> KeyboardShortcuts.RecorderCocoa {
-        let recorder = KeyboardShortcuts.RecorderCocoa(for: .openMenu)
+        let recorder = KeyboardShortcuts.RecorderCocoa(for: self.name)
         context.coordinator.attach(to: recorder)
         return recorder
     }
 
     func updateNSView(_ nsView: KeyboardShortcuts.RecorderCocoa, context: Context) {
-        nsView.shortcutName = .openMenu
+        nsView.shortcutName = self.name
         context.coordinator.attach(to: nsView)
     }
 

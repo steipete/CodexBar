@@ -53,6 +53,13 @@ struct SpendDashboardSummary: View {
                 }
             }
 
+            if let savings = self.group.cacheSavings, savings.isDisplayable {
+                Text(spendDashboardCacheSavingsText(savings, currencyCode: self.group.currencyCode))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .help(spendDashboardCacheSavingsHelp(savings))
+            }
+
             ViewThatFits(in: .horizontal) {
                 HStack(spacing: 10) {
                     self.metadata
@@ -138,4 +145,20 @@ private struct SpendTokenMixValue: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
+}
+
+func spendDashboardCacheSavingsText(_ savings: CostUsageCacheSavings, currencyCode: String) -> String {
+    let amount = UsageFormatter.currencyString(savings.savedUSD, currencyCode: currencyCode)
+    let partial = savings.isPartial ? " · " + L("Partial estimate") : ""
+    return L("cache_savings_title") + ": ≈ " + amount + partial
+}
+
+func spendDashboardCacheSavingsHelp(_ savings: CostUsageCacheSavings) -> String {
+    let explanation = L("cache_savings_help")
+    guard savings.pricedCostUSD > 0 else { return explanation }
+    let ratio = savings.savedUSD / savings.pricedCostUSD
+    guard ratio.isFinite else { return explanation }
+    return explanation + " " + L(
+        "cache_savings_ratio",
+        String(format: "%.2f", locale: codexBarLocalizedLocale(), ratio))
 }

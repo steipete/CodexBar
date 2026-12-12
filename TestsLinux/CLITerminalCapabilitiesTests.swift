@@ -6,20 +6,20 @@ struct CLITerminalCapabilitiesTests {
     @Test
     func `detects kitty graphics backend`() {
         let env = ["KITTY_WINDOW_ID": "1", "TERM": "xterm-kitty"]
-        #expect(CLITerminalCapabilities.detect(environment: env) == .kittyGraphics)
+        #expect(CLITerminalCapabilities.supportsKittyGraphics(environment: env))
         #expect(CLITerminalCapabilities.supportsEnhancedCards(useColor: true, environment: env))
     }
 
     @Test
     func `detects ghostty backend`() {
         let env = ["GHOSTTY_RESOURCES_DIR": "/usr/share/ghostty", "TERM": "xterm-ghostty"]
-        #expect(CLITerminalCapabilities.detect(environment: env) == .kittyGraphics)
+        #expect(CLITerminalCapabilities.supportsKittyGraphics(environment: env))
     }
 
     @Test
     func `detects truecolor without graphics env`() {
         let env = ["COLORTERM": "truecolor", "TERM": "alacritty"]
-        #expect(CLITerminalCapabilities.detect(environment: env) == .truecolor)
+        #expect(CLITerminalCapabilities.supportsTruecolor(environment: env))
     }
 
     @Test

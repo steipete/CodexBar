@@ -5,99 +5,6 @@ import Testing
 
 struct StatusProbeTests {
     @Test
-    func `parse codex status`() throws {
-        let sample = """
-        Model: gpt
-        Credits: 980 credits
-        5h limit: [#####] 75% left
-        Weekly limit: [##] 25% left
-        """
-        let snap = try CodexStatusProbe.parse(text: sample)
-        #expect(snap.credits == 980)
-        #expect(snap.fiveHourPercentLeft == 75)
-        #expect(snap.weeklyPercentLeft == 25)
-    }
-
-    @Test
-    func `parse codex status with ansi and resets`() throws {
-        let now = try #require(
-            Calendar(identifier: .gregorian).date(from: DateComponents(
-                timeZone: TimeZone.current,
-                year: 2026,
-                month: 11,
-                day: 26,
-                hour: 8,
-                minute: 0)))
-        let sample = """
-        \u{001B}[38;5;245mCredits:\u{001B}[0m 557 credits
-        5h limit: [█████     ] 50% left (resets 09:01)
-        Weekly limit: [███████   ] 85% left (resets 04:01 on 27 Nov)
-        """
-        let snap = try CodexStatusProbe.parse(text: sample, now: now)
-        #expect(snap.credits == 557)
-        #expect(snap.fiveHourPercentLeft == 50)
-        #expect(snap.weeklyPercentLeft == 85)
-        #expect(snap.fiveHourResetsAt == Calendar(identifier: .gregorian).date(from: DateComponents(
-            timeZone: TimeZone.current,
-            year: 2026,
-            month: 11,
-            day: 26,
-            hour: 9,
-            minute: 1)))
-        #expect(snap.weeklyResetsAt == Calendar(identifier: .gregorian).date(from: DateComponents(
-            timeZone: TimeZone.current,
-            year: 2026,
-            month: 11,
-            day: 27,
-            hour: 4,
-            minute: 1)))
-    }
-
-    @Test
-    func `parse codex status with weekly only line`() throws {
-        let sample = """
-        Model: gpt
-        Credits: 980 credits
-        Weekly limit: [##] 25% left
-        """
-        let snap = try CodexStatusProbe.parse(text: sample)
-        #expect(snap.credits == 980)
-        #expect(snap.fiveHourPercentLeft == nil)
-        #expect(snap.weeklyPercentLeft == 25)
-    }
-
-    @Test
-    func `parse codex monthly credit limit`() throws {
-        let now = try #require(
-            Calendar(identifier: .gregorian).date(from: DateComponents(
-                timeZone: TimeZone.current,
-                year: 2026,
-                month: 6,
-                day: 23,
-                hour: 12,
-                minute: 0)))
-        let sample = """
-        Model: codex-status-fixture
-        Monthly credit limit: [██████████████████░░] 92% left (resets 08:00 on 1 Jul)
-                            7,761 of 100,000 credits used
-        """
-
-        let snap = try CodexStatusProbe.parse(text: sample, now: now)
-
-        #expect(snap.codexCreditLimit?.limit == 100_000)
-        #expect(snap.codexCreditLimit?.used == 7761)
-        #expect(snap.codexCreditLimit?.remaining == 92239)
-        #expect(snap.codexCreditLimit?.remainingPercent == 92)
-        #expect(snap.codexCreditLimit?.resetsAt == Calendar(identifier: .gregorian).date(from: DateComponents(
-            timeZone: TimeZone.current,
-            year: 2026,
-            month: 7,
-            day: 1,
-            hour: 8,
-            minute: 0)))
-    }
-
-    @Test
     func `parse claude status`() throws {
         let sample = """
         Settings: Status   Config   Usage (tab to cycle)
@@ -831,39 +738,6 @@ struct StatusProbeTests {
         calendar.timeZone = try #require(TimeZone(identifier: "Asia/Calcutta"))
         let expected = calendar.date(from: DateComponents(year: 2026, month: 3, day: 13, hour: 12, minute: 30))
         #expect(parsed == expected)
-    }
-
-    @Test
-    func `live codex status`() async throws {
-        guard ProcessInfo.processInfo.environment["LIVE_CODEX_STATUS"] == "1" else { return }
-
-        let probe = CodexStatusProbe()
-        do {
-            let snap = try await probe.fetch()
-            let summary = """
-            Live Codex status:
-            \(snap.rawText)
-            values: 5h \(snap.fiveHourPercentLeft ?? -1)% left,
-            weekly \(snap.weeklyPercentLeft ?? -1)% left,
-            credits \(snap.credits ?? -1)
-            """
-            print(summary)
-        } catch {
-            // Dump raw PTY text to help debug.
-            let runner = TTYCommandRunner()
-            let res = try runner.run(
-                binary: "codex",
-                send: "/status\n",
-                options: .init(rows: 60, cols: 200, timeout: 12))
-            print("RAW CODEX PTY OUTPUT BEGIN\n\(res.text)\nRAW CODEX PTY OUTPUT END")
-            let clean = TextParsing.stripANSICodes(res.text)
-            print("CLEAN CODEX OUTPUT BEGIN\n\(clean)\nCLEAN CODEX OUTPUT END")
-            let five = TextParsing.firstInt(pattern: #"5h limit[^\n]*?([0-9]{1,3})%\s+left"#, text: clean) ?? -1
-            let week = TextParsing.firstInt(pattern: #"Weekly limit[^\n]*?([0-9]{1,3})%\s+left"#, text: clean) ?? -1
-            let credits = TextParsing.firstNumber(pattern: #"Credits:\s*([0-9][0-9.,]*)"#, text: clean) ?? -1
-            print("Parsed probes => 5h \(five)% weekly \(week)% credits \(credits)")
-            throw error
-        }
     }
 }
 

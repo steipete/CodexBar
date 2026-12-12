@@ -10,13 +10,36 @@ public enum TextParsing {
         return regex.stringByReplacingMatches(in: text, options: [], range: range, withTemplate: "")
     }
 
-    public static func firstNumber(pattern: String, text: String) -> Double? {
-        guard let regex = try? NSRegularExpression(pattern: pattern, options: [.caseInsensitive]) else { return nil }
+    static func firstCapture(
+        pattern: String,
+        text: String,
+        options: NSRegularExpression.Options = []) -> String?
+    {
+        guard let regex = try? NSRegularExpression(pattern: pattern, options: options) else { return nil }
         let range = NSRange(text.startIndex..<text.endIndex, in: text)
         guard let match = regex.firstMatch(in: text, options: [], range: range),
               match.numberOfRanges >= 2,
               let r = Range(match.range(at: 1), in: text) else { return nil }
-        let raw = String(text[r])
+        return String(text[r])
+    }
+
+    static func slug(_ value: String) -> String {
+        var result = ""
+        var lastWasDash = false
+        for scalar in value.lowercased().unicodeScalars {
+            if CharacterSet.alphanumerics.contains(scalar) {
+                result.unicodeScalars.append(scalar)
+                lastWasDash = false
+            } else if !lastWasDash {
+                result.append("-")
+                lastWasDash = true
+            }
+        }
+        return result.trimmingCharacters(in: CharacterSet(charactersIn: "-"))
+    }
+
+    public static func firstNumber(pattern: String, text: String) -> Double? {
+        guard let raw = firstCapture(pattern: pattern, text: text, options: [.caseInsensitive]) else { return nil }
         return Self.parseNumber(raw)
     }
 
@@ -51,38 +74,5 @@ public enum TextParsing {
         }
 
         return Double(text)
-    }
-
-    public static func firstInt(pattern: String, text: String) -> Int? {
-        guard let v = firstNumber(pattern: pattern, text: text) else { return nil }
-        return Int(v)
-    }
-
-    public static func firstLine(matching pattern: String, text: String) -> String? {
-        guard let regex = try? NSRegularExpression(pattern: pattern, options: [.caseInsensitive]) else { return nil }
-        let range = NSRange(text.startIndex..<text.endIndex, in: text)
-        guard let match = regex.firstMatch(in: text, options: [], range: range),
-              let r = Range(match.range(at: 0), in: text) else { return nil }
-        return String(text[r])
-    }
-
-    public static func percentLeft(fromLine line: String) -> Int? {
-        guard let pct = firstInt(pattern: #"([0-9]{1,3})%\s+left"#, text: line) else { return nil }
-        return pct
-    }
-
-    public static func resetString(fromLine line: String) -> String? {
-        guard let regex = try? NSRegularExpression(pattern: #"resets?\s+(.+)"#, options: [.caseInsensitive]) else {
-            return nil
-        }
-        let range = NSRange(line.startIndex..<line.endIndex, in: line)
-        guard let match = regex.firstMatch(in: line, options: [], range: range),
-              match.numberOfRanges >= 2,
-              let r = Range(match.range(at: 1), in: line)
-        else {
-            return nil
-        }
-        // Return the tail text only (drop the "resets" prefix).
-        return String(line[r]).trimmingCharacters(in: .whitespacesAndNewlines)
     }
 }

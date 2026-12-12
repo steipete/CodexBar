@@ -10,12 +10,6 @@ struct MoonshotProviderImplementation: ProviderImplementation {
     }
 
     @MainActor
-    func observeSettings(_ settings: SettingsStore) {
-        _ = settings.moonshotAPIToken
-        _ = settings.moonshotRegion
-    }
-
-    @MainActor
     func settingsSnapshot(context: ProviderSettingsSnapshotContext)
         -> ProviderSettingsSnapshotContribution?
     {

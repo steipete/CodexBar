@@ -375,11 +375,6 @@ struct ConfigAPIKeyAccountOptions: Equatable {
     let workspaceID: String
 }
 
-struct ConfigOptions: CommanderParsable {
-    @OptionGroup
-    var common: CLICommonOptions
-}
-
 struct ConfigDumpOptions: CommanderParsable {
     @OptionGroup
     var common: CLICommonOptions

@@ -113,11 +113,18 @@ public enum GrokProviderDescriptor {
                 menuBarBalanceUsesPrepaidCost: true),
             fetchPlan: ProviderFetchPlan(
                 sourceModes: [.auto, .cli, .oauth, .web],
-                pipeline: ProviderFetchPipeline(resolveStrategies: self.resolveStrategies)),
+                pipeline: ProviderFetchPipeline(
+                    resolveStrategies: self.resolveStrategies,
+                    resolveFallbackError: self.resolveFallbackError)),
             cli: ProviderCLIConfig(
                 name: "grok",
                 versionDetector: { _ in GrokStatusProbe.detectVersion() },
                 browserSupportExemption: { _, _, _ in true }))
+    }
+
+    static func resolveFallbackError(_ previous: Error?, _ error: Error) -> Error {
+        // A last-resort CLI retry must not replace the existing sign-in or billing diagnostic.
+        error is GrokRPCError ? previous ?? error : error
     }
 
     private static func resolveStrategies(context: ProviderFetchContext) async
@@ -130,6 +137,7 @@ public enum GrokProviderDescriptor {
                 GrokOAuthFetchStrategy(mode: .proxy),
                 GrokWebFetchStrategy(),
                 GrokOAuthFetchStrategy(mode: .grpc),
+                GrokCLIFetchStrategy(isRecovery: true),
             ]
         case .cli:
             [GrokCLIFetchStrategy()]
@@ -137,7 +145,7 @@ public enum GrokProviderDescriptor {
             [GrokOAuthFetchStrategy()]
         case .web:
             [GrokWebFetchStrategy()]
-        case .api:
+        case .api, .statusline:
             []
         }
     }
@@ -182,8 +190,16 @@ public enum GrokProviderDescriptor {
 }
 
 struct GrokCLIFetchStrategy: ProviderFetchStrategy {
-    let id: String = "grok.cli"
+    let isRecovery: Bool
+    var id: String {
+        self.isRecovery ? "grok.cli-recovery" : "grok.cli"
+    }
+
     let kind: ProviderFetchKind = .cli
+
+    init(isRecovery: Bool = false) {
+        self.isRecovery = isRecovery
+    }
 
     func isAvailable(_ context: ProviderFetchContext) async -> Bool {
         BinaryLocator.resolveGrokBinary(env: context.env) != nil
@@ -191,7 +207,9 @@ struct GrokCLIFetchStrategy: ProviderFetchStrategy {
 
     func fetch(_ context: ProviderFetchContext) async throws -> ProviderFetchResult {
         let probe = GrokStatusProbe()
-        let snap = try await probe.fetch(env: context.env)
+        let snap = try await probe.fetch(
+            env: context.env,
+            allowUsageCommandFallback: self.isRecovery || context.sourceMode == .cli)
         let resetLookup = Self.remainingResetLookup(
             snapshot: snap,
             includeOptionalUsage: context.includeOptionalUsage)

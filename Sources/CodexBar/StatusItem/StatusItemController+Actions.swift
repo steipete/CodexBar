@@ -473,8 +473,7 @@ extension StatusItemController: StatusItemMenuPersistentActionDelegate {
     }
 
     static func sanitizedCreditsPurchaseURL(_ raw: String?) -> String? {
-        guard let raw, let url = URL(string: raw) else { return nil }
-        guard Self.isAllowedChatGPTPurchaseHost(url) else { return nil }
+        guard let raw, let url = URL(string: raw), isAllowedChatGPTPurchaseHost(url) else { return nil }
         let pathComponents = url.pathComponents.map { $0.lowercased() }
         let allowed = ["settings", "usage", "billing", "credits"]
         guard pathComponents.contains(where: { allowed.contains($0) }) else { return nil }
@@ -485,8 +484,7 @@ extension StatusItemController: StatusItemMenuPersistentActionDelegate {
     }
 
     private static func isAllowedChatGPTPurchaseHost(_ url: URL) -> Bool {
-        guard url.scheme?.lowercased() == "https" else { return false }
-        guard let host = url.host?.lowercased() else { return false }
+        guard url.scheme?.lowercased() == "https", let host = url.host?.lowercased() else { return false }
         return host == "chatgpt.com" || host.hasSuffix(".chatgpt.com")
     }
 
@@ -822,21 +820,6 @@ extension StatusItemController: StatusItemMenuPersistentActionDelegate {
         }
     }
 
-    func describe(_ outcome: AntigravityLoginRunner.Result.Outcome) -> String {
-        switch outcome {
-        case let .success(email):
-            "success(email: \(email ?? "nil"))"
-        case .cancelled:
-            "cancelled"
-        case .timedOut:
-            "timedOut"
-        case let .launchFailed(message):
-            "launchFailed(\(message))"
-        case let .failed(message):
-            "failed(\(message))"
-        }
-    }
-
     /// Returns `true` when the alert offered a recovery action and the user chose it.
     @discardableResult
     func presentGeminiLoginResult(_ result: GeminiLoginRunner.Result) -> Bool {
@@ -849,11 +832,6 @@ extension StatusItemController: StatusItemMenuPersistentActionDelegate {
             title: info.title,
             message: info.message,
             confirmButtonTitle: confirmButtonTitle)
-    }
-
-    func presentAntigravityLoginResult(_ result: AntigravityLoginRunner.Result) {
-        guard let info = Self.antigravityLoginAlertInfo(for: result) else { return }
-        self.presentLoginAlert(title: info.title, message: info.message)
     }
 
     struct LoginAlertInfo: Equatable {
@@ -879,23 +857,6 @@ extension StatusItemController: StatusItemMenuPersistentActionDelegate {
                 message: GeminiConsumerTierMigration.deprecationError + "\n\n"
                     + GeminiConsumerTierMigration.loginSwitchAccountPrompt,
                 confirmButtonTitle: L("Switch Account…"))
-        }
-    }
-
-    nonisolated static func antigravityLoginAlertInfo(for result: AntigravityLoginRunner.Result) -> LoginAlertInfo? {
-        switch result.outcome {
-        case .success, .cancelled:
-            nil
-        case .timedOut:
-            LoginAlertInfo(
-                title: L("Antigravity login timed out"),
-                message: L("The browser login did not complete in time. Try Antigravity login again."))
-        case let .launchFailed(message):
-            LoginAlertInfo(
-                title: L("Could not open browser for Antigravity"),
-                message: String(format: L("Open this URL manually to continue login:\n\n%@"), message))
-        case let .failed(message):
-            LoginAlertInfo(title: L("Antigravity login failed"), message: message)
         }
     }
 
@@ -946,7 +907,7 @@ extension StatusItemController: StatusItemMenuPersistentActionDelegate {
             // User closed the window; no alert needed
             return
         case let .failed(message):
-            self.presentLoginAlert(title: L("Cursor login failed"), message: message)
+            self.presentLoginAlert(title: L("Grok Build login failed"), message: message)
         }
     }
 

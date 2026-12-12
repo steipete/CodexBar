@@ -13,7 +13,6 @@ struct AdaptiveRefreshPolicy: Sendable {
         let thermalState: ProcessInfo.ThermalState
     }
 
-    typealias Reason = AdaptiveRefreshPolicyCore.Reason
     typealias Decision = AdaptiveRefreshPolicyCore.Decision
 
     /// Representative cadence for consumers that need a single interval but cannot reach live

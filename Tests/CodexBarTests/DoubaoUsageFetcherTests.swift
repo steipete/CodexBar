@@ -1309,3 +1309,28 @@ struct DoubaoAgentPlanUsageTests {
     }
     """
 }
+
+extension DoubaoUsageFetcherTests {
+    @Test
+    func `API key probe uses the Coding Plan alias instead of retired models`() async throws {
+        let transport = ProviderHTTPTransportStub { request in
+            let body = try #require(request.httpBody)
+            let payload = try #require(JSONSerialization.jsonObject(with: body) as? [String: Any])
+            let supported = payload["model"] as? String == "ark-code-latest"
+            let url = try #require(request.url)
+            let response = try #require(HTTPURLResponse(
+                url: url,
+                statusCode: supported ? 200 : 404,
+                httpVersion: nil,
+                headerFields: supported ? [
+                    "x-ratelimit-limit-requests": "1000",
+                    "x-ratelimit-remaining-requests": "750",
+                ] : nil))
+            let data = Data((supported ? "{}" : #"{"error":{"code":"UnsupportedModel"}}"#).utf8)
+            return (data, response)
+        }
+        let usage = try await DoubaoUsageFetcher.fetchUsage(apiKey: "fixture-key", session: transport)
+            .toUsageSnapshot()
+        #expect(usage.primary?.usedPercent == 25)
+    }
+}
