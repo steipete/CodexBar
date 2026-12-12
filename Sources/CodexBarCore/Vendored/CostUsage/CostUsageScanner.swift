@@ -6160,10 +6160,27 @@ enum CostUsageScanner {
         // Timed warm refreshes can become catch-up work too. Keep their actual discovery range
         // compatible with retained coverage, so a wider caller can resume instead of reseeding it.
         let roots = Self.codexSessionsRoots(options: options)
+        let rootsFingerprint = Self.codexRootsFingerprint(roots)
+        if cache.roots != rootsFingerprint {
+            let unchangedRoots = rootsFingerprint.keys.filter { cache.roots?[$0] != nil }
+                .map { URL(fileURLWithPath: $0, isDirectory: true) }
+            for (path, usage) in cache.files where usage.codexArchived != true {
+                let fileURL = URL(fileURLWithPath: path)
+                if Self.isWithinCodexRoots(fileURL: fileURL, roots: unchangedRoots),
+                   Self.codexPathKey(fileURL) == Self.codexResolvedPath(fileURL)
+                   || (usage.codexScanFileId != nil
+                       && usage.codexScanFileId == Self.codexFileMetadata(fileURL: fileURL).fileId)
+                { continue }
+                Self.dropCachedCodexFile(path: path, cached: usage, cache: &cache)
+                history.removeHistory(path: path)
+            }
+        }
         let hasTimeLimit = options.codexScanBudgetForTesting?.hasTimeLimit
             ?? ((options.maxCodexScanDurationPerRefresh ?? 0) > 0)
+        let preserveRootCoverage = hasTimeLimit && cache.roots != rootsFingerprint
+            && rootsFingerprint.keys.contains { cache.roots?[$0] != nil }
         // Keep the full window until legacy and partially parsed files finish, even after their marker changes.
-        let unfinishedScanStart = cache.roots == Self.codexRootsFingerprint(roots)
+        let unfinishedScanStart = cache.roots == rootsFingerprint
             && cache.files.contains { path, usage in
                 (!usage.hasCurrentCodexParser || usage.codexScanComplete == false)
                     && (usage.hasCurrentCodexParser || FileManager.default.isReadableFile(atPath: path))
@@ -6173,7 +6190,7 @@ enum CostUsageScanner {
                                             pending.rootPaths == roots.map(Self.codexResolvedPath).sorted()
         {
             pending.scanSinceKey
-        } else if hasTimeLimit, cache.roots == Self.codexRootsFingerprint(roots) {
+        } else if (hasTimeLimit && cache.roots == rootsFingerprint) || preserveRootCoverage {
             cache.scanSinceKey
         } else {
             nil
@@ -6183,7 +6200,8 @@ enum CostUsageScanner {
         }
         let scanRange: CostUsageDayRange = if !options.forceRescan,
                                               cache.timeZoneIdentifier == range.calendar.timeZone.identifier,
-                                              cache.scanUntilKey == range.scanUntilKey || unfinishedScanStart != nil,
+                                              cache.scanUntilKey == range.scanUntilKey || unfinishedScanStart != nil
+                                              || preserveRootCoverage || cache.codexActiveLookbackState != nil,
                                               let retainedScanStart
         {
             range.retainingScanWindow(

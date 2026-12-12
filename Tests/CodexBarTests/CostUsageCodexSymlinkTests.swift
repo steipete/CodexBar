@@ -3,15 +3,18 @@ import Testing
 @testable import CodexBarCore
 
 struct CostUsageCodexSymlinkTests {
-    @Test
-    func `timed parser upgrade drops missing history from replaced roots`() throws {
+    @Test(arguments: [false, true], [false, true])
+    func `timed parser upgrade drops history from replaced roots`(
+        oldRootReadable: Bool,
+        knownResumed: Bool) throws
+    {
         let env = try CostUsageTestEnvironment()
         defer { env.cleanup() }
         let fm = FileManager.default
         let day = try env.makeLocalNoon(year: 2026, month: 8, day: 22)
         func write(root: URL, id: String, input: Int) throws -> URL {
-            try fm.createDirectory(at: root, withIntermediateDirectories: true)
-            let file = root.appendingPathComponent("rollout-2026-08-22-\(id).jsonl")
+            let file = root.appendingPathComponent("2026/08/22/rollout.jsonl")
+            try fm.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
             try env.jsonl([
                 ["type": "session_meta", "timestamp": env.isoString(for: day), "payload": ["id": id]],
                 [
@@ -28,31 +31,90 @@ struct CostUsageCodexSymlinkTests {
         _ = try write(root: newRoot, id: "new", input: 20)
         try fm.removeItem(at: env.codexArchivedSessionsRoot)
         try fm.createSymbolicLink(at: env.codexArchivedSessionsRoot, withDestinationURL: oldRoot)
+        let resumedDay = try env.makeLocalNoon(year: 2026, month: 7, day: 1)
+        let priorUntil = try env.makeLocalNoon(year: 2026, month: 8, day: 30)
+        func writeResumed() throws {
+            _ = try env.writeCodexSessionFile(
+                day: resumedDay, filename: "resumed.jsonl", contents: env.jsonl([
+                    [
+                        "type": "session_meta",
+                        "timestamp": env.isoString(for: resumedDay),
+                        "payload": ["id": "unchanged-resumed"],
+                    ],
+                    [
+                        "timestamp": env.isoString(for: day),
+                        "model": "gpt-5.2-codex",
+                        "usage": ["input_tokens": 5, "output_tokens": 4],
+                    ],
+                ]))
+        }
+        if knownResumed { try writeResumed() }
         var options = CostUsageScanner.Options(
             codexSessionsRoot: env.codexSessionsRoot,
             cacheRoot: env.cacheRoot,
             codexTraceDatabaseURL: env.root.appendingPathComponent("missing.sqlite"))
         options.refreshMinIntervalSeconds = 0
+        options.preferNewestCodexSessionsFirst = true
         let warm = CostUsageScanner.loadDailyReport(
-            provider: .codex, since: day, until: day, now: day, options: options)
-        #expect(warm.summary?.totalTokens == 14)
+            provider: .codex, since: resumedDay, until: priorUntil, now: priorUntil, options: options)
+        #expect(warm.summary?.totalTokens == (knownResumed ? 23 : 14))
         let home = CodexHomeCostStoreScope.key(options: options)
         var cache = CostUsageStoreAccess.read(cacheRoot: env.cacheRoot, home: home)
-        let oldPath = try #require(cache.files.keys.first)
+        let oldPath = try #require(cache.files.first { $0.value.sessionId == "old" }?.key)
         cache.files[oldPath]?.codexParserRevision = 15
         _ = CostUsageStoreAccess.replace(cacheRoot: env.cacheRoot, home: home, cache: cache)
-        try fm.removeItem(at: oldFile)
+        if !knownResumed {
+            try writeResumed()
+            let pendingDirectory = env.codexSessionsRoot.appendingPathComponent("2026/08/30")
+            try fm.createDirectory(at: pendingDirectory, withIntermediateDirectories: true)
+            for index in 0...CostUsageScanner.codexCatchUpScanCandidateLimit {
+                try env.jsonl([
+                    ["type": "session_meta", "payload": ["id": "filler-\(index)"]],
+                ]).write(
+                    to: pendingDirectory.appendingPathComponent("empty-\(index).jsonl"),
+                    atomically: true,
+                    encoding: .utf8)
+            }
+        }
+        if !oldRootReadable { try fm.removeItem(at: oldFile) }
         try fm.removeItem(at: env.codexArchivedSessionsRoot)
         try fm.createSymbolicLink(at: env.codexArchivedSessionsRoot, withDestinationURL: newRoot)
         options.maxCodexScanDurationPerRefresh = 60
+        let origin = ContinuousClock.now
+        let clock = LockIsolated(origin)
+        let recorder = CostUsageScanner.CodexScanWorkRecorder()
+        options.codexScanWorkRecorderForTesting = recorder
+        options.codexScanBudgetForTesting = CostUsageScanner.CodexScanBudget(
+            maxFileBytes: 0, maxBytesPerRefresh: 0, maxDuration: 1, now: { clock.value })
+        clock.setValue(origin.advanced(by: .seconds(2)))
+        let limited = CostUsageScanner.loadDailyReport(
+            provider: .codex, since: day, until: day, now: priorUntil.addingTimeInterval(1), options: options)
+        #expect(recorder.snapshot().codexFileScanAttempts == 0)
+        #expect((limited.summary?.totalTokens ?? 0) == (knownResumed ? 9 : 0))
+        options.codexScanBudgetForTesting = nil
         var report = warm
-        for elapsed in [1.0, 2.0, 3.0] {
+        var settled = false
+        for elapsed in 2...10 {
             report = CostUsageScanner.loadDailyReport(
-                provider: .codex, since: day, until: day, now: day.addingTimeInterval(elapsed), options: options)
+                provider: .codex,
+                since: day,
+                until: day,
+                now: priorUntil.addingTimeInterval(Double(elapsed)),
+                options: options)
+            let progress = CostUsageStoreAccess.read(cacheRoot: env.cacheRoot, home: home)
+            #expect(!progress.files.values.contains { $0.sessionId == "old" })
+            if progress.codexScanCatchUpPending == false {
+                #expect(report.summary?.totalTokens == 33)
+                settled = true
+                break
+            }
         }
-        #expect(report.summary?.totalTokens == 24)
         let refreshed = CostUsageStoreAccess.read(cacheRoot: env.cacheRoot, home: home)
-        #expect(refreshed.files[oldPath] == nil)
+        let progressNote = "files=\(refreshed.files.count), completed=\(refreshed.codexScanCompletedFiles ?? -1), "
+            + "queued=\(refreshed.codexActiveLookbackState?.pendingFilePaths.count ?? -1)"
+        #expect(settled, Comment(rawValue: progressNote))
+        #expect(report.summary?.totalTokens == 33)
+        #expect(!refreshed.files.values.contains { $0.sessionId == "old" })
     }
 
     @Test
