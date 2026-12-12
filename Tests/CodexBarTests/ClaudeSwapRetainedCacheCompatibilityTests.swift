@@ -30,43 +30,21 @@ struct ClaudeSwapRetainedCacheCompatibilityTests {
         #expect(account.id.opaqueID == "1")
         #expect(account.snapshot?.primary?.usedPercent == 42)
         #expect(account.snapshot?.updatedAt == self.updatedAt)
-    }
-
-    @Test
-    func `a record predating the fallback decodes as live, not last known`() throws {
-        let account = try #require(ClaudeSwapRetainedUsageStore.decode(self.legacyPayload).first)
-
-        // Payloads without the key predate the fallback entirely, so every
-        // record in them was a live measurement. Defaulting to true instead
-        // would hide a real snapshot from the menu bar after an upgrade.
         #expect(account.usesLastKnownUsage == false)
     }
 
-    @Test
-    func `last known provenance survives the disk round trip`() throws {
-        let data = try #require(ClaudeSwapRetainedUsageStore.encode([self.account(usesLastKnownUsage: true)]))
+    @Test(arguments: [false, true])
+    func `disk round trip preserves provenance without changing legacy live records`(lastKnown: Bool) throws {
+        let data = try #require(ClaudeSwapRetainedUsageStore.encode([self.account(usesLastKnownUsage: lastKnown)]))
         let decoded = try #require(ClaudeSwapRetainedUsageStore.decode(data).first)
 
-        #expect(decoded.usesLastKnownUsage, "a relaunch must not promote a retained fallback to live data")
-        #expect(decoded.snapshot?.primary?.usedPercent == 71)
-    }
-
-    @Test
-    func `a live record round trips without acquiring fallback provenance`() throws {
-        let data = try #require(ClaudeSwapRetainedUsageStore.encode([self.account(usesLastKnownUsage: false)]))
-        let decoded = try #require(ClaudeSwapRetainedUsageStore.decode(data).first)
-
-        #expect(decoded.usesLastKnownUsage == false)
-    }
-
-    /// A live record must not start writing the key, so a cache written by this
-    /// build stays readable by an older one rather than failing to decode.
-    @Test
-    func `a live record omits the provenance key entirely`() throws {
-        let data = try #require(ClaudeSwapRetainedUsageStore.encode([self.account(usesLastKnownUsage: false)]))
-        let text = try #require(String(data: data, encoding: .utf8))
-
-        #expect(!text.contains("usesLastKnownUsage"))
+        #expect(decoded.usesLastKnownUsage == lastKnown)
+        if lastKnown {
+            #expect(decoded.snapshot?.primary?.usedPercent == 71)
+        } else {
+            let text = try #require(String(data: data, encoding: .utf8))
+            #expect(!text.contains("usesLastKnownUsage"))
+        }
     }
 
     private func account(usesLastKnownUsage: Bool) -> ProviderAccountUsageSnapshot {

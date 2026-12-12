@@ -141,19 +141,20 @@ struct CostUsageOrphanForkTests {
 }
 
 extension CostUsageOrphanForkTests {
-    @Test
-    func `fork only settled history survives a bounded refresh`() async throws {
+    @Test(arguments: [false, true])
+    func `fork only settled history survives a bounded refresh`(startsBeforeWindow: Bool) async throws {
         let env = try CostUsageTestEnvironment()
         defer { env.cleanup() }
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = try #require(TimeZone(secondsFromGMT: 0))
         let now = try #require(ISO8601DateFormatter().date(from: "2026-08-01T12:00:00Z"))
+        let startedAt = startsBeforeWindow ? "2026-07-31T00:00:00Z" : "2026-08-01T00:00:00Z"
         let file = try env.writeCodexSessionFile(
             day: now,
             filename: "rollout-2026-08-01-orphan.jsonl",
             contents: """
             {"type":"session_meta","payload":{"id":"orphan","forked_from_id":"missing-parent",\
-            "timestamp":"2026-08-01T00:00:00Z"}}
+            "timestamp":"\(startedAt)"}}
             {"type":"turn_context","payload":{"model":"gpt-5.4"}}
             {"type":"event_msg","timestamp":"2026-08-01T00:00:02Z","payload":{"type":"token_count",\
             "info":{"total_token_usage":{"input_tokens":100,"output_tokens":10}}}}
@@ -180,7 +181,7 @@ extension CostUsageOrphanForkTests {
         #expect(settled.files.values.first?.forkBaselineDependencyKey != nil)
         let range = CostUsageScanner.CostUsageDayRange(since: now, until: now, calendar: calendar)
         #expect(CostUsageScanner.buildCodexReportFromCache(cache: settled, range: range)
-            .data.first?.unmeteredRequestCount == 1)
+            .data.first?.unmeteredRequestCount == (startsBeforeWindow ? nil : 1))
         let fresh = try await CostUsageFetcher.loadTokenSnapshot(
             provider: .codex,
             environment: [:],
@@ -191,8 +192,8 @@ extension CostUsageOrphanForkTests {
             scannerOptions: options)
         #expect(fresh.historyScanIsPartial)
         #expect(fresh.hasSettledMissingParentGap)
-        #expect(fresh.daily.first?.unmeteredRequestCount == 1)
-        #expect(fresh.last30DaysCostUSD == nil)
+        #expect(fresh.daily.first?.unmeteredRequestCount == (startsBeforeWindow ? nil : 1))
+        #expect(fresh.last30DaysCostUSD == (startsBeforeWindow ? 0 : nil))
         let hydrated = await CostUsageFetcher.loadCachedCodexTokenSnapshotResult(
             now: clock,
             historyDays: 1,
@@ -202,8 +203,8 @@ extension CostUsageOrphanForkTests {
             environment: [:])
         #expect(hydrated?.snapshot.daily.map(\.date) == fresh.daily.map(\.date))
         #expect(hydrated?.snapshot.daily.first?.coverageCounts == fresh.daily.first?.coverageCounts)
-        #expect(hydrated?.snapshot.last30DaysCostUSD == nil)
-        #expect(hydrated?.snapshot.last30DaysTokens == nil)
+        #expect(hydrated?.snapshot.last30DaysCostUSD == (startsBeforeWindow ? 0 : nil))
+        #expect(hydrated?.snapshot.last30DaysTokens == (startsBeforeWindow ? 0 : nil))
         #expect(hydrated?.snapshot.sessions == fresh.sessions)
         let beforeRefresh = CostUsageStoreAccess.read(
             cacheRoot: env.cacheRoot, home: env.codexStoreHome, calendar: calendar)
@@ -218,7 +219,7 @@ extension CostUsageOrphanForkTests {
         let pending = CostUsageStoreAccess.read(cacheRoot: env.cacheRoot, home: env.codexStoreHome, calendar: calendar)
         #expect(pending.codexScanCatchUpPending == true)
         let previous = try #require(pending.codexPreviousReport)
-        #expect(previous.report.data.first?.unmeteredRequestCount == 1)
+        #expect(previous.report.data.first?.unmeteredRequestCount == (startsBeforeWindow ? nil : 1))
         #expect(previous.hasMissingParentGap(sinceKey: "2026-08-01", untilKey: "2026-08-01"))
         #expect(previous.updatedAt == Date(timeIntervalSince1970: TimeInterval(beforeRefresh.lastScanUnixMs) / 1000))
         let retained = try #require(await CostUsageFetcher.loadCachedCodexTokenSnapshotResult(
@@ -228,7 +229,30 @@ extension CostUsageOrphanForkTests {
             scannerOptions: options,
             environment: [:]))
         #expect(retained.snapshot.historyScanIsPartial)
-        #expect(!retained.snapshot.hasSettledMissingParentGap)
+        #expect(retained.snapshot.hasSettledMissingParentGap)
+        #expect(await CostUsageFetcher.loadCachedCodexTokenSnapshotResult(
+            now: clock,
+            historyDays: 1,
+            includePiSessions: false,
+            requireCompleteHistory: true,
+            scannerOptions: options,
+            environment: [:]) == nil)
         #expect(retained.staleSnapshotUpdatedAt == previous.updatedAt)
+        let retainedLive = try await CostUsageFetcher.loadTokenSnapshot(
+            provider: .codex,
+            environment: [:],
+            now: clock,
+            historyDays: 1,
+            allowPricingRefresh: false,
+            includePiSessions: false,
+            scannerOptions: options)
+        #expect(retainedLive.historyScanIsPartial)
+        #expect(retainedLive.hasSettledMissingParentGap)
+        if startsBeforeWindow {
+            #expect(retained.snapshot.last30DaysCostUSD == 0)
+            #expect(retained.snapshot.last30DaysTokens == 0)
+            #expect(retainedLive.last30DaysCostUSD == 0)
+            #expect(retainedLive.last30DaysTokens == 0)
+        }
     }
 }

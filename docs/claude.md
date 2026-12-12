@@ -407,6 +407,13 @@ is stored on the token account in the config file and does not change quota fetc
     usage** hides it from the menu card and the Balance element immediately. Otherwise a fresh snapshot without a
     successful prepaid credits response has no balance, while a failed refresh keeps the last snapshot and its balance.
   - Account email + inferred plan.
+- An unpinned Web session whose first organization has no quotas, spend, or credit details tries the remaining
+  eligible organizations in the same session, preferring chat organizations and excluding API-only organizations.
+  Fallback considers at most four additional organizations, spending at most five seconds from the caller’s remaining
+  timeout. Explicit organization choices and spend-only results stay authoritative. If all candidates are empty,
+  the first organization’s empty result is retained. Usage, plan, and organization identity always come from the
+  selected organization; no ambient CLI account is substituted.
+  Optional billing timeouts or rate limits retain quotas already recovered from that organization.
   - Limit Reset Credits (see below).
 - A Cloudflare challenge on `claude.ai` is a network-path restriction, not a stale-cookie signal. CodexBar keeps the
   cached cookie and prior quota snapshot, identifies the challenge, and links to Settings. Select OAuth for live
@@ -686,6 +693,8 @@ mode. The additive field is omitted after recovery and from shell rows.
     visible, further Enter retries stop while the scoped weekly breakdown finishes refreshing. The existing capture
     timeout still bounds the wait; unmarked late redraws cannot be distinguished from a complete panel.
   - Extracts percent left/used and reset text near those headers.
+  - Reset dates ignore the CLI’s trailing window-progress suffix (`· day 2 of 7` or `· 1h 15m of 5h`),
+    preserving countdowns and pace while keeping the full original reset description in JSON.
   - A credits-only panel with a supported `Usage credits` spent/limit line is valid. It uses the existing monthly
     spend-cap window and leaves session and weekly quotas absent. An incomplete credits block still fails parsing;
     usage-insight shares are never substituted for quota percentages.
@@ -723,6 +732,8 @@ mode. The additive field is omitted after recovery and from shell rows.
   plus supported pi-compatible session files.
 - Parsing:
   - Native Claude logs parse lines with `type: "assistant"` and `message.usage`.
+    Lines up to 16 MiB retain usage even when they contain large tool inputs. Older transcript caches and
+    report memos rebuild once to recover records previously skipped above 512 KiB. Larger lines remain bounded out.
   - Claude/Vertex classification checks raw lines for possible metadata markers before walking decoded metadata. IDs and model names are checked in their decoded fields, so `@` and `_vrtx_` in tool content do not trigger that walk. Usage rows from both providers are decoded and reconciled before provider filtering; escaped markers retain the full classifier and existing attribution rules.
   - Uses per-model token counts (input, cache read/create, output).
   - Oversized local token or cost values cannot crash history scanning. An overflowing token total stays unavailable while independent counts and finite dollar estimates remain visible; raw rows are retained for later repricing.
@@ -731,6 +742,7 @@ mode. The additive field is omitted after recovery and from shell rows.
     IDs and distinct fallback sessions remain separate. Explicit blank request IDs and session fallback keys stay provider-local. Rows without sufficient identity are counted individually.
     Within a file, the final complete cumulative chunk wins, including later appends. Copied records retain the
     existing preference for parent and non-sidechain records.
+    Reconciliation checks ordinary ASCII identifiers without constructing trimmed strings; original identifier bytes, provider-local fallback keys, and duplicate precedence are unchanged.
   - pi and OMP sessions attribute `anthropic` assistant usage to Claude and bucket it by assistant-turn timestamp, so a
     single pi-compatible session can contribute to multiple models/days.
   - Matching assistant entry IDs within the same session are counted once across roots; distinct turns are retained. If a Pi/OMP mirror scan is incomplete, established native spend remains usable as a marked partial estimate. The combined history is still incomplete, and native-only reports keep their own coverage.
@@ -784,7 +796,7 @@ mode. The additive field is omitted after recovery and from shell rows.
   - App memos record whether every file's rows were selected for their scan window. Older or externally replaced caches without that proof rebuild once, even if their stored bounds already match. Complete transcript scans also retain source-date bounds in the existing project shards. On a day rollover or other app window change, unchanged files reuse their rows when their full date span fits both windows, or retain no rows when the span is outside the new window. Files crossing a window boundary, incomplete sources, and older entries without date bounds still reparse to preserve cold-scan duplicate selection and recover previously excluded events. Explicit rescans and changed source/filter/configuration checks remain active. Date bounds are populated on the next required parse without a migration-only rebuild. The regular cache filename, compact row schema, parser revision, and standalone CLI range behavior are unchanged.
   - The Claude/Vertex cache artifact retains source file identities independently of the shared Codex parser fingerprint. Replacing a transcript rebuilds its rows rather than merging an old prefix into a new suffix; genuine appends still use the saved parse offset. Older entries without identity are rebuilt once before reuse, including during the normal refresh debounce.
   - Older Claude/Vertex native caches and report memos are rebuilt once from unchanged transcripts to apply the corrected response deduplication. Corrected reports remain eligible for memo reuse across launches.
-  - Cache schema 7 records each usage row's provider alongside each conversation's working directory per transcript. Older Claude/Vertex caches rebuild once from transcripts after upgrade so shared requests can be reconciled before provider projection. The report memo also keeps project and conversation breakdowns, so a restart over unchanged transcripts decodes neither the cache nor the transcripts. A changed refresh reprices each row once for the daily report, once for conversations, and once for projects; only the daily report builds hourly and quota buckets.
+  - Cache schema 7 records each usage row's provider alongside each conversation's working directory per transcript. Older Claude/Vertex caches rebuild once from transcripts after upgrade so shared requests can be reconciled before provider projection. The report memo also keeps project and conversation breakdowns, so a restart over unchanged transcripts decodes neither the cache nor the transcripts. A changed refresh reprices each row once for the daily report and once for conversations. A project with one conversation reuses that conversation report; projects with several conversations keep a separate pass in reconciled row order. Only the daily report builds hourly and quota buckets.
   - pi-compatible session cache: `~/Library/Caches/CodexBar/cost-usage/pi-sessions-v10.json`. Older caches rebuild once from transcripts to establish source scope, completeness, and session metadata. Enabling the standalone [Pi provider](pi.md) keeps Claude history native-only in combined views.
 
 ## Key files

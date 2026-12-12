@@ -161,6 +161,21 @@ public struct CostUsageTimedEntry: Sendable, Equatable {
     }
 }
 
+/// Grok Bot slice of Cursor's usage events: real `chargedCents` and request count.
+///
+/// Grok Bot events (`grok-bot-*`) carry no `tokenUsage`, so there are no real tokens and no
+/// API-equivalent price to show; surfacing the charged total and request count avoids leaving
+/// Grok Bot activity invisible behind a `$0.00 · 0 tokens` API-rate summary.
+public struct CursorGrokBotSpend: Sendable, Equatable, Codable {
+    public let chargedUSD: Double
+    public let requests: Int
+
+    public init(chargedUSD: Double, requests: Int) {
+        self.chargedUSD = chargedUSD
+        self.requests = requests
+    }
+}
+
 public struct CostUsageTokenSnapshot: Sendable, Equatable {
     public let sessionTokens: Int?
     public let sessionCostUSD: Double?
@@ -177,8 +192,8 @@ public struct CostUsageTokenSnapshot: Sendable, Equatable {
     public let historyScanIsPartial: Bool
     /// Set by the Codex fetcher when the only gap in an otherwise finished read is a fork whose
     /// parent is confirmed missing (and any merged supplemental history is complete). The scan window is
-    /// covered and the snapshot is final until the parent appears; totals stay lower bounds
-    /// because the fork carries no measured usage. Copies made through `init` start `false`.
+    /// covered; totals stay lower bounds because the fork carries no measured usage. Retained reports
+    /// keep this coverage while staleness gates a pending scan. Copies made through `init` start `false`.
     package var hasSettledMissingParentGap = false
     public var historyLabel: String?
     public var reportingPeriod: CostReportingPeriod?
@@ -186,6 +201,8 @@ public struct CostUsageTokenSnapshot: Sendable, Equatable {
     /// actually deducts, as opposed to the API-rate estimate. Only some providers (e.g. Cursor)
     /// report this; `nil` when unknown.
     public let meteredCostUSD: Double?
+    /// Cursor only: the Grok Bot slice of `meteredCostUSD` (already included in it), from the same events.
+    public let cursorGrokBot: CursorGrokBotSpend?
     /// How this snapshot's costs were produced. Never infer this solely from whether a
     /// cost figure exists — Bedrock and OpenAI Admin costs are vendor-reported.
     public let costProvenance: CostProvenance
@@ -217,6 +234,7 @@ public struct CostUsageTokenSnapshot: Sendable, Equatable {
         historyScanIsPartial: Bool = false,
         historyLabel: String? = nil,
         meteredCostUSD: Double? = nil,
+        cursorGrokBot: CursorGrokBotSpend? = nil,
         costProvenance: CostProvenance = .unknown,
         credentialScopeFingerprint: String? = nil,
         daily: [CostUsageDailyReport.Entry],
@@ -240,6 +258,7 @@ public struct CostUsageTokenSnapshot: Sendable, Equatable {
         self.historyScanIsPartial = historyScanIsPartial
         self.historyLabel = historyLabel
         self.meteredCostUSD = meteredCostUSD
+        self.cursorGrokBot = cursorGrokBot
         self.costProvenance = costProvenance
         self.credentialScopeFingerprint = credentialScopeFingerprint
         self.daily = daily

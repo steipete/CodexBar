@@ -286,7 +286,9 @@ struct CostUsageCodexPreviousReport: Codable, Equatable {
         reportUntilKey: String,
         calendar: Calendar? = nil)
     {
-        guard !report.data.isEmpty else { return nil }
+        let span = Self.missingParentGapSpan(
+            cache: cache, sinceKey: reportSinceKey, untilKey: reportUntilKey, calendar: calendar)
+        guard !report.data.isEmpty || span != nil else { return nil }
         self.data = report.data.map(Entry.init)
         self.summary = report.summary.map(Summary.init)
         self.hourly = report.hourly.isEmpty ? nil : report.hourly.map(HourlyEntry.init)
@@ -296,15 +298,8 @@ struct CostUsageCodexPreviousReport: Codable, Equatable {
         self.scanUntilKey = reportUntilKey
         self.timeZoneIdentifier = cache.timeZoneIdentifier
         self.roots = cache.roots
-        if let span = Self.missingParentGapSpan(
-            cache: cache,
-            sinceKey: reportSinceKey,
-            untilKey: reportUntilKey,
-            calendar: calendar)
-        {
-            self.missingParentGapSinceKey = span.sinceKey
-            self.missingParentGapUntilKey = span.untilKey
-        }
+        self.missingParentGapSinceKey = span?.sinceKey
+        self.missingParentGapUntilKey = span?.untilKey
     }
 
     /// Whether reusing this report over `sinceKey...untilKey` overlaps a missing-parent gap.
@@ -395,7 +390,8 @@ struct CostUsageCodexRetryBufferPresence: Codable, Equatable, Sendable {
 
 struct CostUsageFileUsage: Codable, Equatable {
     /// Increment for native parser corrections; older or absent revisions use bounded reparsing.
-    static let currentCodexParserRevision = 15
+    /// Revision 16 keeps cached reads inside total input for bare `usage` rows.
+    static let currentCodexParserRevision = 16
 
     var mtimeUnixMs: Int64
     var size: Int64

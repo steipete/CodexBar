@@ -4,13 +4,12 @@ import Darwin
 import Glibc
 #endif
 import Foundation
-import Testing
+import XCTest
 @testable import CodexBarCore
 
-struct ShellCommandLocatorProcessTests {
-    @Test
-    func `shell probe pipe descriptors close across unrelated execs`() throws {
-        let fds = try #require(ShellCommandLocator.test_makeCloseOnExecPipe())
+final class ShellCommandLocatorProcessTests: XCTestCase {
+    func test_shellProbePipeDescriptorsCloseAcrossUnrelatedExecs() throws {
+        let fds = try XCTUnwrap(ShellCommandLocator.test_makeCloseOnExecPipe())
         defer {
             close(fds.read)
             close(fds.write)
@@ -18,13 +17,22 @@ struct ShellCommandLocatorProcessTests {
 
         for fd in [fds.read, fds.write] {
             let flags = fcntl(fd, F_GETFD)
-            #expect(flags >= 0)
-            #expect(flags & FD_CLOEXEC != 0)
+            XCTAssertGreaterThanOrEqual(flags, 0)
+            XCTAssertNotEqual(flags & FD_CLOEXEC, 0)
         }
     }
 
-    @Test(.timeLimit(.minutes(1)))
-    func `shell runner terminates session escaped partial output holders after timeout`() throws {
+    func test_shellRunnerReturnsOutputBeforeDeadline() {
+        let data = ShellCommandLocator.test_runShellCommand(
+            shell: "/bin/sh",
+            arguments: ["-c", "printf 'fixture output'"],
+            timeout: 5,
+            now: { Date(timeIntervalSince1970: 1000) },
+            poll: { sched_yield() })
+        XCTAssertEqual(data, Data("fixture output".utf8))
+    }
+
+    func test_shellRunnerTerminatesSessionEscapedPartialOutputHoldersAfterTimeout() throws {
         let pidFile = FileManager.default.temporaryDirectory
             .appendingPathComponent("codexbar-shell-runner-timeout-\(UUID().uuidString)")
             .path
@@ -46,7 +54,6 @@ struct ShellCommandLocatorProcessTests {
         import os
         import signal
         import sys
-        import time
 
         for stream, suffix in ((1, ".stdout"), (2, ".stderr")):
             child = os.fork()
@@ -55,46 +62,41 @@ struct ShellCommandLocatorProcessTests {
                 signal.signal(signal.SIGHUP, signal.SIG_IGN)
                 signal.signal(signal.SIGTERM, signal.SIG_IGN)
                 os.close(2 if stream == 1 else 1)
-                with open(sys.argv[1] + suffix, "w") as handle:
+                with open(sys.argv[1] + suffix + ".tmp", "w") as handle:
                     handle.write(str(os.getpid()))
-                while True:
-                    time.sleep(1)
+                os.rename(sys.argv[1] + suffix + ".tmp", sys.argv[1] + suffix)
+                signal.pause()
+                os._exit(0)
 
-        while not all(os.path.exists(sys.argv[1] + suffix) for suffix in (".stdout", ".stderr")):
-            time.sleep(0.01)
-        time.sleep(1000)
+        signal.pause()
         """
 
-        // Pre-warm the interpreter so cold-start latency on loaded CI runners cannot
-        // consume the probe timeout before the helper children write their PID files.
-        let warmup = Process()
-        warmup.executableURL = URL(fileURLWithPath: "/usr/bin/python3")
-        warmup.arguments = ["-c", "pass"]
-        try warmup.run()
-        warmup.waitUntilExit()
-
+        let start = Date(timeIntervalSince1970: 1000)
+        var clock = start
+        var polls = 0
         let data = ShellCommandLocator.test_runShellCommand(
             shell: "/usr/bin/python3",
             arguments: ["-c", script, pidFile],
-            timeout: 5.0)
-
-        // The PID files are written by detached grandchildren; give the filesystem a
-        // bounded grace period before reading so slow runners cannot race the writes.
-        let fileDeadline = Date().addingTimeInterval(30)
-        while Date() < fileDeadline,
-              !pidFiles.allSatisfy({ FileManager.default.fileExists(atPath: $0) })
-        {
-            usleep(100_000)
-        }
+            timeout: 5.0,
+            now: { clock },
+            poll: {
+                polls += 1
+                if polls >= 100, pidFiles.allSatisfy({ FileManager.default.fileExists(atPath: $0) }) {
+                    clock = start.addingTimeInterval(5)
+                }
+                sched_yield()
+            })
+        XCTAssertGreaterThanOrEqual(polls, 100)
+        XCTAssertEqual(clock, start.addingTimeInterval(5))
         let pids = try pidFiles.map { file in
             let pidText = try String(contentsOfFile: file, encoding: .utf8)
                 .trimmingCharacters(in: .whitespacesAndNewlines)
-            return try #require(pid_t(pidText))
+            return try XCTUnwrap(pid_t(pidText))
         }
 
-        #expect(data == nil)
+        XCTAssertNil(data)
         for pid in pids {
-            #expect(kill(pid, 0) != 0)
+            XCTAssertNotEqual(kill(pid, 0), 0)
         }
     }
 }

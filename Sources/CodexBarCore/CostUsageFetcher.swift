@@ -1010,7 +1010,7 @@ public struct CostUsageFetcher: Sendable {
                     rootsFingerprint: rootsFingerprint)
                 historyCoverageIsEstablished = coverage == .established && sourceRefreshSucceeded
                 historyScanIsPartial = coverage == .settledMissingParent && sourceRefreshSucceeded
-                // Only a live settled scan is final; a reused gap report below is just a lower bound.
+                // The covered report and the pending refresh have separate completion state.
                 hasSettledMissingParentGap = historyScanIsPartial
                 // A settled gap's projects and sessions carry the fork as unmetered coverage, so they are final too.
                 detailsAreComplete = (historyCoverageIsEstablished || historyScanIsPartial) &&
@@ -1024,6 +1024,7 @@ public struct CostUsageFetcher: Sendable {
                     historyScanIsPartial = previous.hasMissingParentGap(
                         sinceKey: range.sinceKey,
                         untilKey: range.untilKey)
+                    hasSettledMissingParentGap = historyScanIsPartial && sourceRefreshSucceeded
                 } else {
                     let reports = view.reports(range: range, cacheRoot: options.scanOptions.cacheRoot, roots: roots)
                     daily = reports.daily
@@ -1592,10 +1593,9 @@ public struct CostUsageFetcher: Sendable {
                 }
             }
 
-            // A report captured with a missing-parent gap stays a lower bound when it is reused, but only
-            // live settled coverage is final.
-            let nativeHasSettledGap = nativeHistoryCoverage == .settledMissingParent
-            let nativeHistoryScanIsPartial = nativeHasSettledGap || previousHasMissingParentGap
+            // Retained reports keep their completed coverage; staleness separately gates the pending scan.
+            let nativeHasSettledGap = nativeHistoryCoverage == .settledMissingParent || previousHasMissingParentGap
+            let nativeHistoryScanIsPartial = nativeHasSettledGap
             let nativeHistoryIsEstablished = nativeHistoryCoverage == .established
                 || (staleSnapshotUpdatedAt != nil && !previousHasMissingParentGap)
             let nativeDetailsAreComplete = includeProjectAndSessionBreakdowns && nativeHistoryCoverage != .unavailable
@@ -1798,14 +1798,16 @@ public struct CostUsageFetcher: Sendable {
             useCurrentLocalDayForSession: true,
             calendar: calendar,
             meteredCostUSD: report.meteredCostUSD,
+            cursorGrokBot: report.grokBot,
             costProvenance: Self.cursorCostProvenance(
                 meteredCostUSD: report.meteredCostUSD,
+                cursorGrokBot: report.grokBot,
                 daily: report.daily.data),
             credentialScopeFingerprint: report.credentialScopeFingerprint)
     }
     #endif
 
-    private static func loadCursorLocalSnapshot(
+    static func loadCursorLocalSnapshot(
         now: Date,
         historyDays: Int,
         calendar: Calendar = .current) async -> CostUsageTokenSnapshot?
@@ -1818,7 +1820,9 @@ public struct CostUsageFetcher: Sendable {
         case .unavailable:
             return nil
         case let .report(report):
-            guard !report.daily.data.isEmpty || report.meteredCostUSD != nil else { return nil }
+            guard !report.daily.data.isEmpty || report.meteredCostUSD != nil || report.grokBot != nil else {
+                return nil
+            }
             return Self.tokenSnapshot(
                 from: report.daily,
                 now: now,
@@ -1827,8 +1831,11 @@ public struct CostUsageFetcher: Sendable {
                 historyCoverageIsEstablished: report.isComplete,
                 historyScanIsPartial: !report.isComplete,
                 meteredCostUSD: report.meteredCostUSD,
+                cursorGrokBot: report.grokBot,
                 costProvenance: Self.cursorCostProvenance(
-                    meteredCostUSD: report.meteredCostUSD, daily: report.daily.data))
+                    meteredCostUSD: report.meteredCostUSD,
+                    cursorGrokBot: report.grokBot,
+                    daily: report.daily.data))
         }
         #endif
         let allRows = CursorLocalCSVReader.cachedCSVPaths().flatMap { CursorLocalCSVReader.parseFile(at: $0) }
@@ -1914,6 +1921,7 @@ public struct CostUsageFetcher: Sendable {
         hasSettledMissingParentGap: Bool = false,
         monetaryValuesAreAvailable: Bool = true,
         meteredCostUSD: Double? = nil,
+        cursorGrokBot: CursorGrokBotSpend? = nil,
         costProvenance: CostProvenance = .unknown,
         credentialScopeFingerprint: String? = nil,
         historyLabel: String? = nil,
@@ -1958,6 +1966,7 @@ public struct CostUsageFetcher: Sendable {
             historyScanIsPartial: historyScanIsPartial,
             historyLabel: historyLabel,
             meteredCostUSD: monetaryValuesAreAvailable ? meteredCostUSD : nil,
+            cursorGrokBot: monetaryValuesAreAvailable ? cursorGrokBot : nil,
             costProvenance: costProvenance,
             credentialScopeFingerprint: credentialScopeFingerprint,
             daily: daily.data,
@@ -1990,13 +1999,15 @@ public struct CostUsageFetcher: Sendable {
 
     private static func cursorCostProvenance(
         meteredCostUSD: Double?,
+        cursorGrokBot: CursorGrokBotSpend? = nil,
         daily: [CostUsageDailyReport.Entry]) -> CostProvenance
     {
         let hasDailyCosts = daily.contains { $0.costUSD != nil }
-        if meteredCostUSD != nil, hasDailyCosts {
+        let hasMeteredCost = meteredCostUSD != nil || cursorGrokBot != nil
+        if hasMeteredCost, hasDailyCosts {
             return .mixed
         }
-        if meteredCostUSD != nil {
+        if hasMeteredCost {
             return .vendorMetered
         }
         if hasDailyCosts {
