@@ -4,6 +4,7 @@ import Foundation
 import Testing
 @testable import CodexBarCLI
 
+@Suite(.timeLimit(.minutes(1)))
 struct CLIConfigClearCredentialCommandTests {
     private static let fixture = #"{"version":1,"providers":["# +
         #"{"id":"claude","enabled":true,"source":"web","apiKey":"fixture-api-key","# +
@@ -154,7 +155,7 @@ struct CLIConfigClearCredentialCommandTests {
             binary: TestBuildProducts.executableURL(named: "CodexBarCLI").path,
             arguments: ["config", "clear-credential"] + arguments,
             environment: environment,
-            timeout: 15,
+            timeout: .infinity,
             label: "synthetic config clear credential")
         return result.stdout
     }

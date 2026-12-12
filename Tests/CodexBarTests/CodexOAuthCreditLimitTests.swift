@@ -244,19 +244,40 @@ struct CodexOAuthCreditLimitTests {
         #expect(result.credits?.codexCreditLimit == nil)
     }
 
-    @Test
-    func `auto O auth zero credits preserves O auth usage while adding CLI monthly limit`() async throws {
-        let mappedOAuth = try CodexOAuthFetchStrategy._mapResultForTesting(
-            Data(self.oauthZeroCreditRateWindowJSON().utf8),
-            credentials: self.makeCredentials())
-        let oauthResult = self.replacingIdentity(mappedOAuth, email: "owner@example.com")
-        let cliResult = self.makeCLIResult(
-            credits: self.makeMonthlyLimitCredits(),
-            email: "owner@example.com")
+    struct CLIEnrichmentCase: Sendable {
+        let name: String
+        var oauthEmail = "owner@example.com"
+        var cliEmail: String? = "owner@example.com"
+        var includeCredits = true
+        var workspace: String?
+        var expectedRemaining: Double?
+    }
 
+    @Test(arguments: [
+        CLIEnrichmentCase(name: "matching identity", expectedRemaining: 750),
+        .init(name: "usage only", includeCredits: false),
+        .init(name: "managed workspace", workspace: "workspace-team"),
+        .init(name: "unverified CLI identity", cliEmail: nil),
+        .init(name: "different account", cliEmail: "other@example.com"),
+        .init(
+            name: "case insensitive identity",
+            oauthEmail: "Owner@Example.com",
+            cliEmail: " owner@example.COM ",
+            expectedRemaining: 750),
+    ])
+    func `CLI monthly enrichment requires matching identity and an eligible scope`(
+        testCase: CLIEnrichmentCase) async throws
+    {
+        let mappedOAuth = try CodexOAuthFetchStrategy._mapResultForTesting(
+            Data(self.oauthZeroCreditRateWindowJSON().utf8), credentials: self.makeCredentials())
+        let oauthResult = self.replacingIdentity(mappedOAuth, email: testCase.oauthEmail)
+        let cliResult = self.makeCLIResult(credits: self.makeMonthlyLimitCredits(), email: testCase.cliEmail)
         let result = try await CodexOAuthFetchStrategy._replaceWithCLIMonthlyLimitForTesting(
             oauthResult: oauthResult,
-            context: self.makeContext(sourceMode: .auto),
+            context: self.makeContext(
+                sourceMode: .auto,
+                includeCredits: testCase.includeCredits,
+                managedWorkspaceAccountID: testCase.workspace),
             cliStrategy: StubFetchStrategy(available: true, result: cliResult))
 
         #expect(oauthResult.usage.primary != nil)
@@ -264,106 +285,12 @@ struct CodexOAuthCreditLimitTests {
         #expect(result.sourceLabel == "oauth")
         #expect(result.strategyKind == .oauth)
         #expect(result.usage.primary == oauthResult.usage.primary)
+        #expect(result.usage.identity?.accountEmail == testCase.oauthEmail)
         #expect(result.credits?.remaining == oauthResult.credits?.remaining)
-        #expect(result.credits?.codexCreditLimit?.remaining == 750)
-    }
-
-    @Test
-    func `usage-only O auth refresh does not launch CLI monthly limit enrichment`() async throws {
-        let mappedOAuth = try CodexOAuthFetchStrategy._mapResultForTesting(
-            Data(self.oauthZeroCreditRateWindowJSON().utf8),
-            credentials: self.makeCredentials())
-        let oauthResult = self.replacingIdentity(mappedOAuth, email: "owner@example.com")
-        let cliResult = self.makeCLIResult(
-            credits: self.makeMonthlyLimitCredits(),
-            email: "owner@example.com")
-
-        let result = try await CodexOAuthFetchStrategy._replaceWithCLIMonthlyLimitForTesting(
-            oauthResult: oauthResult,
-            context: self.makeContext(sourceMode: .auto, includeCredits: false),
-            cliStrategy: StubFetchStrategy(available: true, result: cliResult))
-
-        #expect(result.sourceLabel == "oauth")
-        #expect(result.usage.primary == oauthResult.usage.primary)
-        #expect(result.credits?.codexCreditLimit == nil)
-    }
-
-    @Test
-    func `managed workspace O auth does not mix in unscoped CLI monthly limit`() async throws {
-        let mappedOAuth = try CodexOAuthFetchStrategy._mapResultForTesting(
-            Data(self.oauthZeroCreditRateWindowJSON().utf8),
-            credentials: self.makeCredentials())
-        let oauthResult = self.replacingIdentity(mappedOAuth, email: "owner@example.com")
-        let cliResult = self.makeCLIResult(
-            credits: self.makeMonthlyLimitCredits(),
-            email: "owner@example.com")
-
-        let result = try await CodexOAuthFetchStrategy._replaceWithCLIMonthlyLimitForTesting(
-            oauthResult: oauthResult,
-            context: self.makeContext(
-                sourceMode: .auto,
-                managedWorkspaceAccountID: "workspace-team"),
-            cliStrategy: StubFetchStrategy(available: true, result: cliResult))
-
-        #expect(result.credits?.codexCreditLimit == nil)
-    }
-
-    @Test
-    func `auto O auth zero credits rejects CLI monthly limit without verified identity`() async throws {
-        let mappedOAuth = try CodexOAuthFetchStrategy._mapResultForTesting(
-            Data(self.oauthZeroCreditRateWindowJSON().utf8),
-            credentials: self.makeCredentials())
-        let oauthResult = self.replacingIdentity(mappedOAuth, email: "owner@example.com")
-        let cliResult = self.makeCLIResult(credits: self.makeMonthlyLimitCredits())
-
-        let result = try await CodexOAuthFetchStrategy._replaceWithCLIMonthlyLimitForTesting(
-            oauthResult: oauthResult,
-            context: self.makeContext(sourceMode: .auto),
-            cliStrategy: StubFetchStrategy(available: true, result: cliResult))
-
-        #expect(result.sourceLabel == "oauth")
-        #expect(result.usage.identity?.accountEmail == "owner@example.com")
-        #expect(result.credits?.codexCreditLimit == nil)
-    }
-
-    @Test
-    func `auto O auth zero credits rejects CLI monthly limit from another account`() async throws {
-        let mappedOAuth = try CodexOAuthFetchStrategy._mapResultForTesting(
-            Data(self.oauthZeroCreditRateWindowJSON().utf8),
-            credentials: self.makeCredentials())
-        let oauthResult = self.replacingIdentity(mappedOAuth, email: "owner@example.com")
-        let cliResult = self.makeCLIResult(
-            credits: self.makeMonthlyLimitCredits(),
-            email: "other@example.com")
-
-        let result = try await CodexOAuthFetchStrategy._replaceWithCLIMonthlyLimitForTesting(
-            oauthResult: oauthResult,
-            context: self.makeContext(sourceMode: .auto),
-            cliStrategy: StubFetchStrategy(available: true, result: cliResult))
-
-        #expect(result.sourceLabel == "oauth")
-        #expect(result.usage.identity?.accountEmail == "owner@example.com")
-        #expect(result.credits?.codexCreditLimit == nil)
-    }
-
-    @Test
-    func `auto O auth zero credits accepts matching CLI account case insensitively`() async throws {
-        let mappedOAuth = try CodexOAuthFetchStrategy._mapResultForTesting(
-            Data(self.oauthZeroCreditRateWindowJSON().utf8),
-            credentials: self.makeCredentials())
-        let oauthResult = self.replacingIdentity(mappedOAuth, email: "Owner@Example.com")
-        let cliResult = self.makeCLIResult(
-            credits: self.makeMonthlyLimitCredits(),
-            email: " owner@example.COM ")
-
-        let result = try await CodexOAuthFetchStrategy._replaceWithCLIMonthlyLimitForTesting(
-            oauthResult: oauthResult,
-            context: self.makeContext(sourceMode: .auto),
-            cliStrategy: StubFetchStrategy(available: true, result: cliResult))
-
-        #expect(result.sourceLabel == "oauth")
-        #expect(result.usage.identity?.accountEmail == "Owner@Example.com")
-        #expect(result.credits?.codexCreditLimit?.remaining == 750)
+        #expect(result.credits?.codexCreditLimit?.remaining == testCase.expectedRemaining)
+        if testCase.expectedRemaining == nil {
+            #expect(result.credits?.codexCreditLimit == nil)
+        }
     }
 
     @Test

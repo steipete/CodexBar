@@ -32,7 +32,6 @@ extension ClaudeOAuthCredentialsStore {
         DirectKeychainReadConsentRevocationMarkerStore?
     @TaskLocal static var taskUseEnvironmentCredentialsURLForTesting = false
 
-    typealias OAuthCacheOperation = KeychainCacheStore.Operation
     typealias OAuthCacheOperationRecorder = KeychainCacheStore.OperationRecorder
 
     final class PendingCacheClearMemoryStore: ClaudeOAuthPendingCacheClearStore, @unchecked Sendable {
@@ -335,15 +334,6 @@ extension ClaudeOAuthCredentialsStore {
         }
     }
 
-    static func withCredentialsFileFingerprintStoreOverrideForTesting<T>(
-        _ store: CredentialsFileFingerprintStore?,
-        operation: () async throws -> T) async rethrows -> T
-    {
-        try await self.$taskCredentialsFileFingerprintStoreOverride.withValue(store) {
-            try await operation()
-        }
-    }
-
     static func withIsolatedCredentialsFileTrackingForTesting<T>(
         operation: () throws -> T) rethrows -> T
     {
@@ -403,13 +393,6 @@ extension ClaudeOAuthCredentialsStore {
         try KeychainCacheStore.withOperationRecorderForTesting(recorder, operation: operation)
     }
 
-    static func withOAuthCacheOperationRecorderForTesting<T>(
-        _ recorder: OAuthCacheOperationRecorder?,
-        operation: () async throws -> T) async rethrows -> T
-    {
-        try await KeychainCacheStore.withOperationRecorderForTesting(recorder, operation: operation)
-    }
-
     static func withIsolatedCredentialsFileTrackingForTesting<T>(
         operation: () async throws -> T) async rethrows -> T
     {
@@ -448,31 +431,6 @@ extension ClaudeOAuthCredentialsStore {
         try self.$taskSecurityCLIReadAccountOverride.withValue(account) {
             try operation()
         }
-    }
-
-    static func withSecurityCLIReadAccountOverrideForTesting<T>(
-        _ account: String?,
-        operation: () async throws -> T) async rethrows -> T
-    {
-        try await self.$taskSecurityCLIReadAccountOverride.withValue(account) {
-            try await operation()
-        }
-    }
-
-    public static func withCurrentTestingOverridesForTask<T>(
-        operation: () async throws -> T) async rethrows -> T
-    {
-        try await self.withTestingOverridesSnapshotForTask(
-            self.currentTestingOverridesSnapshotForTask,
-            operation: operation)
-    }
-
-    public static func withCurrentTestingOverridesForTask<T>(
-        operation: () throws -> T) rethrows -> T
-    {
-        try self.withTestingOverridesSnapshotForTask(
-            self.currentTestingOverridesSnapshotForTask,
-            operation: operation)
     }
 
     public static var currentTestingOverridesSnapshotForTask: TestingOverridesSnapshot {

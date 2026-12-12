@@ -9,42 +9,22 @@ struct ClaudeWebCloudflareChallengeTests {
         "Re-authenticating will not help. Switch Claude Usage source to OAuth in Settings " +
         "(Usage credits balance will be unavailable), or try a different network."
 
-    @Test
-    func `Cloudflare mitigation header has challenge recovery guidance`() async {
-        let error = await Self.fetchError(
-            statusCode: 403,
-            headers: ["cf-mitigated": "challenge"],
-            body: "challenge")
-
-        #expect(error.localizedDescription == Self.expectedChallengeMessage)
-    }
-
-    @Test
-    func `Cloudflare interstitial body has challenge recovery guidance`() async {
-        let error = await Self.fetchError(
-            statusCode: 403,
-            headers: [:],
-            body: "<html><title>Just a moment...</title></html>",
-            challengedPath: "/api/organizations/org-123/usage")
-
-        #expect(error.localizedDescription == Self.expectedChallengeMessage)
-    }
-
-    @Test
-    func `ordinary forbidden response retains web sign in guidance`() async {
-        let error = await Self.fetchError(statusCode: 403, headers: [:], body: "forbidden")
-
-        #expect(error.localizedDescription == ClaudeWebAPIFetcher.FetchError.unauthorized.localizedDescription)
-    }
-
-    @Test
-    func `unauthorized response cannot become a Cloudflare challenge`() async {
-        let error = await Self.fetchError(
-            statusCode: 401,
-            headers: ["cf-mitigated": "challenge"],
-            body: "<title>Just a moment...</title>")
-
-        #expect(error.localizedDescription == ClaudeWebAPIFetcher.FetchError.unauthorized.localizedDescription)
+    @Test(arguments: [
+        (403, ["cf-mitigated": "challenge"], "challenge", "/api/organizations", true),
+        (403, [:], "<html><title>Just a moment...</title></html>", "/api/organizations/org-123/usage", true),
+        (403, [:], "forbidden", "/api/organizations", false),
+        (401, ["cf-mitigated": "challenge"], "<title>Just a moment...</title>", "/api/organizations", false),
+    ])
+    func `web errors distinguish Cloudflare challenges from authentication rejection`(
+        status: Int,
+        headers: [String: String],
+        body: String,
+        path: String,
+        challenge: Bool) async
+    {
+        let error = await Self.fetchError(statusCode: status, headers: headers, body: body, challengedPath: path)
+        #expect(error.localizedDescription == (challenge
+                ? Self.expectedChallengeMessage : ClaudeWebAPIFetcher.FetchError.unauthorized.localizedDescription))
     }
 
     private static func fetchError(

@@ -101,7 +101,9 @@ struct MenuBarPane: View {
                     })
                     .disabled(!self.mergedIconPresentation.canStack)
 
-                if let pair = self.mergedIconPresentation.stackedProviders {
+                if self.mergedIconPresentation.effectiveStyle == .stacked,
+                   let pair = self.mergedIconPresentation.stackedProviders
+                {
                     self.stackedRowProviderPicker(
                         title: L("merge_icon_stacked_top_provider_title"),
                         selection: Binding(
@@ -128,7 +130,7 @@ struct MenuBarPane: View {
                     .disabled(!self.settings.mergeIcons)
 
                 UnifiedIconSourcePicker(selection: self.$settings.unifiedIconSource)
-                    .disabled(!self.settings.mergeIcons || self.mergedIconPresentation.effectiveStyle == .stacked)
+                    .disabled(!self.settings.mergeIcons || self.mergedIconPresentation.effectiveStyle != .switcher)
 
                 self.overviewProviderRow
                     .disabled(!self.settings.mergeIcons)

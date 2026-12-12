@@ -87,7 +87,7 @@ public enum AmpProviderDescriptor {
             [AmpAPIFetchStrategy()]
         case .web:
             [AmpStatusFetchStrategy()]
-        case .oauth:
+        case .oauth, .statusline:
             []
         }
     }

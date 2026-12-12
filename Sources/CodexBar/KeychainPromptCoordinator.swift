@@ -128,7 +128,7 @@ enum KeychainPromptCoordinator {
         case .claudeCookie:
             L(KeychainPromptMessage.claudeCookie)
         case .cursorCookie:
-            L(KeychainPromptMessage.providerCookie, "Cursor")
+            L(KeychainPromptMessage.providerCookie, "Grok Build")
         case .opencodeCookie:
             L(KeychainPromptMessage.providerCookie, "OpenCode")
         case .factoryCookie:

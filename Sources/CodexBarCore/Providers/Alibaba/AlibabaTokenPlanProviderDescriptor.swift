@@ -109,7 +109,7 @@ public enum AlibabaTokenPlanProviderDescriptor {
             return context.settings?.alibabaTokenPlan?.cookieSource == .off
                 ? []
                 : [AlibabaTokenPlanWebFetchStrategy()]
-        case .api, .oauth:
+        case .api, .oauth, .statusline:
             return []
         }
     }
