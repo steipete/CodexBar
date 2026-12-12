@@ -8,20 +8,10 @@ struct UsageStoreWidgetSnapshotAccountTests {
     @Test
     func `legacy ownerless Claude quota is not preserved after upgrade`() async throws {
         let suite = "UsageStoreWidgetSnapshotTests-claude-legacy-ownerless-drops-quota"
-        let defaults = try #require(UserDefaults(suiteName: suite))
-        defaults.removePersistentDomain(forName: suite)
-
-        let settings = SettingsStore(
-            userDefaults: defaults,
-            configStore: testConfigStore(suiteName: suite),
-            zaiTokenStore: NoopZaiTokenStore(),
-            syntheticTokenStore: NoopSyntheticTokenStore())
+        let settings = testSettingsStore(suiteName: suite, userDefaults: InMemoryUserDefaults())
         settings.statusChecksEnabled = false
 
-        let store = UsageStore(
-            fetcher: UsageFetcher(environment: [:]),
-            browserDetection: BrowserDetection(cacheTTL: 0),
-            settings: settings)
+        let store = testUsageStore(settings: settings, fetcherEnvironment: [:], startupBehavior: .automatic)
         let quotaUpdatedAt = Date(timeIntervalSince1970: 1_800_000_000)
         let tokenUpdatedAt = quotaUpdatedAt.addingTimeInterval(60)
         let quota = RateWindow(
@@ -77,20 +67,14 @@ struct UsageStoreWidgetSnapshotAccountTests {
     @Test
     func `widget snapshot does not preserve Claude quota across OAuth profiles`() async throws {
         let suiteA = "UsageStoreWidgetSnapshotTests-claude-oauth-profile-a"
-        let defaultsA = try #require(UserDefaults(suiteName: suiteA))
-        defaultsA.removePersistentDomain(forName: suiteA)
-        let settingsA = SettingsStore(
-            userDefaults: defaultsA,
-            configStore: testConfigStore(suiteName: suiteA),
-            zaiTokenStore: NoopZaiTokenStore(),
-            syntheticTokenStore: NoopSyntheticTokenStore())
+        let settingsA = testSettingsStore(suiteName: suiteA, userDefaults: InMemoryUserDefaults())
         settingsA.statusChecksEnabled = false
 
         let environmentA = ["CLAUDE_CONFIG_DIR": "/tmp/codexbar-widget-profile-a"]
-        let storeA = UsageStore(
-            fetcher: UsageFetcher(environment: environmentA),
-            browserDetection: BrowserDetection(cacheTTL: 0),
+        let storeA = testUsageStore(
             settings: settingsA,
+            fetcherEnvironment: environmentA,
+            startupBehavior: .automatic,
             environmentBase: environmentA)
         let quotaUpdatedAt = Date(timeIntervalSince1970: 1_800_000_000)
         let tokenUpdatedAt = quotaUpdatedAt.addingTimeInterval(60)
@@ -114,13 +98,7 @@ struct UsageStoreWidgetSnapshotAccountTests {
         let profileAOwner = try #require(profileAEntry.quotaOwnerKey)
 
         let suiteB = "UsageStoreWidgetSnapshotTests-claude-oauth-profile-b"
-        let defaultsB = try #require(UserDefaults(suiteName: suiteB))
-        defaultsB.removePersistentDomain(forName: suiteB)
-        let settingsB = SettingsStore(
-            userDefaults: defaultsB,
-            configStore: testConfigStore(suiteName: suiteB),
-            zaiTokenStore: NoopZaiTokenStore(),
-            syntheticTokenStore: NoopSyntheticTokenStore())
+        let settingsB = testSettingsStore(suiteName: suiteB, userDefaults: InMemoryUserDefaults())
         settingsB.statusChecksEnabled = false
 
         let environmentB = ["CLAUDE_CONFIG_DIR": "/tmp/codexbar-widget-profile-b"]
@@ -129,10 +107,10 @@ struct UsageStoreWidgetSnapshotAccountTests {
         }
         #expect(profileAOwner != profileBOwner)
 
-        let storeB = UsageStore(
-            fetcher: UsageFetcher(environment: environmentB),
-            browserDetection: BrowserDetection(cacheTTL: 0),
+        let storeB = testUsageStore(
             settings: settingsB,
+            fetcherEnvironment: environmentB,
+            startupBehavior: .automatic,
             environmentBase: environmentB)
         storeB.lastQueuedWidgetSnapshot = WidgetSnapshot(
             entries: [profileAEntry],
@@ -166,23 +144,13 @@ struct UsageStoreWidgetSnapshotAccountTests {
     @Test
     func `widget snapshot does not preserve Claude quota after selected account changes`() async throws {
         let suite = "UsageStoreWidgetSnapshotTests-claude-account-change-drops-quota"
-        let defaults = try #require(UserDefaults(suiteName: suite))
-        defaults.removePersistentDomain(forName: suite)
-
-        let settings = SettingsStore(
-            userDefaults: defaults,
-            configStore: testConfigStore(suiteName: suite),
-            zaiTokenStore: NoopZaiTokenStore(),
-            syntheticTokenStore: NoopSyntheticTokenStore())
+        let settings = testSettingsStore(suiteName: suite, userDefaults: InMemoryUserDefaults())
         settings.statusChecksEnabled = false
         settings.addTokenAccount(provider: .claude, label: "Primary", token: "primary-token")
         settings.addTokenAccount(provider: .claude, label: "Secondary", token: "secondary-token")
         settings.setActiveTokenAccountIndex(0, for: .claude)
 
-        let store = UsageStore(
-            fetcher: UsageFetcher(environment: [:]),
-            browserDetection: BrowserDetection(cacheTTL: 0),
-            settings: settings)
+        let store = testUsageStore(settings: settings, fetcherEnvironment: [:], startupBehavior: .automatic)
         let accounts = settings.tokenAccounts(for: .claude)
         let primaryAccount = try #require(accounts.first)
         let quotaOwnerKey = store.tokenAccountSnapshotCacheKey(provider: .claude, account: primaryAccount)
@@ -244,24 +212,14 @@ struct UsageStoreWidgetSnapshotAccountTests {
     @Test
     func `stacked Claude account success re-enables quota preservation`() async throws {
         let suite = "UsageStoreWidgetSnapshotTests-claude-stacked-success-unblocks-quota"
-        let defaults = try #require(UserDefaults(suiteName: suite))
-        defaults.removePersistentDomain(forName: suite)
-
-        let settings = SettingsStore(
-            userDefaults: defaults,
-            configStore: testConfigStore(suiteName: suite),
-            zaiTokenStore: NoopZaiTokenStore(),
-            syntheticTokenStore: NoopSyntheticTokenStore())
+        let settings = testSettingsStore(suiteName: suite, userDefaults: InMemoryUserDefaults())
         settings.statusChecksEnabled = false
         settings.multiAccountMenuLayout = .stacked
         settings.addTokenAccount(provider: .claude, label: "Primary", token: "primary-token")
         settings.addTokenAccount(provider: .claude, label: "Secondary", token: "secondary-token")
         settings.setActiveTokenAccountIndex(0, for: .claude)
 
-        let store = UsageStore(
-            fetcher: UsageFetcher(environment: [:]),
-            browserDetection: BrowserDetection(cacheTTL: 0),
-            settings: settings)
+        let store = testUsageStore(settings: settings, fetcherEnvironment: [:], startupBehavior: .automatic)
         let account = try #require(settings.effectiveSelectedTokenAccount(for: .claude))
         let quotaUpdatedAt = Date(timeIntervalSince1970: 1_800_000_000)
         let tokenUpdatedAt = quotaUpdatedAt.addingTimeInterval(60)
