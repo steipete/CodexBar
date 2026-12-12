@@ -80,6 +80,8 @@ complete when the available scan window covers fewer days.
 | Azure OpenAI | API key + endpoint + deployment probe (`api`) for deployment status validation. |
 | Claude | Admin API key (`api`) when configured; otherwise App Auto: OAuth API (`oauth`) → CLI PTY (`claude`) → Web API (`web`). CLI Auto: Web API (`web`) → CLI PTY (`claude`); on Linux, Web API (`web`) → OAuth API (`oauth`) → CLI PTY (`claude`). |
 | Gemini | Gemini CLI OAuth quotas (`auto`/`api`, default), or opt-in Gemini app 5-hour/weekly limits via cookies (`web`). |
+| Antigravity | Documented `agy usage --json`, then configured statusLine snapshot, then offline count (`auto`). |
+| Cursor | Web API via cookies → legacy stored session → Cursor.app local auth (`web`). |
 | Antigravity | Local LSP/HTTP probe (`local`). |
 | Grok Build | macOS: Grok Build app local auth → cached cookie → browser cookies → legacy stored session (`web`). Linux: cached cookie → stored session → app token → `cursor-agent` token. |
 | OpenCode | Web dashboard via cookies (`web`). |
@@ -303,9 +305,9 @@ Additional providers, generated from each provider's documentation:
 - Details: `docs/gemini.md`.
 
 ## Antigravity
-- Local Antigravity language server (internal protocol, HTTPS on localhost).
-- `agy` CLI HTTPS source when the app is closed; Google OAuth fallback.
-- `RetrieveUserQuotaSummary` primary; `GetUserStatus` / `GetCommandModelConfigs` fallbacks.
+- Auto: `agy usage --json` (v1.5.22+) with agy’s own login, then a configured CLI statusLine snapshot, then offline count.
+- OAuth, saved-account live switching, and internal app/IDE/CLI probes are retired.
+- Local cost history, quota history, and burndown charts are retained.
 - Status: Google Workspace incidents (Gemini product).
 - Details: `docs/antigravity.md`.
 

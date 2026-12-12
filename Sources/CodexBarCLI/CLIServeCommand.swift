@@ -208,7 +208,6 @@ struct ServeUsageContext: Sendable {
     let providerOperations: CLIServeOperationCoordinator<UsageCommandOutput>
     let includeAllCodexAccounts: Bool
     let includeAllAccounts: Bool
-    let persistCLISessions: Bool
     let forceRefresh: Bool
 
     init(
@@ -220,7 +219,6 @@ struct ServeUsageContext: Sendable {
         providerOperations: CLIServeOperationCoordinator<UsageCommandOutput>,
         includeAllCodexAccounts: Bool = true,
         includeAllAccounts: Bool = false,
-        persistCLISessions: Bool = true,
         forceRefresh: Bool = false)
     {
         self.config = config
@@ -231,7 +229,6 @@ struct ServeUsageContext: Sendable {
         self.providerOperations = providerOperations
         self.includeAllCodexAccounts = includeAllCodexAccounts
         self.includeAllAccounts = includeAllAccounts
-        self.persistCLISessions = persistCLISessions
         self.forceRefresh = forceRefresh
     }
 }
@@ -789,7 +786,6 @@ extension CodexBarCLI {
         await runtime.providerOperations.shutdown()
         await runtime.costOperations.shutdown()
         await runtime.dashboardPluginOperations.shutdown()
-        await ProviderCLISessionLifecycle.shutdownPersistentSessions()
         TTYCommandRunner.terminateActiveProcessesForAppShutdown()
     }
 
@@ -1316,10 +1312,6 @@ extension CodexBarCLI {
         guard refreshInterval > 0 else { return 0 }
         guard refreshInterval.isFinite else { return CLIServeResponseCache.maximumStaleTTL }
         return min(max(refreshInterval * 10, 300), CLIServeResponseCache.maximumStaleTTL)
-    }
-
-    static func serveCLISessionIdleWindow(refreshInterval: TimeInterval) -> TimeInterval {
-        max(180, refreshInterval + 60)
     }
 
     static func shouldCacheServeResponse(_ response: CLILocalHTTPResponse) -> Bool {
