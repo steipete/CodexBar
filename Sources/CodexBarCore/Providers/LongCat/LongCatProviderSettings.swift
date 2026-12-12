@@ -1,14 +1,6 @@
 import Foundation
 
-public struct LongCatProviderSettings: ProviderCookieSettings {
-    public let cookieSource: ProviderCookieSource
-    public let manualCookieHeader: String?
-
-    public init(cookieSource: ProviderCookieSource, manualCookieHeader: String?) {
-        self.cookieSource = cookieSource
-        self.manualCookieHeader = manualCookieHeader
-    }
-}
+public typealias LongCatProviderSettings = CookieHeaderProviderSettings<LongCatProviderSettingsKey>
 
 public enum LongCatProviderSettingsKey: ProviderSettingsSectionKey {
     public static let providerID = ProviderInstanceID.longcat

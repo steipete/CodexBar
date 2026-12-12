@@ -68,3 +68,21 @@ extension UsageStore {
         self.codexLegacyPlanUtilizationEmailHashKey(for: normalizedEmail)
     }
 }
+
+func planUsageSnapshot(
+    session: Double,
+    weekly: Double? = nil,
+    opus: Double? = nil,
+    identity: ProviderIdentitySnapshot? = nil) -> UsageSnapshot
+{
+    UsageSnapshot(
+        primary: RateWindow(usedPercent: session, windowMinutes: 300, resetsAt: nil, resetDescription: nil),
+        secondary: weekly.map {
+            RateWindow(usedPercent: $0, windowMinutes: 10080, resetsAt: nil, resetDescription: nil)
+        },
+        tertiary: opus.map {
+            RateWindow(usedPercent: $0, windowMinutes: 10080, resetsAt: nil, resetDescription: nil)
+        },
+        updatedAt: Date(),
+        identity: identity)
+}

@@ -1,14 +1,6 @@
 import Foundation
 
-public struct ZoomMateProviderSettings: ProviderCookieSettings {
-    public let cookieSource: ProviderCookieSource
-    public let manualCookieHeader: String?
-
-    public init(cookieSource: ProviderCookieSource, manualCookieHeader: String?) {
-        self.cookieSource = cookieSource
-        self.manualCookieHeader = manualCookieHeader
-    }
-}
+public typealias ZoomMateProviderSettings = CookieHeaderProviderSettings<ZoomMateProviderSettingsKey>
 
 public enum ZoomMateProviderSettingsKey: ProviderSettingsSectionKey {
     public static let providerID = ProviderInstanceID.zoommate

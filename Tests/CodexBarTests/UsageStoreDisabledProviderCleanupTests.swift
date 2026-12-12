@@ -8,9 +8,8 @@ struct UsageStoreDisabledProviderCleanupTests {
     @Test
     func `disabled cleanup rejects stale provider publication after re-enable`() async throws {
         let settings = Self.makeSettingsStore(suite: "UsageStoreDisabledProviderCleanupTests-provider-race")
-        settings.refreshFrequency = .manual
         settings.statusChecksEnabled = false
-        try Self.setOnlyProvider(.amp, enabled: true, settings: settings)
+        enableTestProviders([.amp], settings: settings)
         let store = Self.makeUsageStore(settings: settings)
         let gate = CleanupAsyncGate()
         let stale = Self.usageSnapshot(usedPercent: 71)
@@ -38,9 +37,8 @@ struct UsageStoreDisabledProviderCleanupTests {
     @Test
     func `quick provider toggle rejects stale publication before cleanup runs`() async throws {
         let settings = Self.makeSettingsStore(suite: "UsageStoreDisabledProviderCleanupTests-provider-config-race")
-        settings.refreshFrequency = .manual
         settings.statusChecksEnabled = false
-        try Self.setOnlyProvider(.amp, enabled: true, settings: settings)
+        enableTestProviders([.amp], settings: settings)
         let store = Self.makeUsageStore(settings: settings)
         let gate = CleanupAsyncGate()
         store._test_providerFetchOutcomeOverride = { _ in
@@ -59,11 +57,10 @@ struct UsageStoreDisabledProviderCleanupTests {
     }
 
     @Test
-    func `provider order change preserves in-flight publication`() async throws {
+    func `provider order change preserves in-flight publication`() async {
         let settings = Self.makeSettingsStore(suite: "UsageStoreDisabledProviderCleanupTests-provider-order")
-        settings.refreshFrequency = .manual
         settings.statusChecksEnabled = false
-        try Self.setOnlyProvider(.amp, enabled: true, settings: settings)
+        enableTestProviders([.amp], settings: settings)
         let store = Self.makeUsageStore(settings: settings)
         let gate = CleanupAsyncGate()
         store._test_providerFetchOutcomeOverride = { _ in
@@ -81,11 +78,10 @@ struct UsageStoreDisabledProviderCleanupTests {
     }
 
     @Test
-    func `provider config round trip rejects stale publication before cleanup runs`() async throws {
+    func `provider config round trip rejects stale publication before cleanup runs`() async {
         let settings = Self.makeSettingsStore(suite: "UsageStoreDisabledProviderCleanupTests-provider-config")
-        settings.refreshFrequency = .manual
         settings.statusChecksEnabled = false
-        try Self.setOnlyProvider(.amp, enabled: true, settings: settings)
+        enableTestProviders([.amp], settings: settings)
         settings.updateProviderConfig(provider: .amp) { $0.source = .auto }
         let store = Self.makeUsageStore(settings: settings)
         let gate = CleanupAsyncGate()
@@ -105,11 +101,10 @@ struct UsageStoreDisabledProviderCleanupTests {
     }
 
     @Test
-    func `base URL change rejects suspended token account result and cache`() async throws {
+    func `base URL change rejects suspended token account result and cache`() async {
         let settings = Self.makeSettingsStore(suite: "UsageStoreDisabledProviderCleanupTests-token-base-url")
-        settings.refreshFrequency = .manual
         settings.statusChecksEnabled = false
-        try Self.setOnlyProvider(.sub2api, enabled: true, settings: settings)
+        enableTestProviders([.sub2api], settings: settings)
         settings.updateProviderConfig(provider: .sub2api) { config in
             config.enterpriseHost = "https://first.example.test"
         }
@@ -134,11 +129,10 @@ struct UsageStoreDisabledProviderCleanupTests {
     }
 
     @Test
-    func `disabled cleanup preserves explicit allow-disabled refresh`() async throws {
+    func `disabled cleanup preserves explicit allow-disabled refresh`() async {
         let settings = Self.makeSettingsStore(suite: "UsageStoreDisabledProviderCleanupTests-allow-disabled")
-        settings.refreshFrequency = .manual
         settings.statusChecksEnabled = false
-        try Self.setOnlyProvider(.amp, enabled: false, settings: settings)
+        enableTestProviders([], settings: settings)
         let store = Self.makeUsageStore(settings: settings)
         let gate = CleanupAsyncGate()
         store._test_providerFetchOutcomeOverride = { _ in
@@ -161,9 +155,8 @@ struct UsageStoreDisabledProviderCleanupTests {
     @Test
     func `disabled cleanup rejects stale status success after re-enable`() async throws {
         let settings = Self.makeSettingsStore(suite: "UsageStoreDisabledProviderCleanupTests-status-success")
-        settings.refreshFrequency = .manual
         settings.statusChecksEnabled = true
-        try Self.setOnlyProvider(.codex, enabled: true, settings: settings)
+        enableTestProviders([.codex], settings: settings)
         let store = Self.makeUsageStore(settings: settings)
         let gate = CleanupAsyncGate()
         store._test_providerStatusFetchOverride = { _ in
@@ -190,9 +183,8 @@ struct UsageStoreDisabledProviderCleanupTests {
     @Test
     func `disabled cleanup rejects stale status failure after re-enable`() async throws {
         let settings = Self.makeSettingsStore(suite: "UsageStoreDisabledProviderCleanupTests-status-failure")
-        settings.refreshFrequency = .manual
         settings.statusChecksEnabled = true
-        try Self.setOnlyProvider(.codex, enabled: true, settings: settings)
+        enableTestProviders([.codex], settings: settings)
         let store = Self.makeUsageStore(settings: settings)
         let gate = CleanupAsyncGate()
         store._test_providerStatusFetchOverride = { _ in
@@ -211,13 +203,12 @@ struct UsageStoreDisabledProviderCleanupTests {
         #expect(store.statuses[.codex] == nil)
     }
 
-    @Test
-    func `disabled cleanup rejects stale token result after re-enable`() async throws {
-        let settings = Self.makeSettingsStore(suite: "UsageStoreDisabledProviderCleanupTests-token-race")
-        settings.refreshFrequency = .manual
+    @Test(arguments: [false, true])
+    func `disabled cleanup replaces stale token completion with fresh retry`(fails: Bool) async throws {
+        let settings = Self.makeSettingsStore(suite: "UsageStoreDisabledProviderCleanupTests-token-retry-\(fails)")
         settings.statusChecksEnabled = false
         settings.costUsageEnabled = true
-        try Self.setOnlyProvider(.codex, enabled: true, settings: settings)
+        enableTestProviders([.codex], settings: settings)
         let store = Self.makeUsageStore(settings: settings)
         let gate = CleanupAsyncGate()
         var loadCount = 0
@@ -225,41 +216,8 @@ struct UsageStoreDisabledProviderCleanupTests {
             loadCount += 1
             if loadCount == 1 {
                 await gate.suspend()
+                if fails { throw CleanupTestError.failed }
                 return Self.tokenSnapshot(tokens: 710, historyDays: historyDays)
-            }
-            return Self.tokenSnapshot(tokens: 190, historyDays: historyDays)
-        }
-
-        let staleTask = Task { await store.refreshTokenUsage(.codex, force: true) }
-        await gate.waitUntilStarted()
-        try Self.setProvider(.codex, enabled: false, settings: settings)
-        store.clearDisabledProviderState(enabledProviders: [])
-        try Self.setProvider(.codex, enabled: true, settings: settings)
-        await gate.resume()
-        await staleTask.value
-        for _ in 0..<100 where store.tokenSnapshot(for: .codex) == nil {
-            try await Task.sleep(for: .milliseconds(10))
-        }
-
-        #expect(store.tokenSnapshot(for: .codex)?.sessionTokens == 190)
-        #expect(loadCount == 2)
-    }
-
-    @Test
-    func `disabled cleanup replaces stale token failure with fresh retry`() async throws {
-        let settings = Self.makeSettingsStore(suite: "UsageStoreDisabledProviderCleanupTests-token-failure")
-        settings.refreshFrequency = .manual
-        settings.statusChecksEnabled = false
-        settings.costUsageEnabled = true
-        try Self.setOnlyProvider(.codex, enabled: true, settings: settings)
-        let store = Self.makeUsageStore(settings: settings)
-        let gate = CleanupAsyncGate()
-        var loadCount = 0
-        store._test_tokenUsageSnapshotLoaderOverride = { _, _, _, _, historyDays in
-            loadCount += 1
-            if loadCount == 1 {
-                await gate.suspend()
-                throw CleanupTestError.failed
             }
             return Self.tokenSnapshot(tokens: 190, historyDays: historyDays)
         }
@@ -283,10 +241,9 @@ struct UsageStoreDisabledProviderCleanupTests {
     @Test
     func `disabled token completion preserves retry through active sequence`() async throws {
         let settings = Self.makeSettingsStore(suite: "UsageStoreDisabledProviderCleanupTests-token-sequence")
-        settings.refreshFrequency = .manual
         settings.statusChecksEnabled = false
         settings.costUsageEnabled = true
-        try Self.setOnlyProvider(.codex, enabled: true, settings: settings)
+        enableTestProviders([.codex], settings: settings)
         try Self.setProvider(.claude, enabled: true, settings: settings)
         let store = Self.makeUsageStore(settings: settings)
         let codexGate = CleanupAsyncGate()
@@ -336,11 +293,10 @@ struct UsageStoreDisabledProviderCleanupTests {
     @Test
     func `token configuration change rejects stale result`() async throws {
         let settings = Self.makeSettingsStore(suite: "UsageStoreDisabledProviderCleanupTests-token-scope")
-        settings.refreshFrequency = .manual
         settings.statusChecksEnabled = false
         settings.costUsageEnabled = true
         settings.costUsageHistoryDays = 30
-        try Self.setOnlyProvider(.codex, enabled: true, settings: settings)
+        enableTestProviders([.codex], settings: settings)
         let store = Self.makeUsageStore(settings: settings)
         let gate = CleanupAsyncGate()
         var loadCount = 0
@@ -369,10 +325,9 @@ struct UsageStoreDisabledProviderCleanupTests {
     @Test
     func `cached token hydration rejects disable re-enable completion`() async throws {
         let settings = Self.makeSettingsStore(suite: "UsageStoreDisabledProviderCleanupTests-token-cache")
-        settings.refreshFrequency = .manual
         settings.statusChecksEnabled = false
         settings.costUsageEnabled = true
-        try Self.setOnlyProvider(.codex, enabled: true, settings: settings)
+        enableTestProviders([.codex], settings: settings)
         let store = Self.makeUsageStore(settings: settings)
         let gate = CleanupAsyncGate()
         store._test_cachedCodexTokenSnapshotLoaderOverride = { now, _, historyDays in
@@ -399,7 +354,6 @@ struct UsageStoreDisabledProviderCleanupTests {
     @Test
     func `disabled provider cleanup clears derived reset scope and warning state`() throws {
         let settings = Self.makeSettingsStore(suite: "UsageStoreDisabledProviderCleanupTests-derived")
-        settings.refreshFrequency = .manual
         settings.statusChecksEnabled = false
 
         let metadata = ProviderRegistry.shared.metadata
@@ -508,7 +462,6 @@ struct UsageStoreDisabledProviderCleanupTests {
     @Test
     func `disabled Codex cleanup clears account snapshots and publication guard`() throws {
         let settings = Self.makeSettingsStore(suite: "UsageStoreDisabledProviderCleanupTests-codex")
-        settings.refreshFrequency = .manual
         settings.statusChecksEnabled = false
 
         let metadata = ProviderRegistry.shared.metadata
@@ -558,7 +511,6 @@ struct UsageStoreDisabledProviderCleanupTests {
     @Test
     func `disabled Claude cleanup clears swap runtime without touching settings`() throws {
         let settings = Self.makeSettingsStore(suite: "UsageStoreDisabledProviderCleanupTests-claude-swap")
-        settings.refreshFrequency = .manual
         settings.statusChecksEnabled = false
         settings.claudeSwapEnabled = true
         settings.claudeSwapExecutablePath = "/tmp/cswap-fixture"
@@ -598,7 +550,6 @@ struct UsageStoreDisabledProviderCleanupTests {
     @Test
     func `unavailable provider cleanup clears derived reset and scope state`() throws {
         let settings = Self.makeSettingsStore(suite: "UsageStoreDisabledProviderCleanupTests-unavailable")
-        settings.refreshFrequency = .manual
         settings.statusChecksEnabled = false
 
         let metadata = ProviderRegistry.shared.metadata
@@ -642,25 +593,8 @@ struct UsageStoreDisabledProviderCleanupTests {
     }
 
     private static func makeSettingsStore(suite: String) -> SettingsStore {
-        let defaults = UserDefaults(suiteName: suite)!
-        defaults.removePersistentDomain(forName: suite)
-        let settings = SettingsStore(
-            userDefaults: defaults,
-            configStore: testConfigStore(suiteName: suite),
-            zaiTokenStore: NoopZaiTokenStore(),
-            syntheticTokenStore: NoopSyntheticTokenStore(),
-            codexCookieStore: InMemoryCookieHeaderStore(),
-            claudeCookieStore: InMemoryCookieHeaderStore(),
-            cursorCookieStore: InMemoryCookieHeaderStore(),
-            opencodeCookieStore: InMemoryCookieHeaderStore(),
-            factoryCookieStore: InMemoryCookieHeaderStore(),
-            minimaxCookieStore: InMemoryMiniMaxCookieStore(),
-            minimaxAPITokenStore: InMemoryMiniMaxAPITokenStore(),
-            kimiTokenStore: InMemoryKimiTokenStore(),
-            augmentCookieStore: InMemoryCookieHeaderStore(),
-            ampCookieStore: InMemoryCookieHeaderStore(),
-            copilotTokenStore: InMemoryCopilotTokenStore(),
-            tokenAccountStore: InMemoryTokenAccountStore())
+        let settings = testSettingsStore(suiteName: suite, userDefaults: InMemoryUserDefaults())
+        settings.refreshFrequency = .manual
         settings.providerDetectionCompleted = true
         return settings
     }
@@ -676,20 +610,6 @@ struct UsageStoreDisabledProviderCleanupTests {
             CostUsageFetcher.CodexScanCatchUpStatus(pending: false, progressKey: "isolated-complete")
         }
         return store
-    }
-
-    private static func setOnlyProvider(
-        _ provider: UsageProvider,
-        enabled: Bool,
-        settings: SettingsStore) throws
-    {
-        let metadata = ProviderRegistry.shared.metadata
-        for candidate in UsageProvider.allCases {
-            try settings.setProviderEnabled(
-                provider: candidate,
-                metadata: #require(metadata[candidate]),
-                enabled: candidate == provider && enabled)
-        }
     }
 
     private static func setProvider(

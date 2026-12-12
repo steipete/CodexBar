@@ -615,22 +615,13 @@ struct CostUsageScannerClaudeMemoTests {
         input: Int,
         model: String = "claude-sonnet-4-20250514") -> [String: Any]
     {
-        [
-            "type": "assistant",
-            "timestamp": env.isoString(for: day),
-            "sessionId": "session-\(id)",
-            "requestId": "request-\(id)",
-            "message": [
-                "id": "message-\(id)",
-                "model": model,
-                "usage": [
-                    "input_tokens": input,
-                    "cache_creation_input_tokens": 0,
-                    "cache_read_input_tokens": 0,
-                    "output_tokens": 0,
-                ],
-            ],
-        ]
+        CostUsageLogFixture.claude(
+            timestamp: env.isoString(for: day),
+            model: model,
+            usage: (input: input, cacheCreation: 0, cacheRead: 0, output: 0),
+            messageID: "message-\(id)",
+            requestID: "request-\(id)",
+            sessionID: "session-\(id)")
     }
 
     private func catalog(model: String, inputRate: Double) throws -> ModelsDevCatalog {

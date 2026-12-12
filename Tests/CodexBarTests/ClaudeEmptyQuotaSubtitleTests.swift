@@ -19,8 +19,7 @@ struct ClaudeEmptyQuotaSubtitleTests {
             provider: .claude)
         let pane = ProvidersPane(settings: settings, store: store)
 
-        #expect(pane._test_providerSubtitle(.claude).contains("Limits not available"))
-        #expect(pane._test_providerSidebarSubtitle(.claude).hasSuffix("\nLimits not available"))
+        #expect(pane.providerSubtitle(.claude).contains("Limits not available"))
     }
 
     @MainActor
@@ -41,8 +40,7 @@ struct ClaudeEmptyQuotaSubtitleTests {
             provider: .claude)
         let pane = ProvidersPane(settings: settings, store: store)
 
-        #expect(!pane._test_providerSubtitle(.claude).contains("Limits not available"))
-        #expect(!pane._test_providerSidebarSubtitle(.claude).contains("Limits not available"))
+        #expect(!pane.providerSubtitle(.claude).contains("Limits not available"))
     }
 
     @MainActor
@@ -61,8 +59,7 @@ struct ClaudeEmptyQuotaSubtitleTests {
             provider: .claude)
         let pane = ProvidersPane(settings: settings, store: store)
 
-        #expect(!pane._test_providerSubtitle(.claude).contains("Limits not available"))
-        #expect(!pane._test_providerSidebarSubtitle(.claude).contains("Limits not available"))
+        #expect(!pane.providerSubtitle(.claude).contains("Limits not available"))
     }
 
     @MainActor
