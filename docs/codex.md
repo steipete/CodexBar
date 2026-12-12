@@ -358,7 +358,9 @@ and stable account numbers distinguish rows while usable workspace labels remain
 Bare `codex exec`/headless usage records keep cached tokens inside input totals, matching ordinary `token_count`
 records: 120 input, 20 cached, and 30 output count as 150 tokens, with 100 input tokens charged at the uncached
 rate. Their day follows the report’s selected calendar. Existing source files reparse through the normal scan
-budget after upgrade; retained history whose source is unavailable stays available under the existing policy.
+budget after upgrade. Old-revision history whose source is already missing stays cached within the current roots.
+Partial recounts replace cached rows incrementally and follow normal deletion cleanup if their source disappears.
+Unavailable old-revision sources receive readability checks during report loading so returning files can be reparsed.
 
 Usage & Spend can show a [prompt-cache counterfactual](cost-reporting-periods.md#prompt-cache-counterfactual) from priced native requests, separately from ordinary spend and subscription charges.
 
