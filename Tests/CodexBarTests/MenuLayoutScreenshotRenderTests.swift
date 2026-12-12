@@ -1443,3 +1443,40 @@ extension MenuLayoutScreenshotRenderTests {
         }
     }
 }
+
+extension MenuLayoutScreenshotRenderTests {
+    func test_renderBalanceOnlySwitcherProof() throws {
+        guard let dir = ProcessInfo.processInfo.environment["CODEXBAR_BALANCE_SWITCHER_PROOF_DIR"] else {
+            throw XCTSkip("Set CODEXBAR_BALANCE_SWITCHER_PROOF_DIR for synthetic switcher proof.")
+        }
+        let balance = UsageSnapshot(
+            primary: RateWindow(usedPercent: 0, windowMinutes: nil, resetsAt: nil, resetDescription: "$12.00"),
+            secondary: nil,
+            updatedAt: Self.now)
+        let quota = UsageSnapshot(
+            primary: RateWindow(usedPercent: 26, windowMinutes: 300, resetsAt: nil, resetDescription: nil),
+            secondary: nil,
+            updatedAt: Self.now)
+        let empty = UsageSnapshot(primary: nil, secondary: nil, updatedAt: Self.now)
+        let snapshots: [UsageProvider: UsageSnapshot] = [.codex: quota, .moonshot: empty, .deepseek: balance]
+        let switcher = ProviderSwitcherView(
+            providers: [.codex, .moonshot, .deepseek],
+            selected: .overview,
+            includesOverview: true,
+            width: Self.width,
+            showsIcons: true,
+            iconProvider: { ProviderBrandIcon.image(for: $0) ?? NSImage() },
+            weeklyRemainingProvider: { id in
+                guard let provider = id.firstPartyProvider else { return nil }
+                return StatusItemController.switcherWeeklyMetricPercent(
+                    for: provider, snapshot: snapshots[provider], showUsed: false)
+            },
+            onSelect: { _ in })
+        switcher.appearance = NSAppearance(named: .aqua)
+        switcher.layer?.backgroundColor = NSColor.windowBackgroundColor.cgColor
+        let directory = URL(fileURLWithPath: dir, isDirectory: true)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let png = try XCTUnwrap(Self.pngDataWithWindow(hosting: switcher))
+        try png.write(to: directory.appendingPathComponent("balance-switcher.png"))
+    }
+}
