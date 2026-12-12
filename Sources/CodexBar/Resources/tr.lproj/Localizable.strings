@@ -2582,6 +2582,11 @@
 "Tripo is rate limiting requests. Try again later." = "Tripo istek sıklığını sınırlıyor. Daha sonra tekrar deneyin.";
 "Tripo request failed. Try refreshing later." = "Tripo isteği başarısız oldu. Daha sonra yeniden yenileyin.";
 "Tripo returned an unrecognized response. Update CodexBar and try again." = "Tripo tanınmayan bir yanıt döndürdü. CodexBar’ı güncelleyip tekrar deneyin.";
+"Meshy" = "Meshy";
+"Show Meshy usage" = "Meshy kullanımını göster";
+"Meshy is rate limiting requests. Try again later." = "Meshy istek sıklığını sınırlıyor. Daha sonra tekrar deneyin.";
+"Meshy request failed. Try refreshing later." = "Meshy isteği başarısız oldu. Daha sonra yeniden yenileyin.";
+"Meshy returned an unrecognized response. Update CodexBar and try again." = "Meshy tanınmayan bir yanıt döndürdü. CodexBar’ı güncelleyip tekrar deneyin.";
 
 /* Provider setup guidance. */
 "Authorize GitHub's device code to save a Copilot token account." = "Bir Copilot belirteç hesabı kaydetmek için GitHub cihaz kodunu onaylayın.";

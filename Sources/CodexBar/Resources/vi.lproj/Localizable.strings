@@ -2580,6 +2580,11 @@
 "Tripo is rate limiting requests. Try again later." = "Tripo đang giới hạn tần suất yêu cầu. Hãy thử lại sau.";
 "Tripo request failed. Try refreshing later." = "Yêu cầu Tripo không thành công. Hãy thử làm mới sau.";
 "Tripo returned an unrecognized response. Update CodexBar and try again." = "Tripo trả về phản hồi không nhận dạng được. Hãy cập nhật CodexBar rồi thử lại.";
+"Meshy" = "Meshy";
+"Show Meshy usage" = "Hiển thị mức sử dụng Meshy";
+"Meshy is rate limiting requests. Try again later." = "Meshy đang giới hạn tần suất yêu cầu. Hãy thử lại sau.";
+"Meshy request failed. Try refreshing later." = "Yêu cầu Meshy không thành công. Hãy thử làm mới sau.";
+"Meshy returned an unrecognized response. Update CodexBar and try again." = "Meshy trả về phản hồi không nhận dạng được. Hãy cập nhật CodexBar rồi thử lại.";
 
 /* Provider setup guidance. */
 "Authorize GitHub's device code to save a Copilot token account." = "Ủy quyền mã thiết bị GitHub để lưu tài khoản mã thông báo Copilot.";
