@@ -8,7 +8,12 @@ ApplicationWindow {
     title: "CodexBar"
     width: 420
     height: selectedIndex === -1 ? Math.min(650, 405 + desktop.entries.length * 54) : 680
-    minimumWidth: pinned ? 180 : 360; minimumHeight: pinned ? 40 : 400
+    // The capsule follows its content size. Advertise this to the window manager
+    // so a native drag at the screen edge does not offer to maximize it.
+    minimumWidth: pinned ? capsuleWidth : 360
+    maximumWidth: pinned ? capsuleWidth : 16777215
+    minimumHeight: pinned ? 40 : 400
+    maximumHeight: pinned ? 40 : 16777215
     property bool pinned: false
     property size expandedSize
     property int expandedFlags
@@ -82,6 +87,7 @@ ApplicationWindow {
         target: desktop
         function onChanged() {
             if (window.pinned) window.capsuleNow = Date.now();
+            window.scheduleMaskUpdate();
             if (desktop.entries.length && window.selectedIndex >= desktop.entries.length)
                 window.selectedIndex = 0;
         }
@@ -89,6 +95,19 @@ ApplicationWindow {
     SystemPalette { id: nativePalette }
     readonly property int capsuleWidth: Math.max(180, capsuleRow.implicitWidth + 45)
     function fitWindow() { desktop.fitQuickView(window, pinned); }
+    // Re-publish the X11 shape after geometry settles and on the existing
+    // desktop refresh tick. Mutter can retain a stale clip until ShapeNotify.
+    function scheduleMaskUpdate() {
+        if (visible && pinned) maskUpdate.restart();
+    }
+    Timer {
+        id: maskUpdate
+        interval: 120
+        onTriggered: if (window.visible && window.pinned) desktop.updateQuickViewMask(window, true)
+    }
+    onWidthChanged: scheduleMaskUpdate()
+    onHeightChanged: scheduleMaskUpdate()
+    onVisibleChanged: scheduleMaskUpdate()
     // X11 window managers restore the title bar asynchronously after the flag change.
     Timer { id: settleFrame; interval: 120; onTriggered: if (!window.pinned) window.fitWindow() }
     onCapsuleWidthChanged: if (pinned) {
@@ -126,7 +145,20 @@ ApplicationWindow {
                 ToolTip.visible: containsMouse && !pressed
                 ToolTip.delay: 700
                 ToolTip.text: "Drag to move"
-                onPressed: window.startSystemMove()
+                // On X11 a compositor or tiling extension can start an edge
+                // preview even for a fixed-size window during a system move.
+                property point grabOffset
+                onPressed: function(mouse) {
+                    grabOffset = Qt.point(mouse.x, mouse.y);
+                    if (Qt.platform.pluginName !== "xcb") window.startSystemMove();
+                }
+                onPositionChanged: function(mouse) {
+                    if (pressed && Qt.platform.pluginName === "xcb") {
+                        window.x += Math.round(mouse.x - grabOffset.x);
+                        window.y += Math.round(mouse.y - grabOffset.y);
+                    }
+                }
+                onReleased: if (Qt.platform.pluginName === "xcb") window.fitWindow()
             }
         }
         ToolButton {
@@ -422,8 +454,12 @@ ApplicationWindow {
                         Rectangle {
                             required property var modelData
                             required property int index
+                            readonly property var weeklyPools: modelData.provider === "antigravity" ?
+                                ["Gemini weekly", "Claude/GPT weekly"].map(label =>
+                                    modelData.windows.find(quota => quota.label === label && quota.minutes === 10080)
+                                ).filter(quota => quota !== undefined) : []
                             Layout.fillWidth: true
-                            Layout.preferredHeight: 54
+                            Layout.preferredHeight: weeklyPools.length ? overviewContent.implicitHeight + 22 : 54
                             radius: 10
                             color: window.hoverColor
                             ColumnLayout {
@@ -439,6 +475,7 @@ ApplicationWindow {
                                         Layout.fillWidth: true; elide: Text.ElideRight
                                     }
                                     Label {
+                                        visible: weeklyPools.length === 0
                                         text: modelData.windows.length ?
                                             Usage.quotaValue(modelData.windows[0].remaining, desktop.settings.quotaDisplay) + "% " +
                                             (desktop.settings.quotaDisplay === "used" ? "used" : "left") : "—"
@@ -446,11 +483,42 @@ ApplicationWindow {
                                     }
                                 }
                                 Rectangle {
+                                    visible: weeklyPools.length === 0
                                     Layout.fillWidth: true; height: 5; radius: 3; color: window.trackColor
                                     Rectangle {
                                         width: parent.width * (modelData.windows.length ?
                                             Usage.quotaValue(modelData.windows[0].remaining, desktop.settings.quotaDisplay) : 0) / 100
                                         height: parent.height; radius: parent.radius; color: window.meterColor
+                                    }
+                                }
+                                Repeater {
+                                    model: weeklyPools
+                                    ColumnLayout {
+                                        required property var modelData
+                                        readonly property int percent: Usage.quotaValue(modelData.remaining, desktop.settings.quotaDisplay)
+                                        Layout.fillWidth: true
+                                        spacing: 3
+                                        RowLayout {
+                                            Layout.fillWidth: true
+                                            Label {
+                                                Layout.fillWidth: true
+                                                text: modelData.label
+                                                textFormat: Text.PlainText
+                                                elide: Text.ElideRight
+                                                color: window.secondaryText; font.pixelSize: 12
+                                            }
+                                            Label {
+                                                text: percent + (desktop.settings.quotaDisplay === "used" ? "% used" : "% left")
+                                                color: window.secondaryText; font.pixelSize: 12
+                                            }
+                                        }
+                                        Rectangle {
+                                            Layout.fillWidth: true; height: 5; radius: 3; color: window.trackColor
+                                            Rectangle {
+                                                width: parent.width * percent / 100
+                                                height: parent.height; radius: parent.radius; color: window.meterColor
+                                            }
+                                        }
                                     }
                                 }
                             }

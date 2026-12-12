@@ -117,14 +117,90 @@ struct AntigravityOAuthCredentialsStoreTests {
         #expect(AntigravityOAuthConfig.parseClient(fromInstalledArtifactData: data.dropFirst()) == client)
     }
 
-    /// Synthetic Mach-O with the two adjacent Go string fields observed in Google's signed 2.19.1 binaries.
-    /// Constants are pooled separately from the instructions; string order does not establish ownership.
+    @Test
+    func `oauth discovery supports Antigravity 2_38_0 arm64 register allocation`() {
+        let other = AntigravityOAuthClient(
+            clientID: self.googleClientID("hub"),
+            clientSecret: self.googleClientSecret(repeating: "a"))
+        let consumer = AntigravityOAuthClient(
+            clientID: AntigravityOAuthConfig.consumerClientID,
+            clientSecret: self.googleClientSecret(repeating: "b"))
+        let data = self.binaryFixture(
+            clients: [other, consumer],
+            intel: false,
+            reverseSecrets: true,
+            arm64PtrReg: 5,
+            arm64LenReg: 6)
+
+        #expect(AntigravityOAuthConfig.parseClient(fromInstalledArtifactData: data) == consumer)
+    }
+
+    @Test
+    func `arm64 discovery decodes negative pages and shifted ADD immediates`() {
+        let clients = ["one", "two"].map {
+            AntigravityOAuthClient(
+                clientID: self.googleClientID($0), clientSecret: self.googleClientSecret(repeating: "a"))
+        }
+        let data = self.binaryFixture(
+            clients: clients,
+            intel: false,
+            arm64PtrReg: 5,
+            arm64LenReg: 6,
+            instructionStart: 14336,
+            shiftedADD: true)
+        #expect(AntigravityOAuthConfig.parseClient(fromInstalledArtifactData: data) == clients[0])
+    }
+
+    @Test
+    func `arm64 discovery rejects mismatched and overwritten record bases`() {
+        let clients = ["one", "two"].map {
+            AntigravityOAuthClient(
+                clientID: self.googleClientID($0), clientSecret: self.googleClientSecret(repeating: "a"))
+        }
+        for base in [UInt32(1), 2] {
+            let data = self.binaryFixture(clients: clients, intel: false, arm64BaseReg: base)
+            #expect(AntigravityOAuthConfig.parseClient(fromInstalledArtifactData: data) == nil)
+        }
+        var data = self.binaryFixture(clients: clients, intel: false)
+        for instruction in [512, 576] {
+            data[instruction + 28] |= 0x60 // Secret store uses X3 instead of X0.
+        }
+        #expect(AntigravityOAuthConfig.parseClient(fromInstalledArtifactData: data) == nil)
+    }
+
+    @Test
+    func `arm64 discovery bounds truncated and odd instruction sections`() {
+        let clients = ["one", "two"].map {
+            AntigravityOAuthClient(
+                clientID: self.googleClientID($0), clientSecret: self.googleClientSecret(repeating: "a"))
+        }
+        let fixture = self.binaryFixture(clients: clients, intel: false)
+        for length in [0, 1, 15, 28, 31] {
+            var data = fixture
+            data[144] = UInt8(length)
+            #expect(AntigravityOAuthConfig.parseClient(fromInstalledArtifactData: data) == nil)
+        }
+        var odd = fixture
+        odd[152] = 1 // Section begins at 513, so only the second aligned record is complete.
+        #expect(AntigravityOAuthConfig.parseClient(fromInstalledArtifactData: odd) == clients[1])
+        for length in [0, 4, 31, 39, 103, 183, 543] {
+            #expect(AntigravityOAuthConfig.parseClient(fromInstalledArtifactData: fixture.prefix(length)) == nil)
+        }
+    }
+
+    /// Synthetic Mach-O with adjacent Go string fields from 2.19.1 and 2.38.0 register allocations.
+    /// Constants are pooled separately; string order does not establish ownership.
     private func binaryFixture(
         clients: [AntigravityOAuthClient],
         intel: Bool,
-        reverseSecrets: Bool = false) -> Data
+        reverseSecrets: Bool = false,
+        arm64PtrReg: UInt32 = 1,
+        arm64LenReg: UInt32 = 2,
+        arm64BaseReg: UInt32 = 0,
+        instructionStart: Int = 512,
+        shiftedADD: Bool = false) -> Data
     {
-        var data = Data(repeating: 0, count: 16384)
+        var data = Data(repeating: 0, count: shiftedADD ? 32768 : 16384)
         func word(_ offset: Int, _ value: UInt32) {
             var value = value.littleEndian
             withUnsafeBytes(of: &value) { data.replaceSubrange(offset..<(offset + 4), with: $0) }
@@ -144,14 +220,15 @@ struct AntigravityOAuthCredentialsStoreTests {
         word(80, UInt32(data.count))
         word(96, 1)
         bytes(104, Array("__text".utf8))
-        word(136, 512)
+        word(136, UInt32(instructionStart))
         word(140, 1)
         word(144, UInt32(clients.count * 64))
-        word(152, 512)
+        word(152, UInt32(instructionStart))
         for (index, client) in clients.enumerated() {
-            let instruction = 512 + index * 64
-            let secret = 8192 + (reverseSecrets ? clients.count - index - 1 : index) * 128
-            let id = 12288 + index * 128
+            let instruction = instructionStart + index * 64
+            let secret = (shiftedADD ? 4096 : 8192) + (reverseSecrets ? clients.count - index - 1 : index) *
+                (shiftedADD ? 4096 : 128)
+            let id = (shiftedADD ? 20480 : 12288) + index * (shiftedADD ? 4096 : 128)
             bytes(secret, Array(client.clientSecret.utf8))
             bytes(id, Array(client.clientID.utf8))
             if intel {
@@ -167,11 +244,18 @@ struct AntigravityOAuthCredentialsStoreTests {
             } else {
                 for (field, address, length) in [(0, id, client.clientID.utf8.count), (1, secret, 35)] {
                     let offset = instruction + field * 16
-                    let pages = UInt32((address >> 12) - (offset >> 12))
-                    word(offset, 0x9000_0001 | (pages & 3) << 29 | (pages >> 2) << 5)
-                    word(offset + 4, 0x9100_0021 | UInt32(address & 4095) << 10)
-                    word(offset + 8, 0xD280_0002 | UInt32(length) << 5)
-                    word(offset + 12, field == 0 ? 0xA900_0801 : 0xA901_0801)
+                    let addImmediate = shiftedADD ? 4095 : address & 4095
+                    let shift = shiftedADD ? 12 : 0
+                    let pageAddress = address - (addImmediate << shift)
+                    let pages = UInt32(truncatingIfNeeded: (pageAddress >> 12) - (offset >> 12)) & 0x1FFFFF
+                    word(offset, 0x9000_0000 | arm64PtrReg | (pages & 3) << 29 | (pages >> 2) << 5)
+                    word(
+                        offset + 4,
+                        0x9100_0000 | (arm64PtrReg << 5) | arm64PtrReg
+                            | UInt32(addImmediate) << 10 | (shiftedADD ? 1 << 22 : 0))
+                    word(offset + 8, 0xD280_0000 | arm64LenReg | UInt32(length) << 5)
+                    let stpBase: UInt32 = field == 0 ? 0xA900_0000 : 0xA901_0000
+                    word(offset + 12, stpBase | (arm64LenReg << 10) | (arm64BaseReg << 5) | arm64PtrReg)
                 }
             }
         }

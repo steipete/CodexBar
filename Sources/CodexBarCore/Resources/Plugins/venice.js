@@ -14,9 +14,45 @@ defineProvider({
 
   async fetchUsage(ctx) {
     const response = await ctx.http.getJSON("https://api.venice.ai/api/v1/billing/balance");
-    if (response.status !== 200) throw new Error(`Venice API error: HTTP ${response.status}`);
+    let payload;
+    if (response.status === 200) {
+      payload = response.json;
+    } else if (response.status === 401 || response.status === 403) {
+      // The billing endpoint requires an Admin key. Inference keys can still read
+      // their balance from the key rate-limits endpoint.
+      payload = await fetchKeyBalance(response.status);
+    } else {
+      throw new Error(`Venice API error: HTTP ${response.status}`);
+    }
 
-    const payload = response.json;
+    async function fetchKeyBalance(billingStatus) {
+      const fallback = await ctx.http.getJSON("https://api.venice.ai/api/v1/api_keys/rate_limits");
+      if (fallback.status === 401 || fallback.status === 403) {
+        throw new Error(`Venice API error: HTTP ${billingStatus}`);
+      }
+      if (fallback.status !== 200) throw new Error(`Venice API error: HTTP ${fallback.status}`);
+      const data = fallback.json && fallback.json.data;
+      if (!data || typeof data !== "object" || Array.isArray(data)) {
+        throw new Error("Failed to parse Venice response: data must be an object");
+      }
+      if (!data.balances || typeof data.balances !== "object" || Array.isArray(data.balances)) {
+        throw new Error("Failed to parse Venice response: balances must be an object");
+      }
+      // rate_limits does not report the consumption currency. Venice spends DIEM
+      // before USD, so the currency is DIEM while DIEM remains and USD otherwise,
+      // including a zero or negative USD balance.
+      const diem = Number(data.balances.DIEM);
+      const rawUSD = data.balances.USD;
+      const hasUSD = rawUSD !== null && rawUSD !== undefined && rawUSD !== "" && Number.isFinite(Number(rawUSD));
+      const consumptionCurrency = diem > 0 ? "DIEM" : hasUSD ? "USD" : null;
+      return {
+        canConsume: data.accessPermitted,
+        consumptionCurrency,
+        balances: { diem: data.balances.DIEM, usd: data.balances.USD },
+        diemEpochAllocation: null,
+      };
+    }
+
     if (!payload || typeof payload !== "object" || Array.isArray(payload)) {
       throw new Error("Failed to parse Venice response: expected an object");
     }

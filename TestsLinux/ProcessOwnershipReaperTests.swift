@@ -18,8 +18,12 @@ struct ProcessOwnershipReaperTests {
         let readyFile = pidFile.appendingPathExtension("ready")
         let input = Pipe()
         defer { try? input.fileHandleForWriting.close() }
-        let timeoutRelease = DispatchSemaphore(value: 0)
-        defer { timeoutRelease.signal() }
+        let timeouts = AsyncStream.makeStream(of: (@Sendable () -> Void).self)
+        defer { timeouts.continuation.finish() }
+        let schedule: @Sendable (TimeInterval, @escaping @Sendable () -> Void) -> Void = { budget, fire in
+            #expect(budget == 0)
+            timeouts.continuation.yield(fire)
+        }
         let script = "import signal; signal.signal(signal.SIGTERM, signal.SIG_IGN); signal.pause()"
         let unrelated = Process()
         unrelated.executableURL = URL(fileURLWithPath: "/usr/bin/python3")
@@ -51,7 +55,7 @@ struct ProcessOwnershipReaperTests {
         print('usage-fixture')
         """
         let task = Task {
-            try await SubprocessRunner.$timeoutWillFire.withValue({ timeoutRelease.wait() }) {
+            try await SubprocessRunner.$scheduleTimeout.withValue(schedule) {
                 try await SubprocessRunner.run(
                     binary: "/usr/bin/python3",
                     arguments: ["-c", launcher, script, pidFile.path, completion],
@@ -76,9 +80,12 @@ struct ProcessOwnershipReaperTests {
             if TTYProcessTreeTerminator.isCurrent(childIdentity) { kill(childPID, SIGKILL) }
         }
         // The detached child must exist before any completion path can trigger ownership cleanup.
-        // Only the timeout case arms a timer; slow scheduling cannot turn success/failure into timeout.
+        // Fire only after readiness; success/failure have no timer or natural lifetime race.
         switch completion {
-        case "timeout": timeoutRelease.signal()
+        case "timeout":
+            var iterator = timeouts.stream.makeAsyncIterator()
+            let fire = try #require(await iterator.next())
+            DispatchQueue.global().async(execute: fire)
         case "cancellation": task.cancel()
         default: try input.fileHandleForWriting.write(contentsOf: Data([1]))
         }
@@ -115,15 +122,23 @@ struct ProcessOwnershipReaperTests {
         let ready = root.appendingPathComponent("ready")
         let input = Pipe()
         defer { try? input.fileHandleForWriting.close() }
+        let timeouts = AsyncStream.makeStream(of: (@Sendable () -> Void).self)
+        defer { timeouts.continuation.finish() }
+        let schedule: @Sendable (TimeInterval, @escaping @Sendable () -> Void) -> Void = { budget, fire in
+            #expect(budget == 0)
+            timeouts.continuation.yield(fire)
+        }
         let task = Task {
-            try await SubprocessRunner.run(
-                binary: "/usr/bin/env",
-                arguments: ["-i", "/bin/sh", "-c", "printf ready > \"$1\"; exec /bin/cat", "fixture", ready.path],
-                environment: [:],
-                timeout: cancel ? 600 : 30,
-                standardInput: input,
-                reapDescendants: true,
-                label: "cleared-marker-fixture")
+            try await SubprocessRunner.$scheduleTimeout.withValue(schedule) {
+                try await SubprocessRunner.run(
+                    binary: "/usr/bin/env",
+                    arguments: ["-i", "/bin/sh", "-c", "printf ready > \"$1\"; exec /bin/cat", "fixture", ready.path],
+                    environment: [:],
+                    timeout: cancel ? .infinity : 0,
+                    standardInput: input,
+                    reapDescendants: true,
+                    label: "cleared-marker-fixture")
+            }
         }
         defer { task.cancel() }
         let deadline = Date().addingTimeInterval(60)
@@ -131,7 +146,13 @@ struct ProcessOwnershipReaperTests {
             try await Task.sleep(for: .milliseconds(20))
         }
         try #require(FileManager.default.fileExists(atPath: ready.path))
-        if cancel { task.cancel() }
+        if cancel {
+            task.cancel()
+        } else {
+            var iterator = timeouts.stream.makeAsyncIterator()
+            let fire = try #require(await iterator.next())
+            DispatchQueue.global().async(execute: fire)
+        }
         // Stdin stays open until after the result: cat cannot rescue broken teardown by exiting naturally.
         switch await BoundedTaskJoin(sourceTask: task).value(joinGrace: .seconds(60)) {
         case let .failure(error) where error is CancellationError:

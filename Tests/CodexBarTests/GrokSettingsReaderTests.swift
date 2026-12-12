@@ -181,7 +181,9 @@ struct GrokSettingsReaderTests {
         let web = makeContext(sourceMode: .web)
         let strategies = await GrokProviderDescriptor.descriptor.fetchPlan.pipeline
             .resolveStrategies(auto)
-        #expect(strategies.map(\.id) == ["grok.cli", "grok.oauth", "grok.web", "grok.oauth-grpc"])
+        #expect(strategies.map(\.id) == [
+            "grok.cli", "grok.oauth", "grok.web", "grok.oauth-grpc", "grok.cli-recovery",
+        ])
         #expect(
             GrokWebFetchStrategy().shouldFallback(
                 on: GrokWebBillingError.missingCredentials,
@@ -190,5 +192,14 @@ struct GrokSettingsReaderTests {
             !GrokWebFetchStrategy().shouldFallback(
                 on: GrokWebBillingError.missingCredentials,
                 context: web))
+    }
+
+    @Test
+    func `CLI recovery failure preserves the prior billing diagnostic`() {
+        let missing = GrokRPCError.requestFailed("Method not found", code: -32601)
+        let prior = GrokWebBillingError.missingCredentials
+        #expect(GrokProviderDescriptor.resolveFallbackError(prior, missing) is GrokWebBillingError)
+        #expect(GrokProviderDescriptor.resolveFallbackError(nil, missing) is GrokRPCError)
+        #expect(GrokProviderDescriptor.resolveFallbackError(missing, prior) is GrokWebBillingError)
     }
 }

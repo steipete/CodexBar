@@ -29,20 +29,11 @@ struct UsageFormatterTests {
         "byte_unit_gigabytes",
     ]
 
-    @Test
-    func `formats usage line`() {
+    @Test(arguments: [(false, "25% left"), (true, "75% used")])
+    func `usage line follows the fill mode`(showUsed: Bool, expected: String) {
         UsageFormatter.clearLocalizationProvider()
         UsageFormatter.clearLocaleProvider()
-        let line = UsageFormatter.usageLine(remaining: 25, used: 75, showUsed: false)
-        #expect(line == "25% left")
-    }
-
-    @Test
-    func `formats usage line show used`() {
-        UsageFormatter.clearLocalizationProvider()
-        UsageFormatter.clearLocaleProvider()
-        let line = UsageFormatter.usageLine(remaining: 25, used: 75, showUsed: true)
-        #expect(line == "75% used")
+        #expect(UsageFormatter.usageLine(remaining: 25, used: 75, showUsed: showUsed) == expected)
     }
 
     @Test
@@ -444,6 +435,14 @@ struct UsageFormatterTests {
         (-54.72, "USD", "-$54.72"),
         (-1234.56, "USD", "-$1,234.56"),
         (0, "USD", "$0.00"),
+        (54.72, "EUR", "€54.72"),
+        (54.72, "GBP", "£54.72"),
+        (-1234.56, "EUR", "-€1,234.56"),
+        (0.001, "USD", "$0.00"),
+        (0.01, "USD", "$0.01"),
+        (999.99, "USD", "$999.99"),
+        (1000.00, "USD", "$1,000.00"),
+        (1000.01, "USD", "$1,000.01"),
     ])
     func `currency string preserves sign grouping and symbol`(value: Double, currency: String, expected: String) {
         let result = UsageFormatter.currencyString(value, currencyCode: currency)
@@ -470,47 +469,9 @@ struct UsageFormatterTests {
     }
 
     @Test
-    func `currency string handles non USD currencies`() {
-        // FormatStyle handles all currencies with proper symbols
-        let eur = UsageFormatter.currencyString(54.72, currencyCode: "EUR")
-        #expect(eur == "€54.72")
-
-        let gbp = UsageFormatter.currencyString(54.72, currencyCode: "GBP")
-        #expect(gbp == "£54.72")
-
-        // Negative non-USD
-        let negEur = UsageFormatter.currencyString(-1234.56, currencyCode: "EUR")
-        #expect(negEur == "-€1,234.56")
-    }
-
-    @Test
-    func `currency string handles small values`() {
-        // Values smaller than 0.01 should round to $0.00
-        let tiny = UsageFormatter.currencyString(0.001, currencyCode: "USD")
-        #expect(tiny == "$0.00")
-
-        // Values at 0.005 should round to $0.01 (banker's rounding)
+    func `half cent currency rounding follows the platform`() {
         let halfCent = UsageFormatter.currencyString(0.005, currencyCode: "USD")
-        #expect(halfCent == "$0.00" || halfCent == "$0.01") // Rounding behavior may vary
-
-        // One cent
-        let oneCent = UsageFormatter.currencyString(0.01, currencyCode: "USD")
-        #expect(oneCent == "$0.01")
-    }
-
-    @Test
-    func `currency string handles boundary values`() {
-        // Just under 1000 (no comma)
-        let under1k = UsageFormatter.currencyString(999.99, currencyCode: "USD")
-        #expect(under1k == "$999.99")
-
-        // Exactly 1000 (first comma)
-        let exact1k = UsageFormatter.currencyString(1000.00, currencyCode: "USD")
-        #expect(exact1k == "$1,000.00")
-
-        // Just over 1000
-        let over1k = UsageFormatter.currencyString(1000.01, currencyCode: "USD")
-        #expect(over1k == "$1,000.01")
+        #expect(halfCent == "$0.00" || halfCent == "$0.01")
     }
 
     @Test
@@ -594,28 +555,10 @@ struct UsageFormatterTests {
         #expect(explicitCZK.contains("CZK"))
         #expect(explicitCZK.contains("."))
 
-        let aedRate = try #require(exchange.rate(for: "AED"))
-        #expect(abs((exchange.convert(usdAmount: 10.0, to: "AED") ?? 0) - 10.0 * aedRate) < epsilon)
-        #expect(abs((exchange.convert(amount: 10.0, from: "AED", to: "USD") ?? 0) - 10.0 / aedRate) < epsilon)
-        #expect(abs((exchange.convert(amount: 10.0, from: "GBP", to: "AED") ?? 0)
-                - 10.0 / gbpRate * aedRate) < epsilon)
-        let explicitAED = UsageFormatter.convertedCostString(10.0, preferredCurrency: "AED", providerCurrency: "USD")
-        #expect(explicitAED == UsageFormatter.currencyString(10.0 * aedRate, currencyCode: "AED"))
-        #expect(explicitAED.hasPrefix("AED"))
-        #expect(explicitAED.range(of: #"\.\d{2}$"#, options: .regularExpression) != nil)
-
-        let tryRate = try #require(exchange.rate(for: "TRY"))
-        #expect(abs((exchange.convert(usdAmount: 10.0, to: "TRY") ?? 0) - 10.0 * tryRate) < epsilon)
-        #expect(abs((exchange.convert(amount: 10.0, from: "TRY", to: "USD") ?? 0) - 10.0 / tryRate) < epsilon)
-        #expect(abs((exchange.convert(amount: 10.0, from: "GBP", to: "TRY") ?? 0) - 10.0 / gbpRate * tryRate) < epsilon)
-        let explicitTRY = UsageFormatter.convertedCostString(10.0, preferredCurrency: "TRY", providerCurrency: "USD")
-        #expect(explicitTRY == UsageFormatter.currencyString(10.0 * tryRate, currencyCode: "TRY"))
-        #expect(explicitTRY.hasPrefix("TRY"))
-        #expect(explicitTRY.range(of: #"\.\d{2}$"#, options: .regularExpression) != nil)
-
         // Each added currency converts both ways through the USD pivot and renders
         // in its own code with Foundation's display digits (IDR and VND display without decimals).
         let addedCurrencies: [(code: String, prefix: String, fractionDigits: Int)] = [
+            ("AED", "AED", 2), ("TRY", "TRY", 2),
             ("NZD", "NZ$", 2), ("SEK", "SEK", 2), ("NOK", "NOK", 2), ("DKK", "DKK", 2),
             ("PLN", "PLN", 2), ("BRL", "R$", 2), ("MXN", "MX$", 2), ("ZAR", "ZAR", 2),
             ("THB", "THB", 2), ("IDR", "IDR", 0), ("VND", "₫", 0), ("UAH", "UAH", 2),

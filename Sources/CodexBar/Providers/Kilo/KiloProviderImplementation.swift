@@ -17,13 +17,6 @@ struct KiloProviderImplementation: ProviderImplementation {
     }
 
     @MainActor
-    func observeSettings(_ settings: SettingsStore) {
-        _ = settings.kiloUsageDataSource
-        _ = settings.kiloExtrasEnabled
-        _ = settings.kiloAPIToken
-    }
-
-    @MainActor
     func isAvailable(context _: ProviderAvailabilityContext) -> Bool {
         // Keep availability permissive to avoid main-thread auth-file I/O while still showing Kilo for auth.json-only
         // setups. Fetch-time auth resolution remains authoritative (env first, then auth file fallback).

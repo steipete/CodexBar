@@ -67,14 +67,14 @@ public enum AntigravityOfflineStore {
         let primary = self.conversationsDirectory(home: home, env: env)
         let appData = self.appDataDirectory(home: home, env: env)
         let appDataConversations = appData.appendingPathComponent("conversations", isDirectory: true)
-        let primaryCount = self.countDBFiles(in: primary, fileManager: fileManager)
-        let appDataCount = self.countDBFiles(in: appData, fileManager: fileManager)
-        let appDataConvCount = self.countDBFiles(in: appDataConversations, fileManager: fileManager)
+        let primaryCount = self.countFiles(in: primary, extension: "db", fileManager: fileManager)
+        let appDataCount = self.countFiles(in: appData, extension: "db", fileManager: fileManager)
+        let appDataConvCount = self.countFiles(in: appDataConversations, extension: "db", fileManager: fileManager)
         let totalDB = primaryCount + appDataCount + appDataConvCount
         if totalDB > 0 { return totalDB }
         // Fallback to tokscale JSONL cache (also counts as offline availability)
         let cache = self.tokscaleCacheDirectory(home: home)
-        return self.countJSONLFiles(in: cache, fileManager: fileManager)
+        return self.countFiles(in: cache, extension: "jsonl", fileManager: fileManager)
     }
 
     public static func hasOfflineData(
@@ -85,19 +85,11 @@ public enum AntigravityOfflineStore {
         self.countConversations(home: home, env: env, fileManager: fileManager) > 0
     }
 
-    private static func countDBFiles(in directory: URL, fileManager: FileManager) -> Int {
+    private static func countFiles(in directory: URL, extension suffix: String, fileManager: FileManager) -> Int {
         guard let contents = try? fileManager.contentsOfDirectory(
             at: directory,
             includingPropertiesForKeys: [.isRegularFileKey],
             options: [.skipsHiddenFiles]) else { return 0 }
-        return contents.count(where: { $0.pathExtension.lowercased() == "db" })
-    }
-
-    private static func countJSONLFiles(in directory: URL, fileManager: FileManager) -> Int {
-        guard let contents = try? fileManager.contentsOfDirectory(
-            at: directory,
-            includingPropertiesForKeys: [.isRegularFileKey],
-            options: [.skipsHiddenFiles]) else { return 0 }
-        return contents.count(where: { $0.pathExtension.lowercased() == "jsonl" })
+        return contents.count(where: { $0.pathExtension.lowercased() == suffix })
     }
 }

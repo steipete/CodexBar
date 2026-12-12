@@ -46,67 +46,10 @@ public struct OpenAIDashboardFetcher {
         0.001
     }
 
-    struct DashboardSnapshotComponents {
-        var accountID: String?
-        let signedInEmail: String?
-        let scrape: ScrapeResult
-        let codeReview: Double?
-        let codeReviewLimit: RateWindow?
-        let events: [CreditEvent]
-        let breakdown: [OpenAIDashboardDailyBreakdown]
-        let usageBreakdown: [OpenAIDashboardDailyBreakdown]
-        let rateLimits: (primary: RateWindow?, secondary: RateWindow?)
-        let extraRateWindows: [NamedRateWindow]
-        let creditsRemaining: Double?
-        var creditsAvailable: Bool?
-        var balanceIsWorkspace: Bool?
-        let codexCreditLimit: CodexCreditLimitSnapshot?
-        let accountPlan: String?
-        let subscription: OpenAISubscriptionMetadata?
-    }
-
     struct DashboardScrapeData {
-        var accountID: String?
-        let signedInEmail: String?
-        let codeReview: Double?
-        let codeReviewLimit: RateWindow?
-        let events: [CreditEvent]
-        let breakdown: [OpenAIDashboardDailyBreakdown]
-        let usageBreakdown: [OpenAIDashboardDailyBreakdown]
-        let rateLimits: (primary: RateWindow?, secondary: RateWindow?)
-        let extraRateWindows: [NamedRateWindow]
-        let creditsRemaining: Double?
-        var creditsAvailable: Bool?
-        var balanceIsWorkspace: Bool?
-        let codexCreditLimit: CodexCreditLimitSnapshot?
-        let accountPlan: String?
+        let snapshot: OpenAIDashboardSnapshot
         let hasDashboardPageSignal: Bool
         let hasReturnableData: Bool
-    }
-
-    nonisolated static func makeDashboardSnapshot(_ components: DashboardSnapshotComponents)
-        -> OpenAIDashboardSnapshot
-    {
-        OpenAIDashboardSnapshot(
-            signedInEmail: components.signedInEmail,
-            accountID: components.accountID,
-            codeReviewRemainingPercent: components.codeReview,
-            codeReviewLimit: components.codeReviewLimit,
-            creditEvents: components.events,
-            dailyBreakdown: components.breakdown,
-            usageBreakdown: components.usageBreakdown,
-            creditsPurchaseURL: components.scrape.creditsPurchaseURL,
-            primaryLimit: components.rateLimits.primary,
-            secondaryLimit: components.rateLimits.secondary,
-            extraRateWindows: components.extraRateWindows.isEmpty ? nil : components.extraRateWindows,
-            creditsRemaining: components.creditsRemaining,
-            creditsAvailable: components.creditsAvailable,
-            balanceIsWorkspace: components.balanceIsWorkspace,
-            codexCreditLimit: components.codexCreditLimit,
-            accountPlan: components.accountPlan,
-            subscriptionExpiresAt: components.subscription?.expiresAt,
-            subscriptionRenewsAt: components.subscription?.renewsAt,
-            updatedAt: Date())
     }
 
     static func parseDashboardScrape(
@@ -152,20 +95,24 @@ public struct OpenAIDashboardFetcher {
         // dashboard HTML scrape never contributes here; we just forward what the apiData decoded.
         let extraRateWindows = apiData?.extraRateWindows ?? []
         return DashboardScrapeData(
-            accountID: apiData?.accountID,
-            signedInEmail: scrape.signedInEmail,
-            codeReview: codeReview,
-            codeReviewLimit: codeReviewLimit,
-            events: events,
-            breakdown: breakdown,
-            usageBreakdown: usageBreakdown,
-            rateLimits: rateLimits,
-            extraRateWindows: extraRateWindows,
-            creditsRemaining: creditsRemaining,
-            creditsAvailable: apiData?.creditsAvailable,
-            balanceIsWorkspace: usesAPIBalance ? apiData?.balanceIsWorkspace : nil,
-            codexCreditLimit: codexCreditLimit,
-            accountPlan: accountPlan,
+            snapshot: OpenAIDashboardSnapshot(
+                signedInEmail: scrape.signedInEmail,
+                accountID: apiData?.accountID,
+                codeReviewRemainingPercent: codeReview,
+                codeReviewLimit: codeReviewLimit,
+                creditEvents: events,
+                dailyBreakdown: breakdown,
+                usageBreakdown: usageBreakdown,
+                creditsPurchaseURL: scrape.creditsPurchaseURL,
+                primaryLimit: rateLimits.primary,
+                secondaryLimit: rateLimits.secondary,
+                extraRateWindows: extraRateWindows.isEmpty ? nil : extraRateWindows,
+                creditsRemaining: creditsRemaining,
+                creditsAvailable: apiData?.creditsAvailable,
+                balanceIsWorkspace: usesAPIBalance ? apiData?.balanceIsWorkspace : nil,
+                codexCreditLimit: codexCreditLimit,
+                accountPlan: accountPlan,
+                updatedAt: Date()),
             hasDashboardPageSignal: self.hasAnyDashboardSignal(
                 hasReturnableData: hasDashboardPageData,
                 creditsHeaderPresent: scrape.creditsHeaderPresent),
@@ -596,8 +543,8 @@ public struct OpenAIDashboardFetcher {
     nonisolated static func dashboardAPIData(from response: CodexUsageResponse) -> DashboardAPIData {
         DashboardAPIData(
             accountID: response.accountId,
-            primaryLimit: self.rateWindow(from: response.rateLimit?.primaryWindow),
-            secondaryLimit: self.rateWindow(from: response.rateLimit?.secondaryWindow),
+            primaryLimit: CodexReconciledState.makeWindow(response.rateLimit?.primaryWindow),
+            secondaryLimit: CodexReconciledState.makeWindow(response.rateLimit?.secondaryWindow),
             extraRateWindows: CodexAdditionalRateLimitMapper.extraRateWindows(
                 from: response.additionalRateLimits),
             creditsRemaining: response.credits?.balance,
@@ -675,20 +622,41 @@ public struct OpenAIDashboardFetcher {
 
     static func fetchSubscriptionFromAPI(
         cookieHeader: String,
+        accountEmail: String? = nil,
+        expectedAccountID: String? = nil,
         deadline: Date?,
         logger: @escaping (String) -> Void) async -> OpenAISubscriptionFetchResult
     {
         guard !cookieHeader.isEmpty else { return .unavailable }
         let remaining = deadline.map { self.remainingTimeout(until: $0) } ?? 2
         guard remaining > 0 else { return .unavailable }
+        let expectedWorkspace = CodexIdentityResolver.normalizeAccountID(expectedAccountID)
 
         do {
-            let (data, response) = try await CodexAuthenticatedHTTPTransport.current.data(
+            var (data, response) = try await CodexAuthenticatedHTTPTransport.current.data(
                 for: self.dashboardSubscriptionAPIRequest(
                     cookieHeader: cookieHeader,
                     timeout: min(2, remaining)))
-            let status = (response as? HTTPURLResponse)?.statusCode ?? -1
+            var status = (response as? HTTPURLResponse)?.statusCode ?? -1
             logger("subscription api status=\(status)")
+            if status == 401, let accountEmail,
+               let session = try await self.fetchDashboardSessionAuthorization(
+                   cookieHeader: cookieHeader, deadline: deadline, logger: logger),
+               session.verifiedEmail?.caseInsensitiveCompare(accountEmail) == .orderedSame,
+               let accountID = session.accountID, UUID(uuidString: accountID) != nil,
+               expectedWorkspace == nil || expectedWorkspace?.caseInsensitiveCompare(accountID) == .orderedSame
+            {
+                let retryTimeout = try deadline.map { try self.requiredRemainingTimeout(until: $0) } ?? 2
+                try Task.checkCancellation()
+                (data, response) = try await CodexAuthenticatedHTTPTransport.current.data(
+                    for: self.dashboardSubscriptionAPIRequest(
+                        cookieHeader: cookieHeader,
+                        authentication: (session.accessToken, accountID),
+                        timeout: min(2, retryTimeout)))
+                try Task.checkCancellation()
+                status = (response as? HTTPURLResponse)?.statusCode ?? -1
+                logger("subscription api route-authenticated status=\(status)")
+            }
             guard status >= 200, status < 300 else { return .unavailable }
             let result = self.subscriptionMetadataResult(from: data)
             if case .success = result, result.metadata != nil {
@@ -773,26 +741,6 @@ public struct OpenAIDashboardFetcher {
         return nil
     }
 
-    private nonisolated static func rateWindow(from window: CodexUsageResponse.WindowSnapshot?) -> RateWindow? {
-        guard let window else { return nil }
-        let resetDate = Date(timeIntervalSince1970: TimeInterval(window.resetAt))
-        return RateWindow(
-            usedPercent: Double(window.usedPercent),
-            windowMinutes: window.limitWindowSeconds / 60,
-            resetsAt: resetDate,
-            resetDescription: UsageFormatter.resetDescription(from: resetDate))
-    }
-
-    private nonisolated static func firstNonEmpty(_ candidates: String?...) -> String? {
-        for candidate in candidates {
-            let trimmed = candidate?.trimmingCharacters(in: .whitespacesAndNewlines)
-            if trimmed?.isEmpty == false {
-                return trimmed
-            }
-        }
-        return nil
-    }
-
     static func writeDebugArtifacts(html: String, bodyText: String?, logger: (String) -> Void) {
         let stamp = Int(Date().timeIntervalSince1970)
         let dir = URL(fileURLWithPath: NSTemporaryDirectory(), isDirectory: true)
@@ -822,10 +770,10 @@ extension OpenAIDashboardFetcher {
         let primaryLimit: RateWindow?
         let secondaryLimit: RateWindow?
         let extraRateWindows: [NamedRateWindow]
-        let creditsRemaining: Double?
+        var creditsRemaining: Double?
         var creditsAvailable: Bool?
         var balanceIsWorkspace: Bool?
-        let codexCreditLimit: CodexCreditLimitSnapshot?
+        var codexCreditLimit: CodexCreditLimitSnapshot?
         let accountPlan: String?
 
         var hasUsageData: Bool {
@@ -963,16 +911,10 @@ extension OpenAIDashboardFetcher {
             let decoded = try JSONDecoder().decode(CodexWorkspaceRemainingBalanceResponse.self, from: data)
             guard let balance = decoded.balance else { return result }
             logger("workspace remaining balance api supplied owner-visible balance")
-            return DashboardAPIData(
-                accountID: result.accountID,
-                primaryLimit: result.primaryLimit,
-                secondaryLimit: result.secondaryLimit,
-                extraRateWindows: result.extraRateWindows,
-                creditsRemaining: balance,
-                creditsAvailable: result.creditsAvailable,
-                balanceIsWorkspace: true,
-                codexCreditLimit: result.codexCreditLimit,
-                accountPlan: result.accountPlan)
+            var enriched = result
+            enriched.creditsRemaining = balance
+            enriched.balanceIsWorkspace = true
+            return enriched
         } catch {
             if error is CancellationError || Task.isCancelled || (error as? URLError)?.code == .cancelled {
                 throw CancellationError()
@@ -1020,16 +962,9 @@ extension OpenAIDashboardFetcher {
             }
             let decoded = try JSONDecoder().decode(CodexSpendControlsMonthlyUsageResponse.self, from: data)
             guard let limit = decoded.codexCreditLimitSnapshot(updatedAt: Date()) else { return result }
-            return DashboardAPIData(
-                accountID: result.accountID,
-                primaryLimit: result.primaryLimit,
-                secondaryLimit: result.secondaryLimit,
-                extraRateWindows: result.extraRateWindows,
-                creditsRemaining: result.creditsRemaining,
-                creditsAvailable: result.creditsAvailable,
-                balanceIsWorkspace: result.balanceIsWorkspace,
-                codexCreditLimit: limit,
-                accountPlan: result.accountPlan)
+            var enriched = result
+            enriched.codexCreditLimit = limit
+            return enriched
         } catch {
             if error is CancellationError || Task.isCancelled || (error as? URLError)?.code == .cancelled {
                 throw CancellationError()
@@ -1051,20 +986,16 @@ extension OpenAIDashboardFetcher {
     nonisolated static func dashboardUsageAPIRequest(
         cookieHeader: String,
         bearerToken: String? = nil,
-        timeout: TimeInterval = 4) -> URLRequest
+        timeout: TimeInterval = 4,
+        url: URL? = nil) -> URLRequest
     {
-        var request = URLRequest(
-            url: Self.dashboardUsageAPIURL,
-            cachePolicy: .reloadIgnoringLocalCacheData,
-            timeoutInterval: timeout)
-        request.httpMethod = "GET"
-        request.setValue(cookieHeader, forHTTPHeaderField: "Cookie")
+        var request = self.dashboardIdentityAPIRequest(
+            url: url ?? Self.dashboardUsageAPIURL,
+            cookieHeader: cookieHeader,
+            timeout: timeout)
         if let bearerToken {
             request.setValue("Bearer \(bearerToken)", forHTTPHeaderField: "Authorization")
         }
-        request.setValue("application/json", forHTTPHeaderField: "Accept")
-        request.setValue(Self.dashboardAcceptLanguage, forHTTPHeaderField: "Accept-Language")
-        request.setValue("CodexBar", forHTTPHeaderField: "User-Agent")
         return request
     }
 
@@ -1096,18 +1027,11 @@ extension OpenAIDashboardFetcher {
         guard let url = self.dashboardWorkspaceRemainingBalanceAPIURL(accountId: accountId) else {
             return nil
         }
-        var request = URLRequest(
-            url: url,
-            cachePolicy: .reloadIgnoringLocalCacheData,
-            timeoutInterval: timeout)
-        request.httpMethod = "GET"
-        request.setValue(cookieHeader, forHTTPHeaderField: "Cookie")
-        if let bearerToken {
-            request.setValue("Bearer \(bearerToken)", forHTTPHeaderField: "Authorization")
-        }
-        request.setValue("application/json", forHTTPHeaderField: "Accept")
-        request.setValue(Self.dashboardAcceptLanguage, forHTTPHeaderField: "Accept-Language")
-        request.setValue("CodexBar", forHTTPHeaderField: "User-Agent")
+        var request = self.dashboardUsageAPIRequest(
+            cookieHeader: cookieHeader,
+            bearerToken: bearerToken,
+            timeout: timeout,
+            url: url)
         request.setValue(accountId, forHTTPHeaderField: "ChatGPT-Account-Id")
         return request
     }
@@ -1121,19 +1045,11 @@ extension OpenAIDashboardFetcher {
         guard let url = self.dashboardSpendControlsMonthlyUsageAPIURL(accountId: accountId) else {
             return nil
         }
-        var request = URLRequest(
-            url: url,
-            cachePolicy: .reloadIgnoringLocalCacheData,
-            timeoutInterval: timeout)
-        request.httpMethod = "GET"
-        request.setValue(cookieHeader, forHTTPHeaderField: "Cookie")
-        if let bearerToken {
-            request.setValue("Bearer \(bearerToken)", forHTTPHeaderField: "Authorization")
-        }
-        request.setValue("application/json", forHTTPHeaderField: "Accept")
-        request.setValue(Self.dashboardAcceptLanguage, forHTTPHeaderField: "Accept-Language")
-        request.setValue("CodexBar", forHTTPHeaderField: "User-Agent")
-        return request
+        return self.dashboardUsageAPIRequest(
+            cookieHeader: cookieHeader,
+            bearerToken: bearerToken,
+            timeout: timeout,
+            url: url)
     }
 
     nonisolated static func dashboardIdentityAPIRequest(
@@ -1155,17 +1071,20 @@ extension OpenAIDashboardFetcher {
 
     nonisolated static func dashboardSubscriptionAPIRequest(
         cookieHeader: String,
+        authentication: (bearerToken: String, accountID: String)? = nil,
         timeout: TimeInterval = 2) -> URLRequest
     {
-        var request = URLRequest(
-            url: Self.dashboardSubscriptionAPIURL,
-            cachePolicy: .reloadIgnoringLocalCacheData,
-            timeoutInterval: timeout)
-        request.httpMethod = "GET"
-        request.setValue(cookieHeader, forHTTPHeaderField: "Cookie")
-        request.setValue("application/json", forHTTPHeaderField: "Accept")
-        request.setValue(Self.dashboardAcceptLanguage, forHTTPHeaderField: "Accept-Language")
-        request.setValue("CodexBar", forHTTPHeaderField: "User-Agent")
+        let url = authentication.map {
+            Self.dashboardSubscriptionAPIURL.appending(queryItems: [.init(name: "account_id", value: $0.accountID)])
+        } ?? Self.dashboardSubscriptionAPIURL
+        var request = self.dashboardUsageAPIRequest(
+            cookieHeader: cookieHeader,
+            bearerToken: authentication?.bearerToken,
+            timeout: timeout,
+            url: url)
+        if let authentication {
+            request.setValue(authentication.accountID, forHTTPHeaderField: "ChatGPT-Account-Id")
+        }
         return request
     }
 
@@ -1210,6 +1129,7 @@ extension OpenAIDashboardFetcher {
 extension OpenAIDashboardFetcher {
     public func fetchSubscriptionMetadata(
         accountEmail: String?,
+        accountID: String? = nil,
         cacheScope: CookieHeaderCache.Scope? = nil,
         logger: ((String) -> Void)? = nil,
         timeout: TimeInterval = 8) async -> OpenAISubscriptionFetchResult
@@ -1231,7 +1151,9 @@ extension OpenAIDashboardFetcher {
         guard !Task.isCancelled, Date() < deadline else { return .unavailable }
         let apiResult = await Self.fetchSubscriptionFromAPI(
             cookieHeader: cookieHeader,
-            deadline: min(deadline, Date().addingTimeInterval(2)),
+            accountEmail: CodexIdentityResolver.normalizeEmail(accountEmail),
+            expectedAccountID: accountID,
+            deadline: min(deadline, Date().addingTimeInterval(4)),
             logger: logLine)
         guard !Task.isCancelled, Date() < deadline else { return .unavailable }
         guard !apiResult.succeeded else { return apiResult }

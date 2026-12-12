@@ -171,9 +171,12 @@ struct CostUsageScannerClaudeCacheUpgradeTests {
 
         let savedCache = CostUsageClaudeCacheIO.load(provider: provider, cacheRoot: env.cacheRoot)
         let savedMemo = try self.readMemo(at: memoURL)
-        #expect(savedCache.usage.version == 6)
+        #expect(savedCache.usage.version == 8)
         #expect(savedCache.usage.files.count == 1)
-        #expect(savedCache.usage.files[path]?.claudeRows?.map(\.output) == [19])
+        #expect(savedCache.usage.files[path]?.claudeRows?.map(\.output).sorted() == [19, 100])
+        #expect(savedCache.usage.files[path]?.claudeRows?.filter {
+            ($0.isVertexAI == true) == (provider == .vertexai)
+        }.map(\.output) == [19])
         #expect(savedCache.usage.days == [dayKey: [model: [50, 100, 0, 19, 465_000, 1, 1, 0]]])
         #expect(savedCache.sourceFileIDs[path] == sourceStamp.fileID)
         #expect(savedMemo.version == CostUsageClaudeReportMemo.persistedVersion)
@@ -194,6 +197,56 @@ struct CostUsageScannerClaudeCacheUpgradeTests {
         #expect(CostUsageClaudeFileStamp.read(at: memoURL) == savedMemoStamp)
         #expect(try Data(contentsOf: sourceURL) == sourceData)
         #expect(CostUsageClaudeFileStamp.read(at: sourceURL) == sourceStamp)
+    }
+
+    @Test(arguments: [UsageProvider.claude, .vertexai], [6, 7])
+    func `released caches recover provider identity and unknown cache duration once`(
+        provider: UsageProvider, schema: Int) throws
+    {
+        let env = try CostUsageTestEnvironment()
+        defer { env.cleanup() }
+        let day = try env.makeLocalNoon(year: 2026, month: 10, day: 16)
+        var chunk = self.chunk(env: env, day: day, provider: provider, output: 19)
+        var message = try #require(chunk["message"] as? [String: Any])
+        var usage = try #require(message["usage"] as? [String: Any])
+        usage["cache_creation_input_tokens"] = 100
+        message["usage"] = usage
+        chunk["message"] = message
+        let source = try env.writeClaudeProjectFile(relativePath: "project/cache.jsonl", contents: env.jsonl([chunk]))
+        let sourceStamp = try #require(CostUsageClaudeFileStamp.read(at: source))
+        var options = CostUsageScanner.Options(claudeProjectsRoots: [env.claudeProjectsRoot], cacheRoot: env.cacheRoot)
+        options.claudeLogProviderFilter = provider == .claude ? .excludeVertexAI : .vertexAIOnly
+        options.refreshMinIntervalSeconds = 60
+        let (fresh, _) = self.recordedLoad(provider: provider, day: day, options: options)
+        let cacheURL = CostUsageClaudeCacheIO.cacheFileURL(provider: provider, cacheRoot: env.cacheRoot)
+        let memoURL = CostUsageClaudeReportMemo.reportMemoFileURL(cacheFileURL: cacheURL)
+        var cache = CostUsageClaudeCacheIO.load(provider: provider, cacheRoot: env.cacheRoot)
+        let path = try #require(cache.usage.files.keys.first)
+        cache.usage.version = schema
+        cache.usage.files[path]?.claudeRows?[0].cacheCreateUnknown = nil
+        if schema == 6 { cache.usage.files[path]?.claudeRows?[0].isVertexAI = nil }
+        try JSONEncoder().encode(cache).write(to: cacheURL)
+        var memo = try self.readMemo(at: memoURL)
+        memo.reportSemanticsVersion = 12
+        memo.reportKey = try self.replacingCacheStamp(
+            in: memo.reportKey, with: #require(CostUsageClaudeFileStamp.read(at: cacheURL)))
+        try JSONEncoder().encode(memo).write(to: memoURL)
+        CostUsageScanner.evictClaudeReportMemoForTesting(provider: provider, cacheRoot: env.cacheRoot)
+        let (upgraded, work) = self.recordedLoad(provider: provider, day: day, options: options)
+        #expect(upgraded.data == fresh.data)
+        #expect(upgraded.summary == fresh.summary)
+        #expect(work.transcriptParses == 1)
+        #expect(work.incrementalTranscriptParses == 0)
+        let saved = CostUsageClaudeCacheIO.load(provider: provider, cacheRoot: env.cacheRoot)
+        #expect(saved.usage.version == 8)
+        let row = try #require(saved.usage.files[path]?.claudeRows?.first)
+        #expect((row.isVertexAI == true) == (provider == .vertexai))
+        #expect(row.cacheCreateUnknown == 100)
+        CostUsageScanner.evictClaudeReportMemoForTesting(provider: provider, cacheRoot: env.cacheRoot)
+        let (restarted, reused) = self.recordedLoad(provider: provider, day: day, options: options)
+        #expect(restarted.data == upgraded.data)
+        #expect(reused == CostUsageScanner.ClaudeScanWorkMetrics())
+        #expect(CostUsageClaudeFileStamp.read(at: source) == sourceStamp)
     }
 
     @Test
@@ -252,7 +305,7 @@ struct CostUsageScannerClaudeCacheUpgradeTests {
             costNanos: 611_593_000,
             costPriced: true)]
         cache.usage.days[dayKey]?[model]?[4] = 611_593_000
-        #expect(cache.usage.version == 6)
+        #expect(cache.usage.version == 8)
         try JSONEncoder().encode(cache).write(to: cacheURL)
         let cacheStamp = try #require(CostUsageClaudeFileStamp.read(at: cacheURL))
         var memo = try self.readMemo(at: memoURL)
@@ -504,7 +557,7 @@ struct CostUsageScannerClaudeCacheUpgradeTests {
         #expect(work.transcriptParses == 1)
         #expect(work.cacheEncodes == 1)
         let savedCache = CostUsageClaudeCacheIO.load(provider: .claude, cacheRoot: env.cacheRoot)
-        #expect(savedCache.usage.version == 6)
+        #expect(savedCache.usage.version == 8)
         #expect(savedCache.usage.files[path]?.claudeRows?.first?.isIncomplete == true)
         let savedMemo = try self.readMemo(at: memoURL)
         #expect(savedMemo.reportSemanticsVersion == CostUsageClaudeReportMemo.reportSemanticsVersion)
@@ -556,7 +609,7 @@ struct CostUsageScannerClaudeCacheUpgradeTests {
         let (fresh, _) = try load()
         let cacheURL = CostUsageClaudeCacheIO.cacheFileURL(provider: .claude, cacheRoot: env.cacheRoot)
         var cache = CostUsageClaudeCacheIO.load(provider: .claude, cacheRoot: env.cacheRoot)
-        #expect(cache.usage.version == 6)
+        #expect(cache.usage.version == 8)
         #expect(cache.sourceProjectPaths.count == cache.usage.files.count)
         cache.usage.version = 5
         cache.sourceProjectPaths = [:]
@@ -570,7 +623,7 @@ struct CostUsageScannerClaudeCacheUpgradeTests {
         #expect(upgraded.projects == fresh.projects)
         #expect(upgraded.projects.map(\.name) == ["alpha", "beta"])
         let saved = CostUsageClaudeCacheIO.load(provider: .claude, cacheRoot: env.cacheRoot)
-        #expect(saved.usage.version == 6)
+        #expect(saved.usage.version == 8)
         #expect(Set(saved.sourceProjectPaths.values.flatMap(\.values))
             == ["/Users/test/projects/alpha", "/Users/test/projects/beta"])
 
@@ -598,7 +651,9 @@ struct CostUsageScannerClaudeCacheUpgradeTests {
         let cacheURL = CostUsageClaudeCacheIO.cacheFileURL(provider: provider, cacheRoot: cacheRoot)
         var cache = CostUsageClaudeCacheIO.load(provider: provider, cacheRoot: cacheRoot)
         let path = try #require(cache.usage.files.keys.first)
-        let finalRow = try #require(cache.usage.files[path]?.claudeRows?.first)
+        let finalRow = try #require(cache.usage.files[path]?.claudeRows?.first {
+            ($0.isVertexAI == true) == (provider == .vertexai)
+        })
         let rows = [7, 19, 19].map { output in
             CostUsageScanner.ClaudeUsageRow(
                 dayKey: finalRow.dayKey,

@@ -94,41 +94,20 @@ public enum ProviderVersionDetector {
     }
 
     private static func runClaudeVersionCommand(path: String) -> String? {
-        let commandResult: TTYCommandRunner.Result?
-        #if DEBUG
-        if let hook = runClaudeVersionHook {
-            do {
-                commandResult = try hook(path)
-            } catch {
-                commandResult = nil
-            }
-        } else {
-            do {
-                commandResult = try TTYCommandRunner().run(
-                    binary: path,
-                    send: "",
-                    options: TTYCommandRunner.Options(
-                        timeout: 5.0,
-                        extraArgs: ["--version"],
-                        initialDelay: 0.0,
-                        useProviderProbeWorkingDirectory: true))
-            } catch {
-                commandResult = nil
-            }
-        }
-        #else
-        do {
-            commandResult = try TTYCommandRunner().run(
-                binary: path,
+        let run: (String) throws -> TTYCommandRunner.Result? = { binary in
+            try TTYCommandRunner().run(
+                binary: binary,
                 send: "",
                 options: TTYCommandRunner.Options(
                     timeout: 5.0,
                     extraArgs: ["--version"],
                     initialDelay: 0.0,
                     useProviderProbeWorkingDirectory: true))
-        } catch {
-            commandResult = nil
         }
+        #if DEBUG
+        let commandResult = try? (self.runClaudeVersionHook ?? run)(path)
+        #else
+        let commandResult = try? run(path)
         #endif
 
         guard let commandResult,
@@ -137,6 +116,37 @@ public enum ProviderVersionDetector {
         let trimmed = TextParsing.stripANSICodes(commandResult.text)
             .trimmingCharacters(in: .whitespacesAndNewlines)
         return trimmed.isEmpty ? nil : trimmed
+    }
+
+    private static func installedClaudeVersion(path: String) -> String? {
+        let binary = URL(fileURLWithPath: self.resolveRealPath(path))
+        let parent = binary.deletingLastPathComponent()
+        // Provider-specific by design: Claude's native and Homebrew versioned installation paths.
+        let version: String? = if parent.lastPathComponent == "versions",
+                                  parent.deletingLastPathComponent().lastPathComponent == "claude"
+        {
+            binary.lastPathComponent
+        } else if parent.deletingLastPathComponent().lastPathComponent == "claude-code",
+                  binary.lastPathComponent == "claude"
+        {
+            parent.lastPathComponent
+        } else {
+            nil
+        }
+        if let version, version.range(of: #"^[0-9]+\.[0-9]+\.[0-9]+$"#, options: .regularExpression) != nil {
+            return version
+        }
+        for root in [parent, parent.deletingLastPathComponent()] {
+            guard let data = try? Data(contentsOf: root.appendingPathComponent("package.json")),
+                  let package = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+                  let name = package["name"] as? String,
+                  name == "@anthropic-ai/claude-code" || name.hasPrefix("@anthropic-ai/claude-code-"),
+                  let version = package["version"] as? String,
+                  version.range(of: #"^[0-9]+\.[0-9]+\.[0-9]+$"#, options: .regularExpression) != nil
+            else { continue }
+            return version
+        }
+        return nil
     }
 
     public static func claudeBinaryResolvable(
@@ -153,17 +163,27 @@ public enum ProviderVersionDetector {
     public static func claudeVersion(
         environment: [String: String] = ProcessInfo.processInfo.environment) -> String?
     {
+        self.claudeVersion(environment: environment, allowCommandExecution: true)
+    }
+
+    static func claudeVersion(environment: [String: String], allowCommandExecution: Bool) -> String? {
+        let resolve = {
+            allowCommandExecution ? ClaudeCLIResolver.resolvedBinaryPath(environment: environment)
+                : BinaryLocator.resolveClaudeBinary(
+                    env: environment, commandV: { _, _, _, _ in nil }, aliasResolver: { _, _, _, _, _ in nil })
+        }
         #if DEBUG
         let pathOpt = self.whichHook != nil
             ? self.whichHook!("claude")
-            : ClaudeCLIResolver.resolvedBinaryPath(environment: environment)
+            : resolve()
         #else
-        let pathOpt = ClaudeCLIResolver.resolvedBinaryPath(environment: environment)
+        let pathOpt = resolve()
         #endif
         guard let path = pathOpt else { return nil }
+        if let version = self.installedClaudeVersion(path: path) { return version }
 
         guard let fingerprint = getClaudeFingerprint(forPath: path) else {
-            guard ClaudeCLIBackgroundAvailability.allowsOpaqueChildExecution(
+            guard allowCommandExecution, ClaudeCLIBackgroundAvailability.allowsOpaqueChildExecution(
                 binary: path,
                 environment: environment)
             else { return nil }
@@ -182,6 +202,10 @@ public enum ProviderVersionDetector {
             return cached.version
         }
         self.claudeVersionCache = nil
+        guard allowCommandExecution else {
+            self.lock.unlock()
+            return nil
+        }
 
         if let pending = claudePendingDetections[fingerprint] {
             self.lock.unlock()

@@ -15,7 +15,7 @@ struct AntigravityProtoReader {
         self.offset = slice.startIndex
     }
 
-    struct ParsedUsage: Equatable, Sendable {
+    struct ParsedUsage: Equatable, Sendable, Codable {
         var newInput = 0
         var cacheRead = 0
         var output = 0
@@ -31,7 +31,7 @@ struct AntigravityProtoReader {
         }
     }
 
-    struct ParsedTurn: Equatable, Sendable {
+    struct ParsedTurn: Equatable, Sendable, Codable {
         var usage: ParsedUsage?
         var timestampMs: Int64?
         var model: String?
@@ -84,7 +84,7 @@ struct AntigravityProtoReader {
         }
     }
 
-    fileprivate struct AuxiliaryIdentifier: Equatable, Sendable {
+    fileprivate struct AuxiliaryIdentifier: Equatable, Sendable, Codable {
         private(set) var value: String?
         private var isValid = true
 

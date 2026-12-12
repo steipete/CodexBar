@@ -145,7 +145,8 @@ UsageSnapshot (daily/weekly quota %)
 - Web secondary: weekly usage percent (`100 - weekly_quota_remaining_percent`).
 - Local primary: daily quota percent when present; otherwise message usage (`usedMessages/messages`).
 - Local secondary: weekly quota percent when present; otherwise flow-action usage (`usedFlowActions/flowActions`).
-- Reset: daily/weekly reset timestamps (Unix seconds), when available.
+- Reset: daily/weekly reset timestamps (Unix seconds), when available. A positive reset timestamp preserves an
+  exhausted window when protobuf omits its zero remaining percentage. Neither field means the window is absent.
 - Plan: `plan_status.plan_info.plan_name`.
 - Expiry: `plan_status.plan_end`.
 

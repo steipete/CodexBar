@@ -35,6 +35,8 @@ Source modes: `web` (console only), `api` (Prometheus only), `auto` (console the
     `Origin: https://console.groq.com` headers.
   - The publishable Stytch token is built in; override with `GROQ_STYTCH_PUBLIC_TOKEN` / `GROQ_STYTCH_URL` if Groq
     rotates it.
+- The refreshed JWT comes from the response body when populated, otherwise from the `stytch_session_jwt`
+  `Set-Cookie` response header. An empty body field does not invalidate a usable cookie.
 - Usage/spend:
   - `GET https://api.groq.com/platform/v1/organizations/{orgId}/activity?start_date={unix}&end_date={unix}`
   - `Authorization: Bearer <fresh session JWT>`.

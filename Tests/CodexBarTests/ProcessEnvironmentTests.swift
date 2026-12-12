@@ -76,11 +76,8 @@ struct ProcessEnvironmentTests {
             browserDetection: browserDetection)
         return [
             fetcher, claudeFetcher, context,
-            CodexStatusProbe(environment: environment),
             ClaudeStatusProbe(environment: environment),
             TTYCommandRunner.Options(baseEnvironment: environment),
-            CodexCLISession.CaptureOptions(
-                timeout: 1, rows: 1, cols: 1, environment: environment, extraArgs: [], workingDirectory: nil),
             PiSessionCostScanner.Options(environment: environment),
             PiSessionProcessContext(
                 command: "pi", workingDirectory: nil, selectorEnvironment: ["PI_PROFILE": Self.sentinel]),

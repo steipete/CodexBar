@@ -325,6 +325,7 @@ extension CodexWebDashboardStrategy {
         let subscriptionResult: OpenAISubscriptionFetchResult = if remainingTimeout > 0 {
             await OpenAIDashboardFetcher().fetchSubscriptionMetadata(
                 accountEmail: effectiveEmail,
+                accountID: dashboard.accountID,
                 cacheScope: context.settings?.codex?.openAIWebCacheScope,
                 logger: logger,
                 timeout: min(8, remainingTimeout))
@@ -360,10 +361,6 @@ public struct CodexWebDashboardStrategy: ProviderFetchStrategy {
 
     public func fetch(_: ProviderFetchContext) async throws -> ProviderFetchResult {
         throw ProviderFetchError.noAvailableStrategy(.codex)
-    }
-
-    public func shouldFallback(on _: Error, context _: ProviderFetchContext) -> Bool {
-        false
     }
 }
 #endif

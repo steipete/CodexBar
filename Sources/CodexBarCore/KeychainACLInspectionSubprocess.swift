@@ -9,7 +9,7 @@ private func codexBarCSOps(_ pid: pid_t, _ operation: UInt32, _ buffer: UnsafeMu
 
 /// Runs the legacy Keychain ACL inspection in a short-lived copy of the running executable.
 ///
-/// `SecKeychainItemCopyAccess` leaves about 32 KiB of `securityd` replies mapped in its caller on every call; a
+/// On affected macOS versions, `SecKeychainItemCopyAccess` leaves `securityd` replies mapped in its caller; a
 /// child process returns that memory when it exits. Nothing is cached, and a reply is accepted only when the kernel
 /// reports the parent's code-directory hash for the child.
 public enum KeychainACLInspectionSubprocess {
@@ -28,9 +28,9 @@ public enum KeychainACLInspectionSubprocess {
         let observedLockedKeychain: Bool
     }
 
-    struct Reply: Sendable {
-        let output: Data
-        let codeDirectoryHash: String?
+    enum Reply: Sendable {
+        case completed(output: Data, codeDirectoryHash: String?)
+        case timedOut
     }
 
     struct Launcher: Sendable {
@@ -41,6 +41,8 @@ public enum KeychainACLInspectionSubprocess {
     private static let log = CodexBarLog.logger(LogCategories.keychainPreflight)
     private static let stateLock = NSLock()
     private nonisolated(unsafe) static var enabledExecutableURL: URL?
+
+    @TaskLocal static var operatingSystemVersion = ProcessInfo.processInfo.operatingSystemVersion
 
     #if DEBUG
     @TaskLocal static var launcherOverrideForTesting: Launcher?
@@ -54,16 +56,25 @@ public enum KeychainACLInspectionSubprocess {
         environment: [String: String] = ProcessInfo.processInfo.environment,
         output: FileHandle = .standardOutput) -> Int32
     {
-        // A child that resolves a stricter Keychain policy than its parent must not answer for it.
-        guard !KeychainAccessGate.isDisabled,
-              let request = self.decodeRequest(environment[self.environmentKey])
-        else { return 1 }
-        let response = self.respond(to: request) { request in
-            KeychainAccessPreflight.inspectGenericPassword(
+        self.run(environment: environment, output: output) { request in
+            KeychainLegacyInteraction.disableProcessWideInteraction()
+            return KeychainAccessPreflight.inspectGenericPassword(
                 service: request.service,
                 account: request.account,
                 requirePartition: request.requirePartition)
         }
+    }
+
+    static func run(
+        environment: [String: String],
+        output: FileHandle,
+        inspect: (Request) -> KeychainAccessPreflight.Inspection) -> Int32
+    {
+        // A child that resolves a stricter Keychain policy than its parent must not answer for it.
+        guard !KeychainAccessGate.isDisabled,
+              let request = self.decodeRequest(environment[self.environmentKey])
+        else { return 1 }
+        let response = self.respond(to: request, inspect: inspect)
         guard let data = try? JSONEncoder().encode(response) else { return 1 }
         output.write(data)
         return 0
@@ -85,7 +96,10 @@ public enum KeychainACLInspectionSubprocess {
     static func inspect(service: String, account: String?, requirePartition: Bool) -> KeychainAccessPreflight
         .Inspection?
     {
-        guard let launcher = self.launcher() else { return nil }
+        // Security-61901.101.4 (macOS 26.4) frees the getAcl/getOwner Mach replies; newer systems need no child.
+        let version = self.operatingSystemVersion
+        guard version.majorVersion < 26 || (version.majorVersion == 26 && version.minorVersion < 4),
+              let launcher = self.launcher() else { return nil }
         guard let parentHash = launcher.codeDirectoryHash else {
             self.logFallback("the running executable has no valid code-directory hash")
             return nil
@@ -95,13 +109,15 @@ public enum KeychainACLInspectionSubprocess {
             self.logFallback("the subprocess returned no reply")
             return nil
         }
+        // Do not repeat a potentially stalled Security request synchronously in the parent.
+        guard case let .completed(output, codeDirectoryHash) = reply else { return .aclUninspectable }
         // An update can replace the file on disk while this process keeps running the previous image, and one
         // executable cannot authorize access on another's behalf.
-        guard reply.codeDirectoryHash == parentHash else {
+        guard codeDirectoryHash == parentHash else {
             self.logFallback("the subprocess is not the running executable")
             return nil
         }
-        guard let response = try? JSONDecoder().decode(Response.self, from: reply.output) else {
+        guard let response = try? JSONDecoder().decode(Response.self, from: output) else {
             self.logFallback("the subprocess returned no usable reply")
             return nil
         }
@@ -157,14 +173,19 @@ public enum KeychainACLInspectionSubprocess {
             return nil
         }
         // Read from the kernel while the child is alive; anything the child reports about itself could be forged.
-        let codeDirectoryHash = self.codeDirectoryHash(pid: process.processIdentifier)
-        // The reply is far smaller than the pipe buffer, so the child never blocks waiting for a reader.
-        guard exited.wait(timeout: .now() + self.timeout) == .success else {
+        guard let codeDirectoryHash = self.codeDirectoryHash(pid: process.processIdentifier),
+              codeDirectoryHash == self.currentCodeDirectoryHash
+        else {
             _ = SubprocessRunner.terminateProcess(process, processGroup: nil)
             return nil
         }
+        // The reply is far smaller than the pipe buffer, so the child never blocks waiting for a reader.
+        guard exited.wait(timeout: .now() + self.timeout) == .success else {
+            _ = SubprocessRunner.terminateProcess(process, processGroup: nil)
+            return .timedOut
+        }
         guard process.terminationReason == .exit, process.terminationStatus == 0 else { return nil }
-        return Reply(
+        return .completed(
             output: stdoutPipe.fileHandleForReading.readDataToEndOfFile(),
             codeDirectoryHash: codeDirectoryHash)
     }

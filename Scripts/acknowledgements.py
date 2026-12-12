@@ -26,7 +26,7 @@ PACKAGES = {
     'swift-log': ('swift-log', ['The SwiftLog Project'], 'Apache-2.0', ['NOTICE.txt', 'LICENSE.txt']),
     'vortex': ('Vortex', ['Paul Hudson'], 'MIT', ['LICENSE']),
 }
-SUCRASE_SHA256 = '4d997e15b72cbc9ccf6e743c30c6eb48bf4533f6709852367b40766be5eba70b'
+SUCRASE_SHA256 = '011fb5bce68258f26f17a51a1777cc9a652b06730b7308b381a13402f73bd872'
 
 # These versions reproduce the checked-in Sucrase bundle, including its transitive imports.
 NPM = {

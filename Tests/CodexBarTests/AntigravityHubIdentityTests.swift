@@ -77,9 +77,19 @@ struct AntigravityHubIdentityTests {
                         "response": ["cloudaicompanionProject": ["id": " \(account)-project \n"]],
                     ])
                 case "/v1internal:retrieveUserQuotaSummary" where summaryAvailable:
-                    payload = Data(antigravityQuotaSummaryJSON(
+                    let base = Data(antigravityQuotaSummaryJSON(
                         geminiSession: url.host == "daily-cloudcode-pa.googleapis.com" ? 0.88 : 1,
                         geminiWeekly: url.host == "daily-cloudcode-pa.googleapis.com" ? 0 : 0.69).utf8)
+                    var root = try #require(JSONSerialization.jsonObject(with: base) as? [String: Any])
+                    var summary = try #require(root["response"] as? [String: Any])
+                    var groups = try #require(summary["groups"] as? [[String: Any]])
+                    groups.append(["displayName": "Gemini 99 Fixture", "buckets": [[
+                        "bucketId": "gemini-fixture-weekly", "window": "weekly", "remainingFraction": 0.37,
+                        "resetTime": "2026-12-06T00:00:00Z",
+                    ]]])
+                    summary["groups"] = groups
+                    root["response"] = summary
+                    payload = try JSONSerialization.data(withJSONObject: root)
                 case "/v1internal:retrieveUserQuota":
                     payload = GeminiAPITestHelpers.sampleQuotaResponse()
                 default:
@@ -109,6 +119,12 @@ struct AntigravityHubIdentityTests {
         if summaryAvailable {
             let usage = try snapshot.toUsageSnapshot()
             #expect(usage.extraRateWindows?.prefix(2).map { $0.window.remainingPercent.rounded() } == [88, 0])
+            let versioned = try #require(usage.extraRateWindows?.first {
+                $0.id == "antigravity-quota-summary-gemini-fixture-weekly"
+            })
+            #expect(versioned.title == "Gemini 99 Fixture weekly")
+            #expect(versioned.window.remainingPercent.rounded() == 37)
+            #expect(versioned.window.resetsAt == ISO8601DateFormatter().date(from: "2026-12-06T00:00:00Z"))
         }
 
         let requests = await capture.values()
@@ -130,7 +146,7 @@ struct AntigravityHubIdentityTests {
         #endif
         for request in cloudRequests + dailyRequests {
             #expect(request.value(forHTTPHeaderField: "User-Agent") ==
-                "antigravity/hub/2.9.1 \(platform)/\(architecture)")
+                "antigravity/hub/2.38.0 \(platform)/\(architecture)")
         }
         if account != "shared" {
             let shared = try AntigravityOAuthCredentialsStore(

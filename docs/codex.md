@@ -3,7 +3,7 @@ summary: "Codex provider data sources: OpenAI web dashboard, Codex CLI RPC, cred
 read_when:
   - Debugging Codex usage/credits parsing
   - Updating OpenAI dashboard scraping or cookie import
-  - Changing Codex CLI RPC or diagnostic PTY behavior
+  - Changing Codex CLI RPC behavior
   - Reviewing local cost usage scanning
 ---
 
@@ -27,7 +27,7 @@ including saved Monthly windows. See [recorded quota burndown](widgets/burndown-
 for capture-age semantics and the existing history retention/privacy behavior.
 
 Codex reads account usage through PAT, OAuth, CLI RPC, or an explicitly selected web dashboard source.
-Local token/cost history is scanned separately; the CLI PTY parser is a manual diagnostic tool.
+Local token/cost history is scanned separately.
 
 Archived rollout state is detected from the filesystem and does not invalidate unchanged cost-cache rows.
 Changed archived usage still persists normally; cache formats and parser compatibility remain unchanged.
@@ -123,7 +123,7 @@ Usage source picker:
   refresh is running discards the old workspace's result.
 - System Account promotion fails closed when a managed selection differs from the auth file's default workspace.
   CodexBar keeps that selection managed rather than silently promoting the default or rewriting Codex-owned auth.
-- System Account promotion restarts an already-running managed daemon with `codex app-server daemon restart` and the destination home's `CODEX_HOME`. It verifies PID, process command, and resolved home-scoped control socket, including symlinked homes and sockets in Codex's protected directory outside the home. Dangling links still require the CLI's running-daemon probe. Homes without a running daemon are untouched. If verification/restart is unsupported or fails, the account remains switched with a manual-restart note in menu/settings. Restart can interrupt active server work; it runs no login flow.
+- System Account promotion leaves existing Codex background servers under their owner's control. When the destination home's PID records or control socket indicate a server, CodexBar uses only the read-only `codex app-server daemon version` probe and shows a manual-restart note for a running or unverifiable server. Desktop servers do not need PID records or a `backend` response field. A stopped server or one answering for another home receives no note. Restart the owning application or background server yourself when ready; this can interrupt active turns. Remote SSH threads run on the host's app-server, so restart its owner on that host after switching its account.
 - In the segmented layout, selecting an account refreshes its card while the menu stays open. Delayed results stay
   scoped to that selection. An open chart submenu or highlighted menu command can defer the update until the submenu
   closes or the highlight clears.
@@ -200,25 +200,6 @@ use the affected row's **Reauthenticate** action or ordinary `codex login` scope
 and intended workspace. A future CLI renewal command needs staged login and identity/workspace
 validation before committing; `promote` is not a renewal workaround. See [CLI details](cli.md#managed-codex-accounts-macos).
 
-### In-process managed credential resolution
-
-`ManagedCodexAccountCredentialResolver` resolves an explicit managed-account UUID using a metadata-only store
-and a trusted managed-home root. It reads the selected native OAuth file, checks its owner and native default
-workspace against the saved account, and revalidates the registry binding and original home before returning
-an access-only credential. Organization membership alone does not establish the native default workspace.
-Promotion retains its existing email precedence; credential release requires unambiguous owner claims.
-
-The fresh-only policy requires a known expiry beyond the larger caller or authority minimum plus clock skew.
-Defaults are a 60-second authority minimum and 30 seconds of skew; minimum-validity requests above one day
-are unsupported. Missing expiry requires renewal rather than relying on file dates or `last_refresh`.
-The result exposes the bearer through `withAccessToken` and includes `expiresAt`; diagnostics are redacted.
-Typed failures distinguish renewal, temporary unavailability, missing accounts, and unsupported requests.
-
-This is a core API with no CLI, HTTP, or IPC credential-export endpoint. It does not choose an active account,
-fall back to another account, start login, refresh credentials, cache tokens, or write credentials or registry data.
-Validation checks local consistency rather than JWT signatures or upstream acceptance. Filesystem revalidation
-is observational, not an atomic transaction against hostile same-user mutation; secure-memory zeroization is not claimed.
-
 ### Local account discovery
 
 `codexbar serve` exposes saved managed Codex accounts through `GET /accounts` and
@@ -273,6 +254,7 @@ and stable account numbers distinguish rows while usable workspace labels remain
 - Enable **Preferences → Providers → Codex → OpenAI web extras** for code review remaining, usage breakdown, and credits history. It loads `chatgpt.com` in a hidden WebView and can materially increase battery/network usage.
 - **OpenAI web battery saver** defaults off. It reduces background/settings-driven refreshes while preserving explicit manual refreshes.
 - Renewal/expiration dates load after dashboard usage: the subscription API is tried first, then ChatGPT's billing request in the same account-scoped session supplies only the date and renewal flag, within eight seconds. Unavailable/malformed responses retain prior dates; valid empty responses clear them. Cancelled, replaced, disabled, or account-mismatched refreshes cannot attach dates. CLI web capture stays within its remaining fetch deadline.
+- A cookie-only subscription request rejected with HTTP 401 retries once using the bearer token and account selector from the same ChatGPT session. The session email and any expected workspace must match. Billing fallback uses `https://chatgpt.com/settings/billing` and still recognizes the legacy hash route.
 - Preferences → Providers → Codex → OpenAI cookies (Automatic or Manual).
 - URL: `https://chatgpt.com/codex/cloud/settings/analytics#usage`.
 - Uses an off-screen `WKWebView` with a per-account `WKWebsiteDataStore`.
@@ -330,6 +312,7 @@ and stable account numbers distinguish rows while usable workspace labels remain
   - Account identity (email + plan type) when available.
 - The plan from the fresh rate-limit response takes precedence over the account's cached plan after a subscription
   change. A missing or blank rate-limit plan falls back to the account response; email still comes from that account.
+- Bare `pro` and `prolite` plan identifiers display as **Pro** and **Pro Lite**. CodexBar does not infer quota multipliers from these identifiers. Reported readable labels such as **Pro 10x** or **Pro 100** remain unchanged; quota and pace continue to use the reported usage windows.
 - App-server errors are terminal for the CLI strategy, except when Codex includes a recoverable `wham/usage` JSON body in the error text.
 - If macOS blocks or quarantines the `codex` executable, CodexBar records the launch failure and skips background CLI
   launches for 30 minutes. Use a manual refresh after reinstalling or unblocking `codex` to retry immediately.
@@ -341,8 +324,8 @@ and stable account numbers distinguish rows while usable workspace labels remain
   launchers such as Codex 0.136 fall back to the legacy path only when the current path is absent, matching npm.
   Stale payloads cannot substitute for an existing but unusable selected binary, or a current-only launcher's missing
   binary. Other architectures cannot substitute either. Unknown layouts fail closed. RPC and PTY discovery
-  preserve locator rejection instead of repeating an unfiltered `which` lookup. PTY discovery and status diagnostics
-  use the caller's environment for preflight, so a rejected Node runtime cannot be rediscovered under the host environment.
+  preserve locator rejection instead of repeating an unfiltered `which` lookup. PTY discovery
+  uses the caller's environment for preflight, so a rejected Node runtime cannot be rediscovered under the host environment.
   Healthy npm launchers retain
   PATH precedence; bundled fallbacks still require the existing app trust checks.
   Runtime inspection uses the shared executable finder, ignoring relative and empty PATH entries while retaining absolute
@@ -352,16 +335,6 @@ and stable account numbers distinguish rows while usable workspace labels remain
   **Settings > Advanced**, then check **Settings > Debug > CLI Paths**. When no Codex binary appears there, confirm
   `codex --version` works in Terminal, check `which -a codex` for stale duplicate installs, then run
   `npm install -g --include=optional @openai/codex@latest` before retrying Add Account.
-
-### Codex CLI PTY diagnostics (`/status`)
-- Manual/debug parser only; automatic background refresh and `CodexBarCLI usage --source cli` do not launch bare Codex TUI.
-- Kept for explicit diagnostics/parser coverage because bare `codex` TUI can start interactive auth and open browser tabs.
-- Parses rendered `/status` output:
-  - `Credits:` line
-  - `5h limit` line → percent + reset text
-  - `Weekly limit` line → percent + reset text
-- Time-only reset text retains its requested local hour when rolling into tomorrow, even if daylight saving skipped that hour today.
-- Detects update prompts and surfaces a "CLI update needed" error.
 
 ## Account identity resolution (for web matching)
 1) Latest Codex usage snapshot (from RPC, if available).
@@ -379,9 +352,10 @@ and stable account numbers distinguish rows while usable workspace labels remain
 - The custom **Balance** menu-bar token supports Codex credits, rounded and grouped as whole credits. Workspace pools remain distinct from a member's monthly cap and do not imply a total pool capacity.
 - Personal credit bars without a reported monthly cap use the next power of ten above the balance as their visual scale (for example, 1,250 credits on a 10K scale). This scale is not an inferred allowance; reported monthly caps keep their exact scale, and workspace pools remain amount-only.
 - CLI RPC: `account/rateLimits/read` → credits balance.
-- CLI PTY diagnostics can still parse `Credits:` from saved/manual `/status` output.
 
 ## Cost usage (local log scan)
+
+Usage & Spend can show a [prompt-cache counterfactual](cost-reporting-periods.md#prompt-cache-counterfactual) from priced native requests, separately from ordinary spend and subscription charges.
 
 Account quota and estimated API cost have different coverage. Remote quota can include work with no readable local
 token record. CodexBar cannot convert a quota percentage into dollars or recover missing token categories from it.
@@ -406,6 +380,7 @@ Managed and profile homes retain their separate history scopes; a home already r
 is not added again as a local source. This does not read the CLI's keyring credentials.
 
 Each Codex home keeps its scan progress, discovery, coverage, and daily totals in the existing shared SQLite store.
+If the cache directory is deleted during a scan, the failed save is rolled back and the next access recreates the store without restarting CodexBar.
 Switching homes does not reset another home's completed history or pending work, and retention only prunes the
 selected home's rows. Existing singleton state is migrated in place to its recorded home (or the default home when
 no root was recorded), retaining file IDs and history without creating per-home database copies.
@@ -557,14 +532,18 @@ Every participating CLI must support schema 2. This opt-in mode does not change 
     checking again under the writer lock. Filesystem/anchor and catch-up reconciliation still run at comparison
     time; a concurrent database change requests a rescan. Fresh database opens retain integrity validation.
   - Cost cache retention skips identical metadata writes and reads only paths when checking for archived rollouts. Explicit scan bounds avoid loading fallback metadata. Unchanged protected histories keep their warm scan baseline even above the cache budget.
+  - Home-scoped SQLite ledger reads use indexed row order and retry-existence probes without temporary sorts.
+    Existing stores upgrade the home/path index in place, retaining saved rows and scan checkpoints.
+  - Changed native scans update only affected day/model buckets within the existing save transaction, leaving untouched buckets alone. Cache formats and checkpoint policy stay unchanged.
   - Scan loads retain decoded baselines for up to four recently used cache roots. Transaction-validated freshness and priority-cursor updates share one metadata write and keep the decoded history warm. Content changes, external commits, failed operations, schema changes, and database replacement invalidate reuse. Each load still issues a fresh save receipt and rechecks transcript identity.
   - Unchanged native cost scans commit their freshness and priority cursor updates without forcing a WAL checkpoint each cycle. Changed native history saves and page reclamation retain their forced checkpoints; cache byte budgets include pages still held in WAL and keep counting the physical database size while a reader blocks truncation. Readers and reopened stores see the committed updates. The WAL is shared with imported history, so this also defers incidental synchronization of other committed frames to SQLite's normal checkpoint policy. Power-loss synchronization timing can therefore differ when SQLite uses `synchronous=NORMAL`.
   - Up to four recently used cache roots retain validated reader connections and decoded status/activity data.
     External writes invalidate cached data; database replacement or incompatible metadata reopens the reader through
     existing validation on its next access. Every read still reconciles file identities, and detailed report history
     remains transient. Scanner and writer connections keep separate ownership.
-    Status and activity views omit per-file request ledgers to reduce retained memory. Detailed reports, scanner
-    reconciliation, and persisted caches keep the ledger, including native turn-performance data.
+    Report selection uses those shared readers and skips redundant status/activity loads when exact details are needed.
+    Status, activity, and single-session details skip decoding request ledgers. Reports decode only native turn-performance
+    data from the ledger; scanner reconciliation and persisted caches retain the complete ledger unchanged.
   - Cached Codex rows share byte-identical turn-ID strings within each read, reducing retained memory for repeated turns.
     The temporary string index ends with that read; persisted row values, Unicode spellings, and pricing stay unchanged.
   - Report, scan-baseline, and workspace reads decode stored usage rows as SQLite yields them, avoiding a second copy of the
@@ -584,6 +563,10 @@ Every participating CLI must support schema 2. This opt-in mode does not change 
     Unanimous saved pricing survives partial scans and restarts. Files with authoritative monetary amounts, existing
     unpriced markers, or conflicting saved pricing retain their rows without automatic rewriting. Recovered requests
     without matching historical pricing remain unpriced. The repair retains the existing database and scan checkpoints.
+    Retained logs that are unavailable do not force parser-migration refreshes during recovery. Their cached rows,
+    pricing evidence, and checkpoints remain intact; readable restored logs become eligible again. Explicit and
+    expired-interval refreshes keep their existing behavior. Upgrades retain current cached history and the last
+    complete report during catch-up without rebuilding the cache.
     Resumes retain the original target anchor alongside the parsed-prefix anchor and follow the scanner's existing
     append-only log contract; identity changes, anchor mismatches, and unexplained same-size large-file edits invalidate pricing.
     Parser-revision upgrades use the same source validation to preserve matching historical prices when a file
@@ -703,6 +686,10 @@ durations, nonzero exits, tool errors and unknown outcomes, with All / Needs rev
 on-demand input/result previews. Hide personal information masks previews and disables detail reads.
 See the [tool activity contract and limits](spend-tool-activity.md). Billing totals and exports are unchanged.
 
+Cost project grouping never launches Git or inspects session folders under Desktop, Documents, Downloads,
+iCloud/CloudStorage, or `/Volumes`; those sessions retain their recorded directory. For unprotected linked
+worktrees, the local `.git` pointer identifies the source repository without accessing its target.
+
 Projects are grouped by account source and full directory identity, so equal folder names stay separate and
 renaming a project does not split its totals. Project and session rows use saved names from the selected Codex
 home's project metadata, matching each original rollout directory to the longest root on directory boundaries.
@@ -789,8 +776,7 @@ and unnormalized roots retain their normalization fallback; directory totals and
 
 ## Key files
 - Web: `Sources/CodexBarCore/OpenAIWeb/*`
-- CLI RPC + diagnostic PTY parser: `Sources/CodexBarCore/UsageFetcher.swift`,
-  `Sources/CodexBarCore/Providers/Codex/CodexStatusProbe.swift`
+- CLI RPC: `Sources/CodexBarCore/UsageFetcher.swift`
 - Cost usage: `Sources/CodexBarCore/CostUsageFetcher.swift`,
   `Sources/CodexBarCore/PiSessionCostScanner.swift`,
   `Sources/CodexBarCore/PiSessionCostCache.swift`,

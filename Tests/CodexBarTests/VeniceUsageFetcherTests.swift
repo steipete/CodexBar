@@ -234,6 +234,121 @@ struct VenicePluginGoldenTests {
         #expect(snapshot.primary?.resetDescription == "$1.00 USD remaining")
     }
 
+    @Test(arguments: BundledPluginTestSupport.engines)
+    func `inference keys fall back to the key balance when billing needs an admin key`(
+        engine: ProviderPluginEngineKind) async throws
+    {
+        let transport = ProviderHTTPTransportHandler { request in
+            switch request.url?.absoluteString {
+            case "https://api.venice.ai/api/v1/billing/balance":
+                return try Self.response(request: request, status: 401, body: #"{"error":"Admin API key required"}"#)
+            case "https://api.venice.ai/api/v1/api_keys/rate_limits":
+                #expect(request.value(forHTTPHeaderField: "Authorization") == "Bearer venice-test")
+                return try Self.response(request: request, body: """
+                {"data":{"accessPermitted":true,"apiTier":{"id":"paid","isCharged":true},
+                "balances":{"USD":12.5,"DIEM":0,"BUNDLED_CREDITS":0},"keyExpiration":null,"rateLimits":[]}}
+                """)
+            default:
+                Issue.record("Unexpected request: \(request.url?.absoluteString ?? "nil")")
+                return try Self.response(request: request, status: 404, body: "{}")
+            }
+        }
+        let runtime = try BundledPluginTestSupport.runtime("venice", engine: engine, transport: transport)
+        let snapshot = try await runtime.fetchUsage(secrets: ["VENICE_API_KEY": "venice-test"])
+        #expect(snapshot.primary?.usedPercent == 0)
+        #expect(snapshot.primary?.resetDescription == "$12.50 USD remaining")
+    }
+
+    @Test
+    func `key balance fallback reports blocked access as exhausted`() async throws {
+        let transport = ProviderHTTPTransportHandler { request in
+            if request.url?.path == "/api/v1/billing/balance" {
+                return try Self.response(request: request, status: 401, body: "{}")
+            }
+            return try Self.response(request: request, body: """
+            {"data":{"accessPermitted":false,"balances":{"USD":0,"DIEM":3.5}}}
+            """)
+        }
+        let runtime = try ProviderPluginRuntime(bundledPlugin: "venice", transport: transport)
+        let snapshot = try await runtime.fetchUsage(secrets: ["VENICE_API_KEY": "venice-test"])
+        #expect(snapshot.primary?.usedPercent == 100)
+        #expect(snapshot.primary?.resetDescription == "DIEM 3.50")
+    }
+
+    @Test
+    func `blocked fallback keys keep a USD-only balance`() async throws {
+        let transport = ProviderHTTPTransportHandler { request in
+            if request.url?.path == "/api/v1/billing/balance" {
+                return try Self.response(request: request, status: 401, body: "{}")
+            }
+            return try Self.response(request: request, body: """
+            {"data":{"accessPermitted":false,"balances":{"USD":12.5,"DIEM":0}}}
+            """)
+        }
+        let runtime = try ProviderPluginRuntime(bundledPlugin: "venice", transport: transport)
+        let snapshot = try await runtime.fetchUsage(secrets: ["VENICE_API_KEY": "venice-test"])
+        #expect(snapshot.primary?.usedPercent == 100)
+        #expect(snapshot.primary?.resetDescription?.contains("12.50") == true)
+        #expect(snapshot.primary?.resetDescription?.contains("DIEM") == false)
+    }
+
+    @Test
+    func `blocked fallback keys keep a negative USD balance`() async throws {
+        let transport = ProviderHTTPTransportHandler { request in
+            if request.url?.path == "/api/v1/billing/balance" {
+                return try Self.response(request: request, status: 401, body: "{}")
+            }
+            return try Self.response(request: request, body: """
+            {"data":{"accessPermitted":false,"balances":{"USD":-0.25,"DIEM":0}}}
+            """)
+        }
+        let runtime = try ProviderPluginRuntime(bundledPlugin: "venice", transport: transport)
+        let snapshot = try await runtime.fetchUsage(secrets: ["VENICE_API_KEY": "venice-test"])
+        #expect(snapshot.primary?.usedPercent == 100)
+        #expect(snapshot.primary?.resetDescription == "-$0.25")
+    }
+
+    @Test(arguments: [429, 503])
+    func `fallback service errors report the fallback status`(status: Int) async throws {
+        let transport = ProviderHTTPTransportHandler { request in
+            if request.url?.path == "/api/v1/billing/balance" {
+                return try Self.response(request: request, status: 401, body: "{}")
+            }
+            return try Self.response(request: request, status: status, body: #"{"error":"unavailable"}"#)
+        }
+        let runtime = try ProviderPluginRuntime(bundledPlugin: "venice", transport: transport)
+        await #expect {
+            _ = try await runtime.fetchUsage(secrets: ["VENICE_API_KEY": "venice-test"])
+        } throws: { error in
+            String(describing: error).contains("Venice API error: HTTP \(status)")
+        }
+    }
+
+    @Test
+    func `rejected keys still report the billing status`() async throws {
+        let transport = ProviderHTTPTransportHandler { request in
+            try Self.response(request: request, status: 401, body: "{}")
+        }
+        let runtime = try ProviderPluginRuntime(bundledPlugin: "venice", transport: transport)
+        await #expect {
+            _ = try await runtime.fetchUsage(secrets: ["VENICE_API_KEY": "venice-test"])
+        } throws: { error in
+            String(describing: error).contains("Venice API error: HTTP 401")
+        }
+    }
+
+    @Test
+    func `server errors do not fall back to the key balance`() async throws {
+        let transport = ProviderHTTPTransportHandler { request in
+            #expect(request.url?.path == "/api/v1/billing/balance")
+            return try Self.response(request: request, status: 500, body: "{}")
+        }
+        let runtime = try ProviderPluginRuntime(bundledPlugin: "venice", transport: transport)
+        await #expect(throws: ProviderPluginError.self) {
+            _ = try await runtime.fetchUsage(secrets: ["VENICE_API_KEY": "venice-test"])
+        }
+    }
+
     static func fetch(_ body: String) async throws -> UsageSnapshot {
         let runtime = try ProviderPluginRuntime(
             bundledPlugin: "venice",
@@ -247,11 +362,15 @@ struct VenicePluginGoldenTests {
         }
     }
 
-    private static func response(request: URLRequest, body: String) throws -> (Data, URLResponse) {
+    private static func response(
+        request: URLRequest,
+        status: Int = 200,
+        body: String) throws -> (Data, URLResponse)
+    {
         let url = try #require(request.url)
         let response = try #require(HTTPURLResponse(
             url: url,
-            statusCode: 200,
+            statusCode: status,
             httpVersion: nil,
             headerFields: ["Content-Type": "application/json"]))
         return (Data(body.utf8), response)

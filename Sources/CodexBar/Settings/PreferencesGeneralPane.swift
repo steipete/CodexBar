@@ -176,7 +176,14 @@ struct GeneralPane: View {
 
             Section {
                 LabeledContent(L("open_menu_shortcut_title")) {
-                    OpenMenuShortcutRecorder()
+                    GlobalShortcutRecorder(name: .openMenu)
+                }
+                LabeledContent {
+                    GlobalShortcutRecorder(name: .cycleProvider)
+                } label: {
+                    SettingsRowLabel(
+                        L("cycle_provider_shortcut_title"),
+                        subtitle: L("cycle_provider_shortcut_subtitle"))
                 }
             } header: {
                 Text(L("section_keyboard_shortcut"))

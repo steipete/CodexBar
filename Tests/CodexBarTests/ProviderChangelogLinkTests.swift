@@ -62,7 +62,6 @@ struct ProviderChangelogLinkTests {
         return MenuDescriptor.build(
             provider: provider,
             store: store,
-            settings: settings,
             account: fetcher.loadAccountInfo(),
             updateReady: false,
             includeContextualActions: true)

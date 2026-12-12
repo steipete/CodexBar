@@ -29,19 +29,7 @@ public enum AbacusCookieImporter {
     /// substring match would otherwise accept it (e.g. "csrftoken").
     private static let excludedCookiePrefixes = ["csrf", "_ga", "_gid", "tracking", "analytics"]
 
-    public struct SessionInfo: Sendable {
-        public let cookies: [HTTPCookie]
-        public let sourceLabel: String
-
-        public init(cookies: [HTTPCookie], sourceLabel: String) {
-            self.cookies = cookies
-            self.sourceLabel = sourceLabel
-        }
-
-        public var cookieHeader: String {
-            self.cookies.map { "\($0.name)=\($0.value)" }.joined(separator: "; ")
-        }
-    }
+    public typealias SessionInfo = BrowserCookieImportSupport.SessionInfo<AbacusCookieImporter>
 
     /// Returns all candidate sessions across browsers/profiles, ordered by
     /// import priority.  Callers should try each in turn so that a stale

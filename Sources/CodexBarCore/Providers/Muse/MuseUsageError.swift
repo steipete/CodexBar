@@ -18,9 +18,7 @@ public enum MuseUsageError: LocalizedError, Sendable, Equatable {
             "Muse Code login is stored in Keychain. Check Disable Keychain access in Settings → Advanced, "
                 + "then refresh."
         case .keychainAccessNotGranted:
-            "Muse Code credentials are in Keychain, but CodexBar is not allowed to read them. "
-                + "In Keychain Access, open “\(MuseCredentials.keychainService)” → Access Control, "
-                + "add CodexBar (for CLI use, also Contents/Helpers/CodexBarCLI in CodexBar.app), then refresh."
+            "Muse Code credentials are in Keychain, but CodexBar is not allowed to read them."
         case .keychainUnavailable:
             "Muse Code credentials could not be read from Keychain right now. "
                 + "If the login Keychain is locked, unlock it, then refresh."

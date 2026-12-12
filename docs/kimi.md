@@ -72,9 +72,12 @@ the 5-hour, weekly, and monthly Total usage windows they provide. When reliable 
 the same duration and reset time (within two seconds), the more-exhausted reading wins, even when a
 monthly pool is present or weekly counts are absent. Equal readings retain the ratio pool's precision
 and metadata; mismatched or unknown reset periods never borrow counts. Missing windows stay absent,
-and ratio percentages do not imply request counts. The monthly Total usage pool is available directly
-from the Code API in the menu and CLI output, without requiring browser authentication; optional web
-enrichment cannot replace it. Legacy rate-limit counts remain available when no 5-hour ratio is reported.
+and ratio percentages do not imply request counts. The monthly Total usage pool appears in the menu and
+CLI output whenever the Code API reports it (`limit_month_total`) or a web session supplies it; the API
+pool needs no browser session, and optional web enrichment cannot replace a reported API pool. When
+neither source reports the pool, the menu card says Total usage is unavailable and points to signing in
+through a browser or the Kimi Desktop app, instead of implying that the Code windows are all that
+remains. Legacy rate-limit counts remain available when no 5-hour ratio is reported.
 Numeric legacy fields outside the integer range decode safely; unusable request counts do not create quota windows.
 
 ### Method 2: Kimi Code CLI
@@ -300,6 +303,14 @@ All tiers have a rate limit of 200 requests per 5 hours.
 
 ### "Failed to parse Kimi usage data"
 - The API response format may have changed. Please report this issue.
+
+### "Total usage is unavailable"
+- The shared monthly pool is neither in the Code API response (`limit_month_total`) nor available from a web
+  session, so CodexBar cannot say how much of it remains. The Code windows can read as fully available while
+  requests are still refused by the monthly limit.
+- Add a Kimi session so the pool is reported: sign in to Kimi Desktop, or set Cookie source to Manual and paste
+  the `kimi-auth` token from a signed-in browser.
+- An API key alone cannot read the web membership statistics; those endpoints accept only a `kimi-auth` web token.
 
 ## Implementation
 

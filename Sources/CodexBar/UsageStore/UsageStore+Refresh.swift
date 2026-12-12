@@ -363,7 +363,7 @@ extension UsageStore {
         self.diagnostics[provider.instanceID] = nil
         let claudeAuthStateBeforeFetch = claudeActiveAccountIdentitySourceEligible
             ? await Self.captureClaudeRefreshAuthState(
-                environment: fetchContext.env)
+                environment: fetchContext.env, invalidatingCredentialsCache: true)
             : nil
         let priorTokenAccountSnapshot = self.tokenAccountSnapshot(provider: provider, account: tokenAccount)
         let descriptor = spec.descriptor
@@ -499,7 +499,7 @@ extension UsageStore {
                 oauthHistoryPersistentRefHash: nil,
                 oauthActiveAccountObservation: .changed)
         }
-        let historyAccountState = await Self.captureClaudeHistoryAccountState(environment: input.environment)
+        let historyAccountState = await Self.captureClaudeRefreshAuthState(environment: input.environment)
         guard self.isCurrentProviderRefreshGeneration(input.provider, generation: input.generation) else {
             return ClaudeRefreshReconciliation(
                 disposition: .discard,
@@ -507,10 +507,7 @@ extension UsageStore {
                 oauthActiveAccountObservation: .changed)
         }
         let fingerprintAfterFetch = historyAccountState.fingerprintToken
-        let authChangedDuringFetch = Self.claudeAuthChangedDuringFetch(
-            provider: input.provider,
-            beforeFetch: input.beforeFetch,
-            afterFetchFingerprintToken: fingerprintAfterFetch)
+        let authChangedDuringFetch = fingerprintAfterFetch != input.beforeFetch?.fingerprintToken
         let shouldTrackActiveAccount = Self.shouldReconcileClaudeActiveAccountIdentity(
             sourceEligible: input.activeAccountIdentitySourceEligible,
             dataSource: input.dataSource,
@@ -544,9 +541,8 @@ extension UsageStore {
         let activeAccountChangedDuringFetchForOutcome =
             activeAccountChangedDuringFetch && !successfulOAuthHasIndependentAuthority
         let credentialsChanged = shouldTrackActiveAccount && !successfulOAuthHasIndependentAuthority && (
-            Self.claudeCredentialsChanged(
-                beforeFetch: input.beforeFetch,
-                changedDuringFetch: authChangedDuringFetch) || activeAccountReconciliation.changed)
+            input.beforeFetch?.credentialsFileChanged == true || authChangedDuringFetch
+                || activeAccountReconciliation.changed)
         let activeAccountMismatch = successfulOAuth && successfulOAuthCredentialOwner == .claudeCLI && (
             activeAccountChangedDuringFetch || activeAccountReconciliation.changedFromPersistedIdentity)
         let quarantinedCredentialsFile = if successfulOAuthCredentialOwner == .claudeCLI {
@@ -581,7 +577,7 @@ extension UsageStore {
             beforeFetch: input.beforeFetch,
             afterFetchFingerprintToken: fingerprintAfterFetch,
             afterFetchPersistentRefHash: historyAccountState.keychainPersistentRefHash,
-            accountStateWasStable: historyAccountState.wasStable)
+            accountStateWasStable: historyAccountState.accountStateWasStable)
         let activeAccountObservation = Self.claudeOAuthActiveAccountObservation(
             beforeFetch: input.beforeFetch,
             afterFetch: historyAccountState)
@@ -602,7 +598,7 @@ extension UsageStore {
             disposition: disposition,
             oauthHistoryPersistentRefHash: persistentRefHash,
             oauthActiveAccountObservation: activeAccountObservation,
-            credentialFingerprint: historyAccountState.wasStable &&
+            credentialFingerprint: historyAccountState.accountStateWasStable &&
                 input.beforeFetch?.fingerprintToken == fingerprintAfterFetch && fingerprintAfterFetch != "none"
                 ? fingerprintAfterFetch : nil)
     }
@@ -751,7 +747,9 @@ extension UsageStore {
             claudeOAuthActiveAccountObservation: context.claudeOAuthActiveAccountObservation,
             isClaudeOAuthSample: isClaudeOAuthSample,
             codexLimitResetOwnerKey: context.codexLimitResetOwnerKey,
-            sessionRestoredNotificationPending: publication.sessionRestored)
+            sessionRestoredNotificationPending: publication.sessionRestored,
+            // Cached sources retain their capture time; the history merger skips identical observations.
+            now: result.observedAt ?? Date())
         guard self.isCurrentProviderRefreshGeneration(provider, generation: context.generation) else { return }
         if let runtime = self.providerRuntimes[provider.instanceID] {
             let runtimeContext = ProviderRuntimeContext(
@@ -939,22 +937,6 @@ extension UsageStore {
         let accountStateWasStable: Bool
     }
 
-    private struct ClaudeHistoryAccountState {
-        let fingerprintToken: String
-        let keychainPersistentRefHash: String?
-        let activeAccountUuid: String?
-        let activeAccountIdentity: String?
-        let wasStable: Bool
-    }
-
-    private nonisolated static func claudeCredentialsChanged(
-        beforeFetch: ClaudeRefreshAuthState?,
-        changedDuringFetch: Bool) -> Bool
-    {
-        beforeFetch?.credentialsFileChanged == true ||
-            changedDuringFetch
-    }
-
     nonisolated static func shouldTrackClaudeActiveAccountIdentity(
         provider: UsageProvider,
         dataSource: ClaudeUsageDataSource?,
@@ -1103,21 +1085,13 @@ extension UsageStore {
         return priorAuthority != currentAuthority
     }
 
-    private nonisolated static func claudeAuthChangedDuringFetch(
-        provider: UsageProvider,
-        beforeFetch: ClaudeRefreshAuthState?,
-        afterFetchFingerprintToken: String?) -> Bool
-    {
-        // Provider-specific by design: Claude credential fingerprints invalidate results produced by an old OAuth key.
-        provider == .claude && afterFetchFingerprintToken != beforeFetch?.fingerprintToken
-    }
-
     private nonisolated static func captureClaudeRefreshAuthState(
-        environment: [String: String]) async -> ClaudeRefreshAuthState
+        environment: [String: String],
+        invalidatingCredentialsCache: Bool = false) async -> ClaudeRefreshAuthState
     {
         await withTaskGroup(of: ClaudeRefreshAuthState.self, returning: ClaudeRefreshAuthState.self) { group in
             group.addTask {
-                let credentialsFileChanged = ClaudeOAuthCredentialsStore
+                let credentialsFileChanged = invalidatingCredentialsCache && ClaudeOAuthCredentialsStore
                     .invalidateCacheIfCredentialsFileChanged(environment: environment)
                 let fingerprintBefore = ClaudeOAuthCredentialsStore
                     .currentCredentialsFileFingerprintWithoutPromptForAuthGate(environment: environment) ?? "none"
@@ -1127,39 +1101,14 @@ extension UsageStore {
                 }
                 let fingerprintAfter = ClaudeOAuthCredentialsStore
                     .currentCredentialsFileFingerprintWithoutPromptForAuthGate(environment: environment) ?? "none"
-                let accountStateWasStable = fingerprintBefore == fingerprintAfter
+                let wasStable = fingerprintBefore == fingerprintAfter
                 return ClaudeRefreshAuthState(
                     fingerprintToken: fingerprintAfter,
                     credentialsFileChanged: credentialsFileChanged,
                     keychainPersistentRefHash: nil,
                     activeAccountUuid: activeAccountUuid,
                     activeAccountIdentity: activeAccountIdentity,
-                    accountStateWasStable: accountStateWasStable)
-            }
-            return await group.next()!
-        }
-    }
-
-    private nonisolated static func captureClaudeHistoryAccountState(
-        environment: [String: String]) async -> ClaudeHistoryAccountState
-    {
-        await withTaskGroup(of: ClaudeHistoryAccountState.self, returning: ClaudeHistoryAccountState.self) { group in
-            group.addTask {
-                let fingerprintBefore = ClaudeOAuthCredentialsStore
-                    .currentCredentialsFileFingerprintWithoutPromptForAuthGate(environment: environment) ?? "none"
-                let activeAccountUuid = Self.activeClaudeAccountUuid(environment: environment)
-                let activeAccountIdentity = activeAccountUuid.map {
-                    Self.claudeAccountIdentity($0, environment: environment)
-                }
-                let fingerprintAfter = ClaudeOAuthCredentialsStore
-                    .currentCredentialsFileFingerprintWithoutPromptForAuthGate(environment: environment) ?? "none"
-                let wasStable = fingerprintBefore == fingerprintAfter
-                return ClaudeHistoryAccountState(
-                    fingerprintToken: fingerprintAfter,
-                    keychainPersistentRefHash: nil,
-                    activeAccountUuid: activeAccountUuid,
-                    activeAccountIdentity: activeAccountIdentity,
-                    wasStable: wasStable)
+                    accountStateWasStable: wasStable)
             }
             return await group.next()!
         }
@@ -1167,12 +1116,12 @@ extension UsageStore {
 
     private nonisolated static func claudeOAuthActiveAccountObservation(
         beforeFetch: ClaudeRefreshAuthState?,
-        afterFetch: ClaudeHistoryAccountState?) -> ClaudeOAuthActiveAccountObservation
+        afterFetch: ClaudeRefreshAuthState?) -> ClaudeOAuthActiveAccountObservation
     {
         guard let beforeFetch,
               beforeFetch.accountStateWasStable,
               let afterFetch,
-              afterFetch.wasStable,
+              afterFetch.accountStateWasStable,
               beforeFetch.activeAccountIdentity == afterFetch.activeAccountIdentity
         else {
             return .changed
@@ -1232,12 +1181,13 @@ extension UsageStore {
                 activeAccountUuid: nil,
                 activeAccountIdentity: identityBeforeFetch,
                 accountStateWasStable: beforeFetchWasStable),
-            afterFetch: ClaudeHistoryAccountState(
+            afterFetch: ClaudeRefreshAuthState(
                 fingerprintToken: "after",
+                credentialsFileChanged: false,
                 keychainPersistentRefHash: "after-ref",
                 activeAccountUuid: nil,
                 activeAccountIdentity: identityAfterFetch,
-                wasStable: afterFetchWasStable))
+                accountStateWasStable: afterFetchWasStable))
     }
     #endif
 

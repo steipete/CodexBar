@@ -7,6 +7,55 @@ import Testing
 
 @Suite(ClaudeOAuthDefaultsFixtures())
 struct ClaudeOAuthResetCreditsTests {
+    @Test(arguments: ["native", "homebrew", "npm", "npm-native", "unknown"])
+    func `OAuth reads available installation metadata without launching Claude`(installation: String) async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let relativePath = switch installation {
+        case "native": "claude/versions/9.9.9"
+        case "homebrew": "Caskroom/claude-code/9.9.9/claude"
+        case "npm-native": "node_modules/@anthropic-ai/claude-code/bin/claude.exe"
+        case "unknown": "unrecognized/claude"
+        default: "node_modules/@anthropic-ai/claude-code/cli.js"
+        }
+        let binary = root.appendingPathComponent(relativePath)
+        try FileManager.default.createDirectory(
+            at: binary.deletingLastPathComponent(),
+            withIntermediateDirectories: true)
+        let marker = root.appendingPathComponent("unexpected-launch")
+        try "#!/bin/sh\ntouch '\(marker.path)'\necho '9.9.9 (Claude Code)'\n"
+            .write(to: binary, atomically: true, encoding: .utf8)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: binary.path)
+        if installation.hasPrefix("npm") {
+            let packageRoot = installation == "npm-native"
+                ? binary.deletingLastPathComponent().deletingLastPathComponent() : binary.deletingLastPathComponent()
+            try Data(#"{"name":"@anthropic-ai/claude-code","version":"9.9.9"}"#.utf8)
+                .write(to: packageRoot.appendingPathComponent("package.json"))
+        }
+        let launcher = root.appendingPathComponent("launcher")
+        try FileManager.default.createSymbolicLink(at: launcher, withDestinationURL: binary)
+        let transport = ProviderHTTPTransportStub { request in
+            let url = try #require(request.url)
+            let accepted = request.value(forHTTPHeaderField: "User-Agent") == "claude-cli/9.9.9 (external, cli)"
+            let block = accepted ? Self.eligibleBlock
+                : #"{"eligible":false,"ineligible_reason":"cli_version","grants":[]}"#
+            return try (Data(Self.payload(block: block).utf8), #require(HTTPURLResponse(
+                url: url, statusCode: 200, httpVersion: nil, headerFields: nil)))
+        }
+        let usage = try await ProviderInteractionContext.$current.withValue(.userInitiated) {
+            try await ClaudeOAuthUsageFetcher.fetchUsage(
+                accessToken: "synthetic-installation-\(installation)",
+                detectClaudeVersion: false,
+                environment: ["CLAUDE_CLI_PATH": launcher.path],
+                transport: transport)
+        }
+        let expectedCount: Int? = installation == "unknown" ? nil : 2
+        #expect(usage.resetStatus?.snapshot(updatedAt: Date())?.expirations.count == expectedCount)
+        #expect(usage.fiveHour?.utilization == 12)
+        #expect(await transport.requests().count == 1)
+        #expect(!FileManager.default.fileExists(atPath: marker.path))
+    }
+
     @Test
     func `OAuth requests reset inventory without suppressing spend or changing authentication`() async throws {
         let transport = ProviderHTTPTransportStub { request in
@@ -23,7 +72,10 @@ struct ClaudeOAuthResetCreditsTests {
                 url: url, statusCode: 200, httpVersion: nil, headerFields: nil)))
         }
         let usage = try await ClaudeOAuthUsageFetcher.fetchUsage(
-            accessToken: "synthetic-reset-token", detectClaudeVersion: false, transport: transport)
+            accessToken: "synthetic-reset-token",
+            detectClaudeVersion: false,
+            environment: ["CLAUDE_CLI_PATH": "/bin/sh"],
+            transport: transport)
         #expect(usage.extraUsage?.usedCredits == 300)
         #expect(usage.resetStatus?.snapshot(updatedAt: Date())?.expirations.count == 2)
     }
@@ -47,7 +99,10 @@ struct ClaudeOAuthResetCreditsTests {
                     headerFields: nil)))
         }
         let usage = try await ClaudeOAuthUsageFetcher.fetchUsage(
-            accessToken: "synthetic-unsupported-query", detectClaudeVersion: false, transport: transport)
+            accessToken: "synthetic-unsupported-query",
+            detectClaudeVersion: false,
+            environment: ["CLAUDE_CLI_PATH": "/bin/sh"],
+            transport: transport)
         let requests = await transport.requests()
         #expect(requests.map { $0.url?.query } == ["cedar_ember=1", nil])
         #expect(requests.allSatisfy {

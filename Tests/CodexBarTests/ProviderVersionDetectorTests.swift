@@ -168,8 +168,7 @@ final class ProviderVersionDetectorTests: XCTestCase {
                 ClaudeOAuthKeychainPromptPreference.withTaskOverrideForTesting(.onlyOnUserAction) {
                     ProviderInteractionContext.$current.withValue(.background) {
                         ClaudeOAuthUsageFetcher._userAgentForTesting(
-                            detectClaudeVersion: true,
-                            versionDetector: { ProviderVersionDetector.claudeVersion(environment: [:]) })
+                            versionString: ProviderVersionDetector.claudeVersion(environment: [:]))
                     }
                 }
             }

@@ -774,30 +774,6 @@ struct ClaudeOAuthTests {
     }
 
     @Test
-    func `oauth usage fallback user agent skips version detector`() {
-        var detectionCount = 0
-        let fallback = ClaudeOAuthUsageFetcher._userAgentForTesting(
-            detectClaudeVersion: false,
-            versionDetector: {
-                detectionCount += 1
-                return "2.1.70 (Claude Code)"
-            })
-
-        #expect(fallback == "claude-code/2.1.0")
-        #expect(detectionCount == 0)
-
-        let detected = ClaudeOAuthUsageFetcher._userAgentForTesting(
-            detectClaudeVersion: true,
-            versionDetector: {
-                detectionCount += 1
-                return "2.1.70 (Claude Code)"
-            })
-
-        #expect(detected == "claude-code/2.1.70")
-        #expect(detectionCount == 1)
-    }
-
-    @Test
     func `skips extra usage when disabled`() throws {
         let json = """
         {

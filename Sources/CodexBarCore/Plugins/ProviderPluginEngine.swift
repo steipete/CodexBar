@@ -107,19 +107,31 @@ enum ProviderPluginEngineFactory {
 protocol ProviderPluginEngine: AnyObject, Sendable {
     var manifest: ProviderPluginManifest { get }
 
-    // swiftlint:disable:next function_parameter_count
     func fetch(
-        settings: [String: String],
-        secrets: [String: String],
-        now: Date,
-        timeZone: TimeZone,
-        contextOptions: ProviderPluginContextOptions,
-        cookieResolver: ProviderPluginRuntime.CookieResolver?,
-        instanceCookieResolver: ProviderPluginRuntime.InstanceCookieResolver?,
+        _ input: ProviderPluginFetchInput,
         completion: @escaping @Sendable (Result<ProviderPluginResult, Error>) -> Void)
 
     func globalType(of name: String) throws -> String
     func requestInterrupt()
+}
+
+struct ProviderPluginFetchInput: Sendable {
+    let settings: [String: String]
+    let secrets: [String: String]
+    let now: Date
+    let timeZone: TimeZone
+    let contextOptions: ProviderPluginContextOptions
+    let cookieResolver: ProviderPluginRuntime.CookieResolver?
+    let instanceCookieResolver: ProviderPluginRuntime.InstanceCookieResolver?
+
+    var timeZoneIdentifier: String {
+        if self.timeZone.secondsFromGMT() == 0,
+           ["GMT", "Etc/GMT", "Etc/UTC", "UTC"].contains(self.timeZone.identifier)
+        {
+            return "UTC"
+        }
+        return self.timeZone.identifier
+    }
 }
 
 protocol ProviderPluginValue {

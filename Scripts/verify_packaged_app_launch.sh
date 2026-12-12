@@ -249,7 +249,8 @@ log "Launch smoke check: running packaged binary with ${ROOT} unreadable for ${S
 (
   cd "$SMOKE_DIR"
   exec sandbox-exec -p "$SANDBOX_PROFILE" "${SMOKE_ENV[@]}" "$SMOKE_BIN" \
-    -iCloudSyncEnabled NO -debugDisableKeychainAccess YES -SUEnableAutomaticChecks NO -SUAutomaticallyUpdate NO
+    -iCloudSyncEnabled NO -debugDisableKeychainAccess YES -SUEnableAutomaticChecks NO -SUAutomaticallyUpdate NO \
+    --allow-multiple-instances
 ) >"$SMOKE_LOG" 2>&1 &
 SMOKE_PID=$!
 

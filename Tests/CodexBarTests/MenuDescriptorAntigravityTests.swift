@@ -6,16 +6,9 @@ import Testing
 @MainActor
 struct MenuDescriptorAntigravityTests {
     @Test
-    func `antigravity identity only snapshot shows limits unavailable`() throws {
+    func `antigravity identity only snapshot shows limits unavailable`() {
         let suite = "MenuDescriptorAntigravityTests-unavailable"
-        let defaults = try #require(UserDefaults(suiteName: suite))
-        defaults.removePersistentDomain(forName: suite)
-
-        let settings = SettingsStore(
-            userDefaults: defaults,
-            configStore: testConfigStore(suiteName: suite),
-            zaiTokenStore: NoopZaiTokenStore(),
-            syntheticTokenStore: NoopSyntheticTokenStore())
+        let settings = testSettingsStore(suiteName: suite, userDefaults: InMemoryUserDefaults())
         settings.statusChecksEnabled = false
 
         let store = UsageStore(
@@ -33,35 +26,14 @@ struct MenuDescriptorAntigravityTests {
                 loginMethod: "Paid"))
         store._setSnapshotForTesting(snapshot, provider: .antigravity)
 
-        let descriptor = MenuDescriptor.build(
-            provider: .antigravity,
-            store: store,
-            settings: settings,
-            account: AccountInfo(email: nil, plan: nil),
-            updateReady: false,
-            includeContextualActions: false)
-
-        let lines = descriptor.sections
-            .flatMap(\.entries)
-            .compactMap { entry -> String? in
-                guard case let .text(text, _) = entry else { return nil }
-                return text
-            }
-
-        #expect(lines.contains("Limits not available"))
+        let model = store.menuCardModel(for: .antigravity)
+        #expect(model.placeholder == "Limits not available")
     }
 
     @Test
-    func `antigravity menu does not add unavailable notes for missing families`() throws {
+    func `antigravity menu does not add unavailable notes for missing families`() {
         let suite = "MenuDescriptorAntigravityTests-missing-gemini"
-        let defaults = try #require(UserDefaults(suiteName: suite))
-        defaults.removePersistentDomain(forName: suite)
-
-        let settings = SettingsStore(
-            userDefaults: defaults,
-            configStore: testConfigStore(suiteName: suite),
-            zaiTokenStore: NoopZaiTokenStore(),
-            syntheticTokenStore: NoopSyntheticTokenStore())
+        let settings = testSettingsStore(suiteName: suite, userDefaults: InMemoryUserDefaults())
         settings.statusChecksEnabled = false
 
         let store = UsageStore(
@@ -84,39 +56,18 @@ struct MenuDescriptorAntigravityTests {
                 loginMethod: "Pro"))
         store._setSnapshotForTesting(snapshot, provider: .antigravity)
 
-        let descriptor = MenuDescriptor.build(
-            provider: .antigravity,
-            store: store,
-            settings: settings,
-            account: AccountInfo(email: nil, plan: nil),
-            updateReady: false,
-            includeContextualActions: false)
-
-        let lines = descriptor.sections
-            .flatMap(
-                \.entries)
-            .compactMap { entry -> String? in
-                guard case let .text(text, _) = entry else { return nil }
-                return text
-            }
-
-        #expect(!lines.contains("Gemini Pro unavailable."))
-        #expect(!lines.contains("Gemini Flash unavailable."))
-        #expect(!lines.contains("Limits not available"))
+        let model = store.menuCardModel(for: .antigravity)
+        #expect(model.metrics.count == 1)
+        #expect(model.usageNotes.isEmpty)
+        #expect(model.placeholder == nil)
     }
 
     @Test
-    func `antigravity descriptor does not render session pace for weekly primary window`() throws {
+    func `antigravity weekly primary uses weekly pace`() throws {
         let suite = "MenuDescriptorAntigravityTests-weekly-primary-pace"
-        let defaults = try #require(UserDefaults(suiteName: suite))
-        defaults.removePersistentDomain(forName: suite)
-
-        let settings = SettingsStore(
-            userDefaults: defaults,
-            configStore: testConfigStore(suiteName: suite),
-            zaiTokenStore: NoopZaiTokenStore(),
-            syntheticTokenStore: NoopSyntheticTokenStore())
+        let settings = testSettingsStore(suiteName: suite, userDefaults: InMemoryUserDefaults())
         settings.statusChecksEnabled = false
+        settings.paceVisible = true
 
         let store = UsageStore(
             fetcher: UsageFetcher(environment: [:]),
@@ -138,21 +89,8 @@ struct MenuDescriptorAntigravityTests {
                 loginMethod: "Pro"))
         store._setSnapshotForTesting(snapshot, provider: .antigravity)
 
-        let descriptor = MenuDescriptor.build(
-            provider: .antigravity,
-            store: store,
-            settings: settings,
-            account: AccountInfo(email: nil, plan: nil),
-            updateReady: false,
-            includeContextualActions: false)
-
-        let lines = descriptor.sections
-            .flatMap(\.entries)
-            .compactMap { entry -> String? in
-                guard case let .text(text, _) = entry else { return nil }
-                return text
-            }
-
-        #expect(!lines.contains { $0.hasPrefix("Pace:") })
+        let model = store.menuCardModel(for: .antigravity)
+        let metric = try #require(model.metrics.first)
+        #expect(metric.pacePercent != nil)
     }
 }

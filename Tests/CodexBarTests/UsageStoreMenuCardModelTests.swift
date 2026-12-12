@@ -24,7 +24,7 @@ struct UsageStoreMenuCardModelTests {
                 let settings = store.menuCardModel(for: .claude, context: .settings)
                 let message = try #require(store.userFacingError(for: .claude))
                 let pane = ProvidersPane(settings: store.settings, store: store)
-                let preview = try #require(pane._test_providerErrorDisplay(for: .claude)?.preview)
+                let preview = try #require(pane.providerErrorDisplay(.claude)?.preview)
                 for text in [settings.subtitleText, message, preview] {
                     #expect(text.components(separatedBy: "Showing last-known usage").count == 2)
                 }
@@ -58,6 +58,30 @@ struct UsageStoreMenuCardModelTests {
         let recovered = store.menuCardModel(for: .mistral)
         #expect(recovered.subtitleText == "Fallback succeeded")
         #expect(!recovered.showsRetainedMeasurement)
+    }
+
+    @Test(arguments: [false, true], [false, true])
+    func `Nous menu only warns when the stored portal host was rejected`(
+        verbose: Bool,
+        rejectedHost: Bool) async throws
+    {
+        let result = try await NousPluginTests.fetchWithStoredCredential(
+            runtime: .app,
+            verbose: verbose,
+            storedHost: rejectedHost ? "stored.example" : "portal.nousresearch.com")
+        let store = self.makeStore(environment: [NousSettingsReader.accessTokenEnvironmentKey: "fixture-token"])
+        store.snapshots[.nous] = result.usage
+        store.diagnostics[.nous] = result.diagnostic
+
+        let model = store.menuCardModel(for: .nous)
+        #expect(result.usage.primary?.usedPercent == 75)
+        #expect((model.subtitleStyle == .error) == rejectedHost)
+        if rejectedHost {
+            #expect(model.subtitleText.contains("rejectedStoredHost=stored.example"))
+        } else {
+            #expect(result.diagnostic == nil)
+            #expect(!model.subtitleText.contains("credential=hermes"))
+        }
     }
 
     @Test
@@ -247,6 +271,26 @@ struct UsageStoreMenuCardModelTests {
     }
 
     @Test
+    func `Antigravity statusLine menu preserves idle family filtering`() throws {
+        let store = self.makeStore()
+        let env = try GeminiTestEnvironment()
+        defer { env.cleanup() }
+        let url = AntigravityStatusLine.fileURL(home: env.homeURL)
+        let event = Data(#"""
+        {"quota":{"gemini-5h":{"remaining_fraction":1},"gemini-weekly":{"remaining_fraction":0.91},
+                  "3p-5h":{"remaining_fraction":1},"3p-weekly":{"remaining_fraction":1}}}
+        """#.utf8)
+        try AntigravityStatusLine.capture(event, at: Date(), to: url)
+        store.snapshots[.antigravity] = try AntigravityStatusLine.read(from: url).usage()
+
+        #expect(store.menuCardModel(for: .antigravity).metrics.count == 2)
+        store.settings.antigravityUsageDataSource = .statusline
+        #expect(store.menuCardModel(for: .antigravity).metrics.map(\.id) == [
+            "antigravity-quota-summary-gemini-5h", "antigravity-quota-summary-gemini-weekly",
+        ])
+    }
+
+    @Test
     func `menu and settings share live quota presentation preferences`() {
         let store = self.makeStore()
         store.snapshots[.claude] = self.snapshot()
@@ -323,7 +367,7 @@ struct UsageStoreMenuCardModelTests {
         #expect(store.planUtilizationHistoryRevision == revision)
     }
 
-    private func makeStore() -> UsageStore {
+    private func makeStore(environment: [String: String] = ProcessInfo.processInfo.environment) -> UsageStore {
         let settings = testSettingsStore(
             suiteName: "UsageStoreMenuCardModelTests",
             userDefaults: InMemoryUserDefaults(),
@@ -332,7 +376,8 @@ struct UsageStoreMenuCardModelTests {
             fetcher: UsageFetcher(environment: [:]),
             browserDetection: BrowserDetection(cacheTTL: 0),
             settings: settings,
-            startupBehavior: .testing)
+            startupBehavior: .testing,
+            environmentBase: environment)
         store._cancelPlanUtilizationHistoryLoadForTesting()
         store.planUtilizationHistory = [:]
         return store

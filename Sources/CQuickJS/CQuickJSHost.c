@@ -19,8 +19,8 @@ static uint64_t CQJSMonotonicNanoseconds(void) {
     return (uint64_t)value.tv_sec * UINT64_C(1000000000) + (uint64_t)value.tv_nsec;
 }
 
-static int CQJSInterruptHandler(JSRuntime *runtime, void *opaque) {
-    (void)runtime;
+static int CQJSInterruptHandler(JSContext *context, void *opaque) {
+    (void)context;
     CQJSWatchdog *watchdog = opaque;
     if (atomic_load_explicit(&watchdog->interrupted, memory_order_relaxed)) {
         return 1;
@@ -40,7 +40,16 @@ static JSValue CQJSHostDispatcher(
     if (watchdog == NULL || watchdog->callback == NULL) {
         return JS_ThrowInternalError(context, "QuickJS host context is unavailable");
     }
-    return watchdog->callback(watchdog->opaque, context, magic, argc, argv);
+    JSValue result = watchdog->callback(watchdog->opaque, context, magic, argc, argv);
+    if (JS_HasException(context)) {
+        JSValue exception = JS_GetException(context);
+        if (JS_IsUncatchableError(exception)) {
+            JS_FreeValue(context, result);
+            return JS_Throw(context, exception);
+        }
+        JS_Throw(context, exception);
+    }
+    return result;
 }
 
 CQJSWatchdog *CQJSWatchdogCreate(CQJSHostCallback callback, void *opaque) {
@@ -135,5 +144,11 @@ bool CQJSIsObject(JSValueConst value) {
 }
 
 JSValue CQJSThrowError(JSContext *context, const char *message) {
-    return JS_ThrowInternalError(context, "%s", message);
+    JSValue exception = JS_GetException(context);
+    if (JS_IsUncatchableError(exception)) {
+        return JS_Throw(context, exception);
+    }
+    JS_FreeValue(context, exception);
+    // Ordinary host failures must remain catchable; InternalError terminates evaluation.
+    return JS_ThrowPlainError(context, "%s", message);
 }

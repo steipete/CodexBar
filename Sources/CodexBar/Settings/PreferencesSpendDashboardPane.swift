@@ -240,21 +240,29 @@ struct SpendDashboardPane: View {
                 }
                 .disabled(self.controller.isRefreshing || !self.settings.costUsageEnabled)
             }
-            Picker(L("Time range"), selection: self.periodBinding) {
-                Text(spendDashboardDayRangeText(7)).tag(CostReportingPeriod.rolling(days: 7))
-                Text(spendDashboardDayRangeText(30)).tag(CostReportingPeriod.rolling(days: 30))
-                Text(spendDashboardDayRangeText(90)).tag(CostReportingPeriod.rolling(days: 90))
-                Text(L("Month to date")).tag(CostReportingPeriod.monthToDate)
-                Text(L("All")).tag(CostReportingPeriod.allTime)
-                if case let .rolling(days) = self.controller.selectedPeriod, ![7, 30, 90].contains(days) {
-                    Text(spendDashboardDayRangeText(days)).tag(self.controller.selectedPeriod)
-                }
+            ViewThatFits(in: .horizontal) {
+                self.rangePicker(.segmented)
+                    .fixedSize(horizontal: true, vertical: false)
+                self.rangePicker(.menu)
+                    .fixedSize()
             }
-            .labelsHidden()
-            .pickerStyle(.segmented)
-            .frame(maxWidth: 480, alignment: .leading)
-            .accessibilityIdentifier("spend-dashboard-range-picker")
         }
+    }
+
+    private func rangePicker(_ style: some PickerStyle) -> some View {
+        Picker(L("Time range"), selection: self.periodBinding) {
+            Text(spendDashboardDayRangeText(7)).tag(CostReportingPeriod.rolling(days: 7))
+            Text(spendDashboardDayRangeText(30)).tag(CostReportingPeriod.rolling(days: 30))
+            Text(spendDashboardDayRangeText(90)).tag(CostReportingPeriod.rolling(days: 90))
+            Text(L("Month to date")).tag(CostReportingPeriod.monthToDate)
+            Text(L("All")).tag(CostReportingPeriod.allTime)
+            if case let .rolling(days) = self.controller.selectedPeriod, ![7, 30, 90].contains(days) {
+                Text(spendDashboardDayRangeText(days)).tag(self.controller.selectedPeriod)
+            }
+        }
+        .labelsHidden()
+        .pickerStyle(style)
+        .accessibilityIdentifier("spend-dashboard-range-picker")
     }
 
     @ViewBuilder
@@ -754,7 +762,7 @@ struct SpendDashboardCurrencySection: View {
     }
 }
 
-private struct SpendDashboardDetailPanel: View {
+struct SpendDashboardDetailPanel: View {
     let group: SpendDashboardModel.CurrencyGroup
     let hidePersonalInfo: Bool
     var supportsCodexDetails = false
@@ -764,16 +772,12 @@ private struct SpendDashboardDetailPanel: View {
         SpendDashboardPanel {
             VStack(alignment: .leading, spacing: 10) {
                 if self.availableSections.count > 1 {
-                    Picker(L("Usage & Spend"), selection: self.normalizedSelection) {
-                        ForEach(self.availableSections) { section in
-                            Text(section.title).tag(section)
-                        }
+                    ViewThatFits(in: .horizontal) {
+                        self.sectionPicker(.segmented)
+                            .fixedSize(horizontal: true, vertical: false)
+                        self.sectionPicker(.menu)
+                            .fixedSize()
                     }
-                    .labelsHidden()
-                    .pickerStyle(.segmented)
-                    .controlSize(.small)
-                    .frame(maxWidth: 460, alignment: .leading)
-                    .accessibilityIdentifier("spend-dashboard-detail-picker")
                 }
 
                 self.detailContent
@@ -814,6 +818,18 @@ private struct SpendDashboardDetailPanel: View {
         Binding(
             get: { self.activeSection },
             set: { self.selection = $0 })
+    }
+
+    private func sectionPicker(_ style: some PickerStyle) -> some View {
+        Picker(L("Usage & Spend"), selection: self.normalizedSelection) {
+            ForEach(self.availableSections) { section in
+                Text(section.title).tag(section)
+            }
+        }
+        .labelsHidden()
+        .pickerStyle(style)
+        .controlSize(.small)
+        .accessibilityIdentifier("spend-dashboard-detail-picker")
     }
 
     @ViewBuilder

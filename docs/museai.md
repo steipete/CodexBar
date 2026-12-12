@@ -23,7 +23,9 @@ muse.ai has no usage API. `museai.js` posts the settings dialog's Next.js server
 `Sec-Fetch-*` headers and the browser's `text/plain;charset=UTF-8` content type. The action ID changes on each deploy,
 so the plugin stores the ID only after a successful subscription response. On HTTP 400, 404 or 409 it loads the signed-in page's chunks, finds
 the lazy module that preloads settings, and reads the new ID from that module's chunk. A redirect to `auth.muse.ai` or a
-403 means that session expired, and the plugin tries the next browser session before reporting it.
+403 means that session expired, and the plugin tries the next browser session before reporting it. An HTTP 200 landing
+page whose rendered `prelude.user.kind` is `loggedOut` also expires that session before discovery. This uses the site's
+authentication state rather than a deploy-specific chunk or module name; escaped React flight data is supported.
 
 Discovery recognizes both `_next/static/chunks/` and `_next/static/immutable/chunks/`, including the lazy settings
 loader. Discovery fetches at most 96 page chunks and 32 settings chunks, in batches of at most eight, within the host's

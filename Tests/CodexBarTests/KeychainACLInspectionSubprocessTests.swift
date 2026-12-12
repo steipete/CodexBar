@@ -23,11 +23,11 @@ struct KeychainACLInspectionSubprocessTests {
         observedLockedKeychain: Bool = false) -> Subprocess.Reply?
     {
         let response = Subprocess.Response(inspection: inspection, observedLockedKeychain: observedLockedKeychain)
-        return (try? JSONEncoder().encode(response)).map { Subprocess.Reply(output: $0, codeDirectoryHash: hash) }
+        return (try? JSONEncoder().encode(response)).map { .completed(output: $0, codeDirectoryHash: hash) }
     }
 
     private func reply(output: Data) -> Subprocess.Reply {
-        Subprocess.Reply(output: output, codeDirectoryHash: Self.parentHash)
+        .completed(output: output, codeDirectoryHash: Self.parentHash)
     }
 
     private func inspect(
@@ -42,7 +42,9 @@ struct KeychainACLInspectionSubprocessTests {
             },
             codeDirectoryHash: parentHash)
         return Subprocess.$launcherOverrideForTesting.withValue(override) {
-            Subprocess.inspect(service: "test-service", account: "test-account", requirePartition: true)
+            Subprocess.$operatingSystemVersion.withValue(.init(majorVersion: 15, minorVersion: 7, patchVersion: 9)) {
+                Subprocess.inspect(service: "test-service", account: "test-account", requirePartition: true)
+            }
         }
     }
 
@@ -99,7 +101,9 @@ struct KeychainACLInspectionSubprocessTests {
 
     @Test
     func `executable that did not opt in inspects in process`() {
-        #expect(Subprocess.inspect(service: "test-service", account: nil, requirePartition: false) == nil)
+        Subprocess.$operatingSystemVersion.withValue(.init(majorVersion: 15, minorVersion: 7, patchVersion: 9)) {
+            #expect(Subprocess.inspect(service: "test-service", account: nil, requirePartition: false) == nil)
+        }
     }
 
     @Test
@@ -136,9 +140,15 @@ struct KeychainACLInspectionSubprocessTests {
     @Test
     func `run rejects a malformed request without writing a reply`() throws {
         let pipe = Pipe()
-        let code = Subprocess.run(
-            environment: [Subprocess.environmentKey: "not json"],
-            output: pipe.fileHandleForWriting)
+        let code = KeychainAccessGate.withTaskOverrideForTesting(false) {
+            Subprocess.run(
+                environment: [Subprocess.environmentKey: "not json"],
+                output: pipe.fileHandleForWriting)
+            { _ in
+                Issue.record("Malformed requests must not inspect Keychain metadata.")
+                return .allowed
+            }
+        }
         try pipe.fileHandleForWriting.close()
 
         #expect(code == 1)
@@ -147,12 +157,14 @@ struct KeychainACLInspectionSubprocessTests {
 
     @Test
     func `run writes one decodable reply`() throws {
-        // Test processes never reach the real Keychain: the shared Security entry point fails closed.
         let request = Subprocess.Request(service: "test-service", account: nil, requirePartition: false)
         let encoded = try #require(Subprocess.encodeRequest(request))
         let pipe = Pipe()
         let code = KeychainAccessGate.withTaskOverrideForTesting(false) {
-            Subprocess.run(environment: [Subprocess.environmentKey: encoded], output: pipe.fileHandleForWriting)
+            Subprocess.run(environment: [Subprocess.environmentKey: encoded], output: pipe.fileHandleForWriting) {
+                #expect($0 == request)
+                return .allowed
+            }
         }
         try pipe.fileHandleForWriting.close()
 
@@ -160,8 +172,7 @@ struct KeychainACLInspectionSubprocessTests {
         let response = try JSONDecoder().decode(
             Subprocess.Response.self,
             from: pipe.fileHandleForReading.readDataToEndOfFile())
-        #expect(response.inspection == .interactionNotAllowed)
-        // A blocked operation is not evidence of a locked keychain.
+        #expect(response.inspection == .allowed)
         #expect(!response.observedLockedKeychain)
     }
 
@@ -171,25 +182,15 @@ struct KeychainACLInspectionSubprocessTests {
         let encoded = try #require(Subprocess.encodeRequest(request))
         let pipe = Pipe()
         let code = KeychainAccessGate.withTaskOverrideForTesting(true) {
-            Subprocess.run(environment: [Subprocess.environmentKey: encoded], output: pipe.fileHandleForWriting)
+            Subprocess.run(environment: [Subprocess.environmentKey: encoded], output: pipe.fileHandleForWriting) { _ in
+                Issue.record("Disabled Keychain access must not inspect metadata.")
+                return .allowed
+            }
         }
         try pipe.fileHandleForWriting.close()
 
         #expect(code == 1)
         #expect(pipe.fileHandleForReading.readDataToEndOfFile().isEmpty)
-    }
-
-    @Test
-    func `code identity is a stable code directory hash when the process has one`() {
-        let pid = ProcessInfo.processInfo.processIdentifier
-        let hash = Subprocess.codeDirectoryHash(pid: pid)
-
-        #expect(hash == Subprocess.codeDirectoryHash(pid: pid))
-        if let hash {
-            #expect(hash.count == 40)
-            let isHex = hash.allSatisfy(\.isHexDigit)
-            #expect(isHex)
-        }
     }
 
     @Test(arguments: [
@@ -212,10 +213,16 @@ struct KeychainACLInspectionSubprocessTests {
             codeDirectoryHash: Self.parentHash)
         let outcome = KeychainAccessGate.withTaskOverrideForTesting(false) {
             Subprocess.$launcherOverrideForTesting.withValue(override) {
-                KeychainAccessPreflight.checkGenericPassword(
-                    service: "test-service",
-                    account: "test-account",
-                    requirePartition: true)
+                Subprocess.$operatingSystemVersion.withValue(.init(
+                    majorVersion: 15,
+                    minorVersion: 7,
+                    patchVersion: 9))
+                {
+                    KeychainAccessPreflight.checkGenericPassword(
+                        service: "test-service",
+                        account: "test-account",
+                        requirePartition: true)
+                }
             }
         }
 
@@ -243,6 +250,74 @@ struct KeychainACLInspectionSubprocessTests {
 
         #expect(outcome == .notFound)
         #expect(requests.value.isEmpty)
+    }
+
+    @Test(arguments: [(15, 7, 9, true), (26, 3, 9, true), (26, 4, 0, false), (27, 0, 0, false)])
+    func `only affected macOS versions launch children across refresh operations`(
+        _ major: Int, _ minor: Int, _ patch: Int, _ affected: Bool)
+    {
+        let requests = Requests([])
+        let localInspections = LockIsolated(0)
+        let reply = self.reply(.allowed)
+        let rejection = self.reply(.rejected)
+        let launcher = Subprocess.Launcher(send: { request in
+            requests.setValue(requests.value + [request])
+            return requests.value.count < 10 ? reply : rejection
+        }, codeDirectoryHash: Self.parentHash)
+        let version = OperatingSystemVersion(majorVersion: major, minorVersion: minor, patchVersion: patch)
+        let inspect: @Sendable (String, String?, Bool) -> KeychainAccessPreflight
+            .Inspection = { service, account, partition in
+                #expect(service == "test-service" && account == "test-account" && partition)
+                localInspections.setValue(localInspections.value + 1)
+                return localInspections.value < 10 ? .allowed : .rejected
+            }
+        KeychainAccessGate.withTaskOverrideForTesting(false) {
+            Subprocess.$operatingSystemVersion.withValue(version) {
+                Subprocess.$launcherOverrideForTesting.withValue(launcher) {
+                    KeychainAccessPreflight.$inspectionOverrideForTesting.withValue(inspect) {
+                        for refresh in 0..<10 {
+                            let expected: KeychainAccessPreflight
+                                .Outcome = refresh < 9 ? .allowed : .interactionRequired
+                            KeychainAccessPreflight.withMemoizedGenericPasswordChecks {
+                                for _ in 0..<12 {
+                                    #expect(KeychainAccessPreflight.checkGenericPassword(
+                                        service: "test-service", account: "test-account", requirePartition: true) ==
+                                        expected)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        #expect(requests.value.count == (affected ? 10 : 0))
+        #expect(localInspections.value == (affected ? 0 : 10))
+    }
+
+    @Test(arguments: [false, true])
+    func `failed launches fall back but inspection timeouts remain inconclusive`(_ timedOut: Bool) {
+        let requests = Requests([])
+        let inspections = LockIsolated(0)
+        let launcher = Subprocess.Launcher(send: { request in
+            requests.setValue(requests.value + [request])
+            return timedOut ? .timedOut : nil
+        }, codeDirectoryHash: Self.parentHash)
+        let inspect: @Sendable (String, String?, Bool) -> KeychainAccessPreflight.Inspection = { _, _, _ in
+            inspections.setValue(inspections.value + 1)
+            return .rejected
+        }
+        let outcome = KeychainAccessGate.withTaskOverrideForTesting(false) {
+            Subprocess.$operatingSystemVersion.withValue(.init(majorVersion: 15, minorVersion: 7, patchVersion: 9)) {
+                Subprocess.$launcherOverrideForTesting.withValue(launcher) {
+                    KeychainAccessPreflight.$inspectionOverrideForTesting.withValue(inspect) {
+                        KeychainAccessPreflight.checkGenericPassword(service: "test-service", account: nil)
+                    }
+                }
+            }
+        }
+        #expect(outcome == (timedOut ? .temporarilyUnavailable : .interactionRequired))
+        #expect(requests.value.count == (timedOut ? 3 : 1))
+        #expect(inspections.value == (timedOut ? 0 : 1))
     }
 }
 #endif

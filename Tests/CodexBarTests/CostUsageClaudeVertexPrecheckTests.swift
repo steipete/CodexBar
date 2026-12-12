@@ -134,8 +134,8 @@ struct CostUsageClaudeVertexPrecheckTests {
                 let keep = filter == .all || (filter == .vertexAIOnly ? marked : !marked)
                 #expect(parsed.rows.count == (keep ? 100 : 0))
                 #expect(parsed.parsedBytes == Int64((line.utf8.count + 1) * 100))
-                #expect(work.snapshot().claudeLineDecodes == (!marked && filter == .vertexAIOnly ? 0 : 100))
-                if marked, filter != .all {
+                #expect(work.snapshot().claudeLineDecodes == 100)
+                if marked {
                     #expect(work.snapshot().vertexMetadataWalks >= 100)
                 } else {
                     #expect(work.snapshot().vertexMetadataWalks == 0)

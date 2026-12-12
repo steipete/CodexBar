@@ -74,11 +74,11 @@ struct CostUsageClaudePriceRangeTests {
         let content = complete + #"{"type":"assistant","message":{"usage":"#
         let file = try env.writeClaudeProjectFile(relativePath: "project/subagents/range.jsonl", contents: content)
         let expected = [
-            Self.expected(day: 730, id: "a", request: "request", output: 6, sidechain: true),
-            Self.expected(day: 701, id: "b", output: 0, incomplete: true),
-            Self.expected(day: 702, id: "c", output: 3),
-            Self.expected(day: 699, sidechain: true),
-            Self.expected(day: 729),
+            Self.expected(day: 730, id: "a", request: "request", output: 6, sidechain: true, vertex: vertex),
+            Self.expected(day: 701, id: "b", output: 0, incomplete: true, vertex: vertex),
+            Self.expected(day: 702, id: "c", output: 3, vertex: vertex),
+            Self.expected(day: 699, sidechain: true, vertex: vertex),
+            Self.expected(day: 729, vertex: vertex),
         ]
         for filter: CostUsageScanner.ClaudeLogProviderFilter in [.all, .excludeVertexAI, .vertexAIOnly] {
             for offset in [Int64(0), Int64(prefix.utf8.count)] {
@@ -122,6 +122,7 @@ struct CostUsageClaudePriceRangeTests {
         output: Int = 2,
         incomplete: Bool = false,
         sidechain: Bool = false,
+        vertex: Bool = false,
         pathRole: CostUsageScanner.ClaudePathRole = .subagent) -> CostUsageScanner.ClaudeUsageRow
     {
         // Sonnet 4: input $3/M, output $15/M, read $0.30/M, 5m creation $3.75/M, 1h creation $6/M.
@@ -142,6 +143,8 @@ struct CostUsageClaudePriceRangeTests {
             output: output,
             costNanos: nanos,
             costPriced: !incomplete,
-            isIncomplete: incomplete ? true : nil)
+            isIncomplete: incomplete ? true : nil,
+            cacheCreateUnknown: incomplete ? nil : 2,
+            isVertexAI: vertex ? true : nil)
     }
 }

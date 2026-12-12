@@ -468,18 +468,18 @@ actor ClaudeCLISession {
 
     static func launchEnvironment(baseEnv: [String: String] = ProcessInfo.processInfo.environment) -> [String: String] {
         var env = TTYCommandRunner.enrichedEnvironment(baseEnv: baseEnv)
-        let explicitKeys: [String] = [
-            ClaudeOAuthCredentialsStore.environmentTokenKey,
-            ClaudeOAuthCredentialsStore.environmentScopesKey,
-        ]
-        for key in explicitKeys {
-            env.removeValue(forKey: key)
-        }
-        for key in env.keys where key.hasPrefix("ANTHROPIC_") {
+        for key in env.keys where key.hasPrefix("ANTHROPIC_")
+            || key == ClaudeOAuthCredentialsStore.environmentTokenKey
+            || key == ClaudeOAuthCredentialsStore.environmentScopesKey
+        {
             env.removeValue(forKey: key)
         }
         // Passive status and auth probes must not mutate or update the user's Claude CLI installation.
         env["DISABLE_AUTOUPDATER"] = "1"
+        // Claude's fullscreen renderer diffs the first /usage frame against a startup screen that the capture has
+        // already dropped, so the replay loses unchanged cells such as "Current week (all models)". The classic
+        // renderer draws the panel into fresh rows. This variable overrides CLAUDE_CODE_NO_FLICKER and `tui`.
+        env["CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN"] = "1"
         return env
     }
 

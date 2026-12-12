@@ -560,6 +560,8 @@ public struct CostUsageDailyReport: Sendable, Codable {
     }
 
     public struct Entry: Sendable, Codable, Equatable {
+        public var cacheSavings: CostUsageCacheSavings?
+        public var claudeAccountCosts: [String: Entry]?
         public let date: String
         public let inputTokens: Int?
         public let cacheReadTokens: Int?
@@ -632,6 +634,8 @@ public struct CostUsageDailyReport: Sendable, Codable {
         }
 
         private enum CodingKeys: String, CodingKey {
+            case cacheSavings
+            case claudeAccountCosts
             case date
             case inputTokens
             case cacheReadTokens
@@ -657,6 +661,8 @@ public struct CostUsageDailyReport: Sendable, Codable {
 
         public init(from decoder: Decoder) throws {
             let container = try decoder.container(keyedBy: CodingKeys.self)
+            self.cacheSavings = try container.decodeIfPresent(CostUsageCacheSavings.self, forKey: .cacheSavings)
+            self.claudeAccountCosts = try container.decodeIfPresent([String: Entry].self, forKey: .claudeAccountCosts)
             self.date = try container.decode(String.self, forKey: .date)
             self.inputTokens = try container.decodeIfPresent(Int.self, forKey: .inputTokens)
             self.cacheReadTokens =
@@ -720,6 +726,8 @@ public struct CostUsageDailyReport: Sendable, Codable {
 
         public func encode(to encoder: Encoder) throws {
             var container = encoder.container(keyedBy: CodingKeys.self)
+            try container.encodeIfPresent(self.cacheSavings, forKey: .cacheSavings)
+            try container.encodeIfPresent(self.claudeAccountCosts, forKey: .claudeAccountCosts)
             try container.encode(self.date, forKey: .date)
             try container.encodeIfPresent(self.inputTokens, forKey: .inputTokens)
             try container.encodeIfPresent(self.cacheReadTokens, forKey: .cacheReadTokens)
@@ -1002,6 +1010,10 @@ extension CostUsageDailyReport {
     }
 
     private struct EntryAccumulator {
+        var cacheSavings = CostUsageCacheSavings()
+        var sawCacheSavings = false
+        var accountEntries: [String: [Entry]] = [:]
+        var unattributedEntries: [Entry] = []
         var tokenMix = CostUsageTokenMix()
         var requestCount = OptionalCountAccumulator()
         var coverage = CostUsageCoverageAccumulator()
@@ -1020,6 +1032,19 @@ extension CostUsageDailyReport {
             #if DEBUG
             CostUsageDailyReport.entryAccumulationObserverForTesting?()
             #endif
+            if let savings = entry.cacheSavings {
+                self.sawCacheSavings = true
+                self.cacheSavings.merge(savings)
+            } else if entry.coverageCounts != CostUsageCoverageCounts() || entry.incompleteRequestCount > 0 {
+                self.cacheSavings.isPartial = true
+            }
+            if let accounts = entry.claudeAccountCosts {
+                for (key, value) in accounts {
+                    self.accountEntries[key, default: []].append(value)
+                }
+            } else {
+                self.unattributedEntries.append(entry)
+            }
             self.tokenMix.merge(.from(entry: entry))
             self.requestCount.add(entry.requestCount)
             // Classify each source before combining costs: a priced source cannot price another source's missing rows.
@@ -1094,7 +1119,7 @@ extension CostUsageDailyReport {
             }()
             let modelsUsed = self.modelsUsed.isEmpty ? nil : self.modelsUsed.sorted()
             let includeCoverage = self.entryCount > 1 || self.hasExplicitCoverage
-            return Entry(
+            var entry = Entry(
                 date: date,
                 inputTokens: self.tokenMix.inputTokens,
                 outputTokens: self.tokenMix.outputTokens,
@@ -1110,6 +1135,19 @@ extension CostUsageDailyReport {
                 unmeteredRequestCount: includeCoverage ? self.coverage.exact?.unmetered : nil,
                 estimatedRequestCount: includeCoverage ? self.coverage.exact?.estimated : nil,
                 pricedRequestCount: includeCoverage ? self.coverage.exact?.priced : nil)
+            entry.cacheSavings = self.sawCacheSavings ? self.cacheSavings : nil
+            if !self.accountEntries.isEmpty {
+                var accounts = self.accountEntries
+                accounts[ClaudeCostDeclaration.unassigned, default: []].append(contentsOf: self.unattributedEntries)
+                entry.claudeAccountCosts = accounts.mapValues { entries in
+                    var subtotal = EntryAccumulator()
+                    for entry in entries {
+                        subtotal.add(entry)
+                    }
+                    return subtotal.build(date: date)
+                }
+            }
+            return entry
         }
 
         func resolvedCostUSD() -> Double? {
@@ -1270,141 +1308,6 @@ extension CostUsageDailyReport {
 
             return lhs.modelName > rhs.modelName
         }
-    }
-}
-
-public struct CostUsageSessionReport: Sendable, Decodable {
-    public struct Entry: Sendable, Decodable, Equatable {
-        public let session: String
-        public let inputTokens: Int?
-        public let outputTokens: Int?
-        public let totalTokens: Int?
-        public let costUSD: Double?
-        public let lastActivity: String?
-
-        private enum CodingKeys: String, CodingKey {
-            case session
-            case sessionId
-            case inputTokens
-            case outputTokens
-            case totalTokens
-            case costUSD
-            case totalCost
-            case lastActivity
-        }
-
-        public init(from decoder: Decoder) throws {
-            let container = try decoder.container(keyedBy: CodingKeys.self)
-            self.session =
-                try container.decodeIfPresent(String.self, forKey: .session)
-                ?? container.decode(String.self, forKey: .sessionId)
-            self.inputTokens = try container.decodeIfPresent(Int.self, forKey: .inputTokens)
-            self.outputTokens = try container.decodeIfPresent(Int.self, forKey: .outputTokens)
-            self.totalTokens = try container.decodeIfPresent(Int.self, forKey: .totalTokens)
-            self.costUSD =
-                try container.decodeIfPresent(Double.self, forKey: .costUSD)
-                ?? container.decodeIfPresent(Double.self, forKey: .totalCost)
-            self.lastActivity = try container.decodeIfPresent(String.self, forKey: .lastActivity)
-        }
-    }
-
-    public struct Summary: Sendable, Decodable, Equatable {
-        public let totalCostUSD: Double?
-
-        private enum CodingKeys: String, CodingKey {
-            case totalCostUSD
-            case totalCost
-        }
-
-        public init(from decoder: Decoder) throws {
-            let container = try decoder.container(keyedBy: CodingKeys.self)
-            self.totalCostUSD =
-                try container.decodeIfPresent(Double.self, forKey: .totalCostUSD)
-                ?? container.decodeIfPresent(Double.self, forKey: .totalCost)
-        }
-    }
-
-    public let data: [Entry]
-    public let summary: Summary?
-
-    private enum CodingKeys: String, CodingKey {
-        case type
-        case data
-        case summary
-        case sessions
-        case totals
-    }
-
-    public init(from decoder: Decoder) throws {
-        let container = try decoder.container(keyedBy: CodingKeys.self)
-        let modern = container.contains(.type)
-        if modern { _ = try container.decode(String.self, forKey: .type) }
-        self.data = try container.decode([Entry].self, forKey: modern ? .data : .sessions)
-        self.summary = try container.decodeIfPresent(Summary.self, forKey: modern ? .summary : .totals)
-    }
-}
-
-public struct CostUsageMonthlyReport: Sendable, Decodable {
-    public struct Entry: Sendable, Decodable, Equatable {
-        public let month: String
-        public let totalTokens: Int?
-        public let costUSD: Double?
-
-        private enum CodingKeys: String, CodingKey {
-            case month
-            case totalTokens
-            case costUSD
-            case totalCost
-        }
-
-        public init(from decoder: Decoder) throws {
-            let container = try decoder.container(keyedBy: CodingKeys.self)
-            self.month = try container.decode(String.self, forKey: .month)
-            self.totalTokens = try container.decodeIfPresent(Int.self, forKey: .totalTokens)
-            self.costUSD =
-                try container.decodeIfPresent(Double.self, forKey: .costUSD)
-                ?? container.decodeIfPresent(Double.self, forKey: .totalCost)
-        }
-    }
-
-    public struct Summary: Sendable, Decodable, Equatable {
-        public let totalTokens: Int?
-        public let totalCostUSD: Double?
-
-        private enum CodingKeys: String, CodingKey {
-            case totalTokens
-            case costUSD
-            case totalCostUSD
-            case totalCost
-        }
-
-        public init(from decoder: Decoder) throws {
-            let container = try decoder.container(keyedBy: CodingKeys.self)
-            self.totalTokens = try container.decodeIfPresent(Int.self, forKey: .totalTokens)
-            self.totalCostUSD =
-                try container.decodeIfPresent(Double.self, forKey: .totalCostUSD)
-                ?? container.decodeIfPresent(Double.self, forKey: .costUSD)
-                ?? container.decodeIfPresent(Double.self, forKey: .totalCost)
-        }
-    }
-
-    public let data: [Entry]
-    public let summary: Summary?
-
-    private enum CodingKeys: String, CodingKey {
-        case type
-        case data
-        case summary
-        case monthly
-        case totals
-    }
-
-    public init(from decoder: Decoder) throws {
-        let container = try decoder.container(keyedBy: CodingKeys.self)
-        let modern = container.contains(.type)
-        if modern { _ = try container.decode(String.self, forKey: .type) }
-        self.data = try container.decode([Entry].self, forKey: modern ? .data : .monthly)
-        self.summary = try container.decodeIfPresent(Summary.self, forKey: modern ? .summary : .totals)
     }
 }
 

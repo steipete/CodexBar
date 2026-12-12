@@ -27,14 +27,18 @@ quota display. Antigravity remains a separate provider.
 The bundled `gemini-web` plugin sends a cookie-authenticated GET to
 `https://gemini.google.com/_/BardChatUi/graphql/schemas/GEMINI_WEB_GRAPHQL/executeQuery`.
 The public `UsagePageSurface` JavaScript bundle identifies the persisted `UsagePageQuery` signature as
-`2/dWbCvkVB0X16r9NPnxifeOAAqdCqMf0xeWvau9yPy7g=` and its variables as:
+`2/5lDNmBrHIZkSoin7wYb4bP/STTnKMgWgTsrorauoKeg=` and its variables as:
 
 ```json
-{"g1Request":{"entrypoints":["GEMINI_USAGE_SETTINGS_UPGRADE_BANNER"]},"workspaceRequest":{"recommendationsForSurfaceRequests":[]}}
+{"g1Request":{"entrypoints":["GEMINI_USAGE_SETTINGS_UPGRADE_BANNER"]},"workspaceRequest":{"recommendationsForSurfaceRequests":[]},"includeUsageLimits":true}
 ```
 
-The response's `data.viewer.rpcs.getUsageInfo.pools` contains `GXU_FIVE_HOURLY` and `GXU_WEEKLY` entries.
-`percentageUsed` is a fraction; `gxu.windowRefreshesAt` supplies the reset time. Missing or invalid values remain
+The response's `data.viewer.if_can_see_usage_limits.rpcs.getUsageInfo.pools` contains `GXU_FIVE_HOURLY` and
+`GXU_WEEKLY` entries; the plugin keeps reading `data.viewer.rpcs.getUsageInfo.pools` as a fallback for older shapes,
+and never takes windows from the credits-only `if_extra_usage_enabled` sibling. Deferred response chunks are searched
+for the one carrying `getUsageInfo`, then for a recognized denied null container, before falling back to the first
+chunk; errors are read only from the selected chunk. `percentageUsed` is a fraction;
+`gxu.windowRefreshesAt` supplies the reset time. Missing or invalid values remain
 unavailable, while a reported zero stays zero. The app's subscription tier comes from this response; CLI account
 identity and plan data are never copied into the app result.
 
@@ -42,8 +46,20 @@ Cookie values stay opaque to the plugin and are scoped to the Gemini request URL
 written to a cookie cache; a manually entered Cookie header follows the existing local settings storage policy.
 The shared browser gate forbids prompts during background or settings refreshes, checks matching cookie rows before
 Safe Storage access, and applies the manual-action prompt budget and denial cooldown. Signed-out candidates can be
-skipped; the first validated account ends traversal, even when it reports no supported quota windows. Query drift
-fails visibly instead of silently switching accounts or reusing CLI quotas.
+skipped. A null usage result with gRPC status 7 or 16 on the usage path that produced it is ambiguous: Google
+returns it for both signed-out cookies and a profile whose default Google account cannot supply Gemini quotas.
+An explicitly null `if_can_see_usage_limits` container with 7/16 errors under that path is treated the same way.
+CodexBar tries up to `/u/1` through `/u/3` with the same cookie session before rejecting that candidate and trying
+another browser profile. A non-null `viewer.status` alone does not establish authentication. The first account that
+returns a valid usage object ends traversal, even when that object reports no supported quota windows. Null usage
+without a matching permission error, empty or credits-only containers, other usage errors, and malformed responses
+remain visible parse failures.
+
+HTTPS redirects to `accounts.google.com` follow the same session-rejection flow. A Google `/sorry` verification
+challenge stops traversal without rejecting the session: open the usage page in the signed-in browser, complete
+Google's verification, then refresh CodexBar. Unknown redirects remain HTTP errors, including on secondary accounts.
+The plugin does not follow cross-origin redirects or expose their query values. Fractional percentage scaling is
+unchanged; app failures never fall back to CLI quotas.
 
 ```sh
 codexbar usage --provider gemini --source web --json

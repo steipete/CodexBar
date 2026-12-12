@@ -419,6 +419,36 @@ struct MenuBarLayoutProviderBalanceTests {
     }
 
     @Test
+    func `OpenAI Balance shows prepaid credits and stays empty for Admin API snapshots`() {
+        let credits = UsageSnapshot(
+            primary: .init(usedPercent: 48, windowMinutes: nil, resetsAt: nil, resetDescription: nil),
+            secondary: nil,
+            providerCost: ProviderCostSnapshot(
+                used: 91.11,
+                limit: 191,
+                currencyCode: "USD",
+                period: "API credits",
+                balance: 99.89,
+                updatedAt: self.now),
+            updatedAt: self.now,
+            identity: ProviderIdentitySnapshot(
+                providerID: .openai, accountEmail: nil, accountOrganization: nil, loginMethod: "API balance: $99.89"))
+        let adminSpend = UsageSnapshot(
+            primary: nil,
+            secondary: nil,
+            providerCost: ProviderCostSnapshot(
+                used: 25.50, limit: 0, currencyCode: "USD", period: "Today", updatedAt: self.now),
+            updatedAt: self.now,
+            identity: ProviderIdentitySnapshot(
+                providerID: .openai, accountEmail: nil, accountOrganization: nil, loginMethod: "Admin API"))
+        let layout = MenuBarLayout(lines: [[.balance]])
+        #expect(self.render(layout: layout, data: self.data(provider: .openai, snapshot: credits))
+            .attributedTitle.string == "$99.89")
+        #expect(self.render(layout: layout, data: self.data(provider: .openai, snapshot: adminSpend))
+            .attributedTitle.string == "–")
+    }
+
+    @Test
     func `prepaid balance merged into a lowercase spend currency still feeds conditionals`() {
         // The spend-limit response keeps its own currency casing when the prepaid balance merges into it.
         let snapshot = UsageSnapshot(

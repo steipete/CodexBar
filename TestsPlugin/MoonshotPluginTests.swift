@@ -1,9 +1,9 @@
 import Foundation
+import Testing
+@testable import CodexBarCore
 #if canImport(FoundationNetworking)
 import FoundationNetworking
 #endif
-import Testing
-@testable import CodexBarCore
 
 struct MoonshotPluginTests {
     struct Golden: Sendable {
@@ -91,7 +91,7 @@ struct MoonshotPluginTests {
         let calls = MoonshotRequestCount()
         let runtime = try Self.runtime(engine: engine, transport: ProviderHTTPTransportHandler { request in
             await calls.increment()
-            return try Self.response(request, body: "private provider error body", status: status)
+            return try BundledPluginTestSupport.response(request, body: "private provider error body", status: status)
         })
         await Self.expectFailure(.apiFailure, prefix: "Moonshot API error: HTTP \(status)") {
             try await runtime.fetchUsage(
@@ -152,21 +152,12 @@ struct MoonshotPluginTests {
             #expect(request.value(forHTTPHeaderField: "Authorization") == "Bearer fixture-token")
             #expect(request.value(forHTTPHeaderField: "Accept") == "application/json")
             #expect(request.timeoutInterval == 15)
-            return try Self.response(request, body: body)
+            return try BundledPluginTestSupport.response(request, body: body)
         })
         return try await runtime.fetchUsage(
             settings: ["BASE_URL": region.apiBaseURLString],
             secrets: ["MOONSHOT_API_KEY": "fixture-token"],
             now: Self.now)
-    }
-
-    private static func response(_ request: URLRequest, body: String, status: Int = 200) throws -> (Data, URLResponse) {
-        let response = try #require(HTTPURLResponse(
-            url: request.url!,
-            statusCode: status,
-            httpVersion: nil,
-            headerFields: ["Content-Type": "application/json"]))
-        return (Data(body.utf8), response)
     }
 
     private static func expectFailure(

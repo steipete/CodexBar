@@ -16,7 +16,8 @@ struct CostUsageClaudeMetadataParsingTests {
         let sidechains: [Any] = [false, true, 2, -1, 0, "true", NSNull()]
         let expectedSidechains = [false, true, true, true, false, false, false]
         let hours: [Any] = [false, true, 99, -1, 1.75, "2", NSNull()]
-        let expectedHours = [0, 1, 3, 0, 1, 0, 0]
+        let expectedHours: [Int?] = [0, 1, 3, 0, 1, nil, nil]
+        let expectedUnknown = [3, 2, 3, 3, 2, 3, 3]
         let sessions: [String?] = ["root", "snake", "metadata", "message", nil, nil, nil]
         let models = ["claude-test-café", "claude-test-cafe\u{301}", "anthropic.anthropic.example"]
         var entries: [[String: Any]] = []
@@ -57,7 +58,9 @@ struct CostUsageClaudeMetadataParsingTests {
                 cacheCreate1h: expectedHours[index],
                 output: 1,
                 costNanos: 0,
-                costPriced: false))
+                costPriced: false,
+                cacheCreateUnknown: expectedUnknown[index],
+                isVertexAI: vertex ? true : nil))
         }
         let content = try env.jsonl(entries).replacingOccurrences(of: "sessionId", with: #"session\u0049d"#)
         let file = try env.writeClaudeProjectFile(relativePath: "project/subagents/scalars.jsonl", contents: content)

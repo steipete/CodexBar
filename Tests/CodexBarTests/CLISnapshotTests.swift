@@ -12,22 +12,14 @@ struct CLISnapshotTests {
             accountEmail: nil,
             accountOrganization: nil,
             loginMethod: "Gemini Code Assist in Google One AI Pro")
-        let snapshot = UsageSnapshot(
-            primary: nil,
-            secondary: nil,
-            tertiary: nil,
+        let snapshot = Self.snapshot(
             updatedAt: Date(timeIntervalSince1970: 0),
             identity: identity)
 
-        let output = CLIRenderer.renderText(
+        let output = Self.render(
             provider: .gemini,
             snapshot: snapshot,
-            credits: nil,
-            context: RenderContext(
-                header: "Gemini",
-                status: nil,
-                useColor: false,
-                resetStyle: .absolute))
+            header: "Gemini")
 
         #expect(CLIRenderer.planBadgeText(provider: .gemini, snapshot: snapshot) ==
             "Gemini Code Assist in Google One AI Pro")
@@ -37,21 +29,16 @@ struct CLISnapshotTests {
 
     @Test
     func `renders Factory token rate billing with time window labels`() {
-        let snap = UsageSnapshot(
+        let snap = Self.snapshot(
             primary: .init(usedPercent: 12, windowMinutes: 300, resetsAt: nil, resetDescription: nil),
             secondary: .init(usedPercent: 25, windowMinutes: 10080, resetsAt: nil, resetDescription: nil),
             tertiary: .init(usedPercent: 50, windowMinutes: 43200, resetsAt: nil, resetDescription: nil),
             updatedAt: Date(timeIntervalSince1970: 0))
 
-        let output = CLIRenderer.renderText(
+        let output = Self.render(
             provider: .factory,
             snapshot: snap,
-            credits: nil,
-            context: RenderContext(
-                header: "Droid (factory)",
-                status: nil,
-                useColor: false,
-                resetStyle: .absolute))
+            header: "Droid (factory)")
 
         #expect(output.contains("5-hour: 88% left"))
         #expect(output.contains("Weekly: 75% left"))
@@ -62,21 +49,15 @@ struct CLISnapshotTests {
 
     @Test
     func `renders Factory legacy billing with pool labels`() {
-        let snap = UsageSnapshot(
+        let snap = Self.snapshot(
             primary: .init(usedPercent: 12, windowMinutes: nil, resetsAt: nil, resetDescription: nil),
             secondary: .init(usedPercent: 25, windowMinutes: nil, resetsAt: nil, resetDescription: nil),
-            tertiary: nil,
             updatedAt: Date(timeIntervalSince1970: 0))
 
-        let output = CLIRenderer.renderText(
+        let output = Self.render(
             provider: .factory,
             snapshot: snap,
-            credits: nil,
-            context: RenderContext(
-                header: "Droid (factory)",
-                status: nil,
-                useColor: false,
-                resetStyle: .absolute))
+            header: "Droid (factory)")
 
         #expect(output.contains("Standard: 88% left"))
         #expect(output.contains("Premium: 75% left"))
@@ -91,26 +72,22 @@ struct CLISnapshotTests {
             accountEmail: "user@example.com",
             accountOrganization: nil,
             loginMethod: "pro")
-        let snap = UsageSnapshot(
+        let snap = Self.snapshot(
             primary: .init(usedPercent: 12, windowMinutes: 300, resetsAt: nil, resetDescription: "today at 3:00 PM"),
             secondary: .init(usedPercent: 25, windowMinutes: 10080, resetsAt: nil, resetDescription: "Fri at 9:00 AM"),
-            tertiary: nil,
             updatedAt: Date(timeIntervalSince1970: 0),
             identity: identity)
 
-        let output = CLIRenderer.renderText(
+        let output = Self.render(
             provider: .codex,
             snapshot: snap,
-            credits: CreditsSnapshot(remaining: 42, events: [], updatedAt: Date()),
-            context: RenderContext(
-                header: "Codex 1.2.3 (codex-cli)",
-                status: ProviderStatusPayload(
-                    indicator: .minor,
-                    description: "Degraded performance",
-                    updatedAt: Date(timeIntervalSince1970: 0),
-                    url: "https://status.example.com"),
-                useColor: false,
-                resetStyle: .absolute))
+            header: "Codex 1.2.3 (codex-cli)",
+            status: ProviderStatusPayload(
+                indicator: .minor,
+                description: "Degraded performance",
+                updatedAt: Date(timeIntervalSince1970: 0),
+                url: "https://status.example.com"),
+            credits: CreditsSnapshot(remaining: 42, events: [], updatedAt: Date()))
 
         #expect(output.contains("Codex 1.2.3 (codex-cli)"))
         #expect(output.contains("Status: Partial outage – Degraded performance"))
@@ -119,7 +96,7 @@ struct CLISnapshotTests {
         #expect(output.contains("Weekly: 75% left"))
         #expect(output.contains("Credits: 42"))
         #expect(output.contains("Account: user@example.com"))
-        #expect(output.contains("Plan: Pro 20x"))
+        #expect(output.components(separatedBy: .newlines).contains("Plan: Pro"))
     }
 
     @Test
@@ -158,46 +135,35 @@ struct CLISnapshotTests {
             codexResetCredits: resetCredits,
             updatedAt: Date(timeIntervalSince1970: 0))
 
-        let output = CLIRenderer.renderText(
+        let output = Self.render(
             provider: .codex,
             snapshot: snapshot,
-            credits: nil,
-            context: RenderContext(
-                header: "Codex (oauth)",
-                status: nil,
-                useColor: false,
-                resetStyle: .countdown))
+            header: "Codex (oauth)",
+            resetStyle: .countdown)
 
         #expect(output.contains("Limit Reset Credits: 1 available"))
         #expect(output.contains("Next reset credit expires"))
     }
 
     @Test
-    func `renders Codex prolite plan with multiplier display name`() {
+    func `renders Codex prolite plan with its reported tier`() {
         let identity = ProviderIdentitySnapshot(
             providerID: .codex,
             accountEmail: "user@example.com",
             accountOrganization: nil,
             loginMethod: "prolite")
-        let snap = UsageSnapshot(
+        let snap = Self.snapshot(
             primary: .init(usedPercent: 12, windowMinutes: 300, resetsAt: nil, resetDescription: "today at 3:00 PM"),
-            secondary: nil,
-            tertiary: nil,
             updatedAt: Date(timeIntervalSince1970: 0),
             identity: identity)
 
-        let output = CLIRenderer.renderText(
+        let output = Self.render(
             provider: .codex,
             snapshot: snap,
-            credits: nil,
-            context: RenderContext(
-                header: "Codex 1.2.3 (codex-cli)",
-                status: nil,
-                useColor: false,
-                resetStyle: .absolute))
+            header: "Codex 1.2.3 (codex-cli)")
 
-        #expect(output.contains("Plan: Pro 5x"))
-        #expect(!output.contains("Plan: Pro Lite"))
+        #expect(output.components(separatedBy: .newlines).contains("Plan: Pro Lite"))
+        #expect(!output.contains("Plan: Pro 5x"))
         #expect(!output.contains("Plan: Prolite"))
     }
 
@@ -208,47 +174,32 @@ struct CLISnapshotTests {
             accountEmail: "user@example.com",
             accountOrganization: nil,
             loginMethod: "pro")
-        let snap = UsageSnapshot(
-            primary: nil,
-            secondary: nil,
-            tertiary: nil,
+        let snap = Self.snapshot(
             updatedAt: Date(timeIntervalSince1970: 0),
             identity: identity)
 
-        let output = CLIRenderer.renderText(
+        let output = Self.render(
             provider: .codex,
             snapshot: snap,
-            credits: nil,
-            context: RenderContext(
-                header: "Codex 1.2.3 (codex-cli)",
-                status: nil,
-                useColor: false,
-                resetStyle: .absolute))
+            header: "Codex 1.2.3 (codex-cli)")
 
         #expect(output.contains("Limits: not available"))
         #expect(output.contains("Account: user@example.com"))
-        #expect(output.contains("Plan: Pro 20x"))
+        #expect(output.components(separatedBy: .newlines).contains("Plan: Pro"))
         #expect(!output.contains("Session:"))
         #expect(!output.contains("Weekly:"))
     }
 
     @Test
     func `renders text snapshot for claude without weekly`() {
-        let snap = UsageSnapshot(
+        let snap = Self.snapshot(
             primary: .init(usedPercent: 2, windowMinutes: nil, resetsAt: nil, resetDescription: "3pm (Europe/Vienna)"),
-            secondary: nil,
-            tertiary: nil,
             updatedAt: Date(timeIntervalSince1970: 0))
 
-        let output = CLIRenderer.renderText(
+        let output = Self.render(
             provider: .claude,
             snapshot: snap,
-            credits: nil,
-            context: RenderContext(
-                header: "Claude Code 2.0.69 (claude)",
-                status: nil,
-                useColor: false,
-                resetStyle: .absolute))
+            header: "Claude Code 2.0.69 (claude)")
 
         #expect(output.contains("Session: 98% left"))
         #expect(!output.contains("Weekly:"))
@@ -261,22 +212,15 @@ struct CLISnapshotTests {
             accountEmail: nil,
             accountOrganization: nil,
             loginMethod: "Claude Max 5x")
-        let snapshot = UsageSnapshot(
+        let snapshot = Self.snapshot(
             primary: .init(usedPercent: 2, windowMinutes: 300, resetsAt: nil, resetDescription: nil),
-            secondary: nil,
-            tertiary: nil,
             updatedAt: Date(timeIntervalSince1970: 0),
             identity: identity)
 
-        let output = CLIRenderer.renderText(
+        let output = Self.render(
             provider: .claude,
             snapshot: snapshot,
-            credits: nil,
-            context: RenderContext(
-                header: "Claude (oauth)",
-                status: nil,
-                useColor: false,
-                resetStyle: .absolute))
+            header: "Claude (oauth)")
 
         #expect(output.contains("Plan: Claude Max 5x"))
         #expect(!output.contains("Plan: Claude Max 5X"))
@@ -285,10 +229,8 @@ struct CLISnapshotTests {
     @Test
     func `renders warp unlimited as detail not reset`() {
         let meta = ProviderDescriptorRegistry.descriptor(for: .warp).metadata
-        let snap = UsageSnapshot(
+        let snap = Self.snapshot(
             primary: .init(usedPercent: 0, windowMinutes: nil, resetsAt: nil, resetDescription: "Unlimited"),
-            secondary: nil,
-            tertiary: nil,
             updatedAt: Date(timeIntervalSince1970: 0),
             identity: ProviderIdentitySnapshot(
                 providerID: .warp,
@@ -296,15 +238,10 @@ struct CLISnapshotTests {
                 accountOrganization: nil,
                 loginMethod: nil))
 
-        let output = CLIRenderer.renderText(
+        let output = Self.render(
             provider: .warp,
             snapshot: snap,
-            credits: nil,
-            context: RenderContext(
-                header: "Warp 0.0.0 (warp)",
-                status: nil,
-                useColor: false,
-                resetStyle: .absolute))
+            header: "Warp 0.0.0 (warp)")
 
         #expect(output.contains("\(meta.sessionLabel): 100% left"))
         #expect(!output.contains("Resets Unlimited"))
@@ -315,14 +252,12 @@ struct CLISnapshotTests {
     func `renders warp credits as detail and reset as date`() {
         let meta = ProviderDescriptorRegistry.descriptor(for: .warp).metadata
         let now = Date(timeIntervalSince1970: 0)
-        let snap = UsageSnapshot(
+        let snap = Self.snapshot(
             primary: .init(
                 usedPercent: 10,
                 windowMinutes: nil,
                 resetsAt: now.addingTimeInterval(3600),
                 resetDescription: "10/100 credits"),
-            secondary: nil,
-            tertiary: nil,
             updatedAt: now,
             identity: ProviderIdentitySnapshot(
                 providerID: .warp,
@@ -330,15 +265,10 @@ struct CLISnapshotTests {
                 accountOrganization: nil,
                 loginMethod: nil))
 
-        let output = CLIRenderer.renderText(
+        let output = Self.render(
             provider: .warp,
             snapshot: snap,
-            credits: nil,
-            context: RenderContext(
-                header: "Warp 0.0.0 (warp)",
-                status: nil,
-                useColor: false,
-                resetStyle: .absolute))
+            header: "Warp 0.0.0 (warp)")
 
         #expect(output.contains("\(meta.sessionLabel): 90% left"))
         #expect(output.contains("Resets"))
@@ -350,14 +280,12 @@ struct CLISnapshotTests {
     func `renders qoder reset and credit total separately`() {
         let meta = ProviderDescriptorRegistry.descriptor(for: .qoder).metadata
         let now = Date(timeIntervalSince1970: 0)
-        let snap = UsageSnapshot(
+        let snap = Self.snapshot(
             primary: .init(
                 usedPercent: 25,
                 windowMinutes: nil,
                 resetsAt: now.addingTimeInterval(3600),
                 resetDescription: "125 / 500 credits"),
-            secondary: nil,
-            tertiary: nil,
             updatedAt: now,
             identity: ProviderIdentitySnapshot(
                 providerID: .qoder,
@@ -365,15 +293,11 @@ struct CLISnapshotTests {
                 accountOrganization: nil,
                 loginMethod: nil))
 
-        let output = CLIRenderer.renderText(
+        let output = Self.render(
             provider: .qoder,
             snapshot: snap,
-            credits: nil,
-            context: RenderContext(
-                header: "Qoder",
-                status: nil,
-                useColor: false,
-                resetStyle: .countdown),
+            header: "Qoder",
+            resetStyle: .countdown,
             now: now)
 
         #expect(output.contains("\(meta.sessionLabel): 75% left"))
@@ -390,23 +314,16 @@ struct CLISnapshotTests {
             accountEmail: nil,
             accountOrganization: nil,
             loginMethod: "Kilo Pass Pro · Auto top-up: visa")
-        let snap = UsageSnapshot(
+        let snap = Self.snapshot(
             primary: .init(usedPercent: 40, windowMinutes: nil, resetsAt: nil, resetDescription: "40/100 credits"),
-            secondary: nil,
-            tertiary: nil,
             updatedAt: now,
             identity: identity)
 
-        let output = CLIRenderer.renderText(
+        let output = Self.render(
             provider: .kilo,
             snapshot: snap,
-            credits: nil,
-            context: RenderContext(
-                header: "Kilo (cli)",
-                status: nil,
-                useColor: false,
-                resetStyle: .absolute,
-                notes: ["Using CLI fallback"]))
+            header: "Kilo (cli)",
+            notes: ["Using CLI fallback"])
 
         #expect(output.contains("Credits: 60% left"))
         #expect(output.contains("40/100 credits"))
@@ -428,15 +345,10 @@ struct CLISnapshotTests {
             autoTopUpMethod: "visa",
             updatedAt: now).toUsageSnapshot()
 
-        let output = CLIRenderer.renderText(
+        let output = Self.render(
             provider: .kilo,
             snapshot: snap,
-            credits: nil,
-            context: RenderContext(
-                header: "Kilo (api)",
-                status: nil,
-                useColor: false,
-                resetStyle: .absolute))
+            header: "Kilo (api)")
 
         #expect(output.contains("Credits: 0% left"))
         #expect(output.contains("0/0 credits"))
@@ -451,22 +363,14 @@ struct CLISnapshotTests {
             accountEmail: nil,
             accountOrganization: nil,
             loginMethod: "Auto top-up: off")
-        let snap = UsageSnapshot(
-            primary: nil,
-            secondary: nil,
-            tertiary: nil,
+        let snap = Self.snapshot(
             updatedAt: now,
             identity: identity)
 
-        let output = CLIRenderer.renderText(
+        let output = Self.render(
             provider: .kilo,
             snapshot: snap,
-            credits: nil,
-            context: RenderContext(
-                header: "Kilo (cli)",
-                status: nil,
-                useColor: false,
-                resetStyle: .absolute))
+            header: "Kilo (cli)")
 
         #expect(output.contains("Activity: Auto top-up: off"))
         #expect(!output.contains("Plan: Auto top-up: off"))
@@ -475,25 +379,19 @@ struct CLISnapshotTests {
     @Test
     func `renders pace line when weekly has reset`() {
         let now = Date()
-        let snap = UsageSnapshot(
-            primary: nil,
+        let snap = Self.snapshot(
             secondary: .init(
                 usedPercent: 50,
                 windowMinutes: 10080,
                 resetsAt: now.addingTimeInterval(3 * 24 * 60 * 60),
                 resetDescription: nil),
-            tertiary: nil,
             updatedAt: now)
 
-        let output = CLIRenderer.renderText(
+        let output = Self.render(
             provider: .codex,
             snapshot: snap,
-            credits: nil,
-            context: RenderContext(
-                header: "Codex 0.0.0 (codex-cli)",
-                status: nil,
-                useColor: false,
-                resetStyle: .countdown))
+            header: "Codex 0.0.0 (codex-cli)",
+            resetStyle: .countdown)
 
         #expect(output.contains("Pace:"))
     }
@@ -509,26 +407,20 @@ struct CLISnapshotTests {
             month: 6,
             day: 14)))
         let now = resetsAt.addingTimeInterval(-72 * 60 * 60)
-        let snap = UsageSnapshot(
-            primary: nil,
+        let snap = Self.snapshot(
             secondary: .init(
                 usedPercent: 60,
                 windowMinutes: 10080,
                 resetsAt: resetsAt,
                 resetDescription: nil),
-            tertiary: nil,
             updatedAt: now)
 
-        let output = CLIRenderer.renderText(
+        let output = Self.render(
             provider: .codex,
             snapshot: snap,
-            credits: nil,
-            context: RenderContext(
-                header: "Codex 0.0.0 (codex-cli)",
-                status: nil,
-                useColor: false,
-                resetStyle: .countdown,
-                weeklyWorkDays: 5),
+            header: "Codex 0.0.0 (codex-cli)",
+            resetStyle: .countdown,
+            weeklyWorkDays: 5,
             now: now)
         #expect(output.contains("Pace: On pace | Expected 60% used | Lasts until reset"))
 
@@ -544,7 +436,7 @@ struct CLISnapshotTests {
     @Test
     func `Kimi routes inverted quota windows to CLI pace and JSON metadata`() throws {
         let now = Date(timeIntervalSince1970: 1_700_000_000)
-        let snapshot = UsageSnapshot(
+        let snapshot = Self.snapshot(
             primary: .init(
                 usedPercent: 30,
                 windowMinutes: KimiProviderDescriptor.weeklyWindowMinutes,
@@ -555,7 +447,6 @@ struct CLISnapshotTests {
                 windowMinutes: KimiProviderDescriptor.sessionWindowMinutes,
                 resetsAt: now.addingTimeInterval(4 * 60 * 60),
                 resetDescription: "rate limit"),
-            tertiary: nil,
             updatedAt: now)
 
         let pace = try #require(CLIRenderer.providerPacePayload(provider: .kimi, snapshot: snapshot, now: now))
@@ -564,15 +455,11 @@ struct CLISnapshotTests {
         #expect(pace.secondary?.expectedUsedPercent == 20)
         #expect(pace.secondary?.summary == "10% in reserve | Expected 20% used | Lasts until reset")
 
-        let output = CLIRenderer.renderText(
+        let output = Self.render(
             provider: .kimi,
             snapshot: snapshot,
-            credits: nil,
-            context: RenderContext(
-                header: "Kimi",
-                status: nil,
-                useColor: false,
-                resetStyle: .countdown),
+            header: "Kimi",
+            resetStyle: .countdown,
             now: now)
         #expect(output.split(separator: "\n").count(where: { $0.contains("Pace:") }) == 2)
 
@@ -603,7 +490,7 @@ struct CLISnapshotTests {
     @Test
     func `zai routes verified coding windows to CLI pace`() throws {
         let now = Date(timeIntervalSince1970: 1_700_000_000)
-        let snapshot = UsageSnapshot(
+        let snapshot = Self.snapshot(
             primary: .init(
                 usedPercent: 50,
                 windowMinutes: 5 * 60,
@@ -614,22 +501,17 @@ struct CLISnapshotTests {
                 windowMinutes: 7 * 24 * 60,
                 resetsAt: now.addingTimeInterval(3.5 * 24 * 60 * 60),
                 resetDescription: "weekly"),
-            tertiary: nil,
             updatedAt: now)
 
         let pace = try #require(CLIRenderer.providerPacePayload(provider: .zai, snapshot: snapshot, now: now))
         #expect(pace.primary?.expectedUsedPercent == 50)
         #expect(pace.secondary?.expectedUsedPercent == 50)
 
-        let output = CLIRenderer.renderText(
+        let output = Self.render(
             provider: .zai,
             snapshot: snapshot,
-            credits: nil,
-            context: RenderContext(
-                header: "z.ai",
-                status: nil,
-                useColor: false,
-                resetStyle: .countdown),
+            header: "z.ai",
+            resetStyle: .countdown,
             now: now)
         #expect(output.split(separator: "\n").count(where: { $0.contains("Pace: On pace") }) == 2)
     }
@@ -637,27 +519,21 @@ struct CLISnapshotTests {
     @Test
     func `zai CLI pace rejects a rolling 30-day coding limit`() {
         let now = Date(timeIntervalSince1970: 1_700_000_000)
-        let snapshot = UsageSnapshot(
+        let snapshot = Self.snapshot(
             primary: .init(
                 usedPercent: 50,
                 windowMinutes: ProviderPaceCapability.monthlyWindowSentinelMinutes,
                 resetsAt: now.addingTimeInterval(15 * 24 * 60 * 60),
                 resetDescription: "30 days window"),
-            secondary: nil,
-            tertiary: nil,
             updatedAt: now)
 
         #expect(CLIRenderer.providerPacePayload(provider: .zai, snapshot: snapshot, now: now) == nil)
 
-        let output = CLIRenderer.renderText(
+        let output = Self.render(
             provider: .zai,
             snapshot: snapshot,
-            credits: nil,
-            context: RenderContext(
-                header: "z.ai",
-                status: nil,
-                useColor: false,
-                resetStyle: .countdown),
+            header: "z.ai",
+            resetStyle: .countdown,
             now: now)
         #expect(!output.contains("Pace:"))
     }
@@ -672,15 +548,11 @@ struct CLISnapshotTests {
                 resetsAt: now.addingTimeInterval(60 * 60),
                 resetDescription: nil)
             let snapshots = [
-                UsageSnapshot(
+                Self.snapshot(
                     primary: window,
-                    secondary: nil,
-                    tertiary: nil,
                     updatedAt: now),
-                UsageSnapshot(
-                    primary: nil,
+                Self.snapshot(
                     secondary: window,
-                    tertiary: nil,
                     updatedAt: now),
             ]
 
@@ -693,14 +565,12 @@ struct CLISnapshotTests {
     @Test
     func `descriptor reset window capability enables CLI pace`() throws {
         let now = Date(timeIntervalSince1970: 1_700_000_000)
-        let snapshot = UsageSnapshot(
+        let snapshot = Self.snapshot(
             primary: .init(
                 usedPercent: 30,
                 windowMinutes: nil,
                 resetsAt: now.addingTimeInterval(4 * 24 * 60 * 60),
                 resetDescription: "weekly"),
-            secondary: nil,
-            tertiary: nil,
             updatedAt: now)
 
         let pace = try #require(CLIRenderer.providerPacePayload(provider: .grok, snapshot: snapshot, now: now))
@@ -745,9 +615,7 @@ struct CLISnapshotTests {
             year: 2026,
             month: 2,
             day: 15)))
-        let snapshot = UsageSnapshot(
-            primary: nil,
-            secondary: nil,
+        let snapshot = Self.snapshot(
             tertiary: .init(
                 usedPercent: 40,
                 windowMinutes: ProviderPaceCapability.monthlyWindowSentinelMinutes,
@@ -764,15 +632,11 @@ struct CLISnapshotTests {
             #expect(pace.secondary == nil)
             #expect(pace.tertiary?.expectedUsedPercent == 50)
 
-            let output = CLIRenderer.renderText(
+            let output = Self.render(
                 provider: provider,
                 snapshot: snapshot,
-                credits: nil,
-                context: RenderContext(
-                    header: provider.rawValue,
-                    status: nil,
-                    useColor: false,
-                    resetStyle: .countdown),
+                header: provider.rawValue,
+                resetStyle: .countdown,
                 now: now)
             #expect(output.contains("Monthly: 60% left"))
             #expect(output.contains("Pace: 10% in reserve | Expected 50% used | Lasts until reset"))
@@ -788,7 +652,7 @@ struct CLISnapshotTests {
     @Test
     func `renders Ollama weekly pace line when weekly window has reset`() {
         let now = Date()
-        let snap = UsageSnapshot(
+        let snap = Self.snapshot(
             primary: .init(
                 usedPercent: 0,
                 windowMinutes: nil,
@@ -799,18 +663,13 @@ struct CLISnapshotTests {
                 windowMinutes: 10080,
                 resetsAt: now.addingTimeInterval(5 * 24 * 3600),
                 resetDescription: nil),
-            tertiary: nil,
             updatedAt: now)
 
-        let output = CLIRenderer.renderText(
+        let output = Self.render(
             provider: .ollama,
             snapshot: snap,
-            credits: nil,
-            context: RenderContext(
-                header: "Ollama (web)",
-                status: nil,
-                useColor: false,
-                resetStyle: .countdown))
+            header: "Ollama (web)",
+            resetStyle: .countdown)
 
         #expect(output.contains("Weekly: 77% left"))
         #expect(output.contains("Pace: 6% in reserve | Expected 29% used | Lasts until reset"))
@@ -820,25 +679,19 @@ struct CLISnapshotTests {
     @Test
     func `hides Ollama weekly pace when weekly duration is missing`() {
         let now = Date()
-        let snap = UsageSnapshot(
-            primary: nil,
+        let snap = Self.snapshot(
             secondary: .init(
                 usedPercent: 23,
                 windowMinutes: nil,
                 resetsAt: now.addingTimeInterval(5 * 24 * 3600),
                 resetDescription: nil),
-            tertiary: nil,
             updatedAt: now)
 
-        let output = CLIRenderer.renderText(
+        let output = Self.render(
             provider: .ollama,
             snapshot: snap,
-            credits: nil,
-            context: RenderContext(
-                header: "Ollama (web)",
-                status: nil,
-                useColor: false,
-                resetStyle: .countdown))
+            header: "Ollama (web)",
+            resetStyle: .countdown)
 
         #expect(output.contains("Weekly: 77% left"))
         #expect(!output.contains("Pace:"))
@@ -847,47 +700,35 @@ struct CLISnapshotTests {
     @Test
     func `labels Ollama monthly sentinel window as Monthly and legacy window as Session`() {
         let now = Date()
-        let monthly = UsageSnapshot(
+        let monthly = Self.snapshot(
             primary: .init(
                 usedPercent: 20,
                 windowMinutes: ProviderPaceCapability.monthlyWindowSentinelMinutes,
                 resetsAt: now.addingTimeInterval(20 * 24 * 3600),
                 resetDescription: nil),
-            secondary: nil,
-            tertiary: nil,
             updatedAt: now)
 
-        let monthlyOutput = CLIRenderer.renderText(
+        let monthlyOutput = Self.render(
             provider: .ollama,
             snapshot: monthly,
-            credits: nil,
-            context: RenderContext(
-                header: "Ollama (web)",
-                status: nil,
-                useColor: false,
-                resetStyle: .countdown))
+            header: "Ollama (web)",
+            resetStyle: .countdown)
 
         #expect(monthlyOutput.contains("Monthly: 80% left"))
 
-        let legacy = UsageSnapshot(
+        let legacy = Self.snapshot(
             primary: .init(
                 usedPercent: 10,
                 windowMinutes: 300,
                 resetsAt: now.addingTimeInterval(4 * 3600),
                 resetDescription: nil),
-            secondary: nil,
-            tertiary: nil,
             updatedAt: now)
 
-        let legacyOutput = CLIRenderer.renderText(
+        let legacyOutput = Self.render(
             provider: .ollama,
             snapshot: legacy,
-            credits: nil,
-            context: RenderContext(
-                header: "Ollama (web)",
-                status: nil,
-                useColor: false,
-                resetStyle: .countdown))
+            header: "Ollama (web)",
+            resetStyle: .countdown)
 
         #expect(legacyOutput.contains("Session: 90% left"))
         #expect(!legacyOutput.contains("Monthly:"))
@@ -896,25 +737,19 @@ struct CLISnapshotTests {
     @Test
     func `renders session pace line when session window has reset`() {
         let now = Date()
-        let snap = UsageSnapshot(
+        let snap = Self.snapshot(
             primary: .init(
                 usedPercent: 20,
                 windowMinutes: 300,
                 resetsAt: now.addingTimeInterval(2 * 60 * 60),
                 resetDescription: nil),
-            secondary: nil,
-            tertiary: nil,
             updatedAt: now)
 
-        let output = CLIRenderer.renderText(
+        let output = Self.render(
             provider: .codex,
             snapshot: snap,
-            credits: nil,
-            context: RenderContext(
-                header: "Codex 0.0.0 (codex-cli)",
-                status: nil,
-                useColor: false,
-                resetStyle: .countdown),
+            header: "Codex 0.0.0 (codex-cli)",
+            resetStyle: .countdown,
             now: now)
 
         #expect(output.contains("Session: 80% left"))
@@ -925,25 +760,19 @@ struct CLISnapshotTests {
     @Test
     func `renders Claude session pace using five hour default window`() {
         let now = Date()
-        let snap = UsageSnapshot(
+        let snap = Self.snapshot(
             primary: .init(
                 usedPercent: 20,
                 windowMinutes: nil,
                 resetsAt: now.addingTimeInterval(2 * 60 * 60),
                 resetDescription: nil),
-            secondary: nil,
-            tertiary: nil,
             updatedAt: now)
 
-        let output = CLIRenderer.renderText(
+        let output = Self.render(
             provider: .claude,
             snapshot: snap,
-            credits: nil,
-            context: RenderContext(
-                header: "Claude Code 2.0.69 (claude)",
-                status: nil,
-                useColor: false,
-                resetStyle: .countdown),
+            header: "Claude Code 2.0.69 (claude)",
+            resetStyle: .countdown,
             now: now)
 
         // windowMinutes is nil, so the 5-hour (300 minute) session default must drive the pace.
@@ -954,25 +783,19 @@ struct CLISnapshotTests {
     @Test
     func `renders session pace deficit with run out estimate`() {
         let now = Date()
-        let snap = UsageSnapshot(
+        let snap = Self.snapshot(
             primary: .init(
                 usedPercent: 50,
                 windowMinutes: 300,
                 resetsAt: now.addingTimeInterval(4 * 60 * 60),
                 resetDescription: nil),
-            secondary: nil,
-            tertiary: nil,
             updatedAt: now)
 
-        let output = CLIRenderer.renderText(
+        let output = Self.render(
             provider: .codex,
             snapshot: snap,
-            credits: nil,
-            context: RenderContext(
-                header: "Codex 0.0.0 (codex-cli)",
-                status: nil,
-                useColor: false,
-                resetStyle: .countdown),
+            header: "Codex 0.0.0 (codex-cli)",
+            resetStyle: .countdown,
             now: now)
 
         // 1h elapsed of a 5h window => 20% expected vs 50% used => burning ahead of pace.
@@ -986,25 +809,19 @@ struct CLISnapshotTests {
         let now = Date(timeIntervalSince1970: 1_700_000_000)
         // Exactly halfway through a 5h window with 50% used => On pace (delta 0); the even rate
         // means the quota lasts precisely to the reset.
-        let snap = UsageSnapshot(
+        let snap = Self.snapshot(
             primary: .init(
                 usedPercent: 50,
                 windowMinutes: 300,
                 resetsAt: now.addingTimeInterval(2.5 * 60 * 60),
                 resetDescription: nil),
-            secondary: nil,
-            tertiary: nil,
             updatedAt: now)
 
-        let output = CLIRenderer.renderText(
+        let output = Self.render(
             provider: .codex,
             snapshot: snap,
-            credits: nil,
-            context: RenderContext(
-                header: "Codex 0.0.0 (codex-cli)",
-                status: nil,
-                useColor: false,
-                resetStyle: .countdown),
+            header: "Codex 0.0.0 (codex-cli)",
+            resetStyle: .countdown,
             now: now)
 
         #expect(output.contains("Pace: On pace | Expected 50% used | Lasts until reset"))
@@ -1013,25 +830,19 @@ struct CLISnapshotTests {
     @Test
     func `hides session pace for unsupported provider`() {
         let now = Date()
-        let snap = UsageSnapshot(
+        let snap = Self.snapshot(
             primary: .init(
                 usedPercent: 20,
                 windowMinutes: 300,
                 resetsAt: now.addingTimeInterval(2 * 60 * 60),
                 resetDescription: nil),
-            secondary: nil,
-            tertiary: nil,
             updatedAt: now)
 
-        let output = CLIRenderer.renderText(
+        let output = Self.render(
             provider: .deepseek,
             snapshot: snap,
-            credits: nil,
-            context: RenderContext(
-                header: "DeepSeek 0.0.0 (deepseek)",
-                status: nil,
-                useColor: false,
-                resetStyle: .countdown))
+            header: "DeepSeek 0.0.0 (deepseek)",
+            resetStyle: .countdown)
 
         #expect(!output.contains("Pace:"))
     }
@@ -1041,25 +852,19 @@ struct CLISnapshotTests {
         let now = Date(timeIntervalSince1970: 1_700_000_000)
         // Claude with no 5-hour data falls a 7-day window back into `primary`; it must not be
         // paced as a "Session" (that would print "Projected empty …" over a weekly window).
-        let snap = UsageSnapshot(
+        let snap = Self.snapshot(
             primary: .init(
                 usedPercent: 50,
                 windowMinutes: 10080,
                 resetsAt: now.addingTimeInterval(3 * 24 * 60 * 60),
                 resetDescription: nil),
-            secondary: nil,
-            tertiary: nil,
             updatedAt: now)
 
-        let output = CLIRenderer.renderText(
+        let output = Self.render(
             provider: .claude,
             snapshot: snap,
-            credits: nil,
-            context: RenderContext(
-                header: "Claude Code 2.0.69 (claude)",
-                status: nil,
-                useColor: false,
-                resetStyle: .countdown),
+            header: "Claude Code 2.0.69 (claude)",
+            resetStyle: .countdown,
             now: now)
 
         #expect(!output.contains("Pace:"))
@@ -1068,10 +873,9 @@ struct CLISnapshotTests {
 
     @Test
     func `renders JSON payload`() throws {
-        let snap = UsageSnapshot(
+        let snap = Self.snapshot(
             primary: .init(usedPercent: 50, windowMinutes: 300, resetsAt: nil, resetDescription: nil),
             secondary: .init(usedPercent: 10, windowMinutes: 10080, resetsAt: nil, resetDescription: nil),
-            tertiary: nil,
             updatedAt: Date(timeIntervalSince1970: 1_700_000_000))
 
         let payload = ProviderPayload(
@@ -1113,14 +917,12 @@ struct CLISnapshotTests {
         let now = Date(timeIntervalSince1970: 1_700_000_000)
         // 13000s elapsed of an 18000s (300m) window => 72.22% expected; used 79 => +6.78 deficit;
         // projected empty in ~3455.7s. Derived fields must be emitted as whole numbers (no float noise).
-        let snap = UsageSnapshot(
+        let snap = Self.snapshot(
             primary: .init(
                 usedPercent: 79,
                 windowMinutes: 300,
                 resetsAt: now.addingTimeInterval(5000),
                 resetDescription: nil),
-            secondary: nil,
-            tertiary: nil,
             updatedAt: now)
 
         let payload = ProviderPayload(
@@ -1205,14 +1007,12 @@ struct CLISnapshotTests {
     @Test
     func `json omits pace when not applicable`() throws {
         let now = Date()
-        let snap = UsageSnapshot(
+        let snap = Self.snapshot(
             primary: .init(
                 usedPercent: 20,
                 windowMinutes: 300,
                 resetsAt: now.addingTimeInterval(2 * 60 * 60),
                 resetDescription: nil),
-            secondary: nil,
-            tertiary: nil,
             updatedAt: now)
 
         // DeepSeek has no descriptor pace capability, so no pace should be emitted.
@@ -1237,14 +1037,12 @@ struct CLISnapshotTests {
     @Test
     func `json includes only session pace when weekly window missing`() throws {
         let now = Date()
-        let snap = UsageSnapshot(
+        let snap = Self.snapshot(
             primary: .init(
                 usedPercent: 50,
                 windowMinutes: 300,
                 resetsAt: now.addingTimeInterval(4 * 60 * 60),
                 resetDescription: nil),
-            secondary: nil,
-            tertiary: nil,
             updatedAt: now)
 
         let payload = ProviderPayload(
@@ -1269,10 +1067,8 @@ struct CLISnapshotTests {
 
     @Test
     func `encodes JSON with secondary null when missing`() throws {
-        let snap = UsageSnapshot(
+        let snap = Self.snapshot(
             primary: .init(usedPercent: 0, windowMinutes: nil, resetsAt: nil, resetDescription: nil),
-            secondary: nil,
-            tertiary: nil,
             updatedAt: Date(timeIntervalSince1970: 1_700_000_000))
 
         let encoder = JSONEncoder()
@@ -1307,26 +1103,22 @@ struct CLISnapshotTests {
             accountEmail: nil,
             accountOrganization: nil,
             loginMethod: "pro")
-        let snap = UsageSnapshot(
+        let snap = Self.snapshot(
             primary: .init(usedPercent: 0, windowMinutes: 300, resetsAt: nil, resetDescription: nil),
             secondary: .init(usedPercent: 0, windowMinutes: 10080, resetsAt: nil, resetDescription: nil),
-            tertiary: nil,
             updatedAt: Date(),
             identity: identity)
 
-        let output = CLIRenderer.renderText(
+        let output = Self.render(
             provider: .claude,
             snapshot: snap,
-            credits: nil,
-            context: RenderContext(
-                header: "Claude Code 2.0.58 (claude)",
-                status: ProviderStatusPayload(
-                    indicator: .critical,
-                    description: "Major outage",
-                    updatedAt: nil,
-                    url: "https://status.claude.com"),
-                useColor: true,
-                resetStyle: .absolute))
+            header: "Claude Code 2.0.58 (claude)",
+            status: ProviderStatusPayload(
+                indicator: .critical,
+                description: "Major outage",
+                updatedAt: nil,
+                url: "https://status.claude.com"),
+            useColor: true)
 
         let lines = output.split(separator: "\n")
         #expect(lines.last?.contains("Status: Critical issue – Major outage") == true)
@@ -1335,42 +1127,31 @@ struct CLISnapshotTests {
 
     @Test
     func `output has ansi when TTY even without status`() {
-        let snap = UsageSnapshot(
+        let snap = Self.snapshot(
             primary: .init(usedPercent: 1, windowMinutes: 300, resetsAt: nil, resetDescription: nil),
-            secondary: nil,
-            tertiary: nil,
             updatedAt: Date(timeIntervalSince1970: 0))
 
-        let output = CLIRenderer.renderText(
+        let output = Self.render(
             provider: .codex,
             snapshot: snap,
-            credits: nil,
-            context: RenderContext(
-                header: "Codex 0.0.0 (codex-cli)",
-                status: nil,
-                useColor: true,
-                resetStyle: .absolute))
+            header: "Codex 0.0.0 (codex-cli)",
+            useColor: true)
 
         #expect(output.contains("\u{001B}["))
     }
 
     @Test
     func `tty output colors header and usage`() {
-        let snap = UsageSnapshot(
+        let snap = Self.snapshot(
             primary: .init(usedPercent: 95, windowMinutes: 300, resetsAt: nil, resetDescription: nil),
             secondary: .init(usedPercent: 80, windowMinutes: 10080, resetsAt: nil, resetDescription: nil),
-            tertiary: nil,
             updatedAt: Date(timeIntervalSince1970: 0))
 
-        let output = CLIRenderer.renderText(
+        let output = Self.render(
             provider: .codex,
             snapshot: snap,
-            credits: nil,
-            context: RenderContext(
-                header: "Codex 0.0.0 (codex-cli)",
-                status: nil,
-                useColor: true,
-                resetStyle: .absolute))
+            header: "Codex 0.0.0 (codex-cli)",
+            useColor: true)
 
         #expect(output.contains("\u{001B}[1;95m== Codex 0.0.0 (codex-cli) ==\u{001B}[0m"))
         #expect(output.contains("Session: \u{001B}[31m5% left\u{001B}[0m")) // red <10% left
@@ -1384,26 +1165,21 @@ struct CLISnapshotTests {
             accountEmail: nil,
             accountOrganization: nil,
             loginMethod: "pro")
-        let snap = UsageSnapshot(
+        let snap = Self.snapshot(
             primary: .init(usedPercent: 0, windowMinutes: 300, resetsAt: nil, resetDescription: nil),
             secondary: .init(usedPercent: 0, windowMinutes: 10080, resetsAt: nil, resetDescription: nil),
-            tertiary: nil,
             updatedAt: Date(),
             identity: identity)
 
-        let output = CLIRenderer.renderText(
+        let output = Self.render(
             provider: .codex,
             snapshot: snap,
-            credits: nil,
-            context: RenderContext(
-                header: "Codex 0.6.0 (codex-cli)",
-                status: ProviderStatusPayload(
-                    indicator: .none,
-                    description: "Operational",
-                    updatedAt: nil,
-                    url: "https://status.openai.com/"),
-                useColor: false,
-                resetStyle: .absolute))
+            header: "Codex 0.6.0 (codex-cli)",
+            status: ProviderStatusPayload(
+                indicator: .none,
+                description: "Operational",
+                updatedAt: nil,
+                url: "https://status.openai.com/"))
 
         #expect(!output.contains("\u{001B}["))
         #expect(output.contains("Status: Operational – Operational"))
@@ -1423,15 +1199,10 @@ struct CLISnapshotTests {
             ],
             updatedAt: Date(timeIntervalSince1970: 0))
 
-        let output = CLIRenderer.renderText(
+        let output = Self.render(
             provider: .zai,
             snapshot: snap,
-            credits: nil,
-            context: RenderContext(
-                header: "z.ai 0.0.0 (zai)",
-                status: nil,
-                useColor: false,
-                resetStyle: .absolute))
+            header: "z.ai 0.0.0 (zai)")
 
         #expect(output.contains("5-hour:"))
         #expect(output.contains("Weekly:"))
@@ -1451,15 +1222,10 @@ struct CLISnapshotTests {
                 period: "Extra usage balance",
                 updatedAt: Date(timeIntervalSince1970: 0)),
             updatedAt: Date(timeIntervalSince1970: 0))
-        let output = CLIRenderer.renderText(
+        let output = Self.render(
             provider: .devin,
             snapshot: snap,
-            credits: nil,
-            context: RenderContext(
-                header: "Devin (devin)",
-                status: nil,
-                useColor: false,
-                resetStyle: .absolute))
+            header: "Devin (devin)")
         #expect(output.contains("Extra usage: $48.00"))
         #expect(!output.contains("Cost:"))
         #expect(!output.contains(" / 0.0"))
@@ -1468,7 +1234,7 @@ struct CLISnapshotTests {
     @Test
     func `renders opencode go session and weekly pace lines`() {
         let now = Date()
-        let snap = UsageSnapshot(
+        let snap = Self.snapshot(
             primary: .init(
                 usedPercent: 20,
                 windowMinutes: 300,
@@ -1479,18 +1245,13 @@ struct CLISnapshotTests {
                 windowMinutes: 10080,
                 resetsAt: now.addingTimeInterval(5 * 24 * 3600),
                 resetDescription: nil),
-            tertiary: nil,
             updatedAt: now)
 
-        let output = CLIRenderer.renderText(
+        let output = Self.render(
             provider: .opencodego,
             snapshot: snap,
-            credits: nil,
-            context: RenderContext(
-                header: "OpenCode Go (web)",
-                status: nil,
-                useColor: false,
-                resetStyle: .countdown),
+            header: "OpenCode Go (web)",
+            resetStyle: .countdown,
             now: now)
 
         #expect(output.contains("5-hour: 80% left"))
@@ -1505,7 +1266,7 @@ struct CLISnapshotTests {
     @Test
     func `returns opencode go pace payload for primary and secondary`() throws {
         let now = Date()
-        let snap = UsageSnapshot(
+        let snap = Self.snapshot(
             primary: .init(
                 usedPercent: 20,
                 windowMinutes: 300,
@@ -1516,7 +1277,6 @@ struct CLISnapshotTests {
                 windowMinutes: 10080,
                 resetsAt: now.addingTimeInterval(5 * 24 * 3600),
                 resetDescription: nil),
-            tertiary: nil,
             updatedAt: now)
 
         let pace = try #require(CLIRenderer.providerPacePayload(provider: .opencodego, snapshot: snap, now: now))
@@ -1535,14 +1295,12 @@ struct CLISnapshotTests {
     @Test
     func `returns opencode go primary-only pace when weekly usage is missing`() throws {
         let now = Date()
-        let snap = UsageSnapshot(
+        let snap = Self.snapshot(
             primary: .init(
                 usedPercent: 20,
                 windowMinutes: 300,
                 resetsAt: now.addingTimeInterval(2 * 60 * 60),
                 resetDescription: nil),
-            secondary: nil,
-            tertiary: nil,
             updatedAt: now)
 
         let pace = try #require(CLIRenderer.providerPacePayload(provider: .opencodego, snapshot: snap, now: now))
@@ -1553,16 +1311,55 @@ struct CLISnapshotTests {
     @Test
     func `hides opencode go primary pace when window exceeds five hours`() {
         let now = Date()
-        let snap = UsageSnapshot(
+        let snap = Self.snapshot(
             primary: .init(
                 usedPercent: 20,
                 windowMinutes: 400,
                 resetsAt: now.addingTimeInterval(2 * 60 * 60),
                 resetDescription: nil),
-            secondary: nil,
-            tertiary: nil,
             updatedAt: now)
 
         #expect(CLIRenderer.providerPacePayload(provider: .opencodego, snapshot: snap, now: now) == nil)
+    }
+
+    private static func render(
+        provider: UsageProvider,
+        snapshot: UsageSnapshot,
+        header: String,
+        status: ProviderStatusPayload? = nil,
+        useColor: Bool = false,
+        resetStyle: ResetTimeDisplayStyle = .absolute,
+        weeklyWorkDays: Int? = nil,
+        notes: [String] = [],
+        credits: CreditsSnapshot? = nil,
+        now: Date = Date()) -> String
+    {
+        CLIRenderer.renderText(
+            provider: provider,
+            snapshot: snapshot,
+            credits: credits,
+            context: RenderContext(
+                header: header,
+                status: status,
+                useColor: useColor,
+                resetStyle: resetStyle,
+                weeklyWorkDays: weeklyWorkDays,
+                notes: notes),
+            now: now)
+    }
+
+    private static func snapshot(
+        primary: RateWindow? = nil,
+        secondary: RateWindow? = nil,
+        tertiary: RateWindow? = nil,
+        updatedAt: Date,
+        identity: ProviderIdentitySnapshot? = nil) -> UsageSnapshot
+    {
+        UsageSnapshot(
+            primary: primary,
+            secondary: secondary,
+            tertiary: tertiary,
+            updatedAt: updatedAt,
+            identity: identity)
     }
 }

@@ -21,6 +21,8 @@ read_when:
 - Status items are created on the main actor from `applicationDidFinishLaunching`; see
   [status-item startup diagnostics](status-item-diagnostics.md) for opt-in lifecycle and Control Center traces.
 
+Ordinary GUI launches admit one process per user and bundle identifier. Release and debug bundle identifiers remain independent. `--allow-multiple-instances` bypasses the guard for isolated validation; packaging uses it only for the AppKit smoke phase. Homebrew relaunches wait for the outgoing process, including the first upgrade from an older version that did not acquire the lock.
+
 ## Data flow
 - Background refresh → `UsageFetcher`/provider probes → `UsageStore` → menu/icon/widgets.
 - Settings toggles feed `SettingsStore` → `UsageStore` refresh cadence + feature flags.
@@ -74,6 +76,7 @@ read_when:
 - Token-cost publications own their snapshots, revisions, and source scope in one store. Raw and current-config readers
   select from that same state while retaining confirmed-empty and unpublished distinctions. Provider settings and
   plugin edits reuse Core's config upsert; their defaults and notification policies remain explicit.
+- Two-line menu bar images normalize text and attachment baselines before centering the complete block on a 22-point canvas. The vertical adjustment is applied once; rich rows keep their colors on a non-template image.
 - The native status-item controller owns menu composition. Persistent refresh-row metrics are independent of menu
   rendering, and screenshot fixtures exercise the active card views. Legacy menu-layout resolution retains its
   rendering mode and projected layout without copying unused settings into a second state object.
@@ -105,8 +108,6 @@ read_when:
   `OneConsoleTokenPlanSnapshot` projection while retaining distinct public snapshot types and provider identities.
 - `StreamScanBuffer` supplies bounded overlap for Codex and Claude terminal-marker matching; command handling and
   session lifecycle remain provider-specific.
-- Codex's persistent and one-shot PTY readers share `CodexStatusMarkers`, including the marker lengths used for
-  bounded overlap. Cursor-query handling remains part of each terminal loop.
 - `TTYCommandRunner` reports the captured POSIX error number and description when PTY allocation fails, so
   descriptor exhaustion can be distinguished from other terminal allocation failures.
 - `UsageSnapshot.withAccountLabel` applies token-account fallback labels for the app and CLI while preserving the

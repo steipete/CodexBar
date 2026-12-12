@@ -55,28 +55,6 @@ private func quickJSHostCallback(
     return engine.handleHostCall(function, context: context, arguments: argv, count: Int(argc))
 }
 
-private func quickJSInstallContextOptions(
-    _ options: ProviderPluginContextOptions,
-    context: OpaquePointer,
-    target: JSValue)
-{
-    guard let timeout = options.optionalRequestTimeoutSeconds else { return }
-    _ = JS_SetPropertyStr(
-        context,
-        target,
-        "__codexbarOptionalRequestTimeoutSeconds",
-        JS_NewFloat64(context, timeout))
-}
-
-private func quickJSNormalizedTimeZoneIdentifier(_ timeZone: TimeZone) -> String {
-    if timeZone.secondsFromGMT() == 0,
-       ["GMT", "Etc/GMT", "Etc/UTC", "UTC"].contains(timeZone.identifier)
-    {
-        return "UTC"
-    }
-    return timeZone.identifier
-}
-
 private final class QuickJSPluginValue: ProviderPluginValue {
     private unowned let engine: QuickJSProviderPluginEngine
     private let value: JSValue
@@ -202,13 +180,8 @@ final class QuickJSProviderPluginEngine: ProviderPluginEngine, @unchecked Sendab
     }
 
     private struct FetchState {
-        let contextOptions: ProviderPluginContextOptions
-        let settings: [String: String]
-        let secrets: [String: String]
-        let cookieResolver: ProviderPluginRuntime.CookieResolver?
-        let instanceCookieResolver: ProviderPluginRuntime.InstanceCookieResolver?
+        let input: ProviderPluginFetchInput
         let redactionValues: ProviderPluginRedactionValues
-        let now: Date
         let deadline: Date
     }
 
@@ -234,6 +207,7 @@ final class QuickJSProviderPluginEngine: ProviderPluginEngine, @unchecked Sendab
     private var fetchUsage: JSValue?
     private var loadedManifest: ProviderPluginManifest?
     private var fetchState: FetchState?
+    private var hostCallDepth = 0
     private var cache: [String: CacheEntry] = [:]
 
     var manifest: ProviderPluginManifest {
@@ -339,29 +313,11 @@ final class QuickJSProviderPluginEngine: ProviderPluginEngine, @unchecked Sendab
         self.worker.shutdown()
     }
 
-    // swiftlint:disable:next function_parameter_count
     func fetch(
-        settings: [String: String],
-        secrets: [String: String],
-        now: Date,
-        timeZone: TimeZone,
-        contextOptions: ProviderPluginContextOptions,
-        cookieResolver: ProviderPluginRuntime.CookieResolver?,
-        instanceCookieResolver: ProviderPluginRuntime.InstanceCookieResolver?,
+        _ input: ProviderPluginFetchInput,
         completion: @escaping @Sendable (Result<ProviderPluginResult, Error>) -> Void)
     {
-        self.worker.async {
-            completion(Result {
-                try self.fetchOnWorker(
-                    settings: settings,
-                    secrets: secrets,
-                    now: now,
-                    timeZone: timeZone,
-                    contextOptions: contextOptions,
-                    cookieResolver: cookieResolver,
-                    instanceCookieResolver: instanceCookieResolver)
-            })
-        }
+        self.worker.async { completion(Result { try self.fetchOnWorker(input) }) }
     }
 
     func globalType(of name: String) throws -> String {
@@ -422,31 +378,17 @@ final class QuickJSProviderPluginEngine: ProviderPluginEngine, @unchecked Sendab
             allowsDynamicID: allowsDynamicID)
     }
 
-    // swiftlint:disable:next function_parameter_count
-    private func fetchOnWorker(
-        settings: [String: String],
-        secrets: [String: String],
-        now: Date,
-        timeZone: TimeZone,
-        contextOptions: ProviderPluginContextOptions,
-        cookieResolver: ProviderPluginRuntime.CookieResolver?,
-        instanceCookieResolver: ProviderPluginRuntime.InstanceCookieResolver?) throws -> ProviderPluginResult
-    {
+    private func fetchOnWorker(_ input: ProviderPluginFetchInput) throws -> ProviderPluginResult {
         JS_UpdateStackTop(self.runtime)
         guard let applyPrelude = self.applyPrelude, let fetchUsage = self.fetchUsage,
               let watchdog = self.watchdog
         else {
             throw ProviderPluginError.load("QuickJS plugin is not initialized")
         }
-        let redactionValues = ProviderPluginRedactionValues(secrets.values)
+        let redactionValues = ProviderPluginRedactionValues(input.secrets.values)
         self.fetchState = FetchState(
-            contextOptions: contextOptions,
-            settings: settings,
-            secrets: secrets,
-            cookieResolver: cookieResolver,
-            instanceCookieResolver: instanceCookieResolver,
+            input: input,
             redactionValues: redactionValues,
-            now: now,
             deadline: Date().addingTimeInterval(self.timeout))
         defer { self.fetchState = nil }
         try self.interruptionLock.withLock {
@@ -468,14 +410,17 @@ final class QuickJSProviderPluginEngine: ProviderPluginEngine, @unchecked Sendab
             self.context,
             ctx,
             "__codexbarNowMillis",
-            JS_NewFloat64(self.context, now.timeIntervalSince1970 * 1000))
-        quickJSInstallContextOptions(contextOptions, context: self.context, target: ctx)
+            JS_NewFloat64(self.context, input.now.timeIntervalSince1970 * 1000))
+        if let timeout = input.contextOptions.optionalRequestTimeoutSeconds {
+            _ = JS_SetPropertyStr(
+                self.context, ctx, "__codexbarOptionalRequestTimeoutSeconds", JS_NewFloat64(self.context, timeout))
+        }
         let env = JS_NewObject(self.context)
         _ = JS_SetPropertyStr(
             self.context,
             env,
             "timeZone",
-            self.makeString(quickJSNormalizedTimeZoneIdentifier(timeZone)))
+            self.makeString(input.timeZoneIdentifier))
         _ = JS_SetPropertyStr(self.context, env, "supportsIconProvider", JS_NewBool(self.context, true))
         _ = JS_SetPropertyStr(self.context, env, "supportsMenuBarItems", JS_NewBool(self.context, true))
         _ = JS_SetPropertyStr(self.context, ctx, "env", env)
@@ -509,7 +454,7 @@ final class QuickJSProviderPluginEngine: ProviderPluginEngine, @unchecked Sendab
         return try ProviderPluginSnapshotMapper.mapResult(
             QuickJSPluginValue(engine: self, value: result),
             provider: self.manifest.id,
-            now: now,
+            now: input.now,
             allowsProviderExtensions: !self.enforcesUserResponsePolicy,
             percentPolicy: self.manifest.percentPolicy)
     }
@@ -547,6 +492,8 @@ final class QuickJSProviderPluginEngine: ProviderPluginEngine, @unchecked Sendab
         arguments: UnsafeMutablePointer<JSValue>?,
         count: Int) -> JSValue
     {
+        self.hostCallDepth += 1
+        defer { self.hostCallDepth -= 1 }
         do {
             let values = UnsafeBufferPointer(start: arguments, count: count)
             switch function {
@@ -565,7 +512,7 @@ final class QuickJSProviderPluginEngine: ProviderPluginEngine, @unchecked Sendab
             case .rejectCookie:
                 let domain = try self.manifest.cookieDomain(values.first.map { try self.string(from: $0) } ?? "")
                 let id = values.count > 1 ? try self.string(from: values[1]) : ""
-                self.fetchState?.contextOptions.rejectCookie(domain: domain, id: id)
+                self.fetchState?.input.contextOptions.rejectCookie(domain: domain, id: id)
                 return cqjs_undefined()
             case .cookieHeader, .cookieSession:
                 try self.hostCookieHeader(values, session: function == .cookieSession)
@@ -621,7 +568,7 @@ final class QuickJSProviderPluginEngine: ProviderPluginEngine, @unchecked Sendab
     }
 
     private func hostStorage(_ values: UnsafeBufferPointer<JSValue>) throws -> JSValue {
-        guard values.count == 3, let storage = self.fetchState?.contextOptions.storage else {
+        guard values.count == 3, let storage = self.fetchState?.input.contextOptions.storage else {
             throw ProviderPluginError.script("persistent storage is unavailable or not declared")
         }
         let key = QuickJSPluginValue(engine: self, value: cqjs_dup_value(self.context, values[1]))
@@ -640,7 +587,7 @@ final class QuickJSProviderPluginEngine: ProviderPluginEngine, @unchecked Sendab
         guard self.manifest.settings.contains(where: { $0.key == key && $0.kind == expectedKind }) else {
             throw ProviderPluginError.secretAccess("\(expectedKind.rawValue) setting '\(key)' is not declared")
         }
-        let values = secure ? state.secrets : state.settings
+        let values = secure ? state.input.secrets : state.input.settings
         guard let value = values[key], !value.isEmpty else { return cqjs_null() }
         return self.makeString(value)
     }
@@ -658,12 +605,12 @@ final class QuickJSProviderPluginEngine: ProviderPluginEngine, @unchecked Sendab
                 rawURL: rawURL,
                 options: options,
                 method: method,
-                settings: state.settings,
-                secrets: state.secrets,
+                settings: state.input.settings,
+                secrets: state.input.secrets,
                 manifest: self.manifest,
                 enforcesUserResponsePolicy: self.enforcesUserResponsePolicy,
                 redactionValues: state.redactionValues,
-                cookieJar: state.contextOptions.cookieJar)
+                cookieJar: state.input.contextOptions.cookieJar)
             // Paired GETs run in the host, even while this confined worker waits for their result.
             let payload = try self.blockingValue(timeout: self.timeout) {
                 try await ProviderPluginHTTPResponse.fetch(
@@ -673,7 +620,7 @@ final class QuickJSProviderPluginEngine: ProviderPluginEngine, @unchecked Sendab
                     responseSizeLimit: self.responseSizeLimit,
                     enforcesUserResponsePolicy: self.enforcesUserResponsePolicy,
                     rejectsNonSuccessResponses: self.rejectsNonSuccessResponses,
-                    contextOptions: state.contextOptions)
+                    contextOptions: state.input.contextOptions)
             }
             let value = try self.parseJSON(payload.value)
             defer { cqjs_free_value(self.context, value) }
@@ -686,17 +633,17 @@ final class QuickJSProviderPluginEngine: ProviderPluginEngine, @unchecked Sendab
     private func hostCookieAvailability(_ values: UnsafeBufferPointer<JSValue>) throws -> JSValue {
         _ = try self.manifest.cookieDomain(values.first.map { try self.string(from: $0) } ?? "")
         guard let state = self.fetchState else { return self.makeString("off") }
-        return self.makeString(state.contextOptions.cookieSource.pluginAvailability(
-            hasResolver: state.contextOptions.cookieSessionResolver != nil
-                || (self.manifest.id.firstPartyProvider != nil && state.cookieResolver != nil)
-                || state.instanceCookieResolver != nil))
+        return self.makeString(state.input.contextOptions.cookieSource.pluginAvailability(
+            hasResolver: state.input.contextOptions.cookieSessionResolver != nil
+                || (self.manifest.id.firstPartyProvider != nil && state.input.cookieResolver != nil)
+                || state.input.instanceCookieResolver != nil))
     }
 
     private func hostAcceptCookie(_ values: UnsafeBufferPointer<JSValue>) throws {
         let domain = try self.manifest.cookieDomain(values.first.map { try self.string(from: $0) } ?? "")
         let id = values.count > 1 ? try self.string(from: values[1]) : ""
         guard self.manifest.cookiePolicy?.cache == .validatedSingleEntry,
-              let options = self.fetchState?.contextOptions
+              let options = self.fetchState?.input.contextOptions
         else { throw ProviderPluginError.secretAccess("cookie persistence is unavailable") }
         try options.acceptCookie(domain: domain, id: id)
     }
@@ -710,12 +657,12 @@ final class QuickJSProviderPluginEngine: ProviderPluginEngine, @unchecked Sendab
             guard session || !self.manifest.usesCookieJar else {
                 throw ProviderPluginError.secretAccess("cookie jars do not expose headers")
             }
-            guard state.contextOptions.cookieSource != .off else {
+            guard state.input.contextOptions.cookieSource != .off else {
                 throw ProviderPluginError.secretAccess("browser cookies are disabled for this provider")
             }
             let header: String
             let payload: String
-            if session, let resolver = state.contextOptions.cookieSessionResolver {
+            if session, let resolver = state.input.contextOptions.cookieSessionResolver {
                 let cachedOnly = JS_ToBool(self.context, arguments[1]) == 1
                 let candidate = try self.blockingValue(timeout: self.timeout) { try await resolver(domain, cachedOnly) }
                 guard candidate == nil || candidate?.origin == "https://\(domain)" else {
@@ -727,11 +674,11 @@ final class QuickJSProviderPluginEngine: ProviderPluginEngine, @unchecked Sendab
                 }
                 payload = try candidate?.json(opaque: self.manifest.usesCookieJar) ?? "null"
             } else if !session, let provider = self.manifest.id.firstPartyProvider,
-                      let resolver = state.cookieResolver
+                      let resolver = state.input.cookieResolver
             {
                 header = try self.blockingValue(timeout: self.timeout) { try await resolver(provider, domain) }
                 payload = header
-            } else if !session, let resolver = state.instanceCookieResolver {
+            } else if !session, let resolver = state.input.instanceCookieResolver {
                 header = try self.blockingValue(timeout: self.timeout) { try await resolver(self.manifest.id, domain) }
                 payload = header
             } else {
@@ -800,7 +747,7 @@ final class QuickJSProviderPluginEngine: ProviderPluginEngine, @unchecked Sendab
         guard JS_ToFloat64(self.context, &rawHour, arguments[1]) == 0 else {
             throw ProviderPluginError.script("invalid daily reset time zone or hour")
         }
-        guard let now = self.fetchState?.now else {
+        guard let now = self.fetchState?.input.now else {
             throw ProviderPluginError.script("date bridge is only available during fetchUsage")
         }
         return try JS_NewFloat64(self.context, ProviderPluginDate.nextDailyReset(
@@ -872,6 +819,7 @@ final class QuickJSProviderPluginEngine: ProviderPluginEngine, @unchecked Sendab
     }
 
     private func call(_ function: JSValue, arguments: [JSValue]) throws -> JSValue {
+        guard !JS_HasException(self.context) else { throw self.scriptErrorFromException() }
         JS_UpdateStackTop(self.runtime)
         var mutableArguments = arguments
         let result = mutableArguments.withUnsafeMutableBufferPointer { buffer in
@@ -899,7 +847,14 @@ final class QuickJSProviderPluginEngine: ProviderPluginEngine, @unchecked Sendab
 
     private func scriptErrorFromException() -> Error {
         let exception = JS_GetException(self.context)
-        defer { cqjs_free_value(self.context, exception) }
+        defer {
+            if self.hostCallDepth > 0, JS_IsUncatchableError(exception) {
+                // The C callback must rethrow engine failures even if a Swift host handler catches them.
+                _ = JS_Throw(self.context, exception)
+            } else {
+                cqjs_free_value(self.context, exception)
+            }
+        }
         if let watchdog = self.watchdog, cqjs_watchdog_is_interrupted(watchdog) {
             return ProviderPluginError.timedOut
         }

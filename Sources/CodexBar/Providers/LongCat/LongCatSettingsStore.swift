@@ -8,7 +8,7 @@ extension SettingsStore {
             let source: ProviderSourceMode? = switch newValue {
             case .auto: .auto
             case .web: .web
-            case .api, .cli, .oauth: .auto
+            case .api, .cli, .oauth, .statusline: .auto
             }
             self.updateProviderConfig(provider: .longcat) { entry in
                 entry.source = source

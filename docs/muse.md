@@ -27,7 +27,7 @@ An explicit **Refresh** in the app is the one exception. When a grant is missing
 
 **A Keychain-backed `muse login` cannot reliably be read unattended by CodexBar.** The Muse CLI rewrites `ai.meta.dev.credentials` during token refresh and resets its partition list to Meta's signing team. An **Always Allow** grant or an application added in Keychain Access does not prevent that reset. Keychain Access may also fail to save an application grant while that partition restriction is present. CodexBar does not modify the CLI's access controls, and repeating those edits is not a lasting fix.
 
-For unattended refresh, use a file-backed Muse login if your CLI version supports the file credential backend:
+If CodexBar reports that it is not allowed to read the credentials, use a file-backed Muse login for unattended refresh if your CLI version supports the file credential backend:
 
 ```bash
 TBH_CREDENTIAL_BACKEND=file muse login

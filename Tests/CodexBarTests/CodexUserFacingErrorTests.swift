@@ -190,7 +190,7 @@ struct CodexUserFacingErrorTests {
         #expect(!store.isStale(provider: .grok))
 
         let pane = ProvidersPane(settings: settings, store: store)
-        let display = pane._test_providerErrorDisplay(for: .grok)
+        let display = pane.providerErrorDisplay(.grok)
         #expect(display?.preview == GrokStatusProbe.teamUsageUnavailableMessage)
         #expect(display?.full == GrokStatusProbe.teamUsageUnavailableMessage)
     }
@@ -209,7 +209,7 @@ struct CodexUserFacingErrorTests {
         store.lastOpenAIDashboardError = "Frame load interrupted"
 
         let pane = ProvidersPane(settings: settings, store: store)
-        let model = pane._test_menuCardModel(for: .codex)
+        let model = pane.store.menuCardModel(for: .codex, context: .settings)
 
         #expect(model.subtitleText == "Codex usage is temporarily unavailable. Try refreshing.")
         #expect(
@@ -239,8 +239,8 @@ struct CodexUserFacingErrorTests {
             try #require(controller.menuCardModel(for: .codex))
         }
         let pane = ProvidersPane(settings: settings, store: store)
-        let settingsModel = pane._test_menuCardModel(for: .codex)
-        let settingsDiagnostic = pane._test_openAIWebDiagnostic(for: .codex)
+        let settingsModel = pane.store.menuCardModel(for: .codex, context: .settings)
+        let settingsDiagnostic = pane.openAIWebDiagnostic(for: .codex)
         let settingsInfoRows = ProviderMetricsInlineView.infoRows(
             for: settingsModel,
             openAIWebDiagnostic: settingsDiagnostic)
@@ -264,7 +264,7 @@ struct CodexUserFacingErrorTests {
         store.errors[.codex] = raw
 
         let pane = ProvidersPane(settings: settings, store: store)
-        let display = pane._test_providerErrorDisplay(for: .codex)
+        let display = pane.providerErrorDisplay(.codex)
 
         #expect(display?.preview == "Codex usage is temporarily unavailable. Try refreshing.")
         #expect(display?.full == raw)

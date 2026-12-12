@@ -186,7 +186,7 @@ extension KimiUsageSnapshot {
             ProviderDetailSection.Row.makeRow(
                 id: id,
                 label: label,
-                value: UsageFormatter.usageLine(remaining: (1 - ratio) * 100, used: ratio * 100, showUsed: true),
+                value: "\(UsageFormatter.percentString(ratio * 100)) used",
                 progress: try? .init(used: ratio, total: 1))
         }
         return [.makeSection(title: "Total usage", rows: rows)]
@@ -203,7 +203,7 @@ extension KimiUsageSnapshot {
             let name = balance.displayName?.trimmingCharacters(in: .whitespacesAndNewlines)
             return .makeRow(
                 label: name.flatMap { $0.isEmpty ? nil : $0 } ?? "Bonus credits",
-                value: UsageFormatter.usageLine(remaining: (1 - ratio) * 100, used: ratio * 100, showUsed: false),
+                value: "\(UsageFormatter.percentString((1 - ratio) * 100)) left",
                 secondaryValue: expiresAt
                     .map { "Expires \($0.formatted(date: .abbreviated, time: .shortened))" },
                 progress: try? .init(used: ratio, total: 1))

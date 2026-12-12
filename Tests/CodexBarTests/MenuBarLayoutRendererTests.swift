@@ -15,6 +15,87 @@ struct MenuBarLayoutRendererTests {
     let now = Date(timeIntervalSince1970: 1_752_768_000)
 
     @Test
+    func `dynamic family retains an unavailable token and a distinct editor label`() {
+        let id = "antigravity-quota-summary-fictional-fable-weekly"
+        let named = NamedRateWindow(
+            id: id,
+            title: "Fictional Fable weekly",
+            window: RateWindow(usedPercent: 12, windowMinutes: 10080, resetsAt: nil, resetDescription: nil),
+            usageKnown: false)
+        let token = MenuBarLayoutToken.extraPercent(id: id)
+        for snapshot in [
+            UsageSnapshot(primary: nil, secondary: nil, extraRateWindows: [named], updatedAt: self.now),
+            UsageSnapshot(primary: nil, secondary: nil, updatedAt: self.now),
+        ] {
+            let extras = MenuBarLayoutNamedExtra.windows(
+                provider: .antigravity, snapshot: snapshot, includeUnavailable: true, includeDynamic: true)
+            let data = self.data(provider: .antigravity, extraRateWindows: extras.map(MenuBarLayoutRenderExtra.init))
+            #expect(MenuBarLayoutRenderer.resolvedDisplayToken(
+                token, data: data, conditionals: [:], outcomes: [:]) == token)
+            let rendered = MenuBarLayoutRenderer().render(
+                layout: MenuBarLayout(lines: [[token]]), data: data, icon: nil, options: self.options(showUsed: false))
+            #expect(rendered.attributedTitle.string.hasSuffix("–"))
+            #expect(rendered.accessibilityLabel.contains("unavailable"))
+            #expect(token.editorLabel(provider: .antigravity, snapshot: snapshot).lowercased().contains("fable"))
+        }
+    }
+
+    @Test
+    func `dynamic Antigravity family renders its own remaining percentage`() {
+        let id = "antigravity-quota-summary-fictional-fable-weekly"
+        let named = NamedRateWindow(
+            id: id,
+            title: "Fictional Fable weekly",
+            window: RateWindow(usedPercent: 12, windowMinutes: 10080, resetsAt: nil, resetDescription: nil))
+        let snapshot = UsageSnapshot(primary: nil, secondary: nil, extraRateWindows: [named], updatedAt: self.now)
+        let windows = MenuBarLayoutNamedExtra.windows(
+            provider: .antigravity, snapshot: snapshot, includeDynamic: true)
+        #expect(windows.map(\.id) == [id])
+        let layout = MenuBarPercentWindowPreference.extra(id: id)
+            .applied(to: MenuBarLayout(lines: [[.percent(window: .automatic)]]))
+        let result = MenuBarLayoutRenderer().render(
+            layout: layout,
+            data: self.data(provider: .antigravity, extraRateWindows: windows.map(MenuBarLayoutRenderExtra.init)),
+            icon: nil,
+            options: self.options(showUsed: false))
+        #expect(result.attributedTitle.string == "Fictional Fable weekly 88%")
+        #expect(result.accessibilityLabel == "Fictional Fable weekly 88%")
+    }
+
+    @Test
+    func `dynamic Antigravity extras remain provider scoped and require usable usage`() {
+        let id = "antigravity-quota-summary-fictional-fable-weekly"
+        let ordinary = RateWindow(usedPercent: 12, windowMinutes: 10080, resetsAt: nil, resetDescription: nil)
+        let valid = NamedRateWindow(id: id, title: "Fictional Fable weekly", window: ordinary)
+        let snapshot = UsageSnapshot(primary: nil, secondary: nil, extraRateWindows: [valid], updatedAt: self.now)
+        #expect(MenuBarLayoutNamedExtra.windows(provider: .codex, snapshot: snapshot).isEmpty)
+        #expect(self.data(provider: .codex, extraRateWindows: [MenuBarLayoutRenderExtra(valid)])
+            .extraTitle(id) == nil)
+        let unavailable = [
+            NamedRateWindow(id: id, title: "Fable", window: ordinary, usageKnown: false),
+            NamedRateWindow(id: "unregistered", title: "Other", window: ordinary),
+            NamedRateWindow(
+                id: id,
+                title: "Fable",
+                window: RateWindow(usedPercent: .nan, windowMinutes: 10080, resetsAt: nil, resetDescription: nil)),
+            NamedRateWindow(
+                id: id,
+                title: "Fable",
+                window: RateWindow(
+                    usedPercent: 0,
+                    windowMinutes: 10080,
+                    resetsAt: nil,
+                    resetDescription: nil,
+                    isSyntheticPlaceholder: true)),
+        ]
+        for named in unavailable {
+            let invalid = UsageSnapshot(primary: nil, secondary: nil, extraRateWindows: [named], updatedAt: self.now)
+            #expect(MenuBarLayoutNamedExtra.windows(
+                provider: .antigravity, snapshot: invalid, includeDynamic: true).isEmpty)
+        }
+    }
+
+    @Test
     func `window label preference hides percentage prefixes without changing accessibility or cached defaults`() {
         let renderer = MenuBarLayoutRenderer()
         let layout = MenuBarLayout(lines: [[
@@ -276,20 +357,20 @@ struct MenuBarLayoutRendererTests {
 
     @Test
     func `named extras without short labels keep their full title`() {
-        let id = "antigravity-quota-summary-gemini-weekly"
+        let id = "org-credits"
         let output = MenuBarLayoutRenderer().render(
             layout: MenuBarLayout(lines: [[.extraPercent(id: id)]]),
             data: self.data(
-                provider: .antigravity,
+                provider: .perplexity,
                 extraRateWindows: [MenuBarLayoutRenderExtra(NamedRateWindow(
                     id: id,
-                    title: "Gemini weekly",
+                    title: "Organization",
                     window: RateWindow(usedPercent: 30, windowMinutes: nil, resetsAt: nil, resetDescription: nil)))]),
             icon: nil,
             options: self.options())
 
-        #expect(output.attributedTitle.string == "Gemini weekly 30%")
-        #expect(output.accessibilityLabel == "Gemini weekly 30%")
+        #expect(output.attributedTitle.string == "Organization 30%")
+        #expect(output.accessibilityLabel == "Organization 30%")
     }
 
     @Test
@@ -2464,14 +2545,30 @@ struct MenuBarLayoutRendererTests {
                 options: options)
             #expect(output.statusImage == nil)
             _ = StatusItemController.applyMenuBarLayoutContent(output, for: button, gap: .regular)
-            let range = (button.attributedTitle.string as NSString).range(of: "\u{FFFC}", options: .backwards)
-            try #require(range.location != NSNotFound)
-            let expected = mode == "stale" ? NSColor.systemRed.withAlphaComponent(0.5) : .systemRed
-            #expect(button.attributedTitle.attribute(
-                .foregroundColor,
-                at: range.location,
-                effectiveRange: nil) as? NSColor
-                == expected)
+            if lines.count == 2 {
+                let image = try #require(button.image)
+                #expect(!image.isTemplate)
+                #expect(button.imagePosition == .imageOnly)
+                let bitmap = try Self.statusBitmap(image: image, scale: 2)
+                let hasRedPace = (0..<bitmap.pixelsHigh).contains { y in
+                    (0..<bitmap.pixelsWide).contains { x in
+                        guard let color = bitmap.colorAt(x: x, y: y)?.usingColorSpace(.sRGB) else { return false }
+                        return color.alphaComponent > 0.05
+                            && color.redComponent > color.greenComponent + 0.2
+                            && color.redComponent > color.blueComponent + 0.2
+                    }
+                }
+                #expect(hasRedPace, "The rich image must preserve the colored pace attachment")
+            } else {
+                let range = (button.attributedTitle.string as NSString).range(of: "\u{FFFC}", options: .backwards)
+                try #require(range.location != NSNotFound)
+                let expected = mode == "stale" ? NSColor.systemRed.withAlphaComponent(0.5) : .systemRed
+                #expect(button.attributedTitle.attribute(
+                    .foregroundColor,
+                    at: range.location,
+                    effectiveRange: nil) as? NSColor
+                    == expected)
+            }
             #expect(button.accessibilityTitle() == output.accessibilityLabel)
         }
     }
@@ -3093,6 +3190,39 @@ extension MenuBarLayoutRendererTests {
             icon: nil,
             options: options)
         #expect(compose(emoji).statusImage == nil)
+    }
+
+    @Test(arguments: [NSAppearance.Name.aqua, .darkAqua])
+    func `high contrast merged rows use one centered image canvas`(appearance: NSAppearance.Name) throws {
+        let renderer = MenuBarLayoutRenderer()
+        let layout = MenuBarLayout(lines: [[.icon, .percent(window: .automatic)]])
+        let icon = try #require(NSImage(systemSymbolName: "circle.fill", accessibilityDescription: nil))
+        icon.isTemplate = true
+        let options = self.options(
+            highContrast: true, appearanceName: appearance.rawValue, forceStackedStyle: true)
+        let top = renderer.render(layout: layout, data: self.data(), icon: icon, options: options)
+        let bottom = renderer.render(
+            layout: layout, data: self.data(provider: .claude), icon: icon, options: options)
+        let output = MenuBarLayoutRenderer.composeStackedProviderRows(
+            top: top, bottom: bottom, topProviderName: "Codex", bottomProviderName: "Claude")
+        #expect(output.statusImage == nil)
+        let button = NSButton(frame: NSRect(x: 0, y: 0, width: 160, height: 30))
+        button.appearance = NSAppearance(named: appearance)
+        _ = StatusItemController.applyMenuBarLayoutContent(output, for: button, gap: .regular)
+        let image = try #require(button.image)
+        #expect(!image.isTemplate)
+        #expect(image.size.height == 22)
+        #expect(button.imagePosition == .imageOnly)
+        #expect(button.attributedTitle.length == 0)
+        #expect(button.accessibilityTitle() == output.accessibilityLabel)
+        let bitmap = try Self.statusBitmap(image: image, scale: 2)
+        let rows = (0..<bitmap.pixelsHigh).filter { y in
+            (0..<bitmap.pixelsWide).contains { x in
+                (bitmap.colorAt(x: x, y: y)?.alphaComponent ?? 0) > 0.1
+            }
+        }
+        #expect(try #require(rows.first) > 0)
+        #expect(try #require(rows.last) < bitmap.pixelsHigh - 1)
     }
 
     private static func statusBitmap(image: NSImage, scale: Int) throws -> NSBitmapImageRep {

@@ -510,11 +510,6 @@ public struct GeminiStatusProbe: Sendable {
         let expiryDate: Date?
     }
 
-    fileprivate struct OAuthClientCredentials {
-        let clientId: String
-        let clientSecret: String
-    }
-
     private static func isLikelyFnmManagedPath(_ path: String) -> Bool {
         let normalized = path.replacingOccurrences(of: "\\", with: "/")
         return normalized.contains("/fnm_multishells/")
@@ -650,7 +645,8 @@ public struct GeminiStatusProbe: Sendable {
         return nil
     }
 
-    private static func extractOAuthCredentials(fromGeminiPackageRoot packageRoot: String) -> OAuthClientCredentials? {
+    private static func extractOAuthCredentials(fromGeminiPackageRoot packageRoot: String) -> GeminiOAuthConfig
+    .ClientCredentials? {
         // Check the standard distributed file first, then any sibling core package
         let oauthFile = "dist/src/code_assist/oauth2.js"
         let candidatePaths = [
@@ -669,7 +665,7 @@ public struct GeminiStatusProbe: Sendable {
         return Self.extractOAuthCredentialsFromBundle(packageRoot: packageRoot)
     }
 
-    private static func extractOAuthCredentialsFromBundle(packageRoot: String) -> OAuthClientCredentials? {
+    private static func extractOAuthCredentialsFromBundle(packageRoot: String) -> GeminiOAuthConfig.ClientCredentials? {
         let bundleRoot = URL(fileURLWithPath: packageRoot).appendingPathComponent("bundle", isDirectory: true)
         let entryURL = bundleRoot.appendingPathComponent("gemini.js")
 
@@ -744,7 +740,8 @@ public struct GeminiStatusProbe: Sendable {
         return discoveredPaths
     }
 
-    private static func extractOAuthCredentialsFromLegacyPaths(realGeminiPath: String) -> OAuthClientCredentials? {
+    private static func extractOAuthCredentialsFromLegacyPaths(realGeminiPath: String) -> GeminiOAuthConfig
+    .ClientCredentials? {
         let binDir = (realGeminiPath as NSString).deletingLastPathComponent
         let baseDir = (binDir as NSString).deletingLastPathComponent
 
@@ -776,7 +773,7 @@ public struct GeminiStatusProbe: Sendable {
         return nil
     }
 
-    private static func parseOAuthCredentials(from content: String) -> OAuthClientCredentials? {
+    private static func parseOAuthCredentials(from content: String) -> GeminiOAuthConfig.ClientCredentials? {
         // Match: const/let/var OAUTH_CLIENT_ID = '...';
         let clientIdPattern = #"(?:const|let|var)?\s*OAUTH_CLIENT_ID\s*=\s*['"]([\w\-\.]+)['"]\s*;"#
         let secretPattern = #"(?:const|let|var)?\s*OAUTH_CLIENT_SECRET\s*=\s*['"]([\w\-]+)['"]\s*;"#
@@ -800,7 +797,7 @@ public struct GeminiStatusProbe: Sendable {
         let clientId = String(content[clientIdRange])
         let clientSecret = String(content[secretRange])
 
-        return OAuthClientCredentials(clientId: clientId, clientSecret: clientSecret)
+        return GeminiOAuthConfig.ClientCredentials(clientID: clientId, clientSecret: clientSecret)
     }
 
     private static func refreshAccessToken(
@@ -1092,26 +1089,17 @@ extension GeminiStatusProbe {
         if let path = GeminiOAuthConfig.configuredOAuth2JSPath,
            let credentials = Self.parseOAuthCredentials(fromFile: path)
         {
-            return GeminiOAuthConfig.ClientCredentials(
-                clientID: credentials.clientId,
-                clientSecret: credentials.clientSecret)
-        }
-        if let credentials = Self.discoverOAuthCredentialsFromInstalledCLI() {
             return credentials
         }
-        if let credentials = Self.discoverOAuthCredentialsFromKnownInstallPaths() {
-            return GeminiOAuthConfig.ClientCredentials(
-                clientID: credentials.clientId,
-                clientSecret: credentials.clientSecret)
-        }
-        return nil
+        return Self.discoverOAuthCredentialsFromInstalledCLI()
+            ?? Self.discoverOAuthCredentialsFromKnownInstallPaths()
     }
 
     /// Optional Homebrew/npm prefixes for last-resort discovery when the gemini
     /// binary cannot be resolved (GUI PATH / sandbox). Tests inject fake Cellar trees.
     @TaskLocal public static var knownInstallPrefixesForTesting: [String]?
 
-    fileprivate static func discoverOAuthCredentialsFromKnownInstallPaths() -> OAuthClientCredentials? {
+    fileprivate static func discoverOAuthCredentialsFromKnownInstallPaths() -> GeminiOAuthConfig.ClientCredentials? {
         let oauthFile = "dist/src/code_assist/oauth2.js"
         let nestedOAuthFile =
             "node_modules/@google/gemini-cli/node_modules/@google/gemini-cli-core/\(oauthFile)"
@@ -1193,7 +1181,7 @@ extension GeminiStatusProbe {
         return roots
     }
 
-    fileprivate static func parseOAuthCredentials(fromFile path: String) -> OAuthClientCredentials? {
+    fileprivate static func parseOAuthCredentials(fromFile path: String) -> GeminiOAuthConfig.ClientCredentials? {
         guard let content = try? String(contentsOfFile: path, encoding: .utf8) else {
             return nil
         }
@@ -1214,9 +1202,7 @@ extension GeminiStatusProbe {
         let resolvedGeminiPath = URL(fileURLWithPath: geminiPath).resolvingSymlinksInPath().path
 
         if let credentials = Self.extractOAuthCredentialsFromLegacyPaths(realGeminiPath: resolvedGeminiPath) {
-            return GeminiOAuthConfig.ClientCredentials(
-                clientID: credentials.clientId,
-                clientSecret: credentials.clientSecret)
+            return credentials
         }
 
         if Self.isLikelyFnmManagedPath(geminiPath) || Self.isLikelyFnmManagedPath(resolvedGeminiPath),
@@ -1225,17 +1211,13 @@ extension GeminiStatusProbe {
            let packageRoot = Self.resolveGeminiPackageRootViaFnm(fnmPath: fnmPath, environment: env),
            let credentials = Self.extractOAuthCredentials(fromGeminiPackageRoot: packageRoot)
         {
-            return GeminiOAuthConfig.ClientCredentials(
-                clientID: credentials.clientId,
-                clientSecret: credentials.clientSecret)
+            return credentials
         }
 
         if let packageRoot = Self.findGeminiPackageRoot(startingAt: resolvedGeminiPath),
            let credentials = Self.extractOAuthCredentials(fromGeminiPackageRoot: packageRoot)
         {
-            return GeminiOAuthConfig.ClientCredentials(
-                clientID: credentials.clientId,
-                clientSecret: credentials.clientSecret)
+            return credentials
         }
 
         return nil

@@ -41,12 +41,11 @@ struct ProviderQuotaFixtureContractTests {
     }
 
     @Test
-    func `OpenAI fixture preserves quota windows and plan`() throws {
+    func `OpenAI fixture preserves quota windows`() throws {
         let data = try Self.fixtureData(provider: "OpenAI", name: "pro-normal", fileExtension: "html")
         let body = try #require(String(data: data, encoding: .utf8))
         let limits = OpenAIDashboardParser.parseRateLimits(bodyText: body)
 
-        #expect(OpenAIDashboardParser.parsePlanFromHTML(html: body) == "Pro 5x")
         #expect(limits.primary?.usedPercent == 28)
         #expect(limits.primary?.windowMinutes == 300)
         #expect(limits.primary?.resetDescription?.localizedCaseInsensitiveContains("resets") == true)

@@ -1,65 +1,6 @@
 import Foundation
 
 public enum OpenAIDashboardParser {
-    /// Extracts the signed-in email from the embedded `client-bootstrap` JSON payload, if present.
-    ///
-    /// The Codex usage dashboard currently ships a JSON blob in:
-    /// `<script type="application/json" id="client-bootstrap">…</script>`.
-    /// WebKit `document.body.innerText` often does not include the email, so we parse it from HTML.
-    public static func parseSignedInEmailFromClientBootstrap(html: String) -> String? {
-        guard let data = self.clientBootstrapJSONData(fromHTML: html) else { return nil }
-        guard let json = try? JSONSerialization.jsonObject(with: data, options: []) else { return nil }
-
-        // Fast path: common structure.
-        if let dict = json as? [String: Any] {
-            if let session = dict["session"] as? [String: Any],
-               let user = session["user"] as? [String: Any],
-               let email = user["email"] as? String,
-               email.contains("@")
-            {
-                return email.trimmingCharacters(in: .whitespacesAndNewlines)
-            }
-
-            if let user = dict["user"] as? [String: Any],
-               let email = user["email"] as? String,
-               email.contains("@")
-            {
-                return email.trimmingCharacters(in: .whitespacesAndNewlines)
-            }
-        }
-
-        // Fallback: BFS scan for an email key/value.
-        var queue: [Any] = [json]
-        var seen = 0
-        while !queue.isEmpty, seen < 4000 {
-            let cur = queue.removeFirst()
-            seen += 1
-            if let dict = cur as? [String: Any] {
-                for (k, v) in dict {
-                    if k.lowercased() == "email", let email = v as? String, email.contains("@") {
-                        return email.trimmingCharacters(in: .whitespacesAndNewlines)
-                    }
-                    queue.append(v)
-                }
-            } else if let arr = cur as? [Any] {
-                queue.append(contentsOf: arr)
-            }
-        }
-        return nil
-    }
-
-    /// Extracts the auth status from `client-bootstrap`, if present.
-    /// Expected values include `logged_in` and `logged_out`.
-    public static func parseAuthStatusFromClientBootstrap(html: String) -> String? {
-        guard let data = self.clientBootstrapJSONData(fromHTML: html) else { return nil }
-        guard let json = try? JSONSerialization.jsonObject(with: data, options: []) else { return nil }
-        guard let dict = json as? [String: Any] else { return nil }
-        if let authStatus = dict["authStatus"] as? String, !authStatus.isEmpty {
-            return authStatus.trimmingCharacters(in: .whitespacesAndNewlines)
-        }
-        return nil
-    }
-
     public static func parseCodeReviewRemainingPercent(bodyText: String) -> Double? {
         let cleaned = bodyText.replacingOccurrences(of: "\r", with: "\n")
         for regex in self.codeReviewRegexes {
@@ -121,20 +62,6 @@ public enum OpenAIDashboardParser {
             match: self.isCodeReviewLimitLine,
             windowMinutes: nil,
             now: now)
-    }
-
-    public static func parsePlanFromHTML(html: String) -> String? {
-        if let data = self.clientBootstrapJSONData(fromHTML: html),
-           let plan = self.findPlan(in: data)
-        {
-            return plan
-        }
-        if let data = self.nextDataJSONData(fromHTML: html),
-           let plan = self.findPlan(in: data)
-        {
-            return plan
-        }
-        return nil
     }
 
     public static func parseCreditEvents(rows: [[String]]) -> [CreditEvent] {
@@ -211,9 +138,6 @@ public enum OpenAIDashboardParser {
     }()
 
     private static let creditDateFormatterKey = "OpenAIDashboardParser.creditDateFormatter"
-    private static let clientBootstrapNeedle = Data("id=\"client-bootstrap\"".utf8)
-    private static let nextDataNeedle = Data("id=\"__NEXT_DATA__\"".utf8)
-    private static let scriptCloseNeedle = Data("</script>".utf8)
 
     private static func creditDateFormatter() -> DateFormatter {
         let threadDict = Thread.current.threadDictionary
@@ -225,61 +149,6 @@ public enum OpenAIDashboardParser {
         formatter.dateFormat = "MMM d, yyyy"
         threadDict[self.creditDateFormatterKey] = formatter
         return formatter
-    }
-
-    private static func clientBootstrapJSONData(fromHTML html: String) -> Data? {
-        let data = Data(html.utf8)
-        guard let idRange = data.range(of: self.clientBootstrapNeedle) else { return nil }
-
-        guard let openTagEnd = data[idRange.upperBound...].firstIndex(of: UInt8(ascii: ">")) else { return nil }
-        let contentStart = data.index(after: openTagEnd)
-        guard let closeRange = data.range(
-            of: self.scriptCloseNeedle,
-            options: [],
-            in: contentStart..<data.endIndex)
-        else {
-            return nil
-        }
-        let rawData = data[contentStart..<closeRange.lowerBound]
-        let trimmed = self.trimASCIIWhitespace(Data(rawData))
-        return trimmed.isEmpty ? nil : trimmed
-    }
-
-    private static func nextDataJSONData(fromHTML html: String) -> Data? {
-        let data = Data(html.utf8)
-        guard let idRange = data.range(of: self.nextDataNeedle) else { return nil }
-
-        guard let openTagEnd = data[idRange.upperBound...].firstIndex(of: UInt8(ascii: ">")) else { return nil }
-        let contentStart = data.index(after: openTagEnd)
-        guard let closeRange = data.range(
-            of: self.scriptCloseNeedle,
-            options: [],
-            in: contentStart..<data.endIndex)
-        else {
-            return nil
-        }
-        let rawData = data[contentStart..<closeRange.lowerBound]
-        let trimmed = self.trimASCIIWhitespace(Data(rawData))
-        return trimmed.isEmpty ? nil : trimmed
-    }
-
-    private static func trimASCIIWhitespace(_ data: Data) -> Data {
-        guard !data.isEmpty else { return data }
-        var start = data.startIndex
-        var end = data.endIndex
-
-        while start < end, data[start].isASCIIWhitespace {
-            start = data.index(after: start)
-        }
-        while end > start {
-            let prev = data.index(before: end)
-            if data[prev].isASCIIWhitespace {
-                end = prev
-            } else {
-                break
-            }
-        }
-        return data.subdata(in: start..<end)
     }
 
     private static func parseRateWindow(
@@ -476,76 +345,5 @@ public enum OpenAIDashboardParser {
             return now
         }
         return next
-    }
-
-    private static func findPlan(in data: Data) -> String? {
-        guard let json = try? JSONSerialization.jsonObject(with: data, options: []) else { return nil }
-        return self.findPlan(in: json)
-    }
-
-    private static func findPlan(in json: Any) -> String? {
-        var queue: [Any] = [json]
-        var seen = 0
-        while !queue.isEmpty, seen < 6000 {
-            let cur = queue.removeFirst()
-            seen += 1
-            if let dict = cur as? [String: Any] {
-                for (k, v) in dict {
-                    if let plan = self.planCandidate(forKey: k, value: v) { return plan }
-                    queue.append(v)
-                }
-            } else if let arr = cur as? [Any] {
-                queue.append(contentsOf: arr)
-            }
-        }
-        return nil
-    }
-
-    private static func planCandidate(forKey key: String, value: Any) -> String? {
-        guard self.isPlanKey(key) else { return nil }
-        if let str = value as? String {
-            return self.normalizePlanValue(str)
-        }
-        if let dict = value as? [String: Any] {
-            if let name = dict["name"] as? String, let plan = self.normalizePlanValue(name) { return plan }
-            if let display = dict["displayName"] as? String, let plan = self.normalizePlanValue(display) { return plan }
-            if let tier = dict["tier"] as? String, let plan = self.normalizePlanValue(tier) { return plan }
-        }
-        return nil
-    }
-
-    private static func isPlanKey(_ key: String) -> Bool {
-        let lower = key.lowercased()
-        return lower.contains("plan") || lower.contains("tier") || lower.contains("subscription")
-    }
-
-    private static func normalizePlanValue(_ value: String) -> String? {
-        let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { return nil }
-        let lower = trimmed.lowercased()
-        let allowed = [
-            "free",
-            "plus",
-            "pro",
-            "team",
-            "enterprise",
-            "business",
-            "edu",
-            "education",
-            "gov",
-            "premium",
-            "essential",
-        ]
-        guard allowed.contains(where: { lower.contains($0) }) else { return nil }
-        return CodexPlanFormatting.displayName(trimmed) ?? UsageFormatter.cleanPlanName(trimmed)
-    }
-}
-
-extension UInt8 {
-    fileprivate var isASCIIWhitespace: Bool {
-        switch self {
-        case 9, 10, 13, 32: true
-        default: false
-        }
     }
 }

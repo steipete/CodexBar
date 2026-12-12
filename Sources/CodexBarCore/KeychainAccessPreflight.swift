@@ -282,7 +282,14 @@ public enum KeychainAccessPreflight {
         case failure(Int32)
     }
 
+    #if DEBUG
+    @TaskLocal static var inspectionOverrideForTesting: (@Sendable (String, String?, Bool) -> Inspection)?
+    #endif
+
     static func inspectGenericPassword(service: String, account: String?, requirePartition: Bool) -> Inspection {
+        #if DEBUG
+        if let override = self.inspectionOverrideForTesting { return override(service, account, requirePartition) }
+        #endif
         let query = self.makeGenericPasswordPreflightQuery(service: service, account: account)
 
         var result: AnyObject?

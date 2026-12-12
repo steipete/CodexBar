@@ -3,6 +3,7 @@ import Foundation
 import FoundationNetworking
 #endif
 import Testing
+@testable import CodexBarCLI
 @testable import CodexBarCore
 
 struct PerplexityCreditFormattingTests {
@@ -38,5 +39,42 @@ struct PerplexityCreditFormattingTests {
         #expect(usage.primary?.resetDescription == expected)
         #expect(usage.secondary?.resetDescription == "0/0 bonus")
         #expect(usage.tertiary?.resetDescription == "0/0 credits")
+    }
+
+    @Test
+    func `console API balances render separately in CLI text and JSON output`() async throws {
+        let groups = #"""
+        {"orgs":[{"api_org_id":"sandbox","display_name":"Sandbox"},
+        {"api_org_id":"primary","display_name":"Acme Research","is_default_org":true}]}
+        """#
+        let runtime = try ProviderPluginRuntime(
+            bundledPlugin: "perplexity", transport: ProviderHTTPTransportHandler { request in
+                let url = try #require(request.url)
+                let (status, body): (Int, String) = switch (url.host, url.path) {
+                case ("www.perplexity.ai", "/rest/billing/credits"):
+                    (404, #"{"detail":{"error_code":"no_ubb_customer"}}"#)
+                case ("console.perplexity.ai", "/rest/pplx-api/v2/groups"): (200, groups)
+                case ("console.perplexity.ai", "/rest/pplx-api/v2/groups/primary"):
+                    (200, #"{"customerInfo":{"balance":12.3456}}"#)
+                case ("console.perplexity.ai", "/rest/pplx-api/v2/groups/sandbox"):
+                    (200, #"{"customerInfo":{"balance":0}}"#)
+                default: (404, "{}")
+                }
+                return try (Data(body.utf8), #require(HTTPURLResponse(
+                    url: url, statusCode: status, httpVersion: nil, headerFields: nil)))
+            })
+        let usage = try await runtime
+            .fetchUsage(cookieResolver: { _, domain in "authjs.session-token=fixture-\(domain)" })
+        let text = CLIRenderer.renderText(
+            provider: .perplexity,
+            snapshot: usage,
+            credits: nil,
+            context: RenderContext(header: "Perplexity (web)", status: nil, useColor: false, resetStyle: .countdown))
+        #expect(text == "== Perplexity (web) ==\nAcme Research: $12.35\nSandbox: $0.00\nPlan: Api Console")
+        let decoded = try JSONDecoder().decode(UsageSnapshot.self, from: JSONEncoder().encode(usage))
+        #expect(decoded.details.first?.title == "API balance")
+        #expect(decoded.details.first?.rows.map(\.label) == ["Acme Research", "Sandbox"])
+        #expect(decoded.details.first?.rows.map(\.value) == ["$12.35", "$0.00"])
+        #expect(decoded.providerCost == nil)
     }
 }

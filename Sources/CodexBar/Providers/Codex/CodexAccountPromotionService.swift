@@ -89,7 +89,7 @@ final class CodexAccountPromotionService {
         self.activeSourceWriter.writeCodexActiveSource(result.resultingActiveSource)
         if result.didMutateLiveAuth {
             let home = CodexHomeScope.ambientHomeURL(env: self.baseEnvironment, fileManager: self.fileManager)
-            result.daemonRestartNote = await self.daemon.restartIfRunning(
+            result.daemonRestartNote = await self.daemon.manualRestartNoteIfRunning(
                 homeURL: home,
                 environment: self.baseEnvironment)
         }

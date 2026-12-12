@@ -11,7 +11,7 @@ struct ShareStatsTests {
     }
 
     @Test
-    func `descriptor share plan labels preserve the legacy central table`() throws {
+    func `descriptor share plan labels match the provider contract`() throws {
         var fingerprint: UInt64 = 1_469_598_103_934_665_603
         for descriptor in ProviderDescriptorRegistry.all where !descriptor.metadata.sharePlanLabels.isEmpty {
             Self.hash(descriptor.id.rawValue, into: &fingerprint)
@@ -21,7 +21,7 @@ struct ShareStatsTests {
             }
         }
 
-        #expect(fingerprint == 2_500_333_924_415_227_190)
+        #expect(fingerprint == 12_416_895_878_397_140_331)
     }
 
     @Test
@@ -46,8 +46,8 @@ struct ShareStatsTests {
                 coveredDayCount: 0,
                 isPartial: true),
         ])
-        #expect(payload.providers.map(\.providerName) == ["Claude", "Codex · #1", "Cursor"])
-        #expect(payload.providers.map(\.subscriptionName) == ["Max", "Pro 20x", "Cursor Pro"])
+        #expect(payload.providers.map(\.providerName) == ["Claude", "Codex · #1", "Grok Build"])
+        #expect(payload.providers.map(\.subscriptionName) == ["Max", "Pro", "Cursor Pro"])
         #expect(payload.providers.last?.estimatedCost == nil)
         #expect(payload.topModels.map(\.modelName).prefix(2) == ["Claude", "GPT"])
 
@@ -56,7 +56,7 @@ struct ShareStatsTests {
         #expect(text.contains("Claude · Max: 300 tokens · ~£12.00 est · 10/30 days"))
         #expect(text.contains("USD: $4.00 estimated (partial) · coverage 0/30 days"))
         #expect(text.contains("~500 tracked tokens (partial)"))
-        #expect(text.contains("Cursor · Cursor Pro: Spend unavailable"))
+        #expect(text.contains("Grok Build · Cursor Pro: Spend unavailable"))
         #expect(!text.contains("£12.00 +"))
     }
 
@@ -119,9 +119,11 @@ struct ShareStatsTests {
 
     @Test
     func `subscription labels require a plan tier provider contract`() {
-        #expect(Self.subscriptionName(provider: .codex, rawName: "pro")?.displayName == "Pro 20x")
+        #expect(Self.subscriptionName(provider: .codex, rawName: "pro")?.displayName == "Pro")
+        #expect(Self.subscriptionName(provider: .codex, rawName: "prolite")?.displayName == "Pro Lite")
         #expect(Self.subscriptionName(provider: .codex, rawName: "Plus Plan")?.displayName == "Plus")
         #expect(Self.subscriptionName(provider: .cursor, rawName: "Cursor Pro")?.displayName == "Cursor Pro")
+        #expect(Self.subscriptionName(provider: .cursor, rawName: "Grok Build Pro") == nil)
         #expect(Self.subscriptionName(provider: .gemini, rawName: "Paid")?.displayName == "Paid")
         #expect(Self.subscriptionName(provider: .copilot, rawName: "Business")?.displayName == "Business")
         #expect(Self.subscriptionName(provider: .perplexity, rawName: "Max")?.displayName == "Max")
@@ -146,7 +148,7 @@ struct ShareStatsTests {
         let name = ShareStatsSubscriptionName.first(
             from: [unidentified, fallback],
             provider: .codex)
-        #expect(name?.displayName == "Pro 20x")
+        #expect(name?.displayName == "Pro")
     }
 
     @Test
@@ -545,7 +547,7 @@ struct ShareStatsTests {
                         id: "cursor",
                         rank: 2,
                         provider: .cursor,
-                        displayName: "Cursor",
+                        displayName: "Grok Build",
                         totalTokens: nil,
                         totalCost: nil,
                         coveredDayCount: 0),

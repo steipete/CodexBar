@@ -1428,3 +1428,33 @@ extension AntigravityCLIHTTPSFetchStrategyTests {
         #expect(attempts.value == 1)
     }
 }
+
+extension AntigravityCLIHTTPSFetchStrategyTests {
+    @Test(arguments: [ProviderRuntime.app, .cli])
+    func `statusLine only reads the local snapshot even with an injected Google account`(
+        runtime: ProviderRuntime) async throws
+    {
+        let env = try GeminiTestEnvironment()
+        defer { env.cleanup() }
+        let context = self.makeFetchContext(
+            runtime: runtime,
+            sourceMode: .statusline,
+            selectedTokenAccountID: UUID(),
+            env: ["HOME": env.homeURL.path, AntigravityOAuthCredentialsStore.environmentCredentialsKey: "{}"])
+        let pipeline = AntigravityProviderDescriptor.descriptor.fetchPlan.pipeline
+        let strategies = await pipeline.resolveStrategies(context)
+        #expect(strategies.map(\.id) == ["antigravity.statusline"])
+        let strategy = try #require(strategies.first)
+        await #expect(throws: AntigravityStatusLine.StatusLineError.self) { try await strategy.fetch(context) }
+        #expect(!strategy.shouldFallback(on: AntigravityStatusLine.StatusLineError.noSnapshot, context: context))
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        try AntigravityStatusLine.capture(
+            Data(#"{"quota":{"gemini-weekly":{"remaining_fraction":0.75}}}"#.utf8),
+            at: now,
+            to: AntigravityStatusLine.fileURL(home: env.homeURL))
+        let result = try await strategy.fetch(context)
+        #expect(result.sourceLabel == "statusline")
+        #expect(result.usage.primary?.remainingPercent == 75)
+        #expect(result.usage.details.last?.rows.first?.value == now.formatted())
+    }
+}

@@ -15,6 +15,8 @@ Records include autosave identity, visibility, length, main-thread/running state
 
 `menuBarHosts` contains the layer-25 window count, sorted window numbers, counts by owner, unnamed count, and autosave-name candidates (number, owner, Quartz bounds, onscreen state). It includes Control Center/Control Centre and MenuBarAgent, which hosts status items on macOS 27. Older captures called this field `controlCenter` and excluded MenuBarAgent; a zero count in those captures does not establish a macOS 27 hosting failure. It excludes other apps' window titles and provider/account content. `windowQuerySucceeded=false` means the query failed, not zero windows.
 
+A cached icon signature suppresses normal image-only rendering only while the button still has its image. Missing AppKit image content is redrawn on the next icon update. This check operates on AppKit content; diagnosing missing WindowServer pixels and Space transitions still requires matched captures.
+
 A named match is only a **candidate**: names can collide or be redacted, and AppKit/Quartz coordinates differ. Do not infer hosting/rendered pixels from a match or trigger recovery from an empty match. Compare the full host window-number set and owner counts before creation and after settling, plus AppKit and candidate Quartz geometry. AppKit/WindowServer queries can perturb timing-sensitive failures; report if tracing changes the symptom.
 
 For a missing AppKit window, check the startup age and recovery decision, then compare the replacement's immediate

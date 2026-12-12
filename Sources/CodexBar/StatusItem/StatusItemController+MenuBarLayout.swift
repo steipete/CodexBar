@@ -316,12 +316,18 @@ extension StatusItemController {
         for button: NSButton,
         gap: MenuBarLayoutGap) -> CGFloat
     {
-        // Eligible monochrome content uses a template; rich content retains native title rendering.
-        let title = rendered.statusImage == nil ? rendered.attributedTitle : NSAttributedString()
+        // Use one centered canvas for both monochrome and rich stacked rows.
+        let statusImage = rendered.statusImage ?? (rendered.leadingIcon == nil
+            ? MenuBarLayoutRenderer.richStackedStatusImage(
+                title: rendered.attributedTitle,
+                verticalAdjustment: rendered.verticalAdjustment,
+                appearance: button.effectiveAppearance)
+            : nil)
+        let title = statusImage == nil ? rendered.attributedTitle : NSAttributedString()
         if !button.attributedTitle.isEqual(to: title) {
             button.attributedTitle = title
         }
-        let image = rendered.statusImage ?? rendered.leadingIcon
+        let image = statusImage ?? rendered.leadingIcon
         if button.image !== image {
             button.image = image
         }
@@ -339,7 +345,13 @@ extension StatusItemController {
     }
 
     @objc func refreshStatusItemContentForColorMode() {
-        guard self.settings.menuBarColorByProvider, !self.hasPreparedForAppShutdown else { return }
+        guard !self.hasPreparedForAppShutdown else { return }
+        let hasRichImage = ([self.statusItem] + Array(self.statusItems.values))
+            .contains { $0.isVisible && $0.button?.image?.isTemplate == false }
+        // Rich images capture appearance even when provider coloring is disabled.
+        guard self.settings.menuBarColorByProvider || self.shouldUseHighContrastStatusItemContent || hasRichImage else {
+            return
+        }
 
         if self.shouldMergeIcons {
             _ = self.applyIcon(phase: nil, bypassMergedMenuTrackingDeferral: true)
@@ -408,8 +420,24 @@ extension UsageStore {
             primary: MenuBarLayoutRenderWindow(windows.primary),
             secondary: MenuBarLayoutRenderWindow(windows.secondary),
             tertiary: MenuBarLayoutRenderWindow(windows.tertiary),
-            extraRateWindows: MenuBarLayoutNamedExtra.windows(provider: provider, snapshot: snapshot)
-                .map(MenuBarLayoutRenderExtra.init),
+            extraRateWindows: MenuBarLayoutNamedExtra.windows(
+                provider: provider, snapshot: snapshot, includeUnavailable: true, includeDynamic: true)
+                .map { named in
+                    var extra = MenuBarLayoutRenderExtra(named)
+                    if includeLocalDerivedData, extra.window != nil {
+                        extra.pace = self.menuBarLayoutPaceText(
+                            provider: provider,
+                            window: named.window,
+                            dataConfidence: snapshot?.dataConfidence ?? .unknown,
+                            now: now)
+                        extra.paceDelta = self.menuBarLayoutPaceDelta(
+                            provider: provider,
+                            window: named.window,
+                            dataConfidence: snapshot?.dataConfidence ?? .unknown,
+                            now: now)
+                    }
+                    return extra
+                },
             session: MenuBarLayoutRenderWindow(windows.session),
             weekly: MenuBarLayoutRenderWindow(windows.weekly),
             scopedWeekly: MenuBarLayoutRenderWindow(scopedNamed?.window),
