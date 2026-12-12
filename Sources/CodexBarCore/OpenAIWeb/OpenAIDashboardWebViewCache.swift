@@ -292,7 +292,9 @@ final class OpenAIDashboardWebViewCache {
             existing.host.close()
         }
 
-        let (webView, host) = self.makeWebView(websiteDataStore: websiteDataStore)
+        let configuration = WKWebViewConfiguration()
+        configuration.websiteDataStore = websiteDataStore
+        let (webView, host) = self.makeWebView(configuration: configuration)
         let entry = Entry(webView: webView, host: host, lastUsedAt: lastUsedAt, isBusy: isBusy)
         self.entries[key] = entry
         if isBusy {
@@ -321,6 +323,9 @@ final class OpenAIDashboardWebViewCache {
         allowTimeoutRetry: Bool = true,
         preserveLoadedPageOnRelease: Bool = false) async throws -> OpenAIDashboardWebViewLease
     {
+        let configuration = WKWebViewConfiguration()
+        configuration.websiteDataStore = websiteDataStore
+        try ProviderNetworkProxy.configureWebKit(configuration)
         let deadline = Date().addingTimeInterval(max(navigationTimeout, 0.01))
         let key = ObjectIdentifier(websiteDataStore)
         let acquisition = Acquisition(key: key)
@@ -346,7 +351,7 @@ final class OpenAIDashboardWebViewCache {
                 entry = cached
                 canReuseLoadedPage = entry.consumePreservedPageReuseIfAvailable(now: now)
             } else {
-                let (webView, host) = self.makeWebView(websiteDataStore: websiteDataStore)
+                let (webView, host) = self.makeWebView(configuration: configuration)
                 entry = Entry(webView: webView, host: host, lastUsedAt: now, isBusy: true)
                 canReuseLoadedPage = false
                 if !isTemporary { self.entries[key] = entry }
@@ -385,7 +390,7 @@ final class OpenAIDashboardWebViewCache {
                 guard stillOwnsEntry else { throw CancellationError() }
                 guard canRetry, Self.isPrepareTimeout(error) else {
                     Self.log.warning("OpenAI webview prepare failed")
-                    throw error
+                    throw ProviderNetworkProxy.connectionError(error, for: URLRequest(url: usageURL))
                 }
                 canRetry = false
                 log("OpenAI WebView timed out during prepare; retrying once with a fresh WebView.")
@@ -521,9 +526,7 @@ final class OpenAIDashboardWebViewCache {
         }
     }
 
-    private func makeWebView(websiteDataStore: WKWebsiteDataStore) -> (WKWebView, OffscreenWebViewHost) {
-        let config = WKWebViewConfiguration()
-        config.websiteDataStore = websiteDataStore
+    private func makeWebView(configuration config: WKWebViewConfiguration) -> (WKWebView, OffscreenWebViewHost) {
         let userContentController = WKUserContentController()
         userContentController.addUserScript(WKUserScript(
             source: self.preferredLanguageScript,

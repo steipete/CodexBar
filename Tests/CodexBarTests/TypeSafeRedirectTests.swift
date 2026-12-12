@@ -9,7 +9,7 @@ struct TypeSafeRedirectTests {
     func `selected cookies never reach same or cross origin redirect destinations`(
         status: Int, crossOrigin: Bool) async throws
     {
-        let server = try TypeSafeRedirectServer(status: status, crossOrigin: crossOrigin)
+        let server = try HTTPRedirectTestServer(status: status, crossOrigin: crossOrigin)
         let port = try await server.start()
         defer { server.stop() }
         let configuration = TypeSafeWebFetchStrategy.makeConfiguration()
@@ -27,25 +27,27 @@ struct TypeSafeRedirectTests {
     }
 }
 
-private final class TypeSafeRedirectServer: @unchecked Sendable {
+final class HTTPRedirectTestServer: @unchecked Sendable {
     let requests = LockIsolated<[String]>([])
     private let listener: NWListener
     private let queue = DispatchQueue(label: "TypeSafeRedirectProof")
     private let status: Int
     private let crossOrigin: Bool
+    private let destination: String?
 
-    init(status: Int, crossOrigin: Bool) throws {
+    init(status: Int, crossOrigin: Bool, destination: String? = nil) throws {
         let parameters = NWParameters.tcp
         parameters.requiredLocalEndpoint = .hostPort(host: "127.0.0.1", port: .any)
         self.listener = try NWListener(using: parameters)
         self.status = status
         self.crossOrigin = crossOrigin
+        self.destination = destination
     }
 
     func start() async throws -> UInt16 {
         self.listener.newConnectionHandler = { [self] connection in
             let host = self.crossOrigin ? "localhost" : "127.0.0.1"
-            let location = "http://\(host):\(self.listener.port!.rawValue)/capture"
+            let location = self.destination ?? "http://\(host):\(self.listener.port!.rawValue)/capture"
             TypeSafeRedirectConnection(
                 connection: connection,
                 requests: self.requests,

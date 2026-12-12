@@ -26,7 +26,7 @@ struct QwenCloudHTTPTransport: ProviderHTTPTransport, @unchecked Sendable {
 
     func data(for request: URLRequest) async throws -> (Data, URLResponse) {
         let delegate = RedirectDelegate(routing: self.routing)
-        return try await self.session.data(for: request, delegate: delegate)
+        return try await self.session.proxyData(for: request, delegate: delegate)
     }
 
     private final class RedirectDelegate: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
@@ -42,7 +42,9 @@ struct QwenCloudHTTPTransport: ProviderHTTPTransport, @unchecked Sendable {
             willPerformHTTPRedirection response: HTTPURLResponse,
             newRequest request: URLRequest) async -> URLRequest?
         {
-            guard let original = task.originalRequest else { return nil }
+            guard let original = task.originalRequest,
+                  ProviderNetworkProxy.allowsRedirect(from: response.url, to: request.url)
+            else { return nil }
             return self.routing.redirectedRequest(
                 forRedirectFrom: original,
                 response: response,

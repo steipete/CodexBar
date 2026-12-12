@@ -161,6 +161,11 @@
 "Gateway region" = "ภูมิภาคเกตเวย์";
 "Gemini CLI not found" = "ไม่พบ Gemini CLI";
 "General" = "ทั่วไป";
+
+"Network proxy" = "พร็อกซีเครือข่าย";
+"Proxy (optional)" = "พร็อกซี (ไม่บังคับ)";
+"Leave empty to use the system proxy. Restart CodexBar to apply changes." = "เว้นว่างไว้เพื่อใช้พร็อกซีของระบบ เริ่ม CodexBar ใหม่เพื่อใช้การเปลี่ยนแปลง";
+"HTTP, HTTPS or SOCKS5 host:port. No proxy authentication. Remote requests fail if the proxy is unavailable. Localhost, loopback, link-local and .local destinations connect directly." = "HTTP, HTTPS หรือ SOCKS5 ในรูปแบบ host:port ไม่รองรับการยืนยันตัวตนพร็อกซี คำขอระยะไกลจะล้มเหลวหากพร็อกซีไม่พร้อมใช้งาน ปลายทาง localhost, loopback, link-local และ .local จะเชื่อมต่อโดยตรง";
 "GitHub" = "GitHub";
 "GitHub Copilot Login" = "เข้าสู่ระบบ GitHub Copilot";
 "GitHub Login" = "เข้าสู่ระบบ GitHub";

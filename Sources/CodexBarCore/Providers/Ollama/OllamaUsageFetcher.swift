@@ -711,6 +711,10 @@ public struct OllamaUsageFetcher: Sendable {
             let from = response.url?.absoluteString ?? "unknown"
             let to = request.url?.absoluteString ?? "unknown"
             self.redirects.append("\(response.statusCode) \(from) -> \(to)")
+            guard ProviderNetworkProxy.allowsRedirect(from: response.url, to: request.url) else {
+                completionHandler(nil)
+                return
+            }
             var updated = request
             if OllamaUsageFetcher.shouldAttachCookie(to: request.url), !self.cookieHeader.isEmpty {
                 updated.setValue(self.cookieHeader, forHTTPHeaderField: "Cookie")

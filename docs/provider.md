@@ -190,6 +190,12 @@ Expose a narrow set of protocols/structs that provider implementations can use:
 
 Rule: providers do not talk to `FileManager`, `Security`, or “browser internals” directly unless they *are* the host API implementation.
 
+Provider-owned URLSession requests use `proxyData(for:delegate:)` (also used by `ProviderHTTPClient`) so
+app and CLI proxy selection cannot bypass a provider's cookie, redirect or credential policy. Callback-based
+clients use `ProviderNetworkProxy.session(for:copying:)` and invalidate any returned replacement after the
+request. Redirect delegates that permit cross-origin navigation also check
+`ProviderNetworkProxy.allowsRedirect(from:to:)` before forwarding. See [network proxy settings](configuration.md#network-proxy).
+
 ## Provider-specific code layout
 - `Sources/CodexBarCore/Providers/<ProviderID>/`
   - `<ProviderID>Descriptor.swift` (descriptor + strategy pipeline)

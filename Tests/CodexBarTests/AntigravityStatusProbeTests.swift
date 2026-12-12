@@ -309,28 +309,38 @@ extension AntigravityStatusProbeTests {
             LocalhostTrustPolicy.shouldAcceptServerTrust(
                 host: "127.0.0.1",
                 authenticationMethod: NSURLAuthenticationMethodServerTrust,
-                hasServerTrust: true))
+                hasServerTrust: true,
+                isProxy: false,
+                usesConfiguredProxy: false))
         #expect(
             LocalhostTrustPolicy.shouldAcceptServerTrust(
                 host: "LOCALHOST",
                 authenticationMethod: NSURLAuthenticationMethodServerTrust,
-                hasServerTrust: true))
+                hasServerTrust: true,
+                isProxy: false,
+                usesConfiguredProxy: false))
 
         #expect(
             !LocalhostTrustPolicy.shouldAcceptServerTrust(
                 host: "cursor.com",
                 authenticationMethod: NSURLAuthenticationMethodServerTrust,
-                hasServerTrust: true))
+                hasServerTrust: true,
+                isProxy: false,
+                usesConfiguredProxy: false))
         #expect(
             !LocalhostTrustPolicy.shouldAcceptServerTrust(
                 host: "127.0.0.1",
                 authenticationMethod: NSURLAuthenticationMethodHTTPBasic,
-                hasServerTrust: true))
+                hasServerTrust: true,
+                isProxy: false,
+                usesConfiguredProxy: false))
         #expect(
             !LocalhostTrustPolicy.shouldAcceptServerTrust(
                 host: "127.0.0.1",
                 authenticationMethod: NSURLAuthenticationMethodServerTrust,
-                hasServerTrust: false))
+                hasServerTrust: false,
+                isProxy: false,
+                usesConfiguredProxy: false))
     }
 
     @Test
@@ -339,7 +349,9 @@ extension AntigravityStatusProbeTests {
             !LocalhostTrustPolicy.shouldAcceptServerTrust(
                 host: "localhost.example.com",
                 authenticationMethod: NSURLAuthenticationMethodServerTrust,
-                hasServerTrust: true))
+                hasServerTrust: true,
+                isProxy: false,
+                usesConfiguredProxy: false))
     }
 
     @Test

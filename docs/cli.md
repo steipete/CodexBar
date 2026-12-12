@@ -105,6 +105,27 @@ fail before the command runs. For example, `codex-accounts promote` accepts one 
 a second identifier is an error. For an option value beginning with a dash, use the equals form
 (for example, `--output=-snapshot.json`).
 
+## HTTP proxies
+
+The CLI uses standard proxy environment variables independently of the macOS app setting.
+`https_proxy`/`HTTPS_PROXY` selects the HTTPS proxy; `http_proxy` selects the HTTP proxy;
+`all_proxy`/`ALL_PROXY` supplies the fallback. Lowercase forms take precedence.
+`no_proxy`/`NO_PROXY` accepts comma-separated hosts, domain suffixes, IP addresses, CIDR ranges, or `*`.
+
+On macOS, `HTTP_PROXY` also works outside CGI environments (`REQUEST_METHOD` unset). HTTP, HTTPS and
+SOCKS5 endpoints are supported without authentication. Configured proxies fail closed for remote requests.
+Localhost, loopback, link-local, and `.local` destinations connect directly. URLSession redirects that would change the
+selected proxy or direct route are refused. See [network proxy settings](configuration.md#network-proxy).
+
+The optional macOS WebKit dashboard source requires matching HTTP and HTTPS proxy routes. Use `ALL_PROXY`
+or matching scheme-specific variables. Incompatible routes fail before any dashboard request; `NO_PROXY=*` bypasses
+all proxies before endpoint validation.
+
+On Linux, FoundationNetworking delegates to the installed libcurl without modifying the environment.
+In particular, libcurl ignores uppercase `HTTP_PROXY`; use lowercase `http_proxy`. Its native proxy
+protocols, redirects, and `NO_PROXY` grammar apply; CIDR exclusions require libcurl 7.86 or newer.
+Provider subprocesses retain the caller's environment on both platforms.
+
 ## Command
 - `codexbar` defaults to the `usage` command.
   - Multi-provider usage fetches run up to three providers concurrently. Text, JSON, and diagnostics retain selection order; a failed provider does not prevent the others from finishing. Refreshed credentials share a command-scoped writer, while externally changed credentials remain protected.
