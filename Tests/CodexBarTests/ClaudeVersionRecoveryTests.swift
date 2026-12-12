@@ -5,63 +5,32 @@ import Testing
 
 @Suite(.serialized)
 struct ClaudeVersionRecoveryTests {
-    @Test
-    func `user initiated CLI success refreshes missing Claude version`() async throws {
+    @Test(arguments: [
+        (ProviderInteraction.userInitiated, ProviderFetchKind.cli, true),
+        (.background, .cli, false),
+        (.userInitiated, .oauth, false),
+    ])
+    func `only user initiated CLI success refreshes a missing version`(
+        interaction: ProviderInteraction,
+        strategy: ProviderFetchKind,
+        expectsProbe: Bool) async throws
+    {
         try await self.withMissingCredentialsFile {
             let probe = ProbeState()
             self.configureVersionProbe(probe)
             defer { ProviderVersionDetector.resetHooksAndCache() }
 
-            let fixture = try await MainActor.run {
-                try self.makeFixture(strategyKind: .cli)
-            }
-            await ProviderInteractionContext.$current.withValue(.userInitiated) {
+            let fixture = try await self.makeFixture(strategyKind: strategy)
+            await ProviderInteractionContext.$current.withValue(interaction) {
                 await fixture.store.refreshProvider(.claude)
             }
-            await fixture.store.claudeVersionRefreshTask?.value
-
-            #expect(await fixture.store.version(for: .claude) == "2.1.229 (Claude Code)")
-            #expect(probe.callCount == 1)
-        }
-    }
-
-    @Test
-    func `background CLI success leaves version probe untouched`() async throws {
-        try await self.withMissingCredentialsFile {
-            let probe = ProbeState()
-            self.configureVersionProbe(probe)
-            defer { ProviderVersionDetector.resetHooksAndCache() }
-
-            let fixture = try await MainActor.run {
-                try self.makeFixture(strategyKind: .cli)
+            if expectsProbe {
+                await fixture.store.claudeVersionRefreshTask?.value
+            } else {
+                #expect(await fixture.store.claudeVersionRefreshTask == nil)
             }
-            await ProviderInteractionContext.$current.withValue(.background) {
-                await fixture.store.refreshProvider(.claude)
-            }
-
-            #expect(await fixture.store.claudeVersionRefreshTask == nil)
-            #expect(await fixture.store.version(for: .claude) == nil)
-            #expect(probe.callCount == 0)
-        }
-    }
-
-    @Test
-    func `user initiated OAuth success does not trigger the CLI version probe`() async throws {
-        try await self.withMissingCredentialsFile {
-            let probe = ProbeState()
-            self.configureVersionProbe(probe)
-            defer { ProviderVersionDetector.resetHooksAndCache() }
-
-            let fixture = try await MainActor.run {
-                try self.makeFixture(strategyKind: .oauth)
-            }
-            await ProviderInteractionContext.$current.withValue(.userInitiated) {
-                await fixture.store.refreshProvider(.claude)
-            }
-
-            #expect(await fixture.store.claudeVersionRefreshTask == nil)
-            #expect(await fixture.store.version(for: .claude) == nil)
-            #expect(probe.callCount == 0)
+            #expect(await fixture.store.version(for: .claude) == (expectsProbe ? "2.1.229 (Claude Code)" : nil))
+            #expect(probe.callCount == (expectsProbe ? 1 : 0))
         }
     }
 
@@ -74,9 +43,7 @@ struct ClaudeVersionRecoveryTests {
                 self.configureVersionProbe(recoveryProbe, binaryPath: binaryPath)
                 defer { ProviderVersionDetector.resetHooksAndCache() }
 
-                let fixture = try await MainActor.run {
-                    try self.makeFixture(strategyKind: .cli)
-                }
+                let fixture = try await self.makeFixture(strategyKind: .cli)
                 await ProviderInteractionContext.$current.withValue(.userInitiated) {
                     await fixture.store.refreshProvider(.claude)
                 }
@@ -105,9 +72,7 @@ struct ClaudeVersionRecoveryTests {
                 self.configureVersionProbe(recoveryProbe)
                 defer { ProviderVersionDetector.resetHooksAndCache() }
 
-                let fixture = try await MainActor.run {
-                    try self.makeFixture(strategyKind: .cli)
-                }
+                let fixture = try await self.makeFixture(strategyKind: .cli)
                 await ProviderInteractionContext.$current.withValue(.userInitiated) {
                     await fixture.store.refreshProvider(.claude)
                 }

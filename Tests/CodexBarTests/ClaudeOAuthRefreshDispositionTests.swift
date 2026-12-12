@@ -3,31 +3,22 @@ import Testing
 @testable import CodexBarCore
 
 struct ClaudeOAuthRefreshDispositionTests {
-    @Test
-    func `invalid grant is terminal`() {
-        let data = Data(#"{"error":"invalid_grant"}"#.utf8)
-        #expect(ClaudeOAuthCredentialsStore
-            .refreshFailureDispositionForTesting(statusCode: 400, data: data) == "terminalInvalidGrant")
-    }
-
-    @Test
-    func `other error is transient`() {
-        let data = Data(#"{"error":"invalid_request"}"#.utf8)
-        #expect(ClaudeOAuthCredentialsStore
-            .refreshFailureDispositionForTesting(statusCode: 400, data: data) == "transientBackoff")
-    }
-
-    @Test
-    func `undecodable body is transient`() {
-        let data = Data("not-json".utf8)
-        #expect(ClaudeOAuthCredentialsStore
-            .refreshFailureDispositionForTesting(statusCode: 401, data: data) == "transientBackoff")
-        #expect(ClaudeOAuthCredentialsStore.extractOAuthErrorCodeForTesting(from: data) == nil)
-    }
-
-    @Test
-    func `non auth status is not handled`() {
-        let data = Data(#"{"error":"invalid_grant"}"#.utf8)
-        #expect(ClaudeOAuthCredentialsStore.refreshFailureDispositionForTesting(statusCode: 500, data: data) == nil)
+    @Test(arguments: [
+        (400, #"{"error":"invalid_grant"}"#, Optional("terminalInvalidGrant")),
+        (400, #"{"error":"invalid_request"}"#, "transientBackoff"),
+        (401, "not-json", "transientBackoff"),
+        (500, #"{"error":"invalid_grant"}"#, nil),
+    ])
+    func `refresh disposition distinguishes terminal transient and non auth errors`(
+        status: Int,
+        body: String,
+        expected: String?)
+    {
+        let data = Data(body.utf8)
+        #expect(ClaudeOAuthCredentialsStore.refreshFailureDispositionForTesting(statusCode: status, data: data)
+            == expected)
+        if body == "not-json" {
+            #expect(ClaudeOAuthCredentialsStore.extractOAuthErrorCodeForTesting(from: data) == nil)
+        }
     }
 }

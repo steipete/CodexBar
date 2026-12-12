@@ -43,10 +43,7 @@ struct ClaudeProviderRuntimeTests {
     func `late adapter result is rejected after executable path changes`() async throws {
         let (settings, store) = self.makeStore()
         let executable = try self.makeFakeExecutable()
-        let metadata = try #require(ProviderRegistry.shared.metadata[.claude])
-        settings.setProviderEnabled(provider: .claude, metadata: metadata, enabled: true)
-        settings.claudeSwapExecutablePath = executable
-        settings.claudeSwapEnabled = true
+        try self.enableAdapter(settings, executable: executable)
 
         let refresh = Task { @MainActor in
             await store.refreshClaudeSwapAccounts()
@@ -63,10 +60,7 @@ struct ClaudeProviderRuntimeTests {
     func `failed version probe retries on the next adapter refresh`() async throws {
         let (settings, store) = self.makeStore()
         let fixture = try self.makeVersionRecoveryExecutable(delayFirstProbe: false)
-        let metadata = try #require(ProviderRegistry.shared.metadata[.claude])
-        settings.setProviderEnabled(provider: .claude, metadata: metadata, enabled: true)
-        settings.claudeSwapExecutablePath = fixture.executablePath
-        settings.claudeSwapEnabled = true
+        try self.enableAdapter(settings, executable: fixture.executablePath)
 
         await store.refreshClaudeSwapAccounts()
 
@@ -85,10 +79,7 @@ struct ClaudeProviderRuntimeTests {
     func `replacement refresh cannot publish a cancelled older version probe`() async throws {
         let (settings, store) = self.makeStore()
         let fixture = try self.makeVersionRecoveryExecutable(delayFirstProbe: true)
-        let metadata = try #require(ProviderRegistry.shared.metadata[.claude])
-        settings.setProviderEnabled(provider: .claude, metadata: metadata, enabled: true)
-        settings.claudeSwapExecutablePath = fixture.executablePath
-        settings.claudeSwapEnabled = true
+        try self.enableAdapter(settings, executable: fixture.executablePath)
 
         store.scheduleClaudeSwapAccountRefresh()
         let first = try #require(store.claudeSwapRefreshTask)
@@ -123,20 +114,9 @@ struct ClaudeProviderRuntimeTests {
         let marker = FileManager.default.temporaryDirectory
             .appendingPathComponent("claude-swap-switch-args-\(UUID().uuidString)")
         let executable = try self.makeSwitchExecutable(marker: marker)
-        let metadata = try #require(ProviderRegistry.shared.metadata[.claude])
-        settings.setProviderEnabled(provider: .claude, metadata: metadata, enabled: true)
-        settings.claudeSwapExecutablePath = executable
-        settings.claudeSwapEnabled = true
+        try self.enableAdapter(settings, executable: executable)
         let accountID = ProviderAccountIdentity(source: ClaudeSwapAccountProjection.sourceName, opaqueID: "2")
-        store.claudeSwapAccountSnapshots = [ProviderAccountUsageSnapshot(
-            id: accountID,
-            provider: .claude,
-            displayLabel: "switch@example.com",
-            isActive: false,
-            canActivate: true,
-            snapshot: nil,
-            error: nil,
-            sourceLabel: ClaudeSwapAccountProjection.sourceLabel)]
+        store.claudeSwapAccountSnapshots = [self.switchableAccount(accountID)]
         var refreshedProviders: [UsageProvider] = []
         store._test_providerRefreshOverride = { refreshedProviders.append($0) }
         defer { store._test_providerRefreshOverride = nil }
@@ -157,10 +137,7 @@ struct ClaudeProviderRuntimeTests {
     @Test
     func `non actionable account cannot start credential transaction`() throws {
         let (settings, store) = self.makeStore()
-        let metadata = try #require(ProviderRegistry.shared.metadata[.claude])
-        settings.setProviderEnabled(provider: .claude, metadata: metadata, enabled: true)
-        settings.claudeSwapExecutablePath = "/path/to/cswap"
-        settings.claudeSwapEnabled = true
+        try self.enableAdapter(settings, executable: "/path/to/cswap")
         let accountID = ProviderAccountIdentity(source: ClaudeSwapAccountProjection.sourceName, opaqueID: "2")
         store.claudeSwapAccountSnapshots = [ProviderAccountUsageSnapshot(
             id: accountID,
@@ -181,20 +158,9 @@ struct ClaudeProviderRuntimeTests {
     func `failed activation stays scoped to its requested account`() async throws {
         let (settings, store) = self.makeStore()
         let executable = try self.makeFailedSwitchExecutable()
-        let metadata = try #require(ProviderRegistry.shared.metadata[.claude])
-        settings.setProviderEnabled(provider: .claude, metadata: metadata, enabled: true)
-        settings.claudeSwapExecutablePath = executable
-        settings.claudeSwapEnabled = true
+        try self.enableAdapter(settings, executable: executable)
         let accountID = ProviderAccountIdentity(source: ClaudeSwapAccountProjection.sourceName, opaqueID: "2")
-        store.claudeSwapAccountSnapshots = [ProviderAccountUsageSnapshot(
-            id: accountID,
-            provider: .claude,
-            displayLabel: "switch@example.com",
-            isActive: false,
-            canActivate: true,
-            snapshot: nil,
-            error: nil,
-            sourceLabel: ClaudeSwapAccountProjection.sourceLabel)]
+        store.claudeSwapAccountSnapshots = [self.switchableAccount(accountID)]
         store._test_providerRefreshOverride = { _ in }
         defer { store._test_providerRefreshOverride = nil }
 
@@ -210,20 +176,9 @@ struct ClaudeProviderRuntimeTests {
     func `configuration change during provider refresh discards switch result`() async throws {
         let (settings, store) = self.makeStore()
         let executable = try self.makeFailedSwitchExecutable()
-        let metadata = try #require(ProviderRegistry.shared.metadata[.claude])
-        settings.setProviderEnabled(provider: .claude, metadata: metadata, enabled: true)
-        settings.claudeSwapExecutablePath = executable
-        settings.claudeSwapEnabled = true
+        try self.enableAdapter(settings, executable: executable)
         let accountID = ProviderAccountIdentity(source: ClaudeSwapAccountProjection.sourceName, opaqueID: "2")
-        store.claudeSwapAccountSnapshots = [ProviderAccountUsageSnapshot(
-            id: accountID,
-            provider: .claude,
-            displayLabel: "switch@example.com",
-            isActive: false,
-            canActivate: true,
-            snapshot: nil,
-            error: nil,
-            sourceLabel: ClaudeSwapAccountProjection.sourceLabel)]
+        store.claudeSwapAccountSnapshots = [self.switchableAccount(accountID)]
         store._test_providerRefreshOverride = { _ in
             settings.claudeSwapExecutablePath = "/new/path/to/cswap"
         }
@@ -243,10 +198,7 @@ struct ClaudeProviderRuntimeTests {
     func `unavailable refresh retains previous at limit snapshot`() async throws {
         let (settings, store) = self.makeStore()
         let executable = try self.makeUnavailableListExecutable()
-        let metadata = try #require(ProviderRegistry.shared.metadata[.claude])
-        settings.setProviderEnabled(provider: .claude, metadata: metadata, enabled: true)
-        settings.claudeSwapExecutablePath = executable
-        settings.claudeSwapEnabled = true
+        try self.enableAdapter(settings, executable: executable)
         let now = Date()
         let previous = ClaudeSwapAccountProjection.accountSnapshots(
             from: ClaudeSwapAccountList(
@@ -279,6 +231,25 @@ struct ClaudeProviderRuntimeTests {
         #expect(error.contains("Weekly limit reached"))
         #expect(!error.contains("Usage fetch failed"))
         #expect(store.claudeSwapLastError == nil)
+    }
+
+    private func enableAdapter(_ settings: SettingsStore, executable: String) throws {
+        let metadata = try #require(ProviderRegistry.shared.metadata[.claude])
+        settings.setProviderEnabled(provider: .claude, metadata: metadata, enabled: true)
+        settings.claudeSwapExecutablePath = executable
+        settings.claudeSwapEnabled = true
+    }
+
+    private func switchableAccount(_ id: ProviderAccountIdentity) -> ProviderAccountUsageSnapshot {
+        ProviderAccountUsageSnapshot(
+            id: id,
+            provider: .claude,
+            displayLabel: "switch@example.com",
+            isActive: false,
+            canActivate: true,
+            snapshot: nil,
+            error: nil,
+            sourceLabel: ClaudeSwapAccountProjection.sourceLabel)
     }
 
     private func makeStore() -> (SettingsStore, UsageStore) {
