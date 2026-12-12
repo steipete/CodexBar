@@ -220,7 +220,8 @@ extension UsageMenuCardView.Model {
         }
         guard enabled else { return nil }
         guard let snapshot else { return nil }
-        let tokensOnly = ProviderDescriptorRegistry.descriptor(for: provider).tokenCost.presentation == .tokensOnly
+        let presentation = ProviderDescriptorRegistry.descriptor(for: provider).tokenCost.presentation
+        let tokensOnly = presentation.showsTokensOnly(hasEstimates: snapshot.last30DaysCostUSD != nil)
 
         let sessionCost = snapshot.sessionCostUSD.map {
             UsageFormatter.convertedCostString(
@@ -288,10 +289,11 @@ extension UsageMenuCardView.Model {
         let incompleteCount = CostUsageIncompleteRequests.sum(snapshot.daily.map(\.incompleteRequestCount))
         let todayIncompleteCount = snapshot.summary(forLastDays: 1, calendar: calendar).incompleteRequestCount
         let err = (error?.isEmpty ?? true) ? nil : error
+        let showsCoverage = tokensOnly || (presentation == .costWhenAvailable && snapshot.historyScanIsPartial)
         let hints = [
             Self.tokenUsageHint(provider: provider),
             UsageFormatter.incompleteUsageNote(incompleteCount),
-            tokensOnly ? Self.tokenHistoryCoverageHint(snapshot) : nil,
+            showsCoverage ? Self.tokenHistoryCoverageHint(snapshot) : nil,
         ]
             .compactMap(\.self)
         return TokenUsageSection(

@@ -2676,3 +2676,9 @@
 "Mistral's billing API did not return usable allowances." = "API การเรียกเก็บเงินของ Mistral ไม่ส่งคืนโควตาที่ใช้ได้";
 "Could not reach the Mistral billing API." = "ไม่สามารถเชื่อมต่อกับ API การเรียกเก็บเงินของ Mistral ได้";
 "Mistral billing budget request failed." = "คำของบประมาณการเรียกเก็บเงินของ Mistral ล้มเหลว";
+"Model pricing" = "ราคาของโมเดล";
+"USD per million tokens. Published rates apply by default." = "ดอลลาร์สหรัฐต่อล้านโทเค็น ใช้อัตราที่ประกาศเป็นค่าเริ่มต้น";
+"Enter three nonnegative prices or clear all three fields." = "กรอกราคาตั้งแต่ศูนย์ขึ้นไปทั้งสามช่องหรือล้างทั้งสามช่อง";
+"Check the format of custom-pricing.json." = "ตรวจสอบรูปแบบของ custom-pricing.json";
+"Edit the global price for this model in custom-pricing.json." = "แก้ไขราคากลางของโมเดลนี้ใน custom-pricing.json";
+"Prices changed on disk. Reopen the editor." = "ราคาที่บันทึกไว้เปลี่ยนไป โปรดเปิดตัวแก้ไขอีกครั้ง";

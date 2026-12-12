@@ -273,7 +273,8 @@ extension UsageMenuCardView.Model {
         input: Input,
         snapshot: CostUsageTokenSnapshot) -> InlineUsageDashboardModel
     {
-        if ProviderDescriptorRegistry.descriptor(for: input.provider).tokenCost.presentation == .tokensOnly {
+        let tokenCost = ProviderDescriptorRegistry.descriptor(for: input.provider).tokenCost
+        if tokenCost.presentation.showsTokensOnly(hasEstimates: snapshot.last30DaysCostUSD != nil) {
             return self.tokenHistoryInlineDashboard(
                 provider: input.provider,
                 snapshot: snapshot,
@@ -297,7 +298,6 @@ extension UsageMenuCardView.Model {
                 providerCurrency: snapshot.currencyCode)
         }
 
-        let tokenCost = ProviderDescriptorRegistry.descriptor(for: input.provider).tokenCost
         let calendar = tokenCost.chartCalendar ?? input.costUsageBucketCalendar
         let historyDays = snapshot.displayHistoryDays(calendar: calendar)
         let explicitLabel = snapshot.historyLabel.map { L($0) }
@@ -339,6 +339,12 @@ extension UsageMenuCardView.Model {
             snapshot: snapshot,
             requestHistoryTitle: requestHistoryTitle,
             displayCurrencyCode: displayCurrencyCode)
+        if tokenCost.presentation == .costWhenAvailable,
+           snapshot.historyScanIsPartial,
+           let coverage = Self.tokenHistoryCoverageHint(snapshot)
+        {
+            details.append(coverage)
+        }
         if !quota.rows.isEmpty, let note = menuCardPresentation(for: input.provider).quotaWindowNote {
             details.append(L(note))
         }

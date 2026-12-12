@@ -2676,3 +2676,9 @@
 "Mistral's billing API did not return usable allowances." = "API penagihan Mistral tidak mengembalikan kuota yang dapat digunakan.";
 "Could not reach the Mistral billing API." = "Tidak dapat menghubungi API penagihan Mistral.";
 "Mistral billing budget request failed." = "Permintaan anggaran penagihan Mistral gagal.";
+"Model pricing" = "Harga model";
+"USD per million tokens. Published rates apply by default." = "USD per juta token. Tarif yang dipublikasikan berlaku secara default.";
+"Enter three nonnegative prices or clear all three fields." = "Masukkan tiga harga nonnegatif atau kosongkan ketiga kolom.";
+"Check the format of custom-pricing.json." = "Periksa format custom-pricing.json.";
+"Edit the global price for this model in custom-pricing.json." = "Edit harga global model ini di custom-pricing.json.";
+"Prices changed on disk. Reopen the editor." = "Harga tersimpan berubah. Buka kembali editor.";

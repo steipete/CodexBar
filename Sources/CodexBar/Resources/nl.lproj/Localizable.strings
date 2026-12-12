@@ -2671,3 +2671,9 @@
 "Mistral's billing API did not return usable allowances." = "De facturerings-API van Mistral heeft geen bruikbare quota teruggegeven.";
 "Could not reach the Mistral billing API." = "De facturerings-API van Mistral kon niet worden bereikt.";
 "Mistral billing budget request failed." = "Het verzoek om het factureringsbudget van Mistral is mislukt.";
+"Model pricing" = "Modelprijzen";
+"USD per million tokens. Published rates apply by default." = "USD per miljoen tokens. Standaard gelden de gepubliceerde tarieven.";
+"Enter three nonnegative prices or clear all three fields." = "Voer drie prijzen van nul of hoger in of wis alle drie de velden.";
+"Check the format of custom-pricing.json." = "Controleer de indeling van custom-pricing.json.";
+"Edit the global price for this model in custom-pricing.json." = "Bewerk de algemene prijs voor dit model in custom-pricing.json.";
+"Prices changed on disk. Reopen the editor." = "De opgeslagen prijzen zijn gewijzigd. Open de editor opnieuw.";

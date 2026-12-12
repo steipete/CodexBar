@@ -717,9 +717,8 @@ struct CostHistoryChartMenuView: View {
         provider: UsageProvider,
         metric: ChartMetric) -> (value: Double, date: Date)?
     {
-        if metric == .cost,
-           ProviderDescriptorRegistry.descriptor(for: provider).tokenCost.presentation == .tokensOnly
-        {
+        let presentation = ProviderDescriptorRegistry.descriptor(for: provider).tokenCost.presentation
+        if metric == .cost, presentation.showsTokensOnly(hasEstimates: entry.costUSD != nil) {
             return nil
         }
         let value: Double? = switch metric {
@@ -769,10 +768,11 @@ struct CostHistoryChartMenuView: View {
     }
 
     static func defaultMetric(provider: UsageProvider, daily: [DailyEntry]) -> ChartMetric {
-        if ProviderDescriptorRegistry.descriptor(for: provider).tokenCost.presentation == .tokensOnly {
+        let available = self.availableMetrics(provider: provider, daily: daily)
+        let presentation = ProviderDescriptorRegistry.descriptor(for: provider).tokenCost.presentation
+        if presentation.showsTokensOnly(hasEstimates: available.contains(.cost)) {
             return .tokens
         }
-        let available = self.availableMetrics(provider: provider, daily: daily)
         // Provider-specific by design: Codex exposes exact local token totals, so its chart defaults to tokens.
         if provider == .codex, available.contains(.tokens) {
             return .tokens

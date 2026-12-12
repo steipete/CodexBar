@@ -17,8 +17,8 @@ struct MuseTokenHistoryPresentationTests {
         #expect(section.monthLine == "Last 30 days: 300 tokens")
         #expect(section.meteredLine == nil)
         #expect(section.comparisonLines.allSatisfy { !$0.contains("$") && $0.contains("tokens") })
-        #expect(UsageMenuCardView.Model.tokenUsageHeader(provider: .muse) == "Token history")
-        #expect(StatusItemController.costMenuTitleForProvider(.muse) == "Token history")
+        #expect(UsageMenuCardView.Model.tokenUsageHeader(provider: .muse) == "Cost")
+        #expect(StatusItemController.costMenuTitleForProvider(.muse) == "Cost")
         let dashboard = try #require(model.inlineUsageDashboard)
         #expect(dashboard.valueStyle == .tokens)
         #expect(dashboard.currencyCode == nil)
@@ -37,6 +37,33 @@ struct MuseTokenHistoryPresentationTests {
         #expect(section.monthLine == "Last 30 days: 300 tokens")
         #expect(section.hintLine?.contains("Partial local history") == true)
         #expect(model.inlineUsageDashboard?.detailLines.contains { $0.contains("Partial local history") } == true)
+    }
+
+    @Test
+    func `priced Muse history shows spend and tokens in the menu`() throws {
+        let snapshot = self.history(cost: 1.25)
+        let model = try self.model(history: snapshot)
+        let section = try #require(model.tokenUsage)
+        #expect(section.sessionLine.contains("$1.25"))
+        #expect(section.sessionLine.contains("300 tokens"))
+        let dashboard = try #require(model.inlineUsageDashboard)
+        #expect(dashboard.kpis.contains { $0.value.contains("$1.25") })
+        #expect(CostHistoryChartMenuView.defaultMetric(provider: .muse, daily: snapshot.daily) == .cost)
+    }
+
+    @Test
+    func `partial Muse estimates contribute a lower bound to the spend dashboard`() throws {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = .gmt
+        let input = SpendDashboardModel.ProviderInput(
+            provider: .muse,
+            displayName: "Muse Code",
+            snapshot: self.history(complete: false, cost: 1.25))
+        let model = SpendDashboardModel.build(inputs: [input], requestedDays: 30, now: self.now, calendar: calendar)
+        let group = try #require(model.groups.first)
+        #expect(group.totalCost == 1.25)
+        #expect(group.provenance == .listPriceEstimate)
+        #expect(group.providers.first?.costIsLowerBound == true)
     }
 
     @Test
@@ -72,19 +99,21 @@ struct MuseTokenHistoryPresentationTests {
         #expect(snapshot.meteredCostUSD == nil)
     }
 
-    private func history(complete: Bool = true) -> CostUsageTokenSnapshot {
+    private func history(complete: Bool = true, cost: Double? = nil) -> CostUsageTokenSnapshot {
         CostUsageTokenSnapshot(
             sessionTokens: 300,
-            sessionCostUSD: nil,
+            sessionCostUSD: cost,
             last30DaysTokens: 300,
-            last30DaysCostUSD: nil,
+            last30DaysCostUSD: cost,
             historyCoverageIsEstablished: complete,
+            historyScanIsPartial: !complete,
+            costProvenance: cost == nil ? .unknown : .listPriceEstimate,
             daily: [.init(
                 date: "2026-08-31",
                 inputTokens: 200,
                 outputTokens: 100,
                 totalTokens: 300,
-                costUSD: nil,
+                costUSD: cost,
                 modelsUsed: nil,
                 modelBreakdowns: nil)],
             updatedAt: self.now)
@@ -109,6 +138,7 @@ struct MuseTokenHistoryPresentationTests {
             usageBarsShowUsed: true,
             tokenCostUsageEnabled: true,
             costComparisonPeriodsEnabled: true,
+            preferredCurrencyCode: "USD",
             now: self.now)
     }
 }

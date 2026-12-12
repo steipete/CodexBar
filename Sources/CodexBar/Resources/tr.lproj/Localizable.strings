@@ -2677,3 +2677,9 @@
 "Mistral's billing API did not return usable allowances." = "Mistral faturalandırma API’si kullanılabilir kota döndürmedi.";
 "Could not reach the Mistral billing API." = "Mistral faturalandırma API’sine ulaşılamadı.";
 "Mistral billing budget request failed." = "Mistral faturalandırma bütçesi isteği başarısız oldu.";
+"Model pricing" = "Model fiyatları";
+"USD per million tokens. Published rates apply by default." = "Milyon token başına USD. Varsayılan olarak yayımlanan tarifeler geçerlidir.";
+"Enter three nonnegative prices or clear all three fields." = "Sıfır veya üzeri üç fiyat girin ya da üç alanı da temizleyin.";
+"Check the format of custom-pricing.json." = "custom-pricing.json biçimini kontrol edin.";
+"Edit the global price for this model in custom-pricing.json." = "Bu modelin genel fiyatını custom-pricing.json içinde düzenleyin.";
+"Prices changed on disk. Reopen the editor." = "Kaydedilen fiyatlar değişti. Düzenleyiciyi yeniden açın.";

@@ -2642,3 +2642,9 @@
 "Mistral's billing API did not return usable allowances." = "Mistral 청구 API가 사용 가능한 할당량을 반환하지 않았습니다.";
 "Could not reach the Mistral billing API." = "Mistral 청구 API에 연결할 수 없습니다.";
 "Mistral billing budget request failed." = "Mistral 청구 예산 요청에 실패했습니다.";
+"Model pricing" = "모델 요금";
+"USD per million tokens. Published rates apply by default." = "토큰 100만 개당 미국 달러 기준입니다. 기본적으로 공개 요금이 적용됩니다.";
+"Enter three nonnegative prices or clear all three fields." = "세 항목 모두에 0 이상의 가격을 입력하거나 모두 비우세요.";
+"Check the format of custom-pricing.json." = "custom-pricing.json 형식을 확인하세요.";
+"Edit the global price for this model in custom-pricing.json." = "custom-pricing.json에서 이 모델의 전역 요금을 수정하세요.";
+"Prices changed on disk. Reopen the editor." = "저장된 요금이 변경되었습니다. 편집기를 다시 여세요.";

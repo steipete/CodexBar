@@ -2673,3 +2673,9 @@
 "Mistral's billing API did not return usable allowances." = "L’API de facturation Mistral n’a renvoyé aucun quota exploitable.";
 "Could not reach the Mistral billing API." = "Impossible de joindre l’API de facturation Mistral.";
 "Mistral billing budget request failed." = "La demande de budget de facturation Mistral a échoué.";
+"Model pricing" = "Tarifs des modèles";
+"USD per million tokens. Published rates apply by default." = "USD par million de jetons. Les tarifs publiés s’appliquent par défaut.";
+"Enter three nonnegative prices or clear all three fields." = "Saisissez trois prix positifs ou nuls ou videz les trois champs.";
+"Check the format of custom-pricing.json." = "Vérifiez le format de custom-pricing.json.";
+"Edit the global price for this model in custom-pricing.json." = "Modifiez le tarif global de ce modèle dans custom-pricing.json.";
+"Prices changed on disk. Reopen the editor." = "Les tarifs enregistrés ont changé. Rouvrez l’éditeur.";

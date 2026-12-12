@@ -642,7 +642,7 @@ public struct CostUsageFetcher: Sendable {
                 }
             }
         }
-        // Provider-specific by design: Muse local history has token evidence but no established dollar rates.
+        // Muse estimates spend directly from its local session history and per-model rates.
         if provider == .muse {
             return try await CostUsageTokenResult(snapshot: Self.loadMuseLocalSnapshot(
                 environment: environment,

@@ -2674,3 +2674,9 @@
 "Mistral's billing API did not return usable allowances." = "API розрахунків Mistral не повернув придатних даних про квоти.";
 "Could not reach the Mistral billing API." = "Не вдалося з’єднатися з API розрахунків Mistral.";
 "Mistral billing budget request failed." = "Не вдалося отримати бюджет розрахунків Mistral.";
+"Model pricing" = "Ціни моделей";
+"USD per million tokens. Published rates apply by default." = "Долари США за мільйон токенів. За замовчуванням діють опубліковані тарифи.";
+"Enter three nonnegative prices or clear all three fields." = "Введіть три невід’ємні ціни або очистьте всі три поля.";
+"Check the format of custom-pricing.json." = "Перевірте формат файлу custom-pricing.json.";
+"Edit the global price for this model in custom-pricing.json." = "Змініть глобальну ціну цієї моделі у файлі custom-pricing.json.";
+"Prices changed on disk. Reopen the editor." = "Збережені ціни змінилися. Відкрийте редактор знову.";

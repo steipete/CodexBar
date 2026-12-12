@@ -2678,3 +2678,9 @@
 "Mistral's billing API did not return usable allowances." = "API صورتحساب Mistral سهمیهٔ قابل‌استفاده‌ای برنگرداند.";
 "Could not reach the Mistral billing API." = "اتصال به API صورتحساب Mistral ممکن نشد.";
 "Mistral billing budget request failed." = "درخواست بودجهٔ صورتحساب Mistral ناموفق بود.";
+"Model pricing" = "قیمت مدل‌ها";
+"USD per million tokens. Published rates apply by default." = "دلار آمریکا به ازای هر میلیون توکن. نرخ‌های منتشرشده به‌طور پیش‌فرض اعمال می‌شوند.";
+"Enter three nonnegative prices or clear all three fields." = "سه قیمت نامنفی وارد کنید یا هر سه فیلد را پاک کنید.";
+"Check the format of custom-pricing.json." = "قالب custom-pricing.json را بررسی کنید.";
+"Edit the global price for this model in custom-pricing.json." = "قیمت سراسری این مدل را در custom-pricing.json ویرایش کنید.";
+"Prices changed on disk. Reopen the editor." = "قیمت‌های ذخیره‌شده تغییر کرده‌اند. ویرایشگر را دوباره باز کنید.";

@@ -63,6 +63,31 @@ struct MuseProviderImplementation: ProviderImplementation {
     }
 
     @MainActor
+    func settingsActions(context: ProviderSettingsContext) -> [ProviderSettingsActionsDescriptor] {
+        let days = context.store.tokenSnapshot(for: .muse)?.daily ?? []
+        let models = MusePriceEditor.models(in: days)
+        return [
+            ProviderSettingsActionsDescriptor(
+                id: "muse-pricing",
+                title: "Model pricing",
+                subtitle: "USD per million tokens. Published rates apply by default.",
+                actions: [
+                    ProviderSettingsActionDescriptor(
+                        id: "muse-edit-pricing",
+                        title: "Edit",
+                        style: .bordered,
+                        isVisible: nil,
+                        perform: {
+                            guard MusePriceEditor.edit(models: models) else { return }
+                            context.store.clearSpendDashboardTokenSnapshot(for: .muse)
+                            await context.store.refreshTokenUsageNow(for: .muse, force: true)
+                        }),
+                ],
+                isVisible: nil),
+        ]
+    }
+
+    @MainActor
     func settingsFields(context: ProviderSettingsContext) -> [ProviderSettingsFieldDescriptor] {
         [
             ProviderSettingsFieldDescriptor(

@@ -7,7 +7,19 @@ read_when:
 
 # Muse Code
 
-CodexBar shows Muse Code subscription usage and local token history. Subscription quota comes from the bundled JavaScript provider; token history comes from the Muse CLI's session logs. Dollar costs remain unavailable because those logs do not provide billing amounts.
+CodexBar shows Muse Code subscription usage and estimates the API-equivalent spend of model turns recorded in the Muse CLI session logs. It prices known models using [Meta's rates](https://dev.meta.ai/docs/pricing-rate-limits) and keeps unpriced requests in the token totals.
+
+Published token rates cover Wonder 1.0, Spark 1.1–1.3, the explicit Spark 1.2 and 1.3 Contributor IDs,
+and Ember 1.0 and 1.1. Ember 1.0 uses long-context pricing for the entire turn above 200,000 input tokens,
+including cache hits. Cached input is charged once. These estimates exclude separate tool and media fees.
+
+In **Settings → Providers → Muse Code → Model pricing → Edit**, select Wonder Full or another observed Muse model.
+Enter input, cached input, and output rates in USD per million tokens. Zero means free. Clear all three fields
+and save to remove an override. Wonder Full has no default price. Unpriced turns still contribute tokens.
+The app and CLI share [custom-pricing.json](model-pricing.md) via keys such as `muse/muse-wonder-full-1.0`.
+A global bare-model override takes precedence and must be edited in the file.
+
+<img src="muse-model-pricing.png" alt="Muse Code model pricing with empty Wonder Full rates" width="359">
 
 ## Authentication
 
@@ -84,7 +96,7 @@ If the source is off, there is no session, the session belongs to another accoun
 
 ## Local token history
 
-Enable local usage tracking to show today's tokens, recent daily history, and token comparisons below the subscription windows. The command `codexbar cost --provider muse` also reports tokens; its JSON keeps unavailable monetary fields absent. Local history requires no provider request, credential access, or pricing download.
+Enable local usage tracking to show today's tokens, recent daily history, and token comparisons below the subscription windows. The command `codexbar cost --provider muse` also reports tokens and available estimates. Local history requires no provider request, credential access, or pricing download.
 
 The reader uses `$MUSE_SESSIONS_DIR`, or `$XDG_DATA_HOME/muse/sessions` (default `~/.local/share/muse/sessions`). It reads `YYYY/MM/DD/session/session.jsonl` files and buckets turns by their recorded timestamp in the local calendar, including turns written after a session's directory date. This is machine-local history across the selected session tree, not an account billing statement or a quota estimate.
 

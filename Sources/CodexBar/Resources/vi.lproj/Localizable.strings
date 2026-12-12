@@ -2675,3 +2675,9 @@
 "Mistral's billing API did not return usable allowances." = "API thanh toán Mistral không trả về hạn mức có thể dùng.";
 "Could not reach the Mistral billing API." = "Không thể kết nối với API thanh toán Mistral.";
 "Mistral billing budget request failed." = "Yêu cầu ngân sách thanh toán Mistral thất bại.";
+"Model pricing" = "Giá mô hình";
+"USD per million tokens. Published rates apply by default." = "USD trên một triệu token. Mặc định áp dụng mức giá đã công bố.";
+"Enter three nonnegative prices or clear all three fields." = "Nhập ba mức giá không âm hoặc xóa cả ba trường.";
+"Check the format of custom-pricing.json." = "Kiểm tra định dạng custom-pricing.json.";
+"Edit the global price for this model in custom-pricing.json." = "Chỉnh sửa giá chung của mô hình này trong custom-pricing.json.";
+"Prices changed on disk. Reopen the editor." = "Giá đã lưu đã thay đổi. Hãy mở lại trình chỉnh sửa.";
