@@ -94,7 +94,7 @@ public enum CommandCodeProviderDescriptor {
             }
         case .api: [api]
         case .web: [CommandCodeWebFetchStrategy()]
-        case .cli, .oauth: []
+        case .cli, .oauth, .statusline: []
         }
     }
 }

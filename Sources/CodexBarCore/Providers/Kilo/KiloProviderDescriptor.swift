@@ -24,7 +24,7 @@ public enum KiloProviderDescriptor {
                 let source: KiloUsageDataSource = switch context.config?.source {
                 case .api: .api
                 case .cli: .cli
-                case .auto, .web, .oauth, nil: .auto
+                case .auto, .web, .oauth, .statusline, nil: .auto
                 }
                 let extrasEnabled = source == .auto ? context.config?.extrasEnabled ?? false : false
                 return KiloProviderSettings(usageDataSource: source, extrasEnabled: extrasEnabled)
@@ -105,7 +105,7 @@ public enum KiloProviderDescriptor {
             [KiloCLIFetchStrategy()]
         case .auto:
             [KiloAPIFetchStrategy(), KiloCLIFetchStrategy()]
-        case .web, .oauth:
+        case .web, .oauth, .statusline:
             []
         }
     }

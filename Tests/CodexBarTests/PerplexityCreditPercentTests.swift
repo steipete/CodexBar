@@ -138,25 +138,13 @@ struct PerplexityCreditPercentTests {
         let detail = "24371/27713 credits"
         #expect(snapshot.extraRateWindows?.first?.window.resetDescription == detail)
 
-        let model = try UsageMenuCardView.Model.make(.init(
+        let model = try ProviderMenuCardTestFixture.make(
             provider: .perplexity,
             metadata: #require(ProviderDefaults.metadata[.perplexity]),
             snapshot: snapshot,
-            credits: nil,
-            creditsError: nil,
-            dashboardError: nil,
-            tokenSnapshot: nil,
-            tokenError: nil,
-            account: AccountInfo(email: nil, plan: nil),
-            isRefreshing: false,
-            lastError: nil,
-            usageBarsShowUsed: false,
-            resetTimeDisplayStyle: .countdown,
-            tokenCostUsageEnabled: false,
             costSummaryInlineEnabled: true,
-            showOptionalCreditsAndExtraUsage: true,
             hidePersonalInfo: false,
-            now: now))
+            now: now)
         let org = try #require(model.metrics.first { $0.id == "org-credits" })
         #expect(org.title == "Organization")
         #expect(org.resetText == nil)

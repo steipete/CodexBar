@@ -32,7 +32,7 @@ struct KimiProviderImplementation: ProviderImplementation {
         switch context.settings.kimiUsageDataSource {
         case .api: .api
         case .web: .web
-        case .auto, .cli, .oauth: .auto
+        case .auto, .cli, .oauth, .statusline: .auto
         }
     }
 

@@ -141,7 +141,7 @@ public enum DoubaoProviderDescriptor {
         case .api:
             // Explicit API source: AK/SK signed or API key probe only, no SSO fallback.
             [DoubaoAPIFetchStrategy()]
-        case .web, .oauth:
+        case .web, .oauth, .statusline:
             []
         }
     }

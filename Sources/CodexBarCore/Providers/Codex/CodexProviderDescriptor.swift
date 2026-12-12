@@ -170,6 +170,8 @@ public enum CodexProviderDescriptor {
             return [pat]
         case .auto:
             return autoStrategies
+        case .statusline:
+            return []
         }
     }
 

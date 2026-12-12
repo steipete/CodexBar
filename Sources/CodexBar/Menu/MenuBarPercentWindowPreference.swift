@@ -61,6 +61,8 @@ enum MenuBarPercentWindowPreference: Hashable, Identifiable, Sendable {
             return MenuBarLayoutLaneLabels(provider: provider, snapshot: snapshot).label(for: .tertiary)
         }
         let primary = PercentWindow.forSemanticWindow(descriptor.presentation.primarySemanticWindow)
+        let metric: ProviderMenuBarMetric = self.percentWindow == primary ? .primary : .secondary
+        if let label = descriptor.menuBarMetrics.pickerLabels[metric] { return L(label) }
         let presentation = descriptor.presentation
         let labels = MenuBarLayoutLaneLabels(provider: provider, snapshot: snapshot)
         return self.percentWindow == primary

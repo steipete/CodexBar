@@ -55,7 +55,7 @@ extension CostUsageStore {
         Self.bind(sharedHome, to: files, at: 1)
         Self.bind(home, to: files, at: 2)
         try Self.stepDone(files, database: database)
-        try Self.execute(database, "CREATE INDEX files_home_path_idx ON files(home, path)")
+        try Self.execute(database, "CREATE UNIQUE INDEX files_home_path_idx ON files(home, path)")
 
         // Aggregates are small; token, request, buffer and checkpoint rows keep their existing file IDs.
         try Self.execute(database, "ALTER TABLE day_aggregates RENAME TO legacy_day_aggregates")

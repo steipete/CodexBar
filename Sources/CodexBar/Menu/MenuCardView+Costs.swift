@@ -280,7 +280,7 @@ extension UsageMenuCardView.Model {
                 $0,
                 preferredCurrency: preferredCurrencyCode,
                 providerCurrency: snapshot.currencyCode)
-            return String(format: L("Cursor-metered: %@ (%@)"), amount, windowLabel.lowercased())
+            return String(format: L("Grok Build-metered: %@ (%@)"), amount, windowLabel.lowercased())
         }
         let grokBotLine: String? = (tokensOnly ? nil : snapshot.cursorGrokBot).map { spend in
             Self.cursorGrokBotLine(

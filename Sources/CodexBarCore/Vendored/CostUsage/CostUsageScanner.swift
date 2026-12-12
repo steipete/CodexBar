@@ -5810,8 +5810,13 @@ enum CostUsageScanner {
                 : nil
         })
         let needsPricingMetadataMigration = !pricingMetadataMigrationPathKeys.isEmpty
-        let eventWhitespaceMigrationPathKeys = Set(cache.files.compactMap { path, usage in
-            usage.hasCurrentCodexParser ? nil : Self.codexPathKey(URL(fileURLWithPath: path))
+        let eventWhitespaceMigrationPathKeys = Set(cache.files.compactMap { path, usage -> String? in
+            // Retained history can outlive the rollout. It still needs migration if the source
+            // comes back, but cannot make every warm refresh bypass the debounce while missing.
+            guard !usage.hasCurrentCodexParser,
+                  !preserveUnavailableHistoryDuringRecovery || FileManager.default.isReadableFile(atPath: path)
+            else { return nil }
+            return Self.codexPathKey(URL(fileURLWithPath: path))
         })
         let needsProjectMetadataMigration = cache.codexProjectMetadataVersion != Self.codexProjectMetadataVersion
         let modelsDevLoad = ModelsDevCache.load(now: now, cacheRoot: options.cacheRoot)

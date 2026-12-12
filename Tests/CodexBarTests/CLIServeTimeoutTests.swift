@@ -89,8 +89,8 @@ struct CLIServeTimeoutTests {
         await self.waitForOperationCount(0, coordinator: coordinator)
     }
 
-    @Test
-    func `late source completion feeds a queued same fingerprint successor`() async {
+    @Test(arguments: [false, true])
+    func `late source completion feeds or promotes the queued successor`(changesFingerprint: Bool) async {
         let clock = ServeManualDeadlineClock()
         let source = ServeFetchGate<Int>()
         let acceptance = ServeAcceptanceProbe<Int>()
@@ -114,59 +114,20 @@ struct CLIServeTimeoutTests {
         let successor = Task {
             await coordinator.value(
                 for: "usage:",
-                fingerprint: "config-a",
+                fingerprint: changesFingerprint ? "config-b" : "config-a",
                 deadline: firstDeadline.advanced(by: .seconds(30)),
                 timeoutValue: -2,
                 operation: { await source.run(9) })
         }
         await self.waitForOperationCount(2, coordinator: coordinator)
-        await clock.waitForPendingSleeps(1)
+        if !changesFingerprint { await clock.waitForPendingSleeps(1) }
         await source.releaseAll()
 
-        #expect(await successor.value == 7)
-        #expect(await source.startCount() == 1)
-        #expect(await acceptance.callCount() == 1)
-        await clock.waitForCancellations(1)
-        await self.waitForOperationCount(0, coordinator: coordinator)
-    }
-
-    @Test
-    func `late source completion promotes a different fingerprint successor`() async {
-        let clock = ServeManualDeadlineClock()
-        let source = ServeFetchGate<Int>()
-        let acceptance = ServeAcceptanceProbe<Int>()
-        let coordinator: CLIServeOperationCoordinator<Int> = self.makeCoordinator(clock: clock)
-        let firstDeadline = clock.now().advanced(by: .seconds(30))
-
-        let first = Task {
-            await coordinator.value(
-                for: "usage:",
-                fingerprint: "config-a",
-                deadline: firstDeadline,
-                timeoutValue: -1,
-                accept: { await acceptance.accept($0) },
-                operation: { await source.run(7) })
-        }
-        await source.waitForStarts(1)
-        await clock.waitForPendingSleeps(1)
-        await clock.fireAll()
-        #expect(await first.value == -1)
-
-        let successor = Task {
-            await coordinator.value(
-                for: "usage:",
-                fingerprint: "config-b",
-                deadline: firstDeadline.advanced(by: .seconds(30)),
-                timeoutValue: -2,
-                operation: { await source.run(9) })
-        }
-        await self.waitForOperationCount(2, coordinator: coordinator)
-        await source.releaseAll()
-
-        #expect(await successor.value == 9)
-        #expect(await source.startCount() == 2)
+        #expect(await successor.value == (changesFingerprint ? 9 : 7))
+        #expect(await source.startCount() == (changesFingerprint ? 2 : 1))
         #expect(await source.peakCount() == 1)
         #expect(await acceptance.callCount() == 1)
+        if !changesFingerprint { await clock.waitForCancellations(1) }
         await self.waitForOperationCount(0, coordinator: coordinator)
     }
 
@@ -928,57 +889,29 @@ extension CLIServeTimeoutTests {
         #expect(await source.startCount() == 1)
     }
 
-    @Test
-    func `refresh interval zero blocks instead of serving stale`() async {
+    @Test(arguments: [
+        (0.0, "config-a", #"{"value":"old"}"#, #"{"value":"new"}"#),
+        (60.0, "config-b", #"{"config":"a"}"#, #"{"config":"b"}"#),
+    ])
+    func `disabled caching and changed config await fresh responses`(
+        refreshInterval: TimeInterval, fingerprint: String, oldBody: String, newBody: String) async
+    {
         let clock = ServeManualDeadlineClock()
         let source = ServeFetchGate<CLILocalHTTPResponse>()
         let completion = ServeCompletionProbe()
         let operations: CLIServeOperationCoordinator<CLIServeCoordinatedResponse> = self.makeCoordinator(clock: clock)
         let cache = CLIServeResponseCache(operations: operations)
-        let old = CLILocalHTTPResponse(status: .ok, body: Data(#"{"value":"old"}"#.utf8))
-        let new = CLILocalHTTPResponse(status: .ok, body: Data(#"{"value":"new"}"#.utf8))
+        let old = CLILocalHTTPResponse(status: .ok, body: Data(oldBody.utf8))
+        let new = CLILocalHTTPResponse(status: .ok, body: Data(newBody.utf8))
         await self.seedExpiredLastGood(old, key: "dashboard:default", fingerprint: "config-a", cache: cache)
 
         let request = Task {
             let response = await CodexBarCLI.cachedServeResponse(
                 key: "dashboard:default",
                 cache: cache,
-                refreshInterval: 0,
+                refreshInterval: refreshInterval,
                 requestTimeout: 30,
-                configFingerprint: "config-a",
-                staleWhileRevalidate: true)
-            {
-                await source.run(new)
-            }
-            await completion.finish()
-            return response
-        }
-        await source.waitForStarts(1)
-        #expect(await !(completion.isFinished()))
-        await source.releaseAll()
-
-        #expect(await request.value.body == new.body)
-        #expect(await source.startCount() == 1)
-    }
-
-    @Test
-    func `config fingerprint change blocks instead of serving another keys stale response`() async {
-        let clock = ServeManualDeadlineClock()
-        let source = ServeFetchGate<CLILocalHTTPResponse>()
-        let completion = ServeCompletionProbe()
-        let operations: CLIServeOperationCoordinator<CLIServeCoordinatedResponse> = self.makeCoordinator(clock: clock)
-        let cache = CLIServeResponseCache(operations: operations)
-        let old = CLILocalHTTPResponse(status: .ok, body: Data(#"{"config":"a"}"#.utf8))
-        let new = CLILocalHTTPResponse(status: .ok, body: Data(#"{"config":"b"}"#.utf8))
-        await self.seedExpiredLastGood(old, key: "dashboard:default", fingerprint: "config-a", cache: cache)
-
-        let request = Task {
-            let response = await CodexBarCLI.cachedServeResponse(
-                key: "dashboard:default",
-                cache: cache,
-                refreshInterval: 60,
-                requestTimeout: 30,
-                configFingerprint: "config-b",
+                configFingerprint: fingerprint,
                 staleWhileRevalidate: true)
             {
                 await source.run(new)

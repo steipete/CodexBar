@@ -747,7 +747,9 @@ extension UsageStore {
             claudeOAuthActiveAccountObservation: context.claudeOAuthActiveAccountObservation,
             isClaudeOAuthSample: isClaudeOAuthSample,
             codexLimitResetOwnerKey: context.codexLimitResetOwnerKey,
-            sessionRestoredNotificationPending: publication.sessionRestored)
+            sessionRestoredNotificationPending: publication.sessionRestored,
+            // Cached sources retain their capture time; the history merger skips identical observations.
+            now: result.observedAt ?? Date())
         guard self.isCurrentProviderRefreshGeneration(provider, generation: context.generation) else { return }
         if let runtime = self.providerRuntimes[provider.instanceID] {
             let runtimeContext = ProviderRuntimeContext(

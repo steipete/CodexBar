@@ -154,7 +154,6 @@ struct StatusMenuCodexSwitcherTests {
         let descriptor = MenuDescriptor.build(
             provider: .codex,
             store: store,
-            settings: settings,
             account: fetcher.loadAccountInfo(),
             updateReady: false)
 
@@ -184,7 +183,6 @@ struct StatusMenuCodexSwitcherTests {
         let descriptor = MenuDescriptor.build(
             provider: .codex,
             store: store,
-            settings: settings,
             account: fetcher.loadAccountInfo(),
             updateReady: false)
 

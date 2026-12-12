@@ -422,7 +422,22 @@ extension UsageStore {
             tertiary: MenuBarLayoutRenderWindow(windows.tertiary),
             extraRateWindows: MenuBarLayoutNamedExtra.windows(
                 provider: provider, snapshot: snapshot, includeUnavailable: true, includeDynamic: true)
-                .map(MenuBarLayoutRenderExtra.init),
+                .map { named in
+                    var extra = MenuBarLayoutRenderExtra(named)
+                    if includeLocalDerivedData, extra.window != nil {
+                        extra.pace = self.menuBarLayoutPaceText(
+                            provider: provider,
+                            window: named.window,
+                            dataConfidence: snapshot?.dataConfidence ?? .unknown,
+                            now: now)
+                        extra.paceDelta = self.menuBarLayoutPaceDelta(
+                            provider: provider,
+                            window: named.window,
+                            dataConfidence: snapshot?.dataConfidence ?? .unknown,
+                            now: now)
+                    }
+                    return extra
+                },
             session: MenuBarLayoutRenderWindow(windows.session),
             weekly: MenuBarLayoutRenderWindow(windows.weekly),
             scopedWeekly: MenuBarLayoutRenderWindow(scopedNamed?.window),
