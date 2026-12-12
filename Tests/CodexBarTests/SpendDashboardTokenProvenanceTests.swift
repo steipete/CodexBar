@@ -321,12 +321,7 @@ struct SpendDashboardTokenProvenanceTests {
                 config.awsProfile = "fixture"
             }
         }
-        let store = UsageStore(
-            fetcher: UsageFetcher(environment: [:]),
-            browserDetection: BrowserDetection(cacheTTL: 0),
-            settings: settings,
-            startupBehavior: .testing,
-            environmentBase: [:])
+        let store = SpendDashboardTestStore.make(settings: settings)
         return (settings, store)
     }
 

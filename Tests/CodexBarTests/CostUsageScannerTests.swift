@@ -104,57 +104,24 @@ struct CostUsageScannerTests {
         let day = try env.makeLocalNoon(year: 2025, month: 12, day: 20)
         let iso0 = env.isoString(for: day)
 
-        let vertexEntry: [String: Any] = [
-            "type": "assistant",
-            "timestamp": iso0,
-            "metadata": [
-                "provider": "vertexai",
-                "projectId": "vertex-project",
-                "location": "us-central1",
-            ],
-            "message": [
-                "model": "claude-sonnet-4-20250514",
-                "usage": [
-                    "input_tokens": 10,
-                    "cache_creation_input_tokens": 0,
-                    "cache_read_input_tokens": 0,
-                    "output_tokens": 5,
-                ],
-            ],
-        ]
-        let claudeEntry: [String: Any] = [
-            "type": "assistant",
-            "timestamp": iso0,
-            "metadata": [
-                "provider": "anthropic",
-            ],
-            "message": [
-                "model": "claude-sonnet-4-20250514",
-                "usage": [
-                    "input_tokens": 200,
-                    "cache_creation_input_tokens": 0,
-                    "cache_read_input_tokens": 0,
-                    "output_tokens": 100,
-                ],
-            ],
-        ]
+        let vertexEntry: [String: Any] = CostUsageLogFixture.claude(
+            timestamp: iso0,
+            model: "claude-sonnet-4-20250514",
+            usage: (input: 10, cacheCreation: 0, cacheRead: 0, output: 5),
+            metadata: ["provider": "vertexai", "projectId": "vertex-project", "location": "us-central1"])
+        let claudeEntry: [String: Any] = CostUsageLogFixture.claude(
+            timestamp: iso0,
+            model: "claude-sonnet-4-20250514",
+            usage: (input: 200, cacheCreation: 0, cacheRead: 0, output: 100),
+            metadata: ["provider": "anthropic"])
 
         _ = try env.writeClaudeProjectFile(
             relativePath: "project-a/session-a.jsonl",
             contents: env.jsonl([vertexEntry, claudeEntry]))
 
-        var options = CostUsageScanner.Options(
-            codexSessionsRoot: nil,
-            claudeProjectsRoots: [env.claudeProjectsRoot],
-            cacheRoot: env.cacheRoot)
-        options.refreshMinIntervalSeconds = 0
+        let options = env.claudeOptions()
 
-        let report = CostUsageScanner.loadDailyReport(
-            provider: .vertexai,
-            since: day,
-            until: day,
-            now: day,
-            options: options)
+        let report = env.dailyReport(provider: .vertexai, day: day, options: options)
 
         #expect(report.data.count == 1)
         #expect(report.data[0].inputTokens == 10)
@@ -172,55 +139,28 @@ struct CostUsageScannerTests {
         let iso1 = env.isoString(for: day.addingTimeInterval(1))
 
         // Vertex AI entries have "_vrtx_" in message.id and requestId
-        let vertexEntry: [String: Any] = [
-            "type": "assistant",
-            "timestamp": iso0,
-            "requestId": "req_vrtx_011CWjK86SWeFuXqZKUtgB1H",
-            "message": [
-                "id": "msg_vrtx_0154LUXjFVzQGUca3yK2RUeo",
-                "model": "claude-opus-4-5-20251101",
-                "usage": [
-                    "input_tokens": 100,
-                    "cache_creation_input_tokens": 0,
-                    "cache_read_input_tokens": 0,
-                    "output_tokens": 50,
-                ],
-            ],
-        ]
+        let vertexEntry: [String: Any] = CostUsageLogFixture.claude(
+            timestamp: iso0,
+            model: "claude-opus-4-5-20251101",
+            usage: (input: 100, cacheCreation: 0, cacheRead: 0, output: 50),
+            messageID: "msg_vrtx_0154LUXjFVzQGUca3yK2RUeo",
+            requestID: "req_vrtx_011CWjK86SWeFuXqZKUtgB1H")
         // Anthropic API entries have regular IDs without "_vrtx_"
-        let claudeEntry: [String: Any] = [
-            "type": "assistant",
-            "timestamp": iso1,
-            "requestId": "req_011CW7BFSFkbK9qJrV8kiptH",
-            "message": [
-                "id": "msg_0152zX6DsQYcwH1qiXi4B3y2",
-                "model": "claude-opus-4-5-20251101",
-                "usage": [
-                    "input_tokens": 200,
-                    "cache_creation_input_tokens": 0,
-                    "cache_read_input_tokens": 0,
-                    "output_tokens": 100,
-                ],
-            ],
-        ]
+        let claudeEntry: [String: Any] = CostUsageLogFixture.claude(
+            timestamp: iso1,
+            model: "claude-opus-4-5-20251101",
+            usage: (input: 200, cacheCreation: 0, cacheRead: 0, output: 100),
+            messageID: "msg_0152zX6DsQYcwH1qiXi4B3y2",
+            requestID: "req_011CW7BFSFkbK9qJrV8kiptH")
 
         _ = try env.writeClaudeProjectFile(
             relativePath: "project-a/session-a.jsonl",
             contents: env.jsonl([vertexEntry, claudeEntry]))
 
-        var options = CostUsageScanner.Options(
-            codexSessionsRoot: nil,
-            claudeProjectsRoots: [env.claudeProjectsRoot],
-            cacheRoot: env.cacheRoot)
-        options.refreshMinIntervalSeconds = 0
+        let options = env.claudeOptions()
 
         // Vertex AI report should only include entries with _vrtx_ prefix
-        let vertexReport = CostUsageScanner.loadDailyReport(
-            provider: .vertexai,
-            since: day,
-            until: day,
-            now: day,
-            options: options)
+        let vertexReport = env.dailyReport(provider: .vertexai, day: day, options: options)
 
         #expect(vertexReport.data.count == 1)
         #expect(vertexReport.data[0].inputTokens == 100)
@@ -230,12 +170,7 @@ struct CostUsageScannerTests {
         // Claude report with excludeVertexAI should only include non-vrtx entries
         var claudeOptions = options
         claudeOptions.claudeLogProviderFilter = .excludeVertexAI
-        let claudeReport = CostUsageScanner.loadDailyReport(
-            provider: .claude,
-            since: day,
-            until: day,
-            now: day,
-            options: claudeOptions)
+        let claudeReport = env.dailyReport(provider: .claude, day: day, options: claudeOptions)
 
         #expect(claudeReport.data.count == 1)
         #expect(claudeReport.data[0].inputTokens == 200)
@@ -252,49 +187,26 @@ struct CostUsageScannerTests {
         let first = env.isoString(for: day)
         let second = env.isoString(for: day.addingTimeInterval(1))
         let model = "claude-sonnet-4-5"
-        let firstEntry: [String: Any] = [
-            "type": "assistant",
-            "timestamp": first,
-            "requestId": "req_one",
-            "message": [
-                "id": "msg_one",
-                "model": model,
-                "usage": [
-                    "input_tokens": 150_000,
-                    "output_tokens": 0,
-                ],
-            ],
-        ]
-        let secondEntry: [String: Any] = [
-            "type": "assistant",
-            "timestamp": second,
-            "requestId": "req_two",
-            "message": [
-                "id": "msg_two",
-                "model": model,
-                "usage": [
-                    "input_tokens": 150_000,
-                    "output_tokens": 0,
-                ],
-            ],
-        ]
+        let firstEntry: [String: Any] = CostUsageLogFixture.claude(
+            timestamp: first,
+            model: model,
+            usage: (input: 150_000, cacheCreation: nil, cacheRead: nil, output: 0),
+            messageID: "msg_one",
+            requestID: "req_one")
+        let secondEntry: [String: Any] = CostUsageLogFixture.claude(
+            timestamp: second,
+            model: model,
+            usage: (input: 150_000, cacheCreation: nil, cacheRead: nil, output: 0),
+            messageID: "msg_two",
+            requestID: "req_two")
 
         _ = try env.writeClaudeProjectFile(
             relativePath: "project-a/threshold.jsonl",
             contents: env.jsonl([firstEntry, secondEntry]))
 
-        var options = CostUsageScanner.Options(
-            codexSessionsRoot: nil,
-            claudeProjectsRoots: [env.claudeProjectsRoot],
-            cacheRoot: env.cacheRoot)
-        options.refreshMinIntervalSeconds = 0
+        let options = env.claudeOptions()
 
-        let report = CostUsageScanner.loadDailyReport(
-            provider: .claude,
-            since: day,
-            until: day,
-            now: day,
-            options: options)
+        let report = env.dailyReport(provider: .claude, day: day, options: options)
         let expectedRequestCost = CostUsagePricing.claudeCostUSD(
             model: model,
             inputTokens: 150_000,
@@ -345,18 +257,9 @@ struct CostUsageScannerTests {
             relativePath: "project-a/large-line.jsonl",
             contents: env.jsonl([assistant]))
 
-        var options = CostUsageScanner.Options(
-            codexSessionsRoot: nil,
-            claudeProjectsRoots: [env.claudeProjectsRoot],
-            cacheRoot: env.cacheRoot)
-        options.refreshMinIntervalSeconds = 0
+        let options = env.claudeOptions()
 
-        let report = CostUsageScanner.loadDailyReport(
-            provider: .claude,
-            since: day,
-            until: day,
-            now: day,
-            options: options)
+        let report = env.dailyReport(provider: .claude, day: day, options: options)
         #expect(report.data.count == 1)
         #expect(report.data[0].inputTokens == 3714)
         #expect(report.data[0].outputTokens == 1)
@@ -373,58 +276,26 @@ struct CostUsageScannerTests {
         let iso1 = env.isoString(for: day.addingTimeInterval(1))
 
         let model = "claude-sonnet-4-20250514"
-        let first: [String: Any] = [
-            "type": "assistant",
-            "timestamp": iso0,
-            "message": [
-                "model": model,
-                "usage": [
-                    "input_tokens": 200,
-                    "cache_creation_input_tokens": 50,
-                    "cache_read_input_tokens": 25,
-                    "output_tokens": 80,
-                ],
-            ],
-        ]
+        let first: [String: Any] = CostUsageLogFixture.claude(
+            timestamp: iso0,
+            model: model,
+            usage: (input: 200, cacheCreation: 50, cacheRead: 25, output: 80))
         let fileURL = try env.writeClaudeProjectFile(
             relativePath: "project-a/session-a.jsonl",
             contents: env.jsonl([first]))
 
-        var options = CostUsageScanner.Options(
-            codexSessionsRoot: nil,
-            claudeProjectsRoots: [env.claudeProjectsRoot],
-            cacheRoot: env.cacheRoot)
-        options.refreshMinIntervalSeconds = 0
+        let options = env.claudeOptions()
 
-        let firstReport = CostUsageScanner.loadDailyReport(
-            provider: .claude,
-            since: day,
-            until: day,
-            now: day,
-            options: options)
+        let firstReport = env.dailyReport(provider: .claude, day: day, options: options)
         #expect(firstReport.data.first?.totalTokens == 355)
 
-        let second: [String: Any] = [
-            "type": "assistant",
-            "timestamp": iso1,
-            "message": [
-                "model": model,
-                "usage": [
-                    "input_tokens": 40,
-                    "cache_creation_input_tokens": 10,
-                    "cache_read_input_tokens": 5,
-                    "output_tokens": 20,
-                ],
-            ],
-        ]
+        let second: [String: Any] = CostUsageLogFixture.claude(
+            timestamp: iso1,
+            model: model,
+            usage: (input: 40, cacheCreation: 10, cacheRead: 5, output: 20))
         try env.jsonl([first, second]).write(to: fileURL, atomically: true, encoding: .utf8)
 
-        let secondReport = CostUsageScanner.loadDailyReport(
-            provider: .claude,
-            since: day,
-            until: day,
-            now: day,
-            options: options)
+        let secondReport = env.dailyReport(provider: .claude, day: day, options: options)
         #expect(secondReport.data.first?.totalTokens == 430)
     }
 
@@ -913,19 +784,10 @@ struct CostUsageScannerTests {
 
         let model = "claude-sonnet-4-20250514"
         let normalized = CostUsagePricing.normalizeClaudeModel(model)
-        let first: [String: Any] = [
-            "type": "assistant",
-            "timestamp": iso0,
-            "message": [
-                "model": model,
-                "usage": [
-                    "input_tokens": 200,
-                    "cache_creation_input_tokens": 50,
-                    "cache_read_input_tokens": 25,
-                    "output_tokens": 80,
-                ],
-            ],
-        ]
+        let first: [String: Any] = CostUsageLogFixture.claude(
+            timestamp: iso0,
+            model: model,
+            usage: (input: 200, cacheCreation: 50, cacheRead: 25, output: 80))
         let fileURL = try env.writeClaudeProjectFile(
             relativePath: "project-a/session-a.jsonl",
             contents: env.jsonl([first]))
@@ -938,19 +800,10 @@ struct CostUsageScannerTests {
             modelsDevCacheRoot: env.cacheRoot)
         #expect(firstParse.parsedBytes > 0)
 
-        let second: [String: Any] = [
-            "type": "assistant",
-            "timestamp": iso1,
-            "message": [
-                "model": model,
-                "usage": [
-                    "input_tokens": 40,
-                    "cache_creation_input_tokens": 10,
-                    "cache_read_input_tokens": 5,
-                    "output_tokens": 20,
-                ],
-            ],
-        ]
+        let second: [String: Any] = CostUsageLogFixture.claude(
+            timestamp: iso1,
+            model: model,
+            usage: (input: 40, cacheCreation: 10, cacheRead: 5, output: 20))
         try env.jsonl([first, second]).write(to: fileURL, atomically: true, encoding: .utf8)
 
         let delta = CostUsageScanner.parseClaudeFile(
@@ -1001,68 +854,32 @@ struct CostUsageScannerTests {
 
         // Streaming emits multiple chunks with same message.id + requestId.
         // Each chunk has cumulative usage, not delta.
-        let chunk1: [String: Any] = [
-            "type": "assistant",
-            "timestamp": iso0,
-            "requestId": requestId,
-            "message": [
-                "id": messageId,
-                "model": model,
-                "usage": [
-                    "input_tokens": 100,
-                    "cache_creation_input_tokens": 50,
-                    "cache_read_input_tokens": 25,
-                    "output_tokens": 10,
-                ],
-            ],
-        ]
-        let chunk2: [String: Any] = [
-            "type": "assistant",
-            "timestamp": iso1,
-            "requestId": requestId,
-            "message": [
-                "id": messageId,
-                "model": model,
-                "usage": [
-                    "input_tokens": 100,
-                    "cache_creation_input_tokens": 50,
-                    "cache_read_input_tokens": 25,
-                    "output_tokens": 10,
-                ],
-            ],
-        ]
-        let chunk3: [String: Any] = [
-            "type": "assistant",
-            "timestamp": iso2,
-            "requestId": requestId,
-            "message": [
-                "id": messageId,
-                "model": model,
-                "usage": [
-                    "input_tokens": 100,
-                    "cache_creation_input_tokens": 50,
-                    "cache_read_input_tokens": 25,
-                    "output_tokens": 10,
-                ],
-            ],
-        ]
+        let chunk1: [String: Any] = CostUsageLogFixture.claude(
+            timestamp: iso0,
+            model: model,
+            usage: (input: 100, cacheCreation: 50, cacheRead: 25, output: 10),
+            messageID: messageId,
+            requestID: requestId)
+        let chunk2: [String: Any] = CostUsageLogFixture.claude(
+            timestamp: iso1,
+            model: model,
+            usage: (input: 100, cacheCreation: 50, cacheRead: 25, output: 10),
+            messageID: messageId,
+            requestID: requestId)
+        let chunk3: [String: Any] = CostUsageLogFixture.claude(
+            timestamp: iso2,
+            model: model,
+            usage: (input: 100, cacheCreation: 50, cacheRead: 25, output: 10),
+            messageID: messageId,
+            requestID: requestId)
 
         _ = try env.writeClaudeProjectFile(
             relativePath: "project-a/session-a.jsonl",
             contents: env.jsonl([chunk1, chunk2, chunk3]))
 
-        var options = CostUsageScanner.Options(
-            codexSessionsRoot: nil,
-            claudeProjectsRoots: [env.claudeProjectsRoot],
-            cacheRoot: env.cacheRoot)
-        options.refreshMinIntervalSeconds = 0
+        let options = env.claudeOptions()
 
-        let report = CostUsageScanner.loadDailyReport(
-            provider: .claude,
-            since: day,
-            until: day,
-            now: day,
-            options: options)
+        let report = env.dailyReport(provider: .claude, day: day, options: options)
 
         // Should only count once, not 3x.
         #expect(report.data.count == 1)
@@ -1086,49 +903,22 @@ struct CostUsageScannerTests {
 
         // Entries without message.id or requestId should still be counted
         // (fallback for older log formats).
-        let entry1: [String: Any] = [
-            "type": "assistant",
-            "timestamp": iso0,
-            "message": [
-                "model": model,
-                "usage": [
-                    "input_tokens": 100,
-                    "cache_creation_input_tokens": 0,
-                    "cache_read_input_tokens": 0,
-                    "output_tokens": 50,
-                ],
-            ],
-        ]
-        let entry2: [String: Any] = [
-            "type": "assistant",
-            "timestamp": iso1,
-            "message": [
-                "model": model,
-                "usage": [
-                    "input_tokens": 200,
-                    "cache_creation_input_tokens": 0,
-                    "cache_read_input_tokens": 0,
-                    "output_tokens": 100,
-                ],
-            ],
-        ]
+        let entry1: [String: Any] = CostUsageLogFixture.claude(
+            timestamp: iso0,
+            model: model,
+            usage: (input: 100, cacheCreation: 0, cacheRead: 0, output: 50))
+        let entry2: [String: Any] = CostUsageLogFixture.claude(
+            timestamp: iso1,
+            model: model,
+            usage: (input: 200, cacheCreation: 0, cacheRead: 0, output: 100))
 
         _ = try env.writeClaudeProjectFile(
             relativePath: "project-a/session-a.jsonl",
             contents: env.jsonl([entry1, entry2]))
 
-        var options = CostUsageScanner.Options(
-            codexSessionsRoot: nil,
-            claudeProjectsRoots: [env.claudeProjectsRoot],
-            cacheRoot: env.cacheRoot)
-        options.refreshMinIntervalSeconds = 0
+        let options = env.claudeOptions()
 
-        let report = CostUsageScanner.loadDailyReport(
-            provider: .claude,
-            since: day,
-            until: day,
-            now: day,
-            options: options)
+        let report = env.dailyReport(provider: .claude, day: day, options: options)
 
         // Both entries should be counted since no IDs to dedupe.
         #expect(report.data.count == 1)
@@ -1149,53 +939,26 @@ struct CostUsageScannerTests {
         let model = "claude-sonnet-4-20250514"
         let messageId = "msg_01ABC123"
 
-        let entry1: [String: Any] = [
-            "type": "assistant",
-            "timestamp": iso0,
-            "requestId": "req_01AAA",
-            "message": [
-                "id": messageId,
-                "model": model,
-                "usage": [
-                    "input_tokens": 10,
-                    "cache_creation_input_tokens": 0,
-                    "cache_read_input_tokens": 0,
-                    "output_tokens": 5,
-                ],
-            ],
-        ]
-        let entry2: [String: Any] = [
-            "type": "assistant",
-            "timestamp": iso1,
-            "requestId": "req_01BBB",
-            "message": [
-                "id": messageId,
-                "model": model,
-                "usage": [
-                    "input_tokens": 20,
-                    "cache_creation_input_tokens": 0,
-                    "cache_read_input_tokens": 0,
-                    "output_tokens": 10,
-                ],
-            ],
-        ]
+        let entry1: [String: Any] = CostUsageLogFixture.claude(
+            timestamp: iso0,
+            model: model,
+            usage: (input: 10, cacheCreation: 0, cacheRead: 0, output: 5),
+            messageID: messageId,
+            requestID: "req_01AAA")
+        let entry2: [String: Any] = CostUsageLogFixture.claude(
+            timestamp: iso1,
+            model: model,
+            usage: (input: 20, cacheCreation: 0, cacheRead: 0, output: 10),
+            messageID: messageId,
+            requestID: "req_01BBB")
 
         _ = try env.writeClaudeProjectFile(
             relativePath: "project-a/session-a.jsonl",
             contents: env.jsonl([entry1, entry2]))
 
-        var options = CostUsageScanner.Options(
-            codexSessionsRoot: nil,
-            claudeProjectsRoots: [env.claudeProjectsRoot],
-            cacheRoot: env.cacheRoot)
-        options.refreshMinIntervalSeconds = 0
+        let options = env.claudeOptions()
 
-        let report = CostUsageScanner.loadDailyReport(
-            provider: .claude,
-            since: day,
-            until: day,
-            now: day,
-            options: options)
+        let report = env.dailyReport(provider: .claude, day: day, options: options)
 
         #expect(report.data.count == 1)
         #expect(report.data[0].inputTokens == 30)

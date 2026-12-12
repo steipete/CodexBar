@@ -408,6 +408,12 @@ public struct FactoryStatusSnapshot: Sendable {
             identity: identity)
     }
 
+    public static let coreWindowIDPrefix = "factory-core-"
+
+    public static func isCoreWindowID(_ id: String) -> Bool {
+        id.hasPrefix(self.coreWindowIDPrefix)
+    }
+
     private func tokenRateLimitsUsageSnapshot(from limits: FactoryTokenRateLimits) -> UsageSnapshot {
         let now = Date()
         let primary = limits.standard.fiveHour.rateWindow(windowMinutes: 5 * 60, now: now)
@@ -417,15 +423,15 @@ public struct FactoryStatusSnapshot: Sendable {
         let coreWindows: [NamedRateWindow]? = if let core = limits.core, core.hasUsageData {
             [
                 NamedRateWindow(
-                    id: "factory-core-5h",
+                    id: "\(Self.coreWindowIDPrefix)5h",
                     title: "Core 5h",
                     window: core.fiveHour.rateWindow(windowMinutes: 5 * 60, now: now)),
                 NamedRateWindow(
-                    id: "factory-core-7d",
+                    id: "\(Self.coreWindowIDPrefix)7d",
                     title: "Core 7-day",
                     window: core.weekly.rateWindow(windowMinutes: 7 * 24 * 60, now: now)),
                 NamedRateWindow(
-                    id: "factory-core-monthly",
+                    id: "\(Self.coreWindowIDPrefix)monthly",
                     title: "Core Monthly",
                     window: core.monthly.rateWindow(windowMinutes: nil, now: now)),
             ]
