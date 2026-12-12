@@ -24,7 +24,9 @@ struct QuotaBurndownChartMenuView: View {
         width: CGFloat,
         referenceDate: Date = Date())
     {
-        // Provider-specific by design: cadence-less Antigravity pool observations cannot render a burndown curve.
+        // Provider-specific by design: Antigravity reports same-reset corrections as large as 2.27 percentage points.
+        let usageDecreaseTolerance: Double = provider == .antigravity ? 2.5 : 0
+        // Cadence-less pool observations cannot render a burndown curve.
         let usesObservations = provider == .antigravity && UsageStore.antigravityHistoryUsesObservations(
             snapshot: snapshot, histories: histories)
         let visible = usesObservations
@@ -46,7 +48,11 @@ struct QuotaBurndownChartMenuView: View {
                     windowMinutes: history.windowMinutes,
                     resetsAt: reset,
                     resetDescription: nil))
-            guard let model = QuotaBurndownModel(history: history, window: window, now: latest.capturedAt)
+            guard let model = QuotaBurndownModel(
+                history: history,
+                window: window,
+                now: latest.capturedAt,
+                usageDecreaseTolerance: usageDecreaseTolerance)
             else { return nil }
             return Series(
                 id: series.id,

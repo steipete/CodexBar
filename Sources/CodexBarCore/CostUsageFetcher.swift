@@ -18,11 +18,11 @@ public enum CostUsageError: LocalizedError, Sendable {
             return "Cost refresh timed out after \(seconds)s."
         case let .cursorPaginationIncomplete(expected, received):
             if let expected {
-                return "Cursor cost refresh was incomplete (received \(received) of \(expected) events)."
+                return "Grok Build cost refresh was incomplete (received \(received) of \(expected) events)."
             }
-            return "Cursor cost refresh reached its pagination safety limit after \(received) events."
+            return "Grok Build cost refresh reached its pagination safety limit after \(received) events."
         case let .cursorPaginationInconsistent(expected, received):
-            return "Cursor cost pagination was inconsistent (expected \(expected), received \(received) events)."
+            return "Grok Build cost pagination was inconsistent (expected \(expected), received \(received) events)."
         }
     }
 }
