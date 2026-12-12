@@ -11,12 +11,8 @@ struct CodexHistoricalPricingProofTests {
         let model: String
     }
 
-    @Test(.enabled(
-        if: ProcessInfo.processInfo.environment["CODEXBAR_SPEND_PROOF_DIR"] != nil,
-        "Set CODEXBAR_SPEND_PROOF_DIR to write historical pricing proof artifacts."))
-    func `writes redacted real scan proof for GPT56 historical pricing`() async throws {
-        let dir = try #require(ProcessInfo.processInfo.environment["CODEXBAR_SPEND_PROOF_DIR"])
-
+    @Test
+    func `session scans apply historical pricing across the cutoff`() async throws {
         let env = try CostUsageTestEnvironment()
         defer { env.cleanup() }
 
@@ -88,46 +84,6 @@ struct CodexHistoricalPricingProofTests {
         #expect(abs(lunaAfterCost - lunaAfterExpected) < 1e-7)
         #expect((terraBefore.costUSD ?? 0) > (terraAfter.costUSD ?? 0))
         #expect((lunaBefore.costUSD ?? 0) > (lunaAfter.costUSD ?? 0))
-
-        let proofRoot = URL(
-            fileURLWithPath: NSString(string: dir).expandingTildeInPath,
-            isDirectory: true)
-        try FileManager.default.createDirectory(at: proofRoot, withIntermediateDirectories: true)
-
-        let rows: [[String: Any]] = [
-            self.redactedProofRow(day: "2026-07-29", model: "gpt-5.6-terra", breakdown: terraBefore),
-            self.redactedProofRow(day: "2026-07-30", model: "gpt-5.6-terra", breakdown: terraAfter),
-            self.redactedProofRow(day: "2026-07-29", model: "gpt-5.6-luna", breakdown: lunaBefore),
-            self.redactedProofRow(day: "2026-07-30", model: "gpt-5.6-luna", breakdown: lunaAfter),
-        ]
-        let jsonObject: [String: Any] = [
-            "cutoffUTC": "2026-07-30T00:00:00Z",
-            "source": "CostUsageFetcher.loadTokenSnapshot(provider: .codex)",
-            "fixture": "local synthetic codex JSONL sessions scanned through the real scanner path",
-            "rows": rows,
-        ]
-        let jsonData = try JSONSerialization.data(withJSONObject: jsonObject, options: [.prettyPrinted, .sortedKeys])
-        try jsonData.write(
-            to: proofRoot.appendingPathComponent("codex-historical-pricing-proof.json"),
-            options: .atomic)
-
-        let log = """
-        source: CostUsageFetcher.loadTokenSnapshot(provider: .codex)
-        cutoffUTC: 2026-07-30T00:00:00Z
-        fixture: local synthetic codex JSONL sessions scanned through the real scanner path
-        2026-07-29 gpt-5.6-terra costUSD=\(terraBefore
-            .costUSD ?? -1) totalTokens=\(String(describing: terraBefore.totalTokens))
-        2026-07-30 gpt-5.6-terra costUSD=\(terraAfter
-            .costUSD ?? -1) totalTokens=\(String(describing: terraAfter.totalTokens))
-        2026-07-29 gpt-5.6-luna costUSD=\(lunaBefore
-            .costUSD ?? -1) totalTokens=\(String(describing: lunaBefore.totalTokens))
-        2026-07-30 gpt-5.6-luna costUSD=\(lunaAfter
-            .costUSD ?? -1) totalTokens=\(String(describing: lunaAfter.totalTokens))
-        """
-        try log.write(
-            to: proofRoot.appendingPathComponent("codex-historical-pricing-proof.log"),
-            atomically: true,
-            encoding: .utf8)
     }
 
     private func writeCodexSession(env: CostUsageTestEnvironment, fixture: SessionFixture) throws {
@@ -169,18 +125,5 @@ struct CodexHistoricalPricingProofTests {
         model: String) -> CostUsageDailyReport.ModelBreakdown?
     {
         snapshot.daily.first(where: { $0.date == day })?.modelBreakdowns?.first(where: { $0.modelName == model })
-    }
-
-    private func redactedProofRow(
-        day: String,
-        model: String,
-        breakdown: CostUsageDailyReport.ModelBreakdown) -> [String: Any]
-    {
-        [
-            "day": day,
-            "model": model,
-            "totalTokens": breakdown.totalTokens as Any,
-            "costUSD": breakdown.costUSD as Any,
-        ]
     }
 }
