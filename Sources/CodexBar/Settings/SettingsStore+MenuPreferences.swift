@@ -30,11 +30,13 @@ enum SwitcherRowsOption: String, CaseIterable {
 enum MergedIconDisplayStyle: String, CaseIterable {
     case switcher
     case stacked
+    case grid
 
     var label: String {
         switch self {
         case .switcher: L("merged_icon_style_switcher")
         case .stacked: L("merged_icon_style_stacked")
+        case .grid: "2×2"
         }
     }
 }
@@ -174,8 +176,8 @@ extension SettingsStore {
     }
 
     var mergedIconDisplayStyle: MergedIconDisplayStyle {
-        get { self.mergeIconsStacked ? .stacked : .switcher }
-        set { self.mergeIconsStacked = newValue == .stacked }
+        get { MergedIconDisplayStyle(rawValue: self.defaultsState.mergedIconDisplayStyleRaw) ?? .switcher }
+        set { self.setDefault(\.mergedIconDisplayStyleRaw, newValue.rawValue, key: "mergedIconDisplayStyle") }
     }
 
     var mergeIconStackedTopProvider: UsageProvider? {

@@ -32,7 +32,7 @@ struct TokenAccountCLISelectionTests {
 
     @Test
     func `parallel providers retain both refreshed account credentials`() async throws {
-        let providers: [UsageProvider] = [.antigravity, .stepfun]
+        let providers: [UsageProvider] = [.claude, .stepfun]
         let accounts = providers.map { _ in Self.account(token: "original-token") }
         let config = CodexBarConfig(providers: zip(providers, accounts).map { provider, account in
             ProviderConfig(
@@ -73,45 +73,14 @@ struct TokenAccountCLISelectionTests {
         #expect(automatic.providerSelectionError([.jetbrains, .claude]) == nil)
     }
 
-    @Test(arguments: [ProviderSourceMode.cli, .statusline])
-    func `antigravity CLI leaves saved OAuth accounts passive`(source: ProviderSourceMode) throws {
-        let context = try Self.context(provider: .antigravity, source: .auto)
-        #expect(try context.resolvedAccounts(for: .antigravity, sourceMode: source).isEmpty)
-        let configuredCLI = try Self.context(provider: .antigravity, source: source)
-        #expect(try configuredCLI.resolvedAccounts(for: .antigravity).isEmpty)
-    }
-
-    @Test(arguments: [ProviderSourceMode.cli, .statusline])
-    func `antigravity explicit CLI rejects every saved account override`(source: ProviderSourceMode) throws {
-        for selection in Self.accountOverrides {
-            let context = try Self.context(provider: .antigravity, source: .auto, selection: selection)
-            Self.expectCLIAccountConflict {
-                try context.resolvedAccounts(for: .antigravity, sourceMode: source)
-            }
-        }
-    }
-
-    @Test(arguments: [ProviderSourceMode.cli, .statusline])
-    func `antigravity configured CLI rejects every saved account override`(source: ProviderSourceMode) throws {
-        for selection in Self.accountOverrides {
-            let context = try Self.context(provider: .antigravity, source: source, selection: selection)
-            Self.expectCLIAccountConflict {
-                try context.resolvedAccounts(for: .antigravity)
-            }
-        }
-    }
-
     @Test
-    func `antigravity auto and OAuth retain saved account selection`() throws {
-        let selections = Self.accountOverrides + [TokenAccountCLISelection(label: nil, index: nil, allAccounts: false)]
-        for source in [ProviderSourceMode.auto, .oauth] {
-            for selection in selections {
-                let context = try Self.context(provider: .antigravity, source: .cli, selection: selection)
-                let accounts = try context.resolvedAccounts(for: .antigravity, sourceMode: source)
-                #expect(accounts.map(\.label) == ["Primary"])
-                let configured = try Self.context(provider: .antigravity, source: source, selection: selection)
-                #expect(try configured.resolvedAccounts(for: .antigravity).map(\.label) == ["Primary"])
-            }
+    func `Antigravity rejects saved account selectors for every source`() throws {
+        for source in [ProviderSourceMode.auto, .cli, .statusline, .oauth] {
+            let context = try Self.context(provider: .antigravity, source: source)
+            #expect(try context.resolvedAccounts(for: .antigravity).isEmpty)
+        }
+        for selection in Self.accountOverrides {
+            #expect(selection.providerSelectionError([.antigravity]) == "antigravity does not support token accounts.")
         }
     }
 
@@ -133,7 +102,7 @@ struct TokenAccountCLISelectionTests {
         let context = try Self.writebackContext(config: config, store: store)
         let updater = try #require(context.tokenUpdater(for: account))
 
-        await updater(.antigravity, account.id, "refreshed-token")
+        await updater(.claude, account.id, "refreshed-token")
 
         let stored = try Self.storedToken(store: store, accountID: account.id)
         #expect(stored == "refreshed-token")
@@ -153,7 +122,7 @@ struct TokenAccountCLISelectionTests {
         let reassigned = Self.account(id: account.id, token: "reauthorized-token")
         try store.save(Self.config(with: reassigned))
 
-        await updater(.antigravity, account.id, "stale-refresh")
+        await updater(.claude, account.id, "stale-refresh")
 
         let stored = try Self.storedToken(store: store, accountID: account.id)
         #expect(stored == "reauthorized-token")
@@ -169,13 +138,13 @@ struct TokenAccountCLISelectionTests {
         let context = try Self.writebackContext(config: config, store: store)
         let updater = try #require(context.tokenUpdater(for: account))
 
-        // OAuth first refreshes the grant, then persists the discovered project on the same fetch.
-        await updater(.antigravity, account.id, "refreshed-token")
-        await updater(.antigravity, account.id, "refreshed-token-with-project")
+        // A fetch can persist successive token refreshes without losing its writeback ownership.
+        await updater(.claude, account.id, "refreshed-token")
+        await updater(.claude, account.id, "refreshed-token-with-project")
         #expect(try Self.storedToken(store: store, accountID: account.id) == "refreshed-token-with-project")
 
         try store.save(Self.config(with: Self.account(id: account.id, token: "reauthorized-token")))
-        await updater(.antigravity, account.id, "late-owned-update")
+        await updater(.claude, account.id, "late-owned-update")
         #expect(try Self.storedToken(store: store, accountID: account.id) == "reauthorized-token")
     }
 
@@ -191,7 +160,7 @@ struct TokenAccountCLISelectionTests {
             try CredentialFileWriter.$beforePublishForTesting.withValue(nil) {
                 try TokenAccountCLIContext.updateStoredTokenAccount(
                     store: store,
-                    provider: .antigravity,
+                    provider: .claude,
                     accountID: account.id,
                     expectedToken: account.token,
                     token: "stale-refresh")
@@ -246,7 +215,7 @@ struct TokenAccountCLISelectionTests {
 
     private static func config(with account: ProviderTokenAccount) -> CodexBarConfig {
         CodexBarConfig(providers: [ProviderConfig(
-            id: UsageProvider.antigravity.instanceID,
+            id: UsageProvider.claude.instanceID,
             tokenAccounts: ProviderTokenAccountData(version: 1, accounts: [account], activeIndex: 0))])
     }
 
@@ -271,19 +240,8 @@ struct TokenAccountCLISelectionTests {
 
     private static func storedToken(store: CodexBarConfigStore, accountID: UUID) throws -> String? {
         try store.load()?
-            .providerConfig(for: UsageProvider.antigravity.instanceID)?
+            .providerConfig(for: UsageProvider.claude.instanceID)?
             .tokenAccounts?.accounts
             .first(where: { $0.id == accountID })?.token
-    }
-
-    private static func expectCLIAccountConflict(_ resolve: () throws -> [ProviderTokenAccount]) {
-        do {
-            _ = try resolve()
-            Issue.record("Antigravity CLI must reject saved OAuth account overrides")
-        } catch {
-            #expect(error.localizedDescription ==
-                "Antigravity CLI uses its local login and cannot select saved Google accounts. " +
-                "Use --source auto or --source oauth with account selection.")
-        }
     }
 }

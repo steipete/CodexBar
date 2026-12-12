@@ -156,6 +156,29 @@ struct QuotaBurndownRenderProofTests {
         }
     }
 
+    @Test
+    func `render antigravity correction fixture`() throws {
+        let history = try AntigravityBurndownCorrectionTests.reporterHistory()
+        let now = try #require(history.entries.last?.capturedAt)
+        let chart = QuotaBurndownChartMenuView(
+            provider: .antigravity, histories: [history], width: 310, referenceDate: now)
+        let hosting = try NSHostingView(rootView: chart
+            .padding(12)
+            .background(Color.white)
+            .environment(\.colorScheme, .light)
+            .environment(\.locale, Locale(identifier: "en_US_POSIX"))
+            .environment(\.timeZone, #require(TimeZone(secondsFromGMT: 0))))
+        hosting.appearance = NSAppearance(named: .aqua)
+        hosting.frame = CGRect(origin: .zero, size: hosting.fittingSize)
+        let png = try #require(MenuLayoutScreenshotRenderTests.pngDataWithWindow(hosting: hosting))
+        if let path = ProcessInfo.processInfo.environment["CODEXBAR_BURNDOWN_PROOF_DIR"] {
+            let directory = URL(fileURLWithPath: path, isDirectory: true)
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+            try png.write(to: directory.appendingPathComponent("antigravity-corrections.png"))
+        }
+        #expect(chart._seriesSampleCountsForTesting == ["weekly:10080": 14])
+    }
+
     private func pickerControls(in view: NSView) -> [NSControl] {
         var controls: [NSControl] = []
         if let control = view as? NSControl {

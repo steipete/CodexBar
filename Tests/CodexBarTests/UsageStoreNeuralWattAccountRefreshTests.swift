@@ -85,12 +85,7 @@ struct UsageStoreNeuralWattAccountRefreshTests {
         settings.providerDetectionCompleted = true
         settings.refreshFrequency = .manual
         settings.statusChecksEnabled = false
-        let store = UsageStore(
-            fetcher: UsageFetcher(),
-            browserDetection: BrowserDetection(cacheTTL: 0),
-            settings: settings,
-            startupBehavior: .testing,
-            environmentBase: [:])
+        let store = testUsageStore(settings: settings, environmentBase: [:])
         let baseSpec = try #require(store.providerSpecs[.neuralwatt])
         let baseDescriptor = baseSpec.descriptor
         let strategy = NeuralWattAccountRefreshStrategy(recorder: recorder)

@@ -17,7 +17,7 @@ public enum CodexLocalProjectRootResolver {
         }
 
         let root = self.resolveProjectRoot(from: URL(fileURLWithPath: cwd, isDirectory: true))
-        let canonicalRoot = self.canonicalProjectURL(root)
+        let canonicalRoot = root.resolvingSymlinksInPath().standardizedFileURL
         let path = canonicalRoot.path
         return (
             self.projectId(for: path),
@@ -35,7 +35,7 @@ public enum CodexLocalProjectRootResolver {
         // parent repository because that would collapse a deleted worktree or
         // folder into a different project identity.
         guard cwdExists else { return loggedCWD }
-        if cwdExists, !isDirectory.boolValue {
+        if !isDirectory.boolValue {
             current = current.deletingLastPathComponent()
         }
 
@@ -50,10 +50,6 @@ public enum CodexLocalProjectRootResolver {
         }
 
         return current.standardizedFileURL
-    }
-
-    private static func canonicalProjectURL(_ url: URL) -> URL {
-        url.resolvingSymlinksInPath().standardizedFileURL
     }
 
     public static func projectId(for path: String) -> String {

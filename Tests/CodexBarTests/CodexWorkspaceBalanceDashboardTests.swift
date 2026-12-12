@@ -181,7 +181,6 @@ struct CodexWorkspaceBalanceDashboardTests {
             apiData: self.apiData(available: true),
             verifiedSignedInEmail: "user@example.com")
         let page = OpenAIDashboardFetcher.makePageSnapshot(
-            scrape: scrape,
             dashboardData: parsed,
             subscriptionResult: .unavailable,
             previousSnapshot: self.snapshot(balance: 1234, available: true, workspace: true))
