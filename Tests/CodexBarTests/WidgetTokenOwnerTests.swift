@@ -199,78 +199,37 @@ struct WidgetTokenOwnerTests {
     }
 
     @Test
-    func `antigravity verified widget ownership preserves missing email identity across widget toggles`() async throws {
+    func `retired Antigravity accounts cannot publish cached or ambient quota as per account usage`() throws {
         let (settings, store) = self.makeStore()
-        let credentials = AntigravityOAuthCredentials(
-            accessToken: "fixture-access",
-            refreshToken: nil,
-            expiryDate: nil,
-            email: nil,
-            projectID: "fixture-project")
-        let token = try AntigravityOAuthCredentialsStore.tokenAccountValue(for: credentials)
         settings.setProviderEnabled(
             provider: .antigravity,
-            metadata: ProviderDescriptorRegistry.descriptor(for: .antigravity).metadata,
+            metadata: AntigravityProviderDescriptor.descriptor.metadata,
             enabled: true)
-        settings.addTokenAccount(provider: .antigravity, label: "Google Account 1", token: token)
-        let account = try #require(settings.tokenAccounts(for: .antigravity).first)
-        let loader = GeminiAPITestHelpers.dataLoader { request in
-            let url = try #require(request.url)
-            let body: [String: Any]
-            switch url.path {
-            case "/oauth2/v2/userinfo":
-                body = ["id": "fixture-google-owner", "email": "saved@example.com", "verified_email": true]
-            case "/v1internal:loadCodeAssist":
-                body = ["paidTier": ["id": "standard-tier"]]
-            case "/v1internal:retrieveUserQuotaSummary":
-                body = ["groups": [["displayName": "Claude and GPT", "buckets": [
-                    ["bucketId": "3p-weekly", "window": "weekly", "remainingFraction": 0.5],
-                ]]]]
-            default:
-                throw URLError(.unsupportedURL)
-            }
-            return GeminiAPITestHelpers.response(
-                url: url.absoluteString, status: 200, body: GeminiAPITestHelpers.jsonData(body))
-        }
-        let fetcher = AntigravityRemoteUsageFetcher(
-            environment: [AntigravityOAuthCredentialsStore.environmentCredentialsKey: token],
-            dataLoader: loader)
-
-        var cloudNames: [[String]] = []
-        var hookIDs: [String?] = []
-        var encoded: [Data] = []
-        var widgetCounts: [Int] = []
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = .sortedKeys
-
-        for widgetsEnabled in [false, true, false] {
-            settings.accountWidgetsEnabled = widgetsEnabled
-            let (rawSnapshot, verifiedAccount) = try await fetcher.fetch(verifyAccount: widgetsEnabled)
-            let usage = try AntigravityOAuthFetchStrategy.usageSnapshot(
-                from: rawSnapshot, verifiedAccount: verifiedAccount)
-            #expect(usage.identity?.accountEmail == nil)
-            #expect(usage.identity?.widgetAccountOwnerID == (widgetsEnabled ? "fixture-google-owner" : nil))
-            let labeled = usage.withAccountLabel(account.label, for: .antigravity)
-            #expect(labeled.identity?.accountEmail == "Google Account 1")
-            store.cacheTokenAccountSnapshot(
+        settings.accountWidgetsEnabled = true
+        let retired = ProviderTokenAccount(
+            id: UUID(), label: "Retired Google account", token: "synthetic-retired", addedAt: 0, lastUsed: nil)
+        let usage = try AntigravityStatusProbe.parseQuotaSummaryResponse(
+            Data(antigravityQuotaSummaryJSON().utf8)).toUsageSnapshot()
+        let oldUsage = usage.withAccountLabel("retired@example.test", for: .antigravity)
+        store.cacheTokenAccountSnapshot(
+            provider: .antigravity,
+            account: retired,
+            snapshot: oldUsage,
+            sourceLabel: "oauth")
+        store.snapshots[.antigravity] = usage
+        store.lastSourceLabels[.antigravity] = "cli"
+        store.widgetVerifiedTokenSnapshots[.antigravity] = [retired.id: WidgetVerifiedTokenSnapshot(
+            credentialScope: "synthetic-retired-scope",
+            widgetID: "antigravity/token:retired",
+            usage: .init(
                 provider: .antigravity,
-                account: account,
-                snapshot: labeled,
-                sourceLabel: "oauth")
-            cloudNames.append(store.cloudSyncAccountSnapshots().map(\.recordName).sorted())
-            hookIDs.append(UsageStore.hookAccountDiscriminator(provider: .antigravity, snapshot: labeled))
-            try encoded.append(encoder.encode(labeled.identity))
-            widgetCounts.append(store.makeWidgetAccountEntries(now: self.measuredAt)
-                .filter { $0.provider == .antigravity }.count)
-        }
-
-        #expect(cloudNames[0] == cloudNames[1] && cloudNames[1] == cloudNames[2])
-        #expect(hookIDs == ["email:google account 1", "email:google account 1", "email:google account 1"])
-        #expect(encoded[0] == encoded[1] && encoded[1] == encoded[2])
-        #expect(widgetCounts == [0, 1, 0])
-        let decoded = try JSONDecoder().decode(ProviderIdentitySnapshot.self, from: encoded[1])
-        #expect(decoded.accountEmail == "Google Account 1")
-        #expect(decoded.widgetAccountOwnerID == nil)
+                updatedAt: self.measuredAt,
+                primary: oldUsage.primary,
+                secondary: oldUsage.secondary))]
+        let entries = store.makeWidgetAccountEntries(now: self.measuredAt)
+        #expect(entries.allSatisfy { $0.provider != .antigravity })
+        #expect(store.widgetVerifiedTokenSnapshots[.antigravity] == nil)
+        #expect(store.snapshot(for: .antigravity)?.identity?.accountEmail == nil)
     }
 
     @Test

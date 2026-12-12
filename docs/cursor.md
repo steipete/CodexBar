@@ -1,14 +1,28 @@
 ---
-summary: "Cursor provider data sources, external-browser account switching, and cursor.com APIs."
+summary: "Grok Build provider data sources, external-browser account switching, and cursor.com APIs."
 read_when:
   - Debugging Cursor usage parsing
   - Updating Cursor cookie import or session storage
   - Adjusting Cursor provider UI/menu behavior
 ---
 
-# Cursor provider
+# Grok Build provider (formerly Cursor)
 
-The opt-in **Frontmost provider app** merged-icon source recognizes Cursor.app (`com.todesktop.230313mzl4w4u92`) when Cursor is enabled. It changes only the collapsed icon, preserving menu and account selection.
+Cursor is now [Grok Build](https://grok.com/news/cursor-is-now-grok-build). CodexBar uses the new display
+name in the menu, settings, widgets, and CLI. `--provider grok-build` and `--provider grokbuild` are aliases
+for `--provider cursor`; configuration and JSON output retain the `cursor` identifier. The separate
+[Grok provider](grok.md) is unchanged.
+
+Existing sessions and integrations need no migration. Cursor plan names and quota-lane labels remain
+unchanged, as do `cursor.com` endpoints, local data paths, `Cursor Safe Storage`, credential names,
+and `cursor-agent`. Technical diagnostics and the data-source details below retain those stable Cursor names.
+
+On macOS, fresh installs use `/Applications/Grok Build.app`; apps updated in place can retain
+`/Applications/Cursor.app`. Both production bundles use `com.todesktop.230313mzl4w4u92`, as documented in
+[Grok Build's deployment guide](https://docs.grok.com/build/agents-window/enterprise/deployment-patterns).
+References to Cursor.app local authentication below describe the shared local data, not a required bundle path.
+
+The opt-in **Frontmost provider app** merged-icon source recognizes either app through that production bundle identifier when Grok Build is enabled. It changes only the collapsed icon, preserving menu and account selection.
 
 Cursor can reuse Cursor.app's local session or a cursor.com browser session. On macOS, automatic mode prefers a usable
 Cursor.app session and falls back to cookies when the app token is missing, expired, invalid, or rejected. On Linux,
@@ -80,7 +94,7 @@ requires a configured Manual cookie and never reads the app token. `codexbar usa
 prints the selected automatic path and is the quickest live-read check after Cursor login.
 
 Manual option:
-- Preferences → Providers → Cursor → Cookie source → Manual.
+- Preferences → Providers → Grok Build → Cookie source → Manual.
 - Paste the `Cookie:` header from a cursor.com request.
 
 ## Add and switch account
@@ -174,7 +188,7 @@ When **Settings → Advanced → Track provider local storage** is enabled on ma
 The storage detail lists measured paths and their sizes. CodexBar does not delete Cursor data.
 
 ## Token cost (dashboard API)
-The cost summary's Cursor section is opt-in: it only fetches when **Show cost summary** is enabled and the Cursor provider is on.
+The cost summary's Grok Build section is opt-in: it only fetches when **Show cost summary** is enabled and the Cursor provider is on.
 Unlike Claude and Codex cost (scanned from local session logs on this machine), Cursor cost normally uses remote, account-wide data from the cursor.com dashboard, so it covers usage from every machine on the account.
 
 Auth reuses the exact status-probe session resolution and cookie-source policy:
@@ -191,7 +205,7 @@ Fetch behavior:
 
 Two totals are reported from the same events:
 - **API-rate estimate**: reported `tokenUsage.totalCents`, with an API-list-price fallback only when the field is missing or null. Fallbacks use the existing cached models.dev catalog or bundled rates at the event date, preserve Cursor's disjoint input/cache counters, and do not read native Codex custom pricing or refresh prices over the network. After the Codex and Claude catalog routes, Grok models (`grok-4.5`, `grok-4.6`, `grok-4.7`) resolve through models.dev's `xai` provider and then bundled [xAI public list prices](https://docs.x.ai/developers/pricing) (long-context rates start at exactly 200,000 prompt tokens, including cached reads); Composer (`composer-2.5`, `composer-2.5-fast`) uses Cursor's published list prices because models.dev has no composer entry. Composer publishes no cache-write rate, so events with nonzero cache-write tokens stay unpriced. These dollars remain API list-price estimates, not Cursor bill charges. Reported zero remains zero; malformed, negative, nonfinite, or otherwise invalid costs stay unpriced and fail the same-model sum closed. Unknown models remain unpriced. Reported, estimated, and unpriced request counts remain visible even when a rejected cost invalidates a model total.
-- **Cursor-metered** (`meteredCostUSD`): what Cursor's plan actually deducts over the window, shown as its own "Cursor-metered:" line.
+- **Grok Build-metered** (`meteredCostUSD`): what Cursor's plan actually deducts over the window, shown as its own "Grok Build-metered:" line.
 - Metered-only request events remain visible even when Cursor does not include token details; cookie/config resolution failures stop the fetch instead of falling back to another session.
 
 API-list-price estimates are not estimates of actual Cursor charges: they do not apply plan-specific Cursor Token Rates, regional adjustments, or legacy billing rules. `chargedCents` and Cursor-metered totals remain separate and unchanged. In Overview, history coverage describes the included sources' established history; a selected subscription without spend still makes amounts partial and remains disclosed in the subscription count, without erasing another source's known history days.
@@ -240,7 +254,7 @@ If Auto fetches usage with a cookie that the app still cannot confirm for the cu
 
 ## Menu-bar layout
 
-In Icon and Percent mode, choose **Providers → Cursor → Menu bar metric → Grok Bot** to replace the
+In Icon and Percent mode, choose **Providers → Grok Build → Menu bar metric → Grok Bot** to replace the
 ordinary percentage in Cursor's layout. This saves a Cursor-only override. The layout editor also offers
 **Grok Bot %** in the usage palette when an allowance is available, for layouts with multiple percentages.
 Saved Grok Bot selections continue to read the same allowance after it becomes the unified primary pool.

@@ -4,7 +4,7 @@ import Testing
 
 /// Dashboard-path coverage for Codex `additional_rate_limits` (e.g. GPT-5.3-Codex-Spark): the
 /// OpenAI web dashboard usage API decodes the same `wham/usage` JSON as the OAuth path, so Spark
-/// limits must survive the `dashboardAPIData -> DashboardSnapshotComponents -> OpenAIDashboardSnapshot
+/// limits must survive the `dashboardAPIData -> OpenAIDashboardSnapshot
 /// -> fromAttachedDashboard -> UsageSnapshot.extraRateWindows` chain without disturbing the
 /// existing primary/weekly/credits/plan mapping.
 struct OpenAIDashboardSparkTests {

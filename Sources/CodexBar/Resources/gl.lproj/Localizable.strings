@@ -94,10 +94,10 @@
 "Check for updates automatically" = "Buscar actualizacións automaticamente";
 "Choose a supported browser so CodexBar can read the matching account." = "Escolle un navegador compatible para que CodexBar poida ler a conta correspondente.";
 "Choose Codex workspace" = "Escoller espazo de traballo de Codex";
-"Choose Cursor account" = "Escoller conta de Cursor";
+"Choose Grok Build account" = "Escoller conta de Grok Build";
 "Choose the MiniMax host (global .io or China mainland .com)." = "Escolle o servidor de MiniMax (global .io ou China continental .com).";
 "Choose which Codex account CodexBar should follow." = "Escolle que conta de Codex debe seguir CodexBar.";
-"Choose which Cursor account CodexBar should use." = "Escolle que conta de Cursor debe usar CodexBar.";
+"Choose which Grok Build account CodexBar should use." = "Escolle que conta de Grok Build debe usar CodexBar.";
 "Chrome" = "Chrome";
 "Claude CLI not found" = "Non se atopou a CLI de Claude";
 "Claude binary" = "Binario de Claude";
@@ -133,8 +133,8 @@
 "Individual credits" = "Créditos individuais";
 "Workspace" = "Espazo de traballo";
 "Credits history" = "Historial de créditos";
-"Cursor app session expired — open Cursor to sign in again, or sign in to cursor.com in your browser." = "A sesión da aplicación Cursor caducou — abre Cursor para iniciar sesión de novo ou inicia sesión en cursor.com no navegador.";
-"Cursor login failed" = "O inicio de sesión de Cursor fallou";
+"Grok Build app session expired — open Grok Build to sign in again, or sign in to cursor.com in your browser." = "A sesión da aplicación Grok Build caducou — abre Grok Build para iniciar sesión de novo ou inicia sesión en cursor.com no navegador.";
+"Grok Build login failed" = "O inicio de sesión de Grok Build fallou";
 "Custom" = "Personalizado";
 "Custom Path" = "Ruta personalizada";
 "Daily Routines" = "Rutinas diarias";
@@ -251,7 +251,7 @@
 "Status" = "Estado";
 "Store multiple Abacus AI Cookie headers." = "Garda varias cabeceiras de Cookie de Abacus AI.";
 "Store multiple Augment Cookie headers." = "Garda varias cabeceiras de Cookie de Augment.";
-"Store multiple Cursor Cookie headers." = "Garda varias cabeceiras de Cookie de Cursor.";
+"Store multiple Grok Build Cookie headers." = "Garda varias cabeceiras de Cookie de Grok Build.";
 "Store multiple MiniMax Cookie headers." = "Garda varias cabeceiras de Cookie de MiniMax.";
 "Store multiple Mistral Cookie headers." = "Garda varias cabeceiras de Cookie de Mistral.";
 "Store multiple OpenCode Cookie headers." = "Garda varias cabeceiras de Cookie de OpenCode.";
@@ -820,7 +820,7 @@
 "CodexBar will ask macOS Keychain for your OpenAI cookie header so it can fetch Codex dashboard extras. Click OK to continue." = "CodexBar pediralle ao Chaveiro de macOS a túa cabeceira Cookie de OpenAI para obter os extras do panel de Codex. Preme Aceptar para continuar.";
 "CodexBar will ask macOS Keychain for your Synthetic API key so it can fetch usage. Click OK to continue." = "CodexBar pediralle ao Chaveiro de macOS a túa chave de API de Synthetic para obter o uso. Preme Aceptar para continuar.";
 "CodexBar will ask macOS Keychain for your z.ai API token so it can fetch usage. Click OK to continue." = "CodexBar pediralle ao Chaveiro de macOS o teu token de API de z.ai para obter o uso. Preme Aceptar para continuar.";
-"Could not open Cursor login in your browser." = "Non se puido abrir o inicio de sesión de Cursor no teu navegador.";
+"Could not open Grok Build login in your browser." = "Non se puido abrir o inicio de sesión de Grok Build no teu navegador.";
 "Could not open browser for Antigravity" = "Non se puido abrir o navegador para Antigravity";
 "Credits used" = "Créditos utilizados";
 "Day" = "Día";
@@ -894,7 +894,7 @@
 "Service" = "Servizo";
 "Show or hide Kiro credits, percent, or both next to the menu bar icon." = "Amosa ou oculta os créditos de Kiro, a porcentaxe ou ambos xunto á icona da barra de menús.";
 "Show usage for organizations you belong to. Personal account is always shown." = "Amosa o uso das organizacións ás que pertences. A conta persoal amósase sempre.";
-"Sign in to cursor.com in your browser, then refresh Cursor in CodexBar." = "Inicia sesión en cursor.com no navegador e despois actualiza Cursor en CodexBar.";
+"Sign in to cursor.com in your browser, then refresh Grok Build in CodexBar." = "Inicia sesión en cursor.com no navegador e despois actualiza Grok Build en CodexBar.";
 "Simulated error text" = "Texto de erro simulado";
 "StepFun platform account (phone number or email)." = "Conta da plataforma StepFun (número de teléfono ou correo electrónico).";
 "Stored in ~/.codexbar/config.json." = "Gardado en ~/.codexbar/config.json.";
@@ -911,8 +911,8 @@
 "Team mode" = "Modo de equipo";
 "That account is no longer available in CodexBar. Refresh the account list and try again." = "Esa conta xa non está dispoñible en CodexBar. Actualiza a lista de contas e téntao de novo.";
 "The browser login did not complete in time. Try Antigravity login again." = "O inicio de sesión do navegador non rematou a tempo. Tenta iniciar sesión en Antigravity de novo.";
-"Timed out waiting for Cursor login. %@" = "Esgotouse o tempo de espera polo inicio de sesión de Cursor. %@";
-"Timed out waiting for Cursor login. %@ Last error: %@" = "Esgotouse o tempo de espera polo inicio de sesión de Cursor. %@ Último erro: %@";
+"Timed out waiting for Grok Build login. %@" = "Esgotouse o tempo de espera polo inicio de sesión de Grok Build. %@";
+"Timed out waiting for Grok Build login. %@ Last error: %@" = "Esgotouse o tempo de espera polo inicio de sesión de Grok Build. %@ Último erro: %@";
 "Today requests" = "Solicitudes de hoxe";
 "Total (30d): %@ credits" = "Total (30d): %@ créditos";
 "Username" = "Nome de usuario";
@@ -1130,9 +1130,9 @@
 "Share AI Usage" = "Compartir uso da IA";
 "Share Stats…" = "Compartir estatísticas…";
 "Stats copied" = "Estatísticas copiadas";
-"Finish switching to a different Cursor account in your browser, then try again." = "Completa o cambio a outra conta de Cursor no navegador e téntao de novo.";
-"Timed out waiting for Cursor account switch. %@" = "Esgotouse o tempo de espera para cambiar de conta de Cursor. %@";
-"Timed out waiting for Cursor account switch. %@ Last error: %@" = "Esgotouse o tempo de espera para cambiar de conta de Cursor. %@ Último erro: %@";
+"Finish switching to a different Grok Build account in your browser, then try again." = "Completa o cambio a outra conta de Grok Build no navegador e téntao de novo.";
+"Timed out waiting for Grok Build account switch. %@" = "Esgotouse o tempo de espera para cambiar de conta de Grok Build. %@";
+"Timed out waiting for Grok Build account switch. %@ Last error: %@" = "Esgotouse o tempo de espera para cambiar de conta de Grok Build. %@ Último erro: %@";
 
 /* Spend dashboard */
 "tab_usage_spend" = "Uso e gasto";
@@ -1556,8 +1556,8 @@
 "Create a key at app.fireworks.ai/settings. The same key authorizes billing reads." = "Crear unha clave en app.fireworks.ai/settings. A mesma clave autoriza as lecturas de facturación.";
 "Credits + percent" = "Créditos e porcentaxe restante";
 "Credits left" = "Créditos restante";
-"Cursor-metered" = "Uso medido en Cursor";
-"Cursor-metered: %@ (%@)" = "Cursor-medido: %1$@ (%2$@)";
+"Grok Build-metered" = "Uso medido en Grok Build";
+"Grok Build-metered: %@ (%@)" = "Grok Build-medido: %1$@ (%2$@)";
 "DATA THROUGH %@" = "Datos ata %@";
 "Daily usage" = "Uso diario";
 "Default uses AZURE_OPENAI_API_VERSION when set." = "O predeterminado usa AZURE_OPENAI_API_VERSION cando se establece.";
@@ -2628,6 +2628,9 @@
 "MiMo is rate limiting requests. Try again later." = "MiMo está a limitar as solicitudes. Téntao de novo máis tarde.";
 "MiMo request failed. Try refreshing later." = "Fallou a solicitude a MiMo. Tenta actualizar máis tarde.";
 "Skip cost refresh" = "Omitir a actualización do custo";
+"Grok Build" = "Grok Build";
+"No Grok Build cost usage found. Sign in to Grok Build in your browser or the Grok Build app." = "Non se atoparon datos de custo de Grok Build. Inicia sesión en Grok Build no navegador ou na aplicación Grok Build.";
+"Show Grok Build usage" = "Amosar o uso de Grok Build";
 
 "Large models (monthly)" = "Modelos grandes (mensual)";
 "Google requires browser verification. Open gemini.google.com/usage in your signed-in browser, then refresh." = "Google require unha verificación no navegador. Abre gemini.google.com/usage no navegador onde iniciaches sesión e despois actualiza.";

@@ -152,8 +152,8 @@
 "Individual credits" = "Tín dụng cá nhân";
 "Workspace" = "Không gian làm việc";
 "Credits history" = "Lịch sử tín dụng";
-"Cursor app session expired — open Cursor to sign in again, or sign in to cursor.com in your browser." = "Phiên ứng dụng Cursor đã hết hạn — mở Cursor để đăng nhập lại hoặc đăng nhập vào cursor.com trong trình duyệt.";
-"Cursor login failed" = "Đăng nhập con trỏ không thành công";
+"Grok Build app session expired — open Grok Build to sign in again, or sign in to cursor.com in your browser." = "Phiên ứng dụng Grok Build đã hết hạn — mở Grok Build để đăng nhập lại hoặc đăng nhập vào cursor.com trong trình duyệt.";
+"Grok Build login failed" = "Đăng nhập Grok Build không thành công";
 "Custom" = "Tùy chỉnh";
 "Custom Path" = "Đường dẫn tùy chỉnh";
 "Daily Routines" = "Quy trình hàng ngày";
@@ -269,7 +269,7 @@
 "Status" = "Trạng thái";
 "Store multiple Abacus AI Cookie headers." = "Lưu trữ nhiều tiêu đề Cookie Abacus AI.";
 "Store multiple Augment Cookie headers." = "Lưu trữ nhiều tiêu đề Cookie tăng cường.";
-"Store multiple Cursor Cookie headers." = "Lưu trữ nhiều tiêu đề Cookie con trỏ.";
+"Store multiple Grok Build Cookie headers." = "Lưu trữ nhiều tiêu đề Cookie Grok Build.";
 "Store multiple MiniMax Cookie headers." = "Lưu trữ nhiều tiêu đề cookie MiniMax.";
 "Store multiple Mistral Cookie headers." = "Lưu trữ nhiều tiêu đề Mistral Cookie.";
 "Store multiple OpenCode Cookie headers." = "Lưu trữ nhiều tiêu đề Cookie OpenCode.";
@@ -961,7 +961,7 @@
 "CodexBar will ask macOS Keychain for your OpenAI cookie header so it can fetch Codex dashboard extras. Click OK to continue." = "CodexBar sẽ yêu cầu macOS Keychain cho tiêu đề cookie OpenAI của bạn để nó có thể tìm nạp các tính năng bổ sung của trang tổng quan Codex. Nhấn OK để tiếp tục.";
 "CodexBar will ask macOS Keychain for your Synthetic API key so it can fetch usage. Click OK to continue." = "CodexBar sẽ yêu cầu macOS Keychain cung cấp khóa Tổng hợp API của bạn để nó có thể tìm nạp Mức sử dụng . Nhấn OK để tiếp tục.";
 "CodexBar will ask macOS Keychain for your z.ai API token so it can fetch usage. Click OK to continue." = "CodexBar sẽ yêu cầu macOS Keychain cung cấp z.ai API token của bạn để nó có thể tìm nạp Mức sử dụng . Nhấn OK để tiếp tục.";
-"Could not open Cursor login in your browser." = "Không thể mở đăng nhập Con trỏ trong trình duyệt của bạn.";
+"Could not open Grok Build login in your browser." = "Không thể mở đăng nhập Grok Build trong trình duyệt của bạn.";
 "Could not open browser for Antigravity" = "Không thể mở trình duyệt cho AntiGravity";
 "Credits used" = "Tín dụng đã sử dụng";
 "Day" = "Ngày";
@@ -1035,7 +1035,7 @@
 "Service" = "Dịch vụ";
 "Show or hide Kiro credits, percent, or both next to the menu bar icon." = "Hiển thị hoặc ẩn tín dụng Kiro, phần trăm hoặc cả hai bên cạnh biểu tượng thanh menu.";
 "Show usage for organizations you belong to. Personal account is always shown." = "Hiển thị Mức sử dụng cho các tổ chức mà bạn là thành viên. Tài khoản cá nhân luôn được hiển thị.";
-"Sign in to cursor.com in your browser, then refresh Cursor in CodexBar." = "Đăng nhập vào con trỏ.com trong trình duyệt của bạn, sau đó làm mới Con trỏ trong CodexBar .";
+"Sign in to cursor.com in your browser, then refresh Grok Build in CodexBar." = "Đăng nhập vào cursor.com trong trình duyệt của bạn, sau đó làm mới Grok Build trong CodexBar.";
 "Simulated error text" = "Văn bản lỗi mô phỏng";
 "StepFun platform account (phone number or email)." = "Tài khoản nền tảng StepFun (số điện thoại hoặc email).";
 "Stored in ~/.codexbar/config.json." = "Được lưu trữ trong ~/.codexbar/config.json.";
@@ -1052,8 +1052,8 @@
 "Team mode" = "Chế độ nhóm";
 "That account is no longer available in CodexBar. Refresh the account list and try again." = "Tài khoản đó không còn khả dụng trong CodexBar . Hãy làm mới danh sách tài khoản và thử lại.";
 "The browser login did not complete in time. Try Antigravity login again." = "Quá trình đăng nhập trình duyệt không hoàn tất kịp thời. Hãy thử đăng nhập lại bằng AntiGravity.";
-"Timed out waiting for Cursor login. %@" = "Đã hết thời gian chờ đăng nhập Con trỏ. %@";
-"Timed out waiting for Cursor login. %@ Last error: %@" = "Đã hết thời gian chờ đăng nhập Con trỏ. %@ Lỗi cuối cùng: %@";
+"Timed out waiting for Grok Build login. %@" = "Đã hết thời gian chờ đăng nhập Grok Build. %@";
+"Timed out waiting for Grok Build login. %@ Last error: %@" = "Đã hết thời gian chờ đăng nhập Grok Build. %@ Lỗi cuối cùng: %@";
 "Today requests" = "Hôm nay yêu cầu";
 "Total (30d): %@ credits" = "Tổng cộng (30d): %@ tín dụng";
 "Username" = "Tên người dùng";
@@ -1127,13 +1127,13 @@
 "%@: %@" = "%@: %@";
 "Alternatively, set a custom path in Settings." = "Ngoài ra, hãy đặt đường dẫn tùy chỉnh trong Cài đặt.";
 "Choose a supported browser so CodexBar can read the matching account." = "Chọn một trình duyệt được hỗ trợ để CodexBar có thể đọc tài khoản phù hợp.";
-"Choose Cursor account" = "Chọn tài khoản Cursor";
-"Choose which Cursor account CodexBar should use." = "Chọn tài khoản Cursor mà CodexBar nên sử dụng.";
-"Finish switching to a different Cursor account in your browser, then try again." = "Hoàn tất việc chuyển sang tài khoản Cursor khác trong trình duyệt, sau đó thử lại.";
+"Choose Grok Build account" = "Chọn tài khoản Grok Build";
+"Choose which Grok Build account CodexBar should use." = "Chọn tài khoản Grok Build mà CodexBar nên sử dụng.";
+"Finish switching to a different Grok Build account in your browser, then try again." = "Hoàn tất việc chuyển sang tài khoản Grok Build khác trong trình duyệt, sau đó thử lại.";
 "Install a JetBrains IDE with AI Assistant enabled, then refresh CodexBar." = "Cài đặt JetBrains IDE có bật AI Assistant, sau đó làm mới CodexBar.";
 "Sign in with Claude Code..." = "Đăng nhập bằng Claude Code...";
-"Timed out waiting for Cursor account switch. %@" = "Đã hết thời gian chờ chuyển đổi tài khoản Cursor. %@";
-"Timed out waiting for Cursor account switch. %@ Last error: %@" = "Đã hết thời gian chờ chuyển đổi tài khoản Cursor. %@ Lỗi gần nhất: %@";
+"Timed out waiting for Grok Build account switch. %@" = "Đã hết thời gian chờ chuyển đổi tài khoản Grok Build. %@";
+"Timed out waiting for Grok Build account switch. %@ Last error: %@" = "Đã hết thời gian chờ chuyển đổi tài khoản Grok Build. %@ Lỗi gần nhất: %@";
 "Use Account" = "Sử dụng tài khoản";
 /* Spend dashboard */
 "tab_usage_spend" = "Sử dụng & Chi tiêu";
@@ -1558,8 +1558,8 @@
 "Create a key at app.fireworks.ai/settings. The same key authorizes billing reads." = "Tạo khóa tại app.fireworks.ai/settings. Khóa tương tự cho phép đọc thanh toán.";
 "Credits + percent" = "Tín dụng và phần trăm còn lại";
 "Credits left" = "Còn lại Tín dụng";
-"Cursor-metered" = "Mức sử dụng được đo trong Cursor";
-"Cursor-metered: %@ (%@)" = "Cursor có đồng hồ đo: %1$@ (%2$@)";
+"Grok Build-metered" = "Mức sử dụng được đo trong Grok Build";
+"Grok Build-metered: %@ (%@)" = "Grok Build có đồng hồ đo: %1$@ (%2$@)";
 "DATA THROUGH %@" = "Dữ liệu đến %@";
 "Daily usage" = "sử dụng hàng ngày";
 "Default uses AZURE_OPENAI_API_VERSION when set." = "Mặc định sử dụng AZURE_OPENAI_API_VERSION khi được đặt.";
@@ -2630,6 +2630,9 @@
 "MiMo is rate limiting requests. Try again later." = "MiMo đang giới hạn tần suất yêu cầu. Hãy thử lại sau.";
 "MiMo request failed. Try refreshing later." = "Yêu cầu MiMo không thành công. Hãy thử làm mới sau.";
 "Skip cost refresh" = "Bỏ qua làm mới chi phí";
+"Grok Build" = "Grok Build";
+"No Grok Build cost usage found. Sign in to Grok Build in your browser or the Grok Build app." = "Không tìm thấy dữ liệu chi phí Grok Build. Hãy đăng nhập vào Grok Build trong trình duyệt hoặc ứng dụng Grok Build.";
+"Show Grok Build usage" = "Hiển thị mức sử dụng Grok Build";
 
 "Large models (monthly)" = "Mô hình lớn (hàng tháng)";
 "Google requires browser verification. Open gemini.google.com/usage in your signed-in browser, then refresh." = "Google yêu cầu xác minh trong trình duyệt. Mở gemini.google.com/usage trong trình duyệt đã đăng nhập, rồi làm mới.";

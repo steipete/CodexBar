@@ -152,8 +152,8 @@
 "Individual credits" = "個人クレジット";
 "Workspace" = "ワークスペース";
 "Credits history" = "クレジット履歴";
-"Cursor app session expired — open Cursor to sign in again, or sign in to cursor.com in your browser." = "Cursorアプリのセッションの有効期限が切れました。Cursorを開いて再度ログインするか、ブラウザでcursor.comにログインしてください。";
-"Cursor login failed" = "Cursor のログインに失敗しました";
+"Grok Build app session expired — open Grok Build to sign in again, or sign in to cursor.com in your browser." = "Grok Buildアプリのセッションの有効期限が切れました。Grok Buildを開いて再度ログインするか、ブラウザでcursor.comにログインしてください。";
+"Grok Build login failed" = "Grok Build のログインに失敗しました";
 "Custom" = "カスタム";
 "Custom Path" = "カスタムパス";
 "Daily Routines" = "デイリールーティン";
@@ -269,7 +269,7 @@
 "Status" = "ステータス";
 "Store multiple Abacus AI Cookie headers." = "複数の Abacus AI Cookie ヘッダーを保存します。";
 "Store multiple Augment Cookie headers." = "複数の Augment Cookie ヘッダーを保存します。";
-"Store multiple Cursor Cookie headers." = "複数の Cursor Cookie ヘッダーを保存します。";
+"Store multiple Grok Build Cookie headers." = "複数の Grok Build Cookie ヘッダーを保存します。";
 "Store multiple MiniMax Cookie headers." = "複数の MiniMax Cookie ヘッダーを保存します。";
 "Store multiple Mistral Cookie headers." = "複数の Mistral Cookie ヘッダーを保存します。";
 "Store multiple OpenCode Cookie headers." = "複数の OpenCode Cookie ヘッダーを保存します。";
@@ -962,7 +962,7 @@
 "CodexBar will ask macOS Keychain for your OpenAI cookie header so it can fetch Codex dashboard extras. Click OK to continue." = "CodexBar は Codex ダッシュボードの追加情報を取得するために、macOS キーチェーンに OpenAI の Cookie ヘッダーへのアクセスを求めます。続けるには OK をクリックしてください。";
 "CodexBar will ask macOS Keychain for your Synthetic API key so it can fetch usage. Click OK to continue." = "CodexBar は使用量を取得するために、macOS キーチェーンに Synthetic の API キーへのアクセスを求めます。続けるには OK をクリックしてください。";
 "CodexBar will ask macOS Keychain for your z.ai API token so it can fetch usage. Click OK to continue." = "CodexBar は使用量を取得するために、macOS キーチェーンに z.ai の API トークンへのアクセスを求めます。続けるには OK をクリックしてください。";
-"Could not open Cursor login in your browser." = "ブラウザで Cursor のログイン画面を開けませんでした。";
+"Could not open Grok Build login in your browser." = "ブラウザで Grok Build のログイン画面を開けませんでした。";
 "Could not open browser for Antigravity" = "Antigravity 用のブラウザを開けませんでした";
 "Credits used" = "使用済みクレジット";
 "Day" = "日";
@@ -1036,7 +1036,7 @@
 "Service" = "サービス";
 "Show or hide Kiro credits, percent, or both next to the menu bar icon." = "メニューバーアイコンの横に Kiro のクレジット、パーセント、またはその両方を表示/非表示にします。";
 "Show usage for organizations you belong to. Personal account is always shown." = "所属している組織の使用量を表示します。個人アカウントは常に表示されます。";
-"Sign in to cursor.com in your browser, then refresh Cursor in CodexBar." = "ブラウザで cursor.com にサインインしてから、CodexBar で Cursor を更新してください。";
+"Sign in to cursor.com in your browser, then refresh Grok Build in CodexBar." = "ブラウザで cursor.com にサインインしてから、CodexBar で Grok Build を更新してください。";
 "Simulated error text" = "シミュレートされたエラーテキスト";
 "StepFun platform account (phone number or email)." = "StepFun プラットフォームのアカウント(電話番号またはメールアドレス)。";
 "Stored in ~/.codexbar/config.json." = "~/.codexbar/config.json に保存されます。";
@@ -1053,8 +1053,8 @@
 "Team mode" = "チームモード";
 "That account is no longer available in CodexBar. Refresh the account list and try again." = "そのアカウントは CodexBar で利用できなくなっています。アカウントリストを更新してからやり直してください。";
 "The browser login did not complete in time. Try Antigravity login again." = "ブラウザでのログインが時間内に完了しませんでした。Antigravity のログインをもう一度お試しください。";
-"Timed out waiting for Cursor login. %@" = "Cursor のログイン待機がタイムアウトしました。%@";
-"Timed out waiting for Cursor login. %@ Last error: %@" = "Cursor のログイン待機がタイムアウトしました。%@ 最後のエラー: %@";
+"Timed out waiting for Grok Build login. %@" = "Grok Build のログイン待機がタイムアウトしました。%@";
+"Timed out waiting for Grok Build login. %@ Last error: %@" = "Grok Build のログイン待機がタイムアウトしました。%@ 最後のエラー: %@";
 "Today requests" = "本日のリクエスト";
 "Total (30d): %@ credits" = "合計(30日間): %@ クレジット";
 "Username" = "ユーザ名";
@@ -1127,13 +1127,13 @@
 "%@: %@" = "%@: %@";
 "Alternatively, set a custom path in Settings." = "または、設定でカスタムパスを指定します。";
 "Choose a supported browser so CodexBar can read the matching account." = "CodexBar が対応するアカウントを読み取れるよう、サポート対象のブラウザを選択してください。";
-"Choose Cursor account" = "Cursor アカウントを選択";
-"Choose which Cursor account CodexBar should use." = "CodexBar で使用する Cursor アカウントを選択してください。";
-"Finish switching to a different Cursor account in your browser, then try again." = "ブラウザで別の Cursor アカウントへの切り替えを完了してから、もう一度試してください。";
+"Choose Grok Build account" = "Grok Build アカウントを選択";
+"Choose which Grok Build account CodexBar should use." = "CodexBar で使用する Grok Build アカウントを選択してください。";
+"Finish switching to a different Grok Build account in your browser, then try again." = "ブラウザで別の Grok Build アカウントへの切り替えを完了してから、もう一度試してください。";
 "Install a JetBrains IDE with AI Assistant enabled, then refresh CodexBar." = "AI Assistant を有効にした JetBrains IDE をインストールしてから、CodexBar を更新してください。";
 "Sign in with Claude Code..." = "Claude Code でサインイン...";
-"Timed out waiting for Cursor account switch. %@" = "Cursor アカウントの切り替え待機中にタイムアウトしました。%@";
-"Timed out waiting for Cursor account switch. %@ Last error: %@" = "Cursor アカウントの切り替え待機中にタイムアウトしました。%@ 最後のエラー: %@";
+"Timed out waiting for Grok Build account switch. %@" = "Grok Build アカウントの切り替え待機中にタイムアウトしました。%@";
+"Timed out waiting for Grok Build account switch. %@ Last error: %@" = "Grok Build アカウントの切り替え待機中にタイムアウトしました。%@ 最後のエラー: %@";
 "Use Account" = "アカウントを使用する";
 /* Spend dashboard */
 "tab_usage_spend" = "使用量と支出";
@@ -1557,8 +1557,8 @@
 "Create a key at app.fireworks.ai/settings. The same key authorizes billing reads." = "app.fireworks.ai/settings. にキーを作成します。同じキーで請求の読み取りを許可します。";
 "Credits + percent" = "クレジット と残りの割合";
 "Credits left" = "残りクレジット";
-"Cursor-metered" = "Cursor の従量制使用量";
-"Cursor-metered: %@ (%@)" = "Cursor メーター制: %1$@ (%2$@)";
+"Grok Build-metered" = "Grok Build の従量制使用量";
+"Grok Build-metered: %@ (%@)" = "Grok Build メーター制: %1$@ (%2$@)";
 "DATA THROUGH %@" = "%@ 時点のデータ";
 "Daily usage" = "毎日の使用量";
 "Default uses AZURE_OPENAI_API_VERSION when set." = "設定されている場合、デフォルトでは AZURE_OPENAI_API_VERSION が使用されます。";
@@ -2629,6 +2629,9 @@
 "MiMo is rate limiting requests. Try again later." = "MiMo がリクエストの頻度を制限しています。後でもう一度お試しください。";
 "MiMo request failed. Try refreshing later." = "MiMo へのリクエストに失敗しました。後でもう一度更新してください。";
 "Skip cost refresh" = "コストの更新をスキップ";
+"Grok Build" = "Grok Build";
+"No Grok Build cost usage found. Sign in to Grok Build in your browser or the Grok Build app." = "Grok Buildのコストデータが見つかりません。ブラウザまたはGrok BuildアプリでGrok Buildにログインしてください。";
+"Show Grok Build usage" = "Grok Buildの使用量を表示";
 
 "Large models (monthly)" = "大規模モデル（月間）";
 "Google requires browser verification. Open gemini.google.com/usage in your signed-in browser, then refresh." = "Google によるブラウザでの確認が必要です。ログイン済みのブラウザで gemini.google.com/usage を開き、その後更新してください。";

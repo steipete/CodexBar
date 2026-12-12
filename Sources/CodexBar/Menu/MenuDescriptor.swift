@@ -212,48 +212,6 @@ struct MenuDescriptor {
         return "\(seconds / 86400)d"
     }
 
-    private static func appendProviderUsageSummaries(
-        entries: inout [Entry],
-        provider: UsageProvider,
-        snapshot: UsageSnapshot,
-        showOptionalUsage: Bool,
-        preferredCurrencyCode: String = "auto")
-    {
-        if let cost = snapshot.providerCost {
-            if cost.currencyCode == "Quota" {
-                let used = String(format: "%.0f", cost.used)
-                let limit = String(format: "%.0f", cost.limit)
-                entries.append(.text("\(L("Quota")): \(used) / \(limit)", .primary))
-            }
-        }
-        if let openAIAPIUsage = snapshot.openAIAPIUsage {
-            Self.appendOpenAIAPIUsageSummary(
-                entries: &entries,
-                usage: openAIAPIUsage,
-                preferredCurrencyCode: preferredCurrencyCode)
-        }
-        if let mistralUsage = snapshot.mistralUsage, !mistralUsage.daily.isEmpty {
-            Self.appendMistralUsageSummary(
-                entries: &entries,
-                usage: mistralUsage,
-                preferredCurrencyCode: preferredCurrencyCode)
-        }
-        let policy = ProviderDescriptorRegistry.descriptor(for: provider).presentation.optionalDetails
-        if !policy.hidesAllWithoutOptionalUsage || showOptionalUsage {
-            let details = showOptionalUsage || policy.hiddenTitlesWithoutOptionalUsage.isEmpty
-                ? snapshot.details
-                : snapshot.details.filter { section in
-                    section.title.map(policy.hiddenTitlesWithoutOptionalUsage.contains) != true
-                }
-            for section in details {
-                for row in section.rows {
-                    let value = [row.value, row.secondaryValue].compactMap(\.self).joined(separator: " · ")
-                    entries.append(.text("\(row.label): \(value)", .secondary))
-                }
-            }
-        }
-    }
-
     private struct CodexActionContext {
         let managedAccountCoordinator: ManagedCodexAccountCoordinator?
         let accountPromotionCoordinator: CodexAccountPromotionCoordinator?

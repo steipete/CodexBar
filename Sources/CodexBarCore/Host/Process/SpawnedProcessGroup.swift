@@ -17,6 +17,11 @@ private enum SpawnedProcessGroupTestingOverrides {
 #endif
 
 package final class SpawnedProcessGroup: @unchecked Sendable {
+    @TaskLocal static var waiterStartError: Int32 = 0
+    @TaskLocal static var abortWillEscalateForTesting: (@Sendable () -> Void)?
+    @TaskLocal package static var exitObservedForTesting: (@Sendable () -> Void)?
+    @TaskLocal static var rootIdentityProvider: @Sendable (pid_t) -> TTYProcessTreeTerminator.ProcessIdentity? =
+        TTYProcessTreeTerminator.processIdentity(for:)
     package enum LaunchError: LocalizedError {
         case setupFailed(String)
         case spawnFailed(String)
@@ -32,27 +37,26 @@ package final class SpawnedProcessGroup: @unchecked Sendable {
     }
 
     private final class TerminationState: @unchecked Sendable {
+        let completion = ProcessTermination()
         private let condition = NSCondition()
         private var exitObserved = false
         private var exitObservedAt: Date?
         private var reapRequested = false
-        private var status: Int32?
+        private var activeAborts = 0
+        private var reaping = false
 
         var hasObservedExit: Bool {
             self.condition.withLock { self.exitObserved }
-        }
-
-        var value: Int32? {
-            self.condition.withLock { self.status }
         }
 
         var observationDate: Date? {
             self.condition.withLock { self.exitObservedAt }
         }
 
-        func observeExit() {
+        func observeExit(ownsRoot: Bool = true) {
             self.condition.withLock {
                 self.exitObserved = true
+                if !ownsRoot { self.reaping = true }
                 self.exitObservedAt = Date()
                 self.condition.broadcast()
             }
@@ -69,14 +73,36 @@ package final class SpawnedProcessGroup: @unchecked Sendable {
             let deadline = Date().addingTimeInterval(timeout)
             self.condition.lock()
             while !self.reapRequested, self.condition.wait(until: deadline) {}
+            while self.activeAborts > 0 {
+                self.condition.wait()
+            }
+            self.reaping = true
             self.condition.unlock()
         }
 
-        func resolve(_ status: Int32) {
+        func beginAbort(onlyIfRunning: Bool, onAbort: () -> Void) -> Bool? {
             self.condition.withLock {
-                guard self.status == nil else { return }
-                self.status = status
+                guard !onlyIfRunning || !self.exitObserved else { return nil }
+                let ownsRoot = !self.reaping
+                if ownsRoot { self.activeAborts += 1 }
+                // Commit timeout classification before exit observation can win.
+                onAbort()
+                return ownsRoot
+            }
+        }
+
+        func endAbort() {
+            self.condition.withLock {
+                self.activeAborts -= 1
                 self.condition.broadcast()
+            }
+        }
+
+        func signalUnreapedGroup(_ pid: pid_t, signal: Int32) {
+            self.condition.withLock {
+                guard !self.reaping else { return }
+                kill(-pid, signal)
+                kill(pid, signal)
             }
         }
     }
@@ -269,6 +295,7 @@ package final class SpawnedProcessGroup: @unchecked Sendable {
     package let pid: pid_t
     package let processGroup: pid_t
     private let termination = TerminationState()
+    private let abortWillEscalate = SpawnedProcessGroup.abortWillEscalateForTesting
     private let observedProcessGroupMembers = ProcessIdentityState()
     private let outputPipes: Set<OutputPipeIdentity>
     private let outputTTYs: Set<OutputTTYIdentity>
@@ -279,23 +306,23 @@ package final class SpawnedProcessGroup: @unchecked Sendable {
         pid: pid_t,
         outputPipes: Set<OutputPipeIdentity>,
         outputTTYs: Set<OutputTTYIdentity> = [],
-        reservedPTYPrimaryDescriptor: OwnedFileDescriptorState? = nil)
+        reservedPTYPrimaryDescriptor: OwnedFileDescriptorState? = nil) throws
     {
         self.pid = pid
         self.processGroup = pid
         self.outputPipes = outputPipes
         self.outputTTYs = outputTTYs
         self.reservedPTYPrimaryDescriptor = reservedPTYPrimaryDescriptor
-        self.rootIdentity = TTYProcessTreeTerminator.processIdentity(for: pid)
-        self.startWaiter()
+        self.rootIdentity = Self.rootIdentityProvider(pid)
+        try self.startWaiter()
     }
 
     package static func adopt(
         pid: pid_t,
-        outputFileDescriptors: [Int32]) -> SpawnedProcessGroup
+        outputFileDescriptors: [Int32]) throws -> SpawnedProcessGroup
     {
         let outputPipes = Set(outputFileDescriptors.compactMap(OutputPipeIdentity.resolve(fileDescriptor:)))
-        return SpawnedProcessGroup(pid: pid, outputPipes: outputPipes)
+        return try SpawnedProcessGroup(pid: pid, outputPipes: outputPipes)
     }
 
     package static func launch(
@@ -303,24 +330,31 @@ package final class SpawnedProcessGroup: @unchecked Sendable {
         arguments: [String],
         environment: [String: String],
         stdoutPipe: Pipe,
-        stderrPipe: Pipe) throws -> SpawnedProcessGroup
+        stderrPipe: Pipe,
+        standardInput: Int32? = nil,
+        workingDirectory: URL? = nil) throws -> SpawnedProcessGroup
     {
         let stdoutRead = stdoutPipe.fileHandleForReading.fileDescriptor
         let stdoutWrite = stdoutPipe.fileHandleForWriting.fileDescriptor
         let stderrRead = stderrPipe.fileHandleForReading.fileDescriptor
         let stderrWrite = stderrPipe.fileHandleForWriting.fileDescriptor
         let outputPipes = Set([stdoutRead, stderrRead].compactMap(OutputPipeIdentity.resolve(fileDescriptor:)))
-        let pid = try self.spawn(
-            binary: binary,
-            arguments: arguments,
-            environment: environment,
-            output: (stdoutWrite, stderrWrite),
-            closing: [stdoutRead, stdoutWrite, stderrRead, stderrWrite],
-            afterSpawn: {
+        let pid: pid_t
+        do {
+            defer {
                 stdoutPipe.fileHandleForWriting.closeFile()
                 stderrPipe.fileHandleForWriting.closeFile()
-            })
-        return SpawnedProcessGroup(pid: pid, outputPipes: outputPipes)
+            }
+            pid = try self.spawn(
+                binary: binary,
+                arguments: arguments,
+                environment: environment,
+                output: (stdoutWrite, stderrWrite),
+                closing: [stdoutRead, stdoutWrite, stderrRead, stderrWrite],
+                terminalInput: standardInput,
+                workingDirectory: workingDirectory)
+        }
+        return try SpawnedProcessGroup(pid: pid, outputPipes: outputPipes)
     }
 
     package static func launchPTY(
@@ -344,7 +378,7 @@ package final class SpawnedProcessGroup: @unchecked Sendable {
             closing: [fileDescriptors.primary, fileDescriptors.secondary],
             terminalInput: fileDescriptors.secondary,
             workingDirectory: workingDirectory)
-        return SpawnedProcessGroup(
+        return try SpawnedProcessGroup(
             pid: pid,
             outputPipes: [],
             outputTTYs: [outputTTY],
@@ -358,10 +392,9 @@ package final class SpawnedProcessGroup: @unchecked Sendable {
         output: (stdout: Int32, stderr: Int32),
         closing: [Int32],
         terminalInput: Int32? = nil,
-        workingDirectory: URL? = nil,
-        afterSpawn: () -> Void = {}) throws -> pid_t
+        workingDirectory: URL? = nil) throws -> pid_t
     {
-        let context = terminalInput == nil ? "posix_spawn" : "posix_spawn PTY"
+        let context = "posix_spawn"
         #if canImport(Darwin)
         var fileActions: posix_spawn_file_actions_t?
         #else
@@ -436,7 +469,6 @@ package final class SpawnedProcessGroup: @unchecked Sendable {
         let spawnResult = binary.withCString { path in
             posix_spawn(&pid, path, &fileActions, &attributes, &cArguments, &cEnvironment)
         }
-        afterSpawn()
         guard spawnResult == 0 else {
             throw LaunchError.spawnFailed(String(cString: strerror(spawnResult)))
         }
@@ -448,15 +480,16 @@ package final class SpawnedProcessGroup: @unchecked Sendable {
     }
 
     package var terminationStatus: Int32? {
-        self.termination.value
+        self.termination.completion.value
+    }
+
+    package func wait() async -> Int32 {
+        self.termination.requestReap()
+        return await self.termination.completion.wait()
     }
 
     package var exitObservationDate: Date? {
         self.termination.observationDate
-    }
-
-    package var hasResidualProcessGroup: Bool {
-        Self.processGroupExists(self.processGroup)
     }
 
     @discardableResult
@@ -499,26 +532,40 @@ package final class SpawnedProcessGroup: @unchecked Sendable {
     /// the output descriptor first, then this method targets only the launch process tree and dedicated process
     /// group so TERM-to-KILL escalation remains bounded even when process enumeration is slow under load.
     @discardableResult
-    package func abortSynchronously(grace: TimeInterval = 0.4) -> Int32? {
+    package func abortSynchronously(
+        grace: TimeInterval = 0.4,
+        onlyIfRunning: Bool = false,
+        onAbort: @Sendable () -> Void = {}) -> Int32?
+    {
+        guard let ownsRoot = self.termination.beginAbort(onlyIfRunning: onlyIfRunning, onAbort: onAbort) else {
+            return self.terminationStatus
+        }
         let grace = max(0, grace)
-        let termDeadline = Date().addingTimeInterval(grace)
-        var processIdentities = self.currentAbortProcessIdentities()
+        var processIdentities = self.currentAbortProcessIdentities(ownsRoot: ownsRoot)
 
-        self.signalOwnedProcessGroup(SIGTERM)
+        self.termination.signalUnreapedGroup(self.pid, signal: SIGTERM)
         Self.signal(processIdentities: processIdentities, signal: SIGTERM)
+        let termDeadline = Date().addingTimeInterval(grace)
 
-        while self.abortTargetsRemain(processIdentities), Date() < termDeadline {
+        while ownsRoot || self.abortTargetsRemain(processIdentities), Date() < termDeadline {
             usleep(20000)
         }
 
-        processIdentities.formUnion(self.currentAbortProcessIdentities())
-        self.signalOwnedProcessGroup(SIGKILL)
+        self.abortWillEscalate?()
+        processIdentities.formUnion(self.currentAbortProcessIdentities(ownsRoot: ownsRoot))
+        for identity in processIdentities where TTYProcessTreeTerminator.isCurrent(identity) {
+            processIdentities.formUnion(
+                TTYProcessTreeTerminator.descendantPIDs(of: identity.pid)
+                    .compactMap(TTYProcessTreeTerminator.processIdentity(for:)))
+        }
+        self.termination.signalUnreapedGroup(self.pid, signal: SIGKILL)
         Self.signal(processIdentities: processIdentities, signal: SIGKILL)
 
         let killDeadline = Date().addingTimeInterval(grace)
         while self.abortTargetsRemain(processIdentities), Date() < killDeadline {
             usleep(20000)
         }
+        if ownsRoot { self.termination.endAbort() }
         return self.finishSynchronously()
     }
 
@@ -561,8 +608,11 @@ package final class SpawnedProcessGroup: @unchecked Sendable {
                 }
             }
             Self.signal(processIdentities: processIdentities, signal: SIGKILL)
-            _ = await self.waitForExit(timeout: grace)
-            _ = await self.waitForResidualProcessesExit(processIdentities, timeout: grace)
+            let deadline = Date().addingTimeInterval(max(0, grace))
+            while self.isRunning, Date() < deadline {
+                try? await Task.sleep(for: .milliseconds(20))
+            }
+            await self.waitForResidualProcessesExit(processIdentities, timeout: grace)
             await self.finish()
             return self.terminationStatus
         }
@@ -600,36 +650,41 @@ package final class SpawnedProcessGroup: @unchecked Sendable {
             return
         }
         Self.signal(processIdentities: processIdentities, signal: SIGKILL)
-        _ = await self.waitForResidualProcessesExit(processIdentities, timeout: grace)
+        await self.waitForResidualProcessesExit(processIdentities, timeout: grace)
     }
 
     package func finish() async {
         self.termination.requestReap()
-        _ = await self.waitForTerminationStatus(timeout: 1)
+        let deadline = Date().addingTimeInterval(1)
+        while self.terminationStatus == nil, Date() < deadline {
+            try? await Task.sleep(for: .milliseconds(20))
+        }
     }
 
-    private func startWaiter() {
+    private func startWaiter() throws {
         let pid = self.pid
         let processGroup = self.processGroup
-        let observedProcessGroupMembers = self.observedProcessGroupMembers
         let termination = self.termination
-        DispatchQueue.global(qos: .userInitiated).async {
+        let observedProcessGroupMembers = self.observedProcessGroupMembers
+        let exitObserved = Self.exitObservedForTesting
+        // Retain only exit state, so releasing the wrapper can still close its reserved PTY descriptor.
+        let waiter = BlockOperation {
             var info = siginfo_t()
             var waitResult: Int32
             repeat {
                 waitResult = waitid(P_PID, id_t(pid), &info, WEXITED | WNOWAIT)
             } while waitResult == -1 && errno == EINTR
             guard waitResult == 0 else {
-                termination.observeExit()
-                termination.resolve(1)
+                termination.observeExit(ownsRoot: false)
+                termination.completion.resolve(1)
                 return
             }
 
-            // The exited root remains unreaped here, so its PID cannot yet be reused as
-            // an unrelated process-group ID.
+            // Retain the exited leader until cleanup finishes so its process-group ID cannot be reused.
+            termination.observeExit()
+            exitObserved?()
             observedProcessGroupMembers.formUnion(
                 Self.processGroupMemberIdentities(processGroup: processGroup, excluding: pid))
-            termination.observeExit()
             termination.waitForReapRequest(timeout: 30)
 
             var rawStatus: Int32 = 0
@@ -637,40 +692,45 @@ package final class SpawnedProcessGroup: @unchecked Sendable {
             repeat {
                 result = waitpid(pid, &rawStatus, 0)
             } while result == -1 && errno == EINTR
-
-            let status = result == pid ? Self.exitStatus(from: rawStatus) : 1
-            termination.resolve(status)
+            termination.completion.resolve(result == pid ? Self.exitStatus(from: rawStatus) : 1)
         }
-    }
-
-    private func waitForExit(timeout: TimeInterval) async -> Int32? {
-        let deadline = Date().addingTimeInterval(max(0, timeout))
-        while self.isRunning, Date() < deadline {
-            try? await Task.sleep(for: .milliseconds(20))
+        #if canImport(Darwin) || canImport(Musl)
+        var thread: pthread_t?
+        #else
+        var thread = pthread_t()
+        #endif
+        let context = Unmanaged.passRetained(waiter)
+        let result = Self.waiterStartError != 0 ? Self.waiterStartError : pthread_create(
+            &thread,
+            nil,
+            { pointer in
+                let pointer: UnsafeMutableRawPointer? = pointer
+                Unmanaged<BlockOperation>.fromOpaque(pointer!).takeRetainedValue().main()
+                return nil
+            },
+            context.toOpaque())
+        guard result == 0 else {
+            context.release()
+            kill(-pid, SIGKILL)
+            kill(pid, SIGKILL)
+            while waitpid(pid, nil, 0) == -1, errno == EINTR {}
+            throw LaunchError.setupFailed("process waiter: \(String(cString: strerror(result)))")
         }
-        return self.terminationStatus
-    }
-
-    private func waitForTerminationStatus(timeout: TimeInterval) async -> Int32? {
-        let deadline = Date().addingTimeInterval(max(0, timeout))
-        while self.terminationStatus == nil, Date() < deadline {
-            try? await Task.sleep(for: .milliseconds(20))
-        }
-        return self.terminationStatus
+        #if canImport(Darwin) || canImport(Musl)
+        pthread_detach(thread!)
+        #else
+        pthread_detach(thread)
+        #endif
     }
 
     private func waitForResidualProcessesExit(
         _ processIdentities: Set<TTYProcessTreeTerminator.ProcessIdentity>,
-        timeout: TimeInterval) async -> Bool
+        timeout: TimeInterval) async
     {
         let deadline = Date().addingTimeInterval(max(0, timeout))
-        while Date() < deadline {
-            guard processIdentities.contains(where: TTYProcessTreeTerminator.isCurrent(_:)) else {
-                return true
-            }
+        while processIdentities.contains(where: TTYProcessTreeTerminator.isCurrent(_:)), Date() < deadline {
             try? await Task.sleep(for: .milliseconds(20))
         }
-        return !processIdentities.contains(where: TTYProcessTreeTerminator.isCurrent(_:))
     }
 
     private func currentResidualProcessIdentities(
@@ -686,53 +746,36 @@ package final class SpawnedProcessGroup: @unchecked Sendable {
         return identities
     }
 
-    private func currentAbortProcessIdentities() -> Set<TTYProcessTreeTerminator.ProcessIdentity> {
+    private func currentAbortProcessIdentities(ownsRoot: Bool) -> Set<TTYProcessTreeTerminator.ProcessIdentity> {
         var identities = self.observedProcessGroupMembers.snapshot
-        identities.formUnion(self.currentProcessGroupMemberIdentities())
-        guard let rootIdentity = self.rootIdentity,
-              TTYProcessTreeTerminator.isCurrent(rootIdentity)
-        else {
-            return identities
-        }
-
-        identities.insert(rootIdentity)
+        guard ownsRoot else { return identities }
+        identities.formUnion(Self.processGroupMemberIdentities(processGroup: self.processGroup, excluding: self.pid))
         identities.formUnion(
             TTYProcessTreeTerminator.descendantPIDs(of: self.pid)
                 .compactMap(TTYProcessTreeTerminator.processIdentity(for:)))
         return identities
     }
 
-    private func signalOwnedProcessGroup(_ signal: Int32) {
-        guard let rootIdentity = self.rootIdentity,
-              TTYProcessTreeTerminator.isCurrent(rootIdentity)
-        else { return }
-        _ = kill(-self.processGroup, signal)
-    }
-
     private func abortTargetsRemain(
         _ processIdentities: Set<TTYProcessTreeTerminator.ProcessIdentity>) -> Bool
     {
-        processIdentities.contains(where: TTYProcessTreeTerminator.isCurrent(_:)) || self.hasResidualProcessGroup
+        self.isRunning || processIdentities.contains(where: TTYProcessTreeTerminator.isCurrent(_:))
     }
 
     private func currentProcessGroupMemberIdentities() -> Set<TTYProcessTreeTerminator.ProcessIdentity> {
-        if self.termination.hasObservedExit, self.termination.value == nil {
-            let identities = Self.processGroupMemberIdentities(
+        let identities: Set<TTYProcessTreeTerminator.ProcessIdentity>
+        if self.termination.hasObservedExit, self.termination.completion.value == nil {
+            identities = Self.processGroupMemberIdentities(
                 processGroup: self.processGroup,
                 excluding: self.pid)
-            self.observedProcessGroupMembers.formUnion(identities)
-            return identities
-        }
-
-        guard let rootIdentity = self.rootIdentity
-        else {
+        } else if let rootIdentity = self.rootIdentity {
+            identities = Self.processGroupMemberIdentities(
+                processGroup: self.processGroup,
+                rootIdentity: rootIdentity,
+                excluding: self.pid)
+        } else {
             return []
         }
-
-        let identities = Self.processGroupMemberIdentities(
-            processGroup: self.processGroup,
-            rootIdentity: rootIdentity,
-            excluding: self.pid)
         self.observedProcessGroupMembers.formUnion(identities)
         return identities
     }
@@ -769,11 +812,6 @@ package final class SpawnedProcessGroup: @unchecked Sendable {
                 }
                 return identity
             })
-    }
-
-    private static func processGroupExists(_ processGroup: pid_t) -> Bool {
-        errno = 0
-        return kill(-processGroup, 0) == 0 || errno == EPERM
     }
 
     private static func signal(

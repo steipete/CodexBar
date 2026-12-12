@@ -219,7 +219,6 @@ struct AntigravityLocalPublicationTests {
             ampCookieStore: InMemoryCookieHeaderStore(),
             copilotTokenStore: InMemoryCopilotTokenStore(),
             tokenAccountStore: InMemoryTokenAccountStore(),
-            antigravityOAuthCredentialsStore: .init(fileURL: root.appendingPathComponent("no-credentials.json")),
             performInitialProviderDetection: false)
         settings._test_managedCodexAccountStoreURL = root.appendingPathComponent("accounts.json")
         let environment = ["HOME": root.path, "CODEX_HOME": root.appendingPathComponent("codex").path]

@@ -156,7 +156,7 @@ extension OpenAIDashboardFetcher {
                 verifiedSignedInEmail: verifiedSignedInEmail)
 
             if Self.updateAndShouldWaitForUsageBreakdownRecovery(
-                usageBreakdown: dashboardData.usageBreakdown,
+                usageBreakdown: scrape.usageBreakdown,
                 error: scrape.usageBreakdownError,
                 firstSeenAt: &usageBreakdownErrorFirstSeenAt,
                 lastError: &lastUsageBreakdownError,
@@ -168,7 +168,7 @@ extension OpenAIDashboardFetcher {
 
             // Placeholder rows can make rowCount > 0 before real credit rows hydrate; keep the
             // pre-extract grace keyed on parsed events like the pre-refactor loop did.
-            if dashboardData.events.isEmpty,
+            if dashboardData.snapshot.creditEvents.isEmpty,
                Self.shouldWaitForCreditsHistory(
                    probe: probe,
                    anyDashboardSignalAt: anyDashboardSignalAt,
@@ -185,7 +185,6 @@ extension OpenAIDashboardFetcher {
                     log("credits purchase url: \(purchaseURL)")
                 }
                 return Self.makePageSnapshot(
-                    scrape: scrape,
                     dashboardData: dashboardData,
                     subscriptionResult: context.subscriptionResult,
                     previousSnapshot: context.previousSnapshot)
@@ -216,29 +215,12 @@ extension OpenAIDashboardFetcher {
     }
 
     nonisolated static func makePageSnapshot(
-        scrape: ScrapeResult,
         dashboardData: DashboardScrapeData,
         subscriptionResult: OpenAISubscriptionFetchResult,
         previousSnapshot: OpenAIDashboardSnapshot?) -> OpenAIDashboardSnapshot
     {
         self.fillingMissingPageFields(
-            self.makeDashboardSnapshot(.init(
-                accountID: dashboardData.accountID,
-                signedInEmail: dashboardData.signedInEmail,
-                scrape: scrape,
-                codeReview: dashboardData.codeReview,
-                codeReviewLimit: dashboardData.codeReviewLimit,
-                events: dashboardData.events,
-                breakdown: dashboardData.breakdown,
-                usageBreakdown: dashboardData.usageBreakdown,
-                rateLimits: dashboardData.rateLimits,
-                extraRateWindows: dashboardData.extraRateWindows,
-                creditsRemaining: dashboardData.creditsRemaining,
-                creditsAvailable: dashboardData.creditsAvailable,
-                balanceIsWorkspace: dashboardData.balanceIsWorkspace,
-                codexCreditLimit: dashboardData.codexCreditLimit,
-                accountPlan: dashboardData.accountPlan,
-                subscription: subscriptionResult.metadata)),
+            dashboardData.snapshot.withSubscriptionMetadata(subscriptionResult.metadata, updatedAt: Date()),
             from: previousSnapshot,
             subscriptionResult: subscriptionResult)
     }
