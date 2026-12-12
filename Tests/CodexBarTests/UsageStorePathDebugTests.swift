@@ -6,20 +6,10 @@ import Testing
 @MainActor
 struct UsageStorePathDebugTests {
     @Test
-    func `path diagnostics stay unloaded until requested`() async throws {
+    func `path diagnostics stay unloaded until requested`() async {
         let suite = "UsageStorePathDebugTests-path"
-        let defaults = try #require(UserDefaults(suiteName: suite))
-        defaults.removePersistentDomain(forName: suite)
-        let configStore = testConfigStore(suiteName: suite)
-        let settings = SettingsStore(
-            userDefaults: defaults,
-            configStore: configStore,
-            zaiTokenStore: NoopZaiTokenStore())
-        let store = UsageStore(
-            fetcher: UsageFetcher(),
-            browserDetection: BrowserDetection(cacheTTL: 0),
-            settings: settings,
-            startupBehavior: .testing)
+        let settings = testSettingsStore(suiteName: suite, userDefaults: InMemoryUserDefaults())
+        let store = testUsageStore(settings: settings)
 
         let diagnosticsWereLoaded = store.pathDebugInfo != .empty
         #expect(!diagnosticsWereLoaded)
@@ -39,22 +29,11 @@ struct UsageStorePathDebugTests {
     }
 
     @Test
-    func `deepseek debug log includes selected token account`() async throws {
+    func `deepseek debug log includes selected token account`() async {
         let suite = "UsageStorePathDebugTests-deepseek-debug-token-account"
-        let defaults = try #require(UserDefaults(suiteName: suite))
-        defaults.removePersistentDomain(forName: suite)
-        let configStore = testConfigStore(suiteName: suite)
-        let settings = SettingsStore(
-            userDefaults: defaults,
-            configStore: configStore,
-            zaiTokenStore: NoopZaiTokenStore())
+        let settings = testSettingsStore(suiteName: suite, userDefaults: InMemoryUserDefaults())
         settings.addTokenAccount(provider: .deepseek, label: "Primary", token: "sk-deepseek-test")
-        let store = UsageStore(
-            fetcher: UsageFetcher(),
-            browserDetection: BrowserDetection(cacheTTL: 0),
-            settings: settings,
-            startupBehavior: .testing,
-            environmentBase: [:])
+        let store = testUsageStore(settings: settings, environmentBase: [:])
 
         let debugLog = await store.debugLog(for: UsageProvider.deepseek)
 

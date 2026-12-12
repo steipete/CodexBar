@@ -107,11 +107,7 @@ struct UsageStoreResetBoundaryRefreshTests {
             updatedAt: resetsAt.addingTimeInterval(-60),
             primaryResetsAt: resetsAt)
         let settings = testSettingsStore(suiteName: "UsageStoreResetBoundaryRefreshTests-inflight-marker")
-        let store = UsageStore(
-            fetcher: UsageFetcher(environment: [:]),
-            browserDetection: BrowserDetection(cacheTTL: 0),
-            settings: settings,
-            startupBehavior: .testing)
+        let store = testUsageStore(settings: settings, fetcherEnvironment: [:])
         store.snapshots[.codex] = snapshot
         store.isRefreshing = true
         store.scheduledResetBoundaryRefreshAt = retryAt
@@ -140,11 +136,7 @@ struct UsageStoreResetBoundaryRefreshTests {
             guard let metadata = ProviderRegistry.shared.metadata[provider] else { continue }
             settings.setProviderEnabled(provider: provider, metadata: metadata, enabled: provider == .codex)
         }
-        let store = UsageStore(
-            fetcher: UsageFetcher(environment: [:]),
-            browserDetection: BrowserDetection(cacheTTL: 0),
-            settings: settings,
-            startupBehavior: .testing)
+        let store = testUsageStore(settings: settings, fetcherEnvironment: [:])
         let tokenGate = BlockingForcedTokenRefresh()
         var providerRefreshes = 0
         var didObserveWait = false
@@ -210,11 +202,7 @@ struct UsageStoreResetBoundaryRefreshTests {
             guard let metadata = ProviderRegistry.shared.metadata[provider] else { continue }
             settings.setProviderEnabled(provider: provider, metadata: metadata, enabled: provider == .codex)
         }
-        let store = UsageStore(
-            fetcher: UsageFetcher(environment: [:]),
-            browserDetection: BrowserDetection(cacheTTL: 0),
-            settings: settings,
-            startupBehavior: .testing)
+        let store = testUsageStore(settings: settings, fetcherEnvironment: [:])
         let now = Date()
         let boundaryRefreshAt = now.addingTimeInterval(1)
         store.snapshots[.codex] = Self.snapshot(
