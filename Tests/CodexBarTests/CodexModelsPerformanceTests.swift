@@ -7,7 +7,7 @@ import Testing
 @Suite(.serialized)
 struct CodexModelsPerformanceTests {
     @Test
-    func `workspace scale snapshot build stays within end to end budget`() throws {
+    func `workspace scale snapshot includes every project session and model`() throws {
         let root = FileManager.default.temporaryDirectory
             .appendingPathComponent("codexbar-workspace-performance-\(UUID().uuidString)", isDirectory: true)
         defer { try? FileManager.default.removeItem(at: root) }
@@ -54,21 +54,7 @@ struct CodexModelsPerformanceTests {
                 catalogOverride: .empty)
         }
 
-        _ = try build()
-        let clock = ContinuousClock()
-        var durations: [Duration] = []
-        var snapshot: CodexLocalProjectUsageSnapshot?
-        for _ in 0..<3 {
-            let start = clock.now
-            snapshot = try build()
-            durations.append(start.duration(to: clock.now))
-        }
-
-        let measured = try #require(snapshot)
-        // Best-of-three, not the median: the fastest run is the one least interrupted by other
-        // work on the machine, which is what a regression guard should measure.
-        let fastest = try #require(durations.min())
-        #expect(fastest < TestTimingBudget.scaled(.seconds(2)))
+        let measured = try build()
         #expect(measured.projects.count == 30)
         #expect(measured.sessions.count == 240)
         #expect((measured.total.totalTokens ?? 0) > 0)

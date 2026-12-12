@@ -3,35 +3,6 @@ import Testing
 @testable import CodexBarCore
 
 struct CodexDayAttributionTests {
-    @Test(.enabled(if: ProcessInfo.processInfo.environment["CODEXBAR_DAY_BENCHMARK"] == "1"))
-    func `large synthetic history scan timing`() throws {
-        let env = try CostUsageTestEnvironment()
-        defer { env.cleanup() }
-        let day = try env.makeLocalNoon(year: 2026, month: 8, day: 30)
-        let stamp = env.isoString(for: day)
-        let context = #"{"type":"turn_context","timestamp":"\#(stamp)","payload":{"model":"gpt-5.4"}}"#
-        let events = (1...100).map { index in
-            #"{"type":"event_msg","timestamp":"\#(stamp)","payload":{"type":"token_count","info":"#
-                + #"{"total_token_usage":{"input_tokens":\#(index * 100),"output_tokens":\#(index * 10)}}}}"#
-        }.joined(separator: "\n")
-        for index in 0..<1500 {
-            _ = try env.writeCodexSessionFile(
-                day: day, filename: "synthetic-\(index).jsonl", contents: context + "\n" + events + "\n")
-        }
-        var options = CostUsageScanner.Options(
-            codexSessionsRoot: env.codexSessionsRoot,
-            cacheRoot: env.cacheRoot,
-            codexTraceDatabaseURL: env.root.appendingPathComponent("missing.sqlite"))
-        options.refreshMinIntervalSeconds = 0
-        for label in ["cold", "warm"] {
-            let start = ContinuousClock.now
-            let report = CostUsageScanner.loadDailyReport(
-                provider: .codex, since: day, until: day, now: day, options: options)
-            print("[day-attribution-benchmark] \(label): \(start.duration(to: .now)); 1500 files, 150000 events")
-            #expect(report.summary?.totalTokens == 16_500_000)
-        }
-    }
-
     @Test
     func `completed directory discovery releases the retained token snapshot`() async throws {
         let fixture = try CodexCurrentWindowFixture(kind: .historical)

@@ -26,12 +26,12 @@ struct ClaudeOAuthDelegatedRefreshMCPProfileTests {
         defer { try? FileManager.default.removeItem(at: root) }
 
         let environment = ["CLAUDE_CONFIG_DIR": profile.path]
-        try self.makeCredentialsData(
+        try ClaudeCredentialTestFixture.data(
             accessToken: "selected-profile-expired",
             expiresAt: Date(timeIntervalSinceNow: -3600))
             .write(to: ClaudeConfigPaths.credentialsURL(environment: environment))
         let mcpOAuthOnly = Data(#"{"mcpOAuth":{"plugin:test":{"accessToken":"other-profile"}}}"#.utf8)
-        let refreshedCredentials = self.makeCredentialsData(
+        let refreshedCredentials = ClaudeCredentialTestFixture.data(
             accessToken: "global-after-touch",
             expiresAt: Date(timeIntervalSinceNow: 3600))
         let touches = ClaudeDelegatedProfileTouchCounter()
@@ -74,18 +74,5 @@ struct ClaudeOAuthDelegatedRefreshMCPProfileTests {
 
         #expect(outcome == .attemptedSucceeded)
         #expect(touches.count() == 1)
-    }
-
-    private func makeCredentialsData(accessToken: String, expiresAt: Date) -> Data {
-        let millis = Int(expiresAt.timeIntervalSince1970 * 1000)
-        return Data("""
-        {
-          "claudeAiOauth": {
-            "accessToken": "\(accessToken)",
-            "expiresAt": \(millis),
-            "scopes": ["user:profile"]
-          }
-        }
-        """.utf8)
     }
 }

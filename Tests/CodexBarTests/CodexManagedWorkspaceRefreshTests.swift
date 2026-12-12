@@ -19,17 +19,14 @@ extension CodexAccountScopedRefreshTests {
             workspaceID: "auth-default-workspace",
             workspaceLabel: "Default",
             homeURL: targetHome)
-        let target = ManagedCodexAccount(
+        let target = CodexAccountTestFixtures.managed(
             id: authenticatedTarget.id,
             email: authenticatedTarget.email,
             providerAccountID: "selected-team-workspace",
             workspaceLabel: "Selected Team",
             workspaceAccountID: nil,
             authFingerprint: authenticatedTarget.authFingerprint,
-            managedHomePath: targetHome.path,
-            createdAt: 1,
-            updatedAt: 2,
-            lastAuthenticatedAt: 2)
+            managedHomePath: targetHome.path)
         let sibling = try self.makeManagedCodexWeeklyPublicationAccount(
             id: UUID(),
             email: "sibling@example.com",
@@ -93,17 +90,14 @@ extension CodexAccountScopedRefreshTests {
             workspaceID: "auth-default-workspace",
             workspaceLabel: "Default",
             homeURL: targetHome)
-        let target = ManagedCodexAccount(
+        let target = CodexAccountTestFixtures.managed(
             id: authenticatedTarget.id,
             email: authenticatedTarget.email,
             providerAccountID: "selected-team-workspace",
             workspaceLabel: "Selected Team",
             workspaceAccountID: nil,
             authFingerprint: authenticatedTarget.authFingerprint,
-            managedHomePath: targetHome.path,
-            createdAt: 1,
-            updatedAt: 2,
-            lastAuthenticatedAt: 2)
+            managedHomePath: targetHome.path)
         let settings = self.makeSettingsStore(suite: suite)
         settings.refreshFrequency = .manual
         let storeURL = try self.makeManagedAccountStoreURL(accounts: [target])
@@ -164,16 +158,13 @@ extension CodexAccountScopedRefreshTests {
             workspaceID: "auth-default-workspace",
             workspaceLabel: "Default",
             homeURL: targetHome)
-        let firstWorkspace = ManagedCodexAccount(
+        let firstWorkspace = CodexAccountTestFixtures.managed(
             id: authenticatedTarget.id,
             email: authenticatedTarget.email,
             workspaceLabel: "First Team",
             workspaceAccountID: "first-team-workspace",
             authFingerprint: authenticatedTarget.authFingerprint,
-            managedHomePath: targetHome.path,
-            createdAt: 1,
-            updatedAt: 2,
-            lastAuthenticatedAt: 2)
+            managedHomePath: targetHome.path)
         let settings = self.makeSettingsStore(suite: suite)
         settings.refreshFrequency = .manual
         let storeURL = try self.makeManagedAccountStoreURL(accounts: [firstWorkspace])
@@ -249,17 +240,14 @@ extension CodexAccountScopedRefreshTests {
             workspaceID: "auth-default-workspace",
             workspaceLabel: "Default",
             homeURL: targetHome)
-        let target = ManagedCodexAccount(
+        let target = CodexAccountTestFixtures.managed(
             id: authenticatedTarget.id,
             email: authenticatedTarget.email,
             providerAccountID: "selected-team-workspace",
             workspaceLabel: "Selected Team",
             workspaceAccountID: usesProviderAccountIDFallback ? nil : "selected-team-workspace",
             authFingerprint: authenticatedTarget.authFingerprint,
-            managedHomePath: targetHome.path,
-            createdAt: 1,
-            updatedAt: 2,
-            lastAuthenticatedAt: 2)
+            managedHomePath: targetHome.path)
         let sibling = try self.makeManagedCodexWeeklyPublicationAccount(
             id: UUID(),
             email: "sibling-member@example.com",

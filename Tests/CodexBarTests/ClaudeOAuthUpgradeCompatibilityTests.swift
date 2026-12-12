@@ -99,7 +99,7 @@ struct ClaudeOAuthUpgradeCompatibilityTests {
         let cli = try Self.makeFakeClaudeCLI(in: root)
         let expectedToken = "profile-file-oauth-token"
         let credentialsURL = root.appendingPathComponent(".credentials.json")
-        try Self.makeCredentialsData(accessToken: expectedToken).write(to: credentialsURL)
+        try ClaudeCredentialTestFixture.data(accessToken: expectedToken).write(to: credentialsURL)
         let environment = [
             ClaudeConfigPaths.configDirectoryEnvironmentKey: root.path,
             "CLAUDE_CLI_PATH": cli.executable.path,
@@ -142,7 +142,7 @@ struct ClaudeOAuthUpgradeCompatibilityTests {
         let cli = try Self.makeFakeClaudeCLI(in: root)
         let expectedToken = "auto-profile-file-oauth-token"
         let credentialsURL = root.appendingPathComponent(".credentials.json")
-        try Self.makeCredentialsData(accessToken: expectedToken).write(to: credentialsURL)
+        try ClaudeCredentialTestFixture.data(accessToken: expectedToken).write(to: credentialsURL)
         let environment = [
             ClaudeConfigPaths.configDirectoryEnvironmentKey: root.path,
             "CLAUDE_CLI_PATH": cli.executable.path,
@@ -186,7 +186,7 @@ struct ClaudeOAuthUpgradeCompatibilityTests {
                 KeychainCacheStore.store(
                     key: cacheKey,
                     entry: ClaudeOAuthCredentialsStore.CacheEntry(
-                        data: Self.makeCredentialsData(accessToken: expectedToken),
+                        data: ClaudeCredentialTestFixture.data(accessToken: expectedToken),
                         storedAt: Date(),
                         owner: .codexbar,
                         profileIdentifier: profileIdentifier))
@@ -246,7 +246,7 @@ struct ClaudeOAuthUpgradeCompatibilityTests {
             KeychainCacheStore.store(
                 key: cacheKey,
                 entry: ClaudeOAuthCredentialsStore.CacheEntry(
-                    data: Self.makeCredentialsData(accessToken: expectedToken),
+                    data: ClaudeCredentialTestFixture.data(accessToken: expectedToken),
                     storedAt: Date(),
                     owner: .codexbar,
                     profileIdentifier: profileIdentifier))
@@ -454,7 +454,7 @@ struct ClaudeOAuthUpgradeCompatibilityTests {
                         KeychainCacheStore.store(
                             key: cacheKey,
                             entry: ClaudeOAuthCredentialsStore.CacheEntry(
-                                data: Self.makeCredentialsData(
+                                data: ClaudeCredentialTestFixture.data(
                                     accessToken: "expired-owner-token",
                                     expiresAt: Date(timeIntervalSinceNow: -3600)),
                                 storedAt: Date(),
@@ -869,7 +869,7 @@ struct ClaudeOAuthUpgradeCompatibilityTests {
             KeychainCacheStore.store(
                 key: cacheKey,
                 entry: ClaudeOAuthCredentialsStore.CacheEntry(
-                    data: Self.makeCredentialsData(accessToken: expectedToken),
+                    data: ClaudeCredentialTestFixture.data(accessToken: expectedToken),
                     storedAt: Date(),
                     owner: .codexbar,
                     profileIdentifier: profileIdentifier))
@@ -1210,7 +1210,7 @@ struct ClaudeOAuthUpgradeCompatibilityTests {
         calls: CallLog,
         operation: @escaping @Sendable () async throws -> T) async throws -> T
     {
-        let foreignCredentials = Self.makeCredentialsData(accessToken: "foreign-keychain-token")
+        let foreignCredentials = ClaudeCredentialTestFixture.data(accessToken: "foreign-keychain-token")
         return try await ClaudeOAuthCredentialsStore.withKeychainAccessOverrideForTesting(true) {
             try await ClaudeOAuthCredentialsStore.withClaudeKeychainOverridesForTesting(
                 data: foreignCredentials,
@@ -1254,22 +1254,6 @@ struct ClaudeOAuthUpgradeCompatibilityTests {
                 try await operation()
             }
         }
-    }
-
-    private nonisolated static func makeCredentialsData(
-        accessToken: String,
-        expiresAt: Date = Date(timeIntervalSinceNow: 3600)) -> Data
-    {
-        let expiresAt = Int(expiresAt.timeIntervalSince1970 * 1000)
-        return Data("""
-        {
-          "claudeAiOauth": {
-            "accessToken": "\(accessToken)",
-            "expiresAt": \(expiresAt),
-            "scopes": ["user:profile"]
-          }
-        }
-        """.utf8)
     }
 
     private static func makeOAuthUsageResponse() throws -> OAuthUsageResponse {

@@ -20,11 +20,9 @@ enum CodexCompactSubagentFixture {
         totals: Usage) throws -> String
     {
         try env.jsonl([
-            [
-                "type": "session_meta",
-                "timestamp": env.isoString(for: day.addingTimeInterval(-2)),
-                "payload": ["id": sessionID],
-            ],
+            CodexCompactSubagentFixture.sessionMeta(
+                timestamp: env.isoString(for: day.addingTimeInterval(-2)),
+                id: sessionID),
             self.turnContext(
                 timestamp: env.isoString(for: day.addingTimeInterval(-2)),
                 model: model),
@@ -43,27 +41,19 @@ enum CodexCompactSubagentFixture {
     {
         let forkTimestamp = env.isoString(for: day)
         var lines: [[String: Any]] = [
-            [
-                "type": "session_meta",
-                "timestamp": forkTimestamp,
-                "payload": [
-                    "id": fixture.sessionID,
-                    "forked_from_id": fixture.parentID,
-                    "timestamp": forkTimestamp,
-                    "source": [
-                        "subagent": [
-                            "thread_spawn": ["parent_thread_id": fixture.parentID],
-                        ],
-                    ],
-                ],
-            ],
-            self.tokenCountWithoutModel(
+            CodexCompactSubagentFixture.sessionMeta(
+                timestamp: forkTimestamp,
+                id: fixture.sessionID,
+                forkedFromID: fixture.parentID,
+                payloadTimestamp: forkTimestamp,
+                parentThreadID: fixture.parentID),
+            self.tokenCount(
                 timestamp: env.isoString(for: day.addingTimeInterval(0.1)),
                 total: fixture.prefix,
                 last: fixture.prefix),
         ]
         if let preBoundaryLast = fixture.preBoundaryLast {
-            lines.append(self.tokenCountWithoutModel(
+            lines.append(self.tokenCount(
                 timestamp: env.isoString(for: day.addingTimeInterval(0.2)),
                 last: preBoundaryLast))
         }
@@ -76,7 +66,7 @@ enum CodexCompactSubagentFixture {
                 "timestamp": env.isoString(for: day.addingTimeInterval(1)),
                 "payload": ["trigger_turn": true],
             ],
-            self.tokenCountWithoutModel(
+            self.tokenCount(
                 timestamp: env.isoString(for: day.addingTimeInterval(2)),
                 total: (
                     input: fixture.prefix.input + fixture.suffix.input,
@@ -87,43 +77,34 @@ enum CodexCompactSubagentFixture {
         return try env.jsonl(lines)
     }
 
-    static func tokenCount(
+    static func sessionMeta(
         timestamp: String,
-        model: String,
-        total: Usage? = nil,
-        last: Usage? = nil) -> [String: Any]
+        id: String,
+        forkedFromID: String? = nil,
+        payloadTimestamp: String? = nil,
+        parentThreadID: String? = nil) -> [String: Any]
     {
-        var info: [String: Any] = ["model": model]
-        if let total {
-            info["total_token_usage"] = self.usagePayload(total)
-        }
-        if let last {
-            info["last_token_usage"] = self.usagePayload(last)
+        var payload: [String: Any] = ["id": id]
+        if let forkedFromID { payload["forked_from_id"] = forkedFromID }
+        if let payloadTimestamp { payload["timestamp"] = payloadTimestamp }
+        if let parentThreadID {
+            payload["source"] = ["subagent": ["thread_spawn": ["parent_thread_id": parentThreadID]]]
         }
         return [
-            "type": "event_msg",
+            "type": "session_meta",
             "timestamp": timestamp,
-            "payload": [
-                "type": "token_count",
-                "info": info,
-            ],
+            "payload": payload,
         ]
     }
 
-    private static func turnContext(timestamp: String, model: String) -> [String: Any] {
-        [
-            "type": "turn_context",
-            "timestamp": timestamp,
-            "payload": ["model": model],
-        ]
-    }
-
-    private static func tokenCountWithoutModel(
+    static func tokenCount(
         timestamp: String,
+        model: String? = nil,
         total: Usage? = nil,
         last: Usage? = nil) -> [String: Any]
     {
         var info: [String: Any] = [:]
+        if let model { info["model"] = model }
         if let total {
             info["total_token_usage"] = self.usagePayload(total)
         }
@@ -137,6 +118,14 @@ enum CodexCompactSubagentFixture {
                 "type": "token_count",
                 "info": info,
             ],
+        ]
+    }
+
+    static func turnContext(timestamp: String, model: String) -> [String: Any] {
+        [
+            "type": "turn_context",
+            "timestamp": timestamp,
+            "payload": ["model": model],
         ]
     }
 

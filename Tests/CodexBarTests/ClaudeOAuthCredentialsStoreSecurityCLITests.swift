@@ -4,245 +4,147 @@ import Testing
 
 @Suite(.serialized)
 struct ClaudeOAuthCredentialsStoreSecurityCLITests {
-    private func makeCredentialsData(accessToken: String, expiresAt: Date, refreshToken: String? = nil) -> Data {
-        let millis = Int(expiresAt.timeIntervalSince1970 * 1000)
-        let refreshField: String = {
-            guard let refreshToken else { return "" }
-            return ",\n            \"refreshToken\": \"\(refreshToken)\""
-        }()
-        let json = """
-        {
-          "claudeAiOauth": {
-            "accessToken": "\(accessToken)",
-            "expiresAt": \(millis),
-            "scopes": ["user:profile"]\(refreshField)
-          }
-        }
-        """
-        return Data(json.utf8)
-    }
-
     @Test
     func `experimental reader prefers security CLI for non interactive load`() throws {
-        let service = "com.steipete.codexbar.cache.tests.\(UUID().uuidString)"
-        try KeychainCacheStore.withServiceOverrideForTesting(service) {
-            try KeychainAccessGate.withTaskOverrideForTesting(false) {
-                KeychainCacheStore.setTestStoreForTesting(true)
-                defer { KeychainCacheStore.setTestStoreForTesting(false) }
+        try self.withTestCredentials { _ in
+            let securityData = ClaudeCredentialTestFixture.data(
+                accessToken: "security-token",
+                expiresAt: Date(timeIntervalSinceNow: 3600),
+                refreshToken: "security-refresh")
 
-                ClaudeOAuthCredentialsStore.invalidateCache()
-                ClaudeOAuthCredentialsStore._resetCredentialsFileTrackingForTesting()
-                defer {
-                    ClaudeOAuthCredentialsStore.invalidateCache()
-                    ClaudeOAuthCredentialsStore._resetCredentialsFileTrackingForTesting()
-                }
-
-                let tempDir = FileManager.default.temporaryDirectory
-                    .appendingPathComponent(UUID().uuidString, isDirectory: true)
-                try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
-                let fileURL = tempDir.appendingPathComponent("credentials.json")
-
-                try ClaudeOAuthCredentialsStore.withCredentialsURLOverrideForTesting(fileURL) {
-                    let securityData = self.makeCredentialsData(
-                        accessToken: "security-token",
-                        expiresAt: Date(timeIntervalSinceNow: 3600),
-                        refreshToken: "security-refresh")
-
-                    let creds = try ClaudeOAuthKeychainReadStrategyPreference.withTaskOverrideForTesting(
-                        .securityCLIExperimental,
+            let creds = try ClaudeOAuthKeychainReadStrategyPreference.withTaskOverrideForTesting(
+                .securityCLIExperimental,
+                operation: {
+                    try ClaudeOAuthKeychainPromptPreference.withTaskOverrideForTesting(
+                        .onlyOnUserAction,
                         operation: {
-                            try ClaudeOAuthKeychainPromptPreference.withTaskOverrideForTesting(
-                                .onlyOnUserAction,
-                                operation: {
-                                    try ProviderInteractionContext.$current.withValue(.userInitiated) {
-                                        try ClaudeOAuthCredentialsStore.withSecurityCLIReadOverrideForTesting(
-                                            .data(securityData))
-                                        {
-                                            try ClaudeOAuthCredentialsStore.load(
-                                                environment: [:],
-                                                allowKeychainPrompt: false)
-                                        }
-                                    }
-                                })
+                            try ProviderInteractionContext.$current.withValue(.userInitiated) {
+                                try ClaudeOAuthCredentialsStore.withSecurityCLIReadOverrideForTesting(
+                                    .data(securityData))
+                                {
+                                    try ClaudeOAuthCredentialsStore.load(
+                                        environment: [:],
+                                        allowKeychainPrompt: false)
+                                }
+                            }
                         })
+                })
 
-                    #expect(creds.accessToken == "security-token")
-                    #expect(creds.refreshToken == "security-refresh")
-                    #expect(creds.scopes.contains("user:profile"))
-                }
-            }
+            #expect(creds.accessToken == "security-token")
+            #expect(creds.refreshToken == "security-refresh")
+            #expect(creds.scopes.contains("user:profile"))
         }
     }
 
     @Test
     func `experimental reader background load executes security CLI when prompts are always allowed`() throws {
-        let service = "com.steipete.codexbar.cache.tests.\(UUID().uuidString)"
-        try KeychainCacheStore.withServiceOverrideForTesting(service) {
-            try KeychainAccessGate.withTaskOverrideForTesting(false) {
-                KeychainCacheStore.setTestStoreForTesting(true)
-                defer { KeychainCacheStore.setTestStoreForTesting(false) }
-
-                ClaudeOAuthCredentialsStore.invalidateCache()
-                ClaudeOAuthCredentialsStore._resetCredentialsFileTrackingForTesting()
-                defer {
-                    ClaudeOAuthCredentialsStore.invalidateCache()
-                    ClaudeOAuthCredentialsStore._resetCredentialsFileTrackingForTesting()
-                }
-
-                let tempDir = FileManager.default.temporaryDirectory
-                    .appendingPathComponent(UUID().uuidString, isDirectory: true)
-                try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
-                let fileURL = tempDir.appendingPathComponent("credentials.json")
-
-                try ClaudeOAuthCredentialsStore.withCredentialsURLOverrideForTesting(fileURL) {
-                    let securityData = self.makeCredentialsData(
-                        accessToken: "security-token-background",
-                        expiresAt: Date(timeIntervalSinceNow: 3600),
-                        refreshToken: "security-refresh-background")
-                    final class ReadCounter: @unchecked Sendable {
-                        var count = 0
-                    }
-                    let securityReadCalls = ReadCounter()
-
-                    let creds = try ClaudeOAuthKeychainReadStrategyPreference.withTaskOverrideForTesting(
-                        .securityCLIExperimental,
-                        operation: {
-                            try ClaudeOAuthKeychainPromptPreference.withTaskOverrideForTesting(
-                                .always,
-                                operation: {
-                                    try ProviderInteractionContext.$current.withValue(.background) {
-                                        try ClaudeOAuthCredentialsStore.withSecurityCLIReadOverrideForTesting(
-                                            .dynamic { _ in
-                                                securityReadCalls.count += 1
-                                                return securityData
-                                            }) {
-                                                try ClaudeOAuthCredentialsStore.load(
-                                                    environment: [:],
-                                                    allowKeychainPrompt: false)
-                                            }
-                                    }
-                                })
-                        })
-
-                    #expect(creds.accessToken == "security-token-background")
-                    #expect(securityReadCalls.count == 1)
-                }
+        try self.withTestCredentials { _ in
+            let securityData = ClaudeCredentialTestFixture.data(
+                accessToken: "security-token-background",
+                expiresAt: Date(timeIntervalSinceNow: 3600),
+                refreshToken: "security-refresh-background")
+            final class ReadCounter: @unchecked Sendable {
+                var count = 0
             }
+            let securityReadCalls = ReadCounter()
+
+            let creds = try ClaudeOAuthKeychainReadStrategyPreference.withTaskOverrideForTesting(
+                .securityCLIExperimental,
+                operation: {
+                    try ClaudeOAuthKeychainPromptPreference.withTaskOverrideForTesting(
+                        .always,
+                        operation: {
+                            try ProviderInteractionContext.$current.withValue(.background) {
+                                try ClaudeOAuthCredentialsStore.withSecurityCLIReadOverrideForTesting(
+                                    .dynamic { _ in
+                                        securityReadCalls.count += 1
+                                        return securityData
+                                    }) {
+                                        try ClaudeOAuthCredentialsStore.load(
+                                            environment: [:],
+                                            allowKeychainPrompt: false)
+                                    }
+                            }
+                        })
+                })
+
+            #expect(creds.accessToken == "security-token-background")
+            #expect(securityReadCalls.count == 1)
         }
     }
 
     @Test
     func `experimental reader falls back when security CLI throws`() throws {
-        let service = "com.steipete.codexbar.cache.tests.\(UUID().uuidString)"
-        try KeychainCacheStore.withServiceOverrideForTesting(service) {
-            try KeychainAccessGate.withTaskOverrideForTesting(false) {
-                KeychainCacheStore.setTestStoreForTesting(true)
-                defer { KeychainCacheStore.setTestStoreForTesting(false) }
+        try self.withTestCredentials { _ in
+            let fallbackData = ClaudeCredentialTestFixture.data(
+                accessToken: "fallback-token",
+                expiresAt: Date(timeIntervalSinceNow: 3600),
+                refreshToken: "fallback-refresh")
 
-                ClaudeOAuthCredentialsStore.invalidateCache()
-                ClaudeOAuthCredentialsStore._resetCredentialsFileTrackingForTesting()
-                defer {
-                    ClaudeOAuthCredentialsStore.invalidateCache()
-                    ClaudeOAuthCredentialsStore._resetCredentialsFileTrackingForTesting()
-                }
-
-                let tempDir = FileManager.default.temporaryDirectory
-                    .appendingPathComponent(UUID().uuidString, isDirectory: true)
-                try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
-                let fileURL = tempDir.appendingPathComponent("credentials.json")
-
-                try ClaudeOAuthCredentialsStore.withCredentialsURLOverrideForTesting(fileURL) {
-                    let fallbackData = self.makeCredentialsData(
-                        accessToken: "fallback-token",
-                        expiresAt: Date(timeIntervalSinceNow: 3600),
-                        refreshToken: "fallback-refresh")
-
-                    let creds = try ClaudeOAuthKeychainReadStrategyPreference.withTaskOverrideForTesting(
-                        .securityCLIExperimental,
+            let creds = try ClaudeOAuthKeychainReadStrategyPreference.withTaskOverrideForTesting(
+                .securityCLIExperimental,
+                operation: {
+                    try ClaudeOAuthKeychainPromptPreference.withTaskOverrideForTesting(
+                        .onlyOnUserAction,
                         operation: {
-                            try ClaudeOAuthKeychainPromptPreference.withTaskOverrideForTesting(
-                                .onlyOnUserAction,
-                                operation: {
-                                    try ProviderInteractionContext.$current.withValue(.userInitiated) {
-                                        try ClaudeOAuthCredentialsStore.withClaudeKeychainOverridesForTesting(
-                                            data: fallbackData,
-                                            fingerprint: nil)
-                                        {
-                                            try ClaudeOAuthCredentialsStore.withSecurityCLIReadOverrideForTesting(
-                                                .timedOut)
-                                            {
-                                                try ClaudeOAuthCredentialsStore.load(
-                                                    environment: [:],
-                                                    allowKeychainPrompt: false)
-                                            }
-                                        }
+                            try ProviderInteractionContext.$current.withValue(.userInitiated) {
+                                try ClaudeOAuthCredentialsStore.withClaudeKeychainOverridesForTesting(
+                                    data: fallbackData,
+                                    fingerprint: nil)
+                                {
+                                    try ClaudeOAuthCredentialsStore.withSecurityCLIReadOverrideForTesting(
+                                        .timedOut)
+                                    {
+                                        try ClaudeOAuthCredentialsStore.load(
+                                            environment: [:],
+                                            allowKeychainPrompt: false)
                                     }
-                                })
+                                }
+                            }
                         })
+                })
 
-                    #expect(creds.accessToken == "fallback-token")
-                }
-            }
+            #expect(creds.accessToken == "fallback-token")
         }
     }
 
     @Test
     func `experimental reader falls back when security CLI output malformed`() throws {
-        let service = "com.steipete.codexbar.cache.tests.\(UUID().uuidString)"
-        try KeychainCacheStore.withServiceOverrideForTesting(service) {
-            try KeychainAccessGate.withTaskOverrideForTesting(false) {
-                KeychainCacheStore.setTestStoreForTesting(true)
-                defer { KeychainCacheStore.setTestStoreForTesting(false) }
+        try self.withTestCredentials { _ in
+            let fallbackData = ClaudeCredentialTestFixture.data(
+                accessToken: "fallback-token",
+                expiresAt: Date(timeIntervalSinceNow: 3600))
 
-                ClaudeOAuthCredentialsStore.invalidateCache()
-                ClaudeOAuthCredentialsStore._resetCredentialsFileTrackingForTesting()
-                defer {
-                    ClaudeOAuthCredentialsStore.invalidateCache()
-                    ClaudeOAuthCredentialsStore._resetCredentialsFileTrackingForTesting()
-                }
-
-                let tempDir = FileManager.default.temporaryDirectory
-                    .appendingPathComponent(UUID().uuidString, isDirectory: true)
-                try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
-                let fileURL = tempDir.appendingPathComponent("credentials.json")
-
-                try ClaudeOAuthCredentialsStore.withCredentialsURLOverrideForTesting(fileURL) {
-                    let fallbackData = self.makeCredentialsData(
-                        accessToken: "fallback-token",
-                        expiresAt: Date(timeIntervalSinceNow: 3600))
-
-                    let creds = try ClaudeOAuthKeychainReadStrategyPreference.withTaskOverrideForTesting(
-                        .securityCLIExperimental,
+            let creds = try ClaudeOAuthKeychainReadStrategyPreference.withTaskOverrideForTesting(
+                .securityCLIExperimental,
+                operation: {
+                    try ClaudeOAuthKeychainPromptPreference.withTaskOverrideForTesting(
+                        .onlyOnUserAction,
                         operation: {
-                            try ClaudeOAuthKeychainPromptPreference.withTaskOverrideForTesting(
-                                .onlyOnUserAction,
-                                operation: {
-                                    try ProviderInteractionContext.$current.withValue(.userInitiated) {
-                                        try ClaudeOAuthCredentialsStore.withClaudeKeychainOverridesForTesting(
-                                            data: fallbackData,
-                                            fingerprint: nil)
-                                        {
-                                            try ClaudeOAuthCredentialsStore.withSecurityCLIReadOverrideForTesting(
-                                                .data(Data("not-json".utf8)))
-                                            {
-                                                try ClaudeOAuthCredentialsStore.load(
-                                                    environment: [:],
-                                                    allowKeychainPrompt: false)
-                                            }
-                                        }
+                            try ProviderInteractionContext.$current.withValue(.userInitiated) {
+                                try ClaudeOAuthCredentialsStore.withClaudeKeychainOverridesForTesting(
+                                    data: fallbackData,
+                                    fingerprint: nil)
+                                {
+                                    try ClaudeOAuthCredentialsStore.withSecurityCLIReadOverrideForTesting(
+                                        .data(Data("not-json".utf8)))
+                                    {
+                                        try ClaudeOAuthCredentialsStore.load(
+                                            environment: [:],
+                                            allowKeychainPrompt: false)
                                     }
-                                })
+                                }
+                            }
                         })
+                })
 
-                    #expect(creds.accessToken == "fallback-token")
-                }
-            }
+            #expect(creds.accessToken == "fallback-token")
         }
     }
 
     @Test
     func `experimental reader load from claude keychain uses security CLI`() throws {
-        let securityData = self.makeCredentialsData(
+        let securityData = ClaudeCredentialTestFixture.data(
             accessToken: "security-direct",
             expiresAt: Date(timeIntervalSinceNow: 3600),
             refreshToken: "security-refresh")
@@ -285,7 +187,7 @@ struct ClaudeOAuthCredentialsStoreSecurityCLITests {
 
     @Test
     func `experimental reader has claude keychain credentials without prompt uses security CLI`() {
-        let securityData = self.makeCredentialsData(
+        let securityData = ClaudeCredentialTestFixture.data(
             accessToken: "security-available",
             expiresAt: Date(timeIntervalSinceNow: 3600))
 
@@ -310,7 +212,7 @@ struct ClaudeOAuthCredentialsStoreSecurityCLITests {
 
     @Test
     func `experimental reader has claude keychain credentials without prompt falls back when security CLI fails`() {
-        let fallbackData = self.makeCredentialsData(
+        let fallbackData = ClaudeCredentialTestFixture.data(
             accessToken: "fallback-available",
             expiresAt: Date(timeIntervalSinceNow: 3600))
 
@@ -340,7 +242,7 @@ struct ClaudeOAuthCredentialsStoreSecurityCLITests {
 
     @Test
     func `experimental reader ignores prompt policy and cooldown for background silent check`() {
-        let securityData = self.makeCredentialsData(
+        let securityData = ClaudeCredentialTestFixture.data(
             accessToken: "security-background",
             expiresAt: Date(timeIntervalSinceNow: 3600))
 
@@ -399,7 +301,7 @@ struct ClaudeOAuthCredentialsStoreSecurityCLITests {
 
     @Test
     func `experimental reader security CLI read pins preferred account when available`() throws {
-        let securityData = self.makeCredentialsData(
+        let securityData = ClaudeCredentialTestFixture.data(
             accessToken: "security-account-pinned",
             expiresAt: Date(timeIntervalSinceNow: 3600))
         final class AccountBox: @unchecked Sendable {
@@ -434,7 +336,7 @@ struct ClaudeOAuthCredentialsStoreSecurityCLITests {
 
     @Test
     func `experimental reader security CLI read does not pin account in background`() throws {
-        let securityData = self.makeCredentialsData(
+        let securityData = ClaudeCredentialTestFixture.data(
             accessToken: "security-account-not-pinned",
             expiresAt: Date(timeIntervalSinceNow: 3600))
         final class AccountBox: @unchecked Sendable {
@@ -489,7 +391,7 @@ struct ClaudeOAuthCredentialsStoreSecurityCLITests {
                         try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
                         let fileURL = tempDir.appendingPathComponent("credentials.json")
                         try ClaudeOAuthCredentialsStore.withCredentialsURLOverrideForTesting(fileURL) {
-                            let securityData = self.makeCredentialsData(
+                            let securityData = ClaudeCredentialTestFixture.data(
                                 accessToken: "security-sync",
                                 expiresAt: Date(timeIntervalSinceNow: 3600))
                             final class ReadCounter: @unchecked Sendable {
@@ -565,7 +467,7 @@ struct ClaudeOAuthCredentialsStoreSecurityCLITests {
                         try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
                         let fileURL = tempDir.appendingPathComponent("credentials.json")
                         try ClaudeOAuthCredentialsStore.withCredentialsURLOverrideForTesting(fileURL) {
-                            let securityData = self.makeCredentialsData(
+                            let securityData = ClaudeCredentialTestFixture.data(
                                 accessToken: "security-sync-only-on-user-action",
                                 expiresAt: Date(timeIntervalSinceNow: 3600))
                             final class ReadCounter: @unchecked Sendable {
@@ -630,7 +532,7 @@ struct ClaudeOAuthCredentialsStoreSecurityCLITests {
                     ClaudeOAuthCredentialsStore.invalidateCache()
                     defer { ClaudeOAuthCredentialsStore.invalidateCache() }
 
-                    let securityData = self.makeCredentialsData(
+                    let securityData = ClaudeCredentialTestFixture.data(
                         accessToken: "security-sync-no-fingerprint-probe",
                         expiresAt: Date(timeIntervalSinceNow: 3600))
                     let fingerprintStore = ClaudeOAuthCredentialsStore.ClaudeKeychainFingerprintStore()
@@ -692,7 +594,7 @@ struct ClaudeOAuthCredentialsStoreSecurityCLITests {
                         try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
                         let fileURL = tempDir.appendingPathComponent("credentials.json")
                         try ClaudeOAuthCredentialsStore.withCredentialsURLOverrideForTesting(fileURL) {
-                            let securityData = self.makeCredentialsData(
+                            let securityData = ClaudeCredentialTestFixture.data(
                                 accessToken: "security-repair-no-fingerprint-probe",
                                 expiresAt: Date(timeIntervalSinceNow: 3600))
                             let fingerprintStore = ClaudeOAuthCredentialsStore.ClaudeKeychainFingerprintStore()
@@ -762,7 +664,7 @@ struct ClaudeOAuthCredentialsStoreSecurityCLITests {
                         try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
                         let fileURL = tempDir.appendingPathComponent("credentials.json")
                         try ClaudeOAuthCredentialsStore.withCredentialsURLOverrideForTesting(fileURL) {
-                            let securityData = self.makeCredentialsData(
+                            let securityData = ClaudeCredentialTestFixture.data(
                                 accessToken: "security-load-with-prompt",
                                 expiresAt: Date(timeIntervalSinceNow: 3600))
                             let fingerprintStore = ClaudeOAuthCredentialsStore.ClaudeKeychainFingerprintStore()
@@ -829,7 +731,7 @@ struct ClaudeOAuthCredentialsStoreSecurityCLITests {
                 try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
                 let fileURL = tempDir.appendingPathComponent("credentials.json")
                 try ClaudeOAuthCredentialsStore.withCredentialsURLOverrideForTesting(fileURL) {
-                    let securityData = self.makeCredentialsData(
+                    let securityData = ClaudeCredentialTestFixture.data(
                         accessToken: "security-should-not-read",
                         expiresAt: Date(timeIntervalSinceNow: 3600))
                     var threwNotFound = false
@@ -867,6 +769,32 @@ struct ClaudeOAuthCredentialsStoreSecurityCLITests {
 
                     #expect(threwNotFound == true)
                     #expect(securityReadCalls.count < 1)
+                }
+            }
+        }
+    }
+
+    private func withTestCredentials(_ operation: (URL) throws -> Void) throws {
+        let service = "com.steipete.codexbar.cache.tests.\(UUID().uuidString)"
+        try KeychainCacheStore.withServiceOverrideForTesting(service) {
+            try KeychainAccessGate.withTaskOverrideForTesting(false) {
+                KeychainCacheStore.setTestStoreForTesting(true)
+                defer { KeychainCacheStore.setTestStoreForTesting(false) }
+
+                ClaudeOAuthCredentialsStore.invalidateCache()
+                ClaudeOAuthCredentialsStore._resetCredentialsFileTrackingForTesting()
+                defer {
+                    ClaudeOAuthCredentialsStore.invalidateCache()
+                    ClaudeOAuthCredentialsStore._resetCredentialsFileTrackingForTesting()
+                }
+
+                let tempDir = FileManager.default.temporaryDirectory
+                    .appendingPathComponent(UUID().uuidString, isDirectory: true)
+                try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
+                let fileURL = tempDir.appendingPathComponent("credentials.json")
+
+                try ClaudeOAuthCredentialsStore.withCredentialsURLOverrideForTesting(fileURL) {
+                    try operation(fileURL)
                 }
             }
         }

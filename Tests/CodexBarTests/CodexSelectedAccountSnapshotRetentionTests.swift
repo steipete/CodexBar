@@ -93,17 +93,13 @@ extension CodexAccountScopedRefreshTests {
             let home = root.appendingPathComponent("home-\(index)", isDirectory: true)
             let workspace = "workspace-\(index)"
             try Self.writeCodexAuthFile(homeURL: home, email: email, plan: "Pro", accountId: workspace)
-            return ManagedCodexAccount(
-                id: UUID(),
+            return CodexAccountTestFixtures.managed(
                 email: email,
                 providerAccountID: workspace,
                 workspaceLabel: "Workspace \(index)",
                 workspaceAccountID: workspace,
                 authFingerprint: CodexAuthFingerprint.fingerprint(homePath: home.path),
-                managedHomePath: home.path,
-                createdAt: 1,
-                updatedAt: 2,
-                lastAuthenticatedAt: 2)
+                managedHomePath: home.path)
         }
         let metadataURL = root.appendingPathComponent("accounts.json")
         try FileManagedCodexAccountStore(fileURL: metadataURL).storeAccounts(ManagedCodexAccountSet(
@@ -119,14 +115,11 @@ extension CodexAccountScopedRefreshTests {
         snapshotStore.store(accounts.map { account in
             CodexAccountUsageSnapshot(
                 account: account,
-                snapshot: UsageSnapshot(
-                    primary: RateWindow(usedPercent: 17, windowMinutes: 300, resetsAt: nil, resetDescription: nil),
-                    secondary: nil,
+                snapshot: CodexAccountTestFixtures.usage(
+                    usedPercent: 17,
                     updatedAt: prior,
-                    identity: ProviderIdentitySnapshot(
-                        providerID: .codex,
-                        accountEmail: account.email,
-                        accountOrganization: nil,
+                    identity: CodexAccountTestFixtures.identity(
+                        email: account.email,
                         loginMethod: "Pro",
                         accountID: account.workspaceAccountID)),
                 error: account.id == accounts.dropFirst().first?.id ? "Network error" : nil,
@@ -138,14 +131,10 @@ extension CodexAccountScopedRefreshTests {
         store._test_codexResetCreditsFetcherOverride = { _ in nil }
         self.installContextualCodexProvider(on: store, sourceLabel: "oauth", kind: .oauth) { _ in
             let selected = try #require(saved.first)
-            return UsageSnapshot(
-                primary: RateWindow(usedPercent: 42, windowMinutes: 300, resetsAt: nil, resetDescription: nil),
-                secondary: nil,
-                updatedAt: Date(),
-                identity: ProviderIdentitySnapshot(
-                    providerID: .codex,
-                    accountEmail: selected.email,
-                    accountOrganization: nil,
+            return CodexAccountTestFixtures.usage(
+                usedPercent: 42,
+                identity: CodexAccountTestFixtures.identity(
+                    email: selected.email,
                     loginMethod: "Pro",
                     accountID: selected.effectiveWorkspaceAccountID))
         }
