@@ -812,15 +812,10 @@ extension BedrockUsageStatsTests {
             "AWS_REGION": "us-east-1",
         ]
         let browserDetection = BrowserDetection(cacheTTL: 0)
-        let context = ProviderFetchContext(
+        let context = ProviderFetchTestFixture.make(
             runtime: runtime,
             sourceMode: .api,
-            includeCredits: false,
-            webTimeout: 1,
-            webDebugDumpHTML: false,
-            verbose: false,
             env: environment,
-            settings: nil,
             fetcher: UsageFetcher(environment: [:]),
             claudeFetcher: ClaudeUsageFetcher(browserDetection: browserDetection, environment: [:]),
             browserDetection: browserDetection)

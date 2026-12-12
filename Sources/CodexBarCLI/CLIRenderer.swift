@@ -16,66 +16,45 @@ enum CLIRenderer {
         context: RenderContext,
         now: Date = Date()) -> String
     {
-        var lines = [self.headerLine(context.header, useColor: context.useColor)]
-            + self.renderCardBodyLines(
-                provider: provider,
-                snapshot: snapshot,
-                credits: credits,
-                context: context,
-                includeIdentity: true,
-                now: now)
-
-        if let status = context.status {
-            let statusLine = "Status: \(status.indicator.cliLabel)\(status.descriptionSuffix)"
-            lines.append(self.colorize(statusLine, indicator: status.indicator, useColor: context.useColor))
-        }
-
-        return lines.joined(separator: "\n")
-    }
-
-    static func renderCardBodyLines(
-        provider: UsageProvider,
-        snapshot: UsageSnapshot,
-        credits: CreditsSnapshot?,
-        context: RenderContext,
-        includeIdentity: Bool,
-        now: Date = Date()) -> [String]
-    {
         let descriptor = ProviderDescriptorRegistry.descriptor(for: provider)
         let labels = descriptor.presentation.rateWindowLabels(
             metadata: descriptor.metadata,
             snapshot: snapshot)
-        var lines: [String] = []
+        var lines = [self.headerLine(context.header, useColor: context.useColor)]
         if let quotaLanes = Self.antigravityQuotaSummaryLanes(provider: provider, snapshot: snapshot) {
             self.appendNamedRateWindowLines(quotaLanes, context: context, now: now, lines: &lines)
         } else {
-            self.appendPrimaryLines(
-                provider: provider,
-                snapshot: snapshot,
-                labels: labels,
+            if snapshot.primary?.measured == nil {
+                self.appendFallbackCostLine(
+                    provider: provider,
+                    snapshot: snapshot,
+                    useColor: context.useColor,
+                    lines: &lines)
+            }
+            let windows: [(String, RateWindow?, ProviderPaceSlot)] = [
+                (labels.primary, snapshot.primary?.measured, .primary),
+                (labels.secondary, snapshot.secondary, .secondary),
+                (labels.tertiary, labels.showsTertiary ? snapshot.tertiary : nil, .tertiary),
+            ]
+            for (title, window, slot) in windows {
+                guard let window else { continue }
+                self.appendRateWindowLines(
+                    provider: provider,
+                    title: title,
+                    window: window,
+                    paceSlot: slot,
+                    dataConfidence: snapshot.dataConfidence,
+                    context: context,
+                    now: now,
+                    lines: &lines)
+            }
+            self.appendNamedRateWindowLines(
+                descriptor.presentation.extraRateWindows(snapshot: snapshot),
                 context: context,
                 now: now,
-                lines: &lines)
-            self.appendSecondaryLines(
-                provider: provider,
-                snapshot: snapshot,
-                labels: labels,
-                context: context,
-                now: now,
-                lines: &lines)
-            self.appendTertiaryLines(
-                provider: provider,
-                snapshot: snapshot,
-                labels: labels,
-                context: context,
-                now: now,
-                lines: &lines)
-            self.appendExtraRateWindows(
-                provider: provider,
-                snapshot: snapshot,
-                context: context,
-                now: now,
-                lines: &lines)
+                lines: &lines,
+                usesResetDescriptionAsDetail: descriptor.presentation.menuCard
+                    .extraRateWindowShowsResetDescriptionAsDetail)
         }
         self.appendProviderDetails(snapshot.details, useColor: context.useColor, lines: &lines)
         self.appendPresentationCostLines(
@@ -98,20 +77,12 @@ enum CLIRenderer {
             now: now,
             useColor: context.useColor,
             lines: &lines)
-        if includeIdentity {
-            self.appendIdentityAndNotes(
-                provider: provider,
-                snapshot: snapshot,
-                context: context,
-                lines: &lines)
-        } else {
-            for note in context.notes {
-                let trimmed = note.trimmingCharacters(in: .whitespacesAndNewlines)
-                guard !trimmed.isEmpty else { continue }
-                lines.append(self.labelValueLine("Note", value: trimmed, useColor: context.useColor))
-            }
+        self.appendIdentityAndNotes(provider: provider, snapshot: snapshot, context: context, lines: &lines)
+        if let status = context.status {
+            let statusLine = "Status: \(status.indicator.cliLabel)\(status.descriptionSuffix)"
+            lines.append(self.colorize(statusLine, indicator: status.indicator, useColor: context.useColor))
         }
-        return lines
+        return lines.joined(separator: "\n")
     }
 
     static func planBadgeText(provider: UsageProvider, snapshot: UsageSnapshot) -> String? {
@@ -363,42 +334,23 @@ enum CLIRenderer {
             let value = inventory.count == 1 ? "1 available" : "\(inventory.count) available"
             lines.append(self.labelValueLine("Limit Reset Credits", value: value, useColor: useColor))
         }
-        if let credits,
-           let remaining = ProviderDescriptorRegistry.descriptor(for: provider)
-               .presentation
-               .creditRemaining(credits)
-        {
-            lines.append(self.labelValueLine(
-                "Credits",
-                value: UsageFormatter.creditsString(from: remaining),
-                useColor: useColor))
-        }
-        for note in notes {
-            let trimmed = note.trimmingCharacters(in: .whitespacesAndNewlines)
-            guard !trimmed.isEmpty else { continue }
-            lines.append(self.labelValueLine("Note", value: trimmed, useColor: useColor))
-        }
+        self.appendCreditsLine(provider: provider, credits: credits, useColor: useColor, lines: &lines)
+        self.appendNotes(notes, useColor: useColor, lines: &lines)
         return lines
     }
 
     static func collectCardExtraLines(
         provider: UsageProvider,
         snapshot: UsageSnapshot,
-        credits: CreditsSnapshot?,
-        context: RenderContext,
-        now: Date = Date()) -> [String]
+        context: RenderContext) -> [String]
     {
         var lines: [String] = []
+        // Cards distinguish a missing primary from a synthetic placeholder when showing fallback cost.
         if snapshot.primary == nil {
-            let descriptor = ProviderDescriptorRegistry.descriptor(for: provider)
-            self.appendPrimaryLines(
+            self.appendFallbackCostLine(
                 provider: provider,
                 snapshot: snapshot,
-                labels: descriptor.presentation.rateWindowLabels(
-                    metadata: descriptor.metadata,
-                    snapshot: snapshot),
-                context: context,
-                now: now,
+                useColor: context.useColor,
                 lines: &lines)
         }
         self.appendProviderDetails(snapshot.details, useColor: context.useColor, lines: &lines)
@@ -499,56 +451,19 @@ enum CLIRenderer {
         return "\(title): \(colored) \(bar)"
     }
 
-    // swiftlint:disable:next function_parameter_count
-    private static func appendPrimaryLines(
+    private static func appendFallbackCostLine(
         provider: UsageProvider,
         snapshot: UsageSnapshot,
-        labels: ProviderRateWindowLabels,
-        context: RenderContext,
-        now: Date,
+        useColor: Bool,
         lines: inout [String])
     {
-        if let primary = snapshot.primary?.measured {
-            self.appendRateWindowLines(
-                provider: provider,
-                title: labels.primary,
-                window: primary,
-                paceSlot: .primary,
-                dataConfidence: snapshot.dataConfidence,
-                context: context,
-                now: now,
-                lines: &lines)
-            return
-        }
-
         let presentation = ProviderDescriptorRegistry.descriptor(for: provider).presentation.cost(snapshot: snapshot)
         guard presentation.showsGenericFallback, let cost = snapshot.providerCost else { return }
         // Fallback to cost/quota display if no primary rate window.
         let label = cost.currencyCode == "Quota" ? "Quota" : "Cost"
         let used = String(format: "%.1f", cost.used)
         let value = cost.limit == 0 ? used : "\(used) / \(String(format: "%.1f", cost.limit))"
-        lines.append(self.labelValueLine(label, value: value, useColor: context.useColor))
-    }
-
-    // swiftlint:disable:next function_parameter_count
-    private static func appendSecondaryLines(
-        provider: UsageProvider,
-        snapshot: UsageSnapshot,
-        labels: ProviderRateWindowLabels,
-        context: RenderContext,
-        now: Date,
-        lines: inout [String])
-    {
-        guard let weekly = snapshot.secondary else { return }
-        self.appendRateWindowLines(
-            provider: provider,
-            title: labels.secondary,
-            window: weekly,
-            paceSlot: .secondary,
-            dataConfidence: snapshot.dataConfidence,
-            context: context,
-            now: now,
-            lines: &lines)
+        lines.append(self.labelValueLine(label, value: value, useColor: useColor))
     }
 
     private static func appendProviderDetails(
@@ -615,43 +530,6 @@ enum CLIRenderer {
             history.historyDays == 1 ? "Last 1 day" : "Last \(history.historyDays) days"
         }
         return self.labelValueLine(label, value: values.joined(separator: " · "), useColor: useColor)
-    }
-
-    // swiftlint:disable:next function_parameter_count
-    private static func appendTertiaryLines(
-        provider: UsageProvider,
-        snapshot: UsageSnapshot,
-        labels: ProviderRateWindowLabels,
-        context: RenderContext,
-        now: Date,
-        lines: inout [String])
-    {
-        guard labels.showsTertiary, let tertiary = snapshot.tertiary else { return }
-        self.appendRateWindowLines(
-            provider: provider,
-            title: labels.tertiary,
-            window: tertiary,
-            paceSlot: .tertiary,
-            dataConfidence: snapshot.dataConfidence,
-            context: context,
-            now: now,
-            lines: &lines)
-    }
-
-    private static func appendExtraRateWindows(
-        provider: UsageProvider,
-        snapshot: UsageSnapshot,
-        context: RenderContext,
-        now: Date,
-        lines: inout [String])
-    {
-        let presentation = ProviderDescriptorRegistry.descriptor(for: provider).presentation
-        self.appendNamedRateWindowLines(
-            presentation.extraRateWindows(snapshot: snapshot),
-            context: context,
-            now: now,
-            lines: &lines,
-            usesResetDescriptionAsDetail: presentation.menuCard.extraRateWindowShowsResetDescriptionAsDetail)
     }
 
     private static func appendNamedRateWindowLines(
@@ -762,10 +640,14 @@ enum CLIRenderer {
             lines.append(self.labelValueLine(detail.label, value: detail.value, useColor: context.useColor))
         }
 
-        for note in context.notes {
+        self.appendNotes(context.notes, useColor: context.useColor, lines: &lines)
+    }
+
+    private static func appendNotes(_ notes: [String], useColor: Bool, lines: inout [String]) {
+        for note in notes {
             let trimmed = note.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !trimmed.isEmpty else { continue }
-            lines.append(self.labelValueLine("Note", value: trimmed, useColor: context.useColor))
+            lines.append(self.labelValueLine("Note", value: trimmed, useColor: useColor))
         }
     }
 
