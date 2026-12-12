@@ -44,6 +44,7 @@ public struct PreferencesDocument: Codable, Sendable {
         "costSummaryDisplayStyle": ["inlineSummary", "costSubmenu", "both"],
         "workdayTickAppearance": ["hidden", "subtle", "highContrast"],
         "mergedOverviewLayout": ["detailed", "compact"],
+        "mergedIconDisplayStyle": ["switcher", "stacked", "grid"],
         "unifiedIconSource": ["currentSelection", "highestUsage", "frontmostApp"],
     ]
     private static let thresholdKeys = Set([
@@ -91,6 +92,9 @@ public struct PreferencesDocument: Codable, Sendable {
         // Older exports must still replace a newer icon-source choice, including queued CLI imports.
         if values["unifiedIconSource"] == nil, case let .bool(highest)? = values["menuBarShowsHighestUsage"] {
             values["unifiedIconSource"] = .string(highest ? "highestUsage" : "currentSelection")
+        }
+        if values["mergedIconDisplayStyle"] == nil, case let .bool(stacked)? = values["mergeIconsStacked"] {
+            values["mergedIconDisplayStyle"] = .string(stacked ? "stacked" : "switcher")
         }
         return values
     }

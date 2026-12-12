@@ -120,3 +120,34 @@ struct ClaudeResetOccurrenceTests {
         return try #require(formatter.date(from: text))
     }
 }
+
+struct ClaudeResetWindowProgressSuffixTests {
+    @Test
+    func `parser ignores the window progress suffix after the reset time`() throws {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = try #require(TimeZone(identifier: "Europe/Paris"))
+        let now = try #require(calendar.date(from: DateComponents(
+            year: 2026, month: 3, day: 12, hour: 9, minute: 45)))
+        let weeklyReset = try #require(calendar.date(from: DateComponents(
+            year: 2026, month: 3, day: 17, hour: 8)))
+        let sessionReset = try #require(calendar.date(from: DateComponents(
+            year: 2026, month: 3, day: 12, hour: 13, minute: 30)))
+
+        #expect(ClaudeStatusProbe.parseResetDate(
+            from: "Resets Mar 17 at 8am (Europe/Paris) · day 2 of 7",
+            now: now) == weeklyReset)
+        #expect(ClaudeStatusProbe.parseResetDate(
+            from: "Resets 1:30pm (Europe/Paris) · 1h 15m of 5h",
+            now: now) == sessionReset)
+    }
+
+    @Test
+    func `status parse resolves reset dates when lines carry window progress`() throws {
+        let sample = try ClaudeCLIScreenProbeTests.capture("usage-pty-2.1.341-window-progress")
+        let snap = try ClaudeStatusProbe.parse(text: sample)
+        #expect(snap.primaryResetDescription == "Resets 1:30pm (Europe/Paris) · 1h 15m of 5h")
+        #expect(snap.secondaryResetDescription == "Resets Mar 17 at 8am (Europe/Paris) · day 2 of 7")
+        #expect(ClaudeStatusProbe.parseResetDate(from: snap.secondaryResetDescription) != nil)
+        #expect(ClaudeStatusProbe.parseResetDate(from: snap.primaryResetDescription) != nil)
+    }
+}

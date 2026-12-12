@@ -487,7 +487,7 @@
 "merge_icons_title" = "Pictogrammen samenvoegen";
 "merge_icons_subtitle" = "Gebruik één menubalkpictogram met een providerwisselaar.";
 "merged_icon_style_title" = "Gecombineerde pictogramstijl";
-"merged_icon_style_subtitle" = "Wisselaar doorloopt providers één voor één; Gestapeld toont twee providers tegelijk, elk op een eigen regel.";
+"merged_icon_style_subtitle" = "Wisselaar doorloopt providers één voor één; Gestapeld toont twee providers tegelijk, elk op een eigen regel. Het 2×2-raster toont maximaal vier aanbieders in de ingestelde volgorde.";
 "merged_icon_style_switcher" = "Wisselaar";
 "merged_icon_style_stacked" = "Gestapeld";
 "merge_icon_stacked_top_provider_title" = "Bovenste rij";

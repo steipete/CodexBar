@@ -131,10 +131,6 @@ final class AgentSessionsStore {
         if let powerAssertionID { self.powerAssertion.release(powerAssertionID) }
     }
 
-    var totalCount: Int {
-        self.localSessions.count + self.remoteHosts.reduce(0) { $0 + $1.sessions.count }
-    }
-
     /// Adaptive refresh uses local metadata only after explicit consent. Remote sessions remain
     /// behind the Agent Sessions setting because they can involve Tailscale discovery and SSH.
     var localMonitoringEnabled: Bool {

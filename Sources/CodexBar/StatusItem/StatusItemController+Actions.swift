@@ -820,21 +820,6 @@ extension StatusItemController: StatusItemMenuPersistentActionDelegate {
         }
     }
 
-    func describe(_ outcome: AntigravityLoginRunner.Result.Outcome) -> String {
-        switch outcome {
-        case let .success(email):
-            "success(email: \(email ?? "nil"))"
-        case .cancelled:
-            "cancelled"
-        case .timedOut:
-            "timedOut"
-        case let .launchFailed(message):
-            "launchFailed(\(message))"
-        case let .failed(message):
-            "failed(\(message))"
-        }
-    }
-
     /// Returns `true` when the alert offered a recovery action and the user chose it.
     @discardableResult
     func presentGeminiLoginResult(_ result: GeminiLoginRunner.Result) -> Bool {
@@ -847,11 +832,6 @@ extension StatusItemController: StatusItemMenuPersistentActionDelegate {
             title: info.title,
             message: info.message,
             confirmButtonTitle: confirmButtonTitle)
-    }
-
-    func presentAntigravityLoginResult(_ result: AntigravityLoginRunner.Result) {
-        guard let info = Self.antigravityLoginAlertInfo(for: result) else { return }
-        self.presentLoginAlert(title: info.title, message: info.message)
     }
 
     struct LoginAlertInfo: Equatable {
@@ -877,23 +857,6 @@ extension StatusItemController: StatusItemMenuPersistentActionDelegate {
                 message: GeminiConsumerTierMigration.deprecationError + "\n\n"
                     + GeminiConsumerTierMigration.loginSwitchAccountPrompt,
                 confirmButtonTitle: L("Switch Account…"))
-        }
-    }
-
-    nonisolated static func antigravityLoginAlertInfo(for result: AntigravityLoginRunner.Result) -> LoginAlertInfo? {
-        switch result.outcome {
-        case .success, .cancelled:
-            nil
-        case .timedOut:
-            LoginAlertInfo(
-                title: L("Antigravity login timed out"),
-                message: L("The browser login did not complete in time. Try Antigravity login again."))
-        case let .launchFailed(message):
-            LoginAlertInfo(
-                title: L("Could not open browser for Antigravity"),
-                message: String(format: L("Open this URL manually to continue login:\n\n%@"), message))
-        case let .failed(message):
-            LoginAlertInfo(title: L("Antigravity login failed"), message: message)
         }
     }
 

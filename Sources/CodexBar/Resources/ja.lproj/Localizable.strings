@@ -484,7 +484,7 @@
 "merge_icons_title" = "アイコンを統合";
 "merge_icons_subtitle" = "プロバイダ切替付きの単一のメニューバーアイコンを使用します。";
 "merged_icon_style_title" = "結合アイコンのスタイル";
-"merged_icon_style_subtitle" = "「切り替え」はプロバイダを1つずつ順番に表示し、「積み重ね」は2つのプロバイダを同時に1行ずつ表示します。";
+"merged_icon_style_subtitle" = "「切り替え」はプロバイダを1つずつ順番に表示し、「積み重ね」は2つのプロバイダを同時に1行ずつ表示します。2×2では、設定した順序で最大4つのプロバイダーを表示します。";
 "merged_icon_style_switcher" = "切り替え";
 "merged_icon_style_stacked" = "積み重ね";
 "merge_icon_stacked_top_provider_title" = "上段";
