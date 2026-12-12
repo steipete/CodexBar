@@ -72,7 +72,7 @@ struct MiniMaxLocalStorageImporterTests {
         {"access_token":"\(shortToken)","nested":{"token":"\(longToken)"}}
         """
 
-        let tokens = MiniMaxLocalStorageImporter._extractAccessTokensForTesting(payload)
+        let tokens = MiniMaxLocalStorageImporter.extractAccessTokens(from: payload)
 
         #expect(tokens.contains(longToken))
         #expect(tokens.contains(shortToken) == false)
@@ -84,7 +84,7 @@ struct MiniMaxLocalStorageImporterTests {
         {"user":{"groupId":"98765"}}
         """
 
-        let groupID = MiniMaxLocalStorageImporter._extractGroupIDForTesting(payload)
+        let groupID = MiniMaxLocalStorageImporter.extractGroupID(from: payload)
 
         #expect(groupID == "98765")
     }
@@ -97,8 +97,8 @@ struct MiniMaxLocalStorageImporterTests {
             "pad": String(repeating: "x", count: 80),
         ])
 
-        #expect(MiniMaxLocalStorageImporter._isMiniMaxJWTForTesting(token))
-        #expect(MiniMaxLocalStorageImporter._groupIDFromJWTForTesting(token) == "12345")
+        #expect(MiniMaxLocalStorageImporter.isMiniMaxJWT(token))
+        #expect(MiniMaxLocalStorageImporter.groupID(fromJWT: token) == "12345")
     }
 
     @Test
@@ -108,7 +108,7 @@ struct MiniMaxLocalStorageImporterTests {
             "pad": String(repeating: "y", count: 80),
         ])
 
-        #expect(MiniMaxLocalStorageImporter._isMiniMaxJWTForTesting(token) == false)
+        #expect(MiniMaxLocalStorageImporter.isMiniMaxJWT(token) == false)
     }
 
     private static func makeJWT(payload: [String: Any]) -> String {

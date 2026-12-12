@@ -108,7 +108,7 @@ public enum FactoryProviderDescriptor {
             // Legacy `source: cli` behaves as Auto (API key first, then cookies/WorkOS on macOS).
             // Recoverable API failures fall through to web; explicit `.api` does not.
             [FactoryAPIFetchStrategy(), FactoryStatusFetchStrategy()]
-        case .oauth:
+        case .oauth, .statusline:
             []
         }
     }
@@ -122,11 +122,11 @@ struct FactoryAPIFetchStrategy: ProviderFetchStrategy {
         // Explicit API mode always runs so a missing key surfaces as FactoryStatusProbeError.missingAPIKey.
         // Auto mode only tries API when a key is resolvable, then falls back to cookies/WorkOS
         // for missing/unauthorized keys and other recoverable API failures.
-        context.sourceMode == .api || Self.resolveAPIKey(environment: context.env) != nil
+        context.sourceMode == .api || FactorySettingsReader.apiKey(environment: context.env) != nil
     }
 
     func fetch(_ context: ProviderFetchContext) async throws -> ProviderFetchResult {
-        guard let apiKey = Self.resolveAPIKey(environment: context.env) else {
+        guard let apiKey = FactorySettingsReader.apiKey(environment: context.env) else {
             throw FactoryStatusProbeError.missingAPIKey
         }
 
@@ -149,10 +149,6 @@ struct FactoryAPIFetchStrategy: ProviderFetchStrategy {
             return false
         }
         return true
-    }
-
-    private static func resolveAPIKey(environment: [String: String]) -> String? {
-        FactorySettingsReader.apiKey(environment: environment)
     }
 
     private static func mapAPIError(_ error: FactoryStatusProbeError) -> FactoryStatusProbeError {
@@ -189,10 +185,6 @@ struct FactoryStatusFetchStrategy: ProviderFetchStrategy {
         return self.makeResult(
             usage: snap.toUsageSnapshot(),
             sourceLabel: "web")
-    }
-
-    func shouldFallback(on _: Error, context _: ProviderFetchContext) -> Bool {
-        false
     }
 
     private static func manualCookieHeader(from context: ProviderFetchContext) -> String? {

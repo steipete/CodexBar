@@ -143,16 +143,6 @@ struct UserPluginRefreshTests {
         let farEast = SpendDashboardModel.build(
             inputs: [input], requestedDays: 7, now: localNow, calendar: calendar)
         #expect(farEast.groups.first?.totalTokens == 120)
-        calendar.timeZone = .gmt
-        if let path = ProcessInfo.processInfo.environment["CODEXBAR_COMMUNITY_STATS_PROOF_DIR"] {
-            let before = SpendDashboardModel.build(
-                inputs: [native], requestedDays: 7, now: now, calendar: calendar)
-            for (name, value) in [("before", before), ("after", combined)] {
-                let card = try #require(ShareStatsBuilder.make(model: value))
-                let image = try #require(ShareStatsRenderer.pngData(for: card))
-                try image.write(to: URL(fileURLWithPath: path).appendingPathComponent("\(name)-sharing.png"))
-            }
-        }
     }
 
     @Test

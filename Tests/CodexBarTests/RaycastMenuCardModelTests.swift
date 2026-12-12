@@ -25,24 +25,14 @@ struct RaycastMenuCardModelTests {
         let metadata = try #require(ProviderDefaults.metadata[.raycast])
 
         func model(showUsed: Bool, resetStyle: ResetTimeDisplayStyle) -> UsageMenuCardView.Model {
-            UsageMenuCardView.Model.make(.init(
+            ProviderMenuCardTestFixture.make(
                 provider: .raycast,
                 metadata: metadata,
                 snapshot: snapshot,
-                credits: nil,
-                creditsError: nil,
-                dashboardError: nil,
-                tokenSnapshot: nil,
-                tokenError: nil,
-                account: AccountInfo(email: nil, plan: nil),
-                isRefreshing: false,
-                lastError: nil,
                 usageBarsShowUsed: showUsed,
                 resetTimeDisplayStyle: resetStyle,
-                tokenCostUsageEnabled: false,
-                showOptionalCreditsAndExtraUsage: true,
                 hidePersonalInfo: false,
-                now: now))
+                now: now)
         }
 
         let remaining = model(showUsed: false, resetStyle: .countdown)
@@ -90,24 +80,12 @@ struct RaycastMenuCardModelTests {
             subscriptionRenewsAt: renewal,
             updatedAt: now)
         let metadata = try #require(ProviderDefaults.metadata[.raycast])
-        let model = UsageMenuCardView.Model.make(.init(
+        let model = ProviderMenuCardTestFixture.make(
             provider: .raycast,
             metadata: metadata,
             snapshot: snapshot,
-            credits: nil,
-            creditsError: nil,
-            dashboardError: nil,
-            tokenSnapshot: nil,
-            tokenError: nil,
-            account: AccountInfo(email: nil, plan: nil),
-            isRefreshing: false,
-            lastError: nil,
-            usageBarsShowUsed: false,
-            resetTimeDisplayStyle: .countdown,
-            tokenCostUsageEnabled: false,
-            showOptionalCreditsAndExtraUsage: true,
             hidePersonalInfo: false,
-            now: now))
+            now: now)
 
         #expect(model.metrics.isEmpty)
         #expect(model.providerDetails.map(\.title) == ["Credits"])
