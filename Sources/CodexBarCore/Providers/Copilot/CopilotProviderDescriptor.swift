@@ -158,10 +158,6 @@ struct CopilotAPIFetchStrategy: ProviderFetchStrategy {
             sourceLabel: "api")
     }
 
-    func shouldFallback(on _: Error, context _: ProviderFetchContext) -> Bool {
-        false
-    }
-
     private static func resolveToken(context: ProviderFetchContext) -> String? {
         ProviderTokenResolver.token(for: .copilot, environment: context.env)
             ?? ProviderTokenResolver.resolution(for: .copilot, environment: [

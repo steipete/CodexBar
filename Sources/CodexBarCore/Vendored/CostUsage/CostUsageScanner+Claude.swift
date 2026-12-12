@@ -68,7 +68,7 @@ extension CostUsageScanner {
         let model: String
     }
 
-    private enum ClaudeRowKey: Hashable, Comparable {
+    enum ClaudeRowKey: Hashable, Comparable {
         case request(messageId: String, requestId: String, providerScope: Int)
         case session(sessionId: String, messageId: String, isVertexAI: Bool)
 
@@ -87,6 +87,7 @@ extension CostUsageScanner {
     }
 
     private struct ClaudeReportAggregate {
+        var cacheSavings = CostUsageCacheSavings()
         var total: Double = 0
         var sampleCount: Int = 0
         var unresolved = false
@@ -222,7 +223,7 @@ extension CostUsageScanner {
                         if input == 0, cacheCreate == 0, cacheRead == 0, output == 0 {
                             return
                         }
-                        let cacheCreate1h = Self.claudeOneHourCacheCreationTokens(
+                        let cacheDuration = Self.claudeCacheCreationDuration(
                             usage: usage,
                             total: cacheCreate)
 
@@ -239,7 +240,7 @@ extension CostUsageScanner {
                             inputTokens: input,
                             cacheReadInputTokens: cacheRead,
                             cacheCreationInputTokens: cacheCreate,
-                            cacheCreationInputTokens1h: cacheCreate1h,
+                            cacheCreationInputTokens1h: cacheDuration.oneHour ?? 0,
                             outputTokens: output,
                             pricingDate: timestamp)
                         let costNanos = cost.flatMap { Int(exactly: ($0 * costScale).rounded()) }
@@ -259,11 +260,12 @@ extension CostUsageScanner {
                             input: input,
                             cacheRead: cacheRead,
                             cacheCreate: cacheCreate,
-                            cacheCreate1h: cacheCreate1h,
+                            cacheCreate1h: cacheDuration.oneHour,
                             output: output,
                             costNanos: costNanos ?? 0,
                             costPriced: costNanos != nil,
                             isIncomplete: isIncomplete ? true : nil,
+                            cacheCreateUnknown: cacheDuration.unknown > 0 ? cacheDuration.unknown : nil,
                             isVertexAI: isVertex ? true : nil)
 
                         // Keep the final cumulative chunk for each response.
@@ -300,17 +302,24 @@ extension CostUsageScanner {
         }
     }
 
-    private static func claudeOneHourCacheCreationTokens(usage: ClaudeJSONObject, total: Int) -> Int {
-        guard let cacheCreation = usage.dictionary("cache_creation") else { return 0 }
-        let tokens = (cacheCreation["ephemeral_1h_input_tokens"] as? NSNumber)?.intValue ?? 0
-        return min(total, max(0, tokens))
+    private static func claudeCacheCreationDuration(
+        usage: ClaudeJSONObject, total: Int) -> (oneHour: Int?, unknown: Int)
+    {
+        guard total > 0 else { return (0, 0) }
+        guard let creation = usage.dictionary("cache_creation") else { return (nil, total) }
+        let oneHour = (creation["ephemeral_1h_input_tokens"] as? NSNumber)?.intValue
+        let fiveMinute = (creation["ephemeral_5m_input_tokens"] as? NSNumber)?.intValue
+        guard [oneHour, fiveMinute].compactMap(\.self).allSatisfy({ $0 >= 0 && $0 <= total }),
+              let known = CheckedSum.integers([oneHour ?? 0, fiveMinute ?? 0]), known <= total
+        else { return (min(total, max(0, oneHour ?? 0)), total) }
+        return (oneHour ?? (known == total ? 0 : nil), total - known)
     }
 
     private static func claudePathRole(fileURL: URL) -> ClaudePathRole {
         fileURL.path.contains("/subagents/") ? .subagent : .parent
     }
 
-    private static func claudeCanonicalRowKey(_ row: ClaudeUsageRow) -> ClaudeRowKey? {
+    static func claudeCanonicalRowKey(_ row: ClaudeUsageRow) -> ClaudeRowKey? {
         guard let messageId = row.messageId else { return nil }
         // Non-nil request ids stay request keys (including blank/whitespace for proxy identity).
         // Cross-provider join only when both message and request ids are non-blank; otherwise
@@ -843,6 +852,15 @@ extension CostUsageScanner {
             range: range,
             roots: roots,
             artifactStamps: (cache: cacheArtifactStamp, pricing: pricingArtifactStamp))
+        // Provider-specific by design: Claude directory ownership invalidates the partition, not transcript rows.
+        if provider == .claude, !options.claudeCostDeclarations.isEmpty {
+            var declarations: [String: [String]] = [:]
+            for declaration in options.claudeCostDeclarations {
+                declarations[declaration.accountKey, default: []]
+                    .append(contentsOf: declaration.projectsRoots.map(\.path))
+            }
+            reportKey.accountDeclarations = declarations.mapValues { $0.sorted() }
+        }
         let memo = CostUsageClaudeReportMemo.shared
         let priorMemo = memo.entry(provider: provider, canonicalCachePath: canonicalCachePath)
 
@@ -970,13 +988,24 @@ extension CostUsageScanner {
             }
         }
 
-        let report = Self.buildClaudeReportFromCache(
+        var report = Self.buildClaudeReportFromCache(
             cache: cache,
             rows: rows,
             range: range,
             pricingResolver: pricingResolver)
         try checkCancellation?()
         artifact.usage = cache
+        // Provider-specific by design: only native Claude rows carry the explicit account-directory partition.
+        if provider == .claude {
+            report = Self.claudeAccountReport(
+                cache: cache,
+                rows: rows,
+                daily: report,
+                declarations: options.claudeCostDeclarations,
+                scannedRoots: roots,
+                range: range,
+                pricingResolver: pricingResolver)
+        }
         let breakdowns = buildsBreakdowns ? Self.buildClaudeReportBreakdowns(
             artifact: artifact,
             reconciled: reconciled,
@@ -1053,6 +1082,7 @@ extension CostUsageScanner {
         pricingResolver: CostUsagePricing.ClaudeResolver,
         hasCompleteRows knownHasCompleteRows: Bool? = nil,
         includesTemporal: Bool = true,
+        countsRequests: Bool = false,
         unresolvedDayModels: Set<ClaudeDayModelKey> = []) -> CostUsageDailyReport
     {
         var entries: [CostUsageDailyReport.Entry] = []
@@ -1092,6 +1122,7 @@ extension CostUsageScanner {
             var dayHasTokens = false
             var dayIncompleteCount = 0
             var dayPricedCount = CostUsageDailyReport.OptionalCountAccumulator(0)
+            var dayCacheSavings = CostUsageCacheSavings()
 
             var breakdown: [CostUsageDailyReport.ModelBreakdown] = []
             var dayCost: Double = 0
@@ -1103,6 +1134,7 @@ extension CostUsageScanner {
                 let counts = hasCompleteRows
                     ? repricedCost ?? ClaudeReportAggregate()
                     : ClaudeReportAggregate(packed: cache.days[day]?[model] ?? [])
+                dayCacheSavings.merge(counts.cacheSavings)
                 let sampleCount = counts.sampleCount
                 daySampleCount.add(sampleCount)
                 dayHasTokens = dayHasTokens || sampleCount > 0
@@ -1157,6 +1189,7 @@ extension CostUsageScanner {
                 cacheReadTokens: dayHasTokens ? dayCacheRead.value : nil,
                 cacheCreationTokens: dayHasTokens ? dayCacheCreate.value : nil,
                 totalTokens: dayHasTokens ? dayTokens.value : nil,
+                requestCount: countsRequests ? daySampleCount.value : nil,
                 costUSD: entryCost,
                 modelsUsed: modelNames,
                 modelBreakdowns: Self.sortedModelBreakdowns(breakdown),
@@ -1164,6 +1197,9 @@ extension CostUsageScanner {
                 unmeteredRequestCount: dayIncompleteCount > 0 ? dayIncompleteCount : nil,
                 estimatedRequestCount: hasCoverageGap ? dayPricedCount.value : nil))
 
+            if hasCompleteRows, includesTemporal {
+                entries[entries.count - 1].cacheSavings = dayCacheSavings
+            }
             hasTokens = hasTokens || dayHasTokens
             totalInput.merge(dayInput)
             totalOutput.merge(dayOutput)
@@ -1213,6 +1249,7 @@ extension CostUsageScanner {
             let key = ClaudeDayModelKey(day: row.dayKey, model: row.model)
             var aggregate = repricedCosts[key] ?? ClaudeReportAggregate()
             if row.isIncomplete == true {
+                aggregate.cacheSavings.isPartial = true
                 aggregate.incompleteRequestCount += 1
                 repricedCosts[key] = aggregate
                 continue
@@ -1233,6 +1270,12 @@ extension CostUsageScanner {
                 pricingDate: row.timestampUnixMs.map {
                     Date(timeIntervalSince1970: Double($0) / 1000)
                 })
+            if includesTemporal {
+                aggregate.cacheSavings.merge(Self.claudeCacheSavings(
+                    row: row,
+                    pricedCost: currentPricingCost,
+                    pricingResolver: pricingResolver))
+            }
             let cost: Double? = if isPriced, row.costNanos == 0 {
                 0
             } else if let currentPricingCost {

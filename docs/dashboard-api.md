@@ -226,8 +226,30 @@ Snapshot requests share the serve cache and coordination machinery used by `/usa
 ### Snapshot query parameters
 
 - `provider=<id>` returns a snapshot containing only the selected provider row. Provider names are validated like `/usage`; unknown providers return `400` with the normal JSON error shape.
+- With `serve --user-plugins <redacted|full>`, shell and full snapshots also list enabled local plugins. Use the returned opaque ID with `provider=<id>`; raw manifest IDs are never exported. IDs remain stable during the server process, including configuration reordering, and change when it restarts.
 - `detail=full` is the default and returns the complete snapshot. `detail=shell` returns schema-v1 host metadata plus config-derived provider rows containing only `id`, `name`, `enabled`, and `display`; it performs no provider fetches or cost scans. Other detail values return `400`.
 - `detail=shell&provider=<id>` is supported and returns the config-only shell for that provider.
+
+### Optional local plugin disclosure
+
+Local plugin sharing is **off by default**, independently of `--identity` and the app privacy setting.
+`--user-plugins redacted` explicitly shares usage, reset times, balances, and numerical details with authenticated
+clients. Names and labels become numbered placeholders; raw manifest IDs, detail IDs, free-form text, and account
+identity are omitted. Metrics can still reveal activity, so this is an opt-in disclosure, not an anonymity guarantee.
+
+`--user-plugins full` additionally shares manifest names, quota labels, and formatted detail text, which may identify
+private accounts or projects. Configured secret values and secure environment overrides are masked in this text.
+`--identity full` alone never enables plugin sharing, and `--identity redacted` does not override an explicit
+`--user-plugins full`. The separate switch keeps local plugin disclosure an independent startup choice.
+
+Both modes reuse existing plugin approval, fetch deadlines, and response caching. Enabling sharing does not approve
+a plugin or open an approval prompt. Unapproved plugins return generic row-local errors; browser-cookie plugins
+still require the Mac app. Shell responses fetch no usage and contain only `id`, `name`, `enabled`, and `display`.
+
+Full responses may include `pluginDetails`: sections with a `title` and `rows`, each with a `label` and optional
+numeric `amount`. Full-label mode also includes formatted `value` strings. Reset-only extra windows retain their
+reset time but encode unknown `usedPercent` and `remainingPercent` as `null`; the browser shows a dash without a
+quota bar. A known zero remains a measured zero.
 
 ### Stale responses and background refresh
 

@@ -46,6 +46,7 @@ public enum SubprocessRunner {
         qos: .userInitiated,
         attributes: .concurrent)
 
+    @TaskLocal static var scheduleTimeout: (@Sendable (TimeInterval, @escaping @Sendable () -> Void) -> Void)?
     @TaskLocal static var timeoutWillFire: (@Sendable () -> Void)?
 
     /// Thread-safe flag for communicating between concurrent tasks (e.g. timeout → caller).
@@ -209,17 +210,22 @@ public enum SubprocessRunner {
 
         let killedByTimeout = TimeoutState()
         if timeout.isFinite {
-            let timeoutTimer = DispatchSource.makeTimerSource(queue: self.timeoutQueue)
-            timeoutTimer.schedule(deadline: .now() + self.timeoutInterval(timeout))
             let timeoutWillFire = self.timeoutWillFire
-            timeoutTimer.setEventHandler {
+            let fire: @Sendable () -> Void = {
                 timeoutWillFire?()
                 guard process.isRunning else { return }
                 killedByTimeout.set()
                 self.terminateProcess(process, processGroup: processGroup)
             }
-            killedByTimeout.timer = timeoutTimer
-            timeoutTimer.resume()
+            if let scheduleTimeout = self.scheduleTimeout {
+                scheduleTimeout(timeout, fire)
+            } else {
+                let timeoutTimer = DispatchSource.makeTimerSource(queue: self.timeoutQueue)
+                timeoutTimer.schedule(deadline: .now() + self.timeoutInterval(timeout))
+                timeoutTimer.setEventHandler(handler: fire)
+                killedByTimeout.timer = timeoutTimer
+                timeoutTimer.resume()
+            }
         }
 
         defer { killedByTimeout.timer?.setEventHandler(handler: nil) }

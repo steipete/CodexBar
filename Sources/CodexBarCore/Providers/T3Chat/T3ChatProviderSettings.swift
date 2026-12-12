@@ -1,14 +1,6 @@
 import Foundation
 
-public struct T3ChatProviderSettings: ProviderCookieSettings {
-    public let cookieSource: ProviderCookieSource
-    public let manualCookieHeader: String?
-
-    public init(cookieSource: ProviderCookieSource, manualCookieHeader: String?) {
-        self.cookieSource = cookieSource
-        self.manualCookieHeader = manualCookieHeader
-    }
-}
+public typealias T3ChatProviderSettings = CookieHeaderProviderSettings<T3ChatProviderSettingsKey>
 
 public enum T3ChatProviderSettingsKey: ProviderSettingsSectionKey {
     public static let providerID = ProviderInstanceID.t3chat

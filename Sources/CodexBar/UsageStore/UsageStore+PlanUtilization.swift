@@ -236,7 +236,7 @@ extension UsageStore {
                 snapshot: snapshot,
                 capturedAt: now,
                 forSessionEquivalents: true)
-            + Self.antigravityQuotaObservationSamples(snapshot: snapshot, capturedAt: now)
+            + Self.antigravityExtraQuotaSamples(snapshot: snapshot, capturedAt: now)
             : detectorSamples
         var effectiveOwner = claudeOAuthHistoryOwnerIdentifier
         if provider == .claude, isClaudeOAuthSample, let owner = claudeOAuthHistoryOwnerIdentifier {
@@ -591,14 +591,8 @@ extension UsageStore {
 
         func appendGenericSessionEquivalentWindows() {
             let components = Self.genericSessionEquivalentWindowComponents(snapshot: snapshot)
-            switch Self.genericSessionEquivalentWindowPairResolution(snapshot: snapshot) {
-            case let .resolved(session, weekly, _, _):
-                appendWindow(session, name: .session)
-                appendWindow(weekly, name: .weekly)
-            case .incomplete, .ambiguous:
-                appendWindow(components.session?.window, name: .session)
-                appendWindow(components.weekly?.window, name: .weekly)
-            }
+            appendWindow(components.session?.window, name: .session)
+            appendWindow(components.weekly?.window, name: .weekly)
         }
 
         // Provider-specific by design: payload shapes project different semantic lanes into history series.
@@ -636,20 +630,9 @@ extension UsageStore {
                 appendWindow(windows.session, name: .session)
                 appendWindow(windows.weekly, name: .weekly)
             } else {
-                let namedWeeklyWindows = snapshot.extraRateWindows?
-                    .filter {
-                        $0.usageKnown
-                            && $0.id.hasPrefix("antigravity-quota-summary-")
-                            && $0.window.windowMinutes == Self.weeklyWindowMinutes
-                    }
-                    .map(\.window) ?? []
-                if let mostUsedWeeklyWindow = namedWeeklyWindows.max(by: { $0.usedPercent < $1.usedPercent }) {
-                    appendWindow(mostUsedWeeklyWindow, name: .weekly)
-                } else {
-                    appendWindow(
-                        self.planUtilizationWeeklyWindow(provider: provider, snapshot: snapshot),
-                        name: .weekly)
-                }
+                appendWindow(
+                    self.planUtilizationWeeklyWindow(provider: provider, snapshot: snapshot),
+                    name: .weekly)
             }
         default:
             appendGenericSessionEquivalentWindows()

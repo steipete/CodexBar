@@ -199,7 +199,7 @@ struct PreferencesDocumentTests {
         ])
         #expect(parsed.options["file"] == ["/synthetic/preferences.json"])
         #expect(parsed.options["defaultsDomain"] == ["fixture"])
-        #expect(CodexBarCLI._decodeFormatForTesting(from: parsed) == .json)
+        #expect(CLIOutputPreferences.from(values: parsed).format == .json)
     }
 }
 

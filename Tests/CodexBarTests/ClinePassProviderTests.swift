@@ -25,35 +25,6 @@ struct ClinePassProviderTests {
     }
 
     @Test
-    func `render synthetic session guidance when requested`() throws {
-        guard let directory = ProcessInfo.processInfo.environment["CODEXBAR_CLINEPASS_PROOF_DIR"] else { return }
-        let fixture = try ProviderSettingsDescriptorTests().makeSettingsFixture(suite: #function)
-        let implementation = try #require(ProviderCatalog.implementation(for: .clinepass))
-        let field = try #require(implementation.settingsFields(
-            context: fixture.settingsContext(provider: .clinepass)).first)
-        for stage in ["before", "after"] {
-            let displayed = ProviderSettingsFieldDescriptor(
-                id: field.id,
-                title: field.title,
-                subtitle: stage == "before" ? "Stored in ~/.codexbar/config.json. Paste a ClinePass API key."
-                    : field.subtitle,
-                kind: field.kind,
-                placeholder: field.placeholder,
-                binding: .constant(""),
-                actions: [],
-                isVisible: nil)
-            let hosting = NSHostingView(rootView: VStack(alignment: .leading, spacing: 18) {
-                Text("ClinePass").font(.title2.bold())
-                Text("Synthetic settings").font(.caption).foregroundStyle(.secondary)
-                ProviderSettingsFieldRowView(field: displayed)
-            }.padding(24).frame(width: 600).background(Color(nsColor: .windowBackgroundColor)))
-            hosting.appearance = NSAppearance(named: .aqua)
-            let png = try #require(MenuLayoutScreenshotRenderTests.pngDataWithWindow(hosting: hosting))
-            try png.write(to: URL(fileURLWithPath: directory).appendingPathComponent("clinepass-\(stage).png"))
-        }
-    }
-
-    @Test
     func `provider appears in settings with API key field and official icon`() throws {
         let suite = "ClinePassProviderTests-settings"
         let defaults = InMemoryUserDefaults()

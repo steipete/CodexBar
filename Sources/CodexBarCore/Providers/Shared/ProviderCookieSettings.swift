@@ -19,6 +19,17 @@ extension ProviderCookieSettings {
     }
 }
 
+/// The provider tag preserves distinct types; protocol defaults keep origin metadata discarded.
+public struct CookieHeaderProviderSettings<Provider>: ProviderCookieSettings {
+    public let cookieSource: ProviderCookieSource
+    public let manualCookieHeader: String?
+
+    public init(cookieSource: ProviderCookieSource = .auto, manualCookieHeader: String? = nil) {
+        self.cookieSource = cookieSource
+        self.manualCookieHeader = manualCookieHeader
+    }
+}
+
 public struct CookieProviderSettings: ProviderCookieSettings {
     public let cookieSource: ProviderCookieSource
     public let manualCookieHeader: String?

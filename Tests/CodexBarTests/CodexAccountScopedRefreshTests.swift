@@ -927,7 +927,7 @@ struct CodexAccountScopedRefreshTests {
         defer { store._test_codexCreditsLoaderOverride = nil }
 
         let pane = ProvidersPane(settings: settings, store: store)
-        await pane._test_selectCodexVisibleAccount(id: "managed@example.com")
+        await pane.selectCodexVisibleAccount(id: "managed@example.com")
 
         #expect(settings.codexActiveSource == .managedAccount(id: managedAccountID))
         #expect(store.snapshots[.codex]?.accountEmail(for: .codex) == "managed@example.com")

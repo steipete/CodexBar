@@ -37,13 +37,6 @@ struct SiliconFlowProviderImplementation: ProviderImplementation {
     }
 
     @MainActor
-    func observeSettings(_ settings: SettingsStore) {
-        _ = settings.providerConfig(for: self.id)?.source
-        self.plugin.observeSettings(settings)
-        _ = settings[providerConfig: self.id, field: .endpoint]
-    }
-
-    @MainActor
     func settingsSnapshot(context: ProviderSettingsSnapshotContext) -> ProviderSettingsSnapshotContribution? {
         self.plugin.settingsSnapshot(context: context)
     }

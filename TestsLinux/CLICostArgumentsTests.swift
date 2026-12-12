@@ -8,7 +8,7 @@ import Testing
 struct CLICostArgumentsTests {
     @Test(arguments: [("0", 1), ("1", 1), ("7", 7), ("365", 365), ("999", 365)])
     func `integer days retain rolling precedence and clamping`(value: (String, Int)) throws {
-        let parser = CommandParser(signature: CodexBarCLI._costSignatureForTesting())
+        let parser = CommandParser(signature: CommandSignature.describe(CostOptions()).flattened())
         let values = try parser.parse(arguments: ["--days", value.0, "--period", "month-to-date"])
         #expect(CodexBarCLI.decodeCostReportingPeriod(from: values, saved: .allTime) == .rolling(days: value.1))
     }

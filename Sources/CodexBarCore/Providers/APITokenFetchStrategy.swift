@@ -42,10 +42,6 @@ public struct APITokenFetchStrategy: ProviderFetchStrategy {
             usage: self.loadUsage(token, context),
             sourceLabel: self.sourceLabel)
     }
-
-    public func shouldFallback(on _: Error, context _: ProviderFetchContext) -> Bool {
-        false
-    }
 }
 
 extension ProviderFetchPlan {

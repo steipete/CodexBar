@@ -4,6 +4,7 @@ extension SettingsStore {
     var menuObservationToken: Int {
         _ = self.providerOrder
         _ = self.providerEnablement
+        _ = self.providersSortedByWeeklyReset
         _ = self.refreshFrequency
         _ = self.adaptiveActivityScanConsent
         _ = self.launchAtLogin

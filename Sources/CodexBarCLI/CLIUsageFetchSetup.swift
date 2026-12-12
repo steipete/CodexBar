@@ -15,7 +15,7 @@ struct CLIUsageFetchSetup {
     {
         let sourceMode = CodexBarCLI.decodeSourceMode(from: values)
         if values.options["source"]?.last != nil, sourceMode == nil {
-            throw CLIArgumentError("--source must be auto|web|cli|oauth|api.")
+            throw CLIArgumentError("--source must be auto|web|cli|oauth|api|statusline.")
         }
         let webTimeout = try CodexBarCLI.decodeWebTimeout(from: values) ?? 60
         let selection = try CodexBarCLI.decodeTokenAccountSelection(from: values)

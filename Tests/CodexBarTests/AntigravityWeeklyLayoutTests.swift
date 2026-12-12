@@ -7,7 +7,7 @@ import Testing
 @MainActor
 struct AntigravityWeeklyLayoutTests {
     @Test(arguments: [false, true])
-    func `family weekly tokens render independently and never borrow another quota`(showUsed: Bool) throws {
+    func `family tokens render independently and never borrow another quota`(showUsed: Bool) throws {
         let snapshot = try self.snapshot()
         let fixture = MenuBarLayoutRendererTests()
         let tokens = self.tokens
@@ -18,10 +18,12 @@ struct AntigravityWeeklyLayoutTests {
             data: fixture.data(provider: .antigravity, extraRateWindows: extras),
             icon: nil,
             options: fixture.options(showUsed: showUsed))
-        #expect(rendered.attributedTitle.string == (showUsed ? "Gemini weekly 20%\u{2009}Claude/GPT weekly 60%"
-                : "Gemini weekly 80%\u{2009}Claude/GPT weekly 40%"))
+        #expect(rendered.attributedTitle.string == (showUsed
+                ? "5h 90%\u{2009}G W 20%\u{2009}C/G W 60%"
+                : "5h 10%\u{2009}G W 80%\u{2009}C/G W 40%"))
         #expect(rendered.accessibilityLabel == (showUsed
-                ? "Gemini weekly 20%, Claude/GPT weekly 60%" : "Gemini weekly 80%, Claude/GPT weekly 40%"))
+                ? "Gemini 5-hour 90%, Gemini weekly 20%, Claude/GPT weekly 60%"
+                : "Gemini 5-hour 10%, Gemini weekly 80%, Claude/GPT weekly 40%"))
         let missing = renderer.render(
             layout: MenuBarLayout(lines: [tokens]),
             data: fixture.data(provider: .antigravity, extraRateWindows: extras.filter {
@@ -30,7 +32,7 @@ struct AntigravityWeeklyLayoutTests {
             icon: nil,
             options: fixture.options(showUsed: showUsed))
         #expect(missing.attributedTitle.string == (showUsed
-                ? "Gemini weekly –\u{2009}Claude/GPT weekly 60%" : "Gemini weekly –\u{2009}Claude/GPT weekly 40%"))
+                ? "5h 90%\u{2009}G W –\u{2009}C/G W 60%" : "5h 10%\u{2009}G W –\u{2009}C/G W 40%"))
         let otherProvider = renderer.render(
             layout: MenuBarLayout(lines: [[.lanePercent(lane: .primary)] + tokens]),
             data: fixture.data(provider: .claude, extraRateWindows: extras),
@@ -40,13 +42,142 @@ struct AntigravityWeeklyLayoutTests {
     }
 
     @Test
+    func `unavailable named allowances have no pace`() throws {
+        let id = "antigravity-quota-summary-gemini-weekly"
+        let now = Date(timeIntervalSince1970: 1_750_000_000)
+        let snapshot = UsageSnapshot(
+            primary: nil,
+            secondary: nil,
+            extraRateWindows: [NamedRateWindow(
+                id: id,
+                title: "Gemini weekly",
+                window: RateWindow(
+                    usedPercent: 20,
+                    windowMinutes: 10080,
+                    resetsAt: now.addingTimeInterval(3.5 * 86400),
+                    resetDescription: nil),
+                usageKnown: false)],
+            updatedAt: now,
+            dataConfidence: .exact)
+        let data = Self.store().menuBarLayoutRenderData(
+            provider: .antigravity,
+            snapshot: snapshot,
+            iconKey: "antigravity",
+            accountLabel: nil,
+            costs: MenuBarLayoutCostValues(today: nil, last30Days: nil, todayUSD: nil, last30DaysUSD: nil),
+            now: now)
+        let extra = try #require(data.extraRateWindows.first { $0.id == id })
+        #expect(extra.window == nil)
+        #expect(extra.pace == nil)
+        #expect(extra.paceDelta == nil)
+        let rendered = MenuBarLayoutRenderer().render(
+            layout: MenuBarLayout(lines: [[.extraPace(id: id)]]),
+            data: data,
+            icon: nil,
+            options: MenuBarLayoutRendererTests().options())
+        #expect(rendered.accessibilityLabel == "Gemini weekly pace unavailable")
+    }
+
+    @Test
+    func `family pace chips pace each quota on its own`() throws {
+        let store = Self.store()
+        let reset = try #require(ISO8601DateFormatter().date(from: "2026-06-19T08:45:39Z"))
+        let now = reset.addingTimeInterval(-3.5 * 24 * 60 * 60)
+        let data = try store.menuBarLayoutRenderData(
+            provider: .antigravity,
+            snapshot: self.snapshot(),
+            iconKey: "antigravity",
+            accountLabel: nil,
+            costs: MenuBarLayoutCostValues(today: nil, last30Days: nil, todayUSD: nil, last30DaysUSD: nil),
+            now: now)
+        let fixture = MenuBarLayoutRendererTests()
+        let cases: [(String, String, NSColor)] = [
+            ("antigravity-quota-summary-gemini-weekly", "-30%", .systemGreen),
+            ("antigravity-quota-summary-3p-weekly", "+19%", .systemRed),
+        ]
+        for (id, pace, color) in cases {
+            let rendered = MenuBarLayoutRenderer().render(
+                layout: MenuBarLayout(lines: [[.extraPace(id: id)]]),
+                data: data,
+                icon: nil,
+                options: fixture.options(colorPace: true))
+            #expect(rendered.attributedTitle.string.hasSuffix(pace))
+            #expect(rendered.attributedTitle.attribute(.foregroundColor, at: 0, effectiveRange: nil) as? NSColor
+                == color)
+        }
+        if let directory = ProcessInfo.processInfo.environment["CODEXBAR_NAMED_PACE_PROOF_DIR"] {
+            let layouts: [(String, [MenuBarLayoutToken])] = [
+                ("before", [.percent(window: .weekly), .pace(window: .weekly)]),
+                ("after", [
+                    .extraPercent(id: "antigravity-quota-summary-gemini-weekly"),
+                    .extraPace(id: "antigravity-quota-summary-gemini-weekly"),
+                ]),
+            ]
+            for (name, tokens) in layouts {
+                let output = MenuBarLayoutRenderer().render(
+                    layout: MenuBarLayout(lines: [tokens]),
+                    data: data,
+                    icon: nil,
+                    options: fixture.options(showUsed: false, colorPace: true))
+                let image = NSImage(size: NSSize(width: 520, height: 130))
+                image.lockFocus()
+                NSColor.white.setFill()
+                NSRect(x: 0, y: 0, width: 520, height: 130).fill()
+                let caption = name == "before" ? "Generic weekly pace" : "Gemini weekly and its own pace"
+                ("Antigravity · Synthetic data\n" + caption as NSString).draw(
+                    at: NSPoint(x: 16, y: 86), withAttributes: [
+                        .font: NSFont.systemFont(ofSize: 14), .foregroundColor: NSColor.black,
+                    ])
+                let transform = NSAffineTransform()
+                transform.scale(by: 2)
+                transform.concat()
+                NSAppearance(named: .aqua)?.performAsCurrentDrawingAppearance {
+                    output.attributedTitle.draw(at: NSPoint(x: 8, y: 16))
+                }
+                image.unlockFocus()
+                let bitmap = try NSBitmapImageRep(data: #require(image.tiffRepresentation))
+                let png = try #require(bitmap?.representation(using: .png, properties: [:]))
+                try png.write(to: URL(fileURLWithPath: directory).appendingPathComponent("named-pace-\(name).png"))
+            }
+        }
+        let unavailable = MenuBarLayoutRenderer().render(
+            layout: MenuBarLayout(lines: [[.extraPace(id: "antigravity-quota-summary-gemini-weekly")]]),
+            data: fixture.data(provider: .antigravity),
+            icon: nil,
+            options: fixture.options(colorPace: true))
+        #expect(unavailable.accessibilityLabel == "Gemini weekly pace unavailable")
+    }
+
+    @Test
+    func `named allowance labels follow the selected language`() throws {
+        try CodexBarLocalizationOverride.$appLanguage.withValue("it") {
+            let fixture = MenuBarLayoutRendererTests()
+            let extras = try (self.snapshot().extraRateWindows ?? []).map(MenuBarLayoutRenderExtra.init)
+            let rendered = MenuBarLayoutRenderer().render(
+                layout: MenuBarLayout(lines: [self.tokens]),
+                data: fixture.data(provider: .antigravity, extraRateWindows: extras),
+                icon: nil,
+                options: fixture.options(showUsed: false))
+            #expect(rendered.attributedTitle.string == "5 ore 10%\u{2009}G S 80%\u{2009}C/G S 40%")
+            #expect(rendered
+                .accessibilityLabel == "Gemini 5 ore 10%, Gemini settimanale 80%, Claude/GPT settimanale 40%")
+            #expect(self.tokens.map { $0.editorLabel(provider: .antigravity) } == [
+                "Gemini 5 ore %", "Gemini settimanale %", "Claude/GPT settimanale %",
+            ])
+            #expect(MenuBarLayoutToken.extraPace(id: "antigravity-quota-summary-gemini-weekly")
+                .editorLabel(provider: .antigravity) == "Gemini settimanale andamento")
+        }
+    }
+
+    @Test
     func `synthetic family weekly before and after proof`() throws {
         guard let directory = ProcessInfo.processInfo.environment["CODEXBAR_WEEKLY_LAYOUT_PROOF_DIR"] else { return }
         let extras = try (self.snapshot().extraRateWindows ?? []).map(MenuBarLayoutRenderExtra.init)
         let fixture = MenuBarLayoutRendererTests()
         for after in [false, true] {
+            let lines = after ? self.tokens.prefix(2).map { [$0] } : [[MenuBarLayoutToken.percent(window: .weekly)]]
             let rendered = MenuBarLayoutRenderer().render(
-                layout: MenuBarLayout(lines: after ? self.tokens.map { [$0] } : [[.percent(window: .weekly)]]),
+                layout: MenuBarLayout(lines: lines),
                 data: fixture.data(provider: .antigravity, extraRateWindows: extras),
                 icon: nil,
                 options: fixture.options(showUsed: false))
@@ -54,7 +185,7 @@ struct AntigravityWeeklyLayoutTests {
             image.lockFocus()
             NSColor.white.setFill()
             NSRect(x: 0, y: 0, width: 520, height: 130).fill()
-            let caption = after ? "After: Gemini weekly / Claude-GPT weekly" : "Before: most constrained weekly"
+            let caption = after ? "After: Gemini 5h / Gemini weekly" : "Before: most constrained weekly"
             ("Antigravity · Synthetic data\n" + caption as NSString).draw(
                 at: NSPoint(x: 16, y: 86), withAttributes: [
                     .font: NSFont.systemFont(ofSize: 14), .foregroundColor: NSColor.black,
@@ -75,9 +206,24 @@ struct AntigravityWeeklyLayoutTests {
 
     private var tokens: [MenuBarLayoutToken] {
         [
+            .extraPercent(id: "antigravity-quota-summary-gemini-5h"),
             .extraPercent(id: "antigravity-quota-summary-gemini-weekly"),
             .extraPercent(id: "antigravity-quota-summary-3p-weekly"),
         ]
+    }
+
+    private static func store() -> UsageStore {
+        let settings = testSettingsStore(
+            suiteName: "antigravity-family-pace",
+            userDefaults: InMemoryUserDefaults(),
+            config: testConfigWithAllProvidersDisabled())
+        settings.statusChecksEnabled = false
+        settings.refreshFrequency = .manual
+        return UsageStore(
+            fetcher: UsageFetcher(environment: [:]),
+            browserDetection: BrowserDetection(cacheTTL: 0),
+            settings: settings,
+            startupBehavior: .testing)
     }
 
     private func snapshot() throws -> UsageSnapshot {

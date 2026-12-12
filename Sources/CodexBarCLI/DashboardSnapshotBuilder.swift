@@ -541,10 +541,11 @@ enum DashboardSnapshotBuilder {
             tertiary: labels.tertiary)
     }
 
-    private static func makeWindow(
+    static func makeWindow(
         kind: String,
         label: String,
         window: RateWindow,
+        usageKnown: Bool = true,
         idle: Bool = false) -> DashboardWindowPayload
     {
         let used = self.clampedPercent(window.usedPercent)
@@ -552,8 +553,8 @@ enum DashboardSnapshotBuilder {
         return DashboardWindowPayload(
             kind: kind,
             label: label,
-            usedPercent: used,
-            remainingPercent: remaining,
+            usedPercent: usageKnown ? used : nil,
+            remainingPercent: usageKnown ? remaining : nil,
             resetAt: window.resetsAt,
             idle: idle)
     }

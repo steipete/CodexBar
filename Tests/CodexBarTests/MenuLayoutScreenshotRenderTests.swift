@@ -775,8 +775,10 @@ final class MenuLayoutScreenshotRenderTests: XCTestCase {
     }
 
     @ViewBuilder
-    private static func compactPreview(accounts: [ProviderAccountUsageSnapshot]) -> some View {
-        let plan = AccountMenuLayoutPlanner.plan(accounts: accounts)
+    private static func compactPreview(
+        accounts: [ProviderAccountUsageSnapshot], healthyTailExpanded: Bool = false) -> some View
+    {
+        let plan = AccountMenuLayoutPlanner.plan(accounts: accounts, healthyTailExpanded: healthyTailExpanded)
         let accountsByID = Dictionary(uniqueKeysWithValues: accounts.map { ($0.id, $0) })
         let progressColor = UsageMenuCardView.Model.progressColor(for: .claude)
         VStack(alignment: .leading, spacing: 0) {
@@ -799,6 +801,8 @@ final class MenuLayoutScreenshotRenderTests: XCTestCase {
                         width: self.width)
                 case let .collapsedHealthy(count):
                     MenuCardCollapsedAccountsRowView(count: count, width: self.width)
+                case .collapseHealthy:
+                    MenuCardCollapsedAccountsRowView(count: 0, width: self.width, isExpanded: true)
                 }
             }
         }
@@ -1394,6 +1398,48 @@ extension MenuLayoutScreenshotRenderTests {
             hosting.appearance = NSAppearance(named: .aqua)
             let png = try XCTUnwrap(Self.pngData(hosting: hosting))
             try png.write(to: directory.appendingPathComponent("hover-\(highlighted ? "on" : "off").png"))
+        }
+    }
+}
+
+extension MenuLayoutScreenshotRenderTests {
+    func test_renderRememberedAccountRevealProof() throws {
+        guard let dir = ProcessInfo.processInfo.environment["CODEXBAR_ACCOUNT_REVEAL_PROOF_DIR"] else {
+            throw XCTSkip("Set CODEXBAR_ACCOUNT_REVEAL_PROOF_DIR for synthetic account reveal proof.")
+        }
+        let directory = URL(fileURLWithPath: dir, isDirectory: true)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let accounts = (1...6).map { (slot: Int) -> ProviderAccountUsageSnapshot in
+            let window = RateWindow(
+                usedPercent: slot == 5 ? 95 : Double(slot),
+                windowMinutes: 300,
+                resetsAt: Self.now.addingTimeInterval(3600),
+                resetDescription: nil)
+            let snapshot = UsageSnapshot(primary: window, secondary: nil, updatedAt: Self.now)
+            return ProviderAccountUsageSnapshot(
+                id: ProviderAccountIdentity(source: "synthetic", opaqueID: String(slot)),
+                provider: .claude,
+                displayLabel: "Account \(slot)",
+                isActive: slot == 1,
+                canActivate: slot != 1,
+                snapshot: snapshot,
+                error: nil,
+                sourceLabel: "synthetic")
+        }
+        var session = MenuSessionCoordinator<String>()
+        session.toggleHealthyTail(for: .claude)
+        session.beginTrackingSession("menu")
+        session.endTrackingSession("menu")
+        let reopened = session.expandedHealthyTailProviders.contains(.claude)
+        XCTAssertTrue(reopened)
+        session.toggleHealthyTail(for: .claude)
+        let collapsed = session.expandedHealthyTailProviders.contains(.claude)
+        XCTAssertFalse(collapsed)
+        for (name, expanded) in [("before", false), ("after", reopened), ("collapsed", collapsed)] {
+            let view = AnyView(Self.compactPreview(
+                accounts: accounts, healthyTailExpanded: expanded))
+            let png = try XCTUnwrap(Self.pngData(for: view))
+            try png.write(to: directory.appendingPathComponent("account-reveal-\(name).png"))
         }
     }
 }

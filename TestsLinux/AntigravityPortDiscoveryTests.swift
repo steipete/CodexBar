@@ -1,47 +1,41 @@
 import Foundation
+import Testing
+@testable import CodexBarCore
 #if canImport(Glibc)
 import Glibc
 #elseif canImport(Musl)
 import Musl
 #endif
-import Testing
-@testable import CodexBarCore
 
 struct AntigravityPortDiscoveryTests {
-    @Test(arguments: [
-        "printf 'lsof: WARNING: cannot stat namespace filesystem\\n' >&2; exit 1",
-        "exit 1",
-        "exit 0",
-        "printf 'lsof: failed\\n' >&2; exit 2",
-    ])
-    func `failed or empty lsof recovers only process owned proc listeners`(script: String) async throws {
-        let fixture = try Fixture(script: script)
+    @Test(arguments: [Outcome.namespaceWarning, .emptyFailure, .emptySuccess, .failure])
+    func `failed or empty lsof recovers only process owned proc listeners`(outcome: Outcome) async throws {
+        let fixture = try Fixture(outcome: outcome)
         defer { fixture.remove() }
         #expect(try await fixture.ports() == [8080])
     }
 
     @Test
     func `missing lsof executable recovers through proc`() async throws {
-        let fixture = try Fixture(script: "exit 0")
+        let fixture = try Fixture(outcome: .missing)
         defer { fixture.remove() }
-        try FileManager.default.removeItem(at: fixture.lsof)
         #expect(try await fixture.ports() == [8080])
     }
 
     @Test
     func `CLI readiness retries namespace warnings until the proc listener appears`() async throws {
-        let fixture = try Fixture(script: "printf 'lsof: WARNING: namespace unavailable\\n' >&2; exit 1")
+        let fixture = try Fixture(outcome: .namespaceWarning)
         defer { fixture.remove() }
         let socketLink = fixture.root.appendingPathComponent("42/fd/7")
         try FileManager.default.removeItem(at: socketLink)
         let attempts = DiscoveryAttempts()
         let snapshot = try await AntigravityCLIHTTPSFetchStrategy.waitForSnapshot(
             pid: 42,
-            deadline: Date().addingTimeInterval(15),
+            deadline: Date(timeIntervalSince1970: 15),
             dependencies: AntigravityCLIHTTPSFetchStrategy.SnapshotWaitDependencies(
                 pollIntervalNanoseconds: 0,
                 listeningPorts: { _, timeout in
-                    if await attempts.next() == 2 {
+                    if attempts.next() == 2 {
                         try FileManager.default.createSymbolicLink(
                             atPath: socketLink.path, withDestinationPath: "socket:[111111]")
                     }
@@ -56,21 +50,21 @@ struct AntigravityPortDiscoveryTests {
                             resetTime: nil, resetDescription: nil)],
                         accountEmail: "fixture@example.com", accountPlan: "Pro", source: .local)
                 },
-                now: Date.init))
+                now: { Date(timeIntervalSince1970: Double(attempts.count)) }))
         #expect(snapshot.accountEmail == "fixture@example.com")
-        #expect(await attempts.count == 2)
+        #expect(attempts.count == 2)
     }
 
     @Test
     func `successful lsof retains precedence over proc`() async throws {
-        let fixture = try Fixture(script: "printf 'agy 42 user TCP 127.0.0.1:4242 (LISTEN)\\n'")
+        let fixture = try Fixture(outcome: .success)
         defer { fixture.remove() }
         #expect(try await fixture.ports() == [4242])
     }
 
     @Test
     func `failed proc fallback preserves lsof diagnostic`() async throws {
-        let fixture = try Fixture(script: "printf 'namespace warning\\n' >&2; exit 1")
+        let fixture = try Fixture(outcome: .namespaceWarning)
         defer { fixture.remove() }
         try FileManager.default.removeItem(at: fixture.root.appendingPathComponent("42/fd/7"))
         do {
@@ -89,7 +83,7 @@ struct AntigravityPortDiscoveryTests {
 
     @Test
     func `absent lsof and empty proc retains no ports error`() async throws {
-        let fixture = try Fixture(script: "exit 0")
+        let fixture = try Fixture(outcome: .emptySuccess)
         defer { fixture.remove() }
         await #expect(throws: AntigravityStatusProbeError.portDetectionFailed("no listening ports found")) {
             try await AntigravityStatusProbe.linuxListeningPorts(
@@ -100,9 +94,9 @@ struct AntigravityPortDiscoveryTests {
         }
     }
 
-    @Test(arguments: ["exit 0", "exit 1"])
-    func `ordinary empty discovery retains the existing no ports classification`(script: String) async throws {
-        let fixture = try Fixture(script: script)
+    @Test(arguments: [Outcome.emptySuccess, .emptyFailure])
+    func `ordinary empty discovery retains the existing no ports classification`(outcome: Outcome) async throws {
+        let fixture = try Fixture(outcome: outcome)
         defer { fixture.remove() }
         try FileManager.default.removeItem(at: fixture.root.appendingPathComponent("42/fd/7"))
         await #expect(throws: AntigravityStatusProbeError.portDetectionFailed("no listening ports found")) {
@@ -112,7 +106,7 @@ struct AntigravityPortDiscoveryTests {
 
     @Test
     func `cancelled discovery cannot recover through proc`() async throws {
-        let fixture = try Fixture(script: "exit 1")
+        let fixture = try Fixture(outcome: .emptyFailure)
         defer { fixture.remove() }
         let task = Task {
             withUnsafeCurrentTask { $0?.cancel() }
@@ -125,14 +119,18 @@ struct AntigravityPortDiscoveryTests {
         await #expect(throws: CancellationError.self) { try await task.value }
     }
 
-    @Test
-    func `lsof timeout cannot recover through proc`() async throws {
-        let fixture = try Fixture(script: "exec sleep 10")
+    @Test(arguments: [Outcome.timeout, .outputLimit])
+    func `lsof resource limits cannot recover through proc`(outcome: Outcome) async throws {
+        let fixture = try Fixture(outcome: outcome)
         defer { fixture.remove() }
         do {
             _ = try await fixture.ports(timeout: 0.1)
             Issue.record("Expected lsof deadline to remain authoritative")
         } catch let SubprocessRunnerError.timedOut(label) {
+            #expect(outcome == .timeout)
+            #expect(label == "antigravity-lsof")
+        } catch let SubprocessRunnerError.outputTooLarge(label) {
+            #expect(outcome == .outputLimit)
             #expect(label == "antigravity-lsof")
         }
     }
@@ -140,7 +138,7 @@ struct AntigravityPortDiscoveryTests {
     #if canImport(Glibc) || canImport(Musl)
     @Test
     func `Linux proc recovers a real listener after lsof namespace warnings`() async throws {
-        let fixture = try Fixture(script: "printf 'lsof: WARNING: namespace unavailable\\n' >&2; exit 1")
+        let fixture = try Fixture(outcome: .namespaceWarning)
         defer { fixture.remove() }
         #if canImport(Glibc)
         let streamType = Int32(SOCK_STREAM.rawValue)
@@ -168,29 +166,39 @@ struct AntigravityPortDiscoveryTests {
             }
         }
         guard named == 0 else { throw POSIXError(.init(rawValue: errno) ?? .EIO) }
-        let ports = try await AntigravityStatusProbe.linuxListeningPorts(
-            pid: Int(getpid()), timeout: 5, lsof: fixture.lsof.path)
+        let ports = try await fixture.ports(pid: Int(getpid()), procRoot: "/proc")
         #expect(ports.contains(Int(UInt16(bigEndian: address.sin_port))))
     }
     #endif
 
-    private actor DiscoveryAttempts {
-        private(set) var count = 0
+    private final class DiscoveryAttempts: @unchecked Sendable {
+        private let lock = NSLock()
+        private var attempts = 0
+
+        var count: Int {
+            self.lock.withLock { self.attempts }
+        }
 
         func next() -> Int {
-            self.count += 1
-            return self.count
+            self.lock.withLock {
+                self.attempts += 1
+                return self.attempts
+            }
         }
+    }
+
+    enum Outcome: Sendable {
+        case namespaceWarning, emptyFailure, emptySuccess, failure, success, missing, timeout, outputLimit
     }
 
     private struct Fixture: Sendable {
         let root: URL
-        let lsof: URL
+        let outcome: Outcome
 
-        init(script: String) throws {
+        init(outcome: Outcome) throws {
+            self.outcome = outcome
             self.root = FileManager.default.temporaryDirectory
                 .appendingPathComponent("codexbar-port-discovery-\(UUID().uuidString)")
-            self.lsof = self.root.appendingPathComponent("lsof")
             let files = FileManager.default
             try files.createDirectory(at: self.root.appendingPathComponent("42/fd"), withIntermediateDirectories: true)
             try files.createDirectory(at: self.root.appendingPathComponent("42/net"), withIntermediateDirectories: true)
@@ -203,12 +211,33 @@ struct AntigravityPortDiscoveryTests {
             1: 0100007F:C000 00000000:0000 0A 00000000:00000000 00:00000000 00000000 1000 0 999999
             """
             try Data(table.utf8).write(to: self.root.appendingPathComponent("42/net/tcp"))
-            try FakeExecutable.install("#!/bin/sh\n\(script)\n", at: self.lsof)
         }
 
-        func ports(timeout: TimeInterval = 5) async throws -> [Int] {
+        func ports(pid: Int = 42, timeout: TimeInterval = 5, procRoot: String? = nil) async throws -> [Int] {
             try await AntigravityStatusProbe.linuxListeningPorts(
-                pid: 42, timeout: timeout, lsof: self.lsof.path, procRoot: self.root.path)
+                pid: pid, timeout: timeout, lsof: "/fixture/lsof", procRoot: procRoot ?? self.root.path,
+                run: { binary, arguments, budget in
+                    #expect(binary == "/fixture/lsof")
+                    #expect(arguments == ["-nP", "-iTCP", "-sTCP:LISTEN", "-a", "-p", String(pid)])
+                    #expect(budget == timeout)
+                    // Yield work rather than consume a real subprocess deadline on a loaded runner.
+                    for _ in 0..<100 {
+                        await Task.yield()
+                    }
+                    switch self.outcome {
+                    case .success: return SubprocessResult(
+                            stdout: "agy 42 user TCP 127.0.0.1:4242 (LISTEN)\n",
+                            stderr: "")
+                    case .emptySuccess: return SubprocessResult(stdout: "", stderr: "")
+                    case .emptyFailure: throw SubprocessRunnerError.nonZeroExit(code: 1, stderr: "")
+                    case .namespaceWarning:
+                        throw SubprocessRunnerError.nonZeroExit(code: 1, stderr: "namespace warning\n")
+                    case .missing: throw SubprocessRunnerError.binaryNotFound(binary)
+                    case .timeout: throw SubprocessRunnerError.timedOut("antigravity-lsof")
+                    case .outputLimit: throw SubprocessRunnerError.outputTooLarge("antigravity-lsof")
+                    case .failure: throw SubprocessRunnerError.nonZeroExit(code: 2, stderr: "lsof: failed\n")
+                    }
+                })
         }
 
         func remove() {

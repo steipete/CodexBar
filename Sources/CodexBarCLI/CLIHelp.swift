@@ -42,7 +42,7 @@ extension CodexBarCLI {
           codexbar cards [--json-output] [--log-level <trace|verbose|debug|info|warning|error|critical>] [-v|--verbose]
                         [--provider \(ProviderHelp.list)]
                         [--account <label>] [--account-index <index>] [--all-accounts]
-                        [--no-credits] [--no-color] [--status] [--source <auto|web|cli|oauth|api>]
+                        [--no-credits] [--no-color] [--status] [--source <auto|web|cli|oauth|api|statusline>]
                         [--web-timeout <seconds>] [--web-debug-dump-html] [--antigravity-plan-debug] [--augment-debug]
                         [--brief]
 
@@ -84,7 +84,7 @@ extension CodexBarCLI {
                        [--json-output] [--log-level <trace|verbose|debug|info|warning|error|critical>] [-v|--verbose]
                        [--provider \(ProviderHelp.list)]
                        [--account <label>] [--account-index <index>] [--all-accounts]
-                       [--no-credits] [--no-color] [--pretty] [--status] [--source <auto|web|cli|oauth|api>]
+                       [--no-credits] [--no-color] [--pretty] [--status] [--source <auto|web|cli|oauth|api|statusline>]
                        [--web-timeout <seconds>] [--web-debug-dump-html] [--antigravity-plan-debug] [--augment-debug]
 
         Description:
@@ -240,6 +240,7 @@ extension CodexBarCLI {
                          [--request-timeout <seconds>]
                          [--dashboard-token <token>] [--allow-plain-http]
                          [--identity <redacted|full>] [--all-accounts]
+                         [--user-plugins <redacted|full>]
                          [--json-output] [--log-level <trace|verbose|debug|info|warning|error|critical>]
                          [-v|--verbose]
 
@@ -263,6 +264,8 @@ extension CodexBarCLI {
           in dashboard snapshots only, with neutral labels and no identity by default.
           --identity full explicitly includes account identities, labels and error details;
           --identity redacted keeps email domains but hides labels and error details.
+          --user-plugins redacted adds approved local plugins with numbered labels.
+          --user-plugins full also shares their display labels with authenticated clients.
           /usage keeps its existing Codex enumeration.
 
           Account IDs are stable opaque identifiers; clients must not parse their internal format.
@@ -316,7 +319,7 @@ extension CodexBarCLI {
           codexbar config providers [--format text|json] [--json] [--json-only] [--pretty]
           codexbar config enable --provider <name> [--format text|json] [--json] [--json-only] [--pretty]
           codexbar config disable --provider <name> [--format text|json] [--json] [--json-only] [--pretty]
-          codexbar config set-source --provider <name> --source auto|web|cli|oauth|api
+          codexbar config set-source --provider <name> --source auto|web|cli|oauth|api|statusline
                                    [--format text|json] [--json] [--json-only] [--pretty]
           codexbar config set-api-key --provider <name> (--api-key <key>|--stdin)
                                     [--label <label>] [--usage-scope team]
@@ -522,7 +525,7 @@ extension CodexBarCLI {
                   [--json-output] [--log-level <trace|verbose|debug|info|warning|error|critical>] [-v|--verbose]
                   [--provider \(ProviderHelp.list)]
                   [--account <label>] [--account-index <index>] [--all-accounts]
-                  [--no-credits] [--no-color] [--pretty] [--status] [--source <auto|web|cli|oauth|api>]
+                  [--no-credits] [--no-color] [--pretty] [--status] [--source <auto|web|cli|oauth|api|statusline>]
                   [--web-timeout <seconds>] [--web-debug-dump-html] [--antigravity-plan-debug] [--augment-debug]
           codexbar cards [--provider \(ProviderHelp.list)] [--brief] [--no-color] [--status]
           codexbar cost [--format text|json]
@@ -532,6 +535,7 @@ extension CodexBarCLI {
                        [--provider \(ProviderHelp.list)] [--no-color] [--pretty] [--refresh] [--breakdown]
                        [--provider-native-only]
                        [--period month-to-date|all] [--days <days>] [--group-by project|session]
+          codexbar antigravity-statusline < status-line.json
           codexbar sessions [--json|--json-v2] [--pretty]
           codexbar sessions focus <id>
           codexbar codex-accounts <list|promote> [--json] [--pretty]
@@ -548,7 +552,7 @@ extension CodexBarCLI {
                                         [--pretty]
           codexbar config enable --provider <name>
           codexbar config disable --provider <name>
-          codexbar config set-source --provider <name> --source auto|web|cli|oauth|api
+          codexbar config set-source --provider <name> --source auto|web|cli|oauth|api|statusline
           codexbar config set-api-key --provider <name> (--api-key <key>|--stdin)
           codexbar config set-api-key --provider zai --stdin --usage-scope team
                                    --organization-id <org> --workspace-id <project>

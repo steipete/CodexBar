@@ -40,7 +40,9 @@ struct CLIUsageFetchSetupTests {
     @Test(arguments: ["usage", "cards"])
     func `shared validation keeps error precedence`(name: String) throws {
         let cases: [([String], String)] = [
-            (["--source", "invalid", "--web-timeout", "invalid"], "--source must be auto|web|cli|oauth|api."),
+            (
+                ["--source", "invalid", "--web-timeout", "invalid"],
+                "--source must be auto|web|cli|oauth|api|statusline."),
             (
                 ["--web-timeout", "nan", "--account-index", "0"],
                 "--web-timeout must be a finite, nonnegative number within the supported range."),

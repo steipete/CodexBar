@@ -96,7 +96,9 @@ public enum ClaudeAccountProfile {
             "claude:cli-session-ephemeral:v2:\(accountConfigPath):\(credentialsPath):" +
                 fallbackID.uuidString.lowercased()
         }
-        let digest = SHA256.hash(data: Data(material.utf8))
+        let service = ClaudeOAuthCredentialsStore.keychainServiceName(environment: environment)
+        let serviceScope = service == ClaudeOAuthCredentialsStore.defaultClaudeKeychainService ? "" : ":" + service
+        let digest = SHA256.hash(data: Data((material + serviceScope).utf8))
         return digest.map { String(format: "%02x", $0) }.joined()
     }
 }
