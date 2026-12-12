@@ -2,15 +2,6 @@ import Foundation
 
 public enum AntigravityProviderDescriptor {
     public static let descriptor: ProviderDescriptor = Self.makeDescriptor()
-    private static let credentials = ProviderCredentialAdapter(tokenAccountSupport: TokenAccountSupport(
-        title: "Google accounts",
-        subtitle: "Store multiple Antigravity Google OAuth accounts for quick switching.",
-        placeholder: "Antigravity OAuth credentials JSON",
-        injection: .environment(key: AntigravityOAuthCredentialsStore.environmentCredentialsKey),
-        requiresManualCookieSource: false,
-        cookieName: nil,
-        passiveSourceModes: [.cli, .statusline]))
-
     static func makeDescriptor() -> ProviderDescriptor {
         ProviderDescriptor(
             id: .antigravity,
@@ -28,7 +19,6 @@ public enum AntigravityProviderDescriptor {
                     "antigravity-quota-summary-3p-weekly": "C/G W",
                 ],
                 pickerLabels: [.primary: "Session", .secondary: "Weekly"]),
-            credentials: self.credentials,
             metadata: ProviderMetadata(
                 id: .antigravity,
                 displayName: "Antigravity",
@@ -106,7 +96,7 @@ public enum AntigravityProviderDescriptor {
                     // observations name unrelated families' resets and must not become boundaries.
                     ignoresObservedQuotaResetBoundaries: true)),
             fetchPlan: ProviderFetchPlan(
-                sourceModes: [.auto, .cli, .oauth, .statusline],
+                sourceModes: [.auto, .cli, .statusline],
                 pipeline: ProviderFetchPipeline(
                     resolveStrategies: self.resolveStrategies,
                     resolveFallbackError: self.resolveFallbackError)),
@@ -114,7 +104,13 @@ public enum AntigravityProviderDescriptor {
                 name: "antigravity",
                 versionDetector: nil,
                 supportsCostCommand: true),
-            nativeAppBundleIdentifiers: ["com.google.antigravity"])
+            nativeAppBundleIdentifiers: ["com.google.antigravity"],
+            configNormalizer: { config in
+                config.tokenAccounts = nil
+                if let source = config.source, source != .statusline {
+                    config.source = .auto
+                }
+            })
     }
 
     static let estimateHintKey = "antigravity_cost_estimate_hint"
@@ -234,403 +230,43 @@ public enum AntigravityProviderDescriptor {
     }
 
     private static func resolveStrategies(context: ProviderFetchContext) async -> [any ProviderFetchStrategy] {
-        let app = AntigravityStatusFetchStrategy(source: .app)
-        let cli = AntigravityCLIHTTPSFetchStrategy()
-        let ide = AntigravityStatusFetchStrategy(source: .ide)
-        let oauth = AntigravityOAuthFetchStrategy()
-        let offline = AntigravityOfflineFetchStrategy()
         switch context.sourceMode {
-        case .statusline:
-            return [AntigravityStatusLineFetchStrategy()]
-        case .cli:
-            return [app, cli, ide, offline]
-        case .oauth:
-            return [oauth]
         case .auto:
-            if context.selectedTokenAccountID != nil ||
-                context.env[AntigravityOAuthCredentialsStore.environmentCredentialsKey] != nil ||
-                self.hasSharedOAuthCredentials(context: context)
-            {
-                return [app, cli, ide, oauth, offline]
-            }
-            return [app, cli, ide, offline]
-        case .web, .api:
-            return []
+            [
+                AntigravityCLIUsageFetchStrategy(),
+                AntigravityStatusLineFetchStrategy(),
+                AntigravityOfflineFetchStrategy(),
+            ]
+        case .cli:
+            [AntigravityCLIUsageFetchStrategy()]
+        case .statusline:
+            [AntigravityStatusLineFetchStrategy()]
+        case .oauth, .web, .api:
+            []
         }
-    }
-
-    private static func hasSharedOAuthCredentials(context: ProviderFetchContext) -> Bool {
-        let homeURL = context.env["HOME"]
-            .flatMap { $0.isEmpty ? nil : URL(fileURLWithPath: $0, isDirectory: true) }
-            ?? FileManager.default.homeDirectoryForCurrentUser
-        let fileURL = AntigravityOAuthCredentialsStore.defaultURL(home: homeURL)
-        return FileManager.default.fileExists(atPath: fileURL.path)
     }
 
     static func resolveFallbackError(_ previous: Error?, _ current: Error) -> Error {
-        guard let previous else { return current }
-        return switch current as? AntigravityStatusProbeError {
-        case .notRunning, .missingCSRFToken:
-            (previous as? AntigravityStatusProbeError) == .notRunning ? current : previous
-        default: current
-        }
+        // Passive fallback failures must not hide the primary CLI update/sign-in guidance.
+        previous ?? current
     }
 }
 
-struct AntigravityStatusFetchStrategy: ProviderFetchStrategy {
-    enum Source: String {
-        case app
-        case ide
-
-        var id: String {
-            "antigravity.\(self.rawValue)-local"
-        }
-
-        var processScope: AntigravityStatusProbe.ProcessScope {
-            switch self {
-            case .app: .appOnly
-            case .ide: .ideOnly
-            }
-        }
-    }
-
-    let source: Source
-    var id: String {
-        self.source.id
-    }
-
-    let kind: ProviderFetchKind = .localProbe
-
-    init(source: Source = .app) {
-        self.source = source
-    }
-
-    func isAvailable(_: ProviderFetchContext) async -> Bool {
-        true
-    }
-
-    func fetch(_ context: ProviderFetchContext) async throws -> ProviderFetchResult {
-        let probe = AntigravityStatusProbe(processScope: self.source.processScope)
-        let selectedAccountEmail: String? = if context.sourceMode == .auto, context.selectedTokenAccountID != nil {
-            AntigravitySelectedAccountGuard.selectedAccountEmail(context: context)
-        } else {
-            nil
-        }
-        let snap = try await probe.fetch(matchingAccountEmail: selectedAccountEmail)
-        let usage = try snap.toUsageSnapshot()
-        try AntigravitySelectedAccountGuard.validate(usage, context: context)
-        return self.makeResult(
-            usage: usage,
-            sourceLabel: self.source.rawValue)
-    }
-
-    func shouldFallback(on _: Error, context: ProviderFetchContext) -> Bool {
-        context.sourceMode == .auto || context.sourceMode == .cli
-    }
-}
-
-/// Fetch structured CLI quotas through legacy HTTPS or a supported print report.
-struct AntigravityCLIHTTPSFetchStrategy: ProviderFetchStrategy {
-    static let sourceLabel = "cli"
-    /// Total deadline for external warm `agy` reuse. `RetrieveUserQuotaSummary`
-    /// uses half of the remaining budget so legacy fallback stays reachable, so
-    /// 6s gives the remote summary refresh ~3s instead of timing out under 1s.
-    static let warmReuseTimeout: TimeInterval = 6.0
-    let id: String = "antigravity.cli-https"
+struct AntigravityCLIUsageFetchStrategy: ProviderFetchStrategy {
+    let id = "antigravity.cli-usage"
     let kind: ProviderFetchKind = .cli
-    private static let log = CodexBarLog.logger(LogCategories.provider(.antigravity))
-
-    struct SnapshotWaitDependencies {
-        let pollIntervalNanoseconds: UInt64
-        let listeningPorts: @Sendable (Int, TimeInterval) async throws -> [Int]
-        let drainOutput: @Sendable () async -> Data
-        let fetchSnapshot: @Sendable ([Int]) async throws -> AntigravityStatusSnapshot
-        let now: @Sendable () -> Date
-    }
-
-    /// Seams for discovering and reusing an already-running ``agy`` CLI language
-    /// server, so a fresh spawn (and its multi-second ``GetUserStatus`` warm-up)
-    /// can be skipped when a warm server is already present.
-    struct WarmAgyDependencies {
-        let processInfos: @Sendable (TimeInterval) async throws -> [AntigravityStatusProbe.ProcessInfoResult]
-        let listeningPorts: @Sendable (Int, TimeInterval) async throws -> [Int]
-        let fetchSnapshot: @Sendable ([Int], TimeInterval) async throws -> AntigravityStatusSnapshot
-        let processOwnerUserID: @Sendable (Int) -> UInt32?
-        let currentUserID: @Sendable () -> UInt32
-        /// The pid of an ``agy`` that CodexBar itself spawned and manages through
-        /// ``AntigravityCLISession`` (if any). Such a process must NOT be reused
-        /// through the warm path: doing so bypasses `beginProbe`/`finishProbe`, so
-        /// the idle timer is never cancelled/extended and `stopIfIdle` could tear
-        /// the managed session down mid-poll. Externally owned `agy` (an IDE, a
-        /// long-lived `agy`, or another CodexBar host) has no such accounting.
-        let ownedPID: @Sendable () async -> Int?
-        let now: @Sendable () -> Date
-    }
-
-    /// Reuse an external CLI server only when it returns usable quota for the requested account.
-    /// Servers that require an unavailable authentication mechanism cannot satisfy this path.
-    static func tryWarmAgyFetch(
-        timeout: TimeInterval,
-        expectedBinaryPath: String? = nil,
-        expectedAccountEmail: String? = nil,
-        dependencies: WarmAgyDependencies) async throws -> AntigravityStatusSnapshot?
-    {
-        try Task.checkCancellation()
-        let deadline = dependencies.now().addingTimeInterval(timeout)
-        guard let discoveryTimeout = Self.remainingWarmProbeTime(deadline: deadline, now: dependencies.now) else {
-            return nil
-        }
-        let processInfos: [AntigravityStatusProbe.ProcessInfoResult]
-        do {
-            processInfos = try await dependencies.processInfos(discoveryTimeout)
-        } catch let error as CancellationError {
-            throw error
-        } catch {
-            return nil
-        }
-        try Task.checkCancellation()
-        let ownedPID = await dependencies.ownedPID()
-        try Task.checkCancellation()
-        let currentUserID = dependencies.currentUserID()
-        // Only the CLI's language server needs no CSRF token; the IDE/app servers
-        // require one and must not be reused through this token-less fast path.
-        // Also exclude any `agy` CodexBar itself spawned and manages: reusing it
-        // here would bypass session lifecycle accounting (see `ownedPID`).
-        let cliProcesses = processInfos.filter { info in
-            info.pid != ownedPID &&
-                dependencies.processOwnerUserID(info.pid) == currentUserID &&
-                AntigravityStatusProbe.antigravityProcessKind(info.commandLine) == .cli
-        }
-        guard !cliProcesses.isEmpty else { return nil }
-
-        var bestFallback: (pid: Int, ports: [Int], snapshot: AntigravityStatusSnapshot)?
-        var bestFallbackScore = Int.min
-
-        for info in cliProcesses {
-            if let expectedBinaryPath {
-                guard Self.process(info, matchesBinaryPath: expectedBinaryPath)
-                else {
-                    continue
-                }
-            }
-            guard let portTimeout = Self.remainingWarmProbeTime(deadline: deadline, now: dependencies.now) else {
-                break
-            }
-            let ports: [Int]
-            do {
-                ports = try await dependencies.listeningPorts(info.pid, portTimeout)
-            } catch let error as CancellationError {
-                throw error
-            } catch {
-                continue
-            }
-            try Task.checkCancellation()
-            guard !ports.isEmpty else { continue }
-            guard let fetchTimeout = Self.remainingWarmProbeTime(deadline: deadline, now: dependencies.now) else {
-                break
-            }
-            let snapshot: AntigravityStatusSnapshot
-            do {
-                snapshot = try await dependencies.fetchSnapshot(ports, fetchTimeout)
-            } catch let error as CancellationError {
-                throw error
-            } catch {
-                continue
-            }
-            try Task.checkCancellation()
-            guard (try? snapshot.toUsageSnapshot()) != nil,
-                  AntigravitySelectedAccountGuard.matches(
-                      snapshotAccountEmail: snapshot.accountEmail,
-                      expectedAccountEmail: expectedAccountEmail)
-            else {
-                continue
-            }
-            if snapshot.hasKnownQuotaSummary {
-                Self.log.debug("Antigravity CLI HTTPS reusing warm agy", metadata: [
-                    "pid": "\(info.pid)",
-                    "ports": ports.map(String.init).joined(separator: ","),
-                ])
-                return snapshot
-            }
-            let score = AntigravityStatusProbe.localSnapshotScore(snapshot)
-            if score > bestFallbackScore {
-                bestFallback = (pid: info.pid, ports: ports, snapshot: snapshot)
-                bestFallbackScore = score
-            }
-        }
-        try Task.checkCancellation()
-        if let bestFallback {
-            Self.log.debug("Antigravity CLI HTTPS reusing warm agy", metadata: [
-                "pid": "\(bestFallback.pid)",
-                "ports": bestFallback.ports.map(String.init).joined(separator: ","),
-            ])
-            return bestFallback.snapshot
-        }
-        return nil
-    }
-
-    private static func remainingWarmProbeTime(
-        deadline: Date,
-        now: @Sendable () -> Date) -> TimeInterval?
-    {
-        let remaining = deadline.timeIntervalSince(now())
-        return remaining > 0 ? remaining : nil
-    }
-
-    private static func process(
-        _ info: AntigravityStatusProbe.ProcessInfoResult,
-        matchesBinaryPath binaryPath: String) -> Bool
-    {
-        let candidates = [
-            URL(fileURLWithPath: binaryPath).standardizedFileURL.path,
-            URL(fileURLWithPath: binaryPath).resolvingSymlinksInPath().standardizedFileURL.path,
-        ]
-        if let executablePath = info.executablePath {
-            // argv[0] may be just "agy" or misleading; a known kernel path owns executable identity.
-            guard executablePath.hasPrefix("/") else { return false }
-            return candidates.contains(URL(fileURLWithPath: executablePath).standardizedFileURL.path)
-        }
-        return candidates.contains { candidate in
-            info.commandLine == candidate || info.commandLine.hasPrefix("\(candidate) ")
-        }
-    }
-
-    /// Discover legacy CLI endpoints while preserving executable and process ownership checks.
-    static func liveWarmAgyDependencies() -> WarmAgyDependencies {
-        WarmAgyDependencies(
-            processInfos: { timeout in
-                try await AntigravityStatusProbe.detectProcessInfos(
-                    timeout: timeout,
-                    scope: .ideAndCLI)
-            },
-            listeningPorts: { pid, timeout in
-                try await AntigravityStatusProbe.listeningPorts(pid: pid, timeout: timeout)
-            },
-            fetchSnapshot: { ports, timeout in
-                let deadline = Date().addingTimeInterval(timeout)
-                return try await AntigravityStatusProbe(timeout: timeout)
-                    .fetchFromPorts(ports, deadline: deadline)
-            },
-            processOwnerUserID: { pid in
-                AntigravityProcessIdentityProvider().ownerUserID(for: pid_t(pid))
-            },
-            currentUserID: {
-                AntigravityProcessIdentityProvider.currentUserID
-            },
-            ownedPID: {
-                // The pid of the `agy` CodexBar manages through the shared
-                // session, so the warm scan never reuses our own process.
-                await AntigravityCLISession.shared.pid.map(Int.init)
-            },
-            now: Date.init)
-    }
-
-    func isAvailable(_ context: ProviderFetchContext) async -> Bool {
-        BinaryLocator.resolveAntigravityBinary(env: context.env) != nil
-    }
 
     func fetch(_ context: ProviderFetchContext) async throws -> ProviderFetchResult {
-        try await self.fetch(
-            context,
-            warmDependencies: Self.liveWarmAgyDependencies(),
-            spawnFetch: self.fetchBySpawning)
-    }
-
-    func fetch(
-        _ context: ProviderFetchContext,
-        warmDependencies: WarmAgyDependencies,
-        spawnFetch: @Sendable (String, TimeInterval?, Bool, String?) async throws -> ProviderFetchResult)
-        async throws -> ProviderFetchResult
-    {
         guard let binary = BinaryLocator.resolveAntigravityBinary(env: context.env) else {
             throw AntigravityStatusProbeError.notRunning
         }
-        let expectedAccountEmail: String? = if context.sourceMode == .auto,
-                                               context.selectedTokenAccountID != nil
-        {
-            AntigravitySelectedAccountGuard.selectedAccountEmail(context: context)
-        } else {
-            nil
-        }
-        let versionResolver = AgyVersionResolver()
-        #if os(macOS)
-        let scopedReportFetch: (@Sendable () async throws -> ProviderFetchResult)? = {
-            try await self.fetchScopedPrintUsage(
-                binary: binary,
-                environment: context.env,
-                versionResolver: versionResolver,
-                credentialsUpdateHandler: {
-                    try await AntigravityOAuthFetchStrategy.persistCredentials($0, context: context)
-                })
-        }
-        #else
-        let scopedReportFetch: (@Sendable () async throws -> ProviderFetchResult)? = nil
-        #endif
-        return try await Self.fetchWithReportFallback(
-            context: context,
-            legacyFetch: {
-                try await self.fetchUsingWarmSession(
-                    binary: binary,
-                    idleWindow: context.persistentCLISessionIdleWindow,
-                    resetAfterFetch: Self.shouldResetSessionAfterFetch(context),
-                    expectedAccountEmail: expectedAccountEmail,
-                    warmDependencies: warmDependencies,
-                    spawnFetch: { binary, idleWindow, resetAfterFetch in
-                        let version = try? await Self.agyVersion(
-                            binary: binary, environment: context.env, resolver: versionResolver)
-                        try Task.checkCancellation()
-                        return try await Self.fetchBySpawningIfReachable(version: version) {
-                            try await spawnFetch(binary, idleWindow, resetAfterFetch, expectedAccountEmail)
-                        }
-                    })
-            },
-            reportFetch: {
-                try await self.fetchPrintUsage(
-                    binary: binary, environment: context.env, versionResolver: versionResolver)
-            },
-            scopedReportFetch: scopedReportFetch)
+        return try await self.fetchUsage(binary: binary, environment: context.env)
     }
 
-    static func fetchWithReportFallback(
-        context: ProviderFetchContext,
-        legacyFetch: @Sendable () async throws -> ProviderFetchResult,
-        reportFetch: @Sendable () async throws -> ProviderFetchResult,
-        scopedReportFetch: (@Sendable () async throws -> ProviderFetchResult)? = nil)
-        async throws -> ProviderFetchResult
-    {
-        do {
-            let result = try await legacyFetch()
-            try AntigravitySelectedAccountGuard.validate(result.usage, context: context)
-            return result
-        } catch {
-            try Task.checkCancellation()
-            if error is CancellationError { throw error }
-            // Identity-free reports must not replace a selected or injected OAuth account's fallback.
-            guard context.sourceMode != .auto || (context.selectedTokenAccountID == nil &&
-                context.env[AntigravityOAuthCredentialsStore.environmentCredentialsKey] == nil)
-            else {
-                // Scoped print verifies the effective access token before attributing usage.
-                guard let scopedReportFetch else { throw error }
-                do {
-                    return try await scopedReportFetch()
-                } catch let scopedError {
-                    try Task.checkCancellation()
-                    if scopedError is CancellationError { throw scopedError }
-                    if (scopedError as? AntigravityRemoteFetchError) == .notLoggedIn { throw scopedError }
-                    Self.log.info(
-                        "Scoped agy usage fetch failed; preserving ambient error (reason: \(type(of: scopedError)))")
-                    throw error
-                }
-            }
-        }
-        return try await reportFetch()
-    }
-
-    func fetchPrintUsage(
+    func fetchUsage(
         binary: String,
         environment: [String: String],
-        timeout: TimeInterval = 90,
-        versionResolver: AgyVersionResolver = AgyVersionResolver()) async throws -> ProviderFetchResult
+        timeout: TimeInterval = 90) async throws -> ProviderFetchResult
     {
         let environment = Self.childEnvironment(environment)
         let directory = FileManager.default.temporaryDirectory
@@ -638,21 +274,19 @@ struct AntigravityCLIHTTPSFetchStrategy: ProviderFetchStrategy {
         try FileManager.default.createDirectory(
             at: directory, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
         defer { try? FileManager.default.removeItem(at: directory) }
-        let snapshot = try await Self.runPrintUsage(
+        let snapshot = try await Self.runUsage(
             binary: binary,
             environment: environment,
             directory: directory,
-            timeout: timeout,
-            versionResolver: versionResolver)
-        return try self.makeResult(usage: snapshot.toUsageSnapshot(), sourceLabel: Self.sourceLabel)
+            timeout: timeout)
+        return try self.makeResult(usage: snapshot.toUsageSnapshot(), sourceLabel: "cli")
     }
 
-    static func runPrintUsage(
+    static func runUsage(
         binary: String,
         environment: [String: String],
         directory: URL,
-        timeout: TimeInterval,
-        versionResolver: AgyVersionResolver = AgyVersionResolver()) async throws -> AntigravityStatusSnapshot
+        timeout: TimeInterval) async throws -> AntigravityStatusSnapshot
     {
         try Task.checkCancellation()
         let result: SubprocessResult
@@ -661,13 +295,10 @@ struct AntigravityCLIHTTPSFetchStrategy: ProviderFetchStrategy {
                 binary: binary,
                 environment: environment,
                 directory: directory,
-                timeout: min(timeout, 3),
-                maxOutputBytes: 1_048_576,
-                resolver: versionResolver)
-            // Earlier print implementations could turn unsupported slash commands into model prompts.
-            guard let version, version >= (1, 1, 11)
-            else { throw AntigravityStatusProbeError.parseFailed("CLI usage reports require agy 1.1.11 or later") }
-            // agy's OAuth launcher resolves these commands through PATH, even in print mode.
+                timeout: min(timeout, 3))
+            guard let version, version >= (1, 5, 22)
+            else { throw AntigravityStatusProbeError.requiresUpdate }
+            // A signed-out refresh must not start an interactive browser login.
             // Reuse the private probe directory; its owner removes the stubs after descendant cleanup.
             var environment = environment
             for command in ["open", "xdg-open"] {
@@ -681,7 +312,7 @@ struct AntigravityCLIHTTPSFetchStrategy: ProviderFetchStrategy {
             environment["BROWSER"] = directory.appendingPathComponent("open").path
             result = try await SubprocessRunner.run(
                 binary: binary,
-                arguments: ["-p", "/usage", "--output-format", "json", "--print-timeout", "90s"],
+                arguments: ["usage", "--json"],
                 environment: environment,
                 timeout: timeout,
                 maxOutputBytes: 1_048_576,
@@ -699,11 +330,6 @@ struct AntigravityCLIHTTPSFetchStrategy: ProviderFetchStrategy {
         return try AntigravityStatusProbe.parseCLIUsageReport(Data(result.stdout.utf8))
     }
 
-    /// First `agy` release whose local server answers tokenless requests with
-    /// `401 missing CSRF token` on both ports. The CLI does not expose its generated
-    /// token, so a CodexBar-spawned session can never become ready on these versions.
-    static let firstCSRFGatedVersion: (UInt, UInt, UInt) = (1, 2, 2)
-
     /// Parses `agy --version`; anything but a plain `major.minor.patch` is unknown.
     static func parseVersion(_ output: String) -> (UInt, UInt, UInt)? {
         let version = output.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -712,42 +338,6 @@ struct AntigravityCLIHTTPSFetchStrategy: ProviderFetchStrategy {
               parts.count == 3
         else { return nil }
         return (parts[0], parts[1], parts[2])
-    }
-
-    /// Skips the managed spawn and its readiness wait when the local server is known to reject
-    /// CodexBar's tokenless requests, so the caller can move on to the print report immediately.
-    /// Unknown versions keep the legacy spawn so older or unusual builds are unaffected.
-    static func fetchBySpawningIfReachable(
-        version: (UInt, UInt, UInt)?,
-        spawn: () async throws -> ProviderFetchResult) async throws -> ProviderFetchResult
-    {
-        if let version, version >= firstCSRFGatedVersion {
-            self.log.debug("Antigravity CLI HTTPS spawn skipped; agy local server requires a CSRF token")
-            throw AntigravityStatusProbeError.apiError("agy 1.2.2 or later requires a local CSRF token")
-        }
-        return try await spawn()
-    }
-
-    /// Resolves the agy version once per fetch. Each `agy` invocation boots a full language server, so the
-    /// legacy CSRF gate and the print report share one `--version` run instead of spawning it twice.
-    actor AgyVersionResolver {
-        private var outcome: Result<(UInt, UInt, UInt)?, Error>?
-
-        /// Sequential fallback paths replay the first probe's outcome, including a failure.
-        /// Cancellation is never recorded, so a cancelled probe cannot poison a later caller.
-        func resolve(_ probe: @Sendable () async throws -> (UInt, UInt, UInt)?) async throws -> (UInt, UInt, UInt)? {
-            try Task.checkCancellation()
-            if let outcome = self.outcome { return try outcome.get() }
-            do {
-                let version = try await probe()
-                try Task.checkCancellation()
-                self.outcome = .success(version)
-                return version
-            } catch {
-                if !(error is CancellationError) { self.outcome = .failure(error) }
-                throw error
-            }
-        }
     }
 
     /// The executable version is account-independent; retain only the most recently used binary.
@@ -782,310 +372,49 @@ struct AntigravityCLIHTTPSFetchStrategy: ProviderFetchStrategy {
         }
     }
 
-    /// The legacy gate treats failures as unknown; print mode retains the classified failure.
     static func agyVersion(
         binary: String,
         environment: [String: String],
         directory: URL? = nil,
         timeout: TimeInterval = 3,
         maxOutputBytes: Int = 4096,
-        versionCache: AgyVersionCache = .shared,
-        resolver: AgyVersionResolver = AgyVersionResolver()) async throws -> (UInt, UInt, UInt)?
+        versionCache: AgyVersionCache = .shared) async throws -> (UInt, UInt, UInt)?
     {
-        try await resolver.resolve {
-            try await versionCache.resolve(binary: binary) {
-                let result = try await SubprocessRunner.run(
-                    binary: binary,
-                    arguments: ["--version"],
-                    environment: Self.childEnvironment(environment),
-                    timeout: timeout,
-                    maxOutputBytes: maxOutputBytes,
-                    standardInput: FileHandle.nullDevice,
-                    currentDirectoryURL: directory,
-                    label: "antigravity-cli-version")
-                return Self.parseVersion(result.stdout)
-            }
+        try await versionCache.resolve(binary: binary) {
+            let result = try await SubprocessRunner.run(
+                binary: binary,
+                arguments: ["--version"],
+                environment: Self.childEnvironment(environment),
+                timeout: timeout,
+                maxOutputBytes: maxOutputBytes,
+                standardInput: FileHandle.nullDevice,
+                currentDirectoryURL: directory,
+                reapDescendants: true,
+                label: "antigravity-cli-version")
+            return Self.parseVersion(result.stdout)
         }
     }
 
     static func childEnvironment(_ environment: [String: String]) -> [String: String] {
         var environment = environment
-        environment.removeValue(forKey: AntigravityOAuthCredentialsStore.environmentCredentialsKey)
+        for key in [
+            "ANTIGRAVITY_OAUTH_CREDENTIALS_JSON",
+            "ANTIGRAVITY_OAUTH_CLIENT_ID",
+            "ANTIGRAVITY_OAUTH_CLIENT_SECRET",
+        ] {
+            environment.removeValue(forKey: key)
+        }
         environment["AGY_CLI_DISABLE_AUTO_UPDATE"] = "true" // agy ignores "1".
         environment["PATH"] = PathBuilder.effectivePATH(
             purposes: [.tty], env: environment, loginPATH: LoginShellPathCache.shared.current)
         return environment
     }
 
-    /// Testable core of the CLI fetch: try the warm-reuse fast path first, then
-    /// fall back to spawning. The `spawnFetch` seam lets tests assert the spawn
-    /// path is skipped when a warm server is reused.
-    func fetchUsingWarmSession(
-        binary: String,
-        idleWindow: TimeInterval?,
-        resetAfterFetch: Bool,
-        expectedAccountEmail: String? = nil,
-        warmDependencies: WarmAgyDependencies,
-        spawnFetch: @Sendable (String, TimeInterval?, Bool) async throws -> ProviderFetchResult)
-        async throws -> ProviderFetchResult
-    {
-        // External sessions keep their owner's lifecycle. Managed sessions go through spawnFetch
-        // so beginProbe/finishProbe protect in-flight work and maintain the idle timer.
-        if let warmSnapshot = try await Self.tryWarmAgyFetch(
-            timeout: Self.warmReuseTimeout,
-            expectedBinaryPath: binary,
-            expectedAccountEmail: expectedAccountEmail,
-            dependencies: warmDependencies)
-        {
-            // `tryWarmAgyFetch` only returns a snapshot whose `toUsageSnapshot()`
-            // already succeeded, so this conversion must not silently fail.
-            let warmUsage = try warmSnapshot.toUsageSnapshot()
-            return self.makeResult(
-                usage: warmUsage,
-                sourceLabel: Self.sourceLabel)
-        }
-
-        try Task.checkCancellation()
-        return try await spawnFetch(binary, idleWindow, resetAfterFetch)
-    }
-
-    /// Spawn (or reuse CodexBar's own warm) `agy` session and wait for the CLI
-    /// HTTPS endpoint to report ready. This is the original behavior, unchanged.
-    private func fetchBySpawning(
-        binary: String,
-        idleWindow: TimeInterval?,
-        resetAfterFetch: Bool,
-        expectedAccountEmail: String?) async throws -> ProviderFetchResult
-    {
-        let session = AntigravityCLISession.shared
-        let pid = try await session.beginProbe(binary: binary, idleWindow: idleWindow)
-        // Allow cold legacy sessions time to authenticate before their quota endpoints become ready.
-        let deadline = Date().addingTimeInterval(15.0)
-        let snap: AntigravityStatusSnapshot
-        let usage: UsageSnapshot
-        do {
-            snap = try await Self.waitForSnapshot(
-                pid: pid,
-                deadline: deadline,
-                expectedAccountEmail: expectedAccountEmail,
-                dependencies: SnapshotWaitDependencies(
-                    pollIntervalNanoseconds: 200_000_000,
-                    listeningPorts: { pid, timeout in
-                        try await AntigravityStatusProbe.listeningPorts(pid: pid, timeout: timeout)
-                    },
-                    drainOutput: {
-                        await session.drainOutput()
-                    },
-                    fetchSnapshot: { ports in
-                        let timeout = min(2.0, max(0.2, deadline.timeIntervalSinceNow))
-                        return try await AntigravityStatusProbe(timeout: timeout)
-                            .fetchFromPorts(ports, deadline: deadline)
-                    },
-                    now: Date.init))
-            usage = try snap.toUsageSnapshot()
-            await session.finishProbe(success: true, resetAfterFetch: resetAfterFetch)
-        } catch {
-            let authenticationRequired = (error as? AntigravityStatusProbeError) == .authenticationRequired
-            await session.finishProbe(
-                success: false,
-                resetAfterFetch: resetAfterFetch || authenticationRequired,
-                forceTerminate: authenticationRequired)
-            throw error
-        }
-
-        return self.makeResult(
-            usage: usage,
-            sourceLabel: Self.sourceLabel)
-    }
-
-    static func shouldResetSessionAfterFetch(_ context: ProviderFetchContext) -> Bool {
-        // Long-lived hosts (the app, `codexbar serve`) keep the warm `agy`
-        // session between fetches; only one-shot CLI invocations reset it.
-        context.runtime == .cli && !context.persistsCLISessions
-    }
-
-    /// Waits for real API readiness, not just socket readiness. Fresh ``agy``
-    /// processes bind ports quickly, but ``GetUserStatus`` can return transient
-    /// initialization failures for a few seconds after the port appears.
-    static func waitForSnapshot(
-        pid: pid_t,
-        deadline: Date,
-        expectedAccountEmail: String? = nil,
-        dependencies: SnapshotWaitDependencies) async throws -> AntigravityStatusSnapshot
-    {
-        var lastFetchError: Error?
-        var lastPortDiscoveryError: Error?
-        while dependencies.now() < deadline {
-            try await Self.checkAuthenticationPrompt(dependencies)
-            let remaining = deadline.timeIntervalSince(dependencies.now())
-            let portProbeTimeout = min(2.0, max(0.2, remaining))
-            let ports: [Int]
-            do {
-                ports = try await dependencies.listeningPorts(Int(pid), portProbeTimeout)
-            } catch let error as AntigravityPortDiscoveryPendingError {
-                try Task.checkCancellation()
-                lastPortDiscoveryError = error.underlyingError
-                ports = []
-            } catch {
-                guard Self.isNoListeningPortsError(error) else {
-                    try await Self.checkAuthenticationPrompt(dependencies)
-                    throw error
-                }
-                ports = []
-            }
-            if !ports.isEmpty {
-                var readySnapshot: AntigravityStatusSnapshot?
-                do {
-                    let snapshot = try await dependencies.fetchSnapshot(ports)
-                    _ = try snapshot.toUsageSnapshot()
-                    readySnapshot = snapshot
-                } catch {
-                    try await Self.checkAuthenticationPrompt(dependencies)
-                    lastFetchError = error
-                    Self.log.debug("Antigravity CLI HTTPS endpoint not ready", metadata: [
-                        "pid": "\(pid)",
-                        "ports": ports.map(String.init).joined(separator: ","),
-                        "error": error.localizedDescription,
-                    ])
-                }
-                if let readySnapshot {
-                    try await Self.checkAuthenticationPrompt(dependencies)
-                    if AntigravitySelectedAccountGuard.matches(
-                        snapshotAccountEmail: readySnapshot.accountEmail,
-                        expectedAccountEmail: expectedAccountEmail)
-                    {
-                        return readySnapshot
-                    }
-                    // Fresh `agy` processes can answer quota endpoints before the
-                    // signed-in account email is available; keep polling so the
-                    // account guard does not reject the cold-start snapshot.
-                    let mismatch = AntigravityStatusProbeError.accountMismatch(
-                        expected: expectedAccountEmail,
-                        found: readySnapshot.accountEmail)
-                    if readySnapshot.accountEmail?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false {
-                        throw mismatch
-                    }
-                    lastFetchError = mismatch
-                    Self.log.debug(
-                        "Antigravity CLI HTTPS snapshot account not ready yet",
-                        metadata: [
-                            "pid": "\(pid)",
-                            "ports": ports.map(String.init).joined(separator: ","),
-                        ])
-                }
-            }
-
-            let remainingNanoseconds = UInt64(
-                max(0, deadline.timeIntervalSince(dependencies.now())) * 1_000_000_000)
-            guard remainingNanoseconds > 0 else { break }
-            let sleepNanoseconds = min(dependencies.pollIntervalNanoseconds, remainingNanoseconds)
-            if sleepNanoseconds > 0 {
-                try await Task.sleep(nanoseconds: sleepNanoseconds)
-            }
-        }
-
-        try await Self.checkAuthenticationPrompt(dependencies)
-        if let lastFetchError {
-            throw lastFetchError
-        }
-        if let lastPortDiscoveryError {
-            throw lastPortDiscoveryError
-        }
-        Self.log.warning("Antigravity CLI HTTPS: no ports found for pid \(pid)")
-        throw AntigravityStatusProbeError.portDetectionFailed(
-            "Antigravity CLI started but no listening ports found")
-    }
-
-    private static func checkAuthenticationPrompt(_ dependencies: SnapshotWaitDependencies) async throws {
-        let terminalOutput = await dependencies.drainOutput()
-        if AntigravityCLIAuthenticationPrompt.contains(terminalOutput) {
-            throw AntigravityStatusProbeError.authenticationRequired
-        }
-    }
-
-    private static func isNoListeningPortsError(_ error: Error) -> Bool {
-        if case let AntigravityStatusProbeError.portDetectionFailed(message) = error {
-            return message == "no listening ports found"
-        }
-        if case let SubprocessRunnerError.nonZeroExit(code, stderr) = error {
-            return code == 1 && stderr.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-        }
-        return false
-    }
-
-    func shouldFallback(on _: Error, context: ProviderFetchContext) -> Bool {
-        context.sourceMode == .auto || context.sourceMode == .cli
+    func shouldFallback(on error: Error, context: ProviderFetchContext) -> Bool {
+        context.sourceMode == .auto && !(error is CancellationError)
     }
 }
 
-struct AntigravityOAuthFetchStrategy: ProviderFetchStrategy {
-    let id: String = "antigravity.oauth"
-    let kind: ProviderFetchKind = .oauth
-
-    func isAvailable(_: ProviderFetchContext) async -> Bool {
-        true
-    }
-
-    static func usageSnapshot(
-        from snapshot: AntigravityStatusSnapshot,
-        updatedAt: Date = Date(),
-        verifiedAccount: AntigravityScopedAgyStaging.GoogleAccount? = nil) throws -> UsageSnapshot
-    {
-        let usage: UsageSnapshot = if snapshot.modelQuotas.isEmpty, snapshot.quotaSummary == nil {
-            UsageSnapshot(
-                primary: nil,
-                secondary: nil,
-                tertiary: nil,
-                updatedAt: updatedAt,
-                identity: ProviderIdentitySnapshot(
-                    providerID: .antigravity,
-                    accountEmail: snapshot.accountEmail,
-                    accountOrganization: nil,
-                    loginMethod: snapshot.accountPlan))
-        } else {
-            try snapshot.toUsageSnapshot()
-        }
-        return verifiedAccount?.identify(usage) ?? usage
-    }
-
-    func fetch(_ context: ProviderFetchContext) async throws -> ProviderFetchResult {
-        let fetcher = AntigravityRemoteUsageFetcher(
-            environment: context.env,
-            credentialsUpdateHandler: { try await Self.persistCredentials($0, context: context) })
-        let (snapshot, account) = try await fetcher.fetch(
-            verifyAccount: context.includeAccountIdentity && context.selectedTokenAccountID != nil)
-        let usage = try Self.usageSnapshot(from: snapshot, verifiedAccount: account)
-        return self.makeResult(
-            usage: usage,
-            sourceLabel: "oauth")
-    }
-
-    static func persistCredentials(
-        _ credentials: AntigravityOAuthCredentials,
-        context: ProviderFetchContext) async throws
-    {
-        guard let accountID = context.selectedTokenAccountID,
-              let updater = context.tokenAccountTokenUpdater
-        else {
-            return
-        }
-        let token = try AntigravityOAuthCredentialsStore.tokenAccountValue(for: credentials)
-        await updater(.antigravity, accountID, token)
-    }
-
-    func shouldFallback(on _: Error, context: ProviderFetchContext) -> Bool {
-        let homeURL = context.env["HOME"]
-            .flatMap { $0.isEmpty ? nil : URL(fileURLWithPath: $0, isDirectory: true) }
-            ?? FileManager.default.homeDirectoryForCurrentUser
-        return AntigravityOfflineStore.hasOfflineData(home: homeURL, env: context.env)
-    }
-}
-
-/// Offline fallback (tokscale lesson): when live probes and OAuth have no data,
-/// surface the local Antigravity CLI conversation count from
-/// `~/.gemini/antigravity-cli/conversations/*.db` as a non-quota snapshot.
-/// This keeps the menu bar from going blank on a fresh install without a running
-/// server and mirrors tokscale's direct SQLite read (no RPC, no `antigravity sync`).
 struct AntigravityOfflineFetchStrategy: ProviderFetchStrategy {
     let id: String = "antigravity.offline"
     let kind: ProviderFetchKind = .localProbe
@@ -1144,7 +473,7 @@ struct AntigravityOfflineFetchStrategy: ProviderFetchStrategy {
             switch probeError {
             case let .apiError(message):
                 if message.contains("HTTP 401") || message.contains("HTTP 403") {
-                    // Already the fixed "session expired" text.
+                    // Already a fixed CLI sign-in hint.
                     return probeError.localizedDescription
                 }
                 if let status = message.range(of: #"HTTP \d{3}"#, options: .regularExpression) {
@@ -1152,25 +481,14 @@ struct AntigravityOfflineFetchStrategy: ProviderFetchStrategy {
                 }
                 return "the usage request failed"
             // These cases contain only fixed text and typed CLI failure categories.
-            case .notRunning, .missingCSRFToken, .timedOut, .authenticationRequired,
-                 .cliReportFailed:
+            case .notRunning, .requiresUpdate, .timedOut, .authenticationRequired, .cliReportFailed:
                 return probeError.localizedDescription
-            case .accountMismatch:
-                return "the local Antigravity session does not match the selected account"
-            // `parseFailed`/`portDetectionFailed` carry a free-form message; today
+            // `parseFailed` carry a free-form message; today
             // every throw site uses a fixed literal, but reduce them anyway so a
             // future dynamic message cannot reach the card.
-            case .parseFailed, .portDetectionFailed:
+            case .parseFailed:
                 return "check Diagnostics for per-source details"
             }
-        case let remoteError as AntigravityRemoteFetchError:
-            switch remoteError {
-            case .notLoggedIn, .reauthenticationRequired:
-                return remoteError.localizedDescription
-            case .permissionDenied, .apiError, .parseFailed:
-                break
-            }
-            return "the Antigravity API request failed"
         case let urlError as URLError:
             // Discard caller-supplied userInfo, which can contain URLs or account details.
             return URLError(urlError.code).localizedDescription
@@ -1182,43 +500,5 @@ struct AntigravityOfflineFetchStrategy: ProviderFetchStrategy {
     func shouldFallback(on _: Error, context _: ProviderFetchContext) -> Bool {
         // Offline is terminal; no further fallback.
         false
-    }
-}
-
-/// Guards ambient Antigravity snapshots against the explicitly selected account.
-///
-/// The local desktop probe and the ``agy`` CLI HTTPS server report whichever
-/// Antigravity account is signed into the local session. When the user has
-/// selected a specific saved Google account, an ambient probe can return a
-/// *different* account's quota. Only the OAuth strategy is account-scoped (it
-/// fetches with the selected account's injected credentials), so in ``auto``
-/// mode we reject a snapshot whose identity does not match the selected account
-/// and let the pipeline fall through to OAuth. Explicit ``cli``/``oauth`` source
-/// modes stay authoritative and are never second-guessed here.
-enum AntigravitySelectedAccountGuard {
-    static func matches(snapshotAccountEmail: String?, expectedAccountEmail: String?) -> Bool {
-        guard let expected = expectedAccountEmail?.trimmedNonEmpty else { return true }
-        guard let found = snapshotAccountEmail?.trimmedNonEmpty else { return false }
-        return found.caseInsensitiveCompare(expected) == .orderedSame
-    }
-
-    static func validate(_ usage: UsageSnapshot, context: ProviderFetchContext) throws {
-        guard context.sourceMode == .auto, context.selectedTokenAccountID != nil else { return }
-        let expected = self.selectedAccountEmail(context: context)
-        let found = usage.identity?.accountEmail?.trimmedNonEmpty
-        guard let expected, let found, found.caseInsensitiveCompare(expected) == .orderedSame else {
-            throw AntigravityStatusProbeError.accountMismatch(expected: expected, found: found)
-        }
-    }
-
-    /// Email of the selected token account, read from the same injected
-    /// credentials the OAuth strategy would use (`ANTIGRAVITY_OAUTH_CREDENTIALS_JSON`).
-    static func selectedAccountEmail(context: ProviderFetchContext) -> String? {
-        guard let value = context.env[AntigravityOAuthCredentialsStore.environmentCredentialsKey],
-              let credentials = AntigravityOAuthCredentialsStore.credentials(fromTokenAccountValue: value)
-        else {
-            return nil
-        }
-        return credentials.resolvedAccountEmail
     }
 }

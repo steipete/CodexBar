@@ -200,7 +200,7 @@ public struct CodexReconciledState: Sendable {
             updatedAt: updatedAt)
     }
 
-    private static func makeWindow(_ window: CodexUsageResponse.WindowSnapshot?) -> RateWindow? {
+    static func makeWindow(_ window: CodexUsageResponse.WindowSnapshot?) -> RateWindow? {
         guard let window else { return nil }
         let resetDate = Date(timeIntervalSince1970: TimeInterval(window.resetAt))
         let resetDescription = UsageFormatter.resetDescription(from: resetDate)

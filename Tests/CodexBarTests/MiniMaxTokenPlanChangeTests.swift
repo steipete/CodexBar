@@ -113,6 +113,7 @@ struct MiniMaxTokenPlanChangeTests {
         #expect(usage.secondary?.usedPercent == 1)
         #expect(usage.secondary?.windowMinutes == 10080)
         #expect(usage.tertiary?.usedPercent == 70)
+        #expect(usage.details.first?.rows.map(\.label) == ["General · 5 hours", "General · Weekly", "Video"])
     }
 
     @Test

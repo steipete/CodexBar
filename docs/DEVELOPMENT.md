@@ -349,6 +349,13 @@ provider-toggle actions under test on the production setter; the fixture helper 
 
 ### Subprocess timeout fixtures
 
+`SubprocessRunner` shares the direct `SpawnedProcessGroup` launcher with PTY/pipe probes. Child exit is observed
+with `waitid`/`waitpid`, independently of output EOF. Swift Foundation's Linux `Process` passes a lifecycle socket
+into its child; an inheriting sibling or descendant can keep it open after the command exits and cause false
+timeouts. The shared launcher closes unrelated descriptors, while preserving explicit stdin and working directories.
+Owned waiter threads keep blocking `waitid` calls off the timeout worker pool. Timeout/cancellation cleanup reserves
+the unreaped leader through escalation, so its process-group ID cannot be reused while descendants are terminated.
+
 Port-discovery policy tests inject lsof results and errors instead of racing shell startup against a short deadline.
 The injected runner checks the executable, arguments, and forwarded budget, and yields a fixed amount of work;
 CLI readiness advances its synthetic clock with discovery attempts. The Linux listener test still reads real procfs.
@@ -362,6 +369,10 @@ CLI print timeout/cancellation tests use the same scheduler and PID readiness ga
 print-report phases; their held child has no natural expiry that could conceal missing termination.
 
 ### Cost scanner CPU regressions
+
+Claude request reconciliation accepts an initial printable ASCII byte as proof that an identifier is not blank; other inputs keep Foundation's whitespace predicate. The original identifier bytes, duplicate winners, and provider scoping are unchanged. `CostUsageClaudeIdentityWorkTests` pins Foundation trim counts and checks whitespace, Unicode, and empty identities against the original predicate.
+
+Claude projects with one conversation reuse its report instead of repricing the same rows again. Projects with multiple conversations still aggregate in reconciled row order. `CostUsageClaudeSessionProjectTests` pins the repricing count on a changed refresh containing both shapes and checks their partition of the native report.
 
 Native cache loads decode each file's saved details once, at cache conversion, rather than decoding its request ledger again just to admit usage rows. The read-work counter guards this per-file decode count. Malformed details still exclude the file from the restored cache, and persisted row counts remain intact. Storage-only changes do not alter the parser hash or invalidate existing accounting.
 
