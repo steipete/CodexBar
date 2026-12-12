@@ -7,8 +7,7 @@ extension CodexBarCLI {
         let output = CLIOutputPreferences.from(values: values)
         let config = Self.loadConfig(output: output)
 
-        let format = Self.decodeFormat(from: values)
-        guard format == .json else {
+        guard output.format == .json else {
             Self.exit(
                 code: .failure,
                 message: "Error: only JSON format is supported for diagnose",
@@ -161,22 +160,3 @@ extension CodexBarCLI {
             settings: settings)
     }
 }
-
-#if DEBUG
-extension CodexBarCLI {
-    static func _diagnosticAuthSummaryForTesting(
-        provider: UsageProvider,
-        account: ProviderTokenAccount?,
-        config: ProviderConfig?,
-        environment: [String: String],
-        settings: ProviderSettingsSnapshot?) -> ProviderDiagnosticAuthSummary
-    {
-        self.diagnosticAuthSummary(
-            provider: provider,
-            account: account,
-            config: config,
-            environment: environment,
-            settings: settings)
-    }
-}
-#endif

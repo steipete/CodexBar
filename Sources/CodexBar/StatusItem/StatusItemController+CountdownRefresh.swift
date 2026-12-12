@@ -156,7 +156,7 @@ extension StatusItemController {
 
     private func menuBarRefreshProviders() -> [ProviderInstanceID] {
         if let stackedProviders = self.stackedMergeIconProvidersIfActive() {
-            return [stackedProviders.top.instanceID, stackedProviders.bottom.instanceID]
+            return stackedProviders.providers.map(\.instanceID)
         }
         if self.shouldMergeIcons {
             return [self.primaryProviderForUnifiedIcon()]
@@ -175,9 +175,7 @@ extension StatusItemController {
             return false
         }
         let activeProviders = self.store.enabledFirstPartyProvidersForDisplay()
-        return self.settings.resolvedMergedOverviewProviders(
-            activeProviders: self.overviewProviderIDs(enabledProviders: activeProviders),
-            maxVisibleProviders: SettingsStore.mergedOverviewProviderLimit).contains(.codex)
+        return self.visibleOverviewProviderIDs(enabledProviders: activeProviders).contains(.codex)
     }
 
     nonisolated static func menuBarPaceRefreshDelay(window: RateWindow, now: Date) -> TimeInterval? {

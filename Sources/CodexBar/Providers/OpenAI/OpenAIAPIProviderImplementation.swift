@@ -11,19 +11,6 @@ struct OpenAIAPIProviderImplementation: ProviderImplementation {
     }
 
     @MainActor
-    func observeSettings(_ settings: SettingsStore) {
-        _ = settings.providerConfig(for: self.id)?.pluginSettings?["OPENAI_LIVE_MINUTES"]
-        _ = settings[
-            providerConfig: .openai,
-            field: .apiKey,
-        ]
-        _ = settings[
-            providerConfig: .openai,
-            field: .secretWorkspace(logField: "projectID"),
-        ]
-    }
-
-    @MainActor
     func isAvailable(context: ProviderAvailabilityContext) -> Bool {
         if OpenAIAPISettingsReader.apiKey(environment: context.environment) != nil {
             return true

@@ -68,6 +68,7 @@ the app, without opening a browser or prompting for Keychain access. See [CLI co
   instead of the generic Foundation decoding error. Missing quotas alone do not imply an ended
   subscription; unknown payloads and real transport failures retain their errors.
 - Primary: `quotaSnapshots.premiumInteractions` percent remaining → used percent.
+- A token-billed premium snapshot that reports positive `overage_count` alongside zero `credits_used`, a full remaining allowance, and 100% remaining is contradictory. CodexBar omits that premium meter and the zero-credit progress row and shows **Status: Unavailable**. Valid zero counters and nonzero consumption retain their existing presentation; overage is not used to infer an included-credit ceiling or total spend.
 - Secondary: `quotaSnapshots.chat` percent remaining → used percent.
 - Extra: positive Copilot billing budgets from the GitHub web endpoint → `extraRateWindows`, only when "Budget extras"
   is enabled.
@@ -81,6 +82,11 @@ the app, without opening a browser or prompting for Keychain access. See [CLI co
 - Reset dates come from the optional `quota_reset_date` field (ISO 8601 or `YYYY-MM-DD`).
 - Menu-bar pace uses the same calendar-month window as the menu card and CLI when a reset date is available.
 - Plan label from `copilotPlan`.
+
+The billing usage summary can expose consumed and discounted AI units with a separately authorized billing token.
+Those discounts are not a published seat entitlement, and the provider's device-flow token may be denied access to
+that endpoint. CodexBar does not fetch billing usage with another account's token or reconstruct daily spend from
+the quota counters.
 
 ## AI credit entitlements
 GitHub does not publish an included-credit entitlement on any documented endpoint — all 8 billing endpoints plus

@@ -100,7 +100,7 @@ enum OpenCodeZenBillingParser {
     }
 
     private static func number(field: String, text: String) -> Double? {
-        self.firstCapture(
+        TextParsing.firstCapture(
             pattern: self.fieldPattern(for: field, value: #"(-?[0-9]+(?:\.[0-9]+)?)"#),
             text: text)
             .flatMap(Double.init)
@@ -108,21 +108,11 @@ enum OpenCodeZenBillingParser {
 
     private static func payloadDate(field: String, text: String) -> Date? {
         let value = #"(?:new\s+Date\(\s*)?\"([^\"]+)\""#
-        guard let raw = self.firstCapture(pattern: self.fieldPattern(for: field, value: value), text: text) else {
-            return nil
-        }
-        return self.dateValue(from: raw)
-    }
-
-    private static func firstCapture(pattern: String, text: String) -> String? {
-        guard let regex = try? NSRegularExpression(pattern: pattern, options: []) else { return nil }
-        let nsrange = NSRange(text.startIndex..<text.endIndex, in: text)
-        guard let match = regex.firstMatch(in: text, options: [], range: nsrange),
-              let range = Range(match.range(at: 1), in: text)
+        guard let raw = TextParsing.firstCapture(pattern: self.fieldPattern(for: field, value: value), text: text)
         else {
             return nil
         }
-        return String(text[range])
+        return self.dateValue(from: raw)
     }
 
     private static func containsMatch(pattern: String, text: String) -> Bool {

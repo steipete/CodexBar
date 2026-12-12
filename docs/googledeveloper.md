@@ -54,17 +54,20 @@ and a profile is never read past eight accounts. A transient page GET failure is
 
 The menu card shows:
 
-- **Cloud credits**: the remaining part of the current monthly grant as a used-percentage bar with
+- **Cloud credits**: the combined remaining balance of all applied, unexpired monthly grants as a used-percentage bar with
   `$87.50 of $100.00 left · Expires 2027-11-07`. The grant expires instead of resetting, so its expiry is detail text,
   shown as a numeric Gregorian date in the local time zone. Setup, status, and error messages follow the app language.
 - **Monthly credits**: the remaining amount, which the menu bar **Balance** element also shows. Amounts keep the
   currency the response reports. A grant and remaining balance with different currencies fail parsing rather than mixing amounts.
-- **Billing**: the billing account ID the credit is applied to, and the date the grant was issued.
+- **Billing**: the billing account IDs the credits are applied to, and the latest grant's issue date. The expiry shown
+  is the soonest known expiry among grants with a remaining balance; exhausted grants do not hide newer credit.
 
 Other states:
 
-- A credit that is not applied to a billing account yet shows **Status: Not applied** with a pointer to
-  me.developers.google.com/benefits, where its **Apply** button links it to a billing account. This is not an error.
+- A credit that is not applied to a billing account yet (Google sends either no billing details, or a granted amount
+  with no remaining amount and an empty billing account) shows **Status: Not applied** with a pointer to
+  me.developers.google.com/benefits, where its **Apply** button links it to a billing account. This appears only when
+  no grant is applied. Unapplied and expired grants do not contribute to the balance.
 - When no signed-in account has the credit, the error points to the Google Developer Program benefits page to check eligibility.
 - HTTP 429 reports a rate limit and HTTP 5xx reports the service as unavailable, keeping the session.
 

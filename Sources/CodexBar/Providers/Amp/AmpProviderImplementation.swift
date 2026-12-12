@@ -5,14 +5,6 @@ struct AmpProviderImplementation: ProviderImplementation {
     let id: UsageProvider = .amp
 
     @MainActor
-    func observeSettings(_ settings: SettingsStore) {
-        _ = settings.ampUsageDataSource
-        _ = settings.ampAPIToken
-        _ = settings.ampCookieSource
-        _ = settings.ampCookieHeader
-    }
-
-    @MainActor
     func sourceMode(context: ProviderSourceModeContext) -> ProviderSourceMode {
         context.settings.ampUsageDataSource
     }
