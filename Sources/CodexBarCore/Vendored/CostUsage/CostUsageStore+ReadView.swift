@@ -72,6 +72,10 @@ struct CostUsageStoreReadView: Sendable {
         CostUsageScanner.requestedWindowExpandsCache(range: range, cache: self.cache)
     }
 
+    func sourceHistoryCovers(_ range: CostUsageScanner.CostUsageDayRange) -> Bool {
+        self.source?.covers(range) != false
+    }
+
     func historyCoverageIsEstablished(
         range: CostUsageScanner.CostUsageDayRange,
         rootsFingerprint: [String: Int64]) -> Bool
@@ -83,7 +87,7 @@ struct CostUsageStoreReadView: Sendable {
         range: CostUsageScanner.CostUsageDayRange,
         rootsFingerprint: [String: Int64]) -> HistoryCoverage
     {
-        guard self.source?.covers(range) != false,
+        guard self.sourceHistoryCovers(range),
               self.lastScanUnixMs > 0,
               self.timeZoneIdentifier == range.calendar.timeZone.identifier,
               self.roots == rootsFingerprint,

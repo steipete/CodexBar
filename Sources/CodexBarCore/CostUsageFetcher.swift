@@ -1025,6 +1025,7 @@ public struct CostUsageFetcher: Sendable {
                         sinceKey: range.sinceKey,
                         untilKey: range.untilKey)
                     hasSettledMissingParentGap = historyScanIsPartial && sourceRefreshSucceeded
+                        && view.sourceHistoryCovers(range)
                 } else {
                     let reports = view.reports(range: range, cacheRoot: options.scanOptions.cacheRoot, roots: roots)
                     daily = reports.daily
@@ -1594,8 +1595,9 @@ public struct CostUsageFetcher: Sendable {
             }
 
             // Retained reports keep their completed coverage; staleness separately gates the pending scan.
-            let nativeHasSettledGap = nativeHistoryCoverage == .settledMissingParent || previousHasMissingParentGap
-            let nativeHistoryScanIsPartial = nativeHasSettledGap
+            let nativeHasSettledGap = nativeHistoryCoverage == .settledMissingParent
+                || (previousHasMissingParentGap && cache.sourceHistoryCovers(range))
+            let nativeHistoryScanIsPartial = nativeHasSettledGap || previousHasMissingParentGap
             let nativeHistoryIsEstablished = nativeHistoryCoverage == .established
                 || (staleSnapshotUpdatedAt != nil && !previousHasMissingParentGap)
             let nativeDetailsAreComplete = includeProjectAndSessionBreakdowns && nativeHistoryCoverage != .unavailable
