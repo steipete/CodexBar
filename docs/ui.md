@@ -42,7 +42,7 @@ On macOS 26 and later, Settings uses the system split-view sidebar, toolbar, sea
 - General → Preferred Currency supports Turkish lira (`TRY`, `₺`), New Zealand dollar (`NZD`), `SEK`, `NOK`, `DKK`, `PLN`, `BRL`, `MXN`, `ZAR`, `THB`, `IDR`, `VND`, `UAH`, and Israeli new shekel (`ILS`, `₪`) alongside the existing currencies, using the shared daily exchange rates and offline fallback for cost estimates.
 - General shows the app version and build beside Quit; About keeps its Version row even for Homebrew or unsigned builds.
 - Provider accent colors use a hex field and a color picker that also previews the selected color; Reset restores the provider default.
-- General → Default terminal supports installed Terminal, iTerm, Ghostty, and stable Warp. Terminal is the default and fallback. Warp launches target its app directly and use owner-only temporary tab configs, removed after one minute; interrupted-launch leftovers are cleaned on the next app start.
+- General → Default terminal supports installed Terminal, iTerm, Ghostty, Rex, and stable Warp. Terminal is the default and fallback. Rex opens a new session on this Mac using its AppleScript support. Warp launches target its app directly and use owner-only temporary tab configs, removed after one minute; interrupted-launch leftovers are cleaned on the next app start.
 - Provider → Visible usage items includes titled provider detail sections. Choices persist across language changes and apply to provider cards and Overview. Untitled details remain visible; cost-summary sections stay controlled by their existing display setting.
 - The empty SwiftUI Settings placeholder is dismissed once per presentation, on the next main-queue turn after AppKit finishes ordering it onscreen. Retained hidden windows are left alone; the real Settings window is reused while it remains open.
 - The placeholder never promotes the app to a Dock application or keeps it there. This avoids the launch-time Dock icon on macOS 27 when AppKit accepts promotion but refuses to restore accessory policy. Real Settings and update dialogs still request temporary Dock presence; the OS can still refuse demotion after those dialogs close.
@@ -137,7 +137,8 @@ Stacked rows with leading window labels align their values and meters after the 
 | --- | --- | --- |
 | Identity | Icon, Provider name, Account | Provider-scoped branding and identity |
 | Usage | Session %, Weekly %, Scoped weekly %, Auto %, Spend %, Usage bar | Window percentage or a compact three-glyph usage bar |
-| Usage | Named allowances (Cursor Grok Bot, Antigravity family weekly quotas) | Own label and percentage; a saved selection shows a dash when unavailable |
+| Usage | Named allowances (Cursor Grok Bot, Antigravity family five-hour and weekly quotas) | Own label and percentage; a saved selection shows a dash when unavailable |
+| Usage | Session pace, Weekly pace, Auto pace, Spend pace, named allowance pace (such as Gemini weekly) | Signed pace delta for that window. Named allowance pace is offered only for allowances with a known window length |
 | Usage | Session pace, Weekly pace, Auto pace, Spend pace | Signed pace delta for that window |
 | Time | Resets in, Reset at (automatic, Session, Weekly, Spend), Runs out | Selected-window relative reset, absolute reset, or pace estimate |
 | Money | Balance, Cost today, Cost (History window), Spend, Spend / budget | Provider balance or remaining credits, or local cost estimate. Cost (History window) is the total for the selected [History window](cost-reporting-periods.md), and cost thresholds compare that window's total. Spend and Spend / budget show the provider-reported amount spent, alone or against its budget |
@@ -149,10 +150,13 @@ currency symbol; credit-denominated caps have no currency prefix and no monetary
 reported period and becomes available after 1% of that period. Existing layouts are unchanged; new installs also
 include a **Spend over 90% used** conditional rule.
 
-Layouts, overrides, and rules are stored in V7. A build that reads V6 gets a projection that maps each extra separator
+Named allowance pace uses its own usage and reset window and stays unavailable when that allowance is unknown. Like Session and Auto pace, it updates with usage refreshes; it does not add a separate clock tick.
+
+Layouts, overrides, and rules are stored in V8. A build that reads V7 gets a projection that maps each named
+allowance pace to that allowance's percentage. A build that reads V6 gets a projection that maps each extra separator
 glyph to the separator dot, so the layout stays visible there. Older builds read a V5 projection without Spend tokens
 or rules; V4 and earlier projections retain their existing compatibility behavior. Returning restores the full layout
-when the older copy was unchanged. Edits in an older build take precedence, while untouched overrides and Spend rules survive;
+when the older copy was unchanged. Edits in an older build take precedence, while untouched overrides, named allowance pace rules, and Spend rules survive;
 clearing the older rule library deliberately clears all rules.
 
 The pace tokens render the same delta the menu card shows as "in deficit"/"in reserve", in the compact signed form the
@@ -301,7 +305,7 @@ Cost-history submenus keep tall histories in a scrollable viewport. Switching To
 
 ### Provider percent window
 
-In Icon and Percent mode, provider settings expose a **Menu bar metric** picker when the provider supports multiple quota windows. Alongside Auto, Session, and Weekly, it offers the provider's declared named allowances: Cursor's Grok Bot and Antigravity's Gemini weekly and Claude/GPT weekly quotas. These choices remain available before a reading arrives. The choice updates top-level percent tokens in that provider’s layout and persists through its existing layout override. Named allowances render their own label and percentage, with an en dash for missing or unknown data and a real zero preserved. Balance, reset, conditional tokens, and other providers’ layouts remain independent; use the layout editor for mixed percent windows.
+In Icon and Percent mode, provider settings expose a **Menu bar metric** picker when the provider supports multiple quota windows. Alongside Auto, Session, and Weekly, it offers the provider's declared named allowances: Cursor's Grok Bot and Antigravity's Gemini and Claude/GPT five-hour and weekly quotas. These choices remain available before a reading arrives. The choice updates top-level percent tokens in that provider’s layout and persists through its existing layout override. Named allowances render their own label and percentage, with an en dash for missing or unknown data and a real zero preserved. Balance, reset, conditional tokens, and other providers’ layouts remain independent; use the layout editor for mixed percent windows.
 
 ### Inline cost chart inspection
 

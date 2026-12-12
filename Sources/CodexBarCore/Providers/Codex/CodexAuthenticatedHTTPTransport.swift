@@ -39,6 +39,17 @@ enum CodexAuthenticatedHTTPTransport {
         }
     }
 
+    static func decode<Response: Decodable>(
+        request: URLRequest, transport: any ProviderHTTPTransport) async throws -> Response
+    {
+        let data = try await self.perform(request: request, transport: transport)
+        do {
+            return try JSONDecoder().decode(Response.self, from: data)
+        } catch {
+            throw CodexOAuthFetchError.invalidResponse
+        }
+    }
+
     static func makeConfiguration() -> URLSessionConfiguration {
         let configuration = URLSessionConfiguration.ephemeral
         configuration.urlCache = nil

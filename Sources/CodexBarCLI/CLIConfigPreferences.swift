@@ -10,11 +10,8 @@ extension CodexBarCLI {
             discussion: nil,
             signature: CommandSignature(),
             subcommands: ["export", "import"].map {
-                CommandDescriptor(
-                    name: $0,
-                    abstract: "\($0.capitalized) portable preferences",
-                    discussion: nil,
-                    signature: CommandSignature.describe(ConfigPreferencesOptions()).flattened())
+                Self.commandDescriptor(
+                    $0, "\($0.capitalized) portable preferences", options: ConfigPreferencesOptions())
             })
     }
 

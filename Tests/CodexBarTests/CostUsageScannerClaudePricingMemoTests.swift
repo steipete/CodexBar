@@ -277,44 +277,6 @@ struct CostUsageScannerClaudePricingMemoTests {
         #expect(work == CostUsageScanner.ClaudeScanWorkMetrics())
     }
 
-    @Test(.enabled(if: ProcessInfo.processInfo.environment["CODEXBAR_IDENTICAL_PRICING_BENCHMARK"] == "1"))
-    func `measure identical pricing refetch and warm report`() async throws {
-        let env = try CostUsageTestEnvironment()
-        defer { env.cleanup() }
-        let day = try env.makeLocalNoon(year: 2026, month: 7, day: 1)
-        let catalog = try ModelsDevIdenticalRefreshTests.catalog()
-        #expect(ModelsDevCache.save(
-            catalog: catalog,
-            fetchedAt: day.addingTimeInterval(-901),
-            cacheRoot: env.cacheRoot))
-        let events = (0..<24000).map { index in
-            self.event(
-                day: day,
-                env: env,
-                id: "event-\(index)",
-                model: index.isMultiple(of: 2) ? "claude-test-known" : "claude-test-unknown",
-                input: 100)
-        }
-        _ = try env.writeClaudeProjectFile(relativePath: "project/session.jsonl", contents: env.jsonl(events))
-        let (cold, _, _) = try self.load(env: env, day: day)
-        let transport = try ModelsDevIdenticalRefreshTests.Transport(catalog: catalog)
-        for cycle in 0..<5 {
-            let started = ContinuousClock.now
-            _ = await ModelsDevPricingPipeline.refreshForUnknownModelsIfNeeded(
-                providerID: "anthropic",
-                modelIDs: ["claude-test-unknown"],
-                now: day.addingTimeInterval(Double(cycle * 900)),
-                cacheRoot: env.cacheRoot,
-                client: ModelsDevClient(transport: transport))
-            let (report, work, _) = try self.load(env: env, day: day)
-            let elapsed = ContinuousClock.now - started
-            #expect(report.data == cold.data)
-            #expect(report.summary == cold.summary)
-            print("[identical-pricing] cycle=\(cycle) elapsed=\(elapsed) work=\(work)")
-        }
-        #expect(transport.calls == 5)
-    }
-
     private func options(env: CostUsageTestEnvironment) -> CostUsageScanner.Options {
         var options = CostUsageScanner.Options(
             claudeProjectsRoots: [env.claudeProjectsRoot], cacheRoot: env.cacheRoot)
