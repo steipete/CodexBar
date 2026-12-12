@@ -478,6 +478,9 @@ Unavailable responses show the most recently captured history format; structured
 Structured session/weekly summaries retain separate Gemini and Claude/GPT series for known five-hour and weekly
 windows, within the existing account-scoped history. The Usage History menu uses the shared quota burndown charts;
 legacy weekly observations keep a neutral Weekly label rather than being reassigned to a model family.
+Burndown curves preserve small usage corrections of up to 2.5 percentage points between observations with the
+exact same known reset timestamp. Larger drops still start a new segment, and readings outside the current reset
+window remain excluded. Missing or changed reset timestamps retain strict decrease handling, as do other providers.
 Cadence-less pools remain observations and never produce a burndown curve. With a current weekly reading, the
 utilization chart focuses on weekly history; the burndown picker includes every supported active cadence. Cached
 history without a current snapshot retains all recorded series; more than three series use a compact menu picker
