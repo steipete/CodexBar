@@ -7,14 +7,7 @@ import Testing
 @Suite(.serialized)
 struct QoderDashboardActionTests {
     private func makeSettings() -> SettingsStore {
-        let suite = "QoderDashboardActionTests-\(UUID().uuidString)"
-        let defaults = UserDefaults(suiteName: suite)!
-        defaults.removePersistentDomain(forName: suite)
-        let settings = SettingsStore(
-            userDefaults: defaults,
-            configStore: testConfigStore(suiteName: suite),
-            zaiTokenStore: NoopZaiTokenStore(),
-            syntheticTokenStore: NoopSyntheticTokenStore())
+        let settings = testSettingsStore(suiteName: #function, userDefaults: InMemoryUserDefaults())
         settings.providerDetectionCompleted = true
         settings.statusChecksEnabled = false
         settings.refreshFrequency = .manual
@@ -42,8 +35,8 @@ struct QoderDashboardActionTests {
     @Test
     func `qoder dashboard action follows current manual header`() {
         let settings = self.makeSettings()
-        settings.qoderCookieSource = .manual
-        settings.qoderCookieHeader = "curl https://qoder.com.cn -H 'Cookie: sid=abc'"
+        settings.setCookieSource(.manual, provider: .qoder)
+        settings[providerConfig: .qoder, field: .cookieHeader] = "curl https://qoder.com.cn -H 'Cookie: sid=abc'"
         let store = self.makeStore(settings: settings)
         let context = self.makeContext(settings: settings, store: store)
         let fields = QoderProviderImplementation().settingsFields(context: context)
@@ -55,11 +48,12 @@ struct QoderDashboardActionTests {
             settings: settings.resolvedCookieSettings(provider: .qoder, tokenOverride: nil),
             sourceLabel: "manual / qoder.com") == QoderWebSite.china.dashboardURL)
 
-        settings.qoderCookieHeader = "curl https://qoder.com -H 'Host: qoder.com.cn' -H 'Cookie: sid=abc'"
+        let globalCapture = "curl https://qoder.com -H 'Host: qoder.com.cn' -H 'Cookie: sid=abc'"
+        settings[providerConfig: .qoder, field: .cookieHeader] = globalCapture
         #expect(QoderProviderImplementation.usageDashboardURL(settings: settings) ==
             QoderWebSite.international.dashboardURL)
 
-        settings.qoderCookieHeader = "curl https://qoder.com -H 'Cookie: sid=abc'"
+        settings[providerConfig: .qoder, field: .cookieHeader] = "curl https://qoder.com -H 'Cookie: sid=abc'"
         #expect(QoderProviderImplementation.usageDashboardURL(settings: settings) ==
             QoderWebSite.international.dashboardURL)
     }
