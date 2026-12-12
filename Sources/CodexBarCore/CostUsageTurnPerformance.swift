@@ -62,22 +62,10 @@ public struct CostUsageTurnPerformanceSummary: Sendable, Equatable {
         self.details = CostUsageTurnPerformanceDetails(samples: samples)
         self.sampleCount = samples.count
         self.outputTokensPerSecond = Double(output) / Double(duration) * 1000
-        let durations = samples.map(\.durationMilliseconds).sorted()
-        let durationMiddle = durations.count / 2
-        self.medianDurationMilliseconds = if durations.count.isMultiple(of: 2) {
-            Double(durations[durationMiddle - 1]) / 2 + Double(durations[durationMiddle]) / 2
-        } else {
-            Double(durations[durationMiddle])
-        }
-        let firstTokens = samples.compactMap(\.firstTokenMilliseconds).sorted()
+        self.medianDurationMilliseconds = CostUsageTurnPerformanceDetails.median(
+            samples.map { Double($0.durationMilliseconds) }) ?? 0
+        let firstTokens = samples.compactMap { $0.firstTokenMilliseconds.map(Double.init) }
         self.firstTokenSampleCount = firstTokens.count
-        let middle = firstTokens.count / 2
-        self.medianFirstTokenMilliseconds = if firstTokens.isEmpty {
-            nil
-        } else if firstTokens.count.isMultiple(of: 2) {
-            Double(firstTokens[middle - 1]) / 2 + Double(firstTokens[middle]) / 2
-        } else {
-            Double(firstTokens[middle])
-        }
+        self.medianFirstTokenMilliseconds = CostUsageTurnPerformanceDetails.median(firstTokens)
     }
 }

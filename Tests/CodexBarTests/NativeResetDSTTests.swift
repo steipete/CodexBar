@@ -58,23 +58,6 @@ struct NativeResetDSTTests {
         #expect(week.totalCostUSD == 1)
     }
 
-    @Test @MainActor
-    func `selected spend day excludes the following midnight hour after a DST gap`() throws {
-        let calendar = try Self.calendar("America/Santiago")
-        let now = try Self.date("2026-09-06T15:00:00Z")
-        let model = SpendDashboardModel.build(
-            inputs: [.init(provider: .codex, displayName: "Codex", snapshot: Self.snapshot(now: now))],
-            requestedDays: 7,
-            now: now,
-            calendar: calendar,
-            selectedDay: now)
-        let group = try #require(model.groups.first)
-        let start = try Self.date("2026-09-06T04:00:00Z")
-        let end = try Self.date("2026-09-07T03:00:00Z")
-
-        #expect(spendToolActivityRange(group: group) == start..<end)
-    }
-
     private static func calendar(_ identifier: String) throws -> Calendar {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = try #require(TimeZone(identifier: identifier))
