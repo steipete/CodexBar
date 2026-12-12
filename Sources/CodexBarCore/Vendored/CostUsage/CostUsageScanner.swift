@@ -2367,6 +2367,7 @@ enum CostUsageScanner {
                 CostUsageDayRange.isInRange(dayKey: $0, since: range.scanSinceKey, until: range.scanUntilKey)
             }
             guard hasRelevantDay || usage.hasBufferedCodexForkRetryLines || usage.hasPendingCodexScanWork
+                || !usage.hasCurrentCodexParser
             else { return nil }
             guard FileManager.default.fileExists(atPath: path) else { return nil }
             let fileURL = URL(fileURLWithPath: path)
@@ -3902,8 +3903,11 @@ enum CostUsageScanner {
 
         let cachedTokens = Self.codexBareUsageInt(
             usage, keys: ["cached_input_tokens", "cache_read_input_tokens", "cached_tokens"]) ?? 0
-        let billedInput = max(0, inputTokens - cachedTokens)
-        guard billedInput > 0 || outputTokens > 0 || cachedTokens > 0 else { return nil }
+        // Same contract as token_count events: Codex packs store input INCLUDING cached reads, and pricing/total
+        // math treats cached as a subset. Subtracting here double-discounted cached input (#3120 regression).
+        let totalInput = max(0, inputTokens)
+        let cached = min(max(0, cachedTokens), totalInput)
+        guard totalInput > 0 || outputTokens > 0 else { return nil }
 
         func modelEvidence(_ container: [String: Any]?) -> String? {
             Self.codexModelEvidence(container?["model"] as? String)
@@ -3912,8 +3916,8 @@ enum CostUsageScanner {
 
         return (
             CostUsageCodexTotals(
-                input: billedInput,
-                cached: cachedTokens,
+                input: totalInput,
+                cached: cached,
                 output: outputTokens,
                 reasoning: nil),
             modelEvidence(obj) ?? (obj["data"] as? [String: Any]).flatMap(modelEvidence))
@@ -4531,7 +4535,7 @@ enum CostUsageScanner {
 
         /// Counts one-shot codex exec / headless rollout rows whose usage object is not wrapped in the
         /// interactive event_msg/token_count envelope. Tokscale parity: accept OpenAI and completion-style
-        /// aliases, subtract cached input from billed input, and fall back to the last accepted timestamp
+        /// aliases, keep cached input as a subset of input, and fall back to the last accepted timestamp
         /// so timestamp-less responses remain attributable to the active day.
         func handleBareUsage(
             totals: CostUsageCodexTotals,
@@ -4541,7 +4545,8 @@ enum CostUsageScanner {
         {
             let resolvedTimestamp = timestamp ?? lastAcceptedTokenTimestamp
             guard let dayKey = resolvedTimestamp.flatMap({
-                Self.dayKeyFromTimestamp($0) ?? Self.dayKeyFromParsedISO($0)
+                Self.dayKeyFromTimestamp($0, calendar: range.calendar)
+                    ?? Self.dayKeyFromParsedISO($0, calendar: range.calendar)
             }) else { return false }
 
             // A counted request between two observations means they are not adjacent mirrors.
@@ -5626,6 +5631,7 @@ enum CostUsageScanner {
         let metadata = Self.codexFileMetadata(fileURL: fileURL)
         if context.sourceRowRecoveryPathKeys.contains(Self.codexPathKey(fileURL))
             || cache.files[metadata.path]?.codexPendingSourcePricing != nil
+            || cache.files[metadata.path]?.hasCurrentCodexParser == false
         {
             guard metadata.fileId != nil, FileManager.default.isReadableFile(atPath: metadata.path) else {
                 state.deferredCachePaths.insert(metadata.path)
@@ -5814,7 +5820,7 @@ enum CostUsageScanner {
             // Retained history can outlive the rollout. It still needs migration if the source
             // comes back, but cannot make every warm refresh bypass the debounce while missing.
             guard !usage.hasCurrentCodexParser,
-                  !preserveUnavailableHistoryDuringRecovery || FileManager.default.isReadableFile(atPath: path)
+                  options.forceRescan || rootsChanged || FileManager.default.isReadableFile(atPath: path)
             else { return nil }
             return Self.codexPathKey(URL(fileURLWithPath: path))
         })
@@ -6045,6 +6051,13 @@ enum CostUsageScanner {
         }
     }
 
+    private static func hasRunnableCodexScanWork(cache: CostUsageCache) -> Bool {
+        cache.files.contains { path, usage in
+            usage.hasPendingCodexScanWork
+                && (usage.hasCurrentCodexParser || FileManager.default.isReadableFile(atPath: path))
+        }
+    }
+
     private static func codexPreviousReportCandidate(
         cache: CostUsageCache,
         range: CostUsageDayRange,
@@ -6052,7 +6065,7 @@ enum CostUsageScanner {
         options: Options) -> CostUsageCodexPreviousReport?
     {
         let currentScanIsPending = cache.codexScanCatchUpPending == true
-            || cache.files.values.contains(where: \.hasPendingCodexScanWork)
+            || Self.hasRunnableCodexScanWork(cache: cache)
         if currentScanIsPending,
            let previous = self.codexPreviousReport(
                cache: cache,
@@ -6147,17 +6160,37 @@ enum CostUsageScanner {
         // Timed warm refreshes can become catch-up work too. Keep their actual discovery range
         // compatible with retained coverage, so a wider caller can resume instead of reseeding it.
         let roots = Self.codexSessionsRoots(options: options)
+        let rootsFingerprint = Self.codexRootsFingerprint(roots)
+        if cache.roots != rootsFingerprint {
+            let unchangedRoots = rootsFingerprint.keys.filter { cache.roots?[$0] != nil }
+                .map { URL(fileURLWithPath: $0, isDirectory: true) }
+            for (path, usage) in cache.files where usage.codexArchived != true {
+                let fileURL = URL(fileURLWithPath: path)
+                if Self.isWithinCodexRoots(fileURL: fileURL, roots: unchangedRoots),
+                   Self.codexPathKey(fileURL) == Self.codexResolvedPath(fileURL)
+                   || (usage.codexScanFileId != nil
+                       && usage.codexScanFileId == Self.codexFileMetadata(fileURL: fileURL).fileId)
+                { continue }
+                Self.dropCachedCodexFile(path: path, cached: usage, cache: &cache)
+                history.removeHistory(path: path)
+            }
+        }
         let hasTimeLimit = options.codexScanBudgetForTesting?.hasTimeLimit
             ?? ((options.maxCodexScanDurationPerRefresh ?? 0) > 0)
+        let preserveRootCoverage = cache.roots != rootsFingerprint
+            && rootsFingerprint.keys.contains { cache.roots?[$0] != nil }
         // Keep the full window until legacy and partially parsed files finish, even after their marker changes.
-        let unfinishedScanStart = cache.roots == Self.codexRootsFingerprint(roots)
-            && cache.files.values.contains { !$0.hasCurrentCodexParser || $0.codexScanComplete == false }
+        let unfinishedScanStart = cache.roots == rootsFingerprint
+            && cache.files.contains { path, usage in
+                (!usage.hasCurrentCodexParser || usage.codexScanComplete == false)
+                    && (usage.hasCurrentCodexParser || FileManager.default.isReadableFile(atPath: path))
+            }
             ? cache.scanSinceKey : nil
         var retainedScanStart: String? = if let pending = cache.codexActiveLookbackState,
                                             pending.rootPaths == roots.map(Self.codexResolvedPath).sorted()
         {
             pending.scanSinceKey
-        } else if hasTimeLimit, cache.roots == Self.codexRootsFingerprint(roots) {
+        } else if (hasTimeLimit && cache.roots == rootsFingerprint) || preserveRootCoverage {
             cache.scanSinceKey
         } else {
             nil
@@ -6167,7 +6200,8 @@ enum CostUsageScanner {
         }
         let scanRange: CostUsageDayRange = if !options.forceRescan,
                                               cache.timeZoneIdentifier == range.calendar.timeZone.identifier,
-                                              cache.scanUntilKey == range.scanUntilKey || unfinishedScanStart != nil,
+                                              cache.scanUntilKey == range.scanUntilKey || unfinishedScanStart != nil
+                                              || preserveRootCoverage || cache.codexActiveLookbackState != nil,
                                               let retainedScanStart
         {
             range.retainingScanWindow(
@@ -6250,14 +6284,18 @@ enum CostUsageScanner {
                 && (scanBudget.hasTimeLimit || scanBudget.maxFileBytes > 0 || scanBudget.maxBytesPerRefresh > 0)
                 && ((scanBudget.hasTimeLimit && cache.files.isEmpty)
                     || cache.codexScanCatchUpPending == true
-                    || cache.files.values.contains(where: \.hasPendingCodexScanWork)
+                    || Self.hasRunnableCodexScanWork(cache: cache)
                     || cache.codexActiveLookbackState != nil
                     || plan.requiresCacheWideFileReprocessing)
             let shouldPageDiscovery = scanBudget.hasTimeLimit && shouldBoundCatchUp && !isExactInventoryProofPass
             if shouldBoundCatchUp, !scanBudget.hasTimeLimit || activeLookbackStateWasReset {
                 Self.appendCodexActiveLookbackPaths(
-                    cache.files.keys.sorted().filter { cache.files[$0]?.hasPendingCodexScanWork == true }
-                        .map { URL(fileURLWithPath: $0) },
+                    cache.files.keys.sorted().filter {
+                        cache.files[$0]?.hasPendingCodexScanWork == true
+                            && (cache.files[$0]?.hasCurrentCodexParser == true
+                                || FileManager.default.isReadableFile(atPath: $0))
+                    }
+                    .map { URL(fileURLWithPath: $0) },
                     state: &activeLookbackState)
             }
             let migrationQueueOwnsCachedPaths = plan.requiresCacheWideFileReprocessing
@@ -6559,13 +6597,16 @@ enum CostUsageScanner {
 
             let shouldDropAllUnscannedFiles = options.forceRescan || plan.rootsChanged || cache.files.isEmpty
                 || plan.needsProjectMetadataMigration
+            let preserveMissingStaleFiles = !options.forceRescan
             if !shouldPageDiscovery {
                 for key in cache.files.keys
                     where !filePathsInScan.contains(Self.codexPathKey(URL(fileURLWithPath: key)))
                 {
                     guard let old = cache.files[key], old.codexArchived != true else { continue }
-                    if plan.preserveUnavailableHistoryDuringRecovery,
-                       !FileManager.default.fileExists(atPath: key) { continue }
+                    if plan.preserveUnavailableHistoryDuringRecovery
+                        || (preserveMissingStaleFiles && !old.hasCurrentCodexParser
+                            && Self.isWithinCodexRoots(fileURL: URL(fileURLWithPath: key), roots: plan.roots)),
+                        !FileManager.default.fileExists(atPath: key) { continue }
                     let shouldDrop = shouldDropAllUnscannedFiles ||
                         old.touchesCodexScanWindow(
                             sinceKey: range.scanSinceKey,
@@ -6586,7 +6627,10 @@ enum CostUsageScanner {
                         calendar: range.calendar)
                     else { continue }
                     guard FileManager.default.fileExists(atPath: key) else {
-                        if plan.preserveUnavailableHistoryDuringRecovery { continue }
+                        if plan.preserveUnavailableHistoryDuringRecovery
+                            || (preserveMissingStaleFiles && !old.hasCurrentCodexParser
+                                && Self.isWithinCodexRoots(fileURL: URL(fileURLWithPath: key), roots: plan.roots))
+                        { continue }
                         Self.applyFileDays(cache: &cache, fileDays: old.days, sign: -1)
                         cache.files.removeValue(forKey: key)
                         continue
@@ -6652,7 +6696,7 @@ enum CostUsageScanner {
             cache.codexSessionDiscovery = fileIndex.persistedState
             let catchUpPending = !canValidateExactInventory
                 || scanProgress.completedFiles < scanProgress.totalFiles
-                || cache.files.values.contains(where: \.hasPendingCodexScanWork)
+                || Self.hasRunnableCodexScanWork(cache: cache)
             cache.codexScanCatchUpPending = catchUpPending
             cache.codexPreviousReport = catchUpPending ? previousReport : nil
             if plan.inspectedPriorityTurns {

@@ -327,7 +327,8 @@ struct CostUsageCodexRetryBufferPresence: Codable, Equatable, Sendable {
 
 struct CostUsageFileUsage: Codable, Equatable {
     /// Increment for native parser corrections; older or absent revisions use bounded reparsing.
-    static let currentCodexParserRevision = 15
+    /// Revision 16 keeps cached reads inside total input for bare `usage` rows.
+    static let currentCodexParserRevision = 16
 
     var mtimeUnixMs: Int64
     var size: Int64

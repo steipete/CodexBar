@@ -4,6 +4,47 @@ import Testing
 
 struct CostUsageScannerClaudeRegressionTests {
     @Test
+    func `parseClaudeFile counts assistant usage on lines larger than 512 KB`() throws {
+        let env = try CostUsageTestEnvironment()
+        defer { env.cleanup() }
+
+        let day = try env.makeLocalNoon(year: 2025, month: 12, day: 21)
+        // A Write tool call with a large file body pushes one assistant line past the old 512 KB cap.
+        let largeInput = String(repeating: "x", count: 600 * 1024)
+        let fileURL = try env.writeClaudeProjectFile(
+            relativePath: "project-a/large-tool-input.jsonl",
+            contents: env.jsonl([
+                [
+                    "type": "assistant",
+                    "timestamp": env.isoString(for: day),
+                    "sessionId": "large-session",
+                    "requestId": "req_large",
+                    "isSidechain": false,
+                    "message": [
+                        "id": "msg_large",
+                        "model": "claude-sonnet-4-20250514",
+                        "content": [["type": "tool_use", "name": "Write", "input": ["content": largeInput]]],
+                        "usage": [
+                            "input_tokens": 40,
+                            "cache_creation_input_tokens": 0,
+                            "cache_read_input_tokens": 0,
+                            "output_tokens": 9000,
+                        ],
+                    ],
+                ],
+            ]))
+
+        let parsed = CostUsageScanner.parseClaudeFile(
+            fileURL: fileURL,
+            range: CostUsageScanner.CostUsageDayRange(since: day, until: day),
+            providerFilter: .all,
+            modelsDevCacheRoot: env.cacheRoot)
+
+        #expect(parsed.rows.count == 1)
+        #expect(parsed.rows.first?.output == 9000)
+    }
+
+    @Test
     func `parseClaudeFile snapshots keep the last streaming chunk`() throws {
         let env = try CostUsageTestEnvironment()
         defer { env.cleanup() }
