@@ -1,6 +1,4 @@
-import AppKit
 import Foundation
-import SwiftUI
 import Testing
 @testable import CodexBar
 @testable import CodexBarCore
@@ -52,33 +50,5 @@ struct ClaudeSubscriptionPresentationTests {
         let renewal = self.snapshot.withSubscriptionMetadata(expiresAt: nil, renewsAt: date, renewsAtIsDateOnly: true)
         #expect(try self.model(renewal).usageNotes == ["Plan renews: \(formatter.string(from: date))"])
         #expect(UsageMenuCardView.Model.subscriptionMetadataNotes(snapshot: self.snapshot, provider: .codex).isEmpty)
-    }
-
-    @Test func `render synthetic before and after production cards when requested`() throws {
-        guard let directory = ProcessInfo.processInfo.environment["CODEXBAR_CLAUDE_SUBSCRIPTION_PROOF_DIR"]
-        else { return }
-        let date = try #require(ISO8601DateFormatter().date(from: "2026-11-05T00:00:00Z"))
-        let cases = [
-            ("before", self.snapshot),
-            (
-                "renewal",
-                self.snapshot.withSubscriptionMetadata(expiresAt: nil, renewsAt: date, renewsAtIsDateOnly: true)),
-            (
-                "expiration",
-                self.snapshot.withSubscriptionMetadata(expiresAt: date, renewsAt: nil, expiresAtIsDateOnly: true)),
-        ]
-        let output = URL(fileURLWithPath: directory, isDirectory: true)
-        try FileManager.default.createDirectory(at: output, withIntermediateDirectories: true)
-        for (name, snapshot) in cases {
-            let model = try self.model(snapshot)
-            let renderer = ImageRenderer(content: VStack(alignment: .leading, spacing: 16) {
-                Text("Synthetic Claude billing · \(name)").font(.caption)
-                UsageMenuCardView(model: model, width: 340)
-            }.padding(20).background(Color(nsColor: .windowBackgroundColor)).environment(\.colorScheme, .light))
-            renderer.scale = 2
-            let bitmap = try NSBitmapImageRep(cgImage: #require(renderer.cgImage))
-            let png = try #require(bitmap.representation(using: .png, properties: [:]))
-            try png.write(to: output.appendingPathComponent("claude-billing-\(name).png"))
-        }
     }
 }
