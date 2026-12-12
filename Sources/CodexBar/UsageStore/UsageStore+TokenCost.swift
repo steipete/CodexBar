@@ -58,7 +58,7 @@ extension UsageStore {
             self.lastTokenFetchScope.removeValue(forKey: provider.instanceID)
             self.tokenFetchFailureCooldowns.removeValue(forKey: provider.instanceID)
             self.clearTokenSnapshot(for: provider)
-            self.tokenErrors[provider.instanceID] = "Cursor cost requires a non-empty Manual cookie header."
+            self.tokenErrors[provider.instanceID] = "Grok Build cost requires a non-empty Manual cookie header."
             self.tokenFailureGates[provider.instanceID]?.reset()
             return .reject
         }
@@ -819,7 +819,9 @@ extension UsageStore {
         _ snapshot: CostUsageTokenSnapshot,
         for provider: UsageProvider) throws -> Bool
     {
-        guard snapshot.daily.isEmpty, snapshot.meteredCostUSD == nil else { return false }
+        guard snapshot.daily.isEmpty, snapshot.meteredCostUSD == nil, snapshot.cursorGrokBot == nil else {
+            return false
+        }
         if snapshot.historyCoverageIsEstablished { return true }
         guard self.retainsEstablishedTokenHistory(snapshot, for: provider) else {
             throw TokenSnapshotError.historyUnavailable

@@ -837,7 +837,7 @@ final class MenuLayoutScreenshotRenderTests: XCTestCase {
         return self.pngData(hosting: hosting)
     }
 
-    private static func pngData(hosting: NSHostingView<AnyView>) -> Data? {
+    static func pngData(hosting: NSHostingView<AnyView>) -> Data? {
         let size = hosting.fittingSize
         guard size.width > 0, size.height > 0 else { return nil }
         hosting.frame = CGRect(origin: .zero, size: size)

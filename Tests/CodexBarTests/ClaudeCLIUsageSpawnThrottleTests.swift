@@ -2,6 +2,7 @@ import Foundation
 import Testing
 @testable import CodexBarCore
 
+@Suite(ClaudeOAuthDefaultsFixtures())
 struct ClaudeCLIUsageSpawnThrottleTests {
     private actor AttemptRecorder {
         private var count = 0

@@ -430,9 +430,10 @@ CodexBar. JavaScriptCore has no public interrupt API, so a timed-out rollback-en
 abandoned evaluation thread can remain alive until process exit.
 
 QuickJS worker jobs drain autoreleased host objects when they finish, preventing refresh temporaries from building up
-across a plugin's lifetime. JavaScriptCore registration and completed-fetch callbacks do not keep retired runtimes or
-contexts alive. Completed-fetch watchdogs copy the timeout value, allowing retired runtimes to be released
-as soon as the fetch finishes.
+across a plugin's lifetime. After each fetch, QuickJS collects unreachable JavaScript cycles before its worker goes idle;
+live globals and `ctx.cache` values remain available for the next fetch. JavaScriptCore registration and completed-fetch
+callbacks do not keep retired runtimes or contexts alive. Completed-fetch watchdogs copy the timeout value, allowing
+retired runtimes to be released as soon as the fetch finishes.
 
 ## Snapshot result
 

@@ -40,19 +40,6 @@ struct ClaudeOAuthDirectKeychainReadConsentTests {
             browserDetection: BrowserDetection(cacheTTL: 0))
     }
 
-    private func makeCredentialsData(accessToken: String) -> Data {
-        let expiresAt = Int(Date(timeIntervalSinceNow: 3600).timeIntervalSince1970 * 1000)
-        return Data("""
-        {
-          "claudeAiOauth": {
-            "accessToken": "\(accessToken)",
-            "expiresAt": \(expiresAt),
-            "scopes": ["user:profile"]
-          }
-        }
-        """.utf8)
-    }
-
     // MARK: - Consent choke point
 
     @Test
@@ -262,14 +249,14 @@ struct ClaudeOAuthDirectKeychainReadConsentTests {
                                 KeychainCacheStore.store(
                                     key: keyA,
                                     entry: ClaudeOAuthCredentialsStore.CacheEntry(
-                                        data: self.makeCredentialsData(accessToken: "profile-a-token"),
+                                        data: ClaudeCredentialTestFixture.data(accessToken: "profile-a-token"),
                                         storedAt: Date(),
                                         owner: .claudeCLI,
                                         profileIdentifier: profileA))
                                 KeychainCacheStore.store(
                                     key: keyB,
                                     entry: ClaudeOAuthCredentialsStore.CacheEntry(
-                                        data: self.makeCredentialsData(accessToken: "profile-b-token"),
+                                        data: ClaudeCredentialTestFixture.data(accessToken: "profile-b-token"),
                                         storedAt: Date(),
                                         owner: .claudeCLI,
                                         profileIdentifier: profileB))
