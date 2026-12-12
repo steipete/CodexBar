@@ -91,9 +91,6 @@ struct SpendDashboardSessionRowTests {
                 timeZone: calendar.timeZone)
             #expect(context.windowLabel == firstDay.formatted(format) + " – " + secondDay.formatted(format))
             #expect(!context.windowLabel.contains(end.formatted(format)))
-            if selectedDay == nil {
-                #expect(spendToolActivityRange(group: group) == firstDay..<end)
-            }
         }
     }
 

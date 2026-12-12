@@ -31,32 +31,7 @@ final class ScreenConfettiOverlayController {
             let localOrigin = Self.localOrigin(in: frame, from: origin)
             let contentView = ScreenConfettiOverlayView(origin: localOrigin, colors: palette)
                 .allowsHitTesting(false)
-            let hostingView = NSHostingView(rootView: contentView)
-            hostingView.wantsLayer = true
-            hostingView.layer?.backgroundColor = NSColor.clear.cgColor
-
-            let window = ClickThroughOverlayPanel(
-                contentRect: frame,
-                styleMask: [.borderless, .nonactivatingPanel],
-                backing: .buffered,
-                defer: false,
-                screen: screen)
-            window.contentView = hostingView
-            window.level = .statusBar
-            window.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .ignoresCycle, .stationary]
-            window.backgroundColor = .clear
-            window.isOpaque = false
-            window.hasShadow = false
-            window.ignoresMouseEvents = true
-            window.acceptsMouseMovedEvents = false
-            window.isMovable = false
-            window.isReleasedWhenClosed = false
-            window.canHide = false
-            window.hidesOnDeactivate = false
-            window.becomesKeyOnlyIfNeeded = false
-            window.isExcludedFromWindowsMenu = true
-            window.setFrame(frame, display: false)
-            return window
+            return ClickThroughOverlayPanel(screen: screen, contentView: NSHostingView(rootView: contentView))
         }
 
         self.logger.info(
@@ -103,7 +78,33 @@ final class ScreenConfettiOverlayController {
     }
 }
 
-private final class ClickThroughOverlayPanel: NSPanel {
+final class ClickThroughOverlayPanel: NSPanel {
+    convenience init(screen: NSScreen, contentView: NSView) {
+        contentView.wantsLayer = true
+        contentView.layer?.backgroundColor = NSColor.clear.cgColor
+        self.init(
+            contentRect: screen.frame,
+            styleMask: [.borderless, .nonactivatingPanel],
+            backing: .buffered,
+            defer: false,
+            screen: screen)
+        self.contentView = contentView
+        self.level = .statusBar
+        self.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .ignoresCycle, .stationary]
+        self.backgroundColor = .clear
+        self.isOpaque = false
+        self.hasShadow = false
+        self.ignoresMouseEvents = true
+        self.acceptsMouseMovedEvents = false
+        self.isMovable = false
+        self.isReleasedWhenClosed = false
+        self.canHide = false
+        self.hidesOnDeactivate = false
+        self.becomesKeyOnlyIfNeeded = false
+        self.isExcludedFromWindowsMenu = true
+        self.setFrame(screen.frame, display: false)
+    }
+
     override var canBecomeKey: Bool {
         false
     }
@@ -140,27 +141,7 @@ struct ScreenConfettiOverlayView: View {
                         phaseIndex: index,
                         lateralOffset: -12))
                     {
-                        RoundedRectangle(cornerRadius: 2, style: .continuous)
-                            .fill(.white)
-                            .frame(width: 10, height: 20)
-                            .tag("confetti-bar")
-
-                        Circle()
-                            .fill(.white)
-                            .frame(width: 9, height: 9)
-                            .tag("confetti-dot")
-
-                        Capsule(style: .continuous)
-                            .fill(.white)
-                            .frame(width: 8, height: 16)
-                            .rotationEffect(.degrees(30))
-                            .tag("confetti-pill")
-
-                        Circle()
-                            .fill(.white)
-                            .frame(width: 6, height: 6)
-                            .blur(radius: 1)
-                            .tag("confetti-tracer")
+                        self.particles
                     }
                 }
 
@@ -171,27 +152,7 @@ struct ScreenConfettiOverlayView: View {
                         phaseIndex: index,
                         lateralOffset: 12))
                     {
-                        RoundedRectangle(cornerRadius: 2, style: .continuous)
-                            .fill(.white)
-                            .frame(width: 10, height: 20)
-                            .tag("confetti-bar")
-
-                        Circle()
-                            .fill(.white)
-                            .frame(width: 9, height: 9)
-                            .tag("confetti-dot")
-
-                        Capsule(style: .continuous)
-                            .fill(.white)
-                            .frame(width: 8, height: 16)
-                            .rotationEffect(.degrees(30))
-                            .tag("confetti-pill")
-
-                        Circle()
-                            .fill(.white)
-                            .frame(width: 6, height: 6)
-                            .blur(radius: 1)
-                            .tag("confetti-tracer")
+                        self.particles
                     }
                 }
             }
@@ -205,6 +166,31 @@ struct ScreenConfettiOverlayView: View {
                 }
             }
         }
+    }
+
+    @ViewBuilder
+    private var particles: some View {
+        RoundedRectangle(cornerRadius: 2, style: .continuous)
+            .fill(.white)
+            .frame(width: 10, height: 20)
+            .tag("confetti-bar")
+
+        Circle()
+            .fill(.white)
+            .frame(width: 9, height: 9)
+            .tag("confetti-dot")
+
+        Capsule(style: .continuous)
+            .fill(.white)
+            .frame(width: 8, height: 16)
+            .rotationEffect(.degrees(30))
+            .tag("confetti-pill")
+
+        Circle()
+            .fill(.white)
+            .frame(width: 6, height: 6)
+            .blur(radius: 1)
+            .tag("confetti-tracer")
     }
 
     func makeFireworkConfettiSystem(
