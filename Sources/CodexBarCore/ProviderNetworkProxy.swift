@@ -235,6 +235,11 @@ public enum ProviderNetworkProxy {
         guard let url = request.url, (try? self.selection.endpoint(for: url)) != nil,
               !(error is CancellationError), (error as? URLError)?.code != .cancelled
         else { return error }
+        if let error = error as? URLError {
+            var userInfo = error.userInfo
+            userInfo[NSLocalizedDescriptionKey] = ProviderProxyError.connectionFailed.localizedDescription
+            return URLError(error.code, userInfo: userInfo)
+        }
         return ProviderProxyError.connectionFailed
         #endif
     }

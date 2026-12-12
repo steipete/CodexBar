@@ -16,7 +16,7 @@ struct ProviderNetworkProxyTests {
         let store = WKWebsiteDataStore.nonPersistent()
         let url = try #require(URL(string: "https://fixture.invalid/usage"))
         await ProviderNetworkProxy.$selectionForTesting.withValue(.app("http://127.0.0.1:1")) {
-            await #expect(throws: ProviderProxyError.self) {
+            await #expect(throws: URLError.self) {
                 _ = try await cache.acquire(websiteDataStore: store, usageURL: url, logger: nil)
             }
         }
@@ -192,7 +192,7 @@ struct ProviderNetworkProxyTests {
                 #expect(routed.configuration.proxyConfigurations.first?.allowFailover == false)
                 let underlying = await #expect(throws: URLError.self) { try await routed.data(for: request) }
                 #expect(underlying?.code == .cannotConnectToHost)
-                let error = await #expect(throws: ProviderProxyError.self) {
+                let error = await #expect(throws: URLError.self) {
                     try await session.proxyData(for: request)
                 }
                 #expect(error?.localizedDescription.contains("did not retry directly") == true)
@@ -202,7 +202,7 @@ struct ProviderNetworkProxyTests {
         let refusingPort = try await refusing.start()
         defer { refusing.stop() }
         await ProviderNetworkProxy.$selectionForTesting.withValue(.app("http://127.0.0.1:\(refusingPort)")) {
-            await #expect(throws: ProviderProxyError.self) { try await session.proxyData(for: request) }
+            await #expect(throws: URLError.self) { try await session.proxyData(for: request) }
         }
         #expect(refusing.requests.value.first?.hasPrefix("CONNECT 192.0.2.1:80 ") == true)
     }
@@ -284,6 +284,18 @@ struct ProviderNetworkProxyTests {
             }
         }
         #expect(proxy.requests.value.filter { $0.hasPrefix("CONNECT ") }.count == 2)
+    }
+
+    @Test
+    func `proxied transport errors retain retry classification`() throws {
+        let request = try URLRequest(url: #require(URL(string: "https://api.example.test/usage")))
+        ProviderNetworkProxy.$selectionForTesting.withValue(.app("http://127.0.0.1:8080")) {
+            let error = ProviderNetworkProxy.connectionError(URLError(.timedOut), for: request)
+            #expect((error as? URLError)?.code == .timedOut)
+            #expect(ProviderHTTPRetryPolicy.transientIdempotent.shouldRetry(
+                request: request, attempt: 0, error: error))
+            #expect(error.localizedDescription.contains("did not retry directly"))
+        }
     }
 
     @Test
