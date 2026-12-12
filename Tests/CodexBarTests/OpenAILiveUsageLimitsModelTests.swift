@@ -434,8 +434,7 @@ struct OpenAILiveUsageLimitsModelTests {
     }
 
     @Test
-    func `render synthetic limits views when requested`() async throws {
-        guard let directory = ProcessInfo.processInfo.environment["CODEXBAR_OPENAI_LIMITS_PROOF"] else { return }
+    func `limits summary skips trailing empty minutes and keeps project caps separate`() async {
         let date = Date(timeIntervalSince1970: floor((Date().timeIntervalSince1970 - 240) / 60) * 60)
         let manual = [ProviderModelRateLimit(model: "gpt-5", tokensPerMinute: 80_000_000, requestsPerMinute: 100)]
         let model = OpenAILiveUsageModel(
@@ -473,57 +472,9 @@ struct OpenAILiveUsageLimitsModelTests {
         await model.waitForRefresh()
         await model.waitForLimitsRefresh()
         defer { model.stop() }
-        for (name, filter) in [
-            ("all", OpenAILiveUsageModelFilter.allModels),
-            ("manual-limit", .model("gpt-5-2025-08-07")),
-            ("project-cap-only", .model("gpt-4o")),
-        ] {
-            model.filter = filter
-            try Self.render(
-                OpenAILiveUsageView(model: model, openSettings: {}),
-                size: NSSize(width: 1040, height: 740),
-                to: URL(fileURLWithPath: directory).appendingPathComponent("\(name).png"))
-        }
         #expect(model.snapshot?.summary(for: .model("gpt-4o")).latestTPM == 75_000_000)
         #expect(model.snapshot?.summary(for: .model("gpt-4o")).peakTPM == 97_000_000)
         #expect(model.snapshot?.utilization(for: .model("gpt-4o"), limits: model.limits) == nil)
-        let descriptor = ProviderSettingsModelLimitsDescriptor(
-            id: "synthetic",
-            title: "Organization rate limits",
-            subtitle: "OpenAI's API doesn't expose organization rate limits. Copy them from your organization's " +
-                "Limits page. Model IDs match dated snapshots (gpt-5 covers gpt-5-2025-…).",
-            binding: .constant(manual),
-            actions: [])
-        try Self.render(
-            Form { ProviderSettingsModelLimitsRowView(descriptor: descriptor) }.formStyle(.grouped),
-            size: NSSize(width: 700, height: 250),
-            to: URL(fileURLWithPath: directory).appendingPathComponent("settings.png"))
-        var scoped = descriptor
-        scoped.scopeText = L(
-            "Applies to the selected token account “%@”. Each account keeps its own limits.",
-            "Synthetic Org B")
-        try Self.render(
-            Form { ProviderSettingsModelLimitsRowView(descriptor: scoped) }.formStyle(.grouped),
-            size: NSSize(width: 700, height: 270),
-            to: URL(fileURLWithPath: directory).appendingPathComponent("settings-account-scope.png"))
-    }
-
-    private static func render(_ view: some View, size: NSSize, to url: URL) throws {
-        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-        let hosting = NSHostingView(rootView: view.frame(width: size.width, height: size.height)
-            .background(Color(nsColor: .windowBackgroundColor)))
-        hosting.frame = NSRect(origin: .zero, size: size)
-        let window = NSWindow(
-            contentRect: hosting.frame, styleMask: [.borderless], backing: .buffered, defer: false)
-        window.isReleasedWhenClosed = false
-        defer { window.close() }
-        window.contentView = hosting
-        window.layoutIfNeeded()
-        hosting.layoutSubtreeIfNeeded()
-        RunLoop.current.run(until: Date().addingTimeInterval(0.1))
-        let bitmap = try #require(hosting.bitmapImageRepForCachingDisplay(in: hosting.bounds))
-        hosting.cacheDisplay(in: hosting.bounds, to: bitmap)
-        try #require(bitmap.representation(using: .png, properties: [:])).write(to: url)
     }
 
     private actor Source {

@@ -3,8 +3,6 @@ import Testing
 @testable import CodexBarCore
 
 struct CodexSubagentFrozenTargetTests {
-    private typealias Usage = (input: Int, cached: Int, output: Int)
-
     @Test
     func `bounded growing subagent retains its prefix until appended lineage is complete`() throws {
         let env = try CostUsageTestEnvironment()
@@ -24,8 +22,8 @@ struct CodexSubagentFrozenTargetTests {
                         "source": ["subagent": ["thread_spawn": [:]]],
                     ],
                 ],
-                self.turnContext(timestamp: timestamp, model: "openai/gpt-5.3"),
-                self.tokenCount(
+                CodexCompactSubagentFixture.turnContext(timestamp: timestamp, model: "openai/gpt-5.3"),
+                CodexCompactSubagentFixture.tokenCount(
                     timestamp: env.isoString(for: day.addingTimeInterval(1)),
                     model: "openai/gpt-5.3",
                     total: (input: 1000, cached: 900, output: 100)),
@@ -54,12 +52,8 @@ struct CodexSubagentFrozenTargetTests {
         #expect(usage.codexBufferedSubagentLines?.isEmpty == false)
 
         let appended = try env.jsonl([
-            [
-                "type": "session_meta",
-                "timestamp": timestamp,
-                "payload": ["id": "bounded-growing-parent"],
-            ],
-            self.turnContext(
+            CodexCompactSubagentFixture.sessionMeta(timestamp: timestamp, id: "bounded-growing-parent"),
+            CodexCompactSubagentFixture.turnContext(
                 timestamp: env.isoString(for: day.addingTimeInterval(2)),
                 model: "openai/gpt-5.4"),
             [
@@ -67,7 +61,7 @@ struct CodexSubagentFrozenTargetTests {
                 "timestamp": env.isoString(for: day.addingTimeInterval(2)),
                 "payload": ["trigger_turn": true],
             ],
-            self.tokenCount(
+            CodexCompactSubagentFixture.tokenCount(
                 timestamp: env.isoString(for: day.addingTimeInterval(3)),
                 model: "openai/gpt-5.4",
                 total: (input: 1050, cached: 910, output: 105),
@@ -121,44 +115,5 @@ struct CodexSubagentFrozenTargetTests {
         #expect(usage.codexScanComplete == true)
         #expect(usage.codexBufferedSubagentLines == nil)
         #expect(cache.codexScanCatchUpPending == false)
-    }
-
-    private func turnContext(timestamp: String, model: String) -> [String: Any] {
-        [
-            "type": "turn_context",
-            "timestamp": timestamp,
-            "payload": ["model": model],
-        ]
-    }
-
-    private func tokenCount(
-        timestamp: String,
-        model: String,
-        total: Usage? = nil,
-        last: Usage? = nil) -> [String: Any]
-    {
-        var info: [String: Any] = ["model": model]
-        if let total {
-            info["total_token_usage"] = [
-                "input_tokens": total.input,
-                "cached_input_tokens": total.cached,
-                "output_tokens": total.output,
-            ]
-        }
-        if let last {
-            info["last_token_usage"] = [
-                "input_tokens": last.input,
-                "cached_input_tokens": last.cached,
-                "output_tokens": last.output,
-            ]
-        }
-        return [
-            "type": "event_msg",
-            "timestamp": timestamp,
-            "payload": [
-                "type": "token_count",
-                "info": info,
-            ],
-        ]
     }
 }
