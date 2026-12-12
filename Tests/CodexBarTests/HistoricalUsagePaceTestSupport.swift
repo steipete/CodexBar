@@ -187,11 +187,7 @@ extension HistoricalUsagePaceTests {
     {
         UsageSnapshot(
             primary: nil,
-            secondary: RateWindow(
-                usedPercent: usedPercent,
-                windowMinutes: 10080,
-                resetsAt: resetsAt,
-                resetDescription: nil),
+            secondary: paceWindow(usedPercent, minutes: 10080, resetsAt: resetsAt),
             tertiary: nil,
             providerCost: nil,
             updatedAt: updatedAt,
@@ -223,11 +219,7 @@ extension HistoricalUsagePaceTests {
 
         for sample in samples {
             _ = await store.recordCodexWeekly(
-                window: RateWindow(
-                    usedPercent: sample.used,
-                    windowMinutes: windowMinutes,
-                    resetsAt: resetsAt,
-                    resetDescription: nil),
+                window: paceWindow(sample.used, minutes: windowMinutes, resetsAt: resetsAt),
                 sampledAt: windowStart.addingTimeInterval(sample.u * duration),
                 accountKey: accountKey)
         }

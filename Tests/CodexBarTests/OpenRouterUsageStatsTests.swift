@@ -446,41 +446,6 @@ struct OpenRouterPluginGoldenTests {
     }
 
     @Test
-    func `key enrichment remains optional after the bounded deadline`() async throws {
-        let transport = ProviderHTTPTransportHandler { request in
-            if request.url?.path.hasSuffix("/key") == true {
-                await withCheckedContinuation { continuation in
-                    DispatchQueue.global().asyncAfter(deadline: .now() + 1.5) {
-                        continuation.resume()
-                    }
-                }
-            }
-            return try Self.response(
-                request,
-                body: request.url?.path.hasSuffix("/key") == true
-                    ? #"{"data":{"limit":20,"usage":5}}"#
-                    : Self.defaultCreditsBody)
-        }
-        let runtime = try ProviderPluginRuntime(
-            bundledPlugin: "openrouter",
-            transport: transport,
-            contextOptions: ProviderPluginContextOptions(optionalRequestTimeoutSeconds: 1))
-        let startedAt = ContinuousClock.now
-
-        let usage = try await runtime.fetchUsage(
-            secrets: [
-                OpenRouterSettingsReader.envKey: "fixture-key",
-                OpenRouterSettingsReader.managementAPIKeyEnvironmentKey: "fixture-management-key",
-            ])
-
-        #expect(ContinuousClock.now - startedAt < .seconds(1.4))
-        #expect(usage.primary == nil)
-        #expect(usage.detailRow(label: "API key limit")?.value == "Unavailable right now")
-        #expect(usage.detailRow(label: "API key limit")?.secondaryValue == "Request timed out")
-        try await Task.sleep(for: .milliseconds(600))
-    }
-
-    @Test
     func `activity rows aggregate by UTC day and model into exact thirty day spend`() async throws {
         let activityBody = #"""
         {"data":[

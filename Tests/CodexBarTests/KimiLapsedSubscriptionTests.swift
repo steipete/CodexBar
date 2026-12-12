@@ -77,24 +77,12 @@ struct KimiLapsedSubscriptionTests {
             transport: Self.transport()).toUsageSnapshot()
         let metadata = try #require(ProviderDefaults.metadata[.kimi])
 
-        let model = UsageMenuCardView.Model.make(.init(
+        let model = ProviderMenuCardTestFixture.make(
             provider: .kimi,
             metadata: metadata,
             snapshot: usage,
-            credits: nil,
-            creditsError: nil,
-            dashboardError: nil,
-            tokenSnapshot: nil,
-            tokenError: nil,
-            account: AccountInfo(email: nil, plan: nil),
-            isRefreshing: false,
-            lastError: nil,
-            usageBarsShowUsed: false,
-            resetTimeDisplayStyle: .countdown,
-            tokenCostUsageEnabled: false,
-            showOptionalCreditsAndExtraUsage: true,
             hidePersonalInfo: false,
-            now: Self.now))
+            now: Self.now)
 
         let monthly = try #require(model.metrics.first { $0.id == "kimi-monthly" })
         #expect(monthly.percent == 100)
