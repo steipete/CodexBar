@@ -36,13 +36,7 @@ struct UsageStorePlanUtilizationResetCoalescingTests {
 
     @Test
     func `same hour entry backfills missing reset metadata`() throws {
-        let calendar = Calendar(identifier: .gregorian)
-        let hourStart = try #require(calendar.date(from: DateComponents(
-            timeZone: TimeZone(secondsFromGMT: 0),
-            year: 2026,
-            month: 3,
-            day: 17,
-            hour: 9)))
+        let hourStart = try planMarchDate(day: 17, hour: 9, timeZone: TimeZone(secondsFromGMT: 0))
         let existing = planEntry(
             at: hourStart.addingTimeInterval(10 * 60),
             usedPercent: 20)
@@ -64,13 +58,7 @@ struct UsageStorePlanUtilizationResetCoalescingTests {
 
     @Test
     func `same hour later higher usage without reset metadata keeps promoted reset boundary`() throws {
-        let calendar = Calendar(identifier: .gregorian)
-        let hourStart = try #require(calendar.date(from: DateComponents(
-            timeZone: TimeZone(secondsFromGMT: 0),
-            year: 2026,
-            month: 3,
-            day: 17,
-            hour: 9)))
+        let hourStart = try planMarchDate(day: 17, hour: 9, timeZone: TimeZone(secondsFromGMT: 0))
         let first = planEntry(
             at: hourStart.addingTimeInterval(10 * 60),
             usedPercent: 40)
@@ -103,13 +91,7 @@ struct UsageStorePlanUtilizationResetCoalescingTests {
 
     @Test
     func `same hour zero usage with drifting reset coalesces to latest entry`() throws {
-        let calendar = Calendar(identifier: .gregorian)
-        let hourStart = try #require(calendar.date(from: DateComponents(
-            timeZone: TimeZone(secondsFromGMT: 0),
-            year: 2026,
-            month: 3,
-            day: 20,
-            hour: 0)))
+        let hourStart = try planMarchDate(day: 20, hour: 0, timeZone: TimeZone(secondsFromGMT: 0))
         let existing = planEntry(
             at: hourStart.addingTimeInterval(14 * 60),
             usedPercent: 0,
@@ -130,13 +112,7 @@ struct UsageStorePlanUtilizationResetCoalescingTests {
 
     @Test
     func `same hour reset times within two minutes still keep single hourly peak`() throws {
-        let calendar = Calendar(identifier: .gregorian)
-        let hourStart = try #require(calendar.date(from: DateComponents(
-            timeZone: TimeZone(secondsFromGMT: 0),
-            year: 2026,
-            month: 3,
-            day: 20,
-            hour: 0)))
+        let hourStart = try planMarchDate(day: 20, hour: 0, timeZone: TimeZone(secondsFromGMT: 0))
         let existing = planEntry(
             at: hourStart.addingTimeInterval(21 * 60),
             usedPercent: 10,
@@ -159,13 +135,7 @@ struct UsageStorePlanUtilizationResetCoalescingTests {
 
     @Test
     func `same hour usage drop without meaningful reset still keeps single hourly peak`() throws {
-        let calendar = Calendar(identifier: .gregorian)
-        let hourStart = try #require(calendar.date(from: DateComponents(
-            timeZone: TimeZone(secondsFromGMT: 0),
-            year: 2026,
-            month: 3,
-            day: 20,
-            hour: 0)))
+        let hourStart = try planMarchDate(day: 20, hour: 0, timeZone: TimeZone(secondsFromGMT: 0))
         let existing = planEntry(
             at: hourStart.addingTimeInterval(15 * 60),
             usedPercent: 40,
@@ -188,13 +158,7 @@ struct UsageStorePlanUtilizationResetCoalescingTests {
 
     @Test
     func `same hour reset keeps peak before reset and latest peak after reset`() throws {
-        let calendar = Calendar(identifier: .gregorian)
-        let hourStart = try #require(calendar.date(from: DateComponents(
-            timeZone: TimeZone(secondsFromGMT: 0),
-            year: 2026,
-            month: 3,
-            day: 20,
-            hour: 0)))
+        let hourStart = try planMarchDate(day: 20, hour: 0, timeZone: TimeZone(secondsFromGMT: 0))
         let initial = [
             planEntry(
                 at: hourStart.addingTimeInterval(5 * 60),
@@ -223,13 +187,7 @@ struct UsageStorePlanUtilizationResetCoalescingTests {
 
     @Test
     func `newer reset within hour replaces earlier post reset record`() throws {
-        let calendar = Calendar(identifier: .gregorian)
-        let hourStart = try #require(calendar.date(from: DateComponents(
-            timeZone: TimeZone(secondsFromGMT: 0),
-            year: 2026,
-            month: 3,
-            day: 20,
-            hour: 0)))
+        let hourStart = try planMarchDate(day: 20, hour: 0, timeZone: TimeZone(secondsFromGMT: 0))
         let initial = [
             planEntry(
                 at: hourStart.addingTimeInterval(5 * 60),

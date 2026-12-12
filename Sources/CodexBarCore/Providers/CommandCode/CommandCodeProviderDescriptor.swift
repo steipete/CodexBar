@@ -94,7 +94,7 @@ public enum CommandCodeProviderDescriptor {
             }
         case .api: [api]
         case .web: [CommandCodeWebFetchStrategy()]
-        case .cli, .oauth: []
+        case .cli, .oauth, .statusline: []
         }
     }
 }
@@ -185,10 +185,6 @@ struct CommandCodeWebFetchStrategy: ProviderFetchStrategy {
         let normalized = CookieHeaderNormalizer.normalize(context.settings?.commandcode?.manualCookieHeader)
         guard let header = normalized, !header.contains("="), !header.contains(";") else { return normalized }
         return CommandCodeCookieHeader.override(from: header)?.headerValue
-    }
-
-    func shouldFallback(on _: Error, context _: ProviderFetchContext) -> Bool {
-        false
     }
 
     private static func loadAutomaticSessions() throws -> any Sequence<CommandCodeResolvedSession> {

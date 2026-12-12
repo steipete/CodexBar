@@ -132,7 +132,7 @@ public enum MiniMaxProviderDescriptor {
             return [MiniMaxCodingPlanFetchStrategy()]
         case .api:
             return [MiniMaxAPIFetchStrategy()]
-        case .cli, .oauth:
+        case .cli, .oauth, .statusline:
             return []
         case .auto:
             break
@@ -309,10 +309,6 @@ struct MiniMaxCodingPlanFetchStrategy: ProviderFetchStrategy {
         #endif
 
         throw MiniMaxSettingsError.missingCookie
-    }
-
-    func shouldFallback(on _: Error, context _: ProviderFetchContext) -> Bool {
-        false
     }
 
     static func allowsBrowserCookieImport(context: ProviderFetchContext) -> Bool {

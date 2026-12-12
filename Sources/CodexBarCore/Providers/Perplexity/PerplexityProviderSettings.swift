@@ -1,14 +1,6 @@
 import Foundation
 
-public struct PerplexityProviderSettings: ProviderCookieSettings {
-    public let cookieSource: ProviderCookieSource
-    public let manualCookieHeader: String?
-
-    public init(cookieSource: ProviderCookieSource, manualCookieHeader: String?) {
-        self.cookieSource = cookieSource
-        self.manualCookieHeader = manualCookieHeader
-    }
-}
+public typealias PerplexityProviderSettings = CookieHeaderProviderSettings<PerplexityProviderSettingsKey>
 
 public enum PerplexityProviderSettingsKey: ProviderSettingsSectionKey {
     public static let providerID = ProviderInstanceID.perplexity
