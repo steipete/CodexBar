@@ -14,6 +14,7 @@ public struct ClaudeUsageSnapshot: Sendable {
     public internal(set) var providerCost: ProviderCostSnapshot?
     public let resetCredits: ClaudeRateLimitResetCreditsSnapshot?
     public let cloudCredits: ClaudeCloudCreditsSnapshot?
+    public let duetCredit: ClaudeDuetCreditSnapshot?
     public let weeklyProductBreakdown: ClaudeWeeklyProductBreakdown?
     public let updatedAt: Date
     public internal(set) var accountEmail: String?
@@ -44,6 +45,7 @@ public struct ClaudeUsageSnapshot: Sendable {
         providerCost: ProviderCostSnapshot? = nil,
         resetCredits: ClaudeRateLimitResetCreditsSnapshot? = nil,
         cloudCredits: ClaudeCloudCreditsSnapshot? = nil,
+        duetCredit: ClaudeDuetCreditSnapshot? = nil,
         weeklyProductBreakdown: ClaudeWeeklyProductBreakdown? = nil,
         updatedAt: Date,
         accountEmail: String?,
@@ -65,6 +67,7 @@ public struct ClaudeUsageSnapshot: Sendable {
         self.providerCost = providerCost
         self.resetCredits = resetCredits
         self.cloudCredits = cloudCredits
+        self.duetCredit = duetCredit
         self.weeklyProductBreakdown = weeklyProductBreakdown
         self.updatedAt = updatedAt
         self.accountEmail = accountEmail
@@ -1142,6 +1145,7 @@ extension ClaudeUsageFetcher {
             providerCost: webData.extraUsageCost,
             resetCredits: webData.resetCredits,
             cloudCredits: webData.cloudCredits,
+            duetCredit: webData.duetCredit,
             weeklyProductBreakdown: webData.weeklyProductBreakdown,
             updatedAt: Date(),
             accountEmail: webData.accountEmail,

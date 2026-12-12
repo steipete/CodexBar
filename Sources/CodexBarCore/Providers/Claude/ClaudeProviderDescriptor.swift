@@ -231,7 +231,10 @@ public enum ClaudeProviderDescriptor {
                     supportsInlineTokenCostDashboard: true,
                     showsQuotaWeekCost: true),
                 optionalDetails: ProviderOptionalDetailsPresentation(
-                    hiddenTitlesWithoutOptionalUsage: [ClaudeCloudCreditsSnapshot.detailTitle],
+                    hiddenTitlesWithoutOptionalUsage: [
+                        ClaudeCloudCreditsSnapshot.detailTitle,
+                        ClaudeDuetCreditSnapshot.detailTitle,
+                    ],
                     costSummaryTitles: ["Usage summary", "Cost items"])),
             fetchPlan: ProviderFetchPlan(
                 sourceModes: [.auto, .api, .web, .cli, .oauth],
@@ -826,6 +829,9 @@ struct ClaudeOAuthFetchStrategy: ProviderFetchStrategy {
         }
         if includeOptionalUsage {
             details += usage.cloudCredits?.detailSections(now: usage.updatedAt) ?? []
+            if let duetCredit = usage.duetCredit?.detailSection(now: usage.updatedAt) {
+                details.append(duetCredit)
+            }
         }
         let snapshot = UsageSnapshot(
             primary: usage.primary,
