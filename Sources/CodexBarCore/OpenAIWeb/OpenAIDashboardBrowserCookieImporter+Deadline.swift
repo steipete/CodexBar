@@ -93,35 +93,6 @@ extension OpenAIDashboardBrowserCookieImporter {
         }
     }
 
-    static func runBoundedCallback(
-        deadline: Date?,
-        timeoutObserver: (@Sendable () -> Void)? = nil,
-        start: (@escaping @Sendable () -> Void) -> Void) async throws
-    {
-        let completion = CookieLoadCompletion()
-        guard let deadline else {
-            await withCheckedContinuation { continuation in
-                start {
-                    completion.finish { continuation.resume() }
-                }
-            }
-            return
-        }
-
-        let timeout = try self.remainingTimeout(until: deadline)
-        try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
-            start {
-                completion.finish { continuation.resume() }
-            }
-            self.deadlineQueue.asyncAfter(deadline: .now() + timeout) {
-                completion.finish {
-                    timeoutObserver?()
-                    continuation.resume(throwing: URLError(.timedOut))
-                }
-            }
-        }
-    }
-
     static func runBoundedValueCallback<T: Sendable>(
         deadline: Date?,
         timeoutObserver: (@Sendable () -> Void)? = nil,
