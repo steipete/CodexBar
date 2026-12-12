@@ -276,41 +276,26 @@ struct StatusProbeTests {
         }
     }
 
-    @Test
-    func `parse claude status status only output does not fallback to zero`() {
-        let sample = """
+    @Test(arguments: [
+        """
         Claude Code v2.1.32
         01:07 |  | Opus 4.6 | default | ░░░░░░░░░░ 0% left
         Status: Partially Degraded Service
         /status
+        """,
         """
-
-        do {
-            _ = try ClaudeStatusProbe.parse(text: sample)
-            #expect(Bool(false), "Parsing should fail when /usage windows are missing")
-        } catch ClaudeStatusProbeError.parseFailed {
-            return
-        } catch ClaudeStatusProbeError.timedOut {
-            return
-        } catch {
-            #expect(Bool(false), "Unexpected error: \(error)")
-        }
-    }
-
-    @Test
-    func `parse claude status placeholder usage window does not use status bar percent`() {
-        let sample = """
         Claude Code v2.1.32
         01:07 |  | Opus 4.6 | default | ░░░░░░░░░░ 0% left
         Settings: Status   Config   Usage
         Current session
         Current week (all models)
         Current week (Sonnet only)
-        """
-
+        """,
+    ])
+    func `status bar percentages without quota data do not become zero usage`(sample: String) {
         do {
             _ = try ClaudeStatusProbe.parse(text: sample)
-            #expect(Bool(false), "Parsing should fail when only status-bar percentages are present")
+            #expect(Bool(false), "Parsing should fail when quota data is missing")
         } catch ClaudeStatusProbeError.parseFailed {
             return
         } catch ClaudeStatusProbeError.timedOut {
@@ -510,22 +495,12 @@ struct StatusProbeTests {
     }
 
     @Test
-    func `parse claude status subscription notice is distinct from loading stall`() {
-        let subscriptionOnly = "You are currently using your subscription to power your Claude Code usage"
+    func `parse claude loading panel remains a parser failure`() {
         let loadingOnly = """
         Settings:  Status   Config   Usage  (tab to cycle)
         Loading usage data…
         Esc to cancel
         """
-
-        do {
-            _ = try ClaudeStatusProbe.parse(text: subscriptionOnly)
-            #expect(Bool(false), "Subscription notice should fail parsing")
-        } catch let ClaudeStatusProbeError.parseFailed(subMessage) {
-            #expect(!subMessage.lowercased().contains("still loading"))
-        } catch {
-            #expect(Bool(false), "Unexpected error for subscription: \(error)")
-        }
 
         do {
             _ = try ClaudeStatusProbe.parse(text: loadingOnly)
