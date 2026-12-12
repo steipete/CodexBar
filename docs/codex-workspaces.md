@@ -50,8 +50,8 @@ catalog:
 3. Canonicalize workspace attribution and scope it to the selected Codex home.
 4. Publish the complete source state and derived snapshot in one SQLite
    transaction.
-5. Expose project, session, model, daily, source-status, progress, and CSV
-   library models to presentation consumers.
+5. Expose project, session, model, daily, source-status, and progress
+   models to presentation consumers.
 
 Project indexing reads exact usage rows and daily aggregates without loading
 raw token snapshots. The read stays within one SQLite transaction, so a
@@ -122,8 +122,7 @@ invalidate only the affected cached state.
 
 Known model cost and unknown-cost coverage are represented separately. Unknown
 pricing never becomes a synthetic zero-cost claim. Models analytics, parity
-checks, performance telemetry, and CSV serialization operate on the same
-persisted snapshot.
+checks and performance telemetry operate on the same persisted snapshot.
 
 Display-only projections are transient:
 
@@ -136,9 +135,9 @@ Display-only projections are transient:
 
 ## Privacy boundary
 
-The scanner, catalog reader, cache, sidecar, analytics, and CSV serializer run
-locally. They do not upload rollout contents or catalog records. The stored
-index can contain local workspace paths, session metadata, token totals, and
+The scanner, catalog reader, cache, sidecar, and analytics run locally. They do
+not upload rollout contents or catalog records. The stored index can contain
+local workspace paths, session metadata, token totals, and
 derived cost estimates, so runtime evidence must be sanitized before
 publication. Remove paths, titles, session IDs, identities, tokens, keys,
 network addresses, and database row contents from shared logs and screenshots.

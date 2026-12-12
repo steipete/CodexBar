@@ -124,7 +124,9 @@ struct ClaudeOAuthCredentialsStoreCLIStorageOwnershipTests {
                                 entry: ClaudeOAuthCredentialsStore.CacheEntry(
                                     data: expiredData,
                                     storedAt: Date(timeIntervalSinceNow: 60),
-                                    owner: .codexbar))
+                                    owner: .codexbar,
+                                    profileIdentifier: ClaudeOAuthCredentialsStore
+                                        .credentialsProfileIdentifier(environment: environment)))
 
                             var tokenRefreshRequestCount = 0
                             let refreshed = try await self.withClaudeOAuthTokenRefreshStub(handler: { request in
@@ -261,7 +263,9 @@ struct ClaudeOAuthCredentialsStoreCLIStorageOwnershipTests {
                             entry: ClaudeOAuthCredentialsStore.CacheEntry(
                                 data: expiredData,
                                 storedAt: Date(),
-                                owner: .codexbar))
+                                owner: .codexbar,
+                                profileIdentifier: ClaudeOAuthCredentialsStore
+                                    .credentialsProfileIdentifier(environment: environment)))
 
                         let refreshedRecord = try await ClaudeOAuthCredentialsStore
                             .withIsolatedMemoryCacheForTesting {
@@ -475,7 +479,9 @@ struct ClaudeOAuthCredentialsStoreCLIStorageOwnershipTests {
                                 entry: ClaudeOAuthCredentialsStore.CacheEntry(
                                     data: expiredData,
                                     storedAt: Date(timeIntervalSinceNow: 60),
-                                    owner: .codexbar))
+                                    owner: .codexbar,
+                                    profileIdentifier: ClaudeOAuthCredentialsStore
+                                        .credentialsProfileIdentifier(environment: environment)))
 
                             await ClaudeOAuthRefreshFailureGate.$shouldAttemptOverride.withValue(false) {
                                 do {

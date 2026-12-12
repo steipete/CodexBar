@@ -55,7 +55,7 @@ extension StatusMenuTests {
 
             let model = try #require(controller.menuCardModel(for: .codex))
             let providerDetailModel = ProvidersPane(settings: settings, store: store)
-                ._test_menuCardModel(for: .codex)
+                .store.menuCardModel(for: .codex, context: .settings)
             let menu = controller.makeMenu()
             controller.menuWillOpen(menu)
 

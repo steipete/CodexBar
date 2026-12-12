@@ -64,7 +64,7 @@ enum MenuBarLayoutPaletteTokens {
                 .pace(window: .weekly),
                 .pace(window: .automatic),
                 .pace(window: .spend),
-            ]
+            ] + MenuBarLayoutNamedExtra.availablePaceTokens(provider: provider, snapshot: snapshot)
     }
 
     static let time: [MenuBarLayoutToken] = [
@@ -1157,6 +1157,14 @@ extension MenuBarLayoutToken {
             return self.laneEditorLabel(lane: lane, provider: provider, snapshot: snapshot)
         }
         if case let .extraPercent(id) = self, let title = MenuBarLayoutNamedExtra.title(id: id) {
+            return L("%@ %@", L(title), "%")
+        }
+        if case let .extraPace(id) = self, let title = MenuBarLayoutNamedExtra.title(id: id) {
+            return L("%@ %@", L(title), L("display_mode_pace").lowercased())
+        }
+        if case let .extraPercent(id) = self,
+           let title = MenuBarLayoutNamedExtra.dynamicTitle(id: id, provider: provider, snapshot: snapshot)
+        {
             return L("%@ %@", title, "%")
         }
         if let providerLabel = self.providerEditorLabel(provider: provider, snapshot: snapshot) {
@@ -1206,6 +1214,7 @@ extension MenuBarLayoutToken {
         case .percent(window: .spend): L("menu_bar_layout_token_spend")
         case let .lanePercent(lane): L("%@ %@", lane.rawValue.capitalized, "%")
         case .extraPercent: L("%@ %@", L("Usage"), "%")
+        case .extraPace: L("%@ %@", L("Usage"), L("display_mode_pace").lowercased())
         case .pace(window: .session): L("menu_bar_layout_token_session_pace")
         case .pace(window: .weekly): L("menu_bar_layout_token_weekly_pace")
         case .pace(window: .scopedWeekly): L("menu_bar_layout_token_weekly_pace")
@@ -1274,7 +1283,7 @@ extension MenuBarLayoutToken {
         case .providerName: "textformat"
         case .accountLabel: "person.crop.circle"
         case .percent, .lanePercent, .extraPercent: "percent"
-        case .pace: "speedometer"
+        case .pace, .extraPace: "speedometer"
         case .usageBar, .progressBar: "chart.bar.fill"
         case .resetCountdown, .windowResetCountdown: "timer"
         case .resetAbsolute, .windowResetAbsolute: "clock"

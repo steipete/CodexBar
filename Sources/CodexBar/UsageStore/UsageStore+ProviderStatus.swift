@@ -4,6 +4,12 @@ import Foundation
 extension UsageStore {
     func refreshProviderStatus(_ provider: UsageProvider) async {
         guard self.settings.statusChecksEnabled else { return }
+        // Provider-specific by design: Antigravity statusLine reads suppress public status polling.
+        if provider == .antigravity, self.settings.antigravityUsageDataSource == .statusline {
+            self.statuses.removeValue(forKey: provider.instanceID)
+            self.statusComponents.removeValue(forKey: provider.instanceID)
+            return
+        }
         guard let meta = self.providerMetadata[provider] else { return }
         let publicationRevision = self.providerPublicationRevision(for: provider)
         self.providerStatusRequestGeneration &+= 1
@@ -52,6 +58,8 @@ extension UsageStore {
         self.providerPublicationRevisionIsCurrent(publicationRevision, for: provider) &&
             requestGeneration >= self.providerStatusPublishedGenerations[provider.instanceID, default: 0] &&
             self.settings.statusChecksEnabled &&
+            // Provider-specific by design: an older Antigravity status request cannot publish in statusLine mode.
+            !(provider == .antigravity && self.settings.antigravityUsageDataSource == .statusline) &&
             self.settings.isProviderEnabledCached(
                 provider: provider,
                 metadataByProvider: self.providerMetadata)
