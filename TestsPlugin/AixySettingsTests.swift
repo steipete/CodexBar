@@ -55,7 +55,7 @@ struct AixySettingsTests {
         }
     }
 
-    @Test(arguments: AixyPluginTests.engines)
+    @Test(arguments: BundledPluginTestSupport.engines)
     func `unsafe origins never reach the transport`(engine: ProviderPluginEngineKind) async throws {
         let runtime = try AixyPluginTests.runtime(
             "aixy",

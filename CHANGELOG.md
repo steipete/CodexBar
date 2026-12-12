@@ -1,11 +1,54 @@
 # Changelog
 
-## 0.85.1 — Unreleased
+## 0.86.1 — Unreleased
 
 ### Added
 
-- Meshy: show available API credits from the official balance endpoint.
+- Nous Portal: show daily, weekly, monthly, and large-model allowances while preserving legacy credits (#5241). Thanks @FaisalPixels!
+- Mistral: `codexbar usage --provider mistral --source api` reads API and Vibe allowances with an API key on macOS and Linux, without browser cookies. Detailed billing still uses the web source (#5304). Thanks @huaxel!
+- Antigravity can display quota from the official CLI status line. The opt-in source reads the last local snapshot and shows its capture time (#5298). Thanks @primerch!
+- Antigravity: offer independent five-hour family layout choices and clarify the generic Session/Weekly metric labels (#5174, #5196). Thanks @ViaxCo!
+- Antigravity: add separate Claude/GPT quota history and burndown lanes for explicit five-hour and weekly windows (#5290). Thanks @Volutionn!
+- Menu bar: show each named allowance's own pace (#5177). Thanks @ViaxCo!
+- Cursor: estimate omitted Grok and Composer usage costs from published list prices (#5240). Thanks @Chipagosfinest!
 
+### Fixed
+
+- Antigravity: make saved accounts selectable in account widgets when Google verifies the quota request's account (#5303). Thanks @ArmantG!
+- Google Developer Program: combine applied, unexpired monthly credit grants so renewals keep showing the spendable balance and its next expiry (#5404, #5310). Thanks @trendelkamp!
+- Claude: stop re-encoding unchanged local cost reports on progress-only refreshes, which caused long CPU spikes with large histories (#5403, #5108). Thanks @tkafka and @gg3971!
+- Qoder: show Teams organization balances when member credits are empty, preserve plan refresh dates, and select available credits automatically (#5140, #5103). Thanks @gushan1wood!
+- Antigravity: fix 2.38 OAuth sign-in discovery on Apple Silicon while preserving older ARM64 and Intel client matching (#5438, #5405, #5415). Thanks @Lellansin!
+- Antigravity: split local usage correctly across midday quota resets and preserve hourly history (#5299). Thanks @chadneal!
+- Perplexity: show separate API Console organization balances for API-only accounts that failed with `no_ubb_customer`, while preserving consumer sessions (#5436, #5167). Thanks @LeoLin990405!
+- Kiro: include named CLI bonus grants and their earliest expiry while keeping monthly plan credits separate (#5296, #5295). Thanks @MadanChaollaPark!
+- Codex: stop missing logs from repeatedly forcing cost-cache recovery while preserving history and the last complete report (#5425, #5407). Thanks @Valexander7 and @dennech!
+- Grok: recover weekly usage when ACP billing is unavailable, preserving existing sources and Team-account ownership (#5427, #5426). Thanks @fun0120!
+- DeepSeek: include server-side tool calls in Platform request totals without changing token or cost totals (#5418). Thanks @AmrMohamad!
+
+### Changed
+
+- Codex: eliminate temporary SQLite sort writes when reading local cost history, without rebuilding existing caches (#5410, #5407). Thanks @dennech!
+- Codex: reduce local cost report CPU use by reusing reads and skipping unused request-ledger decoding (#5409, #5407). Thanks @dennech!
+- Docs: update the community integration listing to Sterna, formerly omp-codexbar (#5293). Thanks @materemias!
+
+## 0.86.0 — 2026-12-08
+
+### Highlights
+
+- Providers: new Morse balances, Claude Platform prepaid balances in widgets, Kiro bonus balances with expiry and pace, and OpenAI API prepaid credits in the menu bar. Venice inference keys, Groq console sessions, Gemini app usage after Google's query change (including secondary accounts), Muse logged-out pages, and Antigravity Hub 2.34+ work again. Codex cost grouping no longer triggers macOS folder-access prompts for sessions in Documents, Desktop, or Downloads.
+- Claude: credits-only CLI usage, OAuth for custom `CLAUDE_CONFIG_DIR` profiles, weekly usage shares by product, per-account local cost for claude-swap, and estimated prompt-cache savings in Usage & Spend.
+- Menu bar and dashboard: an optional shortcut that cycles the displayed provider, sorting by next weekly reset, remembered account reveals, neutral glyphs for balance-only providers, a guard against a second running instance, and opt-in sharing of approved local-plugin usage with dashboard clients.
+- Antigravity: model-family quotas stay on the selected family across the menu bar and warnings, warm sessions keep weekly quotas, custom pricing overrides apply, and large local history scans resume across refreshes.
+- Linux and CLI: plugin HTTP crashes in `usage` and `serve` are fixed (Hugging Face, OpenRouter, z.ai), Perplexity manual cookies work on Linux, pinned Quick View behaves at X11 screen edges, and `serve` shares in-flight cost scans with `/cost`.
+
+### Added
+
+- Morse: new provider showing account balances, including debt, or a limited API key's remaining spend and reset time through the official key endpoint (#5232). Thanks @askmorse!
+- Menu bar: add an optional global shortcut that cycles the provider shown in the collapsed menu bar icon without opening the menu or changing focus (#5309, #5168). Thanks @bushidaruler!
+- Dashboard: optionally share approved local-plugin usage with authenticated dashboard clients, with redacted or full disclosure and honest unknown quotas (#5309, #5208). Thanks @caiorondon!
+- Claude: split local cost per claude-swap account using explicit directory declarations, with Shared and Unassigned buckets and an unchanged combined total (#5312, #5162).
+- Usage & Spend: estimate what prompt caching saved against API list prices, keeping unknown durations and partial coverage visible (#5312, #5169).
 - Antigravity: apply custom-pricing.json overrides to local token cost estimates (#5277, #5272). Thanks @supercoderhawk!
 - Kiro: show per-source bonus balances, expiry, and approximate daily pace, and recognize named CLI grants (#5237, #5236, #5250). Thanks @xirothedev and @caiwenshuo!
 - Plugins: accept optional cache-read and cache-write token counts in plugin cost entries without double-counting input totals (#5285, #5262). Thanks @yoyo930021!
@@ -14,8 +57,19 @@
 - Menu bar: optionally sort providers and selected Overview cards by their next weekly reset (#5212). Thanks @primerch!
 - Terminals: support Rex as a preferred terminal (#5213). Thanks @primerch!
 
+### Added
+
 ### Fixed
 
+- Gemini: restore app usage limits after Google changed its usage query and response, keeping secondary-account and redirect handling (#5429, #5195). Thanks @lzffelix!
+- Codex: stop cost project grouping from touching protected folders such as Documents, which triggered macOS folder-access prompts, while keeping worktree grouping and stored history (#5433, #5428). Thanks @LeoLin990405!
+- Claude: accept credits-only CLI usage panels without requiring session or weekly quotas (#5278, #5166).
+- Claude: read OAuth credentials for custom `CLAUDE_CONFIG_DIR` profiles from their own Keychain item (#5278, #5150).
+- xAI: subtract consumed prepaid credit from the live remaining balance even when the postpaid invoice is zero (#5180). Thanks @chadneal!
+- Antigravity: preserve weekly quotas when reusing warm agy sessions and collapse verified shared-pool model rows without hiding independent allowances (#5198, #5263). Thanks @Allen3939 and @Charlesxiaomi!
+- Antigravity: keep the menu bar and merged switcher on the selected model-family quota, including unavailable readings (#5158). Thanks @danielAck!
+- Antigravity: label low-quota warnings by model family and track their thresholds independently while the app runs (#5160). Thanks @danielAck!
+- Antigravity: keep session and weekly reset and pace displays on Gemini when model families have equal usage (#5175). Thanks @ViaxCo!
 - Perplexity: a manual Cookie header, `PERPLEXITY_COOKIE` or `PERPLEXITY_SESSION_TOKEN` now works in `codexbar usage` and `codexbar serve` on Linux instead of failing with "selected source requires web support and is only supported on macOS".
 - Claude: keep the all-models weekly quota in CLI usage when Claude Code defaults to its fullscreen renderer, by launching probes with the classic renderer (#5143).
 - Codex: restore subscription renewal and expiration dates with a verified same-session retry and the current ChatGPT Billing route (#5192). Thanks @emanuelst!
@@ -56,6 +110,8 @@
 
 ### Changed
 
+- Menu bar: show neutral DeepSeek and DeepInfra glyphs for balance-only providers instead of a binary full/empty meter, keeping balances, warnings and JSON (#5308, #5259). Thanks @WiFi1226!
+- Accounts: remember revealed healthy accounts per provider across menu opens, with a "Show fewer accounts" action to collapse them (#5308, #5193). Thanks @ndbroadbent!
 - Settings: sort Debug provider pickers by display name (#5282, #5142). Thanks @djbclark!
 - Antigravity: shorten and localize weekly menu bar labels while keeping full accessibility titles (#5148). Thanks @kyupark!
 - Docs: document DeepSeek browser-profile access troubleshooting and the separate app and CLI permissions (#5289, #5157, #5156). Thanks @caidwang!

@@ -32,6 +32,7 @@ struct BurnDownCapabilityTests {
                 .siliconflow,
                 .tripo,
                 .trustedrouter,
+                .morse,
                 .meshy,
             ]
                 .contains(provider) ? [] : [provider]

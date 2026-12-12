@@ -28,19 +28,7 @@ public enum MiniMaxCookieImporter {
         ], domainMatch: .exact)
     }
 
-    public struct SessionInfo: Sendable {
-        public let cookies: [HTTPCookie]
-        public let sourceLabel: String
-
-        public init(cookies: [HTTPCookie], sourceLabel: String) {
-            self.cookies = cookies
-            self.sourceLabel = sourceLabel
-        }
-
-        public var cookieHeader: String {
-            self.cookies.map { "\($0.name)=\($0.value)" }.joined(separator: "; ")
-        }
-    }
+    public typealias SessionInfo = BrowserCookieImportSupport.SessionInfo<MiniMaxCookieImporter>
 
     public static func importSessions(
         browserDetection: BrowserDetection,
@@ -91,17 +79,6 @@ public enum MiniMaxCookieImporter {
             sessions.append(SessionInfo(cookies: httpCookies, sourceLabel: label))
         }
         return sessions
-    }
-
-    public static func importSession(
-        browserDetection: BrowserDetection,
-        logger: ((String) -> Void)? = nil) throws -> SessionInfo
-    {
-        let sessions = try self.sessionCandidates(browserDetection: browserDetection, logger: logger)
-        guard let first = sessions.first(where: { _ in true }) else {
-            throw MiniMaxCookieImportError.noCookies
-        }
-        return first
     }
 
     public static func hasSession(browserDetection: BrowserDetection, logger: ((String) -> Void)? = nil) -> Bool {

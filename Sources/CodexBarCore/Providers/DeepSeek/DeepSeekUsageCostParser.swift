@@ -839,6 +839,17 @@ enum DeepSeekUsageCostParser {
             }
         }
 
+        // The Platform includes separately reported tool calls in its API-request total.
+        var dayFunctionRequests: [String: Int] = [:]
+        for series in amount.data?.bizData?.functionSeries ?? [] {
+            for bucket in series.buckets ?? [] where bucket.time >= startSeconds && bucket.time < endSeconds {
+                let calls = self.parseTokenAmount(bucket.usage?["FUNCTION_CALL"]?.value)
+                guard calls > 0 else { continue }
+                let date = self.dayString(fromUnix: bucket.time, calendar: calendar)
+                dayFunctionRequests[date, default: 0] += calls
+            }
+        }
+
         var dayCosts: [String: Double] = [:]
         var modelCosts = ModelCostTotals()
         let costBlocks = cost.data?.bizData?.data ?? []
@@ -864,9 +875,10 @@ enum DeepSeekUsageCostParser {
         var periodTokens = 0
         var periodRequests = 0
         var daily: [DeepSeekDailyUsage] = []
-        for date in Set(dayAmounts.keys).union(dayCosts.keys).sorted() {
+        let dates = Set(dayAmounts.keys).union(dayCosts.keys).union(dayFunctionRequests.keys)
+        for date in dates.sorted() {
             var tokens = 0
-            var requests = 0
+            var requests = dayFunctionRequests[date, default: 0]
             if let amounts = dayAmounts[date] {
                 for items in amounts.values {
                     for item in items {
@@ -1005,6 +1017,12 @@ private struct ByAPIKeyAmountData: Decodable {
 
 private struct ByAPIKeyAmountBiz: Decodable {
     let series: [ByAPIKeyAmountSeries]?
+    let functionSeries: [ByAPIKeyAmountSeries]?
+
+    enum CodingKeys: String, CodingKey {
+        case series
+        case functionSeries = "function_series"
+    }
 }
 
 private struct ByAPIKeyAmountSeries: Decodable {

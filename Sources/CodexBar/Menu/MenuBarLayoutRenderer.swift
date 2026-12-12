@@ -107,6 +107,12 @@ struct MenuBarLayoutRenderData: Hashable {
 
     func extraTitle(_ id: String) -> String? {
         guard let descriptor else { return self.extraRateWindows.first { $0.id == id }?.title }
+        if MenuBarLayoutNamedExtra.isDynamicAntigravityQuota(id: id, provider: self.provider.firstPartyProvider),
+           descriptor.menuBarMetrics.namedExtras[id] == nil
+        {
+            return self.extraRateWindows.first { $0.id == id }?.title
+                ?? MenuBarLayoutNamedExtra.dynamicTitle(id: id, provider: self.provider.firstPartyProvider)
+        }
         return descriptor.menuBarMetrics.namedExtras[id].map { title in
             L(self.extraRateWindows.first { $0.id == id }?.title ?? title)
         }
@@ -115,28 +121,6 @@ struct MenuBarLayoutRenderData: Hashable {
     func extraWindow(_ id: String) -> MenuBarLayoutRenderExtra? {
         guard self.extraTitle(id) != nil else { return nil }
         return self.extraRateWindows.first { $0.id == id && $0.window != nil }
-    }
-}
-
-struct MenuBarLayoutRenderExtra: Hashable {
-    let id: String
-    let title: String
-    let window: MenuBarLayoutRenderWindow?
-
-    init(_ namedWindow: NamedRateWindow) {
-        self.id = namedWindow.id
-        self.title = namedWindow.title
-        self.window = namedWindow.usageKnown ? MenuBarLayoutRenderWindow(namedWindow.window) : nil
-    }
-
-    static func signature(tokens: [MenuBarLayoutToken], provider: UsageProvider, snapshot: UsageSnapshot?) -> Int? {
-        let ids = Set(tokens.compactMap { token -> String? in
-            if case let .extraPercent(id) = token { return id }
-            return nil
-        })
-        guard !ids.isEmpty else { return nil }
-        return MenuBarLayoutNamedExtra.windows(provider: provider, snapshot: snapshot)
-            .filter { ids.contains($0.id) }.map(Self.init).hashValue
     }
 }
 
@@ -739,7 +723,7 @@ final class MenuBarLayoutRenderer {
         }
         switch token {
         case .hidden: return nil
-        case let .extraPercent(id): return data.extraTitle(id) == nil ? nil : token
+        case let .extraPercent(id), let .extraPace(id): return data.extraTitle(id) == nil ? nil : token
         case let .conditional(id):
             guard depth < MenuBarLayoutToken.maxConditionalDepth,
                   let conditional = conditionals[id],
@@ -769,7 +753,9 @@ final class MenuBarLayoutRenderer {
         let matches = semantic.filter { self.window($0, data: data) == automatic }
         let laneMatches = lanes.filter { self.laneWindow($0, data: data) == automatic }
         let extraMatches = extras.filter { $0.window == automatic }
-        guard laneMatches.count + extraMatches.count <= 1 else { return nil }
+        let projectedAlias = laneMatches.count == 1 && extraMatches.count == 1
+            && extraMatches[0].projectedLane(for: data.provider.firstPartyProvider) == laneMatches[0]
+        guard projectedAlias || laneMatches.count + extraMatches.count <= 1 else { return nil }
         if matches.count == 1, let selected = matches.first {
             return (self.windowPrefix(selected, data: data), self.windowAccessibilityLabel(selected, data: data))
         }
@@ -833,32 +819,21 @@ final class MenuBarLayoutRenderer {
         case let .percent(window):
             return self.renderPercent(window, data: data, style: style, options: options)
         case let .pace(window):
-            let accessibilityPrefix = item.editorLabel(provider: data.provider.firstPartyProvider)
             let pace = Self.pace(window, data: data)
-            let neutralColor = Self.neutralForegroundColor(options)
-            var attributes = style.attributes
-            attributes[.foregroundColor] = neutralColor
-            let rendered = self.optionalTextToken(
-                pace,
-                unavailableLabel: L("%@ unavailable", accessibilityPrefix),
-                accessibilityPrefix: accessibilityPrefix,
-                attributes: attributes)
-            guard options.colorPace, let pace, !pace.isEmpty else { return rendered }
-
-            var indicatorColor = neutralColor
-            var isMonochrome = true
-            if let delta = Self.paceDelta(window, data: data), delta.isFinite, delta != 0 {
-                // Use the same rounded numeric delta as the displayed text, never its localized sign.
-                let color: NSColor = delta < 0 ? .systemGreen : .systemRed
-                indicatorColor = options.isStale && !options.highContrast ? color
-                    .withAlphaComponent(0.5) : color
-                isMonochrome = false
-            }
-            let result = NSMutableAttributedString(attributedString: Self.paceIndicator(
-                color: indicatorColor, style: style, isMonochrome: isMonochrome))
-            result.append(NSAttributedString(string: "\u{2009}", attributes: attributes))
-            result.append(rendered.value)
-            return (result, rendered.accessibilityText)
+            return self.paceToken(
+                pace.text,
+                delta: pace.delta,
+                accessibilityPrefix: item.editorLabel(provider: data.provider.firstPartyProvider),
+                style: style,
+                options: options)
+        case let .extraPace(id):
+            let extra = data.extraWindow(id)
+            return self.paceToken(
+                extra?.pace,
+                delta: extra?.paceDelta,
+                accessibilityPrefix: item.editorLabel(provider: data.provider.firstPartyProvider),
+                style: style,
+                options: options)
         case .resetCountdown, .resetAbsolute, .windowResetCountdown, .windowResetAbsolute:
             let window = item.resetWindow ?? .automatic
             let qualified = item != .resetCountdown && item != .resetAbsolute
@@ -1134,6 +1109,40 @@ final class MenuBarLayoutRenderer {
         return self.textToken(display, accessibilityText: accessibility, attributes: attributes)
     }
 
+    private static func paceToken(
+        _ pace: String?,
+        delta: Double?,
+        accessibilityPrefix: String,
+        style: TokenStyle,
+        options: MenuBarLayoutRenderOptions)
+        -> (value: NSAttributedString, accessibilityText: String?)
+    {
+        let neutralColor = Self.neutralForegroundColor(options)
+        var attributes = style.attributes
+        attributes[.foregroundColor] = neutralColor
+        let rendered = self.optionalTextToken(
+            pace,
+            unavailableLabel: L("%@ unavailable", accessibilityPrefix),
+            accessibilityPrefix: accessibilityPrefix,
+            attributes: attributes)
+        guard options.colorPace, let pace, !pace.isEmpty else { return rendered }
+
+        var indicatorColor = neutralColor
+        var isMonochrome = true
+        if let delta, delta.isFinite, delta != 0 {
+            // Use the same rounded numeric delta as the displayed text, never its localized sign.
+            let color: NSColor = delta < 0 ? .systemGreen : .systemRed
+            indicatorColor = options.isStale && !options.highContrast ? color
+                .withAlphaComponent(0.5) : color
+            isMonochrome = false
+        }
+        let result = NSMutableAttributedString(attributedString: Self.paceIndicator(
+            color: indicatorColor, style: style, isMonochrome: isMonochrome))
+        result.append(NSAttributedString(string: "\u{2009}", attributes: attributes))
+        result.append(rendered.value)
+        return (result, rendered.accessibilityText)
+    }
+
     private static func extraPercentToken(
         _ id: String,
         data: MenuBarLayoutRenderData,
@@ -1372,27 +1381,14 @@ final class MenuBarLayoutRenderer {
     private static func pace(
         _ percentWindow: PercentWindow,
         data: MenuBarLayoutRenderData)
-        -> String?
+        -> (text: String?, delta: Double?)
     {
         switch percentWindow {
-        case .session: data.sessionPace
-        case .weekly: data.weeklyPace
-        case .scopedWeekly: nil
-        case .automatic: data.automaticPace
-        case .spend: data.spendPace
-        }
-    }
-
-    private static func paceDelta(
-        _ window: PercentWindow,
-        data: MenuBarLayoutRenderData) -> Double?
-    {
-        switch window {
-        case .session: data.metrics.sessionPaceDelta
-        case .weekly: data.metrics.weeklyPaceDelta
-        case .automatic: data.metrics.automaticPaceDelta
-        case .spend: data.metrics.spendPaceDelta
-        case .scopedWeekly: nil
+        case .session: (data.sessionPace, data.metrics.sessionPaceDelta)
+        case .weekly: (data.weeklyPace, data.metrics.weeklyPaceDelta)
+        case .scopedWeekly: (nil, nil)
+        case .automatic: (data.automaticPace, data.metrics.automaticPaceDelta)
+        case .spend: (data.spendPace, data.metrics.spendPaceDelta)
         }
     }
 

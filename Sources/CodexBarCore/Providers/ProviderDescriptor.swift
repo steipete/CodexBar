@@ -135,19 +135,23 @@ public struct ProviderMenuBarMetricCapabilities: Sendable, Equatable {
     public let laneShortLabels: [ProviderUsageLane: String]
     /// Compact menu bar tags keyed like `namedExtras`; extras without a tag render their full title.
     public let namedExtraShortLabels: [String: String]
+    /// Picker overrides when family lane names differ from Session and Weekly.
+    public let pickerLabels: [ProviderMenuBarMetric: String]
 
     public init(
         supported: Set<ProviderMenuBarMetric>,
         tertiaryRequiresWindow: Bool = false,
         namedExtras: [String: String] = [:],
         laneShortLabels: [ProviderUsageLane: String] = [:],
-        namedExtraShortLabels: [String: String] = [:])
+        namedExtraShortLabels: [String: String] = [:],
+        pickerLabels: [ProviderMenuBarMetric: String] = [:])
     {
         self.supported = supported
         self.tertiaryRequiresWindow = tertiaryRequiresWindow
         self.namedExtras = namedExtras
         self.laneShortLabels = laneShortLabels
         self.namedExtraShortLabels = namedExtraShortLabels
+        self.pickerLabels = pickerLabels
     }
 
     public func supports(_ metric: ProviderMenuBarMetric) -> Bool {

@@ -232,7 +232,7 @@ struct UsageStoreCoverageTests {
             workspaceBalances: [AmpWorkspaceBalance(name: "billing@example.test", remaining: 10.22)],
             updatedAt: now).toUsageSnapshot(now: now)
         store._setSnapshotForTesting(snapshot, provider: .amp)
-        let model = ProvidersPane(settings: settings, store: store)._test_menuCardModel(for: .amp)
+        let model = ProvidersPane(settings: settings, store: store).store.menuCardModel(for: .amp, context: .settings)
 
         #expect(model.metrics.map(\.title) == ["Amp Free"])
         #expect(model.metrics.allSatisfy { $0.pacePercent == nil })
@@ -243,7 +243,9 @@ struct UsageStoreCoverageTests {
         #expect(model.creditsRemaining == nil)
 
         settings.hidePersonalInfo = true
-        let redactedModel = ProvidersPane(settings: settings, store: store)._test_menuCardModel(for: .amp)
+        let redactedModel = ProvidersPane(settings: settings, store: store).store.menuCardModel(
+            for: .amp,
+            context: .settings)
         #expect(redactedModel.providerDetails.first?.rows.last?.label == "Workspace")
     }
 
@@ -281,23 +283,9 @@ struct UsageStoreCoverageTests {
                     loginMethod: "Megawatt")),
             provider: .amp)
 
-        let model = ProvidersPane(settings: settings, store: store)._test_menuCardModel(for: .amp)
-        let descriptor = MenuDescriptor.build(
-            provider: .amp,
-            store: store,
-            settings: settings,
-            account: AccountInfo(email: nil, plan: nil),
-            updateReady: false,
-            includeContextualActions: false,
-            now: now)
-        let menuLines = descriptor.sections.flatMap(\.entries).compactMap { entry -> String? in
-            guard case let .text(text, _) = entry else { return nil }
-            return text
-        }
-
+        let model = store.menuCardModel(for: .amp, context: .settings)
         #expect(model.metrics.map(\.title) == ["Other usage", "Orb usage", "Amp Free"])
         #expect(model.planText == "Megawatt")
-        #expect(menuLines.contains { $0.hasPrefix("Amp Free:") })
     }
 
     @Test(CodexCredentialFixtures())

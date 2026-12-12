@@ -17,6 +17,10 @@ struct DeepInfraMenuBarMetricWindowResolverTests {
 
         #expect(window?.usedPercent == 25)
         #expect(window?.resetsAt == reset)
+        #expect(IconRemainingResolver.usesNeutralGlyph(provider: .deepinfra, snapshot: snapshot))
+        let icon = IconRemainingResolver.resolvedPercents(
+            snapshot: snapshot, style: .init(provider: .deepinfra), showUsed: true)
+        #expect(icon.primary == nil)
     }
 
     @Test
