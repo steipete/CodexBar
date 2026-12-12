@@ -693,6 +693,8 @@ mode. The additive field is omitted after recovery and from shell rows.
     visible, further Enter retries stop while the scoped weekly breakdown finishes refreshing. The existing capture
     timeout still bounds the wait; unmarked late redraws cannot be distinguished from a complete panel.
   - Extracts percent left/used and reset text near those headers.
+  - Reset dates ignore the CLI’s trailing window-progress suffix (`· day 2 of 7` or `· 1h 15m of 5h`),
+    preserving countdowns and pace while keeping the full original reset description in JSON.
   - A credits-only panel with a supported `Usage credits` spent/limit line is valid. It uses the existing monthly
     spend-cap window and leaves session and weekly quotas absent. An incomplete credits block still fails parsing;
     usage-insight shares are never substituted for quota percentages.
