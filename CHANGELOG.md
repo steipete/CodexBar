@@ -12,6 +12,13 @@
 - Menu bar: show each named allowance's own pace (#5177). Thanks @ViaxCo!
 - Cursor: estimate omitted Grok and Composer usage costs from published list prices (#5240). Thanks @Chipagosfinest!
 
+### Changed
+
+- Codex: eliminate temporary SQLite sort writes when reading local cost history, without rebuilding existing caches (#5410, #5407). Thanks @dennech!
+- Codex: reduce local cost report CPU use by reusing reads and skipping unused request-ledger decoding (#5409, #5407). Thanks @dennech!
+- Docs: update the community integration listing to Sterna, formerly omp-codexbar (#5293). Thanks @materemias!
+- Grok Build: show the former Cursor provider under its new name, including in diagnostics and docs. Existing sessions, cookies, and `--provider cursor` keep working, and `--provider grok-build` or `grokbuild` select the same provider.
+
 ### Fixed
 
 - Antigravity: make saved accounts selectable in account widgets when Google verifies the quota request's account (#5303). Thanks @ArmantG!
@@ -25,12 +32,6 @@
 - Codex: stop missing logs from repeatedly forcing cost-cache recovery while preserving history and the last complete report (#5425, #5407). Thanks @Valexander7 and @dennech!
 - Grok: recover weekly usage when ACP billing is unavailable, preserving existing sources and Team-account ownership (#5427, #5426). Thanks @fun0120!
 - DeepSeek: include server-side tool calls in Platform request totals without changing token or cost totals (#5418). Thanks @AmrMohamad!
-
-### Changed
-
-- Codex: eliminate temporary SQLite sort writes when reading local cost history, without rebuilding existing caches (#5410, #5407). Thanks @dennech!
-- Codex: reduce local cost report CPU use by reusing reads and skipping unused request-ledger decoding (#5409, #5407). Thanks @dennech!
-- Docs: update the community integration listing to Sterna, formerly omp-codexbar (#5293). Thanks @materemias!
 
 ## 0.86.0 — 2026-12-08
 
@@ -56,8 +57,6 @@
 - Claude Platform: show prepaid dollar balances in widgets, honoring optional-credit visibility (#5201, #5200). Thanks @dex157!
 - Menu bar: optionally sort providers and selected Overview cards by their next weekly reset (#5212). Thanks @primerch!
 - Terminals: support Rex as a preferred terminal (#5213). Thanks @primerch!
-
-### Added
 
 ### Fixed
 
@@ -119,6 +118,8 @@
 - Plugins: update the QuickJS-NG plugin engine to 0.18.0 with upstream memory-safety fixes (#5284).
 - Cost: avoid rewriting unchanged Codex day/model totals during active-session cache saves (#5182). Thanks @daniel-inderos!
 - Docs: document the community Doubao Ark balance plugin and its billing permissions (#5291, #5178). Thanks @dreameta!
+
+### Changed
 
 ## 0.85.0 — 2026-11-21
 

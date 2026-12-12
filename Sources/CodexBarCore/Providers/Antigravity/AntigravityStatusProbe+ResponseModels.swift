@@ -6,12 +6,6 @@ struct UserStatusResponse: Decodable {
     let userStatus: UserStatus?
 }
 
-struct CommandModelConfigResponse: Decodable {
-    let code: CodeValue?
-    let message: String?
-    let clientModelConfigs: [ModelConfig]?
-}
-
 struct UserStatus: Decodable {
     let email: String?
     let planStatus: PlanStatus?

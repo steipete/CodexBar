@@ -4,6 +4,14 @@ import "../../Shared/Usage.js" as Usage
 
 TestCase {
     name: "UsageFormat"
+    function test_onlyIncompleteCodexHistoryContinues() {
+        function pending(row) { return Usage.costs(JSON.stringify([row]))[0].codexHistoryPending; }
+        verify(pending({provider: "codex", historyCoverageIsEstablished: false}));
+        verify(!pending({provider: "codex", historyCoverageIsEstablished: true}));
+        verify(!pending({provider: "codex"}));
+        verify(!pending({provider: "codex", historyCoverageIsEstablished: false, error: "Synthetic failure"}));
+        verify(!pending({provider: "claude", historyCoverageIsEstablished: false}));
+    }
     function test_tokenGrouping_data() {
         return [
             {tag: "billions", value: 2992687053, expected: "2,992,687,053"},
