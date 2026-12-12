@@ -512,8 +512,9 @@ reset or expiration passes. Missing or malformed Duet data leaves ordinary usage
 CLI JSON exposes the balance in `usage.details`. Duet credit is separate from cloud-session credit and prepaid
 Extra usage. It is available with the Web source or when Auto selects Web as its primary source, without another
 request.
-An active Duet balance keeps its organization selected even when optional details are hidden; visibility settings
-do not switch the authenticated organization. An expired balance does not prevent fallback to another organization.
+Duet arrives in the usage response, so hiding its optional row does not make a valid balance empty for organization
+selection. An expired balance does not prevent fallback. Separate optional billing requests, including prepaid-credit
+discovery, retain their existing fetch controls.
 
 ## claude-swap accounts (opt-in)
 
