@@ -1,14 +1,6 @@
 import Foundation
 
-public struct CommandCodeProviderSettings: ProviderCookieSettings {
-    public let cookieSource: ProviderCookieSource
-    public let manualCookieHeader: String?
-
-    public init(cookieSource: ProviderCookieSource, manualCookieHeader: String?) {
-        self.cookieSource = cookieSource
-        self.manualCookieHeader = manualCookieHeader
-    }
-}
+public typealias CommandCodeProviderSettings = CookieHeaderProviderSettings<CommandCodeProviderSettingsKey>
 
 public enum CommandCodeProviderSettingsKey: ProviderSettingsSectionKey {
     public static let providerID = ProviderInstanceID.commandcode

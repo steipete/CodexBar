@@ -45,9 +45,14 @@ final class ProviderSwitcherView: NSView {
     private static let quotaIndicatorBottomInset: CGFloat = 2
     private static let quotaIndicatorHorizontalInset: CGFloat = 8
 
+    var providerIDs: [ProviderInstanceID] {
+        self.segments.compactMap(\.selection.instanceID)
+    }
+
     init(
         providers: [UsageProvider],
         pluginProviders: [UserProviderPlugin] = [],
+        providerOrder: [ProviderInstanceID]? = nil,
         selected: ProviderSwitcherSelection?,
         includesOverview: Bool,
         width: CGFloat,
@@ -75,6 +80,10 @@ final class ProviderSwitcherView: NSView {
                 image: showsIcons ? Self.pluginSwitcherImage(plugin, iconProvider: pluginIconProvider) : nil,
                 title: plugin.manifest.name)
         })
+        if let providerOrder {
+            let bySelection = Dictionary(segments.map { ($0.selection, $0) }, uniquingKeysWith: { first, _ in first })
+            segments = providerOrder.compactMap { bySelection[.provider($0)] }
+        }
         if includesOverview {
             let overviewIcon = showsIcons ? Self.overviewIcon() : nil
             overviewIcon?.isTemplate = true

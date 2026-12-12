@@ -6,10 +6,10 @@ import Testing
 struct ClaudeOAuthHistoryCredentialRoutingTests {
     @Test
     func `history keychain reference only matches the credential that won routing`() throws {
-        let keychainData = self.makeCredentialsData(accessToken: "keychain-token")
+        let keychainData = ClaudeCredentialTestFixture.data(accessToken: "keychain-token")
         let keychainCredentials = try ClaudeOAuthCredentials.parse(data: keychainData)
         let differentCredentials = try ClaudeOAuthCredentials.parse(
-            data: self.makeCredentialsData(accessToken: "different-token"))
+            data: ClaudeCredentialTestFixture.data(accessToken: "different-token"))
         let fingerprint = ClaudeOAuthCredentialsStore.ClaudeKeychainFingerprint(
             modifiedAt: 1,
             createdAt: 1,
@@ -78,9 +78,9 @@ struct ClaudeOAuthHistoryCredentialRoutingTests {
     @Test
     func `history owner follows refresh credential across access token rotation`() throws {
         let beforeRefresh = try ClaudeOAuthCredentials.parse(
-            data: self.makeCredentialsData(accessToken: "access-before", refreshToken: "stable-refresh"))
+            data: ClaudeCredentialTestFixture.data(accessToken: "access-before", refreshToken: "stable-refresh"))
         let afterRefresh = try ClaudeOAuthCredentials.parse(
-            data: self.makeCredentialsData(accessToken: "access-after", refreshToken: "stable-refresh"))
+            data: ClaudeCredentialTestFixture.data(accessToken: "access-after", refreshToken: "stable-refresh"))
 
         let beforeIdentifier = try #require(beforeRefresh.historyOwnerIdentifier)
         let afterIdentifier = try #require(afterRefresh.historyOwnerIdentifier)
@@ -92,9 +92,9 @@ struct ClaudeOAuthHistoryCredentialRoutingTests {
     @Test
     func `access-only credential replacement rotates history owner`() throws {
         let original = try ClaudeOAuthCredentials.parse(
-            data: self.makeCredentialsData(accessToken: "original-access"))
+            data: ClaudeCredentialTestFixture.data(accessToken: "original-access"))
         let replacement = try ClaudeOAuthCredentials.parse(
-            data: self.makeCredentialsData(accessToken: "replacement-access"))
+            data: ClaudeCredentialTestFixture.data(accessToken: "replacement-access"))
 
         let originalIdentifier = try #require(original.historyOwnerIdentifier)
         let replacementIdentifier = try #require(replacement.historyOwnerIdentifier)
@@ -106,9 +106,9 @@ struct ClaudeOAuthHistoryCredentialRoutingTests {
     @Test
     func `only an explicit refresh lineage can preserve a rotated credential owner`() throws {
         let original = try ClaudeOAuthCredentials.parse(
-            data: self.makeCredentialsData(accessToken: "access-before", refreshToken: "refresh-before"))
+            data: ClaudeCredentialTestFixture.data(accessToken: "access-before", refreshToken: "refresh-before"))
         let rotated = try ClaudeOAuthCredentials.parse(
-            data: self.makeCredentialsData(accessToken: "access-after", refreshToken: "refresh-after"))
+            data: ClaudeCredentialTestFixture.data(accessToken: "access-after", refreshToken: "refresh-after"))
         let originalIdentifier = try #require(original.historyOwnerIdentifier)
         let rotatedIdentifier = try #require(rotated.historyOwnerIdentifier)
         #expect(originalIdentifier != rotatedIdentifier)
@@ -125,20 +125,5 @@ struct ClaudeOAuthHistoryCredentialRoutingTests {
 
         #expect(refreshProvenRecord.historyOwnerIdentifier == originalIdentifier)
         #expect(unrelatedReplacementRecord.historyOwnerIdentifier == rotatedIdentifier)
-    }
-
-    private func makeCredentialsData(accessToken: String, refreshToken: String? = nil) -> Data {
-        let expiresAt = Int(Date(timeIntervalSinceNow: 3600).timeIntervalSince1970 * 1000)
-        let refreshTokenJSON = refreshToken.map { "\n            \"refreshToken\": \"\($0)\"," } ?? ""
-        return Data("""
-        {
-          "claudeAiOauth": {
-            "accessToken": "\(accessToken)",
-            \(refreshTokenJSON)
-            "expiresAt": \(expiresAt),
-            "scopes": ["user:profile"]
-          }
-        }
-        """.utf8)
     }
 }
