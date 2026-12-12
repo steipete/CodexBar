@@ -1504,11 +1504,6 @@ struct ProviderArchitectureGatekeeperTests {
             expectedProviderIDs: ["antigravity"],
             reason: "Gemini's upstream deprecation response names the Antigravity migration destination."),
         SuppressedProviderReference(
-            path: "Sources/CodexBar/Menu/InlineUsageDashboardContent.swift",
-            anchor: "if input.provider == .cursor, let grokBot = snapshot.cursorGrokBot {",
-            expectedProviderIDs: ["cursor"],
-            reason: "Cursor's Grok Bot analytics are separate from its normal request spend."),
-        SuppressedProviderReference(
             path: "Sources/CodexBarCore/Providers/ProviderVersionDetector.swift",
             anchor: "return whichHook(\"claude\")",
             expectedProviderIDs: ["claude"],
