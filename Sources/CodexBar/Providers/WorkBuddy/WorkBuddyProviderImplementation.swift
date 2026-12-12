@@ -11,12 +11,6 @@ struct WorkBuddyProviderImplementation: ProviderImplementation {
     }
 
     @MainActor
-    func observeSettings(_ settings: SettingsStore) {
-        self.plugin.observeSettings(settings)
-        _ = settings.providerConfig(for: self.id)?.workBuddyUserAgent
-    }
-
-    @MainActor
     func settingsSnapshot(context: ProviderSettingsSnapshotContext) -> ProviderSettingsSnapshotContribution? {
         .workbuddy(.init(
             cookies: context.settings.resolvedCookieSettings(provider: self.id, tokenOverride: context.tokenOverride),

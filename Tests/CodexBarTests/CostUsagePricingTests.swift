@@ -3,6 +3,477 @@ import Testing
 @testable import CodexBarCore
 
 struct CostUsagePricingTests {
+    struct PricingCase: Sendable {
+        let name: String
+        let model: String
+        var tokens: (input: Int, cached: Int, written: Int, output: Int) = (100, 10, 0, 5)
+        var written1h = 0
+        var provider: UsageProvider = .codex
+        var priority = false
+        var directCatalog = false
+        var expectAvailable = false
+        var expected: Double?
+        var tolerance: Double?
+        var catalogPrices: String?
+    }
+
+    @Test(arguments: [
+        PricingCase(
+            name: "codex cost supports gpt51 codex max / cost",
+            model: "gpt-5.1-codex-max",
+            directCatalog: true,
+            expectAvailable: true),
+        PricingCase(
+            name: "codex cost supports gpt53 codex / cost",
+            model: "gpt-5.3-codex",
+            directCatalog: true,
+            expectAvailable: true),
+        PricingCase(
+            name: "codex cost supports gpt54 mini and nano / mini",
+            model: "gpt-5.4-mini-2026-03-17",
+            directCatalog: true,
+            expectAvailable: true),
+        PricingCase(
+            name: "codex cost supports gpt54 mini and nano / nano",
+            model: "gpt-5.4-nano",
+            directCatalog: true,
+            expectAvailable: true),
+        PricingCase(
+            name: "codex cost supports gpt55 bundled fallback / cost",
+            model: "openai/gpt-5.5-2026-04-23",
+            expected: (90.0 * 5e-6) + (10.0 * 5e-7) + (5.0 * 3e-5)),
+        PricingCase(
+            name: "codex cost supports gpt56 sol terra luna bundled fallback / sol",
+            model: "openai/gpt-5.6-sol",
+            expected: (90.0 * 4e-6) + (10.0 * 4e-7) + (5.0 * 2e-5)),
+        PricingCase(
+            name: "codex cost supports gpt56 sol terra luna bundled fallback / terra",
+            model: "gpt-5.6-terra",
+            expected: (90.0 * 2e-6) + (10.0 * 2e-7) + (5.0 * 1.2e-5)),
+        PricingCase(
+            name: "codex cost supports gpt56 sol terra luna bundled fallback / luna",
+            model: "gpt-5.6-luna",
+            expected: (90.0 * 2e-7) + (10.0 * 2e-8) + (5.0 * 1.2e-6)),
+        PricingCase(
+            name: "codex cost supports gpt56 sol terra luna bundled fallback / reserve",
+            model: "gpt-reserve",
+            expected: (90.0 * 2e-7) + (10.0 * 2e-8) + (5.0 * 1.2e-6)),
+        PricingCase(
+            name: "codex cost supports gpt56 sol terra luna bundled fallback / alias",
+            model: "gpt-5.6",
+            expected: (90.0 * 4e-6) + (10.0 * 4e-7) + (5.0 * 2e-5)),
+        PricingCase(
+            name: "codex cost applies gpt56 long context rates / sol",
+            model: "gpt-5.6-sol",
+            tokens: (272_001, 10, 20, 10),
+            expected: (271_971.0 * 8e-6) + (10.0 * 8e-7) + (20.0 * 1e-5) + (10.0 * 3e-5)),
+        PricingCase(
+            name: "codex cost applies gpt56 long context rates / terra",
+            model: "gpt-5.6-terra",
+            tokens: (272_001, 10, 20, 10),
+            expected: (271_971.0 * 4e-6) + (10.0 * 4e-7) + (20.0 * 5e-6) + (10.0 * 1.8e-5)),
+        PricingCase(
+            name: "codex cost applies gpt56 long context rates / luna",
+            model: "gpt-5.6-luna",
+            tokens: (272_001, 10, 20, 10),
+            expected: (271_971.0 * 4e-7) + (10.0 * 4e-8) + (20.0 * 5e-7) + (10.0 * 1.8e-6)),
+        PricingCase(
+            name: "codex cost bills gpt56 cache writes at one point two five x input / sol",
+            model: "gpt-5.6-sol",
+            tokens: (100, 10, 20, 5),
+            expected: (70.0 * 4e-6) + (10.0 * 4e-7) + (20.0 * 5e-6) + (5.0 * 2e-5)),
+        PricingCase(
+            name: "codex API fast cost matches brief gpt56 scenarios / sol",
+            model: "gpt-5.6-sol",
+            tokens: (100_000, 20000, 0, 20000),
+            priority: true,
+            expected: 1.456,
+            tolerance: 1e-12),
+        PricingCase(
+            name: "codex API fast cost matches brief gpt56 scenarios / terra",
+            model: "gpt-5.6-terra",
+            tokens: (100_000, 20000, 0, 20000),
+            priority: true,
+            expected: 0.808,
+            tolerance: 1e-12),
+        PricingCase(
+            name: "codex API fast cost matches brief gpt56 scenarios / luna",
+            model: "gpt-5.6-luna",
+            tokens: (100_000, 20000, 0, 20000),
+            priority: true,
+            expected: 0.0808,
+            tolerance: 1e-12),
+        PricingCase(
+            name: "codex priority cost multiplies standard cache write rates / sol",
+            model: "gpt-5.6-sol",
+            tokens: (100, 10, 20, 5),
+            priority: true,
+            expected: ((70.0 * 4e-6) + (10.0 * 4e-7) + (20.0 * 5e-6) + (5.0 * 2e-5)) * 2,
+            tolerance: 1e-12),
+        PricingCase(
+            name: "codex priority cost multiplies standard cache write rates / terra",
+            model: "gpt-5.6-terra",
+            tokens: (100, 10, 20, 5),
+            priority: true,
+            expected: ((70.0 * 2e-6) + (10.0 * 2e-7) + (20.0 * 2.5e-6) + (5.0 * 1.2e-5)) * 2,
+            tolerance: 1e-12),
+        PricingCase(
+            name: "codex priority cost multiplies standard cache write rates / luna",
+            model: "gpt-5.6-luna",
+            tokens: (100, 10, 20, 5),
+            priority: true,
+            expected: ((70.0 * 2e-7) + (10.0 * 2e-8) + (20.0 * 2.5e-7) + (5.0 * 1.2e-6)) * 2,
+            tolerance: 1e-12),
+        PricingCase(
+            name: "codex priority cost multiplies standard cache write rates / modelWithoutCacheWriteSupport",
+            model: "gpt-5.5",
+            tokens: (100, 10, 20, 5),
+            priority: true,
+            expected: (90.0 * 1.25e-5) + (10.0 * 1.25e-6) + (5.0 * 7.5e-5),
+            tolerance: 1e-12),
+        PricingCase(
+            name: "codex cost applies gpt54 and gpt55 long context rates to full session / gpt54",
+            model: "gpt-5.4",
+            tokens: (272_001, 0, 0, 10),
+            expected: (272_001.0 * 5e-6) + (10.0 * 2.25e-5)),
+        PricingCase(
+            name: "codex cost applies gpt54 and gpt55 long context rates to full session / gpt55",
+            model: "gpt-5.5",
+            tokens: (272_001, 0, 0, 10),
+            expected: (272_001.0 * 1e-5) + (10.0 * 4.5e-5)),
+        PricingCase(
+            name: "codex cost keeps normal rates at long context input boundary / gpt55",
+            model: "gpt-5.5",
+            tokens: (272_000, 0, 0, 128_000),
+            expected: (272_000.0 * 5e-6) + (128_000.0 * 3e-5)),
+        PricingCase(
+            name: "codex cost applies long context rates to all cached and non cached input / gpt55",
+            model: "gpt-5.5",
+            tokens: (300_000, 200_000, 0, 10),
+            expected: (200_000.0 * 1e-6) + (100_000.0 * 1e-5) + (10.0 * 4.5e-5)),
+        PricingCase(
+            name: "codex cost clamps cache reads to input tokens / gpt55",
+            model: "gpt-5.5",
+            tokens: (20, 500, 0, 5),
+            expected: (20.0 * 5e-7) + (5.0 * 3e-5)),
+        PricingCase(
+            name: "codex cost does not double bill cached input tokens / cost",
+            model: "gpt-5-codex",
+            tokens: (1000, 900, 0, 10),
+            expected: (100.0 * 1.25e-6) + (900.0 * 1.25e-7) + (10.0 * 1e-5)),
+        PricingCase(
+            name: "codex priority cost applies model specific fast rates / gpt54",
+            model: "gpt-5.4",
+            tokens: (100, 20, 0, 10),
+            priority: true,
+            expected: (80.0 * 5e-6) + (20.0 * 5e-7) + (10.0 * 3e-5)),
+        PricingCase(
+            name: "codex priority cost applies model specific fast rates / gpt55",
+            model: "gpt-5.5",
+            tokens: (100, 20, 0, 10),
+            priority: true,
+            expected: (80.0 * 1.25e-5) + (20.0 * 1.25e-6) + (10.0 * 7.5e-5)),
+        PricingCase(
+            name: "codex priority cost applies model specific fast rates / gpt54Mini",
+            model: "gpt-5.4-mini",
+            tokens: (100, 20, 0, 10),
+            priority: true,
+            expected: (80.0 * 1.5e-6) + (20.0 * 1.5e-7) + (10.0 * 9e-6)),
+        PricingCase(
+            name: "codex priority cost is unavailable for long context requests / gpt55",
+            model: "gpt-5.5",
+            tokens: (272_001, 0, 0, 10),
+            priority: true,
+            expected: nil),
+        PricingCase(
+            name: "codex priority cost is unavailable for long context requests / gpt56Sol",
+            model: "gpt-5.6-sol",
+            tokens: (272_001, 0, 0, 10),
+            priority: true,
+            expected: nil),
+        PricingCase(
+            name: "codex priority cost is unavailable for long context requests / gpt56Terra",
+            model: "gpt-5.6-terra",
+            tokens: (272_001, 0, 0, 10),
+            priority: true,
+            expected: nil),
+        PricingCase(
+            name: "codex priority cost is unavailable for long context requests / gpt56Luna",
+            model: "gpt-5.6-luna",
+            tokens: (272_001, 0, 0, 10),
+            priority: true,
+            expected: nil),
+        PricingCase(
+            name: "codex priority cost is unavailable for long context requests / gpt54Mini",
+            model: "gpt-5.4-mini",
+            tokens: (272_001, 0, 0, 10),
+            priority: true,
+            expected: nil),
+        PricingCase(
+            name: "codex priority cost counts only input tokens toward the limit / eligible",
+            model: "gpt-5.5",
+            tokens: (200_000, 100_000, 0, 10),
+            priority: true,
+            expected: (100_000.0 * 1.25e-5) + (100_000.0 * 1.25e-6) + (10.0 * 7.5e-5)),
+        PricingCase(
+            name: "codex priority cost counts only input tokens toward the limit / boundary",
+            model: "gpt-5.5",
+            tokens: (272_000, 0, 0, 10),
+            priority: true,
+            expectAvailable: true),
+        PricingCase(
+            name: "codex priority cost counts only input tokens toward the limit / overLimit",
+            model: "gpt-5.5",
+            tokens: (272_001, 0, 0, 10),
+            priority: true,
+            expected: nil),
+        PricingCase(
+            name: "codex priority cost remains available at priority input boundary / gpt55",
+            model: "gpt-5.5",
+            tokens: (272_000, 0, 0, 10),
+            priority: true,
+            expected: (272_000.0 * 1.25e-5) + (10.0 * 7.5e-5)),
+        PricingCase(
+            name: "codex cost supports gpt55 pro bundled fallback / cost",
+            model: "openai/gpt-5.5-pro-2026-04-23",
+            expected: (100.0 * 3e-5) + (5.0 * 1.8e-4)),
+        PricingCase(
+            name: "claude cost supports opus41 dated variant / cost",
+            model: "claude-opus-4-1-20250805",
+            tokens: (10, 0, 0, 5),
+            provider: .claude,
+            directCatalog: true,
+            expectAvailable: true),
+        PricingCase(
+            name: "claude cost supports opus46 dated variant / cost",
+            model: "claude-opus-4-6-20260205",
+            tokens: (10, 0, 0, 5),
+            provider: .claude,
+            directCatalog: true,
+            expectAvailable: true),
+        PricingCase(
+            name: "claude cost supports opus47 / cost",
+            model: "claude-opus-4-7",
+            tokens: (10, 0, 0, 5),
+            provider: .claude,
+            directCatalog: true,
+            expected: (10.0 * 5e-6) + (5.0 * 2.5e-5)),
+        PricingCase(
+            name: "claude cost supports opus48 / cost",
+            model: "claude-opus-4-8",
+            tokens: (10, 0, 0, 5),
+            provider: .claude,
+            expected: (10.0 * 5e-6) + (5.0 * 2.5e-5)),
+        PricingCase(
+            name: "claude cost supports fable5 bundled fallback / cost",
+            model: "claude-fable-5",
+            tokens: (100, 20, 10, 5),
+            provider: .claude,
+            expected: (100.0 * 1e-5) + (20.0 * 1e-6) + (10.0 * 1.25e-5) + (5.0 * 5e-5)),
+        PricingCase(
+            name: "claude cost prices one hour cache writes separately / cost",
+            model: "claude-fable-5",
+            tokens: (100, 20, 30, 5),
+            written1h: 20,
+            provider: .claude,
+            expected: (100.0 * 1e-5) + (20.0 * 1e-6) + (10.0 * 1.25e-5) + (20.0 * 2e-5) + (5.0 * 5e-5)),
+        PricingCase(
+            name: "claude sonnet46 uses standard pricing across full context / cost",
+            model: "claude-sonnet-4-6",
+            tokens: (0, 0, 240_000, 0),
+            provider: .claude,
+            expected: 240_000.0 * 3.75e-6),
+        PricingCase(
+            name: "claude cost returns nil for unknown models / cost",
+            model: "glm-4.6",
+            tokens: (100, 500, 0, 40),
+            provider: .claude,
+            directCatalog: true,
+            expected: nil),
+        PricingCase(
+            name: "unattributed codex usage stays unpriced despite a catalog collision",
+            model: CostUsagePricing.codexUnattributedModel,
+            expected: nil,
+            catalogPrices: #"{"openai":{"unknown":{"input":99,"output":199}}}"#),
+        PricingCase(
+            name: "codex cost does not cross charge an unknown provider prefix",
+            model: "unlisted-route/deepseek-v4-flash",
+            tokens: (100, 0, 0, 5),
+            expected: nil,
+            catalogPrices: #"""
+            {
+            "openai":{"deepseek-v4-flash":{"input":99,"output":199}},
+            "unlisted-route":{"deepseek-v4-flash":{"input":1,"output":1}}
+            }
+            """#),
+        PricingCase(
+            name: "codex priority cost multiplies models dev standard pricing",
+            model: "gpt-5.6-sol",
+            tokens: (100_000, 20000, 0, 20000),
+            priority: true,
+            expected: 2.02,
+            tolerance: 1e-12,
+            catalogPrices: #"{"openai":{"gpt-5.6-sol":{"input":5,"output":30,"cache_read":0.5,"cache_write":6.25}}}"#),
+        PricingCase(
+            name: "codex models dev cached fallback uses long context input rate when cache read is absent",
+            model: "gpt-5.5",
+            tokens: (300_000, 200_000, 0, 10),
+            expected: (100_000.0 * 10e-6) + (200_000.0 * 10e-6) + (10.0 * 45e-6),
+            catalogPrices: #"""
+            {
+            "openai":{"gpt-5.5":{"input":5,"output":30,"context_over_200k":{"input":10,"output":45}}}
+            }
+            """#),
+        PricingCase(
+            name: "codex models dev falls back bundled long context rates when catalog omits them",
+            model: "gpt-5.6-sol",
+            tokens: (272_001, 0, 0, 10),
+            expected: (272_001.0 * 8e-6) + (10.0 * 3e-5),
+            catalogPrices: #"{"openai":{"gpt-5.6-sol":{"input":4,"output":20,"cache_read":0.4}}}"#),
+        PricingCase(
+            name: "codex models dev overrides every gpt56 long context token bucket",
+            model: "gpt-5.6-sol",
+            tokens: (272_001, 100_000, 50000, 10),
+            expected: (122_001.0 * 11e-6) + (100_000.0 * 1.1e-6) + (50000.0 * 13.75e-6) + (10.0 * 22e-6),
+            catalogPrices: #"""
+            {
+              "openai": {
+                "gpt-5.6-sol": {
+                  "input": 1,
+                  "output": 2,
+                  "cache_read": 0.1,
+                  "cache_write": 1.25,
+                  "context_over_200k": {
+                    "input": 11,
+                    "output": 22,
+                    "cache_read": 1.1,
+                    "cache_write": 13.75
+                  }
+                }
+              }
+            }
+            """#),
+        PricingCase(
+            name: "codex cost prefers models dev cache over bundled fallback",
+            model: "openai/gpt-5.5",
+            expected: (90.0 * 10e-6) + (10.0 * 1e-6) + (5.0 * 20e-6),
+            catalogPrices: #"{"openai":{"gpt-5.5":{"input":10,"output":20,"cache_read":1}}}"#),
+        PricingCase(
+            name: "codex cost falls back to bundled pricing when models dev misses provider model",
+            model: "openai/gpt-5.5",
+            expected: (90.0 * 5e-6) + (10.0 * 5e-7) + (5.0 * 3e-5),
+            catalogPrices: #"{"anthropic":{"gpt-5.5":{"input":10,"output":20,"cache_read":1}}}"#),
+        PricingCase(
+            name: "claude cost applies long context rates across cache write durations",
+            model: "claude-threshold-model",
+            tokens: (0, 0, 240_000, 0),
+            written1h: 120_000,
+            provider: .claude,
+            expected: (120_000.0 * 12e-6) + (120_000.0 * 7.5e-6),
+            catalogPrices: #"""
+            {
+              "anthropic": {
+                "claude-threshold-model": {
+                  "input": 3,
+                  "output": 15,
+                  "cache_read": 0.3,
+                  "cache_write": 3.75,
+                  "context_over_200k": {
+                    "input": 6,
+                    "output": 22.5,
+                    "cache_read": 0.6,
+                    "cache_write": 7.5
+                  }
+                }
+              }
+            }
+            """#),
+        PricingCase(
+            name: "claude cost prefers models dev cache with threshold pricing",
+            model: "claude-sonnet-4-6",
+            tokens: (200_010, 5, 5, 5),
+            provider: .claude,
+            expected: (200_010.0 * 6e-6) + (5.0 * 0.6e-6) + (5.0 * 7.5e-6) + (5.0 * 22.5e-6),
+            catalogPrices: #"""
+            {
+              "anthropic": {
+                "claude-sonnet-4-6": {
+                  "input": 3,
+                  "output": 15,
+                  "cache_read": 0.3,
+                  "cache_write": 3.75,
+                  "context_over_200k": {
+                    "input": 6,
+                    "output": 22.5,
+                    "cache_read": 0.6,
+                    "cache_write": 7.5
+                  }
+                }
+              }
+            }
+            """#),
+        PricingCase(
+            name: "claude cost rejects an ambiguous bare model catalog collision",
+            model: "shared-model",
+            tokens: (100, 0, 0, 5),
+            provider: .claude,
+            expected: nil,
+            catalogPrices: #"""
+            {
+            "openai":{"shared-model":{"input":1,"output":2}},
+            "google":{"shared-model":{"input":3,"output":4}}
+            }
+            """#),
+    ])
+    func `pricing preserves model rates catalog overrides and token boundaries`(testCase: PricingCase) throws {
+        let root: URL
+        if let prices = testCase.catalogPrices {
+            let object = try JSONSerialization.jsonObject(with: Data(prices.utf8))
+            let pricesByProvider = try #require(object as? [String: [String: [String: Any]]])
+            root = try Self.seedModelsDevCache(CostUsagePricingFixtures.catalogJSON(pricesByProvider))
+        } else {
+            root = try Self.cacheRoot()
+        }
+        defer { try? FileManager.default.removeItem(at: root) }
+        let catalog = testCase.directCatalog ? ModelsDevCatalog(providers: [:]) : nil
+        let cost: Double? = if testCase.provider == .claude {
+            CostUsagePricing.claudeCostUSD(
+                model: testCase.model,
+                inputTokens: testCase.tokens.input,
+                cacheReadInputTokens: testCase.tokens.cached,
+                cacheCreationInputTokens: testCase.tokens.written,
+                cacheCreationInputTokens1h: testCase.written1h,
+                outputTokens: testCase.tokens.output,
+                modelsDevCatalog: catalog,
+                modelsDevCacheRoot: root)
+        } else if testCase.priority {
+            CostUsagePricing.codexPriorityCostUSD(
+                model: testCase.model,
+                inputTokens: testCase.tokens.input,
+                cachedInputTokens: testCase.tokens.cached,
+                cacheWriteInputTokens: testCase.tokens.written,
+                outputTokens: testCase.tokens.output,
+                modelsDevCatalog: catalog,
+                modelsDevCacheRoot: root)
+        } else {
+            CostUsagePricing.codexCostUSD(
+                model: testCase.model,
+                inputTokens: testCase.tokens.input,
+                cachedInputTokens: testCase.tokens.cached,
+                outputTokens: testCase.tokens.output,
+                cacheWriteInputTokens: testCase.tokens.written,
+                modelsDevCatalog: catalog,
+                modelsDevCacheRoot: root)
+        }
+        if testCase.expectAvailable {
+            #expect(cost != nil, "\(testCase.name)")
+        } else if let tolerance = testCase.tolerance {
+            #expect(try abs(#require(cost) - (try #require(testCase.expected))) < tolerance, "\(testCase.name)")
+        } else {
+            #expect(cost == testCase.expected, "\(testCase.name)")
+        }
+    }
+
     @Test
     func `normalizes codex model variants exactly`() {
         #expect(CostUsagePricing.normalizeCodexModel("openai/gpt-5-codex") == "gpt-5-codex")
@@ -31,276 +502,50 @@ struct CostUsagePricingTests {
         #expect(CostUsagePricing.normalizeCodexModel("openai/gpt-5.6-terra-2099-01-01") == "gpt-5.6-terra")
     }
 
-    @Test
-    func `unattributed codex usage stays unpriced despite a catalog collision`() throws {
-        let root = try Self.seedModelsDevCache("""
-        {
-          "openai": {
-            "id": "openai",
-            "models": {
-              "unknown": {
-                "id": "unknown",
-                "cost": { "input": 99, "output": 199 }
-              }
-            }
-          }
-        }
-        """)
+    @Test(arguments: [
+        ("opencode-go/deepseek-v4-flash", (100.0 * 0.07e-6) + (5.0 * 0.14e-6)),
+        ("opencode-free/deepseek-v4-flash-free", 0.0),
+        ("kimi-coding/k3", 0.0),
+        ("deepseek/deepseek-v4-flash", (100.0 * 0.14e-6) + (5.0 * 0.28e-6)),
+    ] as [(String, Double)])
+    func `codex cost resolves OpenCodex provider qualified models`(model: String, expected: Double) throws {
+        let root = try Self.seedModelsDevCache(CostUsagePricingFixtures.catalogJSON([
+            "deepseek": [
+                "deepseek-v4-flash": ["input": 0.14, "output": 0.28],
+            ],
+            "kimi-for-coding": [
+                "k3": ["input": 0, "output": 0],
+            ],
+            "opencode": [
+                "deepseek-v4-flash-free": ["input": 0, "output": 0],
+            ],
+            "opencode-go": [
+                "deepseek-v4-flash": ["input": 0.07, "output": 0.14],
+            ],
+        ]))
 
         let cost = CostUsagePricing.codexCostUSD(
-            model: CostUsagePricing.codexUnattributedModel,
+            model: model,
             inputTokens: 100,
             cachedInputTokens: 10,
             outputTokens: 5,
             modelsDevCacheRoot: root)
-
-        #expect(cost == nil)
-    }
-
-    @Test
-    func `codex cost resolves OpenCodex provider qualified models`() throws {
-        let root = try Self.seedModelsDevCache("""
-        {
-          "deepseek": {
-            "id": "deepseek",
-            "models": {
-              "deepseek-v4-flash": {
-                "id": "deepseek-v4-flash",
-                "cost": { "input": 0.14, "output": 0.28 }
-              }
-            }
-          },
-          "kimi-for-coding": {
-            "id": "kimi-for-coding",
-            "models": {
-              "k3": {
-                "id": "k3",
-                "cost": { "input": 0, "output": 0 }
-              }
-            }
-          },
-          "opencode": {
-            "id": "opencode",
-            "models": {
-              "deepseek-v4-flash-free": {
-                "id": "deepseek-v4-flash-free",
-                "cost": { "input": 0, "output": 0 }
-              }
-            }
-          },
-          "opencode-go": {
-            "id": "opencode-go",
-            "models": {
-              "deepseek-v4-flash": {
-                "id": "deepseek-v4-flash",
-                "cost": { "input": 0.07, "output": 0.14 }
-              }
-            }
-          }
-        }
-        """)
-
-        let opencodeGo = CostUsagePricing.codexCostUSD(
-            model: "opencode-go/deepseek-v4-flash",
-            inputTokens: 100,
-            cachedInputTokens: 10,
-            outputTokens: 5,
-            modelsDevCacheRoot: root)
-        let opencodeFree = CostUsagePricing.codexCostUSD(
-            model: "opencode-free/deepseek-v4-flash-free",
-            inputTokens: 100,
-            cachedInputTokens: 10,
-            outputTokens: 5,
-            modelsDevCacheRoot: root)
-        let kimi = CostUsagePricing.codexCostUSD(
-            model: "kimi-coding/k3",
-            inputTokens: 100,
-            cachedInputTokens: 10,
-            outputTokens: 5,
-            modelsDevCacheRoot: root)
-        let deepseek = CostUsagePricing.codexCostUSD(
-            model: "deepseek/deepseek-v4-flash",
-            inputTokens: 100,
-            cachedInputTokens: 10,
-            outputTokens: 5,
-            modelsDevCacheRoot: root)
-
-        #expect(opencodeGo == (100.0 * 0.07e-6) + (5.0 * 0.14e-6))
-        #expect(opencodeFree == 0)
-        #expect(kimi == 0)
-        #expect(deepseek == (100.0 * 0.14e-6) + (5.0 * 0.28e-6))
-    }
-
-    @Test
-    func `codex cost does not cross charge an unknown provider prefix`() throws {
-        let root = try Self.seedModelsDevCache("""
-        {
-          "openai": {
-            "id": "openai",
-            "models": {
-              "deepseek-v4-flash": {
-                "id": "deepseek-v4-flash",
-                "cost": { "input": 99, "output": 199 }
-              }
-            }
-          },
-          "unlisted-route": {
-            "id": "unlisted-route",
-            "models": {
-              "deepseek-v4-flash": {
-                "id": "deepseek-v4-flash",
-                "cost": { "input": 1, "output": 1 }
-              }
-            }
-          }
-        }
-        """)
-
-        let cost = CostUsagePricing.codexCostUSD(
-            model: "unlisted-route/deepseek-v4-flash",
-            inputTokens: 100,
-            cachedInputTokens: 0,
-            outputTokens: 5,
-            modelsDevCacheRoot: root)
-
-        #expect(cost == nil)
-    }
-
-    @Test
-    func `codex cost supports gpt51 codex max`() {
-        let cost = CostUsagePricing.codexCostUSD(
-            model: "gpt-5.1-codex-max",
-            inputTokens: 100,
-            cachedInputTokens: 10,
-            outputTokens: 5,
-            modelsDevCatalog: ModelsDevCatalog(providers: [:]))
-        #expect(cost != nil)
-    }
-
-    @Test
-    func `codex cost supports gpt53 codex`() {
-        let cost = CostUsagePricing.codexCostUSD(
-            model: "gpt-5.3-codex",
-            inputTokens: 100,
-            cachedInputTokens: 10,
-            outputTokens: 5,
-            modelsDevCatalog: ModelsDevCatalog(providers: [:]))
-        #expect(cost != nil)
-    }
-
-    @Test
-    func `codex cost supports gpt54 mini and nano`() {
-        let mini = CostUsagePricing.codexCostUSD(
-            model: "gpt-5.4-mini-2026-03-17",
-            inputTokens: 100,
-            cachedInputTokens: 10,
-            outputTokens: 5,
-            modelsDevCatalog: ModelsDevCatalog(providers: [:]))
-        let nano = CostUsagePricing.codexCostUSD(
-            model: "gpt-5.4-nano",
-            inputTokens: 100,
-            cachedInputTokens: 10,
-            outputTokens: 5,
-            modelsDevCatalog: ModelsDevCatalog(providers: [:]))
-
-        #expect(mini != nil)
-        #expect(nano != nil)
-    }
-
-    @Test
-    func `codex cost supports gpt55 bundled fallback`() throws {
-        let root = try Self.cacheRoot()
-        let cost = CostUsagePricing.codexCostUSD(
-            model: "openai/gpt-5.5-2026-04-23",
-            inputTokens: 100,
-            cachedInputTokens: 10,
-            outputTokens: 5,
-            modelsDevCacheRoot: root)
-
-        // Codex `input_tokens` includes cached reads, so only the 90 non-cached tokens are
-        // billed at the input rate; the 10 cached tokens are billed at the cache rate.
-        let expected = (90.0 * 5e-6) + (10.0 * 5e-7) + (5.0 * 3e-5)
         #expect(cost == expected)
     }
 
     @Test
-    func `codex cost supports gpt56 sol terra luna bundled fallback`() throws {
-        // Empty models.dev cache root forces the built-in table for GPT-5.6 tiers.
-        let root = try Self.cacheRoot()
-
-        let sol = CostUsagePricing.codexCostUSD(
-            model: "openai/gpt-5.6-sol",
-            inputTokens: 100,
-            cachedInputTokens: 10,
-            outputTokens: 5,
-            modelsDevCacheRoot: root)
-        let terra = CostUsagePricing.codexCostUSD(
-            model: "gpt-5.6-terra",
-            inputTokens: 100,
-            cachedInputTokens: 10,
-            outputTokens: 5,
-            modelsDevCacheRoot: root)
-        let luna = CostUsagePricing.codexCostUSD(
-            model: "gpt-5.6-luna",
-            inputTokens: 100,
-            cachedInputTokens: 10,
-            outputTokens: 5,
-            modelsDevCacheRoot: root)
-        let reserve = CostUsagePricing.codexCostUSD(
-            model: "gpt-reserve",
-            inputTokens: 100,
-            cachedInputTokens: 10,
-            outputTokens: 5,
-            modelsDevCacheRoot: root)
-        let alias = CostUsagePricing.codexCostUSD(
-            model: "gpt-5.6",
-            inputTokens: 100,
-            cachedInputTokens: 10,
-            outputTokens: 5,
-            modelsDevCacheRoot: root)
-
-        // Rates per token: Sol $4/$20 per 1M, Terra $2/$12, Luna $0.20/$1.20;
-        // cache read is 10% of input. Non-cached input is 90 tokens.
-        #expect(sol == (90.0 * 4e-6) + (10.0 * 4e-7) + (5.0 * 2e-5))
-        #expect(terra == (90.0 * 2e-6) + (10.0 * 2e-7) + (5.0 * 1.2e-5))
-        #expect(luna == (90.0 * 2e-7) + (10.0 * 2e-8) + (5.0 * 1.2e-6))
-        #expect(reserve == luna)
-        // Unsuffixed gpt-5.6 alias routes to Sol.
-        #expect(alias == sol)
-    }
-
-    @Test
     func `codex models dev falls back from gpt56 alias to canonical sol pricing`() throws {
-        let canonicalOnlyRoot = try Self.seedModelsDevCache("""
-        {
-          "openai": {
-            "id": "openai",
-            "models": {
-              "gpt-5.6-sol": {
-                "id": "gpt-5.6-sol",
-                "cost": { "input": 7, "output": 31 }
-              }
-            }
-          }
-        }
-        """)
-        let aliasAndCanonicalRoot = try Self.seedModelsDevCache("""
-        {
-          "openai": {
-            "id": "openai",
-            "models": {
-              "gpt-5.6": {
-                "id": "gpt-5.6",
-                "cost": { "input": 3, "output": 13 }
-              },
-              "gpt-5.6-sol": {
-                "id": "gpt-5.6-sol",
-                "cost": { "input": 7, "output": 31 }
-              }
-            }
-          }
-        }
-        """)
+        let canonicalOnlyRoot = try Self.seedModelsDevCache(CostUsagePricingFixtures.catalogJSON([
+            "openai": [
+                "gpt-5.6-sol": ["input": 7, "output": 31],
+            ],
+        ]))
+        let aliasAndCanonicalRoot = try Self.seedModelsDevCache(CostUsagePricingFixtures.catalogJSON([
+            "openai": [
+                "gpt-5.6": ["input": 3, "output": 13],
+                "gpt-5.6-sol": ["input": 7, "output": 31],
+            ],
+        ]))
 
         let canonicalFallback = CostUsagePricing.codexCostUSD(
             model: "gpt-5.6",
@@ -321,36 +566,20 @@ struct CostUsagePricingTests {
 
     @Test
     func `codex pricing key distinguishes an empty long context block from no block`() throws {
-        let withoutLongContext = try Self.modelsDevArtifact("""
-        {
-          "openai": {
-            "id": "openai",
-            "models": {
-              "gpt-5.6-sol": {
-                "id": "gpt-5.6-sol",
-                "cost": { "input": 5, "output": 30 }
-              }
-            }
-          }
-        }
-        """)
-        let withEmptyLongContext = try Self.modelsDevArtifact("""
-        {
-          "openai": {
-            "id": "openai",
-            "models": {
-              "gpt-5.6-sol": {
-                "id": "gpt-5.6-sol",
-                "cost": {
-                  "input": 5,
-                  "output": 30,
-                  "context_over_200k": {}
-                }
-              }
-            }
-          }
-        }
-        """)
+        let withoutLongContext = try Self.modelsDevArtifact(CostUsagePricingFixtures.catalogJSON([
+            "openai": [
+                "gpt-5.6-sol": ["input": 5, "output": 30],
+            ],
+        ]))
+        let withEmptyLongContext = try Self.modelsDevArtifact(CostUsagePricingFixtures.catalogJSON([
+            "openai": [
+                "gpt-5.6-sol": [
+                    "input": 5,
+                    "output": 30,
+                    "context_over_200k": [:],
+                ],
+            ],
+        ]))
 
         let withoutKey = CostUsagePricingKey.codex(
             modelsDevArtifact: withoutLongContext,
@@ -370,380 +599,17 @@ struct CostUsagePricingTests {
     }
 
     @Test
-    func `codex cost applies gpt56 long context rates`() throws {
-        let root = try Self.cacheRoot()
-        let sol = CostUsagePricing.codexCostUSD(
-            model: "gpt-5.6-sol",
-            inputTokens: 272_001,
-            cachedInputTokens: 10,
-            outputTokens: 10,
-            cacheWriteInputTokens: 20,
-            modelsDevCacheRoot: root)
-        let terra = CostUsagePricing.codexCostUSD(
-            model: "gpt-5.6-terra",
-            inputTokens: 272_001,
-            cachedInputTokens: 10,
-            outputTokens: 10,
-            cacheWriteInputTokens: 20,
-            modelsDevCacheRoot: root)
-        let luna = CostUsagePricing.codexCostUSD(
-            model: "gpt-5.6-luna",
-            inputTokens: 272_001,
-            cachedInputTokens: 10,
-            outputTokens: 10,
-            cacheWriteInputTokens: 20,
-            modelsDevCacheRoot: root)
-
-        // Long-context (>272K) rates apply to the entire request. Total input contains 10 cached,
-        // 20 cache-write, and 271,971 ordinary input tokens.
-        #expect(sol == (271_971.0 * 8e-6) + (10.0 * 8e-7) + (20.0 * 1e-5) + (10.0 * 3e-5))
-        #expect(terra == (271_971.0 * 4e-6) + (10.0 * 4e-7) + (20.0 * 5e-6) + (10.0 * 1.8e-5))
-        #expect(luna == (271_971.0 * 4e-7) + (10.0 * 4e-8) + (20.0 * 5e-7) + (10.0 * 1.8e-6))
-    }
-
-    @Test
-    func `codex cost bills gpt56 cache writes at one point two five x input`() throws {
-        let root = try Self.cacheRoot()
-        // Total prompt 100: 70 uncached + 20 cache-write + 10 cache-read.
-        let sol = CostUsagePricing.codexCostUSD(
-            model: "gpt-5.6-sol",
-            inputTokens: 100,
-            cachedInputTokens: 10,
-            outputTokens: 5,
-            cacheWriteInputTokens: 20,
-            modelsDevCacheRoot: root)
-
-        let expected = (70.0 * 4e-6) + (10.0 * 4e-7) + (20.0 * 5e-6) + (5.0 * 2e-5)
-        #expect(sol == expected)
-    }
-
-    @Test
-    func `codex API fast cost matches brief gpt56 scenarios`() throws {
-        let root = try Self.cacheRoot()
-        let sol = CostUsagePricing.codexPriorityCostUSD(
-            model: "gpt-5.6-sol",
-            inputTokens: 100_000,
-            cachedInputTokens: 20000,
-            outputTokens: 20000,
-            modelsDevCacheRoot: root)
-        let terra = CostUsagePricing.codexPriorityCostUSD(
-            model: "gpt-5.6-terra",
-            inputTokens: 100_000,
-            cachedInputTokens: 20000,
-            outputTokens: 20000,
-            modelsDevCacheRoot: root)
-        let luna = CostUsagePricing.codexPriorityCostUSD(
-            model: "gpt-5.6-luna",
-            inputTokens: 100_000,
-            cachedInputTokens: 20000,
-            outputTokens: 20000,
-            modelsDevCacheRoot: root)
-
-        // Public API Fast rates are 2x Standard for GPT-5.6.
-        let expectedSol = 1.456
-        let expectedTerra = 0.808
-        let expectedLuna = 0.0808
-        #expect(abs((sol ?? 0) - expectedSol) < 1e-12)
-        #expect(abs((terra ?? 0) - expectedTerra) < 1e-12)
-        #expect(abs((luna ?? 0) - expectedLuna) < 1e-12)
-    }
-
-    @Test
-    func `codex priority cost multiplies standard cache write rates`() throws {
-        let root = try Self.cacheRoot()
-        let sol = CostUsagePricing.codexPriorityCostUSD(
-            model: "gpt-5.6-sol",
-            inputTokens: 100,
-            cachedInputTokens: 10,
-            cacheWriteInputTokens: 20,
-            outputTokens: 5,
-            modelsDevCacheRoot: root)
-        let terra = CostUsagePricing.codexPriorityCostUSD(
-            model: "gpt-5.6-terra",
-            inputTokens: 100,
-            cachedInputTokens: 10,
-            cacheWriteInputTokens: 20,
-            outputTokens: 5,
-            modelsDevCacheRoot: root)
-        let luna = CostUsagePricing.codexPriorityCostUSD(
-            model: "gpt-5.6-luna",
-            inputTokens: 100,
-            cachedInputTokens: 10,
-            cacheWriteInputTokens: 20,
-            outputTokens: 5,
-            modelsDevCacheRoot: root)
-        let modelWithoutCacheWriteSupport = CostUsagePricing.codexPriorityCostUSD(
-            model: "gpt-5.5",
-            inputTokens: 100,
-            cachedInputTokens: 10,
-            cacheWriteInputTokens: 20,
-            outputTokens: 5,
-            modelsDevCacheRoot: root)
-
-        let solInput = 70.0 * 4e-6
-        let solCached = 10.0 * 4e-7
-        let solWrite = 20.0 * 5e-6
-        let solOutput = 5.0 * 2e-5
-        let expectedSol: Double = (solInput + solCached + solWrite + solOutput) * 2
-        let terraInput = 70.0 * 2e-6
-        let terraCached = 10.0 * 2e-7
-        let terraWrite = 20.0 * 2.5e-6
-        let terraOutput = 5.0 * 1.2e-5
-        let expectedTerra: Double = (terraInput + terraCached + terraWrite + terraOutput) * 2
-        let lunaInput = 70.0 * 2e-7
-        let lunaCached = 10.0 * 2e-8
-        let lunaWrite = 20.0 * 2.5e-7
-        let lunaOutput = 5.0 * 1.2e-6
-        let expectedLuna: Double = (lunaInput + lunaCached + lunaWrite + lunaOutput) * 2
-        #expect(abs((sol ?? 0) - expectedSol) < 1e-12)
-        #expect(abs((terra ?? 0) - expectedTerra) < 1e-12)
-        #expect(abs((luna ?? 0) - expectedLuna) < 1e-12)
-        // A legacy model without a Standard cache-write price folds writes into uncached input.
-        let legacyInput = 90.0 * 1.25e-5
-        let legacyCached = 10.0 * 1.25e-6
-        let legacyOutput = 5.0 * 7.5e-5
-        let expectedLegacy: Double = legacyInput + legacyCached + legacyOutput
-        #expect(abs((modelWithoutCacheWriteSupport ?? 0) - expectedLegacy) < 1e-12)
-    }
-
-    @Test
-    func `codex priority cost multiplies models dev standard pricing`() throws {
-        let root = try Self.seedModelsDevCache("""
-        {
-          "openai": {
-            "id": "openai",
-            "models": {
-              "gpt-5.6-sol": {
-                "id": "gpt-5.6-sol",
-                "cost": { "input": 5, "output": 30, "cache_read": 0.5, "cache_write": 6.25 }
-              }
-            }
-          }
-        }
-        """)
-
-        let cost = CostUsagePricing.codexPriorityCostUSD(
-            model: "gpt-5.6-sol",
-            inputTokens: 100_000,
-            cachedInputTokens: 20000,
-            outputTokens: 20000,
-            modelsDevCacheRoot: root)
-
-        // The brief's Standard total is $1.01; API Fast is 2x for GPT-5.6.
-        #expect(abs((cost ?? 0) - 2.02) < 1e-12)
-    }
-
-    @Test
-    func `codex cost applies gpt54 and gpt55 long context rates to full session`() throws {
-        let root = try Self.cacheRoot()
-        let gpt54 = CostUsagePricing.codexCostUSD(
-            model: "gpt-5.4",
-            inputTokens: 272_001,
-            cachedInputTokens: 0,
-            outputTokens: 10,
-            modelsDevCacheRoot: root)
-        let gpt55 = CostUsagePricing.codexCostUSD(
-            model: "gpt-5.5",
-            inputTokens: 272_001,
-            cachedInputTokens: 0,
-            outputTokens: 10,
-            modelsDevCacheRoot: root)
-
-        #expect(gpt54 == (272_001.0 * 5e-6) + (10.0 * 2.25e-5))
-        #expect(gpt55 == (272_001.0 * 1e-5) + (10.0 * 4.5e-5))
-    }
-
-    @Test
-    func `codex cost keeps normal rates at long context input boundary`() throws {
-        let root = try Self.cacheRoot()
-        let gpt55 = CostUsagePricing.codexCostUSD(
-            model: "gpt-5.5",
-            inputTokens: 272_000,
-            cachedInputTokens: 0,
-            outputTokens: 128_000,
-            modelsDevCacheRoot: root)
-
-        #expect(gpt55 == (272_000.0 * 5e-6) + (128_000.0 * 3e-5))
-    }
-
-    @Test
-    func `codex cost applies long context rates to all cached and non cached input`() throws {
-        let root = try Self.cacheRoot()
-        let gpt55 = CostUsagePricing.codexCostUSD(
-            model: "gpt-5.5",
-            inputTokens: 300_000,
-            cachedInputTokens: 200_000,
-            outputTokens: 10,
-            modelsDevCacheRoot: root)
-
-        // 200K cached reads are a subset of the 300K input, leaving 100K non-cached input.
-        let cached = 200_000.0 * 1e-6
-        let nonCached = 100_000.0 * 1e-5
-        let output = 10.0 * 4.5e-5
-
-        #expect(gpt55 == cached + nonCached + output)
-    }
-
-    @Test
-    func `codex cost clamps cache reads to input tokens`() throws {
-        // `cached_input_tokens` can never exceed `input_tokens` in real Codex data; if it does,
-        // clamp cached to input so the surplus is not invented and input is never double-billed.
-        let root = try Self.cacheRoot()
-        let gpt55 = CostUsagePricing.codexCostUSD(
-            model: "gpt-5.5",
-            inputTokens: 20,
-            cachedInputTokens: 500,
-            outputTokens: 5,
-            modelsDevCacheRoot: root)
-
-        let expected = (20.0 * 5e-7) + (5.0 * 3e-5)
-
-        #expect(gpt55 == expected)
-    }
-
-    @Test
-    func `codex cost does not double bill cached input tokens`() throws {
-        // Regression for the cached double-count: input_tokens includes cached reads, so a turn
-        // with 1000 input / 900 cached must bill 100 tokens at the input rate and 900 at the
-        // cache rate — not the full 1000 at the input rate plus 900 again at the cache rate.
-        let root = try Self.cacheRoot()
-        let cost = CostUsagePricing.codexCostUSD(
-            model: "gpt-5-codex",
-            inputTokens: 1000,
-            cachedInputTokens: 900,
-            outputTokens: 10,
-            modelsDevCacheRoot: root)
-
-        let expected = (100.0 * 1.25e-6) + (900.0 * 1.25e-7) + (10.0 * 1e-5)
-        #expect(cost == expected)
-    }
-
-    @Test
-    func `codex priority cost applies model specific fast rates`() throws {
-        let root = try Self.cacheRoot()
-        let gpt54 = CostUsagePricing.codexPriorityCostUSD(
-            model: "gpt-5.4",
-            inputTokens: 100,
-            cachedInputTokens: 20,
-            outputTokens: 10,
-            modelsDevCacheRoot: root)
-        let gpt55 = CostUsagePricing.codexPriorityCostUSD(
-            model: "gpt-5.5",
-            inputTokens: 100,
-            cachedInputTokens: 20,
-            outputTokens: 10,
-            modelsDevCacheRoot: root)
-        let gpt54Mini = CostUsagePricing.codexPriorityCostUSD(
-            model: "gpt-5.4-mini",
-            inputTokens: 100,
-            cachedInputTokens: 20,
-            outputTokens: 10,
-            modelsDevCacheRoot: root)
-
-        #expect(gpt54 == (80.0 * 5e-6) + (20.0 * 5e-7) + (10.0 * 3e-5))
-        #expect(gpt55 == (80.0 * 1.25e-5) + (20.0 * 1.25e-6) + (10.0 * 7.5e-5))
-        #expect(gpt54Mini == (80.0 * 1.5e-6) + (20.0 * 1.5e-7) + (10.0 * 9e-6))
-    }
-
-    @Test
-    func `codex priority cost is unavailable for long context requests`() {
-        let gpt55 = CostUsagePricing.codexPriorityCostUSD(
-            model: "gpt-5.5",
-            inputTokens: 272_001,
-            cachedInputTokens: 0,
-            outputTokens: 10)
-        let gpt56Sol = CostUsagePricing.codexPriorityCostUSD(
-            model: "gpt-5.6-sol",
-            inputTokens: 272_001,
-            cachedInputTokens: 0,
-            outputTokens: 10)
-        let gpt56Terra = CostUsagePricing.codexPriorityCostUSD(
-            model: "gpt-5.6-terra",
-            inputTokens: 272_001,
-            cachedInputTokens: 0,
-            outputTokens: 10)
-        let gpt56Luna = CostUsagePricing.codexPriorityCostUSD(
-            model: "gpt-5.6-luna",
-            inputTokens: 272_001,
-            cachedInputTokens: 0,
-            outputTokens: 10)
-        let gpt54Mini = CostUsagePricing.codexPriorityCostUSD(
-            model: "gpt-5.4-mini",
-            inputTokens: 272_001,
-            cachedInputTokens: 0,
-            outputTokens: 10)
-
-        #expect(gpt55 == nil)
-        #expect(gpt56Sol == nil)
-        #expect(gpt56Terra == nil)
-        #expect(gpt56Luna == nil)
-        #expect(gpt54Mini == nil)
-    }
-
-    @Test
-    func `codex priority cost counts only input tokens toward the limit`() throws {
-        let root = try Self.cacheRoot()
-        let eligible = CostUsagePricing.codexPriorityCostUSD(
-            model: "gpt-5.5",
-            inputTokens: 200_000,
-            cachedInputTokens: 100_000,
-            outputTokens: 10,
-            modelsDevCacheRoot: root)
-        let boundary = CostUsagePricing.codexPriorityCostUSD(
-            model: "gpt-5.5",
-            inputTokens: 272_000,
-            cachedInputTokens: 0,
-            outputTokens: 10,
-            modelsDevCacheRoot: root)
-        let overLimit = CostUsagePricing.codexPriorityCostUSD(
-            model: "gpt-5.5",
-            inputTokens: 272_001,
-            cachedInputTokens: 0,
-            outputTokens: 10,
-            modelsDevCacheRoot: root)
-
-        #expect(eligible == (100_000.0 * 1.25e-5) + (100_000.0 * 1.25e-6) + (10.0 * 7.5e-5))
-        #expect(boundary != nil)
-        #expect(overLimit == nil)
-    }
-
-    @Test
-    func `codex priority cost remains available at priority input boundary`() throws {
-        let root = try Self.cacheRoot()
-        let gpt55 = CostUsagePricing.codexPriorityCostUSD(
-            model: "gpt-5.5",
-            inputTokens: 272_000,
-            cachedInputTokens: 0,
-            outputTokens: 10,
-            modelsDevCacheRoot: root)
-
-        #expect(gpt55 == (272_000.0 * 1.25e-5) + (10.0 * 7.5e-5))
-    }
-
-    @Test
     func `codex models dev pricing uses codex long context threshold`() throws {
-        let root = try Self.seedModelsDevCache("""
-        {
-          "openai": {
-            "id": "openai",
-            "models": {
-              "gpt-5.5": {
-                "id": "gpt-5.5",
-                "cost": {
-                  "input": 5,
-                  "output": 30,
-                  "cache_read": 0.5,
-                  "context_over_200k": {
-                    "input": 10,
-                    "output": 45,
-                    "cache_read": 1
-                  }
-                }
-              }
-            }
-          }
-        }
-        """)
+        let root = try Self.seedModelsDevCache(CostUsagePricingFixtures.catalogJSON([
+            "openai": [
+                "gpt-5.5": [
+                    "input": 5,
+                    "output": 30,
+                    "cache_read": 0.5,
+                    "context_over_200k": ["input": 10, "output": 45, "cache_read": 1],
+                ],
+            ],
+        ]))
 
         let atBoundary = CostUsagePricing.codexCostUSD(
             model: "gpt-5.5",
@@ -793,23 +659,15 @@ struct CostUsagePricingTests {
             cachedInputTokens: 100_000,
             outputTokens: 100,
             modelsDevCacheRoot: emptyRoot)
-        let catalogThresholdRoot = try Self.seedModelsDevCache("""
-        {
-          "openai": {
-            "id": "openai",
-            "models": {
-              "aggregate-threshold-model": {
-                "id": "aggregate-threshold-model",
-                "cost": {
-                  "input": 5,
-                  "output": 30,
-                  "context_over_200k": { "input": 10, "output": 45 }
-                }
-              }
-            }
-          }
-        }
-        """)
+        let catalogThresholdRoot = try Self.seedModelsDevCache(CostUsagePricingFixtures.catalogJSON([
+            "openai": [
+                "aggregate-threshold-model": [
+                    "input": 5,
+                    "output": 30,
+                    "context_over_200k": ["input": 10, "output": 45],
+                ],
+            ],
+        ]))
         let catalogAtThreshold = CostUsagePricing.codexCostUSD(
             aggregate: true,
             model: "aggregate-threshold-model",
@@ -832,74 +690,21 @@ struct CostUsagePricingTests {
         #expect(catalogAtThreshold == (200_000.0 * 5e-6) + (100.0 * 30e-6))
         #expect(catalogAboveThreshold == nil)
     }
-
-    @Test
-    func `codex models dev cached fallback uses long context input rate when cache read is absent`() throws {
-        let root = try Self.seedModelsDevCache("""
-        {
-          "openai": {
-            "id": "openai",
-            "models": {
-              "gpt-5.5": {
-                "id": "gpt-5.5",
-                "cost": {
-                  "input": 5,
-                  "output": 30,
-                  "context_over_200k": {
-                    "input": 10,
-                    "output": 45
-                  }
-                }
-              }
-            }
-          }
-        }
-        """)
-
-        let cost = CostUsagePricing.codexCostUSD(
-            model: "gpt-5.5",
-            inputTokens: 300_000,
-            cachedInputTokens: 200_000,
-            outputTokens: 10,
-            modelsDevCacheRoot: root)
-
-        // The catalog has a long-context block but omits cache_read, so preserve its omission
-        // semantics: cached tokens fall back to the long-context input rate rather than mixing in
-        // one field from the bundled table.
-        let expected = (100_000.0 * 10e-6) + (200_000.0 * 10e-6) + (10.0 * 45e-6)
-        #expect(cost == expected)
-    }
 }
 
 extension CostUsagePricingTests {
     @Test
     func `codex models dev uses bundled short cache rates only when catalog omits them`() throws {
-        let missingRoot = try Self.seedModelsDevCache("""
-        {
-          "openai": {
-            "id": "openai",
-            "models": {
-              "gpt-5.6-sol": {
-                "id": "gpt-5.6-sol",
-                "cost": { "input": 4, "output": 20 }
-              }
-            }
-          }
-        }
-        """)
-        let explicitZeroRoot = try Self.seedModelsDevCache("""
-        {
-          "openai": {
-            "id": "openai",
-            "models": {
-              "gpt-5.6-sol": {
-                "id": "gpt-5.6-sol",
-                "cost": { "input": 4, "output": 20, "cache_read": 0, "cache_write": 0 }
-              }
-            }
-          }
-        }
-        """)
+        let missingRoot = try Self.seedModelsDevCache(CostUsagePricingFixtures.catalogJSON([
+            "openai": [
+                "gpt-5.6-sol": ["input": 4, "output": 20],
+            ],
+        ]))
+        let explicitZeroRoot = try Self.seedModelsDevCache(CostUsagePricingFixtures.catalogJSON([
+            "openai": [
+                "gpt-5.6-sol": ["input": 4, "output": 20, "cache_read": 0, "cache_write": 0],
+            ],
+        ]))
 
         let missing = CostUsagePricing.codexCostUSD(
             model: "gpt-5.6-sol",
@@ -921,97 +726,6 @@ extension CostUsagePricingTests {
     }
 
     @Test
-    func `codex models dev falls back bundled long context rates when catalog omits them`() throws {
-        // Catalog has short-context rates only; bundled table supplies the 272K threshold + rates.
-        let root = try Self.seedModelsDevCache("""
-        {
-          "openai": {
-            "id": "openai",
-            "models": {
-              "gpt-5.6-sol": {
-                "id": "gpt-5.6-sol",
-                "cost": {
-                  "input": 4,
-                  "output": 20,
-                  "cache_read": 0.4
-                }
-              }
-            }
-          }
-        }
-        """)
-
-        let cost = CostUsagePricing.codexCostUSD(
-            model: "gpt-5.6-sol",
-            inputTokens: 272_001,
-            cachedInputTokens: 0,
-            outputTokens: 10,
-            modelsDevCacheRoot: root)
-
-        // Without bundled above-threshold fallback this would bill short rates ($4/$20) despite
-        // entering long-context mode via the bundled threshold.
-        #expect(cost == (272_001.0 * 8e-6) + (10.0 * 3e-5))
-    }
-
-    @Test
-    func `codex models dev overrides every gpt56 long context token bucket`() throws {
-        let root = try Self.seedModelsDevCache("""
-        {
-          "openai": {
-            "id": "openai",
-            "models": {
-              "gpt-5.6-sol": {
-                "id": "gpt-5.6-sol",
-                "cost": {
-                  "input": 1,
-                  "output": 2,
-                  "cache_read": 0.1,
-                  "cache_write": 1.25,
-                  "context_over_200k": {
-                    "input": 11,
-                    "output": 22,
-                    "cache_read": 1.1,
-                    "cache_write": 13.75
-                  }
-                }
-              }
-            }
-          }
-        }
-        """)
-
-        let cost = CostUsagePricing.codexCostUSD(
-            model: "gpt-5.6-sol",
-            inputTokens: 272_001,
-            cachedInputTokens: 100_000,
-            outputTokens: 10,
-            cacheWriteInputTokens: 50000,
-            modelsDevCacheRoot: root)
-
-        let expected = (122_001.0 * 11e-6)
-            + (100_000.0 * 1.1e-6)
-            + (50000.0 * 13.75e-6)
-            + (10.0 * 22e-6)
-        #expect(cost == expected)
-    }
-
-    @Test
-    func `codex cost supports gpt55 pro bundled fallback`() throws {
-        let root = try Self.cacheRoot()
-        let cost = CostUsagePricing.codexCostUSD(
-            model: "openai/gpt-5.5-pro-2026-04-23",
-            inputTokens: 100,
-            cachedInputTokens: 10,
-            outputTokens: 5,
-            modelsDevCacheRoot: root)
-
-        // gpt-5.5-pro has no cache-read rate, so cached falls back to the input rate; with 90
-        // non-cached + 10 cached priced at the same rate this is 100 tokens at 3e-5.
-        let expected = (100.0 * 3e-5) + (5.0 * 1.8e-4)
-        #expect(cost == expected)
-    }
-
-    @Test
     func `codex cost returns zero for research preview fallback model`() throws {
         let root = try Self.cacheRoot()
         let cost = CostUsagePricing.codexCostUSD(
@@ -1026,47 +740,12 @@ extension CostUsagePricingTests {
     }
 
     @Test
-    func `codex cost prefers models dev cache over bundled fallback`() throws {
-        let root = try Self.seedModelsDevCache("""
-        {
-          "openai": {
-            "id": "openai",
-            "models": {
-              "gpt-5.5": {
-                "id": "gpt-5.5",
-                "cost": { "input": 10, "output": 20, "cache_read": 1 }
-              }
-            }
-          }
-        }
-        """)
-
-        let cost = CostUsagePricing.codexCostUSD(
-            model: "openai/gpt-5.5",
-            inputTokens: 100,
-            cachedInputTokens: 10,
-            outputTokens: 5,
-            modelsDevCacheRoot: root)
-
-        let expected = (90.0 * 10e-6) + (10.0 * 1e-6) + (5.0 * 20e-6)
-        #expect(cost == expected)
-    }
-
-    @Test
     func `codex cost lets models dev override research preview fallback`() throws {
-        let root = try Self.seedModelsDevCache("""
-        {
-          "openai": {
-            "id": "openai",
-            "models": {
-              "gpt-5.3-codex-spark": {
-                "id": "gpt-5.3-codex-spark",
-                "cost": { "input": 2, "output": 8, "cache_read": 0.2 }
-              }
-            }
-          }
-        }
-        """)
+        let root = try Self.seedModelsDevCache(CostUsagePricingFixtures.catalogJSON([
+            "openai": [
+                "gpt-5.3-codex-spark": ["input": 2, "output": 8, "cache_read": 0.2],
+            ],
+        ]))
 
         let cost = CostUsagePricing.codexCostUSD(
             model: "gpt-5.3-codex-spark",
@@ -1081,102 +760,8 @@ extension CostUsagePricingTests {
     }
 
     @Test
-    func `codex cost falls back to bundled pricing when models dev misses provider model`() throws {
-        let root = try Self.seedModelsDevCache("""
-        {
-          "anthropic": {
-            "id": "anthropic",
-            "models": {
-              "gpt-5.5": {
-                "id": "gpt-5.5",
-                "cost": { "input": 10, "output": 20, "cache_read": 1 }
-              }
-            }
-          }
-        }
-        """)
-
-        let cost = CostUsagePricing.codexCostUSD(
-            model: "openai/gpt-5.5",
-            inputTokens: 100,
-            cachedInputTokens: 10,
-            outputTokens: 5,
-            modelsDevCacheRoot: root)
-
-        let expected = (90.0 * 5e-6) + (10.0 * 5e-7) + (5.0 * 3e-5)
-        #expect(cost == expected)
-    }
-
-    @Test
     func `normalizes claude opus41 dated variants`() {
         #expect(CostUsagePricing.normalizeClaudeModel("claude-opus-4-1-20250805") == "claude-opus-4-1")
-    }
-
-    @Test
-    func `claude cost supports opus41 dated variant`() {
-        let cost = CostUsagePricing.claudeCostUSD(
-            model: "claude-opus-4-1-20250805",
-            inputTokens: 10,
-            cacheReadInputTokens: 0,
-            cacheCreationInputTokens: 0,
-            outputTokens: 5,
-            modelsDevCatalog: ModelsDevCatalog(providers: [:]))
-        #expect(cost != nil)
-    }
-
-    @Test
-    func `claude cost supports opus46 dated variant`() {
-        let cost = CostUsagePricing.claudeCostUSD(
-            model: "claude-opus-4-6-20260205",
-            inputTokens: 10,
-            cacheReadInputTokens: 0,
-            cacheCreationInputTokens: 0,
-            outputTokens: 5,
-            modelsDevCatalog: ModelsDevCatalog(providers: [:]))
-        #expect(cost != nil)
-    }
-
-    @Test
-    func `claude cost supports opus47`() {
-        let cost = CostUsagePricing.claudeCostUSD(
-            model: "claude-opus-4-7",
-            inputTokens: 10,
-            cacheReadInputTokens: 0,
-            cacheCreationInputTokens: 0,
-            outputTokens: 5,
-            modelsDevCatalog: ModelsDevCatalog(providers: [:]))
-        let expected = (10.0 * 5e-6) + (5.0 * 2.5e-5)
-        #expect(cost == expected)
-    }
-
-    @Test
-    func `claude cost supports opus48`() throws {
-        // Point at a fresh, empty cache root so the models.dev lookup misses and this
-        // exercises the built-in fallback table specifically — not a local cache hit.
-        let emptyCacheRoot = try Self.cacheRoot()
-        let cost = CostUsagePricing.claudeCostUSD(
-            model: "claude-opus-4-8",
-            inputTokens: 10,
-            cacheReadInputTokens: 0,
-            cacheCreationInputTokens: 0,
-            outputTokens: 5,
-            modelsDevCacheRoot: emptyCacheRoot)
-        let expected = (10.0 * 5e-6) + (5.0 * 2.5e-5)
-        #expect(cost == expected)
-    }
-
-    @Test
-    func `claude cost supports fable5 bundled fallback`() throws {
-        let emptyCacheRoot = try Self.cacheRoot()
-        let cost = CostUsagePricing.claudeCostUSD(
-            model: "claude-fable-5",
-            inputTokens: 100,
-            cacheReadInputTokens: 20,
-            cacheCreationInputTokens: 10,
-            outputTokens: 5,
-            modelsDevCacheRoot: emptyCacheRoot)
-        let expected = (100.0 * 1e-5) + (20.0 * 1e-6) + (10.0 * 1.25e-5) + (5.0 * 5e-5)
-        #expect(cost == expected)
     }
 
     @Test
@@ -1205,30 +790,17 @@ extension CostUsagePricingTests {
 
     @Test
     func `claude cost ignores stale sonnet46 threshold catalog after cutover`() throws {
-        let cacheRoot = try Self.seedModelsDevCache("""
-        {
-          "anthropic": {
-            "id": "anthropic",
-            "models": {
-              "claude-sonnet-4-6": {
-                "id": "claude-sonnet-4-6",
-                "cost": {
-                  "input": 3,
-                  "output": 15,
-                  "cache_read": 0.3,
-                  "cache_write": 3.75,
-                  "context_over_200k": {
-                    "input": 6,
-                    "output": 22.5,
-                    "cache_read": 0.6,
-                    "cache_write": 7.5
-                  }
-                }
-              }
-            }
-          }
-        }
-        """)
+        let cacheRoot = try Self.seedModelsDevCache(CostUsagePricingFixtures.catalogJSON([
+            "anthropic": [
+                "claude-sonnet-4-6": [
+                    "input": 3,
+                    "output": 15,
+                    "cache_read": 0.3,
+                    "cache_write": 3.75,
+                    "context_over_200k": ["input": 6, "output": 22.5, "cache_read": 0.6, "cache_write": 7.5],
+                ],
+            ],
+        ]))
         let cost = CostUsagePricing.claudeCostUSD(
             model: "claude-sonnet-4-6",
             inputTokens: 240_000,
@@ -1241,203 +813,38 @@ extension CostUsagePricingTests {
         #expect(cost == 0.72)
     }
 
-    @Test
-    func `claude cost prices one hour cache writes separately`() throws {
-        let emptyCacheRoot = try Self.cacheRoot()
+    @Test(arguments: [
+        ("deepseek-v4-flash", 100, (100.0 * 0.14e-6) + (5.0 * 0.28e-6)),
+        ("opencode-go/deepseek-v4-flash", 100, (100.0 * 0.07e-6) + (5.0 * 0.14e-6)),
+        ("claude-sonnet-4-6", 10, (10.0 * 3e-6) + (5.0 * 15e-6)),
+    ] as [(String, Int, Double)])
+    func `claude cost prices bare first-party model IDs from vendor catalogs`(
+        model: String, input: Int, expected: Double) throws
+    {
+        let root = try Self.seedModelsDevCache(CostUsagePricingFixtures.catalogJSON([
+            "anthropic": [
+                "claude-sonnet-4-6": ["input": 3, "output": 15],
+                "deepseek-v4-flash": ["input": 99, "output": 199],
+            ],
+            "openai": [
+                "claude-sonnet-4-6": ["input": 1, "output": 2],
+            ],
+            "deepseek": [
+                "deepseek-v4-flash": ["input": 0.14, "output": 0.28],
+            ],
+            "opencode-go": [
+                "deepseek-v4-flash": ["input": 0.07, "output": 0.14],
+            ],
+        ]))
+
         let cost = CostUsagePricing.claudeCostUSD(
-            model: "claude-fable-5",
-            inputTokens: 100,
-            cacheReadInputTokens: 20,
-            cacheCreationInputTokens: 30,
-            cacheCreationInputTokens1h: 20,
+            model: model,
+            inputTokens: input,
+            cacheReadInputTokens: 0,
+            cacheCreationInputTokens: 0,
             outputTokens: 5,
-            modelsDevCacheRoot: emptyCacheRoot)
-        let expected = (100.0 * 1e-5)
-            + (20.0 * 1e-6)
-            + (10.0 * 1.25e-5)
-            + (20.0 * 2e-5)
-            + (5.0 * 5e-5)
+            modelsDevCacheRoot: root)
         #expect(cost == expected)
-    }
-
-    @Test
-    func `claude cost applies long context rates across cache write durations`() throws {
-        let cacheRoot = try Self.seedModelsDevCache("""
-        {
-          "anthropic": {
-            "id": "anthropic",
-            "models": {
-              "claude-threshold-model": {
-                "id": "claude-threshold-model",
-                "cost": {
-                  "input": 3,
-                  "output": 15,
-                  "cache_read": 0.3,
-                  "cache_write": 3.75,
-                  "context_over_200k": {
-                    "input": 6,
-                    "output": 22.5,
-                    "cache_read": 0.6,
-                    "cache_write": 7.5
-                  }
-                }
-              }
-            }
-          }
-        }
-        """)
-        let cost = CostUsagePricing.claudeCostUSD(
-            model: "claude-threshold-model",
-            inputTokens: 0,
-            cacheReadInputTokens: 0,
-            cacheCreationInputTokens: 240_000,
-            cacheCreationInputTokens1h: 120_000,
-            outputTokens: 0,
-            modelsDevCacheRoot: cacheRoot)
-        let expected = (120_000.0 * 12e-6)
-            + (120_000.0 * 7.5e-6)
-        #expect(cost == expected)
-    }
-
-    @Test
-    func `claude sonnet46 uses standard pricing across full context`() throws {
-        let emptyCacheRoot = try Self.cacheRoot()
-        let cost = CostUsagePricing.claudeCostUSD(
-            model: "claude-sonnet-4-6",
-            inputTokens: 0,
-            cacheReadInputTokens: 0,
-            cacheCreationInputTokens: 240_000,
-            outputTokens: 0,
-            modelsDevCacheRoot: emptyCacheRoot)
-        #expect(cost == 240_000.0 * 3.75e-6)
-    }
-
-    @Test
-    func `claude cost returns nil for unknown models`() {
-        let cost = CostUsagePricing.claudeCostUSD(
-            model: "glm-4.6",
-            inputTokens: 100,
-            cacheReadInputTokens: 500,
-            cacheCreationInputTokens: 0,
-            outputTokens: 40,
-            modelsDevCatalog: ModelsDevCatalog(providers: [:]))
-        #expect(cost == nil)
-    }
-
-    @Test
-    func `claude cost prefers models dev cache with threshold pricing`() throws {
-        let root = try Self.seedModelsDevCache("""
-        {
-          "anthropic": {
-            "id": "anthropic",
-            "models": {
-              "claude-sonnet-4-6": {
-                "id": "claude-sonnet-4-6",
-                "cost": {
-                  "input": 3,
-                  "output": 15,
-                  "cache_read": 0.3,
-                  "cache_write": 3.75,
-                  "context_over_200k": {
-                    "input": 6,
-                    "output": 22.5,
-                    "cache_read": 0.6,
-                    "cache_write": 7.5
-                  }
-                }
-              }
-            }
-          }
-        }
-        """)
-
-        let cost = CostUsagePricing.claudeCostUSD(
-            model: "claude-sonnet-4-6",
-            inputTokens: 200_010,
-            cacheReadInputTokens: 5,
-            cacheCreationInputTokens: 5,
-            outputTokens: 5,
-            modelsDevCacheRoot: root)
-
-        let expected = (200_010.0 * 6e-6)
-            + (5.0 * 0.6e-6)
-            + (5.0 * 7.5e-6)
-            + (5.0 * 22.5e-6)
-        #expect(cost == expected)
-    }
-
-    @Test
-    func `claude cost prices bare first-party model IDs from vendor catalogs`() throws {
-        let root = try Self.seedModelsDevCache("""
-        {
-          "anthropic": {
-            "id": "anthropic",
-            "models": {
-              "claude-sonnet-4-6": {
-                "id": "claude-sonnet-4-6",
-                "cost": { "input": 3, "output": 15 }
-              },
-              "deepseek-v4-flash": {
-                "id": "deepseek-v4-flash",
-                "cost": { "input": 99, "output": 199 }
-              }
-            }
-          },
-          "openai": {
-            "id": "openai",
-            "models": {
-              "claude-sonnet-4-6": {
-                "id": "claude-sonnet-4-6",
-                "cost": { "input": 1, "output": 2 }
-              }
-            }
-          },
-          "deepseek": {
-            "id": "deepseek",
-            "models": {
-              "deepseek-v4-flash": {
-                "id": "deepseek-v4-flash",
-                "cost": { "input": 0.14, "output": 0.28 }
-              }
-            }
-          },
-          "opencode-go": {
-            "id": "opencode-go",
-            "models": {
-              "deepseek-v4-flash": {
-                "id": "deepseek-v4-flash",
-                "cost": { "input": 0.07, "output": 0.14 }
-              }
-            }
-          }
-        }
-        """)
-
-        let bare = CostUsagePricing.claudeCostUSD(
-            model: "deepseek-v4-flash",
-            inputTokens: 100,
-            cacheReadInputTokens: 0,
-            cacheCreationInputTokens: 0,
-            outputTokens: 5,
-            modelsDevCacheRoot: root)
-        let prefixed = CostUsagePricing.claudeCostUSD(
-            model: "opencode-go/deepseek-v4-flash",
-            inputTokens: 100,
-            cacheReadInputTokens: 0,
-            cacheCreationInputTokens: 0,
-            outputTokens: 5,
-            modelsDevCacheRoot: root)
-        let anthropic = CostUsagePricing.claudeCostUSD(
-            model: "claude-sonnet-4-6",
-            inputTokens: 10,
-            cacheReadInputTokens: 0,
-            cacheCreationInputTokens: 0,
-            outputTokens: 5,
-            modelsDevCacheRoot: root)
-
-        #expect(bare == (100.0 * 0.14e-6) + (5.0 * 0.28e-6))
-        #expect(prefixed == (100.0 * 0.07e-6) + (5.0 * 0.14e-6))
-        #expect(anthropic == (10.0 * 3e-6) + (5.0 * 15e-6))
         #expect(CostUsagePricing.claudeModelsDevPricingTargets(for: "deepseek-v4-flash").first?.providerID
             == "deepseek")
         #expect(CostUsagePricing.claudeModelsDevPricingTargets(for: "claude-sonnet-4-6").first?.providerID
@@ -1454,56 +861,12 @@ extension CostUsagePricingTests {
     }
 
     @Test
-    func `claude cost rejects an ambiguous bare model catalog collision`() throws {
-        let root = try Self.seedModelsDevCache("""
-        {
-          "openai": {
-            "id": "openai",
-            "models": {
-              "shared-model": {
-                "id": "shared-model",
-                "cost": { "input": 1, "output": 2 }
-              }
-            }
-          },
-          "google": {
-            "id": "google",
-            "models": {
-              "shared-model": {
-                "id": "shared-model",
-                "cost": { "input": 3, "output": 4 }
-              }
-            }
-          }
-        }
-        """)
-
-        let cost = CostUsagePricing.claudeCostUSD(
-            model: "shared-model",
-            inputTokens: 100,
-            cacheReadInputTokens: 0,
-            cacheCreationInputTokens: 0,
-            outputTokens: 5,
-            modelsDevCacheRoot: root)
-
-        #expect(cost == nil)
-    }
-
-    @Test
     func `claude cost does not cross charge a prefixed route onto first-party rates`() throws {
-        let root = try Self.seedModelsDevCache("""
-        {
-          "deepseek": {
-            "id": "deepseek",
-            "models": {
-              "deepseek-v4-flash": {
-                "id": "deepseek-v4-flash",
-                "cost": { "input": 0.14, "output": 0.28 }
-              }
-            }
-          }
-        }
-        """)
+        let root = try Self.seedModelsDevCache(CostUsagePricingFixtures.catalogJSON([
+            "deepseek": [
+                "deepseek-v4-flash": ["input": 0.14, "output": 0.28],
+            ],
+        ]))
 
         let cost = CostUsagePricing.claudeCostUSD(
             model: "opencode-go/deepseek-v4-flash",
@@ -1546,101 +909,34 @@ extension CostUsagePricingTests {
         return root
     }
 
-    // MARK: - Historical pricing (date-aware, issue #2671)
-
-    @Test
-    func `GPT-5_6 Terra and Luna use explicit July 2026 boundary dates`() throws {
+    @Test(arguments: ["terra", "luna", "sol", "undated-terra"])
+    func `historical pricing respects explicit July boundaries and missing dates`(scenario: String) throws {
         let root = try Self.cacheRoot()
-        // Assert against absolute dates, not the shared cutoff constant.
-        let beforeCutoff = Date(timeIntervalSince1970: 1_785_369_599) // 2026-07-29T23:59:59Z
-        let afterCutoff = Date(timeIntervalSince1970: 1_785_369_601) // 2026-07-30T00:00:01Z
-
-        let terraOld = CostUsagePricing.codexCostUSD(
-            model: "gpt-5.6-terra",
-            inputTokens: 100,
-            cachedInputTokens: 10,
-            outputTokens: 5,
-            pricingDate: beforeCutoff,
-            modelsDevCacheRoot: root)
-        let terraNew = CostUsagePricing.codexCostUSD(
-            model: "gpt-5.6-terra",
-            inputTokens: 100,
-            cachedInputTokens: 10,
-            outputTokens: 5,
-            pricingDate: afterCutoff,
-            modelsDevCacheRoot: root)
-        let lunaOld = CostUsagePricing.codexCostUSD(
-            model: "gpt-5.6-luna",
-            inputTokens: 100,
-            cachedInputTokens: 10,
-            outputTokens: 5,
-            pricingDate: beforeCutoff,
-            modelsDevCacheRoot: root)
-        let lunaNew = CostUsagePricing.codexCostUSD(
-            model: "gpt-5.6-luna",
-            inputTokens: 100,
-            cachedInputTokens: 10,
-            outputTokens: 5,
-            pricingDate: afterCutoff,
-            modelsDevCacheRoot: root)
-
-        // Pre-cutoff Terra: input $2.5/M, cacheRead $0.25/M, output $15/M.
-        #expect(terraOld == (90.0 * 2.5e-6) + (10.0 * 2.5e-7) + (5.0 * 1.5e-5))
-        // Post-cutoff Terra (current): input $2/M, cacheRead $0.20/M, output $12/M.
-        #expect(terraNew == (90.0 * 2e-6) + (10.0 * 2e-7) + (5.0 * 1.2e-5))
-        // Historical Terra is more expensive than current Terra.
-        #expect((terraOld ?? 0) > (terraNew ?? 0))
-
-        // Pre-cutoff Luna: input $1/M, cacheRead $0.10/M, output $6/M.
-        #expect(lunaOld == (90.0 * 1e-6) + (10.0 * 1e-7) + (5.0 * 6e-6))
-        // Post-cutoff Luna (current): input $0.20/M, cacheRead $0.02/M, output $1.20/M.
-        #expect(lunaNew == (90.0 * 2e-7) + (10.0 * 2e-8) + (5.0 * 1.2e-6))
-        // Historical Luna is more expensive than current Luna.
-        #expect((lunaOld ?? 0) > (lunaNew ?? 0))
-    }
-
-    @Test
-    func `GPT-5_6 Sol pricing is unchanged across explicit July 2026 boundary dates`() throws {
-        let root = try Self.cacheRoot()
-        let beforeCutoff = Date(timeIntervalSince1970: 1_785_369_599)
-        let afterCutoff = Date(timeIntervalSince1970: 1_785_369_601)
-
-        let solOld = CostUsagePricing.codexCostUSD(
-            model: "gpt-5.6-sol",
-            inputTokens: 100,
-            cachedInputTokens: 10,
-            outputTokens: 5,
-            pricingDate: beforeCutoff,
-            modelsDevCacheRoot: root)
-        let solNew = CostUsagePricing.codexCostUSD(
-            model: "gpt-5.6-sol",
-            inputTokens: 100,
-            cachedInputTokens: 10,
-            outputTokens: 5,
-            pricingDate: afterCutoff,
-            modelsDevCacheRoot: root)
-        // Sol was not in the rate cut; both sides should produce the same cost.
-        #expect(solOld == solNew)
-    }
-
-    @Test
-    func `historical pricing does not activate without a pricingDate`() throws {
-        let root = try Self.cacheRoot()
-        let terraNil = CostUsagePricing.codexCostUSD(
-            model: "gpt-5.6-terra",
-            inputTokens: 100,
-            cachedInputTokens: 10,
-            outputTokens: 5,
-            pricingDate: nil,
-            modelsDevCacheRoot: root)
-        let terraNew = CostUsagePricing.codexCostUSD(
-            model: "gpt-5.6-terra",
-            inputTokens: 100,
-            cachedInputTokens: 10,
-            outputTokens: 5,
-            pricingDate: Date(timeIntervalSince1970: 1_785_369_601),
-            modelsDevCacheRoot: root)
-        // No date → current rates (same as post-cutoff).
-        #expect(terraNil == terraNew)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let model = scenario == "undated-terra" ? "gpt-5.6-terra" : "gpt-5.6-" + scenario
+        func cost(at date: Date?) -> Double? {
+            CostUsagePricing.codexCostUSD(
+                model: model,
+                inputTokens: 100,
+                cachedInputTokens: 10,
+                outputTokens: 5,
+                pricingDate: date,
+                modelsDevCacheRoot: root)
+        }
+        // Absolute dates pin the published boundary independently of the implementation's cutoff.
+        let before = cost(at: scenario == "undated-terra" ? nil : Date(timeIntervalSince1970: 1_785_369_599))
+        let after = cost(at: Date(timeIntervalSince1970: 1_785_369_601))
+        switch scenario {
+        case "terra":
+            #expect(before == (90.0 * 2.5e-6) + (10.0 * 2.5e-7) + (5.0 * 1.5e-5))
+            #expect(after == (90.0 * 2e-6) + (10.0 * 2e-7) + (5.0 * 1.2e-5))
+            #expect((before ?? 0) > (after ?? 0))
+        case "luna":
+            #expect(before == (90.0 * 1e-6) + (10.0 * 1e-7) + (5.0 * 6e-6))
+            #expect(after == (90.0 * 2e-7) + (10.0 * 2e-8) + (5.0 * 1.2e-6))
+            #expect((before ?? 0) > (after ?? 0))
+        default:
+            #expect(before == after)
+        }
     }
 }

@@ -80,15 +80,6 @@ struct MiMoAPIIntegrationTests {
                 #expect(model.usageNotes.isEmpty)
                 #expect(model.creditsText == nil)
             }
-            guard let directory = ProcessInfo.processInfo.environment["CODEXBAR_MIMO_API_PROOF_DIR"] else { continue }
-            let renderer = ImageRenderer(content: UsageMenuCardView(model: model, width: 380)
-                .environment(\.locale, Locale(identifier: "en_US_POSIX"))
-                .environment(\.colorScheme, .light).background(Color.white))
-            renderer.scale = 2
-            let bitmap = try NSBitmapImageRep(cgImage: #require(renderer.cgImage))
-            try #require(bitmap.representation(using: .png, properties: [:])).write(
-                to: URL(fileURLWithPath: directory)
-                    .appendingPathComponent(after ? "mimo-after.png" : "mimo-before.png"))
         }
     }
 }

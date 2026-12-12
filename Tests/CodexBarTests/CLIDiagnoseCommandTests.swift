@@ -41,7 +41,7 @@ struct CLIDiagnoseCommandTests {
     func `diagnose auth mode uses settings-backed MiniMax manual cookie when env token is absent`() {
         let settings = self.makeSettingsWithMiniMaxCookie("Cookie: session_id=demo-cookie")
 
-        let summary = CodexBarCLI._diagnosticAuthSummaryForTesting(
+        let summary = CodexBarCLI.diagnosticAuthSummary(
             provider: .minimax,
             account: nil,
             config: nil,
@@ -56,7 +56,7 @@ struct CLIDiagnoseCommandTests {
     func `diagnose auth mode keeps apiToken precedence over settings cookie`() {
         let settings = self.makeSettingsWithMiniMaxCookie("Cookie: session_id=demo-cookie")
 
-        let summary = CodexBarCLI._diagnosticAuthSummaryForTesting(
+        let summary = CodexBarCLI.diagnosticAuthSummary(
             provider: .minimax,
             account: nil,
             config: nil,
@@ -69,7 +69,7 @@ struct CLIDiagnoseCommandTests {
 
     @Test
     func `generic diagnose auth summary detects provider config`() {
-        let summary = CodexBarCLI._diagnosticAuthSummaryForTesting(
+        let summary = CodexBarCLI.diagnosticAuthSummary(
             provider: .openai,
             account: nil,
             config: ProviderConfig(id: .openai, apiKey: "sk-test"),
@@ -82,7 +82,7 @@ struct CLIDiagnoseCommandTests {
 
     @Test
     func `generic diagnose auth summary detects provider environment credentials`() {
-        let summary = CodexBarCLI._diagnosticAuthSummaryForTesting(
+        let summary = CodexBarCLI.diagnosticAuthSummary(
             provider: .openai,
             account: nil,
             config: nil,
@@ -95,7 +95,7 @@ struct CLIDiagnoseCommandTests {
 
     @Test
     func `generic diagnose auth summary detects Chutes environment credentials`() {
-        let summary = CodexBarCLI._diagnosticAuthSummaryForTesting(
+        let summary = CodexBarCLI.diagnosticAuthSummary(
             provider: .chutes,
             account: nil,
             config: nil,
@@ -108,7 +108,7 @@ struct CLIDiagnoseCommandTests {
 
     @Test
     func `generic diagnose auth summary detects Neuralwatt environment credentials`() {
-        let summary = CodexBarCLI._diagnosticAuthSummaryForTesting(
+        let summary = CodexBarCLI.diagnosticAuthSummary(
             provider: .neuralwatt,
             account: nil,
             config: nil,
@@ -121,7 +121,7 @@ struct CLIDiagnoseCommandTests {
 
     @Test
     func `generic diagnose auth summary requires complete Bedrock credentials`() {
-        let partial = CodexBarCLI._diagnosticAuthSummaryForTesting(
+        let partial = CodexBarCLI.diagnosticAuthSummary(
             provider: .bedrock,
             account: nil,
             config: ProviderConfig(id: .bedrock, apiKey: "access-only"),
@@ -130,7 +130,7 @@ struct CLIDiagnoseCommandTests {
         #expect(!partial.configured)
         #expect(partial.modes.isEmpty)
 
-        let complete = CodexBarCLI._diagnosticAuthSummaryForTesting(
+        let complete = CodexBarCLI.diagnosticAuthSummary(
             provider: .bedrock,
             account: nil,
             config: nil,
@@ -145,7 +145,7 @@ struct CLIDiagnoseCommandTests {
 
     @Test
     func `generic diagnose auth summary does not assume ambient credentials`() {
-        let summary = CodexBarCLI._diagnosticAuthSummaryForTesting(
+        let summary = CodexBarCLI.diagnosticAuthSummary(
             provider: .codex,
             account: nil,
             config: nil,

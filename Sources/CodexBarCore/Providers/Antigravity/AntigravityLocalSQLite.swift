@@ -21,8 +21,8 @@ extension AntigravityLocalReader {
                 result.evidenceIsUnstable = result.evidenceIsUnstable || source.evidenceIsUnstable
             } catch ScanFailure.schemaExhausted {
                 // Schema limits apply to each database, so an oversized schema costs only its own database.
-                // Rows from the other databases stay valid partial history. Hard row, byte, and duration
-                // limits are not caught here and continue to withhold newly truncated reports as documented.
+                // Rows from the other databases stay valid partial history. The incremental caller handles
+                // hard row, byte, and duration limits between conversations.
                 result.isComplete = false
             }
         }
@@ -405,13 +405,9 @@ extension AntigravityLocalReader {
             guard count > 0, count <= progress.budget.limits.blobBytes,
                   sqlite3_column_type(statement, 0) == SQLITE_INTEGER,
                   sqlite3_column_int64(statement, 0) >= 0,
-                  let bytes = payload.copy(declaredCount: count, limit: progress.budget.limits.blobBytes)
-            else {
-                rowsAreValid = false
-                continue
-            }
-            guard let parsed = try AntigravityProtoReader.parseStepMetadata(
-                bytes, checkCancellation: progress.budget.check)
+                  let bytes = payload.copy(declaredCount: count, limit: progress.budget.limits.blobBytes),
+                  let parsed = try AntigravityProtoReader.parseStepMetadata(
+                      bytes, checkCancellation: progress.budget.check)
             else {
                 rowsAreValid = false
                 continue
@@ -576,11 +572,7 @@ extension AntigravityLocalReader {
                 continue
             }
             let row = sqlite3_column_int64(statement, 0)
-            guard row >= 0 else {
-                result.isComplete = false
-                continue
-            }
-            guard let bytes = payload.copy(declaredCount: count, limit: budget.limits.blobBytes) else {
+            guard row >= 0, let bytes = payload.copy(declaredCount: count, limit: budget.limits.blobBytes) else {
                 result.isComplete = false
                 continue
             }
@@ -650,11 +642,8 @@ extension AntigravityLocalReader {
                 }
             }
             guard let timestamps = stepScan.timestamps[pending.stepUUID],
-                  let offset = occurrenceOffsets[pending.stepUUID]?[pending.row]
-            else {
-                continue
-            }
-            guard timestamps.indices.contains(offset) else { continue }
+                  let offset = occurrenceOffsets[pending.stepUUID]?[pending.row],
+                  timestamps.indices.contains(offset) else { continue }
             var turn = pending.turn
             turn.timestampMs = timestamps[offset]
             if let event = Event(session: session, row: pending.row, turn: turn, cacheWrite: 0) {

@@ -29,19 +29,16 @@ extension StatusItemController {
         let (selection, snapshot) = self.usageHistorySource(for: provider)
 
         if !self.menuCardRenderingEnabledForController {
-            let chartItem = NSMenuItem()
-            chartItem.isEnabled = true
-            chartItem.representedObject = Self.usageHistoryChartID
-            chartItem.toolTip = provider.rawValue
-            submenu.addItem(chartItem)
+            self.appendHostedSubviewItem(to: submenu, id: Self.usageHistoryChartID, providerRawValue: provider.rawValue)
             return true
         }
 
-        // Provider-specific by design: this menu burndown currently targets Codex, Claude, and Kiro quota histories.
-        if provider == .codex || provider == .claude || provider == .kiro {
+        // Provider-specific by design: menu burndown targets Codex, Claude, Kiro, and Antigravity quota histories.
+        if provider == .codex || provider == .claude || provider == .kiro || provider == .antigravity {
             let burndownView = QuotaBurndownChartMenuView(
                 provider: provider,
                 histories: selection.histories,
+                snapshot: snapshot,
                 width: width)
             if burndownView.hasSeries {
                 self.appendHistoryChart(burndownView, to: submenu, provider: provider, width: width)
@@ -89,11 +86,6 @@ extension StatusItemController {
             origin: .zero,
             size: NSSize(width: width, height: self.hostedSubviewFittingHeight(for: hosting, width: width)))
 
-        let chartItem = NSMenuItem()
-        chartItem.view = hosting
-        chartItem.isEnabled = true
-        chartItem.representedObject = id
-        chartItem.toolTip = provider?.rawValue
-        submenu.addItem(chartItem)
+        self.appendHostedSubviewItem(to: submenu, id: id, providerRawValue: provider?.rawValue, view: hosting)
     }
 }

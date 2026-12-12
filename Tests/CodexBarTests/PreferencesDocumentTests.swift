@@ -88,7 +88,7 @@ struct PreferencesDocumentTests {
             try PreferencesDocument(data: Data(#"{"version":1,"preferences":{"hidePersonalInfo":true}}"#.utf8))
         try settings.importPreferences(document)
         #expect(settings.refreshFrequency == .twoMinutes)
-        #expect(settings.mergeIconsStacked)
+        #expect(settings.mergedIconDisplayStyle == .stacked)
         #expect(settings.providerSwitcherShortcuts == ProviderSwitcherShortcuts.defaults)
         #expect(settings.hidePersonalInfo)
         #expect(settings.unifiedIconSource == .frontmostApp)
@@ -199,7 +199,7 @@ struct PreferencesDocumentTests {
         ])
         #expect(parsed.options["file"] == ["/synthetic/preferences.json"])
         #expect(parsed.options["defaultsDomain"] == ["fixture"])
-        #expect(CodexBarCLI._decodeFormatForTesting(from: parsed) == .json)
+        #expect(CLIOutputPreferences.from(values: parsed).format == .json)
     }
 }
 

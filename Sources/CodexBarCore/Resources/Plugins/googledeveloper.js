@@ -83,6 +83,7 @@ defineProvider({
       return false;
     };
     let unapplied;
+    let hasApplied = false;
     let signedIn = false;
     let rejected = false;
     for await (const session of ctx.browser.sessions(domain)) {
@@ -123,39 +124,55 @@ defineProvider({
         if (typeof result[2] !== "string") continue;
         const list = array(json(result[2]))[0];
         // Benefit type 19 is the monthly Gen AI & Cloud credit of Google AI Pro and Ultra.
-        const credit = array(_nullishCoalesce(list, () => []))
+        const credits = array(_nullishCoalesce(list, () => []))
           .map((benefit) => array(benefit))
-          .find((benefit) => benefit[0] === 19);
-        if (!credit) continue;
-        const offer = array(_nullishCoalesce(credit[9], () => []));
-        // A credit that is not applied to a billing account yet has no money fields.
-        if (offer[6] === null || offer[6] === undefined) {
-          unapplied ??= email;
-          continue;
+          .filter((benefit) => benefit[0] === 19);
+        let currency;
+        let total = 0;
+        let left = 0;
+        let expiresAt;
+        let grantedAt;
+        const billingAccounts = [];
+        const now = ctx.date.now();
+        for (const credit of credits) {
+          const offer = array(_nullishCoalesce(credit[9], () => []));
+          // Unclaimed grants either omit billing details or have no remaining amount yet.
+          const billing = array(_nullishCoalesce(offer[6], () => []));
+          if (billing[1] === null || billing[1] === undefined) {
+            unapplied ??= email;
+            continue;
+          }
+          hasApplied = true;
+          const expiry = date(offer[1]);
+          if (expiry && expiry <= now) continue;
+          const granted = money(billing[0]);
+          const remaining = money(billing[1]);
+          if (granted.amount <= 0 || remaining.currency !== granted.currency) return invalid();
+          if (currency && currency !== granted.currency) return invalid();
+          currency = granted.currency;
+          total += granted.amount;
+          const balance = Math.max(0, remaining.amount);
+          left += balance;
+          if (balance > 0 && expiry && (!expiresAt || expiry < expiresAt)) expiresAt = expiry;
+          const issued = date(offer[16]);
+          if (issued && (!grantedAt || issued > grantedAt)) grantedAt = issued;
+          // Billing identifiers are display-only; unexpected formats never fail the refresh.
+          if (typeof billing[2] === "string") billingAccounts.push(billing[2].replace(/^billingAccounts\//, ""));
         }
-        const billing = array(offer[6]);
-        const granted = money(billing[0]);
-        const remaining = money(billing[1]);
-        if (granted.amount <= 0) return invalid();
-        if (remaining.currency !== granted.currency) return invalid();
-        const currency = granted.currency;
-        const left = Math.max(0, remaining.amount);
-        const expiresAt = date(offer[1]);
-        const grantedAt = date(offer[16]);
+        if (!currency) continue;
         const amounts = message(
           "%@ of %@ left",
           ctx.format.currency(left, currency),
-          ctx.format.currency(granted.amount, currency),
+          ctx.format.currency(total, currency),
         );
-        // The billing account is display-only, so an unexpected format never fails the refresh.
         const rows =
-          typeof billing[2] === "string"
-            ? [{ label: "Billing account", value: billing[2].replace(/^billingAccounts\//, "") }]
+          billingAccounts.length > 0
+            ? [{ label: "Billing account", value: [...new Set(billingAccounts)].join(", ") }]
             : [];
         if (grantedAt) rows.push({ label: "Granted", value: day(grantedAt) });
         return {
           primary: {
-            usedPercent: ctx.pct(granted.amount - left, granted.amount),
+            usedPercent: ctx.pct(total - left, total),
             resetDescription: expiresAt ? `${amounts} · ${message("Expires %@", day(expiresAt))}` : amounts,
           },
           cost: { used: left, currency, period: "Monthly credits", balance: left },
@@ -169,7 +186,7 @@ defineProvider({
       ctx.browser.rejectCookie(domain, session);
       rejected = true;
     }
-    if (unapplied) {
+    if (unapplied && !hasApplied) {
       return {
         details: [
           {

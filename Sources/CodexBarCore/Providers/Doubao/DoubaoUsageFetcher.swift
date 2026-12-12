@@ -246,14 +246,6 @@ public struct DoubaoUsageFetcher: Sendable {
     /// Closure that runs `arkcli usage plan` and returns raw stdout.
     public typealias ArkcliRunner = @Sendable () async throws -> Data
 
-    /// Models to probe, ordered by likelihood. We try multiple models because
-    /// different key types may not have access to every model.
-    private static let probeModels = [
-        "doubao-seed-2.0-code",
-        "doubao-1.5-pro-32k",
-        "doubao-lite-32k",
-    ]
-
     private struct ProbeResult {
         let snapshot: DoubaoUsageSnapshot
         let statusCode: Int
@@ -274,29 +266,17 @@ public struct DoubaoUsageFetcher: Sendable {
             throw DoubaoUsageError.missingCredentials
         }
 
-        var lastError: Error?
-        for model in self.probeModels {
-            do {
-                let result = try await self.probe(apiKey: apiKey, model: model, transport: transport)
-                guard result.hasAmbiguousZeroRemaining else {
-                    return result.snapshot
-                }
-
-                return try await self.confirmAmbiguousZeroRemaining(
-                    initial: result,
-                    apiKey: apiKey,
-                    model: model,
-                    transport: transport)
-            } catch let error as DoubaoUsageError {
-                if case let .apiError(code, _) = error, code == 404 || code == 403 {
-                    Self.log.debug("Doubao probe model \(model) unavailable (\(code)), trying next")
-                    lastError = error
-                    continue
-                }
-                throw error
-            }
+        // The Coding Plan alias follows the account's configured model as individual IDs retire.
+        let model = "ark-code-latest"
+        let result = try await self.probe(apiKey: apiKey, model: model, transport: transport)
+        guard result.hasAmbiguousZeroRemaining else {
+            return result.snapshot
         }
-        throw lastError ?? DoubaoUsageError.apiError(0, "All probe models failed")
+        return try await self.confirmAmbiguousZeroRemaining(
+            initial: result,
+            apiKey: apiKey,
+            model: model,
+            transport: transport)
     }
 
     public static func fetchCodingPlanUsage(

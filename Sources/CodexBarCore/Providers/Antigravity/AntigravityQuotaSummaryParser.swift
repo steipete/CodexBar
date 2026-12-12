@@ -33,10 +33,18 @@ extension AntigravityStatusProbe {
         let decoder = JSONDecoder()
         decoder.keyDecodingStrategy = .convertFromSnakeCase
         let report = try decoder.decode(QuotaSummaryCLIReport.self, from: data)
-        guard report.status == "SUCCESS", report.command.name == "usage" else {
-            throw AntigravityStatusProbeError.parseFailed("Unsuccessful CLI usage report")
+        let snapshot: AntigravityStatusSnapshot
+        if let command = report.command {
+            guard report.status == "SUCCESS", command.name == "usage" else {
+                throw AntigravityStatusProbeError.parseFailed("Unsuccessful CLI usage report")
+            }
+            snapshot = try Self.quotaSummarySnapshot(command.data)
+        } else {
+            guard report.status == nil else {
+                throw AntigravityStatusProbeError.parseFailed("Missing CLI usage command")
+            }
+            snapshot = try decoder.decode(AntigravityQuotaSummaryResponse.self, from: data).snapshot()
         }
-        let snapshot = try Self.quotaSummarySnapshot(report.command.data)
         guard snapshot.hasKnownQuotaSummary else {
             throw AntigravityStatusProbeError.parseFailed("CLI usage report has no known quota")
         }
@@ -92,8 +100,8 @@ extension AntigravityStatusProbe {
 }
 
 private struct QuotaSummaryCLIReport: Decodable {
-    let status: String
-    let command: Command
+    let status: String?
+    let command: Command?
 
     struct Command: Decodable {
         let name: String

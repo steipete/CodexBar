@@ -183,6 +183,7 @@ enum CostUsageScanner {
         /// provenance-labelled regardless.
         var includeOpenCodeLocalHistory = false
         var claudeProjectsRoots: [URL]?
+        var claudeCostDeclarations: [ClaudeCostDeclaration] = []
         var cacheRoot: URL?
         var codexTraceDatabaseURL: URL?
         var codexScanBudgetForTesting: CodexScanBudget?
@@ -1109,92 +1110,109 @@ enum CostUsageScanner {
 
     final class CodexCanonicalProjectPathResolver {
         private var cache: [String: String] = [:]
-        private let homeCodexWorktreesPrefix: String
+        private let homeDirectory: String
+        private let fileManager: FileManager
 
-        init(homeDirectory: URL = FileManager.default.homeDirectoryForCurrentUser) {
-            // Provider-specific by design: Codex worktree sessions canonicalize to their source project path.
-            self.homeCodexWorktreesPrefix = homeDirectory
-                .appendingPathComponent(".codex/worktrees", isDirectory: true)
-                .standardizedFileURL
-                .path
+        init(
+            homeDirectory: URL = FileManager.default.homeDirectoryForCurrentUser,
+            fileManager: FileManager = .default)
+        {
+            self.homeDirectory = homeDirectory.path
+            self.fileManager = fileManager
         }
 
         func canonicalProjectPath(for projectPath: String?) -> String? {
             guard let projectPath else { return nil }
-            if let cached = self.cache[projectPath] {
-                return cached
-            }
+            if let cached = self.cache[projectPath] { return cached }
             let resolved = self.resolveCanonicalProjectPath(projectPath) ?? projectPath
             self.cache[projectPath] = resolved
             return resolved
         }
 
         private func resolveCanonicalProjectPath(_ projectPath: String) -> String? {
-            var isDirectory: ObjCBool = false
-            guard FileManager.default.fileExists(atPath: projectPath, isDirectory: &isDirectory),
-                  isDirectory.boolValue
+            guard let path = self.safePath(projectPath),
+                  path.type == .typeDirectory
             else { return nil }
-            guard let output = self.gitWorktreeList(projectPath: projectPath) else { return nil }
-            let worktrees = output
-                .split(separator: "\n")
-                .compactMap { line -> String? in
-                    guard line.hasPrefix("worktree ") else { return nil }
-                    let rawPath = line.dropFirst("worktree ".count)
-                    return Self.standardizedAbsolutePath(String(rawPath))
+            var directory = path.path
+            while directory != "/" {
+                let gitFile = directory + "/.git"
+                if let attributes = try? self.fileManager.attributesOfItem(atPath: gitFile),
+                   let type = attributes[.type] as? FileAttributeType
+                {
+                    if type == .typeDirectory { return self.projectRoot(directory) }
+                    // Do not follow .git symlinks or read their targets.
+                    guard type == .typeRegular, (attributes[.size] as? NSNumber)?.intValue ?? 65537 <= 65536,
+                          let data = self.fileManager.contents(atPath: gitFile), data.count <= 65536,
+                          let text = String(data: data, encoding: .utf8), text.hasPrefix("gitdir: ")
+                    else { return nil }
+                    let target = text.dropFirst(8).trimmingCharacters(in: .whitespacesAndNewlines)
+                    let gitDir = Self.lexicalPath(target.hasPrefix("/") ? target : directory + "/" + target)
+                    // The pointer is sufficient; neither git nor a stat may follow it into a protected folder.
+                    guard let range = gitDir.range(of: "/.git/worktrees/", options: .backwards) else { return nil }
+                    return self.projectRoot(String(gitDir[..<range.lowerBound]))
                 }
-            guard !worktrees.isEmpty else { return nil }
-            return worktrees.first { !self.isEphemeralWorktreePath($0) }
-        }
-
-        private func gitWorktreeList(projectPath: String) -> String? {
-            let process = Process()
-            process.environment = TTYCommandRunner.enrichedEnvironment()
-            process.executableURL = URL(fileURLWithPath: "/usr/bin/env")
-            process.arguments = ["git", "-C", projectPath, "worktree", "list", "--porcelain"]
-
-            let outputPipe = Pipe()
-            let errorPipe = Pipe()
-            process.standardOutput = outputPipe
-            process.standardError = errorPipe
-            let outputCapture = ProcessPipeCapture(pipe: outputPipe)
-            let errorCapture = ProcessPipeCapture(pipe: errorPipe)
-
-            let semaphore = DispatchSemaphore(value: 0)
-            process.terminationHandler = { _ in semaphore.signal() }
-            do {
-                try process.run()
-            } catch {
-                return nil
+                directory = (directory as NSString).deletingLastPathComponent
             }
-            defer { ProcessExitRelease.afterExit(process) }
-            outputCapture.start()
-            errorCapture.start()
+            return nil
+        }
 
-            if semaphore.wait(timeout: .now() + .seconds(1)) == .timedOut {
-                process.terminate()
-                outputCapture.stop()
-                errorCapture.stop()
-                return nil
+        private func safePath(_ rawPath: String, remainingLinks: Int = 32) -> (path: String, type: FileAttributeType)? {
+            guard rawPath.hasPrefix("/"), remainingLinks > 0 else { return nil }
+            let path = Self.lexicalPath(rawPath)
+            guard !self.isPrivacyProtected(path) else { return nil }
+            let components = path.split(separator: "/")
+            var current = ""
+            var type = FileAttributeType.typeDirectory
+            for (index, component) in components.enumerated() {
+                current += "/" + component
+                guard !self.isPrivacyProtected(current),
+                      let attributes = try? self.fileManager.attributesOfItem(atPath: current),
+                      let entryType = attributes[.type] as? FileAttributeType
+                else { return nil }
+                type = entryType
+                if type == .typeSymbolicLink {
+                    guard let target = try? self.fileManager.destinationOfSymbolicLink(atPath: current)
+                    else { return nil }
+                    let parent = (current as NSString).deletingLastPathComponent
+                    let absolute = target.hasPrefix("/") ? target : parent + "/" + target
+                    let suffix = components.dropFirst(index + 1).joined(separator: "/")
+                    return self.safePath(absolute + "/" + suffix, remainingLinks: remainingLinks - 1)
+                }
+                if index < components.count - 1, type != .typeDirectory { return nil }
             }
-            let data = outputCapture.finishSynchronously(timeout: 0.1)
-            errorCapture.stop()
-            guard process.terminationStatus == 0 else { return nil }
-            return String(data: data, encoding: .utf8)
+            return (path, type)
         }
 
-        private func isEphemeralWorktreePath(_ path: String) -> Bool {
-            path == self.homeCodexWorktreesPrefix
-                || path.hasPrefix(self.homeCodexWorktreesPrefix + "/")
-                || path.hasSuffix("/.codex/worktrees")
-                || path.contains("/.codex/worktrees/")
-                || path == "/private/tmp"
-                || path.hasPrefix("/private/tmp/")
+        private func isPrivacyProtected(_ path: String) -> Bool {
+            let roots = ["Desktop", "Documents", "Downloads", "Library/Mobile Documents", "Library/CloudStorage"]
+                .map { self.homeDirectory + "/" + $0 } + ["/Volumes"]
+            /// macOS commonly uses case-insensitive volumes. Comparing strings must not probe those volumes.
+            func comparisonPath(_ value: String) -> String {
+                let value = value.lowercased()
+                let dataVolume = "/system/volumes/data"
+                return value.hasPrefix(dataVolume + "/") ? String(value.dropFirst(dataVolume.count)) : value
+            }
+            let candidate = comparisonPath(path)
+            return roots.contains { candidate == comparisonPath($0) || candidate.hasPrefix(comparisonPath($0) + "/") }
         }
 
-        private static func standardizedAbsolutePath(_ path: String) -> String? {
-            let expanded = (path as NSString).expandingTildeInPath
-            guard expanded.hasPrefix("/") else { return nil }
-            return URL(fileURLWithPath: expanded, isDirectory: true).standardizedFileURL.path
+        private func projectRoot(_ path: String) -> String? {
+            guard !path.contains("/.codex/worktrees/"), !path.hasSuffix("/.codex/worktrees"),
+                  path != "/private/tmp", !path.hasPrefix("/private/tmp/")
+            else { return nil }
+            return path.hasPrefix("/private/var/") ? String(path.dropFirst("/private".count)) : path
+        }
+
+        private static func lexicalPath(_ path: String) -> String {
+            var parts: [Substring] = []
+            for part in path.split(separator: "/") {
+                if part == ".." {
+                    if !parts.isEmpty { parts.removeLast() }
+                } else if part != "." {
+                    parts.append(part)
+                }
+            }
+            return "/" + parts.joined(separator: "/")
         }
     }
 
@@ -2169,6 +2187,7 @@ enum CostUsageScanner {
         let costNanos: Int
         let costPriced: Bool?
         var isIncomplete: Bool?
+        var cacheCreateUnknown: Int?
         var isVertexAI: Bool?
     }
 
@@ -2348,6 +2367,7 @@ enum CostUsageScanner {
                 CostUsageDayRange.isInRange(dayKey: $0, since: range.scanSinceKey, until: range.scanUntilKey)
             }
             guard hasRelevantDay || usage.hasBufferedCodexForkRetryLines || usage.hasPendingCodexScanWork
+                || !usage.hasCurrentCodexParser
             else { return nil }
             guard FileManager.default.fileExists(atPath: path) else { return nil }
             let fileURL = URL(fileURLWithPath: path)
@@ -3883,8 +3903,11 @@ enum CostUsageScanner {
 
         let cachedTokens = Self.codexBareUsageInt(
             usage, keys: ["cached_input_tokens", "cache_read_input_tokens", "cached_tokens"]) ?? 0
-        let billedInput = max(0, inputTokens - cachedTokens)
-        guard billedInput > 0 || outputTokens > 0 || cachedTokens > 0 else { return nil }
+        // Same contract as token_count events: Codex packs store input INCLUDING cached reads, and pricing/total
+        // math treats cached as a subset. Subtracting here double-discounted cached input (#3120 regression).
+        let totalInput = max(0, inputTokens)
+        let cached = min(max(0, cachedTokens), totalInput)
+        guard totalInput > 0 || outputTokens > 0 else { return nil }
 
         func modelEvidence(_ container: [String: Any]?) -> String? {
             Self.codexModelEvidence(container?["model"] as? String)
@@ -3893,8 +3916,8 @@ enum CostUsageScanner {
 
         return (
             CostUsageCodexTotals(
-                input: billedInput,
-                cached: cachedTokens,
+                input: totalInput,
+                cached: cached,
                 output: outputTokens,
                 reasoning: nil),
             modelEvidence(obj) ?? (obj["data"] as? [String: Any]).flatMap(modelEvidence))
@@ -4512,7 +4535,7 @@ enum CostUsageScanner {
 
         /// Counts one-shot codex exec / headless rollout rows whose usage object is not wrapped in the
         /// interactive event_msg/token_count envelope. Tokscale parity: accept OpenAI and completion-style
-        /// aliases, subtract cached input from billed input, and fall back to the last accepted timestamp
+        /// aliases, keep cached input as a subset of input, and fall back to the last accepted timestamp
         /// so timestamp-less responses remain attributable to the active day.
         func handleBareUsage(
             totals: CostUsageCodexTotals,
@@ -4522,7 +4545,8 @@ enum CostUsageScanner {
         {
             let resolvedTimestamp = timestamp ?? lastAcceptedTokenTimestamp
             guard let dayKey = resolvedTimestamp.flatMap({
-                Self.dayKeyFromTimestamp($0) ?? Self.dayKeyFromParsedISO($0)
+                Self.dayKeyFromTimestamp($0, calendar: range.calendar)
+                    ?? Self.dayKeyFromParsedISO($0, calendar: range.calendar)
             }) else { return false }
 
             // A counted request between two observations means they are not adjacent mirrors.
@@ -5607,6 +5631,7 @@ enum CostUsageScanner {
         let metadata = Self.codexFileMetadata(fileURL: fileURL)
         if context.sourceRowRecoveryPathKeys.contains(Self.codexPathKey(fileURL))
             || cache.files[metadata.path]?.codexPendingSourcePricing != nil
+            || cache.files[metadata.path]?.hasCurrentCodexParser == false
         {
             guard metadata.fileId != nil, FileManager.default.isReadableFile(atPath: metadata.path) else {
                 state.deferredCachePaths.insert(metadata.path)
@@ -5791,8 +5816,13 @@ enum CostUsageScanner {
                 : nil
         })
         let needsPricingMetadataMigration = !pricingMetadataMigrationPathKeys.isEmpty
-        let eventWhitespaceMigrationPathKeys = Set(cache.files.compactMap { path, usage in
-            usage.hasCurrentCodexParser ? nil : Self.codexPathKey(URL(fileURLWithPath: path))
+        let eventWhitespaceMigrationPathKeys = Set(cache.files.compactMap { path, usage -> String? in
+            // Retained history can outlive the rollout. It still needs migration if the source
+            // comes back, but cannot make every warm refresh bypass the debounce while missing.
+            guard !usage.hasCurrentCodexParser,
+                  options.forceRescan || rootsChanged || FileManager.default.isReadableFile(atPath: path)
+            else { return nil }
+            return Self.codexPathKey(URL(fileURLWithPath: path))
         })
         let needsProjectMetadataMigration = cache.codexProjectMetadataVersion != Self.codexProjectMetadataVersion
         let modelsDevLoad = ModelsDevCache.load(now: now, cacheRoot: options.cacheRoot)
@@ -6021,6 +6051,13 @@ enum CostUsageScanner {
         }
     }
 
+    private static func hasRunnableCodexScanWork(cache: CostUsageCache) -> Bool {
+        cache.files.contains { path, usage in
+            usage.hasPendingCodexScanWork
+                && (usage.hasCurrentCodexParser || FileManager.default.isReadableFile(atPath: path))
+        }
+    }
+
     private static func codexPreviousReportCandidate(
         cache: CostUsageCache,
         range: CostUsageDayRange,
@@ -6028,7 +6065,7 @@ enum CostUsageScanner {
         options: Options) -> CostUsageCodexPreviousReport?
     {
         let currentScanIsPending = cache.codexScanCatchUpPending == true
-            || cache.files.values.contains(where: \.hasPendingCodexScanWork)
+            || Self.hasRunnableCodexScanWork(cache: cache)
         if currentScanIsPending,
            let previous = self.codexPreviousReport(
                cache: cache,
@@ -6123,17 +6160,37 @@ enum CostUsageScanner {
         // Timed warm refreshes can become catch-up work too. Keep their actual discovery range
         // compatible with retained coverage, so a wider caller can resume instead of reseeding it.
         let roots = Self.codexSessionsRoots(options: options)
+        let rootsFingerprint = Self.codexRootsFingerprint(roots)
+        if cache.roots != rootsFingerprint {
+            let unchangedRoots = rootsFingerprint.keys.filter { cache.roots?[$0] != nil }
+                .map { URL(fileURLWithPath: $0, isDirectory: true) }
+            for (path, usage) in cache.files where usage.codexArchived != true {
+                let fileURL = URL(fileURLWithPath: path)
+                if Self.isWithinCodexRoots(fileURL: fileURL, roots: unchangedRoots),
+                   Self.codexPathKey(fileURL) == Self.codexResolvedPath(fileURL)
+                   || (usage.codexScanFileId != nil
+                       && usage.codexScanFileId == Self.codexFileMetadata(fileURL: fileURL).fileId)
+                { continue }
+                Self.dropCachedCodexFile(path: path, cached: usage, cache: &cache)
+                history.removeHistory(path: path)
+            }
+        }
         let hasTimeLimit = options.codexScanBudgetForTesting?.hasTimeLimit
             ?? ((options.maxCodexScanDurationPerRefresh ?? 0) > 0)
+        let preserveRootCoverage = cache.roots != rootsFingerprint
+            && rootsFingerprint.keys.contains { cache.roots?[$0] != nil }
         // Keep the full window until legacy and partially parsed files finish, even after their marker changes.
-        let unfinishedScanStart = cache.roots == Self.codexRootsFingerprint(roots)
-            && cache.files.values.contains { !$0.hasCurrentCodexParser || $0.codexScanComplete == false }
+        let unfinishedScanStart = cache.roots == rootsFingerprint
+            && cache.files.contains { path, usage in
+                (!usage.hasCurrentCodexParser || usage.codexScanComplete == false)
+                    && (usage.hasCurrentCodexParser || FileManager.default.isReadableFile(atPath: path))
+            }
             ? cache.scanSinceKey : nil
         var retainedScanStart: String? = if let pending = cache.codexActiveLookbackState,
                                             pending.rootPaths == roots.map(Self.codexResolvedPath).sorted()
         {
             pending.scanSinceKey
-        } else if hasTimeLimit, cache.roots == Self.codexRootsFingerprint(roots) {
+        } else if (hasTimeLimit && cache.roots == rootsFingerprint) || preserveRootCoverage {
             cache.scanSinceKey
         } else {
             nil
@@ -6143,7 +6200,8 @@ enum CostUsageScanner {
         }
         let scanRange: CostUsageDayRange = if !options.forceRescan,
                                               cache.timeZoneIdentifier == range.calendar.timeZone.identifier,
-                                              cache.scanUntilKey == range.scanUntilKey || unfinishedScanStart != nil,
+                                              cache.scanUntilKey == range.scanUntilKey || unfinishedScanStart != nil
+                                              || preserveRootCoverage || cache.codexActiveLookbackState != nil,
                                               let retainedScanStart
         {
             range.retainingScanWindow(
@@ -6226,14 +6284,18 @@ enum CostUsageScanner {
                 && (scanBudget.hasTimeLimit || scanBudget.maxFileBytes > 0 || scanBudget.maxBytesPerRefresh > 0)
                 && ((scanBudget.hasTimeLimit && cache.files.isEmpty)
                     || cache.codexScanCatchUpPending == true
-                    || cache.files.values.contains(where: \.hasPendingCodexScanWork)
+                    || Self.hasRunnableCodexScanWork(cache: cache)
                     || cache.codexActiveLookbackState != nil
                     || plan.requiresCacheWideFileReprocessing)
             let shouldPageDiscovery = scanBudget.hasTimeLimit && shouldBoundCatchUp && !isExactInventoryProofPass
             if shouldBoundCatchUp, !scanBudget.hasTimeLimit || activeLookbackStateWasReset {
                 Self.appendCodexActiveLookbackPaths(
-                    cache.files.keys.sorted().filter { cache.files[$0]?.hasPendingCodexScanWork == true }
-                        .map { URL(fileURLWithPath: $0) },
+                    cache.files.keys.sorted().filter {
+                        cache.files[$0]?.hasPendingCodexScanWork == true
+                            && (cache.files[$0]?.hasCurrentCodexParser == true
+                                || FileManager.default.isReadableFile(atPath: $0))
+                    }
+                    .map { URL(fileURLWithPath: $0) },
                     state: &activeLookbackState)
             }
             let migrationQueueOwnsCachedPaths = plan.requiresCacheWideFileReprocessing
@@ -6535,13 +6597,16 @@ enum CostUsageScanner {
 
             let shouldDropAllUnscannedFiles = options.forceRescan || plan.rootsChanged || cache.files.isEmpty
                 || plan.needsProjectMetadataMigration
+            let preserveMissingStaleFiles = !options.forceRescan
             if !shouldPageDiscovery {
                 for key in cache.files.keys
                     where !filePathsInScan.contains(Self.codexPathKey(URL(fileURLWithPath: key)))
                 {
                     guard let old = cache.files[key], old.codexArchived != true else { continue }
-                    if plan.preserveUnavailableHistoryDuringRecovery,
-                       !FileManager.default.fileExists(atPath: key) { continue }
+                    if plan.preserveUnavailableHistoryDuringRecovery
+                        || (preserveMissingStaleFiles && !old.hasCurrentCodexParser
+                            && Self.isWithinCodexRoots(fileURL: URL(fileURLWithPath: key), roots: plan.roots)),
+                        !FileManager.default.fileExists(atPath: key) { continue }
                     let shouldDrop = shouldDropAllUnscannedFiles ||
                         old.touchesCodexScanWindow(
                             sinceKey: range.scanSinceKey,
@@ -6562,7 +6627,10 @@ enum CostUsageScanner {
                         calendar: range.calendar)
                     else { continue }
                     guard FileManager.default.fileExists(atPath: key) else {
-                        if plan.preserveUnavailableHistoryDuringRecovery { continue }
+                        if plan.preserveUnavailableHistoryDuringRecovery
+                            || (preserveMissingStaleFiles && !old.hasCurrentCodexParser
+                                && Self.isWithinCodexRoots(fileURL: URL(fileURLWithPath: key), roots: plan.roots))
+                        { continue }
                         Self.applyFileDays(cache: &cache, fileDays: old.days, sign: -1)
                         cache.files.removeValue(forKey: key)
                         continue
@@ -6628,7 +6696,7 @@ enum CostUsageScanner {
             cache.codexSessionDiscovery = fileIndex.persistedState
             let catchUpPending = !canValidateExactInventory
                 || scanProgress.completedFiles < scanProgress.totalFiles
-                || cache.files.values.contains(where: \.hasPendingCodexScanWork)
+                || Self.hasRunnableCodexScanWork(cache: cache)
             cache.codexScanCatchUpPending = catchUpPending
             cache.codexPreviousReport = catchUpPending ? previousReport : nil
             if plan.inspectedPriorityTurns {

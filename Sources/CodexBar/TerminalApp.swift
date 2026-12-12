@@ -8,6 +8,7 @@ enum TerminalApp: String, CaseIterable, Identifiable {
     case terminal
     case iTerm
     case ghostty
+    case rex
     /// Provider-specific by design: "warp" is a terminal app here, not the Warp usage provider.
     case warp
 
@@ -20,6 +21,7 @@ enum TerminalApp: String, CaseIterable, Identifiable {
         case .terminal: "Terminal"
         case .iTerm: "iTerm"
         case .ghostty: "Ghostty"
+        case .rex: "Rex"
         case .warp: "Warp"
         }
     }
@@ -29,12 +31,9 @@ enum TerminalApp: String, CaseIterable, Identifiable {
         case .terminal: "com.apple.Terminal"
         case .iTerm: "com.googlecode.iterm2"
         case .ghostty: "com.mitchellh.ghostty"
+        case .rex: "com.superlogical.rex"
         case .warp: "dev.warp.Warp-Stable"
         }
-    }
-
-    var isInstalled: Bool {
-        self.isInstalled { NSWorkspace.shared.urlForApplication(withBundleIdentifier: $0) }
     }
 
     func isInstalled(applicationURL: (String) -> URL?) -> Bool {
@@ -85,14 +84,6 @@ enum TerminalApp: String, CaseIterable, Identifiable {
         return resized
     }
 
-    static var installed: [Self] {
-        self.installed { NSWorkspace.shared.urlForApplication(withBundleIdentifier: $0) }
-    }
-
-    static func installed(applicationURL: (String) -> URL?) -> [Self] {
-        self.allCases.filter { $0.isInstalled(applicationURL: applicationURL) }
-    }
-
     static func pickerOptions(selected: Self) -> [Self] {
         self.pickerOptions(selected: selected) { NSWorkspace.shared.urlForApplication(withBundleIdentifier: $0) }
     }
@@ -129,6 +120,13 @@ enum TerminalApp: String, CaseIterable, Identifiable {
             tell application "Ghostty"
                 activate
                 new window with configuration {initial input:"\(escaped)" & linefeed}
+            end tell
+            """
+        case .rex:
+            // Rex creates the session on this Mac when no host is specified.
+            """
+            tell application id "\(self.bundleIdentifier)"
+                new session running "\(escaped)"
             end tell
             """
         // Provider-specific by design: Warp's terminal app uses its URI scheme instead of AppleScript.

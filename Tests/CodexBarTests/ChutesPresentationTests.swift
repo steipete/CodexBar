@@ -80,40 +80,6 @@ struct ChutesPresentationTests {
         #expect(!output.contains("Resets 250/1000 credits"))
     }
 
-    @Test
-    func `native menu keeps quota detail separate from reset text`() {
-        let settings = testSettingsStore(
-            suiteName: "ChutesPresentationTests-native-menu",
-            userDefaults: InMemoryUserDefaults())
-        settings.statusChecksEnabled = false
-
-        let store = UsageStore(
-            fetcher: UsageFetcher(environment: [:]),
-            browserDetection: BrowserDetection(cacheTTL: 0),
-            settings: settings)
-        store._setSnapshotForTesting(Self.snapshot(now: Date()), provider: .chutes)
-
-        let descriptor = MenuDescriptor.build(
-            provider: .chutes,
-            store: store,
-            settings: settings,
-            account: AccountInfo(email: nil, plan: nil),
-            updateReady: false,
-            includeContextualActions: false)
-        let textLines = descriptor.sections
-            .flatMap(\.entries)
-            .compactMap { entry -> String? in
-                guard case let .text(text, _) = entry else { return nil }
-                return text
-            }
-
-        #expect(textLines.contains("40/100 requests"))
-        #expect(textLines.contains("250/1000 credits"))
-        #expect(textLines.contains { $0.hasPrefix("Resets") })
-        #expect(!textLines.contains { $0.contains("Resets 40/100 requests") })
-        #expect(!textLines.contains { $0.contains("Resets 250/1000 credits") })
-    }
-
     private static func snapshot(now: Date) -> UsageSnapshot {
         UsageSnapshot(
             primary: RateWindow(

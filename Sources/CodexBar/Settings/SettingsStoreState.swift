@@ -94,7 +94,7 @@ struct SettingsDefaultsState {
     var mergedOverviewLayoutRaw: String
     var mergedOverviewAllAccounts: Bool
     var switcherShowsIcons: Bool
-    var mergeIconsStacked: Bool
+    var mergedIconDisplayStyleRaw: String
     var mergeIconStackedTopProviderRaw: String?
     var mergeIconStackedBottomProviderRaw: String?
     var mergedMenuLastSelectedWasOverview: Bool
@@ -102,6 +102,7 @@ struct SettingsDefaultsState {
     var selectedMenuProviderRaw: String?
     var providerDetectionCompleted: Bool
     var providersSortedAlphabetically: Bool
+    var providersSortedByWeeklyReset: Bool
     var providersEnabledOnly: Bool
     var appLanguageRaw: String?
     var terminalAppRaw: String?

@@ -4,6 +4,21 @@ import Testing
 
 struct ProviderFetchErrorTests {
     @Test
+    func `default strategy policy attempts the fetch and stops at its error`() async {
+        let pipeline = ProviderFetchPipeline(resolveStrategies: { _ in
+            [DefaultPolicyFixtureStrategy(), TerminalFixtureStrategy(id: "unreachable", error: nil)]
+        })
+        let outcome = await pipeline.fetch(context: Self.context(), provider: .neuralwatt)
+        guard case let .failure(error) = outcome.result else {
+            Issue.record("Expected the first strategy's failure")
+            return
+        }
+        #expect(error as? TerminalFixtureFailure == .first)
+        #expect(outcome.attempts.count == 1)
+        #expect(outcome.attempts.first?.wasAvailable == true)
+    }
+
+    @Test
     func `missing kiro strategy explains cli requirement`() {
         let message = ProviderFetchError.noAvailableStrategy(.kiro).localizedDescription
 
@@ -156,6 +171,15 @@ struct ProviderFetchErrorTests {
             fetcher: UsageFetcher(environment: [:]),
             claudeFetcher: ClaudeUsageFetcher(browserDetection: browserDetection),
             browserDetection: browserDetection)
+    }
+}
+
+private struct DefaultPolicyFixtureStrategy: ProviderFetchStrategy {
+    let id = "default-policy"
+    let kind: ProviderFetchKind = .apiToken
+
+    func fetch(_: ProviderFetchContext) async throws -> ProviderFetchResult {
+        throw TerminalFixtureFailure.first
     }
 }
 

@@ -150,7 +150,7 @@ public struct OneConsoleSECTokenResolver: Sendable {
         return nil
     }
 
-    private static func firstMatchGroup(pattern: String, in text: String) -> String? {
+    static func firstMatchGroup(pattern: String, in text: String) -> String? {
         guard let regex = try? NSRegularExpression(pattern: pattern, options: []) else {
             return nil
         }

@@ -57,9 +57,7 @@ extension SettingsStore {
         let geminiConfigured = FileManager.default.fileExists(
             atPath: FileManager.default.homeDirectoryForCurrentUser
                 .appendingPathComponent(".gemini/oauth_creds.json").path)
-        let antigravityRunning = await AntigravityStatusProbe.isRunning()
-        let antigravityLoggedIn = FileManager.default.fileExists(
-            atPath: AntigravityOAuthCredentialsStore().fileURL.path)
+        let antigravityAvailable = BinaryLocator.resolveAntigravityBinary() != nil
         let logger = CodexBarLog.logger(LogCategories.providerDetection)
 
         let enabledProviders = ProviderDetectionPolicy.enabledProviders(signals: .init(
@@ -68,7 +66,7 @@ extension SettingsStore {
             claudeDesktopInstalled: claudeDesktopInstalled,
             geminiCLIInstalled: geminiCLIInstalled,
             geminiConfigured: geminiConfigured,
-            antigravityAvailable: antigravityRunning || antigravityLoggedIn))
+            antigravityAvailable: antigravityAvailable))
 
         logger.info(
             "Provider detection results",
@@ -78,8 +76,7 @@ extension SettingsStore {
                 "claudeDesktopInstalled": claudeDesktopInstalled ? "1" : "0",
                 "geminiCLIInstalled": geminiCLIInstalled ? "1" : "0",
                 "geminiConfigured": geminiConfigured ? "1" : "0",
-                "antigravityRunning": antigravityRunning ? "1" : "0",
-                "antigravityLoggedIn": antigravityLoggedIn ? "1" : "0",
+                "antigravityAvailable": antigravityAvailable ? "1" : "0",
             ])
         logger.info(
             "Provider detection enablement",
