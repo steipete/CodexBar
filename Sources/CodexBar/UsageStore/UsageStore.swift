@@ -163,6 +163,7 @@ final class UsageStore {
     var tokenAccountLiveStateProviders: Set<ProviderInstanceID> = []
     var codexAccountSnapshots: [CodexAccountUsageSnapshot] = []
     var codexSettingsRefreshingAccountIDs: Set<String> = []
+    @ObservationIgnored var codexAccountRefreshBatch: CodexAccountRefreshBatch?
     var kiloScopeSnapshots: [KiloScopeSnapshot] = []
     var claudeSwapAccountSnapshots: [ProviderAccountUsageSnapshot] = []
     var claudeSwapLastRefreshAt: Date?
@@ -755,6 +756,7 @@ final class UsageStore {
     @discardableResult
     func runRefresh(
         enrichmentMode: RefreshEnrichmentMode = .automatic,
+        includeOverviewAccounts: Bool = false,
         startupConnectivityRetryAttempt: Int?,
         coalesceProviderRefreshesOverride: Bool? = nil,
         waitForRefreshAvailability: Bool = false) async -> Bool
@@ -809,10 +811,16 @@ final class UsageStore {
                         continue
                     }
                     group.addTask {
-                        await self.refreshProvider(
-                            provider,
-                            coalesceIfRefreshing: coalesceProviderRefreshesOverride ??
-                                (ProviderInteractionContext.current == .background))
+                        let coalesce = coalesceProviderRefreshesOverride ??
+                            (ProviderInteractionContext.current == .background)
+                        if includeOverviewAccounts {
+                            await self.refreshProviderIncludingOverviewAccounts(
+                                provider,
+                                coalesceIfRefreshing: coalesce,
+                                includeOverviewAccounts: true)
+                        } else {
+                            await self.refreshProvider(provider, coalesceIfRefreshing: coalesce)
+                        }
                     }
                     if availableRefreshProviders.contains(provider.instanceID) {
                         group.addTask { await self.refreshProviderStatus(provider) }

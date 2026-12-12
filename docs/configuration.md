@@ -401,7 +401,9 @@ current account source stays in use: claude-swap/tcr, managed Codex accounts, or
 independently of the provider tab’s stacked/segmented layout. The six-provider cap, provider order, and
 Overview selection still apply to providers before expansion; account rows do not use extra provider
 slots. Rows keep each account’s cached usage and errors; missing usage stays unavailable instead of
-borrowing another account’s quota. The setting adds no fetches and does not change refresh limits.
+borrowing another account’s quota. When Codex is included in Overview, explicit global refresh and **Refresh when the
+menu opens** visit every visible Codex account in batches of up to six. Periodic refresh and ordinary retries keep the
+existing account-tab/widget scope.
 Clicking a row opens its provider tab without selecting another credential. The local additive defaults
 key is `mergedOverviewAllAccounts`; older versions ignore it.
 
