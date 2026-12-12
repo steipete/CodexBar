@@ -421,21 +421,6 @@ extension CodexBarCLI {
         }
     }
 
-    static func printAntigravityPlanInfo(_ info: AntigravityPlanInfoSummary) {
-        let fields: [(String, String?)] = [
-            ("planName", info.planName),
-            ("planDisplayName", info.planDisplayName),
-            ("displayName", info.displayName),
-            ("productName", info.productName),
-            ("planShortName", info.planShortName),
-        ]
-        self.writeStderr("Antigravity plan info:\n")
-        for (label, value) in fields {
-            guard let value, !value.isEmpty else { continue }
-            self.writeStderr("  \(label): \(value)\n")
-        }
-    }
-
     static func loadConfig(output: CLIOutputPreferences) -> CodexBarConfig {
         let store = CodexBarConfigStore()
         do {

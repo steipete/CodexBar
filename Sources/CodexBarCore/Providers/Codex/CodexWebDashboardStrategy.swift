@@ -130,34 +130,6 @@ private struct OpenAIWebOptions {
     let verbose: Bool
 }
 
-@MainActor
-private final class WebLogBuffer {
-    private var lines: [String] = []
-    private let maxCount: Int
-    private let verbose: Bool
-    /// Provider-specific by design: The Codex dashboard strategy logs its OpenAI web integration separately.
-    private let logger = CodexBarLog.logger(LogCategories.provider(.openai, scope: "web"))
-
-    init(maxCount: Int = 300, verbose: Bool) {
-        self.maxCount = maxCount
-        self.verbose = verbose
-    }
-
-    func append(_ line: String) {
-        self.lines.append(line)
-        if self.lines.count > self.maxCount {
-            self.lines.removeFirst(self.lines.count - self.maxCount)
-        }
-        if self.verbose {
-            self.logger.verbose(line)
-        }
-    }
-
-    func snapshot() -> [String] {
-        self.lines
-    }
-}
-
 extension CodexWebDashboardStrategy {
     @MainActor
     fileprivate static func fetchOpenAIWebCodex(
@@ -165,9 +137,12 @@ extension CodexWebDashboardStrategy {
         options: OpenAIWebOptions,
         browserDetection: BrowserDetection) async throws -> OpenAIWebCodexResult
     {
-        let logger = WebLogBuffer(verbose: options.verbose)
+        // Provider-specific by design: The Codex dashboard strategy logs its OpenAI web integration separately.
+        let logger = CodexBarLog.logger(LogCategories.provider(.openai, scope: "web"))
         let log: @MainActor (String) -> Void = { line in
-            logger.append(line)
+            if options.verbose {
+                logger.verbose(line)
+            }
         }
         do {
             let result = try await Self.fetchOpenAIWebDashboard(

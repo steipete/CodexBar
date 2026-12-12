@@ -944,9 +944,6 @@ extension UsageStore {
             },
             costUsageHistoryDays: self.settings.costUsageHistoryDays,
             claudeOwnerCLIRecoveryOnly: claudeOwnerCLIRecoveryOnly,
-            persistsCLISessions: true,
-            persistentCLISessionIdleWindow: ProviderRegistry.persistentCLISessionIdleWindow(
-                refreshInterval: self.normalRefreshIntervalForHeuristics()),
             resolvedCLIVersion: self.version(for: provider))
     }
 

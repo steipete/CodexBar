@@ -462,7 +462,7 @@
 "merge_icons_title" = "Combinar iconas";
 "merge_icons_subtitle" = "Usa unha única icona na barra de menús cun selector de provedor.";
 "merged_icon_style_title" = "Estilo de icona combinada";
-"merged_icon_style_subtitle" = "O selector percorre os provedores un a un; Amoreado mostra dous provedores á vez, un por fila.";
+"merged_icon_style_subtitle" = "O selector percorre os provedores un a un; Amoreado mostra dous provedores á vez, un por fila. A grade 2×2 mostra ata catro provedores na orde configurada.";
 "merged_icon_style_switcher" = "Selector";
 "merged_icon_style_stacked" = "Amoreado";
 "merge_icon_stacked_top_provider_title" = "Fila superior";

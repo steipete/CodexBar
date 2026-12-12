@@ -13,6 +13,7 @@ extension CostUsageScanner {
         var fragmentEncodes = 0
         var repricedRows = 0
         var normalizationCacheMisses = 0
+        var identifierTrims = 0
         var vertexMetadataWalks = 0
         var claudeLineDecodes = 0
         var claudeCostCalculations = 0
@@ -43,6 +44,7 @@ extension CostUsageScanner {
             case .artifactWrite: self.artifactIO.writes += 1
             case .reprice: self.metrics.repricedRows += 1
             case .normalizationCacheMiss: self.metrics.normalizationCacheMisses += 1
+            case .identifierTrim: self.metrics.identifierTrims += 1
             case .vertexMetadataWalk: self.metrics.vertexMetadataWalks += 1
             case .claudeLineDecode: self.metrics.claudeLineDecodes += 1
             case .claudeCostCalculation: self.metrics.claudeCostCalculations += 1
