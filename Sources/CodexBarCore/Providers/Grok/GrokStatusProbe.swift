@@ -1,3 +1,4 @@
+import CoreFoundation
 import Foundation
 
 enum GrokProductUsageDetails {
@@ -150,8 +151,9 @@ public struct GrokStatusProbe: Sendable {
         return withoutPrefix.isEmpty ? nil : withoutPrefix
     }
 
-    public func fetch(env: [String: String] = ProcessInfo.processInfo.environment) async throws
-        -> GrokUsageSnapshot
+    public func fetch(
+        env: [String: String] = ProcessInfo.processInfo.environment,
+        allowUsageCommandFallback: Bool = true) async throws -> GrokUsageSnapshot
     {
         // Credentials are optional: we still show identity-less state if the user
         // hasn't logged in, with a clear hint via the RPC error.
@@ -172,6 +174,17 @@ public struct GrokStatusProbe: Sendable {
             }
         } catch {
             rpcError = error
+        }
+
+        // The unified CLI dropped `_x.ai/billing`. `grok usage` still reports the quota and
+        // owns its authentication; CodexBar does not write auth.json.
+        if allowUsageCommandFallback, billingAttempted, billing == nil, webBilling == nil,
+           credentials?.isTeamPrincipal != true,
+           Self.isBillingMethodUnavailable(rpcError),
+           let commandUsage = try await Self.usageCommandSnapshot(env: env)
+        {
+            webBilling = commandUsage
+            rpcError = nil
         }
 
         // ACP wallet-only success needs the same bounded quota enrichment as the proxy.
@@ -258,6 +271,39 @@ public struct GrokStatusProbe: Sendable {
             }
             return nil
         }
+    }
+
+    /// Parses `grok usage --json` after ACP billing returns `-32601`.
+    /// A weekly period is explicit, so the window is 10080 minutes rather than inferred from the reset.
+    /// Unknown periods keep only a reported reset; invalid or partial output preserves the RPC error.
+    static func usageCommandSnapshot(env: [String: String]) async throws -> GrokWebBillingSnapshot? {
+        guard let binary = BinaryLocator.resolveGrokBinary(env: env) else { return nil }
+        let result = try? await SubprocessRunner.run(
+            binary: binary,
+            arguments: ["usage", "--json"],
+            environment: env,
+            timeout: 15,
+            maxOutputBytes: 128 * 1024,
+            standardInput: FileHandle.nullDevice,
+            label: "grok-usage")
+        try Task.checkCancellation()
+        guard let data = result?.stdout.data(using: .utf8),
+              let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              (json["status"] as? String) == "ok",
+              let partialFailure = json["partialFailure"], partialFailure is NSNull,
+              let number = json["usedPercent"] as? NSNumber,
+              CFGetTypeID(number) != CFBooleanGetTypeID(),
+              number.doubleValue.isFinite,
+              (0...100).contains(number.doubleValue)
+        else { return nil }
+
+        let percent = number.doubleValue
+        let period = (json["period"] as? String)?.lowercased()
+        return GrokWebBillingSnapshot(
+            usedPercent: percent,
+            resetsAt: ISO8601DateParser.parse(json["resetsAt"] as? String),
+            windowMinutes: period == "weekly" ? 7 * 24 * 60 : nil,
+            subscriptionTier: GrokPlan.displayName(from: json["plan"] as? String))
     }
 
     static func isBillingMethodUnavailable(_ error: Error?) -> Bool {

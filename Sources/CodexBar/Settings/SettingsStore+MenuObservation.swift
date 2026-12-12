@@ -115,7 +115,7 @@ extension SettingsStore {
         _ = self.mergedOverviewLayout
         _ = self.mergedOverviewAllAccounts
         _ = self.switcherShowsIcons
-        _ = self.mergeIconsStacked
+        _ = self.mergedIconDisplayStyle
         _ = self.mergeIconStackedTopProviderRaw
         _ = self.mergeIconStackedBottomProviderRaw
         _ = self.mergedOverviewSelectedProviders

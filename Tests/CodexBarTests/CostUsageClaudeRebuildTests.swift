@@ -14,8 +14,9 @@ struct CostUsageClaudeRebuildTests {
         CostUsageScanner.rebuildClaudeDays(cache: &cache, rows: rows)
         let report = CostUsageScanner.buildClaudeReportFromCache(
             cache: cache, range: Self.range, now: Self.now, modelsDevCacheRoot: env.cacheRoot)
+        #expect(report.data.contains { $0.cacheSavings != nil })
         let digests = try [
-            Self.digest(rows), Self.digest(cache.days), Self.digest(report),
+            Self.digest(rows), Self.digest(cache.days), Self.digest(Self.withoutCacheSavings(report)),
             Self.digest(report.hourly.map(CostUsageCodexPreviousReport.HourlyEntry.init)),
             Self.digest(report.quotaSlices.map(CostUsageCodexPreviousReport.QuotaSlice.init)),
         ]
@@ -94,6 +95,19 @@ struct CostUsageClaudeRebuildTests {
             cache.files["overflow"] = .init(mtimeUnixMs: 0, size: 0, days: [:], claudeRows: [row, row])
         }
         return cache
+    }
+
+    /// Keep the pre-savings goldens pinning all existing totals and projections.
+    static func withoutCacheSavings(_ report: CostUsageDailyReport) -> CostUsageDailyReport {
+        CostUsageDailyReport(
+            data: report.data.map { original in
+                var entry = original
+                entry.cacheSavings = nil
+                return entry
+            },
+            summary: report.summary,
+            hourly: report.hourly,
+            quotaSlices: report.quotaSlices)
     }
 
     private static func digest(_ value: some Encodable) throws -> String {
