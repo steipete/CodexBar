@@ -2,6 +2,7 @@ import Foundation
 import Testing
 @testable import CodexBarCore
 
+@Suite(ClaudeOAuthDefaultsFixtures())
 struct ClaudeWebFetchDeadlineTests {
     @Test
     func `prepaid timeout preserves usage before outer web deadline`() async throws {

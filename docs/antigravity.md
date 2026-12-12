@@ -1,13 +1,64 @@
 ---
-summary: "Antigravity provider notes: OAuth usage, multi-account switching, local LSP probing, and quota parsing."
+summary: "Antigravity quota through the documented agy CLI, opt-in statusLine snapshots, and offline history."
 read_when:
   - Adding or modifying the Antigravity provider
-  - Debugging Antigravity port detection or quota parsing
+  - Debugging documented CLI quota reports or statusLine snapshots
   - Adjusting Antigravity menu labels or model mapping
-  - Working with Antigravity OAuth or account switching
 ---
 
 # Antigravity provider
+
+## Supported quota sources
+
+Auto reads these sources in order:
+
+1. `agy usage --json`, using agy's own signed-in account.
+2. The local CLI statusLine snapshot, if the user has configured the callback below.
+3. The existing offline conversation count. This is history, not measured quota.
+
+Install `agy` v1.5.22 or later (`brew install --cask antigravity-cli`) and run `agy` yourself to sign in.
+CodexBar never starts a login flow. `ANTIGRAVITY_CLI_PATH` can select an executable; an invalid explicit
+path does not fall through to another installation. Older or unrecognized versions show
+“Update agy to v1.5.22 or later”; CodexBar does not fall back to `-p /usage`.
+An offline fallback retains the CLI failure as a safe diagnostic.
+
+[Google's usage documentation](https://antigravity.google/docs/cli/commands/usage/) documents
+`agy usage --json` for scripts from v1.5.22 and says its output matches `agy -p "/usage"`.
+The command is unavailable with Gemini API-key authentication. The quota parser accepts the established
+successful `command.name: "usage"` / `command.data.groups` report and a direct `groups` payload, with
+snake-case or camel-case quota fields. Unknown or disabled allowances remain unavailable.
+Google does not document an approved third-party polling interval; CodexBar retains its existing refresh cadence.
+
+The command runs with closed stdin in a private temporary working directory, with a 90-second timeout,
+a 1 MiB output limit, cancellation and descendant cleanup. Per-child `AGY_CLI_DISABLE_AUTO_UPDATE=true`
+disables automatic CLI updates. Browser-launch guards prevent a signed-out refresh from opening a login browser.
+Raw subprocess diagnostics are classified rather than displayed, so they cannot expose account URLs or stderr.
+No model prompts, internal RPCs, quota-server/CSRF discovery, managed agy sessions, or direct quota HTTP requests run.
+
+## Upgrade from OAuth or local API sources
+
+CodexBar no longer offers Google OAuth login, saved-account live switching, scoped credential staging,
+or quota reads from the app, IDE, or CLI's internal servers. The Antigravity app alone no longer supplies live quota.
+These changes follow [Google's Antigravity terms](https://antigravity.google/terms), which restrict direct
+third-party use of Antigravity credentials and permit supported interfaces of the unmodified runtime.
+No CodexBar-caused account suspension has been established.
+
+Saved OAuth and Local API / agy CLI choices migrate to Auto. An explicitly configured statusLine source
+stays passive. Quota belongs only to the active agy session; the documented usage report does not establish
+an account identity. CodexBar does not label it with an old saved Google account. Provider widgets show this
+ambient reading; account widgets cannot publish it as verified per-account usage and old account pins become
+unavailable. Local cost history, quota history, and burndown charts are preserved.
+
+On app launch CodexBar deletes only its own `~/.codexbar/antigravity/oauth_creds.json`, the Antigravity entry
+in its legacy `token-accounts.json`, and Antigravity token accounts in each loaded config path. Cleanup is file-only
+and retries after a failure. Redirected credential directories are left dormant rather than following symlinks.
+Cleanup uses file-only removal and leaves a directory at the credential path untouched.
+It never reads, changes, or deletes agy's or Google's credentials or settings.
+Automatic file cleanup runs when the app launches. For CLI-only installations or an old config restored after
+migration, manually remove the retired CodexBar file and only its Antigravity account records; the CLI ignores them.
+No Keychain cleanup or access is attempted. If an older installation left a CodexBar-owned Antigravity item in
+Keychain, it remains dormant: open Keychain Access, verify that the item belongs to CodexBar and Antigravity,
+and remove only that item manually. Do not remove Google's or agy's login items.
 
 ## Read the official CLI status line offline
 
@@ -47,391 +98,12 @@ Other providers keep their configured refresh cadence.
 If capture fails, check the callback's error output, fix the reported input or storage problem, then retry it.
 Re-enable the status line or restart `agy` if repeated failures disabled the callback for the session.
 
-## Local and OAuth sources
-
-The CLI launch lock lives in the user application-support directory under `CodexBar/antigravity/agy-session.lock` (`~/Library/Application Support` on macOS). Config-file overrides do not split this lock. Existing credential and session-record paths, and legacy lock files, are unchanged.
-
-For Google individual, AI Pro, and Ultra accounts blocked by the June 2026 Gemini CLI OAuth
-shutdown, Antigravity is the replacement path for Gemini quota tracking in CodexBar. Launch
-the Antigravity app or run `agy`, sign in, then refresh. See `docs/gemini.md` for the Gemini
-provider migration notes. CodexBar offers the handoff only after an observed Google migration
-signal and never enables or falls back to Antigravity automatically.
-
-To use the `agy` CLI source without keeping the desktop app open, install the CLI first
-(`brew install --cask antigravity-cli`; use `ANTIGRAVITY_CLI_PATH` when it is not on PATH), then
-run `agy` once and sign in. An explicit `ANTIGRAVITY_CLI_PATH` is authoritative: if it is empty,
-points to a missing file, or is not executable, CodexBar skips the CLI source instead of discovering another `agy`
-through PATH, installation directories, shell lookup, or aliases. Unset the variable to restore
-automatic discovery. After existing CLI locations and shell lookups, CodexBar also checks the bundled `agy`
-helper in `/Applications/Gemini.app` and `~/Applications/Gemini.app`. An installed CLI still takes precedence.
-Other providers retain their existing override behavior.
-CodexBar keeps the signed-in `agy` local HTTPS server alive briefly
-after each refresh and stops it when idle, or reuses a signed-in `agy` you already have running
-without taking ownership of that process.
-
-Every CodexBar-owned `agy` child (version checks, ambient or account-scoped print reports, and managed PTY sessions)
-receives `AGY_CLI_DISABLE_AUTO_UPDATE=true`, preventing passive quota probes from starting CLI auto-updates.
-The lowercase literal `true` is required: upstream reports show that `1` is ignored
-([updater behavior](https://github.com/google-antigravity/antigravity-cli/issues/942),
-[macOS print-mode evidence](https://github.com/google-antigravity/antigravity-cli/issues/1046)).
-This per-child override leaves user-launched terminal sessions and saved updater settings unchanged.
-
-The menu bar also reuses an already-running, same-user `agy` that matches the resolved executable;
-this does not require the desktop app or a saved Google account in CodexBar. Selected accounts still
-require matching identity. CLI quota refresh and **Add Account...** are separate: starting a new OAuth
-login still needs the app's OAuth client or the explicit client environment overrides described below.
-
-`agy` 1.2.2 and later reject tokenless local requests with `401 missing CSRF token` on both ports and do not
-expose the generated token (1.1.28, 1.2.0, and 1.2.1 answer the same request with `200`). When the selected
-executable reports 1.2.2 or later, CodexBar still spends its bounded warm-reuse check but does not spawn a
-managed session or wait for its readiness deadline. Unknown versions keep the managed spawn.
-The legacy gate and ambient or account-scoped print fallback share one `agy --version` result per refresh,
-including unknown versions and probe failures. A known version is also reused across refreshes in the same
-CodexBar process while the resolved executable's path, size, modification time, and file identity are unchanged.
-Only the most recently used executable is retained; no account or usage data is cached with it. Unknown versions
-and failures are retried on the next refresh. Successful warm reuse needs no version subprocess. On the
-CSRF-gated fallback, later refreshes launch only the usage report; a new CLI process still checks the version.
-
-For `agy` 1.2.2 and later, a failed legacy HTTPS fetch can fall back to
-`agy -p /usage --output-format json`. CodexBar checks that the same executable reports version 1.1.11
-or later before using print mode; [Google introduced non-interactive usage reports in 1.1.11](https://antigravity.google/changelog).
-It requires a successful `usage` command report with known,
-enabled quota buckets, bounds the command to 90 seconds and its output to 1 MiB, and terminates the command
-on cancellation. It runs in a private temporary directory and does not send a model prompt or parse TUI output.
-When silent sign-in fails, `agy` print mode can exec `open` or `xdg-open` from `PATH` to start Google OAuth.
-Each print probe puts failing launchers in its existing private directory, prepends that directory to `PATH`,
-and points `BROWSER` at the failing launcher. If the launchers cannot be installed, the report does not start.
-Automatic and manual usage refreshes can still retrieve quota with a working login, but cannot open browser
-sign-in through these launchers. A failed login returns a sign-in or timeout error; run `agy` in a terminal
-to sign in again. **Add Account...** keeps its explicit OAuth login flow. The launchers are removed with the
-probe directory after subprocess cleanup, including failure and cancellation.
-Each print probe receives a fresh `CODEXBAR_PROBE_OWNER` environment marker. On completion, timeout, or
-cancellation, CodexBar stops its process group and reaps same-user processes that still carry that exact marker,
-including detached MCP servers. Ownership and process start identity are checked again before each signal;
-unreadable environments are skipped. Cleanup never selects a process by name, executable, or working directory.
-Children that deliberately discard the inherited environment cannot be identified by this safety net. The installed
-`agy` 1.2.11 `--help` offers MCP configuration commands but no per-probe switch to disable MCP startup.
-The report contains no account or plan identity: explicit CLI mode remains authoritative, while Auto uses
-the ambient print fallback only without a selected token account or explicitly injected OAuth credentials. Successful
-HTTPS results retain their verified identity. Failed command diagnostics do not include raw stderr.
-
-On macOS, Auto can also run the print command for a selected or injected Google account. CodexBar writes
-its credentials into a temporary `0700` home with a `0600` token file, then runs `agy` with only PATH,
-locale, temporary-directory, and proxy settings inherited. `SSH_TTY` selects agy's file-token storage,
-keeping the ambient CLI login and Keychain untouched. Credentials without an ID token are supported;
-`agy` can silently refresh an expired grant in that temporary home; if that fails, the same browser-launch guard applies.
-
-Before attributing usage, CodexBar checks the effective access token through Google's userinfo endpoint
-and rejects a different or unverifiable account, including conflicting refreshed ID-token claims.
-Only verified refreshed credentials reach the existing saved-account updater. The CLI compares and saves
-under the shared config-file lock, advancing its comparison only after its own successful write. A concurrent
-writer or externally changed credential skips the best-effort update.
-The app retains its account-token and config-revision guards. The temporary home is removed on success,
-failure, and cancellation. Scoped failures allow account-scoped OAuth fallback. A rejected Google bearer
-reports the saved-account sign-in error, and other scoped failures retain the ambient diagnostic.
-Cancellation stops the pipeline. Linux keeps its existing OAuth fallback.
-
-Saved Google accounts fetched through OAuth or scoped CLI reports resolve their widget owner through
-Google's userinfo endpoint using the same bearer as the quota fetch. A matching profile with a stable Google ID
-can populate Account Usage and Accounts widgets. A missing ID leaves the quota usable without assigning a widget
-owner; mismatched or rejected bearers are rejected. This widget-only identity leaves existing Cloud Sync and hook
-account identifiers unchanged. A saved bearer rejected by Google directs the user to Antigravity login.
-
-Scoped runs share the ambient runner's three-second version check, 90-second command limit, 1 MiB output
-limit, and descendant cleanup. Identity verification has a 15-second request and resource deadline.
-Checks with the full 15-second budget reuse a connection pool without cookie, credential, or response storage;
-checks with less time remaining use a private session with that shorter resource deadline.
-The existing menu account model caps a refresh at six accounts; CLI `--all-accounts` refreshes sequentially.
-Grouped weekly-only Starter quotas use the same parser as the other sources.
-
-If live sources fail and local conversation history is available, CodexBar labels the result as offline and
-shows a safe explanation of the live failure in settings and CLI usage output. CLI failures distinguish sign-in,
-eligibility, and network problems without exposing stderr, URLs, or account emails. Offline conversation counts
-are history, not measured quota. A successful live fallback keeps its own diagnostic instead.
-
-Provider settings show the last usage source (including CLI, OAuth, and offline) rather than reporting the entire
-provider as undetected when no local language-server process is running. Antigravity does not display a Version
-row because its local detector reports process presence, not a software version.
-
-Antigravity supports four usage data sources:
-
-1. The Antigravity 2.0 app's local `language_server` (preferred when the app is open).
-2. The `agy` CLI's embedded HTTPS localhost server (preferred over the IDE because it exposes richer quota data).
-3. The Antigravity IDE extension `language_server` (used after `agy` CLI because current IDE local payloads only expose session/model quota data).
-4. Google OAuth-backed remote usage (explicit OAuth mode, and the account-scoped fallback used for multi-account switching). The OAuth path can store multiple Google accounts through the shared token-account switcher.
-
-## When the Antigravity app is closed
-
-OAuth Cloud Code requests use the fixed compatibility identity
-`antigravity/hub/2.38.0 <darwin|linux>/<arm64|amd64>`. The shared request builder applies it to
-account setup, quota summaries, and legacy model/quota fallbacks for shared and selected Google accounts,
-including the OAuth fallback after a scoped `agy` run. The external `agy` process owns its own quota requests;
-the scoped ephemeral HTTP session in CodexBar verifies identity through Google's userinfo endpoint.
-
-The app-local `language_server` exists only while Antigravity.app is running. With the app closed,
-CodexBar relies on the `agy` CLI HTTPS source or the Google OAuth fallback. Without a signed-in
-`agy`, the OAuth fallback may only prove model availability. Unverified all-100% model responses
-are not quota measurements: the menu shows `Limits not available` when quota access is denied.
-A freshly spawned `agy` needs a few seconds for macOS
-keyring authentication before its quota endpoints answer, so the first refresh after a cold start
-can take a few extra seconds while CodexBar waits for readiness; later refreshes reuse the warmed session.
-
-The local and CLI paths both prefer Antigravity's internal `RetrieveUserQuotaSummary` quota payload and may fall back to
-`GetUserStatus`, then `GetCommandModelConfigs`; CodexBar never scrapes the desktop UI or the `agy` TUI.
-
-The Antigravity app, `agy` CLI, and Google OAuth paths prefer quota summaries, using the same parser for
-the two groups shown by Antigravity's Model Quota UI:
-
-- `Gemini Models`: weekly limit and five-hour limit.
-- `Claude and GPT models`: weekly limit and five-hour limit.
-
-Starter accounts can supply only weekly limits. Both weekly groups remain visible when untouched, without
-inventing five-hour allowances. OAuth first tries `retrieveUserQuotaSummary` with the selected account's
-project and a two-second timeout cap. Unavailable, legacy model-bucket, or unmeasured summary responses fall
-back to the existing model endpoints; authentication failures and cancellation still propagate. Grouped OAuth
-quotas retain that account's existing email, without an additional identity request. OAuth prefers an explicit
-paid tier over the generic Cloud Code tier. If no paid plan is identified, a measured, enabled five-hour
-quota suppresses a contradictory `Free` label; weekly-only Starter quotas keep their existing plan label.
-
-Older local payloads may only include raw Claude, GPT-OSS, Gemini tiers, account plan, and session reset timestamps.
-Current Antigravity IDE local endpoints return `GetUserStatus`, `GetAvailableModels`, and `GetCascadeModelConfigData`
-with five-hour/session reset data, but not the app/CLI `RetrieveUserQuotaSummary` weekly/session grouping. OAuth
-payloads can be less complete and may only prove model availability. Treat `auto` as the authoritative user-facing mode:
-it accepts the first account-matching source in Antigravity app -> `agy` CLI -> Antigravity IDE order, and adds OAuth
-when CodexBar has a selected/injected Google account or an existing shared credentials file. An all-100%
-`fetchAvailableModels` payload is only accepted after `retrieveUserQuota` echoes bucket fractions; this can be an
-availability-style fallback rather than the full Antigravity quota summary.
-When OAuth identifies the account but quota endpoints deny access, CodexBar shows `Limits not available` instead of an
-empty quota card. Auto skips ambient `agy` reports without account identity when a Google account is selected or injected;
-on macOS it can instead verify a private scoped run as described above.
-To try the local app or `agy` account instead, select **Local API / agy CLI** (CLI: `--source cli`).
-That source may use a different signed-in account from the Google account selected in CodexBar; it does not verify a match.
-Saved Google accounts remain stored but inactive in this mode: they do not label local reports or trigger
-per-account refreshes. CLI account selectors (`--account`, `--account-index`, `--all-accounts`) require
-`--source auto` or `--source oauth`, not `--source cli`.
-An identified account mismatch in Auto fails promptly; an initializing server with no identity may still
-be polled within the readiness deadline.
-
-## OAuth account switching
-
-- OAuth refresh form-encodes credential values, preserving literal plus signs, separators, and percent escapes.
-- Login still uses Antigravity's Google OAuth client, discovered from `Antigravity.app` or overridden with `ANTIGRAVITY_OAUTH_CLIENT_ID` and `ANTIGRAVITY_OAUTH_CLIENT_SECRET`.
-- Discovery reads the ID and secret initialized together in the language server's OAuth configuration. Antigravity 2.19.1 on Apple Silicon and Intel stores two clients in separately pooled strings; their order does not identify a pair. Among recognized records, CodexBar prefers the client used by agy's consumer sign-in, then falls back to the first matched record. Apple Silicon discovery also supports the register allocation used by Antigravity 2.38.0. Older artifacts with a single pair remain supported; ambiguous artifacts without a recognized record are rejected.
-- Accounts previously signed in with the other client may receive `GOOGLE_TOS_NOT_SUPPORTED_BY_CLIENT` with no current tier or project. Without a saved project, CodexBar asks you to sign in again instead of displaying placeholder 100% quotas. Refresh tokens remain bound to their original client; discovery does not migrate an existing grant. The Hub request User-Agent is independent of this OAuth client selection.
-- If discovery fails or Google rejects the client with `invalid_client`, update Antigravity or set both overrides to a matching client ID and secret before retrying. These failures do not add or replace a saved account.
-- A successful login writes the latest shared credentials to `~/.codexbar/antigravity/oauth_creds.json` and upserts a token-account entry for the Google account.
-- Each token-account entry stores serialized `AntigravityOAuthCredentials` and is injected into remote fetches through `ANTIGRAVITY_OAUTH_CREDENTIALS_JSON`.
-- When a token account is selected, the OAuth fetcher uses that account before falling back to the shared credentials file.
-  In `auto` mode the ambient Antigravity app, `agy` CLI, and IDE probes still run first, but a snapshot whose account
-  does not match the selected account is rejected. The CLI strategy can try a private scoped run on macOS before
-  the pipeline falls through to the account-scoped OAuth fetch (see
-  `AntigravitySelectedAccountGuard`). If no account is selected/injected, `auto` includes OAuth only when the legacy
-  shared credentials file already exists. Explicit `cli`/`oauth` source modes stay authoritative and are not re-checked.
-- Removing the last saved token account that matches `~/.codexbar/antigravity/oauth_creds.json` deletes that shared file,
-  so a removed CodexBar account does not silently continue refreshing through the legacy shared cache.
-- The menu action is labeled `Add Account...`; switching between saved accounts scopes Google OAuth fetches.
-
-## Remote OAuth data sources
-
-- `POST https://cloudcode-pa.googleapis.com/v1internal:loadCodeAssist`
-- `POST https://cloudcode-pa.googleapis.com/v1internal:onboardUser`
-- `POST https://cloudcode-pa.googleapis.com/v1internal:fetchAvailableModels`
-- `POST https://cloudcode-pa.googleapis.com/v1internal:retrieveUserQuota`
-- `POST https://daily-cloudcode-pa.googleapis.com/v1internal:retrieveUserQuotaSummary` (preferred when it returns measured
-  groups; older model-bucket responses use the model-endpoint fallback)
-
-OAuth uses the shared compatibility identity `antigravity/hub/2.38.0 <platform>/<architecture>`, matching
-the product and version supplied by Google's official Hub 2.38.0 launcher. Setup, onboarding, and quota
-requests use the same identity; OAuth client selection remains separate. All returned quota groups are
-preserved, including versioned Gemini groups. Missing groups are not inferred from model availability.
-
-## Data sources + fallback order
-
-### 1) Antigravity app local probe
-
-When the Antigravity 2.0 app is running:
-
-1. **Process detection**
-   - macOS uses kernel process enumeration; other platforms use `ps -ax -o pid=,command=`.
-   - The app local strategy scopes detection to the **Antigravity app** language server only
-     (`AntigravityStatusProbe(processScope: .appOnly)`). It deliberately does **not**
-     attach to an IDE or `agy` CLI process: a lower-information IDE payload should not mask
-     `agy`'s richer quota summary, and a stale or still-initializing `agy` can accept the
-     connection before it is ready. `agy` is owned exclusively by the CLI HTTPS source below,
-     which waits for real API readiness. The probe still classifies all kinds
-     (`processInfo(scope: .ideAndCLI)` is used by `isRunning()` for status reporting):
-     - the **Antigravity app** language server: process names such as `language_server`, `language_server_macos`,
-       `language_server_macos_arm`, or `language-server` plus
-       Antigravity markers (`--app_data_dir antigravity`, an Antigravity app bundle path,
-       or a path containing `/antigravity/`); or
-     - the **IDE** language server: the Antigravity IDE extension language server, usually under
-       `Antigravity IDE.app/.../extensions/antigravity/bin/` with `--app_data_dir antigravity-ide`; or
-     - the **CLI**: an `antigravity-cli` / `antigravity_cli` path segment, or the
-       `agy` binary (path-anchored so unrelated arguments/binaries do not match).
-   - CodexBar collects all valid local app language-server candidates and probes each reachable one. If multiple
-     app processes are open, it prefers the richer quota-summary snapshot over the legacy `GetUserStatus`
-     two-pool fallback.
-   - Extract CLI flags:
-     - `--csrf_token <token>`. Requirement depends on the match kind:
-       - **App** matches on macOS can also obtain the token from the same-user language server's
-         `ANTIGRAVITY_SERVER_CSRF_TOKEN` environment variable. Google's signed Hub 2.34.0 and 2.38.0
-         launchers pass the CSRF token there instead of in argv. CodexBar selects only that variable,
-         rechecks process identity, and uses the existing `X-Codeium-Csrf-Token` header without saving
-         the token. The separate host-bridge token passed through stdin is not used for quota requests.
-       - **IDE** matches still require the argv token. App/IDE candidates without an obtainable token
-         are skipped so a later valid server can be found; otherwise `missingCSRFToken` is reported.
-       - **CLI** matches accept an empty token, because the CLI's language server
-         exposes no `--csrf_token` flag and requires none.
-     - `--extension_server_port <port>` (HTTP fallback; app/IDE only).
-     - `--extension_server_csrf_token <token>` (preferred HTTP fallback token when present).
-
-2. **Port discovery**
-   - macOS uses kernel process-socket enumeration.
-   - Linux tries `lsof -nP -iTCP -sTCP:LISTEN -a -p <pid>`, then process-scoped `/proc` discovery if
-     `lsof` is missing, fails to launch or exits unsuccessfully, or reports no listeners. Namespace warnings from
-     `lsof` therefore do not prevent discovery when `/proc` remains readable. Cancellation and hard subprocess limits
-     still propagate. If neither source finds a listener, CLI readiness polling continues within its existing deadline
-     and retains the last discovery diagnostic if startup never succeeds. An endpoint readiness failure takes
-     precedence once a listener has been reached.
-   - `/proc/<pid>/fd` socket inodes are matched only against the same process's `net/tcp` and `net/tcp6` tables.
-   - All listening ports are probed.
-
-3. **Connect port probe (HTTPS)**
-   - `POST https://127.0.0.1:<port>/exa.language_server_pb.LanguageServerService/GetUnleashData`
-   - Headers:
-     - `X-Codeium-Csrf-Token: <token>`
-     - `Connect-Protocol-Version: 1`
-   - First 200 OK response selects the connect port.
-
-4. **Quota fetch**
-   - Primary:
-     - `POST https://127.0.0.1:<connectPort>/exa.language_server_pb.LanguageServerService/RetrieveUserQuotaSummary`
-   - Fallback 1:
-     - `POST https://127.0.0.1:<connectPort>/exa.language_server_pb.LanguageServerService/GetUserStatus`
-   - Fallback 2:
-     - `POST https://127.0.0.1:<connectPort>/exa.language_server_pb.LanguageServerService/GetCommandModelConfigs`
-   - If HTTPS fails, retry over HTTP on `extension_server_port`.
-
-### 2) `agy` CLI HTTPS source
-
-When source mode is `auto` or `cli` and the desktop local probe fails, CodexBar resolves `agy` via:
-
-- `ANTIGRAVITY_CLI_PATH`
-- `PATH` / login-shell path lookup
-- Well-known paths:
-  - `~/.local/bin/agy`
-  - `/opt/homebrew/bin/agy`
-  - `/usr/local/bin/agy`
-
-CodexBar launches `agy` in a PTY because the CLI exposes its quota server only while the interactive process is alive.
-The implementation still does **not** scrape terminal output; it only keeps the process alive, drains discarded PTY
-rendering, uses the same platform-specific port discovery described above, and probes the local HTTPS server:
-
-- First: `POST https://127.0.0.1:<port>/exa.language_server_pb.LanguageServerService/RetrieveUserQuotaSummary`
-- Fallback 1: `POST https://127.0.0.1:<port>/exa.language_server_pb.LanguageServerService/GetUserStatus`
-- Fallback 2: `POST https://127.0.0.1:<port>/exa.language_server_pb.LanguageServerService/GetCommandModelConfigs`
-
-The fallback can return quota without the account email or plan fields from `GetUserStatus`.
-
-Differences from the desktop local probe:
-
-- Before `agy` 1.2.2, the CLI HTTPS endpoint does **not** require `X-Codeium-Csrf-Token`; 1.2.2 and later
-  require a token that CodexBar cannot obtain.
-- Before launching `agy`, both menu-bar refreshes and one-shot CLI invocations spend at most six seconds looking for
-  an already-running, same-user `agy` at the selected binary path and reuse its tokenless local HTTPS endpoint when it
-  returns parseable usage for the selected account, preferring a full `RetrieveUserQuotaSummary` snapshot over a
-  degraded legacy `GetUserStatus` fallback when multiple warm processes exist. CodexBar-owned pids are excluded from
-  external reuse so managed probe/idle lifecycle accounting stays balanced; if no eligible external server answers,
-  CodexBar uses its managed session as before.
-- On macOS, external reuse matches the selected binary against the kernel executable path, not the spelling of
-  `argv[0]`; a bare `agy` command can match, but a conflicting executable cannot. Platforms without that identity
-  retain the absolute command-path check. User/account and managed-process exclusions are unchanged.
-- An unavailable or tokenless fallback preserves an earlier attempted-source failure, including CLI sign-in guidance, API errors, timeouts, and transport errors. A newly detected tokenless source can still replace an earlier not-running result. Successful fallbacks supply usage, and more specific later errors retain their normal precedence.
-- The same error-selection policy applies when the final source stops fallback, including when local data disappears between availability checking and fetching. Per-source diagnostics still describe each original failure.
-- On failure, `codexbar usage --provider antigravity` prints each auto strategy's outcome. Debug logs record one per-source line for both exhausted chains and terminal failures, using safe error categories. `codexbar diagnose --provider antigravity --format json --pretty` exports per-attempt strategy IDs, outcomes (`succeeded`/`skipped`/`failed`), and safe error categories. Legacy exports without the added fields remain readable.
-- Readiness is endpoint-based: CodexBar retries until one of the quota endpoints parses, because fresh `agy`
-  processes can bind a port before the quota service is initialized.
-- App runtime uses a bounded warm session: `agy` is kept alive briefly after a refresh, then stopped on idle. CLI runtime
-  tears it down immediately after the one-shot fetch.
-- Repeated endpoint failures force a relaunch instead of reusing a wedged process forever.
-- CodexBar records the launched pid + executable identity and conservatively reaps only its own matching stale `agy`
-  process on the next launch. It never blind-kills a user-launched `agy`.
-
-### 3) Antigravity IDE local probe
-
-When the Antigravity 2.0 app and `agy` CLI are unavailable, CodexBar probes Antigravity IDE language servers with
-`AntigravityStatusProbe(processScope: .ideOnly)`. Current observed IDE payloads return model-level/session quota data
-through `GetUserStatus`, `GetAvailableModels`, and `GetCascadeModelConfigData`; `RetrieveUserQuotaSummary` returns 404
-from the IDE local server. This means the IDE fallback can show session bars, but should not be expected to provide the
-weekly limit shown by Antigravity 2.0.
-
-### 4) OAuth remote fallback
-
-When source mode is `auto`, OAuth is used after app, `agy` CLI, and IDE paths fail if CodexBar has a selected/injected
-Google account or an existing shared credentials file. The app, `agy` CLI, and IDE probes still run first, but in
-`auto` mode their snapshots are accepted only when the reported account matches the selected account; otherwise the
-pipeline falls through to this account-scoped OAuth fetch. When source mode is `oauth`, only OAuth is used and the
-shared OAuth file can still be used as a fallback credential source.
-
-## Request body (summary)
-- Minimal metadata payload:
-  - `ideName: antigravity`
-  - `extensionName: antigravity`
-  - `locale: en`
-  - `ideVersion: unknown`
-
-## Parsing and model mapping
-
-Versioned Gemini quota groups retain the name supplied by the usage response. For example, a separate
-Gemini 4 Argon group is shown as **Gemini 4 Argon weekly**, alongside the ordinary **Gemini weekly** quota.
-Quota values, account ownership, and family selection remain unchanged.
-
-- Preferred source fields:
-  - `response.groups[].displayName`
-  - `response.groups[].buckets[].bucketId`
-  - `response.groups[].buckets[].displayName`
-  - `response.groups[].buckets[].remaining.remainingFraction`
-  - `response.groups[].buckets[].description`
-- Legacy source fields:
-  - `userStatus.cascadeModelConfigData.clientModelConfigs[].quotaInfo.remainingFraction`
-  - `userStatus.cascadeModelConfigData.clientModelConfigs[].quotaInfo.resetTime`
-- Preferred quota summary UI:
-  - Render `Gemini Session`, `Gemini Weekly`, `Claude + GPT Session`, and `Claude + GPT Weekly` as named windows.
-  - Keep Antigravity's bucket description as reset prose; use its explicit `window` cadence, falling back to the
-    bucket ID/display name only when the cadence is absent.
-  - Use the most constrained known bucket as the compact/menu-bar metric.
-- Legacy user-facing quota groups:
-  - `Gemini` groups Gemini Pro and Gemini Flash text models (falling back to unclassified selectable Gemini text models only when no Pro/Flash models exist and all share one exact balance and concrete reset timestamp).
-  - `Claude + GPT` groups Claude text models and GPT/GPT-OSS text models.
-  - An ordinary Gemini row with unknown usage keeps its unavailable reset context. An unnamed Gemini allowance is compared only with the Gemini pool, even if its balance and reset happen to match Claude/GPT.
-- Representative selection:
-  - Quota summaries prefer measured ordinary Gemini buckets (`gemini-5h` and `gemini-weekly`, including supported
-    cadence aliases) over model-specific Gemini allowances. Stable bucket IDs determine this preference independently
-    of display labels. Model-specific quotas remain the fallback when ordinary quota is absent, unknown, or disabled.
-    Every returned bucket retains its percentage and reset metadata in `extraRateWindows`.
-  - Hidden model rows such as Lite, autocomplete, and image variants do not drive summary bars.
-  - For each group, CodexBar uses the lowest remaining known candidate and preserves that row's reset metadata.
-  - Rows with reset metadata but no remaining fraction stay visible as unavailable reset context only when their group
-    has no known usage row.
-- `resetTime` parsing:
-  - ISO-8601 preferred; numeric epoch seconds as fallback.
-- Identity:
-  - Local HTTPS merges email and plan from the same server's `GetUserStatus`; print reports supply neither.
-  - OAuth retains the selected account's email claims and resolves the plan from `loadCodeAssist`, preferring
-    `paidTier` over generic tier metadata. Measured five-hour quotas never carry a contradictory `Free` label.
-
 ## UI mapping
-- Provider metadata:
-  - Display: `Antigravity`
-  - Labels: `Gemini` (primary), `Claude + GPT` (secondary)
-- Status badge: Google Workspace incidents for the Gemini product.
-- Antigravity exposes many model rows, but current local payloads show them collapsing into two real usage pools:
-  Gemini and Claude/GPT. Detailed usage should not list every raw Gemini tier unless a future source exposes a genuinely
-  distinct unknown or consumed quota window.
-- Remote non-selectable variants are omitted only when their known remaining fraction and concrete reset timestamp exactly match the selected pool representative. Unclassified selectable text models (such as shared-pool versioned Gemini or orchestrator rows) are also omitted only when their known remaining fraction and concrete reset timestamp exactly match an already-represented usage pool, preserving independently metered versioned Gemini allowances without overwriting ordinary Gemini usage. Local non-selectable rows, unknown usage, differing fractions, and missing or different reset timestamps remain distinct. Extra rows retain canonical model IDs; equal display titles do not establish a shared quota identity. When one canonical model has both known and reset-only observations, known usage wins.
-- Some Antigravity local/CLI model config entries include reset metadata but omit `remainingFraction`. Those windows stay
-  in `extraRateWindows` for reset context and are marked with `usageKnown: false`; clients should not render their
-  `usedPercent` as a real exhausted quota.
+
+The menu, CLI, dashboard and provider widgets retain the Gemini and Claude/GPT five-hour and weekly
+allowances supplied by the CLI. Missing quota is unavailable, never zero usage. Offline counts are labeled
+Offline and have unknown quota. The provider has no OAuth account picker or inferred app-version row.
+
 - Menu-bar layout Session and Weekly tokens independently select the most constrained known quota-summary row for
   each cadence across model families. They do not use the Gemini and Claude/GPT family representatives, which can
   represent different cadences. Unknown or missing summary cadences remain unavailable; snapshots without summary
@@ -450,7 +122,7 @@ Quota values, account ownership, and family selection remain unchanged.
   Reset tokens remain independent: plain **Resets in** follows Auto, and **Weekly: Resets in** follows the generic
   weekly cadence. Family-pinned reset tokens are not available.
 - Antigravity reports every model family the plan covers, so an account that only uses Gemini still receives a
-  Claude/GPT pair pinned at 0%. Widgets and menus using the local-probe or OAuth sources hide a family once every lane in it reports known zero usage.
+  Claude/GPT pair with zero usage. Widgets and menus hide a family once every lane in it reports known zero usage.
   A family with unknown usage stays visible, and every family remains visible when all are untouched, for example
   right after a weekly reset. Provider details is the diagnostic surface and always lists every family, the same
   principle it already applies to cost data. The filter is display-only: the snapshot, raw CLI JSON, and menu-bar
@@ -670,14 +342,11 @@ without writer activity, coordinate subsequent writer activity against one read 
 checkpoints during the immutable retry, and verify reader cleanup after cancellation. The fixtures are synthetic
 and source-linked, not private captures or proof of live installation/UI behavior.
 
-## Constraints
-- Internal protocol; fields may change.
-- Linux local/CLI port detection requires working `lsof` output or readable process-scoped `/proc` socket metadata;
-  macOS uses kernel process-socket enumeration.
-- Local HTTPS uses a self-signed cert; the probe allows insecure TLS only for loopback hosts.
-
 ## Key files
-- `Sources/CodexBarCore/Providers/Antigravity/AntigravityCLISession.swift`
+
 - `Sources/CodexBarCore/Providers/Antigravity/AntigravityProviderDescriptor.swift`
-- `Sources/CodexBarCore/Providers/Antigravity/AntigravityStatusProbe.swift`
+- `Sources/CodexBarCore/Providers/Antigravity/AntigravityQuotaSummaryParser.swift`
+- `Sources/CodexBarCore/Providers/Antigravity/AntigravityStatusProbe.swift` (snapshot parsing and projection only)
+- `Sources/CodexBarCore/Providers/Antigravity/AntigravityStatusLine.swift`
+- `Sources/CodexBarCore/Providers/Antigravity/AntigravityCredentialRetirement.swift`
 - `Sources/CodexBar/Providers/Antigravity/AntigravityProviderImplementation.swift`

@@ -43,12 +43,6 @@ enum ClaudeCLIUsageSpawnThrottle {
                 return entry
             }
         }
-
-        func removeAll() {
-            self.lock.withLock {
-                self.entries.removeAll()
-            }
-        }
     }
 
     private static let log = CodexBarLog.logger(LogCategories.provider(.claude, scope: "usage"))

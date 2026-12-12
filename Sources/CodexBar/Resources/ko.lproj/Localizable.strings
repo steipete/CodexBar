@@ -477,7 +477,7 @@
 "merge_icons_title" = "아이콘 병합";
 "merge_icons_subtitle" = "공급자 전환기가 있는 단일 메뉴 막대 아이콘을 사용합니다.";
 "merged_icon_style_title" = "통합 아이콘 스타일";
-"merged_icon_style_subtitle" = "전환은 공급자를 한 번에 하나씩 순환하고, 쌓기는 두 공급자를 동시에 각각 한 줄로 표시합니다.";
+"merged_icon_style_subtitle" = "전환은 공급자를 한 번에 하나씩 순환하고, 쌓기는 두 공급자를 동시에 각각 한 줄로 표시합니다. 2×2 격자는 설정한 순서대로 최대 네 개의 제공자를 표시합니다.";
 "merged_icon_style_switcher" = "전환";
 "merged_icon_style_stacked" = "쌓기";
 "merge_icon_stacked_top_provider_title" = "위쪽 행";
@@ -2642,3 +2642,5 @@
 "Mistral's billing API did not return usable allowances." = "Mistral 청구 API가 사용 가능한 할당량을 반환하지 않았습니다.";
 "Could not reach the Mistral billing API." = "Mistral 청구 API에 연결할 수 없습니다.";
 "Mistral billing budget request failed." = "Mistral 청구 예산 요청에 실패했습니다.";
+"Grok Bot: %@ charged · %d request (%@)" = "Grok Bot: %1$@ 청구 · %2$d회 요청 (%3$@)";
+"Grok Bot: %@ charged · %d requests (%@)" = "Grok Bot: %1$@ 청구 · %2$d회 요청 (%3$@)";
