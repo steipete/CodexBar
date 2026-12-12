@@ -125,6 +125,27 @@ struct ProviderStatusRefreshPublicationTests {
     }
 
     @Test
+    func `Antigravity statusLine skips the Google status check without suppressing other providers`() async {
+        let store = Self.makeStore(providers: [.antigravity, .codex])
+        store.settings.antigravityUsageDataSource = .statusline
+        store.statuses[.antigravity] = Self.status(.major, description: "Previous status")
+        store.statusComponents[.antigravity] = []
+        var requests: [UsageProvider] = []
+        store._test_providerStatusFetchOverride = { provider in
+            requests.append(provider)
+            return Self.status(.none, description: provider.rawValue)
+        }
+
+        await store.refreshProviderStatus(.antigravity)
+        await store.refreshProviderStatus(.codex)
+
+        #expect(requests == [.codex])
+        #expect(store.statuses[.antigravity] == nil)
+        #expect(store.statusComponents[.antigravity] == nil)
+        #expect(store.statuses[.codex]?.description == "codex")
+    }
+
+    @Test
     func `status publication ordering is independent for each provider`() async {
         let store = Self.makeStore(providers: [.codex, .claude])
         let gate = StatusPublicationGate()
@@ -161,6 +182,27 @@ struct ProviderStatusRefreshPublicationTests {
 
         #expect(store.statuses[.codex]?.description == "Recovered")
         #expect(store.providerStatusHadIssue[.codex] == false)
+    }
+
+    @Test
+    func `switching to statusline rejects an in flight public status`() async {
+        let store = Self.makeStore(providers: [.antigravity])
+        let gate = StatusPublicationGate()
+        store.settings.antigravityUsageDataSource = .auto
+        store._test_providerStatusFetchOverride = { _ in
+            await gate.suspend()
+            return Self.status(.major, description: "Previous source incident")
+        }
+        let refresh = Task { await store.refreshProviderStatus(.antigravity) }
+        await gate.waitUntilStarted()
+        store.settings.antigravityUsageDataSource = .statusline
+        await store.refreshProviderStatus(.antigravity)
+        await gate.resume()
+        await refresh.value
+
+        #expect(store.statuses[.antigravity] == nil)
+        #expect(store.statusComponents[.antigravity] == nil)
+        #expect(store.providerStatusHadIssue[.antigravity] != true)
     }
 
     private static func makeStore(providers: Set<UsageProvider> = [.codex]) -> UsageStore {

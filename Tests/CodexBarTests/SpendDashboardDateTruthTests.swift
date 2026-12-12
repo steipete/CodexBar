@@ -495,26 +495,45 @@ struct SpendDashboardDateTruthTests {
         }
     }
 
-    @Test
-    func `entries inside declared coverage aggregate normally`() throws {
-        let snapshot = Self.snapshot(
-            currency: "USD",
-            entries: [
+    @Test(arguments: [2, 30, 1])
+    func `declared history preserves the selected window totals`(historyDays: Int) throws {
+        let entries: [CostUsageDailyReport.Entry] = switch historyDays {
+        case 2:
+            [
                 Self.entry(day: "2026-07-15", cost: 7, tokens: 70),
                 Self.entry(day: "2026-07-16", cost: 3, tokens: 30),
-            ],
-            historyDays: 2)
+            ]
+        case 30:
+            [
+                Self.entry(day: "2026-07-06", cost: 7, tokens: 70),
+                Self.entry(day: "2026-07-16", cost: 3, tokens: 30),
+            ]
+        default:
+            [
+                Self.entry(day: "2026-07-01", cost: 100, tokens: 1000),
+                Self.entry(day: "2026-07-15", cost: 0, tokens: 0, model: nil),
+                Self.entry(day: "2026-07-16", cost: 3, tokens: 30),
+            ]
+        }
+        let snapshot = Self.snapshot(
+            currency: "USD",
+            entries: entries,
+            historyDays: historyDays,
+            last30DaysTokens: historyDays == 30 ? 100 : nil,
+            last30DaysCostUSD: historyDays == 30 ? 10 : nil)
         let group = try #require(SpendDashboardModel.build(
             inputs: [.init(provider: .claude, displayName: "Claude", snapshot: snapshot)],
             requestedDays: 7,
             now: Self.now,
             calendar: Self.calendar).groups.first)
-
-        #expect(group.totalCost == 10)
-        #expect(group.totalTokens == 100)
+        let expectedCost: Double = historyDays == 2 ? 10 : 3
+        let expectedTokens = historyDays == 2 ? 100 : 30
+        #expect(group.totalCost == expectedCost)
+        #expect(group.totalTokens == expectedTokens)
         #expect(group.modelHistoryCompleteness == .complete)
-        #expect(group.models.map(\.totalCost) == [10])
-        #expect(group.dailyPoints.map(\.cost) == [7, 3])
+        #expect(group.models.map(\.totalCost) == [expectedCost])
+        #expect(group.models.map(\.totalTokens) == [expectedTokens])
+        #expect(group.dailyPoints.map(\.cost) == (historyDays == 2 ? [7, 3] : [3]))
     }
 
     @Test
@@ -554,53 +573,6 @@ struct SpendDashboardDateTruthTests {
         #expect(tokenGroup.modelHistoryCompleteness == .complete)
         #expect(tokenGroup.models.map(\.totalCost) == [3])
         #expect(tokenGroup.models.map(\.totalTokens) == [nil])
-    }
-
-    @Test
-    func `matching full history aggregates allow shorter selected window`() throws {
-        let snapshot = Self.snapshot(
-            currency: "USD",
-            entries: [
-                Self.entry(day: "2026-07-06", cost: 7, tokens: 70),
-                Self.entry(day: "2026-07-16", cost: 3, tokens: 30),
-            ],
-            historyDays: 30,
-            last30DaysTokens: 100,
-            last30DaysCostUSD: 10)
-        let group = try #require(SpendDashboardModel.build(
-            inputs: [.init(provider: .claude, displayName: "Claude", snapshot: snapshot)],
-            requestedDays: 7,
-            now: Self.now,
-            calendar: Self.calendar).groups.first)
-
-        #expect(group.totalCost == 3)
-        #expect(group.totalTokens == 30)
-        #expect(group.models.map(\.totalCost) == [3])
-        #expect(group.models.map(\.totalTokens) == [30])
-        #expect(group.dailyPoints.map(\.cost) == [3])
-    }
-
-    @Test
-    func `out of request usage and proven zero outside coverage are harmless`() throws {
-        let snapshot = Self.snapshot(
-            currency: "USD",
-            entries: [
-                Self.entry(day: "2026-07-01", cost: 100, tokens: 1000),
-                Self.entry(day: "2026-07-15", cost: 0, tokens: 0, model: nil),
-                Self.entry(day: "2026-07-16", cost: 3, tokens: 30),
-            ],
-            historyDays: 1)
-        let group = try #require(SpendDashboardModel.build(
-            inputs: [.init(provider: .claude, displayName: "Claude", snapshot: snapshot)],
-            requestedDays: 7,
-            now: Self.now,
-            calendar: Self.calendar).groups.first)
-
-        #expect(group.totalCost == 3)
-        #expect(group.totalTokens == 30)
-        #expect(group.modelHistoryCompleteness == .complete)
-        #expect(group.models.map(\.totalCost) == [3])
-        #expect(group.dailyPoints.map(\.cost) == [3])
     }
 
     @Test

@@ -5,12 +5,6 @@ struct GitKrakenProviderImplementation: ProviderImplementation {
     let id: UsageProvider = .gitkraken
 
     @MainActor
-    func observeSettings(_ settings: SettingsStore) {
-        _ = settings[providerConfig: .gitkraken, field: .apiKey]
-        _ = settings[providerConfig: .gitkraken, field: .workspace]
-    }
-
-    @MainActor
     func settingsFields(context: ProviderSettingsContext) -> [ProviderSettingsFieldDescriptor] {
         [
             ProviderSettingsFieldDescriptor(

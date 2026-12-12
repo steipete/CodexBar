@@ -7,90 +7,83 @@ import Testing
 struct TerminalAppTests {
     @Test
     @MainActor
-    func `default is terminal`() throws {
+    func `default is terminal`() {
         let suite = "TerminalAppTests-\(UUID().uuidString)"
-        let defaults = try #require(UserDefaults(suiteName: suite))
-        defaults.removePersistentDomain(forName: suite)
-        let store = SettingsStore(
-            userDefaults: defaults,
-            configStore: testConfigStore(suiteName: suite),
-            zaiTokenStore: NoopZaiTokenStore(),
-            syntheticTokenStore: NoopSyntheticTokenStore())
+        let defaults = InMemoryUserDefaults()
+        let store = testSettingsStore(suiteName: suite, userDefaults: defaults)
         #expect(store.terminalApp == .terminal)
     }
 
     @Test
     @MainActor
-    func `setting terminal app persists it`() throws {
+    func `setting terminal app persists it`() {
         let suite = "TerminalAppTests-\(UUID().uuidString)"
-        let defaults = try #require(UserDefaults(suiteName: suite))
-        defaults.removePersistentDomain(forName: suite)
-        let store = SettingsStore(
-            userDefaults: defaults,
-            configStore: testConfigStore(suiteName: suite),
-            zaiTokenStore: NoopZaiTokenStore(),
-            syntheticTokenStore: NoopSyntheticTokenStore())
+        let defaults = InMemoryUserDefaults()
+        let store = testSettingsStore(suiteName: suite, userDefaults: defaults)
         store.terminalApp = .iTerm
         #expect(store.terminalApp == .iTerm)
         #expect(defaults.string(forKey: "terminalApp") == "iTerm")
     }
 
-    @Test
+    @Test(arguments: [TerminalApp.warp, .rex])
     @MainActor
-    func `setting Warp persists and reloads it`() throws {
+    func `setting a terminal persists and reloads it`(terminal: TerminalApp) {
         let suite = "TerminalAppTests-\(UUID().uuidString)"
-        let defaults = try #require(UserDefaults(suiteName: suite))
-        defaults.removePersistentDomain(forName: suite)
+        let defaults = InMemoryUserDefaults()
         let store = testSettingsStore(suiteName: suite, userDefaults: defaults)
-        store.terminalApp = .warp
+        store.terminalApp = terminal
 
         let reloaded = testSettingsStore(suiteName: suite, userDefaults: defaults)
 
-        #expect(defaults.string(forKey: "terminalApp") == "warp")
-        #expect(reloaded.terminalApp == .warp)
+        #expect(defaults.string(forKey: "terminalApp") == terminal.rawValue)
+        #expect(reloaded.terminalApp == terminal)
     }
 
     @Test
     @MainActor
-    func `invalid stored value falls back to terminal`() throws {
+    func `invalid stored value falls back to terminal`() {
         let suite = "TerminalAppTests-\(UUID().uuidString)"
-        let defaults = try #require(UserDefaults(suiteName: suite))
+        let defaults = InMemoryUserDefaults()
         defaults.set("nonexistent", forKey: "terminalApp")
-        let store = SettingsStore(
-            userDefaults: defaults,
-            configStore: testConfigStore(suiteName: suite),
-            zaiTokenStore: NoopZaiTokenStore(),
-            syntheticTokenStore: NoopSyntheticTokenStore())
+        let store = testSettingsStore(suiteName: suite, userDefaults: defaults)
         #expect(store.terminalApp == .terminal)
     }
 
     @Test
     func `Warp is a stable terminal choice`() {
-        #expect(TerminalApp.allCases.count == 4)
         #expect(TerminalApp.warp.rawValue == "warp")
         #expect(TerminalApp.warp.label == "Warp")
         #expect(TerminalApp.warp.bundleIdentifier == "dev.warp.Warp-Stable")
     }
 
     @Test
-    func `installed terminals always include Terminal and detected alternatives`() {
+    func `Rex is detected by the Superlogical bundle identifier`() {
+        let bundleID = "com.superlogical.rex"
+        let url = URL(fileURLWithPath: "/Applications/Rex.app")
+        #expect(TerminalApp.rex.label == "Rex")
+        #expect(TerminalApp.rex.bundleIdentifier == bundleID)
+        #expect(TerminalApp.pickerOptions(selected: .terminal) { $0 == bundleID ? url : nil } == [.terminal, .rex])
+    }
+
+    @Test
+    func `picker options include Terminal and detected alternatives`() {
         let iTermURL = URL(fileURLWithPath: "/Applications/iTerm.app")
-        let installed = TerminalApp.installed { bundleIdentifier in
+        let installed = TerminalApp.pickerOptions(selected: .terminal) { bundleIdentifier in
             bundleIdentifier == TerminalApp.iTerm.bundleIdentifier ? iTermURL : nil
         }
 
         #expect(installed == [.terminal, .iTerm])
-        #expect(TerminalApp.installed { _ in nil } == [.terminal])
+        #expect(TerminalApp.pickerOptions(selected: .terminal) { _ in nil } == [.terminal])
 
         let ghosttyURL = URL(fileURLWithPath: "/Applications/Ghostty.app")
-        let withGhostty = TerminalApp.installed { bundleIdentifier in
+        let withGhostty = TerminalApp.pickerOptions(selected: .terminal) { bundleIdentifier in
             bundleIdentifier == TerminalApp.ghostty.bundleIdentifier ? ghosttyURL : nil
         }
 
         #expect(withGhostty == [.terminal, .ghostty])
 
         let warpURL = URL(fileURLWithPath: "/Applications/Warp.app")
-        let withWarp = TerminalApp.installed { bundleIdentifier in
+        let withWarp = TerminalApp.pickerOptions(selected: .terminal) { bundleIdentifier in
             bundleIdentifier == TerminalApp.warp.bundleIdentifier ? warpURL : nil
         }
 
@@ -102,6 +95,7 @@ struct TerminalAppTests {
         #expect(TerminalApp.pickerOptions(selected: .terminal) { _ in nil } == [.terminal])
         #expect(TerminalApp.pickerOptions(selected: .iTerm) { _ in nil } == [.terminal, .iTerm])
         #expect(TerminalApp.pickerOptions(selected: .ghostty) { _ in nil } == [.terminal, .ghostty])
+        #expect(TerminalApp.pickerOptions(selected: .rex) { _ in nil } == [.terminal, .rex])
         #expect(TerminalApp.pickerOptions(selected: .warp) { _ in nil } == [.terminal, .warp])
     }
 
@@ -156,6 +150,7 @@ struct TerminalAppTests {
         let terminalScript = try #require(TerminalApp.terminal.appleScript(command: command))
         let iTermScript = try #require(TerminalApp.iTerm.appleScript(command: command))
         let ghosttyScript = try #require(TerminalApp.ghostty.appleScript(command: command))
+        let rexScript = try #require(TerminalApp.rex.appleScript(command: command))
 
         #expect(terminalScript.contains(#"tell application "Terminal""#))
         #expect(terminalScript.contains(#"do script "echo \"hello\"""#))
@@ -163,6 +158,11 @@ struct TerminalAppTests {
         #expect(iTermScript.contains(#"write text "echo \"hello\"""#))
         #expect(ghosttyScript.contains(#"tell application "Ghostty""#))
         #expect(ghosttyScript.contains(#"new window with configuration {initial input:"echo \"hello\"" & linefeed}"#))
+        #expect(rexScript == #"""
+        tell application id "com.superlogical.rex"
+            new session running "echo \"hello\""
+        end tell
+        """#)
         #expect(TerminalApp.warp.appleScript(command: command) == nil)
     }
 
@@ -461,13 +461,15 @@ struct TerminalAppTests {
         #expect(FileManager.default.fileExists(atPath: unrelatedURL.path))
     }
 
-    @Test
+    @Test(arguments: [TerminalApp.iTerm, .rex])
     @MainActor
-    func `successful alternate launch does not fall back`() async {
+    func `successful alternate launch does not fall back`(terminal: TerminalApp) async {
         var scripts: [String] = []
         let dependencies = TerminalLauncher.Dependencies(
             homeDirectory: Self.temporaryHome(),
-            applicationURL: { _ in URL(fileURLWithPath: "/Applications/iTerm.app") },
+            applicationURL: { $0 == terminal.bundleIdentifier
+                ? URL(fileURLWithPath: "/Applications/\(terminal.label).app") : nil
+            },
             identifier: { UUID() },
             executeAppleScript: {
                 scripts.append($0)
@@ -476,11 +478,10 @@ struct TerminalAppTests {
             open: { _, _, _ in Issue.record("open should not run") },
             scheduleCleanup: { _, _ in Issue.record("cleanup should not be scheduled") })
 
-        let result = await TerminalLauncher(dependencies: dependencies).launch(.iTerm, command: "claude")
+        let result = await TerminalLauncher(dependencies: dependencies).launch(terminal, command: "claude")
 
         #expect(result == .selected)
-        #expect(scripts.count == 1)
-        #expect(scripts[0].contains(#"tell application "iTerm""#))
+        #expect(scripts == [terminal].compactMap { $0.appleScript(command: "claude") })
     }
 
     @Test
@@ -504,13 +505,15 @@ struct TerminalAppTests {
         #expect(scriptCount == 1)
     }
 
-    @Test
+    @Test(arguments: [TerminalApp.iTerm, .rex])
     @MainActor
-    func `failed alternate and Terminal each launch exactly once`() async {
+    func `failed alternate and Terminal each launch exactly once`(terminal: TerminalApp) async {
         var scripts: [String] = []
         let dependencies = TerminalLauncher.Dependencies(
             homeDirectory: Self.temporaryHome(),
-            applicationURL: { _ in URL(fileURLWithPath: "/Applications/iTerm.app") },
+            applicationURL: { $0 == terminal.bundleIdentifier
+                ? URL(fileURLWithPath: "/Applications/\(terminal.label).app") : nil
+            },
             identifier: { UUID() },
             executeAppleScript: {
                 scripts.append($0)
@@ -519,12 +522,10 @@ struct TerminalAppTests {
             open: { _, _, _ in Issue.record("open should not run") },
             scheduleCleanup: { _, _ in Issue.record("cleanup should not be scheduled") })
 
-        let result = await TerminalLauncher(dependencies: dependencies).launch(.iTerm, command: "claude")
+        let result = await TerminalLauncher(dependencies: dependencies).launch(terminal, command: "claude")
 
         #expect(result == .failed)
-        #expect(scripts.count == 2)
-        #expect(scripts[0].contains(#"tell application "iTerm""#))
-        #expect(scripts[1].contains(#"tell application "Terminal""#))
+        #expect(scripts == [terminal, .terminal].compactMap { $0.appleScript(command: "claude") })
     }
 
     private static func temporaryHome() -> URL {

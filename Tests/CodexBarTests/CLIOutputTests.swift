@@ -12,11 +12,10 @@ struct CLIOutputTests {
           "requests":-1,"interval":"10s","note":"This field is deprecated and safe to ignore."
         }}}
         """#)
-        let text = CLIRenderer.renderText(
+        let text = Self.render(
             provider: .openrouter,
             snapshot: snapshot,
-            credits: nil,
-            context: RenderContext(header: "OpenRouter (api)", status: nil, useColor: false, resetStyle: .countdown),
+            header: "OpenRouter (api)",
             now: OpenRouterLimitTestSupport.now)
         #expect(text.contains("API key limit: $30.00 · Spending cap, not balance"))
         #expect(text.contains("API key remaining: $30.00"))
@@ -51,48 +50,21 @@ struct CLIOutputTests {
         #expect(output.format == .json)
     }
 
-    @Test
-    func `argv bootstrap preferences recognize toon before Commander parsing`() {
-        // This is the scanner CLIEntry uses to render a Program.resolve parse failure (an unknown
-        // option, before ParsedValues exists), so it has to recognize --format toon independently
-        // of the post-parse resolveUsageOutputPreferences path.
-        let spaceForm = CLIOutputPreferences.from(argv: ["usage", "--format", "toon"])
-        #expect(spaceForm.toonRequested)
-        #expect(spaceForm.format == .json)
-        #expect(spaceForm.usesJSONOutput)
-
-        let equalsForm = CLIOutputPreferences.from(argv: ["usage", "--format=toon"])
-        #expect(equalsForm.toonRequested)
-        #expect(equalsForm.format == .json)
-
-        let notRequested = CLIOutputPreferences.from(argv: ["usage", "--format", "json"])
-        #expect(!notRequested.toonRequested)
-        #expect(notRequested.format == .json)
-    }
-
-    @Test
-    func `explicit toon format wins over a json shortcut in argv bootstrap`() {
-        let toonThenJSON = CLIOutputPreferences.from(argv: ["usage", "--format", "toon", "--json"])
-        #expect(toonThenJSON.toonRequested)
-        #expect(toonThenJSON.format == .json)
-
-        let jsonThenToon = CLIOutputPreferences.from(argv: ["usage", "--json", "--format", "toon"])
-        #expect(jsonThenToon.toonRequested)
-        #expect(jsonThenToon.format == .json)
-    }
-
-    @Test
-    func `a later explicit format overrides an earlier toon request`() {
-        let output = CLIOutputPreferences.from(argv: ["usage", "--format", "toon", "--format", "json"])
-        #expect(!output.toonRequested)
+    @Test(arguments: [
+        (["usage", "--format", "toon"], true),
+        (["usage", "--format=toon"], true),
+        (["usage", "--format", "json"], false),
+        (["usage", "--format", "toon", "--json"], true),
+        (["usage", "--json", "--format", "toon"], true),
+        (["usage", "--format", "toon", "--format", "json"], false),
+        (["usage", "--format", "toon", "--json", "--bogus"], true),
+        (["--format", "toon"], true),
+    ])
+    func `argv bootstrap preserves explicit format precedence`(arguments: [String], toonRequested: Bool) {
+        let output = CLIOutputPreferences.from(argv: arguments)
+        #expect(output.toonRequested == toonRequested)
         #expect(output.format == .json)
-    }
-
-    @Test
-    func `parse failure argv bootstrap matches explicit format precedence for toon plus json`() {
-        let output = CLIOutputPreferences.from(argv: ["usage", "--format", "toon", "--json", "--bogus"])
-        #expect(output.toonRequested)
-        #expect(output.format == .json)
+        #expect(output.usesJSONOutput)
     }
 
     @Test
@@ -114,15 +86,15 @@ struct CLIOutputTests {
     @Test
     func `toon does not change the decoded format of non usage commands`() {
         let toonOnly = ParsedValues(positional: [], options: ["format": ["toon"]], flags: [])
-        #expect(CodexBarCLI._decodeFormatForTesting(from: toonOnly) == .text)
+        #expect(CLIOutputPreferences.from(values: toonOnly).format == .text)
 
         // An unrecognized --format still loses to nothing, so --json keeps deciding the format.
         let toonWithJSONShortcut = ParsedValues(positional: [], options: ["format": ["toon"]], flags: ["json"])
-        #expect(CodexBarCLI._decodeFormatForTesting(from: toonWithJSONShortcut) == .json)
+        #expect(CLIOutputPreferences.from(values: toonWithJSONShortcut).format == .json)
 
         // An unrelated unsupported value behaves identically, which is the pre-TOON contract.
         let unsupported = ParsedValues(positional: [], options: ["format": ["xml"]], flags: [])
-        #expect(CodexBarCLI._decodeFormatForTesting(from: unsupported) == .text)
+        #expect(CLIOutputPreferences.from(values: unsupported).format == .text)
     }
 
     @Test
@@ -136,22 +108,15 @@ struct CLIOutputTests {
             #expect(!equalsForm.toonRequested, "\(command) must not accept --format=toon")
             #expect(equalsForm.format == .json, "\(command) must still honor --json")
         }
-
-        // `effectiveArgv` routes a bare `codexbar --format toon` to the implicit usage command.
-        let implicitUsage = CLIOutputPreferences.from(argv: ["--format", "toon"])
-        #expect(implicitUsage.toonRequested)
-        #expect(implicitUsage.format == .json)
     }
 
     @Test
     func `cli error payload is JSON array`() throws {
-        let payload = CodexBarCLI.makeCLIErrorPayload(
-            message: "Nope",
-            code: .failure,
-            kind: .args,
-            pretty: false)
-        #expect(payload != nil)
-        let data = payload?.data(using: .utf8) ?? Data()
+        let errorPayload = CodexBarCLI.makeCLIErrorProviderPayload(message: "Nope", code: .failure, kind: .args)
+        let payload = CodexBarCLI.renderProviderPayloads(
+            [errorPayload], output: CLIOutputPreferences(format: .json, jsonOnly: false, pretty: false))
+        #expect(!payload.isEmpty)
+        let data = Data(payload.utf8)
         let json = try JSONSerialization.jsonObject(with: data) as? [Any]
         #expect(json?.isEmpty == false)
         let first = json?.first as? [String: Any]
@@ -186,15 +151,10 @@ struct CLIOutputTests {
                 accountEmail: nil,
                 accountOrganization: nil,
                 loginMethod: "Project: project-123"))
-        let text = CLIRenderer.renderText(
+        let text = Self.render(
             provider: .deepgram,
             snapshot: deepgram,
-            credits: nil,
-            context: RenderContext(
-                header: "Deepgram (api)",
-                status: nil,
-                useColor: false,
-                resetStyle: .countdown))
+            header: "Deepgram (api)")
 
         #expect(text.contains("Requests: 42"))
         #expect(text.contains("Audio: 12.5 hours · 14 billable hours"))
@@ -219,15 +179,10 @@ struct CLIOutputTests {
             updatedAt: Date(timeIntervalSince1970: 0))
             .toUsageSnapshot()
 
-        let text = CLIRenderer.renderText(
+        let text = Self.render(
             provider: .amp,
             snapshot: snapshot,
-            credits: nil,
-            context: RenderContext(
-                header: "Amp (cli)",
-                status: nil,
-                useColor: false,
-                resetStyle: .countdown))
+            header: "Amp (cli)")
 
         #expect(text.contains("Individual: $25.64"))
         #expect(text.contains("For agent and orb usage"))
@@ -253,15 +208,10 @@ struct CLIOutputTests {
                 resetDescription: "renews in 29 days"))
             .toUsageSnapshot(now: now)
 
-        let text = CLIRenderer.renderText(
+        let text = Self.render(
             provider: .amp,
             snapshot: snapshot,
-            credits: nil,
-            context: RenderContext(
-                header: "Amp (cli)",
-                status: nil,
-                useColor: false,
-                resetStyle: .countdown),
+            header: "Amp (cli)",
             now: now)
 
         #expect(text.contains("Other usage:"))
@@ -280,15 +230,10 @@ struct CLIOutputTests {
             updatedAt: Date(timeIntervalSince1970: 0))
             .toUsageSnapshot()
 
-        let text = CLIRenderer.renderText(
+        let text = Self.render(
             provider: .mimo,
             snapshot: snapshot,
-            credits: nil,
-            context: RenderContext(
-                header: "Xiaomi MiMo (web)",
-                status: nil,
-                useColor: false,
-                resetStyle: .countdown))
+            header: "Xiaomi MiMo (web)")
 
         #expect(text.contains("Balance: $25.51 (Paid: $20.00 / Granted: $5.51)"))
         #expect(!text.contains("100%"))
@@ -308,15 +253,10 @@ struct CLIOutputTests {
             updatedAt: Date(timeIntervalSince1970: 0))
             .toUsageSnapshot()
 
-        let text = CLIRenderer.renderText(
+        let text = Self.render(
             provider: .mimo,
             snapshot: snapshot,
-            credits: nil,
-            context: RenderContext(
-                header: "Xiaomi MiMo (web)",
-                status: nil,
-                useColor: false,
-                resetStyle: .countdown))
+            header: "Xiaomi MiMo (web)")
 
         #expect(text.contains("Credits: 90% left"))
         #expect(text.contains("Balance: $25.51"))
@@ -334,15 +274,10 @@ struct CLIOutputTests {
             updatedAt: Date(timeIntervalSince1970: 0))
             .toUsageSnapshot(includeBalance: false)
 
-        let text = CLIRenderer.renderText(
+        let text = Self.render(
             provider: .mimo,
             snapshot: snapshot,
-            credits: nil,
-            context: RenderContext(
-                header: "Xiaomi MiMo (local)",
-                status: nil,
-                useColor: false,
-                resetStyle: .countdown))
+            header: "Xiaomi MiMo (local)")
 
         #expect(CLIRenderer.planBadgeText(provider: .mimo, snapshot: snapshot) == summary)
         #expect(text.contains("Plan: \(summary)"))
@@ -364,21 +299,38 @@ struct CLIOutputTests {
                 updatedAt: now),
             updatedAt: now)
 
-        let text = CLIRenderer.renderText(
+        let text = Self.render(
             provider: .claude,
             snapshot: snapshot,
-            credits: nil,
-            context: RenderContext(
-                header: "Claude (web)",
-                status: nil,
-                useColor: false,
-                resetStyle: .countdown))
+            header: "Claude (web)")
 
         #expect(text.contains("Extra usage balance: $100.00"))
     }
 
-    @Test
-    func `text renderer does not show zero cost for Claude balance only snapshot`() {
+    @Test(arguments: [0.0, 100.0])
+    func `text renderer omits a nonexistent spend cap`(limit: Double) {
+        let now = Date(timeIntervalSince1970: 0)
+        let snapshot = UsageSnapshot(
+            primary: nil,
+            secondary: nil,
+            providerCost: ProviderCostSnapshot(
+                used: 42.5, limit: limit, currencyCode: "USD", period: "This month", updatedAt: now),
+            updatedAt: now)
+        let text = CLIRenderer.renderText(
+            provider: .claude,
+            snapshot: snapshot,
+            credits: nil,
+            context: RenderContext(header: "Claude (oauth)", status: nil, useColor: false, resetStyle: .countdown))
+        #expect(text.split(separator: "\n").contains(limit == 0 ? "Cost: 42.5" : "Cost: 42.5 / 100.0"))
+    }
+
+    @Test(arguments: [
+        (UsageProvider.claude, "USD", "Claude (web)", "Extra usage balance: $100.00"),
+        (UsageProvider.codex, CodexExtraUsageCost.currencyCode, "Codex (oauth)", "Extra usage balance: 100.0"),
+    ])
+    func `balance only snapshots omit zero cost`(
+        provider: UsageProvider, currency: String, header: String, balance: String)
+    {
         let now = Date(timeIntervalSince1970: 0)
         let snapshot = UsageSnapshot(
             primary: nil,
@@ -386,52 +338,13 @@ struct CLIOutputTests {
             providerCost: ProviderCostSnapshot(
                 used: 0,
                 limit: 0,
-                currencyCode: "USD",
+                currencyCode: currency,
                 period: "Extra usage",
                 balance: 100,
                 updatedAt: now),
             updatedAt: now)
-
-        let text = CLIRenderer.renderText(
-            provider: .claude,
-            snapshot: snapshot,
-            credits: nil,
-            context: RenderContext(
-                header: "Claude (web)",
-                status: nil,
-                useColor: false,
-                resetStyle: .countdown))
-
-        #expect(text.contains("Extra usage balance: $100.00"))
-        #expect(!text.contains("Cost: 0.0 / 0.0"))
-    }
-
-    @Test
-    func `text renderer shows Codex purchased credits without zero cost`() {
-        let now = Date(timeIntervalSince1970: 0)
-        let snapshot = UsageSnapshot(
-            primary: nil,
-            secondary: nil,
-            providerCost: ProviderCostSnapshot(
-                used: 0,
-                limit: 0,
-                currencyCode: CodexExtraUsageCost.currencyCode,
-                period: "Extra usage",
-                balance: 100,
-                updatedAt: now),
-            updatedAt: now)
-
-        let text = CLIRenderer.renderText(
-            provider: .codex,
-            snapshot: snapshot,
-            credits: nil,
-            context: RenderContext(
-                header: "Codex (oauth)",
-                status: nil,
-                useColor: false,
-                resetStyle: .countdown))
-
-        #expect(text.contains("Extra usage balance: 100.0"))
+        let text = Self.render(provider: provider, snapshot: snapshot, header: header)
+        #expect(text.contains(balance))
         #expect(!text.contains("Cost: 0.0 / 0.0"))
     }
 
@@ -441,12 +354,22 @@ struct CLIOutputTests {
         let snapshot = CodexExtraUsageCost.attaching(
             to: UsageSnapshot(primary: nil, secondary: nil, updatedAt: now),
             credits: CreditsSnapshot(remaining: 0, events: [], updatedAt: now))
-        let text = CLIRenderer.renderText(
+        let text = Self.render(
             provider: .codex,
             snapshot: snapshot,
-            credits: nil,
-            context: RenderContext(header: "Codex (oauth)", status: nil, useColor: false, resetStyle: .countdown))
+            header: "Codex (oauth)")
         #expect(!text.contains("Extra usage balance"))
         #expect(!text.contains("Cost:"))
+    }
+
+    private static func render(
+        provider: UsageProvider, snapshot: UsageSnapshot, header: String, now: Date = Date()) -> String
+    {
+        CLIRenderer.renderText(
+            provider: provider,
+            snapshot: snapshot,
+            credits: nil,
+            context: RenderContext(header: header, status: nil, useColor: false, resetStyle: .countdown),
+            now: now)
     }
 }

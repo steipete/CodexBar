@@ -24,6 +24,7 @@ enum ProviderChoice: String, AppEnum {
     case deepseek
     case openrouter
     case pi
+    case claudeplatform
 
     static let typeDisplayRepresentation = TypeDisplayRepresentation(name: "Provider")
 
@@ -38,7 +39,7 @@ enum ProviderChoice: String, AppEnum {
         .alibabatokenplan: DisplayRepresentation(title: "Alibaba Token Plan"),
         .qwencloud: DisplayRepresentation(title: "Qwen Cloud"),
         .antigravity: DisplayRepresentation(title: "Antigravity"),
-        .cursor: DisplayRepresentation(title: "Cursor"),
+        .cursor: DisplayRepresentation(title: "Grok Build"),
         .zai: DisplayRepresentation(title: "z.ai / GLM"),
         .copilot: DisplayRepresentation(title: "Copilot"),
         .devin: DisplayRepresentation(title: "Devin"),
@@ -51,6 +52,7 @@ enum ProviderChoice: String, AppEnum {
         .deepseek: DisplayRepresentation(title: "DeepSeek"),
         .openrouter: DisplayRepresentation(title: "OpenRouter"),
         .pi: DisplayRepresentation(title: "Pi"),
+        .claudeplatform: DisplayRepresentation(title: "Claude Platform"),
     ]
 
     var provider: UsageProvider {

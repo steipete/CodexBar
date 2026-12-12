@@ -104,6 +104,7 @@ extension CostUsageScanner {
         var breakdown: [CostUsageDailyReport.ModelBreakdown] = []
         var dayCost: Double = 0
         var dayCostSeen = false
+        var cacheSavings = CostUsageCacheSavings()
         var dayPricedRequests = 0
         var dayUnpricedRequests = 0
 
@@ -143,6 +144,11 @@ extension CostUsageScanner {
                 && !pricing.modeOwnershipMismatchGroups.contains(group)
                 && (authoritativeOverflowCost
                     || totalTokens.map { rowCost?.coversGroup(canonicalTotalTokens: $0) == true } == true)
+            if rowsCoverGroup {
+                cacheSavings.merge(Self.codexCacheSavings(rows: rows, pricing: pricing))
+            } else {
+                cacheSavings.isPartial = true
+            }
             let rowCostIsTrusted = rowsCoverGroup && rowCost?.hasIncompletePricing != true
             // Rows that cover the group but include unknown requests report the subtotal of the priced ones.
             let partialRowCost = rowsCoverGroup && !rowCostIsTrusted ? rowCost : nil
@@ -201,7 +207,7 @@ extension CostUsageScanner {
         dayTokens.merge(dayOutput)
         let dayTotal = dayTokens.value
         let entryCost = dayCostSeen && dayCost.isFinite ? dayCost : nil
-        return CostUsageDailyReport.Entry(
+        var entry = CostUsageDailyReport.Entry(
             date: day,
             inputTokens: dayInput.value,
             outputTokens: dayOutput.value,
@@ -216,6 +222,9 @@ extension CostUsageScanner {
                 : entryCost == nil && (dayTotal ?? 1) > 0 ? 1 : nil,
             unmeteredRequestCount: unmetered > 0 ? unmetered : nil,
             pricedRequestCount: dayUnpricedRequests > 0 && entryCost != nil ? dayPricedRequests : nil)
+        cacheSavings.isPartial = cacheSavings.isPartial || unmetered > 0
+        entry.cacheSavings = cacheSavings
+        return entry
     }
 }
 

@@ -556,4 +556,4 @@ A signed isolated host on macOS 26.6.2 (25G83) measured setHighlighted, layout, 
 
 An additional run recorded every sample to locate outliers: the original wrappers had samples above 1 ms at indices 0, 1, and 3 (maximum 50.589 ms); the candidate had one at index 2 (6.962 ms). All later updates were below 1 ms in both. These shared-host measurements include startup work and do not establish a hard 120 Hz frame-time guarantee. They support retaining the cheap steady-state GPU path instead of returning every selection step to SwiftUI recoloring.
 
-The opt-in StatusMenuProviderNativeProofTests harness accepts CODEXBAR_STATUS_PROVIDER_PROOF_BENCHMARK=1 alongside its existing proof-directory, Overview, and credential-isolation settings. It writes first-use, per-sample, mean, p95, maximum, and vibrancy/highlight-state receipts; ordinary CI runs skip this native mode.
+These measurements used the opt-in `StatusMenuProviderNativeProofTests` capture harness, since removed from the test target. Active scrolling, sizing, and highlight regressions remain in `StatusMenuOverviewScrollTests` and `MenuCardViewRecyclingTests`.

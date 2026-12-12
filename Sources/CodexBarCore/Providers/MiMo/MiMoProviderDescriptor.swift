@@ -254,18 +254,10 @@ struct MiMoLocalFetchStrategy: ProviderFetchStrategy {
     }
 
     func fetch(_ context: ProviderFetchContext) async throws -> ProviderFetchResult {
-        let path = Self.cachePath(context: context)
+        let path = MiMoLocalUsageFallback.cachePath(environment: context.env)
         guard let snapshot = MiMoLocalUsageFallback.snapshot(cachePath: path) else {
             throw MiMoLocalUsageError.invalidCache(path)
         }
         return self.makeResult(usage: snapshot.toUsageSnapshot(includeBalance: false), sourceLabel: "local")
-    }
-
-    func shouldFallback(on _: Error, context _: ProviderFetchContext) -> Bool {
-        false
-    }
-
-    private static func cachePath(context: ProviderFetchContext) -> String {
-        MiMoLocalUsageFallback.cachePath(environment: context.env)
     }
 }

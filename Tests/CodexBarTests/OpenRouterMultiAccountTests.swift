@@ -100,7 +100,7 @@ struct OpenRouterMultiAccountTests {
         let settings = Self.makeSettings(suite: "OpenRouterMultiAccountTests-settings")
         let store = try Self.makeStore(settings: settings)
         let descriptor = try #require(
-            ProvidersPane(settings: settings, store: store)._test_tokenAccountDescriptor(for: .openrouter))
+            ProvidersPane(settings: settings, store: store).tokenAccountDescriptor(for: .openrouter))
         #expect(descriptor.provider == .openrouter)
         #expect(descriptor.title == support.title)
         #expect(descriptor.isVisible?() == true)
@@ -314,7 +314,7 @@ struct OpenRouterMultiAccountTests {
                 apiKey: "decoy-token",
                 tokenAccounts: ProviderTokenAccountData(version: 1, accounts: accounts, activeIndex: 0)),
         ])
-        let parser = CommandParser(signature: CodexBarCLI._usageSignatureForTesting())
+        let parser = CommandParser(signature: CommandSignature.describe(UsageOptions()).flattened())
         let selectedValues = try parser.parse(arguments: [
             "--provider", "openrouter",
             "--account", "Work",

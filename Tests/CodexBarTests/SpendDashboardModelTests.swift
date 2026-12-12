@@ -200,17 +200,17 @@ struct SpendDashboardModelTests {
         #expect(thirtyDays.chartDomain == thirtyDayStart...end)
     }
 
-    @Test
-    func `currency coverage intersects disjoint provider windows`() throws {
+    @Test(arguments: [("2026-07-09", -7, 0), ("2026-07-12", -4, 3)])
+    func `currency coverage intersects provider windows`(earlierDay: String, age: Int, coveredDays: Int) throws {
         let earlier = try SpendDashboardModel.ProviderInput(
             id: "earlier",
             provider: .claude,
             displayName: "Earlier",
             snapshot: Self.snapshot(
                 currency: "USD",
-                entries: [Self.entry(day: "2026-07-09", cost: 2)],
+                entries: [Self.entry(day: earlierDay, cost: 2)],
                 historyDays: 7,
-                updatedAt: #require(Self.calendar.date(byAdding: .day, value: -7, to: Self.now))))
+                updatedAt: #require(Self.calendar.date(byAdding: .day, value: age, to: Self.now))))
         let later = SpendDashboardModel.ProviderInput(
             id: "later",
             provider: .codex,
@@ -222,38 +222,11 @@ struct SpendDashboardModelTests {
         let group = try #require(Self.model(
             inputs: [earlier, later]).groups.first)
 
-        #expect(group.coveredDayCount == 0)
+        #expect(group.coveredDayCount == coveredDays)
         #expect(group.providers.allSatisfy { $0.coveredDayCount == 7 })
         #expect(group.totalCost == 5)
         #expect(group.providers.map(\.id) == ["later", "earlier"])
         #expect(group.dailyPoints.map(\.sourceID) == ["earlier", "later"])
-    }
-
-    @Test
-    func `currency coverage counts only overlapping provider days`() throws {
-        let earlier = try SpendDashboardModel.ProviderInput(
-            id: "earlier",
-            provider: .claude,
-            displayName: "Earlier",
-            snapshot: Self.snapshot(
-                currency: "USD",
-                entries: [Self.entry(day: "2026-07-12", cost: 2)],
-                historyDays: 7,
-                updatedAt: #require(Self.calendar.date(byAdding: .day, value: -4, to: Self.now))))
-        let later = SpendDashboardModel.ProviderInput(
-            id: "later",
-            provider: .codex,
-            displayName: "Later",
-            snapshot: Self.snapshot(
-                currency: "USD",
-                entries: [Self.entry(day: "2026-07-16", cost: 3)],
-                historyDays: 7))
-        let group = try #require(Self.model(
-            inputs: [earlier, later]).groups.first)
-
-        #expect(group.coveredDayCount == 3)
-        #expect(group.providers.allSatisfy { $0.coveredDayCount == 7 })
-        #expect(group.totalCost == 5)
     }
 
     @Test
@@ -885,8 +858,14 @@ extension SpendDashboardModelTests {
         #expect(ranking.rows.map(\.value) == [2])
     }
 
-    @Test
-    func `unpriced Codex routing row retains priced model rows as partial`() throws {
+    @Test(arguments: ["mixed-routing", "routing-only", "malformed-price"])
+    func `partial Codex model rows preserve only attributable priced history`(scenario: String) throws {
+        let priced = CostUsageDailyReport.ModelBreakdown(
+            modelName: "example-priced-codex-model", costUSD: 2, totalTokens: 40)
+        let unresolved = CostUsageDailyReport.ModelBreakdown(
+            modelName: scenario == "malformed-price" ? "example-invalid-codex-model" : "codex-auto-review",
+            costUSD: scenario == "malformed-price" ? -1 : nil,
+            totalTokens: scenario == "routing-only" ? 100 : 60)
         let codex = SpendDashboardModel.ProviderInput(
             provider: .codex,
             displayName: "Codex",
@@ -897,10 +876,7 @@ extension SpendDashboardModelTests {
                         day: "2026-07-15",
                         totalCost: 2,
                         totalTokens: 100,
-                        breakdowns: [
-                            .init(modelName: "example-priced-codex-model", costUSD: 2, totalTokens: 40),
-                            .init(modelName: "codex-auto-review", costUSD: nil, totalTokens: 60),
-                        ]),
+                        breakdowns: scenario == "routing-only" ? [unresolved] : [priced, unresolved]),
                 ]))
         let group = try #require(Self.model(
             inputs: [codex],
@@ -908,59 +884,12 @@ extension SpendDashboardModelTests {
 
         #expect(group.totalCost == 2)
         #expect(group.modelHistoryCompleteness == .incomplete)
-        #expect(group.models.first(where: { $0.modelName == "example-priced-codex-model" })?.totalCost == 2)
-        #expect(group.models.first(where: { $0.modelName == "codex-auto-review" })?.totalCost == nil)
-    }
-
-    @Test
-    func `Codex history with only unpriced routing rows stays unavailable`() throws {
-        let codex = SpendDashboardModel.ProviderInput(
-            provider: .codex,
-            displayName: "Codex",
-            snapshot: Self.snapshot(
-                currency: "USD",
-                entries: [
-                    Self.entryWithBreakdowns(
-                        day: "2026-07-15",
-                        totalCost: 2,
-                        totalTokens: 100,
-                        breakdowns: [
-                            .init(modelName: "codex-auto-review", costUSD: nil, totalTokens: 100),
-                        ]),
-                ]))
-        let group = try #require(Self.model(
-            inputs: [codex],
-            requestedDays: 7).groups.first)
-
-        #expect(group.totalCost == 2)
-        #expect(group.modelHistoryCompleteness == .incomplete)
-        #expect(group.models.isEmpty)
-    }
-
-    @Test
-    func `partial Codex model history rejects a malformed named cost`() throws {
-        let codex = SpendDashboardModel.ProviderInput(
-            provider: .codex,
-            displayName: "Codex",
-            snapshot: Self.snapshot(
-                currency: "USD",
-                entries: [
-                    Self.entryWithBreakdowns(
-                        day: "2026-07-15",
-                        totalCost: 2,
-                        totalTokens: 100,
-                        breakdowns: [
-                            .init(modelName: "example-priced-codex-model", costUSD: 2, totalTokens: 40),
-                            .init(modelName: "example-invalid-codex-model", costUSD: -1, totalTokens: 60),
-                        ]),
-                ]))
-        let group = try #require(Self.model(
-            inputs: [codex],
-            requestedDays: 7).groups.first)
-
-        #expect(group.totalCost == 2)
-        #expect(group.modelHistoryCompleteness == .incomplete)
-        #expect(group.models.isEmpty)
+        if scenario == "mixed-routing" {
+            #expect(group.models.first(where: { $0.modelName == "example-priced-codex-model" })?.totalCost == 2)
+            #expect(group.models.first(where: { $0.modelName == "codex-auto-review" })?.totalCost == nil)
+        } else {
+            #expect(group.models.isEmpty)
+        }
     }
 
     @Test

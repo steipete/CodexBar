@@ -6,8 +6,8 @@ read_when:
 
 # Spend trend screenshots
 
-These images render the production SwiftUI/Charts views using deterministic synthetic histories
-from `SpendTrendChartRenderTests`. All dates, account labels and monetary amounts are fixture data.
+These archived images rendered the production SwiftUI/Charts views using deterministic synthetic histories
+from the former `SpendTrendChartRenderTests` harness. All dates, account labels and monetary amounts are fixture data.
 No real account history, credentials, sessions, personal identifiers or user-supplied screenshots
 are included.
 
@@ -20,7 +20,7 @@ are included.
 - `hourly-german-narrow.png`: German dates and UI in a narrow dark layout, including both day-boundary ticks.
 
 Images were regenerated against the merged upstream artwork on 2026-10-07 and are unmodified output
-from the offline render test. The test requires credential/session
-isolation and only writes screenshots when `CODEXBAR_SPEND_TREND_PROOF_DIR` is explicitly set.
+from the offline render test. The opt-in generator has been removed; current regression coverage remains
+in `SpendTrendPresentationRegressionTests` and `SpendTrendScopeTests`.
 Provider icon slots are 20 points throughout Usage & Spend, with brand artwork padding compensated;
 account swatches are 8 points.

@@ -60,6 +60,7 @@ public enum AccountMenuLayoutPlanner {
         case compact(CompactRow)
         /// Healthy accounts folded behind one summary row; `count` is how many are hidden.
         case collapsedHealthy(count: Int)
+        case collapseHealthy
     }
 
     public struct Plan: Equatable, Sendable {
@@ -100,7 +101,9 @@ public enum AccountMenuLayoutPlanner {
                 rows.append(.compact(row))
             }
         }
-        if !collapsedIDs.isEmpty {
+        if healthyTailExpanded {
+            rows.append(.collapseHealthy)
+        } else if !collapsedIDs.isEmpty {
             rows.append(.collapsedHealthy(count: collapsedIDs.count))
         }
         return Plan(rows: rows, usesCompactLayout: true)

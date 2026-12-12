@@ -204,25 +204,11 @@ enum OpenCodeWebParsing {
     }
 
     static func extractDouble(pattern: String, text: String) -> Double? {
-        guard let regex = try? NSRegularExpression(pattern: pattern, options: []) else { return nil }
-        let nsrange = NSRange(text.startIndex..<text.endIndex, in: text)
-        guard let match = regex.firstMatch(in: text, options: [], range: nsrange),
-              let range = Range(match.range(at: 1), in: text)
-        else {
-            return nil
-        }
-        return Double(text[range])
+        TextParsing.firstCapture(pattern: pattern, text: text).flatMap(Double.init)
     }
 
     static func extractInt(pattern: String, text: String) -> Int? {
-        guard let regex = try? NSRegularExpression(pattern: pattern, options: []) else { return nil }
-        let nsrange = NSRange(text.startIndex..<text.endIndex, in: text)
-        guard let match = regex.firstMatch(in: text, options: [], range: nsrange),
-              let range = Range(match.range(at: 1), in: text)
-        else {
-            return nil
-        }
-        return Int(text[range])
+        TextParsing.firstCapture(pattern: pattern, text: text).flatMap(Int.init)
     }
 
     static func value(from dict: [String: Any], keys: [String]) -> Any? {

@@ -32,17 +32,6 @@ struct PluginCookieProviderImplementation: ProviderImplementation {
     }
 
     @MainActor
-    func observeSettings(_ settings: SettingsStore) {
-        if self.web.settingsSection?.selectedProfileBrowsers != nil {
-            _ = settings.providerConfig(for: self.id)?.browserID
-            _ = settings.providerConfig(for: self.id)?.browserProfileID
-        }
-        _ = settings.resolvedCookieSource(provider: self.id, fallback: .auto)
-        _ = settings[providerConfig: self.id, field: .cookieHeader]
-        if self.spec.apiKeyField != nil { _ = settings[providerConfig: self.id, field: .apiKey] }
-    }
-
-    @MainActor
     func settingsSnapshot(context: ProviderSettingsSnapshotContext) -> ProviderSettingsSnapshotContribution? {
         let section = ProviderDescriptorRegistry.descriptor(for: self.id).settingsSection
         if section.selectedProfileBrowsers != nil {

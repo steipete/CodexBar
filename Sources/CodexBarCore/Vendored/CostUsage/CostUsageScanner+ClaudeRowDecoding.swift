@@ -38,6 +38,7 @@ extension CostUsageScanner.ClaudeUsageRow {
         self.cacheRead = try values.decode(Int.self, forKey: .cacheRead)
         self.cacheCreate = try values.decode(Int.self, forKey: .cacheCreate)
         self.cacheCreate1h = try values.decodeIfPresent(Int.self, forKey: .cacheCreate1h)
+        self.cacheCreateUnknown = try values.decodeIfPresent(Int.self, forKey: .cacheCreateUnknown)
         self.output = try values.decode(Int.self, forKey: .output)
         self.costNanos = try values.decode(Int.self, forKey: .costNanos)
         self.costPriced = try values.decodeIfPresent(Bool.self, forKey: .costPriced)

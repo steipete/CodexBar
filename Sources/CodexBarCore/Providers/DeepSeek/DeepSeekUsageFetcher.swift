@@ -573,14 +573,16 @@ public struct DeepSeekUsageFetcher: Sendable {
             let period = try self.usagePeriod(now: now, calendar: monthlyCalendar)
             let payloads = try await self.fetchUsagePayloads(
                 fetchAmount: {
-                    try await self.fetchAmount(
+                    try await self.fetchMonthlyUsage(
+                        url: self.usageAmountURL,
                         platformToken: platformToken,
                         month: period.month,
                         year: period.year,
                         transport: transport)
                 },
                 fetchCost: {
-                    try await self.fetchCost(
+                    try await self.fetchMonthlyUsage(
+                        url: self.usageCostURL,
                         platformToken: platformToken,
                         month: period.month,
                         year: period.year,
@@ -756,17 +758,7 @@ public struct DeepSeekUsageFetcher: Sendable {
         guard let requestURL = components.url else {
             throw DeepSeekUsageError.networkError("Could not construct URL")
         }
-        var request = URLRequest(url: requestURL)
-        request.httpMethod = "GET"
-        self.applyPlatformHeaders(&request, platformToken: platformToken)
-        let response = try await transport.response(for: request)
-        guard response.statusCode == 200 else {
-            if response.statusCode == 401 || response.statusCode == 403 {
-                throw DeepSeekUsageError.invalidPlatformToken
-            }
-            throw DeepSeekUsageError.apiError("HTTP \(response.statusCode)")
-        }
-        return response.data
+        return try await self.fetchPlatformData(url: requestURL, platformToken: platformToken, transport: transport)
     }
 
     private static func usagePeriod(now: Date, calendar: Calendar) throws -> (month: Int, year: Int) {
@@ -777,13 +769,14 @@ public struct DeepSeekUsageFetcher: Sendable {
         return (month: month, year: year)
     }
 
-    private static func fetchAmount(
+    private static func fetchMonthlyUsage(
+        url: URL,
         platformToken: String,
         month: Int,
         year: Int,
         transport: any ProviderHTTPTransport) async throws -> Data
     {
-        guard var components = URLComponents(url: self.usageAmountURL, resolvingAgainstBaseURL: false) else {
+        guard var components = URLComponents(url: url, resolvingAgainstBaseURL: false) else {
             throw DeepSeekUsageError.networkError("Invalid URL")
         }
         components.queryItems = [
@@ -794,68 +787,33 @@ public struct DeepSeekUsageFetcher: Sendable {
             throw DeepSeekUsageError.networkError("Could not construct URL")
         }
 
-        var request = URLRequest(url: url)
-        request.httpMethod = "GET"
-        self.applyPlatformHeaders(&request, platformToken: platformToken)
-
-        let response = try await transport.response(for: request)
-        let data = response.data
-        guard response.statusCode == 200 else {
-            if response.statusCode == 401 || response.statusCode == 403 {
-                throw DeepSeekUsageError.invalidPlatformToken
-            }
-            throw DeepSeekUsageError.apiError("HTTP \(response.statusCode)")
-        }
-
-        return data
+        return try await self.fetchPlatformData(url: url, platformToken: platformToken, transport: transport)
     }
 
     private static func fetchPlatformBalance(platformToken: String) async throws -> DeepSeekUsageSnapshot {
-        var request = URLRequest(url: self.platformUserSummaryURL)
-        request.httpMethod = "GET"
-        self.applyPlatformHeaders(&request, platformToken: platformToken)
-
-        let response = try await ProviderHTTPClient.shared.response(for: request)
-        guard response.statusCode == 200 else {
-            if response.statusCode == 401 || response.statusCode == 403 {
-                throw DeepSeekUsageError.invalidPlatformToken
-            }
-            throw DeepSeekUsageError.apiError("HTTP \(response.statusCode)")
-        }
-        return try self.parsePlatformBalance(data: response.data)
+        let data = try await self.fetchPlatformData(
+            url: self.platformUserSummaryURL,
+            platformToken: platformToken,
+            transport: ProviderHTTPClient.shared)
+        return try self.parsePlatformBalance(data: data)
     }
 
-    private static func fetchCost(
+    private static func fetchPlatformData(
+        url: URL,
         platformToken: String,
-        month: Int,
-        year: Int,
         transport: any ProviderHTTPTransport) async throws -> Data
     {
-        guard var components = URLComponents(url: self.usageCostURL, resolvingAgainstBaseURL: false) else {
-            throw DeepSeekUsageError.networkError("Invalid URL")
-        }
-        components.queryItems = [
-            URLQueryItem(name: "month", value: String(month)),
-            URLQueryItem(name: "year", value: String(year)),
-        ]
-        guard let url = components.url else {
-            throw DeepSeekUsageError.networkError("Could not construct URL")
-        }
-
         var request = URLRequest(url: url)
         request.httpMethod = "GET"
         self.applyPlatformHeaders(&request, platformToken: platformToken)
-
         let response = try await transport.response(for: request)
-        let data = response.data
         guard response.statusCode == 200 else {
             if response.statusCode == 401 || response.statusCode == 403 {
                 throw DeepSeekUsageError.invalidPlatformToken
             }
             throw DeepSeekUsageError.apiError("HTTP \(response.statusCode)")
         }
-
-        return data
+        return response.data
     }
 
     static func _parseUsageSummaryForTesting(

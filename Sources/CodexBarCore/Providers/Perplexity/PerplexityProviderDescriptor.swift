@@ -48,6 +48,8 @@ public enum PerplexityProviderDescriptor {
             settingsSection: .init(
                 PerplexityProviderSettingsKey.self,
                 cookieSettings: PerplexityProviderSettings.self),
+            timeout: .fixed(60),
+            legacyCookieCacheDomain: "www.perplexity.ai",
             browserSupportExemption: { _, environment, settings in
                 guard settings?.perplexity?.cookieSource != .off else { return false }
                 return settings?.perplexity?.cookieSource == .manual

@@ -40,26 +40,6 @@ public enum AugmentCookieImporter {
         public var cookieHeader: String {
             self.cookies.map { "\($0.name)=\($0.value)" }.joined(separator: "; ")
         }
-
-        /// Returns cookie header filtered for a specific target URL
-        public func cookieHeader(for url: URL) -> String {
-            guard let host = url.host else { return "" }
-
-            let matchingCookies = self.cookies.filter { cookie in
-                let domain = cookie.domain
-
-                // Handle wildcard domains (e.g., ".augmentcode.com")
-                if domain.hasPrefix(".") {
-                    let baseDomain = String(domain.dropFirst())
-                    return host == baseDomain || host.hasSuffix(".\(baseDomain)")
-                }
-
-                // Exact match or subdomain match
-                return host == domain || host.hasSuffix(".\(domain)")
-            }
-
-            return matchingCookies.map { "\($0.name)=\($0.value)" }.joined(separator: "; ")
-        }
     }
 
     /// Attempts to import Augment cookies using the standard browser import order.
@@ -103,16 +83,6 @@ public enum AugmentCookieImporter {
         }
 
         throw AugmentStatusProbeError.noSessionCookie
-    }
-
-    /// Check if Augment session cookies are available
-    public static func hasSession(logger: ((String) -> Void)? = nil) -> Bool {
-        do {
-            let session = try self.importSession(logger: logger)
-            return !session.cookies.isEmpty
-        } catch {
-            return false
-        }
     }
 }
 
@@ -297,21 +267,6 @@ public actor AugmentSessionStore {
         try? FileManager.default.removeItem(at: self.fileURL)
     }
 
-    public func hasValidSession() -> Bool {
-        self.loadFromDiskIfNeeded()
-        return !self.sessionCookies.isEmpty
-    }
-
-    #if DEBUG
-    func resetForTesting(clearDisk: Bool = true) {
-        self.hasLoadedFromDisk = false
-        self.sessionCookies = []
-        if clearDisk {
-            try? FileManager.default.removeItem(at: self.fileURL)
-        }
-    }
-    #endif
-
     private func loadFromDiskIfNeeded() {
         guard !self.hasLoadedFromDisk else { return }
         self.hasLoadedFromDisk = true
@@ -349,11 +304,6 @@ public struct AugmentStatusProbe: Sendable {
     public init(baseURL: URL = URL(string: "https://app.augmentcode.com")!, timeout: TimeInterval = 15.0) {
         self.baseURL = baseURL
         self.timeout = timeout
-    }
-
-    /// Fetch Augment usage with manual cookie header (for debugging).
-    public func fetchWithManualCookies(_ cookieHeader: String) async throws -> AugmentStatusSnapshot {
-        try await self.fetchWithCookieHeader(cookieHeader)
     }
 
     /// Fetch Augment usage using browser cookies with fallback to stored session.

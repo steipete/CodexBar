@@ -12,13 +12,6 @@ struct LongCatProviderImplementation: ProviderImplementation {
     }
 
     @MainActor
-    func observeSettings(_ settings: SettingsStore) {
-        _ = settings.longcatUsageDataSource
-        _ = settings.longcatCookieSource
-        _ = settings.longcatManualCookieHeader
-    }
-
-    @MainActor
     func defaultSourceLabel(context: ProviderSourceLabelContext) -> String? {
         context.settings.longcatUsageDataSource.rawValue
     }
@@ -27,7 +20,7 @@ struct LongCatProviderImplementation: ProviderImplementation {
     func sourceMode(context: ProviderSourceModeContext) -> ProviderSourceMode {
         switch context.settings.longcatUsageDataSource {
         case .web: .web
-        case .auto, .api, .cli, .oauth: .auto
+        case .auto, .api, .cli, .oauth, .statusline: .auto
         }
     }
 

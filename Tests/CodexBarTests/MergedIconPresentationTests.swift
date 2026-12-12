@@ -14,6 +14,15 @@ struct MergedIconPresentationTests {
         #expect(bottom.stackedProviders?.providers == [.codex, .claude])
     }
 
+    @Test(arguments: 1...5)
+    func `grid takes the first four enabled built-ins in column order independently of stacked choices`(count: Int) {
+        let ordered: [UsageProvider] = [.gemini, .cursor, .codex, .claude, .copilot]
+        let enabled = Array(ordered.prefix(count))
+        let grid = Self.presentation(providers: enabled, top: .claude, bottom: .codex, style: .grid)
+        #expect(grid.effectiveStyle == (count < 2 ? .switcher : .grid))
+        #expect(grid.stackedProviders?.providers == (count < 2 ? nil : Array(enabled.prefix(4))))
+    }
+
     @Test
     func `duplicate and unavailable preferences project to the same fallback as the pickers`() {
         let duplicate = Self.presentation(top: .codex, bottom: .codex)
