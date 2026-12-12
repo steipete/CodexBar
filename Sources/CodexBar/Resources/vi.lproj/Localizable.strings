@@ -2675,3 +2675,5 @@
 "Mistral's billing API did not return usable allowances." = "API thanh toán Mistral không trả về hạn mức có thể dùng.";
 "Could not reach the Mistral billing API." = "Không thể kết nối với API thanh toán Mistral.";
 "Mistral billing budget request failed." = "Yêu cầu ngân sách thanh toán Mistral thất bại.";
+"Grok Bot: %@ charged · %d request (%@)" = "Grok Bot: %1$@ đã tính phí · %2$d yêu cầu (%3$@)";
+"Grok Bot: %@ charged · %d requests (%@)" = "Grok Bot: %1$@ đã tính phí · %2$d yêu cầu (%3$@)";

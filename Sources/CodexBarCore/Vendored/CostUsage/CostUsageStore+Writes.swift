@@ -226,15 +226,8 @@ extension CostUsageStore {
         path: String,
         aggregates: [CostUsageStoreDayAggregate]) -> Bool
     {
-        self.replaceFileDayAggregatesCountingChanges(path: path, aggregates: aggregates).ok
-    }
-
-    func replaceFileDayAggregatesCountingChanges(
-        path: String,
-        aggregates: [CostUsageStoreDayAggregate]) -> (ok: Bool, expectedChanges: Int64?)
-    {
-        self.withDatabase(default: (false, nil)) { database in
-            let expectedChanges: Int64? = try Self.inTransaction(database) {
+        self.withDatabase(default: false) { database in
+            try Self.inTransaction(database) {
                 let delete = try Self.prepare(database, """
                 DELETE FROM file_day_aggregates
                 WHERE file_id = (SELECT id FROM files WHERE path = ? AND home = ?)
@@ -242,7 +235,7 @@ extension CostUsageStore {
                 defer { sqlite3_finalize(delete) }
                 Self.bind(path, to: delete, at: 1)
                 Self.bind(self.home, to: delete, at: 2)
-                let deleted = try Self.stepDoneCountingDirectChanges(delete, database: database)
+                try Self.stepDone(delete, database: database)
 
                 let insert = try Self.prepare(database, """
                 INSERT INTO file_day_aggregates (
@@ -266,9 +259,8 @@ extension CostUsageStore {
                     Self.bindAggregateValues(aggregate, to: insert, startingAt: 5)
                     try Self.stepDone(insert, database: database)
                 }
-                return deleted.map { $0 + Int64(aggregates.count) }
             }
-            return (true, expectedChanges)
+            return true
         }
     }
 
@@ -335,12 +327,11 @@ extension CostUsageStore {
     }
 
     /// Both inputs belong to the snapshot validated under the outer save transaction.
-    @discardableResult
     static func updateDayAggregates(
         _ database: OpaquePointer,
         previous: [CostUsageStoreDayAggregate],
         current: [CostUsageStoreDayAggregate],
-        home: String) throws -> Int64
+        home: String) throws
     {
         // SQLite's TEXT primary key uses binary collation, including for canonically equivalent names.
         struct Key: Hashable {
@@ -375,7 +366,6 @@ extension CostUsageStore {
             }
         }
         if !inserted.isEmpty { try self.insertDayAggregates(database, aggregates: inserted, home: home) }
-        return Int64(removed.count + inserted.count)
     }
 }
 
@@ -481,17 +471,9 @@ extension CostUsageStore {
         kind: CostUsageStoreBufferedLineKind,
         lines: [CostUsageStoreBufferedLine]) -> Bool
     {
-        self.replaceBufferedLinesCountingChanges(path: path, kind: kind, lines: lines).ok
-    }
-
-    func replaceBufferedLinesCountingChanges(
-        path: String,
-        kind: CostUsageStoreBufferedLineKind,
-        lines: [CostUsageStoreBufferedLine]) -> (ok: Bool, expectedChanges: Int64?)
-    {
-        guard lines.allSatisfy({ $0.path == path && $0.kind == kind }) else { return (false, nil) }
-        return self.withDatabase(default: (false, nil)) { database in
-            let expectedChanges: Int64? = try Self.inTransaction(database) {
+        guard lines.allSatisfy({ $0.path == path && $0.kind == kind }) else { return false }
+        return self.withDatabase(default: false) { database in
+            try Self.inTransaction(database) {
                 let delete = try Self.prepare(database, """
                 DELETE FROM buffered_lines
                 WHERE file_id = (SELECT id FROM files WHERE path = ? AND home = ?) AND kind = ?
@@ -500,7 +482,7 @@ extension CostUsageStore {
                 Self.bind(self.home, to: delete, at: 2)
                 Self.bind(kind.rawValue, to: delete, at: 3)
                 defer { sqlite3_finalize(delete) }
-                let deleted = try Self.stepDoneCountingDirectChanges(delete, database: database)
+                try Self.stepDone(delete, database: database)
 
                 let insert = try Self.prepare(database, """
                 INSERT INTO buffered_lines (file_id, kind, line_index, ordinal, end_offset, payload)
@@ -519,9 +501,8 @@ extension CostUsageStore {
                     Self.bind(line.payload, to: insert, at: 7)
                     try Self.stepDone(insert, database: database)
                 }
-                return deleted.map { $0 + Int64(lines.count) }
             }
-            return (true, expectedChanges)
+            return true
         }
     }
 
@@ -590,23 +571,15 @@ extension CostUsageStore {
         }
     }
 
-    func setSingletonCountingChanges(
-        _ value: (some Encodable)?,
-        table: String) -> (ok: Bool, expectedChanges: Int64?)
-    {
-        self.withDatabase(default: (false, nil)) { database in
+    private func setSingleton(_ value: (some Encodable)?, table: String) -> Bool {
+        self.withDatabase(default: false) { database in
             if let value {
                 try Self.writeSingleton(value, database: database, table: table, home: self.home)
-                return (true, 1)
+            } else {
+                try Self.deleteHomeRows(database, table: table, home: self.home)
             }
-            let deleted = try Self.deleteHomeRowsCountingDirectChanges(
-                database, table: table, home: self.home)
-            return (true, deleted)
+            return true
         }
-    }
-
-    private func setSingleton(_ value: (some Encodable)?, table: String) -> Bool {
-        self.setSingletonCountingChanges(value, table: table).ok
     }
 }
 
@@ -693,17 +666,6 @@ extension CostUsageStore {
         defer { sqlite3_finalize(statement) }
         self.bind(home, to: statement, at: 1)
         try self.stepDone(statement, database: database)
-    }
-
-    static func deleteHomeRowsCountingDirectChanges(
-        _ database: OpaquePointer,
-        table: String,
-        home: String) throws -> Int64?
-    {
-        let statement = try self.prepare(database, "DELETE FROM \(table) WHERE home = ?")
-        defer { sqlite3_finalize(statement) }
-        self.bind(home, to: statement, at: 1)
-        return try self.stepDoneCountingDirectChanges(statement, database: database)
     }
 
     static func inTransaction<T>(_ database: OpaquePointer, _ operation: () throws -> T) throws -> T {

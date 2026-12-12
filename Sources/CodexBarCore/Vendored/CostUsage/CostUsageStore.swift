@@ -122,7 +122,6 @@ actor CostUsageStore {
         parserHash: CodexParserHash.value)
     static let cacheGeneration = "sqlite:\(CostUsageStore.schemaVersion)"
     static let compatiblePredecessorParserHashes: Set<String> = [
-        "403b8ded0101b120", // Scan scheduling, path-key, and pricing-lookup optimizations preserve rows and reports.
         "08c0f6e34497a122", // Retain native history while revision 16 reparses bare usage.
         "822b2792490a7205", // Missing-source scheduling preserves current rows and checkpoints.
         "8d78f6fd21825c2c", // Native Codex rows survive the xAI-only pricing change.
@@ -214,7 +213,7 @@ actor CostUsageStore {
     ]
     /// Keep corrected report totals; earlier predecessors still need Fast repricing.
     static let incompatibleRetainedReportPredecessorParserHashes = CostUsageStore.compatiblePredecessorParserHashes
-        .subtracting(["403b8ded0101b120", "822b2792490a7205", "8d78f6fd21825c2c"])
+        .subtracting(["822b2792490a7205", "8d78f6fd21825c2c"])
 
     /// Connections to one canonical database share a serial queue, preserving the single-writer
     /// contract without letting a busy database stall independent account stores.
@@ -1116,19 +1115,6 @@ extension CostUsageStore {
     static func stepDone(_ statement: OpaquePointer, database: OpaquePointer) throws {
         let result = sqlite3_step(statement)
         guard result == SQLITE_DONE else { throw StoreError.sqlite(result) }
-    }
-
-    /// Executes a DML statement and returns its direct `sqlite3_changes` count, or `nil`
-    /// when `sqlite3_total_changes64` advanced by a different amount (e.g. a trigger or cascade).
-    static func stepDoneCountingDirectChanges(
-        _ statement: OpaquePointer,
-        database: OpaquePointer) throws -> Int64?
-    {
-        let before = sqlite3_total_changes64(database)
-        try self.stepDone(statement, database: database)
-        let direct = Int64(sqlite3_changes(database))
-        let total = sqlite3_total_changes64(database) - before
-        return total == direct ? direct : nil
     }
 
     static func scalarInt(_ database: OpaquePointer, _ sql: String) throws -> Int64 {

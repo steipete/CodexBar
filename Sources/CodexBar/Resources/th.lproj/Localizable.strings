@@ -2676,3 +2676,5 @@
 "Mistral's billing API did not return usable allowances." = "API การเรียกเก็บเงินของ Mistral ไม่ส่งคืนโควตาที่ใช้ได้";
 "Could not reach the Mistral billing API." = "ไม่สามารถเชื่อมต่อกับ API การเรียกเก็บเงินของ Mistral ได้";
 "Mistral billing budget request failed." = "คำของบประมาณการเรียกเก็บเงินของ Mistral ล้มเหลว";
+"Grok Bot: %@ charged · %d request (%@)" = "Grok Bot: เรียกเก็บ %1$@ · %2$d คำขอ (%3$@)";
+"Grok Bot: %@ charged · %d requests (%@)" = "Grok Bot: เรียกเก็บ %1$@ · %2$d คำขอ (%3$@)";

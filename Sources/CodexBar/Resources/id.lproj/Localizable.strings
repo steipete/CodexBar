@@ -2676,3 +2676,5 @@
 "Mistral's billing API did not return usable allowances." = "API penagihan Mistral tidak mengembalikan kuota yang dapat digunakan.";
 "Could not reach the Mistral billing API." = "Tidak dapat menghubungi API penagihan Mistral.";
 "Mistral billing budget request failed." = "Permintaan anggaran penagihan Mistral gagal.";
+"Grok Bot: %@ charged · %d request (%@)" = "Grok Bot: %1$@ ditagih · %2$d permintaan (%3$@)";
+"Grok Bot: %@ charged · %d requests (%@)" = "Grok Bot: %1$@ ditagih · %2$d permintaan (%3$@)";

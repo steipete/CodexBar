@@ -2642,3 +2642,5 @@
 "Mistral's billing API did not return usable allowances." = "Mistral 청구 API가 사용 가능한 할당량을 반환하지 않았습니다.";
 "Could not reach the Mistral billing API." = "Mistral 청구 API에 연결할 수 없습니다.";
 "Mistral billing budget request failed." = "Mistral 청구 예산 요청에 실패했습니다.";
+"Grok Bot: %@ charged · %d request (%@)" = "Grok Bot: %1$@ 청구 · %2$d회 요청 (%3$@)";
+"Grok Bot: %@ charged · %d requests (%@)" = "Grok Bot: %1$@ 청구 · %2$d회 요청 (%3$@)";

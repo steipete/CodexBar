@@ -138,10 +138,9 @@ extension CostUsageStore {
         var retainedSave = RetainedSaveAccumulator(
             baseline: baseline,
             previousFilesByPath: previousFilesByPath,
-            removedPaths: removedPaths,
-            hasOpenCodeLocalHistory: hasOpenCodeLocalHistory)
+            removedPaths: removedPaths)
         for (index, (path, usage)) in cache.files.sorted(by: { $0.key < $1.key }).enumerated() {
-            switch self.persistFile(
+            if let update = self.persistFile(
                 path: path,
                 usage: usage,
                 baseline: PersistedFileBaseline(
@@ -155,13 +154,7 @@ extension CostUsageStore {
                     usage: baseline.decoded.files[path]),
                 calendar: calendar)
             {
-            case .unchanged:
-                break
-            case let .written(update, expectedChanges):
-                retainedSave.record(update, path: path, expectedChanges: expectedChanges)
-            case .failed:
-                _ = self.rollbackSaveTransaction()
-                return retry
+                retainedSave.record(update, path: path)
             }
             #if DEBUG
             CostUsageStoreTestHooks.current.saveCycleCheckpoint?(index + 1)
@@ -176,27 +169,14 @@ extension CostUsageStore {
             _ = self.rollbackSaveTransaction()
             return retry
         }
-        retainedSave.recordExpectedChanges(savedDayAggregates.expectedChanges)
         let savedMetadata = Self.metadata(cache: cache, calendar: calendar)
-        guard let singletonOutcome = self.persistSaveSingletons(
+        let canReuseStoredState = self.changedCodexSaveCanRetainBaseline()
+        self.persistSaveSingletons(
             metadata: savedMetadata,
             cache: cache,
-            baseline: baseline)
-        else {
-            _ = self.rollbackSaveTransaction()
-            return retry
-        }
-        retainedSave.recordExpectedChanges(singletonOutcome.expectedChanges)
-        // Certify the retained baseline under the writer lock only when sqlite3_total_changes64
-        // matches the exact expected write count (061dcea9 invariant). Unaccounted-for writes
-        // (such as a trigger deleting rows) leave `certifiedStamp` nil so the next scan reloads.
-        let certifiedStamp: DatabaseStamp? = if let expected = retainedSave.expectedStamp,
-                                                self.currentDatabaseStamp() == expected
-        {
-            expected
-        } else {
-            nil
-        }
+            baseline: baseline,
+            skipUnchanged: canReuseStoredState)
+        let committedStamp = canReuseStoredState ? self.currentDatabaseStamp() : nil
         guard self.endSaveTransaction() else { return retry }
         // Checkpointing and vacuuming must remain outside the save transaction.
         let result = self.enforceBudgets(
@@ -212,17 +192,19 @@ extension CostUsageStore {
             metadata.previousReportPayload = try? JSONEncoder().encode(previous)
             _ = self.setMetadata(metadata)
         }
-        if result.deletedRows == 0,
+        if !baseline.tokenSnapshotsLoaded,
+           !hasOpenCodeLocalHistory,
+           result.deletedRows == 0,
            !result.catchUpRequired,
-           let certifiedStamp,
-           self.currentDatabaseStamp() == certifiedStamp
+           let committedStamp,
+           self.currentDatabaseStamp() == committedStamp
         {
             self.retainedCodexScan = retainedSave.makeBaseline(
                 cache: cache,
                 previousFiles: previous.files,
                 metadata: savedMetadata,
-                dayAggregates: savedDayAggregates.aggregates,
-                stamp: certifiedStamp)
+                dayAggregates: savedDayAggregates,
+                stamp: committedStamp)
         }
         return result
     }
@@ -760,7 +742,11 @@ extension CostUsageStore {
     }
 
     static func normalizedCodexPath(_ path: String) -> String {
-        CostUsageScanner.codexPathKey(path: path)
+        let path = URL(fileURLWithPath: path, isDirectory: false).standardizedFileURL.path
+        if path.hasPrefix("/private/var/") {
+            return String(path.dropFirst("/private".count))
+        }
+        return path
     }
 
     private static func reconcileCompletedCodexCatchUp(
@@ -937,7 +923,7 @@ extension CostUsageStore {
         path: String,
         usage: CostUsageFileUsage,
         baseline: PersistedFileBaseline,
-        calendar: Calendar) -> PersistedFileResult
+        calendar: Calendar) -> PersistedFileUpdate?
     {
         // Persistence strips detailed payloads; the decoded baseline retains the trusted parser marker.
         let parserStateChanged = baseline.usage?.codexParserRevision != usage.codexParserRevision
@@ -953,7 +939,7 @@ extension CostUsageStore {
            sourceRows.count == baseline.rowCount,
            !tokenSnapshotsLoaded || sourceSnapshots.count == baseline.snapshotCount
         {
-            return .unchanged
+            return nil
         }
         let details = StoredFileDetails(
             lastTotals: usage.lastTotals,
@@ -999,8 +985,7 @@ extension CostUsageStore {
             coverageSinceDay: usage.days.keys.min(),
             coverageUntilDay: usage.days.keys.max(),
             updatedAtUnixMs: max(usage.mtimeUnixMs, usage.codexSession?.latestActivityUnixMs ?? 0))
-        guard self.upsertFile(file) else { return .failed }
-        var expectedChanges: Int64? = 1
+        _ = self.upsertFile(file)
 
         let appendSafe = canReuseRows
             && baseline.file?.scanState.fileIdentity == file.scanState.fileIdentity
@@ -1022,12 +1007,9 @@ extension CostUsageStore {
         case .reuse:
             break
         case .append:
-            guard self.appendTokenSnapshots(snapshots) else { return .failed }
-            expectedChanges = Self.combineExpectedChanges(expectedChanges, Int64(snapshots.count))
+            _ = self.appendTokenSnapshots(snapshots)
         case .replace:
-            guard self.replaceTokenSnapshots(path: path, snapshots: snapshots) else { return .failed }
-            expectedChanges = Self.combineExpectedChanges(
-                expectedChanges, Int64(baseline.snapshotCount + snapshots.count))
+            _ = self.replaceTokenSnapshots(path: path, snapshots: snapshots)
         }
 
         let rowAction = CostUsagePersistencePlanner.action(
@@ -1044,17 +1026,13 @@ extension CostUsageStore {
         case .reuse:
             break
         case .append:
-            guard self.appendUsageRows(rows) else { return .failed }
-            expectedChanges = Self.combineExpectedChanges(expectedChanges, Int64(rows.count))
+            _ = self.appendUsageRows(rows)
         case .replace:
-            guard self.replaceUsageRows(path: path, rows: rows) else { return .failed }
-            expectedChanges = Self.combineExpectedChanges(expectedChanges, Int64(baseline.rowCount + rows.count))
+            _ = self.replaceUsageRows(path: path, rows: rows)
         }
         let fileAggregates = Self.fileAggregates(usage, recorder: self.scopedReadWorkRecorderForTesting)
-        let aggregateWrite = self.replaceFileDayAggregatesCountingChanges(path: path, aggregates: fileAggregates)
-        guard aggregateWrite.ok else { return .failed }
-        expectedChanges = Self.combineExpectedChanges(expectedChanges, aggregateWrite.expectedChanges)
-        guard self.upsertForkLineage(CostUsageStoreForkLineage(
+        _ = self.replaceFileDayAggregates(path: path, aggregates: fileAggregates)
+        _ = self.upsertForkLineage(CostUsageStoreForkLineage(
             path: path,
             sessionID: usage.sessionId,
             forkedFromID: usage.forkedFromId,
@@ -1062,13 +1040,9 @@ extension CostUsageStore {
             dependencyKey: usage.forkBaselineDependencyKey,
             subagentState: nil,
             accountingState: nil))
-        else { return .failed }
-        expectedChanges = Self.combineExpectedChanges(expectedChanges, 1)
-        let bufferWrite = self.persistBuffers(path: path, usage: usage)
-        guard bufferWrite.ok else { return .failed }
-        expectedChanges = Self.combineExpectedChanges(expectedChanges, bufferWrite.expectedChanges)
+        self.persistBuffers(path: path, usage: usage)
         let snapshotCount = tokenSnapshotsLoaded ? sourceSnapshots.count : baseline.snapshotCount
-        guard self.upsertAccumulator(CostUsageStoreAccumulator(
+        _ = self.upsertAccumulator(CostUsageStoreAccumulator(
             path: path,
             eventCount: snapshotCount,
             nextUsageRowIndex: usage.codexNextUsageRowIndex ?? CostUsageScanner.nextCodexUsageRowIndex(usage.codexRows),
@@ -1079,20 +1053,16 @@ extension CostUsageStore {
             sawInterleavedTotals: usage.hasInterleavedTotals ?? false,
             seenRawTotals: (usage.seenRawTotals ?? []).map(Self.totals),
             updatedAtUnixMs: file.updatedAtUnixMs))
-        else { return .failed }
-        expectedChanges = Self.combineExpectedChanges(expectedChanges, 1)
-        return .written(
-            Self.makePersistedFileUpdate(PersistedFileUpdateInput(
-                file: file,
-                usage: usage,
-                sourceRows: sourceRows,
-                fileAggregates: fileAggregates,
-                snapshotCount: snapshotCount,
-                hasRows: details.hasRows,
-                hasTurnIDs: details.hasTurnIDs,
-                hasTokenSnapshots: details.hasTokenSnapshots,
-                hasExactUsageRowIndex: details.hasExactUsageRowIndex == true)),
-            expectedChanges: expectedChanges)
+        return Self.makePersistedFileUpdate(PersistedFileUpdateInput(
+            file: file,
+            usage: usage,
+            sourceRows: sourceRows,
+            fileAggregates: fileAggregates,
+            snapshotCount: snapshotCount,
+            hasRows: details.hasRows,
+            hasTurnIDs: details.hasTurnIDs,
+            hasTokenSnapshots: details.hasTokenSnapshots,
+            hasExactUsageRowIndex: details.hasExactUsageRowIndex == true))
     }
 }
 
@@ -1417,6 +1387,36 @@ extension CostUsageStore {
             last: self.totals(from: value.last),
             total: self.totals(from: value.total),
             endOffset: value.endOffset)
+    }
+
+    private func persistBuffers(path: String, usage: CostUsageFileUsage) {
+        let evidence: [(CostUsageStoreBufferedLineKind, Data?)] = [
+            (.sourcePricingEvidence, usage.codexPendingSourcePricing.flatMap { try? JSONEncoder().encode($0) }),
+            (.sourcePricingAnchor, usage.codexPendingSourcePricingAnchor.flatMap { try? JSONEncoder().encode($0) }),
+            (.pricingEvidence, usage.codexPendingPricing.flatMap { try? JSONEncoder().encode($0) }),
+        ]
+        for (kind, payload) in evidence {
+            _ = self.replaceBufferedLines(path: path, kind: kind, lines: payload.map {
+                [CostUsageStoreBufferedLine(path: path, kind: kind, lineIndex: 0, payload: $0)]
+            } ?? [])
+        }
+        let pairs: [(CostUsageStoreBufferedLineKind, [CostUsageScanner.CodexBufferedFastLine]?)] = [
+            (.subagent, usage.codexBufferedSubagentLines),
+            (.unresolvedFork, usage.codexBufferedUnresolvedForkLines),
+        ]
+        for (kind, source) in pairs {
+            let lines = (source ?? []).enumerated().compactMap { index, line -> CostUsageStoreBufferedLine? in
+                guard let payload = try? JSONEncoder().encode(line) else { return nil }
+                return CostUsageStoreBufferedLine(
+                    path: path,
+                    kind: kind,
+                    lineIndex: index,
+                    ordinal: nil,
+                    endOffset: nil,
+                    payload: payload)
+            }
+            _ = self.replaceBufferedLines(path: path, kind: kind, lines: lines)
+        }
     }
 
     private static func bufferedLines(

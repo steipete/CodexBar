@@ -135,7 +135,7 @@ extension UsageMenuCardView.Model {
         if menuCard.supportsInlineTokenCostDashboard,
            input.costSummaryInlineEnabled,
            let tokenSnapshot = input.tokenSnapshot,
-           !tokenSnapshot.daily.isEmpty || tokenSnapshot.meteredCostUSD != nil
+           !tokenSnapshot.daily.isEmpty || tokenSnapshot.meteredCostUSD != nil || tokenSnapshot.cursorGrokBot != nil
         {
             return Self.costHistoryInlineDashboard(input: input, snapshot: tokenSnapshot)
         }
@@ -229,6 +229,7 @@ extension UsageMenuCardView.Model {
         input: Input,
         snapshot: CostUsageTokenSnapshot,
         requestHistoryTitle: String,
+        windowLabel: String,
         displayCurrencyCode: String) -> [String]
     {
         let incompleteCount = CostUsageIncompleteRequests.sum(snapshot.daily.map(\.incompleteRequestCount))
@@ -247,6 +248,13 @@ extension UsageMenuCardView.Model {
         if let note = UsageFormatter.incompleteUsageNote(incompleteCount) { details.append(note) }
         if let topModel = Self.topCostModel(from: snapshot.daily) {
             details.append("\(L("Top model")): \(Self.shortModelName(topModel))")
+        }
+        if input.provider == .cursor, let grokBot = snapshot.cursorGrokBot {
+            details.append(Self.cursorGrokBotLine(
+                spend: grokBot,
+                preferredCurrencyCode: input.preferredCurrencyCode,
+                providerCurrencyCode: snapshot.currencyCode,
+                windowLabel: windowLabel))
         }
         let tokenCost = ProviderDescriptorRegistry.descriptor(for: input.provider).tokenCost
         let hintLines = Self.tokenUsageHintLines(provider: input.provider)
@@ -338,6 +346,7 @@ extension UsageMenuCardView.Model {
             input: input,
             snapshot: snapshot,
             requestHistoryTitle: requestHistoryTitle,
+            windowLabel: period,
             displayCurrencyCode: displayCurrencyCode)
         if !quota.rows.isEmpty, let note = menuCardPresentation(for: input.provider).quotaWindowNote {
             details.append(L(note))

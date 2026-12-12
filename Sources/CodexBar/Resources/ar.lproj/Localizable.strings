@@ -2678,3 +2678,5 @@
 "Mistral's billing API did not return usable allowances." = "لم تُرجع واجهة فوترة Mistral حصصًا قابلة للاستخدام.";
 "Could not reach the Mistral billing API." = "تعذّر الاتصال بواجهة فوترة Mistral.";
 "Mistral billing budget request failed." = "فشل طلب ميزانية فوترة Mistral.";
+"Grok Bot: %@ charged · %d request (%@)" = "Grok Bot: %1$@ مفوترة · %2$d طلب (%3$@)";
+"Grok Bot: %@ charged · %d requests (%@)" = "Grok Bot: %1$@ مفوترة · %2$d طلبات (%3$@)";

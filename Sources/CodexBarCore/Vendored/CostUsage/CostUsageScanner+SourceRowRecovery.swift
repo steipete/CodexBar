@@ -57,7 +57,7 @@ extension CostUsageScanner {
               !startsRecovery || sourceAnchor.indexedBytes == (recoveringSourceRows
                   ? cached.size : cached.parsedBytes),
               Self.codexTokenIndexAnchorMatches(
-                  sourceAnchor, fileURL: URL(fileURLWithPath: metadata.path, isDirectory: false), metadata: metadata)
+                  sourceAnchor, fileURL: URL(fileURLWithPath: metadata.path), metadata: metadata)
         else { return [:] }
         // Larger append-only logs use bounded anchors. A same-size rewrite outside those windows
         // cannot be distinguished from a touch, so retain no historical pricing in that case.
@@ -68,7 +68,7 @@ extension CostUsageScanner {
         guard let anchor = cached.codexTokenIndexAnchor, anchor.indexedBytes == parsedBytes,
               Self.codexTokenIndexAnchorMatches(
                   anchor,
-                  fileURL: URL(fileURLWithPath: metadata.path, isDirectory: false),
+                  fileURL: URL(fileURLWithPath: metadata.path),
                   metadata: metadata)
         else { return [:] }
         return pricing
@@ -145,9 +145,9 @@ extension CostUsageScanner {
         roots: [URL]) -> Set<String>
     {
         Set(cache.files.compactMap { path, usage in
-            guard Self.codexSourceRowRecoveryPricing(usage, range: range) != nil else { return nil }
-            let url = URL(fileURLWithPath: path, isDirectory: false)
-            guard Self.isWithinCodexRoots(fileURL: url, roots: roots),
+            let url = URL(fileURLWithPath: path)
+            guard Self.codexSourceRowRecoveryPricing(usage, range: range) != nil,
+                  Self.isWithinCodexRoots(fileURL: url, roots: roots),
                   FileManager.default.isReadableFile(atPath: path)
             else { return nil }
             let metadata = Self.codexFileMetadata(fileURL: url)
