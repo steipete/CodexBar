@@ -3,6 +3,15 @@ import Testing
 @testable import CodexBarCore
 
 struct CodexAdditionalRateLimitsTests {
+    private static var credentials: CodexOAuthCredentials {
+        CodexOAuthCredentials(
+            accessToken: "access",
+            refreshToken: "refresh",
+            idToken: nil,
+            accountId: nil,
+            lastRefresh: Date())
+    }
+
     @Test
     func `maps additional spark limit into a named extra rate window`() throws {
         let json = """
@@ -44,12 +53,7 @@ struct CodexAdditionalRateLimitsTests {
           ]
         }
         """
-        let creds = CodexOAuthCredentials(
-            accessToken: "access",
-            refreshToken: "refresh",
-            idToken: nil,
-            accountId: nil,
-            lastRefresh: Date())
+        let creds = Self.credentials
         let mapped = try CodexOAuthFetchStrategy._mapUsageForTesting(Data(json.utf8), credentials: creds)
         let snapshot = try #require(mapped)
         // Primary/weekly behavior is unchanged.
@@ -93,12 +97,7 @@ struct CodexAdditionalRateLimitsTests {
           ]
         }
         """
-        let creds = CodexOAuthCredentials(
-            accessToken: "access",
-            refreshToken: "refresh",
-            idToken: nil,
-            accountId: nil,
-            lastRefresh: Date())
+        let creds = Self.credentials
         let mapped = try CodexOAuthFetchStrategy._mapUsageForTesting(Data(json.utf8), credentials: creds)
         let snapshot = try #require(mapped)
         // Valid primary/weekly fields do not regress.
@@ -111,53 +110,22 @@ struct CodexAdditionalRateLimitsTests {
         #expect(extras.first?.window.usedPercent == 30)
     }
 
-    @Test
-    func `keeps primary usage when every additional limit element is malformed`() throws {
-        let json = """
-        {
-          "rate_limit": {
-            "primary_window": { "used_percent": 22, "reset_at": 1766948068, "limit_window_seconds": 18000 }
-          },
-          "additional_rate_limits": ["garbage", 1, true]
-        }
+    @Test(arguments: [
+        #"["garbage", 1, true]"#,
+        nil,
+        #""unexpected""#,
         """
-        let creds = CodexOAuthCredentials(
-            accessToken: "access",
-            refreshToken: "refresh",
-            idToken: nil,
-            accountId: nil,
-            lastRefresh: Date())
-        let snapshot = try CodexOAuthFetchStrategy._mapUsageForTesting(Data(json.utf8), credentials: creds)
-        #expect(snapshot?.primary?.usedPercent == 22)
-        #expect(snapshot?.extraRateWindows == nil)
-    }
-
-    @Test
-    func `omits extra rate windows when additional limits are absent`() throws {
-        let json = """
-        {
-          "rate_limit": {
-            "primary_window": {
-              "used_percent": 22,
-              "reset_at": 1766948068,
-              "limit_window_seconds": 18000
-            }
+        [
+          {
+            "limit_name": "GPT-5.3-Codex-Spark",
+            "metered_feature": "gpt_5_3_codex_spark",
+            "rate_limit": null
           }
-        }
-        """
-        let creds = CodexOAuthCredentials(
-            accessToken: "access",
-            refreshToken: "refresh",
-            idToken: nil,
-            accountId: nil,
-            lastRefresh: Date())
-        let snapshot = try CodexOAuthFetchStrategy._mapUsageForTesting(Data(json.utf8), credentials: creds)
-        #expect(snapshot?.primary?.usedPercent == 22)
-        #expect(snapshot?.extraRateWindows == nil)
-    }
-
-    @Test
-    func `tolerates malformed additional limits while keeping primary window`() throws {
+        ]
+        """,
+    ] as [String?])
+    func `absent or unusable additional limits preserve primary usage`(additionalLimitsJSON: String?) throws {
+        let additional = additionalLimitsJSON.map { ",\n  \"additional_rate_limits\": \($0)" } ?? ""
         let json = """
         {
           "rate_limit": {
@@ -166,48 +134,11 @@ struct CodexAdditionalRateLimitsTests {
               "reset_at": 1766948068,
               "limit_window_seconds": 18000
             }
-          },
-          "additional_rate_limits": "unexpected"
+          }\(additional)
         }
         """
-        let creds = CodexOAuthCredentials(
-            accessToken: "access",
-            refreshToken: "refresh",
-            idToken: nil,
-            accountId: nil,
-            lastRefresh: Date())
-        let snapshot = try CodexOAuthFetchStrategy._mapUsageForTesting(Data(json.utf8), credentials: creds)
-        #expect(snapshot?.primary?.usedPercent == 22)
-        #expect(snapshot?.extraRateWindows == nil)
-    }
-
-    @Test
-    func `skips additional limits without a usable window`() throws {
-        let json = """
-        {
-          "rate_limit": {
-            "primary_window": {
-              "used_percent": 22,
-              "reset_at": 1766948068,
-              "limit_window_seconds": 18000
-            }
-          },
-          "additional_rate_limits": [
-            {
-              "limit_name": "GPT-5.3-Codex-Spark",
-              "metered_feature": "gpt_5_3_codex_spark",
-              "rate_limit": null
-            }
-          ]
-        }
-        """
-        let creds = CodexOAuthCredentials(
-            accessToken: "access",
-            refreshToken: "refresh",
-            idToken: nil,
-            accountId: nil,
-            lastRefresh: Date())
-        let snapshot = try CodexOAuthFetchStrategy._mapUsageForTesting(Data(json.utf8), credentials: creds)
+        let snapshot = try CodexOAuthFetchStrategy._mapUsageForTesting(
+            Data(json.utf8), credentials: Self.credentials)
         #expect(snapshot?.primary?.usedPercent == 22)
         #expect(snapshot?.extraRateWindows == nil)
     }

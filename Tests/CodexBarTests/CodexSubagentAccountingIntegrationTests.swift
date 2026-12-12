@@ -3,8 +3,6 @@ import Testing
 @testable import CodexBarCore
 
 struct CodexSubagentAccountingIntegrationTests {
-    private typealias Usage = (input: Int, cached: Int, output: Int)
-
     @Test
     func `copied parent prefix keeps the inherited baseline after late lineage metadata`() throws {
         let env = try CostUsageTestEnvironment()
@@ -18,44 +16,28 @@ struct CodexSubagentAccountingIntegrationTests {
             day: day,
             filename: "rollout-\(forkTimestamp)-child-session.jsonl",
             contents: env.jsonl([
-                [
-                    "type": "session_meta",
-                    "timestamp": forkTimestamp,
-                    "payload": [
-                        "id": "child-session",
-                        "timestamp": forkTimestamp,
-                        "source": [
-                            "subagent": [
-                                "thread_spawn": ["parent_thread_id": "parent-session"],
-                            ],
-                        ],
-                    ],
-                ],
-                self.turnContext(timestamp: forkTimestamp, model: parentModel),
-                self.tokenCount(
+                CodexCompactSubagentFixture.sessionMeta(
+                    timestamp: forkTimestamp,
+                    id: "child-session",
+                    payloadTimestamp: forkTimestamp,
+                    parentThreadID: "parent-session"),
+                CodexCompactSubagentFixture.turnContext(timestamp: forkTimestamp, model: parentModel),
+                CodexCompactSubagentFixture.tokenCount(
                     timestamp: env.isoString(for: day.addingTimeInterval(1)),
                     model: parentModel,
                     total: (input: 1000, cached: 900, output: 100),
                     last: (input: 50, cached: 10, output: 5)),
-                [
-                    "type": "session_meta",
-                    "timestamp": forkTimestamp,
-                    "payload": [
-                        "id": "child-session",
-                        "forked_from_id": "parent-session",
-                        "timestamp": forkTimestamp,
-                    ],
-                ],
-                [
-                    "type": "session_meta",
-                    "timestamp": forkTimestamp,
-                    "payload": [
-                        "id": "parent-session",
-                        "timestamp": forkTimestamp,
-                    ],
-                ],
-                self.turnContext(timestamp: forkTimestamp, model: leafModel),
-                self.tokenCount(
+                CodexCompactSubagentFixture.sessionMeta(
+                    timestamp: forkTimestamp,
+                    id: "child-session",
+                    forkedFromID: "parent-session",
+                    payloadTimestamp: forkTimestamp),
+                CodexCompactSubagentFixture.sessionMeta(
+                    timestamp: forkTimestamp,
+                    id: "parent-session",
+                    payloadTimestamp: forkTimestamp),
+                CodexCompactSubagentFixture.turnContext(timestamp: forkTimestamp, model: leafModel),
+                CodexCompactSubagentFixture.tokenCount(
                     timestamp: env.isoString(for: day.addingTimeInterval(2)),
                     model: leafModel,
                     total: (input: 1050, cached: 910, output: 105),
@@ -90,51 +72,37 @@ struct CodexSubagentAccountingIntegrationTests {
         let parentModel = "openai/gpt-5.3"
         let leafModel = "openai/gpt-5.4"
         let fastContents = try env.jsonl([
-            [
-                "type": "session_meta",
-                "timestamp": forkTimestamp,
-                "payload": [
-                    "id": "marker-child",
-                    "timestamp": forkTimestamp,
-                    "source": [
-                        "subagent": [
-                            "thread_spawn": ["parent_thread_id": "parent-session"],
-                        ],
-                    ],
-                ],
-            ],
-            self.turnContext(timestamp: forkTimestamp, model: parentModel),
-            self.tokenCount(
+            CodexCompactSubagentFixture.sessionMeta(
+                timestamp: forkTimestamp,
+                id: "marker-child",
+                payloadTimestamp: forkTimestamp,
+                parentThreadID: "parent-session"),
+            CodexCompactSubagentFixture.turnContext(timestamp: forkTimestamp, model: parentModel),
+            CodexCompactSubagentFixture.tokenCount(
                 timestamp: env.isoString(for: day.addingTimeInterval(1)),
                 model: parentModel,
                 total: (input: 1000, cached: 900, output: 100),
                 last: (input: 50, cached: 10, output: 5)),
-            [
-                "type": "session_meta",
-                "timestamp": forkTimestamp,
-                "payload": [
-                    "id": "marker-child",
-                    "forked_from_id": "parent-session",
-                    "timestamp": forkTimestamp,
-                ],
-            ],
-            [
-                "type": "session_meta",
-                "timestamp": forkTimestamp,
-                "payload": ["id": "ancestor-session"],
-            ],
-            self.turnContext(timestamp: env.isoString(for: day.addingTimeInterval(2)), model: leafModel),
+            CodexCompactSubagentFixture.sessionMeta(
+                timestamp: forkTimestamp,
+                id: "marker-child",
+                forkedFromID: "parent-session",
+                payloadTimestamp: forkTimestamp),
+            CodexCompactSubagentFixture.sessionMeta(timestamp: forkTimestamp, id: "ancestor-session"),
+            CodexCompactSubagentFixture.turnContext(
+                timestamp: env.isoString(for: day.addingTimeInterval(2)),
+                model: leafModel),
             [
                 "type": "inter_agent_communication_metadata",
                 "timestamp": env.isoString(for: day.addingTimeInterval(2)),
                 "payload": ["trigger_turn": true],
             ],
-            self.tokenCount(
+            CodexCompactSubagentFixture.tokenCount(
                 timestamp: env.isoString(for: day.addingTimeInterval(2.5)),
                 model: parentModel,
                 total: (input: 1000, cached: 900, output: 100),
                 last: (input: 50, cached: 10, output: 5)),
-            self.tokenCount(
+            CodexCompactSubagentFixture.tokenCount(
                 timestamp: env.isoString(for: day.addingTimeInterval(3)),
                 model: leafModel,
                 total: (input: 1050, cached: 910, output: 105),
@@ -228,17 +196,13 @@ struct CodexSubagentAccountingIntegrationTests {
                         "source": ["subagent": ["thread_spawn": [:]]],
                     ],
                 ],
-                self.tokenCount(
+                CodexCompactSubagentFixture.tokenCount(
                     timestamp: env.isoString(for: day.addingTimeInterval(1)),
                     model: "openai/gpt-5.3",
                     total: (input: 1000, cached: 900, output: 100),
                     last: (input: 50, cached: 10, output: 5)),
-                [
-                    "type": "session_meta",
-                    "timestamp": forkTimestamp,
-                    "payload": ["id": "inferred-parent"],
-                ],
-                self.turnContext(
+                CodexCompactSubagentFixture.sessionMeta(timestamp: forkTimestamp, id: "inferred-parent"),
+                CodexCompactSubagentFixture.turnContext(
                     timestamp: env.isoString(for: day.addingTimeInterval(2)),
                     model: "openai/gpt-5.4"),
                 [
@@ -247,7 +211,7 @@ struct CodexSubagentAccountingIntegrationTests {
                     "trigger_turn": true,
                     "payload": ["trigger_turn": false],
                 ],
-                self.tokenCount(
+                CodexCompactSubagentFixture.tokenCount(
                     timestamp: env.isoString(for: day.addingTimeInterval(3)),
                     model: "openai/gpt-5.4",
                     total: (input: 1050, cached: 910, output: 105),
@@ -288,7 +252,7 @@ struct CodexSubagentAccountingIntegrationTests {
                     "source": ["subagent": ["thread_spawn": [:]]],
                 ],
             ],
-            self.tokenCount(
+            CodexCompactSubagentFixture.tokenCount(
                 timestamp: env.isoString(for: day.addingTimeInterval(1)),
                 model: "openai/gpt-5.3",
                 total: (input: 1000, cached: 900, output: 100),
@@ -298,7 +262,7 @@ struct CodexSubagentAccountingIntegrationTests {
             "\"payload\":{\"id\":\"oversized-parent\",\"padding\":\"" +
             String(repeating: "x", count: 300_000) + "\"}}\n"
         let tail = try env.jsonl([
-            self.tokenCount(
+            CodexCompactSubagentFixture.tokenCount(
                 timestamp: env.isoString(for: day.addingTimeInterval(2)),
                 model: "openai/gpt-5.4",
                 total: (input: 1050, cached: 910, output: 105),
@@ -343,16 +307,12 @@ struct CodexSubagentAccountingIntegrationTests {
                     "source": ["subagent": ["thread_spawn": [:]]],
                 ],
             ],
-            self.tokenCount(
+            CodexCompactSubagentFixture.tokenCount(
                 timestamp: env.isoString(for: day.addingTimeInterval(1)),
                 model: "openai/gpt-5.3",
                 total: (input: 1000, cached: 900, output: 100),
                 last: (input: 50, cached: 10, output: 5)),
-            [
-                "type": "session_meta",
-                "timestamp": timestamp,
-                "payload": ["id": "invalid-marker-parent"],
-            ],
+            CodexCompactSubagentFixture.sessionMeta(timestamp: timestamp, id: "invalid-marker-parent"),
             [
                 "type": "turn_context",
                 "payload": ["model": "openai/gpt-5.4"],
@@ -361,7 +321,7 @@ struct CodexSubagentAccountingIntegrationTests {
                 "type": "inter_agent_communication_metadata",
                 "payload": ["trigger_turn": true],
             ],
-            self.tokenCount(
+            CodexCompactSubagentFixture.tokenCount(
                 timestamp: env.isoString(for: day.addingTimeInterval(2)),
                 model: "openai/gpt-5.4",
                 total: (input: 1050, cached: 910, output: 105),
@@ -415,16 +375,12 @@ struct CodexSubagentAccountingIntegrationTests {
                     "source": ["subagent": ["thread_spawn": [:]]],
                 ],
             ],
-            self.tokenCount(
+            CodexCompactSubagentFixture.tokenCount(
                 timestamp: env.isoString(for: day.addingTimeInterval(1)),
                 model: "openai/gpt-5.3",
                 total: (input: 1000, cached: 900, output: 100),
                 last: (input: 50, cached: 10, output: 5)),
-            [
-                "type": "session_meta",
-                "timestamp": timestamp,
-                "payload": ["id": "oversized-marker-parent"],
-            ],
+            CodexCompactSubagentFixture.sessionMeta(timestamp: timestamp, id: "oversized-marker-parent"),
         ])
         let padding = String(repeating: "x", count: 300_000)
         let invalidTimestamp = "{\"type\":\"turn_context\",\"timestamp\":\"invalid\"," +
@@ -437,7 +393,7 @@ struct CodexSubagentAccountingIntegrationTests {
                 "timestamp": env.isoString(for: day.addingTimeInterval(2)),
                 "payload": ["trigger_turn": true],
             ],
-            self.tokenCount(
+            CodexCompactSubagentFixture.tokenCount(
                 timestamp: env.isoString(for: day.addingTimeInterval(3)),
                 model: "openai/gpt-5.4",
                 total: (input: 1050, cached: 910, output: 105),
@@ -487,12 +443,12 @@ struct CodexSubagentAccountingIntegrationTests {
                         "source": ["subagent": ["thread_spawn": [:]]],
                     ],
                 ],
-                self.tokenCount(
+                CodexCompactSubagentFixture.tokenCount(
                     timestamp: env.isoString(for: day.addingTimeInterval(1)),
                     model: "openai/gpt-5.3",
                     total: (input: 1000, cached: 900, output: 100)),
                 ["type": "session_meta", "timestamp": timestamp, "payload": [:]],
-                self.tokenCount(
+                CodexCompactSubagentFixture.tokenCount(
                     timestamp: env.isoString(for: day.addingTimeInterval(2)),
                     model: "openai/gpt-5.4",
                     total: (input: 1050, cached: 910, output: 105)),
@@ -531,17 +487,17 @@ struct CodexSubagentAccountingIntegrationTests {
             ],
         ]
         sessionMetadata["ordinal"] = 0
-        var copiedTotal = self.tokenCount(
+        var copiedTotal = CodexCompactSubagentFixture.tokenCount(
             timestamp: env.isoString(for: day.addingTimeInterval(1)),
             model: parentModel,
             total: (input: 1000, cached: 900, output: 100),
             last: (input: 50, cached: 10, output: 5))
         copiedTotal["ordinal"] = 9
-        var ownedContext = self.turnContext(
+        var ownedContext = CodexCompactSubagentFixture.turnContext(
             timestamp: env.isoString(for: day.addingTimeInterval(2)),
             model: leafModel)
         ownedContext["ordinal"] = 10
-        var ownedTotal = self.tokenCount(
+        var ownedTotal = CodexCompactSubagentFixture.tokenCount(
             timestamp: env.isoString(for: day.addingTimeInterval(3)),
             model: leafModel,
             total: (input: 1050, cached: 910, output: 105),
@@ -582,25 +538,17 @@ struct CodexSubagentAccountingIntegrationTests {
             day: day,
             filename: "rollout-\(timestamp)-legacy-self-confirmed.jsonl",
             contents: env.jsonl([
-                [
-                    "type": "session_meta",
-                    "timestamp": timestamp,
-                    "payload": [
-                        "id": "legacy-self-confirmed",
-                        "forked_from_id": "legacy-parent",
-                        "timestamp": timestamp,
-                        "source": [
-                            "subagent": [
-                                "thread_spawn": ["parent_thread_id": "legacy-parent"],
-                            ],
-                        ],
-                    ],
-                ],
-                self.tokenCount(
+                CodexCompactSubagentFixture.sessionMeta(
+                    timestamp: timestamp,
+                    id: "legacy-self-confirmed",
+                    forkedFromID: "legacy-parent",
+                    payloadTimestamp: timestamp,
+                    parentThreadID: "legacy-parent"),
+                CodexCompactSubagentFixture.tokenCount(
                     timestamp: env.isoString(for: day.addingTimeInterval(1)),
                     model: parentModel,
                     total: (input: 1000, cached: 900, output: 100)),
-                self.turnContext(
+                CodexCompactSubagentFixture.turnContext(
                     timestamp: env.isoString(for: day.addingTimeInterval(2)),
                     model: leafModel),
                 [
@@ -608,12 +556,12 @@ struct CodexSubagentAccountingIntegrationTests {
                     "timestamp": env.isoString(for: day.addingTimeInterval(2)),
                     "payload": ["trigger_turn": true],
                 ],
-                self.tokenCount(
+                CodexCompactSubagentFixture.tokenCount(
                     timestamp: env.isoString(for: day.addingTimeInterval(3)),
                     model: leafModel,
                     total: (input: 1050, cached: 910, output: 105),
                     last: (input: 50, cached: 10, output: 5)),
-                self.tokenCount(
+                CodexCompactSubagentFixture.tokenCount(
                     timestamp: env.isoString(for: day.addingTimeInterval(4)),
                     model: leafModel,
                     total: (input: 1070, cached: 915, output: 110),
@@ -656,8 +604,8 @@ struct CodexSubagentAccountingIntegrationTests {
                         "source": ["subagent": ["thread_spawn": [:]]],
                     ],
                 ],
-                self.turnContext(timestamp: timestamp, model: "openai/gpt-5.3"),
-                self.tokenCount(
+                CodexCompactSubagentFixture.turnContext(timestamp: timestamp, model: "openai/gpt-5.3"),
+                CodexCompactSubagentFixture.tokenCount(
                     timestamp: env.isoString(for: day.addingTimeInterval(1)),
                     model: "openai/gpt-5.3",
                     total: (input: 1000, cached: 900, output: 100)),
@@ -680,7 +628,7 @@ struct CodexSubagentAccountingIntegrationTests {
 
         let appended = try env.jsonl([
             ["type": "session_meta", "timestamp": timestamp, "payload": ["id": "growing-parent"]],
-            self.turnContext(
+            CodexCompactSubagentFixture.turnContext(
                 timestamp: env.isoString(for: day.addingTimeInterval(2)),
                 model: "openai/gpt-5.4"),
             [
@@ -688,7 +636,7 @@ struct CodexSubagentAccountingIntegrationTests {
                 "timestamp": env.isoString(for: day.addingTimeInterval(2)),
                 "payload": ["trigger_turn": true],
             ],
-            self.tokenCount(
+            CodexCompactSubagentFixture.tokenCount(
                 timestamp: env.isoString(for: day.addingTimeInterval(3)),
                 model: "openai/gpt-5.4",
                 total: (input: 1050, cached: 910, output: 105),
@@ -713,44 +661,5 @@ struct CodexSubagentAccountingIntegrationTests {
         #expect(usage.forkedFromId == "growing-parent")
         #expect(usage.forkBaselineDependencyKey == CostUsageScanner.codexForkDependencyNotRequiredKey)
         #expect(usage.codexScanComplete == true)
-    }
-
-    private func turnContext(timestamp: String, model: String) -> [String: Any] {
-        [
-            "type": "turn_context",
-            "timestamp": timestamp,
-            "payload": ["model": model],
-        ]
-    }
-
-    private func tokenCount(
-        timestamp: String,
-        model: String,
-        total: Usage? = nil,
-        last: Usage? = nil) -> [String: Any]
-    {
-        var info: [String: Any] = ["model": model]
-        if let total {
-            info["total_token_usage"] = [
-                "input_tokens": total.input,
-                "cached_input_tokens": total.cached,
-                "output_tokens": total.output,
-            ]
-        }
-        if let last {
-            info["last_token_usage"] = [
-                "input_tokens": last.input,
-                "cached_input_tokens": last.cached,
-                "output_tokens": last.output,
-            ]
-        }
-        return [
-            "type": "event_msg",
-            "timestamp": timestamp,
-            "payload": [
-                "type": "token_count",
-                "info": info,
-            ],
-        ]
     }
 }
