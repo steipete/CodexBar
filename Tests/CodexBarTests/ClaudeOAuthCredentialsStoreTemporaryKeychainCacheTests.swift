@@ -8,24 +8,6 @@ struct ClaudeOAuthCredentialsStoreTemporaryKeychainCacheTests {
         let value: String
     }
 
-    private func makeCredentialsData(accessToken: String, expiresAt: Date, refreshToken: String? = nil) -> Data {
-        let millis = Int(expiresAt.timeIntervalSince1970 * 1000)
-        let refreshField: String = {
-            guard let refreshToken else { return "" }
-            return ",\n            \"refreshToken\": \"\(refreshToken)\""
-        }()
-        let json = """
-        {
-          "claudeAiOauth": {
-            "accessToken": "\(accessToken)",
-            "expiresAt": \(millis),
-            "scopes": ["user:profile"]\(refreshField)
-          }
-        }
-        """
-        return Data(json.utf8)
-    }
-
     private func withDeterministicCacheService<T>(
         _ service: String,
         operation: () throws -> T) rethrows -> T
@@ -56,14 +38,14 @@ struct ClaudeOAuthCredentialsStoreTemporaryKeychainCacheTests {
                     try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
                     let fileURL = tempDir.appendingPathComponent("credentials.json")
                     try ClaudeOAuthCredentialsStore.withCredentialsURLOverrideForTesting(fileURL) {
-                        let firstFile = self.makeCredentialsData(
+                        let firstFile = ClaudeCredentialTestFixture.data(
                             accessToken: "first-file",
                             expiresAt: Date(timeIntervalSinceNow: 3600))
                         try firstFile.write(to: fileURL)
                         #expect(ClaudeOAuthCredentialsStore.invalidateCacheIfCredentialsFileChanged())
 
                         let cacheKey = KeychainCacheStore.Key.oauth(provider: .claude)
-                        let cachedData = self.makeCredentialsData(
+                        let cachedData = ClaudeCredentialTestFixture.data(
                             accessToken: "cached-token",
                             expiresAt: Date(timeIntervalSinceNow: 3600))
                         KeychainCacheStore.store(
@@ -74,7 +56,7 @@ struct ClaudeOAuthCredentialsStoreTemporaryKeychainCacheTests {
                                 owner: .claudeCLI))
                         defer { KeychainCacheStore.clear(key: cacheKey) }
 
-                        let updatedFile = self.makeCredentialsData(
+                        let updatedFile = ClaudeCredentialTestFixture.data(
                             accessToken: "updated-file-token-longer",
                             expiresAt: Date(timeIntervalSinceNow: 3600))
                         try updatedFile.write(to: fileURL)
@@ -129,13 +111,13 @@ struct ClaudeOAuthCredentialsStoreTemporaryKeychainCacheTests {
                         try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
                         let fileURL = tempDir.appendingPathComponent("credentials.json")
                         try ClaudeOAuthCredentialsStore.withCredentialsURLOverrideForTesting(fileURL) {
-                            let fileData = self.makeCredentialsData(
+                            let fileData = ClaudeCredentialTestFixture.data(
                                 accessToken: "file-fallback-token",
                                 expiresAt: Date(timeIntervalSinceNow: 3600))
                             try fileData.write(to: fileURL)
 
                             let cacheKey = KeychainCacheStore.Key.oauth(provider: .claude)
-                            let cachedData = self.makeCredentialsData(
+                            let cachedData = ClaudeCredentialTestFixture.data(
                                 accessToken: "cached-token",
                                 expiresAt: Date(timeIntervalSinceNow: 3600))
                             KeychainCacheStore.store(
@@ -180,7 +162,7 @@ struct ClaudeOAuthCredentialsStoreTemporaryKeychainCacheTests {
             ClaudeOAuthCredentialsStore.withIsolatedMemoryCacheForTesting {
                 ClaudeOAuthCredentialsStore.invalidateCache()
                 let cacheKey = KeychainCacheStore.Key.oauth(provider: .claude)
-                let cachedData = self.makeCredentialsData(
+                let cachedData = ClaudeCredentialTestFixture.data(
                     accessToken: "cached-token",
                     expiresAt: Date(timeIntervalSinceNow: 3600))
                 KeychainCacheStore.store(
