@@ -118,11 +118,6 @@ struct SpendDashboardUnavailableProviderTests {
         settings.refreshFrequency = .manual
         settings.statusChecksEnabled = false
         enableTestProviders([provider], settings: settings)
-        return (settings, UsageStore(
-            fetcher: UsageFetcher(environment: [:]),
-            browserDetection: BrowserDetection(cacheTTL: 0),
-            settings: settings,
-            startupBehavior: .testing,
-            environmentBase: [:]))
+        return (settings, SpendDashboardTestStore.make(settings: settings))
     }
 }

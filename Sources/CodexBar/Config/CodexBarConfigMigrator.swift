@@ -37,7 +37,10 @@ struct CodexBarConfigMigrator {
         let log = CodexBarLog.logger(LogCategories.configMigration)
         let existing = try configStore.load()
         var config = (existing ?? CodexBarConfig.makeDefault()).normalized()
+        let retirementKey = "codexbar.antigravitySupportedCLIMigrated." + configStore.fileURL.standardizedFileURL.path
         var state = MigrationState()
+        // Provider normalization retires Antigravity accounts and source choices before any fetch.
+        state.didUpdate = !userDefaults.bool(forKey: retirementKey)
 
         // applyLegacyCookieSources reads only UserDefaults — cheap, runs unconditionally so
         // newly-added cookie-source keys are picked up on every launch.
@@ -71,6 +74,8 @@ struct CodexBarConfigMigrator {
                 return config.normalized()
             }
         }
+
+        userDefaults.set(true, forKey: retirementKey)
 
         // A disabled Keychain read looks empty to legacy stores, not successfully migrated.
         // Keep permitted file/default imports, but preserve cleanup and completion for a later retry.
@@ -282,7 +287,8 @@ struct CodexBarConfigMigrator {
         }
         guard !accounts.isEmpty else { return }
         state.sawLegacyAccounts = true
-        for (provider, data) in accounts where !data.accounts.isEmpty {
+        // Provider-specific by design: retired Antigravity credentials must never be imported again.
+        for (provider, data) in accounts where provider != .antigravity && !data.accounts.isEmpty {
             self.updateProvider(provider, config: &config, state: &state) { entry in
                 guard entry.tokenAccounts == nil else { return false }
                 entry.tokenAccounts = data

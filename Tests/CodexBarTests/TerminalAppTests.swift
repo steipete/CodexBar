@@ -7,29 +7,19 @@ import Testing
 struct TerminalAppTests {
     @Test
     @MainActor
-    func `default is terminal`() throws {
+    func `default is terminal`() {
         let suite = "TerminalAppTests-\(UUID().uuidString)"
-        let defaults = try #require(UserDefaults(suiteName: suite))
-        defaults.removePersistentDomain(forName: suite)
-        let store = SettingsStore(
-            userDefaults: defaults,
-            configStore: testConfigStore(suiteName: suite),
-            zaiTokenStore: NoopZaiTokenStore(),
-            syntheticTokenStore: NoopSyntheticTokenStore())
+        let defaults = InMemoryUserDefaults()
+        let store = testSettingsStore(suiteName: suite, userDefaults: defaults)
         #expect(store.terminalApp == .terminal)
     }
 
     @Test
     @MainActor
-    func `setting terminal app persists it`() throws {
+    func `setting terminal app persists it`() {
         let suite = "TerminalAppTests-\(UUID().uuidString)"
-        let defaults = try #require(UserDefaults(suiteName: suite))
-        defaults.removePersistentDomain(forName: suite)
-        let store = SettingsStore(
-            userDefaults: defaults,
-            configStore: testConfigStore(suiteName: suite),
-            zaiTokenStore: NoopZaiTokenStore(),
-            syntheticTokenStore: NoopSyntheticTokenStore())
+        let defaults = InMemoryUserDefaults()
+        let store = testSettingsStore(suiteName: suite, userDefaults: defaults)
         store.terminalApp = .iTerm
         #expect(store.terminalApp == .iTerm)
         #expect(defaults.string(forKey: "terminalApp") == "iTerm")
@@ -37,10 +27,9 @@ struct TerminalAppTests {
 
     @Test(arguments: [TerminalApp.warp, .rex])
     @MainActor
-    func `setting a terminal persists and reloads it`(terminal: TerminalApp) throws {
+    func `setting a terminal persists and reloads it`(terminal: TerminalApp) {
         let suite = "TerminalAppTests-\(UUID().uuidString)"
-        let defaults = try #require(UserDefaults(suiteName: suite))
-        defaults.removePersistentDomain(forName: suite)
+        let defaults = InMemoryUserDefaults()
         let store = testSettingsStore(suiteName: suite, userDefaults: defaults)
         store.terminalApp = terminal
 
@@ -52,15 +41,11 @@ struct TerminalAppTests {
 
     @Test
     @MainActor
-    func `invalid stored value falls back to terminal`() throws {
+    func `invalid stored value falls back to terminal`() {
         let suite = "TerminalAppTests-\(UUID().uuidString)"
-        let defaults = try #require(UserDefaults(suiteName: suite))
+        let defaults = InMemoryUserDefaults()
         defaults.set("nonexistent", forKey: "terminalApp")
-        let store = SettingsStore(
-            userDefaults: defaults,
-            configStore: testConfigStore(suiteName: suite),
-            zaiTokenStore: NoopZaiTokenStore(),
-            syntheticTokenStore: NoopSyntheticTokenStore())
+        let store = testSettingsStore(suiteName: suite, userDefaults: defaults)
         #expect(store.terminalApp == .terminal)
     }
 
@@ -77,28 +62,28 @@ struct TerminalAppTests {
         let url = URL(fileURLWithPath: "/Applications/Rex.app")
         #expect(TerminalApp.rex.label == "Rex")
         #expect(TerminalApp.rex.bundleIdentifier == bundleID)
-        #expect(TerminalApp.installed { $0 == bundleID ? url : nil } == [.terminal, .rex])
+        #expect(TerminalApp.pickerOptions(selected: .terminal) { $0 == bundleID ? url : nil } == [.terminal, .rex])
     }
 
     @Test
-    func `installed terminals always include Terminal and detected alternatives`() {
+    func `picker options include Terminal and detected alternatives`() {
         let iTermURL = URL(fileURLWithPath: "/Applications/iTerm.app")
-        let installed = TerminalApp.installed { bundleIdentifier in
+        let installed = TerminalApp.pickerOptions(selected: .terminal) { bundleIdentifier in
             bundleIdentifier == TerminalApp.iTerm.bundleIdentifier ? iTermURL : nil
         }
 
         #expect(installed == [.terminal, .iTerm])
-        #expect(TerminalApp.installed { _ in nil } == [.terminal])
+        #expect(TerminalApp.pickerOptions(selected: .terminal) { _ in nil } == [.terminal])
 
         let ghosttyURL = URL(fileURLWithPath: "/Applications/Ghostty.app")
-        let withGhostty = TerminalApp.installed { bundleIdentifier in
+        let withGhostty = TerminalApp.pickerOptions(selected: .terminal) { bundleIdentifier in
             bundleIdentifier == TerminalApp.ghostty.bundleIdentifier ? ghosttyURL : nil
         }
 
         #expect(withGhostty == [.terminal, .ghostty])
 
         let warpURL = URL(fileURLWithPath: "/Applications/Warp.app")
-        let withWarp = TerminalApp.installed { bundleIdentifier in
+        let withWarp = TerminalApp.pickerOptions(selected: .terminal) { bundleIdentifier in
             bundleIdentifier == TerminalApp.warp.bundleIdentifier ? warpURL : nil
         }
 

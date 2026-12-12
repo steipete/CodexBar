@@ -149,7 +149,7 @@ struct StatusItemBlinkGatingTests {
             self.settings.statusChecksEnabled = false
             self.settings.refreshFrequency = .manual
             self.settings.mergeIcons = merged
-            self.settings.mergeIconsStacked = false
+            self.settings.mergedIconDisplayStyle = .switcher
             self.settings.selectedMenuProvider = .codex
             self.settings.randomBlinkEnabled = false
             self.settings.menuBarShowsBrandIconWithPercent = false

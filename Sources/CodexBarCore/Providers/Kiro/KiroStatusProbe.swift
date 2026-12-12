@@ -1104,28 +1104,51 @@ public struct KiroStatusProbe: Sendable {
     }
 
     private static func parseBonusCredits(in text: String) -> (used: Double?, total: Double?, expiryDays: Int?) {
-        var used: Double?
-        var total: Double?
+        let headerPattern = /(?:🎁\h*)?Bonus credits:?/.ignoresCase()
+        let grantPattern = #/
+        (?:(?:🎁\h*)?(.+?):\h*)?
+            (\d+(?:,\d{3})*(?:\.\d*)?)/(\d+(?:,\d{3})*(?:\.\d*)?)
+        (\h+credits\h+used)?(?:,?\h+expires\h+in\h+(\d+)\h+days?)?
+        /#
+        let lines = text.split(whereSeparator: \.isNewline).map {
+            $0.trimmingCharacters(in: .whitespaces.union(CharacterSet(charactersIn: "┃│|")))
+        }
+        let unwrapped = lines.joined(separator: "\n").replacingOccurrences(
+            of: #"\h*\R\h*(expires in \d+ days?)\h*(?=\R|$)"#,
+            with: " $1",
+            options: .regularExpression)
+        var used = 0.0
+        var total = 0.0
         var expiryDays: Int?
-        // Kiro CLI uses lowercase "bonus credits:" after a grant name and uppercase "Bonus" in older reports.
-        if let bonusMatch = text.range(
-            of: #"Bonus credits:\s*(\d+\.?\d*)/(\d+)"#,
-            options: [.regularExpression, .caseInsensitive])
-        {
-            let bonusStr = String(text[bonusMatch])
-            let numbers = bonusStr.matches(of: /(\d+\.?\d*)/)
-            if numbers.count >= 2 {
-                used = Double(String(numbers[0].output.1))
-                total = Double(String(numbers[1].output.1))
+        var foundGrant = false
+        var inBonusSection = false
+
+        for rawLine in unwrapped.split(whereSeparator: \.isNewline) {
+            let line = rawLine.trimmingCharacters(in: .whitespaces)
+            if line.isEmpty { continue }
+            if line.wholeMatch(of: headerPattern) != nil {
+                inBonusSection = true
+                continue
+            }
+
+            guard let grant = line.wholeMatch(of: grantPattern),
+                  grant.1?.lowercased().hasSuffix("bonus credits") == true || (inBonusSection && grant.4 != nil),
+                  let grantUsed = Double(grant.2.replacingOccurrences(of: ",", with: "")),
+                  let grantTotal = Double(grant.3.replacingOccurrences(of: ",", with: ""))
+            else {
+                inBonusSection = false
+                continue
+            }
+
+            foundGrant = true
+            used += grantUsed
+            total += grantTotal
+            if let days = grant.5.flatMap({ Int($0) }) {
+                expiryDays = min(expiryDays ?? days, days)
             }
         }
-        if let expiryMatch = text.range(of: #"expires in (\d+) days?"#, options: .regularExpression) {
-            let expiryStr = String(text[expiryMatch])
-            if let numMatch = expiryStr.range(of: #"\d+"#, options: .regularExpression) {
-                expiryDays = Int(String(expiryStr[numMatch]))
-            }
-        }
-        return (used, total, expiryDays)
+
+        return foundGrant ? (used, total, expiryDays) : (nil, nil, nil)
     }
 
     private static func parseResetDate(_ dateStr: String) -> Date? {
