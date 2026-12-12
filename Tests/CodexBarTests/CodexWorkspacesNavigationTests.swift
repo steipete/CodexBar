@@ -52,7 +52,6 @@ struct CodexWorkspacesNavigationTests {
         let overview = MenuDescriptor.build(
             provider: nil,
             store: store,
-            settings: settings,
             account: AccountInfo(email: nil, plan: nil),
             updateReady: false,
             includeContextualActions: false,
@@ -179,7 +178,6 @@ struct CodexWorkspacesNavigationTests {
         MenuDescriptor.build(
             provider: provider,
             store: store,
-            settings: settings,
             account: AccountInfo(email: nil, plan: nil),
             updateReady: false,
             codexWorkspacesMenuEnabled: codexWorkspacesMenuEnabled)

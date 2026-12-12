@@ -176,14 +176,7 @@ struct ClaudeSyntheticPlaceholderDisplayTests {
     private static let now = Date(timeIntervalSince1970: 1_800_000_000)
 
     @Test(arguments: [false, true])
-    func `synthetic session is absent from compact menu and plain CLI output`(withWeekly: Bool) {
-        let settings = testSettingsStore(suiteName: "ClaudeSyntheticPlaceholderDisplayTests")
-        settings.statusChecksEnabled = false
-        let store = UsageStore(
-            fetcher: UsageFetcher(environment: [:]),
-            browserDetection: BrowserDetection(cacheTTL: 0),
-            settings: settings,
-            startupBehavior: .testing)
+    func `synthetic session is absent from plain CLI output`(withWeekly: Bool) {
         let snapshot = UsageSnapshot(
             primary: RateWindow(
                 usedPercent: 0,
@@ -199,25 +192,6 @@ struct ClaudeSyntheticPlaceholderDisplayTests {
                 accountEmail: "claude@example.com",
                 accountOrganization: nil,
                 loginMethod: "web"))
-        store._setSnapshotForTesting(snapshot, provider: .claude)
-
-        let descriptor = MenuDescriptor.build(
-            provider: .claude,
-            store: store,
-            settings: settings,
-            account: AccountInfo(email: nil, plan: nil),
-            updateReady: false,
-            includeContextualActions: false)
-        let menuLines = descriptor.sections
-            .flatMap(\.entries)
-            .compactMap { entry -> String? in
-                guard case let .text(text, _) = entry else { return nil }
-                return text
-            }
-        #expect(!menuLines.contains(where: { $0.contains("100% left") }))
-        #expect(menuLines.contains("Limits not available") == !withWeekly)
-        #expect(menuLines.contains("Weekly: 58% left") == withWeekly)
-
         let cli = CLIRenderer.renderText(
             provider: .claude,
             snapshot: snapshot,

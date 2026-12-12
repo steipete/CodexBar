@@ -1474,11 +1474,6 @@ struct ProviderArchitectureGatekeeperTests {
             expectedProviderIDs: ["cursor", "zed"],
             reason: "This session-source classifier recognizes editor-origin strings emitted by upstream clients."),
         SuppressedProviderReference(
-            path: "Sources/CodexBarCore/DarwinProcessEnumerator.swift",
-            anchor: "if lowercasedPath.contains(\"antigravity\") {",
-            expectedProviderIDs: ["antigravity"],
-            reason: "This argv privacy prefilter recognizes Antigravity's fixed executable-path signature."),
-        SuppressedProviderReference(
             path: "Sources/CodexBarCore/Providers/Antigravity/AntigravityStatusProbe.swift",
             anchor: "matching: .gemini,",
             expectedProviderIDs: ["gemini"],
@@ -1944,24 +1939,6 @@ struct ProviderArchitectureGatekeeperTests {
             ],
             reason: "Claude account actions accept proven CLI quota success without inventing identity; " +
                 "Codex retains its default-provider fallback."),
-        AllowedProviderConstruct(
-            path: "Sources/CodexBar/Menu/MenuDescriptor.swift",
-            anchor: "if provider == .factory, snapshot.tertiary != nil {",
-            expectedProviderIDs: ["alibabatokenplan", "amp", "codex", "doubao", "factory", "grok", "sub2api"],
-            expectedReferenceCount: 10,
-            expectedReferenceFingerprint: [
-                "factory@0",
-                "codex@3",
-                "grok@9",
-                "doubao@11",
-                "sub2api@13",
-                "amp@15",
-                "alibabatokenplan@17",
-                "codex@22",
-                "amp@28",
-                "alibabatokenplan@30",
-            ],
-            reason: "This exact shared renderer maps provider-owned presentation data into the generic UI model."),
 
         AllowedProviderConstruct(
             path: "Sources/CodexBar/Menu/MenuOpenRefreshPlan.swift",
@@ -3341,14 +3318,14 @@ struct ProviderArchitectureGatekeeperTests {
             anchor: "case .factory:",
             expectedProviderIDs: ["cursor", "factory", "perplexity"],
             expectedReferenceCount: 3,
-            expectedReferenceFingerprint: ["factory@0", "perplexity@3", "cursor@5"],
+            expectedReferenceFingerprint: ["factory@0", "perplexity@4", "cursor@6"],
             reason: "This exact shared construct dispatches a provider-owned capability at the generic integration boundary."),
         AllowedProviderConstruct(
             path: "Sources/CodexBarCore/UsageSnapshot+SwitcherWeeklyWindow.swift",
             anchor: "case .claude:",
-            expectedProviderIDs: ["claude"],
-            expectedReferenceCount: 2,
-            expectedReferenceFingerprint: ["claude@0", "claude@8"],
+            expectedProviderIDs: ["claude", "factory"],
+            expectedReferenceCount: 3,
+            expectedReferenceFingerprint: ["claude@0", "factory@8", "claude@12"],
             reason: "This exact shared construct dispatches a provider-owned capability at the generic integration boundary."),
         AllowedProviderConstruct(
             path: "Sources/CodexBarCore/Vendored/CostUsage/CostUsagePricing.swift",

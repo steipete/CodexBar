@@ -18,12 +18,12 @@ public enum GrokCookieImporter {
         browserDetection: BrowserDetection = BrowserDetection(),
         logger: ((String) -> Void)? = nil) throws -> [SessionInfo]
     {
-        if let cached = self.cachedImportSessions() {
+        if let cached = self.importSessionCache.load(now: Date()) {
             return cached
         }
 
         let sessions = try Array(self.sessionCandidates(browserDetection: browserDetection, logger: logger))
-        self.storeImportSessions(sessions)
+        self.importSessionCache.store(sessions, now: Date())
         return sessions
     }
 
@@ -95,21 +95,9 @@ public enum GrokCookieImporter {
         }
     }
 
-    static func invalidateImportSessionCache() {
-        self.importSessionCache.invalidate()
-    }
-
     private static func emit(_ message: String, logger: ((String) -> Void)?) {
         logger?("[grok-cookie] \(message)")
         self.log.debug("\(message)")
-    }
-
-    private static func cachedImportSessions(now: Date = Date()) -> [SessionInfo]? {
-        self.importSessionCache.load(now: now)
-    }
-
-    private static func storeImportSessions(_ sessions: [SessionInfo], now: Date = Date()) {
-        self.importSessionCache.store(sessions, now: now)
     }
 }
 #else

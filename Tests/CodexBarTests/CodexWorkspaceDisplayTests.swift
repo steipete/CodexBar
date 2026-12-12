@@ -46,34 +46,30 @@ struct CodexWorkspaceDisplayTests {
     @Test
     func `workspace discriminator survives active selection and system promotion`() throws {
         let managed = (0..<2).map { index in
-            ManagedCodexAccount(
+            CodexAccountTestFixtures.managed(
                 id: Self.accountID(index),
                 email: "user@example.com",
                 providerAccountID: "workspace-\(index)",
                 workspaceLabel: "Business",
                 workspaceAccountID: "workspace-\(index)",
                 managedHomePath: "/tmp/synthetic-codex-\(index)",
-                createdAt: 1,
-                updatedAt: 2,
                 lastAuthenticatedAt: 3)
         }
         func project(activeIndex: Int, liveIndex: Int?) -> [CodexVisibleAccount] {
             let live = liveIndex.map { index in
-                ObservedSystemCodexAccount(
+                CodexAccountTestFixtures.live(
                     email: "user@example.com",
                     workspaceLabel: "Business",
                     workspaceAccountID: "workspace-\(index)",
                     codexHomePath: "/tmp/synthetic-codex-system",
-                    observedAt: Date(),
                     identity: .providerAccount(id: "workspace-\(index)"))
             }
-            return CodexVisibleAccountProjection.make(from: CodexAccountReconciliationSnapshot(
+            return CodexVisibleAccountProjection.make(from: CodexAccountTestFixtures.reconciliation(
                 storedAccounts: managed,
                 activeStoredAccount: managed[activeIndex],
                 liveSystemAccount: live,
                 matchingStoredAccountForLiveSystemAccount: liveIndex.map { managed[$0] },
                 activeSource: .managedAccount(id: managed[activeIndex].id),
-                hasUnreadableAddedAccountStore: false,
                 storedAccountRuntimeIdentities: Dictionary(uniqueKeysWithValues: managed.enumerated().map {
                     ($0.element.id, .providerAccount(id: "workspace-\($0.offset)"))
                 }))).visibleAccounts
@@ -119,23 +115,17 @@ struct CodexWorkspaceDisplayTests {
     func `separate profile homes in one workspace retain distinct labels`() {
         let paths = ["/tmp/synthetic-profile-a", "/tmp/synthetic-profile-b"]
         let profiles = paths.map { path in
-            ObservedSystemCodexAccount(
+            CodexAccountTestFixtures.live(
                 email: "user@example.com",
                 workspaceLabel: "Business",
                 workspaceAccountID: "shared-workspace",
                 codexHomePath: path,
-                observedAt: Date(),
                 identity: .providerAccount(id: "shared-workspace"))
         }
         func project(activePath: String) -> [CodexVisibleAccount] {
-            CodexVisibleAccountProjection.make(from: CodexAccountReconciliationSnapshot(
-                storedAccounts: [],
-                activeStoredAccount: nil,
-                liveSystemAccount: nil,
+            CodexVisibleAccountProjection.make(from: CodexAccountTestFixtures.reconciliation(
                 profileHomeAccounts: profiles,
-                matchingStoredAccountForLiveSystemAccount: nil,
-                activeSource: .profileHome(path: activePath),
-                hasUnreadableAddedAccountStore: false)).visibleAccounts
+                activeSource: .profileHome(path: activePath))).visibleAccounts
         }
         let accounts = project(activePath: paths[0])
         #expect(accounts.count == 2)

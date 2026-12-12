@@ -25,8 +25,7 @@ struct CLIServeUsageCacheIsolationTests {
             providerTimeout: nil,
             providerDeadline: nil,
             providerOperations: CLIServeOperationCoordinator(),
-            includeAllAccounts: true,
-            persistCLISessions: false)
+            includeAllAccounts: true)
         let fetch: CodexBarCLI.ServeUsageFetcher = { _, tokenContext, _, _ in
             selections.setValue(selections.value + [tokenContext.selection.allAccounts])
             return UsageCommandOutput()

@@ -59,6 +59,97 @@ struct CLIPluginSecretCommandTests {
     }
 
     @Test
+    func `secret updates refuse unsupported config versions`() async throws {
+        let fixture = try Fixture()
+        defer { fixture.remove() }
+        var json = try #require(JSONSerialization.jsonObject(with: Data(contentsOf: fixture.configURL))
+            as? [String: Any])
+        json["version"] = 2
+        let changed = try JSONSerialization.data(withJSONObject: json)
+        try changed.write(to: fixture.configURL)
+        for action in ["set", "unset"] {
+            let result = try await fixture.run([action, "fixture-plugin", "TOKEN"], input: "synthetic-new-secret")
+            #expect(result.stdout.contains("\"error\""))
+            #expect(try Data(contentsOf: fixture.configURL) == changed)
+        }
+    }
+
+    @Test(arguments: [false, true])
+    func `secret updates refuse duplicate target records`(_ opaque: Bool) async throws {
+        let fixture = try Fixture()
+        defer { fixture.remove() }
+        var json = try #require(JSONSerialization.jsonObject(with: Data(contentsOf: fixture.configURL))
+            as? [String: Any])
+        var providers = try #require(json["providers"] as? [[String: Any]])
+        var duplicate = providers[0]
+        if opaque {
+            duplicate["pluginSecrets"] = ["TOKEN": "synthetic-old", "invalid": 1] as [String: Any]
+        }
+        providers.append(duplicate)
+        json["providers"] = providers
+        let baseline = try JSONSerialization.data(withJSONObject: json)
+        try baseline.write(to: fixture.configURL)
+        for action in ["set", "unset"] {
+            let result = try await fixture.run([action, "fixture-plugin", "TOKEN"], input: "synthetic-new-secret")
+            #expect(result.stdout.contains("\"error\""))
+            #expect(try Data(contentsOf: fixture.configURL) == baseline)
+        }
+    }
+
+    @Test(arguments: [false, true])
+    func `secret updates preserve unrelated raw configuration`(_ hasEntry: Bool) async throws {
+        let fixture = try Fixture()
+        defer { fixture.remove() }
+        let prefix = Data(#"""
+        {"version":1,"futureTop":1e400,"providers":[
+          {"id":"grok","quotaWarnings":{"weekly":{"future":1e400}}},
+          {"id":"grok","apiKey":"synthetic-other"},
+          {"id":"unavailable-fixture","future":1e400},
+        """#.utf8)
+        let record = Data(#"""
+        {"id":"fixture-plugin","pluginSettings":{"scope":"fixture"},
+         "pluginSecrets":{"TOKEN":"synthetic-old","OTHER":"synthetic-other"}}
+        """#.utf8)
+        let suffix = Data("]}".utf8)
+        var original = prefix
+        if hasEntry {
+            original.append(record)
+        } else {
+            original.removeLast()
+        }
+        original.append(suffix)
+        try original.write(to: fixture.configURL)
+        for action in ["set", "unset"] {
+            let result = try await fixture.run([action, "fixture-plugin", "TOKEN"], input: "synthetic-new-secret")
+            #expect(result.stdout.contains("\"ok\""))
+            let data = try Data(contentsOf: fixture.configURL)
+            try #require(data.starts(with: prefix) && data.suffix(suffix.count) == suffix)
+            let entry = try JSONDecoder().decode(
+                ProviderConfig.self, from: data.subdata(in: prefix.count..<(data.count - suffix.count)))
+            #expect(entry.pluginSecrets?["TOKEN"] == (action == "set" ? "synthetic-new-secret" : nil))
+            #expect(entry.pluginSecrets?["OTHER"] == (hasEntry ? "synthetic-other" : nil))
+            #expect(entry.pluginSettings?["scope"] == (hasEntry ? "fixture" : nil))
+        }
+    }
+
+    @Test
+    func `secret insertion preserves a readable trailing provider comma`() async throws {
+        let fixture = try Fixture()
+        defer { fixture.remove() }
+        let prefix = Data(#"{"version":1,"providers":[{"id":"grok"},"#.utf8)
+        let suffix = Data(",]}".utf8)
+        try (prefix.dropLast() + suffix).write(to: fixture.configURL)
+        let result = try await fixture.run(["set", "fixture-plugin", "TOKEN"], input: "synthetic-new-secret")
+        #expect(result.stdout.contains("\"ok\""))
+        let data = try Data(contentsOf: fixture.configURL)
+        _ = try CodexBarConfig.decode(from: data)
+        try #require(data.starts(with: prefix) && data.suffix(suffix.count) == suffix)
+        let entry = try JSONDecoder().decode(
+            ProviderConfig.self, from: data.subdata(in: prefix.count..<(data.count - suffix.count)))
+        #expect(entry.pluginSecrets?["TOKEN"] == "synthetic-new-secret")
+    }
+
+    @Test
     func `unset refuses an opaque record that retains an unreadable secret map`() async throws {
         let fixture = try Fixture()
         defer { fixture.remove() }

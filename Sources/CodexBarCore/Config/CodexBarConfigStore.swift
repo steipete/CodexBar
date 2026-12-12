@@ -76,12 +76,16 @@ public struct CodexBarConfigStore: @unchecked Sendable {
     @discardableResult
     package func save(_ config: CodexBarConfig, ifUnchanged baseline: Data?) throws -> Data {
         let data = try self.encodedData(for: config)
+        try self.saveEncodedData(data, ifUnchanged: baseline)
+        return data
+    }
+
+    package func saveEncodedData(_ data: Data, ifUnchanged baseline: Data?) throws {
         try self.saveEncodedData(data) {
             guard try self.readData() == baseline else {
                 throw CodexBarConfigStoreError.configChanged
             }
         }
-        return data
     }
 
     public func encodedData(for config: CodexBarConfig) throws -> Data {

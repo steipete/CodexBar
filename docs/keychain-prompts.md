@@ -65,6 +65,16 @@ executable, enclosing app bundle metadata, bundle version, or main executable in
 Outside the explicit operation memo, the current Keychain ACL and prompt selector are read on every preflight, and
 background secret reads remain non-interactive.
 
+On macOS 15 through 26.3, reading a legacy ACL can leak about 32 KiB in the calling process per inspection, so the
+app and CLI run each ACL inspection in a short-lived copy of their own executable. macOS 26.4 and later inspect
+in process: Apple's [Security-61901.101.4 change](https://github.com/apple-oss-distributions/Security/blob/Security-61901.101.4/OSX/libsecurityd/lib/transition.cpp#L787) frees the leaked Mach reply buffers.
+Inspection replies are not cached across operations: every preflight still reads the current ACL, prompt selector,
+and partition list without UI. A reply is accepted only when the kernel
+reports the same valid code-directory hash for both processes. Launch, identity, and reply failures fall back to
+the in-process inspection. A five-second inspection timeout instead returns an inconclusive result within the
+existing three-attempt retry budget, without repeating the stalled request in the parent. The child also disables
+legacy Keychain interaction process-wide and never requests secret data.
+
 Muse Code also checks the item's explicit signing-team partition list before reading its login token. A missing
 team uses the same explained manual-refresh allowance; unreadable partition metadata or signing identity stops
 before the secret read. The Muse CLI can reset that list on token refresh; see [Muse authentication](muse.md#authentication).

@@ -430,9 +430,10 @@ CodexBar. JavaScriptCore has no public interrupt API, so a timed-out rollback-en
 abandoned evaluation thread can remain alive until process exit.
 
 QuickJS worker jobs drain autoreleased host objects when they finish, preventing refresh temporaries from building up
-across a plugin's lifetime. JavaScriptCore registration and completed-fetch callbacks do not keep retired runtimes or
-contexts alive. Completed-fetch watchdogs copy the timeout value, allowing retired runtimes to be released
-as soon as the fetch finishes.
+across a plugin's lifetime. After each fetch, QuickJS collects unreachable JavaScript cycles before its worker goes idle;
+live globals and `ctx.cache` values remain available for the next fetch. JavaScriptCore registration and completed-fetch
+callbacks do not keep retired runtimes or contexts alive. Completed-fetch watchdogs copy the timeout value, allowing
+retired runtimes to be released as soon as the fetch finishes.
 
 ## Snapshot result
 
@@ -627,7 +628,8 @@ and appear as that plugin's Settings error.
 Use `codexbar plugin secret set <plugin> <key> < secret-file` to rotate a declared `secure` setting, or
 `codexbar plugin secret unset <plugin> <key>` to remove it. Values are accepted only from piped stdin,
 never command arguments or interactive terminal input. Empty input is rejected; trailing line endings are removed.
-Both commands support `--json` without exposing the value. They use the app's private `config.json` store and
+Both commands support `--json` without exposing the value and refuse unsupported config schema versions or ambiguous target-plugin records.
+They replace only a losslessly decoded plugin record, preserving every unrelated byte, including future fields and duplicate unrelated provider records. They use the app's private `config.json` store and
 reject concurrent config changes with `config changed, retry`. The app reloads on its next config-file event and
 rejects stale pending saves, including termination saves. Retry local edits after reloading a conflict.
 CLI environment overrides continue to take precedence over saved secrets.

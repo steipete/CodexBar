@@ -63,7 +63,21 @@ extension CodexBarCLI {
             }
             let store = CodexBarConfigStore()
             let baseline = try store.loadSnapshot()
+            if let data = baseline.data, baseline.config != nil {
+                let original = try CodexBarConfig.decode(from: data)
+                guard original.version == CodexBarConfig.currentVersion else {
+                    throw CLIArgumentError("Cannot update plugin secrets in an unsupported config schema.")
+                }
+                let matches = original.providers.count(where: { $0.id == id })
+                    + original.unavailableProviders.count(where: { ProviderInstanceID(rawValue: $0.id) == id })
+                guard matches <= 1 else {
+                    throw CLIArgumentError("Cannot update a config with duplicate records for this plugin.")
+                }
+            }
             var config = baseline.config ?? CodexBarConfig.makeDefault()
+            guard !config.unavailableProviders.contains(where: { ProviderInstanceID(rawValue: $0.id) == id }) else {
+                throw CLIArgumentError("Cannot update this plugin's config schema without losing fields.")
+            }
             var entry = config.providerConfig(for: id) ?? ProviderConfig(id: id)
             let value: String? = if path.last == "set" {
                 try self.readPluginSecret(isTerminal: isatty(STDIN_FILENO) == 1) {
@@ -76,12 +90,12 @@ extension CodexBarCLI {
             secrets[key] = value
             entry.pluginSecrets = secrets.isEmpty ? nil : secrets
             config.setProviderConfig(entry)
-            guard let updatedEntry = config.providerConfig(for: id),
-                  updatedEntry.pluginSecrets == entry.pluginSecrets
-            else {
-                throw CLIArgumentError("Cannot update this plugin's config schema without losing fields.")
+            let data = if let original = baseline.data, baseline.config != nil {
+                try CodexBarConfig.replacingPluginConfig(entry, in: original)
+            } else {
+                try store.encodedData(for: config)
             }
-            try store.save(config, ifUnchanged: baseline.data)
+            try store.saveEncodedData(data, ifUnchanged: baseline.data)
             if output.format == .json {
                 Self.printJSON(["status": "ok"], pretty: output.pretty)
             } else {
