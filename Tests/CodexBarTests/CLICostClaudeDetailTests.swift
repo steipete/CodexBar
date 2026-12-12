@@ -4,8 +4,13 @@ import Testing
 @testable import CodexBarCLI
 
 struct CLICostClaudeDetailTests {
-    @Test
-    func `Claude detail leaves default text output unchanged`() {
+    @Test(arguments: [
+        (UsageProvider.claude, "claude-sonnet-4", false),
+        (UsageProvider.codex, "gpt-5.4", true),
+    ])
+    func `breakdown stays hidden unless requested for Claude`(
+        provider: UsageProvider, model: String, includeBreakdown: Bool)
+    {
         let snapshot = CostUsageTokenSnapshot(
             sessionTokens: 10,
             sessionCostUSD: 0.1,
@@ -15,10 +20,15 @@ struct CLICostClaudeDetailTests {
                 date: "2026-08-27",
                 tokens: 10,
                 cost: 0.1,
-                model: "claude-sonnet-4")],
+                model: model)],
             updatedAt: Date(timeIntervalSince1970: 1_777_000_000))
 
-        let output = CodexBarCLI.renderCostText(provider: .claude, snapshot: snapshot, useColor: false)
+        let output = if includeBreakdown {
+            Self.render(provider: provider, snapshot: snapshot)
+        } else {
+            // Exercise the production default.
+            CodexBarCLI.renderCostText(provider: provider, snapshot: snapshot, useColor: false)
+        }
 
         #expect(!output.contains("Daily breakdown"))
         #expect(!output.contains("Top models"))
@@ -42,12 +52,9 @@ struct CLICostClaudeDetailTests {
             ],
             updatedAt: updatedAt)
 
-        let output = CodexBarCLI.renderCostText(
-            provider: .claude,
+        let output = Self.render(
             snapshot: snapshot,
-            useColor: false,
-            calendar: calendar,
-            includeBreakdown: true)
+            calendar: calendar)
 
         #expect(output.contains("Daily breakdown (last 7 calendar days):"))
         #expect(output.contains("2026-08-21:"))
@@ -55,30 +62,6 @@ struct CLICostClaudeDetailTests {
         #expect(!output.contains("last 2 days"))
         #expect(output.contains("Top models (last 7 calendar days):"))
         #expect(!output.contains("Top models (Custom"))
-    }
-
-    @Test
-    func `detail does not change other provider text output`() {
-        let snapshot = CostUsageTokenSnapshot(
-            sessionTokens: 10,
-            sessionCostUSD: 0.1,
-            last30DaysTokens: 10,
-            last30DaysCostUSD: 0.1,
-            daily: [Self.entry(
-                date: "2026-08-27",
-                tokens: 10,
-                cost: 0.1,
-                model: "gpt-5.4")],
-            updatedAt: Date(timeIntervalSince1970: 1_777_000_000))
-
-        let output = CodexBarCLI.renderCostText(
-            provider: .codex,
-            snapshot: snapshot,
-            useColor: false,
-            includeBreakdown: true)
-
-        #expect(!output.contains("Daily breakdown"))
-        #expect(!output.contains("Top models"))
     }
 
     @Test
@@ -104,12 +87,9 @@ struct CLICostClaudeDetailTests {
             ],
             updatedAt: updatedAt)
 
-        let output = CodexBarCLI.renderCostText(
-            provider: .claude,
+        let output = Self.render(
             snapshot: snapshot,
-            useColor: false,
-            calendar: Self.utcCalendar,
-            includeBreakdown: true)
+            calendar: Self.utcCalendar)
 
         #expect(output.contains("Top models (last 7 calendar days — partial):"))
         #expect(output.contains("Ranking is partial"))
@@ -143,18 +123,12 @@ struct CLICostClaudeDetailTests {
             daily: [explicitZero, attributed],
             updatedAt: updatedAt)
 
-        let partial = CodexBarCLI.renderCostText(
-            provider: .claude,
+        let partial = Self.render(
             snapshot: partialSnapshot,
-            useColor: false,
-            calendar: Self.utcCalendar,
-            includeBreakdown: true)
-        let complete = CodexBarCLI.renderCostText(
-            provider: .claude,
+            calendar: Self.utcCalendar)
+        let complete = Self.render(
             snapshot: completeSnapshot,
-            useColor: false,
-            calendar: Self.utcCalendar,
-            includeBreakdown: true)
+            calendar: Self.utcCalendar)
 
         #expect(partial.contains("Top models (last 7 calendar days — partial):"))
         #expect(partial.contains("Ranking is partial"))
@@ -178,11 +152,8 @@ struct CLICostClaudeDetailTests {
             daily: old,
             updatedAt: Date(timeIntervalSince1970: 1_777_000_000))
 
-        let output = CodexBarCLI.renderCostText(
-            provider: .claude,
-            snapshot: snapshot,
-            useColor: false,
-            includeBreakdown: true)
+        let output = Self.render(
+            snapshot: snapshot)
 
         // One recorded day (not three): the fallback honors the requested interval
         // and never labels stale rows as calendar days.
@@ -208,12 +179,9 @@ struct CLICostClaudeDetailTests {
                 cost: 0.1,
                 model: "fixture-model")],
             updatedAt: updatedAt)
-        let output = CodexBarCLI.renderCostText(
-            provider: .claude,
+        let output = Self.render(
             snapshot: snapshot,
-            useColor: false,
-            calendar: Self.utcCalendar,
-            includeBreakdown: true)
+            calendar: Self.utcCalendar)
         #expect(output.contains("Daily breakdown (last 1 calendar day):"))
         #expect(output.contains("Top models (last 1 calendar day):"))
     }
@@ -234,12 +202,9 @@ struct CLICostClaudeDetailTests {
                 Self.entry(date: "2026-03-08", tokens: 10, cost: 0.1, model: "fixture-recent"),
             ],
             updatedAt: updatedAt)
-        let output = CodexBarCLI.renderCostText(
-            provider: .claude,
+        let output = Self.render(
             snapshot: snapshot,
-            useColor: false,
-            calendar: calendar,
-            includeBreakdown: true)
+            calendar: calendar)
         #expect(output.contains("Top models (last 7 calendar days):"))
         #expect(output.contains("2026-03-02:"))
         #expect(output.contains("2026-03-08:"))
@@ -276,15 +241,26 @@ struct CLICostClaudeDetailTests {
             last30DaysCostUSD: 0.1,
             daily: report.data,
             updatedAt: updatedAt)
-        let output = CodexBarCLI.renderCostText(
-            provider: .claude,
+        let output = Self.render(
             snapshot: snapshot,
-            useColor: false,
-            calendar: Self.utcCalendar,
-            includeBreakdown: true)
+            calendar: Self.utcCalendar)
         #expect(output.contains("2026-08-27: —"))
         #expect(output.contains("Top models (last 7 calendar days — partial):"))
         #expect(output.contains("Ranking is partial"))
+    }
+
+    private static func render(
+        provider: UsageProvider = .claude,
+        snapshot: CostUsageTokenSnapshot,
+        calendar: Calendar = .current,
+        includeBreakdown: Bool = true) -> String
+    {
+        CodexBarCLI.renderCostText(
+            provider: provider,
+            snapshot: snapshot,
+            useColor: false,
+            calendar: calendar,
+            includeBreakdown: includeBreakdown)
     }
 
     private static var utcCalendar: Calendar {

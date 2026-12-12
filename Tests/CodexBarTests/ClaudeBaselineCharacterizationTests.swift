@@ -2,7 +2,7 @@ import Foundation
 import Testing
 @testable import CodexBarCore
 
-@Suite(.serialized)
+@Suite(.serialized, ClaudeOAuthDefaultsFixtures())
 struct ClaudeBaselineCharacterizationTests {
     private enum ExpectedFetchError: Error {
         case failed
@@ -54,12 +54,26 @@ struct ClaudeBaselineCharacterizationTests {
         return url.path
     }
 
+    private static func settings(
+        source: ClaudeUsageDataSource = .auto,
+        webExtras: Bool = false,
+        cookieSource: ProviderCookieSource = .off,
+        cookie: String? = nil) -> ProviderSettingsSnapshot
+    {
+        ProviderSettingsSnapshot.make(claude: .init(
+            usageDataSource: source,
+            webExtrasEnabled: webExtras,
+            cookieSource: cookieSource,
+            manualCookieHeader: cookie))
+    }
+
     private func makeContext(
         runtime: ProviderRuntime,
         sourceMode: ProviderSourceMode,
         env: [String: String] = [:],
         settings: ProviderSettingsSnapshot? = nil,
-        claudeOwnerCLIRecoveryOnly: Bool = false) -> ProviderFetchContext
+        claudeOwnerCLIRecoveryOnly: Bool = false,
+        selectedTokenAccountID: UUID? = nil) -> ProviderFetchContext
     {
         let browserDetection = BrowserDetection(cacheTTL: 0)
         return ProviderFetchContext(
@@ -74,6 +88,7 @@ struct ClaudeBaselineCharacterizationTests {
             fetcher: UsageFetcher(environment: env),
             claudeFetcher: ClaudeUsageFetcher(browserDetection: browserDetection),
             browserDetection: browserDetection,
+            selectedTokenAccountID: selectedTokenAccountID,
             claudeOwnerCLIRecoveryOnly: claudeOwnerCLIRecoveryOnly)
     }
 
@@ -102,29 +117,6 @@ struct ClaudeBaselineCharacterizationTests {
         }
     }
 
-    private func withNoOAuthCredentials<T>(operation: () async throws -> T) async rethrows -> T {
-        let missingCredentialsURL = FileManager.default.temporaryDirectory
-            .appendingPathComponent("missing-claude-creds-\(UUID().uuidString).json")
-        return try await KeychainCacheStore.withServiceOverrideForTesting("claude-baseline-\(UUID().uuidString)") {
-            KeychainCacheStore.setTestStoreForTesting(true)
-            defer { KeychainCacheStore.setTestStoreForTesting(false) }
-            return try await ClaudeOAuthCredentialsStore.withIsolatedMemoryCacheForTesting {
-                try await ClaudeOAuthCredentialsStore.withIsolatedCredentialsFileTrackingForTesting {
-                    try await ClaudeOAuthCredentialsStore.withCredentialsURLOverrideForTesting(missingCredentialsURL) {
-                        try await ClaudeOAuthCredentialsStore.withKeychainAccessOverrideForTesting(true) {
-                            try await ClaudeOAuthCredentialsStore.withClaudeKeychainOverridesForTesting(
-                                data: nil,
-                                fingerprint: nil)
-                            {
-                                try await operation()
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
-
     private func withBackgroundKeychainAccess<T>(operation: () async throws -> T) async rethrows -> T {
         try await KeychainAccessGate.withTaskOverrideForTesting(false) {
             try await operation()
@@ -133,11 +125,7 @@ struct ClaudeBaselineCharacterizationTests {
 
     @Test
     func `app auto pipeline order is safe OAuth then CLI then web`() async {
-        let settings = ProviderSettingsSnapshot.make(claude: .init(
-            usageDataSource: .auto,
-            webExtrasEnabled: true,
-            cookieSource: .manual,
-            manualCookieHeader: "sessionKey=sk-ant-session-token"))
+        let settings = Self.settings(webExtras: true, cookieSource: .manual, cookie: "sessionKey=sk-ant-session-token")
         let env = [
             ClaudeOAuthCredentialsStore.environmentTokenKey: "oauth-token",
             ClaudeOAuthCredentialsStore.environmentScopesKey: "user:profile",
@@ -150,11 +138,7 @@ struct ClaudeBaselineCharacterizationTests {
     @Test
     func `owner CLI recovery retry excludes stale OAuth and unrelated fallbacks`() async throws {
         let stubCLIPath = try self.makeStubClaudeCLI()
-        let settings = ProviderSettingsSnapshot.make(claude: .init(
-            usageDataSource: .auto,
-            webExtrasEnabled: true,
-            cookieSource: .auto,
-            manualCookieHeader: nil))
+        let settings = Self.settings(webExtras: true, cookieSource: .auto)
         let context = self.makeContext(
             runtime: .app,
             sourceMode: .auto,
@@ -175,29 +159,17 @@ struct ClaudeBaselineCharacterizationTests {
         ProviderSourceMode.cli,
     ])
     func `selected OAuth token account overrides every global app source`(sourceMode: ProviderSourceMode) async {
-        let settings = ProviderSettingsSnapshot.make(claude: .init(
-            usageDataSource: .oauth,
-            webExtrasEnabled: false,
-            cookieSource: .off,
-            manualCookieHeader: nil))
+        let settings = Self.settings(source: .oauth)
         let env = [
             ClaudeOAuthCredentialsStore.environmentTokenKey: "oauth-token",
             "CLAUDE_CLI_PATH": "/usr/bin/true",
         ]
         let descriptor = ProviderDescriptorRegistry.descriptor(for: .claude)
-        let baseContext = self.makeContext(runtime: .app, sourceMode: sourceMode, env: env, settings: settings)
-        let context = ProviderFetchContext(
-            runtime: baseContext.runtime,
-            sourceMode: baseContext.sourceMode,
-            includeCredits: baseContext.includeCredits,
-            webTimeout: baseContext.webTimeout,
-            webDebugDumpHTML: baseContext.webDebugDumpHTML,
-            verbose: baseContext.verbose,
-            env: baseContext.env,
-            settings: baseContext.settings,
-            fetcher: baseContext.fetcher,
-            claudeFetcher: baseContext.claudeFetcher,
-            browserDetection: baseContext.browserDetection,
+        let context = self.makeContext(
+            runtime: .app,
+            sourceMode: sourceMode,
+            env: env,
+            settings: settings,
             selectedTokenAccountID: UUID())
 
         let strategies = await descriptor.fetchPlan.pipeline.resolveStrategies(context)
@@ -208,11 +180,7 @@ struct ClaudeBaselineCharacterizationTests {
 
     @Test
     func `CLI auto pipeline order is web then CLI`() async {
-        let settings = ProviderSettingsSnapshot.make(claude: .init(
-            usageDataSource: .auto,
-            webExtrasEnabled: false,
-            cookieSource: .manual,
-            manualCookieHeader: "sessionKey=sk-ant-session-token"))
+        let settings = Self.settings(cookieSource: .manual, cookie: "sessionKey=sk-ant-session-token")
         let env = [
             "CLAUDE_CLI_PATH": "/usr/bin/true",
         ]
@@ -230,8 +198,10 @@ struct ClaudeBaselineCharacterizationTests {
         #expect(strategyIDs == ["claude.web", "claude.cli"])
     }
 
-    @Test
-    func `CLI explicit source delegates authentication to the configured Claude executable`() async throws {
+    @Test(arguments: [false, true])
+    func `CLI execution delegates authentication after explicit selection or missing web credentials`(
+        auto: Bool) async throws
+    {
         let invocationLog = FileManager.default.temporaryDirectory
             .appendingPathComponent("claude-invocations-\(UUID().uuidString).log")
         let stubCLIPath = try self.makeStubClaudeCLI(
@@ -241,63 +211,29 @@ struct ClaudeBaselineCharacterizationTests {
             try? FileManager.default.removeItem(atPath: stubCLIPath)
             try? FileManager.default.removeItem(at: invocationLog)
         }
-        let settings = ProviderSettingsSnapshot.make(claude: .init(
-            usageDataSource: .cli,
-            webExtrasEnabled: false,
-            cookieSource: .off,
-            manualCookieHeader: nil))
+        let settings = Self.settings(source: auto ? .auto : .cli, cookieSource: auto ? .auto : .off)
         let env = ["CLAUDE_CLI_PATH": stubCLIPath]
         let fetchOverride: ClaudeStatusProbe.FetchOverride = { binary, _, _ in
             #expect(binary == stubCLIPath)
             return Self.makeUsageStatusSnapshot()
         }
-
-        let outcome = await ClaudeStatusProbe.$fetchOverride.withValue(fetchOverride) {
-            await self.fetchOutcome(runtime: .cli, sourceMode: .cli, env: env, settings: settings)
-        }
-        let result = try outcome.result.get()
-
-        #expect(outcome.attempts.map(\.strategyID) == ["claude.cli"])
-        #expect(outcome.attempts.map(\.wasAvailable) == [true])
-        #expect(result.strategyID == "claude.cli")
-        #expect(result.usage.dataConfidence == .percentOnly)
-        #expect(try String(contentsOf: invocationLog, encoding: .utf8) == "auth status --json\n")
-    }
-
-    @Test
-    func `CLI auto reaches Claude executable after web credentials are unavailable`() async throws {
-        let invocationLog = FileManager.default.temporaryDirectory
-            .appendingPathComponent("claude-invocations-\(UUID().uuidString).log")
-        let stubCLIPath = try self.makeStubClaudeCLI(
-            authStatusScript: "printf '%s\\n' 'not-json'",
-            invocationLog: invocationLog)
-        defer {
-            try? FileManager.default.removeItem(atPath: stubCLIPath)
-            try? FileManager.default.removeItem(at: invocationLog)
-        }
-        let settings = ProviderSettingsSnapshot.make(claude: .init(
-            usageDataSource: .auto,
-            webExtrasEnabled: false,
-            cookieSource: .auto,
-            manualCookieHeader: nil))
-        let env = ["CLAUDE_CLI_PATH": stubCLIPath]
-        let webLoader: ClaudeWebFetchStrategy.UsageLoader = { _ in
-            throw ClaudeWebAPIFetcher.FetchError.noSessionKeyFound
-        }
-        let fetchOverride: ClaudeStatusProbe.FetchOverride = { binary, _, _ in
-            #expect(binary == stubCLIPath)
-            return Self.makeUsageStatusSnapshot()
-        }
-
-        let outcome = await ClaudeWebFetchStrategy.$usageLoaderOverrideForTesting.withValue(webLoader) {
+        let fetch = {
             await ClaudeStatusProbe.$fetchOverride.withValue(fetchOverride) {
-                await self.fetchOutcome(runtime: .cli, sourceMode: .auto, env: env, settings: settings)
+                await self.fetchOutcome(runtime: .cli, sourceMode: auto ? .auto : .cli, env: env, settings: settings)
             }
         }
+        let outcome: ProviderFetchOutcome
+        if auto {
+            let webLoader: ClaudeWebFetchStrategy.UsageLoader = { _ in
+                throw ClaudeWebAPIFetcher.FetchError.noSessionKeyFound
+            }
+            outcome = await ClaudeWebFetchStrategy.$usageLoaderOverrideForTesting.withValue(webLoader, operation: fetch)
+        } else {
+            outcome = await fetch()
+        }
         let result = try outcome.result.get()
-
-        #expect(outcome.attempts.map(\.strategyID) == ["claude.web", "claude.cli"])
-        #expect(outcome.attempts.map(\.wasAvailable) == [true, true])
+        #expect(outcome.attempts.map(\.strategyID) == (auto ? ["claude.web", "claude.cli"] : ["claude.cli"]))
+        #expect(outcome.attempts.map(\.wasAvailable) == (auto ? [true, true] : [true]))
         #expect(result.strategyID == "claude.cli")
         #expect(result.usage.dataConfidence == .percentOnly)
         #expect(try String(contentsOf: invocationLog, encoding: .utf8) == "auth status --json\n")
@@ -308,11 +244,7 @@ struct ClaudeBaselineCharacterizationTests {
         "/etc/hosts",
     ])
     func `CLI source rejects missing and non executable Claude paths`(path: String) async {
-        let settings = ProviderSettingsSnapshot.make(claude: .init(
-            usageDataSource: .cli,
-            webExtrasEnabled: false,
-            cookieSource: .off,
-            manualCookieHeader: nil))
+        let settings = Self.settings(source: .cli)
         let outcome = await ClaudeCLIResolver.withResolvedBinaryPathOverrideForTesting(path) {
             await self.fetchOutcome(
                 runtime: .cli,
@@ -345,11 +277,7 @@ struct ClaudeBaselineCharacterizationTests {
             try? FileManager.default.removeItem(atPath: stubCLIPath)
             try? FileManager.default.removeItem(at: invocationLog)
         }
-        let settings = ProviderSettingsSnapshot.make(claude: .init(
-            usageDataSource: .cli,
-            webExtrasEnabled: false,
-            cookieSource: .off,
-            manualCookieHeader: nil))
+        let settings = Self.settings(source: .cli)
         let outcome = await self.fetchOutcome(
             runtime: .cli,
             sourceMode: .cli,
@@ -363,11 +291,7 @@ struct ClaudeBaselineCharacterizationTests {
 
     @Test
     func `app explicit CLI remains available for interactive authentication without preflight`() async {
-        let settings = ProviderSettingsSnapshot.make(claude: .init(
-            usageDataSource: .cli,
-            webExtrasEnabled: false,
-            cookieSource: .off,
-            manualCookieHeader: nil))
+        let settings = Self.settings(source: .cli)
         let env = [
             "CLAUDE_CLI_PATH": "/usr/bin/true",
         ]
@@ -384,11 +308,7 @@ struct ClaudeBaselineCharacterizationTests {
 
     @Test
     func `auto pipeline records its OAuth attempt when no fallback source is available`() async {
-        let settings = ProviderSettingsSnapshot.make(claude: .init(
-            usageDataSource: .auto,
-            webExtrasEnabled: true,
-            cookieSource: .off,
-            manualCookieHeader: nil))
+        let settings = Self.settings(webExtras: true)
         let env = ["CLAUDE_CLI_PATH": "/definitely/missing/claude"]
 
         await ClaudeCLIResolver.withResolvedBinaryPathOverrideForTesting("/definitely/missing/claude") {
@@ -413,76 +333,32 @@ struct ClaudeBaselineCharacterizationTests {
         }
     }
 
-    @Test
-    func `app background auto does not start Claude CLI while OAuth credentials may still be readable`()
-        async throws
-    {
-        let settings = ProviderSettingsSnapshot.make(claude: .init(
-            usageDataSource: .auto,
-            webExtrasEnabled: false,
-            cookieSource: .off,
-            manualCookieHeader: nil))
+    @Test(arguments: [false, true])
+    func `cold background Auto starts CLI only after OAuth absence is confirmed`(credentialsAbsent: Bool) async throws {
+        let settings = Self.settings()
         let invocationLog = FileManager.default.temporaryDirectory
             .appendingPathComponent("claude-invocations-\(UUID().uuidString).log")
         let stubCLIPath = try self.makeStubClaudeCLI(loggedIn: false, invocationLog: invocationLog)
         let profile = try self.makeIdentifiedClaudeProfile()
         defer { try? FileManager.default.removeItem(at: profile.root) }
         let env = ["CLAUDE_CLI_PATH": stubCLIPath].merging(profile.environment) { current, _ in current }
-
-        // The isolated profile is identified so this reaches the credential-absence check without depending
-        // on the host's real ~/.claude.json. Without a durable "OAuth is dead" signal, background Auto never
-        // starts CLI here: no established marker exists (cold launch) and there is no confirmed absence yet.
-        await ClaudeCLIBackgroundAvailability.withIsolatedStoreForTesting {
-            await self.withBackgroundKeychainAccess {
-                await ClaudeOAuthKeychainPromptPreference.withTaskOverrideForTesting(.always) {
-                    await ClaudeOAuthFetchStrategy.$directCredentialIsMissingOverride.withValue(false) {
-                        let outcome = await self.fetchOutcome(
-                            runtime: .app,
-                            sourceMode: .auto,
-                            env: env,
-                            settings: settings)
-
-                        #expect(outcome.attempts.map(\.strategyID) == ["claude.oauth", "claude.cli", "claude.web"])
-                        #expect(outcome.attempts.map(\.wasAvailable) == [true, false, false])
-                        #expect(!FileManager.default.fileExists(atPath: invocationLog.path))
-                    }
-                }
-            }
+        let fetch = {
+            let outcome = await self.fetchOutcome(runtime: .app, sourceMode: .auto, env: env, settings: settings)
+            #expect(outcome.attempts.map(\.strategyID) == (credentialsAbsent
+                    ? ["claude.oauth", "claude.cli"] : ["claude.oauth", "claude.cli", "claude.web"]))
+            #expect(outcome.attempts.map(\.wasAvailable) == (credentialsAbsent
+                    ? [true, true] : [true, false, false]))
+            #expect(FileManager.default.fileExists(atPath: invocationLog.path) == credentialsAbsent)
         }
-    }
-
-    @Test
-    func `app background auto starts Claude CLI once OAuth credentials are confirmed absent`() async throws {
-        let settings = ProviderSettingsSnapshot.make(claude: .init(
-            usageDataSource: .auto,
-            webExtrasEnabled: false,
-            cookieSource: .off,
-            manualCookieHeader: nil))
-        let invocationLog = FileManager.default.temporaryDirectory
-            .appendingPathComponent("claude-invocations-\(UUID().uuidString).log")
-        let stubCLIPath = try self.makeStubClaudeCLI(loggedIn: false, invocationLog: invocationLog)
-        let profile = try self.makeIdentifiedClaudeProfile()
-        defer { try? FileManager.default.removeItem(at: profile.root) }
-        let env = ["CLAUDE_CLI_PATH": stubCLIPath].merging(profile.environment) { current, _ in current }
-
-        // A direct, non-interactive read confirming OAuth credentials are absent (not merely
-        // unreadable/denied) breaks the deadlock: this is the one background-Auto case where CLI must
-        // start even without a prior foreground-established marker, because there is otherwise no path
-        // out of a durably dead OAuth step. The stub here reports logged-out, so `loadViaAutoCLI` fails
-        // fast on the auth-status check — but it was tried, which is the point of this fallback.
         await ClaudeCLIBackgroundAvailability.withIsolatedStoreForTesting {
             await self.withBackgroundKeychainAccess {
                 await ClaudeOAuthKeychainPromptPreference.withTaskOverrideForTesting(.always) {
-                    await self.withNoOAuthCredentials {
-                        let outcome = await self.fetchOutcome(
-                            runtime: .app,
-                            sourceMode: .auto,
-                            env: env,
-                            settings: settings)
-
-                        #expect(outcome.attempts.map(\.strategyID) == ["claude.oauth", "claude.cli"])
-                        #expect(outcome.attempts.map(\.wasAvailable) == [true, true])
-                        #expect(FileManager.default.fileExists(atPath: invocationLog.path))
+                    if credentialsAbsent {
+                        await ClaudeFetcherTestFixture.withNoOAuthCredentials(operation: fetch)
+                    } else {
+                        await ClaudeOAuthFetchStrategy.$directCredentialIsMissingOverride.withValue(
+                            false,
+                            operation: fetch)
                     }
                 }
             }
@@ -491,11 +367,7 @@ struct ClaudeBaselineCharacterizationTests {
 
     @Test
     func `app background auto honors stored user action policy with experimental reader`() async throws {
-        let settings = ProviderSettingsSnapshot.make(claude: .init(
-            usageDataSource: .auto,
-            webExtrasEnabled: false,
-            cookieSource: .off,
-            manualCookieHeader: nil))
+        let settings = Self.settings()
         let invocationLog = FileManager.default.temporaryDirectory
             .appendingPathComponent("claude-invocations-\(UUID().uuidString).log")
         let stubCLIPath = try self.makeStubClaudeCLI(invocationLog: invocationLog)
@@ -505,7 +377,7 @@ struct ClaudeBaselineCharacterizationTests {
 
         await ClaudeOAuthKeychainReadStrategyPreference.withTaskOverrideForTesting(.securityCLIExperimental) {
             await ClaudeOAuthKeychainPromptPreference.withTaskOverrideForTesting(.onlyOnUserAction) {
-                await self.withNoOAuthCredentials {
+                await ClaudeFetcherTestFixture.withNoOAuthCredentials {
                     let outcome = await self.fetchOutcome(
                         runtime: .app,
                         sourceMode: .auto,
@@ -526,11 +398,7 @@ struct ClaudeBaselineCharacterizationTests {
 
     @Test
     func `app background auto starts Claude CLI over web once OAuth credentials are confirmed absent`() async throws {
-        let settings = ProviderSettingsSnapshot.make(claude: .init(
-            usageDataSource: .auto,
-            webExtrasEnabled: false,
-            cookieSource: .manual,
-            manualCookieHeader: "sessionKey=sk-ant-session-token"))
+        let settings = Self.settings(cookieSource: .manual, cookie: "sessionKey=sk-ant-session-token")
         let invocationLog = FileManager.default.temporaryDirectory
             .appendingPathComponent("claude-invocations-\(UUID().uuidString).log")
         let stubCLIPath = try self.makeStubClaudeCLI(invocationLog: invocationLog)
@@ -556,7 +424,7 @@ struct ClaudeBaselineCharacterizationTests {
         let outcome = await ClaudeCLIBackgroundAvailability.withIsolatedStoreForTesting {
             await self.withBackgroundKeychainAccess {
                 await ClaudeOAuthKeychainPromptPreference.withTaskOverrideForTesting(.always) {
-                    await self.withNoOAuthCredentials {
+                    await ClaudeFetcherTestFixture.withNoOAuthCredentials {
                         await ClaudeWebFetchStrategy.$usageLoaderOverrideForTesting.withValue(usageLoader) {
                             await self.fetchOutcome(runtime: .app, sourceMode: .auto, env: env, settings: settings)
                         }
@@ -577,11 +445,7 @@ struct ClaudeBaselineCharacterizationTests {
 
     @Test
     func `app background auto availability honors stored user action prompt policy`() async throws {
-        let settings = ProviderSettingsSnapshot.make(claude: .init(
-            usageDataSource: .auto,
-            webExtrasEnabled: false,
-            cookieSource: .off,
-            manualCookieHeader: nil))
+        let settings = Self.settings()
         let invocationLog = FileManager.default.temporaryDirectory
             .appendingPathComponent("claude-invocations-\(UUID().uuidString).log")
         let stubCLIPath = try self.makeStubClaudeCLI(invocationLog: invocationLog)
@@ -614,11 +478,7 @@ struct ClaudeBaselineCharacterizationTests {
 
     @Test
     func `app background auto availability uses owner CLI when Keychain access is disabled`() async throws {
-        let settings = ProviderSettingsSnapshot.make(claude: .init(
-            usageDataSource: .auto,
-            webExtrasEnabled: false,
-            cookieSource: .off,
-            manualCookieHeader: nil))
+        let settings = Self.settings()
         let invocationLog = FileManager.default.temporaryDirectory
             .appendingPathComponent("claude-invocations-\(UUID().uuidString).log")
         let stubCLIPath = try self.makeStubClaudeCLI(invocationLog: invocationLog)
@@ -649,11 +509,7 @@ struct ClaudeBaselineCharacterizationTests {
 
     @Test
     func `app user initiated auto preserves CLI fallback without auth preflight`() async throws {
-        let settings = ProviderSettingsSnapshot.make(claude: .init(
-            usageDataSource: .auto,
-            webExtrasEnabled: false,
-            cookieSource: .off,
-            manualCookieHeader: nil))
+        let settings = Self.settings()
         let invocationLog = FileManager.default.temporaryDirectory
             .appendingPathComponent("claude-invocations-\(UUID().uuidString).log")
         let stubCLIPath = try self.makeStubClaudeCLI(loggedIn: false, invocationLog: invocationLog)
@@ -673,11 +529,7 @@ struct ClaudeBaselineCharacterizationTests {
 
     @Test
     func `successful user initiated CLI fetch establishes background availability`() async throws {
-        let settings = ProviderSettingsSnapshot.make(claude: .init(
-            usageDataSource: .auto,
-            webExtrasEnabled: false,
-            cookieSource: .off,
-            manualCookieHeader: nil))
+        let settings = Self.settings()
         let stubCLIPath = try self.makeStubClaudeCLI()
         let profileRoot = FileManager.default.temporaryDirectory
             .appendingPathComponent("codexbar-claude-background-establishment-\(UUID().uuidString)", isDirectory: true)
@@ -696,17 +548,7 @@ struct ClaudeBaselineCharacterizationTests {
         let fetchOverride: @Sendable (String, TimeInterval, Bool) async throws
             -> ClaudeStatusSnapshot = { binary, _, _ in
                 #expect(binary == stubCLIPath)
-                return ClaudeStatusSnapshot(
-                    sessionPercentLeft: 88,
-                    weeklyPercentLeft: 60,
-                    opusPercentLeft: 95,
-                    accountEmail: "user@example.com",
-                    accountOrganization: "Example Org",
-                    loginMethod: nil,
-                    primaryResetDescription: "Resets 11am",
-                    secondaryResetDescription: "Resets Nov 21",
-                    opusResetDescription: "Resets Nov 21",
-                    rawText: "")
+                return Self.makeUsageStatusSnapshot(rawText: "")
             }
 
         try await ClaudeCLIBackgroundAvailability.withIsolatedStoreForTesting {
@@ -728,11 +570,7 @@ struct ClaudeBaselineCharacterizationTests {
 
     @Test
     func `failed CLI fetch revokes the account marker captured before an in flight account change`() async throws {
-        let settings = ProviderSettingsSnapshot.make(claude: .init(
-            usageDataSource: .auto,
-            webExtrasEnabled: false,
-            cookieSource: .off,
-            manualCookieHeader: nil))
+        let settings = Self.settings()
         let stubCLIPath = try self.makeStubClaudeCLI()
         let profileRoot = FileManager.default.temporaryDirectory
             .appendingPathComponent("codexbar-claude-background-revocation-\(UUID().uuidString)", isDirectory: true)
@@ -781,11 +619,7 @@ struct ClaudeBaselineCharacterizationTests {
 
     @Test
     func `app auto pipeline retains OAuth bootstrap strategy at startup`() async {
-        let settings = ProviderSettingsSnapshot.make(claude: .init(
-            usageDataSource: .auto,
-            webExtrasEnabled: false,
-            cookieSource: .off,
-            manualCookieHeader: nil))
+        let settings = Self.settings()
 
         let strategyIDs = await ClaudeOAuthKeychainPromptPreference.withTaskOverrideForTesting(.onlyOnUserAction) {
             await ProviderRefreshContext.$current.withValue(.startup) {
@@ -803,11 +637,7 @@ struct ClaudeBaselineCharacterizationTests {
 
     @Test
     func `auto pipeline CLI uses planned environment for execution`() async throws {
-        let settings = ProviderSettingsSnapshot.make(claude: .init(
-            usageDataSource: .auto,
-            webExtrasEnabled: false,
-            cookieSource: .off,
-            manualCookieHeader: nil))
+        let settings = Self.settings()
         let stubCLIPath = try self.makeStubClaudeCLI()
         let profileRoot = FileManager.default.temporaryDirectory
             .appendingPathComponent("codexbar-claude-planned-environment-\(UUID().uuidString)", isDirectory: true)
@@ -824,21 +654,11 @@ struct ClaudeBaselineCharacterizationTests {
             ClaudeCLIBackgroundAvailability.establish(binary: stubCLIPath, environment: env)
             await self.withBackgroundKeychainAccess {
                 await ClaudeOAuthKeychainPromptPreference.withTaskOverrideForTesting(.always) {
-                    await self.withNoOAuthCredentials {
+                    await ClaudeFetcherTestFixture.withNoOAuthCredentials {
                         let fetchOverride: @Sendable (String, TimeInterval, Bool) async throws
                             -> ClaudeStatusSnapshot = { binary, _, _ in
                                 #expect(binary == stubCLIPath)
-                                return ClaudeStatusSnapshot(
-                                    sessionPercentLeft: 88,
-                                    weeklyPercentLeft: 60,
-                                    opusPercentLeft: 95,
-                                    accountEmail: "user@example.com",
-                                    accountOrganization: "Example Org",
-                                    loginMethod: nil,
-                                    primaryResetDescription: "Resets 11am",
-                                    secondaryResetDescription: "Resets Nov 21",
-                                    opusResetDescription: "Resets Nov 21",
-                                    rawText: "stub")
+                                return Self.makeUsageStatusSnapshot()
                             }
                         let outcome = await ClaudeStatusProbe.$fetchOverride.withValue(fetchOverride) {
                             await self.fetchOutcome(runtime: .app, sourceMode: .auto, env: env, settings: settings)
@@ -864,7 +684,7 @@ struct ClaudeBaselineCharacterizationTests {
         }
     }
 
-    private static func makeUsageStatusSnapshot() -> ClaudeStatusSnapshot {
+    private static func makeUsageStatusSnapshot(rawText: String = "stub") -> ClaudeStatusSnapshot {
         ClaudeStatusSnapshot(
             sessionPercentLeft: 88,
             weeklyPercentLeft: 60,
@@ -875,7 +695,7 @@ struct ClaudeBaselineCharacterizationTests {
             primaryResetDescription: "Resets 11am",
             secondaryResetDescription: "Resets Nov 21",
             opusResetDescription: "Resets Nov 21",
-            rawText: "stub")
+            rawText: rawText)
     }
 }
 

@@ -49,7 +49,7 @@ public enum CodeRabbitProviderDescriptor {
         switch context.sourceMode {
         case .auto, .cli:
             [CodeRabbitCLIFetchStrategy()]
-        case .api, .web, .oauth:
+        case .api, .web, .oauth, .statusline:
             []
         }
     }

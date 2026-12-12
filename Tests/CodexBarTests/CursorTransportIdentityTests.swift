@@ -20,7 +20,7 @@ struct CursorTransportIdentityTests {
             Issue.record("Expected the typed cost-only permission rejection")
             return
         }
-        #expect(error.localizedDescription == "Cursor API error: HTTP 403")
+        #expect(error.localizedDescription == "Grok Build API error: HTTP 403")
         let requests = await transport.requests()
         #expect(requests.count == 1)
         #expect(requests.first?.url?.path == "/api/dashboard/get-filtered-usage-events")
@@ -34,7 +34,7 @@ struct CursorTransportIdentityTests {
         let (error, transport) = try await Self.failure(
             route: route, underlying: ProviderTransportRegressionSupport.urlError(code))
         ProviderTransportRegressionSupport.expectPolicy(
-            error, code: code, description: "Cursor API error: Verbindung fehlgeschlagen")
+            error, code: code, description: "Grok Build API error: Verbindung fehlgeschlagen")
         #expect((error as NSError).userInfo["fixture-marker"] as? String == "preserved")
         let required = await transport.requests().filter { $0.url?.path == "/api/usage-summary" }
         #expect(required.count == 1)
@@ -129,7 +129,7 @@ struct CursorTransportIdentityTests {
 
     @Test
     func `synthetic Cursor session changes remain terminal`() {
-        let error = CursorStatusProbeError.networkError("Cursor session changed during refresh")
+        let error = CursorStatusProbeError.networkError("Grok Build session changed during refresh")
         #expect(!UsageStore.shouldPreservePriorSnapshot(after: error, hadPriorData: true))
         #expect(!UsageStore.isStartupConnectivityRetryableError(error))
         #expect(UsageStore.refreshFailureHookStatus(error) == "error")

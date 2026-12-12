@@ -1,9 +1,9 @@
 import Foundation
+import Testing
+@testable import CodexBarCore
 #if canImport(FoundationNetworking)
 import FoundationNetworking
 #endif
-import Testing
-@testable import CodexBarCore
 
 struct ClaudeAdminAPIUsageTests {
     private func makeContext(
@@ -162,18 +162,7 @@ struct ClaudeAdminAPIUsageTests {
         let now = Date(timeIntervalSince1970: 1_700_179_200)
         let apiUsage = ClaudeAdminAPIUsageSnapshot(
             daily: [
-                ClaudeAdminAPIUsageSnapshot.DailyBucket(
-                    day: "2023-11-14",
-                    startTime: now,
-                    endTime: now.addingTimeInterval(86400),
-                    costUSD: 8.5,
-                    inputTokens: 1000,
-                    cacheCreationInputTokens: 400,
-                    cacheReadInputTokens: 300,
-                    outputTokens: 250,
-                    totalTokens: 1950,
-                    costItems: [],
-                    models: []),
+                Self.dailyBucket(at: now),
             ],
             updatedAt: now)
 
@@ -194,18 +183,7 @@ struct ClaudeAdminAPIUsageTests {
         let bucketDay = try Self.localNoon(year: 2023, month: 11, day: 14)
         let apiUsage = ClaudeAdminAPIUsageSnapshot(
             daily: [
-                ClaudeAdminAPIUsageSnapshot.DailyBucket(
-                    day: "2023-11-14",
-                    startTime: bucketDay,
-                    endTime: bucketDay.addingTimeInterval(86400),
-                    costUSD: 8.5,
-                    inputTokens: 1000,
-                    cacheCreationInputTokens: 400,
-                    cacheReadInputTokens: 300,
-                    outputTokens: 250,
-                    totalTokens: 1950,
-                    costItems: [],
-                    models: []),
+                Self.dailyBucket(at: bucketDay),
             ],
             updatedAt: now)
 
@@ -334,6 +312,21 @@ struct ClaudeAdminAPIUsageTests {
         #expect(snapshot.workspaceCosts?.map(\.costUSD) == [15, 15])
         let data = try JSONEncoder().encode(snapshot)
         #expect(try JSONDecoder().decode(ClaudeAdminAPIUsageSnapshot.self, from: data) == snapshot)
+    }
+
+    private static func dailyBucket(at start: Date) -> ClaudeAdminAPIUsageSnapshot.DailyBucket {
+        ClaudeAdminAPIUsageSnapshot.DailyBucket(
+            day: "2023-11-14",
+            startTime: start,
+            endTime: start.addingTimeInterval(86400),
+            costUSD: 8.5,
+            inputTokens: 1000,
+            cacheCreationInputTokens: 400,
+            cacheReadInputTokens: 300,
+            outputTokens: 250,
+            totalTokens: 1950,
+            costItems: [],
+            models: [])
     }
 
     private static func localNoon(year: Int, month: Int, day: Int) throws -> Date {

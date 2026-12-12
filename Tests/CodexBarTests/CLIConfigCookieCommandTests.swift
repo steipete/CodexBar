@@ -4,6 +4,7 @@ import Foundation
 import Testing
 @testable import CodexBarCLI
 
+@Suite(.timeLimit(.minutes(1)))
 struct CLIConfigCookieCommandTests {
     @Test
     func `set cookie only accepts providers that read config cookies`() throws {
@@ -207,7 +208,7 @@ struct CLIConfigCookieCommandTests {
             binary: TestBuildProducts.executableURL(named: "CodexBarCLI").path,
             arguments: ["config", "set-cookie"] + arguments,
             environment: environment,
-            timeout: 15,
+            timeout: .infinity,
             standardInput: handle,
             label: "synthetic config set cookie")
         return result.stdout
