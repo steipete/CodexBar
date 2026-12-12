@@ -20,6 +20,20 @@ struct CursorLinuxTests {
     }
 
     @Test
+    func `Grok Build display name keeps the cursor provider id`() {
+        let descriptor = CursorProviderDescriptor.descriptor
+        #expect(descriptor.id == .cursor)
+        #expect(descriptor.metadata.displayName == "Grok Build")
+        #expect(descriptor.metadata.toggleTitle == "Show Grok Build usage")
+        #expect(descriptor.metadata.sharePlanLabels["pro"] == "Cursor Pro")
+        #expect(descriptor.cli.name == "cursor")
+        #expect(descriptor.cli.aliases == ["grok-build", "grokbuild"])
+        #expect(ProviderDescriptorRegistry.cliNameMap["cursor"] == .cursor)
+        #expect(ProviderDescriptorRegistry.cliNameMap["grok-build"] == .cursor)
+        #expect(ProviderDescriptorRegistry.cliNameMap["grokbuild"] == .cursor)
+    }
+
+    @Test
     func `Cursor usage split labels match Cursor and Third Party`() {
         let metadata = CursorProviderDescriptor.descriptor.metadata
         #expect(metadata.sessionLabel == "Total")

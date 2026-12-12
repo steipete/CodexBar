@@ -175,9 +175,7 @@ extension StatusItemController {
             return false
         }
         let activeProviders = self.store.enabledFirstPartyProvidersForDisplay()
-        return self.settings.resolvedMergedOverviewProviders(
-            activeProviders: self.overviewProviderIDs(enabledProviders: activeProviders),
-            maxVisibleProviders: SettingsStore.mergedOverviewProviderLimit).contains(.codex)
+        return self.visibleOverviewProviderIDs(enabledProviders: activeProviders).contains(.codex)
     }
 
     nonisolated static func menuBarPaceRefreshDelay(window: RateWindow, now: Date) -> TimeInterval? {

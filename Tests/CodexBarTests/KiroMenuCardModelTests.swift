@@ -31,24 +31,12 @@ struct KiroMenuCardModelTests {
             updatedAt: now).toUsageSnapshot()
         let metadata = try #require(ProviderDefaults.metadata[.kiro])
 
-        let model = UsageMenuCardView.Model.make(.init(
+        let model = ProviderMenuCardTestFixture.make(
             provider: .kiro,
             metadata: metadata,
             snapshot: snapshot,
-            credits: nil,
-            creditsError: nil,
-            dashboardError: nil,
-            tokenSnapshot: nil,
-            tokenError: nil,
-            account: AccountInfo(email: nil, plan: nil),
-            isRefreshing: false,
-            lastError: nil,
-            usageBarsShowUsed: false,
-            resetTimeDisplayStyle: .countdown,
-            tokenCostUsageEnabled: false,
-            showOptionalCreditsAndExtraUsage: true,
             hidePersonalInfo: false,
-            now: now))
+            now: now)
 
         #expect(model.email == "person@example.com")
         #expect(model.planText == "Kiro Free")
@@ -83,24 +71,12 @@ struct KiroMenuCardModelTests {
             updatedAt: now).toUsageSnapshot()
         let metadata = try #require(ProviderDefaults.metadata[.kiro])
 
-        let model = UsageMenuCardView.Model.make(.init(
+        let model = ProviderMenuCardTestFixture.make(
             provider: .kiro,
             metadata: metadata,
             snapshot: snapshot,
-            credits: nil,
-            creditsError: nil,
-            dashboardError: nil,
-            tokenSnapshot: nil,
-            tokenError: nil,
-            account: AccountInfo(email: nil, plan: nil),
-            isRefreshing: false,
-            lastError: nil,
-            usageBarsShowUsed: false,
-            resetTimeDisplayStyle: .countdown,
-            tokenCostUsageEnabled: false,
-            showOptionalCreditsAndExtraUsage: true,
             hidePersonalInfo: false,
-            now: now))
+            now: now)
 
         let credits = try #require(model.metrics.first)
         #expect(credits.detailLeftText == "15% in deficit")
@@ -126,24 +102,12 @@ struct KiroMenuCardModelTests {
             updatedAt: now).toUsageSnapshot()
         let metadata = try #require(ProviderDefaults.metadata[.kiro])
 
-        let model = UsageMenuCardView.Model.make(.init(
+        let model = ProviderMenuCardTestFixture.make(
             provider: .kiro,
             metadata: metadata,
             snapshot: snapshot,
-            credits: nil,
-            creditsError: nil,
-            dashboardError: nil,
-            tokenSnapshot: nil,
-            tokenError: nil,
-            account: AccountInfo(email: nil, plan: nil),
-            isRefreshing: false,
-            lastError: nil,
-            usageBarsShowUsed: false,
-            resetTimeDisplayStyle: .countdown,
-            tokenCostUsageEnabled: false,
-            showOptionalCreditsAndExtraUsage: true,
             hidePersonalInfo: false,
-            now: now))
+            now: now)
 
         #expect(model.providerDetails.flatMap(\.rows).contains { $0.label == "Overages" && $0.value == "Disabled" })
         #expect(model.providerDetails.flatMap(\.rows).contains { $0.label == "Overage usage" } == false)
@@ -166,24 +130,12 @@ struct KiroMenuCardModelTests {
             updatedAt: now).withUsageLimits(limits).toUsageSnapshot()
         let metadata = try #require(ProviderDefaults.metadata[.kiro])
 
-        let model = UsageMenuCardView.Model.make(.init(
+        let model = ProviderMenuCardTestFixture.make(
             provider: .kiro,
             metadata: metadata,
             snapshot: snapshot,
-            credits: nil,
-            creditsError: nil,
-            dashboardError: nil,
-            tokenSnapshot: nil,
-            tokenError: nil,
-            account: AccountInfo(email: nil, plan: nil),
-            isRefreshing: false,
-            lastError: nil,
-            usageBarsShowUsed: false,
-            resetTimeDisplayStyle: .countdown,
-            tokenCostUsageEnabled: false,
-            showOptionalCreditsAndExtraUsage: true,
             hidePersonalInfo: false,
-            now: now))
+            now: now)
 
         // The plan gauge is exhausted, but the overage gauge is what tells the user how much
         // spendable headroom is left — the CLI report can show neither.

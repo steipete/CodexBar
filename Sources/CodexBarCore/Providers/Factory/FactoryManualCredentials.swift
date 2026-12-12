@@ -14,7 +14,9 @@ extension FactoryStatusProbe {
         let cookieHeader = normalizedCookieHeader.flatMap {
             CookieHeaderNormalizer.pairs(from: $0).isEmpty ? nil : $0
         }
-        let bearerToken = self.authorizationBearerToken(from: raw)
+        let bearerToken = CookieHeaderNormalizer.extractHeader(
+            from: raw,
+            patterns: [#"(?i)(?:authorization\s*:\s*)?bearer\s+([A-Za-z0-9._~+/=-]+)"#])
             ?? normalizedCookieHeader.flatMap(self.bearerToken(fromHeader:))
             ?? self.bareBearerToken(from: raw)
         guard cookieHeader != nil || bearerToken != nil else { return nil }
@@ -27,20 +29,6 @@ extension FactoryStatusProbe {
             if !token.isEmpty { return token }
         }
         return nil
-    }
-
-    private static func authorizationBearerToken(from raw: String) -> String? {
-        let pattern = #"(?i)(?:authorization\s*:\s*)?bearer\s+([A-Za-z0-9._~+/=-]+)"#
-        guard let regex = try? NSRegularExpression(pattern: pattern, options: []) else { return nil }
-        let range = NSRange(raw.startIndex..<raw.endIndex, in: raw)
-        guard let match = regex.firstMatch(in: raw, options: [], range: range),
-              match.numberOfRanges >= 2,
-              let tokenRange = Range(match.range(at: 1), in: raw)
-        else {
-            return nil
-        }
-        let token = raw[tokenRange].trimmingCharacters(in: .whitespacesAndNewlines)
-        return token.isEmpty ? nil : String(token)
     }
 
     private static func bareBearerToken(from raw: String) -> String? {

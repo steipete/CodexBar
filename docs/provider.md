@@ -173,6 +173,8 @@ A provider declares a pipeline of strategies, in priority order. Each strategy:
 
 The pipeline resolves to the best available strategy, and falls back on failure when allowed.
 Each run returns a `ProviderFetchOutcome` with **attempts + errors** for debug UI and CLI `--verbose`.
+Strategies are available and stop after a fetch error by default, letting fetch-time validation report precise errors.
+Override `isAvailable` for source/configuration guards and `shouldFallback` when another source may be tried.
 
 ## Host APIs are explicit, small, testable
 Expose a narrow set of protocols/structs that provider implementations can use:
@@ -249,8 +251,6 @@ struct ExampleFetchStrategy: ProviderFetchStrategy {
     let id: String = "example.cli"
     let kind: ProviderFetchKind = .cli
 
-    func isAvailable(_: ProviderFetchContext) async -> Bool { true }
-
     func fetch(_: ProviderFetchContext) async throws -> ProviderFetchResult {
         let usage = UsageSnapshot(
             primary: .init(usedPercent: 0, windowMinutes: nil, resetsAt: nil, resetDescription: nil),
@@ -260,7 +260,6 @@ struct ExampleFetchStrategy: ProviderFetchStrategy {
         return self.makeResult(usage: usage, sourceLabel: "cli")
     }
 
-    func shouldFallback(on _: Error, context _: ProviderFetchContext) -> Bool { false }
 }
 ```
 

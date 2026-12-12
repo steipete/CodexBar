@@ -229,13 +229,13 @@ final class CLIEntryTests: XCTestCase {
 
     func test_decodesFormatFromOptionsAndFlags() {
         let jsonOption = ParsedValues(positional: [], options: ["format": ["json"]], flags: [])
-        XCTAssertEqual(CodexBarCLI._decodeFormatForTesting(from: jsonOption), .json)
+        XCTAssertEqual(CLIOutputPreferences.from(values: jsonOption).format, .json)
 
         let jsonFlag = ParsedValues(positional: [], options: [:], flags: ["json"])
-        XCTAssertEqual(CodexBarCLI._decodeFormatForTesting(from: jsonFlag), .json)
+        XCTAssertEqual(CLIOutputPreferences.from(values: jsonFlag).format, .json)
 
         let textDefault = ParsedValues(positional: [], options: [:], flags: [])
-        XCTAssertEqual(CodexBarCLI._decodeFormatForTesting(from: textDefault), .text)
+        XCTAssertEqual(CLIOutputPreferences.from(values: textDefault).format, .text)
     }
 
     func test_providerSelectionPrefersOverride() throws {
@@ -558,20 +558,20 @@ final class CLIEntryTests: XCTestCase {
     }
 
     func test_decodesSourceAndTimeoutOptions() throws {
-        let signature = CodexBarCLI._usageSignatureForTesting()
+        let signature = CommandSignature.describe(UsageOptions()).flattened()
         let parser = CommandParser(signature: signature)
         let parsed = try parser.parse(arguments: ["--web-timeout", "45", "--source", "oauth"])
-        XCTAssertEqual(try CodexBarCLI._decodeWebTimeoutForTesting(from: parsed), 45)
-        XCTAssertEqual(CodexBarCLI._decodeSourceModeForTesting(from: parsed), .oauth)
+        XCTAssertEqual(try CodexBarCLI.decodeWebTimeout(from: parsed), 45)
+        XCTAssertEqual(CodexBarCLI.decodeSourceMode(from: parsed), .oauth)
 
         let parsedWeb = try parser.parse(arguments: ["--web"])
-        XCTAssertEqual(CodexBarCLI._decodeSourceModeForTesting(from: parsedWeb), .web)
+        XCTAssertEqual(CodexBarCLI.decodeSourceMode(from: parsedWeb), .web)
     }
 
     func test_rejectsUnsafeWebTimeoutOptions() throws {
         for value in ["-1", "nan", "inf", "1e300"] {
             let parsed = ParsedValues(positional: [], options: ["webTimeout": [value]], flags: [])
-            XCTAssertThrowsError(try CodexBarCLI._decodeWebTimeoutForTesting(from: parsed))
+            XCTAssertThrowsError(try CodexBarCLI.decodeWebTimeout(from: parsed))
         }
     }
 

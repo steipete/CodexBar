@@ -10,14 +10,6 @@ struct AzureOpenAIProviderImplementation: ProviderImplementation {
     }
 
     @MainActor
-    func observeSettings(_ settings: SettingsStore) {
-        _ = settings.azureOpenAIAPIKey
-        _ = settings.azureOpenAIEndpoint
-        _ = settings.azureOpenAIDeploymentName
-        _ = settings.azureOpenAIAPIVersion
-    }
-
-    @MainActor
     func isAvailable(context: ProviderAvailabilityContext) -> Bool {
         let environment = context.environment
         let hasEnvironmentConfig = AzureOpenAISettingsReader.apiKey(environment: environment) != nil &&

@@ -1,16 +1,11 @@
 import Foundation
+import Testing
+@testable import CodexBarCore
 #if canImport(FoundationNetworking)
 import FoundationNetworking
 #endif
-import Testing
-@testable import CodexBarCore
 
 struct ElevenLabsPluginTests {
-    #if canImport(JavaScriptCore)
-    private static let engines: [ProviderPluginEngineKind] = [.quickJS, .javaScriptCore]
-    #else
-    private static let engines: [ProviderPluginEngineKind] = [.quickJS]
-    #endif
     private static let fixture = #"""
     {
       "tier": "creator",
@@ -26,7 +21,7 @@ struct ElevenLabsPluginTests {
     }
     """#
 
-    @Test(arguments: Self.engines)
+    @Test(arguments: BundledPluginTestSupport.engines)
     func `subscription fixture matches native golden`(engine: ProviderPluginEngineKind) async throws {
         let usage = try await Self.fetch(Self.fixture, engine: engine)
         #expect(usage.primary == RateWindow(
@@ -46,7 +41,7 @@ struct ElevenLabsPluginTests {
         #expect(usage.providerCost == nil)
     }
 
-    @Test(arguments: Self.engines)
+    @Test(arguments: BundledPluginTestSupport.engines)
     func `quota edge cases preserve native and Linux goldens`(engine: ProviderPluginEngineKind) async throws {
         for (count, limit, used, expected) in [
             (25000, 100_000, 2, 25.0),
@@ -70,7 +65,7 @@ struct ElevenLabsPluginTests {
         #expect(usage.extraRateWindows == nil)
     }
 
-    @Test(arguments: Self.engines)
+    @Test(arguments: BundledPluginTestSupport.engines)
     func `plan labels preserve title casing and status fallback`(engine: ProviderPluginEngineKind) async throws {
         for (tier, status, expected) in [
             ("creator", "active", "Creator"), (" growing_business ", "past_due", "Growing Business · past_due"),
@@ -83,7 +78,7 @@ struct ElevenLabsPluginTests {
         }
     }
 
-    @Test(arguments: Self.engines)
+    @Test(arguments: BundledPluginTestSupport.engines)
     func `request uses xi header canonical endpoint and deadline`(engine: ProviderPluginEngineKind) async throws {
         let runtime = try Self.runtime(engine: engine, transport: ProviderHTTPTransportHandler { request in
             #expect(request.url?.absoluteString == "https://api.elevenlabs.io/v1/user/subscription")
@@ -91,7 +86,7 @@ struct ElevenLabsPluginTests {
             #expect(request.value(forHTTPHeaderField: "xi-api-key") == "xi-test")
             #expect(request.value(forHTTPHeaderField: "Accept") == "application/json")
             #expect(request.timeoutInterval == 15)
-            return try Self.response(request, body: Self.fixture)
+            return try BundledPluginTestSupport.response(request, body: Self.fixture)
         })
         _ = try await runtime.fetchUsage(
             settings: ["BASE_URL": "https://api.elevenlabs.io/v1/user/subscription"],
@@ -117,7 +112,7 @@ struct ElevenLabsPluginTests {
         (401, #"{"detail":{"code":123,"status":"invalid_api_key"}}"#, "authentication"),
         (403, #"{"detail":null}"#, "access"),
         (401, "", "authentication"), (403, "not JSON", "access"),
-    ], Self.engines)
+    ], BundledPluginTestSupport.engines)
     func `current and legacy authentication fixtures preserve safe diagnostics`(
         argument: (Int, String, String), engine: ProviderPluginEngineKind) async throws
     {
@@ -139,7 +134,7 @@ struct ElevenLabsPluginTests {
         (429, ProviderFetchClassifiedError.Kind.rateLimited),
         (500, .providerUnavailable),
         (404, .apiFailure),
-    ], Self.engines)
+    ], BundledPluginTestSupport.engines)
     func `non success responses omit bodies`(
         argument: (Int, ProviderFetchClassifiedError.Kind), engine: ProviderPluginEngineKind) async
     {
@@ -148,7 +143,7 @@ struct ElevenLabsPluginTests {
         }
     }
 
-    @Test(arguments: Self.engines)
+    @Test(arguments: BundledPluginTestSupport.engines)
     func `malformed subscription fields remain parse failures`(engine: ProviderPluginEngineKind) async {
         for body in [
             "not JSON",
@@ -174,7 +169,7 @@ struct ElevenLabsPluginTests {
         _ body: String, engine: ProviderPluginEngineKind, status: Int = 200) async throws -> UsageSnapshot
     {
         let runtime = try Self.runtime(engine: engine, transport: ProviderHTTPTransportHandler { request in
-            try Self.response(request, body: body, status: status)
+            try BundledPluginTestSupport.response(request, body: body, status: status)
         })
         return try await runtime.fetchUsage(
             settings: ["BASE_URL": "https://api.elevenlabs.io/v1/user/subscription"],
@@ -190,13 +185,6 @@ struct ElevenLabsPluginTests {
             source: String(contentsOf: url, encoding: .utf8),
             transport: transport,
             engine: engine)
-    }
-
-    private static func response(_ request: URLRequest, body: String, status: Int = 200) throws -> (Data, URLResponse) {
-        let response = try #require(HTTPURLResponse(
-            url: request.url!, statusCode: status, httpVersion: nil,
-            headerFields: ["Content-Type": "application/json"]))
-        return (Data(body.utf8), response)
     }
 
     private static func expectFailure(

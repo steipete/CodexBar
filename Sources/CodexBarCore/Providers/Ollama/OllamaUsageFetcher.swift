@@ -107,7 +107,6 @@ public enum OllamaUsageError: LocalizedError, Sendable {
     case missingAPIKey
     case notLoggedIn
     case invalidCredentials
-    case apiUnauthorized
     case parseFailed(String)
     case networkError(String)
     case noSessionCookie
@@ -124,8 +123,6 @@ public enum OllamaUsageError: LocalizedError, Sendable {
             "Not signed in to Ollama. Please sign in at \(Self.signInURL)."
         case .invalidCredentials:
             "Ollama session cookie expired. Please sign in again at \(Self.signInURL)."
-        case .apiUnauthorized:
-            "Ollama API key is invalid or revoked."
         case let .parseFailed(message):
             "Could not parse Ollama usage: \(message)"
         case let .networkError(message):
@@ -245,23 +242,6 @@ public enum OllamaCookieImporter {
                 accessError,
                 successfullyReadBrowsers: successfullyReadBrowsers) ?? OllamaUsageError.noSessionCookie
         }
-    }
-
-    public static func importSession(
-        browserDetection: BrowserDetection,
-        preferredBrowsers: [Browser] = [.chrome],
-        allowFallbackBrowsers: Bool = false,
-        logger: ((String) -> Void)? = nil) throws -> SessionInfo
-    {
-        let sessions = try self.importSessions(
-            browserDetection: browserDetection,
-            preferredBrowsers: preferredBrowsers,
-            allowFallbackBrowsers: allowFallbackBrowsers,
-            logger: logger)
-        guard let first = sessions.first else {
-            throw OllamaUsageError.noSessionCookie
-        }
-        return first
     }
 
     static func selectSessionInfos(
@@ -822,149 +802,4 @@ public struct OllamaAPISettingsReader: Sendable {
         }
         return nil
     }
-}
-
-public struct OllamaAPIUsageSnapshot: Sendable {
-    public let modelCount: Int
-    public let updatedAt: Date
-
-    public init(modelCount: Int, updatedAt: Date) {
-        self.modelCount = modelCount
-        self.updatedAt = updatedAt
-    }
-
-    public func toUsageSnapshot() -> UsageSnapshot {
-        UsageSnapshot(
-            primary: nil,
-            secondary: nil,
-            tertiary: nil,
-            providerCost: nil,
-            updatedAt: self.updatedAt,
-            identity: ProviderIdentitySnapshot(
-                providerID: .ollama,
-                accountEmail: nil,
-                accountOrganization: nil,
-                loginMethod: "API key"))
-    }
-}
-
-public enum OllamaAPIUsageFetcher {
-    public static let tagsURL = URL(string: "https://ollama.com/api/tags")!
-    public static let validationURL = URL(string: "https://ollama.com/api/web_search")!
-    private static let timeoutSeconds: TimeInterval = 20
-
-    public static func fetchUsage(
-        apiKey: String,
-        tagsURL: URL = Self.tagsURL,
-        validationURL: URL? = nil,
-        transport: any ProviderHTTPTransport = ProviderHTTPClient.shared,
-        now: Date = Date()) async throws -> OllamaAPIUsageSnapshot
-    {
-        let trimmed = apiKey.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else {
-            throw OllamaUsageError.missingAPIKey
-        }
-
-        let resolvedValidationURL = try self.resolveValidationURL(tagsURL: tagsURL, override: validationURL)
-        _ = try await self.request(
-            apiKey: trimmed, url: resolvedValidationURL, validation: true, transport: transport)
-        let response = try await self.request(apiKey: trimmed, url: tagsURL, validation: false, transport: transport)
-        return try Self.parseTags(data: response.data, now: now)
-    }
-
-    private static func request(
-        apiKey: String,
-        url: URL,
-        validation: Bool,
-        transport: any ProviderHTTPTransport) async throws -> ProviderHTTPResponse
-    {
-        var request = URLRequest(url: url)
-        request.httpMethod = validation ? "POST" : "GET"
-        request.timeoutInterval = Self.timeoutSeconds
-        if validation {
-            request.httpBody = Data(#"{"query":""}"#.utf8)
-            request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        }
-        request.setValue("Bearer \(apiKey)", forHTTPHeaderField: "Authorization")
-        request.setValue("application/json", forHTTPHeaderField: "Accept")
-        request.setValue("CodexBar/1.0", forHTTPHeaderField: "User-Agent")
-
-        let response: ProviderHTTPResponse
-        do {
-            response = try await transport.response(for: request)
-        } catch {
-            if error is CancellationError || (error as? URLError)?.code == .cancelled || Task.isCancelled {
-                throw CancellationError()
-            }
-            throw ProviderTransportError.preservingIdentity(
-                of: error,
-                describedBy: OllamaUsageError.networkError(error.localizedDescription))
-        }
-
-        switch response.statusCode {
-        case 200:
-            return response
-        case 400 where validation:
-            return response
-        case 401, 403:
-            throw OllamaUsageError.apiUnauthorized
-        default:
-            throw OllamaUsageError.networkError("HTTP \(response.statusCode)")
-        }
-    }
-
-    private static func resolveValidationURL(tagsURL: URL, override: URL?) throws -> URL {
-        let validationURL = override
-            ?? (tagsURL == Self.tagsURL
-                ? Self.validationURL
-                : tagsURL.deletingLastPathComponent().appendingPathComponent("web_search"))
-        let endpointValidator = ProviderEndpointOverrideValidator()
-        guard endpointValidator.validatedURLAllowingLoopbackHTTP(tagsURL.absoluteString) != nil,
-              endpointValidator.validatedURLAllowingLoopbackHTTP(validationURL.absoluteString) != nil
-        else {
-            throw OllamaUsageError.networkError(
-                "Ollama API endpoints must use HTTPS or loopback HTTP.")
-        }
-        guard self.sameOrigin(tagsURL, validationURL) else {
-            throw OllamaUsageError.networkError(
-                "Ollama key validation and model catalog endpoints must share an origin.")
-        }
-        return validationURL
-    }
-
-    private static func sameOrigin(_ lhs: URL, _ rhs: URL) -> Bool {
-        lhs.scheme?.lowercased() == rhs.scheme?.lowercased()
-            && lhs.host?.lowercased() == rhs.host?.lowercased()
-            && self.effectivePort(lhs) == self.effectivePort(rhs)
-    }
-
-    private static func effectivePort(_ url: URL) -> Int? {
-        if let port = url.port {
-            return port
-        }
-        switch url.scheme?.lowercased() {
-        case "https": return 443
-        case "http": return 80
-        default: return nil
-        }
-    }
-
-    static func _parseTagsForTesting(_ data: Data, now: Date = Date()) throws -> OllamaAPIUsageSnapshot {
-        try self.parseTags(data: data, now: now)
-    }
-
-    private static func parseTags(data: Data, now: Date) throws -> OllamaAPIUsageSnapshot {
-        do {
-            let response = try JSONDecoder().decode(TagsResponse.self, from: data)
-            return OllamaAPIUsageSnapshot(modelCount: response.models.count, updatedAt: now)
-        } catch {
-            throw OllamaUsageError.parseFailed(error.localizedDescription)
-        }
-    }
-
-    private struct TagsResponse: Decodable {
-        let models: [Model]
-    }
-
-    private struct Model: Decodable {}
 }

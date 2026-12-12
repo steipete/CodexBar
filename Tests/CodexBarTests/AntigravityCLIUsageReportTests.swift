@@ -453,46 +453,61 @@ extension AntigravityCLIHTTPSFetchStrategyTests {
         }
     }
 
-    @Test(arguments: [true, false])
+    @Test(.timeLimit(.minutes(1)), arguments: [true, false])
     func `print timeout terminates its process`(versionKnown: Bool) async throws {
         let fixture = try Self.printExecutable(
-            "echo $$ > \"$HOME/pid.tmp\"; /bin/mv \"$HOME/pid.tmp\" \"$HOME/pid\"; exec /bin/sleep 10",
+            "echo $$ > \"$HOME/pid.tmp\"; /bin/mv \"$HOME/pid.tmp\" \"$HOME/pid\"; " +
+                "exec /usr/bin/python3 -c 'import signal; signal.pause()'",
             version: versionKnown ? "1.2.2" : nil)
         defer { try? FileManager.default.removeItem(at: fixture.directory) }
-        await #expect(throws: AntigravityStatusProbeError.timedOut) {
-            try await AntigravityCLIHTTPSFetchStrategy().fetchPrintUsage(
-                binary: fixture.binary.path, environment: fixture.environment, timeout: 3)
+        let timeouts = AsyncStream.makeStream(of: (@Sendable () -> Void).self)
+        defer { timeouts.continuation.finish() }
+        let schedule: @Sendable (TimeInterval, @escaping @Sendable () -> Void) -> Void = { budget, fire in
+            #expect(budget == 0)
+            timeouts.continuation.yield(fire)
         }
+        let task = Task {
+            try await SubprocessRunner.$scheduleTimeout.withValue(schedule) {
+                try await AntigravityCLIHTTPSFetchStrategy().fetchPrintUsage(
+                    binary: fixture.binary.path, environment: fixture.environment, timeout: 0)
+            }
+        }
+        defer { task.cancel() }
+        var iterator = timeouts.stream.makeAsyncIterator()
+        var pending: (@Sendable () -> Void)?
+        // Known versions complete their version probe before launching the hung print command.
+        for _ in 0..<(versionKnown ? 2 : 1) {
+            pending = try #require(await iterator.next())
+        }
+        _ = try await KiroProcessTestSupport.waitForPID(in: fixture.directory.appendingPathComponent("pid"))
+        let fire = try #require(pending)
+        DispatchQueue.global().async(execute: fire)
+        await #expect(throws: AntigravityStatusProbeError.timedOut) { try await task.value }
         try Self.expectPrintProcessExited(in: fixture.directory)
     }
 
-    @Test(arguments: [true, false])
+    @Test(.timeLimit(.minutes(1)), arguments: [true, false])
     func `print cancellation terminates its process`(versionKnown: Bool) async throws {
         let fixture = try Self.printExecutable(
-            "echo $$ > \"$HOME/pid.tmp\"; /bin/mv \"$HOME/pid.tmp\" \"$HOME/pid\"; exec /bin/sleep 10",
+            "echo $$ > \"$HOME/pid.tmp\"; /bin/mv \"$HOME/pid.tmp\" \"$HOME/pid\"; " +
+                "exec /usr/bin/python3 -c 'import signal; signal.pause()'",
             version: versionKnown ? "1.2.2" : nil)
         defer { try? FileManager.default.removeItem(at: fixture.directory) }
+        let ignoreTimeout: @Sendable (TimeInterval, @escaping @Sendable () -> Void) -> Void = { _, _ in }
         let task = Task {
-            try await AntigravityCLIHTTPSFetchStrategy().fetchPrintUsage(
-                binary: fixture.binary.path, environment: fixture.environment, timeout: 5)
+            try await SubprocessRunner.$scheduleTimeout.withValue(ignoreTimeout) {
+                try await AntigravityCLIHTTPSFetchStrategy().fetchPrintUsage(
+                    binary: fixture.binary.path, environment: fixture.environment, timeout: .infinity)
+            }
         }
         defer { task.cancel() }
-        let deadline = Date().addingTimeInterval(3)
-        var observedPID: Int32?
-        while Date() < deadline {
-            if let text = try? String(contentsOf: fixture.directory.appendingPathComponent("pid"), encoding: .utf8),
-               let pid = Int32(text.trimmingCharacters(in: .whitespacesAndNewlines)),
-               pid > 0, kill(pid, 0) == 0
-            {
-                observedPID = pid
-                break
-            }
-            try await Task.sleep(for: .milliseconds(20))
-        }
-        // File creation precedes its contents; cancellation must wait for a published, running process.
+        let pid = try await KiroProcessTestSupport.waitForPID(in: fixture.directory.appendingPathComponent("pid"))
+        defer { _ = kill(pid, SIGKILL) }
         task.cancel()
-        await #expect(throws: CancellationError.self) { try await task.value }
-        let pid = try #require(observedPID)
+        switch await BoundedTaskJoin(sourceTask: task).value(joinGrace: .seconds(20)) {
+        case let .failure(error): #expect(error is CancellationError)
+        case .value, .timedOut: Issue.record("Cancellation did not terminate the held print process")
+        }
         #expect(kill(pid, 0) == -1)
     }
 

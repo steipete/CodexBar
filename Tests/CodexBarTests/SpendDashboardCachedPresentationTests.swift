@@ -108,8 +108,8 @@ struct SpendDashboardCachedPresentationTests {
         #expect(controller.model.groups.isEmpty)
     }
 
-    @Test
-    func `successful incomplete Codex refresh keeps the retained established total`() async {
+    @Test(arguments: [30, SpendDashboardSource.scanDays])
+    func `incomplete Codex refresh retains only a matching history window`(refreshedDays: Int) async {
         let gate = SpendDashboardCachedLoaderGate()
         let configuration = Self.configuration(account: "account|cache")
         let controller = SpendDashboardController(
@@ -118,24 +118,30 @@ struct SpendDashboardCachedPresentationTests {
             },
             cachedLoader: { _ in
                 SpendDashboardLoadResult(
-                    inputs: [Self.input(id: "codex:account", cost: 3)],
+                    inputs: [Self.input(id: "codex:account", cost: 3, historyDays: 30)],
                     failedSourceIDs: [])
             },
             loader: { request in await gate.load(request) })
 
         controller.update(configuration: configuration)
         await Self.waitForPendingCount(1, gate: gate)
+        #expect(controller.model.groups.first?.totalCost == 3)
         await gate.resume(at: 0, result: .init(
             inputs: [Self.input(
                 id: "codex:account",
                 cost: 9,
+                historyDays: refreshedDays,
                 historyCoverageIsEstablished: false)],
             failedSourceIDs: []))
         await Self.waitUntil { !controller.isRefreshing }
 
         #expect(controller.failedSourceCount == 0)
-        #expect(controller.model.groups.first?.totalCost == 3)
-        #expect(Set(controller.model.groups.flatMap(\.providers).map(\.id)) == ["codex:account"])
+        let expectedCost: Double? = refreshedDays == 30 ? 3 : nil
+        #expect(controller.model.groups.first?.totalCost == expectedCost)
+        #expect(controller.model.groups.first?.providers.first?.totalCost == expectedCost)
+        if refreshedDays == 30 {
+            #expect(Set(controller.model.groups.flatMap(\.providers).map(\.id)) == ["codex:account"])
+        }
     }
 
     @Test
@@ -178,39 +184,6 @@ struct SpendDashboardCachedPresentationTests {
         #expect(controller.failedSourceCount == 0)
         #expect(controller.configuration?.bucketCalendar.timeZone.identifier == "America/Los_Angeles")
         #expect(controller.model.groups.first?.timeZone.identifier == "America/Los_Angeles")
-        #expect(controller.model.groups.first?.totalCost == nil)
-        #expect(controller.model.groups.first?.providers.first?.totalCost == nil)
-    }
-
-    @Test
-    func `incomplete Codex refresh rejects a retained total from another history window`() async {
-        let gate = SpendDashboardCachedLoaderGate()
-        let configuration = Self.configuration(account: "account|cache")
-        let controller = SpendDashboardController(
-            requestBuilder: { mode in
-                Self.request(configuration: configuration, force: mode.forcesLoader)
-            },
-            cachedLoader: { _ in
-                SpendDashboardLoadResult(
-                    inputs: [Self.input(id: "codex:account", cost: 3, historyDays: 30)],
-                    failedSourceIDs: [])
-            },
-            loader: { request in await gate.load(request) })
-
-        controller.update(configuration: configuration)
-        await Self.waitForPendingCount(1, gate: gate)
-        #expect(controller.model.groups.first?.totalCost == 3)
-
-        await gate.resume(at: 0, result: .init(
-            inputs: [Self.input(
-                id: "codex:account",
-                cost: 9,
-                historyDays: SpendDashboardSource.scanDays,
-                historyCoverageIsEstablished: false)],
-            failedSourceIDs: []))
-        await Self.waitUntil { !controller.isRefreshing }
-
-        #expect(controller.failedSourceCount == 0)
         #expect(controller.model.groups.first?.totalCost == nil)
         #expect(controller.model.groups.first?.providers.first?.totalCost == nil)
     }

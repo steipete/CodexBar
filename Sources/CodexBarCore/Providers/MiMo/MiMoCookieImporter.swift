@@ -272,14 +272,6 @@ public enum MiMoCookieImporter {
         return orderedProfileIDs.compactMap { resolvedByProfileID[$0] }
     }
 
-    public static func hasSession(
-        browserDetection: BrowserDetection,
-        logger: ((String) -> Void)? = nil) -> Bool
-    {
-        (try? self.sessionCandidates(browserDetection: browserDetection, logger: logger).contains(where: { _ in true }))
-            ?? false
-    }
-
     static func sessionInfos(
         from sources: [BrowserCookieStoreRecords],
         origin: BrowserCookieOriginStrategy = .domainBased) -> [SessionInfo]

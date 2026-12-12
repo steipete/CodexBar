@@ -24,9 +24,9 @@ public struct OpenAIDashboardSnapshot: Codable, Equatable, Sendable {
     public let balanceIsWorkspace: Bool?
     public let codexCreditLimit: CodexCreditLimitSnapshot?
     public let accountPlan: String?
-    public let subscriptionExpiresAt: Date?
-    public let subscriptionRenewsAt: Date?
-    public let updatedAt: Date
+    public private(set) var subscriptionExpiresAt: Date?
+    public private(set) var subscriptionRenewsAt: Date?
+    public private(set) var updatedAt: Date
 
     public var requiresWorkspaceBalanceScope: Bool {
         self.balanceIsWorkspace == true || (self.creditsAvailable == true && self.creditsRemaining == nil)
@@ -163,27 +163,16 @@ public struct OpenAIDashboardSnapshot: Codable, Equatable, Sendable {
         }
     }
 
-    public func withSubscriptionMetadata(_ metadata: OpenAISubscriptionMetadata?) -> Self {
-        Self(
-            signedInEmail: self.signedInEmail,
-            accountID: self.accountID,
-            codeReviewRemainingPercent: self.codeReviewRemainingPercent,
-            codeReviewLimit: self.codeReviewLimit,
-            creditEvents: self.creditEvents,
-            dailyBreakdown: self.dailyBreakdown,
-            usageBreakdown: self.usageBreakdown,
-            creditsPurchaseURL: self.creditsPurchaseURL,
-            primaryLimit: self.primaryLimit,
-            secondaryLimit: self.secondaryLimit,
-            extraRateWindows: self.extraRateWindows,
-            creditsRemaining: self.creditsRemaining,
-            creditsAvailable: self.creditsAvailable,
-            balanceIsWorkspace: self.balanceIsWorkspace,
-            codexCreditLimit: self.codexCreditLimit,
-            accountPlan: self.accountPlan,
-            subscriptionExpiresAt: metadata?.expiresAt,
-            subscriptionRenewsAt: metadata?.renewsAt,
-            updatedAt: self.updatedAt)
+    public func withSubscriptionMetadata(
+        _ metadata: OpenAISubscriptionMetadata?, updatedAt: Date? = nil) -> Self
+    {
+        var snapshot = self
+        snapshot.subscriptionExpiresAt = metadata?.expiresAt
+        snapshot.subscriptionRenewsAt = metadata?.renewsAt
+        if let updatedAt {
+            snapshot.updatedAt = updatedAt
+        }
+        return snapshot
     }
 }
 

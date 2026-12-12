@@ -3,6 +3,24 @@ import Testing
 
 struct MenuSessionCoordinatorTests {
     @Test
+    func `healthy account reveals survive menu lifetimes and collapse independently per provider`() {
+        var coordinator = MenuSessionCoordinator<String>()
+        coordinator.toggleHealthyTail(for: .claude)
+        coordinator.toggleHealthyTail(for: .codex)
+        coordinator.beginTrackingSession("menu")
+        coordinator.endTrackingSession("menu")
+        coordinator.removeMenu("menu")
+        coordinator.clearMenuTracking()
+        coordinator.beginTrackingSession("reopened")
+        #expect(coordinator.expandedHealthyTailProviders == [.claude, .codex])
+
+        coordinator.toggleHealthyTail(for: .claude)
+        #expect(coordinator.expandedHealthyTailProviders == [.codex])
+        coordinator.toggleHealthyTail(for: .codex)
+        #expect(coordinator.expandedHealthyTailProviders.isEmpty)
+    }
+
+    @Test
     func `invalidation records data structural and required generations independently`() {
         var coordinator = MenuSessionCoordinator<String>()
 

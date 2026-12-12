@@ -24,7 +24,7 @@ struct UsageStoreMenuCardModelTests {
                 let settings = store.menuCardModel(for: .claude, context: .settings)
                 let message = try #require(store.userFacingError(for: .claude))
                 let pane = ProvidersPane(settings: store.settings, store: store)
-                let preview = try #require(pane._test_providerErrorDisplay(for: .claude)?.preview)
+                let preview = try #require(pane.providerErrorDisplay(.claude)?.preview)
                 for text in [settings.subtitleText, message, preview] {
                     #expect(text.components(separatedBy: "Showing last-known usage").count == 2)
                 }
@@ -268,6 +268,26 @@ struct UsageStoreMenuCardModelTests {
         #expect(!settings.usesLiveSubtitle)
         #expect(settings.showsAllUsageLanes)
         #expect(!menu.showsAllUsageLanes)
+    }
+
+    @Test
+    func `Antigravity statusLine menu preserves idle family filtering`() throws {
+        let store = self.makeStore()
+        let env = try GeminiTestEnvironment()
+        defer { env.cleanup() }
+        let url = AntigravityStatusLine.fileURL(home: env.homeURL)
+        let event = Data(#"""
+        {"quota":{"gemini-5h":{"remaining_fraction":1},"gemini-weekly":{"remaining_fraction":0.91},
+                  "3p-5h":{"remaining_fraction":1},"3p-weekly":{"remaining_fraction":1}}}
+        """#.utf8)
+        try AntigravityStatusLine.capture(event, at: Date(), to: url)
+        store.snapshots[.antigravity] = try AntigravityStatusLine.read(from: url).usage()
+
+        #expect(store.menuCardModel(for: .antigravity).metrics.count == 2)
+        store.settings.antigravityUsageDataSource = .statusline
+        #expect(store.menuCardModel(for: .antigravity).metrics.map(\.id) == [
+            "antigravity-quota-summary-gemini-5h", "antigravity-quota-summary-gemini-weekly",
+        ])
     }
 
     @Test

@@ -5,13 +5,13 @@ import Testing
 struct CLICacheTests {
     @Test
     func `cache clear parses cookies provider flags`() throws {
-        let parser = CommandParser(signature: CodexBarCLI._cacheSignatureForTesting())
+        let parser = CommandParser(signature: CommandSignature.describe(CacheOptions()).flattened())
         let parsed = try parser.parse(arguments: ["--cookies", "--provider", "claude", "--json"])
 
         #expect(parsed.flags.contains("cookies"))
         #expect(parsed.flags.contains("jsonShortcut"))
         #expect(parsed.options["provider"] == ["claude"])
-        #expect(CodexBarCLI._decodeFormatForTesting(from: parsed) == .json)
+        #expect(CLIOutputPreferences.from(values: parsed).format == .json)
     }
 
     @Test

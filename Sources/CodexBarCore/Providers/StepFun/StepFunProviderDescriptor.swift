@@ -136,10 +136,6 @@ struct StepFunWebFetchStrategy: ProviderFetchStrategy {
         }
     }
 
-    func shouldFallback(on _: Error, context _: ProviderFetchContext) -> Bool {
-        false
-    }
-
     // MARK: - Token Resolution
 
     private struct ResolvedToken {

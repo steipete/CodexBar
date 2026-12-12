@@ -1,12 +1,19 @@
 defineProvider({
   id: "perplexity",
   name: "Perplexity",
-  endpoints: ["https://www.perplexity.ai"],
+  endpoints: ["https://www.perplexity.ai", "https://console.perplexity.ai"],
   settings: [{ key: "SESSION_COOKIE", title: "Environment session", type: "secure" }],
   capabilities: ["browser-cookies", "http-status"],
-  cookieDomains: ["www.perplexity.ai"],
+  cookieDomains: ["www.perplexity.ai", "console.perplexity.ai", "perplexity.ai"],
   async fetchUsage(ctx) {
+    // Include consumer lookup and leave five seconds under the host deadline for scheduling and publishing.
+    const refreshDeadline = Date.now() + 55_000;
     const domain = "www.perplexity.ai";
+    const consoleDomain = "console.perplexity.ai";
+    const maxConsoleOrganizations = 24;
+    const consoleDetailConcurrency = 4;
+    const userAgent =
+      "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36";
     const policy = ctx.browser.availability(domain);
     if (policy === "off") throw ctx.fail.missingCredential("Perplexity cookies are disabled.");
     const names = [
@@ -47,7 +54,152 @@ defineProvider({
       }
       return [];
     };
+    const isRecord = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
+    const isNoUBBCustomer = (bodyText) => {
+      try {
+        return JSON.parse(bodyText)?.detail?.error_code === "no_ubb_customer";
+      } catch {
+        return false;
+      }
+    };
+    const fetchConsoleBalances = async () => {
+      const json = (text) => {
+        try {
+          return JSON.parse(text);
+        } catch {
+          throw ctx.fail.parseFailure("Failed to parse Perplexity API Console response.");
+        }
+      };
+      const checkStatus = (status) => {
+        if (status === 429) throw ctx.fail.rateLimited("Perplexity API Console rate limit reached. Try again later.");
+        if (status >= 500)
+          throw ctx.fail.providerUnavailable("Perplexity API Console is unavailable. Try again later.");
+        if (status === 403) throw ctx.fail.permissionDenied("Perplexity API Console organization access was denied.");
+        if (status !== 200) throw ctx.fail.apiFailure(`Perplexity API Console error: HTTP ${status}`);
+      };
+      const name = (value) => (typeof value === "string" ? value.trim() || undefined : undefined);
+      let consoleRejected = false;
+      const attemptedConsole = new Set();
+      for await (const session of ctx.browser.sessions(consoleDomain)) {
+        for (const cookie of cookies(session.header)) {
+          if (attemptedConsole.has(cookie)) continue;
+          attemptedConsole.add(cookie);
+          const get = (suffix) => {
+            const remaining = (refreshDeadline - Date.now()) / 1000;
+            if (remaining < 1) throw ctx.fail.apiFailure("Perplexity API Console refresh budget exhausted. Try again.");
+            return ctx.http.get(
+              `https://${consoleDomain}/rest/pplx-api/v2/groups${suffix}?version=2.18&source=default`,
+              {
+                timeoutSeconds: Math.min(10, remaining),
+                headers: {
+                  Cookie: cookie,
+                  Accept: "application/json",
+                  Origin: `https://${consoleDomain}`,
+                  Referer: `https://${consoleDomain}/`,
+                  "User-Agent": userAgent,
+                },
+              },
+            );
+          };
+          const response = await get("");
+          if (response.status === 401 || response.status === 403) {
+            consoleRejected = true;
+            continue;
+          }
+          checkStatus(response.status);
+          const list = json(response.bodyText);
+          if (!isRecord(list) || !Array.isArray(list.orgs)) {
+            throw ctx.fail.parseFailure("Perplexity API Console response is missing its organizations.");
+          }
+          const orgs = new Map();
+          for (const org of list.orgs) {
+            if (
+              !isRecord(org) ||
+              typeof org.api_org_id !== "string" ||
+              !/^[A-Za-z0-9_-]{1,128}$/.test(org.api_org_id)
+            ) {
+              throw ctx.fail.parseFailure("Perplexity API Console returned an invalid organization ID.");
+            }
+            if (!orgs.has(org.api_org_id) || org.is_default_org === true) orgs.set(org.api_org_id, org);
+          }
+          if (!orgs.size) throw ctx.fail.apiFailure("Perplexity API Console returned no API organizations.");
+          if (orgs.size > maxConsoleOrganizations) {
+            throw ctx.fail.apiFailure("Perplexity API Console returned too many organizations to refresh together.");
+          }
+          const ordered = [...orgs.values()].sort(
+            (a, b) => Number(b.is_default_org === true) - Number(a.is_default_org === true),
+          );
+          const rows = [];
+          let expired = false;
+          let organization;
+          const detail = async (org, index) => {
+            const response = await get(`/${encodeURIComponent(org.api_org_id)}`);
+            if (response.status === 401) {
+              expired = true;
+              return undefined;
+            }
+            checkStatus(response.status);
+            const data = json(response.bodyText);
+            const balance = data?.customerInfo?.balance;
+            if (
+              !isRecord(data) ||
+              !isRecord(data.customerInfo) ||
+              typeof balance !== "number" ||
+              !Number.isFinite(balance)
+            ) {
+              throw ctx.fail.parseFailure("Perplexity API Console returned an invalid organization balance.");
+            }
+            const label = name(org.display_name) ?? name(data.apiOrganization?.display_name);
+            if (ordered.length === 1) organization = label;
+            return {
+              label: label ?? (ordered.length === 1 ? "Balance" : `Organization ${index + 1}`),
+              value: ctx.format.usd(balance),
+            };
+          };
+          for (let offset = 0; offset < ordered.length; offset += consoleDetailConcurrency) {
+            rows.push(
+              ...(await Promise.all(
+                ordered
+                  .slice(offset, offset + consoleDetailConcurrency)
+                  .map((org, index) => detail(org, offset + index)),
+              )),
+            );
+            if (expired) break;
+          }
+          if (expired) {
+            consoleRejected = true;
+            continue;
+          }
+          return {
+            details: [{ title: "API balance", rows }],
+            identity: { organization, loginMethod: "API Console" },
+            dataConfidence: "exact",
+          };
+        }
+        ctx.browser.rejectCookie(consoleDomain, session);
+      }
+      if (consoleRejected) {
+        throw ctx.fail.authenticationExpired(
+          "Perplexity API Console session expired. Sign in at console.perplexity.ai and refresh.",
+        );
+      }
+      const browsers = ctx.browser.supportedBrowsers;
+      const automatic = browsers && browsers !== "none on this platform";
+      if (policy === "manual") {
+        throw ctx.fail.missingCredential(
+          "Manual cookie headers only apply to www.perplexity.ai; " +
+            (automatic ? `switch Cookie source to Automatic (supported browsers: ${browsers}) or ` : "") +
+            "check API balances at console.perplexity.ai.",
+        );
+      }
+      throw ctx.fail.missingCredential(
+        automatic
+          ? "Perplexity account has no consumer credits. Sign in at console.perplexity.ai to read API organization balances."
+          : "Automatic browser import is unavailable on this platform; check API balances at console.perplexity.ai.",
+      );
+    };
     let rejected = false;
+    let noUBBCustomer = false;
     const attempted = new Set();
     const attempt = async (header) => {
       for (const cookie of cookies(header)) {
@@ -59,13 +211,16 @@ defineProvider({
             Cookie: cookie,
             Origin: `https://${domain}`,
             Referer: `https://${domain}/account/usage`,
-            "User-Agent":
-              "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36",
+            "User-Agent": userAgent,
           },
         });
         if (response.status === 401 || response.status === 403) {
           rejected = true;
           continue;
+        }
+        if (response.status === 404 && isNoUBBCustomer(response.bodyText)) {
+          noUBBCustomer = true;
+          return undefined;
         }
         if (response.status !== 200) throw ctx.fail.apiFailure(`Perplexity API error: HTTP ${response.status}`);
         try {
@@ -80,10 +235,12 @@ defineProvider({
     let data;
     for await (const session of ctx.browser.sessions(domain)) {
       data = await attempt(session.header);
-      if (data !== undefined) break;
+      if (data !== undefined || noUBBCustomer) break;
       ctx.browser.rejectCookie(domain, session);
     }
+    if (noUBBCustomer) return await fetchConsoleBalances();
     if (data === undefined && policy !== "manual") data = await attempt(ctx.settings.getSecret("SESSION_COOKIE"));
+    if (noUBBCustomer) return await fetchConsoleBalances();
     if (data === undefined) {
       if (rejected)
         throw ctx.fail.authenticationExpired("Perplexity session token is invalid or expired. Please log in again.");

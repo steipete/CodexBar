@@ -45,7 +45,7 @@ extension CodexBarCLI {
               let provider = ProviderDescriptorRegistry.cliNameMap[rawProvider.lowercased()]
         else { throw CLIArgumentError("Unknown or missing provider. Use --provider <name>.") }
         guard let rawSource, let source = ProviderSourceMode(rawValue: rawSource.lowercased()) else {
-            throw CLIArgumentError("Unknown or missing source. Use --source auto|web|cli|oauth|api.")
+            throw CLIArgumentError("Unknown or missing source. Use --source auto|web|cli|oauth|api|statusline.")
         }
         let supported = ProviderDescriptorRegistry.descriptor(for: provider).fetchPlan.sourceModes
         guard supported.contains(source) else {

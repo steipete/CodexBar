@@ -24,10 +24,16 @@ public struct CopilotUsageResponse: Sendable, Decodable {
         public let quotaId: String
         public let hasPercentRemaining: Bool
         public let unlimited: Bool
+        private let hasOverage: Bool
         private let entitlementWasDecoded: Bool
         private let remainingWasDecoded: Bool
         public var usedPercent: Double {
             max(0, 100 - self.percentRemaining)
+        }
+
+        var hasContradictoryZeroUsage: Bool {
+            self.hasOverage && self.creditsUsed == 0 && self.hasPercentRemaining && self.percentRemaining == 100
+                && self.entitlement > 0 && self.remaining == self.entitlement
         }
 
         public var overQuotaUsedPercent: Double? {
@@ -67,6 +73,7 @@ public struct CopilotUsageResponse: Sendable, Decodable {
             case entitlement
             case remaining
             case creditsUsed = "credits_used"
+            case overageCount = "overage_count"
             case percentRemaining = "percent_remaining"
             case quotaId = "quota_id"
             case unlimited
@@ -84,6 +91,7 @@ public struct CopilotUsageResponse: Sendable, Decodable {
             self.entitlement = entitlement
             self.remaining = remaining
             self.creditsUsed = creditsUsed
+            self.hasOverage = false
             self.percentRemaining = unlimited ? 100 : percentRemaining
             self.quotaId = quotaId
             self.hasPercentRemaining = unlimited || hasPercentRemaining
@@ -101,6 +109,7 @@ public struct CopilotUsageResponse: Sendable, Decodable {
             self.entitlementWasDecoded = decodedEntitlement != nil
             self.remainingWasDecoded = decodedRemaining != nil
             self.creditsUsed = Self.decodeNumberIfPresent(container: container, key: .creditsUsed)
+            self.hasOverage = (Self.decodeNumberIfPresent(container: container, key: .overageCount) ?? 0) > 0
             let decodedUnlimited = try container.decodeIfPresent(Bool.self, forKey: .unlimited) ?? false
             let decodedPercent = Self.decodeNumberIfPresent(container: container, key: .percentRemaining)
             if decodedUnlimited {
@@ -134,7 +143,8 @@ public struct CopilotUsageResponse: Sendable, Decodable {
             hasPercentRemaining: Bool,
             unlimited: Bool,
             entitlementWasDecoded: Bool,
-            remainingWasDecoded: Bool)
+            remainingWasDecoded: Bool,
+            hasOverage: Bool)
         {
             self.entitlement = entitlement
             self.remaining = remaining
@@ -144,6 +154,7 @@ public struct CopilotUsageResponse: Sendable, Decodable {
             self.hasPercentRemaining = hasPercentRemaining
             self.unlimited = unlimited
             self.entitlementWasDecoded = entitlementWasDecoded
+            self.hasOverage = hasOverage
             self.remainingWasDecoded = remainingWasDecoded
         }
 
@@ -159,7 +170,8 @@ public struct CopilotUsageResponse: Sendable, Decodable {
                 hasPercentRemaining: self.hasPercentRemaining,
                 unlimited: self.unlimited,
                 entitlementWasDecoded: self.entitlementWasDecoded,
-                remainingWasDecoded: self.remainingWasDecoded)
+                remainingWasDecoded: self.remainingWasDecoded,
+                hasOverage: self.hasOverage)
         }
 
         private static func decodeNumberIfPresent(
