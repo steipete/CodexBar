@@ -355,6 +355,11 @@ and stable account numbers distinguish rows while usable workspace labels remain
 
 ## Cost usage (local log scan)
 
+Bare `codex exec`/headless usage records keep cached tokens inside input totals, matching ordinary `token_count`
+records: 120 input, 20 cached, and 30 output count as 150 tokens, with 100 input tokens charged at the uncached
+rate. Their day follows the report’s selected calendar. Existing source files reparse through the normal scan
+budget after upgrade; retained history whose source is unavailable stays available under the existing policy.
+
 Usage & Spend can show a [prompt-cache counterfactual](cost-reporting-periods.md#prompt-cache-counterfactual) from priced native requests, separately from ordinary spend and subscription charges.
 
 Account quota and estimated API cost have different coverage. Remote quota can include work with no readable local
@@ -532,6 +537,8 @@ Every participating CLI must support schema 2. This opt-in mode does not change 
     checking again under the writer lock. Filesystem/anchor and catch-up reconciliation still run at comparison
     time; a concurrent database change requests a rescan. Fresh database opens retain integrity validation.
   - Cost cache retention skips identical metadata writes and reads only paths when checking for archived rollouts. Explicit scan bounds avoid loading fallback metadata. Unchanged protected histories keep their warm scan baseline even above the cache budget.
+  - Home-scoped SQLite ledger reads use indexed row order and retry-existence probes without temporary sorts.
+    Existing stores upgrade the home/path index in place, retaining saved rows and scan checkpoints.
   - Changed native scans update only affected day/model buckets within the existing save transaction, leaving untouched buckets alone. Cache formats and checkpoint policy stay unchanged.
   - Scan loads retain decoded baselines for up to four recently used cache roots. Transaction-validated freshness and priority-cursor updates share one metadata write and keep the decoded history warm. Content changes, external commits, failed operations, schema changes, and database replacement invalidate reuse. Each load still issues a fresh save receipt and rechecks transcript identity.
   - Unchanged native cost scans commit their freshness and priority cursor updates without forcing a WAL checkpoint each cycle. Changed native history saves and page reclamation retain their forced checkpoints; cache byte budgets include pages still held in WAL and keep counting the physical database size while a reader blocks truncation. Readers and reopened stores see the committed updates. The WAL is shared with imported history, so this also defers incidental synchronization of other committed frames to SQLite's normal checkpoint policy. Power-loss synchronization timing can therefore differ when SQLite uses `synchronous=NORMAL`.
@@ -539,8 +546,9 @@ Every participating CLI must support schema 2. This opt-in mode does not change 
     External writes invalidate cached data; database replacement or incompatible metadata reopens the reader through
     existing validation on its next access. Every read still reconciles file identities, and detailed report history
     remains transient. Scanner and writer connections keep separate ownership.
-    Status and activity views omit per-file request ledgers to reduce retained memory. Detailed reports, scanner
-    reconciliation, and persisted caches keep the ledger, including native turn-performance data.
+    Report selection uses those shared readers and skips redundant status/activity loads when exact details are needed.
+    Status, activity, and single-session details skip decoding request ledgers. Reports decode only native turn-performance
+    data from the ledger; scanner reconciliation and persisted caches retain the complete ledger unchanged.
   - Cached Codex rows share byte-identical turn-ID strings within each read, reducing retained memory for repeated turns.
     The temporary string index ends with that read; persisted row values, Unicode spellings, and pricing stay unchanged.
   - Report, scan-baseline, and workspace reads decode stored usage rows as SQLite yields them, avoiding a second copy of the
@@ -560,6 +568,10 @@ Every participating CLI must support schema 2. This opt-in mode does not change 
     Unanimous saved pricing survives partial scans and restarts. Files with authoritative monetary amounts, existing
     unpriced markers, or conflicting saved pricing retain their rows without automatic rewriting. Recovered requests
     without matching historical pricing remain unpriced. The repair retains the existing database and scan checkpoints.
+    Retained logs that are unavailable do not force parser-migration refreshes during recovery. Their cached rows,
+    pricing evidence, and checkpoints remain intact; readable restored logs become eligible again. Explicit and
+    expired-interval refreshes keep their existing behavior. Upgrades retain current cached history and the last
+    complete report during catch-up without rebuilding the cache.
     Resumes retain the original target anchor alongside the parsed-prefix anchor and follow the scanner's existing
     append-only log contract; identity changes, anchor mismatches, and unexplained same-size large-file edits invalidate pricing.
     Parser-revision upgrades use the same source validation to preserve matching historical prices when a file

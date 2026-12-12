@@ -723,6 +723,8 @@ mode. The additive field is omitted after recovery and from shell rows.
   plus supported pi-compatible session files.
 - Parsing:
   - Native Claude logs parse lines with `type: "assistant"` and `message.usage`.
+    Lines up to 16 MiB retain usage even when they contain large tool inputs. Older transcript caches and
+    report memos rebuild once to recover records previously skipped above 512 KiB. Larger lines remain bounded out.
   - Claude/Vertex classification checks raw lines for possible metadata markers before walking decoded metadata. IDs and model names are checked in their decoded fields, so `@` and `_vrtx_` in tool content do not trigger that walk. Usage rows from both providers are decoded and reconciled before provider filtering; escaped markers retain the full classifier and existing attribution rules.
   - Uses per-model token counts (input, cache read/create, output).
   - Oversized local token or cost values cannot crash history scanning. An overflowing token total stays unavailable while independent counts and finite dollar estimates remain visible; raw rows are retained for later repricing.

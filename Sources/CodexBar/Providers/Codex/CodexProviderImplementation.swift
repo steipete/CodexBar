@@ -298,5 +298,6 @@ struct CodexProviderImplementation: ProviderImplementation {
     @MainActor
     func runLoginFlow(context: ProviderLoginContext) async -> Bool {
         await context.controller.runCodexLoginFlow()
+        return true
     }
 }
