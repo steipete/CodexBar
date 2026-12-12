@@ -68,10 +68,20 @@ extension CostUsageScanner {
 
     /// Reconcile both scan orders against responses that actually contributed a row.
     static func reconcileCodexRequestMirrors(cache: inout CostUsageCache, context: CodexFileScanContext) {
+        var mirrorScopes: Set<String> = []
+        for (path, file) in cache.files where file.hasCurrentCodexParser {
+            guard let mirrors = file.codexRequestLedgerState?.mirroredResponses, !mirrors.isEmpty else { continue }
+            mirrorScopes.insert(file.sessionId ?? path)
+        }
+        guard !mirrorScopes.isEmpty else { return }
         var candidatePaths: [String] = []
         var candidateScopes: Set<String> = []
         for (path, file) in cache.files where file.hasCurrentCodexParser {
-            guard let rows = file.codexRows, !rows.isEmpty else { continue }
+            let scope = file.sessionId ?? path
+            guard mirrorScopes.contains(scope),
+                  let rows = file.codexRows,
+                  !rows.isEmpty
+            else { continue }
             let hasMirrorCandidate = rows.contains { row in
                 row.responseID == nil
                     && !(row.requestMirrorKeys ?? []).isEmpty
@@ -82,7 +92,7 @@ extension CostUsageScanner {
             }
             if hasMirrorCandidate {
                 candidatePaths.append(path)
-                candidateScopes.insert(file.sessionId ?? path)
+                candidateScopes.insert(scope)
             }
         }
         guard !candidateScopes.isEmpty else { return }

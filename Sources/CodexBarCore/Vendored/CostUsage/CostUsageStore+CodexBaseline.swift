@@ -221,25 +221,54 @@ extension CostUsageStore {
         let restoredRows = input.sourceRows.isEmpty
             ? Self.aggregateRows(from: input.fileAggregates)
             : input.sourceRows
-        var decodedUsage = input.usage
-        decodedUsage.codexArchived = nil
-        decodedUsage.days = Self.days(from: input.fileAggregates)
-        decodedUsage.codexCostNanos = Self.authoritativeCosts(from: input.fileAggregates)
-        decodedUsage.codexStandardTokens = Self.modeTokens(from: input.fileAggregates, priority: false)
-        decodedUsage.codexPriorityTokens = Self.modeTokens(from: input.fileAggregates, priority: true)
-        decodedUsage.codexTurnIDs = input.hasTurnIDs
-            ? CostUsageScanner.codexTurnIDs(rows: input.sourceRows) ?? [] : nil
-        decodedUsage.codexRows = input.hasRows ? restoredRows : nil
-        decodedUsage.codexNextUsageRowIndex = input.hasExactUsageRowIndex
-            ? input.file.scanState.nextUsageRowIndex : nil
-        decodedUsage.codexTokenSnapshots = nil
-        decodedUsage.codexTokenCheckpoints = nil
-        decodedUsage.codexScanComplete = input.file.scanState.isComplete
-        decodedUsage.codexBufferedSubagentLines = (input.usage.codexBufferedSubagentLines?.isEmpty == false)
-            ? input.usage.codexBufferedSubagentLines : nil
-        decodedUsage.codexBufferedUnresolvedForkLines = (input.usage.codexBufferedUnresolvedForkLines?.isEmpty == false)
-            ? input.usage.codexBufferedUnresolvedForkLines : nil
-        decodedUsage.codexReadRetryBufferPresence = nil
+        let decodedUsage = CostUsageFileUsage(
+            mtimeUnixMs: input.file.mtimeUnixMs,
+            size: input.file.size,
+            days: Self.days(from: input.fileAggregates),
+            parsedBytes: input.file.parsedBytes,
+            lastModel: input.file.scanState.lastModel,
+            lastTotals: input.usage.lastTotals,
+            lastCountedTotals: input.usage.lastCountedTotals,
+            lastRawTotalsBaseline: input.usage.lastRawTotalsBaseline,
+            lastRawTotalsWatermark: input.usage.lastRawTotalsWatermark,
+            seenRawTotals: input.usage.seenRawTotals,
+            hasDivergentTotals: input.usage.hasDivergentTotals,
+            hasInterleavedTotals: input.usage.hasInterleavedTotals,
+            lastCodexTurnID: input.file.scanState.lastTurnID,
+            sessionId: input.file.sessionID,
+            forkedFromId: input.usage.forkedFromId,
+            forkBaselineDependencyKey: input.usage.forkBaselineDependencyKey,
+            projectPath: input.usage.projectPath,
+            canonicalProjectPath: input.usage.canonicalProjectPath,
+            codexCostCacheComplete: input.usage.codexCostCacheComplete,
+            codexSession: input.usage.codexSession,
+            codexCostNanos: Self.authoritativeCosts(from: input.fileAggregates),
+            codexStandardTokens: Self.modeTokens(from: input.fileAggregates, priority: false),
+            codexPriorityTokens: Self.modeTokens(from: input.fileAggregates, priority: true),
+            codexTurnIDs: input.hasTurnIDs ? CostUsageScanner.codexTurnIDs(rows: input.sourceRows) ?? [] : nil,
+            codexWorkspaceContentFingerprint: input.usage.codexWorkspaceContentFingerprint,
+            codexRows: input.hasRows ? restoredRows : nil,
+            codexNextUsageRowIndex: input.hasExactUsageRowIndex ? input.file.scanState.nextUsageRowIndex : nil,
+            codexPendingPricing: input.usage.codexPendingPricing,
+            codexPendingSourcePricing: input.usage.codexPendingSourcePricing,
+            codexPendingSourcePricingAnchor: input.usage.codexPendingSourcePricingAnchor,
+            codexTokenSnapshots: nil,
+            codexTokenCheckpoints: nil,
+            codexTokenTimestampsMonotonic: input.file.scanState.tokenTimestampsMonotonic,
+            codexTokenIndexAnchor: input.usage.codexTokenIndexAnchor,
+            claudeRows: nil,
+            codexScanFileId: input.file.scanState.fileIdentity,
+            codexScanTargetSize: input.file.scanState.targetSize,
+            codexScanComplete: input.file.scanState.isComplete,
+            codexJSONLResumeState: input.usage.codexJSONLResumeState,
+            codexForkAccountingState: input.usage.codexForkAccountingState,
+            codexRequestLedgerState: input.usage.codexRequestLedgerState,
+            codexBufferedSubagentLines: (input.usage.codexBufferedSubagentLines?.isEmpty == false)
+                ? input.usage.codexBufferedSubagentLines : nil,
+            codexBufferedUnresolvedForkLines: (input.usage.codexBufferedUnresolvedForkLines?.isEmpty == false)
+                ? input.usage.codexBufferedUnresolvedForkLines : nil,
+            codexReadRetryBufferPresence: nil,
+            codexParserRevision: input.usage.codexParserRevision)
         return PersistedFileUpdate(
             file: strippedFile,
             decodedUsage: decodedUsage,

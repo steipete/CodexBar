@@ -428,4 +428,49 @@ struct CostUsageCatchUpPerformanceTests {
             #expect(fresh.cache.files["/session-b.jsonl"] == nil)
         }
     }
+
+    @Test
+    func `retained baseline matches fresh SQLite decode when legacy cost maps are present`() async throws {
+        let env = try CostUsageTestEnvironment()
+        defer { env.cleanup() }
+        let day = try env.makeLocalNoon(year: 2026, month: 5, day: 10)
+        let calendar = Calendar.current
+        let dayKey = CostUsageScanner.CostUsageDayRange.dayKey(from: day, calendar: calendar)
+        let store = CostUsageStore(cacheRoot: env.cacheRoot, home: env.codexStoreHome)
+
+        let load = await store.loadCodexScan(calendar: calendar)
+        var cache = load.cache
+        cache.scanSinceKey = dayKey
+        cache.scanUntilKey = dayKey
+        cache.days[dayKey] = ["gpt-5.4": [100, 10, 5]]
+        cache.files["/legacy.jsonl"] = CostUsageFileUsage(
+            mtimeUnixMs: Int64(day.timeIntervalSince1970 * 1000),
+            size: 100,
+            days: [dayKey: ["gpt-5.4": [100, 10, 5]]],
+            parsedBytes: 100,
+            sessionId: "sess-legacy",
+            codexCostCacheComplete: true,
+            codexPrioritySurchargeNanos: [dayKey: ["gpt-5.4": 42]],
+            codexStandardCostNanos: [dayKey: ["gpt-5.4": 100]],
+            codexPriorityCostNanos: [dayKey: ["gpt-5.4": 200]],
+            codexRows: [
+                CostUsageScanner.CodexUsageRow(
+                    day: dayKey, model: "gpt-5.4", turnID: "t1", eventIndex: 0, input: 100, cached: 10, output: 5),
+            ],
+            codexScanComplete: true)
+        let save = await store.saveCodexCache(
+            cache,
+            calendar: calendar,
+            requestedScanWindow: (sinceKey: dayKey, untilKey: dayKey),
+            receipt: load.receipt)
+        #expect(!save.catchUpRequired)
+
+        let warmLoad = await store.loadCodexScan(calendar: calendar)
+        let freshStore = CostUsageStore(cacheRoot: env.cacheRoot, home: env.codexStoreHome)
+        let freshLoad = await freshStore.loadCodexScan(calendar: calendar)
+        #expect(warmLoad.cache == freshLoad.cache)
+        #expect(warmLoad.cache.files["/legacy.jsonl"]?.codexPrioritySurchargeNanos == nil)
+        #expect(warmLoad.cache.files["/legacy.jsonl"]?.codexStandardCostNanos == nil)
+        #expect(warmLoad.cache.files["/legacy.jsonl"]?.codexPriorityCostNanos == nil)
+    }
 }
