@@ -198,7 +198,6 @@ struct GrokRemainingResetsRoutingTests {
                 productUsage: [GrokProductUsage(product: "GrokImagine", usedPercent: 2)]),
             credentials: nil,
             localSummary: nil,
-            cliVersion: nil,
             updatedAt: now)
         let result = await GrokCLIFetchStrategy().makeUsageResult(
             snapshot: snapshot,
