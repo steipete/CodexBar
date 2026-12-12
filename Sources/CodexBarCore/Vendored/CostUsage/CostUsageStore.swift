@@ -305,6 +305,10 @@ extension CostUsageStore {
         self.syncWithStoreIsolation { $0.releaseCodexBaseline(receipt) }
     }
 
+    nonisolated func syncReleaseIdleCodexScan() {
+        self.syncWithStoreIsolation { $0.releaseIdleCodexScan() }
+    }
+
     nonisolated func syncLoadCodexCache(
         calendar: Calendar,
         loadTokenSnapshots: Bool = true) -> CostUsageCache

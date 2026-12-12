@@ -8,6 +8,33 @@ import Darwin
 @Suite(.serialized)
 struct CostUsageChangedSaveProofTests {
     @Test
+    func `idle heap relief preserves active receipts and reloads released rows`() throws {
+        let fixture = try ReadWorkFixture(fileCount: 2, rowsPerFile: 4)
+        defer { fixture.remove() }
+        let loaded = fixture.store.syncLoadCodexScan(calendar: fixture.calendar)
+        var cache = loaded.cache
+        let path = try #require(cache.files.keys.min())
+        cache.files[path]?.codexRows?[0].knownCostNanos? += 1
+        fixture.store.syncReleaseIdleCodexScan()
+        #expect(!fixture.save(cache, load: loaded).catchUpRequired)
+        loaded.release()
+        fixture.store.syncReleaseIdleCodexScan()
+        let recorder = CostUsageStoreReadWorkRecorder(databaseURL: fixture.store.databaseURL)
+        var hooks = CostUsageStoreTestHooks.current
+        hooks.readWorkRecorder = recorder
+        let reloaded = CostUsageStoreTestHooks.$current.withValue(hooks) {
+            fixture.store.syncLoadCodexScan(calendar: fixture.calendar)
+        }
+        defer { reloaded.release() }
+        #expect(recorder.snapshot().usageRowDecodeAttempts == fixture.rowCount)
+        let cold = CostUsageStore(cacheRoot: fixture.env.cacheRoot, home: fixture.env.codexStoreHome)
+            .syncLoadCodexScan(calendar: fixture.calendar)
+        defer { cold.release() }
+        #expect(reloaded.cache == cold.cache)
+        #expect(reloaded.cache.files[path]?.codexRows == cache.files[path]?.codexRows)
+    }
+
+    @Test
     func `changed saves reuse rows and match a cold read`() async throws {
         let large = ProcessInfo.processInfo.environment["CODEXBAR_CATCHUP_LARGE_PROOF"] == "1"
         let fixture = try ReadWorkFixture(fileCount: large ? 4096 : 32, rowsPerFile: large ? 160 : 64)

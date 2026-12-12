@@ -1,4 +1,3 @@
-import AppKit
 import SwiftUI
 import Testing
 @testable import CodexBar
@@ -71,87 +70,8 @@ struct AntigravitySettingsPresentationTests {
         }
     }
 
-    @Test
-    func `render synthetic settings comparison when requested`() throws {
-        let environment = ProcessInfo.processInfo.environment
-        guard let path = environment["CODEXBAR_ANTIGRAVITY_SETTINGS_PROOF_DIR"] else { return }
-        try #require(environment["CODEXBAR_SUPPRESS_TEST_KEYCHAIN_ACCESS"] == "1")
-        try #require(environment[CodexCredentialFileAccess.isolationEnvironmentKey] == "1")
-        try #require(environment["CODEXBAR_TEST_SESSION_FILE_ISOLATION"] == "1")
-        try #require(environment["CODEXBAR_ALLOW_TEST_KEYCHAIN_ACCESS"] != "1")
-        let directory = URL(fileURLWithPath: path, isDirectory: true)
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        try Self.withFixture { settings, store in
-            store.lastSourceLabels[.antigravity] = "offline"
-            store.snapshots[.antigravity] = Self.snapshot()
-            let metadata = store.metadata(for: .antigravity)
-            let context = ProviderPresentationContext(
-                provider: .antigravity, settings: settings, store: store, metadata: metadata)
-            let pane = ProvidersPane(provider: .antigravity, settings: settings, store: store)
-            let afterSubtitle = pane.providerSubtitle(.antigravity)
-            let usageText = afterSubtitle.split(separator: "\n").dropFirst().joined(separator: "\n")
-            let beforeSubtitle = "\(ProviderPresentation.standardDetailLine(context: context))\n\(usageText)"
-            let model = Self.model(metadata: metadata, snapshot: store.snapshots[.antigravity])
-
-            try CodexBarLocalizationOverride.$appLanguage.withValue("en") {
-                for before in [true, false] {
-                    let phase = before ? "before" : "after"
-                    let title = before ? "Before · reconstructed synthetic baseline" : "After · synthetic settings"
-                    let renderer = ImageRenderer(content: VStack(alignment: .leading, spacing: 18) {
-                        Text(title).font(.caption).foregroundStyle(.secondary)
-                        ProviderDetailHeaderRow(
-                            provider: .antigravity,
-                            store: store,
-                            isEnabled: .constant(true),
-                            subtitle: before ? beforeSubtitle : afterSubtitle,
-                            onRefresh: {})
-                        Divider()
-                        ProviderDetailInfoRows(
-                            provider: .antigravity,
-                            store: store,
-                            isEnabled: true,
-                            versionText: before ? L("not detected") :
-                                ProviderDetailView<EmptyView>.versionText(provider: .antigravity, store: store),
-                            model: model)
-                    }
-                    .padding(24)
-                    .frame(width: 640, height: 280, alignment: .topLeading)
-                    .background(Color(nsColor: .windowBackgroundColor))
-                    .environment(\.locale, Locale(identifier: "en_US_POSIX"))
-                    .environment(\.colorScheme, .light))
-                    renderer.scale = 2
-                    let image = try #require(renderer.cgImage)
-                    let data = try #require(NSBitmapImageRep(cgImage: image)
-                        .representation(using: .png, properties: [:]))
-                    try data.write(to: directory.appendingPathComponent("antigravity-settings-\(phase).png"))
-                }
-            }
-        }
-    }
-
     private static func snapshot() -> UsageSnapshot {
         UsageSnapshot(primary: nil, secondary: nil, updatedAt: Date())
-    }
-
-    private static func model(metadata: ProviderMetadata, snapshot: UsageSnapshot?) -> UsageMenuCardView.Model {
-        UsageMenuCardView.Model.make(.init(
-            provider: .antigravity,
-            metadata: metadata,
-            snapshot: snapshot,
-            credits: nil,
-            creditsError: nil,
-            dashboardError: nil,
-            tokenSnapshot: nil,
-            tokenError: nil,
-            account: AccountInfo(email: nil, plan: nil),
-            isRefreshing: false,
-            lastError: nil,
-            usageBarsShowUsed: false,
-            resetTimeDisplayStyle: .countdown,
-            tokenCostUsageEnabled: false,
-            showOptionalCreditsAndExtraUsage: true,
-            hidePersonalInfo: true,
-            now: Date()))
     }
 
     private static func withFixture(_ operation: (SettingsStore, UsageStore) throws -> Void) throws {

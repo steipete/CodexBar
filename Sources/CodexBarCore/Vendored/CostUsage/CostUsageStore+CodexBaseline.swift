@@ -317,6 +317,11 @@ extension CostUsageStore {
         self.releaseCodexBaseline(id: receipt.id)
     }
 
+    func releaseIdleCodexScan() {
+        guard self.retainedCodexBaseline == nil else { return }
+        self.retainedCodexScan = nil
+    }
+
     private func releaseCodexBaseline(id: UUID) {
         if self.retainedCodexBaseline?.id == id {
             self.retainedCodexBaseline = nil

@@ -1484,13 +1484,20 @@ struct CostUsageStoreLoad: @unchecked Sendable {
     }
 }
 
-enum CostUsageStoreAccess {
+package enum CostUsageStoreAccess {
     private final class SharedStoreRegistry: @unchecked Sendable {
         private let lock = NSLock()
         private var entries: [(path: String, home: String, store: CostUsageStore)] = []
         /// The app normally owns one cache root. Keep a small bound for managed/test roots so
         /// decoded scan/read state and idle SQLite connections cannot grow with every path seen.
         private let capacity = 4
+
+        func releaseIdleScanState() {
+            let stores = self.lock.withLock { self.entries.map(\.store) }
+            for store in stores {
+                store.syncReleaseIdleCodexScan()
+            }
+        }
 
         func store(cacheRoot: URL?, home: String) -> CostUsageStore {
             let candidate = CostUsageStore(cacheRoot: cacheRoot, home: home)
@@ -1513,6 +1520,11 @@ enum CostUsageStoreAccess {
     private static let sharedReadStores = SharedStoreRegistry()
     /// Separate stores prevent report reads from superseding an in-flight scanner receipt.
     private static let sharedScanStores = SharedStoreRegistry()
+
+    /// Heap relief can discard warm rows after their scanner releases its receipt; SQLite stays authoritative.
+    package static func releaseIdleScanState() {
+        self.sharedScanStores.releaseIdleScanState()
+    }
 
     static func readView(
         cacheRoot: URL?,
