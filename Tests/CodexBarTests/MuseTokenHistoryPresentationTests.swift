@@ -89,6 +89,13 @@ struct MuseTokenHistoryPresentationTests {
             now: self.now,
             calendar: calendar,
             costProvenance: .listPriceEstimate)
+        let card = try self.model(history: snapshot)
+        let hint = try #require(card.tokenUsage?.hintLine)
+        #expect(hint.contains("Partial estimate"))
+        #expect(hint.contains("Unpriced 1"))
+        #expect(card.inlineUsageDashboard?.detailLines.contains(hint) == true)
+        let chart = CostHistoryChartMenuView.renderFingerprint(from: snapshot, provider: .muse)
+        #expect(chart.unpricedHint == hint)
         let input = SpendDashboardModel.ProviderInput(provider: .muse, displayName: "Muse Code", snapshot: snapshot)
         let model = SpendDashboardModel.build(inputs: [input], requestedDays: 30, now: self.now, calendar: calendar)
         let group = try #require(model.groups.first)

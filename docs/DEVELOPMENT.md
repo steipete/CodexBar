@@ -802,6 +802,14 @@ The TTY runner retains its slave descriptor until it has harvested output after 
 before checking EOF. The fast-exit regression waits for child exit before the first read, without a timed delay.
 Compare working directories after resolving symlinks.
 
+Synchronous version and shell fixtures inject the exit wait or polling clock. Advance a timeout only after
+fixture readiness; wait for captured output before exercising inherited-pipe draining. Publish descendant
+PID files atomically and keep helpers alive until signaled, so startup speed cannot select the result.
+The version coalescing fixture releases its probe after every competing caller reaches the pending result;
+these blocking fixtures use XCTest and dedicated threads, outside Swift's cooperative pool.
+CLI config command tests use an infinite subprocess deadline with a suite cancellation watchdog and the
+runner's process containment. Production command deadlines and termination grace periods stay unchanged.
+
 Detached SIGTERM-ignoring fixtures use `KiroProcessTestSupport` to watch the test process with kqueue
 `NOTE_EXIT`, with a 120-second backstop. Watch the test process rather than a short-lived fixture parent;
 heartbeat loops also retain an absolute deadline so they cannot wait forever while the owner remains alive.

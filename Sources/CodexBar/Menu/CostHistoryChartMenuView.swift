@@ -129,6 +129,10 @@ struct CostHistoryChartMenuView: View {
         let selectedDateKey = self.selectedDateKey.flatMap { model.pointsByDateKey[$0] == nil ? nil : $0 }
             ?? Self.defaultSelectedDateKey(model: model)
         let incompleteCount = CostUsageIncompleteRequests.sum(self.daily.map(\.incompleteRequestCount))
+        let unpricedHint = UsageMenuCardView.Model.unpricedUsageHint(self.daily)
+        let subtotal = incompleteCount > 0 || unpricedHint != nil || !self.historyCoverageIsEstablished
+        let costSummary = [String(format: L("%d days of cost data"), model.points.count), unpricedHint]
+            .compactMap(\.self).joined(separator: " · ")
         let tokenValues = model.points.compactMap(\.totalTokens)
         let accessibilityTokens = tokenValues.isEmpty ? nil : CheckedSum.integers(tokenValues)
         VStack(alignment: .leading, spacing: Self.outerSpacing) {
@@ -211,7 +215,7 @@ struct CostHistoryChartMenuView: View {
                 .accessibilityValue(
                     (activeMetric == .tokens
                         ? accessibilityTokens.map { L("%@ tokens", UsageFormatter.tokenCountString($0)) } ?? "—"
-                        : String(format: L("%d days of cost data"), model.points.count))
+                        : costSummary)
                         + UsageFormatter.incompleteUsageSuffix(incompleteCount))
                 .chartOverlay { proxy in
                     DailyBarChartOverlay(
@@ -331,7 +335,7 @@ struct CostHistoryChartMenuView: View {
             if self.totalCostUSD != nil || incompleteCount > 0 {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(String(
-                        format: incompleteCount > 0 ? L("Est. subtotal (%@): %@") : L("Est. total (%@): %@"),
+                        format: subtotal ? L("Est. subtotal (%@): %@") : L("Est. total (%@): %@"),
                         self.windowLabel,
                         self.totalCostUSD.map(self.costString) ?? "—")
                         + UsageFormatter.incompleteUsageSuffix(incompleteCount))
@@ -340,7 +344,7 @@ struct CostHistoryChartMenuView: View {
                         .lineLimit(1)
                         .truncationMode(.head)
                         .frame(height: Self.detailPrimaryLineHeight, alignment: .leading)
-                    if let disclaimer = UsageFormatter.incompleteUsageNote(incompleteCount)
+                    if let disclaimer = unpricedHint ?? UsageFormatter.incompleteUsageNote(incompleteCount)
                         ?? Self.estimateDisclaimer(provider: self.provider, daily: self.daily)
                     {
                         Text(disclaimer)
@@ -1084,6 +1088,7 @@ extension CostHistoryChartMenuView {
         let historyCoverageIsEstablished: Bool
         let windowLabel: String?
         let totalCostBitPattern: UInt64?
+        let unpricedHint: String?
         let hasDailyEntries: Bool
         let daily: [VisibleDailyFingerprint]
         let projects: [VisibleProjectFingerprint]
@@ -1174,6 +1179,7 @@ extension CostHistoryChartMenuView {
             historyCoverageIsEstablished: snapshot.historyCoverageIsEstablished,
             windowLabel: snapshot.historyLabel,
             totalCostBitPattern: snapshot.last30DaysCostUSD.map(\.bitPattern),
+            unpricedHint: UsageMenuCardView.Model.unpricedUsageHint(snapshot.daily),
             hasDailyEntries: !snapshot.daily.isEmpty,
             daily: snapshot.daily
                 .filter { entry in

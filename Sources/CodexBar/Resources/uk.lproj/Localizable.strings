@@ -2674,6 +2674,8 @@
 "Mistral's billing API did not return usable allowances." = "API розрахунків Mistral не повернув придатних даних про квоти.";
 "Could not reach the Mistral billing API." = "Не вдалося з’єднатися з API розрахунків Mistral.";
 "Mistral billing budget request failed." = "Не вдалося отримати бюджет розрахунків Mistral.";
+"Grok Bot: %@ charged · %d request (%@)" = "Grok Bot: %1$@ списано · %2$d запит (%3$@)";
+"Grok Bot: %@ charged · %d requests (%@)" = "Grok Bot: %1$@ списано · %2$d запитів (%3$@)";
 "Model pricing" = "Ціни моделей";
 "USD per million tokens. Published rates apply by default." = "Долари США за мільйон токенів. За замовчуванням діють опубліковані тарифи.";
 "Enter three nonnegative prices or clear all three fields." = "Введіть три невід’ємні ціни або очистьте всі три поля.";

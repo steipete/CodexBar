@@ -215,12 +215,9 @@ extension UsageMenuCardView.Model {
         preferredCurrencyCode: String = "auto",
         calendar: Calendar = .current) -> TokenUsageSection?
     {
-        guard ProviderDescriptorRegistry.descriptor(for: provider).tokenCost.supportsTokenCost else {
-            return nil
-        }
-        guard enabled else { return nil }
-        guard let snapshot else { return nil }
-        let presentation = ProviderDescriptorRegistry.descriptor(for: provider).tokenCost.presentation
+        let tokenCost = ProviderDescriptorRegistry.descriptor(for: provider).tokenCost
+        guard tokenCost.supportsTokenCost, enabled, let snapshot else { return nil }
+        let presentation = tokenCost.presentation
         let tokensOnly = presentation.showsTokensOnly(hasEstimates: snapshot.last30DaysCostUSD != nil)
 
         let sessionCost = snapshot.sessionCostUSD.map {
@@ -286,11 +283,19 @@ extension UsageMenuCardView.Model {
                 providerCurrency: snapshot.currencyCode)
             return String(format: L("Grok Build-metered: %@ (%@)"), amount, windowLabel.lowercased())
         }
+        let grokBotLine: String? = (tokensOnly ? nil : snapshot.cursorGrokBot).map { spend in
+            Self.cursorGrokBotLine(
+                spend: spend,
+                preferredCurrencyCode: preferredCurrencyCode,
+                providerCurrencyCode: snapshot.currencyCode,
+                windowLabel: windowLabel)
+        }
         let incompleteCount = CostUsageIncompleteRequests.sum(snapshot.daily.map(\.incompleteRequestCount))
         let todayIncompleteCount = snapshot.summary(forLastDays: 1, calendar: calendar).incompleteRequestCount
         let err = (error?.isEmpty ?? true) ? nil : error
         let showsCoverage = tokensOnly || (presentation == .costWhenAvailable && snapshot.historyScanIsPartial)
         let hints = [
+            tokensOnly ? nil : Self.unpricedUsageHint(snapshot.daily),
             Self.tokenUsageHint(provider: provider),
             UsageFormatter.incompleteUsageNote(incompleteCount),
             showsCoverage ? Self.tokenHistoryCoverageHint(snapshot) : nil,
@@ -301,7 +306,7 @@ extension UsageMenuCardView.Model {
             sessionLine: sessionLine + UsageFormatter.incompleteUsageSuffix(todayIncompleteCount),
             monthLine: monthLine + UsageFormatter.incompleteUsageSuffix(incompleteCount),
             meteredLine: meteredLine,
-            comparisonLines: comparisonPeriodsEnabled
+            comparisonLines: [grokBotLine].compactMap(\.self) + (comparisonPeriodsEnabled
                 ? snapshot.comparisonSummaries(calendar: calendar).map {
                     tokensOnly ? Self.tokenWindowLine(
                         label: Self.costHistoryWindowLabel(days: $0.days), tokens: $0.totalTokens) : Self
@@ -312,10 +317,26 @@ extension UsageMenuCardView.Model {
                                 providerCurrency: snapshot.currencyCode),
                             sourceCurrencyCode: snapshot.currencyCode)
                 }
-                : [],
+                : []),
             hintLine: hints.isEmpty ? nil : hints.joined(separator: "\n"),
             errorLine: err,
             errorCopyText: (error?.isEmpty ?? true) ? nil : error)
+    }
+
+    static func cursorGrokBotLine(
+        spend: CursorGrokBotSpend,
+        preferredCurrencyCode: String,
+        providerCurrencyCode: String?,
+        windowLabel: String) -> String
+    {
+        let amount = UsageFormatter.convertedCostString(
+            spend.chargedUSD,
+            preferredCurrency: preferredCurrencyCode,
+            providerCurrency: providerCurrencyCode)
+        let format = spend.requests == 1
+            ? L("Grok Bot: %@ charged · %d request (%@)")
+            : L("Grok Bot: %@ charged · %d requests (%@)")
+        return String(format: format, amount, spend.requests, windowLabel.lowercased())
     }
 
     static func costWindowLine(
@@ -352,6 +373,11 @@ extension UsageMenuCardView.Model {
     static func tokenWindowLine(label: String, tokens: Int?) -> String {
         let value = tokens.map { L("%@ tokens", UsageFormatter.tokenCountString($0)) } ?? "—"
         return L("%@: %@", label, value)
+    }
+
+    static func unpricedUsageHint(_ daily: [CostUsageDailyReport.Entry]) -> String? {
+        let count = CostUsageIncompleteRequests.sum(daily.compactMap(\.unpricedRequestCount))
+        return count > 0 ? "\(L("Partial estimate")) · \(L("Unpriced")) \(count)" : nil
     }
 
     static func tokenHistoryCoverageHint(_ snapshot: CostUsageTokenSnapshot) -> String? {

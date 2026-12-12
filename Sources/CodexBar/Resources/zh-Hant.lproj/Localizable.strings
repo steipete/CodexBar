@@ -2650,6 +2650,8 @@
 "Mistral's billing API did not return usable allowances." = "Mistral 計費 API 未傳回可用配額。";
 "Could not reach the Mistral billing API." = "無法連線至 Mistral 計費 API。";
 "Mistral billing budget request failed." = "Mistral 計費預算請求失敗。";
+"Grok Bot: %@ charged · %d request (%@)" = "Grok Bot：%1$@ 已計費 · %2$d 次請求（%3$@）";
+"Grok Bot: %@ charged · %d requests (%@)" = "Grok Bot：%1$@ 已計費 · %2$d 次請求（%3$@）";
 "Model pricing" = "模型定價";
 "USD per million tokens. Published rates apply by default." = "每百萬個 token 的美元價格。預設採用公開費率。";
 "Enter three nonnegative prices or clear all three fields." = "請填寫三個非負價格，或清空全部三個欄位。";

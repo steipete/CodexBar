@@ -2676,6 +2676,8 @@
 "Mistral's billing API did not return usable allowances." = "L’API de facturació de Mistral no ha retornat quotes utilitzables.";
 "Could not reach the Mistral billing API." = "No s’ha pogut contactar amb l’API de facturació de Mistral.";
 "Mistral billing budget request failed." = "La sol·licitud del pressupost de facturació de Mistral ha fallat.";
+"Grok Bot: %@ charged · %d request (%@)" = "Grok Bot: %1$@ cobrats · %2$d sol·licitud (%3$@)";
+"Grok Bot: %@ charged · %d requests (%@)" = "Grok Bot: %1$@ cobrats · %2$d sol·licituds (%3$@)";
 "Model pricing" = "Preus dels models";
 "USD per million tokens. Published rates apply by default." = "USD per milió de tokens. Per defecte s’apliquen les tarifes publicades.";
 "Enter three nonnegative prices or clear all three fields." = "Introduïu tres preus no negatius o buideu els tres camps.";

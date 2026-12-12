@@ -2674,6 +2674,8 @@
 "Mistral's billing API did not return usable allowances." = "Mistralの請求APIから有効な割り当て量が返されませんでした。";
 "Could not reach the Mistral billing API." = "Mistralの請求APIに接続できませんでした。";
 "Mistral billing budget request failed." = "Mistralの請求予算の取得に失敗しました。";
+"Grok Bot: %@ charged · %d request (%@)" = "Grok Bot: %1$@ 課金 · %2$d リクエスト (%3$@)";
+"Grok Bot: %@ charged · %d requests (%@)" = "Grok Bot: %1$@ 課金 · %2$d リクエスト (%3$@)";
 "Model pricing" = "モデル料金";
 "USD per million tokens. Published rates apply by default." = "100万トークンあたりの米ドル料金。既定では公開料金が適用されます。";
 "Enter three nonnegative prices or clear all three fields." = "3 項目すべてに 0 以上の料金を入力するか、すべて空欄にしてください。";

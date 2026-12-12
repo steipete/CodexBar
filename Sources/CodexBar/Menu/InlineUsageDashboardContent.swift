@@ -135,7 +135,7 @@ extension UsageMenuCardView.Model {
         if menuCard.supportsInlineTokenCostDashboard,
            input.costSummaryInlineEnabled,
            let tokenSnapshot = input.tokenSnapshot,
-           !tokenSnapshot.daily.isEmpty || tokenSnapshot.meteredCostUSD != nil
+           !tokenSnapshot.daily.isEmpty || tokenSnapshot.meteredCostUSD != nil || tokenSnapshot.cursorGrokBot != nil
         {
             return Self.costHistoryInlineDashboard(input: input, snapshot: tokenSnapshot)
         }
@@ -229,10 +229,10 @@ extension UsageMenuCardView.Model {
         input: Input,
         snapshot: CostUsageTokenSnapshot,
         requestHistoryTitle: String,
+        windowLabel: String,
         displayCurrencyCode: String) -> [String]
     {
         let incompleteCount = CostUsageIncompleteRequests.sum(snapshot.daily.map(\.incompleteRequestCount))
-        let unpricedCount = snapshot.daily.reduce(0) { $0 + max(0, $1.unpricedRequestCount ?? 0) }
         var details: [String] = []
         if input.costComparisonPeriodsEnabled {
             details.append(contentsOf: snapshot.comparisonSummaries(calendar: input.costUsageBucketCalendar).map {
@@ -243,10 +243,17 @@ extension UsageMenuCardView.Model {
             })
         }
         if let coverage = Self.tokenHistoryCoverageHint(snapshot) { details.append(coverage) }
-        if unpricedCount > 0 { details.append("\(L("Partial estimate")) · \(L("Unpriced")) \(unpricedCount)") }
+        if let hint = Self.unpricedUsageHint(snapshot.daily) { details.append(hint) }
         if let note = UsageFormatter.incompleteUsageNote(incompleteCount) { details.append(note) }
         if let topModel = Self.topCostModel(from: snapshot.daily) {
             details.append("\(L("Top model")): \(Self.shortModelName(topModel))")
+        }
+        if let grokBot = snapshot.cursorGrokBot {
+            details.append(Self.cursorGrokBotLine(
+                spend: grokBot,
+                preferredCurrencyCode: input.preferredCurrencyCode,
+                providerCurrencyCode: snapshot.currencyCode,
+                windowLabel: windowLabel))
         }
         let tokenCost = ProviderDescriptorRegistry.descriptor(for: input.provider).tokenCost
         let hintLines = Self.tokenUsageHintLines(provider: input.provider)
@@ -338,13 +345,8 @@ extension UsageMenuCardView.Model {
             input: input,
             snapshot: snapshot,
             requestHistoryTitle: requestHistoryTitle,
+            windowLabel: period,
             displayCurrencyCode: displayCurrencyCode)
-        if tokenCost.presentation == .costWhenAvailable,
-           snapshot.historyScanIsPartial,
-           let coverage = Self.tokenHistoryCoverageHint(snapshot)
-        {
-            details.append(coverage)
-        }
         if !quota.rows.isEmpty, let note = menuCardPresentation(for: input.provider).quotaWindowNote {
             details.append(L(note))
         }

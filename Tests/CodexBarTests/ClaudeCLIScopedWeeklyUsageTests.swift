@@ -3,6 +3,7 @@ import Testing
 @testable import CodexBar
 @testable import CodexBarCore
 
+@Suite(ClaudeOAuthDefaultsFixtures())
 struct ClaudeCLIScopedWeeklyUsageTests {
     @Test
     func `unavailable model breakdown keeps primary quotas and reports its cause`() async throws {
