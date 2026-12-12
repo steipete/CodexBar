@@ -1,54 +1,31 @@
 import Foundation
 
 public enum WayfinderProviderDescriptor {
-    public static let descriptor: ProviderDescriptor = Self.makeDescriptor()
+    public static let descriptor = Self.spec.makeDescriptor(
+        credentials: Self.credentials,
+        fetchPlan: ProviderFetchPlan(
+            sourceModes: [.auto, .api],
+            pipeline: ProviderFetchPipeline(resolveStrategies: { _ in [WayfinderGatewayFetchStrategy()] })))
+
     private static let credentials = ProviderCredentialAdapter(
         requiresAPIKeyForAPISource: false,
         environmentProjections: [
             .enterpriseHost(WayfinderSettingsReader.baseURLEnvironmentKey),
         ])
 
-    static func makeDescriptor() -> ProviderDescriptor {
-        ProviderDescriptor(
-            id: .wayfinder,
-            credentials: self.credentials,
-            config: ProviderConfigCapabilities(supportsEnterpriseHost: true),
-            metadata: ProviderMetadata(
-                id: .wayfinder,
-                displayName: "Wayfinder",
-                sessionLabel: "Savings",
-                weeklyLabel: "Requests",
-                opusLabel: nil,
-                supportsOpus: false,
-                supportsCredits: false,
-                creditsHint: "",
-                toggleTitle: "Show Wayfinder usage",
-                cliName: "wayfinder",
-                defaultEnabled: false,
-                widgetSelectable: false,
-                debugLogUnavailableMessage: "Wayfinder debug log not yet implemented",
-                dashboardURL: WayfinderSettingsReader.dashboardURL(environment: [:]).absoluteString,
-                statusPageURL: nil),
-            branding: ProviderBranding(
-                iconStyle: .init(provider: .wayfinder),
-                iconResourceName: "ProviderIcon-wayfinder",
-                color: ProviderColor(red: 16 / 255, green: 163 / 255, blue: 127 / 255),
-                confettiPalette: [
-                    ProviderColor(hex: 0x10A37F),
-                    ProviderColor(hex: 0xBD6A13),
-                    ProviderColor(hex: 0x0D0D0D),
-                ]),
-            tokenCost: ProviderTokenCostConfig(
-                supportsTokenCost: false,
-                noDataMessage: { "Wayfinder savings are reported by its local gateway." }),
-            fetchPlan: ProviderFetchPlan(
-                sourceModes: [.auto, .api],
-                pipeline: ProviderFetchPipeline(resolveStrategies: { _ in [WayfinderGatewayFetchStrategy()] })),
-            cli: ProviderCLIConfig(
-                name: "wayfinder",
-                aliases: ["wayfinder-router"],
-                versionDetector: nil))
-    }
+    private static let displayName = "Wayfinder"
+    private static let spec = PluginProviderSpec(
+        id: .wayfinder,
+        displayName: Self.displayName,
+        sessionLabel: "Savings",
+        weeklyLabel: "Requests",
+        debugLogUnavailableMessage: "\(Self.displayName) debug log not yet implemented",
+        dashboardURL: WayfinderSettingsReader.dashboardURL(environment: [:]).absoluteString,
+        color: ProviderColor(hex: 0x10A37F),
+        confetti: [0x10A37F, 0xBD6A13, 0x0D0D0D],
+        noDataMessage: "\(Self.displayName) savings are reported by its local gateway.",
+        config: ProviderConfigCapabilities(supportsEnterpriseHost: true),
+        aliases: ["wayfinder-router"])
 }
 
 struct WayfinderGatewayFetchStrategy: ProviderFetchStrategy {
