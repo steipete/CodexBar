@@ -2,38 +2,17 @@ import Foundation
 import Testing
 @testable import CodexBarCore
 
-private struct KimiStubClaudeFetcher: ClaudeUsageFetching {
-    func loadLatestUsage(model _: String) async throws -> ClaudeUsageSnapshot {
-        throw ClaudeUsageError.parseFailed("stub")
-    }
-
-    func debugRawProbe(model _: String) async -> String {
-        "stub"
-    }
-
-    func detectVersion() -> String? {
-        nil
-    }
-}
-
 func makeKimiFetchContext(
     sourceMode: ProviderSourceMode,
     environment: [String: String] = [:],
     settings: ProviderSettingsSnapshot? = nil) -> ProviderFetchContext
 {
     let env = environment
-    return ProviderFetchContext(
+    return ProviderFetchTestFixture.make(
         runtime: .app,
         sourceMode: sourceMode,
-        includeCredits: false,
-        webTimeout: 1,
-        webDebugDumpHTML: false,
-        verbose: false,
         env: env,
-        settings: settings,
-        fetcher: UsageFetcher(environment: env),
-        claudeFetcher: KimiStubClaudeFetcher(),
-        browserDetection: BrowserDetection(cacheTTL: 0))
+        settings: settings)
 }
 
 func makeTemporaryKimiCodeHome() throws -> URL {
@@ -1029,44 +1008,16 @@ struct KimiUsageResponseParsingTests {
         #expect(weeklyCode.window.windowMinutes == 7 * 24 * 60)
     }
 
-    @Test
-    func `builds default code API usage endpoint`() throws {
-        let baseURL = try #require(URL(string: "https://api.kimi.com"))
-        let endpoint = KimiUsageFetcher.codeAPIUsageEndpoint(baseURL: baseURL)
-
-        #expect(endpoint.absoluteString == "https://api.kimi.com/coding/v1/usages")
-    }
-
-    @Test
-    func `appends code API path to custom proxy root`() throws {
-        let baseURL = try #require(URL(string: "https://proxy.example.com/kimi"))
-        let endpoint = KimiUsageFetcher.codeAPIUsageEndpoint(baseURL: baseURL)
-
-        #expect(endpoint.absoluteString == "https://proxy.example.com/kimi/coding/v1/usages")
-    }
-
-    @Test
-    func `does not duplicate code API path when base URL already includes it`() throws {
-        let baseURL = try #require(URL(string: "https://api.kimi.com/coding/v1"))
-        let endpoint = KimiUsageFetcher.codeAPIUsageEndpoint(baseURL: baseURL)
-
-        #expect(endpoint.absoluteString == "https://api.kimi.com/coding/v1/usages")
-    }
-
-    @Test
-    func `does not duplicate code API path with trailing slash`() throws {
-        let baseURL = try #require(URL(string: "https://proxy.example.com/kimi/coding/v1/"))
-        let endpoint = KimiUsageFetcher.codeAPIUsageEndpoint(baseURL: baseURL)
-
-        #expect(endpoint.absoluteString == "https://proxy.example.com/kimi/coding/v1/usages")
-    }
-
-    @Test
-    func `does not duplicate coding path prefix`() throws {
-        let baseURL = try #require(URL(string: "https://proxy.example.com/kimi/coding/"))
-        let endpoint = KimiUsageFetcher.codeAPIUsageEndpoint(baseURL: baseURL)
-
-        #expect(endpoint.absoluteString == "https://proxy.example.com/kimi/coding/v1/usages")
+    @Test(arguments: [
+        ("https://api.kimi.com", "https://api.kimi.com/coding/v1/usages"),
+        ("https://proxy.example.com/kimi", "https://proxy.example.com/kimi/coding/v1/usages"),
+        ("https://api.kimi.com/coding/v1", "https://api.kimi.com/coding/v1/usages"),
+        ("https://proxy.example.com/kimi/coding/v1/", "https://proxy.example.com/kimi/coding/v1/usages"),
+        ("https://proxy.example.com/kimi/coding/", "https://proxy.example.com/kimi/coding/v1/usages"),
+    ])
+    func `builds code API usage endpoint without duplicating paths`(base: String, expected: String) throws {
+        let baseURL = try #require(URL(string: base))
+        #expect(KimiUsageFetcher.codeAPIUsageEndpoint(baseURL: baseURL).absoluteString == expected)
     }
 
     @Test
@@ -1122,14 +1073,16 @@ struct KimiUsageResponseParsingTests {
 }
 
 struct KimiUsageSnapshotConversionTests {
+    private static let weeklyDetail = KimiUsageDetail(
+        limit: "2048",
+        used: "375",
+        remaining: "1673",
+        resetTime: "2026-01-09T15:23:13.373329235Z")
+
     @Test
     func `converts to usage snapshot with both windows`() throws {
         let now = Date()
-        let weeklyDetail = KimiUsageDetail(
-            limit: "2048",
-            used: "375",
-            remaining: "1673",
-            resetTime: "2026-01-09T15:23:13.373329235Z")
+        let weeklyDetail = Self.weeklyDetail
         let rateLimitDetail = KimiUsageDetail(
             limit: "200",
             used: "200",
@@ -1164,11 +1117,7 @@ struct KimiUsageSnapshotConversionTests {
     @Test
     func `converts subscription balance to monthly extra window`() throws {
         let now = Date()
-        let weeklyDetail = KimiUsageDetail(
-            limit: "2048",
-            used: "375",
-            remaining: "1673",
-            resetTime: "2026-01-09T15:23:13.373329235Z")
+        let weeklyDetail = Self.weeklyDetail
         let subscriptionBalance = KimiCreditBalance(
             feature: "FEATURE_OMNI",
             type: "SUBSCRIPTION",
@@ -1206,11 +1155,7 @@ struct KimiUsageSnapshotConversionTests {
     @Test
     func `reflects partial subscription usage in monthly window`() throws {
         let now = Date()
-        let weeklyDetail = KimiUsageDetail(
-            limit: "2048",
-            used: "375",
-            remaining: "1673",
-            resetTime: "2026-01-09T15:23:13.373329235Z")
+        let weeklyDetail = Self.weeklyDetail
         // A live, partially-used balance (not the fully-exhausted 1.0 fixture): amountUsedRatio is a
         // real consumption ratio, so the Monthly window must track it rather than pin to 100%.
         let subscriptionBalance = KimiCreditBalance(
@@ -1235,11 +1180,7 @@ struct KimiUsageSnapshotConversionTests {
     @Test
     func `converts subscription code weekly limit to extra window`() throws {
         let now = Date()
-        let weeklyDetail = KimiUsageDetail(
-            limit: "2048",
-            used: "375",
-            remaining: "1673",
-            resetTime: "2026-01-09T15:23:13.373329235Z")
+        let weeklyDetail = Self.weeklyDetail
         let subscriptionCodeWeeklyLimit = KimiSubscriptionRateLimit(
             ratio: 0.0946,
             enabled: true,
@@ -1342,11 +1283,7 @@ struct KimiUsageSnapshotConversionTests {
 
     @Test
     func `omits disabled and nonfinite subscription quota ratios`() {
-        let weeklyDetail = KimiUsageDetail(
-            limit: "2048",
-            used: "375",
-            remaining: "1673",
-            resetTime: "2026-01-09T15:23:13.373329235Z")
+        let weeklyDetail = Self.weeklyDetail
         let invalidLimits = [
             KimiSubscriptionRateLimit(ratio: 0.25, enabled: false, resetTime: nil),
             KimiSubscriptionRateLimit(ratio: .nan, enabled: true, resetTime: nil),
@@ -1373,11 +1310,7 @@ struct KimiUsageSnapshotConversionTests {
     @Test
     func `converts to usage snapshot without rate limit`() {
         let now = Date()
-        let weeklyDetail = KimiUsageDetail(
-            limit: "2048",
-            used: "375",
-            remaining: "1673",
-            resetTime: "2026-01-09T15:23:13.373329235Z")
+        let weeklyDetail = Self.weeklyDetail
 
         let snapshot = KimiUsageSnapshot(
             weekly: weeklyDetail,
@@ -1396,11 +1329,7 @@ struct KimiUsageSnapshotConversionTests {
     @Test
     func `converts invalid rate limit as unavailable`() {
         let now = Date()
-        let weeklyDetail = KimiUsageDetail(
-            limit: "2048",
-            used: "375",
-            remaining: "1673",
-            resetTime: "2026-01-09T15:23:13.373329235Z")
+        let weeklyDetail = Self.weeklyDetail
         let invalidRateLimit = KimiUsageDetail(
             limit: "0",
             used: "0",

@@ -86,43 +86,15 @@ struct DevinUsageFetcherTests {
         #expect(snapshot.toUsageSnapshot().providerCost?.period == "Extra usage balance")
     }
 
-    @Test
-    func `omits provider cost when overage balance is absent`() throws {
-        let response: [String: Any] = [
-            "daily_percentage": 12,
-            "weekly_percentage": 42,
-        ]
-
+    @Test(arguments: [
+        (nil, nil),
+        ("overage_balance", "-1"), ("overage_balance", "Infinity"), ("overage_balance", "NaN"),
+        ("overage_balance_cents", "-1"), ("overage_balance_cents", "Infinity"), ("overage_balance_cents", "NaN"),
+    ] as [(String?, String?)])
+    func `omits absent or invalid overage balances`(key: String?, balance: String?) throws {
+        var response: [String: Any] = ["daily_percentage": 12, "weekly_percentage": 42]
+        if let key, let balance { response[key] = balance }
         let snapshot = try DevinUsageParser.parse(response, organization: nil, now: Self.now)
-
-        #expect(snapshot.overageBalance == nil)
-        #expect(snapshot.toUsageSnapshot().providerCost == nil)
-    }
-
-    @Test(arguments: ["-1", "Infinity", "NaN"])
-    func `omits invalid overage balances`(_ balance: String) throws {
-        let response: [String: Any] = [
-            "daily_percentage": 12,
-            "weekly_percentage": 42,
-            "overage_balance": balance,
-        ]
-
-        let snapshot = try DevinUsageParser.parse(response, organization: nil, now: Self.now)
-
-        #expect(snapshot.overageBalance == nil)
-        #expect(snapshot.toUsageSnapshot().providerCost == nil)
-    }
-
-    @Test(arguments: ["-1", "Infinity", "NaN"])
-    func `omits invalid overage balance cents`(_ balance: String) throws {
-        let response: [String: Any] = [
-            "daily_percentage": 12,
-            "weekly_percentage": 42,
-            "overage_balance_cents": balance,
-        ]
-
-        let snapshot = try DevinUsageParser.parse(response, organization: nil, now: Self.now)
-
         #expect(snapshot.overageBalance == nil)
         #expect(snapshot.toUsageSnapshot().providerCost == nil)
     }

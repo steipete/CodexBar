@@ -164,15 +164,9 @@ struct GrokSettingsReaderTests {
     func `auto tries SuperGrok OAuth before cookies and after the CLI`() async {
         let browserDetection = BrowserDetection(cacheTTL: 0)
         func makeContext(sourceMode: ProviderSourceMode) -> ProviderFetchContext {
-            ProviderFetchContext(
+            ProviderFetchTestFixture.make(
                 runtime: .app,
                 sourceMode: sourceMode,
-                includeCredits: false,
-                webTimeout: 1,
-                webDebugDumpHTML: false,
-                verbose: false,
-                env: [:],
-                settings: nil,
                 fetcher: UsageFetcher(),
                 claudeFetcher: ClaudeUsageFetcher(browserDetection: browserDetection),
                 browserDetection: browserDetection)
