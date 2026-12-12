@@ -150,7 +150,7 @@ extension CostUsageScanner {
         }
 
         let rowStrings = CostUsageRowStringPool()
-        let pathRole = Self.claudePathRole(fileURL: fileURL)
+        let pathRole: ClaudePathRole = fileURL.path.contains("/subagents/") ? .subagent : .parent
         var keyedRows: [ClaudeRowKey: ClaudeUsageRow] = [:]
         var unkeyedRows: [ClaudeUsageRow] = []
         let fallbackSessionKey = Self.claudeFallbackSessionKey(filePath: fileURL.path)
@@ -193,7 +193,7 @@ extension CostUsageScanner {
                             ?? message?.dictionary("metadata")?["sessionId"] as? String
                         // Known sessions keep their first cwd, so their later lines skip the cwd lookup.
                         if let projectPaths,
-                           case let sessionKey = Self.claudeSessionKey(sessionId) ?? fallbackSessionKey,
+                           case let sessionKey = Self.claudeTrimmedNonEmpty(sessionId) ?? fallbackSessionKey,
                            projectPaths.bySession[sessionKey] == nil,
                            let cwd = Self.claudeTrimmedNonEmpty(obj["cwd"] as? String)
                         {
@@ -315,8 +315,12 @@ extension CostUsageScanner {
         return (oneHour ?? (known == total ? 0 : nil), total - known)
     }
 
-    private static func claudePathRole(fileURL: URL) -> ClaudePathRole {
-        fileURL.path.contains("/subagents/") ? .subagent : .parent
+    private static func claudeIdentifierHasContent(_ value: String) -> Bool {
+        if let first = value.utf8.first, first > 0x20, first < 0x7F { return true }
+        #if DEBUG
+        Self.recordClaudeScanWork(.identifierTrim)
+        #endif
+        return !value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
     static func claudeCanonicalRowKey(_ row: ClaudeUsageRow) -> ClaudeRowKey? {
@@ -325,16 +329,15 @@ extension CostUsageScanner {
         // Cross-provider join only when both message and request ids are non-blank; otherwise
         // scope the key to the provider so Claude and Vertex do not rejoin on a blank id.
         if let requestId = row.requestId {
-            let hasBothIDs = [messageId, requestId].allSatisfy {
-                !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-            }
+            let hasBothIDs = Self.claudeIdentifierHasContent(messageId) &&
+                Self.claudeIdentifierHasContent(requestId)
             let providerScope = hasBothIDs ? 0 : (row.isVertexAI == true ? 2 : 1)
             return .request(messageId: messageId, requestId: requestId, providerScope: providerScope)
         }
         // Proxy responses can omit requestId while repeating usage for the same message.
-        guard !messageId.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+        guard Self.claudeIdentifierHasContent(messageId),
               let sessionId = row.sessionId,
-              !sessionId.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+              Self.claudeIdentifierHasContent(sessionId)
         else { return nil }
         return .session(sessionId: sessionId, messageId: messageId, isVertexAI: row.isVertexAI == true)
     }
