@@ -249,8 +249,7 @@ extension UsageMenuCardView.Model {
         if let topModel = Self.topCostModel(from: snapshot.daily) {
             details.append("\(L("Top model")): \(Self.shortModelName(topModel))")
         }
-        // Provider-specific by design: Cursor Grok Bot spend is separate from the account usage estimate.
-        if input.provider == .cursor, let grokBot = snapshot.cursorGrokBot {
+        if let grokBot = snapshot.cursorGrokBot {
             details.append(Self.cursorGrokBotLine(
                 spend: grokBot,
                 preferredCurrencyCode: input.preferredCurrencyCode,

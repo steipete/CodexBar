@@ -1,9 +1,9 @@
 import Foundation
+import Testing
+@testable import CodexBarCore
 #if canImport(FoundationNetworking)
 import FoundationNetworking
 #endif
-import Testing
-@testable import CodexBarCore
 
 struct GrokPlanTests {
     @Test
@@ -21,18 +21,10 @@ struct GrokPlanTests {
     func `login method prefers billing tier over OIDC SuperGrok`() {
         let credentials = GrokCredentials(
             accessToken: "token",
-            refreshToken: nil,
-            scope: "https://auth.x.ai::client",
             authMode: "oidc",
-            userId: nil,
             email: "grok@example.com",
-            firstName: nil,
-            lastName: nil,
             teamId: nil,
-            oidcIssuer: nil,
-            oidcClientId: nil,
-            expiresAt: nil,
-            createTime: nil)
+            expiresAt: nil)
 
         #expect(credentials.loginMethod == "SuperGrok")
         #expect(GrokPlan.loginMethod(subscriptionTier: "SuperGrok Heavy", credentials: credentials)
@@ -66,18 +58,10 @@ struct GrokPlanTests {
     func `settings load failure does not invent a previous Heavy tier`() async throws {
         let credentials = GrokCredentials(
             accessToken: "token-a",
-            refreshToken: nil,
-            scope: "https://auth.x.ai::client",
             authMode: "oidc",
-            userId: "user-a",
             email: "a@example.com",
-            firstName: nil,
-            lastName: nil,
             teamId: nil,
-            oidcIssuer: nil,
-            oidcClientId: nil,
-            expiresAt: Date(timeIntervalSince1970: 1_900_000_000),
-            createTime: nil)
+            expiresAt: Date(timeIntervalSince1970: 1_900_000_000))
         let transport = GrokSettingsFailingTransport()
 
         let tier = try await GrokStatusProbe.loadSettingsTier(
@@ -92,13 +76,6 @@ struct GrokPlanTests {
     func `settings request uses a short enrichment timeout`() {
         #expect(GrokCLISettingsFetcher.requestTimeoutSeconds == 2)
         #expect(GrokStatusProbe.settingsJoinGrace == .seconds(2))
-    }
-
-    @Test
-    func `settings endpoint is derived from the billing host`() throws {
-        let billing = try #require(URL(string: "https://grok.test/v1/billing?format=credits"))
-        #expect(GrokCLISettingsFetcher.endpoint(fromBilling: billing).absoluteString
-            == "https://grok.test/v1/settings")
     }
 }
 

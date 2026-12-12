@@ -503,17 +503,12 @@ struct OpenCodeGoCLICredentialsReaderTests {
             let environment = ["XDG_DATA_HOME": self.home.appendingPathComponent(".local/share").path]
                 .merging(environment, uniquingKeysWith: { _, override in override })
             let browserDetection = BrowserDetection(cacheTTL: 0)
-            return ProviderFetchContext(
+            return ProviderFetchTestFixture.make(
                 runtime: .cli,
                 sourceMode: sourceMode,
-                includeCredits: false,
                 includeOptionalUsage: false,
-                webTimeout: 1,
-                webDebugDumpHTML: false,
-                verbose: false,
                 env: environment,
                 settings: settings,
-                fetcher: UsageFetcher(environment: environment),
                 claudeFetcher: ClaudeUsageFetcher(browserDetection: browserDetection, environment: environment),
                 browserDetection: browserDetection,
                 selectedTokenAccountID: selectedTokenAccountID)
