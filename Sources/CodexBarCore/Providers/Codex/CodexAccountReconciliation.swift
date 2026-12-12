@@ -339,34 +339,11 @@ public struct DefaultCodexAccountReconciler: Sendable {
         let livePath = liveSystemAccount.flatMap { CodexHomeScope.normalizedHomePath($0.codexHomePath) }
         return self.profileHomePaths.compactMap { path in
             guard path != livePath else { return nil }
-            return self.loadProfileHomeAccount(homePath: path)
+            return ObservedSystemCodexAccount.load(
+                environment: CodexHomeScope.scopedEnvironment(base: self.baseEnvironment, codexHome: path),
+                homePath: path,
+                workspaceCache: nil)
         }
-    }
-
-    private func loadProfileHomeAccount(homePath: String) -> ObservedSystemCodexAccount? {
-        let environment = CodexHomeScope.scopedEnvironment(base: self.baseEnvironment, codexHome: homePath)
-        let account = UsageFetcher(environment: environment).loadAuthBackedCodexAccount()
-
-        guard let rawEmail = account.email?.trimmingCharacters(in: .whitespacesAndNewlines),
-              !rawEmail.isEmpty
-        else {
-            return nil
-        }
-
-        let providerAccountID: String? = switch account.identity {
-        case let .providerAccount(id):
-            ManagedCodexAccount.normalizeProviderAccountID(id)
-        case .emailOnly, .unresolved:
-            nil
-        }
-
-        return ObservedSystemCodexAccount(
-            email: rawEmail.lowercased(),
-            workspaceAccountID: providerAccountID,
-            authFingerprint: CodexAuthFingerprint.fingerprint(homePath: homePath),
-            codexHomePath: homePath,
-            observedAt: Date(),
-            identity: account.identity)
     }
 
     private func loadLiveSystemAccount() -> ObservedSystemCodexAccount? {
