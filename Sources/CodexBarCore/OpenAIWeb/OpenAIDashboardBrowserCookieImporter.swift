@@ -195,7 +195,7 @@ public struct OpenAIDashboardBrowserCookieImporter {
         let installedBrowsers = Self.cookieImportOrder.cookieImportCandidates(using: self.browserDetection)
         for browserSource in installedBrowsers {
             _ = try Self.remainingTimeout(until: deadline)
-            if let match = try await self.trySource(
+            if let match = try await self.tryBrowser(
                 browserSource,
                 context: context,
                 deadline: deadline,
@@ -339,71 +339,7 @@ public struct OpenAIDashboardBrowserCookieImporter {
         }
     }
 
-    private func trySafari(
-        context: ImportContext,
-        deadline: Date?,
-        log: @escaping (String) -> Void,
-        diagnostics: inout ImportDiagnostics) async throws -> ImportResult?
-    {
-        // Safari first: avoids touching Keychain ("Chrome Safe Storage") when Safari already matches.
-        do {
-            let query = BrowserCookieQuery(domains: Self.cookieDomains)
-            let sources: [BrowserCookieStoreRecords]
-            do {
-                sources = try await Self.runBoundedCookieLoad(deadline: deadline) {
-                    try Self.cookieClient.codexBarRecords(matching: query, in: .safari)
-                }
-            } catch let error as URLError where error.code == .timedOut {
-                let timeoutError = Self.browserCookieLoadTimeoutError(for: .safari)
-                log(timeoutError.localizedDescription)
-                throw timeoutError
-            }
-            _ = try Self.remainingTimeout(until: deadline)
-            guard !sources.isEmpty else {
-                log("Safari contained 0 matching records.")
-                return nil
-            }
-            for source in sources {
-                _ = try Self.remainingTimeout(until: deadline)
-                let cookies = BrowserCookieClient.makeHTTPCookies(source.records, origin: query.origin)
-                guard !cookies.isEmpty else {
-                    log("\(source.label) produced 0 HTTPCookies.")
-                    continue
-                }
-
-                diagnostics.foundAnyCookies = true
-                log("Loaded \(cookies.count) cookies from \(source.label) (\(self.cookieSummary(cookies)))")
-                let candidate = Candidate(label: source.label, cookies: cookies)
-                if let match = try await self.applyCandidate(
-                    candidate,
-                    context: context,
-                    deadline: deadline,
-                    log: log,
-                    diagnostics: &diagnostics)
-                {
-                    return match
-                }
-            }
-            return nil
-        } catch let error as ImportError {
-            throw error
-        } catch let error as URLError where error.code == .timedOut {
-            throw error
-        } catch let error as BrowserCookieError {
-            BrowserCookieAccessGate.recordIfNeeded(error)
-            if let hint = error.accessDeniedHint {
-                diagnostics.accessDeniedHints.append(hint)
-            }
-            log("Safari cookie load failed: \(error.localizedDescription)")
-            return nil
-        } catch {
-            log("Safari cookie load failed: \(error.localizedDescription)")
-            return nil
-        }
-    }
-
-    /// Generic cookie loader for any non-Safari browser (Chrome, Edge, Firefox, Brave, Arc, etc.).
-    /// SweetCookieKit handles engine-specific decryption internally.
+    /// SweetCookieKit handles engine-specific cookie loading and decryption.
     private func tryBrowser(
         _ browser: Browser,
         context: ImportContext,
@@ -463,32 +399,6 @@ public struct OpenAIDashboardBrowserCookieImporter {
         } catch {
             log("\(browser.displayName) cookie load failed: \(error.localizedDescription)")
             return nil
-        }
-    }
-
-    private func trySource(
-        _ source: Browser,
-        context: ImportContext,
-        deadline: Date?,
-        log: @escaping (String) -> Void,
-        diagnostics: inout ImportDiagnostics) async throws -> ImportResult?
-    {
-        switch source {
-        case .safari:
-            try await self.trySafari(
-                context: context,
-                deadline: deadline,
-                log: log,
-                diagnostics: &diagnostics)
-        default:
-            // All non-Safari browsers (Chrome, Edge, Firefox, Brave, Arc, etc.)
-            // share the same cookie loading path via SweetCookieKit.
-            try await self.tryBrowser(
-                source,
-                context: context,
-                deadline: deadline,
-                log: log,
-                diagnostics: &diagnostics)
         }
     }
 
@@ -709,7 +619,7 @@ public struct OpenAIDashboardBrowserCookieImporter {
                 let status = (response as? HTTPURLResponse)?.statusCode ?? -1
                 logger("API \(url.host ?? "chatgpt.com") \(url.path) status=\(status)")
                 guard status >= 200, status < 300 else { continue }
-                if let email = Self.findFirstEmail(inJSONData: data) {
+                if let email = OpenAIDashboardFetcher.findFirstEmail(inJSONData: data) {
                     return email.trimmingCharacters(in: .whitespacesAndNewlines)
                 }
             } catch {
@@ -718,28 +628,6 @@ public struct OpenAIDashboardBrowserCookieImporter {
             }
         }
 
-        return nil
-    }
-
-    private static func findFirstEmail(inJSONData data: Data) -> String? {
-        guard let json = try? JSONSerialization.jsonObject(with: data, options: []) else { return nil }
-        var queue: [Any] = [json]
-        var seen = 0
-        while !queue.isEmpty, seen < 2000 {
-            let cur = queue.removeFirst()
-            seen += 1
-            if let str = cur as? String, str.contains("@") {
-                return str
-            }
-            if let dict = cur as? [String: Any] {
-                for (k, v) in dict {
-                    if k.lowercased() == "email", let s = v as? String, s.contains("@") { return s }
-                    queue.append(v)
-                }
-            } else if let arr = cur as? [Any] {
-                queue.append(contentsOf: arr)
-            }
-        }
         return nil
     }
 

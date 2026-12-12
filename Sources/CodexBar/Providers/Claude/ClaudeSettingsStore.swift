@@ -52,6 +52,13 @@ extension SettingsStore {
         set { self[providerConfig: .claude, field: .apiKey] = newValue }
     }
 
+    var claudeSwapCostDeclarations: [ClaudeCostDeclaration] {
+        get { self.configSnapshot.providerConfig(for: .claude)?.claudeSwapCostDeclarations ?? [] }
+        set {
+            self.updateProviderConfig(provider: .claude) { $0.claudeSwapCostDeclarations = newValue }
+        }
+    }
+
     var claudeSwapEnabled: Bool {
         get { self.configSnapshot.providerConfig(for: .claude)?.claudeSwapEnabled ?? false }
         set {
@@ -120,7 +127,7 @@ extension SettingsStore {
     private static func claudeUsageDataSource(from source: ProviderSourceMode?) -> ClaudeUsageDataSource {
         guard let source else { return .auto }
         switch source {
-        case .auto, .api:
+        case .auto, .api, .statusline:
             return source == .api ? .api : .auto
         case .web:
             return .web

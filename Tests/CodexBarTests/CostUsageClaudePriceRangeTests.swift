@@ -144,6 +144,7 @@ struct CostUsageClaudePriceRangeTests {
             costNanos: nanos,
             costPriced: !incomplete,
             isIncomplete: incomplete ? true : nil,
+            cacheCreateUnknown: incomplete ? nil : 2,
             isVertexAI: vertex ? true : nil)
     }
 }

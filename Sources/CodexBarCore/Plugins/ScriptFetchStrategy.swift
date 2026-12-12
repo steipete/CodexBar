@@ -42,6 +42,7 @@ public final class ScriptFetchStrategy: ProviderFetchStrategy, @unchecked Sendab
     private let isEnabled: EnabledResolver
     private let transport: any ProviderHTTPTransport
     let timeout: TimeInterval
+    private let legacyCookieCacheDomain: String?
     private let lock = NSLock()
     private(set) var runtime: ProviderPluginRuntime?
     private var runtimeInUse = false
@@ -69,6 +70,7 @@ public final class ScriptFetchStrategy: ProviderFetchStrategy, @unchecked Sendab
         self.cookieSettings = nil
         self.transport = transport
         self.timeout = timeout
+        self.legacyCookieCacheDomain = nil
         self.validateContext = validateContext
         self.resolveValues = { context in
             guard let secret = resolveSecret(context.env) else { return nil }
@@ -86,6 +88,7 @@ public final class ScriptFetchStrategy: ProviderFetchStrategy, @unchecked Sendab
         kind: ProviderFetchKind = .apiToken,
         transport: any ProviderHTTPTransport = ProviderHTTPClient.shared,
         timeout: TimeInterval = ProviderPluginRuntime.defaultTimeout,
+        legacyCookieCacheDomain: String? = nil,
         validateContext: @escaping ContextValidator = { _ in },
         cookieImport: CookieImport? = nil,
         cookieSettings: CookieSettingsResolver? = nil,
@@ -100,6 +103,7 @@ public final class ScriptFetchStrategy: ProviderFetchStrategy, @unchecked Sendab
         self.secretKey = secretKey
         self.transport = transport
         self.timeout = timeout
+        self.legacyCookieCacheDomain = legacyCookieCacheDomain
         self.validateContext = validateContext
         self.cookieImport = cookieImport
         self.cookieSettings = cookieSettings
@@ -141,6 +145,7 @@ public final class ScriptFetchStrategy: ProviderFetchStrategy, @unchecked Sendab
             context: context,
             importer: importer,
             policy: runtime.manifest.cookiePolicy,
+            legacyUnscopedCacheDomain: self.legacyCookieCacheDomain,
             settingsOverride: self.cookieSettings?(context))
         let result = try await runtime.fetchResult(
             cookies: cookies, settings: values.settings, secrets: values.secrets, sourceMode: context.sourceMode)

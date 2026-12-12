@@ -13,6 +13,8 @@ struct ClaudeOAuthPartitionTests {
         readStatus: OSStatus = errSecSuccess,
         interactive: Bool = false,
         account: String? = "synthetic-account",
+        payload: Data? = nil,
+        expectedService: String? = nil,
         operation: () async throws -> Void) async rethrows
     {
         try await BrowserCookieAccessGate.withIsolatedStateForTesting {
@@ -23,7 +25,7 @@ struct ClaudeOAuthPartitionTests {
                             .withTaskOverrideForTesting(.securityFramework) {
                                 try await ClaudeOAuthKeychainAccessGate
                                     .withDeniedUntilStoreOverrideForTesting(.init()) {
-                                        let payload = self.payload
+                                        let payload = payload ?? self.payload
                                         try await ClaudeOAuthKeychainQueryTiming.$copyMatchingOverride.withValue(
                                             { query in
                                                 if query[kSecReturnData as String] as? Bool == true {
@@ -31,6 +33,11 @@ struct ClaudeOAuthPartitionTests {
                                                         interactive)
                                                     reads.setValue(reads.value + 1)
                                                     return (readStatus, payload as NSData, 0)
+                                                }
+                                                if let expectedService {
+                                                    #expect(query[kSecAttrService as String] as? String ==
+                                                        expectedService)
+                                                    #expect(query[kSecUseAuthenticationContext as String] != nil)
                                                 }
                                                 var row: [String: Any] = [
                                                     kSecValuePersistentRef as String: Data("synthetic-ref".utf8),
@@ -44,6 +51,112 @@ struct ClaudeOAuthPartitionTests {
                                             operation: operation)
                                     }
                             }
+                    }
+                }
+            }
+        }
+    }
+
+    @Test
+    func `profile services match Claude NFC hashing and secure storage precedence`() {
+        let base = "Claude Code-credentials"
+        #expect(ClaudeOAuthCredentialsStore.keychainServiceName(environment: [:]) == base)
+        #expect(ClaudeOAuthCredentialsStore.keychainServiceName(environment: [
+            "CLAUDE_CONFIG_DIR": "/synthetic/custom-claude",
+        ]) == base + "-bd20c6cd")
+        #expect(ClaudeOAuthCredentialsStore.keychainServiceName(environment: [
+            "CLAUDE_CONFIG_DIR": "/synthetic/custom-claude", "CLAUDE_SECURESTORAGE_CONFIG_DIR": "",
+        ]) == base)
+        #expect(ClaudeOAuthCredentialsStore.keychainServiceName(environment: [
+            "CLAUDE_CONFIG_DIR": "/synthetic/custom-claude",
+            "CLAUDE_SECURESTORAGE_CONFIG_DIR": "/synthetic/secure-claude",
+        ]) == base + "-d49f32c7")
+        #expect(ClaudeOAuthCredentialsStore.keychainServiceName(environment: [
+            "CLAUDE_CONFIG_DIR": "/synthetic/cafe\u{301}",
+        ]) == base + "-fdc632a8")
+        ClaudeOAuthCredentialsStore.withEnvironmentCredentialsURLForTesting {
+            let first = ClaudeOAuthCredentialsStore.credentialsProfileIdentifier(environment: [
+                "CLAUDE_CONFIG_DIR": "/synthetic/custom-claude",
+            ])
+            let alias = ClaudeOAuthCredentialsStore.credentialsProfileIdentifier(environment: [
+                "CLAUDE_CONFIG_DIR": "/synthetic/custom-claude/",
+            ])
+            #expect(first != alias)
+            let nonce = UUID()
+            #expect(ClaudeAccountProfile.sessionScope(
+                environment: ["CLAUDE_CONFIG_DIR": "/synthetic/custom-claude"], fallbackID: nonce)
+                != ClaudeAccountProfile.sessionScope(
+                    environment: ["CLAUDE_CONFIG_DIR": "/synthetic/custom-claude/"], fallbackID: nonce))
+        }
+    }
+
+    @Test
+    func `custom profile bootstrap scopes metadata preflight and payload`() async throws {
+        let reads = LockIsolated(0)
+        let service = "Claude Code-credentials-bd20c6cd"
+        let preflight = LockIsolated(KeychainAccessPreflight.Outcome.allowed)
+        let payload = Data("""
+        {"claudeAiOauth":{"accessToken":"synthetic-profile-token",
+        "expiresAt":4102444800000,"scopes":["user:profile"]}}
+        """.utf8)
+        try await self.withFixture(reads: reads, payload: payload, expectedService: service) {
+            try await KeychainCacheStore.withServiceOverrideForTesting("synthetic-profile-\(UUID())") {
+                KeychainCacheStore.setTestStoreForTesting(true)
+                defer { KeychainCacheStore.setTestStoreForTesting(false) }
+                try await ClaudeOAuthCredentialsStore.withIsolatedMemoryCacheForTesting {
+                    try await ClaudeOAuthCredentialsStore.withIsolatedCredentialsFileTrackingForTesting {
+                        try await ClaudeOAuthCredentialsStore.withEnvironmentCredentialsURLForTesting {
+                            try await ClaudeOAuthCredentialsStore
+                                .withClaudeKeychainFingerprintStoreOverrideForTesting(.init()) {
+                                    try await KeychainAccessPreflight
+                                        .withPartitionCheckOverrideForTesting { selected, account, partition in
+                                            if selected.hasPrefix("Claude Code") {
+                                                #expect(selected == service)
+                                                if account != nil { #expect(partition) }
+                                            }
+                                            return preflight.value
+                                        } operation: {
+                                            try await ProviderInteractionContext.$current.withValue(.background) {
+                                                let record = try ClaudeOAuthCredentialsStore.loadRecord(
+                                                    environment: [
+                                                        "HOME": "/synthetic/home",
+                                                        "CLAUDE_CONFIG_DIR": "/synthetic/custom-claude",
+                                                    ],
+                                                    allowKeychainPrompt: false)
+                                                #expect(record.credentials.accessToken == "synthetic-profile-token")
+                                                #expect(reads.value > 0)
+                                                let completedReads = reads.value
+                                                ClaudeOAuthCredentialsStore.invalidateCache(environment: [
+                                                    "HOME": "/synthetic/home",
+                                                    "CLAUDE_CONFIG_DIR": "/synthetic/custom-claude",
+                                                ])
+                                                preflight.setValue(.interactionRequired)
+                                                #expect(throws: (any Error).self) {
+                                                    try ClaudeOAuthCredentialsStore.loadRecord(
+                                                        environment: [
+                                                            "HOME": "/synthetic/home",
+                                                            "CLAUDE_CONFIG_DIR": "/synthetic/custom-claude",
+                                                        ],
+                                                        allowKeychainPrompt: false)
+                                                }
+                                                #expect(reads.value == completedReads)
+                                                ProviderInteractionContext.$current.withValue(.userInitiated) {
+                                                    BrowserCookieKeychainAccessGate.withUserInteractionDisallowed {
+                                                        #expect(throws: (any Error).self) {
+                                                            try ClaudeOAuthCredentialsStore.loadRecord(
+                                                                environment: [
+                                                                    "HOME": "/synthetic/home",
+                                                                    "CLAUDE_CONFIG_DIR": "/synthetic/custom-claude",
+                                                                ],
+                                                                allowKeychainPrompt: true)
+                                                        }
+                                                    }
+                                                }
+                                                #expect(reads.value == completedReads)
+                                            }
+                                        }
+                                }
+                        }
                     }
                 }
             }

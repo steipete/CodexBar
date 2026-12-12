@@ -120,52 +120,6 @@ extension CostUsageStore {
         }
     }
 
-    static func insertFileDayAggregates(
-        _ database: OpaquePointer,
-        path: String,
-        aggregates: [CostUsageStoreDayAggregate]) throws
-    {
-        let insert = try Self.prepare(database, """
-        INSERT INTO file_day_aggregates (
-            file_id, day, model, input_tokens, cached_tokens, output_tokens,
-            reasoning_tokens, request_count, authoritative_cost_nanos,
-            standard_input_tokens, standard_cached_tokens, standard_output_tokens,
-            priority_input_tokens, priority_cached_tokens, priority_output_tokens,
-            standard_tokens, priority_tokens,
-            ultrafast_input_tokens, ultrafast_cached_tokens, ultrafast_output_tokens, ultrafast_tokens
-        ) VALUES ((SELECT id FROM files WHERE path = ?), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-        ON CONFLICT(file_id, day, model) DO UPDATE SET
-            input_tokens = excluded.input_tokens,
-            cached_tokens = excluded.cached_tokens,
-            output_tokens = excluded.output_tokens,
-            reasoning_tokens = excluded.reasoning_tokens,
-            request_count = excluded.request_count,
-            authoritative_cost_nanos = excluded.authoritative_cost_nanos,
-            standard_input_tokens = excluded.standard_input_tokens,
-            standard_cached_tokens = excluded.standard_cached_tokens,
-            standard_output_tokens = excluded.standard_output_tokens,
-            priority_input_tokens = excluded.priority_input_tokens,
-            priority_cached_tokens = excluded.priority_cached_tokens,
-            priority_output_tokens = excluded.priority_output_tokens,
-            standard_tokens = excluded.standard_tokens,
-            priority_tokens = excluded.priority_tokens,
-            ultrafast_input_tokens = excluded.ultrafast_input_tokens,
-            ultrafast_cached_tokens = excluded.ultrafast_cached_tokens,
-            ultrafast_output_tokens = excluded.ultrafast_output_tokens,
-            ultrafast_tokens = excluded.ultrafast_tokens
-        """)
-        defer { sqlite3_finalize(insert) }
-        for aggregate in aggregates {
-            sqlite3_reset(insert)
-            sqlite3_clear_bindings(insert)
-            Self.bind(path, to: insert, at: 1)
-            Self.bind(aggregate.day, to: insert, at: 2)
-            Self.bind(aggregate.model, to: insert, at: 3)
-            Self.bindAggregateValues(aggregate, to: insert, startingAt: 4)
-            try Self.stepDone(insert, database: database)
-        }
-    }
-
     /// Checkpoint and contribution replacements share the store's transaction and baseline.
     func applyOpenCodeLocalHistoryPass(
         file: CostUsageStoreFile,

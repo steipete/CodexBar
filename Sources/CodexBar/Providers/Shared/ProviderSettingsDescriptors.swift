@@ -190,6 +190,7 @@ struct ProviderSettingsDirectoryListDescriptor: Identifiable {
     let title: String
     let subtitle: String
     let binding: Binding<[String]>
+    var validationError: (([String]) -> String?)?
 }
 
 /// Shared per-model throughput editor; providers contribute only data and actions.

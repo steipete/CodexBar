@@ -1,22 +1,17 @@
 import Foundation
+import Testing
+@testable import CodexBarCore
 #if canImport(FoundationNetworking)
 import FoundationNetworking
 #endif
-import Testing
-@testable import CodexBarCore
 
 struct GitKrakenPluginTests {
-    #if canImport(JavaScriptCore)
-    private static let engines: [ProviderPluginEngineKind] = [.quickJS, .javaScriptCore]
-    #else
-    private static let engines: [ProviderPluginEngineKind] = [.quickJS]
-    #endif
     private static let reset = "2026-09-27T00:00:00Z"
     private static let personal = #"""
     {"used":12500,"limit":400000,"resetsOn":"2026-09-27T00:00:00Z"}
     """#
 
-    @Test(arguments: Self.engines)
+    @Test(arguments: BundledPluginTestSupport.engines)
     func `weekly personal and shared pool match the golden without double counting`(
         engine: ProviderPluginEngineKind) async throws
     {
@@ -38,7 +33,7 @@ struct GitKrakenPluginTests {
         #expect(usage.dataConfidence == .exact)
     }
 
-    @Test(arguments: [0, -1], Self.engines)
+    @Test(arguments: [0, -1], BundledPluginTestSupport.engines)
     func `zero and unlimited allowance retain counts without invented percentages`(
         limit: Int, engine: ProviderPluginEngineKind) async throws
     {
@@ -50,7 +45,9 @@ struct GitKrakenPluginTests {
             "12,500 credits used · \(limit == 0 ? "No allowance" : "Unlimited")")
     }
 
-    @Test(arguments: ["null", "{}", Self.personal.replacingOccurrences(of: "12500", with: "-1")], Self.engines)
+    @Test(
+        arguments: ["null", "{}", Self.personal.replacingOccurrences(of: "12500", with: "-1")],
+        BundledPluginTestSupport.engines)
     func `invalid optional organization preserves personal usage`(
         organization: String, engine: ProviderPluginEngineKind) async throws
     {
@@ -61,7 +58,7 @@ struct GitKrakenPluginTests {
         #expect(usage.details.first?.rows.count == 1)
     }
 
-    @Test(arguments: ["null", "true", "\"12\"", "-1", "201"], Self.engines)
+    @Test(arguments: ["null", "true", "\"12\"", "-1", "201"], BundledPluginTestSupport.engines)
     func `invalid shared slice does not corrupt the organization total`(
         shared: String, engine: ProviderPluginEngineKind) async throws
     {
@@ -79,7 +76,7 @@ struct GitKrakenPluginTests {
             with: "1e400"),
         Self.personal.replacingOccurrences(of: "400000", with: "-0.5"),
         "{\"used\":1,\"limit\":100,\"resetsOn\":\"2026-09-27\"}",
-    ], Self.engines)
+    ], BundledPluginTestSupport.engines)
     func `malformed primary data fails closed`(payload: String, engine: ProviderPluginEngineKind) async {
         await Self.expectFailure(.parseFailure) { try await Self.fetch(engine, payload: payload) }
     }
@@ -87,7 +84,7 @@ struct GitKrakenPluginTests {
     @Test(arguments: [
         (401, ProviderFetchClassifiedError.Kind.authenticationExpired), (403, .permissionDenied),
         (429, .rateLimited), (503, .providerUnavailable), (404, .apiFailure),
-    ], Self.engines)
+    ], BundledPluginTestSupport.engines)
     func `HTTP failures are classified before decoding private bodies`(
         failure: (Int, ProviderFetchClassifiedError.Kind), engine: ProviderPluginEngineKind) async
     {
@@ -96,7 +93,7 @@ struct GitKrakenPluginTests {
         }
     }
 
-    @Test(arguments: Self.engines)
+    @Test(arguments: BundledPluginTestSupport.engines)
     func `malformed JSON and error envelopes cannot publish data`(engine: ProviderPluginEngineKind) async {
         for body in ["private-response-fixture", "{\"data\":\(Self.personal),\"error\":\"private-response-fixture\"}"] {
             await Self.expectFailure(.parseFailure) { try await Self.fetch(engine, body: body) }

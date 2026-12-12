@@ -55,20 +55,10 @@ struct WayfinderGatewayFetchStrategy: ProviderFetchStrategy {
     let id = "wayfinder.api"
     let kind: ProviderFetchKind = .apiToken
 
-    func isAvailable(_: ProviderFetchContext) async -> Bool {
-        // The gateway's read-only endpoints are unauthenticated; the provider is
-        // opt-in (defaultEnabled: false), so no credential gates availability.
-        true
-    }
-
     func fetch(_ context: ProviderFetchContext) async throws -> ProviderFetchResult {
         try WayfinderSettingsReader.validateEndpointOverride(environment: context.env)
         let usage = try await WayfinderUsageFetcher.fetchUsage(
             baseURL: WayfinderSettingsReader.baseURL(environment: context.env))
         return self.makeResult(usage: usage.toUsageSnapshot(), sourceLabel: "api")
-    }
-
-    func shouldFallback(on _: Error, context _: ProviderFetchContext) -> Bool {
-        false
     }
 }
