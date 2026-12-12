@@ -5,7 +5,7 @@ import Testing
 struct PoeSettingsReaderTests {
     @Test
     func `api key trims quotes`() {
-        let env = [PoeSettingsReader.apiKeyEnvironmentKey: " 'poe-key' "]
-        #expect(PoeSettingsReader.apiKey(environment: env) == "poe-key")
+        let env = [PoeProviderDescriptor.spec.environmentKey: " 'poe-key' "]
+        #expect(PoeProviderDescriptor.spec.apiKey(environment: env) == "poe-key")
     }
 }

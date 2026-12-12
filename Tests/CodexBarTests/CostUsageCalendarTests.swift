@@ -70,12 +70,7 @@ struct CostUsageCalendarTests {
             calendar: buddhist)
         options.refreshMinIntervalSeconds = 0
 
-        let firstReport = CostUsageScanner.loadDailyReport(
-            provider: .codex,
-            since: firstDay,
-            until: firstDay,
-            now: firstDay,
-            options: options)
+        let firstReport = env.dailyReport(provider: .codex, day: firstDay, options: options)
         #expect(firstReport.data.map(\.date) == ["2026-07-22"])
         #expect(firstReport.data.first?.totalTokens == 10)
 
@@ -85,12 +80,7 @@ struct CostUsageCalendarTests {
             partitionCalendar: gregorian,
             filename: "second.jsonl",
             tokens: 20)
-        let secondReport = CostUsageScanner.loadDailyReport(
-            provider: .codex,
-            since: secondDay,
-            until: secondDay,
-            now: secondDay,
-            options: options)
+        let secondReport = env.dailyReport(provider: .codex, day: secondDay, options: options)
         let cache = CostUsageStoreAccess.read(cacheRoot: env.cacheRoot, home: env.codexStoreHome, calendar: buddhist)
 
         #expect(secondReport.data.map(\.date) == ["2026-07-23"])
@@ -232,22 +222,13 @@ struct CostUsageCalendarTests {
         _ = try env.writeClaudeProjectFile(
             relativePath: "calendar/session.jsonl",
             contents: env.jsonl([
-                [
-                    "type": "assistant",
-                    "timestamp": env.isoString(for: boundary),
-                    "sessionId": "claude-calendar-session",
-                    "requestId": "claude-calendar-request",
-                    "message": [
-                        "id": "claude-calendar-message",
-                        "model": "claude-sonnet-4-20250514",
-                        "usage": [
-                            "input_tokens": 10,
-                            "cache_creation_input_tokens": 0,
-                            "cache_read_input_tokens": 0,
-                            "output_tokens": 2,
-                        ],
-                    ],
-                ],
+                CostUsageLogFixture.claude(
+                    timestamp: env.isoString(for: boundary),
+                    model: "claude-sonnet-4-20250514",
+                    usage: (input: 10, cacheCreation: 0, cacheRead: 0, output: 2),
+                    messageID: "claude-calendar-message",
+                    requestID: "claude-calendar-request",
+                    sessionID: "claude-calendar-session"),
             ]))
         _ = try env.writePiSessionFile(
             relativePath: "calendar/2026-07-22T18-00-00-000Z_session.jsonl",

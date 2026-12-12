@@ -50,7 +50,7 @@ struct CodexAccountsSettingsSectionTests {
         settings.codexUsageDataSource = .auto
         settings.hidePersonalInfo = true
         let pane = ProvidersPane(settings: settings, store: store)
-        let privateState = try #require(pane._test_codexAccountsSectionState())
+        let privateState = try #require(pane.codexAccountsSectionState(for: .codex))
         #expect(!privateState.systemDisplayName.contains("School"))
         #expect(store.codexAccountMenuCardModel(for: renamed, accountSnapshot: nil)?.providerName == "Codex")
         settings.renameCodexAccount(renamed, to: " ")
@@ -107,7 +107,7 @@ struct CodexAccountsSettingsSectionTests {
             observedAt: Date())
 
         let pane = ProvidersPane(settings: settings, store: store)
-        let state = try #require(pane._test_codexAccountsSectionState())
+        let state = try #require(pane.codexAccountsSectionState(for: .codex))
         let liveAccount = try #require(state.visibleAccounts.first { $0.email == "live@example.com" })
         let managedVisibleAccount = try #require(state.visibleAccounts.first { $0.email == "managed@example.com" })
 
@@ -125,7 +125,7 @@ struct CodexAccountsSettingsSectionTests {
             observedAt: Date())
 
         let pane = ProvidersPane(settings: settings, store: store)
-        let state = try #require(pane._test_codexAccountsSectionState())
+        let state = try #require(pane.codexAccountsSectionState(for: .codex))
 
         #expect(state.visibleAccounts.count == 1)
         #expect(state.showsActivePicker == false)
@@ -145,7 +145,7 @@ struct CodexAccountsSettingsSectionTests {
             identity: .providerAccount(id: "account-live"))
 
         let pane = ProvidersPane(settings: settings, store: store)
-        let state = try #require(pane._test_codexAccountsSectionState())
+        let state = try #require(pane.codexAccountsSectionState(for: .codex))
 
         #expect(state.singleVisibleAccount?.displayName == "solo@example.com — Team Alpha")
     }
@@ -162,7 +162,7 @@ struct CodexAccountsSettingsSectionTests {
         defer { settings._test_unreadableManagedCodexAccountStore = false }
 
         let pane = ProvidersPane(settings: settings, store: store)
-        let state = try #require(pane._test_codexAccountsSectionState())
+        let state = try #require(pane.codexAccountsSectionState(for: .codex))
         let liveAccount = try #require(state.visibleAccounts.first)
 
         #expect(state.hasUnreadableManagedAccountStore)
@@ -198,10 +198,10 @@ struct CodexAccountsSettingsSectionTests {
         settings.codexActiveSource = .managedAccount(id: managedAccount.id)
 
         let pane = ProvidersPane(settings: settings, store: store)
-        await pane._test_selectCodexVisibleAccount(id: "same@example.com")
+        await pane.selectCodexVisibleAccount(id: "same@example.com")
 
         #expect(settings.codexActiveSource == .liveSystem)
-        let state = try #require(pane._test_codexAccountsSectionState())
+        let state = try #require(pane.codexAccountsSectionState(for: .codex))
         #expect(state.activeVisibleAccountID == "same@example.com")
     }
 
@@ -246,14 +246,14 @@ struct CodexAccountsSettingsSectionTests {
         settings.codexActiveSource = .liveSystem
 
         let pane = ProvidersPane(settings: settings, store: store)
-        let initialState = try #require(pane._test_codexAccountsSectionState())
+        let initialState = try #require(pane.codexAccountsSectionState(for: .codex))
         let managedVisibleAccount = try #require(initialState.visibleAccounts
             .first { $0.storedAccountID == managedAccount.id })
 
-        await pane._test_selectCodexVisibleAccount(id: managedVisibleAccount.id)
+        await pane.selectCodexVisibleAccount(id: managedVisibleAccount.id)
 
         #expect(settings.codexActiveSource == .managedAccount(id: managedAccount.id))
-        let updatedState = try #require(pane._test_codexAccountsSectionState())
+        let updatedState = try #require(pane.codexAccountsSectionState(for: .codex))
         #expect(updatedState.activeVisibleAccountID == managedVisibleAccount.id)
     }
 
@@ -292,7 +292,7 @@ struct CodexAccountsSettingsSectionTests {
             settings: settings,
             store: store,
             managedCodexAccountCoordinator: coordinator)
-        let state = try #require(pane._test_codexAccountsSectionState())
+        let state = try #require(pane.codexAccountsSectionState(for: .codex))
         let visibleAccount = try #require(state.visibleAccounts.first { $0.email == "managed@example.com" })
 
         #expect(state.canAddAccount == false)
@@ -318,10 +318,10 @@ struct CodexAccountsSettingsSectionTests {
             store: store,
             managedCodexAccountCoordinator: coordinator)
 
-        await pane._test_addManagedCodexAccount()
+        await pane.addManagedCodexAccount()
 
         #expect(settings.codexActiveSource == .liveSystem)
-        let state = try #require(pane._test_codexAccountsSectionState())
+        let state = try #require(pane.codexAccountsSectionState(for: .codex))
         #expect(state.activeVisibleAccountID == "same@example.com")
     }
 
@@ -340,13 +340,13 @@ struct CodexAccountsSettingsSectionTests {
             store: store,
             managedCodexAccountCoordinator: coordinator)
 
-        await pane._test_addManagedCodexAccount()
+        await pane.addManagedCodexAccount()
 
         guard case .managedAccount = settings.codexActiveSource else {
             Issue.record("Expected the new managed account to become active")
             return
         }
-        let state = try #require(pane._test_codexAccountsSectionState())
+        let state = try #require(pane.codexAccountsSectionState(for: .codex))
         #expect(state.activeVisibleAccountID == "managed@example.com")
     }
 

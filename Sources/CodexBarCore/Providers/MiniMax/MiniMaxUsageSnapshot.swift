@@ -114,40 +114,13 @@ public struct MiniMaxUsageSnapshot: Sendable {
 
 extension MiniMaxUsageSnapshot {
     public func toUsageSnapshot() -> UsageSnapshot {
-        // If we have services array, use that for multi-service support
-        if let services = self.services, !services.isEmpty {
-            let primaryWindow = self.rateWindow(for: self.primaryService)
-            let secondaryWindow = self.rateWindow(for: self.secondaryService)
-            let tertiaryWindow = self.rateWindow(for: self.tertiaryService)
-
-            let planName = self.planName?.trimmingCharacters(in: .whitespacesAndNewlines)
-            let loginMethod = (planName?.isEmpty ?? true) ? nil : planName
-            let identity = ProviderIdentitySnapshot(
-                providerID: .minimax,
-                accountEmail: nil,
-                accountOrganization: nil,
-                loginMethod: loginMethod)
-
-            return UsageSnapshot(
-                primary: primaryWindow,
-                secondary: secondaryWindow,
-                tertiary: tertiaryWindow,
-                providerCost: self.pointsBalanceSnapshot(),
-                details: self.detailSections(),
-                subscriptionExpiresAt: self.subscriptionExpiresAt,
-                subscriptionRenewsAt: self.subscriptionRenewsAt,
-                updatedAt: self.updatedAt,
-                identity: identity)
-        }
-
-        // Fallback to single-service mode for backward compatibility
-        let used = max(0, min(100, self.usedPercent ?? 0))
-        let resetDescription = self.limitDescription()
-        let primary = RateWindow(
-            usedPercent: used,
+        let services = self.orderedQuotaServices
+        let windows = services.prefix(3).map(self.rateWindow(for:))
+        let primary = windows.first ?? RateWindow(
+            usedPercent: max(0, min(100, self.usedPercent ?? 0)),
             windowMinutes: self.windowMinutes,
             resetsAt: self.resetsAt,
-            resetDescription: resetDescription)
+            resetDescription: self.limitDescription())
 
         let planName = self.planName?.trimmingCharacters(in: .whitespacesAndNewlines)
         let loginMethod = (planName?.isEmpty ?? true) ? nil : planName
@@ -159,19 +132,18 @@ extension MiniMaxUsageSnapshot {
 
         return UsageSnapshot(
             primary: primary,
-            secondary: nil,
-            tertiary: nil,
+            secondary: windows.dropFirst().first,
+            tertiary: windows.dropFirst(2).first,
             providerCost: self.pointsBalanceSnapshot(),
-            details: self.detailSections(),
+            details: self.detailSections(services: services),
             subscriptionExpiresAt: self.subscriptionExpiresAt,
             subscriptionRenewsAt: self.subscriptionRenewsAt,
             updatedAt: self.updatedAt,
             identity: identity)
     }
 
-    private func detailSections() -> [ProviderDetailSection] {
+    private func detailSections(services: [MiniMaxServiceUsage]) -> [ProviderDetailSection] {
         var sections: [ProviderDetailSection] = []
-        let services = self.orderedQuotaServices
         if !services.isEmpty {
             let nameCounts = Dictionary(grouping: services.map(\.displayName), by: { $0 }).mapValues(\.count)
             sections.append(.makeSection(title: "Quota services", rows: services.map { service in
@@ -222,8 +194,7 @@ extension MiniMaxUsageSnapshot {
         String(format: "%.2f", max(0, value))
     }
 
-    private func rateWindow(for service: MiniMaxServiceUsage?) -> RateWindow? {
-        guard let service else { return nil }
+    private func rateWindow(for service: MiniMaxServiceUsage) -> RateWindow {
         let windowMinutes = self.windowMinutes(for: service)
         return RateWindow(
             usedPercent: max(0, min(100, service.percent)),
@@ -269,9 +240,7 @@ extension MiniMaxUsageSnapshot {
 
         // Handle time duration formats like "5 hours", "30 minutes", etc.
         let components = windowType.split(separator: " ")
-        guard components.count >= 2 else { return nil }
-
-        guard let value = Int(components[0]) else { return nil }
+        guard components.count >= 2, let value = Int(components[0]) else { return nil }
         let unit = components[1].lowercased()
 
         switch unit {

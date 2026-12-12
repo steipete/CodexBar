@@ -60,7 +60,7 @@ struct CredentialFileWriterTests {
         #expect(try FileManager.default.contentsOfDirectory(atPath: root.path) == ["auth.json"])
     }
 
-    @Test(arguments: ["config", "accounts", "antigravity", "live-auth", "cookie-cache"])
+    @Test(arguments: ["config", "accounts", "live-auth", "cookie-cache"])
     func `credential stores use private staging before publication`(kind: String) throws {
         let root = CodexCredentialFixtures.root.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
@@ -80,9 +80,6 @@ struct CredentialFileWriterTests {
                     try CodexBarConfigStore(fileURL: url).save(CodexBarConfig(providers: []))
                 case "accounts":
                     try FileTokenAccountStore(fileURL: url).storeAccounts([:])
-                case "antigravity":
-                    try AntigravityOAuthCredentialsStore(fileURL: url).save(AntigravityOAuthCredentials(
-                        accessToken: "synthetic", refreshToken: "synthetic", expiryDate: nil))
                 case "live-auth":
                     try DefaultCodexLiveAuthSwapper().swapLiveAuthData(Data("synthetic".utf8), liveHomeURL: root)
                 default:
