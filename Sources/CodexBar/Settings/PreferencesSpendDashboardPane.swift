@@ -894,7 +894,9 @@ private struct SpendProjectRows: View {
                     Text(spendDashboardMetricText(
                         cost: row.totalCost,
                         tokens: row.totalTokens,
-                        currencyCode: self.group.currencyCode))
+                        currencyCode: self.group.currencyCode,
+                        costIsLowerBound: row.isLowerBound,
+                        tokensAreLowerBound: row.isLowerBound))
                         .monospacedDigit()
                 }
                 .padding(.vertical, 9)

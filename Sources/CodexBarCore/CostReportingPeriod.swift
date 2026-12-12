@@ -108,16 +108,22 @@ extension CostUsageTokenSnapshot {
         let coverage = CostReportingPeriod.rolling(days: self.historyDays).bounds(
             now: self.updatedAt,
             calendar: calendar)
+        let coverageContainsPeriod = coverage.lowerBound <= bounds.lowerBound
+            && coverage.upperBound >= bounds.upperBound
+        let entries = period.entries(self.daily, now: now, calendar: calendar)
         var result = CostUsageFetcher.tokenSnapshot(
-            from: .init(data: period.entries(self.daily, now: now, calendar: calendar), summary: nil),
+            from: .init(
+                data: entries,
+                summary: self.historyScanIsPartial ? CostUsageDailyReport.summary(for: entries) : nil),
             now: now,
             historyDays: period.days(now: now, calendar: calendar),
             currencyCode: self.currencyCode,
             calendar: calendar,
-            historyCoverageIsEstablished: self.historyCoverageIsEstablished
-                && coverage.lowerBound <= bounds.lowerBound && coverage.upperBound >= bounds.upperBound,
+            historyCoverageIsEstablished: self.historyCoverageIsEstablished && coverageContainsPeriod,
             historyScanIsPartial: self.historyScanIsPartial,
-            monetaryValuesAreAvailable: self.last30DaysCostUSD != nil || self.daily.contains { $0.costUSD != nil },
+            hasSettledMissingParentGap: self.hasSettledMissingParentGap && coverageContainsPeriod,
+            monetaryValuesAreAvailable: self.hasSettledMissingParentGap
+                || self.last30DaysCostUSD != nil || self.daily.contains { $0.costUSD != nil },
             costProvenance: self.costProvenance,
             credentialScopeFingerprint: self.credentialScopeFingerprint,
             updatedAt: self.updatedAt).reporting(period)

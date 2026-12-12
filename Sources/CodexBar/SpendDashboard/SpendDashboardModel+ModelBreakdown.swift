@@ -293,6 +293,27 @@ extension SpendDashboardModel {
         }
     }
 
+    /// A finished native Codex read whose only gap is a fork with a confirmed missing parent.
+    static func hasSettledCodexForkGap(_ input: ProviderInput) -> Bool {
+        input.provider == .codex && input.sourceKind == .native && input.snapshot.hasSettledMissingParentGap
+    }
+
+    /// A settled missing parent can contribute a coverage marker without any measured usage.
+    static func isUnmeteredCodexForkDay(_ entry: CostUsageDailyReport.Entry, input: ProviderInput) -> Bool {
+        guard input.provider == .codex, input.sourceKind == .native, input.snapshot.historyScanIsPartial,
+              (entry.unmeteredRequestCount ?? 0) > 0,
+              entry.totalTokens == nil, entry.costUSD == nil, entry.requestCount == nil,
+              entry.modelsUsed?.isEmpty != false, entry.modelBreakdowns?.isEmpty != false
+        else { return false }
+        return [
+            entry.inputTokens,
+            entry.outputTokens,
+            entry.cacheReadTokens,
+            entry.cacheCreationTokens,
+            entry.reasoningTokens,
+        ].allSatisfy { $0 == nil }
+    }
+
     private static func hasCompleteModelCostCoverage(_ entry: CostUsageDailyReport.Entry) -> Bool {
         guard entry.incompleteRequestCount == 0 else { return false }
         var totalCost = 0.0
@@ -346,5 +367,35 @@ extension SpendDashboardModel {
             return totalTokens <= entryTokens
         }
         return entryTokens == totalTokens
+    }
+}
+
+extension SpendDashboardModel.CurrencyGroup {
+    var incompleteRequestCount: Int {
+        CostUsageIncompleteRequests.sum(self.providers.map(\.incompleteRequestCount))
+    }
+
+    var pricedProviderCount: Int {
+        self.providers.count { $0.totalCost != nil }
+    }
+
+    var hasPartialCost: Bool {
+        if self.incompleteRequestCount > 0 { return true }
+        if self.providers.contains(where: \.costIsLowerBound) { return true }
+        let values = self.providers.map(\.totalCost)
+        return values.contains { $0 != nil } && values.contains { $0 == nil }
+    }
+
+    var hasPartialTokens: Bool {
+        if self.incompleteRequestCount > 0 { return true }
+        if self.providers.contains(where: \.tokensAreLowerBound) { return true }
+        let values = self.providers.map(\.totalTokens)
+        return values.contains { $0 != nil } && values.contains { $0 == nil }
+    }
+
+    /// Distinguishes "one subscription of several has no price" from "this subscription's own spend
+    /// is a floor", so the caption never reports `1 of 1 subscriptions have spend`.
+    var hasUnpricedProviders: Bool {
+        self.pricedProviderCount < self.providers.count
     }
 }

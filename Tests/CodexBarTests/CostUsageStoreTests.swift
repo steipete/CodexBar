@@ -956,6 +956,7 @@ extension CostUsageStoreTests {
 
 extension CostUsageStoreTests {
     private static let testedPredecessorParserHashes = [
+        "08c0f6e34497a122", // Missing-parent report coverage preserves native rows, checkpoints, and retained reports.
         "822b2792490a7205", // Missing-source scheduling preserves current rows and checkpoints.
         "8d78f6fd21825c2c", // Native Codex rows survive the xAI-only pricing change.
         "11344871927afaa0", // Retain native rows and checkpoints from the pre-merge Cursor pricing head.
@@ -1114,7 +1115,7 @@ extension CostUsageStoreTests {
         let current = CostUsageStore(cacheRoot: fixture.root)
         let after = await current.readSnapshot()
         var expected = before
-        if !["822b2792490a7205", "8d78f6fd21825c2c"].contains(predecessorHash) {
+        if !["08c0f6e34497a122", "822b2792490a7205", "8d78f6fd21825c2c"].contains(predecessorHash) {
             expected.metadata.previousReportPayload = nil
         }
         #expect(after == expected)

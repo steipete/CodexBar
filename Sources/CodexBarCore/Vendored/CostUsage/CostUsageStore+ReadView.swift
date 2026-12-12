@@ -3,6 +3,12 @@ import Foundation
 /// A read-only adapter for the existing report builders and progress semantics. Its scanner-shaped
 /// storage is private: omitted parser state must never be handed back to scanner persistence.
 struct CostUsageStoreReadView: Sendable {
+    enum HistoryCoverage {
+        case unavailable
+        case settledMissingParent
+        case established
+    }
+
     private let cache: CostUsageCache
     private let purpose: CostUsageStoreReadPurpose
     private let source: OpenCodeLocalHistoryAdapter.StoredSummary?
@@ -70,30 +76,42 @@ struct CostUsageStoreReadView: Sendable {
         range: CostUsageScanner.CostUsageDayRange,
         rootsFingerprint: [String: Int64]) -> Bool
     {
+        self.historyCoverage(range: range, rootsFingerprint: rootsFingerprint) == .established
+    }
+
+    func historyCoverage(
+        range: CostUsageScanner.CostUsageDayRange,
+        rootsFingerprint: [String: Int64]) -> HistoryCoverage
+    {
         guard self.source?.covers(range) != false,
               self.lastScanUnixMs > 0,
               self.timeZoneIdentifier == range.calendar.timeZone.identifier,
               self.roots == rootsFingerprint,
               !self.windowExpandsCache(range)
-        else { return false }
+        else { return .unavailable }
 
         let roots = rootsFingerprint.keys.map { URL(fileURLWithPath: $0, isDirectory: true) }
         let scoped = self.scoped(to: roots)
-        // Exhausted parent discovery settles scheduling, not accounting. Only disjoint,
-        // fully parsed windows can be published while the missing baseline is retained.
-        guard scoped.cache.files.values.allSatisfy({ usage in
-            !CostUsageScanner.isUnresolvedMissingParentFork(usage)
-                || (usage.codexScanComplete == true && usage.hasCurrentCodexParser
-                    && !usage.touchesCodexScanWindow(
-                        sinceKey: range.sinceKey, untilKey: range.untilKey, calendar: range.calendar))
-        }) else { return false }
-        guard scoped.hasPendingScan else { return true }
+        var hasSettledMissingParent = false
+        for usage in scoped.cache.files.values where CostUsageScanner.isUnresolvedMissingParentFork(usage) {
+            guard usage.codexScanComplete == true, usage.hasCurrentCodexParser else { return .unavailable }
+            guard usage.touchesCodexScanWindow(
+                sinceKey: range.sinceKey, untilKey: range.untilKey, calendar: range.calendar)
+            else { continue }
+            guard usage.forkBaselineDependencyKey != nil else { return .unavailable }
+            hasSettledMissingParent = true
+        }
+        let hasPendingScan = scoped.hasPendingScan
+        if !hasPendingScan, !hasSettledMissingParent { return .established }
 
         if let discovery = scoped.cache.codexSessionDiscovery,
            !discovery.isComplete, !discovery.pendingSessionIds.isEmpty || discovery.headScan != nil
         {
-            return false
+            return .unavailable
         }
+        // Once discovery finishes and no other work can reach this window, the other reads support a lower bound.
+        let provenCoverage: HistoryCoverage = hasSettledMissingParent ? .settledMissingParent : .established
+        if !hasPendingScan { return provenCoverage }
 
         // Omitted day maps and unfinished or unowned work cannot prove absence from this window.
         guard scoped.purpose != .status,
@@ -103,14 +121,14 @@ struct CostUsageStoreReadView: Sendable {
               }),
               let lookback = self.cache.codexActiveLookbackState,
               lookback.scanSinceKey <= range.scanSinceKey
-        else { return false }
+        else { return .unavailable }
         let rootPaths = Set(roots.map(Self.resolvedCodexPath))
         guard Set(lookback.rootPaths) == rootPaths,
               Set(lookback.completedRootPaths) == rootPaths,
               lookback.legacyRecursivePendingRootPaths.isEmpty,
               Set(lookback.completedCurrentWindowRootPaths ?? []) == rootPaths,
               Set(lookback.completedCurrentWindowFlatRootPaths ?? []) == rootPaths
-        else { return false }
+        else { return .unavailable }
 
         var filesByResolvedPath: [String: CostUsageFileUsage] = [:]
         for (path, usage) in scoped.cache.files {
@@ -118,14 +136,14 @@ struct CostUsageStoreReadView: Sendable {
         }
         for path in lookback.pendingFilePaths {
             let resolvedPath = Self.resolvedCodexPath(URL(fileURLWithPath: path, isDirectory: false))
-            guard let usage = filesByResolvedPath[resolvedPath] else { return false }
+            guard let usage = filesByResolvedPath[resolvedPath] else { return .unavailable }
             if lookback.cacheWideMigrationQueueActive == true,
                usage.touchesCodexScanWindow(
                    sinceKey: range.scanSinceKey,
                    untilKey: range.scanUntilKey,
                    calendar: range.calendar)
             {
-                return false
+                return .unavailable
             }
             let fileURL = URL(fileURLWithPath: resolvedPath, isDirectory: false)
             guard FileManager.default.fileExists(atPath: fileURL.path) else { continue }
@@ -135,18 +153,18 @@ struct CostUsageStoreReadView: Sendable {
                 || usage.mtimeUnixMs != metadata.mtimeUnixMs
                 || usage.codexScanFileId != metadata.fileId
             {
-                return false
+                return .unavailable
             }
         }
 
-        return true
+        return provenCoverage
     }
 
     func previousReport(
         range: CostUsageScanner.CostUsageDayRange,
         rootsFingerprint: [String: Int64]) -> CostUsageCodexPreviousReport?
     {
-        guard !self.historyCoverageIsEstablished(range: range, rootsFingerprint: rootsFingerprint) else {
+        guard self.historyCoverage(range: range, rootsFingerprint: rootsFingerprint) == .unavailable else {
             return nil
         }
         return CostUsageScanner.codexPreviousReport(
@@ -230,8 +248,9 @@ struct CostUsageStoreReadView: Sendable {
             completedFiles: self.cache.codexScanCompletedFiles ?? 0,
             totalFiles: self.cache.codexScanTotalFiles ?? 0,
             staleSnapshotUpdatedAt: pending ? self.cache.codexPreviousReport?.updatedAt : nil,
+            // A settled missing parent finishes scheduling; publication marks its totals as lower bounds.
             completionIsConfirmed: !pending && requiredRange.map {
-                self.historyCoverageIsEstablished(range: $0, rootsFingerprint: rootsFingerprint)
+                self.historyCoverage(range: $0, rootsFingerprint: rootsFingerprint) != .unavailable
             } == true)
     }
 }
@@ -431,9 +450,9 @@ extension CostUsageStore {
                 return activity
             }
             if request.requireCompleteHistory,
-               !activity.historyCoverageIsEstablished(
+               activity.historyCoverage(
                    range: request.range,
-                   rootsFingerprint: request.rootsFingerprint)
+                   rootsFingerprint: request.rootsFingerprint) == .unavailable
             {
                 return activity
             }

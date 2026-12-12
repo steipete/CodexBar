@@ -802,6 +802,7 @@ struct SpendDashboardDateTruthTests {
         day: String,
         cost: Double?,
         tokens: Int? = 10,
+        requests: Int? = nil,
         model: String? = "test-model") -> CostUsageDailyReport.Entry
     {
         CostUsageDailyReport.Entry(
@@ -809,6 +810,7 @@ struct SpendDashboardDateTruthTests {
             inputTokens: nil,
             outputTokens: nil,
             totalTokens: tokens,
+            requestCount: requests,
             costUSD: cost,
             modelsUsed: nil,
             modelBreakdowns: model.map {
@@ -854,5 +856,238 @@ struct SpendDashboardDateTruthTests {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = TimeZone(secondsFromGMT: 0)!
         return calendar
+    }
+}
+
+extension SpendDashboardDateTruthTests {
+    @Test
+    func `partial project totals stay qualified without an in range fork marker`() throws {
+        let daily = [Self.entry(day: "2026-07-16", cost: 3, tokens: 20)]
+        let snapshot = CostUsageTokenSnapshot(
+            sessionTokens: 20,
+            sessionCostUSD: 3,
+            last30DaysTokens: 20,
+            last30DaysCostUSD: 3,
+            historyDays: 1,
+            historyCoverageIsEstablished: false,
+            historyScanIsPartial: true,
+            daily: daily,
+            projects: [.init(
+                name: "Fixture project",
+                path: nil,
+                totalTokens: 20,
+                totalCostUSD: 3,
+                daily: daily,
+                modelBreakdowns: nil)],
+            updatedAt: Self.now)
+        let group = try #require(SpendDashboardModel.build(
+            inputs: [.init(provider: .codex, displayName: "Codex", snapshot: snapshot)],
+            requestedDays: 7,
+            now: Self.now,
+            calendar: Self.calendar).groups.first)
+        #expect(group.projects.first?.totalCost == 3)
+        #expect(group.projects.first?.isLowerBound == true)
+    }
+
+    @Test
+    func `a fork only day preserves measured tokens from another provider`() throws {
+        var snapshot = CostUsageTokenSnapshot(
+            sessionTokens: nil,
+            sessionCostUSD: nil,
+            last30DaysTokens: nil,
+            last30DaysCostUSD: nil,
+            historyDays: 1,
+            historyCoverageIsEstablished: false,
+            historyScanIsPartial: true,
+            daily: [.init(
+                date: "2026-07-16",
+                inputTokens: nil,
+                outputTokens: nil,
+                totalTokens: nil,
+                costUSD: nil,
+                modelsUsed: nil,
+                modelBreakdowns: nil,
+                unmeteredRequestCount: 1)],
+            updatedAt: Self.now)
+        snapshot.hasSettledMissingParentGap = true
+        let group = try #require(SpendDashboardModel.build(
+            inputs: [
+                .init(provider: .codex, displayName: "Codex", snapshot: snapshot),
+                .init(provider: .claude, displayName: "Claude", snapshot: Self.snapshot(
+                    currency: "USD",
+                    entries: [Self.entry(day: "2026-07-16", cost: 3, tokens: 20)],
+                    last30DaysTokens: 20,
+                    last30DaysCostUSD: 3)),
+            ],
+            requestedDays: 7,
+            now: Self.now,
+            calendar: Self.calendar).groups.first)
+        let day = try #require(group.dailySummaries.last)
+        #expect(day.totalTokens == 20)
+        #expect(day.hasPartialCounts)
+        #expect(day.providers.first(where: { $0.provider == .codex })?.totalTokens == nil)
+    }
+
+    @Test
+    func `fork only history leaves quiet dashboard windows at a zero lower bound`() throws {
+        var snapshot = CostUsageTokenSnapshot(
+            sessionTokens: nil,
+            sessionCostUSD: nil,
+            last30DaysTokens: nil,
+            last30DaysCostUSD: nil,
+            historyDays: 90,
+            historyCoverageIsEstablished: false,
+            historyScanIsPartial: true,
+            daily: [.init(
+                date: "2026-06-06",
+                inputTokens: nil,
+                outputTokens: nil,
+                totalTokens: nil,
+                costUSD: nil,
+                modelsUsed: nil,
+                modelBreakdowns: nil,
+                unmeteredRequestCount: 1)],
+            updatedAt: Self.now)
+        snapshot.hasSettledMissingParentGap = true
+        let input = SpendDashboardModel.ProviderInput(provider: .codex, displayName: "Codex", snapshot: snapshot)
+        let quiet = try #require(SpendDashboardModel.build(
+            inputs: [input], requestedDays: 7, now: Self.now, calendar: Self.calendar).groups.first)
+        #expect(quiet.coveredDayCount == 7)
+        #expect(quiet.totalCost == 0)
+        #expect(quiet.totalTokens == 0)
+        #expect(quiet.providers.first?.costIsLowerBound == true)
+        #expect(quiet.providers.first?.tokensAreLowerBound == true)
+        #expect(quiet.dailySummaries.count == 7)
+        #expect(quiet.dailySummaries.allSatisfy { $0.totalCost == 0 && $0.totalTokens == 0 })
+        #expect(quiet.dailySummaries.flatMap(\.providers).allSatisfy { $0.costIsLowerBound && $0.countsAreLowerBound })
+        let full = try #require(SpendDashboardModel.build(
+            inputs: [input], requestedDays: 90, now: Self.now, calendar: Self.calendar).groups.first)
+        #expect(full.totalCost == nil)
+        #expect(full.totalTokens == nil)
+        let forkDay = try #require(full.dailySummaries.first { Self.calendar.component(.day, from: $0.day) == 6
+                && Self.calendar.component(.month, from: $0.day) == 6
+        })
+        #expect(forkDay.totalCost == nil)
+        #expect(forkDay.totalTokens == nil)
+    }
+
+    @Test
+    func `a settled Codex fork gap does not suppress other days from spend totals`() throws {
+        let missingParent = CostUsageDailyReport.Entry(
+            date: "2026-06-06",
+            inputTokens: nil,
+            outputTokens: nil,
+            totalTokens: nil,
+            costUSD: nil,
+            modelsUsed: nil,
+            modelBreakdowns: nil,
+            unmeteredRequestCount: 1)
+        let daily = [
+            missingParent,
+            Self.entry(day: "2026-06-07", cost: 2),
+            Self.entry(day: "2026-07-16", cost: 3, tokens: 20, requests: 2),
+        ]
+        var snapshot = CostUsageTokenSnapshot(
+            sessionTokens: 20,
+            sessionCostUSD: 3,
+            last30DaysTokens: 30,
+            last30DaysCostUSD: 5,
+            historyDays: 90,
+            historyCoverageIsEstablished: false,
+            historyScanIsPartial: true,
+            daily: daily,
+            projects: [.init(
+                name: "Fixture project",
+                path: nil,
+                totalTokens: 30,
+                totalCostUSD: 5,
+                daily: daily,
+                modelBreakdowns: nil)],
+            updatedAt: Self.now)
+        let truncated = try #require(SpendDashboardModel.build(
+            inputs: [.init(provider: .codex, displayName: "Codex", snapshot: snapshot)],
+            requestedDays: 90,
+            now: Self.now,
+            calendar: Self.calendar).groups.first)
+        #expect(truncated.dailySummaries.last?.requestCount == nil)
+        snapshot.hasSettledMissingParentGap = true
+        let input = SpendDashboardModel.ProviderInput(provider: .codex, displayName: "Codex", snapshot: snapshot)
+
+        let recent = try #require(SpendDashboardModel.build(
+            inputs: [input], requestedDays: 30, now: Self.now, calendar: Self.calendar).groups.first)
+        #expect(recent.totalCost == 3)
+        #expect(recent.totalTokens == 20)
+        #expect(recent.dailyPoints.count == 1)
+        #expect(recent.projects.first?.totalCost == 3)
+
+        let widerModel = SpendDashboardModel.build(
+            inputs: [input], requestedDays: 90, now: Self.now, calendar: Self.calendar)
+        let wider = try #require(widerModel.groups.first)
+        #expect(wider.totalCost == 5)
+        #expect(wider.totalTokens == 30)
+        #expect(wider.providers.first?.costIsLowerBound == true)
+        #expect(wider.providers.first?.tokensAreLowerBound == true)
+        #expect(wider.coverage.unmetered == 1)
+        #expect(wider.dailyPoints.count == 2)
+        let forkDay = try #require(wider.dailySummaries.first { $0.totalTokens == nil })
+        #expect(forkDay.totalCost == nil)
+        #expect(wider.projects.count == 1)
+        #expect(wider.projects.first?.totalCost == 5)
+        #expect(wider.projects.first?.totalTokens == 30)
+        #expect(wider.projects.first?.isLowerBound == true)
+        #expect(recent.projects.first?.isLowerBound == true)
+        #expect(wider.dailySummaries.last?.requestCount == 2)
+        #expect(wider.dailySummaries.last?.providers.first?.countsAreLowerBound == true)
+        #expect(forkDay.requestCount == nil)
+        let overview = CodexBarLocalizationOverride.$appLanguage.withValue("en") {
+            OverviewSpendSummary(model: widerModel, providerCount: 1)
+        }
+        #expect(overview.primarySpendText.hasPrefix("~"))
+        #expect(overview.tokenText == "~30 tokens")
+    }
+
+    @Test
+    func `a settled Codex fork gap covers quiet days through the end of the scan`() throws {
+        let missingParent = CostUsageDailyReport.Entry(
+            date: "2026-06-06",
+            inputTokens: nil,
+            outputTokens: nil,
+            totalTokens: nil,
+            costUSD: nil,
+            modelsUsed: nil,
+            modelBreakdowns: nil,
+            unmeteredRequestCount: 1)
+        var snapshot = CostUsageTokenSnapshot(
+            sessionTokens: nil,
+            sessionCostUSD: nil,
+            last30DaysTokens: 30,
+            last30DaysCostUSD: 5,
+            historyDays: 90,
+            historyCoverageIsEstablished: false,
+            historyScanIsPartial: true,
+            daily: [
+                missingParent,
+                Self.entry(day: "2026-06-07", cost: 2),
+                Self.entry(day: "2026-07-10", cost: 3, tokens: 20),
+            ],
+            updatedAt: Self.now)
+        snapshot.hasSettledMissingParentGap = true
+        let input = SpendDashboardModel.ProviderInput(provider: .codex, displayName: "Codex", snapshot: snapshot)
+
+        let week = try #require(SpendDashboardModel.build(
+            inputs: [input], requestedDays: 7, now: Self.now, calendar: Self.calendar).groups.first)
+        #expect(week.coveredDayCount == 7)
+        #expect(week.totalCost == 3)
+        #expect(week.totalTokens == 20)
+        #expect(week.providers.first?.costIsLowerBound == true)
+
+        // The scan read these quiet days, so they are a proven floor rather than unavailable.
+        let quiet = try #require(SpendDashboardModel.build(
+            inputs: [input], requestedDays: 3, now: Self.now, calendar: Self.calendar).groups.first)
+        #expect(quiet.coveredDayCount == 3)
+        #expect(quiet.totalCost == 0)
+        #expect(quiet.totalTokens == 0)
+        #expect(quiet.providers.first?.costIsLowerBound == true)
+        #expect(quiet.providers.first?.tokensAreLowerBound == true)
     }
 }

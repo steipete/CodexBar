@@ -155,7 +155,7 @@ extension UsageStore {
                 return
             }
             let hasUsage = !snapshot.daily.isEmpty || snapshot.meteredCostUSD != nil
-            guard hasUsage || snapshot.historyCoverageIsEstablished else {
+            guard hasUsage || snapshot.historyCoverageIsEstablished || snapshot.hasSettledMissingParentGap else {
                 throw TokenSnapshotError.historyUnavailable
             }
             // Provider-specific by design: partial Antigravity scans cannot replace this scope's complete history.
