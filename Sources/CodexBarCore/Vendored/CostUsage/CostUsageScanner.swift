@@ -6177,7 +6177,7 @@ enum CostUsageScanner {
         }
         let hasTimeLimit = options.codexScanBudgetForTesting?.hasTimeLimit
             ?? ((options.maxCodexScanDurationPerRefresh ?? 0) > 0)
-        let preserveRootCoverage = hasTimeLimit && cache.roots != rootsFingerprint
+        let preserveRootCoverage = cache.roots != rootsFingerprint
             && rootsFingerprint.keys.contains { cache.roots?[$0] != nil }
         // Keep the full window until legacy and partially parsed files finish, even after their marker changes.
         let unfinishedScanStart = cache.roots == rootsFingerprint
