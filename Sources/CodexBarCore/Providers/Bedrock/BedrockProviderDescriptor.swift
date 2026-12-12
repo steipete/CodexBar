@@ -145,8 +145,4 @@ struct BedrockAPIFetchStrategy: ProviderFetchStrategy {
             usage: usage.toUsageSnapshot(),
             sourceLabel: "api")
     }
-
-    func shouldFallback(on _: any Error, context _: ProviderFetchContext) -> Bool {
-        false
-    }
 }

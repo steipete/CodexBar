@@ -251,7 +251,7 @@ final class StatusMenuClaudeSwapCompactTests: XCTestCase {
     func test_expandedHealthyTailShowsAllCompactRows() {
         let (controller, _) = self.makeController(accounts: self.sixAccounts())
         defer { controller.releaseStatusItemsForTesting() }
-        controller.compactAccountExpandedHealthyTailProviders = [.claude]
+        controller.menuSession.toggleHealthyTail(for: .claude)
 
         let menu = controller.makeMenu(for: .claude)
         controller.menuWillOpen(menu)
@@ -264,6 +264,7 @@ final class StatusMenuClaudeSwapCompactTests: XCTestCase {
             "claudeSwapCompact-2",
             "claudeSwapCompact-6",
             "claudeSwapCompact-3",
+            "claudeSwapCollapsed",
         ])
     }
 
@@ -280,19 +281,19 @@ final class StatusMenuClaudeSwapCompactTests: XCTestCase {
         XCTAssertEqual(ids, ["menuCard-0", "menuCard-1", "menuCard-2"])
     }
 
-    func test_menuClosePreservesExpandedCardsAndResetsHealthyTail() {
+    func test_menuClosePreservesExpandedCardsAndHealthyTail() {
         let accounts = self.sixAccounts()
         let (controller, _) = self.makeController(accounts: accounts)
         defer { controller.releaseStatusItemsForTesting() }
         controller.compactAccountExpandedIDs = [accounts[4].id]
-        controller.compactAccountExpandedHealthyTailProviders = [.claude]
+        controller.menuSession.toggleHealthyTail(for: .claude)
 
         let menu = controller.makeMenu(for: .claude)
         controller.menuWillOpen(menu)
         controller.menuDidClose(menu)
 
         XCTAssertEqual(controller.compactAccountExpandedIDs, [accounts[4].id])
-        XCTAssertTrue(controller.compactAccountExpandedHealthyTailProviders.isEmpty)
+        XCTAssertEqual(controller.menuSession.expandedHealthyTailProviders, [.claude])
 
         controller.menuWillOpen(menu)
         let ids = self.representedIDs(in: menu)

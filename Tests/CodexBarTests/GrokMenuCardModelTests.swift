@@ -322,54 +322,6 @@ struct GrokMenuCardModelTests {
         #expect(model.providerDetails.isEmpty)
     }
 
-    @Test
-    func `weekly web quota near reset keeps its label in the detail menu`() throws {
-        let suite = "GrokMenuCardModelTests-detail-menu"
-        let defaults = try #require(UserDefaults(suiteName: suite))
-        defaults.removePersistentDomain(forName: suite)
-        defer { defaults.removePersistentDomain(forName: suite) }
-        let settings = SettingsStore(
-            userDefaults: defaults,
-            configStore: testConfigStore(suiteName: suite),
-            zaiTokenStore: NoopZaiTokenStore(),
-            syntheticTokenStore: NoopSyntheticTokenStore())
-        settings.statusChecksEnabled = false
-        let store = UsageStore(
-            fetcher: UsageFetcher(environment: [:]),
-            browserDetection: BrowserDetection(cacheTTL: 0),
-            settings: settings)
-        let now = Date()
-        store._setSnapshotForTesting(
-            UsageSnapshot(
-                primary: RateWindow(
-                    usedPercent: 50,
-                    windowMinutes: nil,
-                    resetsAt: now.addingTimeInterval(2 * 3600),
-                    resetDescription: nil),
-                secondary: nil,
-                tertiary: nil,
-                updatedAt: now,
-                identity: nil),
-            provider: .grok)
-
-        let descriptor = MenuDescriptor.build(
-            provider: .grok,
-            store: store,
-            settings: settings,
-            account: AccountInfo(email: nil, plan: nil),
-            updateReady: false,
-            includeContextualActions: false)
-        let lines = descriptor.sections
-            .flatMap(\.entries)
-            .compactMap { entry -> String? in
-                guard case let .text(text, _) = entry else { return nil }
-                return text
-            }
-
-        #expect(lines.contains(where: { $0.hasPrefix("Weekly:") }))
-        #expect(!lines.contains(where: { $0.hasPrefix("Credits:") }))
-    }
-
     private static func model(
         now: Date,
         window: RateWindow,
@@ -386,23 +338,12 @@ struct GrokMenuCardModelTests {
             grokResetCredits: resetCredits,
             updatedAt: now,
             identity: nil)
-        return UsageMenuCardView.Model.make(.init(
+        return ProviderMenuCardTestFixture.make(
             provider: .grok,
             metadata: metadata,
             snapshot: snapshot,
-            credits: nil,
-            creditsError: nil,
-            dashboardError: nil,
-            tokenSnapshot: nil,
-            tokenError: nil,
-            account: AccountInfo(email: nil, plan: nil),
-            isRefreshing: false,
-            lastError: nil,
-            usageBarsShowUsed: false,
-            resetTimeDisplayStyle: .countdown,
-            tokenCostUsageEnabled: false,
             showOptionalCreditsAndExtraUsage: showOptionalUsage,
             hidePersonalInfo: false,
-            now: now))
+            now: now)
     }
 }

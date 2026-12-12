@@ -1,9 +1,9 @@
 import Foundation
+import Testing
+@testable import CodexBarCore
 #if canImport(FoundationNetworking)
 import FoundationNetworking
 #endif
-import Testing
-@testable import CodexBarCore
 
 struct ProviderPluginParityTests {
     @Test
@@ -228,10 +228,8 @@ struct ProviderPluginParityTests {
         #expect(script.identity?.loginMethod == nil)
     }
 
-    @Test
-    func `OpenRouter monthly limit fixture matches the cut-over golden`() async throws {
-        let creditsBody = #"{"data":{"total_credits":100,"total_usage":40}}"#
-        let keyBody = #"""
+    @Test(arguments: [
+        (#"""
         {"data":{
           "limit":500,
           "limit_remaining":454.542594979,
@@ -241,38 +239,8 @@ struct ProviderPluginParityTests {
           "usage_weekly":3.404645509,
           "usage_monthly":45.457405021
         }}
-        """#
-        let transport = ProviderHTTPTransportHandler { request in
-            #expect(request.httpMethod == "GET")
-            #expect(request.value(forHTTPHeaderField: "Authorization") == "Bearer fixture-key")
-            #expect(request.value(forHTTPHeaderField: "Accept") == "application/json")
-            let response = try #require(HTTPURLResponse(
-                url: request.url!,
-                statusCode: 200,
-                httpVersion: nil,
-                headerFields: ["Content-Type": "application/json"]))
-            if request.url?.path.hasSuffix("/key") == true {
-                try await Task.sleep(for: .milliseconds(950))
-            }
-            let body = request.url?.path.hasSuffix("/key") == true ? keyBody : creditsBody
-            return (Data(body.utf8), response)
-        }
-        let now = Date()
-
-        let runtime = try Self.openRouterRuntime(transport: transport)
-        let script = try await runtime.fetchUsage(
-            secrets: ["OPENROUTER_API_KEY": "fixture-key"],
-            now: now)
-
-        #expect(script.primary?.usedPercent == 9.0914810042)
-        #expect(script.identity?.providerID == .openrouter)
-        #expect(script.identity?.loginMethod == "Balance: $60.00")
-    }
-
-    @Test
-    func `OpenRouter remaining above limit fixture matches the cut-over golden`() async throws {
-        let creditsBody = #"{"data":{"total_credits":100,"total_usage":40}}"#
-        let keyBody = #"""
+        """#, 9.0914810042, "$454.54"),
+        (#"""
         {"data":{
           "limit":500,
           "limit_remaining":512.25,
@@ -282,42 +250,19 @@ struct ProviderPluginParityTests {
           "usage_weekly":0,
           "usage_monthly":0
         }}
-        """#
-        let transport = ProviderHTTPTransportHandler { request in
-            if request.url?.path.hasSuffix("/key") == true {
-                try await Task.sleep(for: .milliseconds(950))
-            }
-            let response = try #require(HTTPURLResponse(
-                url: request.url!,
-                statusCode: 200,
-                httpVersion: nil,
-                headerFields: ["Content-Type": "application/json"]))
-            let body = request.url?.path.hasSuffix("/key") == true ? keyBody : creditsBody
-            return (Data(body.utf8), response)
-        }
-        let now = Date()
-
-        let runtime = try Self.openRouterRuntime(transport: transport)
-        let script = try await runtime.fetchUsage(
-            secrets: ["OPENROUTER_API_KEY": "fixture-key"],
-            now: now)
-
-        // Server remaining above the configured limit clamps to a full quota (0% used)
-        // in both implementations instead of suppressing the meter.
-        #expect(script.primary?.usedPercent == 0)
-        #expect(script.detailRow(label: "API key remaining")?.value == "$500.00")
-    }
-
-    @Test
-    func `OpenRouter reset window fallback without cumulative usage matches the cut-over golden`() async throws {
-        let creditsBody = #"{"data":{"total_credits":100,"total_usage":40}}"#
-        let keyBody = #"""
+        """#, 0.0, "$500.00"),
+        (#"""
         {"data":{
           "limit":500,
           "limit_reset":"monthly",
           "usage_monthly":45.457405021
         }}
-        """#
+        """#, 9.0914810042, "$454.54"),
+    ] as [(String, Double, String)])
+    func `OpenRouter limit fixtures preserve quota and balance goldens`(
+        keyBody: String, usedPercent: Double, remaining: String) async throws
+    {
+        let creditsBody = #"{"data":{"total_credits":100,"total_usage":40}}"#
         let transport = ProviderHTTPTransportHandler { request in
             #expect(request.httpMethod == "GET")
             #expect(request.value(forHTTPHeaderField: "Authorization") == "Bearer fixture-key")
@@ -333,17 +278,12 @@ struct ProviderPluginParityTests {
             let body = request.url?.path.hasSuffix("/key") == true ? keyBody : creditsBody
             return (Data(body.utf8), response)
         }
-        let now = Date()
-
         let runtime = try Self.openRouterRuntime(transport: transport)
-        let script = try await runtime.fetchUsage(
-            secrets: ["OPENROUTER_API_KEY": "fixture-key"],
-            now: now)
-
-        // Without cumulative usage, the reset-window fallback still renders the meter
-        // in both implementations.
-        #expect(script.primary?.usedPercent == 9.0914810042)
-        #expect(script.detailRow(label: "API key remaining")?.value == "$454.54")
+        let script = try await runtime.fetchUsage(secrets: ["OPENROUTER_API_KEY": "fixture-key"], now: Date())
+        #expect(script.primary?.usedPercent == usedPercent)
+        #expect(script.identity?.providerID == .openrouter)
+        #expect(script.identity?.loginMethod == "Balance: $60.00")
+        #expect(script.detailRow(label: "API key remaining")?.value == remaining)
     }
 
     private static func transport(body: String) -> ProviderHTTPTransportHandler {

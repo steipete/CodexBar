@@ -489,17 +489,26 @@ struct ProviderSettingsDescriptorTests {
     }
 
     @Test
-    func `antigravity usage source picker clarifies local ide and agy`() throws {
+    func `antigravity uses documented CLI sources without OAuth login`() throws {
         let fixture = try self.makeSettingsFixture(suite: "ProviderSettingsDescriptorTests-antigravity-source")
         let context = fixture.settingsContext(provider: .antigravity)
 
         let pickers = AntigravityProviderImplementation().settingsPickers(context: context)
         let usagePicker = try #require(pickers.first(where: { $0.id == "antigravity-usage-source" }))
 
-        #expect(usagePicker.options.map(\.title) == ["Auto", "Google OAuth", "Local API / agy CLI"])
+        #expect(usagePicker.options.map(\.title) == [
+            "Auto", "CLI statusLine (local snapshot)",
+        ])
         #expect(usagePicker.subtitle ==
-            "Auto skips agy reports without account identity for selected or injected Google accounts. " +
-            "Try Local API / agy CLI to use the local app or agy's signed-in account, which may differ.")
+            "Auto runs agy usage --json (v1.5.22 or later), then reads a configured statusLine snapshot, " +
+            "then counts offline conversations. Live quota follows agy’s own login; " +
+            "saved Google accounts are no longer used.")
+        #expect(!AntigravityProviderImplementation().supportsLoginFlow)
+        #expect(AntigravityProviderImplementation().settingsActions(context: context).isEmpty)
+        fixture.settings.antigravityUsageDataSource = .statusline
+        #expect(fixture.settings.antigravityUsageDataSource == .statusline)
+        #expect(AntigravityProviderImplementation().settingsActions(context: context).isEmpty)
+        fixture.settings.antigravityUsageDataSource = .auto
         if let directory = ProcessInfo.processInfo.environment["CODEXBAR_ANTIGRAVITY_GUIDANCE_PROOF_DIR"] {
             let previous = ProviderSettingsPickerDescriptor(
                 id: usagePicker.id,
@@ -507,7 +516,11 @@ struct ProviderSettingsDescriptorTests {
                 subtitle: "Auto tries Antigravity app, agy CLI, then IDE; " +
                     "OAuth follows for selected or signed-in accounts.",
                 binding: usagePicker.binding,
-                options: usagePicker.options,
+                options: [
+                    .init(id: "auto", title: "Auto"), .init(id: "oauth", title: "Google OAuth"),
+                    .init(id: "cli", title: "Local API / agy CLI"),
+                    .init(id: "statusline", title: "CLI statusLine (local snapshot)"),
+                ],
                 isVisible: nil,
                 onChange: nil)
             try self.captureAntigravitySourcePicker(previous, directory: directory + "/before")
@@ -759,7 +772,7 @@ struct ProviderSettingsDescriptorTests {
         #expect(header.title == "Cookie header")
 
         let pane = ProvidersPane(settings: fixture.settings, store: fixture.store)
-        #expect(pane._test_tokenAccountDescriptor(for: .raycast) == nil)
+        #expect(pane.tokenAccountDescriptor(for: .raycast) == nil)
     }
 
     @Test
@@ -1161,7 +1174,7 @@ extension ProviderSettingsDescriptorTests {
         fixture.store.refreshingProviders.insert(.deepseek)
 
         let model = ProvidersPane(settings: fixture.settings, store: fixture.store)
-            ._test_menuCardModel(for: .deepseek)
+            .store.menuCardModel(for: .deepseek, context: .settings)
 
         let balance = try #require(model.metrics.first)
         #expect(balance.title == "Balance")
@@ -1205,12 +1218,12 @@ extension ProviderSettingsDescriptorTests {
         #expect(fixture.store.snapshots[.deepseek] == nil)
         #expect(fixture.store.lastKnownResetSnapshots[.deepseek] == nil)
         let model = ProvidersPane(settings: fixture.settings, store: fixture.store)
-            ._test_menuCardModel(for: .deepseek)
+            .store.menuCardModel(for: .deepseek, context: .settings)
         #expect(model.metrics.first?.statusText == "$8.06 (Paid: $8.06 / Granted: $0.00)")
         #expect(model.inlineUsageDashboard == nil)
         #expect(model.usageNotes.isEmpty)
         #expect(!ProvidersPane(settings: fixture.settings, store: fixture.store)
-            ._test_providerSubtitle(.deepseek).contains("usage not fetched yet"))
+            .providerSubtitle(.deepseek).contains("usage not fetched yet"))
         let transitionPicker = try #require(DeepSeekProviderImplementation().settingsPickers(context: context).first)
         #expect(transitionPicker.options.map(\.id) == ["chrome:Default", "chrome:Profile 2"])
         #expect(!(transitionPicker.isEnabled?() ?? true))

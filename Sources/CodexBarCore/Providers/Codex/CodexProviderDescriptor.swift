@@ -170,6 +170,8 @@ public enum CodexProviderDescriptor {
             return [pat]
         case .auto:
             return autoStrategies
+        case .statusline:
+            return []
         }
     }
 
@@ -316,10 +318,6 @@ struct CodexCLIUsageStrategy: ProviderFetchStrategy {
             sourceLabel: "codex-cli")
     }
 
-    func shouldFallback(on _: Error, context _: ProviderFetchContext) -> Bool {
-        false
-    }
-
     static func resolvedBinary(
         env: [String: String],
         loginPATH: [String]? = LoginShellPathCache.shared.current,
@@ -371,10 +369,6 @@ struct CodexOAuthNativeRefreshCLIStrategy: ProviderFetchStrategy {
 
     func fetch(_ context: ProviderFetchContext) async throws -> ProviderFetchResult {
         try await CodexCLIUsageStrategy().fetch(context)
-    }
-
-    func shouldFallback(on _: Error, context _: ProviderFetchContext) -> Bool {
-        false
     }
 }
 
