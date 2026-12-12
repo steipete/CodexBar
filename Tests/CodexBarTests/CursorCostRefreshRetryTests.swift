@@ -28,7 +28,7 @@ struct CursorCostRefreshRetryTests {
             }
             #expect(attempts == [1, 1, 1])
             fixture.expectIdle(loadCount: 1)
-            #expect(fixture.store.tokenError(for: .cursor) == "Cursor API error: HTTP 403")
+            #expect(fixture.store.tokenError(for: .cursor) == "Grok Build API error: HTTP 403")
         }
     }
 
@@ -50,7 +50,7 @@ struct CursorCostRefreshRetryTests {
 
             fixture.expectIdle(loadCount: 1)
             #expect(fixture.store.tokenSnapshot(for: .cursor) == nil)
-            #expect(fixture.store.tokenError(for: .cursor) == "Cursor API error: HTTP 403")
+            #expect(fixture.store.tokenError(for: .cursor) == "Grok Build API error: HTTP 403")
             #expect(fixture.store.snapshot(for: .cursor)?.primary == quota.primary)
             #expect(fixture.store.snapshot(for: .cursor)?.updatedAt == quota.updatedAt)
         }

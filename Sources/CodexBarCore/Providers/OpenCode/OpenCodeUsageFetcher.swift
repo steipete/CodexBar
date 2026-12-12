@@ -25,24 +25,7 @@ public enum OpenCodeUsageError: LocalizedError {
 
 public struct OpenCodeUsageFetcher: Sendable {
     private static let log = CodexBarLog.logger(LogCategories.provider(.opencode, scope: "usage"))
-    private static let baseURL = URL(string: "https://opencode.ai")!
-    private static let serverURL = URL(string: "https://opencode.ai/_server")!
-    private static let workspacesServerID = "def39973159c7f0483d8793a822b8dbb10d067e12c65455fcb4608459ba0234f"
     private static let subscriptionServerID = "7abeebee372f304e050aaaf92be863f4a86490e382f8c79db68fd94040d691b4"
-    /// Customer/billing server function, the same one `OpenCodeGoUsageFetcher` reads the Zen
-    /// balance from. It carries the monthly spend fields pay-as-you-go workspaces bill against.
-    private static let billingServerID = "c83b78a614689c38ebee981f9b39a8b377716db85c1fd7dbab604adc02d3313d"
-    private static let userAgent =
-        "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) " +
-        "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36"
-
-    private struct ServerRequest {
-        let serverID: String
-        let args: [Any]?
-        let method: String
-        let referer: URL
-    }
-
     public static func fetchUsage(
         cookieHeader: String,
         timeout: TimeInterval,
@@ -149,10 +132,10 @@ extension OpenCodeUsageFetcher {
         now: Date,
         transport: any ProviderHTTPTransport) async throws -> OpenCodeUsageSnapshot?
     {
-        let referer = URL(string: "https://opencode.ai/workspace/\(workspaceID)") ?? self.baseURL
+        let referer = URL(string: "https://opencode.ai/workspace/\(workspaceID)") ?? OpenCodeServerRequest.baseURL
         let text = try await self.fetchServerText(
-            request: ServerRequest(
-                serverID: self.billingServerID,
+            request: OpenCodeServerRequest(
+                serverID: OpenCodeServerRequest.billingServerID,
                 args: [workspaceID],
                 method: "GET",
                 referer: referer),
@@ -187,11 +170,11 @@ extension OpenCodeUsageFetcher {
         transport: any ProviderHTTPTransport) async throws -> String
     {
         let text = try await self.fetchServerText(
-            request: ServerRequest(
-                serverID: self.workspacesServerID,
+            request: OpenCodeServerRequest(
+                serverID: OpenCodeServerRequest.workspacesServerID,
                 args: nil,
                 method: "GET",
-                referer: self.baseURL),
+                referer: OpenCodeServerRequest.baseURL),
             cookieHeader: cookieHeader,
             timeout: timeout,
             transport: transport)
@@ -205,11 +188,11 @@ extension OpenCodeUsageFetcher {
         if ids.isEmpty {
             Self.log.error("OpenCode workspace ids missing after GET; retrying with POST.")
             let fallback = try await self.fetchServerText(
-                request: ServerRequest(
-                    serverID: self.workspacesServerID,
+                request: OpenCodeServerRequest(
+                    serverID: OpenCodeServerRequest.workspacesServerID,
                     args: [],
                     method: "POST",
-                    referer: self.baseURL),
+                    referer: OpenCodeServerRequest.baseURL),
                 cookieHeader: cookieHeader,
                 timeout: timeout,
                 transport: transport)
@@ -235,9 +218,10 @@ extension OpenCodeUsageFetcher {
         timeout: TimeInterval,
         transport: any ProviderHTTPTransport) async throws -> String
     {
-        let referer = URL(string: "https://opencode.ai/workspace/\(workspaceID)/billing") ?? self.baseURL
+        let referer = URL(string: "https://opencode.ai/workspace/\(workspaceID)/billing") ?? OpenCodeServerRequest
+            .baseURL
         let text = try await self.fetchServerText(
-            request: ServerRequest(
+            request: OpenCodeServerRequest(
                 serverID: self.subscriptionServerID,
                 args: [workspaceID],
                 method: "GET",
@@ -259,7 +243,7 @@ extension OpenCodeUsageFetcher {
         {
             Self.log.error("OpenCode subscription payload missing after GET; retrying with POST.")
             let fallback = try await self.fetchServerText(
-                request: ServerRequest(
+                request: OpenCodeServerRequest(
                     serverID: self.subscriptionServerID,
                     args: [workspaceID],
                     method: "POST",
@@ -303,32 +287,12 @@ extension OpenCodeUsageFetcher {
     }
 
     private static func fetchServerText(
-        request serverRequest: ServerRequest,
+        request serverRequest: OpenCodeServerRequest,
         cookieHeader: String,
         timeout: TimeInterval,
         transport: any ProviderHTTPTransport) async throws -> String
     {
-        let url = self.serverRequestURL(
-            serverID: serverRequest.serverID,
-            args: serverRequest.args,
-            method: serverRequest.method)
-        var urlRequest = URLRequest(url: url)
-        urlRequest.httpMethod = serverRequest.method
-        urlRequest.timeoutInterval = timeout
-        urlRequest.setValue(cookieHeader, forHTTPHeaderField: "Cookie")
-        urlRequest.setValue(serverRequest.serverID, forHTTPHeaderField: "X-Server-Id")
-        urlRequest.setValue("server-fn:\(UUID().uuidString)", forHTTPHeaderField: "X-Server-Instance")
-        urlRequest.setValue(self.userAgent, forHTTPHeaderField: "User-Agent")
-        urlRequest.setValue(self.baseURL.absoluteString, forHTTPHeaderField: "Origin")
-        urlRequest.setValue(serverRequest.referer.absoluteString, forHTTPHeaderField: "Referer")
-        urlRequest.setValue("text/javascript, application/json;q=0.9, */*;q=0.8", forHTTPHeaderField: "Accept")
-        if serverRequest.method.uppercased() != "GET",
-           let args = serverRequest.args
-        {
-            let body = try JSONSerialization.data(withJSONObject: args, options: [])
-            urlRequest.httpBody = body
-            urlRequest.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        }
+        let urlRequest = try serverRequest.urlRequest(cookieHeader: cookieHeader, timeout: timeout)
 
         let response: ProviderHTTPResponse
         do {
@@ -399,23 +363,6 @@ extension OpenCodeUsageFetcher {
             .parseSubscriptionJSON(text: text, now: now)
         else { return nil }
         return OpenCodeUsageSnapshot(quota: quota)
-    }
-
-    private static func serverRequestURL(serverID: String, args: [Any]?, method: String) -> URL {
-        guard method.uppercased() == "GET" else {
-            return self.serverURL
-        }
-
-        var components = URLComponents(url: self.serverURL, resolvingAgainstBaseURL: false)
-        var queryItems = [URLQueryItem(name: "id", value: serverID)]
-        if let args, !args.isEmpty,
-           let data = try? JSONSerialization.data(withJSONObject: args, options: []),
-           let encodedArgs = String(data: data, encoding: .utf8)
-        {
-            queryItems.append(URLQueryItem(name: "args", value: encodedArgs))
-        }
-        components?.queryItems = queryItems
-        return components?.url ?? self.serverURL
     }
 
     private static func logParseSummary(text: String) {
