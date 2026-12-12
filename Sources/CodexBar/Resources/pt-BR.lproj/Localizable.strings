@@ -2674,3 +2674,5 @@
 "Mistral's billing API did not return usable allowances." = "A API de faturamento do Mistral não retornou cotas utilizáveis.";
 "Could not reach the Mistral billing API." = "Não foi possível acessar a API de faturamento do Mistral.";
 "Mistral billing budget request failed." = "A solicitação do orçamento de faturamento do Mistral falhou.";
+"Grok Bot: %@ charged · %d request (%@)" = "Grok Bot: %1$@ cobrados · %2$d solicitação (%3$@)";
+"Grok Bot: %@ charged · %d requests (%@)" = "Grok Bot: %1$@ cobrados · %2$d solicitações (%3$@)";

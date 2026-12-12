@@ -2650,3 +2650,5 @@
 "Mistral's billing API did not return usable allowances." = "Mistral 計費 API 未傳回可用配額。";
 "Could not reach the Mistral billing API." = "無法連線至 Mistral 計費 API。";
 "Mistral billing budget request failed." = "Mistral 計費預算請求失敗。";
+"Grok Bot: %@ charged · %d request (%@)" = "Grok Bot：%1$@ 已計費 · %2$d 次請求（%3$@）";
+"Grok Bot: %@ charged · %d requests (%@)" = "Grok Bot：%1$@ 已計費 · %2$d 次請求（%3$@）";

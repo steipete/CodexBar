@@ -13,6 +13,7 @@ enum CursorLocalJSONReader {
     struct Report {
         let daily: CostUsageDailyReport
         let meteredCostUSD: Double?
+        let grokBot: CursorGrokBotSpend?
         let isComplete: Bool
     }
 
@@ -48,6 +49,7 @@ enum CursorLocalJSONReader {
             daily: CursorUsageEventsFetcher.makeDailyReport(
                 from: events, calendar: calendar, modelsDevCatalog: modelsDevCatalog),
             meteredCostUSD: isComplete ? CursorUsageEventsFetcher.meteredCostUSD(from: events) : nil,
+            grokBot: isComplete ? CursorUsageEventsFetcher.grokBotSpend(from: events) : nil,
             isComplete: isComplete))
     }
 

@@ -22,6 +22,14 @@ On macOS, fresh installs use `/Applications/Grok Build.app`; apps updated in pla
 [Grok Build's deployment guide](https://docs.grok.com/build/agents-window/enterprise/deployment-patterns).
 References to Cursor.app local authentication below describe the shared local data, not a required bundle path.
 
+The opt-in cost summary also shows Grok Bot charged spend and request counts from the existing
+`/api/dashboard/get-filtered-usage-events` response (or the local Tokscale JSON cache). Grok Bot events do not
+need token counts: included requests remain visible at $0.00, and no token usage or API-rate price is invented.
+This breakdown is already included in Cursor-metered spend when that total is available; do not add the two.
+If any Grok Bot event omits its charged amount, the breakdown is unavailable. An independently known Grok Bot
+breakdown remains visible when another event leaves the overall metered total unknown. CLI JSON exposes it as
+`cursorGrokBot: {chargedUSD, requests}`.
+
 The opt-in **Frontmost provider app** merged-icon source recognizes either app through that production bundle identifier when Grok Build is enabled. It changes only the collapsed icon, preserving menu and account selection.
 
 Cursor can reuse Cursor.app's local session or a cursor.com browser session. On macOS, automatic mode prefers a usable

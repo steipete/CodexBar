@@ -698,15 +698,18 @@ public struct CursorCostReport: Sendable {
     public let daily: CostUsageDailyReport
     public let meteredCostUSD: Double?
     public let credentialScopeFingerprint: String
+    public let grokBot: CursorGrokBotSpend?
 
     public init(
         daily: CostUsageDailyReport,
         meteredCostUSD: Double?,
-        credentialScopeFingerprint: String)
+        credentialScopeFingerprint: String,
+        grokBot: CursorGrokBotSpend? = nil)
     {
         self.daily = daily
         self.meteredCostUSD = meteredCostUSD
         self.credentialScopeFingerprint = credentialScopeFingerprint
+        self.grokBot = grokBot
     }
 }
 
@@ -874,7 +877,8 @@ public struct CursorStatusProbe: Sendable {
             return CursorCostReport(
                 daily: result.daily,
                 meteredCostUSD: result.meteredCostUSD,
-                credentialScopeFingerprint: CookieHeaderCache.credentialFingerprint(cookieHeader))
+                credentialScopeFingerprint: CookieHeaderCache.credentialFingerprint(cookieHeader),
+                grokBot: result.grokBot)
         }
     }
     #endif

@@ -254,12 +254,18 @@ extension CodexBarCLI {
             let amount = UsageFormatter.currencyString($0, currencyCode: snapshot.currencyCode)
             return "Grok Build-metered: \(amount) (\(historyLabel.lowercased()))"
         }
+        let grokBotLine: String? = snapshot.cursorGrokBot.map { spend in
+            let amount = UsageFormatter.currencyString(spend.chargedUSD, currencyCode: snapshot.currencyCode)
+            let noun = spend.requests == 1 ? "request" : "requests"
+            return "Grok Bot: \(amount) charged · \(spend.requests) \(noun) (\(historyLabel.lowercased()))"
+        }
 
         var lines: [String?] = [
             header,
             todayLine + (todayIncomplete > 0 ? " · Incomplete" : ""),
             monthLine + (incomplete > 0 ? " · Incomplete" : ""),
             meteredLine,
+            grokBotLine,
         ]
         lines.append(contentsOf: notices)
         lines.append(historyNotice)
@@ -730,10 +736,12 @@ extension CodexBarCLI {
             last30DaysTokens: last30Days?.tokens,
             last30DaysCostUSD: last30Days?.costUSD,
             meteredCostUSD: snapshot?.meteredCostUSD,
+            cursorGrokBot: snapshot?.cursorGrokBot,
             daily: daily,
             projects: projects,
             totals: snapshot.flatMap { Self.costTotals($0, calendar: calendar) },
-            provenance: summary?.provenance.rawValue,
+            provenance: snapshot?.cursorGrokBot == nil
+                ? summary?.provenance.rawValue : snapshot?.costProvenance.rawValue,
             coverage: summary?.coverage,
             error: error.map { Self.makeErrorPayload($0) },
             incompleteRequestCount: snapshot
@@ -1029,6 +1037,7 @@ struct CostPayload: Encodable, Sendable {
     let last30DaysTokens: Int?
     let last30DaysCostUSD: Double?
     let meteredCostUSD: Double?
+    let cursorGrokBot: CursorGrokBotSpend?
     let daily: [CostDailyEntryPayload]
     let projects: [CostProjectPayload]
     let totals: CostTotalsPayload?
@@ -1050,6 +1059,7 @@ struct CostPayload: Encodable, Sendable {
         last30DaysTokens: Int?,
         last30DaysCostUSD: Double?,
         meteredCostUSD: Double? = nil,
+        cursorGrokBot: CursorGrokBotSpend? = nil,
         daily: [CostDailyEntryPayload],
         projects: [CostProjectPayload] = [],
         totals: CostTotalsPayload?,
@@ -1074,6 +1084,7 @@ struct CostPayload: Encodable, Sendable {
         self.last30DaysTokens = last30DaysTokens
         self.last30DaysCostUSD = last30DaysCostUSD
         self.meteredCostUSD = meteredCostUSD
+        self.cursorGrokBot = cursorGrokBot
         self.daily = daily
         self.projects = projects
         self.totals = totals
