@@ -75,35 +75,16 @@ struct ClaudeExtraWindowQuotaWarningTests {
         #expect(routines?.event.windowDisplayLabel == "Daily Routines")
 
         // Each window keeps independent fired-threshold state instead of clobbering the shared weekly key.
-        let fableKey = UsageStore.QuotaWarningStateKey(
-            provider: .claude,
-            window: .weekly,
-            accountDiscriminator: nil,
-            windowID: "claude-weekly-scoped-fable")
-        let routinesKey = UsageStore.QuotaWarningStateKey(
-            provider: .claude,
-            window: .weekly,
-            accountDiscriminator: nil,
-            windowID: "claude-routines")
+        let fableKey = Self.warningKey("claude-weekly-scoped-fable")
+        let routinesKey = Self.warningKey("claude-routines")
         #expect(store.quotaWarningState[fableKey]?.firedThresholds.contains(50) == true)
         #expect(store.quotaWarningState[routinesKey]?.firedThresholds.contains(50) == true)
     }
 
     @Test
     func `antigravity summary extra windows do not trigger the claude extra-window lane`() {
-        let settings = self.makeSettings(suiteName: "ClaudeExtraWindowQuotaWarningTests-antigravity-guard")
-        settings.refreshFrequency = .manual
-        settings.statusChecksEnabled = false
-        settings.quotaWarningNotificationsEnabled = true
-        settings.quotaWarningThresholds = [50, 20]
-        settings.setQuotaWarningWindowEnabled(.weekly, enabled: true)
-
-        let notifier = SessionQuotaNotifierSpy()
-        let store = UsageStore(
-            fetcher: UsageFetcher(),
-            browserDetection: BrowserDetection(cacheTTL: 0),
-            settings: settings,
-            sessionQuotaNotifier: notifier)
+        let (_, store, notifier) = self.makeFixture(
+            suiteName: "ClaudeExtraWindowQuotaWarningTests-antigravity-guard", thresholds: [50, 20])
 
         func snapshot(used: Double) -> UsageSnapshot {
             UsageSnapshot(
@@ -129,19 +110,8 @@ struct ClaudeExtraWindowQuotaWarningTests {
 
     @Test
     func `claude scoped weekly window refires after recovering above threshold`() {
-        let settings = self.makeSettings(suiteName: "ClaudeExtraWindowQuotaWarningTests-refire")
-        settings.refreshFrequency = .manual
-        settings.statusChecksEnabled = false
-        settings.quotaWarningNotificationsEnabled = true
-        settings.quotaWarningThresholds = [50]
-        settings.setQuotaWarningWindowEnabled(.weekly, enabled: true)
-
-        let notifier = SessionQuotaNotifierSpy()
-        let store = UsageStore(
-            fetcher: UsageFetcher(),
-            browserDetection: BrowserDetection(cacheTTL: 0),
-            settings: settings,
-            sessionQuotaNotifier: notifier)
+        let (_, store, notifier) = self.makeFixture(
+            suiteName: "ClaudeExtraWindowQuotaWarningTests-refire")
 
         // 60% remaining -> 45% (fires 50) -> 60% (clears 50) -> 45% (refires 50).
         store.handleQuotaWarningTransitions(
@@ -159,34 +129,15 @@ struct ClaudeExtraWindowQuotaWarningTests {
 
     @Test
     func `claude extra-window fired state is pruned when a window disappears but others remain`() {
-        let settings = self.makeSettings(suiteName: "ClaudeExtraWindowQuotaWarningTests-prune")
-        settings.refreshFrequency = .manual
-        settings.statusChecksEnabled = false
-        settings.quotaWarningNotificationsEnabled = true
-        settings.quotaWarningThresholds = [50]
-        settings.setQuotaWarningWindowEnabled(.weekly, enabled: true)
-
-        let notifier = SessionQuotaNotifierSpy()
-        let store = UsageStore(
-            fetcher: UsageFetcher(),
-            browserDetection: BrowserDetection(cacheTTL: 0),
-            settings: settings,
-            sessionQuotaNotifier: notifier)
+        let (_, store, notifier) = self.makeFixture(
+            suiteName: "ClaudeExtraWindowQuotaWarningTests-prune")
 
         store.handleQuotaWarningTransitions(
             provider: .claude, snapshot: self.claudeExtraWindowSnapshot(fableUsed: 40, routinesUsed: 40))
         store.handleQuotaWarningTransitions(
             provider: .claude, snapshot: self.claudeExtraWindowSnapshot(fableUsed: 55, routinesUsed: 55))
-        let fableKey = UsageStore.QuotaWarningStateKey(
-            provider: .claude,
-            window: .weekly,
-            accountDiscriminator: nil,
-            windowID: "claude-weekly-scoped-fable")
-        let routinesKey = UsageStore.QuotaWarningStateKey(
-            provider: .claude,
-            window: .weekly,
-            accountDiscriminator: nil,
-            windowID: "claude-routines")
+        let fableKey = Self.warningKey("claude-weekly-scoped-fable")
+        let routinesKey = Self.warningKey("claude-routines")
         #expect(store.quotaWarningState[fableKey] != nil)
         #expect(store.quotaWarningState[routinesKey] != nil)
 
@@ -200,19 +151,8 @@ struct ClaudeExtraWindowQuotaWarningTests {
 
     @Test
     func `claude extra-window reconciliation preserves sibling account state`() {
-        let settings = self.makeSettings(suiteName: "ClaudeExtraWindowQuotaWarningTests-account-prune")
-        settings.refreshFrequency = .manual
-        settings.statusChecksEnabled = false
-        settings.quotaWarningNotificationsEnabled = true
-        settings.quotaWarningThresholds = [50]
-        settings.setQuotaWarningWindowEnabled(.weekly, enabled: true)
-
-        let notifier = SessionQuotaNotifierSpy()
-        let store = UsageStore(
-            fetcher: UsageFetcher(),
-            browserDetection: BrowserDetection(cacheTTL: 0),
-            settings: settings,
-            sessionQuotaNotifier: notifier)
+        let (_, store, notifier) = self.makeFixture(
+            suiteName: "ClaudeExtraWindowQuotaWarningTests-account-prune")
 
         store.handleQuotaWarningTransitions(
             provider: .claude,
@@ -222,11 +162,7 @@ struct ClaudeExtraWindowQuotaWarningTests {
             provider: .claude,
             snapshot: self.claudeExtraWindowSnapshot(fableUsed: 55, routinesUsed: nil),
             accountDiscriminator: "account-a")
-        let accountAFableKey = UsageStore.QuotaWarningStateKey(
-            provider: .claude,
-            window: .weekly,
-            accountDiscriminator: "account-a",
-            windowID: "claude-weekly-scoped-fable")
+        let accountAFableKey = Self.warningKey("claude-weekly-scoped-fable", account: "account-a")
         #expect(store.quotaWarningState[accountAFableKey] != nil)
 
         store.handleQuotaWarningTransitions(
@@ -247,19 +183,8 @@ struct ClaudeExtraWindowQuotaWarningTests {
 
     @Test
     func `disabling weekly warnings clears all account-scoped claude extra-window state`() {
-        let settings = self.makeSettings(suiteName: "ClaudeExtraWindowQuotaWarningTests-disable")
-        settings.refreshFrequency = .manual
-        settings.statusChecksEnabled = false
-        settings.quotaWarningNotificationsEnabled = true
-        settings.quotaWarningThresholds = [50]
-        settings.setQuotaWarningWindowEnabled(.weekly, enabled: true)
-
-        let notifier = SessionQuotaNotifierSpy()
-        let store = UsageStore(
-            fetcher: UsageFetcher(),
-            browserDetection: BrowserDetection(cacheTTL: 0),
-            settings: settings,
-            sessionQuotaNotifier: notifier)
+        let (settings, store, notifier) = self.makeFixture(
+            suiteName: "ClaudeExtraWindowQuotaWarningTests-disable")
 
         let accountIDs = ["account-a", "account-b"]
         for accountID in accountIDs {
@@ -270,16 +195,8 @@ struct ClaudeExtraWindowQuotaWarningTests {
         }
         let seededKeys = accountIDs.flatMap { accountID in
             [
-                UsageStore.QuotaWarningStateKey(
-                    provider: .claude,
-                    window: .weekly,
-                    accountDiscriminator: accountID,
-                    windowID: "claude-weekly-scoped-fable"),
-                UsageStore.QuotaWarningStateKey(
-                    provider: .claude,
-                    window: .weekly,
-                    accountDiscriminator: accountID,
-                    windowID: "claude-routines"),
+                Self.warningKey("claude-weekly-scoped-fable", account: accountID),
+                Self.warningKey("claude-routines", account: accountID),
             ]
         }
         #expect(seededKeys.allSatisfy { store.quotaWarningState[$0] != nil })
@@ -294,19 +211,8 @@ struct ClaudeExtraWindowQuotaWarningTests {
 
     @Test
     func `claude extra-window state survives a transient extras miss without re-posting`() {
-        let settings = self.makeSettings(suiteName: "ClaudeExtraWindowQuotaWarningTests-transient-miss")
-        settings.refreshFrequency = .manual
-        settings.statusChecksEnabled = false
-        settings.quotaWarningNotificationsEnabled = true
-        settings.quotaWarningThresholds = [50]
-        settings.setQuotaWarningWindowEnabled(.weekly, enabled: true)
-
-        let notifier = SessionQuotaNotifierSpy()
-        let store = UsageStore(
-            fetcher: UsageFetcher(),
-            browserDetection: BrowserDetection(cacheTTL: 0),
-            settings: settings,
-            sessionQuotaNotifier: notifier)
+        let (_, store, notifier) = self.makeFixture(
+            suiteName: "ClaudeExtraWindowQuotaWarningTests-transient-miss")
 
         // Fable crosses 50% and warns once.
         store.handleQuotaWarningTransitions(
@@ -314,11 +220,7 @@ struct ClaudeExtraWindowQuotaWarningTests {
         store.handleQuotaWarningTransitions(
             provider: .claude, snapshot: self.claudeExtraWindowSnapshot(fableUsed: 55, routinesUsed: nil))
         #expect(notifier.quotaWarningPosts.count == 1)
-        let fableKey = UsageStore.QuotaWarningStateKey(
-            provider: .claude,
-            window: .weekly,
-            accountDiscriminator: nil,
-            windowID: "claude-weekly-scoped-fable")
+        let fableKey = Self.warningKey("claude-weekly-scoped-fable")
 
         // A failed web-extras fetch delivers nil extras while the main snapshot is intact. The fired
         // state must persist so the warning is not re-posted when extras recover.
@@ -330,6 +232,33 @@ struct ClaudeExtraWindowQuotaWarningTests {
         store.handleQuotaWarningTransitions(
             provider: .claude, snapshot: self.claudeExtraWindowSnapshot(fableUsed: 55, routinesUsed: nil))
         #expect(notifier.quotaWarningPosts.count == 1)
+    }
+
+    private func makeFixture(
+        suiteName: String,
+        thresholds: [Int] = [50]) -> (SettingsStore, UsageStore, SessionQuotaNotifierSpy)
+    {
+        let settings = self.makeSettings(suiteName: suiteName)
+        settings.refreshFrequency = .manual
+        settings.statusChecksEnabled = false
+        settings.quotaWarningNotificationsEnabled = true
+        settings.quotaWarningThresholds = thresholds
+        settings.setQuotaWarningWindowEnabled(.weekly, enabled: true)
+        let notifier = SessionQuotaNotifierSpy()
+        let store = UsageStore(
+            fetcher: UsageFetcher(),
+            browserDetection: BrowserDetection(cacheTTL: 0),
+            settings: settings,
+            sessionQuotaNotifier: notifier)
+        return (settings, store, notifier)
+    }
+
+    private static func warningKey(_ id: String, account: String? = nil) -> UsageStore.QuotaWarningStateKey {
+        UsageStore.QuotaWarningStateKey(
+            provider: .claude,
+            window: .weekly,
+            accountDiscriminator: account,
+            windowID: id)
     }
 
     private func claudeExtraWindowSnapshot(fableUsed: Double?, routinesUsed: Double?) -> UsageSnapshot {

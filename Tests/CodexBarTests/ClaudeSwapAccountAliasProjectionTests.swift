@@ -59,38 +59,24 @@ struct ClaudeSwapAccountAliasProjectionTests {
         ])
     }
 
-    @Test
-    func `appends account ordinal when shared emails also share an organization name`() {
+    @Test(arguments: ["shared@example.com", "Shared@example.com"])
+    func `shared mailbox and organization require slot ordinals regardless of email case`(firstEmail: String) {
         let snapshots = ClaudeSwapAccountProjection.accountSnapshots(
             from: self.list(
-                self.row(number: 1, email: "shared@example.com", organizationName: "Sendbird"),
+                self.row(number: 1, email: firstEmail, organizationName: "Sendbird"),
                 self.row(number: 4, email: "shared@example.com", organizationName: "Sendbird", active: true)),
             now: self.now)
 
         #expect(snapshots.map(\.displayLabel) == [
             "shared@example.com · Sendbird · Account 4",
-            "shared@example.com · Sendbird · Account 1",
+            "\(firstEmail) · Sendbird · Account 1",
         ])
         #expect(snapshots.map(\.id.opaqueID) == ["4", "1"])
         #expect(snapshots.map { $0.snapshot?.identity?.accountEmail } == [
             "shared@example.com",
-            "shared@example.com",
+            firstEmail,
         ])
         #expect(snapshots.map { $0.snapshot?.identity?.accountOrganization } == [nil, nil])
-    }
-
-    @Test
-    func `appends account ordinal when same-mailbox emails differ only by case`() {
-        let snapshots = ClaudeSwapAccountProjection.accountSnapshots(
-            from: self.list(
-                self.row(number: 1, email: "Shared@example.com", organizationName: "Sendbird"),
-                self.row(number: 4, email: "shared@example.com", organizationName: "Sendbird", active: true)),
-            now: self.now)
-
-        #expect(snapshots.map(\.displayLabel) == [
-            "shared@example.com · Sendbird · Account 4",
-            "Shared@example.com · Sendbird · Account 1",
-        ])
     }
 
     @Test

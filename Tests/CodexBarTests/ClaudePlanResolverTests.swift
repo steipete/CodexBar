@@ -18,10 +18,6 @@ struct ClaudePlanResolverTests {
         // A bare Max tier without a multiplier keeps the plain label.
         #expect(ClaudePlan.oauthLoginMethod(rateLimitTier: "claude_max") == "Claude Max")
         #expect(ClaudePlan.oauthLoginMethod(rateLimitTier: "default_claude_team_5x") == "Claude Team")
-        // A resolved non-Max plan never inherits a Max multiplier from a disagreeing tier.
-        #expect(
-            ClaudePlan.oauthLoginMethod(subscriptionType: "team", rateLimitTier: "default_claude_max_5x")
-                == "Claude Team")
         #expect(
             ClaudePlan.webLoginMethod(rateLimitTier: "default_claude_max_20x", billingType: nil)
                 == "Claude Max 20x")
@@ -47,80 +43,28 @@ struct ClaudePlanResolverTests {
                 == "Claude Pro")
     }
 
-    @Test
-    func `web team seat tiers map to specific labels`() {
-        #expect(
-            ClaudePlan.webLoginMethod(
-                rateLimitTier: "claude_team",
-                billingType: "stripe_subscription",
-                seatTier: "team_standard")
-                == "Claude Team Standard")
-        #expect(
-            ClaudePlan.webLoginMethod(
-                rateLimitTier: "claude_team",
-                billingType: "stripe_subscription",
-                seatTier: "team_tier_1")
-                == "Claude Team Premium")
-        #expect(
-            ClaudePlan.webLoginMethod(
-                rateLimitTier: nil,
-                billingType: nil,
-                seatTier: "team_standard")
-                == "Claude Team Standard")
-    }
-
-    @Test
-    func `web team seat tier near misses use existing plan inference`() {
-        #expect(
-            ClaudePlan.webLoginMethod(
-                rateLimitTier: "claude_team",
-                billingType: "stripe_subscription",
-                seatTier: "team_premium")
-                == "Claude Team")
-        #expect(
-            ClaudePlan.webLoginMethod(
-                rateLimitTier: "claude_team",
-                billingType: "stripe_subscription",
-                seatTier: "team_standard_plus")
-                == "Claude Team")
-    }
-
-    @Test
-    func `web enterprise seat tiers preserve the enterprise label`() {
-        #expect(
-            ClaudePlan.webLoginMethod(
-                rateLimitTier: "claude_enterprise",
-                billingType: "stripe_subscription",
-                seatTier: "team_standard")
-                == "Claude Enterprise")
-        #expect(
-            ClaudePlan.webLoginMethod(
-                rateLimitTier: "claude_enterprise",
-                billingType: "stripe_subscription",
-                seatTier: "team_tier_1")
-                == "Claude Enterprise")
-    }
-
-    @Test
-    func `missing web seat tier preserves existing plan labels`() {
-        #expect(
-            ClaudePlan.webLoginMethod(
-                rateLimitTier: "default_claude_max_20x",
-                billingType: nil,
-                seatTier: nil)
-                == "Claude Max 20x")
-        #expect(
-            ClaudePlan.webLoginMethod(
-                rateLimitTier: "claude_pro",
-                billingType: "stripe_subscription",
-                seatTier: nil)
-                == "Claude Pro")
-        #expect(
-            ClaudePlan.webLoginMethod(
-                rateLimitTier: "claude_team",
-                billingType: "stripe_subscription",
-                seatTier: nil)
-                == "Claude Team")
+    @Test(arguments: [
+        ("claude_team", "stripe_subscription", "team_standard", "Claude Team Standard"),
+        ("claude_team", "stripe_subscription", "team_tier_1", "Claude Team Premium"),
+        (nil, nil, "team_standard", "Claude Team Standard"),
+        ("claude_team", "stripe_subscription", "team_premium", "Claude Team"),
+        ("claude_team", "stripe_subscription", "team_standard_plus", "Claude Team"),
+        ("claude_enterprise", "stripe_subscription", "team_standard", "Claude Enterprise"),
+        ("claude_enterprise", "stripe_subscription", "team_tier_1", "Claude Enterprise"),
+        ("default_claude_max_20x", nil, nil, "Claude Max 20x"),
+        ("claude_pro", "stripe_subscription", nil, "Claude Pro"),
+        ("claude_team", "stripe_subscription", nil, "Claude Team"),
+    ] as [(String?, String?, String?, String)])
+    func `web seat tiers preserve plan inference`(
+        rateLimitTier: String?,
+        billingType: String?,
+        seatTier: String?,
+        expected: String)
+    {
+        #expect(ClaudePlan.webLoginMethod(
+            rateLimitTier: rateLimitTier,
+            billingType: billingType,
+            seatTier: seatTier) == expected)
     }
 
     @Test

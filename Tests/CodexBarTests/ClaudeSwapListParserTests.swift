@@ -323,54 +323,30 @@ struct ClaudeSwapListParserTests {
         }
     }
 
-    @Test
-    func `rejects rows with missing required fields`() throws {
+    @Test(arguments: [
+        #"{"email":"a@b.c","active":true,"usageStatus":"ok"}"#,
+        #"{"number":1,"email":"a@b.c","usageStatus":"ok"}"#,
+        #"{"number":1,"email":"a@b.c","active":true}"#,
+    ])
+    func `rejects rows with missing required fields`(row: String) {
         #expect(throws: (any Error).self) {
             try self.parse("""
-            {"schemaVersion": 1, "activeAccountNumber": 1, "accounts": [
-              {"email": "a@b.c", "active": true, "usageStatus": "ok"}
-            ]}
-            """)
-        }
-        #expect(throws: (any Error).self) {
-            try self.parse("""
-            {"schemaVersion": 1, "activeAccountNumber": 1, "accounts": [
-              {"number": 1, "email": "a@b.c", "usageStatus": "ok"}
-            ]}
-            """)
-        }
-        #expect(throws: (any Error).self) {
-            try self.parse("""
-            {"schemaVersion": 1, "activeAccountNumber": 1, "accounts": [
-              {"number": 1, "email": "a@b.c", "active": true}
-            ]}
+            {"schemaVersion": 1, "activeAccountNumber": 1, "accounts": [\(row)]}
             """)
         }
     }
 
-    @Test
-    func `rejects invalid percentages and timestamps`() throws {
+    @Test(arguments: [
+        #"{"pct":"not-a-number"}"#,
+        #"{"pct":true}"#,
+        #"{"pct":10,"resetsAt":"yesterday-ish"}"#,
+    ])
+    func `rejects invalid percentages and timestamps`(window: String) {
         #expect(throws: (any Error).self) {
             try self.parse("""
             {"schemaVersion": 1, "activeAccountNumber": 1, "accounts": [
               {"number": 1, "email": "a@b.c", "active": true, "usageStatus": "ok",
-               "usage": {"fiveHour": {"pct": "not-a-number"}}}
-            ]}
-            """)
-        }
-        #expect(throws: (any Error).self) {
-            try self.parse("""
-            {"schemaVersion": 1, "activeAccountNumber": 1, "accounts": [
-              {"number": 1, "email": "a@b.c", "active": true, "usageStatus": "ok",
-               "usage": {"fiveHour": {"pct": true}}}
-            ]}
-            """)
-        }
-        #expect(throws: (any Error).self) {
-            try self.parse("""
-            {"schemaVersion": 1, "activeAccountNumber": 1, "accounts": [
-              {"number": 1, "email": "a@b.c", "active": true, "usageStatus": "ok",
-               "usage": {"fiveHour": {"pct": 10, "resetsAt": "yesterday-ish"}}}
+               "usage": {"fiveHour": \(window)}}
             ]}
             """)
         }
