@@ -77,7 +77,6 @@ struct CodexAppServerDaemonTests {
         let menu = MenuDescriptor.build(
             provider: .codex,
             store: container.usageStore,
-            settings: container.settings,
             account: AccountInfo(email: nil, plan: nil),
             codexAccountPromotionCoordinator: coordinator,
             updateReady: false)

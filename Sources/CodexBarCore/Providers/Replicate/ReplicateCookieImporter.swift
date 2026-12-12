@@ -6,14 +6,7 @@ import SweetCookieKit
 public enum ReplicateCookieImporter {
     private static let cookieClient = BrowserCookieClient()
 
-    public struct SessionInfo: Sendable {
-        public let cookies: [HTTPCookie]
-        public let sourceLabel: String
-
-        public var cookieHeader: String {
-            self.cookies.map { "\($0.name)=\($0.value)" }.joined(separator: "; ")
-        }
-    }
+    public typealias SessionInfo = BrowserCookieImportSupport.SessionInfo<ReplicateCookieImporter>
 
     static func hasSessionCookie(_ cookies: [HTTPCookie]) -> Bool {
         cookies.contains { $0.name == "sessionid" && !$0.value.isEmpty }

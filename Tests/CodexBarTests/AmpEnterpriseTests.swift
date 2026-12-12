@@ -26,34 +26,5 @@ struct AmpEnterpriseTests {
         #expect(mixed.primary?.usedPercent == 25)
         #expect(mixed.identity?.loginMethod == "Amp Free")
         #expect(mixed.detailRow(label: "Workspace example")?.value == "Enterprise")
-        guard let directory = ProcessInfo.processInfo.environment["CODEXBAR_AMP_ENTERPRISE_PROOF_DIR"] else { return }
-        for after in [false, true] {
-            let model = UsageMenuCardView.Model.make(.init(
-                provider: .amp,
-                metadata: AmpProviderDescriptor.descriptor.metadata,
-                snapshot: after ? usage : nil,
-                credits: nil,
-                creditsError: nil,
-                dashboardError: nil,
-                tokenSnapshot: nil,
-                tokenError: nil,
-                account: AccountInfo(email: nil, plan: after ? "Enterprise" : nil),
-                isRefreshing: false,
-                lastError: after ? nil : "Missing Amp usage data.",
-                usageBarsShowUsed: true,
-                resetTimeDisplayStyle: .absolute,
-                tokenCostUsageEnabled: false,
-                showOptionalCreditsAndExtraUsage: true,
-                hidePersonalInfo: true,
-                paceVisible: false,
-                now: usage.updatedAt))
-            let renderer = ImageRenderer(content: UsageMenuCardView(model: model, width: 380)
-                .environment(\.locale, Locale(identifier: "en_US_POSIX"))
-                .environment(\.colorScheme, .light).background(Color.white))
-            renderer.scale = 2
-            let bitmap = try NSBitmapImageRep(cgImage: #require(renderer.cgImage))
-            try #require(bitmap.representation(using: .png, properties: [:])).write(
-                to: URL(fileURLWithPath: directory).appendingPathComponent(after ? "amp-after.png" : "amp-before.png"))
-        }
     }
 }
