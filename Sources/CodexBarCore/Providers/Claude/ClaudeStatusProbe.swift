@@ -1210,6 +1210,10 @@ extension ClaudeStatusProbe {
     private static func normalizeResetInput(_ text: String?) -> (String, TimeZone?)? {
         guard var raw = text?.trimmingCharacters(in: .whitespacesAndNewlines), !raw.isEmpty else { return nil }
         raw = raw.replacingOccurrences(of: #"(?i)^resets?:?\s*"#, with: "", options: .regularExpression)
+        // Newer CLIs append window progress after the reset ("· day 1 of 7", "· 31m of 5h").
+        if let separator = raw.range(of: "·") {
+            raw = String(raw[..<separator.lowerBound])
+        }
         raw = raw.replacingOccurrences(of: " at ", with: " ", options: .caseInsensitive)
         raw = raw.replacingOccurrences(of: #"(?i)\b([A-Za-z]{3})(\d)"#, with: "$1 $2", options: .regularExpression)
         raw = raw.replacingOccurrences(of: #",(\d)"#, with: ", $1", options: .regularExpression)

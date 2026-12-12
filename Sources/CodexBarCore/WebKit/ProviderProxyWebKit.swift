@@ -13,7 +13,7 @@ extension ProviderNetworkProxy {
             self.configuredWebKitStores.add(store)
         }
         guard !store.proxyConfigurations.isEmpty else { return }
-        // WebRTC and older WebTransport implementations open direct sockets outside the data-store proxy.
+        // These APIs can open sockets or invoke OS services outside the data-store proxy.
         let selector = NSSelectorFromString("_features")
         let setter = NSSelectorFromString("_setEnabled:forFeature:")
         let getter = NSSelectorFromString("_isEnabledForFeature:")
@@ -30,9 +30,9 @@ extension ProviderNetworkProxy {
             preferences.method(for: getter),
             to:
             (@convention(c) (AnyObject, Selector, AnyObject) -> Bool).self)
-        for key in ["WebTransportEnabled", "PeerConnectionEnabled"] {
+        for key in ["WebTransportEnabled", "PeerConnectionEnabled", "WebAuthenticationEnabled"] {
             guard let feature = features.first(where: { $0.value(forKey: "key") as? String == key }) else {
-                // WebTransport is absent on older supported WebKit; WebRTC must always be restricted.
+                // WebTransport is absent on older supported WebKit; the other APIs must be restricted.
                 guard key == "WebTransportEnabled" else { throw ProviderProxyError.webKitProtectionUnavailable }
                 continue
             }

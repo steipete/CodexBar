@@ -25,28 +25,6 @@ struct ProviderNetworkProxyTests {
     }
 
     @Test
-    func `local proxy challenges cannot use the IDE certificate exception`() {
-        #expect(!LocalhostTrustPolicy.shouldAcceptServerTrust(
-            host: "localhost",
-            authenticationMethod: NSURLAuthenticationMethodServerTrust,
-            hasServerTrust: true,
-            isProxy: true,
-            usesConfiguredProxy: false))
-        #expect(!LocalhostTrustPolicy.shouldAcceptServerTrust(
-            host: "localhost",
-            authenticationMethod: NSURLAuthenticationMethodServerTrust,
-            hasServerTrust: true,
-            isProxy: false,
-            usesConfiguredProxy: true))
-        #expect(LocalhostTrustPolicy.shouldAcceptServerTrust(
-            host: "localhost",
-            authenticationMethod: NSURLAuthenticationMethodServerTrust,
-            hasServerTrust: true,
-            isProxy: false,
-            usesConfiguredProxy: false))
-    }
-
-    @Test
     func `proxy endpoint types disable direct failover and preserve session isolation`() throws {
         let baseConfiguration = CodexAuthenticatedHTTPTransport.makeConfiguration()
         let delegate = ProviderHTTPRedirectGuardDelegate()
@@ -267,7 +245,10 @@ struct ProviderNetworkProxyTests {
         #expect(!selection.allowsRedirect(from: local, to: remote))
         #expect(!selection.allowsRedirect(from: remote, to: local))
         #expect(selection.allowsRedirect(from: remote, to: remote.appendingPathComponent("next")))
-        let base = URLSession(configuration: .ephemeral, delegate: LocalhostSessionDelegate(), delegateQueue: nil)
+        let base = URLSession(
+            configuration: .ephemeral,
+            delegate: ProviderHTTPRedirectGuardDelegate(),
+            delegateQueue: nil)
         defer { base.invalidateAndCancel() }
         try ProviderNetworkProxy.$selectionForTesting.withValue(selection) {
             let direct = try ProviderNetworkProxy.session(for: URLRequest(url: local), copying: base)
@@ -283,22 +264,6 @@ struct ProviderNetworkProxyTests {
         #expect(!cli.allowsRedirect(from: URL(string: "http://fixture.invalid"), to: remote))
         #expect(!cli.allowsRedirect(from: URL(string: "https://direct.invalid"), to: remote))
         #expect(!cli.allowsRedirect(from: remote, to: URL(string: "https://direct.invalid")))
-    }
-
-    @Test
-    func `provider redirect delegates retain the proxy route guard`() async throws {
-        let source = try #require(URL(string: "https://localhost/usage"))
-        let destination = try #require(URL(string: "https://fixture.invalid/usage"))
-        let response = try #require(HTTPURLResponse(url: source, statusCode: 302, httpVersion: nil, headerFields: nil))
-        let session = URLSession(configuration: .ephemeral)
-        defer { session.invalidateAndCancel() }
-        let task = session.dataTask(with: source)
-        let delegate = LocalhostSessionDelegate()
-        await ProviderNetworkProxy.$selectionForTesting.withValue(.app("http://127.0.0.1:8080")) {
-            let result = await delegate.urlSession(
-                session, task: task, willPerformHTTPRedirection: response, newRequest: URLRequest(url: destination))
-            #expect(result == nil)
-        }
     }
 
     @Test
@@ -322,8 +287,9 @@ struct ProviderNetworkProxyTests {
     }
 
     @Test
-    func `WebKit rejects per scheme routes it cannot enforce`() {
+    func `WebKit rejects CLI routes it cannot enforce`() {
         for environment in [
+            ["NO_PROXY": "chatgpt.com"],
             ["http_proxy": "http://127.0.0.1:8080"],
             ["http_proxy": "http://127.0.0.1:8080", "https_proxy": "http://127.0.0.1:8081"],
         ] {
@@ -336,16 +302,13 @@ struct ProviderNetworkProxyTests {
     }
 
     @Test
-    func `WebKit global bypass ignores unused proxy endpoints`() throws {
-        try ProviderNetworkProxy.$selectionForTesting.withValue(.cli([
+    func `WebKit rejects global bypass without a supported direct route`() {
+        ProviderNetworkProxy.$selectionForTesting.withValue(.cli([
             "HTTPS_PROXY": "invalid://unused", "NO_PROXY": " * ",
         ])) {
-            let proxies = try #require(try ProviderNetworkProxy.webKitConfigurations())
-            var exclusions: [String] = []
-            if let proxy = proxies.first {
-                nw_proxy_config_enumerate_excluded_domains(proxy._nw) { exclusions.append(String(cString: $0)) }
+            #expect(throws: ProviderProxyError.self) {
+                try ProviderNetworkProxy.webKitConfigurations()
             }
-            #expect(exclusions == ["*"])
         }
     }
 
@@ -355,9 +318,11 @@ struct ProviderNetworkProxyTests {
         let features = try #require(
             WKPreferences.perform(NSSelectorFromString("_features"))?.takeUnretainedValue() as? [NSObject])
         let transports = features.filter {
-            ["WebTransportEnabled", "PeerConnectionEnabled"].contains($0.value(forKey: "key") as? String ?? "")
+            ["WebTransportEnabled", "PeerConnectionEnabled", "WebAuthenticationEnabled"]
+                .contains($0.value(forKey: "key") as? String ?? "")
         }
         #expect(transports.contains { $0.value(forKey: "key") as? String == "PeerConnectionEnabled" })
+        #expect(transports.contains { $0.value(forKey: "key") as? String == "WebAuthenticationEnabled" })
         let configuration = WKWebViewConfiguration()
         configuration.websiteDataStore = .nonPersistent()
         let preferences = configuration.preferences

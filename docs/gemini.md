@@ -171,6 +171,8 @@ codexbar usage --provider gemini --source web --json
   capture Terminal `gemini` OAuth output, so Terminal-only failures cannot activate the migration action.
 - Workspace and education Google accounts are outside the June 2026 consumer shutdown; keep using the
   Gemini provider. Antigravity remains the consumer replacement path for individual, AI Pro, and Ultra.
+- Antigravity quota now needs agy v1.5.22 or later with its own login, or a configured CLI statusLine snapshot;
+  the desktop app alone no longer supplies quota. See [Antigravity setup](antigravity.md).
 
 ## Key files
 - `Sources/CodexBarCore/Providers/Gemini/GeminiStatusProbe.swift`

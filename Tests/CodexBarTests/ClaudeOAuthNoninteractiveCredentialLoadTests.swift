@@ -13,7 +13,7 @@ struct ClaudeOAuthNoninteractiveCredentialLoadTests {
         mode: ClaudeOAuthKeychainPromptMode) async throws
     {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        let response = try Self.makeOAuthUsageResponse()
+        let response = try ClaudeFetcherTestFixture.oauthUsageResponse()
         let fetcher = ClaudeUsageFetcher(
             browserDetection: BrowserDetection(cacheTTL: 0),
             environment: ["HOME": root.path],
@@ -82,7 +82,7 @@ struct ClaudeOAuthNoninteractiveCredentialLoadTests {
 
         for interaction in [ProviderInteraction.background, .userInitiated] {
             let flags = FlagBox()
-            let usageResponse = try Self.makeOAuthUsageResponse()
+            let usageResponse = try ClaudeFetcherTestFixture.oauthUsageResponse()
             let fetcher = ClaudeUsageFetcher(
                 browserDetection: BrowserDetection(cacheTTL: 0),
                 environment: [:],
@@ -118,15 +118,5 @@ struct ClaudeOAuthNoninteractiveCredentialLoadTests {
 
             #expect(flags.values == [interaction == .userInitiated && mode != .never])
         }
-    }
-
-    private static func makeOAuthUsageResponse() throws -> OAuthUsageResponse {
-        let json = """
-        {
-          "five_hour": { "utilization": 7, "resets_at": "2025-12-23T16:00:00.000Z" },
-          "seven_day": { "utilization": 21, "resets_at": "2025-12-29T23:00:00.000Z" }
-        }
-        """
-        return try ClaudeOAuthUsageFetcher._decodeUsageResponseForTesting(Data(json.utf8))
     }
 }

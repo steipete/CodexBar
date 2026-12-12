@@ -66,7 +66,8 @@ public enum ProviderProxyError: LocalizedError {
             "This WebKit version cannot safely enforce the proxy. Update macOS before using the web dashboard."
         case .webKitRequiresMatchingProxies:
             "The web dashboard requires matching HTTP and HTTPS proxies. "
-                + "Use ALL_PROXY or matching http_proxy and https_proxy values."
+                + "Use ALL_PROXY or matching http_proxy and https_proxy values with host exclusions; "
+                + "NO_PROXY=* is unsupported. Unset NO_PROXY to use system defaults."
         }
     }
 }
@@ -247,17 +248,16 @@ public enum ProviderNetworkProxy {
         if selection.noProxy?.split(separator: ",").contains(where: {
             $0.trimmingCharacters(in: .whitespaces) == "*"
         }) == true {
-            // An empty override restores system proxies. Exclude every host from an unused endpoint instead.
-            var direct = ProxyConfiguration(httpCONNECTProxy: .hostPort(host: "127.0.0.1", port: 9))
-            direct.allowFailover = false
-            direct.excludedDomains = ["*"]
-            return [direct]
+            throw ProviderProxyError.webKitRequiresMatchingProxies
         }
         // A WebKit store has one route for every navigation and subresource, regardless of scheme.
         let http = try selection.configuredEndpoint(for: "http")
         let https = try selection.configuredEndpoint(for: "https")
         guard http == https else { throw ProviderProxyError.webKitRequiresMatchingProxies }
-        guard var proxy = https?.configuration else { return nil }
+        guard var proxy = https?.configuration else {
+            guard selection.noProxy == nil else { throw ProviderProxyError.webKitRequiresMatchingProxies }
+            return nil
+        }
         // Assign once: the Swift overlay getter can hide native exclusions, making += discard them.
         proxy.excludedDomains = self.localDestinations + (selection.noProxy?.split(separator: ",")
             .map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty } ?? [])

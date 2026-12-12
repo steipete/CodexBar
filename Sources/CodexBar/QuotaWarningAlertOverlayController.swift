@@ -57,34 +57,11 @@ final class QuotaWarningAlertOverlayController {
 
         let presentation = self.presentationState.present(title: title, message: message)
 
-        let frame = screen.frame
         let contentView = QuotaWarningAlertOverlayView(title: title, message: message)
             .allowsHitTesting(false)
-        let hostingView = NSHostingView(rootView: contentView.codexBarLocalized())
-        hostingView.wantsLayer = true
-        hostingView.layer?.backgroundColor = NSColor.clear.cgColor
-
-        let window = ClickThroughAlertPanel(
-            contentRect: frame,
-            styleMask: [.borderless, .nonactivatingPanel],
-            backing: .buffered,
-            defer: false,
-            screen: screen)
-        window.contentView = hostingView
-        window.level = .statusBar
-        window.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .ignoresCycle, .stationary]
-        window.backgroundColor = .clear
-        window.isOpaque = false
-        window.hasShadow = false
-        window.ignoresMouseEvents = true
-        window.acceptsMouseMovedEvents = false
-        window.isMovable = false
-        window.isReleasedWhenClosed = false
-        window.canHide = false
-        window.hidesOnDeactivate = false
-        window.becomesKeyOnlyIfNeeded = false
-        window.isExcludedFromWindowsMenu = true
-        window.setFrame(frame, display: false)
+        let window = ClickThroughOverlayPanel(
+            screen: screen,
+            contentView: NSHostingView(rootView: contentView.codexBarLocalized()))
         window.orderFrontRegardless()
         self.window = window
 
@@ -110,20 +87,6 @@ final class QuotaWarningAlertOverlayController {
         window.orderOut(nil)
         window.close()
         self.window = nil
-    }
-}
-
-private final class ClickThroughAlertPanel: NSPanel {
-    override var canBecomeKey: Bool {
-        false
-    }
-
-    override var canBecomeMain: Bool {
-        false
-    }
-
-    override var acceptsFirstResponder: Bool {
-        false
     }
 }
 

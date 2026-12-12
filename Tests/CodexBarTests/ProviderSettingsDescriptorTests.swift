@@ -489,7 +489,7 @@ struct ProviderSettingsDescriptorTests {
     }
 
     @Test
-    func `antigravity usage source picker clarifies local ide and agy`() throws {
+    func `antigravity uses documented CLI sources without OAuth login`() throws {
         let fixture = try self.makeSettingsFixture(suite: "ProviderSettingsDescriptorTests-antigravity-source")
         let context = fixture.settingsContext(provider: .antigravity)
 
@@ -497,11 +497,14 @@ struct ProviderSettingsDescriptorTests {
         let usagePicker = try #require(pickers.first(where: { $0.id == "antigravity-usage-source" }))
 
         #expect(usagePicker.options.map(\.title) == [
-            "Auto", "Google OAuth", "Local API / agy CLI", "CLI statusLine (local snapshot)",
+            "Auto", "CLI statusLine (local snapshot)",
         ])
         #expect(usagePicker.subtitle ==
-            "Auto skips agy reports without account identity for selected or injected Google accounts. " +
-            "Try Local API / agy CLI to use the local app or agy's signed-in account, which may differ.")
+            "Auto runs agy usage --json (v1.5.22 or later), then reads a configured statusLine snapshot, " +
+            "then counts offline conversations. Live quota follows agy’s own login; " +
+            "saved Google accounts are no longer used.")
+        #expect(!AntigravityProviderImplementation().supportsLoginFlow)
+        #expect(AntigravityProviderImplementation().settingsActions(context: context).isEmpty)
         fixture.settings.antigravityUsageDataSource = .statusline
         #expect(fixture.settings.antigravityUsageDataSource == .statusline)
         #expect(AntigravityProviderImplementation().settingsActions(context: context).isEmpty)
@@ -513,7 +516,11 @@ struct ProviderSettingsDescriptorTests {
                 subtitle: "Auto tries Antigravity app, agy CLI, then IDE; " +
                     "OAuth follows for selected or signed-in accounts.",
                 binding: usagePicker.binding,
-                options: usagePicker.options,
+                options: [
+                    .init(id: "auto", title: "Auto"), .init(id: "oauth", title: "Google OAuth"),
+                    .init(id: "cli", title: "Local API / agy CLI"),
+                    .init(id: "statusline", title: "CLI statusLine (local snapshot)"),
+                ],
                 isVisible: nil,
                 onChange: nil)
             try self.captureAntigravitySourcePicker(previous, directory: directory + "/before")

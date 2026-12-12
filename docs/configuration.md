@@ -350,7 +350,8 @@ The shared session factory covers provider requests, including isolated Codex OA
 plugin cookie sessions, plus WebKit dashboard and credit-purchase windows. It preserves redirect, cookie and account isolation.
 HTTP and HTTPS proxies must support CONNECT. For remote destinations, an invalid, unreachable, or refusing
 proxy fails with a clear proxy error and never retries directly. Proxy TLS and proxied origins use normal
-certificate verification. Proxied WebKit views disable WebRTC and WebTransport, whose direct sockets can bypass the data-store proxy.
+certificate verification. Proxied WebKit views disable WebRTC, WebTransport, and WebAuthn because their direct
+sockets or OS services can bypass the data-store proxy. Passkey sign-in is unavailable in these embedded views.
 DNS resolution, including speculative lookups on some WebKit versions, remains managed by macOS.
 
 Local destinations connect directly by design: `localhost`, `127.0.0.0/8`, `::1`, link-local addresses
@@ -360,7 +361,10 @@ proxy or direct route are refused instead of reusing the wrong route.
 
 The CLI uses proxy environment variables instead of the app preference; see [HTTP proxies](cli.md#http-proxies).
 Its optional WebKit dashboard source requires matching HTTP and HTTPS proxy routes; use `ALL_PROXY` or matching
-scheme-specific variables. Incompatible routes fail before loading the dashboard.
+scheme-specific variables. Host-specific `NO_PROXY` exclusions require an explicit matching proxy route too;
+`NO_PROXY` alone is rejected before navigation because WebKit cannot apply it over system proxy settings.
+Incompatible routes and `NO_PROXY=*` fail before loading the dashboard; WebKit has no supported match-all direct
+override. URLSession requests still honor the global bypass.
 Linux FoundationNetworking uses the installed libcurl's native proxy handling. CodexBar does not rewrite
 the environment. Provider subprocesses (including Claude, Codex, and agy) inherit the caller's environment;
 the app setting does not configure those CLIs. External browsers and Sparkle keep their own networking settings.
@@ -406,7 +410,7 @@ and notification windows; sound, on-screen alerts and threshold markers; pace vi
 and tick appearance; usage/reset display; local cost display, comparisons and summary style; privacy,
 blink/confetti effects, highest-usage selection, optional credits/extra usage, changelog links, currency
 and alphabetical provider sorting. JSON keys match the `SyncedPreferences` fields. It additionally includes
-`limitResetNotificationsEnabled`, `upcomingResetNotificationsEnabled`, `mergeIcons`, `mergeIconsStacked`, `switcherShowsIcons`,
+`limitResetNotificationsEnabled`, `upcomingResetNotificationsEnabled`, `mergeIcons`, `mergedIconDisplayStyle`, `switcherShowsIcons`,
 `mergedOverviewLayout`,
 `mergedOverviewSelectedProviders`, and `switcherShortcuts`. An overview selection is applied intentionally
 to the receiving Mac's active providers, including an empty selection. `weeklyProgressWorkDays: null`
@@ -444,6 +448,8 @@ The **Layout** editor applies only to **Icon & percent**. With **Critters** or *
 The layout editor includes an optional **Tokens / min** value token (for example `49M/min`) using the provider’s latest reported complete minute. OpenAI supplies it through the **Tokens per minute** provider setting. It uses the same unavailable placeholder as other value tokens when no throughput is available. The optional **Tokens / min graph** token shows the last hour as a compact graph, using the maximum minute in each column and excluding minutes that are still reporting. Drag either token into your layout to enable it; default layouts include neither. The graph uses the status item’s own provider data and the standard unavailable placeholder when there are no reported minutes.
 
 Switching from **Icon & percent** back to **Meters** or **Critters** redraws the selected style immediately, even when usage has not changed.
+
+With **Merge icons** and **Icon & percent**, select **2×2** under **Combined icon** to display the first four enabled built-in providers in display order. The first two fill the left column from top to bottom. The third starts the right column, and the fourth sits beneath it. Clicking the icon opens the full merged menu.
 
 Custom two-line layouts show a single leading provider icon at full size beside both text rows, including when colored by provider. Merged-provider rows, multiple icons, icon-only rows, and high-contrast mode retain inline icons.
 An empty secondary meter keeps the same height and position as a populated meter. The compact lower lane is reserved for layouts showing a taller credits meter.
