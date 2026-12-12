@@ -884,8 +884,8 @@ extension CostUsageScannerCodexPriorityCursorTests {
         #expect(!turns.keys.contains("turn-stale"))
     }
 
-    @Test
-    func `losing distributed anchor quorum forces a full rescan`() throws {
+    @Test(arguments: [false, true])
+    func `missing distributed quorum or legacy anchor forces a full rescan`(legacyAnchor: Bool) throws {
         let env = try CostUsageTestEnvironment()
         defer { env.cleanup() }
         let dbURL = env.root.appendingPathComponent("logs_2.sqlite")
@@ -903,15 +903,16 @@ extension CostUsageScannerCodexPriorityCursorTests {
         try CostUsageScannerCodexPriorityTests.insertTestLogs(dbURL: dbURL, rows: rows)
 
         _ = CostUsageScanner.codexPriorityTurns(databaseURL: dbURL)
-        let persisted = try #require(CostUsageScanner.codexPriorityTurnsPersistedCursor(databaseURL: dbURL))
+        var persisted = try #require(CostUsageScanner.codexPriorityTurnsPersistedCursor(databaseURL: dbURL))
         #expect(persisted.anchors?.map(\.rowID) == [2, 4, 6, 8])
+        if legacyAnchor { persisted.anchors = nil }
 
         CostUsageScanner._test_resetCodexPriorityTurnsMemo(forPath: dbURL.path)
         try Self.updateTestLog(
             dbURL: dbURL,
             rowID: 1,
             body: Self.priorityRequestBody(threadID: "thread-x", turnID: "turn-x"))
-        try Self.deleteTestLogs(dbURL: dbURL, rowIDs: [2, 4, 6])
+        try Self.deleteTestLogs(dbURL: dbURL, rowIDs: legacyAnchor ? [persisted.anchorRowID] : [2, 4, 6])
         try CostUsageScannerCodexPriorityTests.insertTestLogs(dbURL: dbURL, rows: [(
             epochSeconds: epoch,
             body: Self.priorityRequestBody(threadID: "thread-new", turnID: "turn-new"))])
@@ -953,43 +954,6 @@ extension CostUsageScannerCodexPriorityCursorTests {
         #expect(upgraded.anchors?.map(\.rowID) == [2, 4, 6, 8])
         #expect(upgraded.anchorRowID == legacy.anchorRowID)
         #expect(upgraded.anchorDigest == legacy.anchorDigest)
-    }
-
-    @Test
-    func `missing legacy anchor remains conservative`() throws {
-        let env = try CostUsageTestEnvironment()
-        defer { env.cleanup() }
-        let dbURL = env.root.appendingPathComponent("logs_2.sqlite")
-        CostUsageScanner._test_resetCodexPriorityTurnsMemo(forPath: dbURL.path)
-        defer { CostUsageScanner._test_resetCodexPriorityTurnsMemo(forPath: dbURL.path) }
-
-        try CostUsageScannerCodexPriorityTests.createTestLogsDatabase(at: dbURL)
-        let epoch = Int64(Date().timeIntervalSince1970)
-        var rows: [(epochSeconds: Int64, body: String)] = [
-            (
-                epochSeconds: epoch,
-                body: Self.priorityRequestBody(threadID: "thread-a", turnID: "turn-a")),
-        ]
-        rows.append(contentsOf: (2...8).map { (epochSeconds: epoch, body: "routine trace row \($0)") })
-        try CostUsageScannerCodexPriorityTests.insertTestLogs(dbURL: dbURL, rows: rows)
-        _ = CostUsageScanner.codexPriorityTurns(databaseURL: dbURL)
-        var legacy = try #require(CostUsageScanner.codexPriorityTurnsPersistedCursor(databaseURL: dbURL))
-        legacy.anchors = nil
-
-        CostUsageScanner._test_resetCodexPriorityTurnsMemo(forPath: dbURL.path)
-        try Self.updateTestLog(
-            dbURL: dbURL,
-            rowID: 1,
-            body: Self.priorityRequestBody(threadID: "thread-x", turnID: "turn-x"))
-        try Self.deleteTestLog(dbURL: dbURL, rowID: legacy.anchorRowID)
-        try CostUsageScannerCodexPriorityTests.insertTestLogs(dbURL: dbURL, rows: [(
-            epochSeconds: epoch,
-            body: Self.priorityRequestBody(threadID: "thread-new", turnID: "turn-new"))])
-        CostUsageScanner.seedCodexPriorityTurnsMemoIfEmpty(legacy, databaseURL: dbURL)
-
-        let turns = CostUsageScanner.codexPriorityTurns(databaseURL: dbURL)
-        #expect(turns.keys.sorted() == ["turn-new", "turn-x"])
-        #expect(!turns.keys.contains("turn-a"))
     }
 
     @Test

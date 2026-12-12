@@ -11,16 +11,44 @@ defineProvider({
     if (ctx.browser.availability(domain) === "off")
       throw ctx.fail.missingCredential("Gemini app cookies are disabled.");
     // UsagePageQuery from the public UsagePageSurface bundle; separate from Gemini CLI quotas.
-    const signature = "2/dWbCvkVB0X16r9NPnxifeOAAqdCqMf0xeWvau9yPy7g=";
+    const signature = "2/5lDNmBrHIZkSoin7wYb4bP/STTnKMgWgTsrorauoKeg=";
     const variables = JSON.stringify({
       g1Request: { entrypoints: ["GEMINI_USAGE_SETTINGS_UPGRADE_BANNER"] },
       workspaceRequest: { recommendationsForSurfaceRequests: [] },
+      includeUsageLimits: true,
     });
     const invalid = () => {
       throw ctx.fail.parseFailure("Gemini app usage response changed. Update CodexBar or report this.");
     };
     // Normalize object reads; required fields are validated where they are consumed.
     const object = (value) => (value !== null && typeof value === "object" && !Array.isArray(value) ? value : {});
+    // Later @defer chunks can carry the usage field, so locate quota before choosing the response entry.
+    const locatedUsage = (viewer) => {
+      const fields = object(viewer);
+      const limits = fields.if_can_see_usage_limits;
+      if (limits !== null && typeof limits === "object" && !Array.isArray(limits)) {
+        const value = object(object(limits).rpcs).getUsageInfo;
+        if (value !== undefined) return { location: "nested", value };
+      }
+      const value = object(fields.rpcs).getUsageInfo;
+      return value === undefined ? undefined : { location: "legacy", value };
+    };
+    // A denied default account can report an explicitly null container with 7/16 errors under that path, so a
+    // deferred denial must be selectable before the plugin decides the reply is query drift.
+    const deniedNullContainer = (entry) => {
+      const viewer = object(object(entry.data).viewer);
+      const limits = viewer.if_can_see_usage_limits;
+      if (!Object.hasOwn(viewer, "if_can_see_usage_limits") || limits !== null) return false;
+      const errors = Array.isArray(entry.errors) ? entry.errors.map(object) : [];
+      const denied = errors.filter(
+        (error) =>
+          Array.isArray(error.path) && error.path[0] === "viewer" && error.path[1] === "if_can_see_usage_limits",
+      );
+      return (
+        denied.length > 0 &&
+        denied.every((error) => [7, 16].some((code) => code === object(object(error.extensions).status).code))
+      );
+    };
     let attempted = false;
     for await (const session of ctx.browser.sessions(domain)) {
       attempted = true;
@@ -58,16 +86,28 @@ defineProvider({
           return invalid();
         }
         if (!Array.isArray(results)) return invalid();
-        const entry = results.map(object).find((entry) => Object.hasOwn(object(entry.data), "viewer"));
-        if (!entry) return invalid();
+        const viewerEntries = results.map(object).filter((entry) => Object.hasOwn(object(entry.data), "viewer"));
+        if (viewerEntries.length === 0) return invalid();
+        const entry =
+          viewerEntries.find((entry) => locatedUsage(object(entry.data).viewer) !== undefined) ||
+          viewerEntries.find((entry) => deniedNullContainer(entry)) ||
+          viewerEntries[0];
         const viewer = object(entry.data).viewer;
         if (viewer === null) break;
-        const rawUsage = object(object(viewer).rpcs).getUsageInfo;
+        const usageLocation = locatedUsage(viewer);
+        const rawUsage = usageLocation && usageLocation.value;
+        if (rawUsage === undefined) {
+          // Errors stay scoped to the selected entry; selection and handling share the denial predicate.
+          if (deniedNullContainer(entry)) continue;
+          return invalid();
+        }
         if (rawUsage === null) {
           const errors = Array.isArray(entry.errors) ? entry.errors.map(object) : [];
-          const usageErrors = errors.filter(
-            (error) => JSON.stringify(error.path) === '["viewer","rpcs","getUsageInfo"]',
-          );
+          const expectedPath =
+            usageLocation && usageLocation.location === "nested"
+              ? '["viewer","if_can_see_usage_limits","rpcs","getUsageInfo"]'
+              : '["viewer","rpcs","getUsageInfo"]';
+          const usageErrors = errors.filter((error) => JSON.stringify(error.path) === expectedPath);
           if (
             usageErrors.length === 0 ||
             !usageErrors.every((error) => [7, 16].some((code) => code === object(object(error.extensions).status).code))

@@ -49,7 +49,7 @@ public enum CodeRabbitProviderDescriptor {
         switch context.sourceMode {
         case .auto, .cli:
             [CodeRabbitCLIFetchStrategy()]
-        case .api, .web, .oauth:
+        case .api, .web, .oauth, .statusline:
             []
         }
     }
@@ -71,6 +71,4 @@ struct CodeRabbitCLIFetchStrategy: ProviderFetchStrategy {
             usage: snapshot.toUsageSnapshot(),
             sourceLabel: "cli")
     }
-
-    func shouldFallback(on _: Error, context _: ProviderFetchContext) -> Bool { false }
 }

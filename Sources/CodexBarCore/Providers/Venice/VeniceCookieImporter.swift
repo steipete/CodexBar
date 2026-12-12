@@ -10,13 +10,6 @@ public enum VeniceCookieImporter {
     private static let cookieImportOrder: BrowserCookieImportOrder =
         ProviderDefaults.metadata[.venice]?.browserCookieOrder ?? Browser.defaultImportOrder
 
-    public static func importSessions(
-        browserDetection: BrowserDetection = BrowserDetection(),
-        logger: ((String) -> Void)? = nil) throws -> [VeniceResolvedSession]
-    {
-        try Array(self.sessionCandidates(browserDetection: browserDetection, logger: logger))
-    }
-
     static func sessionCandidates(
         browserDetection: BrowserDetection,
         logger: ((String) -> Void)? = nil,
@@ -29,15 +22,6 @@ public enum VeniceCookieImporter {
             missingError: VeniceUsageError.missingCredentials,
             logger: { self.emit($0, logger: logger) },
             load: { try self.sessions(from: $0, logger: logger, loadRecords: loadRecords) })
-    }
-
-    public static func importSessions(
-        from browserSource: Browser,
-        logger: ((String) -> Void)? = nil) throws -> [VeniceResolvedSession]
-    {
-        try self.sessions(from: browserSource, logger: logger) {
-            try self.cookieClient.codexBarRecords(matching: $1, in: $0, logger: $2)
-        }
     }
 
     private static func sessions(

@@ -87,7 +87,7 @@ public enum AmpProviderDescriptor {
             [AmpAPIFetchStrategy()]
         case .web:
             [AmpStatusFetchStrategy()]
-        case .oauth:
+        case .oauth, .statusline:
             []
         }
     }
@@ -121,11 +121,6 @@ struct AmpCLIFetchStrategy: ProviderFetchStrategy {
 struct AmpAPIFetchStrategy: ProviderFetchStrategy {
     let id: String = "amp.api"
     let kind: ProviderFetchKind = .apiToken
-
-    func isAvailable(_ context: ProviderFetchContext) async -> Bool {
-        _ = context
-        return true
-    }
 
     func fetch(_ context: ProviderFetchContext) async throws -> ProviderFetchResult {
         guard let token = ProviderTokenResolver.token(for: .amp, environment: context.env) else {
@@ -173,10 +168,6 @@ struct AmpStatusFetchStrategy: ProviderFetchStrategy {
         return self.makeResult(
             usage: snap.toUsageSnapshot(now: snap.updatedAt),
             sourceLabel: "web")
-    }
-
-    func shouldFallback(on _: Error, context _: ProviderFetchContext) -> Bool {
-        false
     }
 
     static func canUseWebFallback(
