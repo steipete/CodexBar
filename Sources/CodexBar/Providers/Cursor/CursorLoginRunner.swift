@@ -236,7 +236,7 @@ final class CursorLoginRunner {
             return self.cancelAfterTaskCancellation()
         }
         guard launched else {
-            let message = L("Could not open Cursor login in your browser.")
+            let message = L("Could not open Grok Build login in your browser.")
             onPhaseChange(.failed(message))
             self.logger.error("Cursor login browser launch failed")
             return Result(outcome: .failed(message), email: nil)
@@ -413,7 +413,7 @@ final class CursorLoginRunner {
         let snapshot = loaded.snapshot
         if let session = loaded.session {
             guard await self.replaceSessionCache(session) else {
-                let message = L("Cursor login failed")
+                let message = L("Grok Build login failed")
                 onPhaseChange(.failed(message))
                 self.logger.error("Cursor login session cache commit failed")
                 return Result(outcome: .failed(message), email: nil)
@@ -485,28 +485,28 @@ final class CursorLoginRunner {
 
     private func timeoutMessage(lastError: Error?) -> String {
         if self.priorAccount != nil {
-            let hint = L("Finish switching to a different Cursor account in your browser, then try again.")
+            let hint = L("Finish switching to a different Grok Build account in your browser, then try again.")
             guard let lastError else {
-                return String(format: L("Timed out waiting for Cursor account switch. %@"), hint)
+                return String(format: L("Timed out waiting for Grok Build account switch. %@"), hint)
             }
             return String(
-                format: L("Timed out waiting for Cursor account switch. %@ Last error: %@"),
+                format: L("Timed out waiting for Grok Build account switch. %@ Last error: %@"),
                 hint,
                 lastError.localizedDescription)
         }
 
-        let hint = L("Sign in to cursor.com in your browser, then refresh Cursor in CodexBar.")
+        let hint = L("Sign in to cursor.com in your browser, then refresh Grok Build in CodexBar.")
         guard let lastError else {
-            return String(format: L("Timed out waiting for Cursor login. %@"), hint)
+            return String(format: L("Timed out waiting for Grok Build login. %@"), hint)
         }
         return String(
-            format: L("Timed out waiting for Cursor login. %@ Last error: %@"),
+            format: L("Timed out waiting for Grok Build login. %@ Last error: %@"),
             hint,
             lastError.localizedDescription)
     }
 
     private static func unsupportedBrowserMessage(applicationURL: URL?) -> String {
-        let headline = L("Could not open Cursor login in your browser.")
+        let headline = L("Could not open Grok Build login in your browser.")
         let manualFallback = String(
             format: L("Paste a Cookie header from %@."),
             "cursor.com")
