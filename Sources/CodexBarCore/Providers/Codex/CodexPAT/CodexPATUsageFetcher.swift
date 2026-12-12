@@ -35,7 +35,7 @@ enum CodexPATUsageFetcher {
         // ChatGPT-Account-Id would query the wrong account after CODEX_HOME fail-closes.
         let usage = try await self.fetchUsage(
             token: credentials.token,
-            accountId: Self.firstNonEmpty(whoami.accountId),
+            accountId: whoami.accountId,
             userAgent: userAgent,
             env: env,
             session: transport)
@@ -86,16 +86,6 @@ enum CodexPATUsageFetcher {
         request.setValue(userAgent, forHTTPHeaderField: "User-Agent")
         request.setValue("application/json", forHTTPHeaderField: "Accept")
         request.setValue(CodexCLIUserAgent.originator, forHTTPHeaderField: "originator")
-    }
-
-    private static func firstNonEmpty(_ candidates: String?...) -> String? {
-        for candidate in candidates {
-            let trimmed = candidate?.trimmingCharacters(in: .whitespacesAndNewlines)
-            if let trimmed, !trimmed.isEmpty {
-                return trimmed
-            }
-        }
-        return nil
     }
 
     private struct WhoamiResponse: Decodable {

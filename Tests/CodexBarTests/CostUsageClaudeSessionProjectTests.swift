@@ -289,7 +289,7 @@ struct CostUsageClaudeSessionProjectTests {
     }
 
     @Test
-    func `changed refresh reprices each row at most once per projection`() throws {
+    func `single conversation projects reuse their conversation report`() throws {
         let env = try CostUsageTestEnvironment()
         defer { env.cleanup() }
         let day = try env.makeLocalNoon(year: 2026, month: 3, day: 10)
@@ -316,8 +316,10 @@ struct CostUsageClaudeSessionProjectTests {
         let rowCount = changed.sessions.compactMap(\.requestCount).reduce(0, +)
         #expect(rowCount == 5)
         #expect(work.transcriptParses == 1)
-        // The native report, the session reports, and the project reports each reprice every row once.
-        #expect(work.repricedRows <= 3 * rowCount)
+        try self.expectPartition(changed)
+        // The two beta rows need daily and session passes; only alpha needs a separate project pass.
+        print("[claude-projection-work] rows=\(rowCount) repriced=\(work.repricedRows)")
+        #expect(work.repricedRows == 2 * rowCount + 3)
     }
 
     @Test
