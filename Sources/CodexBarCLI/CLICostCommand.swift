@@ -105,8 +105,6 @@ extension CodexBarCLI {
                 continue
             }
             do {
-                // Claude/Codex cost comes from local logs; Cursor cost is fetched from its
-                // cookie-authenticated dashboard API via the shared session resolution.
                 let snapshot = try await fetcher.loadTokenSnapshot(
                     provider: provider,
                     antigravityAdditionalProfileHomes:
@@ -276,7 +274,9 @@ extension CodexBarCLI {
                 calendar: calendar,
                 useColor: useColor))
         }
-        lines.append(Self.costEstimateHint(provider: provider))
+        lines.append(snapshot.isFromTokscaleCache
+            ? "From the local Tokscale cache. API-rate estimates may differ from your invoice."
+            : Self.costEstimateHint(provider: provider))
         return lines.compactMap(\.self).joined(separator: "\n")
     }
 
@@ -725,8 +725,8 @@ extension CodexBarCLI {
 
         return CostPayload(
             provider: provider.rawValue,
-            // Provider-specific by design: Cursor cost comes from its authenticated dashboard, not local logs.
-            source: provider == .cursor ? "web" : "local",
+            // Provider-specific by design: Cursor defaults to web unless Tokscale supplied the history.
+            source: provider == .cursor && snapshot?.isFromTokscaleCache != true ? "web" : "local",
             updatedAt: snapshot?.updatedAt ?? (error == nil ? nil : Date()),
             currencyCode: snapshot?.currencyCode,
             sessionTokens: snapshot?.sessionTokens,
