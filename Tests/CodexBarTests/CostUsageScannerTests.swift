@@ -779,6 +779,109 @@ struct CostUsageScannerTests {
         #expect(upgraded.summary?.totalCostUSD == fresh.summary?.totalCostUSD)
     }
 
+    @Test(arguments: [false, true])
+    func `revision upgrade preserves unavailable history outside a narrow report`(timed: Bool) throws {
+        let env = try CostUsageTestEnvironment()
+        defer { env.cleanup() }
+        let oldDay = try env.makeLocalNoon(year: 2026, month: 8, day: 20)
+        let day = try env.makeLocalNoon(year: 2026, month: 8, day: 22)
+        func write(_ date: Date, id: String) throws -> URL {
+            let file = try env.writeCodexSessionFile(day: date, filename: "\(id).jsonl", contents: env.jsonl([
+                ["type": "session_meta", "timestamp": env.isoString(for: date), "payload": ["id": id]],
+                [
+                    "timestamp": env.isoString(for: date),
+                    "model": "gpt-5.2-codex",
+                    "usage": ["input_tokens": 10, "output_tokens": 4],
+                ],
+            ]))
+            try FileManager.default.setAttributes([.modificationDate: date], ofItemAtPath: file.path)
+            return file
+        }
+        let unavailable = try write(oldDay, id: "unavailable-v15")
+        _ = try write(oldDay, id: "retained-v15")
+        let available = try write(day, id: "available-v15")
+        var options = CostUsageScanner.Options(
+            codexSessionsRoot: env.codexSessionsRoot,
+            cacheRoot: env.cacheRoot,
+            codexTraceDatabaseURL: env.root.appendingPathComponent("missing-traces.sqlite"))
+        options.refreshMinIntervalSeconds = 0
+        let wide = CostUsageScanner.loadDailyReport(
+            provider: .codex, since: oldDay, until: day, now: day, options: options)
+        #expect(wide.summary?.totalTokens == 42)
+        var cache = CostUsageStoreAccess.read(cacheRoot: env.cacheRoot, home: env.codexStoreHome)
+        let dependencyDay = try env.makeLocalNoon(year: 2026, month: 8, day: 1)
+        let dependencyData = try env.jsonl([
+            [
+                "type": "session_meta",
+                "timestamp": env.isoString(for: dependencyDay),
+                "payload": ["id": "empty-dependency"],
+            ],
+        ])
+        let dependency = try env.writeCodexSessionFile(
+            day: dependencyDay, filename: "dependency.jsonl", contents: dependencyData)
+        try FileManager.default.setAttributes([.modificationDate: dependencyDay], ofItemAtPath: dependency.path)
+        cache.files[dependency.path] = CostUsageFileUsage(
+            mtimeUnixMs: Int64(dependencyDay.timeIntervalSince1970 * 1000),
+            size: Int64(dependencyData.utf8.count),
+            days: [:],
+            parsedBytes: Int64(dependencyData.utf8.count),
+            sessionId: "empty-dependency",
+            codexCostCacheComplete: true,
+            codexRows: [],
+            codexScanComplete: true)
+        for path in cache.files.keys {
+            cache.files[path]?.codexParserRevision = 15
+        }
+        cache.files[unavailable.path]?.codexScanComplete = false
+        _ = CostUsageStoreAccess.replace(cacheRoot: env.cacheRoot, home: env.codexStoreHome, cache: cache)
+        try FileManager.default.removeItem(at: unavailable)
+        options.maxCodexScanDurationPerRefresh = timed ? 60 : nil
+
+        let narrow = CostUsageScanner.loadDailyReport(
+            provider: .codex, since: day, until: day, now: day.addingTimeInterval(20), options: options)
+        #expect(narrow.summary?.totalTokens == 14)
+        let restored = CostUsageStoreAccess.read(cacheRoot: env.cacheRoot, home: env.codexStoreHome)
+        let oldKey = CostUsageScanner.CostUsageDayRange.dayKey(from: oldDay)
+        #expect(restored.files[unavailable.path]?.days == cache.files[unavailable.path]?.days)
+        #expect(restored.days[oldKey] == cache.days[oldKey])
+        #expect(restored.files[available.path]?.hasCurrentCodexParser == true)
+        #expect(restored.files[dependency.path]?.hasCurrentCodexParser == true)
+        #expect(restored.files[unavailable.path]?.codexParserRevision == 15)
+
+        for elapsed in [21.0, 22.0] {
+            _ = CostUsageScanner.loadDailyReport(
+                provider: .codex, since: day, until: day, now: day.addingTimeInterval(elapsed), options: options)
+        }
+        let settled = CostUsageStoreAccess.read(cacheRoot: env.cacheRoot, home: env.codexStoreHome)
+        #expect(settled.codexScanCatchUpPending != true)
+        let recorder = CostUsageScanner.CodexScanWorkRecorder()
+        options.codexScanWorkRecorderForTesting = recorder
+        options.refreshMinIntervalSeconds = 3600
+        _ = CostUsageScanner.loadDailyReport(
+            provider: .codex, since: day, until: day, now: day.addingTimeInterval(23), options: options)
+        #expect(recorder.snapshot().codexFileScanAttempts == 0)
+        if !timed {
+            options.refreshMinIntervalSeconds = 0
+            _ = CostUsageScanner.loadDailyReport(
+                provider: .codex, since: day, until: day, now: day.addingTimeInterval(24), options: options)
+            #expect(recorder.snapshot().codexFileScanAttempts == 1)
+        }
+        try FileManager.default.removeItem(at: available)
+        options.refreshMinIntervalSeconds = 0
+        let removed = CostUsageScanner.loadDailyReport(
+            provider: .codex, since: day, until: day, now: day.addingTimeInterval(25), options: options)
+        #expect((removed.summary?.totalTokens ?? 0) == 0)
+        let pruned = CostUsageStoreAccess.read(cacheRoot: env.cacheRoot, home: env.codexStoreHome)
+        #expect(pruned.files[available.path] == nil)
+        #expect(pruned.files[unavailable.path]?.days == cache.files[unavailable.path]?.days)
+        _ = try write(oldDay, id: "unavailable-v15")
+        _ = CostUsageScanner.loadDailyReport(
+            provider: .codex, since: day, until: day, now: day.addingTimeInterval(26), options: options)
+        let returned = CostUsageStoreAccess.read(cacheRoot: env.cacheRoot, home: env.codexStoreHome)
+        #expect(returned.files[unavailable.path]?.hasCurrentCodexParser == true)
+        #expect(returned.files[unavailable.path]?.codexScanComplete == true)
+    }
+
     @Test
     func `codex bare usage rows bucket days with the range calendar like token_count events`() throws {
         let env = try CostUsageTestEnvironment()
