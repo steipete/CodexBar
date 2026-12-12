@@ -103,7 +103,7 @@ enum WidgetLayout {
 /// a fixed-width monogram that can never wrap or truncate.
 enum ProviderMonogram {
     /// Provider-specific by design: the widget-selectable providers get curated marks because a
-    /// mechanical abbreviation collides (Codex/Copilot/Cursor/Claude all start with "C").
+    /// mechanical abbreviation collides (Codex/Copilot/Claude all start with "C"; Grok Build is GB).
     private static let curated: [UsageProvider: String] = [
         .alibaba: "AL",
         .alibabatokenplan: "AT",
@@ -111,7 +111,7 @@ enum ProviderMonogram {
         .claude: "CL",
         .codex: "CX",
         .copilot: "CP",
-        .cursor: "CU",
+        .cursor: "GB",
         .devin: "DV",
         .gemini: "GE",
         .kilo: "KL",
