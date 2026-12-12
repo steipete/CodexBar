@@ -3,6 +3,43 @@ import Testing
 @testable import CodexBarCore
 
 struct CostUsageCodexSymlinkTests {
+    @Test
+    func `untimed root change preserves missing legacy history in unchanged roots`() throws {
+        let env = try CostUsageTestEnvironment()
+        defer { env.cleanup() }
+        let day = try env.makeLocalNoon(year: 2026, month: 8, day: 22)
+        let file = try env.writeCodexSessionFile(day: day, filename: "retained.jsonl", contents: env.jsonl([
+            ["type": "session_meta", "payload": ["id": "unchanged-missing"]],
+            [
+                "timestamp": env.isoString(for: day), "model": "gpt-5.2-codex",
+                "usage": ["input_tokens": 10, "output_tokens": 4],
+            ],
+        ]))
+        var options = CostUsageScanner.Options(
+            codexSessionsRoot: env.codexSessionsRoot,
+            cacheRoot: env.cacheRoot,
+            codexTraceDatabaseURL: env.root.appendingPathComponent("missing.sqlite"))
+        options.refreshMinIntervalSeconds = 0
+        let warm = CostUsageScanner.loadDailyReport(
+            provider: .codex, since: day, until: day, now: day, options: options)
+        #expect(warm.summary?.totalTokens == 14)
+        let home = CodexHomeCostStoreScope.key(options: options)
+        var cache = CostUsageStoreAccess.read(cacheRoot: env.cacheRoot, home: home)
+        let path = try #require(cache.files.keys.first)
+        cache.files[path]?.codexParserRevision = 15
+        _ = CostUsageStoreAccess.replace(cacheRoot: env.cacheRoot, home: home, cache: cache)
+        try FileManager.default.removeItem(at: file)
+        let newArchive = env.root.appendingPathComponent("new-archive")
+        try FileManager.default.createDirectory(at: newArchive, withIntermediateDirectories: true)
+        try FileManager.default.removeItem(at: env.codexArchivedSessionsRoot)
+        try FileManager.default.createSymbolicLink(at: env.codexArchivedSessionsRoot, withDestinationURL: newArchive)
+        let report = CostUsageScanner.loadDailyReport(
+            provider: .codex, since: day, until: day, now: day.addingTimeInterval(1), options: options)
+        #expect(report.summary?.totalTokens == 14)
+        let refreshed = CostUsageStoreAccess.read(cacheRoot: env.cacheRoot, home: home)
+        #expect(refreshed.files[path]?.codexParserRevision == 15)
+    }
+
     @Test(arguments: [false, true], [false, true])
     func `timed parser upgrade drops history from replaced roots`(
         oldRootReadable: Bool,

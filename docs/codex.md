@@ -358,7 +358,7 @@ and stable account numbers distinguish rows while usable workspace labels remain
 Bare `codex exec`/headless usage records keep cached tokens inside input totals, matching ordinary `token_count`
 records: 120 input, 20 cached, and 30 output count as 150 tokens, with 100 input tokens charged at the uncached
 rate. Their day follows the report’s selected calendar. Existing source files reparse through the normal scan
-budget after upgrade. With unchanged roots, old-revision history whose source is already missing stays cached.
+budget after upgrade. Old-revision history whose source is already missing stays cached within unchanged roots.
 Partial recounts replace cached rows incrementally and follow normal deletion cleanup if their source disappears.
 Unavailable old-revision sources receive readability checks during report loading so returning files can be reparsed.
 

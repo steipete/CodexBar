@@ -6597,7 +6597,7 @@ enum CostUsageScanner {
 
             let shouldDropAllUnscannedFiles = options.forceRescan || plan.rootsChanged || cache.files.isEmpty
                 || plan.needsProjectMetadataMigration
-            let preserveMissingStaleFiles = !options.forceRescan && !plan.rootsChanged
+            let preserveMissingStaleFiles = !options.forceRescan
             if !shouldPageDiscovery {
                 for key in cache.files.keys
                     where !filePathsInScan.contains(Self.codexPathKey(URL(fileURLWithPath: key)))
