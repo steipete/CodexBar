@@ -45,7 +45,7 @@ struct CLIUsageCacheTests {
         #expect(hit.entry.usage.identity == nil)
         // The fallback's production call scopes this private snapshot before rendering it.
         let snapshot = hit.entry.usage.scoped(to: .cursor)
-        let output = CLIRenderer.renderCardBodyLines(
+        let output = CLIRenderer.renderText(
             provider: .cursor,
             snapshot: snapshot,
             credits: nil,
@@ -54,8 +54,7 @@ struct CLIUsageCacheTests {
                 status: nil,
                 useColor: false,
                 resetStyle: .countdown),
-            includeIdentity: false,
-            now: Self.now).joined(separator: "\n")
+            now: Self.now)
         #expect(!output.contains("private-cursor"))
         if isUnified {
             #expect(snapshot.primary?.usedPercent == 80)

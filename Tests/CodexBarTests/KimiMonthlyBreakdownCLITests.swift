@@ -14,7 +14,7 @@ struct KimiMonthlyBreakdownCLITests {
         let text = CLIRenderer.renderText(
             provider: .kimi, snapshot: snapshot, credits: nil, context: context, now: snapshot.updatedAt)
         let card = CLIRenderer.collectCardExtraLines(
-            provider: .kimi, snapshot: snapshot, credits: nil, context: context, now: snapshot.updatedAt)
+            provider: .kimi, snapshot: snapshot, context: context)
 
         for lines in [text.components(separatedBy: "\n"), card] {
             let code = try #require(lines.first { $0.contains("Kimi Code") && $0.contains("used") })
