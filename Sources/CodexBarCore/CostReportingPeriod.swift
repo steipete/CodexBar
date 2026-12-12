@@ -83,9 +83,9 @@ extension CostUsageTokenSnapshot {
                 .flatMap { CostUsageLocalDay.date(fromKey: $0, calendar: calendar) }
         }.min()
         return CostReportingPeriod.allTime.days(
-            now: self.updatedAt,
+            now: self.historyEndDate ?? self.updatedAt,
             calendar: calendar,
-            earliest: earliest ?? self.updatedAt)
+            earliest: earliest ?? self.historyEndDate ?? self.updatedAt)
     }
 
     public var periodLabel: String {
@@ -109,7 +109,7 @@ extension CostUsageTokenSnapshot {
         guard period == .monthToDate else { return self.reporting(period) }
         let bounds = period.bounds(now: now, calendar: calendar)
         let coverage = CostReportingPeriod.rolling(days: self.historyDays).bounds(
-            now: self.updatedAt,
+            now: self.historyEndDate ?? self.updatedAt,
             calendar: calendar)
         var result = CostUsageFetcher.tokenSnapshot(
             from: .init(data: period.entries(self.daily, now: now, calendar: calendar), summary: nil),
@@ -124,6 +124,7 @@ extension CostUsageTokenSnapshot {
             costProvenance: self.costProvenance,
             credentialScopeFingerprint: self.credentialScopeFingerprint,
             updatedAt: self.updatedAt).reporting(period)
+        result.historyEndDate = bounds.upperBound
         if result.daily.isEmpty, result.historyIsFullyScanned, self.last30DaysRequests != nil {
             result.sessionRequests = 0
             result.last30DaysRequests = 0
@@ -131,14 +132,13 @@ extension CostUsageTokenSnapshot {
         return result
     }
 
-    /// Narrows a wider snapshot's totals to a shorter rolling window without inventing data: coverage is never
-    /// widened, a metric the source never reported stays nil, and session values stay the source's own because a
-    /// completed-days source (such as OpenRouter) has no row for `now`'s day and must not report it as an idle zero.
+    /// Narrows dated totals without widening coverage or inventing unavailable metrics. Session values survive
+    /// only on their original billing day; a completed-days source must not turn missing Today data into zero.
     private func slicing(toRollingDays days: Int, now: Date, calendar: Calendar) -> Self {
         let period = CostReportingPeriod.rolling(days: days)
         let bounds = period.bounds(now: now, calendar: calendar)
         let coverage = CostReportingPeriod.rolling(days: self.historyDays).bounds(
-            now: self.updatedAt,
+            now: self.historyEndDate ?? self.updatedAt,
             calendar: calendar)
         let entries = period.entries(self.daily, now: now, calendar: calendar)
         // A positive aggregate cannot establish an empty slice without dated values.
@@ -159,10 +159,11 @@ extension CostUsageTokenSnapshot {
             historyCoverageIsEstablished: established,
             historyScanIsPartial: self.historyScanIsPartial,
             monetaryValuesAreAvailable: tracksCost)
-        return Self(
-            sessionTokens: self.sessionTokens,
-            sessionCostUSD: self.sessionCostUSD,
-            sessionRequests: self.sessionRequests,
+        let retainsSession = calendar.isDate(self.historyEndDate ?? self.updatedAt, inSameDayAs: now)
+        var result = Self(
+            sessionTokens: retainsSession ? self.sessionTokens : nil,
+            sessionCostUSD: retainsSession ? self.sessionCostUSD : nil,
+            sessionRequests: retainsSession ? self.sessionRequests : nil,
             last30DaysTokens: tracksTokens ? sliced.last30DaysTokens : nil,
             last30DaysCostUSD: sliced.last30DaysCostUSD,
             last30DaysRequests: entries.isEmpty && provenEmpty && tracksRequests ? 0 : sliced.last30DaysRequests,
@@ -171,12 +172,14 @@ extension CostUsageTokenSnapshot {
             historyCoverageIsEstablished: established,
             historyScanIsPartial: self.historyScanIsPartial,
             // A wider label and metered total describe coverage the narrower window no longer has.
-            historyLabel: nil,
+            historyLabel: sliced.historyIsFullyScanned ? nil : "\(period.label) (partial)",
             meteredCostUSD: nil,
             // Daily rows do not retain the metered/estimated dollar split of a mixed source.
             costProvenance: self.costProvenance == .mixed ? .unknown : self.costProvenance,
             credentialScopeFingerprint: self.credentialScopeFingerprint,
             daily: entries,
             updatedAt: self.updatedAt)
+        result.historyEndDate = bounds.upperBound
+        return result
     }
 }

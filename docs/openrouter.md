@@ -78,6 +78,8 @@ Successful account Activity adds a compact summary of tokens, requests, and dist
 30 completed UTC days. Detailed model breakdowns and spend stay in Usage & Spend. Reasoning tokens are retained
 separately and are not added again to input-plus-output token counts. Shorter reporting-period selections also use UTC;
 Today stays unavailable until the Activity API covers that UTC day, regardless of the local-log bucket time zone.
+Narrowed charts end on the selected window's UTC day, including its unavailable current-day slot, while the
+source observation timestamp remains unchanged.
 
 The **Usage Dashboard** menu action opens [OpenRouter Activity](https://openrouter.ai/activity) for request and spending history.
 

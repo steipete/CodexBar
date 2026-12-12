@@ -86,6 +86,9 @@ session or weekly meters are synthesized.
 The same daily spend series is published into Settings → Usage & Spend and Overview as vendor-metered USD. The prepaid
 ledger balance is remaining credit and is never treated as spend.
 
+Today, shorter rolling selections, and their charts follow xAI's UTC billing days, independently of the
+local-log bucket time zone. A selection keeps the source observation timestamp rather than marking old data fresh.
+
 ## CLI Usage
 
 ```bash

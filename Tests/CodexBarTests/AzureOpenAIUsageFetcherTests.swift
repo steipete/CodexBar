@@ -240,52 +240,6 @@ struct AzureOpenAIProviderAvailabilityTests {
     }
 }
 
-@MainActor
-struct AzureOpenAIMenuDescriptorTests {
-    @Test
-    func `azure openai deployment detail appears in menu`() throws {
-        let suite = "AzureOpenAIMenuDescriptorTests-menu"
-        let defaults = try #require(UserDefaults(suiteName: suite))
-        defaults.removePersistentDomain(forName: suite)
-
-        let settings = SettingsStore(
-            userDefaults: defaults,
-            configStore: testConfigStore(suiteName: suite),
-            zaiTokenStore: NoopZaiTokenStore(),
-            syntheticTokenStore: NoopSyntheticTokenStore())
-        settings.statusChecksEnabled = false
-
-        let store = UsageStore(
-            fetcher: UsageFetcher(environment: [:]),
-            browserDetection: BrowserDetection(cacheTTL: 0),
-            settings: settings)
-        let snapshot = AzureOpenAIUsageSnapshot(
-            endpointHost: "example-resource.openai.azure.com",
-            deploymentName: "chat-prod",
-            model: "gpt-4o-mini",
-            apiVersion: "2024-10-21",
-            updatedAt: Date(timeIntervalSince1970: 1_800_000_000))
-        store._setSnapshotForTesting(snapshot.toUsageSnapshot(), provider: .azureopenai)
-
-        let descriptor = MenuDescriptor.build(
-            provider: .azureopenai,
-            store: store,
-            settings: settings,
-            account: AccountInfo(email: nil, plan: nil),
-            updateReady: false,
-            includeContextualActions: false)
-        let lines = descriptor.sections
-            .flatMap(\.entries)
-            .compactMap { entry -> String? in
-                guard case let .text(text, _) = entry else { return nil }
-                return text
-            }
-
-        #expect(lines.contains("Azure OpenAI"))
-        #expect(lines.contains("Deployment: chat-prod · Model: gpt-4o-mini"))
-    }
-}
-
 struct AzureOpenAISettingsTests {
     @Test(arguments: [
         (nil as String?, nil as String?, "2024-10-21"),

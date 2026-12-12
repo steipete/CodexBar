@@ -213,14 +213,12 @@ extension UsageMenuCardView.Model {
         snapshot: CostUsageTokenSnapshot?,
         error: String?,
         preferredCurrencyCode: String = "auto",
-        calendar: Calendar = .current) -> TokenUsageSection?
+        calendar sourceCalendar: Calendar = .current) -> TokenUsageSection?
     {
-        guard ProviderDescriptorRegistry.descriptor(for: provider).tokenCost.supportsTokenCost else {
-            return nil
-        }
-        guard enabled else { return nil }
-        guard let snapshot else { return nil }
-        let tokensOnly = ProviderDescriptorRegistry.descriptor(for: provider).tokenCost.presentation == .tokensOnly
+        let tokenCost = ProviderDescriptorRegistry.descriptor(for: provider).tokenCost
+        guard tokenCost.supportsTokenCost, enabled, let snapshot else { return nil }
+        let tokensOnly = tokenCost.presentation == .tokensOnly
+        let calendar = tokenCost.chartCalendar ?? sourceCalendar
 
         let sessionCost = snapshot.sessionCostUSD.map {
             UsageFormatter.convertedCostString(

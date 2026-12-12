@@ -305,15 +305,6 @@ state can follow a read suppressed by the selected policy. Refresh retries withi
 
 ## Web API (cookies)
 
-Automatic organization selection tries chat organizations within the same session before other non-API-only
-organizations. If a personal Free organization has no quota windows, the next organization with reported windows
-is used, with its own organization identity and billing details. A saved token account's explicit `organizationId`
-pin remains exclusive. Valid spend-only accounts remain supported even if another organization has a request
-failure, including organization-level access denials. Session authentication failures, cancellation, and rate limits
-still stop the fetch. An unpinned login with neither
-quotas nor billing data fails softly, allowing CLI Auto to continue to its next configured source instead of publishing an
-empty successful quota result. No organization retry changes the account's credentials.
-
 ### Claude desktop app cookies (opt-in, macOS)
 
 Choose **Usage source → Web** and **Claude cookies → Automatic**, then enable **Use Claude desktop app cookies**.

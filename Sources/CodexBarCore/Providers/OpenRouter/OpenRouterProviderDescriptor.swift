@@ -79,7 +79,8 @@ public enum OpenRouterProviderDescriptor {
                 widgetColor: ProviderColor(red: 111 / 255, green: 66 / 255, blue: 193 / 255)),
             tokenCost: ProviderTokenCostConfig(
                 supportsTokenCost: true,
-                noDataMessage: { "OpenRouter 30-day spend requires a management API key." }),
+                noDataMessage: { "OpenRouter 30-day spend requires a management API key." },
+                chartCalendar: CostUsageBucketTimeZone.calendar(identifier: "UTC")),
             presentation: ProviderUsagePresentation(
                 costPresenter: { snapshot in
                     var replacedRows: [String: Set<String>] = [:]

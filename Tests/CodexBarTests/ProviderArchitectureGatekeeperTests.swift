@@ -1944,24 +1944,6 @@ struct ProviderArchitectureGatekeeperTests {
             ],
             reason: "Claude account actions accept proven CLI quota success without inventing identity; " +
                 "Codex retains its default-provider fallback."),
-        AllowedProviderConstruct(
-            path: "Sources/CodexBar/Menu/MenuDescriptor.swift",
-            anchor: "if provider == .factory, snapshot.tertiary != nil {",
-            expectedProviderIDs: ["alibabatokenplan", "amp", "codex", "doubao", "factory", "grok", "sub2api"],
-            expectedReferenceCount: 10,
-            expectedReferenceFingerprint: [
-                "factory@0",
-                "codex@3",
-                "grok@9",
-                "doubao@11",
-                "sub2api@13",
-                "amp@15",
-                "alibabatokenplan@17",
-                "codex@22",
-                "amp@28",
-                "alibabatokenplan@30",
-            ],
-            reason: "This exact shared renderer maps provider-owned presentation data into the generic UI model."),
 
         AllowedProviderConstruct(
             path: "Sources/CodexBar/Menu/MenuOpenRefreshPlan.swift",
@@ -2867,7 +2849,7 @@ struct ProviderArchitectureGatekeeperTests {
             path: "Sources/CodexBar/UsageStore/UsageStore+TokenCost.swift",
             anchor: "case .openai:",
             expectedProviderIDs: ["deepseek", "grok", "mistral", "openai", "opencodego", "openrouter", "xai"],
-            expectedReferenceCount: 15,
+            expectedReferenceCount: 7,
             expectedReferenceFingerprint: [
                 "openai@0",
                 "mistral@2",
@@ -2876,14 +2858,6 @@ struct ProviderArchitectureGatekeeperTests {
                 "openrouter@12",
                 "xai@14",
                 "grok@16",
-                "openrouter@23",
-                "deepseek@32",
-                "grok@32",
-                "mistral@32",
-                "openai@32",
-                "opencodego@32",
-                "openrouter@32",
-                "xai@32",
             ],
             reason: "This exact app-runtime bridge coordinates provider-owned state through the shared controller."),
         AllowedProviderConstruct(

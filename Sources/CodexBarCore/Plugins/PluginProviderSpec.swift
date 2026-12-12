@@ -46,6 +46,7 @@ public struct PluginProviderSpec: Sendable {
     public var progressColorStyle: ProviderBranding.ProgressColorStyle = .brand
     public let noDataMessage: String
     public var supportsTokenCost = false
+    public var chartCalendar: Calendar?
     public var isCostUsageUnavailable: @Sendable (UsageSnapshot) -> Bool = { _ in false }
     public var settingsSection: ProviderSettingsSectionRegistration?
     public var pluginResultPolicy = ProviderPluginResultPolicy()
@@ -159,7 +160,8 @@ public struct PluginProviderSpec: Sendable {
             tokenCost: ProviderTokenCostConfig(
                 supportsTokenCost: self.supportsTokenCost,
                 noDataMessage: { self.noDataMessage },
-                isUsageUnavailable: self.isCostUsageUnavailable),
+                isUsageUnavailable: self.isCostUsageUnavailable,
+                chartCalendar: self.chartCalendar),
             history: self.history,
             presentation: self.presentation,
             fetchPlan: fetchPlan,

@@ -756,9 +756,8 @@ extension UsageStore {
             nil
         }
         guard historyDays == nil else { return result }
-        // OpenRouter's Activity API reports completed UTC days, independent of the local-log bucket calendar.
-        let calendar = provider == .openrouter
-            ? CostUsageBucketTimeZone.calendar(identifier: "UTC") : self.settings.costUsageBucketCalendar
+        let calendar = ProviderDescriptorRegistry.descriptor(for: provider).tokenCost.chartCalendar
+            ?? self.settings.costUsageBucketCalendar
         return result?.selecting(self.settings.costReportingPeriod, now: now, calendar: calendar)
     }
 

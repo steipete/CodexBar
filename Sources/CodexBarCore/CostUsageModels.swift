@@ -197,6 +197,8 @@ public struct CostUsageTokenSnapshot: Sendable, Equatable {
     /// Exact event-time slices for quota-window projection. Empty for legacy/coarse providers.
     public private(set) var quotaSlices: [CostUsageTimedEntry]
     public let updatedAt: Date
+    /// A projected window's end; the source observation timestamp stays unchanged.
+    public internal(set) var historyEndDate: Date?
     private(set) var quotaProjectionMemo = CostUsageQuotaProjectionMemo()
 
     public init(
@@ -263,14 +265,14 @@ public struct CostUsageTokenSnapshot: Sendable, Equatable {
     }
 
     public func currentDayEntry(calendar: Calendar = .current) -> CostUsageDailyReport.Entry? {
-        Self.entry(in: self.daily, forLocalDayContaining: self.updatedAt, calendar: calendar)
+        Self.entry(in: self.daily, forLocalDayContaining: self.historyEndDate ?? self.updatedAt, calendar: calendar)
     }
 
     public func summary(forLastDays requestedDays: Int, calendar: Calendar = .current) -> CostUsageWindowSummary {
         let days = max(1, requestedDays)
         let entries = CostReportingPeriod.rolling(days: days).entries(
             self.daily,
-            now: self.updatedAt,
+            now: self.historyEndDate ?? self.updatedAt,
             calendar: calendar)
         let costs = entries.compactMap(\.costUSD)
         let tokens = entries.compactMap(\.totalTokens)

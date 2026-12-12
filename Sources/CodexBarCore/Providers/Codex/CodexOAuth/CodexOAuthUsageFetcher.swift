@@ -387,82 +387,14 @@ public enum CodexOAuthUsageFetcher {
     public static func fetchUsage(
         accessToken: String,
         accountId: String?,
-        env: [String: String] = ProcessInfo.processInfo.environment) async throws -> CodexUsageResponse
-    {
-        try await self.fetchUsage(
-            accessToken: accessToken,
-            accountId: accountId,
-            env: env,
-            session: CodexAuthenticatedHTTPTransport.current)
-    }
-
-    public static func fetchUsage(
-        accessToken: String,
-        accountId: String?,
         env: [String: String] = ProcessInfo.processInfo.environment,
-        session transport: any ProviderHTTPTransport) async throws -> CodexUsageResponse
+        session transport: (any ProviderHTTPTransport)? = nil) async throws -> CodexUsageResponse
     {
-        var request = URLRequest(
-            url: Self.resolveUsageURL(env: env),
-            cachePolicy: .reloadIgnoringLocalCacheData,
-            timeoutInterval: 30)
-        request.httpMethod = "GET"
-        request.setValue("Bearer \(accessToken)", forHTTPHeaderField: "Authorization")
-        request.setValue("CodexBar", forHTTPHeaderField: "User-Agent")
-        request.setValue("application/json", forHTTPHeaderField: "Accept")
-
-        if let accountId, !accountId.isEmpty {
-            request.setValue(accountId, forHTTPHeaderField: "ChatGPT-Account-Id")
-        }
-
-        let data = try await CodexAuthenticatedHTTPTransport.perform(request: request, transport: transport)
-        do {
-            return try JSONDecoder().decode(CodexUsageResponse.self, from: data)
-        } catch {
-            throw CodexOAuthFetchError.invalidResponse
-        }
-    }
-
-    public static func fetchRateLimitResetCredits(
-        accessToken: String,
-        accountId: String?,
-        env: [String: String] = ProcessInfo.processInfo.environment,
-        timeout: TimeInterval = 4) async throws -> CodexRateLimitResetCreditsSnapshot
-    {
-        try await self.fetchRateLimitResetCredits(
-            accessToken: accessToken,
-            accountId: accountId,
-            env: env,
-            timeout: timeout,
-            session: CodexAuthenticatedHTTPTransport.current)
-    }
-
-    public static func fetchSpendControlsMonthlyUsage(
-        accessToken: String,
-        accountId: String,
-        env: [String: String] = ProcessInfo.processInfo.environment,
-        timeout: TimeInterval = 4) async throws -> CodexSpendControlsMonthlyUsageResponse
-    {
-        try await self.fetchSpendControlsMonthlyUsage(
-            accessToken: accessToken,
-            accountId: accountId,
-            env: env,
-            timeout: timeout,
-            session: CodexAuthenticatedHTTPTransport.current)
-    }
-
-    static func fetchWorkspaceRemainingBalance(
-        accessToken: String,
-        accountId: String,
-        env: [String: String] = ProcessInfo.processInfo.environment,
-        timeout: TimeInterval = 4) async throws -> CodexWorkspaceRemainingBalanceResponse
-    {
-        try await self.fetchWorkspaceRemainingBalance(
-            accessToken: accessToken,
-            accountId: accountId,
-            env: env,
-            timeout: timeout,
-            session: CodexAuthenticatedHTTPTransport.current)
+        let transport = transport ?? CodexAuthenticatedHTTPTransport.current
+        return try await CodexAuthenticatedHTTPTransport.decode(
+            request: self.request(
+                url: Self.resolveUsageURL(env: env), accessToken: accessToken, accountId: accountId, timeout: 30),
+            transport: transport)
     }
 
     static func fetchWorkspaceRemainingBalance(
@@ -470,27 +402,15 @@ public enum CodexOAuthUsageFetcher {
         accountId: String,
         env: [String: String] = ProcessInfo.processInfo.environment,
         timeout: TimeInterval = 4,
-        session transport: any ProviderHTTPTransport) async throws -> CodexWorkspaceRemainingBalanceResponse
+        session transport: (any ProviderHTTPTransport)? = nil) async throws -> CodexWorkspaceRemainingBalanceResponse
     {
+        let transport = transport ?? CodexAuthenticatedHTTPTransport.current
         guard let url = self.resolveWorkspaceRemainingBalanceURL(env: env, accountId: accountId) else {
             throw CodexOAuthFetchError.invalidResponse
         }
-        var request = URLRequest(
-            url: url,
-            cachePolicy: .reloadIgnoringLocalCacheData,
-            timeoutInterval: timeout)
-        request.httpMethod = "GET"
-        request.setValue("Bearer \(accessToken)", forHTTPHeaderField: "Authorization")
-        request.setValue("CodexBar", forHTTPHeaderField: "User-Agent")
-        request.setValue("application/json", forHTTPHeaderField: "Accept")
-        request.setValue(accountId, forHTTPHeaderField: "ChatGPT-Account-Id")
-
-        let data = try await CodexAuthenticatedHTTPTransport.perform(request: request, transport: transport)
-        do {
-            return try JSONDecoder().decode(CodexWorkspaceRemainingBalanceResponse.self, from: data)
-        } catch {
-            throw CodexOAuthFetchError.invalidResponse
-        }
+        return try await CodexAuthenticatedHTTPTransport.decode(
+            request: self.request(url: url, accessToken: accessToken, accountId: accountId, timeout: timeout),
+            transport: transport)
     }
 
     public static func fetchSpendControlsMonthlyUsage(
@@ -498,27 +418,15 @@ public enum CodexOAuthUsageFetcher {
         accountId: String,
         env: [String: String] = ProcessInfo.processInfo.environment,
         timeout: TimeInterval = 4,
-        session transport: any ProviderHTTPTransport) async throws -> CodexSpendControlsMonthlyUsageResponse
+        session transport: (any ProviderHTTPTransport)? = nil) async throws -> CodexSpendControlsMonthlyUsageResponse
     {
+        let transport = transport ?? CodexAuthenticatedHTTPTransport.current
         guard let url = self.resolveSpendControlsMonthlyUsageURL(env: env, accountId: accountId) else {
             throw CodexOAuthFetchError.invalidResponse
         }
-        var request = URLRequest(
-            url: url,
-            cachePolicy: .reloadIgnoringLocalCacheData,
-            timeoutInterval: timeout)
-        request.httpMethod = "GET"
-        request.setValue("Bearer \(accessToken)", forHTTPHeaderField: "Authorization")
-        request.setValue("CodexBar", forHTTPHeaderField: "User-Agent")
-        request.setValue("application/json", forHTTPHeaderField: "Accept")
-        request.setValue(accountId, forHTTPHeaderField: "ChatGPT-Account-Id")
-
-        let data = try await CodexAuthenticatedHTTPTransport.perform(request: request, transport: transport)
-        do {
-            return try JSONDecoder().decode(CodexSpendControlsMonthlyUsageResponse.self, from: data)
-        } catch {
-            throw CodexOAuthFetchError.invalidResponse
-        }
+        return try await CodexAuthenticatedHTTPTransport.decode(
+            request: self.request(url: url, accessToken: accessToken, accountId: accountId, timeout: timeout),
+            transport: transport)
     }
 
     public static func fetchRateLimitResetCredits(
@@ -526,23 +434,17 @@ public enum CodexOAuthUsageFetcher {
         accountId: String?,
         env: [String: String] = ProcessInfo.processInfo.environment,
         timeout: TimeInterval = 4,
-        session transport: any ProviderHTTPTransport) async throws
+        session transport: (any ProviderHTTPTransport)? = nil) async throws
         -> CodexRateLimitResetCreditsSnapshot
     {
-        var request = URLRequest(
+        let transport = transport ?? CodexAuthenticatedHTTPTransport.current
+        var request = self.request(
             url: Self.resolveRateLimitResetCreditsURL(env: env),
-            cachePolicy: .reloadIgnoringLocalCacheData,
-            timeoutInterval: timeout)
-        request.httpMethod = "GET"
-        request.setValue("Bearer \(accessToken)", forHTTPHeaderField: "Authorization")
-        request.setValue("CodexBar", forHTTPHeaderField: "User-Agent")
-        request.setValue("application/json", forHTTPHeaderField: "Accept")
+            accessToken: accessToken,
+            accountId: accountId,
+            timeout: timeout)
         request.setValue("codex-1", forHTTPHeaderField: "OpenAI-Beta")
         request.setValue("Codex Desktop", forHTTPHeaderField: "originator")
-
-        if let accountId, !accountId.isEmpty {
-            request.setValue(accountId, forHTTPHeaderField: "ChatGPT-Account-ID")
-        }
 
         let data = try await CodexAuthenticatedHTTPTransport.perform(request: request, transport: transport)
         do {
@@ -561,15 +463,25 @@ public enum CodexOAuthUsageFetcher {
         }
     }
 
+    private static func request(
+        url: URL, accessToken: String, accountId: String?, timeout: TimeInterval) -> URLRequest
+    {
+        var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: timeout)
+        request.httpMethod = "GET"
+        request.setValue("Bearer \(accessToken)", forHTTPHeaderField: "Authorization")
+        request.setValue("CodexBar", forHTTPHeaderField: "User-Agent")
+        request.setValue("application/json", forHTTPHeaderField: "Accept")
+        if let accountId, !accountId.isEmpty {
+            request.setValue(accountId, forHTTPHeaderField: "ChatGPT-Account-Id")
+        }
+        return request
+    }
+
     static func chatGPTUsageURL(env: [String: String]) -> URL {
         self.resolveUsageURL(env: env)
     }
 
-    private static func resolveUsageURL(env: [String: String]) -> URL {
-        self.resolveUsageURL(env: env, configContents: nil)
-    }
-
-    private static func resolveUsageURL(env: [String: String], configContents: String?) -> URL {
+    private static func resolveUsageURL(env: [String: String], configContents: String? = nil) -> URL {
         let baseURL = self.resolveChatGPTBaseURL(env: env, configContents: configContents)
         let normalized = self.normalizeChatGPTBaseURL(baseURL)
         let path = normalized.contains("/backend-api") ? Self.chatGPTUsagePath : Self.codexUsagePath
@@ -577,53 +489,49 @@ public enum CodexOAuthUsageFetcher {
         return URL(string: full) ?? URL(string: Self.defaultChatGPTBaseURL + Self.chatGPTUsagePath)!
     }
 
-    private static func resolveRateLimitResetCreditsURL(env: [String: String]) -> URL {
-        self.resolveRateLimitResetCreditsURL(env: env, configContents: nil)
-    }
-
-    private static func resolveRateLimitResetCreditsURL(env: [String: String], configContents: String?) -> URL {
+    private static func resolveRateLimitResetCreditsURL(env: [String: String], configContents: String? = nil) -> URL {
         let baseURL = self.resolveChatGPTBaseURL(env: env, configContents: configContents)
         let normalized = self.normalizeChatGPTBaseURL(baseURL)
         let full = normalized + Self.rateLimitResetCreditsPath
         return URL(string: full) ?? URL(string: Self.defaultChatGPTBaseURL + Self.rateLimitResetCreditsPath)!
     }
 
-    private static func resolveSpendControlsMonthlyUsageURL(env: [String: String], accountId: String) -> URL? {
-        self.resolveSpendControlsMonthlyUsageURL(env: env, configContents: nil, accountId: accountId)
-    }
-
-    private static func resolveWorkspaceRemainingBalanceURL(env: [String: String], accountId: String) -> URL? {
-        self.resolveWorkspaceRemainingBalanceURL(env: env, configContents: nil, accountId: accountId)
-    }
-
     private static func resolveWorkspaceRemainingBalanceURL(
         env: [String: String],
-        configContents: String?,
+        configContents: String? = nil,
         accountId: String) -> URL?
     {
-        let baseURL = self.resolveChatGPTBaseURL(env: env, configContents: configContents)
-        let normalized = self.normalizeChatGPTBaseURL(baseURL)
-        guard normalized.contains("/backend-api") else { return nil }
-        var allowedCharacters = CharacterSet.urlPathAllowed
-        allowedCharacters.subtract(CharacterSet(charactersIn: "/?#%"))
-        let encodedAccountId = accountId.addingPercentEncoding(withAllowedCharacters: allowedCharacters)
-        guard let encodedAccountId, !encodedAccountId.isEmpty else { return nil }
-        return URL(string: normalized + "/accounts/\(encodedAccountId)" + Self.workspaceRemainingBalancePathSuffix)
+        self.resolveAccountURL(
+            env: env,
+            configContents: configContents,
+            accountId: accountId,
+            suffix: self.workspaceRemainingBalancePathSuffix)
     }
 
     private static func resolveSpendControlsMonthlyUsageURL(
         env: [String: String],
-        configContents: String?,
+        configContents: String? = nil,
         accountId: String) -> URL?
     {
-        let baseURL = self.resolveChatGPTBaseURL(env: env, configContents: configContents)
-        let normalized = self.normalizeChatGPTBaseURL(baseURL)
+        self.resolveAccountURL(
+            env: env,
+            configContents: configContents,
+            accountId: accountId,
+            suffix: self.spendControlsMonthlyUsagePathSuffix)
+    }
+
+    private static func resolveAccountURL(
+        env: [String: String], configContents: String?, accountId: String, suffix: String) -> URL?
+    {
+        let normalized = self.normalizeChatGPTBaseURL(self.resolveChatGPTBaseURL(
+            env: env,
+            configContents: configContents))
         guard normalized.contains("/backend-api") else { return nil }
         var allowedCharacters = CharacterSet.urlPathAllowed
         allowedCharacters.subtract(CharacterSet(charactersIn: "/?#%"))
-        let encodedAccountId = accountId.addingPercentEncoding(withAllowedCharacters: allowedCharacters)
-        guard let encodedAccountId, !encodedAccountId.isEmpty else { return nil }
-        return URL(string: normalized + "/accounts/\(encodedAccountId)" + Self.spendControlsMonthlyUsagePathSuffix)
+        guard let encodedAccountId = accountId.addingPercentEncoding(withAllowedCharacters: allowedCharacters),
+              !encodedAccountId.isEmpty else { return nil }
+        return URL(string: normalized + "/accounts/\(encodedAccountId)" + suffix)
     }
 
     private static func resolveChatGPTBaseURL(env: [String: String], configContents: String?) -> String {

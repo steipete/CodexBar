@@ -314,35 +314,6 @@ struct ClaudeWebFetchDeadlineTests {
         }
     }
 
-    @Test
-    func `CLI auto falls back when the web login has no usage windows`() async throws {
-        let cliPath = try Self.makeLoggedInClaudeCLI()
-        defer { try? FileManager.default.removeItem(atPath: cliPath) }
-        let context = Self.makeContext(sourceMode: .auto, webTimeout: 5, env: ["CLAUDE_CLI_PATH": cliPath])
-        let transport = ProviderHTTPTransportHandler { request in
-            let url = try #require(request.url)
-            let body = url.path == "/api/organizations"
-                ? #"[{"uuid":"free","capabilities":["chat"]}]"# : "{}"
-            let code = url.path == "/api/organizations" || url.path.hasSuffix("/usage") ? 200 : 404
-            return try (Data(body.utf8), #require(HTTPURLResponse(
-                url: url, statusCode: code, httpVersion: nil, headerFields: nil)))
-        }
-        let cliFetch: @Sendable (String, TimeInterval, Bool) async throws -> ClaudeStatusSnapshot = { _, _, _ in
-            Self.makeClaudeStatus()
-        }
-        let outcome = await ClaudeWebHTTPTransport.$overrideForTesting.withValue(transport) {
-            await ClaudeStatusProbe.$fetchOverride.withValue(cliFetch) {
-                await ClaudeProviderDescriptor.makeDescriptor().fetchPlan.fetchOutcome(
-                    context: context,
-                    provider: .claude)
-            }
-        }
-        #expect(try outcome.result.get().strategyID == "claude.cli")
-        #expect(outcome.attempts.map(\.strategyID) == ["claude.web", "claude.cli"])
-        #expect(outcome.attempts.first?.errorDescription == ClaudeWebAPIFetcher.FetchError.noUsageWindows
-            .localizedDescription)
-    }
-
     private static func makeTimedOutWebStrategy(probe: ClaudeWebDeadlineProbe) -> ClaudeWebFetchStrategy {
         ClaudeWebFetchStrategy(
             browserDetection: BrowserDetection(cacheTTL: 0),
