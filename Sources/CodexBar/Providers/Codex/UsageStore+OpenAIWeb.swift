@@ -155,16 +155,7 @@ extension UsageStore {
         {
             return
         }
-        if self.openAIWebManagedTargetStoreIsUnreadable() {
-            await self.failClosedRefreshForUnreadableManagedCodexStore()
-            return
-        }
-        if self.openAIWebManagedTargetIsMissing() {
-            await self.failClosedRefreshForMissingManagedCodexTarget()
-            return
-        }
-        if self.openAIWebProfileTargetEmailIsMissing() {
-            await self.failClosedRefreshForMissingProfileCodexTarget()
+        if self.failClosedOpenAIWebTargetIfNeeded(importingCookies: false) {
             return
         }
 
@@ -197,16 +188,7 @@ extension UsageStore {
         {
             return
         }
-        if self.openAIWebManagedTargetStoreIsUnreadable() {
-            await self.failClosedRefreshForUnreadableManagedCodexStore()
-            return
-        }
-        if self.openAIWebManagedTargetIsMissing() {
-            await self.failClosedRefreshForMissingManagedCodexTarget()
-            return
-        }
-        if self.openAIWebProfileTargetEmailIsMissing() {
-            await self.failClosedRefreshForMissingProfileCodexTarget()
+        if self.failClosedOpenAIWebTargetIfNeeded(importingCookies: false) {
             return
         }
 
@@ -426,16 +408,7 @@ extension UsageStore {
               self.settings.openAIWebAccessEnabled,
               self.settings.codexCookieSource.isEnabled
         else { return }
-        if self.openAIWebManagedTargetStoreIsUnreadable() {
-            await self.failClosedRefreshForUnreadableManagedCodexStore()
-            return
-        }
-        if self.openAIWebManagedTargetIsMissing() {
-            await self.failClosedRefreshForMissingManagedCodexTarget()
-            return
-        }
-        if self.openAIWebProfileTargetEmailIsMissing() {
-            await self.failClosedRefreshForMissingProfileCodexTarget()
+        if self.failClosedOpenAIWebTargetIfNeeded(importingCookies: false) {
             return
         }
 
@@ -967,71 +940,41 @@ extension UsageStore {
         return snapshot
     }
 
-    private func failClosedForUnreadableManagedCodexStore() async -> String? {
-        self.failClosedOpenAIDashboardSnapshot()
-        self.openAIDashboardCookieImportStatus = [
-            L("Managed Codex account data is unavailable."),
-            L("Fix the managed account store before importing OpenAI cookies."),
-        ].joined(separator: " ")
-        return nil
-    }
-
-    private func failClosedRefreshForUnreadableManagedCodexStore() async {
-        self.failClosedOpenAIDashboardSnapshot()
-        self.lastOpenAIDashboardError = [
-            L("Managed Codex account data is unavailable."),
-            L("Fix the managed account store before refreshing OpenAI web data."),
-        ].joined(separator: " ")
-    }
-
-    private func failClosedForMissingManagedCodexTarget() async -> String? {
-        self.failClosedOpenAIDashboardSnapshot()
-        self.openAIDashboardCookieImportStatus = [
-            L("The selected managed Codex account is unavailable."),
-            L("Pick another Codex account before importing OpenAI cookies."),
-        ].joined(separator: " ")
-        return nil
-    }
-
-    private func failClosedRefreshForMissingManagedCodexTarget() async {
-        self.failClosedOpenAIDashboardSnapshot()
-        self.lastOpenAIDashboardError = [
-            L("The selected managed Codex account is unavailable."),
-            L("Pick another Codex account before refreshing OpenAI web data."),
-        ].joined(separator: " ")
-    }
-
-    private func failClosedForMissingProfileCodexTarget() async -> String? {
-        self.failClosedOpenAIDashboardSnapshot()
-        self.openAIDashboardCookieImportStatus = [
-            L("The selected Codex profile has no verified account email."),
-            L("Refresh the profile before importing OpenAI cookies."),
-        ].joined(separator: " ")
-        return nil
-    }
-
-    private func failClosedRefreshForMissingProfileCodexTarget() async {
-        self.failClosedOpenAIDashboardSnapshot()
-        self.lastOpenAIDashboardError = [
-            L("The selected Codex profile has no verified account email."),
-            L("Refresh the profile before refreshing OpenAI web data."),
-        ].joined(separator: " ")
-    }
-
-    private func openAIWebCookieImportShouldFailClosed() async -> Bool {
+    private func failClosedOpenAIWebTargetIfNeeded(importingCookies: Bool) -> Bool {
+        let messages: [String]
         if self.openAIWebManagedTargetStoreIsUnreadable() {
-            _ = await self.failClosedForUnreadableManagedCodexStore()
-            return true
+            self.failClosedOpenAIDashboardSnapshot()
+            messages = [
+                L("Managed Codex account data is unavailable."),
+                importingCookies
+                    ? L("Fix the managed account store before importing OpenAI cookies.")
+                    : L("Fix the managed account store before refreshing OpenAI web data."),
+            ]
+        } else if self.openAIWebManagedTargetIsMissing() {
+            self.failClosedOpenAIDashboardSnapshot()
+            messages = [
+                L("The selected managed Codex account is unavailable."),
+                importingCookies
+                    ? L("Pick another Codex account before importing OpenAI cookies.")
+                    : L("Pick another Codex account before refreshing OpenAI web data."),
+            ]
+        } else if self.openAIWebProfileTargetEmailIsMissing() {
+            self.failClosedOpenAIDashboardSnapshot()
+            messages = [
+                L("The selected Codex profile has no verified account email."),
+                importingCookies
+                    ? L("Refresh the profile before importing OpenAI cookies.")
+                    : L("Refresh the profile before refreshing OpenAI web data."),
+            ]
+        } else {
+            return false
         }
-        if self.openAIWebManagedTargetIsMissing() {
-            _ = await self.failClosedForMissingManagedCodexTarget()
-            return true
+        if importingCookies {
+            self.openAIDashboardCookieImportStatus = messages.joined(separator: " ")
+        } else {
+            self.lastOpenAIDashboardError = messages.joined(separator: " ")
         }
-        if self.openAIWebProfileTargetEmailIsMissing() {
-            _ = await self.failClosedForMissingProfileCodexTarget()
-            return true
-        }
-        return false
+        return true
     }
 
     private func openAIDashboardCookieImportResult(
@@ -1085,7 +1028,7 @@ extension UsageStore {
         preferCachedCookieHeader: Bool? = nil) async -> String?
     {
         guard !Task.isCancelled else { return nil }
-        if await self.openAIWebCookieImportShouldFailClosed() {
+        if self.failClosedOpenAIWebTargetIfNeeded(importingCookies: true) {
             return nil
         }
         guard !Task.isCancelled else { return nil }

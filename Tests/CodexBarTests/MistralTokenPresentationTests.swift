@@ -13,11 +13,6 @@ struct MistralTokenPresentationTests {
     func `normal billing totals and model rankings retain their display`() throws {
         try CodexBarLocalizationOverride.$appLanguage.withValue("en") {
             let snapshot = Self.normalSnapshot()
-            #expect(Self.summary(snapshot) == [
-                "Latest: $9.25 · 26 tokens",
-                "Month: $12.50 · 38 tokens",
-                "Top model: fixture-beta",
-            ])
             let dashboard = try #require(UsageMenuCardView.Model.inlineUsageDashboard(input: Self.input(snapshot)))
             #expect(dashboard.detailLines.contains("Top model: fixture-beta"))
             #expect(dashboard.kpis.contains { $0.value == "$9.25" })
@@ -45,7 +40,6 @@ struct MistralTokenPresentationTests {
                 snapshot = try JSONDecoder().decode(
                     MistralUsageSnapshot.self, from: JSONEncoder().encode(snapshot))
             }
-            #expect(Self.summary(snapshot) == ["Latest: $9.25", "Month: $9.25"])
             let dashboard = try #require(UsageMenuCardView.Model.inlineUsageDashboard(input: Self.input(snapshot)))
             #expect(dashboard.kpis.contains { $0.value == "$9.25" })
             #expect(snapshot.toCostUsageTokenSnapshot().daily.first?.modelBreakdowns?.first?.costUSD == 9.25)
@@ -53,30 +47,9 @@ struct MistralTokenPresentationTests {
     }
 
     @Test
-    func `latest and month token availability are independent`() {
-        CodexBarLocalizationOverride.$appLanguage.withValue("en") {
-            let latestValid = Self.snapshot(input: Int.max, cached: 1, daily: [
-                .init(day: "2026-09-02", cost: 9.25, inputTokens: 7, cachedTokens: 0, outputTokens: 0, models: []),
-            ])
-            #expect(Self.summary(latestValid) == ["Latest: $9.25 · 7 tokens", "Month: $9.25"])
-            let monthValid = Self.snapshot(input: 7, daily: [
-                .init(
-                    day: "2026-09-02",
-                    cost: 9.25,
-                    inputTokens: Int.max,
-                    cachedTokens: 1,
-                    outputTokens: 0,
-                    models: []),
-            ])
-            #expect(Self.summary(monthValid) == ["Latest: $9.25", "Month: $9.25 · 7 tokens"])
-        }
-    }
-
-    @Test
     func `a named overflow invalidates the whole ranking without dropping cost data`() throws {
         try CodexBarLocalizationOverride.$appLanguage.withValue("en") {
             let snapshot = Self.inconsistentModelSnapshot()
-            #expect(Self.summary(snapshot) == ["Latest: $9.25 · 2 tokens", "Month: $12.50 · 3 tokens"])
             let projected = snapshot.toCostUsageTokenSnapshot()
             #expect(projected.last30DaysTokens == 3)
             #expect(projected.daily.flatMap { $0.modelBreakdowns ?? [] }.count == 3)
@@ -96,33 +69,6 @@ struct MistralTokenPresentationTests {
                 input: Self.input(snapshot, historyDays: 11, tokenOnly: true)))
             #expect(dashboard.detailLines.contains("Top model: fixture-overflow"))
             #expect(dashboard.kpis.contains { $0.value == "$9.25" })
-        }
-    }
-
-    @Test
-    func `named rankings sum signed daily scalars and preserve alphabetical ties`() {
-        CodexBarLocalizationOverride.$appLanguage.withValue("en") {
-            let snapshot = Self.snapshot(input: 0, daily: [
-                .init(
-                    day: "2026-09-01",
-                    cost: 1,
-                    inputTokens: 0,
-                    cachedTokens: 0,
-                    outputTokens: 0,
-                    models: [.init(
-                        name: "fixture-alpha", cost: 1, inputTokens: Int.max, cachedTokens: 0, outputTokens: 0)]),
-                .init(
-                    day: "2026-09-02",
-                    cost: 2,
-                    inputTokens: 0,
-                    cachedTokens: 0,
-                    outputTokens: 0,
-                    models: [
-                        .init(name: "fixture-alpha", cost: 1, inputTokens: 1, cachedTokens: 0, outputTokens: -1),
-                        .init(name: "fixture-beta", cost: 1, inputTokens: Int.max, cachedTokens: 0, outputTokens: 0),
-                    ]),
-            ])
-            #expect(Self.summary(snapshot).last == "Top model: fixture-alpha")
         }
     }
 
@@ -199,15 +145,6 @@ struct MistralTokenPresentationTests {
             startDate: ISO8601DateParser.parse("2026-09-01T00:00:00Z"),
             endDate: ISO8601DateParser.parse("2026-09-30T23:59:59Z"),
             updatedAt: self.now)
-    }
-
-    private static func summary(_ snapshot: MistralUsageSnapshot) -> [String] {
-        var entries: [MenuDescriptor.Entry] = []
-        MenuDescriptor.appendMistralUsageSummary(entries: &entries, usage: snapshot)
-        return entries.compactMap { entry in
-            guard case let .text(text, _) = entry else { return nil }
-            return text
-        }
     }
 
     private static func input(

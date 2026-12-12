@@ -4,7 +4,7 @@ import Foundation
 public enum GeminiConsumerTierMigration {
     public static let deprecationError = """
     Google no longer supports Gemini CLI OAuth for individual, AI Pro, or Ultra accounts. \
-    Enable CodexBar's Antigravity provider, sign in to Antigravity or run `agy`, then refresh.
+    Enable CodexBar's Antigravity provider, run agy v1.5.22 or later and sign in, then refresh.
     """
 
     /// Explains the one reason to continue into a Gemini CLI sign-in after the shutdown was detected:
@@ -23,16 +23,10 @@ public enum GeminiConsumerTierMigration {
 
     public static let localAntigravityHandoffError = """
     Could not refresh Gemini OAuth credentials from Gemini CLI. Enable CodexBar's Antigravity \
-    provider, sign in to Antigravity or run `agy`, then refresh.
+    provider, run agy v1.5.22 or later and sign in, then refresh.
     """
 
     static func isAntigravityAvailable() -> Bool {
-        if BinaryLocator.resolveAntigravityBinary() != nil {
-            return true
-        }
-
-        return AntigravityOAuthConfig.candidateOAuthClientArtifactURLs().contains {
-            FileManager.default.fileExists(atPath: $0.path)
-        }
+        BinaryLocator.resolveAntigravityBinary() != nil
     }
 }
