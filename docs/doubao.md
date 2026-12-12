@@ -39,7 +39,18 @@ windows; valid keys without reliable request-limit headers still show limits as 
 - The menu bar icon uses personal Agent Plan 5-hour and weekly quotas when the corresponding Coding Plan lanes are absent. Coding Plan lanes keep priority; named Agent Plan windows remain separate in the card.
 - Volcengine AK/SK mode checks Coding Plan and Agent Plan independently, so accounts subscribed to both show both sets of windows.
 - Ark API-key endpoint: `POST https://ark.cn-beijing.volces.com/api/coding/v3/chat/completions`
-- Probe models: `doubao-seed-2.0-code`, `doubao-1.5-pro-32k`, `doubao-lite-32k`
+- Probe model: `ark-code-latest`, the [Coding Plan model alias](https://www.volcengine.com/docs/82379/1925114) that follows the model selected in the Volcengine console. Retired individual model IDs are not retried.
 - Reads `x-ratelimit-remaining-requests`, `x-ratelimit-limit-requests`, and `x-ratelimit-reset-requests` when returned.
 - If the key is valid but rate-limit headers are missing, CodexBar shows the key as active and links to the dashboard for details.
 - Agent Plan bearer keys for `/api/plan/v3/chat/completions` are not part of the arkcli usage path; see issue #1835.
+
+## Community balance plugin
+
+For account balances, @dreameta maintains the MIT-licensed [codexbar-volc-plugin](https://github.com/dreameta/codexbar-volc-plugin)
+as a separately installed user plugin. It reads Agent Plan windows with `GetAFPUsage` and available, cash, and arrears
+balances with Billing Center's `QueryBalanceAcct`. The project documents testing with a personal Agent Plan in
+`cn-beijing` and requires separate billing and Ark read permissions (`BillingCenterReadOnlyAccess` and
+`ArkReadOnlyAccess`, or narrower policies for those actions).
+
+The community plugin owns its JavaScript AK/SK signing implementation and financial-field parsing. It is not bundled
+with CodexBar; the built-in provider continues to track plan usage through arkcli or its existing signed AK/SK route.

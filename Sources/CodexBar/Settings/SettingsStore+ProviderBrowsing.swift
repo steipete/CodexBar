@@ -5,10 +5,22 @@ struct ProviderOrderUndo {
     let id = UUID()
     let before: [ProviderInstanceID]
     let after: [ProviderInstanceID]
-    var restoreAlphabetical: Bool?
+    var restoreSort: (alphabetical: Bool, weeklyReset: Bool)?
 }
 
 extension SettingsStore {
+    var providersSortedByWeeklyReset: Bool {
+        get { self.defaultsState.providersSortedByWeeklyReset }
+        set {
+            if newValue != self.providersSortedByWeeklyReset { self.providerOrderUndo?.restoreSort = nil }
+            self.setDefault(\.providersSortedByWeeklyReset, newValue, key: "providersSortedByWeeklyReset")
+        }
+    }
+
+    var hasAutomaticProviderSort: Bool {
+        self.providersSortedAlphabetically || self.providersSortedByWeeklyReset
+    }
+
     var providersEnabledOnly: Bool {
         get { self.defaultsState.providersEnabledOnly }
         set { self.setDefault(\.providersEnabledOnly, newValue, key: "providersEnabledOnly") }
@@ -21,7 +33,7 @@ extension SettingsStore {
 
     var canRestoreDefaultProviderOrder: Bool {
         guard let order = self.defaultProviderOrder else { return false }
-        return self.providersSortedAlphabetically || order != self.configSnapshot.providers.map(\.id)
+        return self.hasAutomaticProviderSort || order != self.configSnapshot.providers.map(\.id)
     }
 
     private var defaultProviderOrder: [ProviderInstanceID]? {
@@ -37,7 +49,7 @@ extension SettingsStore {
         fromOffsets: IndexSet,
         toOffset: Int) -> Bool
     {
-        guard !self.providersSortedAlphabetically, !self.providersEnabledOnly else { return false }
+        guard !self.hasAutomaticProviderSort, !self.providersEnabledOnly else { return false }
         let before = self.configSnapshot.providers.map(\.id)
         guard let after = ProviderOrderMutation.moving(
             visibleOrder: visibleOrder, fromOffsets: fromOffsets, toOffset: toOffset, in: before),
@@ -45,7 +57,7 @@ extension SettingsStore {
         else { return false }
         self.setProviderOrder(after)
         self.providerOrderUndo = ProviderOrderUndo(
-            before: before, after: self.configSnapshot.providers.map(\.id), restoreAlphabetical: nil)
+            before: before, after: self.configSnapshot.providers.map(\.id), restoreSort: nil)
         return true
     }
 
@@ -53,13 +65,17 @@ extension SettingsStore {
     func restoreDefaultProviderOrder() -> Bool {
         let before = self.configSnapshot.providers.map(\.id)
         let alphabetical = self.providersSortedAlphabetically
+        let weeklyReset = self.providersSortedByWeeklyReset
         guard let after = self.defaultProviderOrder,
-              after != before || alphabetical
+              after != before || self.hasAutomaticProviderSort
         else { return false }
         self.setProviderOrder(after)
         self.providersSortedAlphabetically = false
+        self.providersSortedByWeeklyReset = false
         self.providerOrderUndo = ProviderOrderUndo(
-            before: before, after: self.configSnapshot.providers.map(\.id), restoreAlphabetical: alphabetical)
+            before: before,
+            after: self.configSnapshot.providers.map(\.id),
+            restoreSort: (alphabetical: alphabetical, weeklyReset: weeklyReset))
         return true
     }
 
@@ -89,7 +105,10 @@ extension SettingsStore {
         else { return false }
         self.clearProviderOrderUndo()
         self.setProviderOrder(undo.before)
-        if let alphabetical = undo.restoreAlphabetical { self.providersSortedAlphabetically = alphabetical }
+        if let sort = undo.restoreSort {
+            self.providersSortedAlphabetically = sort.alphabetical
+            self.providersSortedByWeeklyReset = sort.weeklyReset
+        }
         return true
     }
 }

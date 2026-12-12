@@ -23,6 +23,7 @@ class DesktopController : public QObject {
     Q_PROPERTY(QString summary READ summary NOTIFY changed)
     Q_PROPERTY(bool busy READ busy NOTIFY changed)
     Q_PROPERTY(bool costBusy READ costBusy NOTIFY changed)
+    Q_PROPERTY(bool costRetryPending READ costRetryPending NOTIFY changed)
     Q_PROPERTY(bool stale READ stale NOTIFY changed)
     Q_PROPERTY(QString updated READ updated NOTIFY changed)
 
@@ -43,6 +44,7 @@ public:
     QString summary() const { return m_summary; }
     bool busy() const { return m_usageBatch || m_usage.state() != QProcess::NotRunning; }
     bool costBusy() const { return m_cost.state() != QProcess::NotRunning; }
+    bool costRetryPending() const { return m_costRetry.isActive(); }
     bool stale() const;
     QString updated() const;
     Q_INVOKABLE void refresh();
@@ -70,7 +72,9 @@ private:
     void nextProvider();
     void loadProviders();
     void updateLabels();
-    QTimer m_poll, m_clock;
+    QTimer m_poll, m_clock, m_costRetry;
+    int m_costRetriesLeft = 0;
+    void scanCosts();
     QLocalServer m_server;
     QVariantMap m_settings;
     QVariantList m_entries, m_spending;

@@ -5,13 +5,6 @@ struct DoubaoProviderImplementation: ProviderImplementation {
     let id: UsageProvider = .doubao
 
     @MainActor
-    func observeSettings(_ settings: SettingsStore) {
-        _ = settings.doubaoAPIToken
-        _ = settings.doubaoSecretAccessKey
-        _ = settings.doubaoRegion
-    }
-
-    @MainActor
     func settingsFields(context: ProviderSettingsContext) -> [ProviderSettingsFieldDescriptor] {
         [
             ProviderSettingsFieldDescriptor(

@@ -16,25 +16,6 @@ struct PluginAPIKeyProviderImplementation: ProviderImplementation {
     }
 
     @MainActor
-    func observeSettings(_ settings: SettingsStore) {
-        _ = settings[providerConfig: self.id, field: .apiKey]
-        if self.spec.workspaceField != nil {
-            _ = settings[providerConfig: self.id, field: .workspace]
-        }
-        if self.spec.observesTokenAccounts {
-            _ = settings.tokenAccountsData(for: self.id)
-        }
-        if self.spec.endpoint != nil {
-            _ = settings[providerConfig: self.id, field: .endpoint]
-        }
-        if let config = settings.providerConfig(for: self.id) {
-            for toggle in self.spec.toggles {
-                _ = toggle.value(config)
-            }
-        }
-    }
-
-    @MainActor
     func isAvailable(context: ProviderAvailabilityContext) -> Bool {
         if self.spec.availability == .always { return true }
         guard self.spec.endpoint?.isAvailable(environment: context.environment) ?? true else { return false }

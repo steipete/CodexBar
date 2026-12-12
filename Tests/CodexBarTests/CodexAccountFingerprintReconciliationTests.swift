@@ -8,27 +8,22 @@ struct CodexAccountFingerprintReconciliationTests {
     @Test
     func `active source falls back to identity when auth fingerprint rotated`() throws {
         let accountID = try #require(UUID(uuidString: "AAAAAAAA-BBBB-CCCC-DDDD-333333333333"))
-        let managed = ManagedCodexAccount(
+        let managed = CodexAccountTestFixtures.managed(
             id: accountID,
             email: "rotated@example.com",
             authFingerprint: "old-auth-json",
             managedHomePath: "/tmp/rotated",
-            createdAt: 1,
-            updatedAt: 2,
             lastAuthenticatedAt: 3)
-        let live = ObservedSystemCodexAccount(
+        let live = CodexAccountTestFixtures.live(
             email: "rotated@example.com",
             authFingerprint: "new-auth-json",
-            codexHomePath: "/Users/test/.codex",
-            observedAt: Date(),
             identity: .emailOnly(normalizedEmail: "rotated@example.com"))
-        let snapshot = CodexAccountReconciliationSnapshot(
+        let snapshot = CodexAccountTestFixtures.reconciliation(
             storedAccounts: [managed],
             activeStoredAccount: managed,
             liveSystemAccount: live,
             matchingStoredAccountForLiveSystemAccount: managed,
-            activeSource: .managedAccount(id: accountID),
-            hasUnreadableAddedAccountStore: false)
+            activeSource: .managedAccount(id: accountID))
 
         let resolution = CodexActiveSourceResolver.resolve(from: snapshot)
 
@@ -49,22 +44,18 @@ struct CodexAccountFingerprintReconciliationTests {
             syntheticTokenStore: NoopSyntheticTokenStore())
         let firstID = try #require(UUID(uuidString: "AAAAAAAA-BBBB-CCCC-DDDD-111111111111"))
         let secondID = try #require(UUID(uuidString: "AAAAAAAA-BBBB-CCCC-DDDD-222222222222"))
-        let first = ManagedCodexAccount(
+        let first = CodexAccountTestFixtures.managed(
             id: firstID,
             email: "same@example.com",
             authFingerprint: "1111",
             managedHomePath: "/tmp/first",
-            createdAt: 1,
-            updatedAt: 2,
             lastAuthenticatedAt: 3)
-        let second = ManagedCodexAccount(
+        let second = CodexAccountTestFixtures.managed(
             id: secondID,
             email: "same@example.com",
             providerAccountID: "account-team",
             authFingerprint: "2222",
             managedHomePath: "/tmp/second",
-            createdAt: 1,
-            updatedAt: 2,
             lastAuthenticatedAt: 3)
         let storeURL = FileManager.default.temporaryDirectory
             .appendingPathComponent("codex-managed-store-\(UUID().uuidString).json")
@@ -72,11 +63,9 @@ struct CodexAccountFingerprintReconciliationTests {
             ManagedCodexAccountSet(version: FileManagedCodexAccountStore.currentVersion, accounts: [first, second]),
             to: storeURL)
         settings._test_managedCodexAccountStoreURL = storeURL
-        settings._test_liveSystemCodexAccount = ObservedSystemCodexAccount(
+        settings._test_liveSystemCodexAccount = CodexAccountTestFixtures.live(
             email: "same@example.com",
             authFingerprint: "2222",
-            codexHomePath: "/Users/test/.codex",
-            observedAt: Date(),
             identity: .emailOnly(normalizedEmail: "same@example.com"))
         defer {
             settings._test_managedCodexAccountStoreURL = nil
@@ -99,20 +88,16 @@ struct CodexAccountFingerprintReconciliationTests {
         let missingHome = FileManager.default.temporaryDirectory
             .appendingPathComponent("missing-managed-codex-home-\(UUID().uuidString)", isDirectory: true)
         try? FileManager.default.removeItem(at: missingHome)
-        let legacy = ManagedCodexAccount(
+        let legacy = CodexAccountTestFixtures.managed(
             id: accountID,
             email: "same@example.com",
             authFingerprint: "shared-fingerprint",
             managedHomePath: missingHome.path,
-            createdAt: 1,
-            updatedAt: 2,
             lastAuthenticatedAt: 3)
-        let live = ObservedSystemCodexAccount(
+        let live = CodexAccountTestFixtures.live(
             email: "same@example.com",
             workspaceAccountID: "account-live",
-            authFingerprint: "shared-fingerprint",
-            codexHomePath: "/Users/test/.codex",
-            observedAt: Date())
+            authFingerprint: "shared-fingerprint")
         let reconciler = DefaultCodexAccountReconciler(
             storeLoader: { ManagedCodexAccountSet(version: 1, accounts: [legacy]) },
             systemObserver: FingerprintSystemObserver(account: live),
@@ -141,21 +126,17 @@ struct CodexAccountFingerprintReconciliationTests {
         let missingHome = FileManager.default.temporaryDirectory
             .appendingPathComponent("missing-selected-codex-home-\(UUID().uuidString)", isDirectory: true)
         try? FileManager.default.removeItem(at: missingHome)
-        let selected = ManagedCodexAccount(
+        let selected = CodexAccountTestFixtures.managed(
             id: accountID,
             email: "same@example.com",
             workspaceAccountID: "account-live",
             authFingerprint: "shared-fingerprint",
             managedHomePath: missingHome.path,
-            createdAt: 1,
-            updatedAt: 2,
             lastAuthenticatedAt: 3)
-        let live = ObservedSystemCodexAccount(
+        let live = CodexAccountTestFixtures.live(
             email: "same@example.com",
             workspaceAccountID: "account-live",
-            authFingerprint: "shared-fingerprint",
-            codexHomePath: "/Users/test/.codex",
-            observedAt: Date())
+            authFingerprint: "shared-fingerprint")
         let reconciler = DefaultCodexAccountReconciler(
             storeLoader: { ManagedCodexAccountSet(version: 1, accounts: [selected]) },
             systemObserver: FingerprintSystemObserver(account: live),
@@ -182,29 +163,23 @@ struct CodexAccountFingerprintReconciliationTests {
     func `selected workspace outranks legacy fingerprint match for the same live owner`() throws {
         let legacyID = try #require(UUID(uuidString: "AAAAAAAA-BBBB-CCCC-DDDD-666666666666"))
         let selectedID = try #require(UUID(uuidString: "AAAAAAAA-BBBB-CCCC-DDDD-777777777777"))
-        let legacy = ManagedCodexAccount(
+        let legacy = CodexAccountTestFixtures.managed(
             id: legacyID,
             email: "same@example.com",
             authFingerprint: "shared-fingerprint",
             managedHomePath: "/tmp/legacy",
-            createdAt: 1,
-            updatedAt: 2,
             lastAuthenticatedAt: 3)
-        let selected = ManagedCodexAccount(
+        let selected = CodexAccountTestFixtures.managed(
             id: selectedID,
             email: "same@example.com",
             workspaceAccountID: "account-live",
             authFingerprint: "shared-fingerprint",
             managedHomePath: "/tmp/selected",
-            createdAt: 1,
-            updatedAt: 2,
             lastAuthenticatedAt: 3)
-        let live = ObservedSystemCodexAccount(
+        let live = CodexAccountTestFixtures.live(
             email: "same@example.com",
             workspaceAccountID: "account-live",
             authFingerprint: "shared-fingerprint",
-            codexHomePath: "/Users/test/.codex",
-            observedAt: Date(),
             identity: .providerAccount(id: "account-live"))
         let reconciler = DefaultCodexAccountReconciler(
             storeLoader: { ManagedCodexAccountSet(version: 1, accounts: [legacy, selected]) },

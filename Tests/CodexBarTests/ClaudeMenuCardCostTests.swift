@@ -65,6 +65,26 @@ struct ClaudeMenuCardCostTests {
         #expect(model.providerCost == nil)
     }
 
+    @MainActor
+    @Test(arguments: [0.0, 25.0])
+    func `uncapped monthly spend has no quota and follows extra usage visibility`(used: Double) throws {
+        let cost = Self.cost(used: used, limit: 0, period: "This month")
+        let model = try Self.makeModel(cost: cost, showUsed: true)
+        let section = try #require(model.providerCost)
+        #expect(section.title == "Extra usage")
+        #expect(section.spendLine == "This month: \(UsageFormatter.currencyString(used, currencyCode: "USD"))")
+        #expect(section.percentUsed == nil)
+        #expect(model.metrics.isEmpty)
+        #expect(model.applyingUsageItemVisibility(hiddenItemIDs: [.claudeExtraUsage]).providerCost == nil)
+        #expect(try Self.makeModel(cost: cost, showUsed: true, showOptional: false).providerCost == nil)
+    }
+
+    @Test
+    func `negative monthly limits never become uncapped spend`() throws {
+        let model = try Self.makeModel(cost: Self.cost(used: 25, limit: -1, period: "This month"), showUsed: true)
+        #expect(model.providerCost == nil)
+    }
+
     @Test(arguments: [false, true])
     func `claude missing cost stays absent`(showUsed: Bool) throws {
         let model = try Self.makeModel(cost: nil, showUsed: showUsed)

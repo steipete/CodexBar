@@ -127,8 +127,10 @@ for team, configuration, signing, profile_present in itertools.product(
         app_entitlements = plistlib.loads((root / '.build/entitlements/CodexBar.entitlements').read_bytes())
         widget_entitlements = plistlib.loads((root / '.build/entitlements/CodexBarWidget.entitlements').read_bytes())
         assert app_entitlements['com.apple.security.application-groups'] == [expected_group]
+        assert app_entitlements['com.apple.security.automation.apple-events'] is True
         assert widget_entitlements['com.apple.security.application-groups'] == [expected_group]
         assert widget_entitlements['com.apple.security.app-sandbox'] is True
+        assert 'com.apple.security.automation.apple-events' not in widget_entitlements
         embedded = app / 'Contents/embedded.provisionprofile'
         assert embedded.exists() == cloudkit
         if cloudkit:
@@ -138,7 +140,10 @@ for team, configuration, signing, profile_present in itertools.product(
             assert app_entitlements['com.apple.developer.icloud-services'] == ['CloudKit']
             assert app_entitlements['com.apple.developer.icloud-container-identifiers'] == [f'iCloud.{bundle}']
         else:
-            assert set(app_entitlements) == {'com.apple.security.application-groups'}
+            assert set(app_entitlements) == {
+                'com.apple.security.application-groups',
+                'com.apple.security.automation.apple-events',
+            }
 print('16 entitlement/profile configuration cases passed.')
 
 # Execute the actual entitlement block against synthetic identity listings only.
@@ -196,7 +201,10 @@ with tempfile.TemporaryDirectory(prefix='codexbar-identity-test-') as directory:
         widget_entitlements = plistlib.loads((app_path.parent / 'CodexBarWidget.entitlements').read_bytes())
         suffix = '.debug' if configuration == 'debug' else ''
         expected_group = [f'{expected_team}.com.steipete.codexbar{suffix}']
-        expected_app = {'com.apple.security.application-groups': expected_group}
+        expected_app = {
+            'com.apple.security.application-groups': expected_group,
+            'com.apple.security.automation.apple-events': True,
+        }
         if lldb == '1':
             expected_app['com.apple.security.get-task-allow'] = True
         assert app_entitlements == expected_app, label

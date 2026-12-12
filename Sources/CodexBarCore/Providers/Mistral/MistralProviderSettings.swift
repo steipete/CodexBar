@@ -1,14 +1,6 @@
 import Foundation
 
-public struct MistralProviderSettings: ProviderCookieSettings {
-    public let cookieSource: ProviderCookieSource
-    public let manualCookieHeader: String?
-
-    public init(cookieSource: ProviderCookieSource, manualCookieHeader: String?) {
-        self.cookieSource = cookieSource
-        self.manualCookieHeader = manualCookieHeader
-    }
-}
+public typealias MistralProviderSettings = CookieHeaderProviderSettings<MistralProviderSettingsKey>
 
 public enum MistralProviderSettingsKey: ProviderSettingsSectionKey {
     public static let providerID = ProviderInstanceID.mistral

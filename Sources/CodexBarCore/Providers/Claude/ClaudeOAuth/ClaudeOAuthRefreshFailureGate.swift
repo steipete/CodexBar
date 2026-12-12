@@ -104,18 +104,6 @@ public enum ClaudeOAuthRefreshFailureGate {
         }
     }
 
-    static func withFingerprintProviderOverrideForTesting<T>(
-        _ override: (() -> AuthFingerprint?)?,
-        isolation _: isolated (any Actor)? = #isolation,
-        operation: () async throws -> T) async rethrows -> T
-    {
-        try await self.$taskFingerprintProviderOverrideStore.withValue(
-            override.map(FingerprintProviderOverrideStore.init(provider:)))
-        {
-            try await operation()
-        }
-    }
-
     public static func resetInMemoryStateForTesting() {
         self.lock.withLock { lockedState in
             lockedState.profiles.removeAll()
@@ -572,14 +560,6 @@ public enum ClaudeOAuthRefreshFailureGate {
         operation: () throws -> T) rethrows -> T
     {
         try operation()
-    }
-
-    static func withFingerprintProviderOverrideForTesting<T>(
-        _ override: (() -> Any?)?,
-        isolation _: isolated (any Actor)? = #isolation,
-        operation: () async throws -> T) async rethrows -> T
-    {
-        try await operation()
     }
 
     public static func resetInMemoryStateForTesting() {}
