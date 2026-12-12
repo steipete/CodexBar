@@ -306,7 +306,8 @@ extension UsageMenuCardView.Model {
                             currencyCode: UsageFormatter.effectiveCurrencyCode(
                                 preferred: preferredCurrencyCode,
                                 providerCurrency: snapshot.currencyCode),
-                            sourceCurrencyCode: snapshot.currencyCode)
+                            sourceCurrencyCode: snapshot.currencyCode,
+                            historyIsFullyScanned: snapshot.historyIsFullyScanned)
                 }
                 : [],
             hintLine: hints.isEmpty ? nil : hints.joined(separator: "\n"),
@@ -317,9 +318,11 @@ extension UsageMenuCardView.Model {
     static func costWindowLine(
         summary: CostUsageWindowSummary,
         currencyCode: String,
-        sourceCurrencyCode: String? = nil) -> String
+        sourceCurrencyCode: String? = nil,
+        historyIsFullyScanned: Bool = true) -> String
     {
-        let label = Self.costHistoryWindowLabel(days: summary.days)
+        let period = Self.costHistoryWindowLabel(days: summary.days)
+        let label = historyIsFullyScanned ? period : L("%@ (partial)", period)
         let cost = summary.totalCostUSD.map {
             UsageFormatter.convertedCostString(
                 $0,

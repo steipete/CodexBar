@@ -76,8 +76,9 @@ public enum CostReportingPeriod: Hashable, Sendable, RawRepresentable {
 }
 
 extension CostUsageTokenSnapshot {
-    public func displayHistoryDays(calendar: Calendar = .current) -> Int {
+    public func displayHistoryDays(calendar sourceCalendar: Calendar = .current) -> Int {
         guard self.reportingPeriod == .allTime else { return self.historyDays }
+        let calendar = self.bucketCalendar ?? sourceCalendar
         let earliest = self.daily.compactMap {
             Self.localDayKey(for: $0.date, calendar: calendar)
                 .flatMap { CostUsageLocalDay.date(fromKey: $0, calendar: calendar) }
@@ -102,7 +103,8 @@ extension CostUsageTokenSnapshot {
     }
 
     /// Daily-backed provider reports can cover a billing cycle wider than the selected calendar window.
-    public func selecting(_ period: CostReportingPeriod, now: Date, calendar: Calendar) -> Self {
+    public func selecting(_ period: CostReportingPeriod, now: Date, calendar sourceCalendar: Calendar) -> Self {
+        let calendar = self.bucketCalendar ?? sourceCalendar
         if case let .rolling(days) = period, days < self.historyDays {
             return self.slicing(toRollingDays: max(1, days), now: now, calendar: calendar)
         }
@@ -125,6 +127,7 @@ extension CostUsageTokenSnapshot {
             credentialScopeFingerprint: self.credentialScopeFingerprint,
             updatedAt: self.updatedAt).reporting(period)
         result.historyEndDate = bounds.upperBound
+        result.bucketCalendar = calendar
         if result.daily.isEmpty, result.historyIsFullyScanned, self.last30DaysRequests != nil {
             result.sessionRequests = 0
             result.last30DaysRequests = 0
@@ -180,6 +183,7 @@ extension CostUsageTokenSnapshot {
             daily: entries,
             updatedAt: self.updatedAt)
         result.historyEndDate = bounds.upperBound
+        result.bucketCalendar = calendar
         return result
     }
 }

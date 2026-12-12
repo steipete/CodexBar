@@ -199,6 +199,8 @@ public struct CostUsageTokenSnapshot: Sendable, Equatable {
     public let updatedAt: Date
     /// A projected window's end; the source observation timestamp stays unchanged.
     public internal(set) var historyEndDate: Date?
+    /// Calendar used for projected day keys or supplied by a native reporting feed.
+    public internal(set) var bucketCalendar: Calendar?
     private(set) var quotaProjectionMemo = CostUsageQuotaProjectionMemo()
 
     public init(
@@ -265,10 +267,16 @@ public struct CostUsageTokenSnapshot: Sendable, Equatable {
     }
 
     public func currentDayEntry(calendar: Calendar = .current) -> CostUsageDailyReport.Entry? {
-        Self.entry(in: self.daily, forLocalDayContaining: self.historyEndDate ?? self.updatedAt, calendar: calendar)
+        Self.entry(
+            in: self.daily,
+            forLocalDayContaining: self.historyEndDate ?? self.updatedAt,
+            calendar: self.bucketCalendar ?? calendar)
     }
 
-    public func summary(forLastDays requestedDays: Int, calendar: Calendar = .current) -> CostUsageWindowSummary {
+    public func summary(forLastDays requestedDays: Int, calendar sourceCalendar: Calendar = .current)
+        -> CostUsageWindowSummary
+    {
+        let calendar = self.bucketCalendar ?? sourceCalendar
         let days = max(1, requestedDays)
         let entries = CostReportingPeriod.rolling(days: days).entries(
             self.daily,

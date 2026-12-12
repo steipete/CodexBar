@@ -240,7 +240,8 @@ extension UsageMenuCardView.Model {
                 Self.costWindowLine(
                     summary: $0,
                     currencyCode: displayCurrencyCode,
-                    sourceCurrencyCode: snapshot.currencyCode)
+                    sourceCurrencyCode: snapshot.currencyCode,
+                    historyIsFullyScanned: snapshot.historyIsFullyScanned)
             })
         }
         if let coverage = Self.tokenHistoryCoverageHint(snapshot) { details.append(coverage) }
@@ -581,7 +582,7 @@ extension UsageMenuCardView.Model {
             return []
         }
         var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = sourceCalendar.timeZone
+        calendar.timeZone = (snapshot.bucketCalendar ?? sourceCalendar).timeZone
         let endDate = calendar.startOfDay(for: snapshot.historyEndDate ?? snapshot.updatedAt)
         guard let startDate = calendar.date(byAdding: .day, value: -(historyDays - 1), to: endDate) else {
             return []

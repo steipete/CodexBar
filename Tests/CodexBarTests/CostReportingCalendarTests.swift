@@ -64,6 +64,8 @@ struct CostReportingCalendarTests {
         let utc = CostUsageBucketTimeZone.calendar(identifier: "UTC")
         #expect(selected.currentDayEntry(calendar: utc) == nil)
         #expect(selected.summary(forLastDays: 1, calendar: utc).totalCostUSD == nil)
+        #expect(selected.currentDayEntry(calendar: store.settings.costUsageBucketCalendar) == nil)
+        #expect(selected.summary(forLastDays: 1, calendar: store.settings.costUsageBucketCalendar).totalCostUSD == nil)
         let points = UsageMenuCardView.Model.inlineCostHistoryDays(
             snapshot: selected,
             historyDays: selected.historyDays,
@@ -194,6 +196,9 @@ struct CostReportingCalendarTests {
             "2026-01-27", "2026-01-28", "2026-01-29", "2026-01-30", "2026-01-31", "2026-02-01", "2026-02-02",
         ])
         #expect(snapshot.summary(forLastDays: 7, calendar: utc).totalCostUSD == 7)
+        #expect(snapshot.summary(
+            forLastDays: 7,
+            calendar: CostUsageBucketTimeZone.calendar(identifier: "America/Los_Angeles")).totalCostUSD == 7)
     }
 
     @Test
@@ -221,6 +226,36 @@ struct CostReportingCalendarTests {
         let model = try self.inlineModel(selected, calendar: utc, now: now)
         let dashboard = try #require(model.inlineUsageDashboard)
         #expect(dashboard.points.first?.hoverDetail?.tokenCount == nil)
+    }
+
+    @Test
+    func `partial selected histories qualify cost comparisons in both surfaces`() throws {
+        let now = try #require(ISO8601DateFormatter().date(from: "2026-02-02T12:00:00Z"))
+        let observed = now.addingTimeInterval(-86400)
+        let utc = CostUsageBucketTimeZone.calendar(identifier: "UTC")
+        let source = CostUsageTokenSnapshot(
+            sessionTokens: nil,
+            sessionCostUSD: nil,
+            last30DaysTokens: 200,
+            last30DaysCostUSD: 7,
+            daily: [
+                InlineCostCalendarFixture.entry("2026-01-27", cost: 3),
+                InlineCostCalendarFixture.entry("2026-02-01", cost: 4),
+            ],
+            updatedAt: observed)
+        let selected = source.selecting(.rolling(days: 14), now: now, calendar: utc)
+        let section = try #require(UsageMenuCardView.Model.tokenUsageSection(
+            provider: .openrouter,
+            enabled: true,
+            comparisonPeriodsEnabled: true,
+            snapshot: selected,
+            error: nil,
+            preferredCurrencyCode: "USD",
+            calendar: utc))
+        let model = try self.inlineModel(selected, calendar: utc, now: now)
+        let expected = "Last 7 days (partial): $7.00 · 200 tokens"
+        #expect(section.comparisonLines == [expected])
+        #expect(model.inlineUsageDashboard?.detailLines.contains(expected) == true)
     }
 
     private func inlineModel(

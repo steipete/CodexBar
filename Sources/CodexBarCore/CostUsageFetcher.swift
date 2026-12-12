@@ -1926,6 +1926,7 @@ public struct CostUsageFetcher: Sendable {
             updatedAt: updatedAt ?? now)
         if let updatedAt, !calendar.isDate(updatedAt, inSameDayAs: now) {
             result.historyEndDate = calendar.startOfDay(for: now)
+            result.bucketCalendar = calendar
         }
         return result
     }
