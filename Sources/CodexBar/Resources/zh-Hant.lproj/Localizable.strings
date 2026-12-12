@@ -2620,6 +2620,12 @@
 "Morse is rate limiting requests. Try again later." = "Morse 正在限制請求頻率。請稍後再試。";
 "Morse request failed. Try refreshing later." = "Morse 請求失敗。請稍後嘗試重新整理。";
 "Morse returned an unrecognized response. Update CodexBar and try again." = "Morse 傳回了無法辨識的回應。請更新 CodexBar 後再試。";
+"Higgsfield" = "Higgsfield";
+"Show Higgsfield usage" = "顯示 Higgsfield 用量";
+"Run higgsfield auth login and select a workspace with higgsfield workspace set <id>." = "執行 higgsfield auth login，然後用 higgsfield workspace set <id> 選取工作區。";
+"Higgsfield is rate limiting requests. Try again later." = "Higgsfield 正在限制請求頻率。請稍後再試。";
+"Higgsfield request failed. Try refreshing later." = "Higgsfield 請求失敗。請稍後嘗試重新整理。";
+"Higgsfield returned an unrecognized response. Update CodexBar and try again." = "Higgsfield 傳回了無法辨識的回應。請更新 CodexBar 後再試。";
 "cache_savings_title" = "依 API 牌價估算的快取節省";
 "cache_savings_help" = "估算相同提示詞作為一般輸入依 API 牌價計費的差額，與訂閱費用分開。快取寫入時長不明時使用一小時費率。未定價或不適用 API 價格的請求不計入。";
 "cache_savings_ratio" = "節省額 / 同批請求的 API 估算費用：%@ 倍。";

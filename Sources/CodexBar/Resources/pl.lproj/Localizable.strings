@@ -2647,6 +2647,12 @@
 "Morse is rate limiting requests. Try again later." = "Morse ogranicza częstotliwość żądań. Spróbuj ponownie później.";
 "Morse request failed. Try refreshing later." = "Żądanie Morse nie powiodło się. Spróbuj odświeżyć później.";
 "Morse returned an unrecognized response. Update CodexBar and try again." = "Morse zwrócił nierozpoznaną odpowiedź. Zaktualizuj CodexBar i spróbuj ponownie.";
+"Higgsfield" = "Higgsfield";
+"Show Higgsfield usage" = "Pokaż użycie Higgsfield";
+"Run higgsfield auth login and select a workspace with higgsfield workspace set <id>." = "Uruchom higgsfield auth login i wybierz obszar roboczy za pomocą polecenia higgsfield workspace set <id>.";
+"Higgsfield is rate limiting requests. Try again later." = "Higgsfield ogranicza częstotliwość żądań. Spróbuj ponownie później.";
+"Higgsfield request failed. Try refreshing later." = "Żądanie Higgsfield nie powiodło się. Spróbuj odświeżyć później.";
+"Higgsfield returned an unrecognized response. Update CodexBar and try again." = "Higgsfield zwrócił nierozpoznaną odpowiedź. Zaktualizuj CodexBar i spróbuj ponownie.";
 "cache_savings_title" = "Oszczędność pamięci podręcznej według cennika API";
 "cache_savings_help" = "Szacunek dla tych samych promptów rozliczanych jako zwykłe wejście według cennika API, niezależnie od abonamentu. Nieznany czas zapisu oznacza stawkę godzinną. Żądania bez ceny lub bez ceny API są pomijane.";
 "cache_savings_ratio" = "Oszczędność / koszt API tych samych żądań: %@×.";

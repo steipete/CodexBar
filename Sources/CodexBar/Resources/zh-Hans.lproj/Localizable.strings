@@ -2634,6 +2634,12 @@
 "Morse is rate limiting requests. Try again later." = "Morse 正在限制请求频率。请稍后重试。";
 "Morse request failed. Try refreshing later." = "Morse 请求失败。请稍后尝试刷新。";
 "Morse returned an unrecognized response. Update CodexBar and try again." = "Morse 返回了无法识别的响应。请更新 CodexBar 后重试。";
+"Higgsfield" = "Higgsfield";
+"Show Higgsfield usage" = "显示 Higgsfield 用量";
+"Run higgsfield auth login and select a workspace with higgsfield workspace set <id>." = "运行 higgsfield auth login，然后用 higgsfield workspace set <id> 选择工作区。";
+"Higgsfield is rate limiting requests. Try again later." = "Higgsfield 正在限制请求频率。请稍后重试。";
+"Higgsfield request failed. Try refreshing later." = "Higgsfield 请求失败。请稍后尝试刷新。";
+"Higgsfield returned an unrecognized response. Update CodexBar and try again." = "Higgsfield 返回了无法识别的响应。请更新 CodexBar 后重试。";
 "cache_savings_title" = "按 API 标价估算的缓存节省";
 "cache_savings_help" = "估算相同提示词作为普通输入按 API 标价计费的差额，与订阅费用分开。缓存写入时长未知时使用一小时费率。未定价或不适用 API 价格的请求不计入。";
 "cache_savings_ratio" = "节省额 / 同批请求的 API 估算费用：%@ 倍。";

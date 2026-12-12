@@ -2647,6 +2647,12 @@
 "Morse is rate limiting requests. Try again later." = "Morse istek sıklığını sınırlıyor. Daha sonra tekrar deneyin.";
 "Morse request failed. Try refreshing later." = "Morse isteği başarısız oldu. Daha sonra yeniden yenileyin.";
 "Morse returned an unrecognized response. Update CodexBar and try again." = "Morse tanınmayan bir yanıt döndürdü. CodexBar’ı güncelleyip tekrar deneyin.";
+"Higgsfield" = "Higgsfield";
+"Show Higgsfield usage" = "Higgsfield kullanımını göster";
+"Run higgsfield auth login and select a workspace with higgsfield workspace set <id>." = "higgsfield auth login komutunu çalıştırın ve higgsfield workspace set <id> ile bir çalışma alanı seçin.";
+"Higgsfield is rate limiting requests. Try again later." = "Higgsfield istek sıklığını sınırlıyor. Daha sonra tekrar deneyin.";
+"Higgsfield request failed. Try refreshing later." = "Higgsfield isteği başarısız oldu. Daha sonra yeniden yenileyin.";
+"Higgsfield returned an unrecognized response. Update CodexBar and try again." = "Higgsfield tanınmayan bir yanıt döndürdü. CodexBar’ı güncelleyip tekrar deneyin.";
 "cache_savings_title" = "API liste fiyatlarıyla önbellek tasarrufu";
 "cache_savings_help" = "Aynı istemlerin API liste fiyatlarıyla normal girdi olarak ücretlendirilme tahmini; abonelik ücretlerinden ayrıdır. Bilinmeyen önbellek yazma süreleri için bir saatlik tarife kullanılır. Fiyatı veya API fiyatı olmayan istekler hariç tutulur.";
 "cache_savings_ratio" = "Tasarruf / aynı isteklerin API maliyeti: %@×.";

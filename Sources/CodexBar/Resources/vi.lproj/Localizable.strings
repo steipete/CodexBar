@@ -2645,6 +2645,12 @@
 "Morse is rate limiting requests. Try again later." = "Morse đang giới hạn tần suất yêu cầu. Hãy thử lại sau.";
 "Morse request failed. Try refreshing later." = "Yêu cầu Morse không thành công. Hãy thử làm mới sau.";
 "Morse returned an unrecognized response. Update CodexBar and try again." = "Morse trả về phản hồi không nhận dạng được. Hãy cập nhật CodexBar rồi thử lại.";
+"Higgsfield" = "Higgsfield";
+"Show Higgsfield usage" = "Hiển thị mức sử dụng Higgsfield";
+"Run higgsfield auth login and select a workspace with higgsfield workspace set <id>." = "Chạy higgsfield auth login rồi chọn không gian làm việc bằng higgsfield workspace set <id>.";
+"Higgsfield is rate limiting requests. Try again later." = "Higgsfield đang giới hạn tần suất yêu cầu. Hãy thử lại sau.";
+"Higgsfield request failed. Try refreshing later." = "Yêu cầu Higgsfield không thành công. Hãy thử làm mới sau.";
+"Higgsfield returned an unrecognized response. Update CodexBar and try again." = "Higgsfield trả về phản hồi không nhận dạng được. Hãy cập nhật CodexBar rồi thử lại.";
 "cache_savings_title" = "Tiết kiệm bộ nhớ đệm theo giá niêm yết API";
 "cache_savings_help" = "Ước tính cùng các lời nhắc được tính phí như đầu vào thường theo giá niêm yết API, tách biệt với phí đăng ký. Thời hạn ghi bộ nhớ đệm không rõ dùng mức giá một giờ. Loại trừ yêu cầu chưa có giá hoặc không được định giá API.";
 "cache_savings_ratio" = "Tiết kiệm / chi phí API của cùng các yêu cầu: %@×.";

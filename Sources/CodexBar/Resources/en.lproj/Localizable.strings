@@ -2649,6 +2649,12 @@
 "Morse is rate limiting requests. Try again later." = "Morse is rate limiting requests. Try again later.";
 "Morse request failed. Try refreshing later." = "Morse request failed. Try refreshing later.";
 "Morse returned an unrecognized response. Update CodexBar and try again." = "Morse returned an unrecognized response. Update CodexBar and try again.";
+"Higgsfield" = "Higgsfield";
+"Show Higgsfield usage" = "Show Higgsfield usage";
+"Run higgsfield auth login and select a workspace with higgsfield workspace set <id>." = "Run higgsfield auth login and select a workspace with higgsfield workspace set <id>.";
+"Higgsfield is rate limiting requests. Try again later." = "Higgsfield is rate limiting requests. Try again later.";
+"Higgsfield request failed. Try refreshing later." = "Higgsfield request failed. Try refreshing later.";
+"Higgsfield returned an unrecognized response. Update CodexBar and try again." = "Higgsfield returned an unrecognized response. Update CodexBar and try again.";
 "cache_savings_title" = "Cache savings at API list prices";
 "cache_savings_help" = "Estimate for the same prompts billed as plain input at API list prices, separate from subscription charges. Unknown cache-write durations use the one-hour rate. Unpriced and non-API-priced requests are excluded.";
 "cache_savings_ratio" = "Savings / matching API-priced cost: %@×.";
