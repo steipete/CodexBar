@@ -130,7 +130,7 @@ public enum BinaryLocator {
         // Background refreshes must not discover and launch another agy when
         // an explicit override disables the configured CLI source.
         if let override = env["ANTIGRAVITY_CLI_PATH"] {
-            return fileManager.isExecutableFile(atPath: override) ? override : nil
+            return fileManager.isExecutableProgram(atPath: override) ? override : nil
         }
         let bundledPaths = [
             "/Applications/Gemini.app/Contents/Helpers/agy",
@@ -149,7 +149,7 @@ public enum BinaryLocator {
                 "/usr/local/bin/agy",
             ],
             fileManager: fileManager,
-            home: home) ?? bundledPaths.first(where: fileManager.isExecutableFile)
+            home: home) ?? bundledPaths.first(where: fileManager.isExecutableProgram)
     }
 
     public static func resolveCodexBinary(
@@ -209,7 +209,7 @@ public enum BinaryLocator {
         home: String = NSHomeDirectory()) -> String?
     {
         if let override = self.geminiBinaryPathOverrideForTesting,
-           fileManager.isExecutableFile(atPath: override)
+           fileManager.isExecutableProgram(atPath: override)
         {
             return override
         }
@@ -381,7 +381,7 @@ public enum BinaryLocator {
     {
         // swiftlint:enable function_parameter_count
         // 1) Explicit override
-        if let override = env[overrideKey], fileManager.isExecutableFile(atPath: override) {
+        if let override = env[overrideKey], fileManager.isExecutableProgram(atPath: override) {
             return override
         }
 
@@ -410,14 +410,14 @@ public enum BinaryLocator {
         // 4) Well-known installation paths (e.g. Homebrew, cmux.app bundle, ~/.claude/bin).
         // Prefer these before shell probing to avoid running interactive shell init for common installs.
         for candidate in wellKnownPaths
-            where fileManager.isExecutableFile(atPath: candidate) && launchCandidateFilter(candidate, fileManager)
+            where fileManager.isExecutableProgram(atPath: candidate) && launchCandidateFilter(candidate, fileManager)
         {
             return candidate
         }
 
         // 5) Interactive login shell lookup (captures nvm/fnm/mise paths from .zshrc/.bashrc)
         if let shellHit = commandV(name, env["SHELL"], 2.0, fileManager),
-           fileManager.isExecutableFile(atPath: shellHit),
+           fileManager.isExecutableProgram(atPath: shellHit),
            launchCandidateFilter(shellHit, fileManager)
         {
             return shellHit
@@ -426,7 +426,7 @@ public enum BinaryLocator {
         // 5b) Alias fallback (login shell); only attempt after all standard lookups fail.
         if let aliasHit = aliasResolver(name, env["SHELL"], 2.0, fileManager, home),
            aliasHit.hasPrefix("/"),
-           fileManager.isExecutableFile(atPath: aliasHit),
+           fileManager.isExecutableProgram(atPath: aliasHit),
            launchCandidateFilter(aliasHit, fileManager)
         {
             return aliasHit
@@ -448,13 +448,13 @@ public enum BinaryLocator {
     {
         if binary.contains("/") {
             let path = URL(fileURLWithPath: binary).standardizedFileURL.path
-            return fileManager.isExecutableFile(atPath: path) && launchCandidateFilter(path, fileManager)
+            return fileManager.isExecutableProgram(atPath: path) && launchCandidateFilter(path, fileManager)
                 ? path : nil
         }
         guard !binary.isEmpty else { return nil }
         for path in PathBuilder.searchDirectories(paths) {
             let candidate = "\(path.hasSuffix("/") ? String(path.dropLast()) : path)/\(binary)"
-            if fileManager.isExecutableFile(atPath: candidate), launchCandidateFilter(candidate, fileManager) {
+            if fileManager.isExecutableProgram(atPath: candidate), launchCandidateFilter(candidate, fileManager) {
                 return candidate
             }
         }
@@ -545,11 +545,7 @@ public enum CodexLaunchPreflight {
             return true
         }
 
-        guard let native = pathsToCheck.first(where: isMachOExecutable) else {
-            return !hasQuarantine
-        }
-
-        guard let assessment = spctlAssessment(native)
+        guard let native = pathsToCheck.first(where: isMachOExecutable), let assessment = spctlAssessment(native)
         else {
             return !hasQuarantine
         }
@@ -637,7 +633,7 @@ public enum CodexLaunchPreflight {
         guard let native = directories.lazy.map({ root.appendingPathComponent("vendor/\(triple)/\($0)/codex").path })
             .first(where: { fileManager.fileExists(atPath: $0) })
         else { return nil }
-        return fileManager.isExecutableFile(atPath: native) ? native : nil
+        return fileManager.isExecutableProgram(atPath: native) ? native : nil
     }
 
     private static func hasExtendedAttribute(path: String, name: String) -> Bool {
@@ -826,7 +822,7 @@ public enum ShellCommandLocator {
         let lines = text.split(separator: "\n").map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
         for line in lines.reversed() where line.hasPrefix("/") {
             let path = line
-            if fileManager.isExecutableFile(atPath: path) {
+            if fileManager.isExecutableProgram(atPath: path) {
                 return path
             }
         }
@@ -851,7 +847,7 @@ public enum ShellCommandLocator {
 
         for line in lines {
             if let path = self.extractPathCandidate(line: line, tool: tool, home: home),
-               fileManager.isExecutableFile(atPath: path)
+               fileManager.isExecutableProgram(atPath: path)
             {
                 return path
             }
@@ -1069,19 +1065,17 @@ public enum ShellCommandLocator {
             if line.hasPrefix("alias \(tool)=") {
                 let value = line.replacingOccurrences(of: "alias \(tool)=", with: "")
                 if let path = self.extractAliasExpansion(value, home: home),
-                   fileManager.isExecutableFile(atPath: path)
+                   fileManager.isExecutableProgram(atPath: path)
                 {
                     return path
                 }
             }
-            if line.lowercased().contains("aliased to") {
-                if let range = line.range(of: "aliased to") {
-                    let value = line[range.upperBound...].trimmingCharacters(in: .whitespacesAndNewlines)
-                    if let path = self.extractAliasExpansion(String(value), home: home),
-                       fileManager.isExecutableFile(atPath: path)
-                    {
-                        return path
-                    }
+            if line.lowercased().contains("aliased to"), let range = line.range(of: "aliased to") {
+                let value = line[range.upperBound...].trimmingCharacters(in: .whitespacesAndNewlines)
+                if let path = self.extractAliasExpansion(String(value), home: home),
+                   fileManager.isExecutableProgram(atPath: path)
+                {
+                    return path
                 }
             }
         }

@@ -7,6 +7,16 @@ import Musl
 #endif
 import Foundation
 
+extension FileManager {
+    func isExecutableProgram(atPath path: String) -> Bool {
+        guard self.isExecutableFile(atPath: path) else { return false }
+        // Execute permission makes directories searchable; they still cannot be launched.
+        var isDirectory: ObjCBool = false
+        _ = self.fileExists(atPath: path, isDirectory: &isDirectory)
+        return !isDirectory.boolValue
+    }
+}
+
 public enum SubprocessRunnerError: LocalizedError, Sendable {
     case binaryNotFound(String)
     case launchFailed(String)
@@ -140,7 +150,7 @@ public enum SubprocessRunner {
         label: String) async throws -> SubprocessResult
     {
         let executableURL = URL(fileURLWithPath: binary).standardizedFileURL
-        guard FileManager.default.isExecutableFile(atPath: executableURL.path) else {
+        guard FileManager.default.isExecutableProgram(atPath: executableURL.path) else {
             throw SubprocessRunnerError.binaryNotFound(binary)
         }
 
