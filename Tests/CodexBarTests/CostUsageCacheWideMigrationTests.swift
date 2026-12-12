@@ -5,12 +5,12 @@ import Testing
 #if canImport(SQLite3)
 @Suite(.serialized)
 struct CostUsageCacheWideMigrationTests {
-    @Test
-    func `cache wide migration preserves newest first queue ordering`() throws {
+    @Test(arguments: [false, true])
+    func `cache wide migration preserves newest ordering and discovered waiters`(pendingDiscovery: Bool) throws {
         let env = try CostUsageTestEnvironment()
         defer { env.cleanup() }
         let day = try env.makeLocalNoon(year: 2026, month: 5, day: 10)
-        let corpusSize = CostUsageScanner.codexCatchUpScanCandidateLimit + 1
+        let corpusSize = pendingDiscovery ? 600 : CostUsageScanner.codexCatchUpScanCandidateLimit + 1
         let fileURLs = try Self.writeSyntheticCorpus(env: env, day: day, fileCount: corpusSize)
         let oldestURL = try #require(fileURLs.first)
         let newestURL = try #require(fileURLs.last)
@@ -21,7 +21,7 @@ struct CostUsageCacheWideMigrationTests {
         }
 
         var options = Self.boundedOptions(env: env)
-        options.maxCodexScanDurationPerRefresh = nil
+        if !pendingDiscovery { options.maxCodexScanDurationPerRefresh = nil }
         _ = CostUsageControlledClockScanner.loadDailyReport(
             provider: .codex,
             since: day,
@@ -30,6 +30,10 @@ struct CostUsageCacheWideMigrationTests {
             options: options)
 
         var migrationCache = CostUsageStoreAccess.read(cacheRoot: env.cacheRoot, home: env.codexStoreHome)
+        if pendingDiscovery {
+            #expect(migrationCache.codexActiveLookbackState?.pendingFilePaths.isEmpty == true)
+            #expect(migrationCache.codexActiveLookbackState?.currentWindowNextDayKeyByRoot?.isEmpty == false)
+        }
         migrationCache.codexPricingKey = "legacy-pricing-key"
         CostUsageStoreAccess.replace(cacheRoot: env.cacheRoot, home: env.codexStoreHome, cache: migrationCache)
 
@@ -46,54 +50,14 @@ struct CostUsageCacheWideMigrationTests {
         let migratedCache = CostUsageStoreAccess.read(cacheRoot: env.cacheRoot, home: env.codexStoreHome)
         #expect(recorder.snapshot().codexFileScanAttempts == CostUsageScanner.codexCatchUpScanCandidateLimit)
         #expect(recorder.attemptedCodexFilePaths().contains(newestURL.path))
-        #expect(!recorder.attemptedCodexFilePaths().contains(oldestURL.path))
-        #expect(migratedCache.codexActiveLookbackState?.pendingFilePaths == [oldestURL.path])
-    }
-
-    @Test
-    func `cache wide migration preserves discovered waiters before reseeded files`() throws {
-        let env = try CostUsageTestEnvironment()
-        defer { env.cleanup() }
-        let day = try env.makeLocalNoon(year: 2026, month: 5, day: 10)
-        let corpusSize = 600
-        let fileURLs = try Self.writeSyntheticCorpus(env: env, day: day, fileCount: corpusSize)
-        let oldestURL = try #require(fileURLs.first)
-        let newestURL = try #require(fileURLs.last)
-        for (index, fileURL) in fileURLs.enumerated() {
-            try FileManager.default.setAttributes(
-                [.modificationDate: day.addingTimeInterval(TimeInterval(index))],
-                ofItemAtPath: fileURL.path)
+        #expect(recorder.attemptedCodexFilePaths().contains(oldestURL.path) == pendingDiscovery)
+        if pendingDiscovery {
+            #expect(migratedCache.codexActiveLookbackState?.pendingFilePaths.count
+                == corpusSize - CostUsageScanner.codexCatchUpScanCandidateLimit)
+            #expect(migratedCache.codexActiveLookbackState?.pendingFilePaths.contains(oldestURL.path) == false)
+        } else {
+            #expect(migratedCache.codexActiveLookbackState?.pendingFilePaths == [oldestURL.path])
         }
-
-        var options = Self.boundedOptions(env: env)
-        _ = CostUsageControlledClockScanner.loadDailyReport(
-            provider: .codex,
-            since: day,
-            until: day,
-            now: day,
-            options: options)
-        var migrationCache = CostUsageStoreAccess.read(cacheRoot: env.cacheRoot, home: env.codexStoreHome)
-        #expect(migrationCache.codexActiveLookbackState?.pendingFilePaths.isEmpty == true)
-        #expect(migrationCache.codexActiveLookbackState?.currentWindowNextDayKeyByRoot?.isEmpty == false)
-        migrationCache.codexPricingKey = "legacy-pricing-key"
-        CostUsageStoreAccess.replace(cacheRoot: env.cacheRoot, home: env.codexStoreHome, cache: migrationCache)
-
-        let recorder = CostUsageScanner.CodexScanWorkRecorder()
-        options.codexScanWorkRecorderForTesting = recorder
-        _ = CostUsageControlledClockScanner.loadDailyReport(
-            provider: .codex,
-            since: day,
-            until: day,
-            now: day.addingTimeInterval(1),
-            options: options)
-
-        let migratedCache = CostUsageStoreAccess.read(cacheRoot: env.cacheRoot, home: env.codexStoreHome)
-        #expect(recorder.snapshot().codexFileScanAttempts == CostUsageScanner.codexCatchUpScanCandidateLimit)
-        #expect(recorder.attemptedCodexFilePaths().contains(newestURL.path))
-        #expect(recorder.attemptedCodexFilePaths().contains(oldestURL.path))
-        #expect(migratedCache.codexActiveLookbackState?.pendingFilePaths.count
-            == corpusSize - CostUsageScanner.codexCatchUpScanCandidateLimit)
-        #expect(migratedCache.codexActiveLookbackState?.pendingFilePaths.contains(oldestURL.path) == false)
     }
 
     @Test(arguments: CacheWideMigrationCase.allCases)

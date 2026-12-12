@@ -15,40 +15,22 @@ struct CostUsageScannerClaudeRegressionTests {
         let fileURL = try env.writeClaudeProjectFile(
             relativePath: "project-a/parse-stream-last.jsonl",
             contents: env.jsonl([
-                [
-                    "type": "assistant",
-                    "timestamp": iso0,
-                    "sessionId": "parse-session",
-                    "requestId": "req_parse_stream",
-                    "isSidechain": false,
-                    "message": [
-                        "id": "msg_parse_stream",
-                        "model": "claude-sonnet-4-20250514",
-                        "usage": [
-                            "input_tokens": 50,
-                            "cache_creation_input_tokens": 5,
-                            "cache_read_input_tokens": 0,
-                            "output_tokens": 7,
-                        ],
-                    ],
-                ],
-                [
-                    "type": "assistant",
-                    "timestamp": iso1,
-                    "sessionId": "parse-session",
-                    "requestId": "req_parse_stream",
-                    "isSidechain": false,
-                    "message": [
-                        "id": "msg_parse_stream",
-                        "model": "claude-sonnet-4-20250514",
-                        "usage": [
-                            "input_tokens": 50,
-                            "cache_creation_input_tokens": 5,
-                            "cache_read_input_tokens": 0,
-                            "output_tokens": 19,
-                        ],
-                    ],
-                ],
+                CostUsageLogFixture.claude(
+                    timestamp: iso0,
+                    model: "claude-sonnet-4-20250514",
+                    usage: (input: 50, cacheCreation: 5, cacheRead: 0, output: 7),
+                    messageID: "msg_parse_stream",
+                    requestID: "req_parse_stream",
+                    sessionID: "parse-session",
+                    isSidechain: false),
+                CostUsageLogFixture.claude(
+                    timestamp: iso1,
+                    model: "claude-sonnet-4-20250514",
+                    usage: (input: 50, cacheCreation: 5, cacheRead: 0, output: 19),
+                    messageID: "msg_parse_stream",
+                    requestID: "req_parse_stream",
+                    sessionID: "parse-session",
+                    isSidechain: false),
             ]))
 
         let parsed = CostUsageScanner.parseClaudeFile(
@@ -71,30 +53,18 @@ struct CostUsageScannerClaudeRegressionTests {
         let day = try env.makeLocalNoon(year: 2025, month: 12, day: 21)
 
         func chunk(output: Int) -> [String: Any] {
-            [
-                "type": "assistant",
-                "timestamp": env.isoString(for: day.addingTimeInterval(Double(output))),
-                "sessionId": "proxy-session",
-                "message": [
-                    "id": "resp_proxy",
-                    "model": "claude-sonnet-4-20250514",
-                    "usage": [
-                        "input_tokens": 50,
-                        "cache_read_input_tokens": 100,
-                        "output_tokens": output,
-                    ],
-                ],
-            ]
+            CostUsageLogFixture.claude(
+                timestamp: env.isoString(for: day.addingTimeInterval(Double(output))),
+                model: "claude-sonnet-4-20250514",
+                usage: (input: 50, cacheCreation: nil, cacheRead: 100, output: output),
+                messageID: "resp_proxy",
+                sessionID: "proxy-session")
         }
 
         let fileURL = try env.writeClaudeProjectFile(
             relativePath: "project-a/proxy-session.jsonl",
             contents: env.jsonl([chunk(output: 7), chunk(output: 19), chunk(output: 19)]))
-        var options = CostUsageScanner.Options(
-            codexSessionsRoot: nil,
-            claudeProjectsRoots: [env.claudeProjectsRoot],
-            cacheRoot: env.cacheRoot)
-        options.refreshMinIntervalSeconds = 0
+        let options = env.claudeOptions()
 
         let firstReport = CostUsageScanner.loadDailyReport(
             provider: .claude, since: day, until: day, now: day, options: options)
@@ -139,32 +109,14 @@ struct CostUsageScannerClaudeRegressionTests {
         let fileURL = try env.writeClaudeProjectFile(
             relativePath: "project-a/parse-missing-ids.jsonl",
             contents: env.jsonl([
-                [
-                    "type": "assistant",
-                    "timestamp": iso0,
-                    "message": [
-                        "model": "claude-sonnet-4-20250514",
-                        "usage": [
-                            "input_tokens": 11,
-                            "cache_creation_input_tokens": 0,
-                            "cache_read_input_tokens": 0,
-                            "output_tokens": 3,
-                        ],
-                    ],
-                ],
-                [
-                    "type": "assistant",
-                    "timestamp": iso1,
-                    "message": [
-                        "model": "claude-sonnet-4-20250514",
-                        "usage": [
-                            "input_tokens": 13,
-                            "cache_creation_input_tokens": 0,
-                            "cache_read_input_tokens": 0,
-                            "output_tokens": 5,
-                        ],
-                    ],
-                ],
+                CostUsageLogFixture.claude(
+                    timestamp: iso0,
+                    model: "claude-sonnet-4-20250514",
+                    usage: (input: 11, cacheCreation: 0, cacheRead: 0, output: 3)),
+                CostUsageLogFixture.claude(
+                    timestamp: iso1,
+                    model: "claude-sonnet-4-20250514",
+                    usage: (input: 13, cacheCreation: 0, cacheRead: 0, output: 5)),
             ]))
 
         let parsed = CostUsageScanner.parseClaudeFile(
@@ -178,18 +130,19 @@ struct CostUsageScannerClaudeRegressionTests {
         #expect(parsed.rows.allSatisfy { $0.messageId == nil && $0.requestId == nil })
     }
 
-    @Test
-    func `claude opus 4 7 issue row gets priced`() throws {
+    // #1210: absent built-in pricing previously left the Opus 4.8 issue row unpriced.
+    @Test(arguments: [("claude-opus-4-7", 4, 23), ("claude-opus-4-8", 5, 29)])
+    func `claude opus issue rows get priced`(model: String, month: Int, dayOfMonth: Int) throws {
         let env = try CostUsageTestEnvironment()
         defer { env.cleanup() }
 
-        let day = try env.makeLocalNoon(year: 2026, month: 4, day: 23)
+        let day = try env.makeLocalNoon(year: 2026, month: month, day: dayOfMonth)
         let fileURL = try env.writeClaudeProjectFile(
-            relativePath: "project-a/opus-47.jsonl",
+            relativePath: "project-a/\(model).jsonl",
             contents: env.jsonl([
                 [
                     "message": [
-                        "model": "claude-opus-4-7",
+                        "model": model,
                         "id": "msg_01NrvWoSMk2Eig6vkCgyRZqc",
                         "type": "message",
                         "role": "assistant",
@@ -202,7 +155,7 @@ struct CostUsageScannerClaudeRegressionTests {
                     ],
                     "requestId": "req_011CaLLcFQD712ZnCTxHFk71",
                     "type": "assistant",
-                    "timestamp": "2026-04-23T07:51:34.428Z",
+                    "timestamp": String(format: "2026-%02d-%02dT07:51:34.428Z", month, dayOfMonth),
                     "sessionId": "39d4b923-8273-4c35-ad9c-e098395286f1",
                 ],
             ]))
@@ -214,56 +167,7 @@ struct CostUsageScannerClaudeRegressionTests {
             modelsDevCacheRoot: env.cacheRoot)
 
         #expect(parsed.rows.count == 1)
-        #expect(parsed.rows[0].model == "claude-opus-4-7")
-        #expect(parsed.rows[0].input == 6)
-        #expect(parsed.rows[0].cacheCreate == 1389)
-        #expect(parsed.rows[0].cacheRead == 50352)
-        #expect(parsed.rows[0].output == 3922)
-
-        let expected = 0.13193725
-        #expect(abs((Double(parsed.rows[0].costNanos) / 1_000_000_000) - expected) < 0.000000001)
-    }
-
-    /// Regression for https://github.com/steipete/CodexBar/issues/1210: an Opus 4.8 row
-    /// priced to an empty cost because the built-in Claude pricing table had no
-    /// claude-opus-4-8 entry (used when the models.dev cache is missing/stale).
-    @Test
-    func `claude opus 4 8 issue row gets priced`() throws {
-        let env = try CostUsageTestEnvironment()
-        defer { env.cleanup() }
-
-        let day = try env.makeLocalNoon(year: 2026, month: 5, day: 29)
-        let fileURL = try env.writeClaudeProjectFile(
-            relativePath: "project-a/opus-48.jsonl",
-            contents: env.jsonl([
-                [
-                    "message": [
-                        "model": "claude-opus-4-8",
-                        "id": "msg_01NrvWoSMk2Eig6vkCgyRZqc",
-                        "type": "message",
-                        "role": "assistant",
-                        "usage": [
-                            "input_tokens": 6,
-                            "cache_creation_input_tokens": 1389,
-                            "cache_read_input_tokens": 50352,
-                            "output_tokens": 3922,
-                        ],
-                    ],
-                    "requestId": "req_011CaLLcFQD712ZnCTxHFk71",
-                    "type": "assistant",
-                    "timestamp": "2026-05-29T07:51:34.428Z",
-                    "sessionId": "39d4b923-8273-4c35-ad9c-e098395286f1",
-                ],
-            ]))
-
-        let parsed = CostUsageScanner.parseClaudeFile(
-            fileURL: fileURL,
-            range: CostUsageScanner.CostUsageDayRange(since: day, until: day),
-            providerFilter: .all,
-            modelsDevCacheRoot: env.cacheRoot)
-
-        #expect(parsed.rows.count == 1)
-        #expect(parsed.rows[0].model == "claude-opus-4-8")
+        #expect(parsed.rows[0].model == model)
         #expect(parsed.rows[0].input == 6)
         #expect(parsed.rows[0].cacheCreate == 1389)
         #expect(parsed.rows[0].cacheRead == 50352)
@@ -288,74 +192,38 @@ struct CostUsageScannerClaudeRegressionTests {
         let messageId = "msg_stream_last_wins"
         let requestId = "req_stream_last_wins"
 
-        let chunk1: [String: Any] = [
-            "type": "assistant",
-            "timestamp": iso0,
-            "sessionId": sessionId,
-            "requestId": requestId,
-            "isSidechain": false,
-            "message": [
-                "id": messageId,
-                "model": model,
-                "usage": [
-                    "input_tokens": 120,
-                    "cache_creation_input_tokens": 10,
-                    "cache_read_input_tokens": 5,
-                    "output_tokens": 12,
-                ],
-            ],
-        ]
-        let chunk2: [String: Any] = [
-            "type": "assistant",
-            "timestamp": iso1,
-            "sessionId": sessionId,
-            "requestId": requestId,
-            "isSidechain": false,
-            "message": [
-                "id": messageId,
-                "model": model,
-                "usage": [
-                    "input_tokens": 120,
-                    "cache_creation_input_tokens": 10,
-                    "cache_read_input_tokens": 5,
-                    "output_tokens": 48,
-                ],
-            ],
-        ]
-        let chunk3: [String: Any] = [
-            "type": "assistant",
-            "timestamp": iso2,
-            "sessionId": sessionId,
-            "requestId": requestId,
-            "isSidechain": false,
-            "message": [
-                "id": messageId,
-                "model": model,
-                "usage": [
-                    "input_tokens": 120,
-                    "cache_creation_input_tokens": 10,
-                    "cache_read_input_tokens": 5,
-                    "output_tokens": 90,
-                ],
-            ],
-        ]
+        let chunk1: [String: Any] = CostUsageLogFixture.claude(
+            timestamp: iso0,
+            model: model,
+            usage: (input: 120, cacheCreation: 10, cacheRead: 5, output: 12),
+            messageID: messageId,
+            requestID: requestId,
+            sessionID: sessionId,
+            isSidechain: false)
+        let chunk2: [String: Any] = CostUsageLogFixture.claude(
+            timestamp: iso1,
+            model: model,
+            usage: (input: 120, cacheCreation: 10, cacheRead: 5, output: 48),
+            messageID: messageId,
+            requestID: requestId,
+            sessionID: sessionId,
+            isSidechain: false)
+        let chunk3: [String: Any] = CostUsageLogFixture.claude(
+            timestamp: iso2,
+            model: model,
+            usage: (input: 120, cacheCreation: 10, cacheRead: 5, output: 90),
+            messageID: messageId,
+            requestID: requestId,
+            sessionID: sessionId,
+            isSidechain: false)
 
         _ = try env.writeClaudeProjectFile(
             relativePath: "project-a/stream-last-wins.jsonl",
             contents: env.jsonl([chunk1, chunk2, chunk3]))
 
-        var options = CostUsageScanner.Options(
-            codexSessionsRoot: nil,
-            claudeProjectsRoots: [env.claudeProjectsRoot],
-            cacheRoot: env.cacheRoot)
-        options.refreshMinIntervalSeconds = 0
+        let options = env.claudeOptions()
 
-        let report = CostUsageScanner.loadDailyReport(
-            provider: .claude,
-            since: day,
-            until: day,
-            now: day,
-            options: options)
+        let report = env.dailyReport(provider: .claude, day: day, options: options)
 
         #expect(report.data.count == 1)
         #expect(report.data[0].inputTokens == 120)
@@ -379,74 +247,38 @@ struct CostUsageScannerClaudeRegressionTests {
         let model = "claude-sonnet-4-20250514"
         let sessionId = "session-cross-file"
 
-        let parentOverlap: [String: Any] = [
-            "type": "assistant",
-            "timestamp": iso0,
-            "sessionId": sessionId,
-            "requestId": "req_overlap",
-            "isSidechain": false,
-            "message": [
-                "id": "msg_overlap",
-                "model": model,
-                "usage": [
-                    "input_tokens": 100,
-                    "cache_creation_input_tokens": 20,
-                    "cache_read_input_tokens": 10,
-                    "output_tokens": 30,
-                ],
-            ],
-        ]
-        let compactOverlap: [String: Any] = [
-            "type": "assistant",
-            "timestamp": iso1,
-            "sessionId": sessionId,
-            "requestId": "req_overlap",
-            "isSidechain": true,
-            "message": [
-                "id": "msg_overlap",
-                "model": model,
-                "usage": [
-                    "input_tokens": 100,
-                    "cache_creation_input_tokens": 20,
-                    "cache_read_input_tokens": 10,
-                    "output_tokens": 30,
-                ],
-            ],
-        ]
-        let nonCompactOverlap: [String: Any] = [
-            "type": "assistant",
-            "timestamp": iso2,
-            "sessionId": sessionId,
-            "requestId": "req_overlap",
-            "isSidechain": true,
-            "message": [
-                "id": "msg_overlap",
-                "model": model,
-                "usage": [
-                    "input_tokens": 100,
-                    "cache_creation_input_tokens": 20,
-                    "cache_read_input_tokens": 10,
-                    "output_tokens": 30,
-                ],
-            ],
-        ]
-        let uniqueSidechain: [String: Any] = [
-            "type": "assistant",
-            "timestamp": iso3,
-            "sessionId": sessionId,
-            "requestId": "req_unique_sidechain",
-            "isSidechain": true,
-            "message": [
-                "id": "msg_unique_sidechain",
-                "model": model,
-                "usage": [
-                    "input_tokens": 70,
-                    "cache_creation_input_tokens": 5,
-                    "cache_read_input_tokens": 0,
-                    "output_tokens": 20,
-                ],
-            ],
-        ]
+        let parentOverlap: [String: Any] = CostUsageLogFixture.claude(
+            timestamp: iso0,
+            model: model,
+            usage: (input: 100, cacheCreation: 20, cacheRead: 10, output: 30),
+            messageID: "msg_overlap",
+            requestID: "req_overlap",
+            sessionID: sessionId,
+            isSidechain: false)
+        let compactOverlap: [String: Any] = CostUsageLogFixture.claude(
+            timestamp: iso1,
+            model: model,
+            usage: (input: 100, cacheCreation: 20, cacheRead: 10, output: 30),
+            messageID: "msg_overlap",
+            requestID: "req_overlap",
+            sessionID: sessionId,
+            isSidechain: true)
+        let nonCompactOverlap: [String: Any] = CostUsageLogFixture.claude(
+            timestamp: iso2,
+            model: model,
+            usage: (input: 100, cacheCreation: 20, cacheRead: 10, output: 30),
+            messageID: "msg_overlap",
+            requestID: "req_overlap",
+            sessionID: sessionId,
+            isSidechain: true)
+        let uniqueSidechain: [String: Any] = CostUsageLogFixture.claude(
+            timestamp: iso3,
+            model: model,
+            usage: (input: 70, cacheCreation: 5, cacheRead: 0, output: 20),
+            messageID: "msg_unique_sidechain",
+            requestID: "req_unique_sidechain",
+            sessionID: sessionId,
+            isSidechain: true)
 
         _ = try env.writeClaudeProjectFile(
             relativePath: "project-a/\(sessionId).jsonl",
@@ -458,18 +290,9 @@ struct CostUsageScannerClaudeRegressionTests {
             relativePath: "project-a/\(sessionId)/subagents/agent-aside_question-overlap.jsonl",
             contents: env.jsonl([nonCompactOverlap, uniqueSidechain]))
 
-        var options = CostUsageScanner.Options(
-            codexSessionsRoot: nil,
-            claudeProjectsRoots: [env.claudeProjectsRoot],
-            cacheRoot: env.cacheRoot)
-        options.refreshMinIntervalSeconds = 0
+        let options = env.claudeOptions()
 
-        let report = CostUsageScanner.loadDailyReport(
-            provider: .claude,
-            since: day,
-            until: day,
-            now: day,
-            options: options)
+        let report = env.dailyReport(provider: .claude, day: day, options: options)
 
         #expect(report.data.count == 1)
         #expect(report.data[0].inputTokens == 170)
@@ -512,40 +335,22 @@ struct CostUsageScannerClaudeRegressionTests {
         var copiedHistoryInFork = copiedHistoryInOriginal
         copiedHistoryInFork["sessionId"] = "session-fork"
 
-        let originalContinuation: [String: Any] = [
-            "type": "assistant",
-            "timestamp": iso1,
-            "sessionId": "session-original",
-            "requestId": "req_original_new",
-            "isSidechain": false,
-            "message": [
-                "id": "msg_original_new",
-                "model": model,
-                "usage": [
-                    "input_tokens": 40,
-                    "cache_creation_input_tokens": 0,
-                    "cache_read_input_tokens": 0,
-                    "output_tokens": 10,
-                ],
-            ],
-        ]
-        let forkContinuation: [String: Any] = [
-            "type": "assistant",
-            "timestamp": iso2,
-            "sessionId": "session-fork",
-            "requestId": "req_fork_new",
-            "isSidechain": false,
-            "message": [
-                "id": "msg_fork_new",
-                "model": model,
-                "usage": [
-                    "input_tokens": 70,
-                    "cache_creation_input_tokens": 5,
-                    "cache_read_input_tokens": 0,
-                    "output_tokens": 20,
-                ],
-            ],
-        ]
+        let originalContinuation: [String: Any] = CostUsageLogFixture.claude(
+            timestamp: iso1,
+            model: model,
+            usage: (input: 40, cacheCreation: 0, cacheRead: 0, output: 10),
+            messageID: "msg_original_new",
+            requestID: "req_original_new",
+            sessionID: "session-original",
+            isSidechain: false)
+        let forkContinuation: [String: Any] = CostUsageLogFixture.claude(
+            timestamp: iso2,
+            model: model,
+            usage: (input: 70, cacheCreation: 5, cacheRead: 0, output: 20),
+            messageID: "msg_fork_new",
+            requestID: "req_fork_new",
+            sessionID: "session-fork",
+            isSidechain: false)
 
         _ = try env.writeClaudeProjectFile(
             relativePath: "project-a/session-original.jsonl",
@@ -554,18 +359,9 @@ struct CostUsageScannerClaudeRegressionTests {
             relativePath: "project-a/session-fork.jsonl",
             contents: env.jsonl([copiedHistoryInFork, forkContinuation]))
 
-        var options = CostUsageScanner.Options(
-            codexSessionsRoot: nil,
-            claudeProjectsRoots: [env.claudeProjectsRoot],
-            cacheRoot: env.cacheRoot)
-        options.refreshMinIntervalSeconds = 0
+        let options = env.claudeOptions()
 
-        let report = CostUsageScanner.loadDailyReport(
-            provider: .claude,
-            since: day,
-            until: day,
-            now: day,
-            options: options)
+        let report = env.dailyReport(provider: .claude, day: day, options: options)
 
         #expect(report.data.count == 1)
         #expect(report.data[0].inputTokens == 210)
@@ -587,40 +383,22 @@ struct CostUsageScannerClaudeRegressionTests {
         let model = "claude-sonnet-4-20250514"
         let sessionId = "session-sidechain-path-order"
 
-        let firstSidechain: [String: Any] = [
-            "type": "assistant",
-            "timestamp": iso0,
-            "sessionId": sessionId,
-            "requestId": "req_path_order",
-            "isSidechain": true,
-            "message": [
-                "id": "msg_path_order",
-                "model": model,
-                "usage": [
-                    "input_tokens": 10,
-                    "cache_creation_input_tokens": 0,
-                    "cache_read_input_tokens": 0,
-                    "output_tokens": 1,
-                ],
-            ],
-        ]
-        let secondSidechain: [String: Any] = [
-            "type": "assistant",
-            "timestamp": iso1,
-            "sessionId": sessionId,
-            "requestId": "req_path_order",
-            "isSidechain": true,
-            "message": [
-                "id": "msg_path_order",
-                "model": model,
-                "usage": [
-                    "input_tokens": 999,
-                    "cache_creation_input_tokens": 0,
-                    "cache_read_input_tokens": 0,
-                    "output_tokens": 999,
-                ],
-            ],
-        ]
+        let firstSidechain: [String: Any] = CostUsageLogFixture.claude(
+            timestamp: iso0,
+            model: model,
+            usage: (input: 10, cacheCreation: 0, cacheRead: 0, output: 1),
+            messageID: "msg_path_order",
+            requestID: "req_path_order",
+            sessionID: sessionId,
+            isSidechain: true)
+        let secondSidechain: [String: Any] = CostUsageLogFixture.claude(
+            timestamp: iso1,
+            model: model,
+            usage: (input: 999, cacheCreation: 0, cacheRead: 0, output: 999),
+            messageID: "msg_path_order",
+            requestID: "req_path_order",
+            sessionID: sessionId,
+            isSidechain: true)
 
         _ = try env.writeClaudeProjectFile(
             relativePath: "project-a/\(sessionId)/subagents/agent-a-first.jsonl",
@@ -629,18 +407,9 @@ struct CostUsageScannerClaudeRegressionTests {
             relativePath: "project-a/\(sessionId)/subagents/agent-b-second.jsonl",
             contents: env.jsonl([secondSidechain]))
 
-        var options = CostUsageScanner.Options(
-            codexSessionsRoot: nil,
-            claudeProjectsRoots: [env.claudeProjectsRoot],
-            cacheRoot: env.cacheRoot)
-        options.refreshMinIntervalSeconds = 0
+        let options = env.claudeOptions()
 
-        let report = CostUsageScanner.loadDailyReport(
-            provider: .claude,
-            since: day,
-            until: day,
-            now: day,
-            options: options)
+        let report = env.dailyReport(provider: .claude, day: day, options: options)
 
         #expect(report.data.count == 1)
         #expect(report.data[0].inputTokens == 10)
@@ -659,39 +428,21 @@ struct CostUsageScannerClaudeRegressionTests {
 
         let model = "claude-sonnet-4-20250514"
 
-        let missingSession: [String: Any] = [
-            "type": "assistant",
-            "timestamp": iso0,
-            "requestId": "req_shared",
-            "isSidechain": false,
-            "message": [
-                "id": "msg_shared",
-                "model": model,
-                "usage": [
-                    "input_tokens": 10,
-                    "cache_creation_input_tokens": 0,
-                    "cache_read_input_tokens": 0,
-                    "output_tokens": 1,
-                ],
-            ],
-        ]
-        let sessionScoped: [String: Any] = [
-            "type": "assistant",
-            "timestamp": iso1,
-            "sessionId": "session-has-id",
-            "requestId": "req_shared",
-            "isSidechain": true,
-            "message": [
-                "id": "msg_shared",
-                "model": model,
-                "usage": [
-                    "input_tokens": 20,
-                    "cache_creation_input_tokens": 0,
-                    "cache_read_input_tokens": 0,
-                    "output_tokens": 2,
-                ],
-            ],
-        ]
+        let missingSession: [String: Any] = CostUsageLogFixture.claude(
+            timestamp: iso0,
+            model: model,
+            usage: (input: 10, cacheCreation: 0, cacheRead: 0, output: 1),
+            messageID: "msg_shared",
+            requestID: "req_shared",
+            isSidechain: false)
+        let sessionScoped: [String: Any] = CostUsageLogFixture.claude(
+            timestamp: iso1,
+            model: model,
+            usage: (input: 20, cacheCreation: 0, cacheRead: 0, output: 2),
+            messageID: "msg_shared",
+            requestID: "req_shared",
+            sessionID: "session-has-id",
+            isSidechain: true)
 
         _ = try env.writeClaudeProjectFile(
             relativePath: "project-a/missing-session-parent.jsonl",
@@ -700,18 +451,9 @@ struct CostUsageScannerClaudeRegressionTests {
             relativePath: "project-a/session-has-id/subagents/agent-a-sidechain.jsonl",
             contents: env.jsonl([sessionScoped]))
 
-        var options = CostUsageScanner.Options(
-            codexSessionsRoot: nil,
-            claudeProjectsRoots: [env.claudeProjectsRoot],
-            cacheRoot: env.cacheRoot)
-        options.refreshMinIntervalSeconds = 0
+        let options = env.claudeOptions()
 
-        let report = CostUsageScanner.loadDailyReport(
-            provider: .claude,
-            since: day,
-            until: day,
-            now: day,
-            options: options)
+        let report = env.dailyReport(provider: .claude, day: day, options: options)
 
         #expect(report.data.count == 1)
         #expect(report.data[0].inputTokens == 10)
@@ -731,80 +473,44 @@ struct CostUsageScannerClaudeRegressionTests {
         let model = "claude-sonnet-4-20250514"
         let sessionId = "session-cache-recompute"
 
-        let sidechainOverlap: [String: Any] = [
-            "type": "assistant",
-            "timestamp": iso0,
-            "sessionId": sessionId,
-            "requestId": "req_overlap",
-            "isSidechain": true,
-            "message": [
-                "id": "msg_overlap",
-                "model": model,
-                "usage": [
-                    "input_tokens": 40,
-                    "cache_creation_input_tokens": 0,
-                    "cache_read_input_tokens": 0,
-                    "output_tokens": 10,
-                ],
-            ],
-        ]
-        let uniqueSidechain: [String: Any] = [
-            "type": "assistant",
-            "timestamp": iso1,
-            "sessionId": sessionId,
-            "requestId": "req_unique",
-            "isSidechain": true,
-            "message": [
-                "id": "msg_unique",
-                "model": model,
-                "usage": [
-                    "input_tokens": 5,
-                    "cache_creation_input_tokens": 0,
-                    "cache_read_input_tokens": 0,
-                    "output_tokens": 1,
-                ],
-            ],
-        ]
+        let sidechainOverlap: [String: Any] = CostUsageLogFixture.claude(
+            timestamp: iso0,
+            model: model,
+            usage: (input: 40, cacheCreation: 0, cacheRead: 0, output: 10),
+            messageID: "msg_overlap",
+            requestID: "req_overlap",
+            sessionID: sessionId,
+            isSidechain: true)
+        let uniqueSidechain: [String: Any] = CostUsageLogFixture.claude(
+            timestamp: iso1,
+            model: model,
+            usage: (input: 5, cacheCreation: 0, cacheRead: 0, output: 1),
+            messageID: "msg_unique",
+            requestID: "req_unique",
+            sessionID: sessionId,
+            isSidechain: true)
 
         _ = try env.writeClaudeProjectFile(
             relativePath: "project-a/\(sessionId)/subagents/agent-acompact-cached.jsonl",
             contents: env.jsonl([sidechainOverlap, uniqueSidechain]))
 
-        var options = CostUsageScanner.Options(
-            codexSessionsRoot: nil,
-            claudeProjectsRoots: [env.claudeProjectsRoot],
-            cacheRoot: env.cacheRoot)
-        options.refreshMinIntervalSeconds = 0
+        let options = env.claudeOptions()
 
-        let firstReport = CostUsageScanner.loadDailyReport(
-            provider: .claude,
-            since: day,
-            until: day,
-            now: day,
-            options: options)
+        let firstReport = env.dailyReport(provider: .claude, day: day, options: options)
 
         #expect(firstReport.data.count == 1)
         #expect(firstReport.data[0].inputTokens == 45)
         #expect(firstReport.data[0].outputTokens == 11)
         #expect(firstReport.data[0].totalTokens == 56)
 
-        let parentOverlap: [String: Any] = [
-            "type": "assistant",
-            "timestamp": iso0,
-            "sessionId": sessionId,
-            "requestId": "req_overlap",
-            "isSidechain": false,
-            "message": [
-                "id": "msg_overlap",
-                "model": model,
-                "usage": [
-                    "input_tokens": 40,
-                    "cache_creation_input_tokens": 0,
-                    "cache_read_input_tokens": 0,
-                    "output_tokens": 10,
-                ],
-            ],
-        ]
+        let parentOverlap: [String: Any] = CostUsageLogFixture.claude(
+            timestamp: iso0,
+            model: model,
+            usage: (input: 40, cacheCreation: 0, cacheRead: 0, output: 10),
+            messageID: "msg_overlap",
+            requestID: "req_overlap",
+            sessionID: sessionId,
+            isSidechain: false)
 
         _ = try env.writeClaudeProjectFile(
             relativePath: "project-a/\(sessionId).jsonl",

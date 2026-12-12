@@ -34,6 +34,7 @@ extension SettingsStore {
             case .auto: .auto
             case .oauth: .oauth
             case .cli: .cli
+            case .statusline: .statusline
             }
             self.updateProviderConfig(provider: .antigravity) { entry in
                 entry.source = source
@@ -82,6 +83,8 @@ extension SettingsStore {
             return .oauth
         case .cli:
             return .cli
+        case .statusline:
+            return .statusline
         }
     }
 }

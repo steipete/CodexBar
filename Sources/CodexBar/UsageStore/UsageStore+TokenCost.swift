@@ -58,7 +58,7 @@ extension UsageStore {
             self.lastTokenFetchScope.removeValue(forKey: provider.instanceID)
             self.tokenFetchFailureCooldowns.removeValue(forKey: provider.instanceID)
             self.clearTokenSnapshot(for: provider)
-            self.tokenErrors[provider.instanceID] = "Cursor cost requires a non-empty Manual cookie header."
+            self.tokenErrors[provider.instanceID] = "Grok Build cost requires a non-empty Manual cookie header."
             self.tokenFailureGates[provider.instanceID]?.reset()
             return .reject
         }
@@ -165,6 +165,8 @@ extension UsageStore {
         let timeoutSeconds = self.tokenFetchTimeout
         // Provider-specific by design: mapped Claude costs include only the declared account directory.
         let claudeDirectory = provider == .claude ? self.claudeTokenCostConfigDirectory : nil
+        let claudeCostDeclarations = provider == .claude && self.settings.claudeSwapEnabled
+            ? self.settings.claudeSwapCostDeclarations : []
         let effectiveIncludePiSessions = includePiSessions && claudeDirectory == nil
         // Provider-specific by design: the Codex ledger owns pricing refresh while Bedrock resolves AWS environment.
         let allowPricingRefresh = provider != .codex || !self.settings.codexLocalSessionCostLedgerEnabled
@@ -197,6 +199,7 @@ extension UsageStore {
                 try await fetcher.loadTokenResult(
                     provider: provider,
                     claudeConfigDirectory: claudeDirectory,
+                    claudeCostDeclarations: claudeCostDeclarations,
                     environment: environment,
                     antigravityAdditionalProfileHomes: antigravityProfileHomes,
                     now: now,

@@ -20,17 +20,27 @@ struct QuotaBurndownChartMenuView: View {
     init(
         provider: UsageProvider,
         histories: [PlanUtilizationSeriesHistory],
+        snapshot: UsageSnapshot? = nil,
         width: CGFloat,
         referenceDate: Date = Date())
     {
-        self.series = PlanUtilizationHistoryChartMenuView.visibleSeries(
-            histories: histories, provider: provider, snapshot: nil).compactMap { series in
+        // Provider-specific by design: Antigravity reports same-reset corrections as large as 2.27 percentage points.
+        let usageDecreaseTolerance: Double = provider == .antigravity ? 2.5 : 0
+        // Cadence-less pool observations cannot render a burndown curve.
+        let usesObservations = provider == .antigravity && UsageStore.antigravityHistoryUsesObservations(
+            snapshot: snapshot, histories: histories)
+        let visible = usesObservations
+            ? []
+            : PlanUtilizationHistoryChartMenuView.visibleSeries(
+                histories: histories, provider: provider, snapshot: nil)
+        self.series = visible.compactMap { series in
             let history = series.history
-            guard [.session, .weekly, .monthly, .opus].contains(history.name),
-                  let latest = history.entries.last,
-                  let reset = latest.resetsAt,
-                  latest.capturedAt <= referenceDate,
-                  reset > referenceDate
+            guard [.session, .weekly, .monthly, .opus, .antigravityClaudeGPTSession, .antigravityClaudeGPTWeekly]
+                .contains(history.name),
+                let latest = history.entries.last,
+                let reset = latest.resetsAt,
+                latest.capturedAt <= referenceDate,
+                reset > referenceDate
             else { return nil }
             let window = ProviderDescriptorRegistry.descriptor(for: provider).pace.resolvedResetWindowForPace(
                 RateWindow(
@@ -38,7 +48,11 @@ struct QuotaBurndownChartMenuView: View {
                     windowMinutes: history.windowMinutes,
                     resetsAt: reset,
                     resetDescription: nil))
-            guard let model = QuotaBurndownModel(history: history, window: window, now: latest.capturedAt)
+            guard let model = QuotaBurndownModel(
+                history: history,
+                window: window,
+                now: latest.capturedAt,
+                usageDecreaseTolerance: usageDecreaseTolerance)
             else { return nil }
             return Series(
                 id: series.id,
@@ -70,6 +84,7 @@ struct QuotaBurndownChartMenuView: View {
                 }
                 .labelsHidden()
                 .pickerStyle(.segmented)
+                .controlSize(self.series.count > 3 ? .small : .regular)
             }
 
             if let selected {
