@@ -135,7 +135,8 @@ extension UsageMenuCardView.Model {
         if menuCard.supportsInlineTokenCostDashboard,
            input.costSummaryInlineEnabled,
            let tokenSnapshot = input.tokenSnapshot,
-           !tokenSnapshot.daily.isEmpty || tokenSnapshot.historyEndDate != nil || tokenSnapshot.meteredCostUSD != nil
+           !tokenSnapshot.daily.isEmpty || tokenSnapshot.historyEndDate != nil
+           || tokenSnapshot.meteredCostUSD != nil || tokenSnapshot.cursorGrokBot != nil
         {
             return Self.costHistoryInlineDashboard(input: input, snapshot: tokenSnapshot)
         }
@@ -229,9 +230,11 @@ extension UsageMenuCardView.Model {
         input: Input,
         snapshot: CostUsageTokenSnapshot,
         requestHistoryTitle: String,
-        displayCurrencyCode: String,
-        calendar: Calendar) -> [String]
+        windowLabel: String,
+        displayCurrencyCode: String) -> [String]
     {
+        let tokenCost = ProviderDescriptorRegistry.descriptor(for: input.provider).tokenCost
+        let calendar = tokenCost.chartCalendar ?? input.costUsageBucketCalendar
         let incompleteCount = CostUsageIncompleteRequests.sum(snapshot.daily.map(\.incompleteRequestCount))
         let unpricedCount = snapshot.daily.reduce(0) { $0 + max(0, $1.unpricedRequestCount ?? 0) }
         var details: [String] = []
@@ -250,7 +253,13 @@ extension UsageMenuCardView.Model {
         if let topModel = Self.topCostModel(from: snapshot.daily) {
             details.append("\(L("Top model")): \(Self.shortModelName(topModel))")
         }
-        let tokenCost = ProviderDescriptorRegistry.descriptor(for: input.provider).tokenCost
+        if let grokBot = snapshot.cursorGrokBot {
+            details.append(Self.cursorGrokBotLine(
+                spend: grokBot,
+                preferredCurrencyCode: input.preferredCurrencyCode,
+                providerCurrencyCode: snapshot.currencyCode,
+                windowLabel: windowLabel))
+        }
         let hintLines = Self.tokenUsageHintLines(provider: input.provider)
         if tokenCost.hintPlacement == .beforeRequestHistory {
             details.append(contentsOf: hintLines)
@@ -340,8 +349,8 @@ extension UsageMenuCardView.Model {
             input: input,
             snapshot: snapshot,
             requestHistoryTitle: requestHistoryTitle,
-            displayCurrencyCode: displayCurrencyCode,
-            calendar: calendar)
+            windowLabel: period,
+            displayCurrencyCode: displayCurrencyCode)
         if !quota.rows.isEmpty, let note = menuCardPresentation(for: input.provider).quotaWindowNote {
             details.append(L(note))
         }
@@ -387,10 +396,11 @@ extension UsageMenuCardView.Model {
                 kpis.append(contentsOf: trailingKPIs)
             }
         }
+        // Provider-specific by design: Cursor separates metered billing from its local token estimate.
         if input.provider == .cursor, let meteredCostUSD = snapshot.meteredCostUSD {
             kpis.insert(
                 .init(
-                    title: L("Cursor-metered"),
+                    title: L("Grok Build-metered"),
                     value: convertedString(meteredCostUSD),
                     emphasis: true),
                 at: 0)

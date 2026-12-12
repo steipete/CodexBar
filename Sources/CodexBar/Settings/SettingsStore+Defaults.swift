@@ -933,11 +933,6 @@ extension SettingsStore {
         set { self.setDefault(\.switcherShowsIcons, newValue, key: "switcherShowsIcons") }
     }
 
-    var mergeIconsStacked: Bool {
-        get { self.defaultsState.mergeIconsStacked }
-        set { self.setDefault(\.mergeIconsStacked, newValue, key: "mergeIconsStacked") }
-    }
-
     var mergeIconStackedTopProviderRaw: String? {
         get { self.defaultsState.mergeIconStackedTopProviderRaw }
         set { self.setOptionalDefault(\.mergeIconStackedTopProviderRaw, newValue, key: "mergeIconStackedTopProvider") }

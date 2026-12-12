@@ -291,6 +291,37 @@ struct UsageStoreMenuCardModelTests {
     }
 
     @Test
+    func `Antigravity CLI menu preserves enabled unused Gemini allowances`() {
+        let store = self.makeStore()
+        store.settings.usageBarsShowUsed = false
+        store.lastSourceLabels[.antigravity] = "cli"
+        let definitions: [(String, String, Double)] = [
+            ("gemini-5h", "Gemini 5-hour", 0), ("gemini-weekly", "Gemini weekly", 0),
+            ("3p-5h", "Claude/GPT 5-hour", 20), ("3p-weekly", "Claude/GPT weekly", 40),
+        ]
+        let windows = definitions.map { id, title, used in
+            NamedRateWindow(
+                id: "antigravity-quota-summary-\(id)",
+                title: title,
+                window: RateWindow(
+                    usedPercent: used,
+                    windowMinutes: id.hasSuffix("weekly") ? 10080 : 300,
+                    resetsAt: nil,
+                    resetDescription: nil))
+        }
+        store.snapshots[.antigravity] = UsageSnapshot(
+            primary: nil, secondary: nil, extraRateWindows: windows, updatedAt: Date())
+        #expect(store.menuCardModel(for: .antigravity).metrics.map(\.id) == windows.map(\.id))
+
+        for window in windows.suffix(2) {
+            store.settings.setUsageItemVisible(false, itemID: .metric(window.id), for: .antigravity)
+        }
+        let model = store.menuCardModel(for: .antigravity)
+        #expect(model.metrics.map(\.id) == windows.prefix(2).map(\.id))
+        #expect(model.metrics.map(\.percent) == [100, 100])
+    }
+
+    @Test
     func `menu and settings share live quota presentation preferences`() {
         let store = self.makeStore()
         store.snapshots[.claude] = self.snapshot()

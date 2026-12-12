@@ -1006,16 +1006,6 @@ struct ProviderArchitectureGatekeeperTests {
             expectedProviderIDs: ["codex"],
             reason: "This exact provider-owned construct passes a fixed identity to shared infrastructure."),
         SuppressedProviderReference(
-            path: "Sources/CodexBar/Settings/SettingsStore+MenuObservation.swift",
-            anchor: "_ = self[providerConfig: .synthetic, field: .apiKey]",
-            expectedProviderIDs: ["synthetic"],
-            reason: "This observation touchpoint reads a fixed provider field so UI invalidation tracks that setting."),
-        SuppressedProviderReference(
-            path: "Sources/CodexBar/Settings/SettingsStore+MenuObservation.swift",
-            anchor: "_ = self[providerConfig: .warp, field: .apiKey]",
-            expectedProviderIDs: ["warp"],
-            reason: "This observation touchpoint reads a fixed provider field so UI invalidation tracks that setting."),
-        SuppressedProviderReference(
             path: "Sources/CodexBar/SpendDashboard/SpendDashboardController.swift",
             occurrence: 1,
             anchor: "provider: .codex,",
@@ -1473,11 +1463,6 @@ struct ProviderArchitectureGatekeeperTests {
             anchor: "if value.contains(\"ide\") || value.contains(\"vscode\") || value.contains(\"cursor\") || value.contains(\"zed\") {",
             expectedProviderIDs: ["cursor", "zed"],
             reason: "This session-source classifier recognizes editor-origin strings emitted by upstream clients."),
-        SuppressedProviderReference(
-            path: "Sources/CodexBarCore/DarwinProcessEnumerator.swift",
-            anchor: "if lowercasedPath.contains(\"antigravity\") {",
-            expectedProviderIDs: ["antigravity"],
-            reason: "This argv privacy prefilter recognizes Antigravity's fixed executable-path signature."),
         SuppressedProviderReference(
             path: "Sources/CodexBarCore/Providers/Antigravity/AntigravityStatusProbe.swift",
             anchor: "matching: .gemini,",
@@ -3323,14 +3308,14 @@ struct ProviderArchitectureGatekeeperTests {
             anchor: "case .factory:",
             expectedProviderIDs: ["cursor", "factory", "perplexity"],
             expectedReferenceCount: 3,
-            expectedReferenceFingerprint: ["factory@0", "perplexity@3", "cursor@5"],
+            expectedReferenceFingerprint: ["factory@0", "perplexity@4", "cursor@6"],
             reason: "This exact shared construct dispatches a provider-owned capability at the generic integration boundary."),
         AllowedProviderConstruct(
             path: "Sources/CodexBarCore/UsageSnapshot+SwitcherWeeklyWindow.swift",
             anchor: "case .claude:",
-            expectedProviderIDs: ["claude"],
-            expectedReferenceCount: 2,
-            expectedReferenceFingerprint: ["claude@0", "claude@8"],
+            expectedProviderIDs: ["claude", "factory"],
+            expectedReferenceCount: 3,
+            expectedReferenceFingerprint: ["claude@0", "factory@8", "claude@12"],
             reason: "This exact shared construct dispatches a provider-owned capability at the generic integration boundary."),
         AllowedProviderConstruct(
             path: "Sources/CodexBarCore/Vendored/CostUsage/CostUsagePricing.swift",

@@ -281,7 +281,14 @@ extension UsageMenuCardView.Model {
                 $0,
                 preferredCurrency: preferredCurrencyCode,
                 providerCurrency: snapshot.currencyCode)
-            return String(format: L("Cursor-metered: %@ (%@)"), amount, windowLabel.lowercased())
+            return String(format: L("Grok Build-metered: %@ (%@)"), amount, windowLabel.lowercased())
+        }
+        let grokBotLine: String? = (tokensOnly ? nil : snapshot.cursorGrokBot).map { spend in
+            Self.cursorGrokBotLine(
+                spend: spend,
+                preferredCurrencyCode: preferredCurrencyCode,
+                providerCurrencyCode: snapshot.currencyCode,
+                windowLabel: windowLabel)
         }
         let incompleteCount = CostUsageIncompleteRequests.sum(snapshot.daily.map(\.incompleteRequestCount))
         let todayIncompleteCount = snapshot.summary(forLastDays: 1, calendar: calendar).incompleteRequestCount
@@ -297,7 +304,7 @@ extension UsageMenuCardView.Model {
             sessionLine: sessionLine + UsageFormatter.incompleteUsageSuffix(todayIncompleteCount),
             monthLine: monthLine + UsageFormatter.incompleteUsageSuffix(incompleteCount),
             meteredLine: meteredLine,
-            comparisonLines: comparisonPeriodsEnabled
+            comparisonLines: [grokBotLine].compactMap(\.self) + (comparisonPeriodsEnabled
                 ? snapshot.comparisonSummaries(calendar: calendar).map {
                     tokensOnly ? Self.tokenWindowLine(
                         label: Self.costHistoryWindowLabel(days: $0.days), tokens: $0.totalTokens) : Self
@@ -309,10 +316,26 @@ extension UsageMenuCardView.Model {
                             sourceCurrencyCode: snapshot.currencyCode,
                             historyIsFullyScanned: snapshot.historyIsFullyScanned)
                 }
-                : [],
+                : []),
             hintLine: hints.isEmpty ? nil : hints.joined(separator: "\n"),
             errorLine: err,
             errorCopyText: (error?.isEmpty ?? true) ? nil : error)
+    }
+
+    static func cursorGrokBotLine(
+        spend: CursorGrokBotSpend,
+        preferredCurrencyCode: String,
+        providerCurrencyCode: String?,
+        windowLabel: String) -> String
+    {
+        let amount = UsageFormatter.convertedCostString(
+            spend.chargedUSD,
+            preferredCurrency: preferredCurrencyCode,
+            providerCurrency: providerCurrencyCode)
+        let format = spend.requests == 1
+            ? L("Grok Bot: %@ charged · %d request (%@)")
+            : L("Grok Bot: %@ charged · %d requests (%@)")
+        return String(format: format, amount, spend.requests, windowLabel.lowercased())
     }
 
     static func costWindowLine(

@@ -582,26 +582,11 @@ struct UsageStoreSpendDashboardCodexCostCatchUpTests {
         store.cancelSpendDashboardCodexCostCatchUp()
     }
 
-    @Test
-    func `visible synchronization does not bypass low power mode`() throws {
-        let store = try Self.makeStore(suite: "visible-respects-low-power")
+    @Test(arguments: [false, true])
+    func `visible synchronization respects resource limits`(thermal: Bool) throws {
+        let store = try Self.makeStore(suite: "visible-respects-resources-\(thermal)")
         store._test_spendDashboardCodexCostCatchUpResourceStateOverride = {
-            (.battery, true, .nominal)
-        }
-
-        store.synchronizeSpendDashboardCodexCostCatchUp(
-            accounts: [Self.account(id: "account", cacheIdentity: "cache-account")],
-            preferredMode: .accelerated)
-
-        #expect(store.spendDashboardCodexCostCatchUpMode == .automatic)
-        store.cancelSpendDashboardCodexCostCatchUp()
-    }
-
-    @Test
-    func `visible synchronization does not bypass serious thermal pressure`() throws {
-        let store = try Self.makeStore(suite: "visible-respects-thermal-pressure")
-        store._test_spendDashboardCodexCostCatchUpResourceStateOverride = {
-            (.ac, false, .serious)
+            thermal ? (.ac, false, .serious) : (.battery, true, .nominal)
         }
 
         store.synchronizeSpendDashboardCodexCostCatchUp(

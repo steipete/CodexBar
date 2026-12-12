@@ -130,6 +130,7 @@ final class QuotaAndHistoryScreenshotRenderTests: XCTestCase {
             resetTimeDisplayStyle: .countdown,
             tokenCostUsageEnabled: false,
             showOptionalCreditsAndExtraUsage: false,
+            sourceLabel: "cli",
             hidePersonalInfo: false,
             now: snapshot.updatedAt))
     }

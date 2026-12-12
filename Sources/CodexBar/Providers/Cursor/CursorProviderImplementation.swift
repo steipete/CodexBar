@@ -37,7 +37,7 @@ struct CursorProviderImplementation: ProviderImplementation {
                     .init(
                         auto: L("Automatic imports browser cookies or stored sessions."),
                         manual: L("Paste a Cookie header from %@.", "a cursor.com request"),
-                        off: L("%@ cookies are disabled.", "Cursor"))
+                        off: L("%@ cookies are disabled.", "Grok Build"))
                 },
                 trailingText: {
                     ProviderCookieSourceUI.cachedTrailingText(provider: .cursor)

@@ -42,7 +42,7 @@ extension StatusItemController {
         self.loginPhase = .idle
         self.presentCursorLoginResult(result)
         let outcome = self.describe(result.outcome)
-        self.loginLogger.info("Cursor login", metadata: ["outcome": outcome])
+        self.loginLogger.info("Grok Build login", metadata: ["outcome": outcome])
         if case .success = result.outcome {
             self.postLoginNotification(for: .cursor)
             return true
