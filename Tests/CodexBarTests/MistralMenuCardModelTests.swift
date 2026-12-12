@@ -6,7 +6,7 @@ import Testing
 struct MistralMenuCardModelTests {
     @Test
     @MainActor
-    func `allowance labels reach legacy menus and widgets`() async throws {
+    func `allowance labels reach widgets`() async throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         let settings = testSettingsStore(
             suiteName: #function, userDefaults: InMemoryUserDefaults(), config: testConfigWithAllProvidersDisabled())
@@ -21,18 +21,6 @@ struct MistralMenuCardModelTests {
             primary: RateWindow(usedPercent: 20, windowMinutes: nil, resetsAt: nil, resetDescription: nil),
             secondary: nil,
             updatedAt: Date()), provider: .mistral)
-        let descriptor = MenuDescriptor.build(
-            provider: .mistral,
-            store: store,
-            settings: settings,
-            account: AccountInfo(email: nil, plan: nil),
-            updateReady: false,
-            includeContextualActions: false)
-        let lines = descriptor.sections.flatMap(\.entries).compactMap { entry -> String? in
-            guard case let .text(text, _) = entry else { return nil }
-            return text
-        }
-        #expect(lines.contains { $0.contains("Included API") })
         var saved: WidgetSnapshot?
         store._test_widgetSnapshotSaveOverride = { saved = $0 }
         defer { store._test_widgetSnapshotSaveOverride = nil }

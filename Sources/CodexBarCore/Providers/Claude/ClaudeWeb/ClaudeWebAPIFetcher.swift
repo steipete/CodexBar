@@ -5,6 +5,35 @@ import FoundationNetworking
 #endif
 
 enum ClaudeWebHTTPTransport {
+    @TaskLocal static var callerDeadline: ContinuousClock.Instant?
+    /// Secondary organization requests share a budget that leaves the successful primary result returnable.
+    @TaskLocal static var fallbackDeadline: ContinuousClock.Instant?
+
+    static func response(
+        for request: URLRequest,
+        timeout: Duration? = nil,
+        uncached: Bool = false) async throws -> ProviderHTTPResponse
+    {
+        var budget = timeout
+        if let deadline = self.fallbackDeadline {
+            let remaining = ContinuousClock.now.duration(to: deadline)
+            guard remaining > .zero else { throw URLError(.timedOut) }
+            budget = min(budget ?? remaining, remaining)
+        }
+        let transport = uncached ? self.uncached : self.current
+        guard let budget else { return try await transport.response(for: request) }
+        let source = Task { try await transport.response(for: request) }
+        switch await BoundedTaskJoin(sourceTask: source).value(joinGrace: budget) {
+        case let .value(response):
+            try Task.checkCancellation()
+            return response
+        case let .failure(error): throw error
+        case .timedOut:
+            try Task.checkCancellation()
+            throw URLError(.timedOut)
+        }
+    }
+
     #if DEBUG
     @TaskLocal static var overrideForTesting: (any ProviderHTTPTransport)?
     #endif
@@ -363,77 +392,61 @@ extension ClaudeWebAPIFetcher {
         let sessionKey = sessionKeyInfo.key
         let renewalTracker = ClaudeWebSessionKeyRenewalTracker(initialSessionKey: sessionKey)
 
-        // Fetch candidate organizations (explicit targetOrganizationID returns a single authoritative candidate).
-        let candidates = try await self.fetchOrganizationCandidates(
+        let candidates = try await fetchOrganizationCandidates(
             sessionKey: sessionKey,
             targetOrganizationID: options.targetOrganizationID,
             logger: log,
             renewalTracker: renewalTracker)
-        guard var selectedOrganization = candidates.first else {
-            throw FetchError.noOrganization
-        }
-        log("Organization resolved")
-
-        var usage = try await self.fetchOrganizationUsage(
-            organization: selectedOrganization,
+        var organization = candidates[0]
+        let primary = try await self.fetchOrganizationUsage(
+            orgId: organization.id,
             options: options,
             renewalTracker: renewalTracker,
             logger: log)
-
-        if !usage.hasUsableUsage, candidates.count > 1 {
-            let fallbackDeadline = ContinuousClock.now.advanced(by: ClaudeWebOrganizationFallbackBudget.total)
-            for candidate in candidates.dropFirst() {
-                try Task.checkCancellation()
-                guard ContinuousClock.now < fallbackDeadline else {
-                    log("Fallback organization budget expired; keeping primary result")
-                    break
-                }
-                do {
-                    let candidateUsage = try await self.fetchOrganizationUsage(
-                        organization: candidate,
-                        options: options,
-                        renewalTracker: renewalTracker,
-                        logger: log,
-                        fallbackDeadline: fallbackDeadline,
-                        propagateTerminalOptionalFailures: true)
-                    if candidateUsage.hasUsableUsage {
-                        selectedOrganization = candidate
-                        usage = candidateUsage
-                        log("Recovered usage from fallback organization")
-                        break
-                    }
-                } catch is FallbackBudgetExpired {
+        var usage = primary.usage
+        // Fetch once, then resolve the membership for whichever organization actually supplies usage.
+        let accountData = try await fetchAccountData(
+            sessionKey: renewalTracker.sessionKey,
+            logger: log,
+            renewalTracker: renewalTracker)
+        if !primary.rateLimited, !usage.hasUsableUsage, candidates.count > 1 {
+            let now = ContinuousClock.now
+            let deadline = min(
+                now.advanced(by: .seconds(5)),
+                ClaudeWebHTTPTransport.callerDeadline?.advanced(by: .milliseconds(-250))
+                    ?? now.advanced(by: .seconds(5)))
+            try await ClaudeWebHTTPTransport.$fallbackDeadline.withValue(deadline) {
+                for candidate in candidates.dropFirst() {
                     try Task.checkCancellation()
-                    log("Fallback organization budget expired; keeping primary result")
-                    break
-                } catch {
-                    if error is CancellationError || (error as? URLError)?.code == .cancelled || Task.isCancelled {
-                        throw CancellationError()
+                    guard ContinuousClock.now < deadline else { break }
+                    do {
+                        let next = try await self.fetchOrganizationUsage(
+                            orgId: candidate.id,
+                            options: options,
+                            renewalTracker: renewalTracker,
+                            logger: log)
+                        if next.usage.hasUsableUsage {
+                            organization = candidate
+                            usage = next.usage
+                            break
+                        }
+                        if next.rateLimited { break }
+                    } catch {
+                        if error is CancellationError || (error as? URLError)?.code == .cancelled || Task.isCancelled {
+                            throw CancellationError()
+                        }
+                        if case FetchError.cloudflareChallenge = error { throw error }
+                        if case FetchError.serverError(statusCode: 429) = error { break }
+                        log("Skipped unavailable fallback organization")
                     }
-                    if case FetchError.cloudflareChallenge = error {
-                        throw error
-                    }
-                    if case FetchError.serverError(statusCode: 429) = error {
-                        log("Fallback organization probe rate-limited; keeping primary result")
-                        break
-                    }
-                    log("Fallback organization probe failed: \(error.localizedDescription)")
                 }
             }
         }
-
-        if let account = try await fetchAccountInfo(
-            sessionKey: renewalTracker.sessionKey,
-            orgId: selectedOrganization.id,
-            logger: log,
-            renewalTracker: renewalTracker)
-        {
+        if let accountData, let account = self.parseAccountInfo(accountData, orgId: organization.id) {
             usage.accountEmail = account.email
             usage.loginMethod = account.loginMethod
         }
-        if usage.accountOrganization == nil, let name = selectedOrganization.name {
-            usage.accountOrganization = name
-        }
+        if usage.accountOrganization == nil { usage.accountOrganization = organization.name }
         if let cachePersistence {
             self.persistSessionKeyIfNeeded(
                 source: (sessionKey, cachePersistence.sourceLabel),
@@ -628,65 +641,53 @@ extension ClaudeWebAPIFetcher {
     // MARK: - API Calls
 
     private static func fetchOrganizationUsage(
-        organization: OrganizationInfo,
+        orgId: String,
         options: FetchOptions,
         renewalTracker: ClaudeWebSessionKeyRenewalTracker,
-        logger: @escaping (String) -> Void,
-        fallbackDeadline: ContinuousClock.Instant? = nil,
-        propagateTerminalOptionalFailures: Bool = false) async throws -> WebUsageData
+        logger: @escaping (String) -> Void) async throws -> (usage: WebUsageData, rateLimited: Bool)
     {
-        var usage = try await self.fetchUsageData(
-            orgId: organization.id,
+        var usage = try await fetchUsageData(
+            orgId: orgId,
             sessionKey: renewalTracker.sessionKey,
             logger: logger,
-            renewalTracker: renewalTracker,
-            deadline: fallbackDeadline)
-        usage.accountOrganizationID = organization.id
-        if options.includeUsageDetails,
-           usage.extraUsageCost == nil,
-           let extra = try await ClaudeWebExtraUsageCost.fetch(
-               baseURL: Self.baseURL,
-               orgId: organization.id,
-               sessionKey: renewalTracker.sessionKey,
-               logger: logger,
-               renewalTracker: renewalTracker,
-               deadline: fallbackDeadline,
-               propagateTerminalFailures: propagateTerminalOptionalFailures)
-        {
-            usage.extraUsageCost = extra
+            renewalTracker: renewalTracker)
+        usage.accountOrganizationID = orgId
+        do {
+            if options.includeUsageDetails,
+               usage.extraUsageCost == nil,
+               let extra = try await ClaudeWebExtraUsageCost.fetch(
+                   baseURL: Self.baseURL,
+                   orgId: orgId,
+                   sessionKey: renewalTracker.sessionKey,
+                   logger: logger,
+                   renewalTracker: renewalTracker)
+            {
+                usage.extraUsageCost = extra
+            }
+            if options.includePrepaidBalance,
+               let balance = try await ClaudeWebExtraUsageCost.fetchPrepaidBalance(
+                   baseURL: Self.baseURL,
+                   orgId: orgId,
+                   sessionKey: renewalTracker.sessionKey,
+                   logger: logger,
+                   renewalTracker: renewalTracker)
+            {
+                usage.extraUsageCost = ClaudeWebExtraUsageCost.applyingPrepaidBalance(
+                    balance,
+                    to: usage.extraUsageCost)
+            }
+        } catch FetchError.serverError(statusCode: 429) {
+            // Stop billing and organization probes without discarding this organization's response.
+            return (usage, true)
         }
-        if options.includePrepaidBalance,
-           let balance = try await ClaudeWebExtraUsageCost.fetchPrepaidBalance(
-               baseURL: Self.baseURL,
-               orgId: organization.id,
-               sessionKey: renewalTracker.sessionKey,
-               logger: logger,
-               renewalTracker: renewalTracker,
-               deadline: fallbackDeadline,
-               propagateTerminalFailures: propagateTerminalOptionalFailures)
-        {
-            usage.extraUsageCost = ClaudeWebExtraUsageCost.applyingPrepaidBalance(
-                balance,
-                to: usage.extraUsageCost)
-        }
-        return usage
+        return (usage, false)
     }
 
     private static func fetchOrganizationInfo(
         sessionKey: String,
-        targetOrganizationID: String? = nil,
-        logger: ((String) -> Void)? = nil,
-        renewalTracker: ClaudeWebSessionKeyRenewalTracker? = nil) async throws -> OrganizationInfo
+        logger: ((String) -> Void)? = nil) async throws -> OrganizationInfo
     {
-        let candidates = try await self.fetchOrganizationCandidates(
-            sessionKey: sessionKey,
-            targetOrganizationID: targetOrganizationID,
-            logger: logger,
-            renewalTracker: renewalTracker)
-        guard let first = candidates.first else {
-            throw FetchError.noOrganization
-        }
-        return first
+        try await self.fetchOrganizationCandidates(sessionKey: sessionKey, logger: logger)[0]
     }
 
     private static func fetchOrganizationCandidates(
@@ -721,15 +722,13 @@ extension ClaudeWebAPIFetcher {
         orgId: String,
         sessionKey: String,
         logger: ((String) -> Void)? = nil,
-        renewalTracker: ClaudeWebSessionKeyRenewalTracker? = nil,
-        deadline: ContinuousClock.Instant? = nil) async throws -> WebUsageData
+        renewalTracker: ClaudeWebSessionKeyRenewalTracker? = nil) async throws -> WebUsageData
     {
         // `cedar_ember=1` asks this usage response to include limit-reset grants in a `cedar_ember` block.
         var (data, httpResponse) = try await self.requestUsage(
             orgId: orgId,
             sessionKey: sessionKey,
-            includeResets: true,
-            deadline: deadline)
+            includeResets: true)
         renewalTracker?.observe(response: httpResponse)
         logger?("Usage API status: \(httpResponse.statusCode)")
 
@@ -741,8 +740,7 @@ extension ClaudeWebAPIFetcher {
             (data, httpResponse) = try await self.requestUsage(
                 orgId: orgId,
                 sessionKey: sessionKey,
-                includeResets: false,
-                deadline: deadline)
+                includeResets: false)
             renewalTracker?.observe(response: httpResponse)
             logger?("Usage API status without reset opt-in: \(httpResponse.statusCode)")
         }
@@ -758,50 +756,21 @@ extension ClaudeWebAPIFetcher {
     private static func requestUsage(
         orgId: String,
         sessionKey: String,
-        includeResets: Bool,
-        deadline: ContinuousClock.Instant? = nil) async throws -> (Data, HTTPURLResponse)
+        includeResets: Bool) async throws -> (Data, HTTPURLResponse)
     {
         let query = includeResets ? "?cedar_ember=1" : ""
-        guard let url = URL(string: "\(baseURL)/organizations/\(orgId)/usage\(query)") else {
-            throw FetchError.invalidResponse
-        }
+        let url = URL(string: "\(baseURL)/organizations/\(orgId)/usage\(query)")!
         var request = URLRequest(url: url)
         request.setValue("sessionKey=\(sessionKey)", forHTTPHeaderField: "Cookie")
         request.setValue("application/json", forHTTPHeaderField: "Accept")
         request.httpMethod = "GET"
         request.timeoutInterval = 15
 
-        let transport = ClaudeWebHTTPTransport.uncached
-        if let deadline {
-            let remaining = ContinuousClock.now.duration(to: deadline)
-            guard remaining > .zero else { throw FallbackBudgetExpired() }
-            request.timeoutInterval = min(15, max(0.05, Self.durationSeconds(remaining)))
-            let boundedRequest = request
-            let sourceTask = Task<(Data, URLResponse), Error> {
-                try await transport.data(for: boundedRequest)
-            }
-            switch await BoundedTaskJoin(sourceTask: sourceTask).value(joinGrace: remaining) {
-            case let .value((data, response)):
-                guard let httpResponse = response as? HTTPURLResponse else {
-                    throw FetchError.invalidResponse
-                }
-                return (data, httpResponse)
-            case let .failure(error):
-                throw error
-            case .timedOut:
-                try Task.checkCancellation()
-                throw FallbackBudgetExpired()
-            }
-        }
-
-        let (data, response) = try await transport.data(for: request)
-        guard let httpResponse = response as? HTTPURLResponse else {
-            throw FetchError.invalidResponse
-        }
-        return (data, httpResponse)
+        let response = try await ClaudeWebHTTPTransport.response(for: request, uncached: true)
+        return (response.data, response.response)
     }
 
-    private static func fetchError(response: HTTPURLResponse, data: Data) -> FetchError {
+    fileprivate static func fetchError(response: HTTPURLResponse, data: Data) -> FetchError {
         switch response.statusCode {
         case 401:
             .unauthorized
@@ -814,7 +783,7 @@ extension ClaudeWebAPIFetcher {
         }
     }
 
-    static func isCloudflareChallenge(response: HTTPURLResponse, data: Data) -> Bool {
+    private static func isCloudflareChallenge(response: HTTPURLResponse, data: Data) -> Bool {
         if response.value(forHTTPHeaderField: "cf-mitigated")?
             .trimmingCharacters(in: .whitespacesAndNewlines)
             .caseInsensitiveCompare("challenge") == .orderedSame
@@ -935,11 +904,34 @@ extension ClaudeWebAPIFetcher {
         _ data: Data,
         targetOrganizationID: String? = nil) throws -> OrganizationInfo
     {
-        let candidates = try self.parseOrganizationCandidates(data, targetOrganizationID: targetOrganizationID)
-        guard let selected = candidates.first else {
-            throw FetchError.noOrganization
+        try self.parseOrganizationCandidates(data, targetOrganizationID: targetOrganizationID)[0]
+    }
+
+    private static func parseOrganizationCandidates(
+        _ data: Data,
+        targetOrganizationID: String? = nil) throws -> [OrganizationInfo]
+    {
+        guard let organizations = try? JSONDecoder().decode([ClaudeWebOrganizationResponse].self, from: data) else {
+            throw FetchError.invalidResponse
         }
-        return selected
+        if let target = targetOrganizationID?.trimmingCharacters(in: .whitespacesAndNewlines), !target.isEmpty {
+            guard let selected = organizations.first(where: { $0.uuid == target }) else {
+                throw FetchError.organizationNotFound(target)
+            }
+            return [self.organizationInfo(from: selected)]
+        }
+        guard let first = organizations.first else { throw FetchError.noOrganization }
+        let eligible = organizations.filter(\.hasChatCapability)
+            + organizations.filter { !$0.hasChatCapability && !$0.isApiOnly }
+        var seen = Set<String>()
+        return (eligible.isEmpty ? [first] : eligible)
+            .filter { seen.insert($0.uuid).inserted }.prefix(5).map { self.organizationInfo(from: $0) }
+    }
+
+    private static func organizationInfo(from selected: ClaudeWebOrganizationResponse) -> OrganizationInfo {
+        let name = selected.name?.trimmingCharacters(in: .whitespacesAndNewlines)
+        let sanitized = (name?.isEmpty ?? true) ? nil : name
+        return OrganizationInfo(id: selected.uuid, name: sanitized)
     }
 
     public struct WebAccountInfo: Sendable {
@@ -986,11 +978,10 @@ extension ClaudeWebAPIFetcher {
         }
     }
 
-    private static func fetchAccountInfo(
+    private static func fetchAccountData(
         sessionKey: String,
-        orgId: String?,
         logger: ((String) -> Void)? = nil,
-        renewalTracker: ClaudeWebSessionKeyRenewalTracker? = nil) async throws -> WebAccountInfo?
+        renewalTracker: ClaudeWebSessionKeyRenewalTracker? = nil) async throws -> Data?
     {
         let url = URL(string: "\(baseURL)/account")!
         var request = URLRequest(url: url)
@@ -1004,7 +995,7 @@ extension ClaudeWebAPIFetcher {
             renewalTracker?.observe(response: response.response)
             logger?("Account API status: \(response.statusCode)")
             guard response.statusCode == 200 else { return nil }
-            return Self.parseAccountInfo(response.data, orgId: orgId)
+            return response.data
         } catch {
             if error is CancellationError ||
                 (error as? URLError)?.code == .cancelled ||
@@ -1033,9 +1024,7 @@ extension ClaudeWebAPIFetcher {
     {
         guard let memberships, !memberships.isEmpty else { return nil }
         if let orgId {
-            if let match = memberships.first(where: { $0.organization.uuid == orgId }) {
-                return match
-            }
+            return memberships.first(where: { $0.organization.uuid == orgId })
         }
         return memberships.first
     }
@@ -1315,9 +1304,9 @@ private enum ClaudeWebExtraUsageCost {
     }
 
     static func parse(from value: Any?) -> ProviderCostSnapshot? {
-        guard let extraUsage = value as? [String: Any] else { return nil }
-        guard let used = Self.doubleValue(extraUsage["used_credits"]),
-              let limit = Self.doubleValue(extraUsage["monthly_limit"] ?? extraUsage["monthly_credit_limit"]),
+        guard let extraUsage = value as? [String: Any],
+              let used = doubleValue(extraUsage["used_credits"]),
+              let limit = doubleValue(extraUsage["monthly_limit"] ?? extraUsage["monthly_credit_limit"]),
               limit > 0 else { return nil }
         let currency = (extraUsage["currency"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines)
         let currencyCode = currency?.isEmpty == false ? currency ?? "USD" : "USD"
@@ -1347,18 +1336,14 @@ private enum ClaudeWebExtraUsageCost {
         orgId: String,
         sessionKey: String,
         logger: ((String) -> Void)? = nil,
-        renewalTracker: ClaudeWebSessionKeyRenewalTracker? = nil,
-        deadline: ContinuousClock.Instant? = nil,
-        propagateTerminalFailures: Bool = false) async throws -> ProviderCostSnapshot?
+        renewalTracker: ClaudeWebSessionKeyRenewalTracker? = nil) async throws -> ProviderCostSnapshot?
     {
         let data = try await Self.fetchBestEffortJSON(
             request: BestEffortRequest(
                 url: URL(string: "\(baseURL)/organizations/\(orgId)/overage_spend_limit"),
                 requestTimeout: 15,
                 joinGrace: .seconds(15),
-                logLabel: "Overage",
-                deadline: deadline,
-                propagateTerminalFailures: propagateTerminalFailures),
+                logLabel: "Overage"),
             sessionKey: sessionKey,
             logger: logger,
             renewalTracker: renewalTracker)
@@ -1366,9 +1351,9 @@ private enum ClaudeWebExtraUsageCost {
     }
 
     static func parseOverageSpendLimit(_ data: Data) -> ProviderCostSnapshot? {
-        guard let decoded = try? JSONDecoder().decode(OverageSpendLimitResponse.self, from: data) else { return nil }
-        guard decoded.isEnabled == true else { return nil }
-        guard let used = decoded.usedCredits,
+        guard let decoded = try? JSONDecoder().decode(OverageSpendLimitResponse.self, from: data),
+              decoded.isEnabled == true,
+              let used = decoded.usedCredits,
               let limit = decoded.monthlyCreditLimit,
               let currency = decoded.currency,
               !currency.isEmpty else { return nil }
@@ -1385,18 +1370,14 @@ private enum ClaudeWebExtraUsageCost {
         orgId: String,
         sessionKey: String,
         logger: ((String) -> Void)? = nil,
-        renewalTracker: ClaudeWebSessionKeyRenewalTracker? = nil,
-        deadline: ContinuousClock.Instant? = nil,
-        propagateTerminalFailures: Bool = false) async throws -> PrepaidBalance?
+        renewalTracker: ClaudeWebSessionKeyRenewalTracker? = nil) async throws -> PrepaidBalance?
     {
         let data = try await Self.fetchBestEffortJSON(
             request: BestEffortRequest(
                 url: URL(string: "\(baseURL)/organizations/\(orgId)/prepaid/credits"),
                 requestTimeout: 15,
                 joinGrace: ClaudeWebPrepaidCreditsRequest.timeout,
-                logLabel: "Prepaid credits",
-                deadline: deadline,
-                propagateTerminalFailures: propagateTerminalFailures),
+                logLabel: "Prepaid credits"),
             sessionKey: sessionKey,
             logger: logger,
             renewalTracker: renewalTracker)
@@ -1410,64 +1391,30 @@ private enum ClaudeWebExtraUsageCost {
         renewalTracker: ClaudeWebSessionKeyRenewalTracker?) async throws -> Data?
     {
         guard let url = spec.url else { return nil }
-        var effectiveJoinGrace = spec.joinGrace
-        var effectiveTimeout = spec.requestTimeout
-        var boundedByFallbackDeadline = false
-        if let deadline = spec.deadline {
-            let remaining = ContinuousClock.now.duration(to: deadline)
-            guard remaining > .zero else { throw ClaudeWebAPIFetcher.FallbackBudgetExpired() }
-            if remaining <= effectiveJoinGrace {
-                effectiveJoinGrace = remaining
-                boundedByFallbackDeadline = true
-            }
-            effectiveTimeout = min(
-                effectiveTimeout,
-                max(0.05, ClaudeWebAPIFetcher.durationSeconds(remaining)))
-        }
         var request = URLRequest(url: url)
         request.setValue("sessionKey=\(sessionKey)", forHTTPHeaderField: "Cookie")
         request.setValue("application/json", forHTTPHeaderField: "Accept")
         request.httpMethod = "GET"
-        request.timeoutInterval = effectiveTimeout
+        request.timeoutInterval = spec.requestTimeout
 
-        let transport = ClaudeWebHTTPTransport.current
-        let boundedRequest = request
-        let sourceTask = Task<ProviderHTTPResponse, Error> {
-            try await transport.response(for: boundedRequest)
-        }
-        let race = BoundedTaskJoin(sourceTask: sourceTask)
-        switch await race.value(joinGrace: effectiveJoinGrace) {
-        case let .value(payload):
-            try Task.checkCancellation()
+        do {
+            let payload = try await ClaudeWebHTTPTransport.response(for: request, timeout: spec.joinGrace)
             renewalTracker?.observe(response: payload.response)
             logger?("\(spec.logLabel) API status: \(payload.statusCode)")
-            if payload.statusCode == 200 {
-                return payload.data
-            }
-            if spec.propagateTerminalFailures {
-                if payload.statusCode == 429 {
-                    throw ClaudeWebAPIFetcher.FetchError.serverError(statusCode: 429)
-                }
-                if payload.statusCode == 403,
-                   ClaudeWebAPIFetcher.isCloudflareChallenge(response: payload.response, data: payload.data)
-                {
-                    throw ClaudeWebAPIFetcher.FetchError.cloudflareChallenge
-                }
+            if payload.statusCode == 200 { return payload.data }
+            if payload.statusCode == 429 { throw ClaudeWebAPIFetcher.FetchError.serverError(statusCode: 429) }
+            if ClaudeWebHTTPTransport.fallbackDeadline != nil {
+                let error = ClaudeWebAPIFetcher.fetchError(response: payload.response, data: payload.data)
+                if case .cloudflareChallenge = error { throw error }
             }
             return nil
-        case let .failure(error):
-            if error is CancellationError ||
-                (error as? URLError)?.code == .cancelled ||
-                Task.isCancelled
-            {
+        } catch {
+            if error is CancellationError || (error as? URLError)?.code == .cancelled || Task.isCancelled {
                 throw CancellationError()
             }
-            return nil
-        case .timedOut:
-            try Task.checkCancellation()
-            if boundedByFallbackDeadline || (spec.deadline.map { ContinuousClock.now >= $0 } ?? false) {
-                throw ClaudeWebAPIFetcher.FallbackBudgetExpired()
-            }
+            if case ClaudeWebAPIFetcher.FetchError.cloudflareChallenge = error { throw error }
+            if case ClaudeWebAPIFetcher.FetchError.serverError(statusCode: 429) = error { throw error }
+            // Optional billing timeouts must not discard quotas already recovered from this organization.
             return nil
         }
     }
@@ -1506,8 +1453,6 @@ private enum ClaudeWebExtraUsageCost {
         let requestTimeout: TimeInterval
         let joinGrace: Duration
         let logLabel: String
-        let deadline: ContinuousClock.Instant?
-        let propagateTerminalFailures: Bool
     }
 
     static func makeExtraUsageCost(
@@ -1611,3 +1556,22 @@ extension ClaudeWebAPIFetcher {
     }
 }
 #endif
+
+private struct ClaudeWebOrganizationResponse: Decodable {
+    let uuid: String
+    let name: String?
+    let capabilities: [String]?
+
+    var normalizedCapabilities: Set<String> {
+        Set((self.capabilities ?? []).map { $0.lowercased() })
+    }
+
+    var hasChatCapability: Bool {
+        self.normalizedCapabilities.contains("chat")
+    }
+
+    var isApiOnly: Bool {
+        let normalized = self.normalizedCapabilities
+        return normalized.contains("api") && !normalized.contains("chat")
+    }
+}

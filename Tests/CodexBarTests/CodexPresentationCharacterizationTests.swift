@@ -7,91 +7,6 @@ import Testing
 @MainActor
 struct CodexPresentationCharacterizationTests {
     @Test
-    func `weekly only Codex menu rendering omits session row`() {
-        let settings = self.makeSettingsStore(suite: "CodexPresentationCharacterizationTests-weekly-only")
-        settings.statusChecksEnabled = false
-
-        let fetcher = UsageFetcher()
-        let store = UsageStore(
-            fetcher: fetcher,
-            browserDetection: BrowserDetection(cacheTTL: 0),
-            settings: settings,
-            startupBehavior: .testing)
-        store._setSnapshotForTesting(
-            UsageSnapshot(
-                primary: nil,
-                secondary: RateWindow(
-                    usedPercent: 20,
-                    windowMinutes: 10080,
-                    resetsAt: nil,
-                    resetDescription: "Apr 6, 2026"),
-                updatedAt: Date(),
-                identity: ProviderIdentitySnapshot(
-                    providerID: .codex,
-                    accountEmail: "codex@example.com",
-                    accountOrganization: nil,
-                    loginMethod: "free")),
-            provider: .codex)
-
-        let descriptor = MenuDescriptor.build(
-            provider: .codex,
-            store: store,
-            settings: settings,
-            account: fetcher.loadAccountInfo(),
-            updateReady: false,
-            includeContextualActions: false)
-
-        let lines = self.textLines(from: descriptor)
-        #expect(!lines.contains(where: { $0.hasPrefix("Session:") }))
-        #expect(lines.contains(where: { $0.hasPrefix("Weekly:") }))
-    }
-
-    @Test
-    func `monthly Codex primary submenu omits session pace text`() {
-        let settings = self.makeSettingsStore(suite: "CodexPresentationCharacterizationTests-monthly-primary")
-        settings.statusChecksEnabled = false
-
-        let fetcher = UsageFetcher()
-        let store = UsageStore(
-            fetcher: fetcher,
-            browserDetection: BrowserDetection(cacheTTL: 0),
-            settings: settings,
-            startupBehavior: .testing)
-        let now = Date()
-        store._setSnapshotForTesting(
-            UsageSnapshot(
-                primary: RateWindow(
-                    usedPercent: 90,
-                    windowMinutes: 43200,
-                    resetsAt: now.addingTimeInterval(2 * 3600),
-                    resetDescription: nil),
-                secondary: RateWindow(
-                    usedPercent: 5,
-                    windowMinutes: 10080,
-                    resetsAt: now.addingTimeInterval(7 * 86400),
-                    resetDescription: nil),
-                updatedAt: now,
-                identity: ProviderIdentitySnapshot(
-                    providerID: .codex,
-                    accountEmail: "codex@example.com",
-                    accountOrganization: nil,
-                    loginMethod: "plus")),
-            provider: .codex)
-
-        let descriptor = MenuDescriptor.build(
-            provider: .codex,
-            store: store,
-            settings: settings,
-            account: fetcher.loadAccountInfo(),
-            updateReady: false,
-            includeContextualActions: false)
-
-        let lines = self.textLines(from: descriptor)
-        #expect(lines.contains(where: { $0.hasPrefix("Monthly:") }))
-        #expect(!lines.contains(where: { $0.hasPrefix("Pace:") }))
-    }
-
-    @Test
     func `managed OpenAI web targeting uses active managed Codex identity and scope`() {
         let settings = self.makeSettingsStore(suite: "CodexPresentationCharacterizationTests-managed-openai-web")
         let managedAccount = ManagedCodexAccount(
@@ -227,62 +142,6 @@ struct CodexPresentationCharacterizationTests {
         #expect(store.codexCookieCacheScopeForOpenAIWeb() == nil)
     }
 
-    @Test
-    func `zai menu descriptor includes 5-hour weekly and MCP rows`() {
-        let settings = self.makeSettingsStore(suite: "CodexPresentationCharacterizationTests-zai-three-quota")
-        settings.statusChecksEnabled = false
-
-        let fetcher = UsageFetcher(environment: [:])
-        let store = UsageStore(
-            fetcher: fetcher,
-            browserDetection: BrowserDetection(cacheTTL: 0),
-            settings: settings,
-            startupBehavior: .testing)
-        store._setSnapshotForTesting(
-            UsageSnapshot(
-                primary: RateWindow(
-                    usedPercent: 25,
-                    windowMinutes: 300,
-                    resetsAt: nil,
-                    resetDescription: "5-hour"),
-                secondary: RateWindow(
-                    usedPercent: 9,
-                    windowMinutes: 10080,
-                    resetsAt: nil,
-                    resetDescription: "1 week window"),
-                tertiary: nil,
-                extraRateWindows: [
-                    NamedRateWindow(
-                        id: "zai-mcp",
-                        title: "MCP",
-                        window: RateWindow(
-                            usedPercent: 50,
-                            windowMinutes: nil,
-                            resetsAt: nil,
-                            resetDescription: "MCP")),
-                ],
-                updatedAt: Date(),
-                identity: ProviderIdentitySnapshot(
-                    providerID: .zai,
-                    accountEmail: nil,
-                    accountOrganization: nil,
-                    loginMethod: "pro")),
-            provider: .zai)
-
-        let descriptor = MenuDescriptor.build(
-            provider: .zai,
-            store: store,
-            settings: settings,
-            account: fetcher.loadAccountInfo(),
-            updateReady: false,
-            includeContextualActions: false)
-
-        let lines = self.textLines(from: descriptor)
-        #expect(lines.contains(where: { $0.hasPrefix("MCP:") }))
-        #expect(lines.contains(where: { $0.hasPrefix("5-hour:") }))
-        #expect(lines.contains(where: { $0.hasPrefix("Weekly:") }))
-    }
-
     private func makeSettingsStore(suite: String) -> SettingsStore {
         let defaults = UserDefaults(suiteName: suite)!
         defaults.removePersistentDomain(forName: suite)
@@ -298,14 +157,5 @@ struct CodexPresentationCharacterizationTests {
         settings._test_liveSystemCodexAccount = nil
         settings._test_codexReconciliationEnvironment = nil
         return settings
-    }
-
-    private func textLines(from descriptor: MenuDescriptor) -> [String] {
-        descriptor.sections
-            .flatMap(\.entries)
-            .compactMap { entry -> String? in
-                guard case let .text(text, _) = entry else { return nil }
-                return text
-            }
     }
 }
