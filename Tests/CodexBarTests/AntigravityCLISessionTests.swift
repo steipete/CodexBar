@@ -33,10 +33,7 @@ private final class FakeAntigravityProcessHandle: AntigravityCLIProcessHandle, @
     }
 
     var processGroup: pid_t? {
-        self.lock.lock()
-        let value = self.assignedProcessGroup
-        self.lock.unlock()
-        return value
+        self.lock.withLock { self.assignedProcessGroup }
     }
 
     func assignProcessGroup() -> pid_t? {
@@ -107,10 +104,7 @@ private final class FakeAntigravityProcessHandle: AntigravityCLIProcessHandle, @
     }
 
     func snapshotEvents() -> [String] {
-        self.lock.lock()
-        let value = self.events
-        self.lock.unlock()
-        return value
+        self.lock.withLock { self.events }
     }
 
     private func append(_ event: String) {
@@ -123,7 +117,6 @@ private final class FakeAntigravityProcessHandle: AntigravityCLIProcessHandle, @
 private final class FakeAntigravityProcessLauncher: AntigravityCLIProcessLaunching, @unchecked Sendable {
     private let lock = NSLock()
     private var nextPID: pid_t
-    private var launchError: Error?
     private var launchedBinaries: [String] = []
     private var terminateRootStopsProcess = true
     private var handles: [FakeAntigravityProcessHandle] = []
@@ -135,9 +128,6 @@ private final class FakeAntigravityProcessLauncher: AntigravityCLIProcessLaunchi
     func launch(binary: String) throws -> any AntigravityCLIProcessHandle {
         self.lock.lock()
         defer { self.lock.unlock() }
-        if let launchError {
-            throw launchError
-        }
         let handle = FakeAntigravityProcessHandle(
             pid: self.nextPID,
             descendants: [self.nextPID + 100],
@@ -148,12 +138,6 @@ private final class FakeAntigravityProcessLauncher: AntigravityCLIProcessLaunchi
         return handle
     }
 
-    func setLaunchError(_ error: Error?) {
-        self.lock.lock()
-        self.launchError = error
-        self.lock.unlock()
-    }
-
     func setTerminateRootStopsProcess(_ value: Bool) {
         self.lock.lock()
         self.terminateRootStopsProcess = value
@@ -161,17 +145,11 @@ private final class FakeAntigravityProcessLauncher: AntigravityCLIProcessLaunchi
     }
 
     func launchedBinarySnapshot() -> [String] {
-        self.lock.lock()
-        let value = self.launchedBinaries
-        self.lock.unlock()
-        return value
+        self.lock.withLock { self.launchedBinaries }
     }
 
     func handleSnapshot() -> [FakeAntigravityProcessHandle] {
-        self.lock.lock()
-        let value = self.handles
-        self.lock.unlock()
-        return value
+        self.lock.withLock { self.handles }
     }
 }
 
@@ -192,10 +170,7 @@ private final class FakeAntigravityIdentityProvider: AntigravityCLIProcessIdenti
     }
 
     func identity(for pid: pid_t) -> AntigravityCLIProcessIdentity? {
-        self.lock.lock()
-        let value = self.identities[pid]
-        self.lock.unlock()
-        return value
+        self.lock.withLock { self.identities[pid] }
     }
 }
 
@@ -204,7 +179,6 @@ private final class MemoryAntigravitySessionRecordStore: AntigravityCLISessionRe
     private var records: [AntigravityCLISessionRecord]
     private let failSaves: Bool
     private var saves = 0
-    private var removes = 0
 
     init(record: AntigravityCLISessionRecord? = nil, failSaves: Bool = false) {
         self.records = record.map { [$0] } ?? []
@@ -212,10 +186,7 @@ private final class MemoryAntigravitySessionRecordStore: AntigravityCLISessionRe
     }
 
     func load() throws -> [AntigravityCLISessionRecord] {
-        self.lock.lock()
-        let value = self.records
-        self.lock.unlock()
-        return value
+        self.lock.withLock { self.records }
     }
 
     func save(_ record: AntigravityCLISessionRecord) throws {
@@ -252,36 +223,19 @@ private final class MemoryAntigravitySessionRecordStore: AntigravityCLISessionRe
                 $0.executablePath == record.executablePath &&
                 abs($0.startEpoch - record.startEpoch) < 0.001
         }
-        self.removes += 1
         self.lock.unlock()
     }
 
     func snapshot() -> AntigravityCLISessionRecord? {
-        self.lock.lock()
-        let value = self.records.first
-        self.lock.unlock()
-        return value
+        self.lock.withLock { self.records.first }
     }
 
     func snapshots() -> [AntigravityCLISessionRecord] {
-        self.lock.lock()
-        let value = self.records
-        self.lock.unlock()
-        return value
+        self.lock.withLock { self.records }
     }
 
     var saveCount: Int {
-        self.lock.lock()
-        let value = self.saves
-        self.lock.unlock()
-        return value
-    }
-
-    var removeCount: Int {
-        self.lock.lock()
-        let value = self.removes
-        self.lock.unlock()
-        return value
+        self.lock.withLock { self.saves }
     }
 }
 
@@ -312,10 +266,7 @@ private final class AntigravitySessionTerminationRecorder: @unchecked Sendable {
     }
 
     func snapshot() -> [(pid: pid_t, group: pid_t?, signal: Int32, descendants: [pid_t])] {
-        self.lock.lock()
-        let value = self.events
-        self.lock.unlock()
-        return value
+        self.lock.withLock { self.events }
     }
 }
 
@@ -353,17 +304,11 @@ private final class AntigravityRegistryRecorder: @unchecked Sendable {
     }
 
     func registeredSnapshot() -> [pid_t] {
-        self.lock.lock()
-        let value = self.registered
-        self.lock.unlock()
-        return value
+        self.lock.withLock { self.registered }
     }
 
     func unregisteredSnapshot() -> [pid_t] {
-        self.lock.lock()
-        let value = self.unregistered
-        self.lock.unlock()
-        return value
+        self.lock.withLock { self.unregistered }
     }
 }
 
@@ -386,10 +331,7 @@ private final class AntigravityLaunchReservationRecorder: @unchecked Sendable {
     }
 
     func counts() -> (begin: Int, end: Int) {
-        self.lock.lock()
-        let counts = (begin: self.beginCount, end: self.endCount)
-        self.lock.unlock()
-        return counts
+        self.lock.withLock { (begin: self.beginCount, end: self.endCount) }
     }
 }
 
@@ -427,10 +369,7 @@ private final class AntigravityManualSleeper: @unchecked Sendable {
     }
 
     private var pendingSleepCount: Int {
-        self.lock.lock()
-        let count = self.continuations.count
-        self.lock.unlock()
-        return count
+        self.lock.withLock { self.continuations.count }
     }
 }
 
@@ -919,12 +858,7 @@ struct AntigravityCLISessionTests {
 
     @Test
     func `reset reaps persisted stale session when no in memory process exists`() async {
-        let store = MemoryAntigravitySessionRecordStore(record: AntigravityCLISessionRecord(
-            pid: 777,
-            requestedBinaryPath: "/bin/agy",
-            executablePath: "/bin/agy",
-            startEpoch: 42,
-            processGroup: 777))
+        let store = MemoryAntigravitySessionRecordStore(record: Self.staleRecord())
         let fixture = self.makeFixture(store: store)
         fixture.identity.setIdentity(pid: 777, executablePath: "/bin/agy", startEpoch: 42)
 
@@ -938,15 +872,7 @@ struct AntigravityCLISessionTests {
 
     @Test
     func `reset preserves persisted session owned by another live process`() async {
-        let store = MemoryAntigravitySessionRecordStore(record: AntigravityCLISessionRecord(
-            pid: 777,
-            requestedBinaryPath: "/bin/agy",
-            executablePath: "/bin/agy",
-            startEpoch: 42,
-            processGroup: 777,
-            ownerPID: 900,
-            ownerExecutablePath: "/Applications/CodexBar.app/Contents/MacOS/CodexBar",
-            ownerStartEpoch: 10))
+        let store = MemoryAntigravitySessionRecordStore(record: Self.staleRecord(owned: true))
         let fixture = self.makeFixture(store: store, currentProcessID: 901)
         fixture.identity.setIdentity(pid: 777, executablePath: "/bin/agy", startEpoch: 42)
         fixture.identity.setIdentity(
@@ -960,17 +886,9 @@ struct AntigravityCLISessionTests {
         #expect(fixture.store.snapshot() != nil)
     }
 
-    @Test
-    func `launch tracks an independent session while another process is live`() async throws {
-        let protectedRecord = AntigravityCLISessionRecord(
-            pid: 777,
-            requestedBinaryPath: "/bin/agy",
-            executablePath: "/bin/agy",
-            startEpoch: 42,
-            processGroup: 777,
-            ownerPID: 900,
-            ownerExecutablePath: "/Applications/CodexBar.app/Contents/MacOS/CodexBar",
-            ownerStartEpoch: 10)
+    @Test(arguments: ["/bin/agy", "/new/agy"])
+    func `launch tracks an independent session while another process is live`(binary: String) async throws {
+        let protectedRecord = Self.staleRecord(owned: true)
         let store = MemoryAntigravitySessionRecordStore(record: protectedRecord)
         let fixture = self.makeFixture(store: store, currentProcessID: 901)
         fixture.identity.setIdentity(pid: 777, executablePath: "/bin/agy", startEpoch: 42)
@@ -978,12 +896,12 @@ struct AntigravityCLISessionTests {
             pid: 900,
             executablePath: "/Applications/CodexBar.app/Contents/MacOS/CodexBar",
             startEpoch: 10)
-        fixture.identity.setIdentity(pid: 10, executablePath: "/bin/agy", startEpoch: 100)
+        fixture.identity.setIdentity(pid: 10, executablePath: binary, startEpoch: 100)
         fixture.identity.setIdentity(pid: 901, executablePath: "/app/codexbar", startEpoch: 20)
 
-        _ = try await fixture.session.beginProbe(binary: "/bin/agy")
+        _ = try await fixture.session.beginProbe(binary: binary)
 
-        #expect(fixture.launcher.launchedBinarySnapshot() == ["/bin/agy"])
+        #expect(fixture.launcher.launchedBinarySnapshot() == [binary])
         #expect(fixture.terminations.snapshot().isEmpty)
         #expect(fixture.store.saveCount == 1)
         #expect(Set(fixture.store.snapshots().map(\.pid)) == [10, 777])
@@ -993,66 +911,16 @@ struct AntigravityCLISessionTests {
     }
 
     @Test
-    func `different binary tracks an independent session while another process is live`() async throws {
-        let protectedRecord = AntigravityCLISessionRecord(
-            pid: 777,
-            requestedBinaryPath: "/bin/agy",
-            executablePath: "/bin/agy",
-            startEpoch: 42,
-            processGroup: 777,
-            ownerPID: 900,
-            ownerExecutablePath: "/Applications/CodexBar.app/Contents/MacOS/CodexBar",
-            ownerStartEpoch: 10)
-        let store = MemoryAntigravitySessionRecordStore(record: protectedRecord)
-        let fixture = self.makeFixture(store: store, currentProcessID: 901)
-        fixture.identity.setIdentity(pid: 777, executablePath: "/bin/agy", startEpoch: 42)
-        fixture.identity.setIdentity(
-            pid: 900,
-            executablePath: "/Applications/CodexBar.app/Contents/MacOS/CodexBar",
-            startEpoch: 10)
-        fixture.identity.setIdentity(pid: 10, executablePath: "/new/agy", startEpoch: 100)
-        fixture.identity.setIdentity(pid: 901, executablePath: "/app/codexbar", startEpoch: 20)
-
-        _ = try await fixture.session.beginProbe(binary: "/new/agy")
-
-        #expect(fixture.launcher.launchedBinarySnapshot() == ["/new/agy"])
-        #expect(fixture.store.saveCount == 1)
-        #expect(Set(fixture.store.snapshots().map(\.pid)) == [10, 777])
-
-        await fixture.session.finishProbe(success: true, resetAfterFetch: true)
-        #expect(fixture.store.snapshot() == protectedRecord)
-    }
-
-    @Test
     func `concurrent hosts atomically track independent sessions`() async {
-        let store = MemoryAntigravitySessionRecordStore()
-        let launchLock = MemoryAntigravitySessionLaunchLock()
-        let identity = FakeAntigravityIdentityProvider()
-        let firstLauncher = FakeAntigravityProcessLauncher(nextPID: 10)
-        let secondLauncher = FakeAntigravityProcessLauncher(nextPID: 20)
-        identity.setIdentity(pid: 10, executablePath: "/bin/agy", startEpoch: 100)
-        identity.setIdentity(pid: 20, executablePath: "/bin/agy", startEpoch: 200)
-        identity.setIdentity(pid: 900, executablePath: "/app/CodexBar", startEpoch: 1)
-        identity.setIdentity(pid: 901, executablePath: "/app/codexbar", startEpoch: 2)
-        let first = self.makeFixture(
-            launcher: firstLauncher,
-            identity: identity,
-            store: store,
-            launchLock: launchLock,
-            currentProcessID: 900)
-        let second = self.makeFixture(
-            launcher: secondLauncher,
-            identity: identity,
-            store: store,
-            launchLock: launchLock,
-            currentProcessID: 901)
+        let (first, second) = self.peerFixtures()
+        let store = first.store
 
         async let firstStarted = Self.beginPersistentSession(first.session)
         async let secondStarted = Self.beginPersistentSession(second.session)
         let results = await [firstStarted, secondStarted]
 
         #expect(!results.contains(false))
-        #expect(firstLauncher.launchedBinarySnapshot().count + secondLauncher.launchedBinarySnapshot().count == 2)
+        #expect(first.launcher.launchedBinarySnapshot().count + second.launcher.launchedBinarySnapshot().count == 2)
         #expect(Set(store.snapshots().map(\.pid)) == [10, 20])
 
         await first.session.reset()
@@ -1064,31 +932,12 @@ struct AntigravityCLISessionTests {
 extension AntigravityCLISessionTests {
     @Test
     func `warm reuse reaps a crashed peer session`() async throws {
-        let store = MemoryAntigravitySessionRecordStore()
-        let launchLock = MemoryAntigravitySessionLaunchLock()
-        let identity = FakeAntigravityIdentityProvider()
-        let firstLauncher = FakeAntigravityProcessLauncher(nextPID: 10)
-        let secondLauncher = FakeAntigravityProcessLauncher(nextPID: 20)
-        identity.setIdentity(pid: 10, executablePath: "/bin/agy", startEpoch: 100)
-        identity.setIdentity(pid: 20, executablePath: "/bin/agy", startEpoch: 200)
-        identity.setIdentity(pid: 900, executablePath: "/app/CodexBar", startEpoch: 1)
-        identity.setIdentity(pid: 901, executablePath: "/app/codexbar", startEpoch: 2)
-        let first = self.makeFixture(
-            launcher: firstLauncher,
-            identity: identity,
-            store: store,
-            launchLock: launchLock,
-            currentProcessID: 900)
-        let second = self.makeFixture(
-            launcher: secondLauncher,
-            identity: identity,
-            store: store,
-            launchLock: launchLock,
-            currentProcessID: 901)
+        let (first, second) = self.peerFixtures()
+        let store = first.store
         #expect(await Self.beginPersistentSession(first.session))
         #expect(await Self.beginPersistentSession(second.session))
 
-        identity.removeIdentity(pid: 901)
+        first.identity.removeIdentity(pid: 901)
         _ = try await first.session.beginProbe(binary: "/bin/agy")
         await first.session.finishProbe(success: true, resetAfterFetch: false)
 
@@ -1142,15 +991,7 @@ extension AntigravityCLISessionTests {
 
     @Test
     func `session reaps stale owner before launch`() async throws {
-        let protectedRecord = AntigravityCLISessionRecord(
-            pid: 777,
-            requestedBinaryPath: "/bin/agy",
-            executablePath: "/bin/agy",
-            startEpoch: 42,
-            processGroup: 777,
-            ownerPID: 900,
-            ownerExecutablePath: "/Applications/CodexBar.app/Contents/MacOS/CodexBar",
-            ownerStartEpoch: 10)
+        let protectedRecord = Self.staleRecord(owned: true)
         let store = MemoryAntigravitySessionRecordStore(record: protectedRecord)
         let fixture = self.makeFixture(store: store, currentProcessID: 901)
         fixture.identity.setIdentity(pid: 777, executablePath: "/bin/agy", startEpoch: 42)
@@ -1178,15 +1019,7 @@ extension AntigravityCLISessionTests {
 
     @Test
     func `reset rechecks protected persisted session after owner exits`() async {
-        let store = MemoryAntigravitySessionRecordStore(record: AntigravityCLISessionRecord(
-            pid: 777,
-            requestedBinaryPath: "/bin/agy",
-            executablePath: "/bin/agy",
-            startEpoch: 42,
-            processGroup: 777,
-            ownerPID: 900,
-            ownerExecutablePath: "/Applications/CodexBar.app/Contents/MacOS/CodexBar",
-            ownerStartEpoch: 10))
+        let store = MemoryAntigravitySessionRecordStore(record: Self.staleRecord(owned: true))
         let fixture = self.makeFixture(store: store, currentProcessID: 901)
         fixture.identity.setIdentity(pid: 777, executablePath: "/bin/agy", startEpoch: 42)
         fixture.identity.setIdentity(
@@ -1210,12 +1043,7 @@ extension AntigravityCLISessionTests {
         fixture.identity.setIdentity(pid: 10, executablePath: "/bin/agy", startEpoch: 100)
 
         _ = try await fixture.session.beginProbe(binary: "/bin/agy")
-        let otherRecord = AntigravityCLISessionRecord(
-            pid: 777,
-            requestedBinaryPath: "/other/agy",
-            executablePath: "/other/agy",
-            startEpoch: 42,
-            processGroup: 777)
+        let otherRecord = Self.staleRecord(binary: "/other/agy")
         try fixture.store.save(otherRecord)
         await fixture.session.finishProbe(success: true, resetAfterFetch: true)
 
@@ -1411,39 +1239,17 @@ extension AntigravityCLISessionTests {
         #expect(await fixture.session.failureCountForTesting == 1)
     }
 
-    @Test
-    func `matching persisted stale process is reaped when resolved binary changed`() async throws {
-        let store = MemoryAntigravitySessionRecordStore(record: AntigravityCLISessionRecord(
-            pid: 777,
-            requestedBinaryPath: "/old/agy",
-            executablePath: "/old/agy",
-            startEpoch: 42,
-            processGroup: 777))
+    @Test(arguments: [("/bin/agy", "/bin/agy"), ("/old/agy", "/new/agy")])
+    func `matching stale processes are reaped before either binary launches`(
+        oldBinary: String,
+        newBinary: String) async throws
+    {
+        let store = MemoryAntigravitySessionRecordStore(record: Self.staleRecord(binary: oldBinary))
         let fixture = self.makeFixture(store: store)
-        fixture.identity.setIdentity(pid: 777, executablePath: "/old/agy", startEpoch: 42)
-        fixture.identity.setIdentity(pid: 10, executablePath: "/new/agy", startEpoch: 100)
+        fixture.identity.setIdentity(pid: 777, executablePath: oldBinary, startEpoch: 42)
+        fixture.identity.setIdentity(pid: 10, executablePath: newBinary, startEpoch: 100)
 
-        _ = try await fixture.session.beginProbe(binary: "/new/agy")
-        await fixture.session.finishProbe(success: true, resetAfterFetch: false)
-
-        let terminations = fixture.terminations.snapshot()
-        #expect(terminations.map(\.signal) == [SIGTERM, SIGKILL])
-        #expect(terminations.allSatisfy { $0.pid == 777 && $0.group == 777 })
-    }
-
-    @Test
-    func `matching persisted stale process is reaped before launch`() async throws {
-        let store = MemoryAntigravitySessionRecordStore(record: AntigravityCLISessionRecord(
-            pid: 777,
-            requestedBinaryPath: "/bin/agy",
-            executablePath: "/bin/agy",
-            startEpoch: 42,
-            processGroup: 777))
-        let fixture = self.makeFixture(store: store)
-        fixture.identity.setIdentity(pid: 777, executablePath: "/bin/agy", startEpoch: 42)
-        fixture.identity.setIdentity(pid: 10, executablePath: "/bin/agy", startEpoch: 100)
-
-        _ = try await fixture.session.beginProbe(binary: "/bin/agy")
+        _ = try await fixture.session.beginProbe(binary: newBinary)
         await fixture.session.finishProbe(success: true, resetAfterFetch: false)
 
         let terminations = fixture.terminations.snapshot()
@@ -1453,12 +1259,7 @@ extension AntigravityCLISessionTests {
 
     @Test
     func `non matching persisted process is not reaped`() async throws {
-        let store = MemoryAntigravitySessionRecordStore(record: AntigravityCLISessionRecord(
-            pid: 777,
-            requestedBinaryPath: "/bin/agy",
-            executablePath: "/bin/agy",
-            startEpoch: 42,
-            processGroup: 777))
+        let store = MemoryAntigravitySessionRecordStore(record: Self.staleRecord())
         let fixture = self.makeFixture(store: store)
         fixture.identity.setIdentity(pid: 777, executablePath: "/usr/bin/other", startEpoch: 42)
         fixture.identity.setIdentity(pid: 10, executablePath: "/bin/agy", startEpoch: 100)
@@ -1467,6 +1268,43 @@ extension AntigravityCLISessionTests {
         await fixture.session.finishProbe(success: true, resetAfterFetch: false)
 
         #expect(fixture.terminations.snapshot().isEmpty)
+    }
+
+    private static func staleRecord(binary: String = "/bin/agy", owned: Bool = false) -> AntigravityCLISessionRecord {
+        AntigravityCLISessionRecord(
+            pid: 777,
+            requestedBinaryPath: binary,
+            executablePath: binary,
+            startEpoch: 42,
+            processGroup: 777,
+            ownerPID: owned ? 900 : nil,
+            ownerExecutablePath: owned ? "/Applications/CodexBar.app/Contents/MacOS/CodexBar" : nil,
+            ownerStartEpoch: owned ? 10 : nil)
+    }
+
+    private func peerFixtures() -> (Fixture, Fixture) {
+        let store = MemoryAntigravitySessionRecordStore()
+        let launchLock = MemoryAntigravitySessionLaunchLock()
+        let identity = FakeAntigravityIdentityProvider()
+        let firstLauncher = FakeAntigravityProcessLauncher(nextPID: 10)
+        let secondLauncher = FakeAntigravityProcessLauncher(nextPID: 20)
+        identity.setIdentity(pid: 10, executablePath: "/bin/agy", startEpoch: 100)
+        identity.setIdentity(pid: 20, executablePath: "/bin/agy", startEpoch: 200)
+        identity.setIdentity(pid: 900, executablePath: "/app/CodexBar", startEpoch: 1)
+        identity.setIdentity(pid: 901, executablePath: "/app/codexbar", startEpoch: 2)
+        let first = self.makeFixture(
+            launcher: firstLauncher,
+            identity: identity,
+            store: store,
+            launchLock: launchLock,
+            currentProcessID: 900)
+        let second = self.makeFixture(
+            launcher: secondLauncher,
+            identity: identity,
+            store: store,
+            launchLock: launchLock,
+            currentProcessID: 901)
+        return (first, second)
     }
 
     private func waitForLaunches(_ launcher: FakeAntigravityProcessLauncher, count: Int) async -> Bool {
