@@ -69,7 +69,7 @@ public struct CostUsageTurnPerformanceDetails: Sendable, Equatable {
         return sorted[Int(ceil(Double(sorted.count) * fraction)) - 1]
     }
 
-    private static func median(_ values: [Double]) -> Double? {
+    static func median(_ values: [Double]) -> Double? {
         guard !values.isEmpty else { return nil }
         let sorted = values.sorted()
         let middle = sorted.count / 2

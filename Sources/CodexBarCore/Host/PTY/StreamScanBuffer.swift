@@ -16,11 +16,7 @@ struct StreamScanBuffer {
         combined.append(self.tail)
         combined.append(data)
         if self.maxNeedle > 1 {
-            if combined.count >= self.maxNeedle - 1 {
-                self.tail = combined.suffix(self.maxNeedle - 1)
-            } else {
-                self.tail = combined
-            }
+            self.tail = combined.suffix(self.maxNeedle - 1)
         } else {
             self.tail.removeAll(keepingCapacity: true)
         }

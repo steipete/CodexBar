@@ -21,28 +21,18 @@ struct HistoricalUsageRecord: Codable {
     let resetsAt: Date
     let windowMinutes: Int
 
-    init(
-        v: Int,
-        provider: UsageProvider,
-        windowKind: HistoricalUsageWindowKind,
-        source: HistoricalUsageRecordSource,
-        accountKey: String?,
-        sampledAt: Date,
-        usedPercent: Double,
-        resetsAt: Date,
-        windowMinutes: Int)
-    {
-        self.v = v
-        self.provider = provider
-        self.windowKind = windowKind
-        self.source = source
-        self.accountKey = accountKey
-        self.sampledAt = sampledAt
-        self.usedPercent = usedPercent
-        self.resetsAt = resetsAt
-        self.windowMinutes = windowMinutes
+    static func precedes(_ lhs: Self, _ rhs: Self) -> Bool {
+        if lhs.sampledAt == rhs.sampledAt {
+            if lhs.resetsAt == rhs.resetsAt {
+                return lhs.usedPercent < rhs.usedPercent
+            }
+            return lhs.resetsAt < rhs.resetsAt
+        }
+        return lhs.sampledAt < rhs.sampledAt
     }
+}
 
+extension HistoricalUsageRecord {
     init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         self.v = try container.decodeIfPresent(Int.self, forKey: .v) ?? 1
@@ -138,15 +128,7 @@ actor HistoricalUsageHistoryStore {
 
         self.records.append(sample)
         self.pruneOldRecords(now: sampledAt)
-        self.records.sort { lhs, rhs in
-            if lhs.sampledAt == rhs.sampledAt {
-                if lhs.resetsAt == rhs.resetsAt {
-                    return lhs.usedPercent < rhs.usedPercent
-                }
-                return lhs.resetsAt < rhs.resetsAt
-            }
-            return lhs.sampledAt < rhs.sampledAt
-        }
+        self.records.sort(by: HistoricalUsageRecord.precedes)
         self.persist()
         return self.buildDataset(accountKey: accountKey)
     }
@@ -165,8 +147,6 @@ actor HistoricalUsageHistoryStore {
         let resetsAt = Self.normalizeReset(rawResetsAt)
 
         let duration = TimeInterval(windowMinutes) * 60
-        guard duration > 0 else { return existingDataset }
-
         let windowStart = resetsAt.addingTimeInterval(-duration)
         let calibrationEnd = Self.clampDate(now, lower: windowStart, upper: resetsAt)
         let dayUsages = Self.parseDayUsages(
@@ -265,15 +245,7 @@ actor HistoricalUsageHistoryStore {
         guard !synthesized.isEmpty else { return existingDataset }
         self.records.append(contentsOf: synthesized)
         self.pruneOldRecords(now: now)
-        self.records.sort { lhs, rhs in
-            if lhs.sampledAt == rhs.sampledAt {
-                if lhs.resetsAt == rhs.resetsAt {
-                    return lhs.usedPercent < rhs.usedPercent
-                }
-                return lhs.resetsAt < rhs.resetsAt
-            }
-            return lhs.sampledAt < rhs.sampledAt
-        }
+        self.records.sort(by: HistoricalUsageRecord.precedes)
         self.persist()
         return self.buildDataset(accountKey: accountKey)
     }
@@ -363,13 +335,7 @@ actor HistoricalUsageHistoryStore {
     }
 
     private func buildDataset(accountKey: String?) -> CodexHistoricalDataset? {
-        let scoped = self.records.filter { record in
-            guard Self.isCodexSecondaryRecord(record) else { return false }
-            if let accountKey {
-                return record.accountKey == accountKey
-            }
-            return record.accountKey == nil
-        }
+        let scoped = self.records.filter { Self.isCodexSecondaryRecord($0) && $0.accountKey == accountKey }
         return self.buildDataset(from: scoped)
     }
 
@@ -717,9 +683,8 @@ actor HistoricalUsageHistoryStore {
         min(upper, max(lower, value))
     }
 
-    private nonisolated static func normalizeReset(_ value: Date) -> Date {
+    fileprivate nonisolated static func normalizeReset(_ value: Date) -> Date {
         let bucket = Self.resetBucketSeconds
-        guard bucket > 0 else { return value }
         let rounded = (value.timeIntervalSinceReferenceDate / bucket).rounded() * bucket
         return Date(timeIntervalSinceReferenceDate: rounded)
     }
@@ -753,7 +718,6 @@ enum CodexHistoricalPaceEvaluator {
     static let minimumWeeksForRisk = 5
     private static let recencyTauWeeks: Double = 3
     private static let epsilon: Double = 1e-9
-    private static let resetBucketSeconds: TimeInterval = 5 * 60
 
     static func evaluate(window: RateWindow, now: Date, dataset: CodexHistoricalDataset?) -> UsagePace? {
         guard let dataset else { return nil }
@@ -762,11 +726,9 @@ enum CodexHistoricalPaceEvaluator {
         guard minutes > 0 else { return nil }
 
         let duration = TimeInterval(minutes) * 60
-        guard duration > 0 else { return nil }
-
         let timeUntilReset = resetsAt.timeIntervalSince(now)
         guard timeUntilReset > 0, timeUntilReset <= duration else { return nil }
-        let normalizedResetsAt = Self.normalizeReset(resetsAt)
+        let normalizedResetsAt = HistoricalUsageHistoryStore.normalizeReset(resetsAt)
 
         let elapsed = Self.clamp(duration - timeUntilReset, lower: 0, upper: duration)
         let actual = Self.clamp(window.usedPercent, lower: 0, upper: 100)
@@ -796,10 +758,10 @@ enum CodexHistoricalPaceEvaluator {
         let gridCount = CodexHistoricalDataset.gridPointCount
         let denominator = Double(gridCount - 1)
         var expectedCurve = Array(repeating: 0.0, count: gridCount)
+        let weights = weightedWeeks.map(\.weight)
         for index in 0..<gridCount {
             let u = Double(index) / denominator
             let values = weightedWeeks.map { $0.week.curve[index] }
-            let weights = weightedWeeks.map(\.weight)
             let historicalMedian = Self.weightedMedian(values: values, weights: weights)
             let linearBaseline = 100 * u
             // Historical demand can exceed a sustainable quota pace. Never call that excess a reserve.
@@ -955,12 +917,5 @@ enum CodexHistoricalPaceEvaluator {
 
     private static func clamp(_ value: Double, lower: Double, upper: Double) -> Double {
         min(upper, max(lower, value))
-    }
-
-    private static func normalizeReset(_ value: Date) -> Date {
-        let bucket = Self.resetBucketSeconds
-        guard bucket > 0 else { return value }
-        let rounded = (value.timeIntervalSinceReferenceDate / bucket).rounded() * bucket
-        return Date(timeIntervalSinceReferenceDate: rounded)
     }
 }

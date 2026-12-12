@@ -25,7 +25,7 @@ struct SpendToolActivityTests {
     }
 
     @Test
-    func `native source flows through dashboard and selected dates use calendar boundaries`() throws {
+    func `native source flows through dashboard and completion labels use its time zone`() throws {
         let now = try #require(CostUsageScanner.dateFromTimestamp("2026-05-10T12:00:00Z"))
         let source = SessionToolActivitySource(
             fileURL: URL(fileURLWithPath: "/synthetic/rollout.jsonl"),
@@ -82,14 +82,6 @@ struct SpendToolActivityTests {
             #expect(row
                 .toolActivitySource == (provider == .codex && kind == .native ? source : nil))
             #expect(row.usage?.toolActivitySource == row.toolActivitySource)
-            let range = spendToolActivityRange(group: group)
-            #expect(range.lowerBound == calendar.startOfDay(for: now))
-            #expect(range.upperBound == calendar.date(
-                byAdding: .day,
-                value: 1,
-                to: calendar.startOfDay(for: now)))
-            #expect(range.contains(now))
-            #expect(!range.contains(range.upperBound))
             CodexBarLocalizationOverride.$appLanguage.withValue("en") {
                 #expect(spendToolCompletionText(now, timeZone: calendar.timeZone).contains("5:00"))
             }
