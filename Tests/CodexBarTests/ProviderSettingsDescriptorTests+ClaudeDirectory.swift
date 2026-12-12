@@ -20,7 +20,7 @@ extension ProviderSettingsDescriptorTests {
             startupBehavior: .testing,
             environmentBase: [:])
         let pane = ProvidersPane(settings: settings, store: store)
-        let descriptor = try #require(pane._test_tokenAccountDescriptor(for: .claude))
+        let descriptor = try #require(pane.tokenAccountDescriptor(for: .claude))
         let binding = try #require(descriptor.claudeConfigDirectory)
         let directory = binding(account.id)
         #expect(directory.wrappedValue == nil)
@@ -29,7 +29,7 @@ extension ProviderSettingsDescriptorTests {
         #expect(settings.selectedTokenAccount(for: .claude)?.token == "fixture-token")
         directory.wrappedValue = nil
         #expect(settings.selectedTokenAccount(for: .claude)?.claudeConfigDirectory == nil)
-        #expect(pane._test_tokenAccountDescriptor(for: .zai)?.claudeConfigDirectory == nil)
+        #expect(pane.tokenAccountDescriptor(for: .zai)?.claudeConfigDirectory == nil)
 
         let root = try CostUsageTestEnvironment()
         defer { root.cleanup() }

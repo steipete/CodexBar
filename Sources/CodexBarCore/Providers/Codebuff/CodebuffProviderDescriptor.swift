@@ -71,15 +71,8 @@ struct CodebuffAPIFetchStrategy: ProviderFetchStrategy {
     let id: String = "codebuff.api"
     let kind: ProviderFetchKind = .apiToken
 
-    func isAvailable(_ context: ProviderFetchContext) async -> Bool {
-        _ = context
-        // Keep the strategy available so missing-token surfaces as a user-friendly error
-        // instead of a generic "no strategy" outcome.
-        return true
-    }
-
     func fetch(_ context: ProviderFetchContext) async throws -> ProviderFetchResult {
-        guard let resolution = Self.resolveToken(environment: context.env) else {
+        guard let resolution = ProviderTokenResolver.resolution(for: .codebuff, environment: context.env) else {
             throw CodebuffUsageError.missingCredentials
         }
         let usage = try await CodebuffUsageFetcher.fetchUsage(
@@ -91,16 +84,8 @@ struct CodebuffAPIFetchStrategy: ProviderFetchStrategy {
             sourceLabel: "api")
     }
 
-    func shouldFallback(on _: Error, context _: ProviderFetchContext) -> Bool {
-        false
-    }
-
     static func shouldFetchSubscription(for resolution: ProviderTokenResolution) -> Bool {
         resolution.source == .authFile
-    }
-
-    private static func resolveToken(environment: [String: String]) -> ProviderTokenResolution? {
-        ProviderTokenResolver.resolution(for: .codebuff, environment: environment)
     }
 }
 

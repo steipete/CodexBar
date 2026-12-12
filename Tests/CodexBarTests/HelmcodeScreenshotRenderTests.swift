@@ -1,6 +1,4 @@
-import AppKit
 import CodexBarCore
-import SwiftUI
 import XCTest
 @testable import CodexBar
 
@@ -47,32 +45,6 @@ final class HelmcodeScreenshotRenderTests: XCTestCase {
                 XCTAssertTrue(details.contains { $0.title == catalog["Credits per million tokens"] })
                 XCTAssertEqual(details.last?.rows.last?.label, catalog["Paused during grace period"])
                 XCTAssertEqual(details.first?.rows.first?.value, "10.6")
-            }
-        }
-    }
-
-    func test_renderSyntheticCreditMeteringComparison() async throws {
-        guard let path = ProcessInfo.processInfo.environment["CODEXBAR_HELMCODE_SCREENSHOT_DIR"] else {
-            throw XCTSkip("Set CODEXBAR_HELMCODE_SCREENSHOT_DIR to render synthetic Helmcode cards.")
-        }
-        let directory = URL(fileURLWithPath: path, isDirectory: true)
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        let before = try await HelmcodePluginTests.fetch(engine: .quickJS, available: ["nan.builders"]).usage
-        let after = try await HelmcodePluginTests.fetch(
-            engine: .quickJS,
-            available: ["nan.builders"],
-            usageCredits: HelmcodePluginTests.fixture("credits-usage")).usage
-        try CodexBarLocalizationOverride.$appLanguage.withValue("en") {
-            for (name, snapshot) in [("before", before), ("after", after)] {
-                let view = try AnyView(UsageMenuCardView(model: Self.model(snapshot), width: 360)
-                    .environment(\.locale, Locale(identifier: "en_US_POSIX"))
-                    .environment(\.colorScheme, .light)
-                    .environment(\.displayScale, 2)
-                    .background(Color(nsColor: .windowBackgroundColor)))
-                let hosting = NSHostingView(rootView: view)
-                hosting.appearance = NSAppearance(named: .aqua)
-                try XCTUnwrap(MenuLayoutScreenshotRenderTests.pngDataWithWindow(hosting: hosting))
-                    .write(to: directory.appendingPathComponent("helmcode-\(name).png"))
             }
         }
     }

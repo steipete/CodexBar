@@ -11,16 +11,6 @@ struct CopilotProviderImplementation: ProviderImplementation {
     }
 
     @MainActor
-    func observeSettings(_ settings: SettingsStore) {
-        _ = settings.copilotAPIToken
-        _ = settings.copilotEnterpriseHost
-        _ = settings.copilotBudgetExtrasEnabled
-        _ = settings.copilotBudgetCookieSource
-        _ = settings.copilotBudgetCookieHeader
-        _ = settings.copilotSeatCreditEntitlementRaw
-    }
-
-    @MainActor
     func settingsSnapshot(context: ProviderSettingsSnapshotContext) -> ProviderSettingsSnapshotContribution? {
         .copilot(context.settings.copilotSettingsSnapshot(tokenOverride: context.tokenOverride))
     }

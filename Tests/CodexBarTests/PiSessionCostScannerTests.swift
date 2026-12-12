@@ -3,6 +3,46 @@ import Testing
 @testable import CodexBarCore
 
 struct PiSessionCostScannerTests {
+    private func assistant(
+        timestamp: String,
+        id: String? = nil,
+        provider: String? = nil,
+        model: String? = nil,
+        messageTimestamp: Int? = nil,
+        api: String? = nil,
+        stopReason: String? = nil,
+        errorMessage: String? = nil,
+        usage: [String: Any]) -> [String: Any]
+    {
+        var message: [String: Any] = ["role": "assistant", "usage": usage]
+        message["provider"] = provider
+        message["model"] = model
+        message["timestamp"] = messageTimestamp
+        message["api"] = api
+        message["stopReason"] = stopReason
+        message["errorMessage"] = errorMessage
+        var entry: [String: Any] = ["type": "message", "timestamp": timestamp, "message": message]
+        entry["id"] = id
+        return entry
+    }
+
+    private func report(
+        env: CostUsageTestEnvironment,
+        provider: UsageProvider,
+        since: Date,
+        until: Date? = nil,
+        now: Date? = nil,
+        options: PiSessionCostScanner.Options? = nil) -> CostUsageDailyReport
+    {
+        PiSessionCostScanner.loadDailyReport(
+            provider: provider,
+            since: since,
+            until: until ?? since,
+            now: now ?? until ?? since,
+            options: options ?? PiSessionCostScanner.Options(
+                piSessionsRoot: env.piSessionsRoot, cacheRoot: env.cacheRoot, refreshMinIntervalSeconds: 0))
+    }
+
     @Test
     func `pi scanner maps assistant usage to codex and claude reports`() throws {
         let env = try CostUsageTestEnvironment()
@@ -11,40 +51,18 @@ struct PiSessionCostScannerTests {
         let codexDay = try env.makeLocalNoon(year: 2026, month: 4, day: 2)
         let claudeDay = try env.makeLocalNoon(year: 2026, month: 4, day: 3)
 
-        let codexEntry: [String: Any] = [
-            "type": "message",
-            "timestamp": env.isoString(for: codexDay),
-            "message": [
-                "role": "assistant",
-                "provider": "openai-codex",
-                "model": "openai/gpt-5.4",
-                "timestamp": Int(codexDay.timeIntervalSince1970 * 1000),
-                "usage": [
-                    "input": 120,
-                    "output": 30,
-                    "cacheRead": 10,
-                    "cacheWrite": 5,
-                    "totalTokens": 165,
-                ],
-            ],
-        ]
-        let claudeEntry: [String: Any] = [
-            "type": "message",
-            "timestamp": env.isoString(for: claudeDay),
-            "message": [
-                "role": "assistant",
-                "provider": "anthropic",
-                "model": "anthropic.foo.claude-sonnet-4-6-v1:0",
-                "timestamp": Int(claudeDay.timeIntervalSince1970 * 1000),
-                "usage": [
-                    "input": 80,
-                    "output": 20,
-                    "cacheRead": 4,
-                    "cacheWrite": 6,
-                    "totalTokens": 110,
-                ],
-            ],
-        ]
+        let codexEntry: [String: Any] = self.assistant(
+            timestamp: env.isoString(for: codexDay),
+            provider: "openai-codex",
+            model: "openai/gpt-5.4",
+            messageTimestamp: Int(codexDay.timeIntervalSince1970 * 1000),
+            usage: ["input": 120, "output": 30, "cacheRead": 10, "cacheWrite": 5, "totalTokens": 165])
+        let claudeEntry: [String: Any] = self.assistant(
+            timestamp: env.isoString(for: claudeDay),
+            provider: "anthropic",
+            model: "anthropic.foo.claude-sonnet-4-6-v1:0",
+            messageTimestamp: Int(claudeDay.timeIntervalSince1970 * 1000),
+            usage: ["input": 80, "output": 20, "cacheRead": 4, "cacheWrite": 6, "totalTokens": 110])
 
         _ = try env.writePiSessionFile(
             relativePath: "nested/run-0/2026-04-02T10-00-00-000Z_test.jsonl",
@@ -55,11 +73,11 @@ struct PiSessionCostScannerTests {
             cacheRoot: env.cacheRoot,
             refreshMinIntervalSeconds: 0)
 
-        let codexReport = PiSessionCostScanner.loadDailyReport(
+        let codexReport = self.report(
+            env: env,
             provider: .codex,
             since: codexDay,
             until: claudeDay,
-            now: claudeDay,
             options: options)
         let expectedCodexCost = CostUsagePricing.codexCostUSD(
             model: "gpt-5.4",
@@ -72,11 +90,11 @@ struct PiSessionCostScannerTests {
         #expect(abs((codexReport.data.first?.costUSD ?? 0) - (expectedCodexCost ?? 0)) < 0.000001)
         #expect(codexReport.data.first?.modelBreakdowns?.map(\.modelName) == ["gpt-5.4"])
 
-        let claudeReport = PiSessionCostScanner.loadDailyReport(
+        let claudeReport = self.report(
+            env: env,
             provider: .claude,
             since: codexDay,
             until: claudeDay,
-            now: claudeDay,
             options: options)
         let expectedClaudeCost = CostUsagePricing.claudeCostUSD(
             model: "claude-sonnet-4-6",
@@ -101,23 +119,18 @@ struct PiSessionCostScannerTests {
             ["type": "session", "id": id, "timestamp": env.isoString(for: day)]
         }
         func assistant(input: Int, output: Int) -> [String: Any] {
-            [
-                "type": "message",
-                "timestamp": env.isoString(for: day),
-                "message": [
-                    "role": "assistant",
-                    "api": "openai-codex-responses",
-                    "provider": "openai-codex",
-                    "model": "gpt-5.4",
-                    "usage": [
-                        "input": input,
-                        "output": output,
-                        "cacheRead": 0,
-                        "cacheWrite": 0,
-                        "totalTokens": input + output,
-                    ],
-                ],
-            ]
+            self.assistant(
+                timestamp: env.isoString(for: day),
+                provider: "openai-codex",
+                model: "gpt-5.4",
+                api: "openai-codex-responses",
+                usage: [
+                    "input": input,
+                    "output": output,
+                    "cacheRead": 0,
+                    "cacheWrite": 0,
+                    "totalTokens": input + output,
+                ])
         }
 
         _ = try env.writePiSessionFile(
@@ -133,11 +146,10 @@ struct PiSessionCostScannerTests {
         try env.jsonl([session("omp-session"), assistant(input: 20, output: 10)])
             .write(to: ompSession, atomically: true, encoding: .utf8)
 
-        let report = PiSessionCostScanner.loadDailyReport(
+        let report = self.report(
+            env: env,
             provider: .codex,
             since: day,
-            until: day,
-            now: day,
             options: PiSessionCostScanner.Options(
                 piSessionsRoot: env.piSessionsRoot,
                 ompSessionsRoot: ompSessionsRoot,
@@ -156,36 +168,21 @@ struct PiSessionCostScannerTests {
         defer { env.cleanup() }
 
         let day = try env.makeLocalNoon(year: 2026, month: 4, day: 4)
-        let assistant: [String: Any] = [
-            "type": "message",
-            "timestamp": env.isoString(for: day),
-            "message": [
-                "role": "assistant",
-                "provider": "openai-codex",
-                "model": "openai/gpt-5.4",
-                "timestamp": Int(day.timeIntervalSince1970 * 1000),
-                "usage": [
-                    "input": 180_000,
-                    "cacheRead": 60000,
-                    "output": 0,
-                    "totalTokens": 240_000,
-                ],
-            ],
-        ]
+        let assistant: [String: Any] = self.assistant(
+            timestamp: env.isoString(for: day),
+            provider: "openai-codex",
+            model: "openai/gpt-5.4",
+            messageTimestamp: Int(day.timeIntervalSince1970 * 1000),
+            usage: ["input": 180_000, "cacheRead": 60000, "output": 0, "totalTokens": 240_000])
 
         _ = try env.writePiSessionFile(
             relativePath: "2026-04-04T10-00-00-000Z_cache-read.jsonl",
             contents: env.jsonl([assistant]))
 
-        let report = PiSessionCostScanner.loadDailyReport(
+        let report = self.report(
+            env: env,
             provider: .codex,
-            since: day,
-            until: day,
-            now: day,
-            options: PiSessionCostScanner.Options(
-                piSessionsRoot: env.piSessionsRoot,
-                cacheRoot: env.cacheRoot,
-                refreshMinIntervalSeconds: 0))
+            since: day)
         let expectedCost = CostUsagePricing.codexCostUSD(
             model: "gpt-5.4",
             inputTokens: 240_000,
@@ -199,56 +196,48 @@ struct PiSessionCostScannerTests {
         #expect(abs((report.data.first?.costUSD ?? 0) - (expectedCost ?? 0)) < 0.000001)
     }
 
-    @Test
-    func `pi scanner keeps ambiguous claude errors priced`() throws {
+    struct DerivedCostCase: Sendable {
+        let model: String
+        let month: Int
+        let day: Int
+        let usage: (input: Int, cached: Int, written: Int, output: Int)
+        let error: Bool
+    }
+
+    @Test(arguments: [
+        DerivedCostCase(model: "claude-fable-5", month: 6, day: 9, usage: (100, 20, 10, 0), error: true),
+        DerivedCostCase(model: "claude-sonnet-4-6", month: 4, day: 7, usage: (70, 4, 6, 19), error: false),
+    ])
+    func `pi derives Claude cost when usage has no explicit price`(testCase: DerivedCostCase) throws {
         let env = try CostUsageTestEnvironment()
         defer { env.cleanup() }
-
-        let day = try env.makeLocalNoon(year: 2026, month: 6, day: 9)
-        let claudeEntry: [String: Any] = [
-            "type": "message",
-            "timestamp": env.isoString(for: day),
-            "message": [
-                "role": "assistant",
-                "provider": "anthropic",
-                "model": "claude-fable-5",
-                "stopReason": "error",
-                "errorMessage": "An unknown error occurred",
-                "timestamp": Int(day.timeIntervalSince1970 * 1000),
-                "usage": [
-                    "input": 100,
-                    "output": 0,
-                    "cacheRead": 20,
-                    "cacheWrite": 10,
-                    "totalTokens": 130,
-                ],
-            ],
-        ]
-
-        _ = try env.writePiSessionFile(
-            relativePath: "2026-06-09T10-00-00-000Z_refusal.jsonl",
-            contents: env.jsonl([claudeEntry]))
-
-        let report = PiSessionCostScanner.loadDailyReport(
-            provider: .claude,
-            since: day,
-            until: day,
-            now: day,
-            options: PiSessionCostScanner.Options(
-                piSessionsRoot: env.piSessionsRoot,
-                cacheRoot: env.cacheRoot,
-                refreshMinIntervalSeconds: 0))
-
+        let day = try env.makeLocalNoon(year: 2026, month: testCase.month, day: testCase.day)
+        let total = testCase.usage.input + testCase.usage.cached + testCase.usage.written + testCase.usage.output
+        let entry = self.assistant(
+            timestamp: env.isoString(for: day),
+            provider: "anthropic",
+            model: testCase.model,
+            messageTimestamp: Int(day.timeIntervalSince1970 * 1000),
+            stopReason: testCase.error ? "error" : nil,
+            errorMessage: testCase.error ? "An unknown error occurred" : nil,
+            usage: [
+                "input": testCase.usage.input,
+                "output": testCase.usage.output,
+                "cacheRead": testCase.usage.cached,
+                "cacheWrite": testCase.usage.written,
+                "totalTokens": total,
+            ])
+        _ = try env.writePiSessionFile(relativePath: "derived-price.jsonl", contents: env.jsonl([entry]))
+        let report = self.report(env: env, provider: .claude, since: day)
+        let expected = CostUsagePricing.claudeCostUSD(
+            model: testCase.model,
+            inputTokens: testCase.usage.input,
+            cacheReadInputTokens: testCase.usage.cached,
+            cacheCreationInputTokens: testCase.usage.written,
+            outputTokens: testCase.usage.output)
         #expect(report.data.count == 1)
-        #expect(report.data.first?.totalTokens == 130)
-        let expectedCost = CostUsagePricing.claudeCostUSD(
-            model: "claude-fable-5",
-            inputTokens: 100,
-            cacheReadInputTokens: 20,
-            cacheCreationInputTokens: 10,
-            outputTokens: 0)
-
-        #expect(abs((report.data.first?.costUSD ?? 0) - (expectedCost ?? 0)) < 0.000001)
+        #expect(report.data.first?.totalTokens == total)
+        #expect(abs((report.data.first?.costUSD ?? 0) - (expected ?? 0)) < 0.000001)
     }
 
     @Test
@@ -265,34 +254,20 @@ struct PiSessionCostScannerTests {
             "provider": "openai-codex",
             "modelId": "openai/gpt-5.3-codex",
         ]
-        let assistant: [String: Any] = [
-            "type": "message",
-            "timestamp": env.isoString(for: sessionStart),
-            "message": [
-                "role": "assistant",
-                "timestamp": Int(assistantDay.timeIntervalSince1970 * 1000),
-                "usage": [
-                    "input": 20,
-                    "cacheRead": 2,
-                    "output": 20,
-                    "totalTokens": 42,
-                ],
-            ],
-        ]
+        let assistant: [String: Any] = self.assistant(
+            timestamp: env.isoString(for: sessionStart),
+            messageTimestamp: Int(assistantDay.timeIntervalSince1970 * 1000),
+            usage: ["input": 20, "cacheRead": 2, "output": 20, "totalTokens": 42])
 
         _ = try env.writePiSessionFile(
             relativePath: "2026-04-01T09-00-00-000Z_test.jsonl",
             contents: env.jsonl([modelChange, assistant]))
 
-        let report = PiSessionCostScanner.loadDailyReport(
+        let report = self.report(
+            env: env,
             provider: .codex,
             since: sessionStart,
-            until: assistantDay,
-            now: assistantDay,
-            options: PiSessionCostScanner.Options(
-                piSessionsRoot: env.piSessionsRoot,
-                cacheRoot: env.cacheRoot,
-                refreshMinIntervalSeconds: 0))
+            until: assistantDay)
 
         let expectedCost = CostUsagePricing.codexCostUSD(
             model: "gpt-5.3-codex",
@@ -318,48 +293,25 @@ struct PiSessionCostScannerTests {
             "provider": "openai-codex",
             "modelId": "gpt-5.4",
         ]
-        let unsupportedAssistant: [String: Any] = [
-            "type": "message",
-            "timestamp": env.isoString(for: day),
-            "message": [
-                "role": "assistant",
-                "provider": "openrouter",
-                "model": "gpt-5.4",
-                "timestamp": Int(day.timeIntervalSince1970 * 1000),
-                "usage": [
-                    "input": 99,
-                    "output": 1,
-                    "totalTokens": 100,
-                ],
-            ],
-        ]
-        let fallbackAssistant: [String: Any] = [
-            "type": "message",
-            "timestamp": env.isoString(for: day.addingTimeInterval(60)),
-            "message": [
-                "role": "assistant",
-                "timestamp": Int(day.addingTimeInterval(60).timeIntervalSince1970 * 1000),
-                "usage": [
-                    "input": 10,
-                    "output": 5,
-                    "totalTokens": 15,
-                ],
-            ],
-        ]
+        let unsupportedAssistant: [String: Any] = self.assistant(
+            timestamp: env.isoString(for: day),
+            provider: "openrouter",
+            model: "gpt-5.4",
+            messageTimestamp: Int(day.timeIntervalSince1970 * 1000),
+            usage: ["input": 99, "output": 1, "totalTokens": 100])
+        let fallbackAssistant: [String: Any] = self.assistant(
+            timestamp: env.isoString(for: day.addingTimeInterval(60)),
+            messageTimestamp: Int(day.addingTimeInterval(60).timeIntervalSince1970 * 1000),
+            usage: ["input": 10, "output": 5, "totalTokens": 15])
 
         _ = try env.writePiSessionFile(
             relativePath: "2026-04-05T10-00-00-000Z_test.jsonl",
             contents: env.jsonl([modelChange, unsupportedAssistant, fallbackAssistant]))
 
-        let report = PiSessionCostScanner.loadDailyReport(
+        let report = self.report(
+            env: env,
             provider: .codex,
-            since: day,
-            until: day,
-            now: day,
-            options: PiSessionCostScanner.Options(
-                piSessionsRoot: env.piSessionsRoot,
-                cacheRoot: env.cacheRoot,
-                refreshMinIntervalSeconds: 0))
+            since: day)
 
         #expect(report.data.count == 1)
         #expect(report.data.first?.totalTokens == 15)
@@ -372,36 +324,18 @@ struct PiSessionCostScannerTests {
         defer { env.cleanup() }
 
         let day = try env.makeLocalNoon(year: 2026, month: 4, day: 6)
-        let assistantOne: [String: Any] = [
-            "type": "message",
-            "timestamp": env.isoString(for: day),
-            "message": [
-                "role": "assistant",
-                "provider": "openai-codex",
-                "model": "gpt-5.4",
-                "timestamp": Int(day.timeIntervalSince1970 * 1000),
-                "usage": [
-                    "input": 10,
-                    "output": 5,
-                    "totalTokens": 15,
-                ],
-            ],
-        ]
-        let assistantTwo: [String: Any] = [
-            "type": "message",
-            "timestamp": env.isoString(for: day),
-            "message": [
-                "role": "assistant",
-                "provider": "openai-codex",
-                "model": "gpt-5.4",
-                "timestamp": Int(day.timeIntervalSince1970 * 1000),
-                "usage": [
-                    "input": 20,
-                    "output": 5,
-                    "totalTokens": 25,
-                ],
-            ],
-        ]
+        let assistantOne: [String: Any] = self.assistant(
+            timestamp: env.isoString(for: day),
+            provider: "openai-codex",
+            model: "gpt-5.4",
+            messageTimestamp: Int(day.timeIntervalSince1970 * 1000),
+            usage: ["input": 10, "output": 5, "totalTokens": 15])
+        let assistantTwo: [String: Any] = self.assistant(
+            timestamp: env.isoString(for: day),
+            provider: "openai-codex",
+            model: "gpt-5.4",
+            messageTimestamp: Int(day.timeIntervalSince1970 * 1000),
+            usage: ["input": 20, "output": 5, "totalTokens": 25])
 
         let firstContents = try env.jsonl([assistantOne])
         let secondContents = try env.jsonl([assistantTwo])
@@ -419,11 +353,10 @@ struct PiSessionCostScannerTests {
             piSessionsRoot: env.piSessionsRoot,
             cacheRoot: env.cacheRoot,
             refreshMinIntervalSeconds: 0)
-        let firstReport = PiSessionCostScanner.loadDailyReport(
+        let firstReport = self.report(
+            env: env,
             provider: .codex,
             since: day,
-            until: day,
-            now: day,
             options: cachedOptions)
         #expect(firstReport.data.first?.totalTokens == 15)
 
@@ -434,19 +367,17 @@ struct PiSessionCostScannerTests {
         #expect(Int64(cachedModifiedAt.timeIntervalSince1970 * 1000) ==
             Int64(replacedModifiedAt.timeIntervalSince1970 * 1000))
 
-        let staleReport = PiSessionCostScanner.loadDailyReport(
+        let staleReport = self.report(
+            env: env,
             provider: .codex,
             since: day,
-            until: day,
-            now: day,
             options: cachedOptions)
         #expect(staleReport.data.first?.totalTokens == 15)
 
-        let refreshedReport = PiSessionCostScanner.loadDailyReport(
+        let refreshedReport = self.report(
+            env: env,
             provider: .codex,
             since: day,
-            until: day,
-            now: day,
             options: PiSessionCostScanner.Options(
                 piSessionsRoot: env.piSessionsRoot,
                 cacheRoot: env.cacheRoot,
@@ -456,105 +387,33 @@ struct PiSessionCostScannerTests {
     }
 
     @Test
-    func `pi scanner derives cost when explicit cost is absent`() throws {
-        let env = try CostUsageTestEnvironment()
-        defer { env.cleanup() }
-
-        let day = try env.makeLocalNoon(year: 2026, month: 4, day: 7)
-        let assistant: [String: Any] = [
-            "type": "message",
-            "timestamp": env.isoString(for: day),
-            "message": [
-                "role": "assistant",
-                "provider": "anthropic",
-                "model": "claude-sonnet-4-6",
-                "timestamp": Int(day.timeIntervalSince1970 * 1000),
-                "usage": [
-                    "input": 70,
-                    "cacheRead": 4,
-                    "cacheWrite": 6,
-                    "output": 19,
-                    "totalTokens": 99,
-                ],
-            ],
-        ]
-
-        _ = try env.writePiSessionFile(
-            relativePath: "2026-04-07T10-00-00-000Z_test.jsonl",
-            contents: env.jsonl([assistant]))
-
-        let report = PiSessionCostScanner.loadDailyReport(
-            provider: .claude,
-            since: day,
-            until: day,
-            now: day,
-            options: PiSessionCostScanner.Options(
-                piSessionsRoot: env.piSessionsRoot,
-                cacheRoot: env.cacheRoot,
-                refreshMinIntervalSeconds: 0))
-
-        let expectedCost = CostUsagePricing.claudeCostUSD(
-            model: "claude-sonnet-4-6",
-            inputTokens: 70,
-            cacheReadInputTokens: 4,
-            cacheCreationInputTokens: 6,
-            outputTokens: 19)
-        #expect(report.data.count == 1)
-        #expect(report.data.first?.totalTokens == 99)
-        #expect(abs((report.data.first?.costUSD ?? 0) - (expectedCost ?? 0)) < 0.000001)
-    }
-
-    @Test
     func `pi scanner preserves per-message threshold pricing`() throws {
         let env = try CostUsageTestEnvironment()
         defer { env.cleanup() }
 
         let day = try env.makeLocalNoon(year: 2026, month: 5, day: 9)
         let model = "claude-sonnet-4-5"
-        let firstAssistant: [String: Any] = [
-            "type": "message",
-            "timestamp": env.isoString(for: day),
-            "message": [
-                "role": "assistant",
-                "provider": "anthropic",
-                "model": model,
-                "timestamp": Int(day.timeIntervalSince1970 * 1000),
-                "usage": [
-                    "input": 150_000,
-                    "output": 0,
-                    "totalTokens": 150_000,
-                ],
-            ],
-        ]
-        let secondAssistant: [String: Any] = [
-            "type": "message",
-            "timestamp": env.isoString(for: day.addingTimeInterval(1)),
-            "message": [
-                "role": "assistant",
-                "provider": "anthropic",
-                "model": model,
-                "timestamp": Int(day.addingTimeInterval(1).timeIntervalSince1970 * 1000),
-                "usage": [
-                    "input": 150_000,
-                    "output": 0,
-                    "totalTokens": 150_000,
-                ],
-            ],
-        ]
+        let firstAssistant: [String: Any] = self.assistant(
+            timestamp: env.isoString(for: day),
+            provider: "anthropic",
+            model: model,
+            messageTimestamp: Int(day.timeIntervalSince1970 * 1000),
+            usage: ["input": 150_000, "output": 0, "totalTokens": 150_000])
+        let secondAssistant: [String: Any] = self.assistant(
+            timestamp: env.isoString(for: day.addingTimeInterval(1)),
+            provider: "anthropic",
+            model: model,
+            messageTimestamp: Int(day.addingTimeInterval(1).timeIntervalSince1970 * 1000),
+            usage: ["input": 150_000, "output": 0, "totalTokens": 150_000])
 
         _ = try env.writePiSessionFile(
             relativePath: "2026-05-09T10-00-00-000Z_threshold.jsonl",
             contents: env.jsonl([firstAssistant, secondAssistant]))
 
-        let report = PiSessionCostScanner.loadDailyReport(
+        let report = self.report(
+            env: env,
             provider: .claude,
-            since: day,
-            until: day,
-            now: day,
-            options: PiSessionCostScanner.Options(
-                piSessionsRoot: env.piSessionsRoot,
-                cacheRoot: env.cacheRoot,
-                refreshMinIntervalSeconds: 0))
+            since: day)
         let expectedRequestCost = CostUsagePricing.claudeCostUSD(
             model: model,
             inputTokens: 150_000,
@@ -578,71 +437,72 @@ struct PiSessionCostScannerTests {
         #expect(abs((report.data.first?.modelBreakdowns?.first?.costUSD ?? 0) - expectedCost) < 0.000001)
     }
 
-    @Test
-    func `pi scanner ignores v3 cache with stale codex cached input pricing`() throws {
+    @Test(arguments: [3, 4])
+    func `pi scanner rebuilds caches with obsolete token pricing`(version: Int) throws {
         let env = try CostUsageTestEnvironment()
         defer { env.cleanup() }
-
-        let day = try env.makeLocalNoon(year: 2026, month: 5, day: 10)
-        let model = "gpt-5.4"
-        let assistant: [String: Any] = [
-            "type": "message",
-            "timestamp": env.isoString(for: day),
-            "message": [
-                "role": "assistant",
-                "provider": "openai-codex",
-                "model": model,
-                "timestamp": Int(day.timeIntervalSince1970 * 1000),
-                "usage": [
-                    "input": 180_000,
-                    "cacheRead": 60000,
-                    "output": 0,
-                    "totalTokens": 240_000,
-                ],
-            ],
+        let cacheWrites = version == 4
+        let day = try env.makeLocalNoon(year: 2026, month: cacheWrites ? 7 : 5, day: 10)
+        let dayKey = cacheWrites ? "2026-07-10" : "2026-05-10"
+        let model = cacheWrites ? "gpt-5.6-sol" : "gpt-5.4"
+        let input = cacheWrites ? 70 : 180_000
+        let cached = cacheWrites ? 10 : 60000
+        let written: Int? = cacheWrites ? 20 : nil
+        let output = cacheWrites ? 5 : 0
+        let totalInput = input + cached + (written ?? 0)
+        let total = totalInput + output
+        var usage: [String: Any] = [
+            "input": input, "cacheRead": cached, "output": output, "totalTokens": total,
         ]
-
+        usage["cacheWrite"] = written
+        let assistant: [String: Any] = self.assistant(
+            timestamp: env.isoString(for: day),
+            provider: "openai-codex",
+            model: model,
+            messageTimestamp: Int(day.timeIntervalSince1970 * 1000),
+            usage: usage)
         let fileURL = try env.writePiSessionFile(
-            relativePath: "2026-05-10T10-00-00-000Z_cache-read.jsonl",
+            relativePath: cacheWrites
+                ? "2026-07-10T10-00-00-000Z_cache-write.jsonl"
+                : "2026-05-10T10-00-00-000Z_cache-read.jsonl",
             contents: env.jsonl([assistant]))
         let attrs = try FileManager.default.attributesOfItem(atPath: fileURL.path)
         let mtime = try #require(attrs[.modificationDate] as? Date)
         let size = try #require((attrs[.size] as? NSNumber)?.int64Value)
-
         let expectedCost = CostUsagePricing.codexCostUSD(
             model: model,
-            inputTokens: 240_000,
-            cachedInputTokens: 60000,
-            outputTokens: 0) ?? 0
+            inputTokens: totalInput,
+            cachedInputTokens: cached,
+            outputTokens: output,
+            cacheWriteInputTokens: written ?? 0,
+            pricingDate: cacheWrites ? day : nil,
+            modelsDevCacheRoot: cacheWrites ? env.cacheRoot : nil) ?? 0
+        // v3 subtracted cached reads twice; v4 folded cache writes into ordinary input.
         let staleCost = CostUsagePricing.codexCostUSD(
             model: model,
-            inputTokens: 180_000,
-            cachedInputTokens: 60000,
-            outputTokens: 0,
+            inputTokens: cacheWrites ? totalInput : input,
+            cachedInputTokens: cached,
+            outputTokens: output,
+            pricingDate: cacheWrites ? day : nil,
             modelsDevCacheRoot: env.cacheRoot) ?? 0
+        #expect(abs(expectedCost - staleCost) > 0.000001)
         let stalePacked = PiPackedUsage(
-            inputTokens: 180_000,
-            cacheReadTokens: 60000,
-            outputTokens: 0,
-            totalTokens: 240_000,
+            inputTokens: input,
+            cacheReadTokens: cached,
+            cacheWriteTokens: written ?? 0,
+            outputTokens: output,
+            totalTokens: total,
             costNanos: Int64((staleCost * 1_000_000_000).rounded()),
             costSampleCount: 1,
             usageSampleCount: 1)
-        let dayKey = "2026-05-10"
-        let contributions = [
-            UsageProvider.codex.rawValue: [
-                dayKey: [
-                    model: stalePacked,
-                ],
-            ],
-        ]
+        let contributions = [UsageProvider.codex.rawValue: [dayKey: [model: stalePacked]]]
         let oldFileUsage = PiSessionFileUsage(
             mtimeUnixMs: Int64(mtime.timeIntervalSince1970 * 1000),
             size: size,
             parsedBytes: size,
             lastModelContext: nil,
             contributions: contributions)
-        var oldCache = PiSessionCostCache(version: 3)
+        var oldCache = PiSessionCostCache(version: version)
         oldCache.lastScanUnixMs = Int64(day.timeIntervalSince1970 * 1000)
         oldCache.scanSinceKey = dayKey
         oldCache.scanUntilKey = dayKey
@@ -650,27 +510,22 @@ struct PiSessionCostScannerTests {
         oldCache.files = [fileURL.path: oldFileUsage]
         let oldCacheURL = env.cacheRoot
             .appendingPathComponent("cost-usage", isDirectory: true)
-            .appendingPathComponent("pi-sessions-v3.json", isDirectory: false)
+            .appendingPathComponent("pi-sessions-v\(version).json", isDirectory: false)
         try FileManager.default.createDirectory(
-            at: oldCacheURL.deletingLastPathComponent(),
-            withIntermediateDirectories: true)
+            at: oldCacheURL.deletingLastPathComponent(), withIntermediateDirectories: true)
         try JSONEncoder().encode(oldCache).write(to: oldCacheURL)
-
-        let report = PiSessionCostScanner.loadDailyReport(
+        let report = self.report(
+            env: env,
             provider: .codex,
             since: day,
-            until: day,
-            now: day,
             options: PiSessionCostScanner.Options(
                 piSessionsRoot: env.piSessionsRoot,
                 cacheRoot: env.cacheRoot,
                 refreshMinIntervalSeconds: 3600))
-
         #expect(report.data.count == 1)
-        #expect(report.data.first?.totalTokens == 240_000)
+        #expect(report.data.first?.totalTokens == total)
         #expect(abs((report.data.first?.costUSD ?? 0) - expectedCost) < 0.000001)
         #expect(abs((report.data.first?.costUSD ?? 0) - staleCost) > 0.000001)
-
         let newCacheURL = PiSessionCostCacheIO.cacheFileURL(cacheRoot: env.cacheRoot)
         #expect(FileManager.default.fileExists(atPath: newCacheURL.path))
         let newCache = PiSessionCostCacheIO.load(cacheRoot: env.cacheRoot)
@@ -679,114 +534,6 @@ struct PiSessionCostScannerTests {
         #expect(newCache.version == 10)
         #expect(rebuilt?.usageSampleCount == 1)
         #expect(rebuilt?.costSampleCount == 1)
-        #expect(rebuilt?.costNanos == Int64((expectedCost * 1_000_000_000).rounded()))
-    }
-
-    @Test
-    func `pi scanner ignores v4 cache with stale gpt56 cache write pricing`() throws {
-        // v4 stored complete costNanos before cache-write rates existed; v7 must reprice.
-        let env = try CostUsageTestEnvironment()
-        defer { env.cleanup() }
-
-        let day = try env.makeLocalNoon(year: 2026, month: 7, day: 10)
-        let model = "gpt-5.6-sol"
-        let assistant: [String: Any] = [
-            "type": "message",
-            "timestamp": env.isoString(for: day),
-            "message": [
-                "role": "assistant",
-                "provider": "openai-codex",
-                "model": model,
-                "timestamp": Int(day.timeIntervalSince1970 * 1000),
-                "usage": [
-                    "input": 70,
-                    "cacheRead": 10,
-                    "cacheWrite": 20,
-                    "output": 5,
-                    "totalTokens": 105,
-                ],
-            ],
-        ]
-
-        let fileURL = try env.writePiSessionFile(
-            relativePath: "2026-07-10T10-00-00-000Z_cache-write.jsonl",
-            contents: env.jsonl([assistant]))
-        let attrs = try FileManager.default.attributesOfItem(atPath: fileURL.path)
-        let mtime = try #require(attrs[.modificationDate] as? Date)
-        let size = try #require((attrs[.size] as? NSNumber)?.int64Value)
-
-        let expectedCost = CostUsagePricing.codexCostUSD(
-            model: model,
-            inputTokens: 100,
-            cachedInputTokens: 10,
-            outputTokens: 5,
-            cacheWriteInputTokens: 20,
-            pricingDate: day,
-            modelsDevCacheRoot: env.cacheRoot) ?? 0
-        // Stale: writes folded into uncached input at 1× (pre-v5 behavior).
-        let staleCost = CostUsagePricing.codexCostUSD(
-            model: model,
-            inputTokens: 100,
-            cachedInputTokens: 10,
-            outputTokens: 5,
-            pricingDate: day,
-            modelsDevCacheRoot: env.cacheRoot) ?? 0
-        #expect(abs(expectedCost - staleCost) > 0.000001)
-
-        let stalePacked = PiPackedUsage(
-            inputTokens: 70,
-            cacheReadTokens: 10,
-            cacheWriteTokens: 20,
-            outputTokens: 5,
-            totalTokens: 105,
-            costNanos: Int64((staleCost * 1_000_000_000).rounded()),
-            costSampleCount: 1,
-            usageSampleCount: 1)
-        let dayKey = "2026-07-10"
-        let contributions = [
-            UsageProvider.codex.rawValue: [
-                dayKey: [
-                    model: stalePacked,
-                ],
-            ],
-        ]
-        let oldFileUsage = PiSessionFileUsage(
-            mtimeUnixMs: Int64(mtime.timeIntervalSince1970 * 1000),
-            size: size,
-            parsedBytes: size,
-            lastModelContext: nil,
-            contributions: contributions)
-        var oldCache = PiSessionCostCache(version: 4)
-        oldCache.lastScanUnixMs = Int64(day.timeIntervalSince1970 * 1000)
-        oldCache.scanSinceKey = dayKey
-        oldCache.scanUntilKey = dayKey
-        oldCache.daysByProvider = contributions
-        oldCache.files = [fileURL.path: oldFileUsage]
-        let oldCacheURL = env.cacheRoot
-            .appendingPathComponent("cost-usage", isDirectory: true)
-            .appendingPathComponent("pi-sessions-v4.json", isDirectory: false)
-        try FileManager.default.createDirectory(
-            at: oldCacheURL.deletingLastPathComponent(),
-            withIntermediateDirectories: true)
-        try JSONEncoder().encode(oldCache).write(to: oldCacheURL)
-
-        let report = PiSessionCostScanner.loadDailyReport(
-            provider: .codex,
-            since: day,
-            until: day,
-            now: day,
-            options: PiSessionCostScanner.Options(
-                piSessionsRoot: env.piSessionsRoot,
-                cacheRoot: env.cacheRoot,
-                refreshMinIntervalSeconds: 3600))
-
-        #expect(report.data.count == 1)
-        #expect(abs((report.data.first?.costUSD ?? 0) - expectedCost) < 0.000001)
-        #expect(abs((report.data.first?.costUSD ?? 0) - staleCost) > 0.000001)
-
-        let newCache = PiSessionCostCacheIO.load(cacheRoot: env.cacheRoot)
-        let rebuilt = newCache.daysByProvider[UsageProvider.codex.rawValue]?[dayKey]?[model]
-        #expect(newCache.version == 10)
         #expect(rebuilt?.costNanos == Int64((expectedCost * 1_000_000_000).rounded()))
     }
 }
@@ -804,17 +551,12 @@ extension PiSessionCostScannerTests {
         try FileManager.default.createDirectory(at: secondRoot, withIntermediateDirectories: true)
 
         func writeAssistant(to root: URL, input: Int, output: Int) throws {
-            let entry: [String: Any] = [
-                "type": "message",
-                "timestamp": env.isoString(for: day),
-                "message": [
-                    "role": "assistant",
-                    "provider": "openai-codex",
-                    "model": "gpt-5.4",
-                    "timestamp": Int(day.timeIntervalSince1970 * 1000),
-                    "usage": ["input": input, "output": output, "totalTokens": input + output],
-                ],
-            ]
+            let entry: [String: Any] = self.assistant(
+                timestamp: env.isoString(for: day),
+                provider: "openai-codex",
+                model: "gpt-5.4",
+                messageTimestamp: Int(day.timeIntervalSince1970 * 1000),
+                usage: ["input": input, "output": output, "totalTokens": input + output])
             let fileURL = root.appendingPathComponent(
                 "2026-04-04T10-00-00-000Z_root.jsonl",
                 isDirectory: false)
@@ -824,21 +566,20 @@ extension PiSessionCostScannerTests {
         try writeAssistant(to: firstRoot, input: 10, output: 5)
         try writeAssistant(to: secondRoot, input: 20, output: 10)
 
-        let first = PiSessionCostScanner.loadDailyReport(
+        let first = self.report(
+            env: env,
             provider: .codex,
             since: day,
-            until: day,
-            now: day,
             options: PiSessionCostScanner.Options(
                 piSessionsRoot: firstRoot,
                 cacheRoot: env.cacheRoot,
                 refreshMinIntervalSeconds: 3600))
         #expect(first.data.first?.totalTokens == 15)
 
-        let second = PiSessionCostScanner.loadDailyReport(
+        let second = self.report(
+            env: env,
             provider: .codex,
             since: day,
-            until: day,
             now: day.addingTimeInterval(1),
             options: PiSessionCostScanner.Options(
                 piSessionsRoot: secondRoot,
@@ -854,17 +595,12 @@ extension PiSessionCostScannerTests {
         defer { env.cleanup() }
 
         let day = try env.makeLocalNoon(year: 2026, month: 4, day: 5)
-        let entry: [String: Any] = [
-            "type": "message",
-            "timestamp": env.isoString(for: day),
-            "message": [
-                "role": "assistant",
-                "provider": "openai-codex",
-                "model": "gpt-5.4",
-                "timestamp": Int(day.timeIntervalSince1970 * 1000),
-                "usage": ["input": 20, "output": 5, "totalTokens": 25],
-            ],
-        ]
+        let entry: [String: Any] = self.assistant(
+            timestamp: env.isoString(for: day),
+            provider: "openai-codex",
+            model: "gpt-5.4",
+            messageTimestamp: Int(day.timeIntervalSince1970 * 1000),
+            usage: ["input": 20, "output": 5, "totalTokens": 25])
         let fileURL = try env.writePiSessionFile(
             relativePath: "2026-04-05T10-00-00-000Z_malformed.jsonl",
             contents: env.jsonl([entry]))
@@ -909,23 +645,12 @@ extension PiSessionCostScannerTests {
         let beforeDay = try env.makeLocalNoon(year: 2026, month: 7, day: 29)
         let afterDay = try env.makeLocalNoon(year: 2026, month: 7, day: 30)
         func assistant(day: Date) -> [String: Any] {
-            [
-                "type": "message",
-                "timestamp": env.isoString(for: day),
-                "message": [
-                    "role": "assistant",
-                    "provider": "openai-codex",
-                    "model": "openai/gpt-5.6-terra",
-                    "timestamp": Int(day.timeIntervalSince1970 * 1000),
-                    "usage": [
-                        "input": 90,
-                        "output": 5,
-                        "cacheRead": 10,
-                        "cacheWrite": 0,
-                        "totalTokens": 105,
-                    ],
-                ],
-            ]
+            self.assistant(
+                timestamp: env.isoString(for: day),
+                provider: "openai-codex",
+                model: "openai/gpt-5.6-terra",
+                messageTimestamp: Int(day.timeIntervalSince1970 * 1000),
+                usage: ["input": 90, "output": 5, "cacheRead": 10, "cacheWrite": 0, "totalTokens": 105])
         }
 
         _ = try env.writePiSessionFile(
@@ -939,11 +664,11 @@ extension PiSessionCostScannerTests {
             piSessionsRoot: env.piSessionsRoot,
             cacheRoot: env.cacheRoot,
             refreshMinIntervalSeconds: 0)
-        let report = PiSessionCostScanner.loadDailyReport(
+        let report = self.report(
+            env: env,
             provider: .codex,
             since: beforeDay,
             until: afterDay,
-            now: afterDay,
             options: options)
 
         let beforeRow = try #require(report.data.first(where: { $0.date == "2026-07-29" }))
@@ -979,21 +704,12 @@ extension PiSessionCostScannerTests {
             "timestamp": env.isoString(for: day),
         ]
         func assistant(id: String, input: Int, output: Int) -> [String: Any] {
-            [
-                "type": "message",
-                "id": id,
-                "timestamp": env.isoString(for: day),
-                "message": [
-                    "role": "assistant",
-                    "provider": "openai-codex",
-                    "model": "gpt-5.4",
-                    "usage": [
-                        "input": input,
-                        "output": output,
-                        "totalTokens": input + output,
-                    ],
-                ],
-            ]
+            self.assistant(
+                timestamp: env.isoString(for: day),
+                id: id,
+                provider: "openai-codex",
+                model: "gpt-5.4",
+                usage: ["input": input, "output": output, "totalTokens": input + output])
         }
 
         let initial = try env.jsonl([session, assistant(id: "shared-turn", input: 10, output: 5)])
@@ -1014,11 +730,10 @@ extension PiSessionCostScannerTests {
             ompSessionsRoot: ompSessionsRoot,
             cacheRoot: env.cacheRoot,
             refreshMinIntervalSeconds: 0)
-        let first = PiSessionCostScanner.loadDailyReport(
+        let first = self.report(
+            env: env,
             provider: .codex,
             since: day,
-            until: day,
-            now: day,
             options: options)
         #expect(first.data.first?.totalTokens == 15)
 
@@ -1031,10 +746,10 @@ extension PiSessionCostScannerTests {
         try ompHandle.write(contentsOf: Data(env.jsonl([assistant(id: "omp-turn", input: 20, output: 10)]).utf8))
         try ompHandle.close()
 
-        let second = PiSessionCostScanner.loadDailyReport(
+        let second = self.report(
+            env: env,
             provider: .codex,
             since: day,
-            until: day,
             now: day.addingTimeInterval(1),
             options: options)
         #expect(second.data.first?.totalTokens == 55)
@@ -1047,29 +762,23 @@ extension PiSessionCostScannerTests {
         #expect(cache.files.values.flatMap(\.entryUsages.keys).count == 4)
     }
 
-    @Test(arguments: [false, true])
-    func `pi scanner updates catalog pricing while retaining historical rates`(historical: Bool) throws {
+    @Test(arguments: ["codex-current", "codex-historical", "claude", "vendor"])
+    func `pi catalog changes reprice each message at its applicable rate`(scenario: String) throws {
         let env = try CostUsageTestEnvironment()
         defer { env.cleanup() }
 
-        let day = try env.makeLocalNoon(year: 2026, month: historical ? 7 : 9, day: 10)
-        let model = "gpt-5.6-sol"
+        let historical = scenario == "codex-historical"
+        let codex = scenario.hasPrefix("codex-")
+        let provider: UsageProvider = codex ? .codex : .claude
+        let day = try env.makeLocalNoon(year: 2026, month: scenario == "codex-current" ? 9 : 7, day: 10)
+        let model = codex ? "gpt-5.6-sol" : scenario == "vendor" ? "deepseek-v4-flash" : "claude-fable-5"
         func assistant(at timestamp: Date) -> [String: Any] {
-            [
-                "type": "message",
-                "timestamp": env.isoString(for: timestamp),
-                "message": [
-                    "role": "assistant",
-                    "provider": "openai-codex",
-                    "model": model,
-                    "timestamp": Int(timestamp.timeIntervalSince1970 * 1000),
-                    "usage": [
-                        "input": 150_000,
-                        "output": 0,
-                        "totalTokens": 150_000,
-                    ],
-                ],
-            ]
+            self.assistant(
+                timestamp: env.isoString(for: timestamp),
+                provider: codex ? "openai-codex" : "anthropic",
+                model: model,
+                messageTimestamp: Int(timestamp.timeIntervalSince1970 * 1000),
+                usage: ["input": 150_000, "output": 0, "totalTokens": 150_000])
         }
         _ = try env.writePiSessionFile(
             relativePath: "catalog-change.jsonl",
@@ -1078,39 +787,40 @@ extension PiSessionCostScannerTests {
                 assistant(at: day),
             ]))
 
-        let firstCatalog = try Self.modelsDevCatalog(inputCostPerMillion: 4)
+        let catalog = codex ? Self.modelsDevCatalog : scenario == "vendor"
+            ? Self.deepSeekModelsDevCatalog : Self.anthropicModelsDevCatalog
+        let firstCatalog = try catalog(4)
         #expect(ModelsDevCache.save(catalog: firstCatalog, fetchedAt: day, cacheRoot: env.cacheRoot))
         let options = PiSessionCostScanner.Options(
             piSessionsRoot: env.piSessionsRoot,
             cacheRoot: env.cacheRoot,
             refreshMinIntervalSeconds: 3600)
-        let firstReport = PiSessionCostScanner.loadDailyReport(
-            provider: .codex,
+        let firstReport = self.report(
+            env: env,
+            provider: provider,
             since: day,
-            until: day,
-            now: day,
             options: options)
         let firstCache = PiSessionCostCacheIO.load(cacheRoot: env.cacheRoot)
         let firstPricingKey = try #require(firstCache.pricingKey)
         #expect(firstReport.data.first?.totalTokens == 300_000)
         #expect(abs((firstReport.data.first?.costUSD ?? 0) - (historical ? 1.5 : 1.2)) < 0.0000001)
 
-        let secondCatalog = try Self.modelsDevCatalog(inputCostPerMillion: 8)
+        let secondCatalog = try catalog(8)
         #expect(ModelsDevCache.save(
             catalog: secondCatalog,
             fetchedAt: day.addingTimeInterval(1),
             cacheRoot: env.cacheRoot))
         #expect(PiSessionCostScanner.loadCachedDailyReport(
-            provider: .codex,
+            provider: provider,
             since: day,
             until: day,
             now: day.addingTimeInterval(1),
             cacheRoot: env.cacheRoot) == nil)
 
-        let secondReport = PiSessionCostScanner.loadDailyReport(
-            provider: .codex,
+        let secondReport = self.report(
+            env: env,
+            provider: provider,
             since: day,
-            until: day,
             now: day.addingTimeInterval(2),
             options: options)
         let secondCache = PiSessionCostCacheIO.load(cacheRoot: env.cacheRoot)
@@ -1121,169 +831,36 @@ extension PiSessionCostScannerTests {
         #expect(abs((secondReport.data.first?.costUSD ?? 0) - (historical ? 1.5 : 2.4)) < 0.0000001)
     }
 
-    @Test
-    func `pi scanner reprices unchanged claude files when anthropic rates change`() throws {
+    @Test(arguments: [false, true])
+    func `pi pricing key ignores changes outside relevant rates`(metadata: Bool) throws {
         let env = try CostUsageTestEnvironment()
         defer { env.cleanup() }
 
         let day = try env.makeLocalNoon(year: 2026, month: 7, day: 10)
-        let model = "claude-fable-5"
-        func assistant(at timestamp: Date) -> [String: Any] {
-            [
-                "type": "message",
-                "timestamp": env.isoString(for: timestamp),
-                "message": [
-                    "role": "assistant",
-                    "provider": "anthropic",
-                    "model": model,
-                    "timestamp": Int(timestamp.timeIntervalSince1970 * 1000),
-                    "usage": [
-                        "input": 150_000,
-                        "output": 0,
-                        "totalTokens": 150_000,
-                    ],
-                ],
-            ]
+        func catalog(changed: Bool) throws -> ModelsDevCatalog {
+            if !metadata { return try Self.modelsDevCatalog(inputCostPerMillion: 4) }
+            let context = changed ? 2_000_000 : 1_000_000
+            let input = changed ? 99 : 1
+            let output = changed ? 199 : 2
+            return try Self.modelsDevCatalog("""
+            {
+              "openai": {"id":"openai","models":{
+                "gpt-5.6-sol":{"id":"gpt-5.6-sol","limit":{"context":\(context)},"cost":{"input":4,"output":30}}
+              }},
+              "groq": {"id":"groq","models":{
+                "groq-test":{"id":"groq-test","cost":{"input":\(input),"output":\(output)}}
+              }}
+            }
+            """)
         }
-        _ = try env.writePiSessionFile(
-            relativePath: "2026-07-10T10-00-00-000Z_anthropic-catalog-change.jsonl",
-            contents: env.jsonl([
-                assistant(at: day.addingTimeInterval(-1)),
-                assistant(at: day),
-            ]))
-
-        let firstCatalog = try Self.anthropicModelsDevCatalog(inputCostPerMillion: 4)
-        #expect(ModelsDevCache.save(catalog: firstCatalog, fetchedAt: day, cacheRoot: env.cacheRoot))
-        let options = PiSessionCostScanner.Options(
-            piSessionsRoot: env.piSessionsRoot,
-            cacheRoot: env.cacheRoot,
-            refreshMinIntervalSeconds: 3600)
-        let firstReport = PiSessionCostScanner.loadDailyReport(
-            provider: .claude,
-            since: day,
-            until: day,
-            now: day,
-            options: options)
-        let firstCache = PiSessionCostCacheIO.load(cacheRoot: env.cacheRoot)
-        let firstPricingKey = try #require(firstCache.pricingKey)
-        #expect(firstReport.data.first?.totalTokens == 300_000)
-        #expect(abs((firstReport.data.first?.costUSD ?? 0) - 1.2) < 0.0000001)
-
-        let secondCatalog = try Self.anthropicModelsDevCatalog(inputCostPerMillion: 8)
-        #expect(ModelsDevCache.save(
-            catalog: secondCatalog,
-            fetchedAt: day.addingTimeInterval(1),
-            cacheRoot: env.cacheRoot))
-        #expect(PiSessionCostScanner.loadCachedDailyReport(
-            provider: .claude,
-            since: day,
-            until: day,
-            now: day.addingTimeInterval(1),
-            cacheRoot: env.cacheRoot) == nil)
-
-        let secondReport = PiSessionCostScanner.loadDailyReport(
-            provider: .claude,
-            since: day,
-            until: day,
-            now: day.addingTimeInterval(2),
-            options: options)
-        let secondCache = PiSessionCostCacheIO.load(cacheRoot: env.cacheRoot)
-        #expect(secondCache.pricingKey != firstPricingKey)
-        #expect(secondReport.data.first?.totalTokens == 300_000)
-        #expect(abs((secondReport.data.first?.costUSD ?? 0) - 2.4) < 0.0000001)
-    }
-
-    @Test
-    func `pi scanner reprices unchanged claude files when vendor rates change`() throws {
-        let env = try CostUsageTestEnvironment()
-        defer { env.cleanup() }
-
-        let day = try env.makeLocalNoon(year: 2026, month: 7, day: 10)
-        let model = "deepseek-v4-flash"
-        func assistant(at timestamp: Date) -> [String: Any] {
-            [
-                "type": "message",
-                "timestamp": env.isoString(for: timestamp),
-                "message": [
-                    "role": "assistant",
-                    "provider": "anthropic",
-                    "model": model,
-                    "timestamp": Int(timestamp.timeIntervalSince1970 * 1000),
-                    "usage": [
-                        "input": 150_000,
-                        "output": 0,
-                        "totalTokens": 150_000,
-                    ],
-                ],
-            ]
-        }
-        _ = try env.writePiSessionFile(
-            relativePath: "2026-07-10T10-00-00-000Z_claude-vendor-catalog-change.jsonl",
-            contents: env.jsonl([
-                assistant(at: day.addingTimeInterval(-1)),
-                assistant(at: day),
-            ]))
-
-        let firstCatalog = try Self.deepSeekModelsDevCatalog(inputCostPerMillion: 4)
-        #expect(ModelsDevCache.save(catalog: firstCatalog, fetchedAt: day, cacheRoot: env.cacheRoot))
-        let options = PiSessionCostScanner.Options(
-            piSessionsRoot: env.piSessionsRoot,
-            cacheRoot: env.cacheRoot,
-            refreshMinIntervalSeconds: 3600)
-        let firstReport = PiSessionCostScanner.loadDailyReport(
-            provider: .claude,
-            since: day,
-            until: day,
-            now: day,
-            options: options)
-        let firstCache = PiSessionCostCacheIO.load(cacheRoot: env.cacheRoot)
-        let firstPricingKey = try #require(firstCache.pricingKey)
-        #expect(firstReport.data.first?.totalTokens == 300_000)
-        #expect(abs((firstReport.data.first?.costUSD ?? 0) - 1.2) < 0.0000001)
-
-        let secondCatalog = try Self.deepSeekModelsDevCatalog(inputCostPerMillion: 8)
-        #expect(ModelsDevCache.save(
-            catalog: secondCatalog,
-            fetchedAt: day.addingTimeInterval(1),
-            cacheRoot: env.cacheRoot))
-        #expect(PiSessionCostScanner.loadCachedDailyReport(
-            provider: .claude,
-            since: day,
-            until: day,
-            now: day.addingTimeInterval(1),
-            cacheRoot: env.cacheRoot) == nil)
-
-        let secondReport = PiSessionCostScanner.loadDailyReport(
-            provider: .claude,
-            since: day,
-            until: day,
-            now: day.addingTimeInterval(2),
-            options: options)
-        let secondCache = PiSessionCostCacheIO.load(cacheRoot: env.cacheRoot)
-        #expect(secondCache.pricingKey != firstPricingKey)
-        #expect(secondReport.data.first?.totalTokens == 300_000)
-        #expect(abs((secondReport.data.first?.costUSD ?? 0) - 2.4) < 0.0000001)
-    }
-
-    @Test
-    func `pi pricing key ignores catalog fetch time when rates are unchanged`() throws {
-        let env = try CostUsageTestEnvironment()
-        defer { env.cleanup() }
-
-        let day = try env.makeLocalNoon(year: 2026, month: 7, day: 10)
-        let catalog = try Self.modelsDevCatalog(inputCostPerMillion: 4)
-        #expect(ModelsDevCache.save(catalog: catalog, fetchedAt: day, cacheRoot: env.cacheRoot))
-        let assistant: [String: Any] = [
-            "type": "message",
-            "timestamp": env.isoString(for: day),
-            "message": [
-                "role": "assistant",
-                "provider": "openai-codex",
-                "model": "gpt-5.6-sol",
-                "timestamp": Int(day.timeIntervalSince1970 * 1000),
-                "usage": ["input": 100, "output": 0, "totalTokens": 100],
-            ],
-        ]
+        let initialCatalog = try catalog(changed: false)
+        #expect(ModelsDevCache.save(catalog: initialCatalog, fetchedAt: day, cacheRoot: env.cacheRoot))
+        let assistant: [String: Any] = self.assistant(
+            timestamp: env.isoString(for: day),
+            provider: "openai-codex",
+            model: "gpt-5.6-sol",
+            messageTimestamp: Int(day.timeIntervalSince1970 * 1000),
+            usage: ["input": 100, "output": 0, "totalTokens": 100])
         _ = try env.writePiSessionFile(
             relativePath: "2026-07-10T10-00-00-000Z_catalog-fetch-time.jsonl",
             contents: env.jsonl([assistant]))
@@ -1291,117 +868,21 @@ extension PiSessionCostScannerTests {
             piSessionsRoot: env.piSessionsRoot,
             cacheRoot: env.cacheRoot,
             refreshMinIntervalSeconds: 3600)
-        _ = PiSessionCostScanner.loadDailyReport(
+        _ = self.report(
+            env: env,
             provider: .codex,
             since: day,
-            until: day,
-            now: day,
             options: options)
         let firstCache = PiSessionCostCacheIO.load(cacheRoot: env.cacheRoot)
 
-        #expect(ModelsDevCache.save(
-            catalog: catalog,
+        #expect(try ModelsDevCache.save(
+            catalog: catalog(changed: true),
             fetchedAt: day.addingTimeInterval(1),
             cacheRoot: env.cacheRoot))
-        _ = PiSessionCostScanner.loadDailyReport(
+        _ = self.report(
+            env: env,
             provider: .codex,
             since: day,
-            until: day,
-            now: day.addingTimeInterval(2),
-            options: options)
-        let secondCache = PiSessionCostCacheIO.load(cacheRoot: env.cacheRoot)
-
-        #expect(secondCache.pricingKey == firstCache.pricingKey)
-        #expect(secondCache.lastScanUnixMs == firstCache.lastScanUnixMs)
-    }
-
-    @Test
-    func `pi pricing key ignores unrelated providers and non pricing context metadata`() throws {
-        let env = try CostUsageTestEnvironment()
-        defer { env.cleanup() }
-
-        let day = try env.makeLocalNoon(year: 2026, month: 7, day: 10)
-        let firstCatalog = try Self.modelsDevCatalog("""
-        {
-          "openai": {
-            "id": "openai",
-            "models": {
-              "gpt-5.6-sol": {
-                "id": "gpt-5.6-sol",
-                "limit": { "context": 1000000 },
-                "cost": { "input": 4, "output": 30 }
-              }
-            }
-          },
-          "groq": {
-            "id": "groq",
-            "models": {
-              "groq-test": {
-                "id": "groq-test",
-                "cost": { "input": 1, "output": 2 }
-              }
-            }
-          }
-        }
-        """)
-        #expect(ModelsDevCache.save(catalog: firstCatalog, fetchedAt: day, cacheRoot: env.cacheRoot))
-        let assistant: [String: Any] = [
-            "type": "message",
-            "timestamp": env.isoString(for: day),
-            "message": [
-                "role": "assistant",
-                "provider": "openai-codex",
-                "model": "gpt-5.6-sol",
-                "timestamp": Int(day.timeIntervalSince1970 * 1000),
-                "usage": ["input": 100, "output": 0, "totalTokens": 100],
-            ],
-        ]
-        _ = try env.writePiSessionFile(
-            relativePath: "2026-07-10T10-00-00-000Z_catalog-metadata.jsonl",
-            contents: env.jsonl([assistant]))
-        let options = PiSessionCostScanner.Options(
-            piSessionsRoot: env.piSessionsRoot,
-            cacheRoot: env.cacheRoot,
-            refreshMinIntervalSeconds: 3600)
-        _ = PiSessionCostScanner.loadDailyReport(
-            provider: .codex,
-            since: day,
-            until: day,
-            now: day,
-            options: options)
-        let firstCache = PiSessionCostCacheIO.load(cacheRoot: env.cacheRoot)
-
-        let metadataOnlyChange = try Self.modelsDevCatalog("""
-        {
-          "openai": {
-            "id": "openai",
-            "models": {
-              "gpt-5.6-sol": {
-                "id": "gpt-5.6-sol",
-                "limit": { "context": 2000000 },
-                "cost": { "input": 4, "output": 30 }
-              }
-            }
-          },
-          "groq": {
-            "id": "groq",
-            "models": {
-              "groq-test": {
-                "id": "groq-test",
-                "cost": { "input": 99, "output": 199 }
-              }
-            }
-          }
-        }
-        """)
-        #expect(ModelsDevCache.save(
-            catalog: metadataOnlyChange,
-            fetchedAt: day.addingTimeInterval(1),
-            cacheRoot: env.cacheRoot))
-        _ = PiSessionCostScanner.loadDailyReport(
-            provider: .codex,
-            since: day,
-            until: day,
             now: day.addingTimeInterval(2),
             options: options)
         let secondCache = PiSessionCostCacheIO.load(cacheRoot: env.cacheRoot)
@@ -1417,36 +898,18 @@ extension PiSessionCostScannerTests {
 
         let oldDay = try env.makeLocalNoon(year: 2026, month: 4, day: 2)
         let newDay = try env.makeLocalNoon(year: 2026, month: 4, day: 8)
-        let oldAssistant: [String: Any] = [
-            "type": "message",
-            "timestamp": env.isoString(for: oldDay),
-            "message": [
-                "role": "assistant",
-                "provider": "openai-codex",
-                "model": "gpt-5.4",
-                "timestamp": Int(oldDay.timeIntervalSince1970 * 1000),
-                "usage": [
-                    "input": 10,
-                    "output": 5,
-                    "totalTokens": 15,
-                ],
-            ],
-        ]
-        let newAssistant: [String: Any] = [
-            "type": "message",
-            "timestamp": env.isoString(for: newDay),
-            "message": [
-                "role": "assistant",
-                "provider": "openai-codex",
-                "model": "gpt-5.4",
-                "timestamp": Int(newDay.timeIntervalSince1970 * 1000),
-                "usage": [
-                    "input": 20,
-                    "output": 10,
-                    "totalTokens": 30,
-                ],
-            ],
-        ]
+        let oldAssistant: [String: Any] = self.assistant(
+            timestamp: env.isoString(for: oldDay),
+            provider: "openai-codex",
+            model: "gpt-5.4",
+            messageTimestamp: Int(oldDay.timeIntervalSince1970 * 1000),
+            usage: ["input": 10, "output": 5, "totalTokens": 15])
+        let newAssistant: [String: Any] = self.assistant(
+            timestamp: env.isoString(for: newDay),
+            provider: "openai-codex",
+            model: "gpt-5.4",
+            messageTimestamp: Int(newDay.timeIntervalSince1970 * 1000),
+            usage: ["input": 20, "output": 10, "totalTokens": 30])
 
         _ = try env.writePiSessionFile(
             relativePath: "2026-04-08T10-00-00-000Z_test.jsonl",
@@ -1456,16 +919,16 @@ extension PiSessionCostScannerTests {
             piSessionsRoot: env.piSessionsRoot,
             cacheRoot: env.cacheRoot,
             refreshMinIntervalSeconds: 3600)
-        let narrowReport = PiSessionCostScanner.loadDailyReport(
+        let narrowReport = self.report(
+            env: env,
             provider: .codex,
             since: newDay,
-            until: newDay,
-            now: newDay,
             options: options)
         #expect(narrowReport.data.map(\.date) == ["2026-04-08"])
         #expect(narrowReport.data.first?.totalTokens == 30)
 
-        let expandedReport = PiSessionCostScanner.loadDailyReport(
+        let expandedReport = self.report(
+            env: env,
             provider: .codex,
             since: oldDay,
             until: newDay,
@@ -1476,67 +939,44 @@ extension PiSessionCostScannerTests {
     }
 
     private static func modelsDevCatalog(inputCostPerMillion: Double) throws -> ModelsDevCatalog {
-        let json = """
-        {
-          "openai": {
-            "id": "openai",
-            "models": {
-              "gpt-5.6-sol": {
-                "id": "gpt-5.6-sol",
-                "cost": {
-                  "input": \(inputCostPerMillion),
-                  "output": 30,
-                  "cache_read": 0.5,
-                  "cache_write": 6.25
-                }
-              }
-            }
-          }
-        }
-        """
-        return try self.modelsDevCatalog(json)
+        try self.catalog(
+            provider: "openai",
+            model: "gpt-5.6-sol",
+            input: inputCostPerMillion,
+            output: 30,
+            cacheRead: 0.5,
+            cacheWrite: 6.25)
     }
 
     private static func anthropicModelsDevCatalog(inputCostPerMillion: Double) throws -> ModelsDevCatalog {
-        let json = """
-        {
-          "anthropic": {
-            "id": "anthropic",
-            "models": {
-              "claude-fable-5": {
-                "id": "claude-fable-5",
-                "cost": {
-                  "input": \(inputCostPerMillion),
-                  "output": 15,
-                  "cache_read": 0.3,
-                  "cache_write": 3.75
-                }
-              }
-            }
-          }
-        }
-        """
-        return try self.modelsDevCatalog(json)
+        try self.catalog(
+            provider: "anthropic",
+            model: "claude-fable-5",
+            input: inputCostPerMillion,
+            output: 15,
+            cacheRead: 0.3,
+            cacheWrite: 3.75)
     }
 
     private static func deepSeekModelsDevCatalog(inputCostPerMillion: Double) throws -> ModelsDevCatalog {
-        let json = """
-        {
-          "deepseek": {
-            "id": "deepseek",
-            "models": {
-              "deepseek-v4-flash": {
-                "id": "deepseek-v4-flash",
-                "cost": {
-                  "input": \(inputCostPerMillion),
-                  "output": 0.28
-                }
-              }
-            }
-          }
-        }
-        """
-        return try self.modelsDevCatalog(json)
+        try self.catalog(provider: "deepseek", model: "deepseek-v4-flash", input: inputCostPerMillion, output: 0.28)
+    }
+
+    private static func catalog(
+        provider: String,
+        model: String,
+        input: Double,
+        output: Double,
+        cacheRead: Double? = nil,
+        cacheWrite: Double? = nil) throws -> ModelsDevCatalog
+    {
+        var cost: [String: Double] = ["input": input, "output": output]
+        cost["cache_read"] = cacheRead
+        cost["cache_write"] = cacheWrite
+        let data = try JSONSerialization.data(withJSONObject: [
+            provider: ["id": provider, "models": [model: ["id": model, "cost": cost]]],
+        ])
+        return try JSONDecoder().decode(ModelsDevCatalog.self, from: data)
     }
 
     private static func modelsDevCatalog(_ json: String) throws -> ModelsDevCatalog {

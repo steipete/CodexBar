@@ -139,13 +139,14 @@ struct ProviderPluginTransportTests {
                 Error,
             >) in
                 worker.fetch(
-                    settings: [:],
-                    secrets: [:],
-                    now: Date(),
-                    timeZone: .current,
-                    contextOptions: .production,
-                    cookieResolver: nil,
-                    instanceCookieResolver: nil,
+                    ProviderPluginFetchInput(
+                        settings: [:],
+                        secrets: [:],
+                        now: Date(),
+                        timeZone: .current,
+                        contextOptions: .production,
+                        cookieResolver: nil,
+                        instanceCookieResolver: nil),
                     completion: { continuation.resume(with: $0) })
             }
         }

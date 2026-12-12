@@ -771,21 +771,6 @@ public struct AlibabaCodingPlanUsageFetcher: Sendable {
         }
     }
 
-    private static func matchFirstGroup(pattern: String, in text: String) -> String? {
-        guard let regex = try? NSRegularExpression(pattern: pattern, options: []) else {
-            return nil
-        }
-        let range = NSRange(text.startIndex..<text.endIndex, in: text)
-        guard let match = regex.firstMatch(in: text, options: [], range: range),
-              match.numberOfRanges > 1,
-              let valueRange = Range(match.range(at: 1), in: text)
-        else {
-            return nil
-        }
-        let value = text[valueRange].trimmingCharacters(in: .whitespacesAndNewlines)
-        return value.isEmpty ? nil : String(value)
-    }
-
     private static func extractConsoleSECToken(from html: String) -> String? {
         let patterns = [
             #"SEC_TOKEN\s*:\s*\"([^\"]+)\""#,
@@ -798,7 +783,7 @@ public struct AlibabaCodingPlanUsageFetcher: Sendable {
         ]
 
         for pattern in patterns {
-            if let token = self.matchFirstGroup(pattern: pattern, in: html), !token.isEmpty {
+            if let token = OneConsoleSECTokenResolver.firstMatchGroup(pattern: pattern, in: html), !token.isEmpty {
                 return token
             }
         }

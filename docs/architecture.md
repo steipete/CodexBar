@@ -108,8 +108,6 @@ Ordinary GUI launches admit one process per user and bundle identifier. Release 
   `OneConsoleTokenPlanSnapshot` projection while retaining distinct public snapshot types and provider identities.
 - `StreamScanBuffer` supplies bounded overlap for Codex and Claude terminal-marker matching; command handling and
   session lifecycle remain provider-specific.
-- Codex's persistent and one-shot PTY readers share `CodexStatusMarkers`, including the marker lengths used for
-  bounded overlap. Cursor-query handling remains part of each terminal loop.
 - `TTYCommandRunner` reports the captured POSIX error number and description when PTY allocation fails, so
   descriptor exhaustion can be distinguished from other terminal allocation failures.
 - `UsageSnapshot.withAccountLabel` applies token-account fallback labels for the app and CLI while preserving the

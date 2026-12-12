@@ -62,174 +62,77 @@ struct CostUsageJsonlScannerTests {
         #expect(scanned[1].wasTruncated == true)
     }
 
-    @Test
-    func `jsonl scanner retries an incomplete final record after append`() throws {
+    @Test(arguments: [
+        (#"{"type":"message","id":"partial"#, #""}"# + "\n", 1024),
+        (#"{"message":"\#(String(repeating: "x", count: 256))"#, #""}"# + "\n", 64),
+        (#"{"message":""# + String(repeating: "x", count: 256) + #"\u12"#, #"34"}"# + "\n", 64),
+        (#"{"message":""# + String(repeating: "x", count: 300_000), #""}"# + "\n", 64),
+        (String(repeating: " ", count: 128) + "tru", "e\n", 64),
+        (String(repeating: " ", count: 128) + "fals", "e\n", 64),
+        (String(repeating: " ", count: 128) + "nul", "l\n", 64),
+        (String(repeating: "9", count: 300_000) + "e-", "2\n", 64),
+        ("1", "2\n", 64),
+        (String(repeating: " ", count: 128) + "1", "2\n", 64),
+    ] as [(String, String, Int)])
+    func `jsonl scanner retries incomplete records after append`(
+        initial: String, completion: String, limit: Int) throws
+    {
         let root = try self.makeTemporaryRoot()
         defer { try? FileManager.default.removeItem(at: root) }
-
-        let fileURL = root.appendingPathComponent("appending.jsonl", isDirectory: false)
-        let initial = #"{"type":"message","id":"partial"#
+        let fileURL = root.appendingPathComponent("appending.jsonl")
         try initial.write(to: fileURL, atomically: true, encoding: .utf8)
 
-        var firstPass: [String?] = []
-        let resumeOffset = try CostUsageJsonl.scan(
-            fileURL: fileURL,
-            maxLineBytes: 1024,
-            prefixBytes: 1024)
-        { line in
-            firstPass.append(String(bytes: line.bytes, encoding: .utf8))
+        var firstPass: [CostUsageJsonl.Line] = []
+        let resumeOffset = try CostUsageJsonl.scan(fileURL: fileURL, maxLineBytes: limit, prefixBytes: limit) {
+            firstPass.append($0)
         }
-
         #expect(firstPass.isEmpty)
         #expect(resumeOffset == 0)
 
-        let completion = #""}"# + "\n"
         let handle = try FileHandle(forWritingTo: fileURL)
         defer { try? handle.close() }
         try handle.seekToEnd()
         try handle.write(contentsOf: Data(completion.utf8))
 
-        var secondPass: [String?] = []
+        var secondPass: [CostUsageJsonl.Line] = []
         let endOffset = try CostUsageJsonl.scan(
-            fileURL: fileURL,
-            offset: resumeOffset,
-            maxLineBytes: 1024,
-            prefixBytes: 1024)
-        { line in
-            secondPass.append(String(bytes: line.bytes, encoding: .utf8))
+            fileURL: fileURL, offset: resumeOffset, maxLineBytes: limit, prefixBytes: limit)
+        {
+            secondPass.append($0)
         }
-
-        #expect(secondPass == [initial + String(completion.dropLast())])
+        let record = Data((initial + completion.dropLast()).utf8)
+        #expect(secondPass.count == 1)
+        let line = try #require(secondPass.first)
+        #expect(line.wasTruncated == (record.count > limit))
+        #expect(line.bytes == record.prefix(limit))
         #expect(endOffset == Int64(Data((initial + completion).utf8).count))
     }
 
-    @Test
-    func `jsonl scanner accepts a complete final record without newline`() throws {
+    @Test(arguments: [
+        (#"{"type":"message","id":"complete"}"#, 1024, 1024),
+        (#"{"message":"\#(String(repeating: "x", count: 256))"}"#, 64, 64),
+        ("12 ", 64, 64),
+        (#"{"message":"\#(String(repeating: "x", count: 128))"}"#, 1024, 64),
+    ] as [(String, Int, Int)])
+    func `jsonl scanner accepts complete EOF records and retains their prefix`(
+        record: String, maxLineBytes: Int, prefixBytes: Int) throws
+    {
         let root = try self.makeTemporaryRoot()
         defer { try? FileManager.default.removeItem(at: root) }
-
-        let fileURL = root.appendingPathComponent("final-record.jsonl", isDirectory: false)
-        let record = #"{"type":"message","id":"complete"}"#
-        try record.write(to: fileURL, atomically: true, encoding: .utf8)
-
-        var scanned: [String?] = []
-        let endOffset = try CostUsageJsonl.scan(
-            fileURL: fileURL,
-            maxLineBytes: 1024,
-            prefixBytes: 1024)
-        { line in
-            scanned.append(String(bytes: line.bytes, encoding: .utf8))
-        }
-
-        #expect(scanned == [record])
-        #expect(endOffset == Int64(Data(record.utf8).count))
-    }
-
-    @Test
-    func `jsonl scanner preserves a truncated final record`() throws {
-        let root = try self.makeTemporaryRoot()
-        defer { try? FileManager.default.removeItem(at: root) }
-
-        let fileURL = root.appendingPathComponent("truncated-final-record.jsonl", isDirectory: false)
-        let record = #"{"message":"\#(String(repeating: "x", count: 256))"}"#
+        let fileURL = root.appendingPathComponent("final-record.jsonl")
         try record.write(to: fileURL, atomically: true, encoding: .utf8)
 
         var scanned: [CostUsageJsonl.Line] = []
         let endOffset = try CostUsageJsonl.scan(
-            fileURL: fileURL,
-            maxLineBytes: 64,
-            prefixBytes: 64)
-        { line in
-            scanned.append(line)
+            fileURL: fileURL, maxLineBytes: maxLineBytes, prefixBytes: prefixBytes)
+        {
+            scanned.append($0)
         }
-
         #expect(scanned.count == 1)
-        #expect(scanned[0].wasTruncated)
+        let line = try #require(scanned.first)
+        #expect(line.wasTruncated == (record.utf8.count > prefixBytes))
+        #expect(line.bytes == Data(record.utf8).prefix(prefixBytes))
         #expect(endOffset == Int64(Data(record.utf8).count))
-    }
-
-    @Test
-    func `jsonl scanner retries a truncated incomplete final record after append`() throws {
-        let root = try self.makeTemporaryRoot()
-        defer { try? FileManager.default.removeItem(at: root) }
-
-        let fileURL = root.appendingPathComponent("truncated-appending.jsonl", isDirectory: false)
-        let initial = #"{"message":"\#(String(repeating: "x", count: 256))"#
-        try initial.write(to: fileURL, atomically: true, encoding: .utf8)
-
-        var firstPass: [CostUsageJsonl.Line] = []
-        let resumeOffset = try CostUsageJsonl.scan(
-            fileURL: fileURL,
-            maxLineBytes: 64,
-            prefixBytes: 64)
-        { line in
-            firstPass.append(line)
-        }
-
-        #expect(firstPass.isEmpty)
-        #expect(resumeOffset == 0)
-
-        let completion = #""}"# + "\n"
-        let handle = try FileHandle(forWritingTo: fileURL)
-        defer { try? handle.close() }
-        try handle.seekToEnd()
-        try handle.write(contentsOf: Data(completion.utf8))
-
-        var secondPass: [CostUsageJsonl.Line] = []
-        let endOffset = try CostUsageJsonl.scan(
-            fileURL: fileURL,
-            offset: resumeOffset,
-            maxLineBytes: 64,
-            prefixBytes: 64)
-        { line in
-            secondPass.append(line)
-        }
-
-        #expect(secondPass.count == 1)
-        #expect(secondPass[0].wasTruncated)
-        #expect(endOffset == Int64(Data((initial + completion).utf8).count))
-    }
-
-    @Test
-    func `jsonl scanner retries a truncated escape sequence`() throws {
-        let root = try self.makeTemporaryRoot()
-        defer { try? FileManager.default.removeItem(at: root) }
-
-        let fileURL = root.appendingPathComponent("truncated-escape.jsonl", isDirectory: false)
-        let initial = #"{"message":""# + String(repeating: "x", count: 256) + #"\u12"#
-        try initial.write(to: fileURL, atomically: true, encoding: .utf8)
-
-        var firstPass: [CostUsageJsonl.Line] = []
-        let resumeOffset = try CostUsageJsonl.scan(
-            fileURL: fileURL,
-            maxLineBytes: 64,
-            prefixBytes: 64)
-        { line in
-            firstPass.append(line)
-        }
-
-        #expect(firstPass.isEmpty)
-        #expect(resumeOffset == 0)
-
-        let completion = #"34"}"# + "\n"
-        let handle = try FileHandle(forWritingTo: fileURL)
-        defer { try? handle.close() }
-        try handle.seekToEnd()
-        try handle.write(contentsOf: Data(completion.utf8))
-
-        var secondPass: [CostUsageJsonl.Line] = []
-        let endOffset = try CostUsageJsonl.scan(
-            fileURL: fileURL,
-            offset: resumeOffset,
-            maxLineBytes: 64,
-            prefixBytes: 64)
-        { line in
-            secondPass.append(line)
-        }
-
-        #expect(secondPass.count == 1)
-        #expect(secondPass[0].wasTruncated)
-        #expect(endOffset == Int64(Data((initial + completion).utf8).count))
     }
 
     @Test
@@ -299,265 +202,6 @@ struct CostUsageJsonlScannerTests {
         let completedRecord = partialRecord + #"tial"}"# + "\r"
         #expect(secondPass == [completedRecord])
         #expect(endOffset == Int64(Data((initial + completion).utf8).count))
-    }
-
-    @Test
-    func `jsonl scanner tracks an incomplete record across read chunks`() throws {
-        let root = try self.makeTemporaryRoot()
-        defer { try? FileManager.default.removeItem(at: root) }
-
-        let fileURL = root.appendingPathComponent("multi-chunk-tail.jsonl", isDirectory: false)
-        let initial = #"{"message":""# + String(repeating: "x", count: 300_000)
-        try initial.write(to: fileURL, atomically: true, encoding: .utf8)
-
-        var firstPass: [CostUsageJsonl.Line] = []
-        let resumeOffset = try CostUsageJsonl.scan(
-            fileURL: fileURL,
-            maxLineBytes: 64,
-            prefixBytes: 64)
-        { line in
-            firstPass.append(line)
-        }
-
-        #expect(firstPass.isEmpty)
-        #expect(resumeOffset == 0)
-
-        let completion = #""}"# + "\n"
-        let handle = try FileHandle(forWritingTo: fileURL)
-        defer { try? handle.close() }
-        try handle.seekToEnd()
-        try handle.write(contentsOf: Data(completion.utf8))
-
-        var secondPass: [CostUsageJsonl.Line] = []
-        let endOffset = try CostUsageJsonl.scan(
-            fileURL: fileURL,
-            offset: resumeOffset,
-            maxLineBytes: 64,
-            prefixBytes: 64)
-        { line in
-            secondPass.append(line)
-        }
-
-        #expect(secondPass.count == 1)
-        #expect(secondPass[0].wasTruncated)
-        #expect(secondPass[0].bytes.count == 64)
-        #expect(endOffset == Int64(Data((initial + completion).utf8).count))
-    }
-
-    @Test
-    func `jsonl scanner retries truncated literal prefixes`() throws {
-        let root = try self.makeTemporaryRoot()
-        defer { try? FileManager.default.removeItem(at: root) }
-
-        let cases = [("tru", "e"), ("fals", "e"), ("nul", "l")]
-        for (index, testCase) in cases.enumerated() {
-            let fileURL = root.appendingPathComponent("literal-\(index).jsonl", isDirectory: false)
-            let initial = String(repeating: " ", count: 128) + testCase.0
-            try initial.write(to: fileURL, atomically: true, encoding: .utf8)
-
-            var firstPass: [CostUsageJsonl.Line] = []
-            let resumeOffset = try CostUsageJsonl.scan(
-                fileURL: fileURL,
-                maxLineBytes: 64,
-                prefixBytes: 64)
-            { line in
-                firstPass.append(line)
-            }
-
-            #expect(firstPass.isEmpty)
-            #expect(resumeOffset == 0)
-
-            let completion = testCase.1 + "\n"
-            let handle = try FileHandle(forWritingTo: fileURL)
-            try handle.seekToEnd()
-            try handle.write(contentsOf: Data(completion.utf8))
-            try handle.close()
-
-            var secondPass: [CostUsageJsonl.Line] = []
-            let endOffset = try CostUsageJsonl.scan(
-                fileURL: fileURL,
-                offset: resumeOffset,
-                maxLineBytes: 64,
-                prefixBytes: 64)
-            { line in
-                secondPass.append(line)
-            }
-
-            #expect(secondPass.count == 1)
-            #expect(secondPass[0].wasTruncated)
-            #expect(endOffset == Int64(Data((initial + completion).utf8).count))
-        }
-    }
-
-    @Test
-    func `jsonl scanner retries a truncated number exponent`() throws {
-        let root = try self.makeTemporaryRoot()
-        defer { try? FileManager.default.removeItem(at: root) }
-
-        let fileURL = root.appendingPathComponent("number-exponent.jsonl", isDirectory: false)
-        let initial = String(repeating: "9", count: 300_000) + "e-"
-        try initial.write(to: fileURL, atomically: true, encoding: .utf8)
-
-        var firstPass: [CostUsageJsonl.Line] = []
-        let resumeOffset = try CostUsageJsonl.scan(
-            fileURL: fileURL,
-            maxLineBytes: 64,
-            prefixBytes: 64)
-        { line in
-            firstPass.append(line)
-        }
-
-        #expect(firstPass.isEmpty)
-        #expect(resumeOffset == 0)
-
-        let completion = "2\n"
-        let handle = try FileHandle(forWritingTo: fileURL)
-        defer { try? handle.close() }
-        try handle.seekToEnd()
-        try handle.write(contentsOf: Data(completion.utf8))
-
-        var secondPass: [CostUsageJsonl.Line] = []
-        let endOffset = try CostUsageJsonl.scan(
-            fileURL: fileURL,
-            offset: resumeOffset,
-            maxLineBytes: 64,
-            prefixBytes: 64)
-        { line in
-            secondPass.append(line)
-        }
-
-        #expect(secondPass.count == 1)
-        #expect(secondPass[0].wasTruncated)
-        #expect(endOffset == Int64(Data((initial + completion).utf8).count))
-    }
-
-    @Test
-    func `jsonl scanner retries a complete numeric prefix`() throws {
-        let root = try self.makeTemporaryRoot()
-        defer { try? FileManager.default.removeItem(at: root) }
-
-        let fileURL = root.appendingPathComponent("numeric-prefix.jsonl", isDirectory: false)
-        let initial = "1"
-        try initial.write(to: fileURL, atomically: true, encoding: .utf8)
-
-        var firstPass: [String?] = []
-        let resumeOffset = try CostUsageJsonl.scan(
-            fileURL: fileURL,
-            maxLineBytes: 64,
-            prefixBytes: 64)
-        { line in
-            firstPass.append(String(bytes: line.bytes, encoding: .utf8))
-        }
-
-        #expect(firstPass.isEmpty)
-        #expect(resumeOffset == 0)
-
-        let completion = "2\n"
-        let handle = try FileHandle(forWritingTo: fileURL)
-        defer { try? handle.close() }
-        try handle.seekToEnd()
-        try handle.write(contentsOf: Data(completion.utf8))
-
-        var secondPass: [String?] = []
-        let endOffset = try CostUsageJsonl.scan(
-            fileURL: fileURL,
-            offset: resumeOffset,
-            maxLineBytes: 64,
-            prefixBytes: 64)
-        { line in
-            secondPass.append(String(bytes: line.bytes, encoding: .utf8))
-        }
-
-        #expect(secondPass == ["12"])
-        #expect(endOffset == Int64(Data((initial + completion).utf8).count))
-    }
-
-    @Test
-    func `jsonl scanner retries a truncated complete numeric prefix`() throws {
-        let root = try self.makeTemporaryRoot()
-        defer { try? FileManager.default.removeItem(at: root) }
-
-        let fileURL = root.appendingPathComponent("truncated-numeric-prefix.jsonl", isDirectory: false)
-        let initial = String(repeating: " ", count: 128) + "1"
-        try initial.write(to: fileURL, atomically: true, encoding: .utf8)
-
-        var firstPass: [CostUsageJsonl.Line] = []
-        let resumeOffset = try CostUsageJsonl.scan(
-            fileURL: fileURL,
-            maxLineBytes: 64,
-            prefixBytes: 64)
-        { line in
-            firstPass.append(line)
-        }
-
-        #expect(firstPass.isEmpty)
-        #expect(resumeOffset == 0)
-
-        let completion = "2\n"
-        let handle = try FileHandle(forWritingTo: fileURL)
-        defer { try? handle.close() }
-        try handle.seekToEnd()
-        try handle.write(contentsOf: Data(completion.utf8))
-
-        var secondPass: [CostUsageJsonl.Line] = []
-        let endOffset = try CostUsageJsonl.scan(
-            fileURL: fileURL,
-            offset: resumeOffset,
-            maxLineBytes: 64,
-            prefixBytes: 64)
-        { line in
-            secondPass.append(line)
-        }
-
-        #expect(secondPass.count == 1)
-        #expect(secondPass[0].wasTruncated)
-        #expect(endOffset == Int64(Data((initial + completion).utf8).count))
-    }
-
-    @Test
-    func `jsonl scanner accepts a number terminated by trailing whitespace`() throws {
-        let root = try self.makeTemporaryRoot()
-        defer { try? FileManager.default.removeItem(at: root) }
-
-        let fileURL = root.appendingPathComponent("terminated-number.jsonl", isDirectory: false)
-        let record = "12 "
-        try record.write(to: fileURL, atomically: true, encoding: .utf8)
-
-        var scanned: [String?] = []
-        let endOffset = try CostUsageJsonl.scan(
-            fileURL: fileURL,
-            maxLineBytes: 64,
-            prefixBytes: 64)
-        { line in
-            scanned.append(String(bytes: line.bytes, encoding: .utf8))
-        }
-
-        #expect(scanned == [record])
-        #expect(endOffset == Int64(Data(record.utf8).count))
-    }
-
-    @Test
-    func `jsonl scanner commits complete EOF record larger than retained prefix`() throws {
-        let root = try self.makeTemporaryRoot()
-        defer { try? FileManager.default.removeItem(at: root) }
-
-        let fileURL = root.appendingPathComponent("short-prefix.jsonl", isDirectory: false)
-        let record = #"{"message":"\#(String(repeating: "x", count: 128))"}"#
-        try record.write(to: fileURL, atomically: true, encoding: .utf8)
-
-        var scanned: [CostUsageJsonl.Line] = []
-        let endOffset = try CostUsageJsonl.scan(
-            fileURL: fileURL,
-            maxLineBytes: 1024,
-            prefixBytes: 64)
-        { line in
-            scanned.append(line)
-        }
-
-        #expect(scanned.count == 1)
-        #expect(scanned[0].wasTruncated)
-        #expect(scanned[0].bytes.count == 64)
-        #expect(endOffset == Int64(Data(record.utf8).count))
     }
 
     @Test

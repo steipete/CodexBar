@@ -229,13 +229,13 @@ final class CLIEntryTests: XCTestCase {
 
     func test_decodesFormatFromOptionsAndFlags() {
         let jsonOption = ParsedValues(positional: [], options: ["format": ["json"]], flags: [])
-        XCTAssertEqual(CodexBarCLI._decodeFormatForTesting(from: jsonOption), .json)
+        XCTAssertEqual(CLIOutputPreferences.from(values: jsonOption).format, .json)
 
         let jsonFlag = ParsedValues(positional: [], options: [:], flags: ["json"])
-        XCTAssertEqual(CodexBarCLI._decodeFormatForTesting(from: jsonFlag), .json)
+        XCTAssertEqual(CLIOutputPreferences.from(values: jsonFlag).format, .json)
 
         let textDefault = ParsedValues(positional: [], options: [:], flags: [])
-        XCTAssertEqual(CodexBarCLI._decodeFormatForTesting(from: textDefault), .text)
+        XCTAssertEqual(CLIOutputPreferences.from(values: textDefault).format, .text)
     }
 
     func test_providerSelectionPrefersOverride() throws {
@@ -496,29 +496,6 @@ final class CLIEntryTests: XCTestCase {
         XCTAssertEqual(CodexBarCLI.mapError(UsageError.noRateLimitsFound), ExitCode(3))
     }
 
-    func test_antigravityPlanDebugKeepsOneShotHelperAliveUntilDebugFetch() {
-        XCTAssertTrue(CodexBarCLI.holdsAntigravityCLISessionForPlanDebug(
-            provider: .antigravity,
-            planDebugEnabled: true,
-            jsonOnly: false,
-            persistsCLISessions: false))
-        XCTAssertFalse(CodexBarCLI.holdsAntigravityCLISessionForPlanDebug(
-            provider: .codex,
-            planDebugEnabled: true,
-            jsonOnly: false,
-            persistsCLISessions: false))
-        XCTAssertFalse(CodexBarCLI.holdsAntigravityCLISessionForPlanDebug(
-            provider: .antigravity,
-            planDebugEnabled: true,
-            jsonOnly: true,
-            persistsCLISessions: false))
-        XCTAssertFalse(CodexBarCLI.holdsAntigravityCLISessionForPlanDebug(
-            provider: .antigravity,
-            planDebugEnabled: true,
-            jsonOnly: false,
-            persistsCLISessions: true))
-    }
-
     func test_missingCodexBinaryErrorPayloadUsesInstallGuidance() {
         let payload = CodexBarCLI.makeErrorPayload(CodexStatusProbeError.codexNotInstalled, kind: .provider)
 
@@ -558,20 +535,20 @@ final class CLIEntryTests: XCTestCase {
     }
 
     func test_decodesSourceAndTimeoutOptions() throws {
-        let signature = CodexBarCLI._usageSignatureForTesting()
+        let signature = CommandSignature.describe(UsageOptions()).flattened()
         let parser = CommandParser(signature: signature)
         let parsed = try parser.parse(arguments: ["--web-timeout", "45", "--source", "oauth"])
-        XCTAssertEqual(try CodexBarCLI._decodeWebTimeoutForTesting(from: parsed), 45)
-        XCTAssertEqual(CodexBarCLI._decodeSourceModeForTesting(from: parsed), .oauth)
+        XCTAssertEqual(try CodexBarCLI.decodeWebTimeout(from: parsed), 45)
+        XCTAssertEqual(CodexBarCLI.decodeSourceMode(from: parsed), .oauth)
 
         let parsedWeb = try parser.parse(arguments: ["--web"])
-        XCTAssertEqual(CodexBarCLI._decodeSourceModeForTesting(from: parsedWeb), .web)
+        XCTAssertEqual(CodexBarCLI.decodeSourceMode(from: parsedWeb), .web)
     }
 
     func test_rejectsUnsafeWebTimeoutOptions() throws {
         for value in ["-1", "nan", "inf", "1e300"] {
             let parsed = ParsedValues(positional: [], options: ["webTimeout": [value]], flags: [])
-            XCTAssertThrowsError(try CodexBarCLI._decodeWebTimeoutForTesting(from: parsed))
+            XCTAssertThrowsError(try CodexBarCLI.decodeWebTimeout(from: parsed))
         }
     }
 
@@ -891,14 +868,14 @@ final class CLIEntryTests: XCTestCase {
         defer { try? FileManager.default.removeItem(at: root) }
         let configURL = root.appendingPathComponent("config.json")
         try CodexBarConfigStore(fileURL: configURL).save(CodexBarConfig(providers: [
-            ProviderConfig(id: .antigravity, enabled: true, source: .oauth),
+            ProviderConfig(id: .antigravity, enabled: true, source: .auto),
         ]))
-        // A present, empty synthetic credential envelope fails before any file credential lookup or HTTP request.
+        // An invalid authoritative executable override fails before any subprocess or network access.
         let environment = [
             "HOME": root.path,
             "GEMINI_CLI_HOME": root.appendingPathComponent(".gemini", isDirectory: true).path,
             CodexBarConfigStore.pathEnvironmentKey: configURL.path,
-            AntigravityOAuthCredentialsStore.environmentCredentialsKey: "{}",
+            "ANTIGRAVITY_CLI_PATH": root.appendingPathComponent("missing-agy").path,
         ]
         let result = try Self.runCLI(
             arguments: ["diagnose", "--provider", "antigravity", "--format", "json", "--pretty"],
@@ -907,20 +884,22 @@ final class CLIEntryTests: XCTestCase {
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .iso8601
         let diagnostic = try decoder.decode(ProviderDiagnosticExport.self, from: result.stdout)
-        XCTAssertEqual(diagnostic.sourceMode, "oauth")
-        XCTAssertEqual(diagnostic.fetchAttempts.count, 1)
-        XCTAssertEqual(diagnostic.fetchAttempts.first?.strategyID, "antigravity.oauth")
+        XCTAssertEqual(diagnostic.sourceMode, "auto")
+        XCTAssertEqual(diagnostic.fetchAttempts.map(\.strategyID), [
+            "antigravity.cli-usage", "antigravity.statusline", "antigravity.offline",
+        ])
+        XCTAssertEqual(diagnostic.fetchAttempts.first?.strategyID, "antigravity.cli-usage")
         XCTAssertEqual(diagnostic.fetchAttempts.first?.outcome, "failed")
-        XCTAssertEqual(diagnostic.fetchAttempts.first?.errorCategory, "auth")
+        XCTAssertEqual(diagnostic.fetchAttempts.first?.errorCategory, "unknown")
         let usage = try Self.runCLI(
-            arguments: ["usage", "--provider", "antigravity", "--verbose"],
+            arguments: ["usage", "--provider", "antigravity", "--source", "cli", "--verbose"],
             environment: environment)
         XCTAssertNotEqual(usage.status, 0)
         let stderr = try XCTUnwrap(String(data: usage.stderr, encoding: .utf8))
         XCTAssertEqual(stderr.components(separatedBy: "Provider fetch failed").count - 1, 1)
-        XCTAssertTrue(stderr.contains("antigravity.oauth (oauth): failed: auth"))
+        XCTAssertTrue(stderr.contains("antigravity.cli-usage (cli): failed: unknown"))
         let failureLog = stderr.split(separator: "\n").filter { $0.contains("Provider fetch failed") }.joined()
-        XCTAssertFalse(failureLog.contains("Google auth not found"))
+        XCTAssertFalse(failureLog.contains("Antigravity CLI not found"))
     }
 }
 

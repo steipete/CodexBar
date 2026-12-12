@@ -36,8 +36,19 @@ struct CostUsageScannerPriorityTests {
         #expect(breakdown.priorityTokens == input + output)
     }
 
-    @Test
-    func `codex daily report applies gpt55 priority rates`() throws {
+    @Test(arguments: [
+        (
+            "gpt-5.5",
+            (80.0 * 5e-6) + (20.0 * 5e-7) + (10.0 * 3e-5),
+            (80.0 * 1.25e-5) + (20.0 * 1.25e-6) + (10.0 * 7.5e-5)),
+        (
+            "gpt-5.4",
+            (80.0 * 2.5e-6) + (20.0 * 2.5e-7) + (10.0 * 1.5e-5),
+            (80.0 * 5e-6) + (20.0 * 5e-7) + (10.0 * 3e-5)),
+    ] as [(String, Double, Double)])
+    func `codex daily report applies model priority rates`(
+        model: String, standardCost: Double, priorityCost: Double) throws
+    {
         let env = try CostUsageTestEnvironment()
         defer { env.cleanup() }
 
@@ -48,7 +59,7 @@ struct CostUsageScannerPriorityTests {
         let iso3 = env.isoString(for: day.addingTimeInterval(3))
 
         let entries: [[String: Any]] = [
-            ["type": "turn_context", "timestamp": iso0, "payload": ["model": "gpt-5.5"]],
+            ["type": "turn_context", "timestamp": iso0, "payload": ["model": model]],
             ["type": "event_msg", "timestamp": iso1, "payload": ["type": "task_started", "turn_id": "standard-turn"]],
             self.tokenCount(timestamp: iso2, input: 100, cached: 20, output: 10),
             ["type": "event_msg", "timestamp": iso3, "payload": ["type": "task_started", "turn_id": "priority-turn"]],
@@ -58,7 +69,7 @@ struct CostUsageScannerPriorityTests {
 
         let dbURL = env.root.appendingPathComponent("logs_2.sqlite")
         try CostUsageScannerCodexPriorityTests.createTestLogsDatabase(at: dbURL)
-        try self.insertPriorityTrace(dbURL: dbURL, timestamp: iso3)
+        try self.insertPriorityTrace(dbURL: dbURL, timestamp: iso3, model: model)
 
         var options = CostUsageScanner.Options(
             codexSessionsRoot: env.codexSessionsRoot,
@@ -66,14 +77,7 @@ struct CostUsageScannerPriorityTests {
             codexTraceDatabaseURL: dbURL)
         options.refreshMinIntervalSeconds = 0
 
-        let report = CostUsageScanner.loadDailyReport(
-            provider: .codex,
-            since: day,
-            until: day,
-            now: day,
-            options: options)
-        let standardCost = (80.0 * 5e-6) + (20.0 * 5e-7) + (10.0 * 3e-5)
-        let priorityCost = (80.0 * 1.25e-5) + (20.0 * 1.25e-6) + (10.0 * 7.5e-5)
+        let report = env.dailyReport(provider: .codex, day: day, options: options)
 
         #expect(abs((report.summary?.totalCostUSD ?? 0) - (standardCost + priorityCost)) < 0.000_000_001)
         let breakdown = try #require(report.data.first?.modelBreakdowns?.first)
@@ -123,12 +127,7 @@ struct CostUsageScannerPriorityTests {
             cacheRoot: env.cacheRoot,
             codexTraceDatabaseURL: dbURL)
         options.refreshMinIntervalSeconds = 0
-        let report = CostUsageScanner.loadDailyReport(
-            provider: .codex,
-            since: day,
-            until: day,
-            now: day,
-            options: options)
+        let report = env.dailyReport(provider: .codex, day: day, options: options)
 
         // The brief's models.dev Standard total is $1.01; API Fast is 2x for GPT-5.6.
         let breakdown = try #require(report.data.first?.modelBreakdowns?.first)
@@ -160,12 +159,7 @@ struct CostUsageScannerPriorityTests {
             codexTraceDatabaseURL: dbURL)
         refreshOptions.refreshMinIntervalSeconds = 0
 
-        _ = CostUsageScanner.loadDailyReport(
-            provider: .codex,
-            since: day,
-            until: day,
-            now: day,
-            options: refreshOptions)
+        _ = env.dailyReport(provider: .codex, day: day, options: refreshOptions)
 
         var cachedOptions = CostUsageScanner.Options(
             codexSessionsRoot: env.codexSessionsRoot,
@@ -209,12 +203,7 @@ struct CostUsageScannerPriorityTests {
             codexTraceDatabaseURL: dbURL)
         missingOptions.refreshMinIntervalSeconds = 0
 
-        let first = CostUsageScanner.loadDailyReport(
-            provider: .codex,
-            since: day,
-            until: day,
-            now: day,
-            options: missingOptions)
+        let first = env.dailyReport(provider: .codex, day: day, options: missingOptions)
         let baseCost = (80.0 * 5e-6) + (20.0 * 5e-7) + (10.0 * 3e-5)
         #expect(abs((first.summary?.totalCostUSD ?? 0) - baseCost) < 0.000_000_001)
 
@@ -258,12 +247,7 @@ struct CostUsageScannerPriorityTests {
             codexTraceDatabaseURL: dbURL)
         options.refreshMinIntervalSeconds = 0
 
-        let first = CostUsageScanner.loadDailyReport(
-            provider: .codex,
-            since: day,
-            until: day,
-            now: day,
-            options: options)
+        let first = env.dailyReport(provider: .codex, day: day, options: options)
         let baseCost = (80.0 * 5e-6) + (20.0 * 5e-7) + (10.0 * 3e-5)
         #expect(abs((first.summary?.totalCostUSD ?? 0) - baseCost) < 0.000_000_001)
 
@@ -305,12 +289,7 @@ struct CostUsageScannerPriorityTests {
             codexTraceDatabaseURL: dbURL)
         options.refreshMinIntervalSeconds = 0
 
-        let first = CostUsageScanner.loadDailyReport(
-            provider: .codex,
-            since: day,
-            until: day,
-            now: day,
-            options: options)
+        let first = env.dailyReport(provider: .codex, day: day, options: options)
         let baseCost = (80.0 * 5e-6) + (20.0 * 5e-7) + (10.0 * 3e-5)
         #expect(abs((first.summary?.totalCostUSD ?? 0) - baseCost) < 0.000_000_001)
 
@@ -328,50 +307,14 @@ struct CostUsageScannerPriorityTests {
         #expect(abs((repriced.summary?.totalCostUSD ?? 0) - priorityCost) < 0.000_000_001)
     }
 
-    @Test
-    func `codex daily report applies gpt54 priority rates`() throws {
-        let env = try CostUsageTestEnvironment()
-        defer { env.cleanup() }
-
-        let day = try env.makeLocalNoon(year: 2026, month: 5, day: 10)
-        let iso0 = env.isoString(for: day)
-        let iso1 = env.isoString(for: day.addingTimeInterval(1))
-        let iso2 = env.isoString(for: day.addingTimeInterval(2))
-        let iso3 = env.isoString(for: day.addingTimeInterval(3))
-
-        let entries: [[String: Any]] = [
-            ["type": "turn_context", "timestamp": iso0, "payload": ["model": "gpt-5.4"]],
-            ["type": "event_msg", "timestamp": iso1, "payload": ["type": "task_started", "turn_id": "standard-turn"]],
-            self.tokenCount(timestamp: iso2, input: 100, cached: 20, output: 10),
-            ["type": "event_msg", "timestamp": iso3, "payload": ["type": "task_started", "turn_id": "priority-turn"]],
-            self.tokenCount(timestamp: iso3, input: 100, cached: 20, output: 10),
-        ]
-        _ = try env.writeCodexSessionFile(day: day, filename: "session.jsonl", contents: env.jsonl(entries))
-
-        let dbURL = env.root.appendingPathComponent("logs_2.sqlite")
-        try CostUsageScannerCodexPriorityTests.createTestLogsDatabase(at: dbURL)
-        try self.insertPriorityTrace(dbURL: dbURL, timestamp: iso3, model: "gpt-5.4")
-
-        var options = CostUsageScanner.Options(
-            codexSessionsRoot: env.codexSessionsRoot,
-            cacheRoot: env.cacheRoot,
-            codexTraceDatabaseURL: dbURL)
-        options.refreshMinIntervalSeconds = 0
-
-        let report = CostUsageScanner.loadDailyReport(
-            provider: .codex,
-            since: day,
-            until: day,
-            now: day,
-            options: options)
-        let standardCost = (80.0 * 2.5e-6) + (20.0 * 2.5e-7) + (10.0 * 1.5e-5)
-        let priorityCost = (80.0 * 5e-6) + (20.0 * 5e-7) + (10.0 * 3e-5)
-
-        #expect(abs((report.summary?.totalCostUSD ?? 0) - (standardCost + priorityCost)) < 0.000_000_001)
-    }
-
-    @Test
-    func `codex daily report prices priority alias with completed response model`() throws {
+    @Test(arguments: [
+        ("codex-auto-review", "codex-auto-review", "gpt-5.4", 0.00071),
+        ("gpt-5.4", "gpt-5.4", "gpt-5.5", 0.001775),
+        ("gpt-5.4", "codex-auto-review", nil, 0.00071),
+    ] as [(String, String, String?, Double)])
+    func `codex priority pricing resolves completed and fallback models`(
+        sessionModel: String, requestModel: String, completedModel: String?, priorityCost: Double) throws
+    {
         let env = try CostUsageTestEnvironment()
         defer { env.cleanup() }
 
@@ -379,7 +322,7 @@ struct CostUsageScannerPriorityTests {
         let iso0 = env.isoString(for: day)
         let iso1 = env.isoString(for: day.addingTimeInterval(1))
         let entries: [[String: Any]] = [
-            ["type": "turn_context", "timestamp": iso0, "payload": ["model": "codex-auto-review"]],
+            ["type": "turn_context", "timestamp": iso0, "payload": ["model": sessionModel]],
             ["type": "event_msg", "timestamp": iso1, "payload": ["type": "task_started", "turn_id": "priority-turn"]],
             self.tokenCount(timestamp: iso1, input: 100, cached: 20, output: 10),
         ]
@@ -387,12 +330,14 @@ struct CostUsageScannerPriorityTests {
 
         let dbURL = env.root.appendingPathComponent("logs_2.sqlite")
         try CostUsageScannerCodexPriorityTests.createTestLogsDatabase(at: dbURL)
-        try self.insertPriorityTrace(dbURL: dbURL, timestamp: iso1, model: "codex-auto-review")
-        try CostUsageScannerCodexPriorityTests.insertTestLog(
-            dbURL: dbURL,
-            timestamp: iso1,
-            body: "thread_id=thread turn.id=priority-turn websocket event: "
-                + #"{"type":"response.completed","response":{"model":"gpt-5.4"}}"#)
+        try self.insertPriorityTrace(dbURL: dbURL, timestamp: iso1, model: requestModel)
+        if let completedModel {
+            try CostUsageScannerCodexPriorityTests.insertTestLog(
+                dbURL: dbURL,
+                timestamp: iso1,
+                body: "thread_id=thread turn.id=priority-turn websocket event: "
+                    + #"{"type":"response.completed","response":{"model":"\#(completedModel)"}}"#)
+        }
 
         var options = CostUsageScanner.Options(
             codexSessionsRoot: env.codexSessionsRoot,
@@ -400,62 +345,13 @@ struct CostUsageScannerPriorityTests {
             codexTraceDatabaseURL: dbURL)
         options.refreshMinIntervalSeconds = 0
 
-        let report = CostUsageScanner.loadDailyReport(
-            provider: .codex,
-            since: day,
-            until: day,
-            now: day,
-            options: options)
-        let priorityCost = (80.0 * 5e-6) + (20.0 * 5e-7) + (10.0 * 3e-5)
+        let report = env.dailyReport(provider: .codex, day: day, options: options)
 
         #expect(abs((report.summary?.totalCostUSD ?? 0) - priorityCost) < 0.000_000_001)
         let breakdown = try #require(report.data.first?.modelBreakdowns?.first)
         #expect(abs((breakdown.priorityCostUSD ?? 0) - priorityCost) < 0.000_000_001)
-        #expect(breakdown.priorityTokens == 110)
-    }
-
-    @Test
-    func `codex daily report totals use completed model priority cost`() throws {
-        let env = try CostUsageTestEnvironment()
-        defer { env.cleanup() }
-
-        let day = try env.makeLocalNoon(year: 2026, month: 5, day: 10)
-        let iso0 = env.isoString(for: day)
-        let iso1 = env.isoString(for: day.addingTimeInterval(1))
-        let entries: [[String: Any]] = [
-            ["type": "turn_context", "timestamp": iso0, "payload": ["model": "gpt-5.4"]],
-            ["type": "event_msg", "timestamp": iso1, "payload": ["type": "task_started", "turn_id": "priority-turn"]],
-            self.tokenCount(timestamp: iso1, input: 100, cached: 20, output: 10),
-        ]
-        _ = try env.writeCodexSessionFile(day: day, filename: "session.jsonl", contents: env.jsonl(entries))
-
-        let dbURL = env.root.appendingPathComponent("logs_2.sqlite")
-        try CostUsageScannerCodexPriorityTests.createTestLogsDatabase(at: dbURL)
-        try self.insertPriorityTrace(dbURL: dbURL, timestamp: iso1, model: "gpt-5.4")
-        try CostUsageScannerCodexPriorityTests.insertTestLog(
-            dbURL: dbURL,
-            timestamp: iso1,
-            body: "thread_id=thread turn.id=priority-turn websocket event: "
-                + #"{"type":"response.completed","response":{"model":"gpt-5.5"}}"#)
-
-        var options = CostUsageScanner.Options(
-            codexSessionsRoot: env.codexSessionsRoot,
-            cacheRoot: env.cacheRoot,
-            codexTraceDatabaseURL: dbURL)
-        options.refreshMinIntervalSeconds = 0
-
-        let report = CostUsageScanner.loadDailyReport(
-            provider: .codex,
-            since: day,
-            until: day,
-            now: day,
-            options: options)
-        let priorityCost = (80.0 * 1.25e-5) + (20.0 * 1.25e-6) + (10.0 * 7.5e-5)
-
-        #expect(abs((report.summary?.totalCostUSD ?? 0) - priorityCost) < 0.000_000_001)
-        let breakdown = try #require(report.data.first?.modelBreakdowns?.first)
         #expect(abs((breakdown.costUSD ?? 0) - priorityCost) < 0.000_000_001)
-        #expect(abs((breakdown.priorityCostUSD ?? 0) - priorityCost) < 0.000_000_001)
+        #expect(breakdown.priorityTokens == 110)
     }
 
     @Test
@@ -483,12 +379,7 @@ struct CostUsageScannerPriorityTests {
             codexTraceDatabaseURL: dbURL)
         options.refreshMinIntervalSeconds = 0
 
-        let first = CostUsageScanner.loadDailyReport(
-            provider: .codex,
-            since: day,
-            until: day,
-            now: day,
-            options: options)
+        let first = env.dailyReport(provider: .codex, day: day, options: options)
         #expect(first.summary?.totalCostUSD == nil)
 
         try CostUsageScannerCodexPriorityTests.insertTestLog(
@@ -508,45 +399,6 @@ struct CostUsageScannerPriorityTests {
 
         #expect(abs((repriced.summary?.totalCostUSD ?? 0) - priorityCost) < 0.000_000_001)
         let breakdown = try #require(repriced.data.first?.modelBreakdowns?.first)
-        #expect(abs((breakdown.priorityCostUSD ?? 0) - priorityCost) < 0.000_000_001)
-        #expect(breakdown.priorityTokens == 110)
-    }
-
-    @Test
-    func `codex daily report falls back to session model for unpriced priority alias`() throws {
-        let env = try CostUsageTestEnvironment()
-        defer { env.cleanup() }
-
-        let day = try env.makeLocalNoon(year: 2026, month: 5, day: 10)
-        let iso0 = env.isoString(for: day)
-        let iso1 = env.isoString(for: day.addingTimeInterval(1))
-        let entries: [[String: Any]] = [
-            ["type": "turn_context", "timestamp": iso0, "payload": ["model": "gpt-5.4"]],
-            ["type": "event_msg", "timestamp": iso1, "payload": ["type": "task_started", "turn_id": "priority-turn"]],
-            self.tokenCount(timestamp: iso1, input: 100, cached: 20, output: 10),
-        ]
-        _ = try env.writeCodexSessionFile(day: day, filename: "session.jsonl", contents: env.jsonl(entries))
-
-        let dbURL = env.root.appendingPathComponent("logs_2.sqlite")
-        try CostUsageScannerCodexPriorityTests.createTestLogsDatabase(at: dbURL)
-        try self.insertPriorityTrace(dbURL: dbURL, timestamp: iso1, model: "codex-auto-review")
-
-        var options = CostUsageScanner.Options(
-            codexSessionsRoot: env.codexSessionsRoot,
-            cacheRoot: env.cacheRoot,
-            codexTraceDatabaseURL: dbURL)
-        options.refreshMinIntervalSeconds = 0
-
-        let report = CostUsageScanner.loadDailyReport(
-            provider: .codex,
-            since: day,
-            until: day,
-            now: day,
-            options: options)
-        let priorityCost = (80.0 * 5e-6) + (20.0 * 5e-7) + (10.0 * 3e-5)
-
-        #expect(abs((report.summary?.totalCostUSD ?? 0) - priorityCost) < 0.000_000_001)
-        let breakdown = try #require(report.data.first?.modelBreakdowns?.first)
         #expect(abs((breakdown.priorityCostUSD ?? 0) - priorityCost) < 0.000_000_001)
         #expect(breakdown.priorityTokens == 110)
     }
@@ -572,12 +424,7 @@ struct CostUsageScannerPriorityTests {
             codexTraceDatabaseURL: env.root.appendingPathComponent("missing.sqlite"))
         options.refreshMinIntervalSeconds = 0
 
-        let report = CostUsageScanner.loadDailyReport(
-            provider: .codex,
-            since: day,
-            until: day,
-            now: day,
-            options: options)
+        let report = env.dailyReport(provider: .codex, day: day, options: options)
         let expected = (80.0 * 5e-6) + (20.0 * 5e-7) + (10.0 * 3e-5)
 
         #expect(abs((report.summary?.totalCostUSD ?? 0) - expected) < 0.000_000_001)
@@ -589,8 +436,14 @@ struct CostUsageScannerPriorityTests {
         #expect(breakdown.priorityTokens == nil)
     }
 
-    @Test
-    func `codex daily report attributes base priced priority rows to fast bucket`() throws {
+    @Test(arguments: [
+        ("gpt-5.4-nano", (100, 20, 10), (80.0 * 2e-7) + (20.0 * 2e-8) + (10.0 * 1.25e-6)),
+        ("gpt-5.6-sol", (272_001, 100_000, 5), (172_001.0 * 1e-5) + (100_000.0 * 1e-6) + (5.0 * 4.5e-5)),
+        ("gpt-5.5", (200_000, 100_000, 5), (100_000.0 * 1.25e-5) + (100_000.0 * 1.25e-6) + (5.0 * 7.5e-5)),
+    ] as [(String, (input: Int, cached: Int, output: Int), Double)])
+    func `codex priority buckets preserve base long context and cached input prices`(
+        model: String, usage: (input: Int, cached: Int, output: Int), expected: Double) throws
+    {
         let env = try CostUsageTestEnvironment()
         defer { env.cleanup() }
 
@@ -598,15 +451,15 @@ struct CostUsageScannerPriorityTests {
         let iso0 = env.isoString(for: day)
         let iso1 = env.isoString(for: day.addingTimeInterval(1))
         let entries: [[String: Any]] = [
-            ["type": "turn_context", "timestamp": iso0, "payload": ["model": "gpt-5.4-nano"]],
+            ["type": "turn_context", "timestamp": iso0, "payload": ["model": model]],
             ["type": "event_msg", "timestamp": iso1, "payload": ["type": "task_started", "turn_id": "priority-turn"]],
-            self.tokenCount(timestamp: iso1, input: 100, cached: 20, output: 10),
+            self.tokenCount(timestamp: iso1, input: usage.input, cached: usage.cached, output: usage.output),
         ]
         _ = try env.writeCodexSessionFile(day: day, filename: "session.jsonl", contents: env.jsonl(entries))
 
         let dbURL = env.root.appendingPathComponent("logs_2.sqlite")
         try CostUsageScannerCodexPriorityTests.createTestLogsDatabase(at: dbURL)
-        try self.insertPriorityTrace(dbURL: dbURL, timestamp: iso1, model: "gpt-5.4-nano")
+        try self.insertPriorityTrace(dbURL: dbURL, timestamp: iso1, model: model)
 
         var options = CostUsageScanner.Options(
             codexSessionsRoot: env.codexSessionsRoot,
@@ -614,13 +467,7 @@ struct CostUsageScannerPriorityTests {
             codexTraceDatabaseURL: dbURL)
         options.refreshMinIntervalSeconds = 0
 
-        let report = CostUsageScanner.loadDailyReport(
-            provider: .codex,
-            since: day,
-            until: day,
-            now: day,
-            options: options)
-        let expected = (80.0 * 2e-7) + (20.0 * 2e-8) + (10.0 * 1.25e-6)
+        let report = env.dailyReport(provider: .codex, day: day, options: options)
 
         let breakdown = try #require(report.data.first?.modelBreakdowns?.first)
         #expect(abs((report.summary?.totalCostUSD ?? 0) - expected) < 0.000_000_001)
@@ -628,7 +475,7 @@ struct CostUsageScannerPriorityTests {
         #expect(breakdown.standardCostUSD == nil)
         #expect(abs((breakdown.priorityCostUSD ?? 0) - expected) < 0.000_000_001)
         #expect(breakdown.standardTokens == nil)
-        #expect(breakdown.priorityTokens == 110)
+        #expect(breakdown.priorityTokens == usage.input + usage.output)
     }
 
     @Test
@@ -661,100 +508,13 @@ struct CostUsageScannerPriorityTests {
             codexTraceDatabaseURL: dbURL)
         options.refreshMinIntervalSeconds = 0
 
-        let report = CostUsageScanner.loadDailyReport(
-            provider: .codex,
-            since: day,
-            until: day,
-            now: day,
-            options: options)
+        let report = env.dailyReport(provider: .codex, day: day, options: options)
         let standardTurnBase = (272_001.0 * 1e-5) + (10.0 * 4.5e-5)
         let standardFirstRow = (300_000.0 * 1e-5) + (5.0 * 4.5e-5)
         let prioritySecondRow = (100_001.0 * 1.25e-5) + (5.0 * 7.5e-5)
 
         let expected = standardTurnBase + standardFirstRow + prioritySecondRow
         #expect(abs((report.summary?.totalCostUSD ?? 0) - expected) < 0.000_000_001)
-    }
-
-    @Test
-    func `codex gpt56 long context rows keep base cost in priority bucket`() throws {
-        let env = try CostUsageTestEnvironment()
-        defer { env.cleanup() }
-
-        let day = try env.makeLocalNoon(year: 2026, month: 5, day: 10)
-        let iso0 = env.isoString(for: day)
-        let iso1 = env.isoString(for: day.addingTimeInterval(1))
-        let entries: [[String: Any]] = [
-            ["type": "turn_context", "timestamp": iso0, "payload": ["model": "gpt-5.6-sol"]],
-            ["type": "event_msg", "timestamp": iso1, "payload": ["type": "task_started", "turn_id": "priority-turn"]],
-            self.tokenCount(timestamp: iso1, input: 272_001, cached: 100_000, output: 5),
-        ]
-        _ = try env.writeCodexSessionFile(day: day, filename: "session.jsonl", contents: env.jsonl(entries))
-
-        let dbURL = env.root.appendingPathComponent("logs_2.sqlite")
-        try CostUsageScannerCodexPriorityTests.createTestLogsDatabase(at: dbURL)
-        try self.insertPriorityTrace(dbURL: dbURL, timestamp: iso1, model: "gpt-5.6-sol")
-
-        var options = CostUsageScanner.Options(
-            codexSessionsRoot: env.codexSessionsRoot,
-            cacheRoot: env.cacheRoot,
-            codexTraceDatabaseURL: dbURL)
-        options.refreshMinIntervalSeconds = 0
-
-        let report = CostUsageScanner.loadDailyReport(
-            provider: .codex,
-            since: day,
-            until: day,
-            now: day,
-            options: options)
-        let expected = (172_001.0 * 1e-5) + (100_000.0 * 1e-6) + (5.0 * 4.5e-5)
-
-        #expect(abs((report.summary?.totalCostUSD ?? 0) - expected) < 0.000_000_001)
-        let breakdown = try #require(report.data.first?.modelBreakdowns?.first)
-        #expect(abs((breakdown.priorityCostUSD ?? 0) - expected) < 0.000_000_001)
-        #expect(breakdown.standardCostUSD == nil)
-        #expect(breakdown.priorityTokens == 272_006)
-    }
-
-    @Test
-    func `codex pricing applies priority surcharge when cached reads exceed limit but input stays under it`() throws {
-        let env = try CostUsageTestEnvironment()
-        defer { env.cleanup() }
-
-        let day = try env.makeLocalNoon(year: 2026, month: 5, day: 10)
-        let iso0 = env.isoString(for: day)
-        let iso1 = env.isoString(for: day.addingTimeInterval(1))
-        let entries: [[String: Any]] = [
-            ["type": "turn_context", "timestamp": iso0, "payload": ["model": "gpt-5.5"]],
-            ["type": "event_msg", "timestamp": iso1, "payload": ["type": "task_started", "turn_id": "priority-turn"]],
-            self.tokenCount(timestamp: iso1, input: 200_000, cached: 100_000, output: 5),
-        ]
-        _ = try env.writeCodexSessionFile(day: day, filename: "session.jsonl", contents: env.jsonl(entries))
-
-        let dbURL = env.root.appendingPathComponent("logs_2.sqlite")
-        try CostUsageScannerCodexPriorityTests.createTestLogsDatabase(at: dbURL)
-        try self.insertPriorityTrace(dbURL: dbURL, timestamp: iso1)
-
-        var options = CostUsageScanner.Options(
-            codexSessionsRoot: env.codexSessionsRoot,
-            cacheRoot: env.cacheRoot,
-            codexTraceDatabaseURL: dbURL)
-        options.refreshMinIntervalSeconds = 0
-
-        let report = CostUsageScanner.loadDailyReport(
-            provider: .codex,
-            since: day,
-            until: day,
-            now: day,
-            options: options)
-        // cached input is a subset of input, so the 272K priority limit applies to the 200K
-        // input alone (not input+cached). Input stays under the limit, so the priority surcharge
-        // applies at priority rates, and only the 100K non-cached input is billed at the input rate.
-        let expected = (100_000.0 * 1.25e-5) + (100_000.0 * 1.25e-6) + (5.0 * 7.5e-5)
-
-        #expect(abs((report.summary?.totalCostUSD ?? 0) - expected) < 0.000_000_001)
-        let breakdown = try #require(report.data.first?.modelBreakdowns?.first)
-        #expect(abs((breakdown.priorityCostUSD ?? 0) - expected) < 0.000_000_001)
-        #expect(breakdown.priorityTokens == 200_005)
     }
 
     @Test
@@ -787,12 +547,7 @@ struct CostUsageScannerPriorityTests {
             codexTraceDatabaseURL: dbURL)
         options.refreshMinIntervalSeconds = 0
 
-        let report = CostUsageScanner.loadDailyReport(
-            provider: .codex,
-            since: day,
-            until: day,
-            now: day,
-            options: options)
+        let report = env.dailyReport(provider: .codex, day: day, options: options)
         let standardRow = (Double(60000) * 5e-6) + (Double(60000) * 5e-7) + (Double(100) * 3e-5)
         let priorityRow = (Double(60000) * 1.25e-5) + (Double(60000) * 1.25e-6)
             + (Double(100) * 7.5e-5)

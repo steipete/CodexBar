@@ -10,12 +10,6 @@ struct ZaiProviderImplementation: ProviderImplementation {
     }
 
     @MainActor
-    func observeSettings(_ settings: SettingsStore) {
-        _ = settings.zaiAPIToken
-        _ = settings.zaiAPIRegion
-    }
-
-    @MainActor
     func settingsSnapshot(context: ProviderSettingsSnapshotContext) -> ProviderSettingsSnapshotContribution? {
         .zai(context.settings.zaiSettingsSnapshot(tokenOverride: context.tokenOverride))
     }

@@ -59,9 +59,6 @@ public enum PiProviderDescriptor {
 struct PiLocalFetchStrategy: ProviderFetchStrategy {
     let id: String = "pi.local"
     let kind: ProviderFetchKind = .localProbe
-    func isAvailable(_: ProviderFetchContext) async -> Bool {
-        true
-    }
 
     func fetch(_ c: ProviderFetchContext) async throws -> ProviderFetchResult {
         let snapshot = UsageSnapshot(
@@ -70,9 +67,5 @@ struct PiLocalFetchStrategy: ProviderFetchStrategy {
             updatedAt: Date(),
             dataConfidence: .estimated)
         return self.makeResult(usage: snapshot, sourceLabel: "local")
-    }
-
-    func shouldFallback(on _: Error, context _: ProviderFetchContext) -> Bool {
-        false
     }
 }

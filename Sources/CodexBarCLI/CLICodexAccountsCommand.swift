@@ -10,16 +10,14 @@ extension CodexBarCLI {
             discussion: nil,
             signature: CommandSignature(),
             subcommands: [
-                CommandDescriptor(
-                    name: "list",
-                    abstract: "List managed accounts without credential contents",
-                    discussion: nil,
-                    signature: CommandSignature.describe(ConfigOptions()).flattened()),
-                CommandDescriptor(
-                    name: "promote",
-                    abstract: "Explicitly replace system auth after preserving its account",
-                    discussion: nil,
-                    signature: CommandSignature.describe(CodexAccountPromoteOptions()).flattened()),
+                commandDescriptor(
+                    "list",
+                    "List managed accounts without credential contents",
+                    options: CLICommonOptions()),
+                commandDescriptor(
+                    "promote",
+                    "Explicitly replace system auth after preserving its account",
+                    options: CodexAccountPromoteOptions()),
             ],
             defaultSubcommandName: "list")
     }

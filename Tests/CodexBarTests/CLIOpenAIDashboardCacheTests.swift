@@ -18,307 +18,126 @@ struct CLIOpenAIDashboardCacheTests {
         }
     }
 
-    @Test
-    func `cached dashboard restores when authority allows cached reuse`() throws {
+    @Test(arguments: [
+        CacheCase(
+            "authority allows cached reuse",
+            auth: ("owner@example.com", "acct-owner"),
+            owners: [("acct-owner", "owner@example.com")],
+            cachedEmail: "stale-route@example.com",
+            dashboardEmail: "owner@example.com",
+            usageEmail: nil,
+            source: "openai-web",
+            restores: true),
+        CacheCase(
+            "display-only authority",
+            auth: ("shared@example.com", nil),
+            owners: [("acct-alpha", "shared@example.com"), ("acct-beta", "shared@example.com")],
+            cachedEmail: "shared@example.com",
+            dashboardEmail: "shared@example.com",
+            usageEmail: "shared@example.com"),
+        CacheCase(
+            "authority rejects matching cached email",
+            auth: ("owner@example.com", "acct-owner"),
+            owners: [("acct-other", "owner@example.com")],
+            cachedEmail: "owner@example.com",
+            dashboardEmail: "owner@example.com",
+            usageEmail: "owner@example.com"),
+        CacheCase(
+            "wrong dashboard email",
+            auth: ("owner@example.com", "acct-owner"),
+            owners: [("acct-owner", "owner@example.com")],
+            cachedEmail: "other@example.com",
+            dashboardEmail: "other@example.com",
+            usageEmail: "owner@example.com"),
+        CacheCase(
+            "provider account without scoped email",
+            auth: (nil, "acct-owner"),
+            owners: [("acct-alpha", "shared@example.com"), ("acct-beta", "shared@example.com")],
+            cachedEmail: "shared@example.com",
+            dashboardEmail: "shared@example.com",
+            usageEmail: "shared@example.com"),
+        CacheCase(
+            "competing continuity owners",
+            owners: [("acct-alpha", "shared@example.com"), ("acct-beta", "shared@example.com")],
+            cachedEmail: "shared@example.com",
+            dashboardEmail: "shared@example.com",
+            usageEmail: "shared@example.com"),
+        CacheCase(
+            "CLI continuity",
+            owners: [("acct-owner", "owner@example.com")],
+            cachedEmail: "stale-route@example.com",
+            dashboardEmail: "owner@example.com",
+            usageEmail: "owner@example.com",
+            restores: true),
+        CacheCase(
+            "OAuth continuity",
+            owners: [("acct-owner", "owner@example.com")],
+            cachedEmail: "stale-route@example.com",
+            dashboardEmail: "owner@example.com",
+            usageEmail: "owner@example.com",
+            source: "oauth",
+            restores: true),
+        CacheCase(
+            "web usage is not trusted continuity",
+            owners: [("acct-owner", "owner@example.com")],
+            cachedEmail: "owner@example.com",
+            dashboardEmail: "owner@example.com",
+            usageEmail: "owner@example.com",
+            source: "openai-web"),
+    ])
+    func `cached dashboard restoration requires account authority`(testCase: CacheCase) throws {
         OpenAIDashboardCacheStore.clear()
         defer { OpenAIDashboardCacheStore.clear() }
-
-        let authHome = try self.makeAuthHome(
-            email: "owner@example.com",
-            accountId: "acct-owner")
-        defer { try? FileManager.default.removeItem(at: authHome) }
-
-        let context = self.makeContext(
-            authHome: authHome,
-            knownOwners: [
-                CodexDashboardKnownOwnerCandidate(
-                    identity: .providerAccount(id: "acct-owner"),
-                    normalizedEmail: "owner@example.com"),
-            ])
-        let dashboard = self.makeDashboard(email: "owner@example.com")
-        OpenAIDashboardCacheStore.save(OpenAIDashboardCache(
-            accountEmail: "stale-route@example.com",
-            snapshot: dashboard))
+        let home = try testCase.auth.map { try self.makeAuthHome(email: $0.email, accountId: $0.accountID) }
+            ?? self.makeEmptyHome()
+        defer { try? FileManager.default.removeItem(at: home) }
+        let context = self.makeContext(authHome: home, knownOwners: testCase.owners.map {
+            CodexDashboardKnownOwnerCandidate(identity: .providerAccount(id: $0.id), normalizedEmail: $0.email)
+        })
+        let dashboard = self.makeDashboard(email: testCase.dashboardEmail)
+        OpenAIDashboardCacheStore.save(OpenAIDashboardCache(accountEmail: testCase.cachedEmail, snapshot: dashboard))
 
         let restored = CodexBarCLI.loadOpenAIDashboardIfAvailable(
-            usage: self.makeUsage(email: nil),
-            sourceLabel: "openai-web",
+            usage: self.makeUsage(email: testCase.usageEmail),
+            sourceLabel: testCase.source,
             context: context,
             now: Date(timeIntervalSince1970: 2000))
 
-        #expect(restored == dashboard)
+        #expect(restored == (testCase.restores ? dashboard : nil))
+        if !testCase.restores {
+            #expect(OpenAIDashboardCacheStore.load() == nil)
+        }
     }
 
-    @Test
-    func `cached dashboard returns nil on display only and clears cache`() throws {
-        OpenAIDashboardCacheStore.clear()
-        defer { OpenAIDashboardCacheStore.clear() }
+    struct CacheCase: Sendable, CustomTestStringConvertible {
+        let testDescription: String
+        let auth: (email: String?, accountID: String?)?
+        let owners: [(id: String, email: String)]
+        let cachedEmail: String
+        let dashboardEmail: String
+        let usageEmail: String?
+        let source: String
+        let restores: Bool
 
-        let authHome = try self.makeAuthHome(email: "shared@example.com")
-        defer { try? FileManager.default.removeItem(at: authHome) }
-
-        let context = self.makeContext(
-            authHome: authHome,
-            knownOwners: [
-                CodexDashboardKnownOwnerCandidate(
-                    identity: .providerAccount(id: "acct-alpha"),
-                    normalizedEmail: "shared@example.com"),
-                CodexDashboardKnownOwnerCandidate(
-                    identity: .providerAccount(id: "acct-beta"),
-                    normalizedEmail: "shared@example.com"),
-            ])
-        OpenAIDashboardCacheStore.save(OpenAIDashboardCache(
-            accountEmail: "shared@example.com",
-            snapshot: self.makeDashboard(email: "shared@example.com")))
-
-        let restored = CodexBarCLI.loadOpenAIDashboardIfAvailable(
-            usage: self.makeUsage(email: "shared@example.com"),
-            sourceLabel: "codex-cli",
-            context: context,
-            now: Date(timeIntervalSince1970: 2000))
-
-        #expect(restored == nil)
-        #expect(OpenAIDashboardCacheStore.load() == nil)
-    }
-
-    @Test
-    func `cached dashboard returns nil on fail closed and clears cache`() throws {
-        OpenAIDashboardCacheStore.clear()
-        defer { OpenAIDashboardCacheStore.clear() }
-
-        let authHome = try self.makeAuthHome(
-            email: "owner@example.com",
-            accountId: "acct-owner")
-        defer { try? FileManager.default.removeItem(at: authHome) }
-
-        let context = self.makeContext(
-            authHome: authHome,
-            knownOwners: [
-                CodexDashboardKnownOwnerCandidate(
-                    identity: .providerAccount(id: "acct-other"),
-                    normalizedEmail: "owner@example.com"),
-            ])
-        OpenAIDashboardCacheStore.save(OpenAIDashboardCache(
-            accountEmail: "owner@example.com",
-            snapshot: self.makeDashboard(email: "owner@example.com")))
-
-        let restored = CodexBarCLI.loadOpenAIDashboardIfAvailable(
-            usage: self.makeUsage(email: "owner@example.com"),
-            sourceLabel: "codex-cli",
-            context: context,
-            now: Date(timeIntervalSince1970: 2000))
-
-        #expect(restored == nil)
-        #expect(OpenAIDashboardCacheStore.load() == nil)
-    }
-
-    @Test
-    func `cached dashboard wrong email returns nil and clears cache`() throws {
-        OpenAIDashboardCacheStore.clear()
-        defer { OpenAIDashboardCacheStore.clear() }
-
-        let authHome = try self.makeAuthHome(
-            email: "owner@example.com",
-            accountId: "acct-owner")
-        defer { try? FileManager.default.removeItem(at: authHome) }
-
-        let context = self.makeContext(
-            authHome: authHome,
-            knownOwners: [
-                CodexDashboardKnownOwnerCandidate(
-                    identity: .providerAccount(id: "acct-owner"),
-                    normalizedEmail: "owner@example.com"),
-            ])
-        OpenAIDashboardCacheStore.save(OpenAIDashboardCache(
-            accountEmail: "other@example.com",
-            snapshot: self.makeDashboard(email: "other@example.com")))
-
-        let restored = CodexBarCLI.loadOpenAIDashboardIfAvailable(
-            usage: self.makeUsage(email: "owner@example.com"),
-            sourceLabel: "codex-cli",
-            context: context,
-            now: Date(timeIntervalSince1970: 2000))
-
-        #expect(restored == nil)
-        #expect(OpenAIDashboardCacheStore.load() == nil)
-    }
-
-    @Test
-    func `cached dashboard provider account without scoped auth email fails closed`() throws {
-        OpenAIDashboardCacheStore.clear()
-        defer { OpenAIDashboardCacheStore.clear() }
-
-        let authHome = try self.makeAuthHome(email: nil, accountId: "acct-owner")
-        defer { try? FileManager.default.removeItem(at: authHome) }
-
-        let context = self.makeContext(
-            authHome: authHome,
-            knownOwners: [
-                CodexDashboardKnownOwnerCandidate(
-                    identity: .providerAccount(id: "acct-alpha"),
-                    normalizedEmail: "shared@example.com"),
-                CodexDashboardKnownOwnerCandidate(
-                    identity: .providerAccount(id: "acct-beta"),
-                    normalizedEmail: "shared@example.com"),
-            ])
-        OpenAIDashboardCacheStore.save(OpenAIDashboardCache(
-            accountEmail: "shared@example.com",
-            snapshot: self.makeDashboard(email: "shared@example.com")))
-
-        let restored = CodexBarCLI.loadOpenAIDashboardIfAvailable(
-            usage: self.makeUsage(email: "shared@example.com"),
-            sourceLabel: "codex-cli",
-            context: context,
-            now: Date(timeIntervalSince1970: 2000))
-
-        #expect(restored == nil)
-        #expect(OpenAIDashboardCacheStore.load() == nil)
-    }
-
-    @Test
-    func `cached dashboard unresolved trusted continuity with competing owner returns nil`() {
-        OpenAIDashboardCacheStore.clear()
-        defer { OpenAIDashboardCacheStore.clear() }
-
-        let emptyHome = self.makeEmptyHome()
-        defer { try? FileManager.default.removeItem(at: emptyHome) }
-        let context = self.makeContext(
-            authHome: emptyHome,
-            knownOwners: [
-                CodexDashboardKnownOwnerCandidate(
-                    identity: .providerAccount(id: "acct-alpha"),
-                    normalizedEmail: "shared@example.com"),
-                CodexDashboardKnownOwnerCandidate(
-                    identity: .providerAccount(id: "acct-beta"),
-                    normalizedEmail: "shared@example.com"),
-            ])
-        OpenAIDashboardCacheStore.save(OpenAIDashboardCache(
-            accountEmail: "shared@example.com",
-            snapshot: self.makeDashboard(email: "shared@example.com")))
-
-        let restored = CodexBarCLI.loadOpenAIDashboardIfAvailable(
-            usage: self.makeUsage(email: "shared@example.com"),
-            sourceLabel: "codex-cli",
-            context: context,
-            now: Date(timeIntervalSince1970: 2000))
-
-        #expect(restored == nil)
-        #expect(OpenAIDashboardCacheStore.load() == nil)
-    }
-
-    @Test
-    func `cached dashboard trusts codex cli usage continuity`() {
-        OpenAIDashboardCacheStore.clear()
-        defer { OpenAIDashboardCacheStore.clear() }
-
-        let emptyHome = self.makeEmptyHome()
-        defer { try? FileManager.default.removeItem(at: emptyHome) }
-        let context = self.makeContext(
-            authHome: emptyHome,
-            knownOwners: [
-                CodexDashboardKnownOwnerCandidate(
-                    identity: .providerAccount(id: "acct-owner"),
-                    normalizedEmail: "owner@example.com"),
-            ])
-        let dashboard = self.makeDashboard(email: "owner@example.com")
-        OpenAIDashboardCacheStore.save(OpenAIDashboardCache(
-            accountEmail: "stale-route@example.com",
-            snapshot: dashboard))
-
-        let restored = CodexBarCLI.loadOpenAIDashboardIfAvailable(
-            usage: self.makeUsage(email: "owner@example.com"),
-            sourceLabel: "codex-cli",
-            context: context,
-            now: Date(timeIntervalSince1970: 2000))
-
-        #expect(restored == dashboard)
-    }
-
-    @Test
-    func `cached dashboard trusts oauth usage continuity`() {
-        OpenAIDashboardCacheStore.clear()
-        defer { OpenAIDashboardCacheStore.clear() }
-
-        let emptyHome = self.makeEmptyHome()
-        defer { try? FileManager.default.removeItem(at: emptyHome) }
-        let context = self.makeContext(
-            authHome: emptyHome,
-            knownOwners: [
-                CodexDashboardKnownOwnerCandidate(
-                    identity: .providerAccount(id: "acct-owner"),
-                    normalizedEmail: "owner@example.com"),
-            ])
-        let dashboard = self.makeDashboard(email: "owner@example.com")
-        OpenAIDashboardCacheStore.save(OpenAIDashboardCache(
-            accountEmail: "stale-route@example.com",
-            snapshot: dashboard))
-
-        let restored = CodexBarCLI.loadOpenAIDashboardIfAvailable(
-            usage: self.makeUsage(email: "owner@example.com"),
-            sourceLabel: "oauth",
-            context: context,
-            now: Date(timeIntervalSince1970: 2000))
-
-        #expect(restored == dashboard)
-    }
-
-    @Test
-    func `cached dashboard does not trust open A I web usage continuity`() {
-        OpenAIDashboardCacheStore.clear()
-        defer { OpenAIDashboardCacheStore.clear() }
-
-        let emptyHome = self.makeEmptyHome()
-        defer { try? FileManager.default.removeItem(at: emptyHome) }
-        let context = self.makeContext(
-            authHome: emptyHome,
-            knownOwners: [
-                CodexDashboardKnownOwnerCandidate(
-                    identity: .providerAccount(id: "acct-owner"),
-                    normalizedEmail: "owner@example.com"),
-            ])
-        OpenAIDashboardCacheStore.save(OpenAIDashboardCache(
-            accountEmail: "owner@example.com",
-            snapshot: self.makeDashboard(email: "owner@example.com")))
-
-        let restored = CodexBarCLI.loadOpenAIDashboardIfAvailable(
-            usage: self.makeUsage(email: "owner@example.com"),
-            sourceLabel: "openai-web",
-            context: context,
-            now: Date(timeIntervalSince1970: 2000))
-
-        #expect(restored == nil)
-        #expect(OpenAIDashboardCacheStore.load() == nil)
-    }
-
-    @Test
-    func `cached dashboard ignores cached account email equality when authority rejects`() throws {
-        OpenAIDashboardCacheStore.clear()
-        defer { OpenAIDashboardCacheStore.clear() }
-
-        let authHome = try self.makeAuthHome(
-            email: "owner@example.com",
-            accountId: "acct-owner")
-        defer { try? FileManager.default.removeItem(at: authHome) }
-
-        let context = self.makeContext(
-            authHome: authHome,
-            knownOwners: [
-                CodexDashboardKnownOwnerCandidate(
-                    identity: .providerAccount(id: "acct-other"),
-                    normalizedEmail: "owner@example.com"),
-            ])
-        OpenAIDashboardCacheStore.save(OpenAIDashboardCache(
-            accountEmail: "owner@example.com",
-            snapshot: self.makeDashboard(email: "owner@example.com")))
-
-        let restored = CodexBarCLI.loadOpenAIDashboardIfAvailable(
-            usage: self.makeUsage(email: "owner@example.com"),
-            sourceLabel: "codex-cli",
-            context: context,
-            now: Date(timeIntervalSince1970: 2000))
-
-        #expect(restored == nil)
-        #expect(OpenAIDashboardCacheStore.load() == nil)
+        init(
+            _ name: String,
+            auth: (String?, String?)? = nil,
+            owners: [(String, String)],
+            cachedEmail: String,
+            dashboardEmail: String,
+            usageEmail: String?,
+            source: String = "codex-cli",
+            restores: Bool = false)
+        {
+            self.testDescription = name
+            self.auth = auth
+            self.owners = owners
+            self.cachedEmail = cachedEmail
+            self.dashboardEmail = dashboardEmail
+            self.usageEmail = usageEmail
+            self.source = source
+            self.restores = restores
+        }
     }
 
     @Test(arguments: [

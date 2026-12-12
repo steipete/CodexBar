@@ -35,7 +35,6 @@ enum CodexThreadCatalogFailure: Sendable, Equatable {
 
 struct CodexThreadCatalogReadResult: Sendable {
     let catalog: CodexThreadCatalog
-    let databaseURL: URL
     let completeness: CodexThreadCatalogCompleteness
 
     var isComplete: Bool {
@@ -68,7 +67,6 @@ enum CodexThreadCatalogReader {
         guard FileManager.default.fileExists(atPath: url.path) else {
             return CodexThreadCatalogReadResult(
                 catalog: .empty,
-                databaseURL: url,
                 completeness: .unavailable(.missing))
         }
 
@@ -82,7 +80,6 @@ enum CodexThreadCatalogReader {
             sqlite3_close(db)
             return CodexThreadCatalogReadResult(
                 catalog: .empty,
-                databaseURL: url,
                 completeness: .unavailable(failure))
         }
         defer { sqlite3_close(db) }
@@ -96,13 +93,11 @@ enum CodexThreadCatalogReader {
                 : code == SQLITE_CORRUPT || code == SQLITE_NOTADB ? .corrupt : .unreadable
             return CodexThreadCatalogReadResult(
                 catalog: .empty,
-                databaseURL: url,
                 completeness: .unavailable(failure))
         }
         guard hasThreadsTable else {
             return CodexThreadCatalogReadResult(
                 catalog: .empty,
-                databaseURL: url,
                 completeness: .unavailable(.incompatible))
         }
         guard let entries = self.readEntries(db) else {
@@ -112,7 +107,6 @@ enum CodexThreadCatalogReader {
                 : code == SQLITE_CORRUPT || code == SQLITE_NOTADB ? .corrupt : .unreadable
             return CodexThreadCatalogReadResult(
                 catalog: .empty,
-                databaseURL: url,
                 completeness: .unavailable(failure))
         }
         let fingerprint = self.fingerprint(databaseURL: url, db: db)
@@ -122,11 +116,10 @@ enum CodexThreadCatalogReader {
                 (URL(fileURLWithPath: $0.rolloutPath).standardizedFileURL.path, $0)
             }),
             fingerprint: fingerprint)
-        return CodexThreadCatalogReadResult(catalog: catalog, databaseURL: url, completeness: .complete)
+        return CodexThreadCatalogReadResult(catalog: catalog, completeness: .complete)
         #else
         return CodexThreadCatalogReadResult(
             catalog: .empty,
-            databaseURL: url,
             completeness: .unavailable(.incompatible))
         #endif
     }

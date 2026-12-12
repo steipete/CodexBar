@@ -1,10 +1,33 @@
-import CodexBarCore
 import Foundation
 import SwiftUI
 import Testing
 @testable import CodexBar
+@testable import CodexBarCore
 
 struct MenuBarPercentWindowPreferenceTests {
+    @Test
+    func `Antigravity picker names cadences instead of promising a model family`() throws {
+        let json = antigravityQuotaSummaryJSON(
+            geminiSession: 1, geminiWeekly: 0.91, claudeSession: 0.88, claudeWeekly: 0.89)
+        let snapshot = try AntigravityStatusProbe.parseQuotaSummaryResponse(Data(json.utf8)).toUsageSnapshot()
+        #expect(MenuBarPercentWindowPreference.session.label(for: .antigravity, snapshot: snapshot) == L("Session"))
+        #expect(MenuBarPercentWindowPreference.weekly.label(for: .antigravity, snapshot: snapshot) == L("Weekly"))
+        let windows = MenuBarLayoutSemanticWindowResolver.windows(provider: .antigravity, snapshot: snapshot)
+        #expect(windows.session?.remainingPercent.rounded() == 88)
+        #expect(windows.weekly?.remainingPercent.rounded() == 89)
+        let named = MenuBarLayoutNamedExtra.windows(provider: .antigravity, snapshot: snapshot)
+        #expect(named.first { $0.id == "antigravity-quota-summary-gemini-5h" }?.window.remainingPercent == 100)
+        #expect(named.first { $0.id == "antigravity-quota-summary-gemini-weekly" }?.window.remainingPercent == 91)
+        let layout = MenuBarLayout(lines: [
+            [.percent(window: .session), .windowResetCountdown(window: .session)],
+            [.percent(window: .weekly), .windowResetCountdown(window: .weekly)],
+        ])
+        #expect(MenuBarPercentWindowPreference.session.applied(to: layout).lines == [
+            [.percent(window: .session), .windowResetCountdown(window: .session)],
+            [.percent(window: .session), .windowResetCountdown(window: .weekly)],
+        ])
+    }
+
     @Test
     func `opencode monthly is available in both percentage controls before data arrives`() {
         #expect(MenuBarPercentWindowPreference.available(for: .opencodego)

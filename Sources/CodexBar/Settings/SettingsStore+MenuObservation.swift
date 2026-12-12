@@ -4,6 +4,7 @@ extension SettingsStore {
     var menuObservationToken: Int {
         _ = self.providerOrder
         _ = self.providerEnablement
+        _ = self.providersSortedByWeeklyReset
         _ = self.refreshFrequency
         _ = self.adaptiveActivityScanConsent
         _ = self.launchAtLogin
@@ -114,7 +115,7 @@ extension SettingsStore {
         _ = self.mergedOverviewLayout
         _ = self.mergedOverviewAllAccounts
         _ = self.switcherShowsIcons
-        _ = self.mergeIconsStacked
+        _ = self.mergedIconDisplayStyle
         _ = self.mergeIconStackedTopProviderRaw
         _ = self.mergeIconStackedBottomProviderRaw
         _ = self.mergedOverviewSelectedProviders

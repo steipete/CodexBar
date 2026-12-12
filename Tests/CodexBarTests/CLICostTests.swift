@@ -7,18 +7,18 @@ import Testing
 struct CLICostTests {
     @Test
     func `cost json shortcut does not enable json logs`() throws {
-        let signature = CodexBarCLI._costSignatureForTesting()
+        let signature = CommandSignature.describe(CostOptions()).flattened()
         let parser = CommandParser(signature: signature)
         let parsed = try parser.parse(arguments: ["--json"])
 
         #expect(parsed.flags.contains("jsonShortcut"))
         #expect(!parsed.flags.contains("jsonOutput"))
-        #expect(CodexBarCLI._decodeFormatForTesting(from: parsed) == .json)
+        #expect(CLIOutputPreferences.from(values: parsed).format == .json)
     }
 
     @Test
     func `provider native only excludes pi and OMP session mirrors`() throws {
-        let parser = CommandParser(signature: CodexBarCLI._costSignatureForTesting())
+        let parser = CommandParser(signature: CommandSignature.describe(CostOptions()).flattened())
 
         let defaultValues = try parser.parse(arguments: [])
         #expect(CodexBarCLI.decodeCostIncludePiSessions(from: defaultValues))
@@ -29,7 +29,7 @@ struct CLICostTests {
 
     @Test
     func `Claude breakdown is explicit opt in`() throws {
-        let parser = CommandParser(signature: CodexBarCLI._costSignatureForTesting())
+        let parser = CommandParser(signature: CommandSignature.describe(CostOptions()).flattened())
 
         let defaultValues = try parser.parse(arguments: [])
         #expect(!defaultValues.flags.contains("breakdown"))
@@ -40,7 +40,7 @@ struct CLICostTests {
 
     @Test
     func `OpenCode Go text breakdown preserves unknown costs and model tokens`() {
-        let snapshot = CostUsageTokenSnapshot(
+        let snapshot = Self.snapshot(
             sessionTokens: 125,
             sessionCostUSD: nil,
             last30DaysTokens: 125,
@@ -53,8 +53,7 @@ struct CLICostTests {
                 totalTokens: 125,
                 costUSD: nil,
                 modelsUsed: ["fixture-model"],
-                modelBreakdowns: [.init(modelName: "fixture-model", costUSD: nil, totalTokens: 125)])],
-            updatedAt: Date(timeIntervalSince1970: 0))
+                modelBreakdowns: [.init(modelName: "fixture-model", costUSD: nil, totalTokens: 125)])])
         let output = CodexBarCLI.renderCostText(
             provider: .opencodego, snapshot: snapshot, useColor: false, includeBreakdown: true)
         #expect(output.hasPrefix("OpenCode Go Cost (API-rate estimate)\n"))
@@ -67,16 +66,16 @@ struct CLICostTests {
 
     @Test
     func `parses session group by and keeps project parsing`() throws {
-        let parser = CommandParser(signature: CodexBarCLI._costSignatureForTesting())
+        let parser = CommandParser(signature: CommandSignature.describe(CostOptions()).flattened())
 
         let sessionValues = try parser.parse(arguments: ["--group-by", "session"])
-        #expect(CodexBarCLI._decodeCostGroupByForTesting(from: sessionValues) == .session)
+        #expect(CodexBarCLI.decodeCostGroupBy(from: sessionValues) == .session)
 
         let projectValues = try parser.parse(arguments: ["--group-by", "project"])
-        #expect(CodexBarCLI._decodeCostGroupByForTesting(from: projectValues) == .project)
+        #expect(CodexBarCLI.decodeCostGroupBy(from: projectValues) == .project)
 
         let defaultValues = try parser.parse(arguments: [])
-        #expect(CodexBarCLI._decodeCostGroupByForTesting(from: defaultValues) == .none)
+        #expect(CodexBarCLI.decodeCostGroupBy(from: defaultValues) == .none)
     }
 
     @Test
@@ -183,14 +182,7 @@ struct CLICostTests {
 extension CLICostTests {
     @Test
     func `session grouping falls back for unsupported providers`() {
-        let snap = CostUsageTokenSnapshot(
-            sessionTokens: 1200,
-            sessionCostUSD: 1.25,
-            last30DaysTokens: 9000,
-            last30DaysCostUSD: 9.99,
-            historyDays: 30,
-            daily: [],
-            updatedAt: Date(timeIntervalSince1970: 0))
+        let snap = Self.snapshot()
         let output = CodexBarCLI.renderCostText(
             provider: .vertexai, snapshot: snap, groupBy: .session, useColor: false)
 
@@ -201,15 +193,9 @@ extension CLICostTests {
     @Test
     func `renders codex session grouped cost text`() {
         let sessionDate = Date(timeIntervalSince1970: 1_750_000_000)
-        let snap = CostUsageTokenSnapshot(
-            sessionTokens: 1200,
-            sessionCostUSD: 1.25,
-            last30DaysTokens: 9000,
-            last30DaysCostUSD: 9.99,
-            historyDays: 30,
-            daily: [],
+        let snap = Self.snapshot(
             sessions: [
-                CostUsageSessionBreakdown(
+                Self.session(
                     sessionID: "abcd12345678abcd12345678abcd12345678",
                     lastActivity: sessionDate,
                     inputTokens: 1_600_000,
@@ -224,8 +210,7 @@ extension CLICostTests {
                             costUSD: 4.21,
                             totalTokens: 1_800_000),
                     ]),
-            ],
-            updatedAt: Date(timeIntervalSince1970: 0))
+            ])
         let output = CodexBarCLI.renderCostText(provider: .codex, snapshot: snap, groupBy: .session, useColor: false)
             .replacingOccurrences(of: "\u{00A0}", with: " ")
             .replacingOccurrences(of: "$ ", with: "$")
@@ -239,36 +224,18 @@ extension CLICostTests {
 
     @Test
     func `session rows preserve snapshot ordering`() throws {
-        let snap = CostUsageTokenSnapshot(
-            sessionTokens: 1200,
-            sessionCostUSD: 1.25,
-            last30DaysTokens: 9000,
-            last30DaysCostUSD: 9.99,
-            historyDays: 30,
-            daily: [],
+        let snap = Self.snapshot(
             sessions: [
-                CostUsageSessionBreakdown(
+                Self.session(
                     sessionID: "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
-                    lastActivity: Date(timeIntervalSince1970: 1_750_000_000),
-                    inputTokens: nil,
-                    cachedInputTokens: nil,
-                    outputTokens: nil,
                     totalTokens: 100,
-                    requestCount: nil,
-                    costUSD: 1.0,
-                    modelBreakdowns: []),
-                CostUsageSessionBreakdown(
+                    costUSD: 1.0),
+                Self.session(
                     sessionID: "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb",
                     lastActivity: Date(timeIntervalSince1970: 1_751_000_000),
-                    inputTokens: nil,
-                    cachedInputTokens: nil,
-                    outputTokens: nil,
                     totalTokens: 200,
-                    requestCount: nil,
-                    costUSD: 2.0,
-                    modelBreakdowns: []),
-            ],
-            updatedAt: Date(timeIntervalSince1970: 0))
+                    costUSD: 2.0),
+            ])
         let output = CodexBarCLI.renderCostText(provider: .codex, snapshot: snap, groupBy: .session, useColor: false)
 
         let first = try #require(output.range(of: "Session aaaa...aaaaaaaa"))
@@ -278,26 +245,17 @@ extension CLICostTests {
 
     @Test
     func `session with unknown cost renders dash not zero`() {
-        let snap = CostUsageTokenSnapshot(
-            sessionTokens: 1200,
+        let snap = Self.snapshot(
             sessionCostUSD: nil,
-            last30DaysTokens: 9000,
             last30DaysCostUSD: nil,
-            historyDays: 30,
-            daily: [],
             sessions: [
-                CostUsageSessionBreakdown(
+                Self.session(
                     sessionID: "abcd12345678abcd12345678abcd12345678",
-                    lastActivity: Date(timeIntervalSince1970: 1_750_000_000),
                     inputTokens: 800_000,
-                    cachedInputTokens: nil,
                     outputTokens: 20000,
                     totalTokens: 820_000,
-                    requestCount: 19,
-                    costUSD: nil,
-                    modelBreakdowns: []),
-            ],
-            updatedAt: Date(timeIntervalSince1970: 0))
+                    requestCount: 19),
+            ])
         let output = CodexBarCLI.renderCostText(provider: .codex, snapshot: snap, groupBy: .session, useColor: false)
             .replacingOccurrences(of: "\u{00A0}", with: " ")
             .replacingOccurrences(of: "$ ", with: "$")
@@ -309,26 +267,12 @@ extension CLICostTests {
 
     @Test
     func `session with partial data renders compactly`() {
-        let snap = CostUsageTokenSnapshot(
-            sessionTokens: 1200,
-            sessionCostUSD: 1.25,
-            last30DaysTokens: 9000,
-            last30DaysCostUSD: 9.99,
-            historyDays: 30,
-            daily: [],
+        let snap = Self.snapshot(
             sessions: [
-                CostUsageSessionBreakdown(
+                Self.session(
                     sessionID: "efgh87654321efgh87654321efgh87654321",
-                    lastActivity: Date(timeIntervalSince1970: 1_750_000_000),
-                    inputTokens: nil,
-                    cachedInputTokens: nil,
-                    outputTokens: nil,
-                    totalTokens: nil,
-                    requestCount: nil,
-                    costUSD: 2.17,
-                    modelBreakdowns: []),
-            ],
-            updatedAt: Date(timeIntervalSince1970: 0))
+                    costUSD: 2.17),
+            ])
         let output = CodexBarCLI.renderCostText(provider: .codex, snapshot: snap, groupBy: .session, useColor: false)
             .replacingOccurrences(of: "\u{00A0}", with: " ")
             .replacingOccurrences(of: "$ ", with: "$")
@@ -342,27 +286,17 @@ extension CLICostTests {
     @Test
     func `session model label stays compact for multiple models`() {
         let sessions = [
-            CostUsageSessionBreakdown(
+            Self.session(
                 sessionID: "abcd12345678abcd12345678abcd12345678",
-                lastActivity: Date(timeIntervalSince1970: 1_750_000_000),
-                inputTokens: nil,
-                cachedInputTokens: nil,
-                outputTokens: nil,
                 totalTokens: 100,
-                requestCount: nil,
                 costUSD: 1.0,
                 modelBreakdowns: [
                     CostUsageDailyReport.ModelBreakdown(modelName: "gpt-5.4", costUSD: 0.5, totalTokens: 50),
                     CostUsageDailyReport.ModelBreakdown(modelName: "gpt-5.2-codex", costUSD: 0.5, totalTokens: 50),
                 ]),
-            CostUsageSessionBreakdown(
+            Self.session(
                 sessionID: "efgh87654321efgh87654321efgh87654321",
-                lastActivity: Date(timeIntervalSince1970: 1_750_000_000),
-                inputTokens: nil,
-                cachedInputTokens: nil,
-                outputTokens: nil,
                 totalTokens: 150,
-                requestCount: nil,
                 costUSD: 1.5,
                 modelBreakdowns: [
                     CostUsageDailyReport.ModelBreakdown(modelName: "gpt-5.4", costUSD: 0.5, totalTokens: 50),
@@ -373,15 +307,8 @@ extension CLICostTests {
                         totalTokens: 50),
                 ]),
         ]
-        let snap = CostUsageTokenSnapshot(
-            sessionTokens: 1200,
-            sessionCostUSD: 1.25,
-            last30DaysTokens: 9000,
-            last30DaysCostUSD: 9.99,
-            historyDays: 30,
-            daily: [],
-            sessions: sessions,
-            updatedAt: Date(timeIntervalSince1970: 0))
+        let snap = Self.snapshot(
+            sessions: sessions)
         let output = CodexBarCLI.renderCostText(provider: .codex, snapshot: snap, groupBy: .session, useColor: false)
 
         #expect(output.contains("gpt-5.4 +1 model · "))
@@ -391,14 +318,7 @@ extension CLICostTests {
 
     @Test
     func `session grouping with no sessions renders empty state`() {
-        let snap = CostUsageTokenSnapshot(
-            sessionTokens: 1200,
-            sessionCostUSD: 1.25,
-            last30DaysTokens: 9000,
-            last30DaysCostUSD: 9.99,
-            historyDays: 30,
-            daily: [],
-            updatedAt: Date(timeIntervalSince1970: 0))
+        let snap = Self.snapshot()
         let output = CodexBarCLI.renderCostText(provider: .codex, snapshot: snap, groupBy: .session, useColor: false)
 
         #expect(output.contains("Conversations (Last 30 days):\n—\n"))
@@ -407,15 +327,8 @@ extension CLICostTests {
 
     @Test
     func `session grouping labels incomplete history during catch up`() {
-        let snap = CostUsageTokenSnapshot(
-            sessionTokens: 1200,
-            sessionCostUSD: 1.25,
-            last30DaysTokens: 9000,
-            last30DaysCostUSD: 9.99,
-            historyDays: 30,
-            historyCoverageIsEstablished: false,
-            daily: [],
-            updatedAt: Date(timeIntervalSince1970: 0))
+        let snap = Self.snapshot(
+            historyCoverageIsEstablished: false)
         let output = CodexBarCLI.renderCostText(provider: .codex, snapshot: snap, groupBy: .session, useColor: false)
 
         #expect(output.contains("Conversation history is incomplete while the local scan catches up."))
@@ -424,27 +337,15 @@ extension CLICostTests {
 
     @Test
     func `session grouping labels partial history during catch up`() {
-        let snap = CostUsageTokenSnapshot(
-            sessionTokens: 1200,
-            sessionCostUSD: 1.25,
-            last30DaysTokens: 9000,
-            last30DaysCostUSD: 9.99,
-            historyDays: 30,
+        let snap = Self.snapshot(
             historyCoverageIsEstablished: false,
-            daily: [],
             sessions: [
-                CostUsageSessionBreakdown(
+                Self.session(
                     sessionID: "abcd12345678abcd12345678abcd12345678",
-                    lastActivity: Date(timeIntervalSince1970: 1_750_000_000),
-                    inputTokens: nil,
-                    cachedInputTokens: nil,
-                    outputTokens: nil,
                     totalTokens: 100,
                     requestCount: 2,
-                    costUSD: 0.04,
-                    modelBreakdowns: []),
-            ],
-            updatedAt: Date(timeIntervalSince1970: 0))
+                    costUSD: 0.04),
+            ])
         let output = CodexBarCLI.renderCostText(provider: .codex, snapshot: snap, groupBy: .session, useColor: false)
 
         #expect(output.contains("Conversation history is incomplete while the local scan catches up."))
@@ -453,23 +354,19 @@ extension CLICostTests {
 
     @Test
     func `session grouping does not change cost JSON payload`() throws {
-        let snapshot = CostUsageTokenSnapshot(
+        let snapshot = Self.snapshot(
             sessionTokens: 10,
             sessionCostUSD: 0.01,
             last30DaysTokens: 40,
             last30DaysCostUSD: 0.04,
-            daily: [],
             sessions: [
-                CostUsageSessionBreakdown(
+                Self.session(
                     sessionID: "abcd12345678abcd12345678abcd12345678",
-                    lastActivity: Date(timeIntervalSince1970: 1_750_000_000),
                     inputTokens: 30,
-                    cachedInputTokens: nil,
                     outputTokens: 10,
                     totalTokens: 40,
                     requestCount: 2,
-                    costUSD: 0.04,
-                    modelBreakdowns: []),
+                    costUSD: 0.04),
             ],
             updatedAt: Date(timeIntervalSince1970: 1_700_000_000))
         let payload = CodexBarCLI.makeCostPayload(provider: .codex, snapshot: snapshot, error: nil)
@@ -492,14 +389,10 @@ extension CLICostTests {
         sessionText: String,
         historyText: String)
     {
-        let snap = CostUsageTokenSnapshot(
+        let snap = Self.snapshot(
             sessionTokens: sessionTokens,
-            sessionCostUSD: 1.25,
             last30DaysTokens: historyTokens,
-            last30DaysCostUSD: 9.99,
-            historyDays: 90,
-            daily: [],
-            updatedAt: Date(timeIntervalSince1970: 0))
+            historyDays: 90)
 
         let output = CodexBarCLI.renderCostText(provider: .claude, snapshot: snap, useColor: false)
             .replacingOccurrences(of: "\u{00A0}", with: " ")
@@ -514,13 +407,7 @@ extension CLICostTests {
 
     @Test
     func `renders codex project grouped cost text`() {
-        let snap = CostUsageTokenSnapshot(
-            sessionTokens: 1200,
-            sessionCostUSD: 1.25,
-            last30DaysTokens: 9000,
-            last30DaysCostUSD: 9.99,
-            historyDays: 30,
-            daily: [],
+        let snap = Self.snapshot(
             projects: [
                 CostUsageProjectBreakdown(
                     name: "client-a",
@@ -552,8 +439,7 @@ extension CLICostTests {
                     totalCostUSD: 2.49,
                     daily: [],
                     modelBreakdowns: nil),
-            ],
-            updatedAt: Date(timeIntervalSince1970: 0))
+            ])
 
         let output = CodexBarCLI.renderCostText(
             provider: .codex,
@@ -634,13 +520,12 @@ extension CLICostTests {
     @Test
     func `cost JSON exposes history coverage as a boolean`() throws {
         for coverage in [false, true] {
-            let snapshot = CostUsageTokenSnapshot(
+            let snapshot = Self.snapshot(
                 sessionTokens: 10,
                 sessionCostUSD: 0.01,
                 last30DaysTokens: 40,
                 last30DaysCostUSD: 0.04,
                 historyCoverageIsEstablished: coverage,
-                daily: [],
                 updatedAt: Date(timeIntervalSince1970: 1_700_000_000))
             let payload = CodexBarCLI.makeCostPayload(provider: .codex, snapshot: snapshot, error: nil)
             let data = try JSONEncoder().encode(payload)
@@ -653,7 +538,7 @@ extension CLICostTests {
 
     @Test
     func `codex cost payload includes project rollups`() throws {
-        let snapshot = CostUsageTokenSnapshot(
+        let snapshot = Self.snapshot(
             sessionTokens: 10,
             sessionCostUSD: 0.01,
             last30DaysTokens: 40,
@@ -874,15 +759,9 @@ extension CLICostTests {
     @Test
     func `renders claude session grouped cost text`() {
         let sessionDate = Date(timeIntervalSince1970: 1_750_000_000)
-        let snap = CostUsageTokenSnapshot(
-            sessionTokens: 1200,
-            sessionCostUSD: 1.25,
-            last30DaysTokens: 9000,
-            last30DaysCostUSD: 9.99,
-            historyDays: 30,
-            daily: [],
+        let snap = Self.snapshot(
             sessions: [
-                CostUsageSessionBreakdown(
+                Self.session(
                     sessionID: "0f1e2d3c-4b5a-4968-8776-a5b4c3d2e1f0",
                     lastActivity: sessionDate,
                     inputTokens: 1_500_000,
@@ -899,8 +778,7 @@ extension CLICostTests {
                     ],
                     projectPath: "/Users/test/projects/alpha",
                     projectName: "alpha"),
-            ],
-            updatedAt: Date(timeIntervalSince1970: 0))
+            ])
         let output = CodexBarCLI.renderCostText(provider: .claude, snapshot: snap, groupBy: .session, useColor: false)
             .replacingOccurrences(of: "\u{00A0}", with: " ")
             .replacingOccurrences(of: "$ ", with: "$")
@@ -930,15 +808,12 @@ extension CLICostTests {
                 totalCostUSD: 0.5,
                 daily: [],
                 modelBreakdowns: nil)])
-        let snap = CostUsageTokenSnapshot(
+        let snap = Self.snapshot(
             sessionTokens: 110,
             sessionCostUSD: 0.5,
             last30DaysTokens: 110,
             last30DaysCostUSD: 0.5,
-            historyDays: 30,
-            daily: [],
-            projects: [project],
-            updatedAt: Date(timeIntervalSince1970: 0))
+            projects: [project])
 
         let claude = CodexBarCLI.makeCostPayload(provider: .claude, snapshot: snap, error: nil)
         let payloadProject = try #require(claude.projects.first)
@@ -948,6 +823,58 @@ extension CLICostTests {
         #expect(payloadProject.totalTokens == 110)
         #expect(payloadProject.sources.map(\.path) == ["/Users/test/projects/alpha"])
         #expect(CodexBarCLI.makeCostPayload(provider: .vertexai, snapshot: snap, error: nil).projects.isEmpty)
+    }
+
+    private static func snapshot(
+        sessionTokens: Int? = 1200,
+        sessionCostUSD: Double? = 1.25,
+        last30DaysTokens: Int? = 9000,
+        last30DaysCostUSD: Double? = 9.99,
+        historyDays: Int = 30,
+        historyCoverageIsEstablished: Bool = true,
+        daily: [CostUsageDailyReport.Entry] = [],
+        projects: [CostUsageProjectBreakdown] = [],
+        sessions: [CostUsageSessionBreakdown] = [],
+        updatedAt: Date = Date(timeIntervalSince1970: 0)) -> CostUsageTokenSnapshot
+    {
+        CostUsageTokenSnapshot(
+            sessionTokens: sessionTokens,
+            sessionCostUSD: sessionCostUSD,
+            last30DaysTokens: last30DaysTokens,
+            last30DaysCostUSD: last30DaysCostUSD,
+            historyDays: historyDays,
+            historyCoverageIsEstablished: historyCoverageIsEstablished,
+            daily: daily,
+            projects: projects,
+            sessions: sessions,
+            updatedAt: updatedAt)
+    }
+
+    private static func session(
+        sessionID: String,
+        lastActivity: Date = Date(timeIntervalSince1970: 1_750_000_000),
+        inputTokens: Int? = nil,
+        cachedInputTokens: Int? = nil,
+        outputTokens: Int? = nil,
+        totalTokens: Int? = nil,
+        requestCount: Int? = nil,
+        costUSD: Double? = nil,
+        modelBreakdowns: [CostUsageDailyReport.ModelBreakdown] = [],
+        projectPath: String? = nil,
+        projectName: String? = nil) -> CostUsageSessionBreakdown
+    {
+        CostUsageSessionBreakdown(
+            sessionID: sessionID,
+            lastActivity: lastActivity,
+            inputTokens: inputTokens,
+            cachedInputTokens: cachedInputTokens,
+            outputTokens: outputTokens,
+            totalTokens: totalTokens,
+            requestCount: requestCount,
+            costUSD: costUSD,
+            modelBreakdowns: modelBreakdowns,
+            projectPath: projectPath,
+            projectName: projectName)
     }
 }
 

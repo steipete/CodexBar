@@ -49,6 +49,62 @@ extension UsageStore {
         }
     }
 
+    nonisolated static func antigravityExtraQuotaSamples(
+        snapshot: UsageSnapshot,
+        capturedAt: Date) -> [PlanUtilizationSeriesSample]
+    {
+        self.antigravityClaudeGPTQuotaSummarySamples(snapshot: snapshot, capturedAt: capturedAt)
+            + self.antigravityQuotaObservationSamples(snapshot: snapshot, capturedAt: capturedAt)
+    }
+
+    nonisolated static func antigravityClaudeGPTQuotaSummarySamples(
+        snapshot: UsageSnapshot,
+        capturedAt: Date) -> [PlanUtilizationSeriesSample]
+    {
+        guard let extraRateWindows = snapshot.extraRateWindows else { return [] }
+        var samplesByName: [PlanUtilizationSeriesName: PlanUtilizationSeriesSample] = [:]
+        for namedWindow in extraRateWindows {
+            guard namedWindow.usageKnown,
+                  AntigravityQuotaFamilyVisibility.knownFamily(
+                      windowID: namedWindow.id,
+                      title: namedWindow.title) == .claudeGPT,
+                  !namedWindow.window.isSyntheticPlaceholder,
+                  namedWindow.window.usedPercent.isFinite,
+                  let rawMinutes = namedWindow.window.windowMinutes
+            else { continue }
+
+            let seriesName: PlanUtilizationSeriesName
+            let canonicalMinutes: Int
+            if PlanUtilizationSeriesName.antigravityClaudeGPTSession.canonicalWindowMinutes(rawMinutes)
+                == self.sessionWindowMinutes
+            {
+                seriesName = .antigravityClaudeGPTSession
+                canonicalMinutes = self.sessionWindowMinutes
+            } else if PlanUtilizationSeriesName.antigravityClaudeGPTWeekly.canonicalWindowMinutes(rawMinutes)
+                == self.weeklyWindowMinutes
+            {
+                seriesName = .antigravityClaudeGPTWeekly
+                canonicalMinutes = self.weeklyWindowMinutes
+            } else {
+                continue
+            }
+
+            if samplesByName[seriesName] == nil {
+                samplesByName[seriesName] = PlanUtilizationSeriesSample(
+                    name: seriesName,
+                    windowMinutes: canonicalMinutes,
+                    entry: PlanUtilizationHistoryEntry(
+                        capturedAt: capturedAt,
+                        usedPercent: min(100, max(0, namedWindow.window.usedPercent)),
+                        resetsAt: namedWindow.window.resetsAt))
+            }
+        }
+        return [
+            samplesByName[.antigravityClaudeGPTSession],
+            samplesByName[.antigravityClaudeGPTWeekly],
+        ].compactMap(\.self)
+    }
+
     private nonisolated static func hasSupportedAntigravityQuotaSummary(_ snapshot: UsageSnapshot) -> Bool {
         snapshot.extraRateWindows?.contains {
             $0.id.hasPrefix("antigravity-quota-summary-") && $0.usageKnown

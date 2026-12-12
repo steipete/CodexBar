@@ -32,6 +32,7 @@ struct ClaudeProviderImplementation: ProviderImplementation {
         _ = settings.claudeSwapShowSingleAccount
         _ = settings.claudeSwapExecutablePath
         _ = settings.claudeSwapSource
+        _ = settings.claudeSwapCostDeclarations
     }
 
     @MainActor
@@ -74,6 +75,58 @@ struct ClaudeProviderImplementation: ProviderImplementation {
     }
 
     @MainActor
+    func settingsDirectoryLists(context: ProviderSettingsContext) -> [ProviderSettingsDirectoryListDescriptor] {
+        guard context.settings.claudeSwapEnabled else { return [] }
+        let accounts = context.store.claudeSwapAccountSnapshots
+        let declaredKeys = context.settings.claudeSwapCostDeclarations.map(\.accountKey)
+        let keys = Array(Set(accounts.compactMap(\.localCostAccountKey) + declaredKeys)).sorted()
+        return keys.enumerated().map { index, key in
+            let label = ClaudeSwapAccountMenuDisplay.costAccountLabel(
+                for: key,
+                ordinal: (declaredKeys.firstIndex(of: key) ?? index) + 1,
+                accounts: accounts,
+                hidePersonalInfo: context.settings.hidePersonalInfo)
+            let binding = Binding<[String]>(get: {
+                context.settings.claudeSwapCostDeclarations.first { $0.accountKey == key }?.configDirectories ?? []
+            }, set: { paths in
+                let declarations = Self.costDeclarations(replacing: key, paths: paths, settings: context.settings)
+                guard paths.isEmpty || ClaudeCostDeclaration.accepts(
+                    declarations, scannedRoots: ClaudeConfigPaths.costProjectsRoots(
+                        environment: context.store.environmentBase)) else { return }
+                context.settings.claudeSwapCostDeclarations = declarations
+            })
+            let symlink = binding.wrappedValue.contains { path in
+                let projects = URL(fileURLWithPath: path).appendingPathComponent("projects").standardizedFileURL
+                return projects.path != projects.resolvingSymlinksInPath().path
+            }
+            return ProviderSettingsDirectoryListDescriptor(
+                id: "claude-cost-" + key,
+                title: L("claude_cost_directories_title", label),
+                subtitle: L("claude_cost_directories_help") + (symlink ? " " + L("claude_cost_symlink") : ""),
+                binding: binding,
+                validationError: { paths in
+                    let declarations = Self.costDeclarations(replacing: key, paths: paths, settings: context.settings)
+                    return ClaudeCostDeclaration.accepts(
+                        declarations, scannedRoots: ClaudeConfigPaths.costProjectsRoots(
+                            environment: context.store.environmentBase)) ? nil : L("claude_cost_directories_invalid")
+                })
+        }
+    }
+
+    @MainActor
+    private static func costDeclarations(
+        replacing key: String, paths: [String], settings: SettingsStore) -> [ClaudeCostDeclaration]
+    {
+        var declarations = settings.claudeSwapCostDeclarations
+        if let index = declarations.firstIndex(where: { $0.accountKey == key }) {
+            if paths.isEmpty { declarations.remove(at: index) } else { declarations[index].configDirectories = paths }
+        } else if !paths.isEmpty {
+            declarations.append(ClaudeCostDeclaration(accountKey: key, configDirectories: paths))
+        }
+        return declarations
+    }
+
+    @MainActor
     func settingsToggles(context: ProviderSettingsContext) -> [ProviderSettingsToggleDescriptor] {
         let subtitle = if context.settings.debugDisableKeychainAccess {
             "Inactive while \"Disable Keychain access\" is enabled in Advanced."
@@ -100,6 +153,17 @@ struct ClaudeProviderImplementation: ProviderImplementation {
             binding: context.binding(\.claudeSwapExecutablePath),
             actions: [],
             isVisible: nil)
+        let claudeSwapSourcePicker = ProviderSettingsPickerDescriptor(
+            id: "claude-swap-source",
+            title: "Source",
+            subtitle: "",
+            binding: context.rawValueBinding(\.claudeSwapSource, fallback: .claudeSwap),
+            // Tool names, not prose: they stay untranslated in every locale.
+            options: ClaudeSwapAccountSource.allCases.map {
+                ProviderSettingsPickerOption(id: $0.rawValue, title: $0.label)
+            },
+            isVisible: { context.settings.claudeSwapEnabled },
+            onChange: nil)
 
         return [
             ProviderSettingsToggleDescriptor(
@@ -173,6 +237,7 @@ struct ClaudeProviderImplementation: ProviderImplementation {
                 statusText: { Self.claudeSwapStatusText(store: context.store, settings: context.settings) },
                 actions: [],
                 inlineFields: [claudeSwapExecutableField],
+                inlinePickers: [claudeSwapSourcePicker],
                 isVisible: nil,
                 isEnabled: nil,
                 onChange: nil,
@@ -264,17 +329,6 @@ struct ClaudeProviderImplementation: ProviderImplementation {
                 options: keychainPromptPolicyOptions,
                 isVisible: nil,
                 isEnabled: { !context.settings.debugDisableKeychainAccess },
-                onChange: nil),
-            ProviderSettingsPickerDescriptor(
-                id: "claude-swap-source",
-                title: "Source",
-                subtitle: "",
-                binding: context.rawValueBinding(\.claudeSwapSource, fallback: .claudeSwap),
-                // Tool names, not prose: they stay untranslated in every locale.
-                options: ClaudeSwapAccountSource.allCases.map {
-                    ProviderSettingsPickerOption(id: $0.rawValue, title: $0.label)
-                },
-                isVisible: { context.settings.claudeSwapEnabled },
                 onChange: nil),
             ProviderCookieSourceUI.picker(
                 id: "claude-cookie-source",

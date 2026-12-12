@@ -494,34 +494,34 @@ final class StatusMenuTokenAccountSwitcherTests: XCTestCase {
         settings.statusChecksEnabled = false
         settings.refreshFrequency = .manual
         settings.multiAccountMenuLayout = .segmented
-        self.enableOnly(.antigravity, settings)
-        settings.addTokenAccount(provider: .antigravity, label: "Primary", token: "p1")
-        settings.addTokenAccount(provider: .antigravity, label: "Secondary", token: "p2")
-        settings.setActiveTokenAccountIndex(0, for: .antigravity)
+        self.enableOnly(.claude, settings)
+        settings.addTokenAccount(provider: .claude, label: "Primary", token: "p1")
+        settings.addTokenAccount(provider: .claude, label: "Secondary", token: "p2")
+        settings.setActiveTokenAccountIndex(0, for: .claude)
 
         let store = UsageStore(
             fetcher: UsageFetcher(),
             browserDetection: BrowserDetection(cacheTTL: 0),
             settings: settings)
-        self.installRotatingProvider(on: store, provider: .antigravity, rotatedToken: "n1")
+        self.installRotatingProvider(on: store, provider: .claude, rotatedToken: "n1")
 
-        await store.refreshProvider(.antigravity)
-        let accountsAfterPrimaryRefresh = settings.tokenAccounts(for: .antigravity)
+        await store.refreshProvider(.claude)
+        let accountsAfterPrimaryRefresh = settings.tokenAccounts(for: .claude)
         XCTAssertEqual(accountsAfterPrimaryRefresh[0].token, "n1")
-        XCTAssertEqual(store.snapshot(for: .antigravity)?.primary?.usedPercent, 37)
+        XCTAssertEqual(store.snapshot(for: .claude)?.primary?.usedPercent, 37)
         XCTAssertEqual(
-            store.accountSnapshots[.antigravity]?.first?.cacheKey,
-            store.tokenAccountSnapshotCacheKey(provider: .antigravity, account: accountsAfterPrimaryRefresh[0]))
+            store.accountSnapshots[.claude]?.first?.cacheKey,
+            store.tokenAccountSnapshotCacheKey(provider: .claude, account: accountsAfterPrimaryRefresh[0]))
 
-        settings.setActiveTokenAccountIndex(1, for: .antigravity)
-        await store.refreshProvider(.antigravity)
-        settings.setActiveTokenAccountIndex(0, for: .antigravity)
+        settings.setActiveTokenAccountIndex(1, for: .claude)
+        await store.refreshProvider(.claude)
+        settings.setActiveTokenAccountIndex(0, for: .claude)
         store.activateCachedTokenAccountSnapshot(
-            provider: .antigravity,
+            provider: .claude,
             accountID: accountsAfterPrimaryRefresh[0].id)
 
-        XCTAssertEqual(store.snapshot(for: .antigravity)?.primary?.usedPercent, 37)
-        XCTAssertEqual(store.accountSnapshots[.antigravity]?.count, 2)
+        XCTAssertEqual(store.snapshot(for: .claude)?.primary?.usedPercent, 37)
+        XCTAssertEqual(store.accountSnapshots[.claude]?.count, 2)
     }
 
     func test_tokenAccountUpdaterDropsWritebackWhenCredentialChangedDuringFetch() async throws {
@@ -530,26 +530,26 @@ final class StatusMenuTokenAccountSwitcherTests: XCTestCase {
         settings.statusChecksEnabled = false
         settings.refreshFrequency = .manual
         settings.multiAccountMenuLayout = .segmented
-        self.enableOnly(.antigravity, settings)
-        settings.addTokenAccount(provider: .antigravity, label: "Primary", token: "p1")
-        settings.setActiveTokenAccountIndex(0, for: .antigravity)
-        let accountID = try XCTUnwrap(settings.tokenAccounts(for: .antigravity).first?.id)
+        self.enableOnly(.claude, settings)
+        settings.addTokenAccount(provider: .claude, label: "Primary", token: "p1")
+        settings.setActiveTokenAccountIndex(0, for: .claude)
+        let accountID = try XCTUnwrap(settings.tokenAccounts(for: .claude).first?.id)
 
         let store = UsageStore(
             fetcher: UsageFetcher(),
             browserDetection: BrowserDetection(cacheTTL: 0),
             settings: settings)
-        self.installRotatingProvider(on: store, provider: .antigravity, rotatedToken: "n1") {
+        self.installRotatingProvider(on: store, provider: .claude, rotatedToken: "n1") {
             // Simulate the user re-authorizing the account while a fetch is in flight.
             await MainActor.run {
-                settings.updateTokenAccount(provider: .antigravity, accountID: accountID, token: "edited-mid-run")
+                settings.updateTokenAccount(provider: .claude, accountID: accountID, token: "edited-mid-run")
             }
         }
 
-        await store.refreshProvider(.antigravity)
+        await store.refreshProvider(.claude)
 
         // The writeback must not clobber the credential saved during the fetch.
-        XCTAssertEqual(settings.tokenAccounts(for: .antigravity).first?.token, "edited-mid-run")
+        XCTAssertEqual(settings.tokenAccounts(for: .claude).first?.token, "edited-mid-run")
     }
 
     func test_tokenAccountSwitchDefersOpenMenuRebuildUntilAfterSwitcherAction() async throws {

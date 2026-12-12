@@ -14,14 +14,6 @@ struct CodexProviderImplementation: ProviderImplementation {
     }
 
     @MainActor
-    func observeSettings(_ settings: SettingsStore) {
-        _ = settings.codexUsageDataSource
-        _ = settings.codexCookieSource
-        _ = settings.codexCookieHeader
-        _ = settings.codexExternalOAuthSourcesAllowed
-    }
-
-    @MainActor
     func settingsSnapshot(context: ProviderSettingsSnapshotContext) -> ProviderSettingsSnapshotContribution? {
         .codex(context.settings.codexSettingsSnapshot(
             tokenOverride: context.tokenOverride,
