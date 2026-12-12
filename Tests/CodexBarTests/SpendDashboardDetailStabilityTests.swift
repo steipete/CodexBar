@@ -107,7 +107,7 @@ struct SpendDashboardDetailStabilityTests {
             historyScanIsPartial: true,
             daily: [marker] + next.snapshot.daily,
             updatedAt: Self.now)
-            .markingSettledMissingParentGap(true)
+        next.snapshot.hasSettledMissingParentGap = true
         let controller = try await Self.refreshed(old: Self.input(cost: 8, details: true), next: next)
         let group = try #require(controller.model.groups.first)
         #expect(group.totalCost == 9)

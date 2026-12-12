@@ -111,28 +111,15 @@ struct UserPluginQuotaPresentationTests {
             snapshot: snapshot(nil, nil, nil), showUsed: true) == nil)
     }
 
-    @Test
-    func `remaining mode aligns plugin label and bar`() {
+    @Test(arguments: [(false, 96.0, "96% left"), (true, 4.0, "4% used")])
+    func `plugin label and bar follow the fill mode`(showUsed: Bool, percent: Double, text: String) {
         let presentation = UserPluginQuotaPresentation.make(
             title: "Primary",
             window: RateWindow(usedPercent: 4, windowMinutes: nil, resetsAt: nil, resetDescription: nil),
-            showUsed: false,
+            showUsed: showUsed,
             resetStyle: .countdown)
-
-        #expect(presentation.percent == 96)
-        #expect(presentation.text == "96% left")
-    }
-
-    @Test
-    func `used mode aligns plugin label and bar`() {
-        let presentation = UserPluginQuotaPresentation.make(
-            title: "Primary",
-            window: RateWindow(usedPercent: 4, windowMinutes: nil, resetsAt: nil, resetDescription: nil),
-            showUsed: true,
-            resetStyle: .countdown)
-
-        #expect(presentation.percent == 4)
-        #expect(presentation.text == "4% used")
+        #expect(presentation.percent == percent)
+        #expect(presentation.text == text)
     }
 
     @Test
@@ -182,33 +169,16 @@ struct UserPluginQuotaPresentationTests {
     @MainActor
     @Test
     func `plugin height fingerprint includes rendered titles and reset text`() {
-        let first = UsageSnapshot(
-            primary: RateWindow(
-                usedPercent: 20,
-                windowMinutes: nil,
-                resetsAt: nil,
-                resetDescription: "tomorrow",
-                title: "Requests"),
-            secondary: nil,
-            updatedAt: .distantPast)
-        let second = UsageSnapshot(
-            primary: RateWindow(
-                usedPercent: 20,
-                windowMinutes: nil,
-                resetsAt: nil,
-                resetDescription: "tomorrow",
-                title: "A longer allowance title"),
-            secondary: nil,
-            updatedAt: .distantPast)
-        let third = UsageSnapshot(
-            primary: RateWindow(
-                usedPercent: 20,
-                windowMinutes: nil,
-                resetsAt: nil,
-                resetDescription: "on Monday",
-                title: "Requests"),
-            secondary: nil,
-            updatedAt: .distantPast)
+        func snapshot(title: String = "Requests", reset: String = "tomorrow") -> UsageSnapshot {
+            UsageSnapshot(
+                primary: RateWindow(
+                    usedPercent: 20, windowMinutes: nil, resetsAt: nil, resetDescription: reset, title: title),
+                secondary: nil,
+                updatedAt: .distantPast)
+        }
+        let first = snapshot()
+        let second = snapshot(title: "A longer allowance title")
+        let third = snapshot(reset: "on Monday")
         let fingerprint = UserPluginMenuCardView.fingerprint(snapshot: first, error: nil, resetStyle: .countdown)
         #expect(fingerprint != UserPluginMenuCardView.fingerprint(snapshot: second, error: nil, resetStyle: .countdown))
         #expect(fingerprint != UserPluginMenuCardView.fingerprint(snapshot: third, error: nil, resetStyle: .countdown))

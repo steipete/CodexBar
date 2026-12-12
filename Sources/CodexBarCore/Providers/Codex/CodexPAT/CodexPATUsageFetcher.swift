@@ -22,21 +22,10 @@ enum CodexPATUsageFetcher {
     static func fetchUsage(
         credentials: CodexPATCredentials,
         cliVersion: String?,
-        env: [String: String] = ProcessInfo.processInfo.environment) async throws -> CodexPATUsageFetch
-    {
-        try await self.fetchUsage(
-            credentials: credentials,
-            cliVersion: cliVersion,
-            env: env,
-            session: CodexAuthenticatedHTTPTransport.current)
-    }
-
-    static func fetchUsage(
-        credentials: CodexPATCredentials,
-        cliVersion: String?,
         env: [String: String] = ProcessInfo.processInfo.environment,
-        session transport: any ProviderHTTPTransport) async throws -> CodexPATUsageFetch
+        session transport: (any ProviderHTTPTransport)? = nil) async throws -> CodexPATUsageFetch
     {
+        let transport = transport ?? CodexAuthenticatedHTTPTransport.current
         let userAgent = CodexCLIUserAgent.make(cliVersion: cliVersion)
         let whoami = try await self.fetchWhoami(
             token: credentials.token,
@@ -65,12 +54,9 @@ enum CodexPATUsageFetcher {
         request.httpMethod = "GET"
         Self.applyPATHeaders(to: &request, token: token, userAgent: userAgent)
 
-        let data = try await CodexAuthenticatedHTTPTransport.perform(request: request, transport: transport)
-        do {
-            return try JSONDecoder().decode(WhoamiResponse.self, from: data).model
-        } catch {
-            throw CodexOAuthFetchError.invalidResponse
-        }
+        let response: WhoamiResponse = try await CodexAuthenticatedHTTPTransport.decode(
+            request: request, transport: transport)
+        return response.model
     }
 
     private static func fetchUsage(
@@ -90,12 +76,7 @@ enum CodexPATUsageFetcher {
             request.setValue(accountId, forHTTPHeaderField: "ChatGPT-Account-Id")
         }
 
-        let data = try await CodexAuthenticatedHTTPTransport.perform(request: request, transport: transport)
-        do {
-            return try JSONDecoder().decode(CodexUsageResponse.self, from: data)
-        } catch {
-            throw CodexOAuthFetchError.invalidResponse
-        }
+        return try await CodexAuthenticatedHTTPTransport.decode(request: request, transport: transport)
     }
 
     private static func applyPATHeaders(

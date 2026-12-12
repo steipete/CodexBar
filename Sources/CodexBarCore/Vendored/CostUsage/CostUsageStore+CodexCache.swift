@@ -321,25 +321,6 @@ extension CostUsageStore {
 // MARK: - Cache conversion
 
 extension CostUsageStore {
-    private struct StoredFileDetails: Codable {
-        var lastTotals: CostUsageCodexTotals?
-        var projectPath: String?
-        var canonicalProjectPath: String?
-        var costCacheComplete: Bool?
-        var session: CostUsageCodexSessionMetadata?
-        var workspaceFingerprint: String?
-        var hasRows: Bool
-        var hasTurnIDs: Bool
-        var hasTokenSnapshots: Bool
-        var hasSeenRawTotals: Bool
-        var divergentTotals: Bool?
-        var interleavedTotals: Bool?
-        var parserRevision: Int?
-        var hasExactUsageRowIndex: Bool?
-        var forkAccountingState: CostUsageScanner.CodexForkAccountingState?
-        var requestLedgerState: CostUsageScanner.CodexRequestLedgerState?
-    }
-
     private struct StoredPriorityState: Codable {
         var turnKeys: [String: String]?
         var turnIDsByDay: [String: [String]]?
@@ -407,6 +388,19 @@ extension CostUsageStore {
         var validatedCurrentSnapshot = false
     }
 
+    private static func configuredCodexCacheDecoder(
+        _ mode: CodexRequestLedgerDecodeMode,
+        recorder: CostUsageStoreReadWorkRecorder?,
+        makeDecoder: () -> JSONDecoder) -> JSONDecoder
+    {
+        let decoder = makeDecoder()
+        decoder.userInfo[StoredFileDetails.requestLedgerDecodeModeKey] = mode
+        if let recorder {
+            decoder.userInfo[StoredFileDetails.readWorkRecorderKey] = recorder
+        }
+        return decoder
+    }
+
     static func decodeCodexCache(
         from snapshot: CostUsageStoreSnapshot,
         recorder: CostUsageStoreReadWorkRecorder?,
@@ -414,11 +408,12 @@ extension CostUsageStore {
         tokenSnapshotsLoaded: Bool = true,
         unloadedTokenSnapshotPathRecorder: ((String) -> Void)? = nil,
         decodedUsageRows: [String: [CostUsageScanner.CodexUsageRow]]? = nil,
-        includesRequestLedgerState: Bool = true,
+        requestLedgerDecodeMode: CodexRequestLedgerDecodeMode = .full,
         makeDecoder: () -> JSONDecoder = JSONDecoder.init) -> CostUsageCache
     {
         recorder?.recordCacheConversion()
-        let decoder = makeDecoder()
+        let decoder = Self.configuredCodexCacheDecoder(
+            requestLedgerDecodeMode, recorder: recorder, makeDecoder: makeDecoder)
         let rowStrings = CostUsageRowStringPool()
         var cache = CostUsageCache()
         cache.files.reserveCapacity(snapshot.files.count)
@@ -549,7 +544,7 @@ extension CostUsageStore {
                     try? decoder.decode(CostUsageJsonl.ResumeState.self, from: $0)
                 },
                 codexForkAccountingState: details.forkAccountingState,
-                codexRequestLedgerState: includesRequestLedgerState ? details.requestLedgerState : nil,
+                codexRequestLedgerState: requestLedgerDecodeMode == .omit ? nil : details.requestLedgerState,
                 codexBufferedSubagentLines: Self.bufferedLines(buffers, kind: .subagent, decoder: decoder),
                 codexBufferedUnresolvedForkLines: Self.bufferedLines(buffers, kind: .unresolvedFork, decoder: decoder),
                 codexReadRetryBufferPresence: retryPresence.map { $0[file.path] ?? .init() },
@@ -1509,6 +1504,15 @@ enum CostUsageStoreAccess {
     {
         self.sharedReadStores.store(cacheRoot: cacheRoot, home: home)
             .syncLoadCodexReadView(calendar: calendar, purpose: purpose, sourceScope: sourceScope)
+    }
+
+    static func reportView(
+        cacheRoot: URL?,
+        home: String = CodexHomeCostStoreScope.key(),
+        request: CodexReportViewRequest) -> CostUsageStoreReadView
+    {
+        self.sharedReadStores.store(cacheRoot: cacheRoot, home: home)
+            .syncLoadCodexReportView(request)
     }
 
     /// The scanner's shared store actor, for sibling writers that must commit through the

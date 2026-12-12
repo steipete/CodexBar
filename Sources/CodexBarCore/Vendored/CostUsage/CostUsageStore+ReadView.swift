@@ -164,7 +164,7 @@ struct CostUsageStoreReadView: Sendable {
         range: CostUsageScanner.CostUsageDayRange,
         rootsFingerprint: [String: Int64]) -> CostUsageCodexPreviousReport?
     {
-        guard !self.historyCoverageIsEstablished(range: range, rootsFingerprint: rootsFingerprint) else {
+        guard self.historyCoverage(range: range, rootsFingerprint: rootsFingerprint) == .unavailable else {
             return nil
         }
         return CostUsageScanner.codexPreviousReport(
@@ -316,6 +316,15 @@ enum CostUsageStoreReadPurpose: Sendable {
     }
 }
 
+struct CodexReportViewRequest: Sendable {
+    let calendar: Calendar
+    let roots: [URL]
+    let range: CostUsageScanner.CostUsageDayRange
+    let rootsFingerprint: [String: Int64]
+    let sourceScope: OpenCodeLocalHistoryAdapter.ReadScope?
+    let requireCompleteHistory: Bool
+}
+
 extension CostUsageStore {
     func loadCodexReadView(
         calendar: Calendar,
@@ -404,8 +413,8 @@ extension CostUsageStore {
                 recorder: recorder,
                 retryPresence: retryPresence,
                 decodedUsageRows: usageRows?.rowsByPath,
-                // Only scanner reconciliation and report turn performance read the request ledger.
-                includesRequestLedgerState: purpose == .report)
+                // Read-only reports only inspect turn performance; status/activity omit the ledger completely.
+                requestLedgerDecodeMode: purpose == .report ? .turnPerformanceOnly : .omit)
             let persistence = CodexPersistenceState(snapshot: snapshot, rowCounts: usageRows?.rowCounts)
             // Activity is a superset of status and becomes the one bounded warm read state.
             // Detailed reports keep their larger event history transient.
@@ -422,6 +431,88 @@ extension CostUsageStore {
                 cache: Self.reconciledCodexCache(decoded, persistence: persistence),
                 purpose: purpose,
                 source: source)
+        }
+    }
+
+    func loadCodexReportView(_ request: CodexReportViewRequest) -> CostUsageStoreReadView {
+        self.retainedCodexBaseline = nil
+        _ = self.removeLegacyCodexArtifactIfPresent()
+        func read(_ purpose: CostUsageStoreReadPurpose) -> CostUsageStoreReadView {
+            self.loadCodexReadView(
+                calendar: request.calendar,
+                purpose: purpose,
+                sourceScope: request.sourceScope)
+                .scoped(to: request.roots)
+        }
+        if self.codexReportPrefersActivityPrecheck(request) {
+            let activity = read(.activity)
+            if activity.previousReport(range: request.range, rootsFingerprint: request.rootsFingerprint) != nil {
+                return activity
+            }
+            if request.requireCompleteHistory,
+               activity.historyCoverage(
+                   range: request.range,
+                   rootsFingerprint: request.rootsFingerprint) == .unavailable
+            {
+                return activity
+            }
+        }
+        return read(.report)
+    }
+
+    private func codexReportPrefersActivityPrecheck(_ request: CodexReportViewRequest) -> Bool {
+        self.withDatabase(default: false) { database in
+            guard let stamp = try self.databaseStamp(database) else {
+                self.retainedCodexRead = nil
+                self.requiresReadReopen = true
+                return false
+            }
+            if let retained = self.retainedCodexRead,
+               retained.stamp == stamp,
+               retained.purpose.includes(.activity),
+               retained.source?.scope == request.sourceScope
+            {
+                guard retained.decoded.timeZoneIdentifier == nil
+                    || retained.decoded.timeZoneIdentifier == request.calendar.timeZone.identifier
+                else { return false }
+                if let previous = retained.decoded.codexPreviousReport,
+                   previous.matches(
+                       scanSinceKey: request.range.sinceKey,
+                       scanUntilKey: request.range.untilKey,
+                       timeZoneIdentifier: request.range.calendar.timeZone.identifier,
+                       roots: request.rootsFingerprint)
+                {
+                    return true
+                }
+                if request.requireCompleteHistory,
+                   retained.persistence.metadata.catchUpPending
+                   || retained.decoded.files.values.contains(where: \.hasPendingCodexScanWork)
+                   || retained.source?.hasPendingWork == true
+                {
+                    return true
+                }
+                return false
+            }
+            guard let metadata = try Self.readSingleton(
+                CostUsageStoreMetadata.self,
+                database: database,
+                table: "scan_metadata",
+                home: self.home)
+            else { return false }
+            guard metadata.timeZoneIdentifier == nil
+                || metadata.timeZoneIdentifier == request.calendar.timeZone.identifier
+            else { return false }
+            if let payload = metadata.previousReportPayload,
+               let previous = try? JSONDecoder().decode(CostUsageCodexPreviousReport.self, from: payload),
+               previous.matches(
+                   scanSinceKey: request.range.sinceKey,
+                   scanUntilKey: request.range.untilKey,
+                   timeZoneIdentifier: request.range.calendar.timeZone.identifier,
+                   roots: request.rootsFingerprint)
+            {
+                return true
+            }
+            return request.requireCompleteHistory && metadata.catchUpPending
         }
     }
 }

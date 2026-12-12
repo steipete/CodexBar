@@ -168,7 +168,15 @@ struct CostReportingPeriodTests {
     func `empty month under a settled fork gap is a lower-bound zero`() {
         let now = self.date("2026-02-02T20:00:00Z")
         let source = CostUsageFetcher.tokenSnapshot(
-            from: .init(data: [self.entry("2026-01-31", cost: 100, requests: 8)], summary: nil),
+            from: .init(data: [.init(
+                date: "2026-01-31",
+                inputTokens: nil,
+                outputTokens: nil,
+                totalTokens: nil,
+                costUSD: nil,
+                modelsUsed: nil,
+                modelBreakdowns: nil,
+                unmeteredRequestCount: 1)], summary: nil),
             now: now,
             historyDays: 90,
             calendar: self.calendar,
@@ -176,6 +184,7 @@ struct CostReportingPeriodTests {
             historyScanIsPartial: true,
             hasSettledMissingParentGap: true)
         #expect(source.hasSettledMissingParentGap)
+        #expect(source.last30DaysCostUSD == nil)
         let selected = source.selecting(.monthToDate, now: now, calendar: self.calendar)
         #expect(selected.daily.isEmpty)
         #expect(selected.hasSettledMissingParentGap)
@@ -184,6 +193,35 @@ struct CostReportingPeriodTests {
         #expect(selected.last30DaysCostUSD == 0)
         #expect(selected.last30DaysTokens == 0)
         #expect(selected.sessionCostUSD == nil)
+    }
+
+    @Test(arguments: [false, true])
+    func `month selection keeps measured subtotals beside an unmetered fork`(retained: Bool) {
+        let now = self.date("2026-02-02T20:00:00Z")
+        let marker = CostUsageDailyReport.Entry(
+            date: "2026-02-01",
+            inputTokens: nil,
+            outputTokens: nil,
+            totalTokens: nil,
+            costUSD: nil,
+            modelsUsed: nil,
+            modelBreakdowns: nil,
+            unmeteredRequestCount: 1)
+        let source = CostUsageFetcher.tokenSnapshot(
+            from: .merged([.init(data: [marker, self.entry("2026-02-02", cost: 3)], summary: nil)]),
+            now: now,
+            historyDays: 90,
+            calendar: self.calendar,
+            historyCoverageIsEstablished: false,
+            historyScanIsPartial: true,
+            hasSettledMissingParentGap: !retained)
+        let selected = source.selecting(.monthToDate, now: now, calendar: self.calendar)
+        #expect(selected.last30DaysCostUSD == 3)
+        #expect(selected.last30DaysTokens == 10)
+        #expect(selected.daily.first?.unmeteredRequestCount == 1)
+        #expect(selected.daily.first?.costUSD == nil)
+        #expect(selected.historyScanIsPartial)
+        #expect(selected.hasSettledMissingParentGap == !retained)
     }
 
     @Test

@@ -124,6 +124,7 @@ struct SpendDashboardModel: Equatable, Sendable {
         let totalTokens: Int?
         let totalCost: Double?
         var isProjectless: Bool = false
+        var isLowerBound: Bool = false
 
         var id: String {
             "\(self.sourceID):\(self.path.map { "path:\($0)" } ?? "name:\(self.projectName)")"
@@ -751,12 +752,13 @@ struct SpendDashboardModel: Equatable, Sendable {
             entries.append(WindowEntry(day: day, entry: entry))
         }
         let coveredDayCount = Self.dayCount(in: coveredInterval, calendar: calendar)
+        let settledForkGap = Self.hasSettledCodexForkGap(input)
         let hasCompleteTokenHistory = Self.hasCompleteTokenHistory(input, displayCalendar: calendar)
         let tokenAggregateIsConsistent = input.snapshot.last30DaysTokens == nil || hasCompleteTokenHistory
         let totalTokens = hasInvalidTokenHistory || !tokenAggregateIsConsistent
             ? nil
             : entries.isEmpty
-            ? (coveredDayCount > 0 && hasCompleteTokenHistory ? 0 : nil)
+            ? (coveredDayCount > 0 && (hasCompleteTokenHistory || settledForkGap) ? 0 : nil)
             : Self.completeIntSum(entries.filter {
                 !$0.entry.hasOnlyIncompleteRequests && !Self.isUnmeteredCodexForkDay($0.entry, input: input)
             }.map {
@@ -768,7 +770,7 @@ struct SpendDashboardModel: Equatable, Sendable {
         let totalCost = invalidCostHistory
             ? nil
             : entries.isEmpty
-            ? (coveredDayCount > 0 && hasConsistentCostHistory ? 0 : nil)
+            ? (coveredDayCount > 0 && (hasConsistentCostHistory || settledForkGap) ? 0 : nil)
             : hasConsistentCostHistory
             ? Self.safeCostSum(entries.compactMap {
                 Self.validCost($0.entry.costUSD).map { $0 * costMultiplier }
@@ -838,6 +840,7 @@ struct SpendDashboardModel: Equatable, Sendable {
             var isProjectless: Bool
             var tokens: Int?
             var cost: Double?
+            let isLowerBound: Bool
             var sawTokens = false
             var sawCost = false
             var invalidTokens = false
@@ -860,13 +863,17 @@ struct SpendDashboardModel: Equatable, Sendable {
                     path: project.path,
                     isProjectless: project.isProjectless,
                     tokens: 0,
-                    cost: 0)
+                    cost: 0,
+                    isLowerBound: summary.historyScanIsPartial)
                 // An identical ledger path is an independent chat only when every record agrees.
                 if aggregate.isProjectless, !project.isProjectless {
                     aggregate.name = name
                 }
                 aggregate.isProjectless = aggregate.isProjectless && project.isProjectless
                 for entry in project.daily {
+                    if Self.isUnmeteredCodexForkDay(entry, input: input) {
+                        continue
+                    }
                     guard let day = Self.day(entry.date, provider: input.provider, displayCalendar: calendar),
                           bounds.contains(day),
                           summary.coveredInterval?.contains(day) == true
@@ -909,7 +916,8 @@ struct SpendDashboardModel: Equatable, Sendable {
                     totalCost: value.sawCost && !value.invalidCost && !value.overflowedCost
                         ? value.cost
                         : nil,
-                    isProjectless: value.isProjectless)
+                    isProjectless: value.isProjectless,
+                    isLowerBound: value.isLowerBound)
             }
             .filter { row in
                 // A project the window never touched has no attributable spend; the scanner only
@@ -942,7 +950,8 @@ struct SpendDashboardModel: Equatable, Sendable {
                     path: row.path,
                     totalTokens: row.totalTokens,
                     totalCost: row.totalCost,
-                    isProjectless: row.isProjectless)
+                    isProjectless: row.isProjectless,
+                    isLowerBound: row.isLowerBound)
             }
     }
 
@@ -1078,6 +1087,9 @@ struct SpendDashboardModel: Equatable, Sendable {
                 Self.dailyProviderRow(summary: $0.summary, entries: $0.entries[day] ?? [])
             }
             let totalCost = Self.knownCostSum(providerRows.map(\.totalCost))
+            let tokenCounts = providerRows.map(\.totalTokens)
+            let totalTokens = providerRows.contains(where: \.countsAreLowerBound)
+                ? Self.knownIntSum(tokenCounts) : Self.completeIntSum(tokenCounts)
 
             let sortedRows = providerRows.enumerated().sorted { lhs, rhs in
                 switch (lhs.element.totalCost, rhs.element.totalCost) {
@@ -1093,7 +1105,7 @@ struct SpendDashboardModel: Equatable, Sendable {
             result.append(DailySummary(
                 day: day,
                 providers: sortedRows,
-                totalTokens: Self.completeIntSum(providerRows.map(\.totalTokens)),
+                totalTokens: totalTokens,
                 requestCount: Self.knownIntSum(providerRows.map(\.requestCount)),
                 totalCost: totalCost))
             guard let nextDay = calendar.date(byAdding: .day, value: 1, to: day) else { return [] }
@@ -1103,12 +1115,13 @@ struct SpendDashboardModel: Equatable, Sendable {
     }
 
     private static func dailyProviderRow(summary: InputSummary, entries: [WindowEntry]) -> DailyProviderRow {
+        let settledEmptyDay = entries.isEmpty && Self.hasSettledCodexForkGap(summary.input)
         let costs = entries.map {
             Self.validCost($0.entry.costUSD).map { $0 * summary.costMultiplier }
         }
         // A day with no row is a proven zero only when the scan covered it; a truncated scan
         // leaves it unknown.
-        let emptyCost: Double? = summary.historyScanIsPartial
+        let emptyCost: Double? = settledEmptyDay ? 0 : summary.historyScanIsPartial
             || (summary.entries.isEmpty && summary.totalCost == nil && summary.totalTokens != 0) ? nil : 0
         let totalCost = summary.hasInvalidCostHistory ? nil : entries.isEmpty ? emptyCost : Self.completeCostSum(costs)
 
@@ -1120,14 +1133,14 @@ struct SpendDashboardModel: Equatable, Sendable {
             sourceID: summary.input.id,
             provider: summary.input.provider,
             displayName: summary.input.displayName,
-            totalTokens: Self.dailyIntegerTotal(
+            totalTokens: settledEmptyDay ? 0 : Self.dailyIntegerTotal(
                 entries: entries,
                 isComplete: summary.hasCompleteTokenHistory,
                 scanIsPartial: summary.historyScanIsPartial,
                 value: \.totalTokens),
             requestCount: Self.dailyIntegerTotal(
                 entries: entries,
-                isComplete: summary.hasCompleteRequestHistory,
+                isComplete: summary.hasCompleteRequestHistory || summary.historyScanIsPartial,
                 scanIsPartial: summary.historyScanIsPartial,
                 value: \.requestCount),
             totalCost: totalCost)
@@ -1626,35 +1639,5 @@ struct SpendDashboardModel: Equatable, Sendable {
             }
             return points
         }
-    }
-}
-
-extension SpendDashboardModel.CurrencyGroup {
-    var incompleteRequestCount: Int {
-        CostUsageIncompleteRequests.sum(self.providers.map(\.incompleteRequestCount))
-    }
-
-    var pricedProviderCount: Int {
-        self.providers.count { $0.totalCost != nil }
-    }
-
-    var hasPartialCost: Bool {
-        if self.incompleteRequestCount > 0 { return true }
-        if self.providers.contains(where: \.costIsLowerBound) { return true }
-        let values = self.providers.map(\.totalCost)
-        return values.contains { $0 != nil } && values.contains { $0 == nil }
-    }
-
-    var hasPartialTokens: Bool {
-        if self.incompleteRequestCount > 0 { return true }
-        if self.providers.contains(where: \.tokensAreLowerBound) { return true }
-        let values = self.providers.map(\.totalTokens)
-        return values.contains { $0 != nil } && values.contains { $0 == nil }
-    }
-
-    /// Distinguishes "one subscription of several has no price" from "this subscription's own spend
-    /// is a floor", so the caption never reports `1 of 1 subscriptions have spend`.
-    var hasUnpricedProviders: Bool {
-        self.pricedProviderCount < self.providers.count
     }
 }

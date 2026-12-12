@@ -48,8 +48,10 @@ extension CostUsageStoreReadWorkTests {
             #expect(result.snapshot.daily == expected.daily)
             #expect(result.snapshot.projects == expected.projects)
             #expect(result.snapshot.sessions == expected.sessions)
-            // The metadata precheck and detail fallback both inspect presence without loading replay bodies.
-            #expect(reportWork.retryPresenceRows == 3)
+            // Without a retained previous report, the report read runs once on the shared read store
+            // without loading replay bodies or re-running integrity checks.
+            #expect(reportWork.fileRows == fixture.fileCount)
+            #expect(reportWork.retryPresenceRows == 1)
             #expect(reportWork.usageRows == 8)
             #expect(reportWork.usageRowDecodeAttempts == 8)
             #expect(reportWork.usagePayloadBytes > 0)
@@ -57,8 +59,8 @@ extension CostUsageStoreReadWorkTests {
             #expect(reportWork.bufferedPayloadBytes == 0)
             #expect(reportWork.tokenSnapshotRows == 0)
             #expect(reportWork.accumulatorRows == 0)
-            #expect(reportWork.readViewConversions == 3)
-            #expect(reportWork.integrityChecks == 1)
+            #expect(reportWork.readViewConversions == 1)
+            #expect(reportWork.integrityChecks == 0)
             #expect(reportWork.readViewConversionsInTransaction == 0)
             print("[cost-store-read-proof] malformed-replay pending=\(status.pending) " +
                 "coverage=\(result.snapshot.historyCoverageIsEstablished) " +
@@ -298,6 +300,44 @@ extension CostUsageStoreReadWorkTests {
         #expect(breakdown.priorityTokens == 39)
         #expect(try #require(breakdown.priorityCostUSD) > 0)
         #expect(try #require(breakdown.costUSD) > 0.006)
+    }
+
+    @Test(arguments: [false, true])
+    func `settled fork only cache retains unmetered rows and session details`(startsBeforeWindow: Bool) async throws {
+        let fixture = try ReadWorkFixture(fileCount: 1, rowsPerFile: 4)
+        defer { fixture.remove() }
+        var cache = fixture.canonical
+        cache.codexPreviousReport = CostUsageCodexPreviousReport(
+            report: fixture.fullReport(cache),
+            cache: cache,
+            reportSinceKey: fixture.range.sinceKey,
+            reportUntilKey: fixture.range.untilKey)
+        let path = try #require(cache.files.keys.first)
+        cache.files[path]?.days = [:]
+        cache.files[path]?.codexRows = []
+        cache.files[path]?.forkedFromId = "missing-fixture-parent"
+        cache.files[path]?.forkBaselineDependencyKey = "missing|fixture-parent"
+        cache.files[path]?.codexSession?.startedAtUnixMs = cache.lastScanUnixMs
+            - (startsBeforeWindow ? 86_400_000 : 0)
+        cache.days = [:]
+        #expect(!fixture.save(cache).catchUpRequired)
+        let baseline = fixture.store.syncLoadCodexCache(calendar: fixture.calendar)
+        let report = fixture.fullReport(baseline)
+        #expect(report.data.first?.unmeteredRequestCount == (startsBeforeWindow ? nil : 1))
+        let cached = try #require(await CostUsageFetcher.loadCachedCodexTokenSnapshotResult(
+            now: fixture.now,
+            historyDays: 1,
+            includePiSessions: false,
+            requireCompleteHistory: true,
+            scannerOptions: fixture.options,
+            environment: [:]))
+        #expect(cached.snapshot.daily.first?.coverageCounts == report.data.first?.coverageCounts)
+        #expect(cached.snapshot.summary(forLastDays: 1, calendar: fixture.calendar).coverage.unmetered
+            == (startsBeforeWindow ? 0 : 1))
+        #expect(cached.snapshot.sessions.count == 1)
+        #expect(cached.snapshot.detailsAreComplete)
+        #expect(cached.snapshot.hasSettledMissingParentGap)
+        #expect(!cached.snapshot.historyCoverageIsEstablished)
     }
 
     @Test(arguments: [false, true])

@@ -133,6 +133,32 @@ struct OpenCodexUsageOverflowTests {
         #expect(merged.daily.first?.outputTokens == 4)
     }
 
+    @Test(arguments: [false, true])
+    func `OpenCodex supplements preserve settled native fork coverage`(supplementPartial: Bool) {
+        let now = Date(timeIntervalSince1970: 1_784_222_400)
+        let base = CostUsageFetcher.tokenSnapshot(
+            from: .init(data: [Self.entry(date: "2026-07-16", value: 1)], summary: nil),
+            now: now,
+            historyDays: 7,
+            calendar: Self.calendar,
+            historyCoverageIsEstablished: false,
+            historyScanIsPartial: true,
+            hasSettledMissingParentGap: true)
+        let supplement = CostUsageFetcher.tokenSnapshot(
+            from: .init(data: [Self.entry(date: "2026-07-16", value: 2)], summary: nil),
+            now: now,
+            historyDays: 7,
+            calendar: Self.calendar,
+            historyCoverageIsEstablished: !supplementPartial,
+            historyScanIsPartial: supplementPartial)
+        let merged = OpenCodexUsageFanOut.mergeSnapshots(
+            base, supplement, now: now, historyDays: 7, calendar: Self.calendar)
+        #expect(merged.historyScanIsPartial)
+        #expect(merged.hasSettledMissingParentGap == !supplementPartial)
+        #expect(!merged.historyCoverageIsEstablished)
+        #expect(merged.last30DaysTokens == 3)
+    }
+
     private static var calendar: Calendar {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = TimeZone(secondsFromGMT: 0)!

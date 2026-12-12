@@ -926,6 +926,7 @@ public struct CostUsageFetcher: Sendable {
             historyCoverageIsEstablished: false)
     }
 
+    // swiftlint:disable:next function_body_length
     private static func loadLocalTokenScanResult(
         provider: UsageProvider,
         since: Date,
@@ -1205,19 +1206,21 @@ public struct CostUsageFetcher: Sendable {
     private static func codexReportView(
         options: CostUsageScanner.Options,
         range: CostUsageScanner.CostUsageDayRange,
-        sourceScope: OpenCodeLocalHistoryAdapter.ReadScope? = nil) -> CostUsageStoreReadView
+        sourceScope: OpenCodeLocalHistoryAdapter.ReadScope? = nil,
+        requireCompleteHistory: Bool = false) -> CostUsageStoreReadView
     {
         let roots = CostUsageScanner.codexSessionsRoots(options: options)
         let rootsFingerprint = CostUsageScanner.codexRootsFingerprint(options: options)
-        let store = CostUsageStore(cacheRoot: options.cacheRoot, home: CodexHomeCostStoreScope.key(options: options))
-        func read(_ purpose: CostUsageStoreReadPurpose) -> CostUsageStoreReadView {
-            store.syncLoadCodexReadView(calendar: options.calendar, purpose: purpose, sourceScope: sourceScope)
-                .scoped(to: roots)
-        }
-        var view = read(sourceScope == nil ? .status : .activity)
-        if view.hasPendingScan { view = read(.activity) }
-        if view.previousReport(range: range, rootsFingerprint: rootsFingerprint) == nil { view = read(.report) }
-        return view
+        return CostUsageStoreAccess.reportView(
+            cacheRoot: options.cacheRoot,
+            home: CodexHomeCostStoreScope.key(options: options),
+            request: CodexReportViewRequest(
+                calendar: options.calendar,
+                roots: roots,
+                range: range,
+                rootsFingerprint: rootsFingerprint,
+                sourceScope: sourceScope,
+                requireCompleteHistory: requireCompleteHistory))
     }
 
     private struct PricingRefreshOptions: Sendable {
@@ -1465,6 +1468,15 @@ public struct CostUsageFetcher: Sendable {
         }
     }
 
+    private static func piProcessContexts(
+        requested: Bool,
+        environment: [String: String]) async -> [PiSessionProcessContext]
+    {
+        guard requested else { return [] }
+        return await LocalAgentSessionScanner().piSessionProcessContexts(environment: environment)
+    }
+
+    // swiftlint:disable:next function_body_length
     static func loadCachedCodexTokenSnapshotResult(
         now: Date = Date(),
         codexHomePath: String? = nil,
@@ -1481,11 +1493,9 @@ public struct CostUsageFetcher: Sendable {
         let scopedCodexHomePath = codexHomePath?.trimmingCharacters(in: .whitespacesAndNewlines)
         guard scopedCodexHomePath?.isEmpty != false || allowScopedCodexHome else { return nil }
         let piHistoryRequested = includePiSessions && scopedCodexHomePath?.isEmpty != false
-        let processContexts: [PiSessionProcessContext] = if piHistoryRequested, piScannerOptions == nil {
-            await LocalAgentSessionScanner().piSessionProcessContexts(environment: environment)
-        } else {
-            []
-        }
+        let processContexts = await Self.piProcessContexts(
+            requested: piHistoryRequested && piScannerOptions == nil,
+            environment: environment)
 
         // Snapshot assembly can touch many SQLite rows; keep it off the cooperative pool
         // alongside the scans themselves.
@@ -1499,15 +1509,16 @@ public struct CostUsageFetcher: Sendable {
                 codexHomePath: codexHomePath)
             let since = CostReportingPeriod.rolling(days: clampedHistoryDays)
                 .bounds(now: now, calendar: options.calendar).lowerBound
-            let range = CostUsageScanner.CostUsageDayRange(
-                since: since,
-                until: now,
-                calendar: options.calendar)
+            let range = CostUsageScanner.CostUsageDayRange(since: since, until: now, calendar: options.calendar)
             let roots = CostUsageScanner.codexSessionsRoots(options: options)
             let rootsFingerprint = CostUsageScanner.codexRootsFingerprint(options: options)
             let sourceScope = OpenCodeLocalHistoryAdapter.readScope(
                 options: options, environment: environment, range: range)
-            let cache = Self.codexReportView(options: options, range: range, sourceScope: sourceScope)
+            let cache = Self.codexReportView(
+                options: options,
+                range: range,
+                sourceScope: sourceScope,
+                requireCompleteHistory: requireCompleteHistory)
             var reports: [CostUsageDailyReport] = []
             var projects: [CostUsageProjectBreakdown] = []
             var sessions: [CostUsageSessionBreakdown] = []
@@ -1537,7 +1548,7 @@ public struct CostUsageFetcher: Sendable {
                     scanTimes.append(updatedAt)
                 }
             } else if cache.timeZoneIdentifier == range.calendar.timeZone.identifier,
-                      cache.hasHistory,
+                      cache.hasHistory || nativeHistoryCoverage == .settledMissingParent,
                       cache.roots == rootsFingerprint,
                       !cache.windowExpandsCache(range)
             {
@@ -1555,16 +1566,16 @@ public struct CostUsageFetcher: Sendable {
                         nativeScanAt = scanAt
                         scanTimes.append(scanAt)
                     }
-                    if includeProjectAndSessionBreakdowns {
-                        sessions = projections.sessions
-                        projects = projections.projects
-                        (projects, sessions) = Self.codexBreakdownsWithMetadata(
-                            sessions,
-                            projects: projects,
-                            projectSessionIDs: cache.projectSessionIDs(range: range),
-                            sessionsRoot: roots.first,
-                            environment: environment)
-                    }
+                }
+                if includeProjectAndSessionBreakdowns {
+                    sessions = projections.sessions
+                    projects = projections.projects
+                    (projects, sessions) = Self.codexBreakdownsWithMetadata(
+                        sessions,
+                        projects: projects,
+                        projectSessionIDs: cache.projectSessionIDs(range: range),
+                        sessionsRoot: roots.first,
+                        environment: environment)
                 }
             }
 
