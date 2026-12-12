@@ -32,6 +32,7 @@
 - Codex: stop missing logs from repeatedly forcing cost-cache recovery while preserving history and the last complete report (#5425, #5407). Thanks @Valexander7 and @dennech!
 - Grok: recover weekly usage when ACP billing is unavailable, preserving existing sources and Team-account ownership (#5427, #5426). Thanks @fun0120!
 - DeepSeek: include server-side tool calls in Platform request totals without changing token or cost totals (#5418). Thanks @AmrMohamad!
+- macOS: ship Developer ID–signed, notarized standalone CLI downloads for Apple Silicon and Intel.
 
 ## 0.86.0 — 2026-12-08
 
