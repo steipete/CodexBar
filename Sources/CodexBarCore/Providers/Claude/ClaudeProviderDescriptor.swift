@@ -393,7 +393,7 @@ public enum ClaudeProviderDescriptor {
 
     private static func hasPlausibleWebSession(context: ProviderFetchContext) -> Bool {
         switch context.sourceMode {
-        case .api, .oauth, .cli:
+        case .api, .oauth, .cli, .statusline:
             return false
         case .web:
             // Explicit web performs its cookie/session work inside the bounded fetch.
@@ -473,7 +473,7 @@ public enum ClaudeProviderDescriptor {
 
     private static func sourceDataSource(from mode: ProviderSourceMode) -> ClaudeUsageDataSource {
         switch mode {
-        case .auto:
+        case .auto, .statusline:
             .auto
         case .api:
             .api
@@ -718,7 +718,7 @@ struct ClaudeOAuthFetchStrategy: ProviderFetchStrategy {
         {
             return false
         }
-        return ClaudeOAuthCredentialsStore.hasClaudeKeychainCredentialsWithoutPrompt()
+        return ClaudeOAuthCredentialsStore.hasClaudeKeychainCredentialsWithoutPrompt(environment: environment)
     }
 
     private static func hasMcpOAuthOnlyClaudeKeychainPayload(environment: [String: String]) -> Bool {
@@ -820,6 +820,9 @@ struct ClaudeOAuthFetchStrategy: ProviderFetchStrategy {
             details.append(.makeSection(rows: [
                 .makeRow(id: ClaudeStatusProbe.modelBreakdownDetailRowID, label: "Status", value: notice),
             ]))
+        }
+        if usage.secondary != nil {
+            details += usage.weeklyProductBreakdown?.detailSections() ?? []
         }
         if includeOptionalUsage {
             details += usage.cloudCredits?.detailSections(now: usage.updatedAt) ?? []

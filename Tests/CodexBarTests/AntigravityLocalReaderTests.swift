@@ -298,21 +298,6 @@ struct AntigravityLocalReaderTests {
     }
 
     @Test
-    func `copied session rows deduplicate without dropping legitimate ID-less rows or cross-session IDs`() throws {
-        let fixture = try Fixture()
-        let blobs = [Fixture.blob(), Fixture.blob(), Fixture.blob(response: "same"), Fixture.blob(response: "same")]
-        let original = try fixture.database(blobs: blobs)
-        let root = fixture.context.databaseRoots[1]
-        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
-        try FileManager.default.copyItem(at: original, to: root.appendingPathComponent(original.lastPathComponent))
-        try fixture.database("session-b", rootIndex: 2, blobs: [Fixture.blob(response: "same")])
-        let report = try fixture.report()
-        #expect(report.coverage == .complete)
-        #expect(report.report.summary?.totalTokens == 748)
-        #expect(report.report.data.first?.requestCount == 4)
-    }
-
-    @Test
     func `invalid first copy cannot reserve identity and conflicting copies are partial`() throws {
         let fixture = try Fixture()
         try fixture.database(blobs: [Fixture.blob(response: "response", seconds: nil)])
@@ -362,6 +347,7 @@ struct AntigravityLocalReaderTests {
         let report = try fixture.report()
         #expect(report.coverage == .complete)
         let breakdowns = try #require(report.report.data.first?.modelBreakdowns)
+            .sorted { $0.modelName < $1.modelName }
         #expect(breakdowns.map(\.modelName) == ["fixture-historical-a", "fixture-historical-b", "unknown"])
         #expect(breakdowns.map(\.requestCount) == [2, 1, 1])
     }

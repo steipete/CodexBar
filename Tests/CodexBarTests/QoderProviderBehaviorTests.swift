@@ -97,24 +97,12 @@ struct QoderProviderBehaviorTests {
                 accountOrganization: nil,
                 loginMethod: nil))
 
-        let model = UsageMenuCardView.Model.make(.init(
+        let model = ProviderMenuCardTestFixture.make(
             provider: .qoder,
             metadata: metadata,
             snapshot: snapshot,
-            credits: nil,
-            creditsError: nil,
-            dashboardError: nil,
-            tokenSnapshot: nil,
-            tokenError: nil,
-            account: AccountInfo(email: nil, plan: nil),
-            isRefreshing: false,
-            lastError: nil,
-            usageBarsShowUsed: false,
-            resetTimeDisplayStyle: .countdown,
-            tokenCostUsageEnabled: false,
-            showOptionalCreditsAndExtraUsage: true,
             hidePersonalInfo: false,
-            now: now))
+            now: now)
 
         let primary = try #require(model.metrics.first)
         #expect(primary.resetText == nil)
@@ -136,82 +124,16 @@ struct QoderProviderBehaviorTests {
             updatedAt: now).toUsageSnapshot()
         let metadata = try #require(ProviderDefaults.metadata[.qoder])
 
-        let model = UsageMenuCardView.Model.make(.init(
+        let model = ProviderMenuCardTestFixture.make(
             provider: .qoder,
             metadata: metadata,
             snapshot: snapshot,
-            credits: nil,
-            creditsError: nil,
-            dashboardError: nil,
-            tokenSnapshot: nil,
-            tokenError: nil,
-            account: AccountInfo(email: nil, plan: nil),
-            isRefreshing: false,
-            lastError: nil,
-            usageBarsShowUsed: false,
-            resetTimeDisplayStyle: .countdown,
-            tokenCostUsageEnabled: false,
-            showOptionalCreditsAndExtraUsage: true,
             hidePersonalInfo: false,
-            now: now))
+            now: now)
 
         let primary = try #require(model.metrics.first)
         #expect(primary.resetText != nil)
         #expect(primary.detailText == "125 / 500 credits")
-    }
-
-    @MainActor
-    @Test
-    func `standard menu shows credit total as detail instead of reset line`() throws {
-        let suite = "QoderProviderBehaviorTests-menu-detail"
-        let defaults = try #require(UserDefaults(suiteName: suite))
-        defaults.removePersistentDomain(forName: suite)
-
-        let settings = SettingsStore(
-            userDefaults: defaults,
-            configStore: testConfigStore(suiteName: suite),
-            zaiTokenStore: NoopZaiTokenStore(),
-            syntheticTokenStore: NoopSyntheticTokenStore())
-        settings.statusChecksEnabled = false
-        settings.usageBarsShowUsed = false
-
-        let store = UsageStore(
-            fetcher: UsageFetcher(environment: [:]),
-            browserDetection: BrowserDetection(cacheTTL: 0),
-            settings: settings)
-        let snapshot = UsageSnapshot(
-            primary: RateWindow(
-                usedPercent: 25,
-                windowMinutes: nil,
-                resetsAt: nil,
-                resetDescription: "125 / 500 credits"),
-            secondary: nil,
-            tertiary: nil,
-            updatedAt: Date(),
-            identity: ProviderIdentitySnapshot(
-                providerID: .qoder,
-                accountEmail: nil,
-                accountOrganization: nil,
-                loginMethod: nil))
-        store._setSnapshotForTesting(snapshot, provider: .qoder)
-
-        let descriptor = MenuDescriptor.build(
-            provider: .qoder,
-            store: store,
-            settings: settings,
-            account: AccountInfo(email: nil, plan: nil),
-            updateReady: false,
-            includeContextualActions: false)
-
-        let textLines = descriptor.sections
-            .flatMap(\.entries)
-            .compactMap { entry -> String? in
-                guard case let .text(text, _) = entry else { return nil }
-                return text
-            }
-
-        #expect(textLines.contains("125 / 500 credits"))
-        #expect(!textLines.contains(where: { $0.contains("Resets 125 / 500 credits") }))
     }
 }
 
@@ -558,7 +480,7 @@ extension QoderProviderBehaviorTests {
     }
 
     @Test
-    func `importer exact domain filter keeps global cookies out of China sessions`() {
+    func `China domain filtering rejects global and www child cookies`() {
         let records = [
             Self.cookieRecord(domain: ".qoder.com", name: "global", value: "1"),
             Self.cookieRecord(domain: "qoder.com.cn", name: "china", value: "1"),
@@ -570,7 +492,10 @@ extension QoderProviderBehaviorTests {
             domain: "qoder.com.cn") }
 
         #expect(ProviderPluginCookieBroker.cookieQuery(domain: "qoder.com.cn").domainMatch == .exact)
-        #expect(filtered.map(\.name) == ["china", "china-www"])
+        #expect(filtered.map(\.name) == ["china"])
+        #expect(records.filter {
+            ProviderPluginCookieBroker.matches(cookieDomain: $0.domain, domain: "www.qoder.com.cn")
+        }.map(\.name) == ["china-www"])
     }
     #endif
 

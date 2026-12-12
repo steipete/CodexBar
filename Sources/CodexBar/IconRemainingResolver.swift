@@ -6,6 +6,19 @@ enum IconRemainingResolver {
     /// key from zero while still rounding to a zero-pixel fill in the 30-pixel meter.
     private static let visibleZeroPercent = 0.1
 
+    /// A binary availability flag is not a measured quota. Leave real windows and amount-only sources alone.
+    static func usesNeutralGlyph(provider: UsageProvider, snapshot: UsageSnapshot?) -> Bool {
+        let descriptor = ProviderDescriptorRegistry.descriptor(for: provider)
+        guard descriptor.metadata.balanceOnly,
+              descriptor.presentation.menuCard.movesPrimaryDetailToStatus(snapshot: snapshot),
+              let snapshot, let primary = snapshot.primary,
+              primary.windowMinutes == nil, primary.resetsAt == nil, primary.quotaLimit == nil,
+              primary.usedPercent == 0 || primary.usedPercent == 100,
+              snapshot.secondary == nil, snapshot.tertiary == nil,
+              snapshot.extraRateWindows?.isEmpty != false else { return false }
+        return true
+    }
+
     static func resolvedWindows(
         snapshot: UsageSnapshot,
         style: IconStyle,
@@ -32,6 +45,11 @@ enum IconRemainingResolver {
         now: Date = Date())
         -> (primary: Double?, secondary: Double?)
     {
+        if let provider = UsageProvider(rawValue: style.rawValue),
+           self.usesNeutralGlyph(provider: provider, snapshot: snapshot)
+        {
+            return (nil, nil)
+        }
         let windows = Self.resolvedWindows(
             snapshot: snapshot,
             style: style,

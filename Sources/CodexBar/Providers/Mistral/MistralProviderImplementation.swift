@@ -6,7 +6,23 @@ struct MistralProviderImplementation: ProviderImplementation {
 
     @MainActor
     func presentation(context _: ProviderPresentationContext) -> ProviderPresentation {
-        ProviderPresentation { _ in "web" }
+        ProviderPresentation { context in
+            context.store.sourceLabel(for: context.provider)
+        }
+    }
+
+    @MainActor
+    func sourceMode(context: ProviderSourceModeContext) -> ProviderSourceMode {
+        switch context.settings.providerConfig(for: context.provider)?.source ?? .auto {
+        case .api: .api
+        case .web: .web
+        default: .auto
+        }
+    }
+
+    @MainActor
+    func defaultSourceLabel(context: ProviderSourceLabelContext) -> String? {
+        context.settings.providerConfig(for: context.provider)?.source == .api ? "api" : "web"
     }
 
     @MainActor
@@ -18,6 +34,9 @@ struct MistralProviderImplementation: ProviderImplementation {
 
     @MainActor
     func applyTokenAccountCookieSource(settings: SettingsStore) {
+        if settings.providerConfig(for: self.id)?.source == .api {
+            settings.updateProviderConfig(provider: self.id) { $0.source = .web }
+        }
         if settings.mistralCookieSource != .manual {
             settings.mistralCookieSource = .manual
         }

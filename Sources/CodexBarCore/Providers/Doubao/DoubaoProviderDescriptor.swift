@@ -141,7 +141,7 @@ public enum DoubaoProviderDescriptor {
         case .api:
             // Explicit API source: AK/SK signed or API key probe only, no SSO fallback.
             [DoubaoAPIFetchStrategy()]
-        case .web, .oauth:
+        case .web, .oauth, .statusline:
             []
         }
     }
@@ -167,18 +167,9 @@ struct DoubaoCLIFetchStrategy: ProviderFetchStrategy {
         self.cliUsageLoader = cliUsageLoader
     }
 
-    func isAvailable(_: ProviderFetchContext) async -> Bool {
-        // Keep the strategy available so missing CLI and login failures surface as actionable errors.
-        true
-    }
-
     func fetch(_ context: ProviderFetchContext) async throws -> ProviderFetchResult {
         let usage = try await self.cliUsageLoader(context.env)
         return self.makeResult(usage: usage.toUsageSnapshot(), sourceLabel: "cli")
-    }
-
-    func shouldFallback(on _: Error, context _: ProviderFetchContext) -> Bool {
-        false
     }
 }
 
