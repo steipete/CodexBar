@@ -454,8 +454,12 @@ ApplicationWindow {
                         Rectangle {
                             required property var modelData
                             required property int index
+                            readonly property var weeklyPools: modelData.provider === "antigravity" ?
+                                ["Gemini weekly", "Claude/GPT weekly"].map(label =>
+                                    modelData.windows.find(quota => quota.label === label && quota.minutes === 10080)
+                                ).filter(quota => quota !== undefined) : []
                             Layout.fillWidth: true
-                            Layout.preferredHeight: 54
+                            Layout.preferredHeight: weeklyPools.length ? overviewContent.implicitHeight + 22 : 54
                             radius: 10
                             color: window.hoverColor
                             ColumnLayout {
@@ -471,6 +475,7 @@ ApplicationWindow {
                                         Layout.fillWidth: true; elide: Text.ElideRight
                                     }
                                     Label {
+                                        visible: weeklyPools.length === 0
                                         text: modelData.windows.length ?
                                             Usage.quotaValue(modelData.windows[0].remaining, desktop.settings.quotaDisplay) + "% " +
                                             (desktop.settings.quotaDisplay === "used" ? "used" : "left") : "—"
@@ -478,11 +483,42 @@ ApplicationWindow {
                                     }
                                 }
                                 Rectangle {
+                                    visible: weeklyPools.length === 0
                                     Layout.fillWidth: true; height: 5; radius: 3; color: window.trackColor
                                     Rectangle {
                                         width: parent.width * (modelData.windows.length ?
                                             Usage.quotaValue(modelData.windows[0].remaining, desktop.settings.quotaDisplay) : 0) / 100
                                         height: parent.height; radius: parent.radius; color: window.meterColor
+                                    }
+                                }
+                                Repeater {
+                                    model: weeklyPools
+                                    ColumnLayout {
+                                        required property var modelData
+                                        readonly property int percent: Usage.quotaValue(modelData.remaining, desktop.settings.quotaDisplay)
+                                        Layout.fillWidth: true
+                                        spacing: 3
+                                        RowLayout {
+                                            Layout.fillWidth: true
+                                            Label {
+                                                Layout.fillWidth: true
+                                                text: modelData.label
+                                                textFormat: Text.PlainText
+                                                elide: Text.ElideRight
+                                                color: window.secondaryText; font.pixelSize: 12
+                                            }
+                                            Label {
+                                                text: percent + (desktop.settings.quotaDisplay === "used" ? "% used" : "% left")
+                                                color: window.secondaryText; font.pixelSize: 12
+                                            }
+                                        }
+                                        Rectangle {
+                                            Layout.fillWidth: true; height: 5; radius: 3; color: window.trackColor
+                                            Rectangle {
+                                                width: parent.width * percent / 100
+                                                height: parent.height; radius: parent.radius; color: window.meterColor
+                                            }
+                                        }
                                     }
                                 }
                             }

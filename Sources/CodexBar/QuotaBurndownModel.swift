@@ -14,7 +14,12 @@ struct QuotaBurndownModel: Equatable, Sendable {
     let samples: [Sample]
     let ideal: [Sample]
 
-    init?(history: PlanUtilizationSeriesHistory, window: RateWindow, now: Date) {
+    init?(
+        history: PlanUtilizationSeriesHistory,
+        window: RateWindow,
+        now: Date,
+        usageDecreaseTolerance: Double = 0)
+    {
         guard window.usedPercent.isFinite,
               !window.isSyntheticPlaceholder,
               let windowMinutes = window.windowMinutes,
@@ -33,7 +38,7 @@ struct QuotaBurndownModel: Equatable, Sendable {
               now < reset
         else { return nil }
 
-        let historicalSamples = history.entries.compactMap { entry -> (Date, Double)? in
+        let historicalSamples = history.entries.filter { entry in
             guard entry.capturedAt >= start,
                   entry.capturedAt <= now,
                   entry.capturedAt.timeIntervalSinceReferenceDate.isFinite,
@@ -41,18 +46,20 @@ struct QuotaBurndownModel: Equatable, Sendable {
                   entry.resetsAt.map({
                       abs($0.timeIntervalSince(reset)) <= Self.resetEquivalenceTolerance
                   }) ?? true
-            else { return nil }
-            return (entry.capturedAt, entry.usedPercent)
+            else { return false }
+            return true
         }
 
-        var currentSegment: [(Date, Double)] = []
-        for sample in historicalSamples + [(now, window.usedPercent)] {
+        var currentSegment: [PlanUtilizationHistoryEntry] = []
+        for sample in historicalSamples + [.init(capturedAt: now, usedPercent: window.usedPercent, resetsAt: reset)] {
             if let last = currentSegment.last {
-                if sample.0 == last.0 {
+                if sample.capturedAt == last.capturedAt {
                     currentSegment[currentSegment.count - 1] = sample
                     continue
                 }
-                if sample.1 < last.1 {
+                let tolerance = sample.resetsAt != nil && sample.resetsAt == last.resetsAt
+                    ? usageDecreaseTolerance : 0
+                if last.usedPercent - sample.usedPercent > tolerance {
                     currentSegment.removeAll(keepingCapacity: true)
                 }
             }
@@ -61,10 +68,10 @@ struct QuotaBurndownModel: Equatable, Sendable {
 
         self.start = start
         self.reset = reset
-        self.samples = currentSegment.map { date, usedPercent in
+        self.samples = currentSegment.map { sample in
             Sample(
-                date: date,
-                remainingPercent: (100 - usedPercent).clamped(to: 0...100))
+                date: sample.capturedAt,
+                remainingPercent: (100 - sample.usedPercent).clamped(to: 0...100))
         }
         self.ideal = [
             Sample(date: start, remainingPercent: 100),

@@ -72,10 +72,10 @@
 "Check for updates automatically" = "Check for updates automatically";
 "Choose a supported browser so CodexBar can read the matching account." = "Choose a supported browser so CodexBar can read the matching account.";
 "Choose Codex workspace" = "Choose Codex workspace";
-"Choose Cursor account" = "Choose Cursor account";
+"Choose Grok Build account" = "Choose Grok Build account";
 "Choose the MiniMax host (global .io or China mainland .com)." = "Choose the MiniMax host (global .io or China mainland .com).";
 "Choose which Codex account CodexBar should follow." = "Choose which Codex account CodexBar should follow.";
-"Choose which Cursor account CodexBar should use." = "Choose which Cursor account CodexBar should use.";
+"Choose which Grok Build account CodexBar should use." = "Choose which Grok Build account CodexBar should use.";
 "Chrome" = "Chrome";
 "Claude CLI not found" = "Claude CLI not found";
 "Claude binary" = "Claude binary";
@@ -117,8 +117,8 @@
 "Show less" = "Show less";
 "Workspace" = "Workspace";
 "Credits history" = "Credits history";
-"Cursor app session expired — open Cursor to sign in again, or sign in to cursor.com in your browser." = "Cursor app session expired — open Cursor to sign in again, or sign in to cursor.com in your browser.";
-"Cursor login failed" = "Cursor login failed";
+"Grok Build app session expired — open Grok Build to sign in again, or sign in to cursor.com in your browser." = "Grok Build app session expired — open Grok Build to sign in again, or sign in to cursor.com in your browser.";
+"Grok Build login failed" = "Grok Build login failed";
 "Custom" = "Custom";
 "Custom Path" = "Custom Path";
 "Daily Routines" = "Daily Routines";
@@ -236,7 +236,7 @@
 "Status" = "Status";
 "Store multiple Abacus AI Cookie headers." = "Store multiple Abacus AI Cookie headers.";
 "Store multiple Augment Cookie headers." = "Store multiple Augment Cookie headers.";
-"Store multiple Cursor Cookie headers." = "Store multiple Cursor Cookie headers.";
+"Store multiple Grok Build Cookie headers." = "Store multiple Grok Build Cookie headers.";
 "Store multiple Command Code subscription sessions." = "Store multiple Command Code subscription sessions.";
 "Store multiple MiniMax Cookie headers." = "Store multiple MiniMax Cookie headers.";
 "Store multiple Mistral Cookie headers." = "Store multiple Mistral Cookie headers.";
@@ -963,7 +963,7 @@
 "CodexBar will ask macOS Keychain for your OpenAI cookie header so it can fetch Codex dashboard extras. Click OK to continue." = "CodexBar will ask macOS Keychain for your OpenAI cookie header so it can fetch Codex dashboard extras. Click OK to continue.";
 "CodexBar will ask macOS Keychain for your Synthetic API key so it can fetch usage. Click OK to continue." = "CodexBar will ask macOS Keychain for your Synthetic API key so it can fetch usage. Click OK to continue.";
 "CodexBar will ask macOS Keychain for your z.ai API token so it can fetch usage. Click OK to continue." = "CodexBar will ask macOS Keychain for your z.ai API token so it can fetch usage. Click OK to continue.";
-"Could not open Cursor login in your browser." = "Could not open Cursor login in your browser.";
+"Could not open Grok Build login in your browser." = "Could not open Grok Build login in your browser.";
 "Could not open browser for Antigravity" = "Could not open browser for Antigravity";
 "Credits used" = "Credits used";
 "Day" = "Day";
@@ -1037,7 +1037,7 @@
 "Service" = "Service";
 "Show or hide Kiro credits, percent, or both next to the menu bar icon." = "Show or hide Kiro credits, percent, or both next to the menu bar icon.";
 "Show usage for organizations you belong to. Personal account is always shown." = "Show usage for organizations you belong to. Personal account is always shown.";
-"Sign in to cursor.com in your browser, then refresh Cursor in CodexBar." = "Sign in to cursor.com in your browser, then refresh Cursor in CodexBar.";
+"Sign in to cursor.com in your browser, then refresh Grok Build in CodexBar." = "Sign in to cursor.com in your browser, then refresh Grok Build in CodexBar.";
 "Simulated error text" = "Simulated error text";
 "StepFun platform account (phone number or email)." = "StepFun platform account (phone number or email).";
 "Stored in ~/.codexbar/config.json." = "Stored in ~/.codexbar/config.json.";
@@ -1054,8 +1054,8 @@
 "Team mode" = "Team mode";
 "That account is no longer available in CodexBar. Refresh the account list and try again." = "That account is no longer available in CodexBar. Refresh the account list and try again.";
 "The browser login did not complete in time. Try Antigravity login again." = "The browser login did not complete in time. Try Antigravity login again.";
-"Timed out waiting for Cursor login. %@" = "Timed out waiting for Cursor login. %@";
-"Timed out waiting for Cursor login. %@ Last error: %@" = "Timed out waiting for Cursor login. %@ Last error: %@";
+"Timed out waiting for Grok Build login. %@" = "Timed out waiting for Grok Build login. %@";
+"Timed out waiting for Grok Build login. %@ Last error: %@" = "Timed out waiting for Grok Build login. %@ Last error: %@";
 "Today requests" = "Today requests";
 "Total (30d): %@ credits" = "Total (30d): %@ credits";
 "Username" = "Username";
@@ -1120,9 +1120,9 @@
 "Share AI Usage" = "Share AI Usage";
 "Share Stats…" = "Share Stats…";
 "Stats copied" = "Stats copied";
-"Finish switching to a different Cursor account in your browser, then try again." = "Finish switching to a different Cursor account in your browser, then try again.";
-"Timed out waiting for Cursor account switch. %@" = "Timed out waiting for Cursor account switch. %@";
-"Timed out waiting for Cursor account switch. %@ Last error: %@" = "Timed out waiting for Cursor account switch. %@ Last error: %@";
+"Finish switching to a different Grok Build account in your browser, then try again." = "Finish switching to a different Grok Build account in your browser, then try again.";
+"Timed out waiting for Grok Build account switch. %@" = "Timed out waiting for Grok Build account switch. %@";
+"Timed out waiting for Grok Build account switch. %@ Last error: %@" = "Timed out waiting for Grok Build account switch. %@ Last error: %@";
 
 /* Spend dashboard */
 "tab_usage_spend" = "Usage & Spend";
@@ -1562,8 +1562,8 @@
 "Create a key at app.fireworks.ai/settings. The same key authorizes billing reads." = "Create a key at app.fireworks.ai/settings. The same key authorizes billing reads.";
 "Credits + percent" = "Credits + percent";
 "Credits left" = "Credits left";
-"Cursor-metered" = "Cursor-metered";
-"Cursor-metered: %@ (%@)" = "Cursor-metered: %@ (%@)";
+"Grok Build-metered" = "Grok Build-metered";
+"Grok Build-metered: %@ (%@)" = "Grok Build-metered: %@ (%@)";
 "DATA THROUGH %@" = "DATA THROUGH %@";
 "Daily usage" = "Daily usage";
 "Default uses AZURE_OPENAI_API_VERSION when set." = "Default uses AZURE_OPENAI_API_VERSION when set.";
@@ -2634,6 +2634,9 @@
 "MiMo is rate limiting requests. Try again later." = "MiMo is rate limiting requests. Try again later.";
 "MiMo request failed. Try refreshing later." = "MiMo request failed. Try refreshing later.";
 "Skip cost refresh" = "Skip cost refresh";
+"Grok Build" = "Grok Build";
+"No Grok Build cost usage found. Sign in to Grok Build in your browser or the Grok Build app." = "No Grok Build cost usage found. Sign in to Grok Build in your browser or the Grok Build app.";
+"Show Grok Build usage" = "Show Grok Build usage";
 
 "Large models (monthly)" = "Large models (monthly)";
 "Google requires browser verification. Open gemini.google.com/usage in your signed-in browser, then refresh." = "Google requires browser verification. Open gemini.google.com/usage in your signed-in browser, then refresh.";
