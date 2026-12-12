@@ -333,10 +333,13 @@ extension UsageStore {
         } else {
             nil
         }
-        // Provider-specific by design: DeepSeek and OpenRouter expose their widget value as balance text.
+        // Provider-specific by design: these providers expose their widget value as balance text.
         let balanceText: String? = switch provider {
-        case .deepseek, .openrouter:
-            MenuBarLayoutBalanceResolver.balance(provider: provider, snapshot: snapshot)
+        case .deepseek, .openrouter, .claudeplatform:
+            MenuBarLayoutBalanceResolver.balance(
+                provider: provider,
+                snapshot: snapshot,
+                showsOptionalCredits: self.settings.showOptionalCreditsAndExtraUsage)
         default:
             nil
         }
@@ -600,15 +603,21 @@ extension UsageStore {
         }
     }
 
-    /// Reproject the last published source without changing its measurement time.
+    /// Apply current visibility and metric settings without changing the measurement time.
     private func preservedWidgetEntryForCurrentMetric(
         _ entry: WidgetSnapshot.ProviderEntry) -> WidgetSnapshot.ProviderEntry
     {
+        var entry = entry
+        if !self.settings.showOptionalCreditsAndExtraUsage,
+           let provider = entry.provider.firstPartyProvider,
+           ProviderDescriptorRegistry.descriptor(for: provider).presentation.menuBarBalanceUsesPrepaidCost
+        {
+            entry.balanceText = nil
+        }
         guard let provider = entry.provider.firstPartyProvider,
               ProviderDescriptorRegistry.descriptor(for: provider).presentation.widgetRowsFollowMenuBarMetric,
               let snapshot = self.lastWidgetSourceSnapshots[entry.provider]
         else { return entry }
-        var entry = entry
         entry.usageRows = self.widgetUsageRows(provider: provider, snapshot: snapshot, now: entry.updatedAt)
         return entry
     }

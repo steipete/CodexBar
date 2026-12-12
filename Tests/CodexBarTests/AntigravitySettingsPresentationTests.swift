@@ -7,7 +7,7 @@ import Testing
 @MainActor
 @Suite(.serialized)
 struct AntigravitySettingsPresentationTests {
-    @Test(arguments: ["cli", "oauth", "offline", "app", "ide"], [nil, "running"] as [String?])
+    @Test(arguments: ["cli", "statusline", "offline"], [nil, "running"] as [String?])
     func `settings identify the successful usage source independently of process detection`(
         source: String,
         detectedVersion: String?) throws
@@ -37,11 +37,11 @@ struct AntigravitySettingsPresentationTests {
     @Test
     func `settings retain source and failure state after an unsuccessful refresh`() throws {
         try Self.withFixture { settings, store in
-            store.lastSourceLabels[.antigravity] = "oauth"
+            store.lastSourceLabels[.antigravity] = "cli"
             store.errors[.antigravity] = "Synthetic quota refresh failed."
             let pane = ProvidersPane(provider: .antigravity, settings: settings, store: store)
 
-            #expect(pane.providerSubtitle(.antigravity) == "oauth\n\(L("last_fetch_failed"))")
+            #expect(pane.providerSubtitle(.antigravity) == "cli\n\(L("last_fetch_failed"))")
             #expect(pane.providerErrorDisplay(.antigravity)?.full == "Synthetic quota refresh failed.")
             #expect(ProviderDetailView<EmptyView>.versionText(provider: .antigravity, store: store) == nil)
         }

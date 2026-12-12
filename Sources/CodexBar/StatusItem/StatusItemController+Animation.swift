@@ -252,13 +252,13 @@ extension StatusItemController {
             return true
         }
         defer {
-            let providers = self.stackedMergeIconProvidersIfActive().map { [$0.top, $0.bottom] }
+            let providers = self.stackedMergeIconProvidersIfActive()?.providers
                 ?? self.primaryProviderForUnifiedIcon().firstPartyProvider.map { [$0] } ?? []
             self.updateMenuBarSourceDescription(for: button, providers: providers)
         }
 
         if let rows = self.stackedMergeIconProvidersIfActive(),
-           let result = self.applyStoredStackedMenuBarLayoutIfNeeded(top: rows.top, bottom: rows.bottom)
+           let result = self.applyStoredStackedMenuBarLayoutIfNeeded(rows: rows)
         {
             return result
         }
@@ -396,10 +396,10 @@ extension StatusItemController {
             return wasCached
         }
 
-        if showBrandPercent,
+        if showBrandPercent || IconRemainingResolver.usesNeutralGlyph(provider: provider, snapshot: snapshot),
            let brand = self.brandIcon(provider)
         {
-            let displayText = self.menuBarDisplayText(for: provider, snapshot: snapshot)
+            let displayText = showBrandPercent ? self.menuBarDisplayText(for: provider, snapshot: snapshot) : nil
             let displayedImage = warningFlash ? Self.quotaWarningFlashImage(base: brand) : brand
             let signature = [
                 "mode=brandPercent",
@@ -1214,9 +1214,7 @@ extension StatusItemController {
 
     private func defaultProviderForUnifiedIcon() -> ProviderInstanceID {
         let active = self.store.enabledFirstPartyProvidersForDisplay()
-        let overview = self.settings.resolvedMergedOverviewProviders(
-            activeProviders: self.overviewProviderIDs(enabledProviders: active),
-            maxVisibleProviders: SettingsStore.mergedOverviewProviderLimit)
+        let overview = self.visibleOverviewProviderIDs(enabledProviders: active)
         let allowsPlugins = self.shouldMergeIcons && self.settings.unifiedIconSource == .currentSelection
         let localEnabled = Set(self.store.enabledProviders())
         let enabled = self.store.enabledProvidersForDisplay().filter { instanceID in
