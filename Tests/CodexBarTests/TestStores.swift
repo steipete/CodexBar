@@ -265,6 +265,21 @@ func testSettingsStore(
         keychainAccessPolicy: keychainAccessPolicy)
 }
 
+@MainActor
+func testUsageStore(
+    settings: SettingsStore,
+    fetcherEnvironment: [String: String] = ProcessInfo.processInfo.environment,
+    startupBehavior: UsageStore.StartupBehavior = .testing,
+    environmentBase: [String: String] = ProcessInfo.processInfo.environment) -> UsageStore
+{
+    UsageStore(
+        fetcher: UsageFetcher(environment: fetcherEnvironment),
+        browserDetection: BrowserDetection(cacheTTL: 0),
+        settings: settings,
+        startupBehavior: startupBehavior,
+        environmentBase: environmentBase)
+}
+
 /// Arrange provider selection without persisting every already-correct entry. Actions under test use the setter
 /// directly.
 @MainActor

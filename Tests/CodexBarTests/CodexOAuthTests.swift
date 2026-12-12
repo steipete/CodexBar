@@ -4,6 +4,15 @@ import Testing
 
 @Suite(CodexCredentialFixtures())
 struct CodexOAuthTests {
+    private static var credentials: CodexOAuthCredentials {
+        CodexOAuthCredentials(
+            accessToken: "access",
+            refreshToken: "refresh",
+            idToken: nil,
+            accountId: nil,
+            lastRefresh: Date())
+    }
+
     private func makeContext(
         runtime: ProviderRuntime = .app,
         sourceMode: ProviderSourceMode = .auto,
@@ -26,38 +35,16 @@ struct CodexOAuthTests {
             browserDetection: browserDetection)
     }
 
-    @Test
-    func `parses O auth credentials`() throws {
+    @Test(arguments: [false, true])
+    func `parses snake and legacy camel case O auth credentials`(legacy: Bool) throws {
         let json = """
         {
           "OPENAI_API_KEY": null,
           "tokens": {
-            "access_token": "access-token",
-            "refresh_token": "refresh-token",
-            "id_token": "id-token",
-            "account_id": "account-123"
-          },
-          "last_refresh": "2025-12-20T12:34:56Z"
-        }
-        """
-        let creds = try CodexOAuthCredentialsStore.parse(data: Data(json.utf8))
-        #expect(creds.accessToken == "access-token")
-        #expect(creds.refreshToken == "refresh-token")
-        #expect(creds.idToken == "id-token")
-        #expect(creds.accountId == "account-123")
-        #expect(creds.lastRefresh != nil)
-    }
-
-    @Test
-    func `parses legacy camel case O auth credentials`() throws {
-        let json = """
-        {
-          "OPENAI_API_KEY": null,
-          "tokens": {
-            "accessToken": "access-token",
-            "refreshToken": "refresh-token",
-            "idToken": "id-token",
-            "accountId": "account-123"
+            "\(legacy ? "accessToken" : "access_token")": "access-token",
+            "\(legacy ? "refreshToken" : "refresh_token")": "refresh-token",
+            "\(legacy ? "idToken" : "id_token")": "id-token",
+            "\(legacy ? "accountId" : "account_id")": "account-123"
           },
           "last_refresh": "2025-12-20T12:34:56Z"
         }
@@ -155,48 +142,9 @@ struct CodexOAuthTests {
         let response = try CodexOAuthUsageFetcher._decodeUsageResponseForTesting(Data(json.utf8))
         #expect(response.planType?.rawValue == "prolite")
 
-        let creds = CodexOAuthCredentials(
-            accessToken: "access",
-            refreshToken: "refresh",
-            idToken: nil,
-            accountId: nil,
-            lastRefresh: Date())
+        let creds = Self.credentials
         let mapped = try CodexOAuthFetchStrategy._mapUsageForTesting(Data(json.utf8), credentials: creds)
         #expect(mapped?.primary?.usedPercent == 12)
-    }
-
-    @Test
-    func `maps usage windows from O auth`() throws {
-        let json = """
-        {
-          "rate_limit": {
-            "primary_window": {
-              "used_percent": 22,
-              "reset_at": 1766948068,
-              "limit_window_seconds": 18000
-            },
-            "secondary_window": {
-              "used_percent": 43,
-              "reset_at": 1767407914,
-              "limit_window_seconds": 604800
-            }
-          }
-        }
-        """
-        let creds = CodexOAuthCredentials(
-            accessToken: "access",
-            refreshToken: "refresh",
-            idToken: nil,
-            accountId: nil,
-            lastRefresh: Date())
-        let mapped = try CodexOAuthFetchStrategy._mapUsageForTesting(Data(json.utf8), credentials: creds)
-        let snapshot = try #require(mapped)
-        #expect(snapshot.primary?.usedPercent == 22)
-        #expect(snapshot.primary?.windowMinutes == 300)
-        #expect(snapshot.secondary?.usedPercent == 43)
-        #expect(snapshot.secondary?.windowMinutes == 10080)
-        #expect(snapshot.primary?.resetsAt != nil)
-        #expect(snapshot.secondary?.resetsAt != nil)
     }
 
     @Test
@@ -217,18 +165,17 @@ struct CodexOAuthTests {
           }
         }
         """
-        let creds = CodexOAuthCredentials(
-            accessToken: "access",
-            refreshToken: "refresh",
-            idToken: nil,
-            accountId: nil,
-            lastRefresh: Date())
+        let creds = Self.credentials
         let result = try CodexOAuthFetchStrategy._mapResultForTesting(Data(json.utf8), credentials: creds)
 
         #expect(result.sourceLabel == "oauth")
         #expect(result.usage.dataConfidence == .exact)
         #expect(result.usage.primary?.usedPercent == 22)
+        #expect(result.usage.primary?.windowMinutes == 300)
         #expect(result.usage.secondary?.usedPercent == 43)
+        #expect(result.usage.secondary?.windowMinutes == 10080)
+        #expect(result.usage.primary?.resetsAt != nil)
+        #expect(result.usage.secondary?.resetsAt != nil)
     }
 
     @Test
@@ -253,12 +200,7 @@ struct CodexOAuthTests {
           ]
         }
         """
-        let creds = CodexOAuthCredentials(
-            accessToken: "access",
-            refreshToken: "refresh",
-            idToken: nil,
-            accountId: nil,
-            lastRefresh: Date())
+        let creds = Self.credentials
         let result = try CodexOAuthFetchStrategy._mapResultForTesting(Data(json.utf8), credentials: creds)
 
         #expect(result.usage.primary?.usedPercent == 22)
@@ -281,12 +223,7 @@ struct CodexOAuthTests {
           }
         }
         """
-        let creds = CodexOAuthCredentials(
-            accessToken: "access",
-            refreshToken: "refresh",
-            idToken: nil,
-            accountId: nil,
-            lastRefresh: Date())
+        let creds = Self.credentials
         let mapped = try CodexOAuthFetchStrategy._mapUsageForTesting(Data(json.utf8), credentials: creds)
         let snapshot = try #require(mapped)
         #expect(snapshot.primary == nil)
@@ -294,84 +231,33 @@ struct CodexOAuthTests {
         #expect(snapshot.secondary?.windowMinutes == 10080)
     }
 
-    @Test
-    func `keeps single session window as primary`() throws {
-        let json = """
-        {
-          "rate_limit": {
-            "primary_window": {
-              "used_percent": 9,
-              "reset_at": 1766948068,
-              "limit_window_seconds": 18000
-            },
-            "secondary_window": null
-          }
-        }
-        """
-        let creds = CodexOAuthCredentials(
-            accessToken: "access",
-            refreshToken: "refresh",
-            idToken: nil,
-            accountId: nil,
-            lastRefresh: Date())
-        let mapped = try CodexOAuthFetchStrategy._mapUsageForTesting(Data(json.utf8), credentials: creds)
-        let snapshot = try #require(mapped)
-        #expect(snapshot.primary?.usedPercent == 9)
-        #expect(snapshot.primary?.windowMinutes == 300)
-        #expect(snapshot.secondary == nil)
+    struct SingleWindowCase: Sendable {
+        let used: Int
+        let seconds: Int
+        let expectedMinutes: Int
+        var inSecondary = false
     }
 
-    @Test
-    func `preserves unknown single window as primary`() throws {
-        let json = """
-        {
-          "rate_limit": {
-            "primary_window": {
-              "used_percent": 17,
-              "reset_at": 1766948068,
-              "limit_window_seconds": 32400
-            },
-            "secondary_window": null
-          }
-        }
-        """
-        let creds = CodexOAuthCredentials(
-            accessToken: "access",
-            refreshToken: "refresh",
-            idToken: nil,
-            accountId: nil,
-            lastRefresh: Date())
-        let mapped = try CodexOAuthFetchStrategy._mapUsageForTesting(Data(json.utf8), credentials: creds)
+    @Test(arguments: [
+        SingleWindowCase(used: 9, seconds: 18000, expectedMinutes: 300),
+        .init(used: 17, seconds: 32400, expectedMinutes: 540),
+        .init(used: 17, seconds: 32400, expectedMinutes: 540, inSecondary: true),
+    ])
+    func `single session or unknown window is normalized into primary`(testCase: SingleWindowCase) throws {
+        let window: [String: Any] = [
+            "used_percent": testCase.used,
+            "reset_at": 1_766_948_068,
+            "limit_window_seconds": testCase.seconds,
+        ]
+        let limits: [String: Any] = [
+            "primary_window": testCase.inSecondary ? NSNull() : window,
+            "secondary_window": testCase.inSecondary ? window : NSNull(),
+        ]
+        let data = try JSONSerialization.data(withJSONObject: ["rate_limit": limits])
+        let mapped = try CodexOAuthFetchStrategy._mapUsageForTesting(data, credentials: Self.credentials)
         let snapshot = try #require(mapped)
-        #expect(snapshot.primary?.usedPercent == 17)
-        #expect(snapshot.primary?.windowMinutes == 540)
-        #expect(snapshot.secondary == nil)
-    }
-
-    @Test
-    func `preserves unknown secondary only window as primary`() throws {
-        let json = """
-        {
-          "rate_limit": {
-            "primary_window": null,
-            "secondary_window": {
-              "used_percent": 17,
-              "reset_at": 1766948068,
-              "limit_window_seconds": 32400
-            }
-          }
-        }
-        """
-        let creds = CodexOAuthCredentials(
-            accessToken: "access",
-            refreshToken: "refresh",
-            idToken: nil,
-            accountId: nil,
-            lastRefresh: Date())
-        let mapped = try CodexOAuthFetchStrategy._mapUsageForTesting(Data(json.utf8), credentials: creds)
-        let snapshot = try #require(mapped)
-        #expect(snapshot.primary?.usedPercent == 17)
-        #expect(snapshot.primary?.windowMinutes == 540)
+        #expect(snapshot.primary?.usedPercent == Double(testCase.used))
+        #expect(snapshot.primary?.windowMinutes == testCase.expectedMinutes)
         #expect(snapshot.secondary == nil)
     }
 
@@ -393,12 +279,7 @@ struct CodexOAuthTests {
           }
         }
         """
-        let creds = CodexOAuthCredentials(
-            accessToken: "access",
-            refreshToken: "refresh",
-            idToken: nil,
-            accountId: nil,
-            lastRefresh: Date())
+        let creds = Self.credentials
         let mapped = try CodexOAuthFetchStrategy._mapUsageForTesting(Data(json.utf8), credentials: creds)
         let snapshot = try #require(mapped)
         #expect(snapshot.primary?.usedPercent == 17)
@@ -417,12 +298,7 @@ struct CodexOAuthTests {
           }
         }
         """
-        let creds = CodexOAuthCredentials(
-            accessToken: "access",
-            refreshToken: "refresh",
-            idToken: nil,
-            accountId: nil,
-            lastRefresh: Date())
+        let creds = Self.credentials
         let snapshot = try CodexOAuthFetchStrategy._mapUsageForTesting(Data(json.utf8), credentials: creds)
         #expect(snapshot == nil)
     }
@@ -445,12 +321,7 @@ struct CodexOAuthTests {
           }
         }
         """
-        let creds = CodexOAuthCredentials(
-            accessToken: "access",
-            refreshToken: "refresh",
-            idToken: nil,
-            accountId: nil,
-            lastRefresh: Date())
+        let creds = Self.credentials
         let snapshot = try CodexOAuthFetchStrategy._mapUsageForTesting(Data(json.utf8), credentials: creds)
         #expect(snapshot?.primary?.usedPercent == 18)
         #expect(snapshot?.secondary == nil)
@@ -461,69 +332,23 @@ struct CodexOAuthTests {
         #expect(result.usage.dataConfidence == .unknown)
     }
 
-    @Test
-    func `auto mode keeps weekly window when primary window is malformed`() throws {
-        let json = """
-        {
-          "rate_limit": {
-            "primary_window": {
-              "used_percent": "bad",
-              "reset_at": 1766948068,
-              "limit_window_seconds": 18000
-            },
-            "secondary_window": {
-              "used_percent": 43,
-              "reset_at": 1767407914,
-              "limit_window_seconds": 604800
-            }
-          }
-        }
-        """
-        let creds = CodexOAuthCredentials(
-            accessToken: "access",
-            refreshToken: "refresh",
-            idToken: nil,
-            accountId: nil,
-            lastRefresh: Date())
-
-        let result = try CodexOAuthFetchStrategy._mapResultForTesting(
-            Data(json.utf8),
-            credentials: creds)
-
-        #expect(result.usage.primary == nil)
-        #expect(result.usage.secondary?.usedPercent == 43)
-        #expect(result.usage.secondary?.windowMinutes == 10080)
-    }
-
-    @Test
-    func `explicit oauth keeps weekly window when primary window is malformed`() throws {
-        let json = """
-        {
-          "rate_limit": {
-            "primary_window": {
-              "used_percent": "bad",
-              "reset_at": 1766948068,
-              "limit_window_seconds": 18000
-            },
-            "secondary_window": {
-              "used_percent": 43,
-              "reset_at": 1767407914,
-              "limit_window_seconds": 604800
-            }
-          }
-        }
-        """
-        let creds = CodexOAuthCredentials(
-            accessToken: "access",
-            refreshToken: "refresh",
-            idToken: nil,
-            accountId: nil,
-            lastRefresh: Date())
-
-        let result = try CodexOAuthFetchStrategy._mapResultForTesting(
-            Data(json.utf8),
-            credentials: creds)
-
+    @Test(arguments: [false, true])
+    func `weekly window survives a malformed session in either response slot`(reversed: Bool) throws {
+        let session: [String: Any] = [
+            "used_percent": "bad",
+            "reset_at": 1_766_948_068,
+            "limit_window_seconds": 18000,
+        ]
+        let weekly: [String: Any] = [
+            "used_percent": 43,
+            "reset_at": 1_767_407_914,
+            "limit_window_seconds": 604_800,
+        ]
+        let data = try JSONSerialization.data(withJSONObject: ["rate_limit": [
+            "primary_window": reversed ? weekly : session,
+            "secondary_window": reversed ? session : weekly,
+        ]])
+        let result = try CodexOAuthFetchStrategy._mapResultForTesting(data, credentials: Self.credentials)
         #expect(result.usage.primary == nil)
         #expect(result.usage.secondary?.usedPercent == 43)
         #expect(result.usage.secondary?.windowMinutes == 10080)
@@ -547,12 +372,7 @@ struct CodexOAuthTests {
           }
         }
         """
-        let creds = CodexOAuthCredentials(
-            accessToken: "access",
-            refreshToken: "refresh",
-            idToken: nil,
-            accountId: nil,
-            lastRefresh: Date())
+        let creds = Self.credentials
 
         let result = try CodexOAuthFetchStrategy._mapResultForTesting(
             Data(json.utf8),
@@ -561,74 +381,6 @@ struct CodexOAuthTests {
         #expect(result.usage.primary?.usedPercent == 18)
         #expect(result.usage.primary?.windowMinutes == 300)
         #expect(result.usage.secondary == nil)
-    }
-
-    @Test
-    func `auto mode keeps weekly window when reversed session window is malformed`() throws {
-        let json = """
-        {
-          "rate_limit": {
-            "primary_window": {
-              "used_percent": 43,
-              "reset_at": 1767407914,
-              "limit_window_seconds": 604800
-            },
-            "secondary_window": {
-              "used_percent": "bad",
-              "reset_at": 1766948068,
-              "limit_window_seconds": 18000
-            }
-          }
-        }
-        """
-        let creds = CodexOAuthCredentials(
-            accessToken: "access",
-            refreshToken: "refresh",
-            idToken: nil,
-            accountId: nil,
-            lastRefresh: Date())
-
-        let result = try CodexOAuthFetchStrategy._mapResultForTesting(
-            Data(json.utf8),
-            credentials: creds)
-
-        #expect(result.usage.primary == nil)
-        #expect(result.usage.secondary?.usedPercent == 43)
-        #expect(result.usage.secondary?.windowMinutes == 10080)
-    }
-
-    @Test
-    func `explicit oauth keeps weekly window when reversed session window is malformed`() throws {
-        let json = """
-        {
-          "rate_limit": {
-            "primary_window": {
-              "used_percent": 43,
-              "reset_at": 1767407914,
-              "limit_window_seconds": 604800
-            },
-            "secondary_window": {
-              "used_percent": "bad",
-              "reset_at": 1766948068,
-              "limit_window_seconds": 18000
-            }
-          }
-        }
-        """
-        let creds = CodexOAuthCredentials(
-            accessToken: "access",
-            refreshToken: "refresh",
-            idToken: nil,
-            accountId: nil,
-            lastRefresh: Date())
-
-        let result = try CodexOAuthFetchStrategy._mapResultForTesting(
-            Data(json.utf8),
-            credentials: creds)
-
-        #expect(result.usage.primary == nil)
-        #expect(result.usage.secondary?.usedPercent == 43)
-        #expect(result.usage.secondary?.windowMinutes == 10080)
     }
 
     @Test
@@ -654,12 +406,7 @@ struct CodexOAuthTests {
         #expect(response.credits?.unlimited == false)
         #expect(response.credits?.balance == nil)
 
-        let creds = CodexOAuthCredentials(
-            accessToken: "access",
-            refreshToken: "refresh",
-            idToken: nil,
-            accountId: nil,
-            lastRefresh: Date())
+        let creds = Self.credentials
         let snapshot = try CodexOAuthFetchStrategy._mapUsageForTesting(Data(json.utf8), credentials: creds)
         #expect(snapshot?.primary?.usedPercent == 22)
     }
@@ -679,46 +426,9 @@ struct CodexOAuthTests {
           }
         }
         """
-        let creds = CodexOAuthCredentials(
-            accessToken: "access",
-            refreshToken: "refresh",
-            idToken: nil,
-            accountId: nil,
-            lastRefresh: Date())
+        let creds = Self.credentials
 
         let result = try CodexOAuthFetchStrategy._mapResultForTesting(Data(json.utf8), credentials: creds)
-
-        #expect(result.usage.primary == nil)
-        #expect(result.usage.secondary == nil)
-        #expect(result.credits?.remaining == 14.5)
-        #expect(result.sourceLabel == "oauth")
-    }
-
-    @Test
-    func `credits only O auth payload returns credits in auto mode`() throws {
-        let json = """
-        {
-          "rate_limit": {
-            "primary_window": null,
-            "secondary_window": null
-          },
-          "credits": {
-            "has_credits": true,
-            "unlimited": false,
-            "balance": "14.5"
-          }
-        }
-        """
-        let creds = CodexOAuthCredentials(
-            accessToken: "access",
-            refreshToken: "refresh",
-            idToken: nil,
-            accountId: nil,
-            lastRefresh: Date())
-
-        let result = try CodexOAuthFetchStrategy._mapResultForTesting(
-            Data(json.utf8),
-            credentials: creds)
 
         #expect(result.usage.primary == nil)
         #expect(result.usage.secondary == nil)

@@ -38,9 +38,6 @@ struct UsageStorePlanUtilizationCodexMergeTests {
 
         #expect(history == originalHistories)
         #expect(buckets == originalBuckets)
-        #expect(buckets.accounts[canonicalKey] == originalHistories)
-        #expect(buckets.accounts.keys.sorted() == [canonicalKey])
-        #expect(buckets.unscoped.isEmpty)
         #expect(store.planUtilizationHistoryRevision == revisionBefore)
     }
 
