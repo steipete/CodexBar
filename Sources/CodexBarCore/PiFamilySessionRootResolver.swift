@@ -3,16 +3,6 @@ import Foundation
 struct OMPSessionRootResolver: Sendable {
     static func sessionRoots(
         environment: [String: String],
-        fileManager: FileManager = .default) -> [URL]
-    {
-        self.sessionRoots(
-            environment: environment,
-            baseDirectory: self.currentDirectory(fileManager: fileManager),
-            fileManager: fileManager)
-    }
-
-    static func sessionRoots(
-        environment: [String: String],
         baseDirectory: URL?,
         fileManager: FileManager = .default) -> [URL]
     {
@@ -41,27 +31,6 @@ struct OMPSessionRootResolver: Sendable {
         return Self.namedProfileRoots(
             profile: profile,
             environment: environment,
-            baseDirectory: baseDirectory,
-            fileManager: fileManager)
-    }
-
-    static func defaultProfileSessionRoots(
-        environment: [String: String],
-        fileManager: FileManager = .default) -> [URL]
-    {
-        self.defaultProfileSessionRoots(
-            environment: environment,
-            baseDirectory: self.currentDirectory(fileManager: fileManager),
-            fileManager: fileManager)
-    }
-
-    static func defaultProfileSessionRoots(
-        environment: [String: String],
-        baseDirectory: URL?,
-        fileManager: FileManager = .default) -> [URL]
-    {
-        self.defaultProfileRoots(
-            environment: self.sanitizedDefaultEnvironment(environment),
             baseDirectory: baseDirectory,
             fileManager: fileManager)
     }
@@ -359,19 +328,6 @@ struct OMPSessionRootResolver: Sendable {
         return home
             .appendingPathComponent(".local", isDirectory: true)
             .appendingPathComponent("share", isDirectory: true)
-    }
-
-    private static func sanitizedDefaultEnvironment(_ environment: [String: String]) -> [String: String] {
-        // A process with an inaccessible environment must not inherit
-        // process-specific config, custom roots, XDG roots, or profile
-        // selectors from the scanner's ambient environment. HOME is the only
-        // input needed to identify the standard default profile root.
-        guard let home = environment["HOME"] else { return [:] }
-        return ["HOME": home]
-    }
-
-    private static func currentDirectory(fileManager: FileManager) -> URL {
-        URL(fileURLWithPath: fileManager.currentDirectoryPath, isDirectory: true)
     }
 
     private static func sessionRoot(agentRoot: URL) -> URL? {

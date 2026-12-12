@@ -1,24 +1,18 @@
 import Foundation
+import Testing
+@testable import CodexBarCore
 #if canImport(FoundationNetworking)
 import FoundationNetworking
 #endif
-import Testing
-@testable import CodexBarCore
 
 struct V0PluginTests {
-    #if canImport(JavaScriptCore)
-    private static let engines: [ProviderPluginEngineKind] = [.quickJS, .javaScriptCore]
-    #else
-    private static let engines: [ProviderPluginEngineKind] = [.quickJS]
-    #endif
-
     private static let tokenBilling = #"""
     {"billingType":"token","data":{"balance":{"remaining":750,"total":1000},
     "billingCycle":{"start":1797325200,"end":1800003600}}}
     """#
     private static let rateLimits = #"{"remaining":80,"reset":1800001800,"limit":100}"#
 
-    @Test(arguments: Self.engines)
+    @Test(arguments: BundledPluginTestSupport.engines)
     func `token billing and rate limit windows retain unit neutral balances`(
         engine: ProviderPluginEngineKind) async throws
     {
@@ -38,7 +32,7 @@ struct V0PluginTests {
         #expect(details.rows.contains { $0.label == "Scope" && $0.value == "project-demo" })
     }
 
-    @Test(arguments: Self.engines)
+    @Test(arguments: BundledPluginTestSupport.engines)
     func `on demand balances remain separate from billing allowance and its reset`(
         engine: ProviderPluginEngineKind) async throws
     {
@@ -59,7 +53,7 @@ struct V0PluginTests {
         }
     }
 
-    @Test(arguments: Self.engines)
+    @Test(arguments: BundledPluginTestSupport.engines)
     func `legacy billing without remaining preserves its limit and independent quota`(
         engine: ProviderPluginEngineKind) async throws
     {
@@ -73,7 +67,7 @@ struct V0PluginTests {
         #expect(row.secondaryValue == "limit 1,000")
     }
 
-    @Test(arguments: Self.engines)
+    @Test(arguments: BundledPluginTestSupport.engines)
     func `legacy zero allowance and unknown rate remaining do not invent balances`(
         engine: ProviderPluginEngineKind) async throws
     {
@@ -87,7 +81,7 @@ struct V0PluginTests {
         #expect(snapshot.details.first?.rows.contains { $0.label == "Scope" } == false)
     }
 
-    @Test(arguments: Self.engines)
+    @Test(arguments: BundledPluginTestSupport.engines)
     func `scope is encoded as one query value and trimmed`(engine: ProviderPluginEngineKind) async throws {
         _ = try await Self.fetch(engine: engine, scope: " project / demo&extra=value ")
     }
@@ -101,7 +95,7 @@ struct V0PluginTests {
         #"{"billingType":"unknown","data":{"remaining":1,"limit":2}}"#,
         #"{"data":{"remaining":1,"limit":2}}"#,
         "<html>private upstream response</html>",
-    ], Self.engines)
+    ], BundledPluginTestSupport.engines)
     func `malformed successful billing fails without leaking response bodies`(
         billing: String, engine: ProviderPluginEngineKind) async
     {
@@ -120,7 +114,7 @@ struct V0PluginTests {
         (401, ProviderFetchClassifiedError.Kind.authenticationExpired, ""),
         (403, .permissionDenied, "<html>Forbidden</html>"),
         (503, .providerUnavailable, "<html>Unavailable</html>"),
-    ], Self.engines)
+    ], BundledPluginTestSupport.engines)
     func `HTTP failures are classified before decoding either endpoint`(
         failure: (Int, ProviderFetchClassifiedError.Kind, String), engine: ProviderPluginEngineKind) async
     {
@@ -137,7 +131,7 @@ struct V0PluginTests {
         }
     }
 
-    @Test(arguments: [("3600", 10.0), ("3", 3.0), ("invalid", 1.0), ("-1", 1.0)], Self.engines)
+    @Test(arguments: [("3600", 10.0), ("3", 3.0), ("invalid", 1.0), ("-1", 1.0)], BundledPluginTestSupport.engines)
     func `rate limiting preserves a bounded retry delay without requiring JSON`(
         fixture: (String, Double), engine: ProviderPluginEngineKind) async
     {

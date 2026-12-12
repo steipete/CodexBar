@@ -10,15 +10,6 @@ struct BedrockProviderImplementation: ProviderImplementation {
     }
 
     @MainActor
-    func observeSettings(_ settings: SettingsStore) {
-        _ = settings.bedrockAuthMode
-        _ = settings.bedrockProfile
-        _ = settings.bedrockAccessKeyID
-        _ = settings.bedrockSecretAccessKey
-        _ = settings.bedrockRegion
-    }
-
-    @MainActor
     func isAvailable(context: ProviderAvailabilityContext) -> Bool {
         BedrockSettingsReader.hasCredentials(environment: context.environment)
     }

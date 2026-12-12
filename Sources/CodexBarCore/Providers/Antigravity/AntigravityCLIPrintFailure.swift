@@ -1,6 +1,30 @@
 import Foundation
 
-/// Maps an ``agy`` print-usage subprocess failure to a sanitized diagnostic.
+enum AntigravityCLIAuthenticationPrompt {
+    static let evidence = Data("Select login method:".utf8)
+    private static let authenticationPatterns = [
+        #"select\s+login\s+method\s*:?"#,
+        #"you\s+are\s+not\s+logged\s+into\s+antigravity"#,
+        #"keyring\s*auth\s*:\s*timed\s+out\b"#,
+    ]
+
+    static func contains(_ output: Data) -> Bool {
+        // `agy` briefly prints "You are currently not signed in" before it
+        // auto-refreshes an existing login. Only a blocking login prompt, an
+        // explicit Antigravity logout, or exhausted keyring authentication
+        // establishes that the CLI cannot recover its login.
+        if output.range(of: self.evidence) != nil {
+            return true
+        }
+        let asciiBytes = output.map { $0 < 0x80 ? $0 : 0x20 }
+        let text = String(bytes: asciiBytes, encoding: .utf8) ?? ""
+        return self.authenticationPatterns.contains { pattern in
+            text.range(of: pattern, options: [.regularExpression, .caseInsensitive]) != nil
+        }
+    }
+}
+
+/// Maps an ``agy usage --json`` subprocess failure to a sanitized diagnostic.
 ///
 /// Raw stderr must never reach the user: it can embed account-identifying URLs
 /// (Google profile pictures), proxy details, or local paths. Every branch below

@@ -46,9 +46,7 @@ struct WorkBuddySettingsTests {
         let descriptor = WorkBuddyProviderDescriptor.descriptor
         let contribution = try #require(descriptor.settingsSection.credentialContribution(
             context: .init(config: restored, account: nil)))
-        var builder = ProviderSettingsSnapshotBuilder()
-        builder.apply(contribution)
-        let settings = builder.build()
+        let settings = ProviderSettingsSnapshot(contributions: [contribution])
         #expect(settings.workbuddy?.manualUserAgent == config.workBuddyUserAgent)
         #expect(descriptor.settingsSection.cookieSettings(from: settings)?.cookieSource == source)
 

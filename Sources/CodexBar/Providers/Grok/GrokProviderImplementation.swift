@@ -6,13 +6,6 @@ struct GrokProviderImplementation: ProviderImplementation {
     let id: UsageProvider = .grok
 
     @MainActor
-    func observeSettings(_ settings: SettingsStore) {
-        _ = settings.grokUsageDataSource
-        _ = settings.grokCookieSource
-        _ = settings.grokCookieHeader
-    }
-
-    @MainActor
     func sourceMode(context: ProviderSourceModeContext) -> ProviderSourceMode {
         context.settings.grokUsageDataSource
     }

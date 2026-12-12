@@ -6,7 +6,7 @@ read_when:
 
 # Spend chart scope proof
 
-`SpendTrendChartRenderTests` renders the production `SpendDashboardTrendPanel` with synthetic dates,
+These archived captures used the former `SpendTrendChartRenderTests` harness to render `SpendDashboardTrendPanel` with synthetic dates,
 account labels and amounts. Its 14-image matrix covers daily/hourly, weekly/monthly, light/dark,
 wide/narrow and English/Chinese/German layouts.
 
@@ -17,6 +17,7 @@ labels from the full provider list. The amount inspector includes zero-dollar ro
 needed. The original positive-only captures remain in PR #4329's history; they do not represent the
 corrected zero-dollar behavior.
 
+The opt-in capture generator has been removed; the regression tests remain.
 `SpendTrendScopeTests` checks adjacent dates, daily gaps, weekly boundary buckets, missing hourly
 records, zero-only source isolation, scoped legends and stale selections. `SpendTrendChartTests`
 checks inspection through every real hour of 23-hour and 25-hour DST days, including repeated hours.
@@ -24,10 +25,7 @@ checks inspection through every real hour of 23-hour and 25-hour DST days, inclu
 Run from the repository root in Bash:
 
 ```sh
-source Scripts/test_environment.sh
-CODEXBAR_SPEND_TREND_PROOF_DIR="$PWD/.build/spend-chart-proof" \
-  swift test --build-system native --jobs 4 -Xswiftc -gnone \
-  --filter 'SpendTrendScopeTests|SpendTrendChartTests|SpendTrendPresentationRegressionTests|SpendTrendCalendarTests|SpendTrendOverflowTests|SpendTrendChartRenderTests'
+make test-fast FILTER='SpendTrendScopeTests|SpendTrendChartTests|SpendTrendPresentationRegressionTests|SpendTrendCalendarTests|SpendTrendOverflowTests'
 ```
 
 `13-used-sources-narrow.png` and `14-hourly-used-sources.png` show the corrected source membership.

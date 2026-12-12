@@ -54,10 +54,6 @@ struct JetBrainsStatusFetchStrategy: ProviderFetchStrategy {
     let id: String = "jetbrains.local"
     let kind: ProviderFetchKind = .localProbe
 
-    func isAvailable(_: ProviderFetchContext) async -> Bool {
-        true
-    }
-
     func fetch(_ context: ProviderFetchContext) async throws -> ProviderFetchResult {
         let probe = JetBrainsStatusProbe(settings: context.settings)
         let snap = try await probe.fetch()
@@ -65,9 +61,5 @@ struct JetBrainsStatusFetchStrategy: ProviderFetchStrategy {
         return self.makeResult(
             usage: usage,
             sourceLabel: "local")
-    }
-
-    func shouldFallback(on _: Error, context _: ProviderFetchContext) -> Bool {
-        false
     }
 }

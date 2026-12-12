@@ -45,9 +45,8 @@ final class FileLogSink: @unchecked Sendable {
 
     func write(_ text: String) {
         self.queue.async {
-            guard self.isEnabled else { return }
-            guard let data = text.data(using: .utf8) else { return }
-            guard let handle = self.openHandleIfNeeded() else { return }
+            guard self.isEnabled, let data = text.data(using: .utf8),
+                  let handle = self.openHandleIfNeeded() else { return }
             handle.write(data)
         }
     }
@@ -117,8 +116,7 @@ struct FileLogHandler: LogHandler {
             let pairs = combined
                 .sorted(by: { $0.key < $1.key })
                 .map { key, value in
-                    let rendered = Self.renderMetadataValue(value)
-                    let safeValue = LogRedactor.redact(rendered)
+                    let safeValue = LogRedactor.redact(value.description)
                     return "\(key)=\(safeValue)"
                 }
                 .joined(separator: " ")
@@ -126,10 +124,6 @@ struct FileLogHandler: LogHandler {
         }
         let safeMessage = LogRedactor.redact("\(event.message)")
         let lineText = "[\(ts)] [\(event.level.rawValue.uppercased())] \(self.label): \(safeMessage)\(metaText)\n"
-        _ = event.source
-        _ = event.file
-        _ = event.function
-        _ = event.line
         self.sink.write(lineText)
     }
 
@@ -137,14 +131,5 @@ struct FileLogHandler: LogHandler {
         let formatter = ISO8601DateFormatter()
         formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
         return formatter.string(from: Date())
-    }
-
-    private static func renderMetadataValue(_ value: Logger.Metadata.Value) -> String {
-        switch value {
-        case let .string(text):
-            text
-        default:
-            String(describing: value)
-        }
     }
 }

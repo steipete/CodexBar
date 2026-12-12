@@ -12,7 +12,6 @@ public struct TokenAccountSupport: Sendable {
     public let injection: TokenAccountInjection
     public let requiresManualCookieSource: Bool
     public let cookieName: String?
-    public let environmentKeysToScrub: [String]
     public let minimumDelayBetweenAccountRefreshes: Duration?
     public let selectedAccountRequiresManualCookieSource: Bool
     public let passiveSourceModes: [ProviderSourceMode]
@@ -49,7 +48,6 @@ public struct TokenAccountSupport: Sendable {
         self.injection = injection
         self.requiresManualCookieSource = requiresManualCookieSource
         self.cookieName = cookieName
-        self.environmentKeysToScrub = environmentKeysToScrub
         self.minimumDelayBetweenAccountRefreshes = minimumDelayBetweenAccountRefreshes
         self.selectedAccountRequiresManualCookieSource = selectedAccountRequiresManualCookieSource
         self.passiveSourceModes = passiveSourceModes

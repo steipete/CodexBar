@@ -25,7 +25,6 @@ extension CodexBarCLI {
             format: .json,
             includeCredits: true,
             sourceModeOverride: nil,
-            antigravityPlanDebug: false,
             augmentDebug: false,
             webDebugDumpHTML: false,
             webTimeout: context.providerTimeout ?? 60,
@@ -37,10 +36,7 @@ extension CodexBarCLI {
             includeAllCodexAccounts: context.includeAllCodexAccounts,
             fetcher: UsageFetcher(),
             claudeFetcher: ClaudeUsageFetcher(browserDetection: browserDetection),
-            browserDetection: browserDetection,
-            persistCLISessions: context.persistCLISessions,
-            persistentCLISessionIdleWindow: Self.serveCLISessionIdleWindow(
-                refreshInterval: context.refreshInterval))
+            browserDetection: browserDetection)
 
         return await Self.serveCollectUsageOutputs(
             providers: selection.asList,

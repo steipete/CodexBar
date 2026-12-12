@@ -5,48 +5,18 @@ import Observation
 
 struct SpendDashboardConfiguration: Equatable, Sendable {
     let costUsageEnabled: Bool
-    let preferredCurrencyCode: String
+    var preferredCurrencyCode: String = "auto"
     let providerIDs: [String]
     let codexAccountIdentities: [String]
-    let codexAccountDisplayNames: [String: String]
-    let sourceOwnershipFingerprints: [String]
-    let sourceRevisions: [String]
-    let sourcePublicationRevisions: [UInt64]
-    let bucketTimeZoneIdentifier: String
-    let openCodexUsageLogsEnabled: Bool
-    let hideNativeCodexCostWhenOpenCodexPresent: Bool
-    let hiddenSourceIDs: [String]
-    let menuOwnershipFingerprint: String
-
-    init(
-        costUsageEnabled: Bool,
-        preferredCurrencyCode: String = "auto",
-        providerIDs: [String],
-        codexAccountIdentities: [String],
-        codexAccountDisplayNames: [String: String] = [:],
-        sourceOwnershipFingerprints: [String] = [],
-        sourceRevisions: [String] = [],
-        sourcePublicationRevisions: [UInt64] = [],
-        bucketTimeZoneIdentifier: String = "",
-        openCodexUsageLogsEnabled: Bool = false,
-        hideNativeCodexCostWhenOpenCodexPresent: Bool = false,
-        hiddenSourceIDs: [String] = [],
-        menuOwnershipFingerprint: String = "")
-    {
-        self.costUsageEnabled = costUsageEnabled
-        self.preferredCurrencyCode = preferredCurrencyCode
-        self.providerIDs = providerIDs
-        self.codexAccountIdentities = codexAccountIdentities
-        self.codexAccountDisplayNames = codexAccountDisplayNames
-        self.sourceOwnershipFingerprints = sourceOwnershipFingerprints
-        self.sourceRevisions = sourceRevisions
-        self.sourcePublicationRevisions = sourcePublicationRevisions
-        self.bucketTimeZoneIdentifier = bucketTimeZoneIdentifier
-        self.openCodexUsageLogsEnabled = openCodexUsageLogsEnabled
-        self.hideNativeCodexCostWhenOpenCodexPresent = hideNativeCodexCostWhenOpenCodexPresent
-        self.hiddenSourceIDs = hiddenSourceIDs
-        self.menuOwnershipFingerprint = menuOwnershipFingerprint
-    }
+    var codexAccountDisplayNames: [String: String] = [:]
+    var sourceOwnershipFingerprints: [String] = []
+    var sourceRevisions: [String] = []
+    var sourcePublicationRevisions: [UInt64] = []
+    var bucketTimeZoneIdentifier: String = ""
+    var openCodexUsageLogsEnabled: Bool = false
+    var hideNativeCodexCostWhenOpenCodexPresent: Bool = false
+    var hiddenSourceIDs: [String] = []
+    var menuOwnershipFingerprint: String = ""
 
     /// Publication counters wake failed loads without invalidating healthy content.
     static func == (lhs: Self, rhs: Self) -> Bool {
@@ -119,31 +89,11 @@ struct SpendDashboardLoadRequest: Sendable {
     let configuration: SpendDashboardConfiguration
     let capturedInputs: [SpendDashboardModel.ProviderInput]
     let unavailableSourceIDs: Set<String>
-    let confirmedEmptySourceIDs: Set<String>
+    var confirmedEmptySourceIDs: Set<String> = []
     let codexRequests: [CodexSpendScanRequest]
     let now: Date
     let force: Bool
-    let independentRefreshPending: Bool
-
-    init(
-        configuration: SpendDashboardConfiguration,
-        capturedInputs: [SpendDashboardModel.ProviderInput],
-        unavailableSourceIDs: Set<String>,
-        confirmedEmptySourceIDs: Set<String> = [],
-        codexRequests: [CodexSpendScanRequest],
-        now: Date,
-        force: Bool,
-        independentRefreshPending: Bool = false)
-    {
-        self.configuration = configuration
-        self.capturedInputs = capturedInputs
-        self.unavailableSourceIDs = unavailableSourceIDs
-        self.confirmedEmptySourceIDs = confirmedEmptySourceIDs
-        self.codexRequests = codexRequests
-        self.now = now
-        self.force = force
-        self.independentRefreshPending = independentRefreshPending
-    }
+    var independentRefreshPending: Bool = false
 }
 
 struct SpendDashboardLoadResult: Sendable {
@@ -156,20 +106,8 @@ struct SpendDashboardLoadResult: Sendable {
 
     let inputs: [SpendDashboardModel.ProviderInput]
     let failedSourceIDs: Set<String>
-    let invalidatedSourceIDs: Set<String>
-    let openCodexObservation: OpenCodexObservation
-
-    init(
-        inputs: [SpendDashboardModel.ProviderInput],
-        failedSourceIDs: Set<String>,
-        invalidatedSourceIDs: Set<String> = [],
-        openCodexObservation: OpenCodexObservation = .disabled)
-    {
-        self.inputs = inputs
-        self.failedSourceIDs = failedSourceIDs
-        self.invalidatedSourceIDs = invalidatedSourceIDs
-        self.openCodexObservation = openCodexObservation
-    }
+    var invalidatedSourceIDs: Set<String> = []
+    var openCodexObservation: OpenCodexObservation = .disabled
 
     var failedSourceCount: Int {
         self.failedSourceIDs.count
@@ -429,55 +367,23 @@ enum SpendDashboardSource {
             codexActivityLoader: { context in await self.loadCodexActivity(context) })
     }
 
-    static func load(
-        _ request: SpendDashboardLoadRequest,
-        cacheRootResolver: @escaping CodexCacheRootResolver,
-        codexSnapshotLoader: @escaping CodexSnapshotLoader) async -> SpendDashboardLoadResult
-    {
-        await self.load(
-            request,
-            cacheRootResolver: cacheRootResolver,
-            codexSnapshotLoader: codexSnapshotLoader,
-            codexActivityLoader: { context in await self.loadCodexActivity(context) })
-    }
-
     static func loadCached(_ request: SpendDashboardLoadRequest) async -> SpendDashboardLoadResult {
         await self.loadCached(request, cacheRootResolver: { self.codexCacheRoot(for: $0) })
     }
 
     static func loadCached(
         _ request: SpendDashboardLoadRequest,
-        cacheRootResolver: @escaping CodexCacheRootResolver) async -> SpendDashboardLoadResult
-    {
-        await self.loadCached(
-            request,
-            cacheRootResolver: cacheRootResolver,
-            cachedCodexSnapshotLoader: { context in
-                await CostUsageFetcher(cacheRoot: context.cacheRoot, calendar: context.calendar)
-                    .loadCachedCodexTokenSnapshotForScopedHome(
-                        now: context.now,
-                        codexHomePath: context.account.homePath,
-                        historyDays: context.historyDays,
-                        includePiSessions: false,
-                        includeProjectAndSessionBreakdowns: true,
-                        calendar: context.calendar)
-            })
-    }
-
-    static func loadCached(
-        _ request: SpendDashboardLoadRequest,
-        cachedCodexSnapshotLoader: CachedCodexSnapshotLoader) async -> SpendDashboardLoadResult
-    {
-        await self.loadCached(
-            request,
-            cacheRootResolver: { self.codexCacheRoot(for: $0) },
-            cachedCodexSnapshotLoader: cachedCodexSnapshotLoader)
-    }
-
-    private static func loadCached(
-        _ request: SpendDashboardLoadRequest,
-        cacheRootResolver: CodexCacheRootResolver,
-        cachedCodexSnapshotLoader: CachedCodexSnapshotLoader) async -> SpendDashboardLoadResult
+        cacheRootResolver: CodexCacheRootResolver = { Self.codexCacheRoot(for: $0) },
+        cachedCodexSnapshotLoader: CachedCodexSnapshotLoader = { context in
+            await CostUsageFetcher(cacheRoot: context.cacheRoot, calendar: context.calendar)
+                .loadCachedCodexTokenSnapshotForScopedHome(
+                    now: context.now,
+                    codexHomePath: context.account.homePath,
+                    historyDays: context.historyDays,
+                    includePiSessions: false,
+                    includeProjectAndSessionBreakdowns: true,
+                    calendar: context.calendar)
+        }) async -> SpendDashboardLoadResult
     {
         var inputs = request.capturedInputs
         for account in request.codexRequests {
@@ -510,19 +416,8 @@ enum SpendDashboardSource {
 
     static func load(
         _ request: SpendDashboardLoadRequest,
-        codexSnapshotLoader: @escaping CodexSnapshotLoader) async -> SpendDashboardLoadResult
-    {
-        await self.load(
-            request,
-            cacheRootResolver: { self.codexCacheRoot(for: $0) },
-            codexSnapshotLoader: codexSnapshotLoader,
-            codexActivityLoader: { _ in nil })
-    }
-
-    static func load(
-        _ request: SpendDashboardLoadRequest,
         codexSnapshotLoader: @escaping CodexSnapshotLoader,
-        codexActivityLoader: @escaping CodexActivityLoader) async -> SpendDashboardLoadResult
+        codexActivityLoader: @escaping CodexActivityLoader = { _ in nil }) async -> SpendDashboardLoadResult
     {
         await self.load(
             request,
@@ -531,11 +426,12 @@ enum SpendDashboardSource {
             codexActivityLoader: codexActivityLoader)
     }
 
-    private static func load(
+    static func load(
         _ request: SpendDashboardLoadRequest,
         cacheRootResolver: @escaping CodexCacheRootResolver,
         codexSnapshotLoader: @escaping CodexSnapshotLoader,
-        codexActivityLoader: @escaping CodexActivityLoader) async -> SpendDashboardLoadResult
+        codexActivityLoader: @escaping CodexActivityLoader = { await Self.loadCodexActivity($0) }) async
+        -> SpendDashboardLoadResult
     {
         var inputs = request.capturedInputs
         var failedSourceIDs = request.unavailableSourceIDs
@@ -1324,7 +1220,7 @@ final class SpendDashboardController {
         }
         if self.isRefreshing || self.phase.manualRefreshOutstanding,
            let previousConfiguration,
-           Self.sameSourceOwnership(previousConfiguration, configuration)
+           previousConfiguration.hasSameSourceOwnership(as: configuration)
         {
             // Same-owner revision churn during an in-flight load adopts the newer
             // configuration and lets the current pass finish once; handleBuiltRequest
@@ -1477,18 +1373,18 @@ final class SpendDashboardController {
     {
         guard let targetConfiguration = self.configuration else { return }
         if case let .reconciling(outcome) = phase,
-           !Self.sameSourceOwnership(outcome.request.configuration, targetConfiguration)
+           !outcome.request.configuration.hasSameSourceOwnership(as: targetConfiguration)
         {
             self.startLoad(configuration: targetConfiguration, phase: .forcing)
             return
         }
-        guard Self.sameSourceOwnership(startConfiguration, targetConfiguration) else {
+        guard startConfiguration.hasSameSourceOwnership(as: targetConfiguration) else {
             self.restartAfterBuildMismatch(targetConfiguration, phase: phase)
             return
         }
 
         let phase: LoadPhase = if case let .reconciling(outcome) = phase,
-                                  Self.sameSourceOwnership(request.configuration, targetConfiguration)
+                                  request.configuration.hasSameSourceOwnership(as: targetConfiguration)
         {
             .reconciling(outcome.incorporating(capture: request))
         } else {
@@ -1497,7 +1393,7 @@ final class SpendDashboardController {
 
         if request.configuration != targetConfiguration {
             if case .forcing = phase,
-               Self.sameSourceOwnership(request.configuration, targetConfiguration)
+               request.configuration.hasSameSourceOwnership(as: targetConfiguration)
             {
                 // Same-owner revision churn does not justify another provider force. The forced
                 // loader executes once; its mandatory capture barrier reconciles the latest token.
@@ -1505,7 +1401,7 @@ final class SpendDashboardController {
                     self.configuration = request.configuration
                 }
             } else if targetConfiguration == startConfiguration,
-                      Self.sameSourceOwnership(targetConfiguration, request.configuration)
+                      targetConfiguration.hasSameSourceOwnership(as: request.configuration)
             {
                 // The request owns an atomic newer same-owner capture. Adopt it even when the
                 // external observation callback has not delivered that revision yet.
@@ -1542,7 +1438,7 @@ final class SpendDashboardController {
                   generation == self.generation,
                   let latestConfiguration = self.configuration
             else { return }
-            guard Self.sameSourceOwnership(request.configuration, latestConfiguration) else {
+            guard request.configuration.hasSameSourceOwnership(as: latestConfiguration) else {
                 self.startLoad(configuration: latestConfiguration, phase: .forcing)
                 return
             }
@@ -1580,7 +1476,7 @@ final class SpendDashboardController {
         case .ordinary: .ordinary
         case .forcing: .forcing
         case let .reconciling(outcome):
-            Self.sameSourceOwnership(outcome.request.configuration, configuration)
+            outcome.request.configuration.hasSameSourceOwnership(as: configuration)
                 ? .reconciling(outcome)
                 : .forcing
         }
@@ -1914,13 +1810,6 @@ final class SpendDashboardController {
         var relabeled = input
         relabeled.displayName = displayName
         return relabeled
-    }
-
-    private static func sameSourceOwnership(
-        _ lhs: SpendDashboardConfiguration,
-        _ rhs: SpendDashboardConfiguration) -> Bool
-    {
-        lhs.hasSameSourceOwnership(as: rhs)
     }
 
     private static func isDisplayOnlyConfigurationChange(

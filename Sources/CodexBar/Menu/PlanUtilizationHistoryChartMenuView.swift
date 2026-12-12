@@ -97,22 +97,28 @@ struct PlanUtilizationHistoryChartMenuView: View {
             ?? self.visibleSeries.first
         let model = effectiveSelectedSeries.flatMap { self.modelsBySeriesID[$0.id] } ?? self.emptyModel
 
+        let picker = Picker(selection: Binding(
+            get: { effectiveSelectedSeries?.id ?? "" },
+            set: { newValue in
+                self.selectedSeriesID = newValue
+                self.selectedPointID = nil
+            })) {
+                ForEach(self.visibleSeries) { series in
+                    Text(series.title).tag(series.id)
+                }
+            } label: {
+                EmptyView()
+            }
+            .labelsHidden()
+
         VStack(alignment: .leading, spacing: 10) {
             if self.visibleSeries.count > 1 {
-                Picker(selection: Binding(
-                    get: { effectiveSelectedSeries?.id ?? "" },
-                    set: { newValue in
-                        self.selectedSeriesID = newValue
-                        self.selectedPointID = nil
-                    })) {
-                        ForEach(self.visibleSeries) { series in
-                            Text(series.title).tag(series.id)
-                        }
-                    } label: {
-                        EmptyView()
-                    }
-                    .labelsHidden()
-                        .pickerStyle(.segmented)
+                // Four family labels exceed the native segmented control's minimum width.
+                if self.visibleSeries.count > 3 {
+                    picker.pickerStyle(.menu).controlSize(.small)
+                } else {
+                    picker.pickerStyle(.segmented)
+                }
             }
 
             if model.points.isEmpty {
@@ -242,7 +248,9 @@ struct PlanUtilizationHistoryChartMenuView: View {
         provider: UsageProvider,
         history: PlanUtilizationSeriesHistory) -> PlanUtilizationSeriesName
     {
-        if history.name.isQuotaObservation { return history.name }
+        if history.name.isQuotaObservation || history.name.isAntigravityStructuredSecondary {
+            return history.name
+        }
         let presentation = ProviderDescriptorRegistry.descriptor(for: provider).presentation
         let normalized = presentation.normalizePlanUtilizationSeries(
             self.providerSeries(history.name),
@@ -265,9 +273,18 @@ struct PlanUtilizationHistoryChartMenuView: View {
     {
         guard let snapshot else { return nil }
 
-        return ProviderDescriptorRegistry.descriptor(for: provider).presentation
+        var names = ProviderDescriptorRegistry.descriptor(for: provider).presentation
             .planUtilizationSeries(snapshot: snapshot)
             .map { Set($0.map(self.historySeries)) }
+        // Provider-specific by design: retain the shared weekly-only utilization policy; burndown shows all cadences.
+        if provider == .antigravity,
+           UsageStore.antigravityClaudeGPTQuotaSummarySamples(
+               snapshot: snapshot, capturedAt: snapshot.updatedAt)
+               .contains(where: { $0.name == .antigravityClaudeGPTWeekly })
+        {
+            names?.insert(.antigravityClaudeGPTWeekly)
+        }
+        return names
     }
 
     private nonisolated static func providerSeries(
@@ -625,10 +642,24 @@ struct PlanUtilizationHistoryChartMenuView: View {
             metadata?.sessionLabel ?? "Gemini"
         case .antigravityClaudeGPT:
             metadata?.weeklyLabel ?? "Claude + GPT"
+        case .antigravityClaudeGPTSession:
+            "\(L("Claude/GPT")) \(L("5h"))"
+        case .antigravityClaudeGPTWeekly:
+            L("Claude/GPT")
         case .session:
-            localizedSessionQuotaLabel(metadata?.sessionLabel ?? "Session", windowMinutes: windowMinutes)
+            // Provider-specific by design: Antigravity's structured session lane uses a compact 5h tab label.
+            if metadata?.id == .antigravity {
+                L("5h")
+            } else {
+                localizedSessionQuotaLabel(metadata?.sessionLabel ?? "Session", windowMinutes: windowMinutes)
+            }
         case .weekly:
-            L(metadata?.weeklyLabel ?? "Weekly")
+            // Provider-specific by design: Antigravity uses a neutral compact Weekly tab label matching Codex/Claude.
+            if metadata?.id == .antigravity {
+                L("Weekly")
+            } else {
+                L(metadata?.weeklyLabel ?? "Weekly")
+            }
         case .monthly:
             metadata?.opusLabel ?? "Monthly"
         case .opus:
@@ -651,6 +682,10 @@ struct PlanUtilizationHistoryChartMenuView: View {
             0
         case .weekly, .antigravityClaudeGPT:
             1
+        case .antigravityClaudeGPTSession:
+            2
+        case .antigravityClaudeGPTWeekly:
+            3
         case .monthly:
             2
         case .opus:

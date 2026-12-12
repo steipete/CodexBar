@@ -136,7 +136,7 @@ extension CostUsageScanner {
             let file = Int(fileIndex)
             let row = rows[rowIndex]
             let sessionKey: String
-            if let key = Self.claudeSessionKey(row.sessionId) {
+            if let key = Self.claudeTrimmedNonEmpty(row.sessionId) {
                 sessionKey = key
             } else if let key = fallbackKeys[file] {
                 sessionKey = key
@@ -168,36 +168,55 @@ extension CostUsageScanner {
         }
 
         let projectPathBySession = Self.claudeProjectPathsBySession(sourceProjectPaths: artifact.sourceProjectPaths)
-        var sessionKeysByProject: [String: [String]] = [:]
+        let sessionKeysByProject = Dictionary(grouping: rowIndexesBySession.keys) { sessionKey in
+            guard let cwd = projectPathBySession[sessionKey] else { return "" }
+            return cwd.hasPrefix("/") ? URL(fileURLWithPath: cwd).standardizedFileURL.path : cwd
+        }
         var sessions: [CostUsageSessionBreakdown] = []
         sessions.reserveCapacity(rowIndexesBySession.count)
-        for (sessionKey, indexes) in rowIndexesBySession {
-            let projectKey = projectPathBySession[sessionKey].map(Self.claudeProjectKey(cwd:)) ?? ""
-            sessionKeysByProject[projectKey, default: []].append(sessionKey)
-            let report = groupReport(indexes)
-            guard !report.data.isEmpty else { continue }
-            let summary = report.summary
+        var projects: [CostUsageProjectBreakdown] = []
+        projects.reserveCapacity(sessionKeysByProject.count)
+        for (projectKey, sessionKeys) in sessionKeysByProject {
             let projectPath = projectKey.isEmpty ? nil : projectKey
-            let latestMs = indexes.lazy.compactMap { rows[Int($0)].timestampUnixMs }.max()
-                ?? latestFileMsBySession[sessionKey] ?? 0
-            sessions.append(CostUsageSessionBreakdown(
-                sessionID: sessionKey,
-                lastActivity: Date(timeIntervalSince1970: TimeInterval(latestMs) / 1000),
-                inputTokens: summary?.totalInputTokens.flatMap { input in
-                    CheckedSum.integers([input, summary?.cacheReadTokens ?? 0, summary?.cacheCreationTokens ?? 0])
-                },
-                cachedInputTokens: summary?.cacheReadTokens,
-                outputTokens: summary?.totalOutputTokens,
-                totalTokens: summary?.totalTokens,
-                requestCount: indexes.count(where: { index in
-                    let row = rows[Int(index)]
-                    return row.isIncomplete != true
-                        && CostUsageDayRange.isInRange(dayKey: row.dayKey, since: range.sinceKey, until: range.untilKey)
-                }),
-                costUSD: summary?.totalCostUSD,
-                modelBreakdowns: Self.claudeModelBreakdowns(from: report.data) ?? [],
-                projectPath: projectPath,
-                projectName: projectPath.map { Self.claudeProjectName(path: $0) }))
+            var report = CostUsageDailyReport(data: [], summary: nil)
+            for sessionKey in sessionKeys {
+                let indexes = rowIndexesBySession[sessionKey] ?? []
+                report = groupReport(indexes)
+                guard !report.data.isEmpty else { continue }
+                let summary = report.summary
+                let latestMs = indexes.lazy.compactMap { rows[Int($0)].timestampUnixMs }.max()
+                    ?? latestFileMsBySession[sessionKey] ?? 0
+                sessions.append(CostUsageSessionBreakdown(
+                    sessionID: sessionKey,
+                    lastActivity: Date(timeIntervalSince1970: TimeInterval(latestMs) / 1000),
+                    inputTokens: summary?.totalInputTokens.flatMap { input in
+                        CheckedSum.integers([input, summary?.cacheReadTokens ?? 0, summary?.cacheCreationTokens ?? 0])
+                    },
+                    cachedInputTokens: summary?.cacheReadTokens,
+                    outputTokens: summary?.totalOutputTokens,
+                    totalTokens: summary?.totalTokens,
+                    requestCount: indexes.count(where: { index in
+                        let row = rows[Int(index)]
+                        return row.isIncomplete != true && row.dayKey >= range.sinceKey && row.dayKey <= range.untilKey
+                    }),
+                    costUSD: summary?.totalCostUSD,
+                    modelBreakdowns: Self.claudeModelBreakdowns(from: report.data) ?? [],
+                    projectPath: projectPath,
+                    projectName: projectPath.map { Self.claudeProjectName(path: $0) }))
+            }
+            // A sole session already has the project's exact rows and summation order.
+            if sessionKeys.count > 1 {
+                let indexes = sessionKeys.flatMap { rowIndexesBySession[$0] ?? [] }.sorted()
+                report = groupReport(indexes)
+            }
+            guard !report.data.isEmpty else { continue }
+            projects.append(Self.withClaudeProjectSource(CostUsageProjectBreakdown(
+                name: Self.claudeProjectName(path: projectPath),
+                path: projectPath,
+                totalTokens: report.summary?.totalTokens,
+                totalCostUSD: report.summary?.totalCostUSD,
+                daily: report.data,
+                modelBreakdowns: Self.claudeModelBreakdowns(from: report.data))))
         }
         sessions.sort { lhs, rhs in
             if lhs.lastActivity != rhs.lastActivity {
@@ -206,24 +225,6 @@ extension CostUsageScanner {
             return lhs.sessionID > rhs.sessionID
         }
 
-        var projects: [CostUsageProjectBreakdown] = []
-        projects.reserveCapacity(sessionKeysByProject.count)
-        for (projectKey, sessionKeys) in sessionKeysByProject {
-            // Restore reconciled order so project sums follow the daily report's summation order.
-            let indexes = sessionKeys.count == 1
-                ? rowIndexesBySession[sessionKeys[0]] ?? []
-                : sessionKeys.flatMap { rowIndexesBySession[$0] ?? [] }.sorted()
-            let report = groupReport(indexes)
-            guard !report.data.isEmpty else { continue }
-            let path = projectKey.isEmpty ? nil : projectKey
-            projects.append(Self.withClaudeProjectSource(CostUsageProjectBreakdown(
-                name: Self.claudeProjectName(path: path),
-                path: path,
-                totalTokens: report.summary?.totalTokens,
-                totalCostUSD: report.summary?.totalCostUSD,
-                daily: report.data,
-                modelBreakdowns: Self.claudeModelBreakdowns(from: report.data))))
-        }
         projects.sort { lhs, rhs in
             let lhsRank = (lhs.totalCostUSD ?? -1, lhs.totalTokens ?? -1)
             let rhsRank = (rhs.totalCostUSD ?? -1, rhs.totalTokens ?? -1)
@@ -272,10 +273,6 @@ extension CostUsageScanner {
         return projectBySession
     }
 
-    static func claudeSessionKey(_ sessionId: String?) -> String? {
-        self.claudeTrimmedNonEmpty(sessionId)
-    }
-
     /// Trims only when an edge is whitespace; transcript ids and paths almost never need it.
     static func claudeTrimmedNonEmpty(_ value: String?) -> String? {
         guard let value, let first = value.first, let last = value.last else { return nil }
@@ -292,10 +289,6 @@ extension CostUsageScanner {
             return components[index - 1]
         }
         return url.deletingPathExtension().lastPathComponent
-    }
-
-    private static func claudeProjectKey(cwd: String) -> String {
-        cwd.hasPrefix("/") ? URL(fileURLWithPath: cwd).standardizedFileURL.path : cwd
     }
 
     private static func claudeProjectName(path: String?) -> String {

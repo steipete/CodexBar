@@ -12,14 +12,6 @@ struct MiniMaxProviderImplementation: ProviderImplementation {
     }
 
     @MainActor
-    func observeSettings(_ settings: SettingsStore) {
-        _ = settings.minimaxCookieSource
-        _ = settings.minimaxCookieHeader
-        _ = settings.minimaxAPIToken
-        _ = settings.minimaxAPIRegion
-    }
-
-    @MainActor
     func settingsSnapshot(context: ProviderSettingsSnapshotContext) -> ProviderSettingsSnapshotContribution? {
         .minimax(context.settings.minimaxSettingsSnapshot(tokenOverride: context.tokenOverride))
     }
