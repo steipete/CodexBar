@@ -278,15 +278,13 @@ extension UsageStore {
     func retainsEstablishedTokenHistory(_ snapshot: CostUsageTokenSnapshot, for provider: UsageProvider) -> Bool {
         // Provider-specific by design: bounded Codex and partial Antigravity scans retain complete same-scope history.
         // A settled fork gap is final, so retaining older history would freeze the totals.
-        if (provider == .codex && !snapshot.historyCoverageIsEstablished
-            && !snapshot.hasSettledMissingParentGap)
-            || (provider == .antigravity && snapshot.historyScanIsPartial),
-            self.tokenSnapshotPublicationForCurrentProviderConfig(for: provider)?
-                .snapshot?.historyCoverageIsEstablished == true
-        {
-            return true
+        guard let published = self.tokenSnapshotPublicationForCurrentProviderConfig(for: provider)?.snapshot
+        else { return false }
+        if provider == .codex, !snapshot.historyCoverageIsEstablished, !snapshot.hasSettledMissingParentGap {
+            // A published settled gap is final too: a pending or stale-report refresh must not replace it.
+            return published.historyCoverageIsEstablished || published.hasSettledMissingParentGap
         }
-        return false
+        return provider == .antigravity && snapshot.historyScanIsPartial && published.historyCoverageIsEstablished
     }
 
     func publishTokenSnapshot(

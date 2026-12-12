@@ -115,6 +115,17 @@ struct SpendDashboardDetailStabilityTests {
     }
 
     @Test
+    func `pending refresh keeps a settled Codex fork gap snapshot`() async throws {
+        var settled = Self.input(cost: 9, complete: false, coverageEstablished: false)
+        settled.snapshot.hasSettledMissingParentGap = true
+        var stale = Self.input(cost: 7, complete: false, coverageEstablished: false)
+        let controller = try await Self.refreshed(old: settled, next: stale)
+        let group = try #require(controller.model.groups.first)
+        #expect(group.totalCost == 9)
+        #expect(group.providers.first?.costIsLowerBound == true)
+    }
+
+    @Test
     func `complete empty refresh clears previous details`() async throws {
         let controller = try await Self.refreshed(old: Self.input(cost: 8, details: true), next: Self.input(cost: 0))
         #expect(controller.model.groups.first?.projects.isEmpty == true)

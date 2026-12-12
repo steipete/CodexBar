@@ -899,6 +899,40 @@ extension UsageStoreCodexCostCatchUpTests {
     }
 
     @Test
+    func `pending refresh keeps a published settled fork gap`() throws {
+        let store = try Self.makeStore(suite: "settled-fork-gap-retained")
+        let measured = Self.tokenSnapshot(cost: 9, now: Date())
+        var settled = CostUsageTokenSnapshot(
+            sessionTokens: measured.sessionTokens,
+            sessionCostUSD: measured.sessionCostUSD,
+            last30DaysTokens: measured.last30DaysTokens,
+            last30DaysCostUSD: measured.last30DaysCostUSD,
+            historyCoverageIsEstablished: false,
+            historyScanIsPartial: true,
+            daily: measured.daily,
+            updatedAt: measured.updatedAt)
+        settled.hasSettledMissingParentGap = true
+        store.publishTokenSnapshot(settled, for: .codex)
+        let settledRevision = store.tokenSnapshotPublicationRevision(for: .codex)
+        let older = Self.tokenSnapshot(cost: 7, now: Date().addingTimeInterval(1))
+        let stale = CostUsageTokenSnapshot(
+            sessionTokens: older.sessionTokens,
+            sessionCostUSD: older.sessionCostUSD,
+            last30DaysTokens: older.last30DaysTokens,
+            last30DaysCostUSD: older.last30DaysCostUSD,
+            historyCoverageIsEstablished: false,
+            historyScanIsPartial: true,
+            daily: older.daily,
+            updatedAt: older.updatedAt)
+
+        store.publishTokenSnapshot(stale, for: .codex)
+
+        #expect(store.tokenSnapshot(for: .codex)?.last30DaysCostUSD == 9)
+        #expect(store.tokenSnapshot(for: .codex)?.hasSettledMissingParentGap == true)
+        #expect(store.tokenSnapshotPublicationRevision(for: .codex) == settledRevision)
+    }
+
+    @Test
     func `empty settled fork gap publishes a zero lower bound`() throws {
         let store = try Self.makeStore(suite: "settled-fork-gap-empty")
         var empty = CostUsageTokenSnapshot(
