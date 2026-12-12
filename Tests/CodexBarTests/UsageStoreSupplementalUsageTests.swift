@@ -135,12 +135,7 @@ struct UsageStoreSupplementalUsageTests {
         let settings = testSettingsStore(suiteName: suite)
         settings.refreshFrequency = .manual
         settings.statusChecksEnabled = false
-        return UsageStore(
-            fetcher: UsageFetcher(environment: [:]),
-            browserDetection: BrowserDetection(cacheTTL: 0),
-            settings: settings,
-            startupBehavior: .testing,
-            environmentBase: [:])
+        return testUsageStore(settings: settings, fetcherEnvironment: [:], environmentBase: [:])
     }
 
     private static func snapshot(updatedAt: Date) -> UsageSnapshot {

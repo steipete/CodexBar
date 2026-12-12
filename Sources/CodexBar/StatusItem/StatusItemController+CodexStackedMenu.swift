@@ -72,7 +72,9 @@ extension StatusItemController {
         self.addAccountAgnosticCostMenuSection(to: menu, context: context)
     }
 
-    func addAccountAgnosticCostMenuSection(to menu: NSMenu, context: MenuCardContext) {
+    func addAccountAgnosticCostMenuSection(
+        to menu: NSMenu, context: MenuCardContext, additionalRows: ((NSMenu) -> Void)? = nil)
+    {
         let provider = context.currentProvider
         guard self.store.tokenCostIsAccountAgnostic(for: provider),
               let model = self.menuCardModel(for: provider),
@@ -102,6 +104,7 @@ extension StatusItemController {
                 submenu: self.makeCostHistorySubmenu(provider: provider, width: context.menuWidth),
                 width: context.menuWidth))
         }
+        additionalRows?(menu)
         menu.addItem(.separator())
     }
 

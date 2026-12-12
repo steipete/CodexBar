@@ -14,41 +14,11 @@ struct ClaudeResilienceTests {
 
             try await ClaudeOAuthCredentialsStore.withCredentialsURLOverrideForTesting(fileURL) {
                 let store = try await MainActor.run {
-                    let settings = Self.makeSettingsStore(suite: "ClaudeResilienceTests-cancellation")
-                    settings.refreshFrequency = .manual
-                    settings.statusChecksEnabled = false
-                    settings.claudeUsageDataSource = .cli
-                    settings.claudeOAuthKeychainPromptMode = .never
-
-                    let metadata = ProviderRegistry.shared.metadata
-                    for provider in UsageProvider.allCases {
-                        try settings.setProviderEnabled(
-                            provider: provider,
-                            metadata: #require(metadata[provider]),
-                            enabled: provider == .claude)
-                    }
-
-                    let store = UsageStore(
-                        fetcher: UsageFetcher(environment: [:]),
-                        browserDetection: BrowserDetection(cacheTTL: 0),
-                        settings: settings,
-                        startupBehavior: .testing,
-                        environmentBase: [:])
-                    let baseSpec = try #require(store.providerSpecs[.claude])
-                    let descriptor = ProviderDescriptor(
-                        id: .claude,
-                        metadata: baseSpec.descriptor.metadata,
-                        branding: baseSpec.descriptor.branding,
-                        tokenCost: baseSpec.descriptor.tokenCost,
-                        fetchPlan: ProviderFetchPlan(
-                            sourceModes: [.cli],
-                            pipeline: ProviderFetchPipeline { _ in [CancellationFetchStrategy()] }),
-                        cli: baseSpec.descriptor.cli)
-                    store.providerSpecs[.claude] = ProviderSpec(
-                        style: baseSpec.style,
-                        isEnabled: baseSpec.isEnabled,
-                        descriptor: descriptor,
-                        makeFetchContext: baseSpec.makeFetchContext)
+                    let store = try ClaudeResilienceTestFixture.makeStore(
+                        suite: "ClaudeResilienceTests-cancellation",
+                        source: .cli,
+                        promptMode: .never)
+                    try ClaudeResilienceTestFixture.install(CancellationFetchStrategy(), in: store, source: .cli)
                     return store
                 }
 
@@ -83,26 +53,10 @@ struct ClaudeResilienceTests {
                     let cancellations = CredentialSwapCancellationSequence(credentialsFileURL: fileURL)
 
                     let store = try await MainActor.run {
-                        let settings = Self.makeSettingsStore(suite: "ClaudeResilienceTests-cancelled-auth-change")
-                        settings.refreshFrequency = .manual
-                        settings.statusChecksEnabled = false
-                        settings.claudeUsageDataSource = .cli
-                        settings.claudeOAuthKeychainPromptMode = .never
-
-                        let metadata = ProviderRegistry.shared.metadata
-                        for provider in UsageProvider.allCases {
-                            try settings.setProviderEnabled(
-                                provider: provider,
-                                metadata: #require(metadata[provider]),
-                                enabled: provider == .claude)
-                        }
-
-                        let store = UsageStore(
-                            fetcher: UsageFetcher(environment: [:]),
-                            browserDetection: BrowserDetection(cacheTTL: 0),
-                            settings: settings,
-                            startupBehavior: .testing,
-                            environmentBase: [:])
+                        let store = try ClaudeResilienceTestFixture.makeStore(
+                            suite: "ClaudeResilienceTests-cancelled-auth-change",
+                            source: .cli,
+                            promptMode: .never)
                         store._setSnapshotForTesting(
                             UsageSnapshot(
                                 primary: RateWindow(
@@ -128,23 +82,10 @@ struct ClaudeResilienceTests {
                                 updatedAt: Date(timeIntervalSince1970: 1_800_000_001)),
                             provider: .claude)
 
-                        let baseSpec = try #require(store.providerSpecs[.claude])
-                        let descriptor = ProviderDescriptor(
-                            id: .claude,
-                            metadata: baseSpec.descriptor.metadata,
-                            branding: baseSpec.descriptor.branding,
-                            tokenCost: baseSpec.descriptor.tokenCost,
-                            fetchPlan: ProviderFetchPlan(
-                                sourceModes: [.cli],
-                                pipeline: ProviderFetchPipeline { _ in
-                                    [CancellationAfterCredentialSwapFetchStrategy(cancellations: cancellations)]
-                                }),
-                            cli: baseSpec.descriptor.cli)
-                        store.providerSpecs[.claude] = ProviderSpec(
-                            style: baseSpec.style,
-                            isEnabled: baseSpec.isEnabled,
-                            descriptor: descriptor,
-                            makeFetchContext: baseSpec.makeFetchContext)
+                        try ClaudeResilienceTestFixture.install(
+                            CancellationAfterCredentialSwapFetchStrategy(cancellations: cancellations),
+                            in: store,
+                            source: .cli)
                         return store
                     }
 
@@ -207,25 +148,9 @@ struct ClaudeResilienceTests {
 
             try await ClaudeOAuthCredentialsStore.withCredentialsURLOverrideForTesting(fileURL) {
                 let (store, prior) = try await MainActor.run {
-                    let settings = Self.makeSettingsStore(suite: "ClaudeResilienceTests-timeout-cache")
-                    settings.refreshFrequency = .manual
-                    settings.statusChecksEnabled = false
-                    settings.claudeUsageDataSource = .cli
-
-                    let metadata = ProviderRegistry.shared.metadata
-                    for provider in UsageProvider.allCases {
-                        try settings.setProviderEnabled(
-                            provider: provider,
-                            metadata: #require(metadata[provider]),
-                            enabled: provider == .claude)
-                    }
-
-                    let store = UsageStore(
-                        fetcher: UsageFetcher(environment: [:]),
-                        browserDetection: BrowserDetection(cacheTTL: 0),
-                        settings: settings,
-                        startupBehavior: .testing,
-                        environmentBase: [:])
+                    let store = try ClaudeResilienceTestFixture.makeStore(
+                        suite: "ClaudeResilienceTests-timeout-cache",
+                        source: .cli)
                     let prior = UsageSnapshot(
                         primary: RateWindow(usedPercent: 12, windowMinutes: 300, resetsAt: nil, resetDescription: nil),
                         secondary: RateWindow(
@@ -241,21 +166,7 @@ struct ClaudeResilienceTests {
                             loginMethod: "Pro"))
                     store._setSnapshotForTesting(prior, provider: .claude)
 
-                    let baseSpec = try #require(store.providerSpecs[.claude])
-                    let descriptor = ProviderDescriptor(
-                        id: .claude,
-                        metadata: baseSpec.descriptor.metadata,
-                        branding: baseSpec.descriptor.branding,
-                        tokenCost: baseSpec.descriptor.tokenCost,
-                        fetchPlan: ProviderFetchPlan(
-                            sourceModes: [.cli],
-                            pipeline: ProviderFetchPipeline { _ in [TimeoutFetchStrategy()] }),
-                        cli: baseSpec.descriptor.cli)
-                    store.providerSpecs[.claude] = ProviderSpec(
-                        style: baseSpec.style,
-                        isEnabled: baseSpec.isEnabled,
-                        descriptor: descriptor,
-                        makeFetchContext: baseSpec.makeFetchContext)
+                    try ClaudeResilienceTestFixture.install(TimeoutFetchStrategy(), in: store, source: .cli)
                     return (store, prior)
                 }
 
@@ -292,25 +203,9 @@ struct ClaudeResilienceTests {
 
             try await ClaudeOAuthCredentialsStore.withCredentialsURLOverrideForTesting(fileURL) {
                 let (store, prior) = try await MainActor.run {
-                    let settings = Self.makeSettingsStore(suite: "ClaudeResilienceTests-cli-parse-cache")
-                    settings.refreshFrequency = .manual
-                    settings.statusChecksEnabled = false
-                    settings.claudeUsageDataSource = .cli
-
-                    let metadata = ProviderRegistry.shared.metadata
-                    for provider in UsageProvider.allCases {
-                        try settings.setProviderEnabled(
-                            provider: provider,
-                            metadata: #require(metadata[provider]),
-                            enabled: provider == .claude)
-                    }
-
-                    let store = UsageStore(
-                        fetcher: UsageFetcher(environment: [:]),
-                        browserDetection: BrowserDetection(cacheTTL: 0),
-                        settings: settings,
-                        startupBehavior: .testing,
-                        environmentBase: [:])
+                    let store = try ClaudeResilienceTestFixture.makeStore(
+                        suite: "ClaudeResilienceTests-cli-parse-cache",
+                        source: .cli)
                     let prior = UsageSnapshot(
                         primary: RateWindow(usedPercent: 12, windowMinutes: 300, resetsAt: nil, resetDescription: nil),
                         secondary: RateWindow(
@@ -326,23 +221,10 @@ struct ClaudeResilienceTests {
                             loginMethod: "Max"))
                     store._setSnapshotForTesting(prior, provider: .claude)
 
-                    let baseSpec = try #require(store.providerSpecs[.claude])
-                    let descriptor = ProviderDescriptor(
-                        id: .claude,
-                        metadata: baseSpec.descriptor.metadata,
-                        branding: baseSpec.descriptor.branding,
-                        tokenCost: baseSpec.descriptor.tokenCost,
-                        fetchPlan: ProviderFetchPlan(
-                            sourceModes: [.cli],
-                            pipeline: ProviderFetchPipeline { _ in
-                                [CLIParseFailureFetchStrategy(message: "Missing Current session.")]
-                            }),
-                        cli: baseSpec.descriptor.cli)
-                    store.providerSpecs[.claude] = ProviderSpec(
-                        style: baseSpec.style,
-                        isEnabled: baseSpec.isEnabled,
-                        descriptor: descriptor,
-                        makeFetchContext: baseSpec.makeFetchContext)
+                    try ClaudeResilienceTestFixture.install(
+                        CLIParseFailureFetchStrategy(message: "Missing Current session."),
+                        in: store,
+                        source: .cli)
                     return (store, prior)
                 }
 
@@ -367,23 +249,10 @@ struct ClaudeResilienceTests {
                 #expect(secondResult.error?.localizedCaseInsensitiveContains("Missing Current session") == true)
 
                 try await MainActor.run {
-                    let baseSpec = try #require(store.providerSpecs[.claude])
-                    let descriptor = ProviderDescriptor(
-                        id: .claude,
-                        metadata: baseSpec.descriptor.metadata,
-                        branding: baseSpec.descriptor.branding,
-                        tokenCost: baseSpec.descriptor.tokenCost,
-                        fetchPlan: ProviderFetchPlan(
-                            sourceModes: [.cli],
-                            pipeline: ProviderFetchPipeline { _ in
-                                [CLIAuthenticationFailureFetchStrategy()]
-                            }),
-                        cli: baseSpec.descriptor.cli)
-                    store.providerSpecs[.claude] = ProviderSpec(
-                        style: baseSpec.style,
-                        isEnabled: baseSpec.isEnabled,
-                        descriptor: descriptor,
-                        makeFetchContext: baseSpec.makeFetchContext)
+                    try ClaudeResilienceTestFixture.install(
+                        CLIAuthenticationFailureFetchStrategy(),
+                        in: store,
+                        source: .cli)
                 }
 
                 await store.refreshProvider(.claude)
@@ -409,25 +278,9 @@ struct ClaudeResilienceTests {
 
             try await ClaudeOAuthCredentialsStore.withCredentialsURLOverrideForTesting(fileURL) {
                 let (store, prior) = try await MainActor.run {
-                    let settings = Self.makeSettingsStore(suite: "ClaudeResilienceTests-network-cache")
-                    settings.refreshFrequency = .manual
-                    settings.statusChecksEnabled = false
-                    settings.claudeUsageDataSource = .cli
-
-                    let metadata = ProviderRegistry.shared.metadata
-                    for provider in UsageProvider.allCases {
-                        try settings.setProviderEnabled(
-                            provider: provider,
-                            metadata: #require(metadata[provider]),
-                            enabled: provider == .claude)
-                    }
-
-                    let store = UsageStore(
-                        fetcher: UsageFetcher(environment: [:]),
-                        browserDetection: BrowserDetection(cacheTTL: 0),
-                        settings: settings,
-                        startupBehavior: .testing,
-                        environmentBase: [:])
+                    let store = try ClaudeResilienceTestFixture.makeStore(
+                        suite: "ClaudeResilienceTests-network-cache",
+                        source: .cli)
                     let prior = UsageSnapshot(
                         primary: RateWindow(usedPercent: 12, windowMinutes: 300, resetsAt: nil, resetDescription: nil),
                         secondary: nil,
@@ -439,21 +292,7 @@ struct ClaudeResilienceTests {
                             loginMethod: "Pro"))
                     store._setSnapshotForTesting(prior, provider: .claude)
 
-                    let baseSpec = try #require(store.providerSpecs[.claude])
-                    let descriptor = ProviderDescriptor(
-                        id: .claude,
-                        metadata: baseSpec.descriptor.metadata,
-                        branding: baseSpec.descriptor.branding,
-                        tokenCost: baseSpec.descriptor.tokenCost,
-                        fetchPlan: ProviderFetchPlan(
-                            sourceModes: [.cli],
-                            pipeline: ProviderFetchPipeline { _ in [NetworkLostFetchStrategy()] }),
-                        cli: baseSpec.descriptor.cli)
-                    store.providerSpecs[.claude] = ProviderSpec(
-                        style: baseSpec.style,
-                        isEnabled: baseSpec.isEnabled,
-                        descriptor: descriptor,
-                        makeFetchContext: baseSpec.makeFetchContext)
+                    try ClaudeResilienceTestFixture.install(NetworkLostFetchStrategy(), in: store, source: .cli)
                     return (store, prior)
                 }
 
@@ -497,25 +336,9 @@ struct ClaudeResilienceTests {
                     #expect(ClaudeOAuthCredentialsStore.invalidateCacheIfCredentialsFileChanged())
 
                     let store = try await MainActor.run {
-                        let settings = Self.makeSettingsStore(suite: "ClaudeResilienceTests-auth-change")
-                        settings.refreshFrequency = .manual
-                        settings.statusChecksEnabled = false
-                        settings.claudeUsageDataSource = .cli
-
-                        let metadata = ProviderRegistry.shared.metadata
-                        for provider in UsageProvider.allCases {
-                            try settings.setProviderEnabled(
-                                provider: provider,
-                                metadata: #require(metadata[provider]),
-                                enabled: provider == .claude)
-                        }
-
-                        let store = UsageStore(
-                            fetcher: UsageFetcher(environment: [:]),
-                            browserDetection: BrowserDetection(cacheTTL: 0),
-                            settings: settings,
-                            startupBehavior: .testing,
-                            environmentBase: [:])
+                        let store = try ClaudeResilienceTestFixture.makeStore(
+                            suite: "ClaudeResilienceTests-auth-change",
+                            source: .cli)
                         let prior = UsageSnapshot(
                             primary: RateWindow(
                                 usedPercent: 12,
@@ -531,23 +354,10 @@ struct ClaudeResilienceTests {
                                 loginMethod: "Pro"))
                         store._setSnapshotForTesting(prior, provider: .claude)
 
-                        let baseSpec = try #require(store.providerSpecs[.claude])
-                        let descriptor = ProviderDescriptor(
-                            id: .claude,
-                            metadata: baseSpec.descriptor.metadata,
-                            branding: baseSpec.descriptor.branding,
-                            tokenCost: baseSpec.descriptor.tokenCost,
-                            fetchPlan: ProviderFetchPlan(
-                                sourceModes: [.cli],
-                                pipeline: ProviderFetchPipeline { _ in
-                                    [AuthFailureFetchStrategy(credentialsFileURL: fileURL)]
-                                }),
-                            cli: baseSpec.descriptor.cli)
-                        store.providerSpecs[.claude] = ProviderSpec(
-                            style: baseSpec.style,
-                            isEnabled: baseSpec.isEnabled,
-                            descriptor: descriptor,
-                            makeFetchContext: baseSpec.makeFetchContext)
+                        try ClaudeResilienceTestFixture.install(
+                            AuthFailureFetchStrategy(credentialsFileURL: fileURL),
+                            in: store,
+                            source: .cli)
                         return store
                     }
 
@@ -582,25 +392,9 @@ struct ClaudeResilienceTests {
                     #expect(ClaudeOAuthCredentialsStore.invalidateCacheIfCredentialsFileChanged())
 
                     let store = try await MainActor.run {
-                        let settings = Self.makeSettingsStore(suite: "ClaudeResilienceTests-transient-auth-change")
-                        settings.refreshFrequency = .manual
-                        settings.statusChecksEnabled = false
-                        settings.claudeUsageDataSource = .cli
-
-                        let metadata = ProviderRegistry.shared.metadata
-                        for provider in UsageProvider.allCases {
-                            try settings.setProviderEnabled(
-                                provider: provider,
-                                metadata: #require(metadata[provider]),
-                                enabled: provider == .claude)
-                        }
-
-                        let store = UsageStore(
-                            fetcher: UsageFetcher(environment: [:]),
-                            browserDetection: BrowserDetection(cacheTTL: 0),
-                            settings: settings,
-                            startupBehavior: .testing,
-                            environmentBase: [:])
+                        let store = try ClaudeResilienceTestFixture.makeStore(
+                            suite: "ClaudeResilienceTests-transient-auth-change",
+                            source: .cli)
                         let prior = UsageSnapshot(
                             primary: RateWindow(
                                 usedPercent: 12,
@@ -616,23 +410,10 @@ struct ClaudeResilienceTests {
                                 loginMethod: "Pro"))
                         store._setSnapshotForTesting(prior, provider: .claude)
 
-                        let baseSpec = try #require(store.providerSpecs[.claude])
-                        let descriptor = ProviderDescriptor(
-                            id: .claude,
-                            metadata: baseSpec.descriptor.metadata,
-                            branding: baseSpec.descriptor.branding,
-                            tokenCost: baseSpec.descriptor.tokenCost,
-                            fetchPlan: ProviderFetchPlan(
-                                sourceModes: [.cli],
-                                pipeline: ProviderFetchPipeline { _ in
-                                    [TransientFailureAfterCredentialSwapFetchStrategy(credentialsFileURL: fileURL)]
-                                }),
-                            cli: baseSpec.descriptor.cli)
-                        store.providerSpecs[.claude] = ProviderSpec(
-                            style: baseSpec.style,
-                            isEnabled: baseSpec.isEnabled,
-                            descriptor: descriptor,
-                            makeFetchContext: baseSpec.makeFetchContext)
+                        try ClaudeResilienceTestFixture.install(
+                            TransientFailureAfterCredentialSwapFetchStrategy(credentialsFileURL: fileURL),
+                            in: store,
+                            source: .cli)
                         return store
                     }
 
@@ -690,26 +471,9 @@ struct ClaudeResilienceTests {
                                             try await ClaudeOAuthCredentialsStore
                                                 .withCredentialsURLOverrideForTesting(fileURL) {
                                                     let store = try await MainActor.run {
-                                                        let settings = Self.makeSettingsStore(
-                                                            suite: "ClaudeResilienceTests-keychain-auth-change")
-                                                        settings.refreshFrequency = .manual
-                                                        settings.statusChecksEnabled = false
-                                                        settings.claudeUsageDataSource = .cli
-
-                                                        let metadata = ProviderRegistry.shared.metadata
-                                                        for provider in UsageProvider.allCases {
-                                                            try settings.setProviderEnabled(
-                                                                provider: provider,
-                                                                metadata: #require(metadata[provider]),
-                                                                enabled: provider == .claude)
-                                                        }
-
-                                                        let store = UsageStore(
-                                                            fetcher: UsageFetcher(environment: [:]),
-                                                            browserDetection: BrowserDetection(cacheTTL: 0),
-                                                            settings: settings,
-                                                            startupBehavior: .testing,
-                                                            environmentBase: [:])
+                                                        let store = try ClaudeResilienceTestFixture.makeStore(
+                                                            suite: "ClaudeResilienceTests-keychain-auth-change",
+                                                            source: .cli)
                                                         let prior = UsageSnapshot(
                                                             primary: RateWindow(
                                                                 usedPercent: 12,
@@ -725,23 +489,10 @@ struct ClaudeResilienceTests {
                                                                 loginMethod: "Pro"))
                                                         store._setSnapshotForTesting(prior, provider: .claude)
 
-                                                        let baseSpec = try #require(store.providerSpecs[.claude])
-                                                        let descriptor = ProviderDescriptor(
-                                                            id: .claude,
-                                                            metadata: baseSpec.descriptor.metadata,
-                                                            branding: baseSpec.descriptor.branding,
-                                                            tokenCost: baseSpec.descriptor.tokenCost,
-                                                            fetchPlan: ProviderFetchPlan(
-                                                                sourceModes: [.cli],
-                                                                pipeline: ProviderFetchPipeline { _ in
-                                                                    [TimeoutFetchStrategy()]
-                                                                }),
-                                                            cli: baseSpec.descriptor.cli)
-                                                        store.providerSpecs[.claude] = ProviderSpec(
-                                                            style: baseSpec.style,
-                                                            isEnabled: baseSpec.isEnabled,
-                                                            descriptor: descriptor,
-                                                            makeFetchContext: baseSpec.makeFetchContext)
+                                                        try ClaudeResilienceTestFixture.install(
+                                                            TimeoutFetchStrategy(),
+                                                            in: store,
+                                                            source: .cli)
                                                         return store
                                                     }
 
@@ -803,26 +554,9 @@ struct ClaudeResilienceTests {
                                             try await ClaudeOAuthCredentialsStore
                                                 .withCredentialsURLOverrideForTesting(fileURL) {
                                                     let store = try await MainActor.run {
-                                                        let settings = Self.makeSettingsStore(
-                                                            suite: "ClaudeResilienceTests-keychain-auth-removal")
-                                                        settings.refreshFrequency = .manual
-                                                        settings.statusChecksEnabled = false
-                                                        settings.claudeUsageDataSource = .cli
-
-                                                        let metadata = ProviderRegistry.shared.metadata
-                                                        for provider in UsageProvider.allCases {
-                                                            try settings.setProviderEnabled(
-                                                                provider: provider,
-                                                                metadata: #require(metadata[provider]),
-                                                                enabled: provider == .claude)
-                                                        }
-
-                                                        let store = UsageStore(
-                                                            fetcher: UsageFetcher(environment: [:]),
-                                                            browserDetection: BrowserDetection(cacheTTL: 0),
-                                                            settings: settings,
-                                                            startupBehavior: .testing,
-                                                            environmentBase: [:])
+                                                        let store = try ClaudeResilienceTestFixture.makeStore(
+                                                            suite: "ClaudeResilienceTests-keychain-auth-removal",
+                                                            source: .cli)
                                                         let prior = UsageSnapshot(
                                                             primary: RateWindow(
                                                                 usedPercent: 12,
@@ -838,23 +572,10 @@ struct ClaudeResilienceTests {
                                                                 loginMethod: "Pro"))
                                                         store._setSnapshotForTesting(prior, provider: .claude)
 
-                                                        let baseSpec = try #require(store.providerSpecs[.claude])
-                                                        let descriptor = ProviderDescriptor(
-                                                            id: .claude,
-                                                            metadata: baseSpec.descriptor.metadata,
-                                                            branding: baseSpec.descriptor.branding,
-                                                            tokenCost: baseSpec.descriptor.tokenCost,
-                                                            fetchPlan: ProviderFetchPlan(
-                                                                sourceModes: [.cli],
-                                                                pipeline: ProviderFetchPipeline { _ in
-                                                                    [TimeoutFetchStrategy()]
-                                                                }),
-                                                            cli: baseSpec.descriptor.cli)
-                                                        store.providerSpecs[.claude] = ProviderSpec(
-                                                            style: baseSpec.style,
-                                                            isEnabled: baseSpec.isEnabled,
-                                                            descriptor: descriptor,
-                                                            makeFetchContext: baseSpec.makeFetchContext)
+                                                        try ClaudeResilienceTestFixture.install(
+                                                            TimeoutFetchStrategy(),
+                                                            in: store,
+                                                            source: .cli)
                                                         return store
                                                     }
 
@@ -910,26 +631,9 @@ extension ClaudeResilienceTests {
 
                             try await ClaudeOAuthCredentialsStore.withCredentialsURLOverrideForTesting(fileURL) {
                                 let (store, prior) = try await MainActor.run {
-                                    let settings = Self.makeSettingsStore(
-                                        suite: "ClaudeResilienceTests-keychain-denial")
-                                    settings.refreshFrequency = .manual
-                                    settings.statusChecksEnabled = false
-                                    settings.claudeUsageDataSource = .cli
-
-                                    let metadata = ProviderRegistry.shared.metadata
-                                    for provider in UsageProvider.allCases {
-                                        try settings.setProviderEnabled(
-                                            provider: provider,
-                                            metadata: #require(metadata[provider]),
-                                            enabled: provider == .claude)
-                                    }
-
-                                    let store = UsageStore(
-                                        fetcher: UsageFetcher(environment: [:]),
-                                        browserDetection: BrowserDetection(cacheTTL: 0),
-                                        settings: settings,
-                                        startupBehavior: .testing,
-                                        environmentBase: [:])
+                                    let store = try ClaudeResilienceTestFixture.makeStore(
+                                        suite: "ClaudeResilienceTests-keychain-denial",
+                                        source: .cli)
                                     let prior = UsageSnapshot(
                                         primary: RateWindow(
                                             usedPercent: 12,
@@ -945,21 +649,10 @@ extension ClaudeResilienceTests {
                                             loginMethod: "Pro"))
                                     store._setSnapshotForTesting(prior, provider: .claude)
 
-                                    let baseSpec = try #require(store.providerSpecs[.claude])
-                                    let descriptor = ProviderDescriptor(
-                                        id: .claude,
-                                        metadata: baseSpec.descriptor.metadata,
-                                        branding: baseSpec.descriptor.branding,
-                                        tokenCost: baseSpec.descriptor.tokenCost,
-                                        fetchPlan: ProviderFetchPlan(
-                                            sourceModes: [.cli],
-                                            pipeline: ProviderFetchPipeline { _ in [TimeoutFetchStrategy()] }),
-                                        cli: baseSpec.descriptor.cli)
-                                    store.providerSpecs[.claude] = ProviderSpec(
-                                        style: baseSpec.style,
-                                        isEnabled: baseSpec.isEnabled,
-                                        descriptor: descriptor,
-                                        makeFetchContext: baseSpec.makeFetchContext)
+                                    try ClaudeResilienceTestFixture.install(
+                                        TimeoutFetchStrategy(),
+                                        in: store,
+                                        source: .cli)
                                     return (store, prior)
                                 }
 
@@ -1023,26 +716,9 @@ extension ClaudeResilienceTests {
                                             try await ClaudeOAuthCredentialsStore
                                                 .withCredentialsURLOverrideForTesting(fileURL) {
                                                     let store = try await MainActor.run {
-                                                        let settings = Self.makeSettingsStore(
-                                                            suite: "ClaudeResilienceTests-keychain-auth-consumed")
-                                                        settings.refreshFrequency = .manual
-                                                        settings.statusChecksEnabled = false
-                                                        settings.claudeUsageDataSource = .cli
-
-                                                        let metadata = ProviderRegistry.shared.metadata
-                                                        for provider in UsageProvider.allCases {
-                                                            try settings.setProviderEnabled(
-                                                                provider: provider,
-                                                                metadata: #require(metadata[provider]),
-                                                                enabled: provider == .claude)
-                                                        }
-
-                                                        let store = UsageStore(
-                                                            fetcher: UsageFetcher(environment: [:]),
-                                                            browserDetection: BrowserDetection(cacheTTL: 0),
-                                                            settings: settings,
-                                                            startupBehavior: .testing,
-                                                            environmentBase: [:])
+                                                        let store = try ClaudeResilienceTestFixture.makeStore(
+                                                            suite: "ClaudeResilienceTests-keychain-auth-consumed",
+                                                            source: .cli)
                                                         let prior = UsageSnapshot(
                                                             primary: RateWindow(
                                                                 usedPercent: 12,
@@ -1055,23 +731,10 @@ extension ClaudeResilienceTests {
                                                         store._setSnapshotForTesting(prior, provider: .claude)
                                                         store.lastKnownResetSnapshots[.claude] = prior
 
-                                                        let baseSpec = try #require(store.providerSpecs[.claude])
-                                                        let descriptor = ProviderDescriptor(
-                                                            id: .claude,
-                                                            metadata: baseSpec.descriptor.metadata,
-                                                            branding: baseSpec.descriptor.branding,
-                                                            tokenCost: baseSpec.descriptor.tokenCost,
-                                                            fetchPlan: ProviderFetchPlan(
-                                                                sourceModes: [.cli],
-                                                                pipeline: ProviderFetchPipeline { _ in
-                                                                    [SuccessfulFetchStrategy()]
-                                                                }),
-                                                            cli: baseSpec.descriptor.cli)
-                                                        store.providerSpecs[.claude] = ProviderSpec(
-                                                            style: baseSpec.style,
-                                                            isEnabled: baseSpec.isEnabled,
-                                                            descriptor: descriptor,
-                                                            makeFetchContext: baseSpec.makeFetchContext)
+                                                        try ClaudeResilienceTestFixture.install(
+                                                            SuccessfulFetchStrategy(),
+                                                            in: store,
+                                                            source: .cli)
                                                         return store
                                                     }
 
@@ -1131,25 +794,9 @@ extension ClaudeResilienceTests {
                     try Data("{\"new\":true,\"version\":2}".utf8).write(to: fileURL)
 
                     let store = try await MainActor.run {
-                        let settings = Self.makeSettingsStore(suite: "ClaudeResilienceTests-prefetch-auth-change")
-                        settings.refreshFrequency = .manual
-                        settings.statusChecksEnabled = false
-                        settings.claudeUsageDataSource = .cli
-
-                        let metadata = ProviderRegistry.shared.metadata
-                        for provider in UsageProvider.allCases {
-                            try settings.setProviderEnabled(
-                                provider: provider,
-                                metadata: #require(metadata[provider]),
-                                enabled: provider == .claude)
-                        }
-
-                        let store = UsageStore(
-                            fetcher: UsageFetcher(environment: [:]),
-                            browserDetection: BrowserDetection(cacheTTL: 0),
-                            settings: settings,
-                            startupBehavior: .testing,
-                            environmentBase: [:])
+                        let store = try ClaudeResilienceTestFixture.makeStore(
+                            suite: "ClaudeResilienceTests-prefetch-auth-change",
+                            source: .cli)
                         let prior = UsageSnapshot(
                             primary: RateWindow(
                                 usedPercent: 12,
@@ -1162,21 +809,7 @@ extension ClaudeResilienceTests {
                         store._setSnapshotForTesting(prior, provider: .claude)
                         store.lastKnownResetSnapshots[.claude] = prior
 
-                        let baseSpec = try #require(store.providerSpecs[.claude])
-                        let descriptor = ProviderDescriptor(
-                            id: .claude,
-                            metadata: baseSpec.descriptor.metadata,
-                            branding: baseSpec.descriptor.branding,
-                            tokenCost: baseSpec.descriptor.tokenCost,
-                            fetchPlan: ProviderFetchPlan(
-                                sourceModes: [.cli],
-                                pipeline: ProviderFetchPipeline { _ in [SuccessfulFetchStrategy()] }),
-                            cli: baseSpec.descriptor.cli)
-                        store.providerSpecs[.claude] = ProviderSpec(
-                            style: baseSpec.style,
-                            isEnabled: baseSpec.isEnabled,
-                            descriptor: descriptor,
-                            makeFetchContext: baseSpec.makeFetchContext)
+                        try ClaudeResilienceTestFixture.install(SuccessfulFetchStrategy(), in: store, source: .cli)
                         return store
                     }
 
@@ -1206,7 +839,8 @@ extension ClaudeResilienceTests {
         try await ClaudeOAuthCredentialsStore.withIsolatedCredentialsFileTrackingForTesting {
             try await ClaudeOAuthCredentialsStore.withCredentialsURLOverrideForTesting(missingCredentialsURL) {
                 let store = try await MainActor.run {
-                    let settings = Self.makeSettingsStore(suite: "ClaudeResilienceTests-history-fallback")
+                    let settings = ClaudeResilienceTestFixture
+                        .makeSettingsStore(suite: "ClaudeResilienceTests-history-fallback")
                     settings.refreshFrequency = .manual
                     settings.statusChecksEnabled = false
                     settings.claudeUsageDataSource = .auto
@@ -1244,21 +878,7 @@ extension ClaudeResilienceTests {
                                 resetsAt: nil)]),
                     ])
 
-                    let baseSpec = try #require(store.providerSpecs[.claude])
-                    let descriptor = ProviderDescriptor(
-                        id: .claude,
-                        metadata: baseSpec.descriptor.metadata,
-                        branding: baseSpec.descriptor.branding,
-                        tokenCost: baseSpec.descriptor.tokenCost,
-                        fetchPlan: ProviderFetchPlan(
-                            sourceModes: [.auto],
-                            pipeline: ProviderFetchPipeline { _ in [AllClaudeSourcesFailureStrategy()] }),
-                        cli: baseSpec.descriptor.cli)
-                    store.providerSpecs[.claude] = ProviderSpec(
-                        style: baseSpec.style,
-                        isEnabled: baseSpec.isEnabled,
-                        descriptor: descriptor,
-                        makeFetchContext: baseSpec.makeFetchContext)
+                    try ClaudeResilienceTestFixture.install(AllClaudeSourcesFailureStrategy(), in: store, source: .auto)
                     return store
                 }
 
@@ -1313,25 +933,9 @@ extension ClaudeResilienceTests {
                     #expect(ClaudeOAuthCredentialsStore.invalidateCacheIfCredentialsFileChanged())
 
                     let store = try await MainActor.run {
-                        let settings = Self.makeSettingsStore(suite: "ClaudeResilienceTests-midfetch-auth-change")
-                        settings.refreshFrequency = .manual
-                        settings.statusChecksEnabled = false
-                        settings.claudeUsageDataSource = .cli
-
-                        let metadata = ProviderRegistry.shared.metadata
-                        for provider in UsageProvider.allCases {
-                            try settings.setProviderEnabled(
-                                provider: provider,
-                                metadata: #require(metadata[provider]),
-                                enabled: provider == .claude)
-                        }
-
-                        let store = UsageStore(
-                            fetcher: UsageFetcher(environment: [:]),
-                            browserDetection: BrowserDetection(cacheTTL: 0),
-                            settings: settings,
-                            startupBehavior: .testing,
-                            environmentBase: [:])
+                        let store = try ClaudeResilienceTestFixture.makeStore(
+                            suite: "ClaudeResilienceTests-midfetch-auth-change",
+                            source: .cli)
                         let prior = UsageSnapshot(
                             primary: RateWindow(
                                 usedPercent: 12,
@@ -1348,23 +952,10 @@ extension ClaudeResilienceTests {
                         store._setSnapshotForTesting(prior, provider: .claude)
                         store.lastKnownResetSnapshots[.claude] = prior
 
-                        let baseSpec = try #require(store.providerSpecs[.claude])
-                        let descriptor = ProviderDescriptor(
-                            id: .claude,
-                            metadata: baseSpec.descriptor.metadata,
-                            branding: baseSpec.descriptor.branding,
-                            tokenCost: baseSpec.descriptor.tokenCost,
-                            fetchPlan: ProviderFetchPlan(
-                                sourceModes: [.cli],
-                                pipeline: ProviderFetchPipeline { _ in
-                                    [SuccessfulCredentialSwapFetchStrategy(credentialsFileURL: fileURL)]
-                                }),
-                            cli: baseSpec.descriptor.cli)
-                        store.providerSpecs[.claude] = ProviderSpec(
-                            style: baseSpec.style,
-                            isEnabled: baseSpec.isEnabled,
-                            descriptor: descriptor,
-                            makeFetchContext: baseSpec.makeFetchContext)
+                        try ClaudeResilienceTestFixture.install(
+                            SuccessfulCredentialSwapFetchStrategy(credentialsFileURL: fileURL),
+                            in: store,
+                            source: .cli)
                         return store
                     }
 
@@ -1383,30 +974,65 @@ extension ClaudeResilienceTests {
             }
         }
     }
+}
 
+enum ClaudeResilienceTestFixture {
     @MainActor
-    private static func makeSettingsStore(suite: String) -> SettingsStore {
-        let defaults = UserDefaults(suiteName: suite)!
-        defaults.removePersistentDomain(forName: suite)
-        let settings = SettingsStore(
-            userDefaults: defaults,
-            configStore: testConfigStore(suiteName: suite),
-            zaiTokenStore: NoopZaiTokenStore(),
-            syntheticTokenStore: NoopSyntheticTokenStore(),
-            codexCookieStore: InMemoryCookieHeaderStore(),
-            claudeCookieStore: InMemoryCookieHeaderStore(),
-            cursorCookieStore: InMemoryCookieHeaderStore(),
-            opencodeCookieStore: InMemoryCookieHeaderStore(),
-            factoryCookieStore: InMemoryCookieHeaderStore(),
-            minimaxCookieStore: InMemoryMiniMaxCookieStore(),
-            minimaxAPITokenStore: InMemoryMiniMaxAPITokenStore(),
-            kimiTokenStore: InMemoryKimiTokenStore(),
-            augmentCookieStore: InMemoryCookieHeaderStore(),
-            ampCookieStore: InMemoryCookieHeaderStore(),
-            copilotTokenStore: InMemoryCopilotTokenStore(),
-            tokenAccountStore: InMemoryTokenAccountStore())
+    static func makeSettingsStore(suite: String) -> SettingsStore {
+        let settings = testSettingsStore(suiteName: suite)
         settings.providerDetectionCompleted = true
         return settings
+    }
+
+    @MainActor
+    static func makeStore(
+        suite: String,
+        source: ClaudeUsageDataSource,
+        promptMode: ClaudeOAuthKeychainPromptMode? = nil) throws -> UsageStore
+    {
+        let settings = self.makeSettingsStore(suite: suite)
+        settings.refreshFrequency = .manual
+        settings.statusChecksEnabled = false
+        settings.claudeUsageDataSource = source
+        if let promptMode {
+            settings.claudeOAuthKeychainPromptMode = promptMode
+        }
+        let metadata = ProviderRegistry.shared.metadata
+        for provider in UsageProvider.allCases {
+            try settings.setProviderEnabled(
+                provider: provider,
+                metadata: #require(metadata[provider]),
+                enabled: provider == .claude)
+        }
+        return UsageStore(
+            fetcher: UsageFetcher(environment: [:]),
+            browserDetection: BrowserDetection(cacheTTL: 0),
+            settings: settings,
+            startupBehavior: .testing,
+            environmentBase: [:])
+    }
+
+    @MainActor
+    static func install(
+        _ strategy: any ProviderFetchStrategy,
+        in store: UsageStore,
+        source: ProviderSourceMode) throws
+    {
+        let baseSpec = try #require(store.providerSpecs[.claude])
+        let descriptor = ProviderDescriptor(
+            id: .claude,
+            metadata: baseSpec.descriptor.metadata,
+            branding: baseSpec.descriptor.branding,
+            tokenCost: baseSpec.descriptor.tokenCost,
+            fetchPlan: ProviderFetchPlan(
+                sourceModes: [source],
+                pipeline: ProviderFetchPipeline { _ in [strategy] }),
+            cli: baseSpec.descriptor.cli)
+        store.providerSpecs[.claude] = ProviderSpec(
+            style: baseSpec.style,
+            isEnabled: baseSpec.isEnabled,
+            descriptor: descriptor,
+            makeFetchContext: baseSpec.makeFetchContext)
     }
 }
 

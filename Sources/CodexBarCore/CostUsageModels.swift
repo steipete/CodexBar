@@ -161,6 +161,21 @@ public struct CostUsageTimedEntry: Sendable, Equatable {
     }
 }
 
+/// Grok Bot slice of Cursor's usage events: real `chargedCents` and request count.
+///
+/// Grok Bot events (`grok-bot-*`) carry no `tokenUsage`, so there are no real tokens and no
+/// API-equivalent price to show; surfacing the charged total and request count avoids leaving
+/// Grok Bot activity invisible behind a `$0.00 · 0 tokens` API-rate summary.
+public struct CursorGrokBotSpend: Sendable, Equatable, Codable {
+    public let chargedUSD: Double
+    public let requests: Int
+
+    public init(chargedUSD: Double, requests: Int) {
+        self.chargedUSD = chargedUSD
+        self.requests = requests
+    }
+}
+
 public struct CostUsageTokenSnapshot: Sendable, Equatable {
     public let sessionTokens: Int?
     public let sessionCostUSD: Double?
@@ -181,6 +196,8 @@ public struct CostUsageTokenSnapshot: Sendable, Equatable {
     /// actually deducts, as opposed to the API-rate estimate. Only some providers (e.g. Cursor)
     /// report this; `nil` when unknown.
     public let meteredCostUSD: Double?
+    /// Cursor only: the Grok Bot slice of `meteredCostUSD` (already included in it), from the same events.
+    public let cursorGrokBot: CursorGrokBotSpend?
     /// How this snapshot's costs were produced. Never infer this solely from whether a
     /// cost figure exists — Bedrock and OpenAI Admin costs are vendor-reported.
     public let costProvenance: CostProvenance
@@ -212,6 +229,7 @@ public struct CostUsageTokenSnapshot: Sendable, Equatable {
         historyScanIsPartial: Bool = false,
         historyLabel: String? = nil,
         meteredCostUSD: Double? = nil,
+        cursorGrokBot: CursorGrokBotSpend? = nil,
         costProvenance: CostProvenance = .unknown,
         credentialScopeFingerprint: String? = nil,
         daily: [CostUsageDailyReport.Entry],
@@ -235,6 +253,7 @@ public struct CostUsageTokenSnapshot: Sendable, Equatable {
         self.historyScanIsPartial = historyScanIsPartial
         self.historyLabel = historyLabel
         self.meteredCostUSD = meteredCostUSD
+        self.cursorGrokBot = cursorGrokBot
         self.costProvenance = costProvenance
         self.credentialScopeFingerprint = credentialScopeFingerprint
         self.daily = daily
@@ -560,6 +579,8 @@ public struct CostUsageDailyReport: Sendable, Codable {
     }
 
     public struct Entry: Sendable, Codable, Equatable {
+        public var cacheSavings: CostUsageCacheSavings?
+        public var claudeAccountCosts: [String: Entry]?
         public let date: String
         public let inputTokens: Int?
         public let cacheReadTokens: Int?
@@ -632,6 +653,8 @@ public struct CostUsageDailyReport: Sendable, Codable {
         }
 
         private enum CodingKeys: String, CodingKey {
+            case cacheSavings
+            case claudeAccountCosts
             case date
             case inputTokens
             case cacheReadTokens
@@ -657,6 +680,8 @@ public struct CostUsageDailyReport: Sendable, Codable {
 
         public init(from decoder: Decoder) throws {
             let container = try decoder.container(keyedBy: CodingKeys.self)
+            self.cacheSavings = try container.decodeIfPresent(CostUsageCacheSavings.self, forKey: .cacheSavings)
+            self.claudeAccountCosts = try container.decodeIfPresent([String: Entry].self, forKey: .claudeAccountCosts)
             self.date = try container.decode(String.self, forKey: .date)
             self.inputTokens = try container.decodeIfPresent(Int.self, forKey: .inputTokens)
             self.cacheReadTokens =
@@ -720,6 +745,8 @@ public struct CostUsageDailyReport: Sendable, Codable {
 
         public func encode(to encoder: Encoder) throws {
             var container = encoder.container(keyedBy: CodingKeys.self)
+            try container.encodeIfPresent(self.cacheSavings, forKey: .cacheSavings)
+            try container.encodeIfPresent(self.claudeAccountCosts, forKey: .claudeAccountCosts)
             try container.encode(self.date, forKey: .date)
             try container.encodeIfPresent(self.inputTokens, forKey: .inputTokens)
             try container.encodeIfPresent(self.cacheReadTokens, forKey: .cacheReadTokens)
@@ -1002,6 +1029,10 @@ extension CostUsageDailyReport {
     }
 
     private struct EntryAccumulator {
+        var cacheSavings = CostUsageCacheSavings()
+        var sawCacheSavings = false
+        var accountEntries: [String: [Entry]] = [:]
+        var unattributedEntries: [Entry] = []
         var tokenMix = CostUsageTokenMix()
         var requestCount = OptionalCountAccumulator()
         var coverage = CostUsageCoverageAccumulator()
@@ -1020,6 +1051,19 @@ extension CostUsageDailyReport {
             #if DEBUG
             CostUsageDailyReport.entryAccumulationObserverForTesting?()
             #endif
+            if let savings = entry.cacheSavings {
+                self.sawCacheSavings = true
+                self.cacheSavings.merge(savings)
+            } else if entry.coverageCounts != CostUsageCoverageCounts() || entry.incompleteRequestCount > 0 {
+                self.cacheSavings.isPartial = true
+            }
+            if let accounts = entry.claudeAccountCosts {
+                for (key, value) in accounts {
+                    self.accountEntries[key, default: []].append(value)
+                }
+            } else {
+                self.unattributedEntries.append(entry)
+            }
             self.tokenMix.merge(.from(entry: entry))
             self.requestCount.add(entry.requestCount)
             // Classify each source before combining costs: a priced source cannot price another source's missing rows.
@@ -1094,7 +1138,7 @@ extension CostUsageDailyReport {
             }()
             let modelsUsed = self.modelsUsed.isEmpty ? nil : self.modelsUsed.sorted()
             let includeCoverage = self.entryCount > 1 || self.hasExplicitCoverage
-            return Entry(
+            var entry = Entry(
                 date: date,
                 inputTokens: self.tokenMix.inputTokens,
                 outputTokens: self.tokenMix.outputTokens,
@@ -1110,6 +1154,19 @@ extension CostUsageDailyReport {
                 unmeteredRequestCount: includeCoverage ? self.coverage.exact?.unmetered : nil,
                 estimatedRequestCount: includeCoverage ? self.coverage.exact?.estimated : nil,
                 pricedRequestCount: includeCoverage ? self.coverage.exact?.priced : nil)
+            entry.cacheSavings = self.sawCacheSavings ? self.cacheSavings : nil
+            if !self.accountEntries.isEmpty {
+                var accounts = self.accountEntries
+                accounts[ClaudeCostDeclaration.unassigned, default: []].append(contentsOf: self.unattributedEntries)
+                entry.claudeAccountCosts = accounts.mapValues { entries in
+                    var subtotal = EntryAccumulator()
+                    for entry in entries {
+                        subtotal.add(entry)
+                    }
+                    return subtotal.build(date: date)
+                }
+            }
+            return entry
         }
 
         func resolvedCostUSD() -> Double? {

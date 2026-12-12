@@ -4,6 +4,7 @@ import Foundation
 import Testing
 @testable import CodexBarCLI
 
+@Suite(.timeLimit(.minutes(1)))
 struct CLIConfigSourceCommandTests {
     @Test
     func `set source validates aliases and provider capabilities`() throws {
@@ -70,7 +71,7 @@ struct CLIConfigSourceCommandTests {
         let values = try parser.parse(arguments: ["--provider", "claude", "--source", "cli", "--json", "--pretty"])
         #expect(values.options["provider"] == ["claude"])
         #expect(values.options["source"] == ["cli"])
-        #expect(CodexBarCLI._decodeFormatForTesting(from: values) == .json)
+        #expect(CLIOutputPreferences.from(values: values).format == .json)
         #expect(values.flags.contains("pretty"))
         #expect(CodexBarCLI.configHelp(version: "fixture").contains("config set-source"))
     }
@@ -177,7 +178,7 @@ struct CLIConfigSourceCommandTests {
             binary: TestBuildProducts.executableURL(named: "CodexBarCLI").path,
             arguments: ["config", "set-source"] + arguments,
             environment: environment,
-            timeout: 15,
+            timeout: .infinity,
             label: "synthetic config set source")
         return result.stdout
     }

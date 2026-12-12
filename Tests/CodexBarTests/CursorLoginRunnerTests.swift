@@ -505,7 +505,7 @@ extension CursorLoginRunnerTests {
             Issue.record("Expected failed outcome")
             return
         }
-        #expect(message.contains("different Cursor account"))
+        #expect(message.contains("different Grok Build account"))
         #expect(replacementEvents.snapshot().isEmpty)
     }
 
@@ -605,7 +605,7 @@ extension CursorLoginRunnerTests {
             Issue.record("Expected failed outcome")
             return
         }
-        #expect(message.contains("Could not open Cursor login"))
+        #expect(message.contains("Could not open Grok Build login"))
         #expect(replacementEvents.snapshot().isEmpty)
     }
 

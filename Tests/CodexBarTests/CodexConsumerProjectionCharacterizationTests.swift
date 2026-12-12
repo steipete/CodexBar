@@ -119,151 +119,73 @@ struct CodexConsumerProjectionCharacterizationTests {
         #expect(model.subtitleText == "Override error")
     }
 
-    @Test
-    func `menu bar display text keeps percent in show used mode when codex is exhausted`() {
-        let settings = self.makeSettings()
-        settings.statusChecksEnabled = false
-        settings.refreshFrequency = .manual
-        settings.mergeIcons = true
-        settings.selectedMenuProvider = .codex
-        settings.menuBarDisplayMode = .percent
-        settings.usageBarsShowUsed = true
-        settings.setMenuBarMetricPreference(.primary, for: .codex)
-
-        self.enableCodexProvider(settings: settings)
-
-        let (store, controller) = self.makeMenuBarController(settings: settings)
-        defer { controller.releaseStatusItemsForTesting() }
-
-        let snapshot = UsageSnapshot(
-            primary: RateWindow(usedPercent: 100, windowMinutes: nil, resetsAt: nil, resetDescription: nil),
-            secondary: RateWindow(usedPercent: 40, windowMinutes: nil, resetsAt: nil, resetDescription: nil),
-            updatedAt: Date())
-
-        store._setSnapshotForTesting(snapshot, provider: .codex)
-        store._setErrorForTesting(nil, provider: .codex)
-        store.credits = CreditsSnapshot(remaining: 80, events: [], updatedAt: Date())
-
-        let displayText = controller.menuBarDisplayText(for: .codex, snapshot: snapshot)
-
-        #expect(displayText == "100%")
+    struct DisplayCase: Sendable {
+        let session: RateWindow?
+        let weekly: RateWindow?
+        let showUsed: Bool
+        let metric: MenuBarMetricPreference
+        let credits: Double
+        let expected: String
     }
 
-    @Test
-    func `menu bar percent mode can show codex session and weekly together`() {
+    @Test(arguments: [
+        DisplayCase(
+            session: Self.window(100, minutes: nil),
+            weekly: Self.window(40, minutes: nil),
+            showUsed: true,
+            metric: .primary,
+            credits: 80,
+            expected: "100%"),
+        DisplayCase(
+            session: Self.window(7, minutes: 300),
+            weekly: Self.window(18, minutes: 10080),
+            showUsed: false,
+            metric: .primaryAndSecondary,
+            credits: 42.5,
+            expected: "5h 93% · W 82%"),
+        DisplayCase(
+            session: nil,
+            weekly: Self.window(18, minutes: 10080),
+            showUsed: false,
+            metric: .primaryAndSecondary,
+            credits: 42.5,
+            expected: "W 82%"),
+        DisplayCase(
+            session: nil,
+            weekly: nil,
+            showUsed: false,
+            metric: .primaryAndSecondary,
+            credits: 42.5,
+            expected: "42.5"),
+        DisplayCase(
+            session: Self.window(100, minutes: 300),
+            weekly: Self.window(18, minutes: 10080),
+            showUsed: false,
+            metric: .primaryAndSecondary,
+            credits: 42.5,
+            expected: "42.5"),
+    ])
+    func `menu bar percent mode preserves quota lanes and credit fallback`(testCase: DisplayCase) {
         let settings = self.makeSettings()
         settings.statusChecksEnabled = false
         settings.refreshFrequency = .manual
         settings.mergeIcons = true
         settings.selectedMenuProvider = .codex
         settings.menuBarDisplayMode = .percent
-        settings.usageBarsShowUsed = false
-        settings.setMenuBarMetricPreference(.primaryAndSecondary, for: .codex)
-
+        settings.usageBarsShowUsed = testCase.showUsed
+        settings.setMenuBarMetricPreference(testCase.metric, for: .codex)
         self.enableCodexProvider(settings: settings)
-
         let (store, controller) = self.makeMenuBarController(settings: settings)
         defer { controller.releaseStatusItemsForTesting() }
-
         let snapshot = UsageSnapshot(
-            primary: RateWindow(usedPercent: 7, windowMinutes: 300, resetsAt: nil, resetDescription: nil),
-            secondary: RateWindow(usedPercent: 18, windowMinutes: 10080, resetsAt: nil, resetDescription: nil),
+            primary: testCase.session,
+            secondary: testCase.weekly,
             updatedAt: Date())
-
         store._setSnapshotForTesting(snapshot, provider: .codex)
         store._setErrorForTesting(nil, provider: .codex)
-        store.credits = CreditsSnapshot(remaining: 42.5, events: [], updatedAt: Date())
+        store.credits = CreditsSnapshot(remaining: testCase.credits, events: [], updatedAt: Date())
 
-        let displayText = controller.menuBarDisplayText(for: .codex, snapshot: snapshot)
-
-        #expect(displayText == "5h 93% · W 82%")
-    }
-
-    @Test
-    func `menu bar combined codex percent keeps available weekly lane when session is unavailable`() {
-        let settings = self.makeSettings()
-        settings.statusChecksEnabled = false
-        settings.refreshFrequency = .manual
-        settings.mergeIcons = true
-        settings.selectedMenuProvider = .codex
-        settings.menuBarDisplayMode = .percent
-        settings.usageBarsShowUsed = false
-        settings.setMenuBarMetricPreference(.primaryAndSecondary, for: .codex)
-
-        self.enableCodexProvider(settings: settings)
-
-        let (store, controller) = self.makeMenuBarController(settings: settings)
-        defer { controller.releaseStatusItemsForTesting() }
-
-        let snapshot = UsageSnapshot(
-            primary: nil,
-            secondary: RateWindow(usedPercent: 18, windowMinutes: 10080, resetsAt: nil, resetDescription: nil),
-            updatedAt: Date())
-
-        store._setSnapshotForTesting(snapshot, provider: .codex)
-        store._setErrorForTesting(nil, provider: .codex)
-        store.credits = CreditsSnapshot(remaining: 42.5, events: [], updatedAt: Date())
-
-        let displayText = controller.menuBarDisplayText(for: .codex, snapshot: snapshot)
-
-        #expect(displayText == "W 82%")
-    }
-
-    @Test
-    func `menu bar combined codex percent falls back to credits when no percent lanes are available`() {
-        let settings = self.makeSettings()
-        settings.statusChecksEnabled = false
-        settings.refreshFrequency = .manual
-        settings.mergeIcons = true
-        settings.selectedMenuProvider = .codex
-        settings.menuBarDisplayMode = .percent
-        settings.usageBarsShowUsed = false
-        settings.setMenuBarMetricPreference(.primaryAndSecondary, for: .codex)
-
-        self.enableCodexProvider(settings: settings)
-
-        let (store, controller) = self.makeMenuBarController(settings: settings)
-        defer { controller.releaseStatusItemsForTesting() }
-
-        let snapshot = UsageSnapshot(primary: nil, secondary: nil, updatedAt: Date())
-
-        store._setSnapshotForTesting(snapshot, provider: .codex)
-        store._setErrorForTesting(nil, provider: .codex)
-        store.credits = CreditsSnapshot(remaining: 42.5, events: [], updatedAt: Date())
-
-        let displayText = controller.menuBarDisplayText(for: .codex, snapshot: snapshot)
-
-        #expect(displayText == "42.5")
-    }
-
-    @Test
-    func `menu bar combined codex percent keeps credits fallback when a lane is exhausted`() {
-        let settings = self.makeSettings()
-        settings.statusChecksEnabled = false
-        settings.refreshFrequency = .manual
-        settings.mergeIcons = true
-        settings.selectedMenuProvider = .codex
-        settings.menuBarDisplayMode = .percent
-        settings.usageBarsShowUsed = false
-        settings.setMenuBarMetricPreference(.primaryAndSecondary, for: .codex)
-
-        self.enableCodexProvider(settings: settings)
-
-        let (store, controller) = self.makeMenuBarController(settings: settings)
-        defer { controller.releaseStatusItemsForTesting() }
-
-        let snapshot = UsageSnapshot(
-            primary: RateWindow(usedPercent: 100, windowMinutes: 300, resetsAt: nil, resetDescription: nil),
-            secondary: RateWindow(usedPercent: 18, windowMinutes: 10080, resetsAt: nil, resetDescription: nil),
-            updatedAt: Date())
-
-        store._setSnapshotForTesting(snapshot, provider: .codex)
-        store._setErrorForTesting(nil, provider: .codex)
-        store.credits = CreditsSnapshot(remaining: 42.5, events: [], updatedAt: Date())
-
-        let displayText = controller.menuBarDisplayText(for: .codex, snapshot: snapshot)
-
-        #expect(displayText == "42.5")
+        #expect(controller.menuBarDisplayText(for: .codex, snapshot: snapshot) == testCase.expected)
     }
 
     @Test
@@ -297,5 +219,9 @@ struct CodexConsumerProjectionCharacterizationTests {
 
         #expect(primaryText == "93%")
         #expect(secondaryText == "82%")
+    }
+
+    private nonisolated static func window(_ used: Double, minutes: Int?) -> RateWindow {
+        RateWindow(usedPercent: used, windowMinutes: minutes, resetsAt: nil, resetDescription: nil)
     }
 }

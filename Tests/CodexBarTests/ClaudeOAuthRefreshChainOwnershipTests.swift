@@ -33,7 +33,7 @@ struct ClaudeOAuthRefreshChainOwnershipTests {
         """.utf8)
     }
 
-    private func makeProfile(accountUuid: String?, credentialsData: Data? = nil) throws
+    private func makeProfile(accountUuid: String?, credentialsData: Data? = nil, rawConfig: Data? = nil) throws
         -> (directory: URL, environment: [String: String])
     {
         let directory = FileManager.default.temporaryDirectory
@@ -49,19 +49,12 @@ struct ClaudeOAuthRefreshChainOwnershipTests {
             """.utf8)
             try config.write(to: directory.appendingPathComponent(".claude.json"))
         }
+        if let rawConfig {
+            try rawConfig.write(to: directory.appendingPathComponent(".claude.json"))
+        }
         if let credentialsData {
             try credentialsData.write(to: directory.appendingPathComponent(".credentials.json"))
         }
-        return (directory, [ClaudeConfigPaths.configDirectoryEnvironmentKey: directory.path])
-    }
-
-    private func makeProfileWithRawConfig(_ rawConfig: Data) throws
-        -> (directory: URL, environment: [String: String])
-    {
-        let directory = FileManager.default.temporaryDirectory
-            .appendingPathComponent(UUID().uuidString, isDirectory: true)
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        try rawConfig.write(to: directory.appendingPathComponent(".claude.json"))
         return (directory, [ClaudeConfigPaths.configDirectoryEnvironmentKey: directory.path])
     }
 
@@ -137,21 +130,28 @@ struct ClaudeOAuthRefreshChainOwnershipTests {
         }
     }
 
-    @Test
-    func `consent off keeps a keychain only signed in profile CLI owned`() throws {
-        let profile = try self.makeProfile(accountUuid: "keychain-only-profile")
+    @Test(arguments: [(false, "keychain-only-profile"), (true, "consented-profile")])
+    func `direct read consent controls whether verified absence releases CLI ownership`(
+        consent: Bool,
+        accountUuid: String) throws
+    {
+        let profile = try self.makeProfile(accountUuid: accountUuid)
         defer { try? FileManager.default.removeItem(at: profile.directory) }
         let keychain = ClaudeOAuthCredentialsStore.ClaudeKeychainOverrideStore()
-
         let owner = KeychainAccessGate.withTaskOverrideForTesting(false) {
-            ClaudeOAuthDirectKeychainReadConsent.withTaskOverrideForTesting(false) {
+            ClaudeOAuthDirectKeychainReadConsent.withTaskOverrideForTesting(consent) {
                 ClaudeOAuthKeychainPromptPreference.withTaskOverrideForTesting(.onlyOnUserAction) {
                     ClaudeOAuthCredentialsStore.withMutableClaudeKeychainOverrideStoreForTesting(keychain) {
-                        #expect(!ClaudeOAuthCredentialsStore.keychainAccessAllowed)
+                        #expect(ClaudeOAuthCredentialsStore.keychainAccessAllowed == consent)
                         #expect(ClaudeAccountProfile.configOwnershipEvidence(environment: profile.environment)
-                            == .signedIn(accountUuid: "keychain-only-profile"))
-                        #expect(ClaudeOAuthCredentialsStore.claudeKeychainCredentialMatchForTesting(
-                            credentials: self.makeCredentials()) == .unavailable)
+                            == .signedIn(accountUuid: accountUuid))
+                        if consent {
+                            #expect(ClaudeOAuthCredentialsStore.claudeKeychainCredentialMatchForTesting(
+                                credentials: self.makeCredentials()) == .absent)
+                        } else {
+                            #expect(ClaudeOAuthCredentialsStore.claudeKeychainCredentialMatchForTesting(
+                                credentials: self.makeCredentials()) == .unavailable)
+                        }
                         return ClaudeOAuthCredentialsStore.resolvedCacheOwnerForTesting(
                             .codexbar,
                             credentials: self.makeCredentials(),
@@ -160,42 +160,21 @@ struct ClaudeOAuthRefreshChainOwnershipTests {
                 }
             }
         }
-
-        #expect(owner == .claudeCLI)
+        #expect(owner == (consent ? .codexbar : .claudeCLI))
     }
 
-    @Test
-    func `consent on restores verified keychain absence for a signed in profile`() throws {
-        let profile = try self.makeProfile(accountUuid: "consented-profile")
+    @Test(arguments: [
+        (String?.none, false),
+        ("not json {", true),
+        (#"{"oauthAccount":{"accountUuid":"   "}}"#, true),
+        (#"{"installMethod":"brew"}"#, false),
+    ])
+    func `unavailable keychain ownership follows the selected profile config`(
+        rawConfig: String?,
+        expectsCLI: Bool) throws
+    {
+        let profile = try self.makeProfile(accountUuid: nil, rawConfig: rawConfig.map { Data($0.utf8) })
         defer { try? FileManager.default.removeItem(at: profile.directory) }
-        let keychain = ClaudeOAuthCredentialsStore.ClaudeKeychainOverrideStore()
-
-        let owner = KeychainAccessGate.withTaskOverrideForTesting(false) {
-            ClaudeOAuthDirectKeychainReadConsent.withTaskOverrideForTesting(true) {
-                ClaudeOAuthKeychainPromptPreference.withTaskOverrideForTesting(.onlyOnUserAction) {
-                    ClaudeOAuthCredentialsStore.withMutableClaudeKeychainOverrideStoreForTesting(keychain) {
-                        #expect(ClaudeOAuthCredentialsStore.keychainAccessAllowed)
-                        #expect(ClaudeAccountProfile.configOwnershipEvidence(environment: profile.environment)
-                            == .signedIn(accountUuid: "consented-profile"))
-                        #expect(ClaudeOAuthCredentialsStore.claudeKeychainCredentialMatchForTesting(
-                            credentials: self.makeCredentials()) == .absent)
-                        return ClaudeOAuthCredentialsStore.resolvedCacheOwnerForTesting(
-                            .codexbar,
-                            credentials: self.makeCredentials(),
-                            environment: profile.environment)
-                    }
-                }
-            }
-        }
-
-        #expect(owner == .codexbar)
-    }
-
-    @Test
-    func `unavailable probe without logged in config keeps codexbar ownership`() throws {
-        let profile = try self.makeProfile(accountUuid: nil)
-        defer { try? FileManager.default.removeItem(at: profile.directory) }
-
         let owner = ClaudeOAuthKeychainPromptPreference.withTaskOverrideForTesting(.onlyOnUserAction) {
             ClaudeOAuthCredentialsStore.withSecurityCLIReadOverrideForTesting(.data(nil)) {
                 ClaudeOAuthCredentialsStore.resolvedCacheOwnerForTesting(
@@ -204,8 +183,7 @@ struct ClaudeOAuthRefreshChainOwnershipTests {
                     environment: profile.environment)
             }
         }
-
-        #expect(owner == .codexbar)
+        #expect(owner == (expectsCLI ? .claudeCLI : .codexbar))
     }
 
     @Test
@@ -281,66 +259,5 @@ struct ClaudeOAuthRefreshChainOwnershipTests {
         }
 
         #expect(owner == .claudeCLI)
-    }
-
-    @Test
-    func `malformed config keeps the mirror CLI owned`() throws {
-        let profile = try self.makeProfileWithRawConfig(Data("not json {".utf8))
-        defer { try? FileManager.default.removeItem(at: profile.directory) }
-
-        let owner = ClaudeOAuthKeychainPromptPreference.withTaskOverrideForTesting(.onlyOnUserAction) {
-            ClaudeOAuthCredentialsStore.withSecurityCLIReadOverrideForTesting(.data(nil)) {
-                ClaudeOAuthCredentialsStore.resolvedCacheOwnerForTesting(
-                    .codexbar,
-                    credentials: self.makeCredentials(),
-                    environment: profile.environment)
-            }
-        }
-
-        #expect(owner == .claudeCLI)
-    }
-
-    @Test
-    func `oauth account without identity keeps the mirror CLI owned`() throws {
-        let profile = try self.makeProfileWithRawConfig(Data("""
-        {
-          "oauthAccount": {
-            "accountUuid": "   "
-          }
-        }
-        """.utf8))
-        defer { try? FileManager.default.removeItem(at: profile.directory) }
-
-        let owner = ClaudeOAuthKeychainPromptPreference.withTaskOverrideForTesting(.onlyOnUserAction) {
-            ClaudeOAuthCredentialsStore.withSecurityCLIReadOverrideForTesting(.data(nil)) {
-                ClaudeOAuthCredentialsStore.resolvedCacheOwnerForTesting(
-                    .codexbar,
-                    credentials: self.makeCredentials(),
-                    environment: profile.environment)
-            }
-        }
-
-        #expect(owner == .claudeCLI)
-    }
-
-    @Test
-    func `cleanly signed out config releases the mirror to codexbar`() throws {
-        let profile = try self.makeProfileWithRawConfig(Data("""
-        {
-          "installMethod": "brew"
-        }
-        """.utf8))
-        defer { try? FileManager.default.removeItem(at: profile.directory) }
-
-        let owner = ClaudeOAuthKeychainPromptPreference.withTaskOverrideForTesting(.onlyOnUserAction) {
-            ClaudeOAuthCredentialsStore.withSecurityCLIReadOverrideForTesting(.data(nil)) {
-                ClaudeOAuthCredentialsStore.resolvedCacheOwnerForTesting(
-                    .codexbar,
-                    credentials: self.makeCredentials(),
-                    environment: profile.environment)
-            }
-        }
-
-        #expect(owner == .codexbar)
     }
 }

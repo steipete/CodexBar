@@ -32,20 +32,6 @@ struct ClaudeOAuthDelegatedRefreshCoordinatorTests {
         }
     }
 
-    private func makeCredentialsData(accessToken: String, expiresAt: Date) -> Data {
-        let millis = Int(expiresAt.timeIntervalSince1970 * 1000)
-        let json = """
-        {
-          "claudeAiOauth": {
-            "accessToken": "\(accessToken)",
-            "expiresAt": \(millis),
-            "scopes": ["user:profile"]
-          }
-        }
-        """
-        return Data(json.utf8)
-    }
-
     private func withCoordinatorOverrides<T>(
         isolateState: Bool = true,
         cliAvailable: Bool? = nil,
@@ -481,7 +467,7 @@ struct ClaudeOAuthDelegatedRefreshCoordinatorTests {
                     }
                 }
                 let fingerprintCounter = CounterBox()
-                let securityData = self.makeCredentialsData(
+                let securityData = ClaudeCredentialTestFixture.data(
                     accessToken: "security-token-a",
                     expiresAt: Date(timeIntervalSinceNow: 3600))
                 let outcome = await self.withCoordinatorOverrides(
@@ -548,10 +534,10 @@ struct ClaudeOAuthDelegatedRefreshCoordinatorTests {
                     }
                 }
                 let fingerprintCounter = CounterBox()
-                let beforeData = self.makeCredentialsData(
+                let beforeData = ClaudeCredentialTestFixture.data(
                     accessToken: "security-token-before",
                     expiresAt: Date(timeIntervalSinceNow: -60))
-                let afterData = self.makeCredentialsData(
+                let afterData = ClaudeCredentialTestFixture.data(
                     accessToken: "security-token-after",
                     expiresAt: Date(timeIntervalSinceNow: 3600))
                 let dataBox = DataBox(data: beforeData)
@@ -623,7 +609,7 @@ struct ClaudeOAuthDelegatedRefreshCoordinatorTests {
                     }
                 }
                 let fingerprintCounter = CounterBox()
-                let afterData = self.makeCredentialsData(
+                let afterData = ClaudeCredentialTestFixture.data(
                     accessToken: "security-token-after-baseline-miss",
                     expiresAt: Date(timeIntervalSinceNow: 3600))
                 let dataBox = DataBox(data: nil)
@@ -676,7 +662,7 @@ struct ClaudeOAuthDelegatedRefreshCoordinatorTests {
             }
 
             let securityReadCounter = CounterBox()
-            let securityData = self.makeCredentialsData(
+            let securityData = ClaudeCredentialTestFixture.data(
                 accessToken: "security-should-not-be-read",
                 expiresAt: Date(timeIntervalSinceNow: 3600))
             let outcome = await self.withCoordinatorOverrides(
@@ -735,7 +721,7 @@ struct ClaudeOAuthDelegatedRefreshCoordinatorTests {
                   }
                 }
                 """.utf8)
-                let refreshedCredentials = self.makeCredentialsData(
+                let refreshedCredentials = ClaudeCredentialTestFixture.data(
                     accessToken: "refreshed-after-user-action",
                     expiresAt: Date(timeIntervalSinceNow: 3600))
                 let outcomes = await self.withCoordinatorOverrides(

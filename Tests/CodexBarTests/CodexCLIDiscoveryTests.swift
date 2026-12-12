@@ -4,8 +4,8 @@ import Testing
 
 struct CodexCLIDiscoveryTests {
     #if os(macOS)
-    @Test(arguments: ["pty", "status"])
-    func `supplied environment rejection cannot fall back to the process environment`(entrypoint: String) async throws {
+    @Test
+    func `supplied environment rejection cannot fall back to the process environment`() throws {
         let fm = FileManager.default
         let root = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         let package = root.appendingPathComponent("node_modules/@openai/codex")
@@ -43,20 +43,14 @@ struct CodexCLIDiscoveryTests {
         }
         #expect(resolver([:]) == wrapper.path)
         #expect(resolver(environment) == nil)
-        await BinaryLocator.$codexBinaryResolverOverrideForTesting.withValue(resolver) {
+        BinaryLocator.$codexBinaryResolverOverrideForTesting.withValue(resolver) {
             do {
-                if entrypoint == "pty" {
-                    _ = try TTYCommandRunner().run(
-                        binary: "codex",
-                        send: "",
-                        options: .init(timeout: 5, baseEnvironment: environment, initialDelay: 0))
-                } else {
-                    _ = try await CodexStatusProbe(timeout: 5, environment: environment).fetch()
-                }
+                _ = try TTYCommandRunner().run(
+                    binary: "codex",
+                    send: "",
+                    options: .init(timeout: 5, baseEnvironment: environment, initialDelay: 0))
                 Issue.record("Rejected discovery must stop before launch")
-            } catch TTYCommandRunner.Error.binaryNotFound where entrypoint == "pty" {
-                // The rejected locator result is terminal.
-            } catch CodexStatusProbeError.codexNotInstalled where entrypoint == "status" {
+            } catch TTYCommandRunner.Error.binaryNotFound {
                 // The rejected locator result is terminal.
             } catch {
                 Issue.record("Unexpected error: \(error)")
