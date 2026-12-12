@@ -26,7 +26,29 @@ The provider is off by default. Both `auto` and `oauth` use the same session.
 
 The balance is in [Higgsfield plan credits](https://higgsfield.ai/creator-hub/help-center/integrations/how-do-i-access-higgsfield-via-cli).
 The separate developer API has its own USD wallet. CodexBar shows the available credits and the plan when returned.
-It does not infer a credit limit, percentage or renewal date.
+The balance endpoint supplies no allowance or credit reset date. By default, CodexBar shows the reported
+balance without a percentage or countdown.
+
+## Optional credit estimate
+
+In **Settings → Higgsfield**, enter all three values for the workspace selected in the CLI.
+
+1. **Monthly credits** is the full allowance shown on the [Subscription page](https://higgsfield.ai/me/settings/subscription).
+2. **Extra credits** is the current unspent total from packs, promotions and automatic refills. Enter `0` if
+   there are none. Use plain numbers without grouping separators and a period for fractions.
+3. **Credit reset date** is the next day you expect fresh credits, in `YYYY-MM-DD` format within the next
+   31 days. Only enter a date you know. [Annual billing and credit resets can differ](https://higgsfield.ai/creator-hub/help-center/plans/when-does-my-subscription-renew).
+
+At each refresh, CodexBar subtracts the extra credits from the reported balance and divides the result by
+the allowance. For example, 105.5 credits with 30.5 extra credits and a 100-credit allowance leaves
+75 plan credits (75%). **Balance** still shows 105.5. The usage window and countdown are estimates.
+The app and CLI share the workspace settings. They never send these inputs to Higgsfield.
+
+Update extra credits after purchases, refills or expirations, and check all fields after a plan change.
+An unreported change to extras can skew the estimate. A refresh falls back to the reported balance if
+a field is blank or invalid, the plan portion is outside the allowance, or the reset day has started
+in your local time zone. Enter the next date for each new cycle. Clear all three fields to remove
+the saved estimate for the current workspace.
 
 ## Session and request
 

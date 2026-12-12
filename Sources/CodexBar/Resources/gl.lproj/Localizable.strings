@@ -2654,6 +2654,12 @@
 "Morse request failed. Try refreshing later." = "Fallou a solicitude a Morse. Tenta actualizar máis tarde.";
 "Morse returned an unrecognized response. Update CodexBar and try again." = "Morse devolveu unha resposta descoñecida. Actualiza CodexBar e téntao de novo.";
 "Higgsfield" = "Higgsfield";
+"Estimated plan credits" = "Créditos estimados do plan";
+"Extra credits" = "Créditos adicionais";
+"Credit reset date" = "Data de reinicio dos créditos";
+"Optional. Fill in all three fields to estimate the percentage for this workspace." = "Opcional. Enche os tres campos para estimar a porcentaxe deste espazo de traballo.";
+"Enter 0 if none. Update after top-ups or expirations." = "Escribe 0 se non tes créditos adicionais. Actualiza o valor tras unha recarga ou cando caduquen créditos.";
+"Use YYYY-MM-DD within 31 days. The estimate ends at local midnight on that date." = "Usa AAAA-MM-DD para unha data dos próximos 31 días. A estimación caduca ao comezar ese día, na hora local.";
 "Show Higgsfield usage" = "Mostrar o uso de Higgsfield";
 "Run higgsfield auth login and select a workspace with higgsfield workspace set <id>." = "Executa higgsfield auth login e selecciona un espazo de traballo con higgsfield workspace set <id>.";
 "Higgsfield is rate limiting requests. Try again later." = "Higgsfield está a limitar as solicitudes. Téntao de novo máis tarde.";

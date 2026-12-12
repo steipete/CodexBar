@@ -20,9 +20,20 @@ public enum HiggsfieldProviderDescriptor {
         confetti: [0xC4FF38, 0x161616, 0xFFFFFF],
         progressColorStyle: .label,
         noDataMessage: "No cost history data.",
+        settingsSection: .init(HiggsfieldSettingsKey.self, credentialSettings: { context in
+            context.config?.higgsfieldCreditCycles ?? [:]
+        }),
         history: .unavailable,
         burnDownWidgetSelectable: false,
-        presentation: ProviderUsagePresentation(menuBarBalanceDetailLabels: ["Balance"]))
+        presentation: ProviderUsagePresentation(
+            rateWindowLabeler: { metadata, snapshot, _ in
+                ProviderRateWindowLabels(
+                    primary: snapshot.dataConfidence == .estimated ? "Estimated" : metadata.sessionLabel,
+                    secondary: metadata.weeklyLabel,
+                    tertiary: "",
+                    showsTertiary: false)
+            },
+            menuBarBalanceDetailLabels: ["Balance"]))
 
     public static let descriptor = Self.spec.makeDescriptor(
         credentials: ProviderCredentialAdapter(
@@ -60,15 +71,18 @@ public enum HiggsfieldProviderDescriptor {
         kind: .oauth,
         resolveValues: { context in
             guard let session = HiggsfieldSession.read(context.env) else { return nil }
-            let messages = Dictionary(uniqueKeysWithValues: Self.diagnosticMessages.map {
+            let labels = ["Estimated plan credits", "Extra credits", "Plan credits"]
+            let messages = Dictionary(uniqueKeysWithValues: (Self.diagnosticMessages + labels).map {
                 ($0, UsageFormatter.localized($0))
             })
             let data = try? JSONEncoder().encode(messages)
+            let cycles = context.settings?[HiggsfieldSettingsKey.self]
+            let cycle = cycles?[HiggsfieldCreditCycle.workspaceKey(session.workspaceID)]
+            var settings = cycle?.scriptSettings() ?? [:]
+            settings["WORKSPACE_ID"] = session.workspaceID
+            settings["MESSAGES"] = data.flatMap { String(data: $0, encoding: .utf8) } ?? "{}"
             return .init(
-                settings: [
-                    "WORKSPACE_ID": session.workspaceID,
-                    "MESSAGES": data.flatMap { String(data: $0, encoding: .utf8) } ?? "{}",
-                ],
+                settings: settings,
                 secrets: ["ACCESS_TOKEN": session.token])
         },
         isEnabled: { _ in true })

@@ -77,10 +77,66 @@ struct HiggsfieldPluginTests {
         }
     }
 
+    @Test(arguments: BundledPluginTestSupport.engines)
+    func `manual cycle estimates only the plan share of the live balance`(
+        engine: ProviderPluginEngineKind) async throws
+    {
+        let cycle = ["CYCLE_ALLOWANCE": "100", "CYCLE_EXTRA": "30.5", "CYCLE_RESET": "4102444800"]
+        let usage = try await Self.fetch(
+            engine,
+            body: #"{"credits":105.5,"subscription_plan_type":"plus","email":"private@example.invalid"}"#,
+            cycle: cycle)
+        let window = try #require(usage.primary)
+        #expect(window.title == "Estimated plan credits")
+        #expect(window.usedPercent == 25)
+        #expect(window.quotaLimit == 100)
+        #expect(window.quotaUnit == "credits")
+        #expect(window.resetsAt == Date(timeIntervalSince1970: 4_102_444_800))
+        #expect(window.windowMinutes == nil)
+        #expect(usage.dataConfidence == .estimated)
+        #expect(usage.subscriptionRenewsAt == nil)
+        #expect(usage.identity?.accountEmail == nil)
+        #expect(usage.identity?.loginMethod == "plus")
+        #expect(usage.detailRow(label: "Balance")?.value == "105.5")
+        #expect(usage.detailRow(label: "Plan credits")?.value == "75 / 100")
+        #expect(usage.detailRow(label: "Extra credits")?.value == "30.5")
+        let exhausted = try await Self.fetch(engine, body: #"{"credits":30.5}"#, cycle: cycle)
+        #expect(exhausted.primary?.usedPercent == 100)
+        let zeroExtra = ["CYCLE_ALLOWANCE": "100", "CYCLE_EXTRA": "0", "CYCLE_RESET": "4102444800"]
+        let full = try await Self.fetch(engine, body: #"{"credits":100}"#, cycle: zeroExtra)
+        #expect(full.primary?.usedPercent == 0)
+        #expect(full.detailRow(label: "Extra credits") == nil)
+        let fractional = try await Self.fetch(
+            engine,
+            body: #"{"credits":0.4}"#,
+            cycle: ["CYCLE_ALLOWANCE": "0.3", "CYCLE_EXTRA": "0.1", "CYCLE_RESET": "4102444800"])
+        #expect(fractional.primary?.usedPercent == 0)
+    }
+
+    @Test(arguments: BundledPluginTestSupport.engines)
+    func `invalid stale or contradictory inputs leave the reported balance intact`(
+        engine: ProviderPluginEngineKind) async throws
+    {
+        for (limit, extra, reset) in [
+            ("0", "0", "4102444800"), ("100", "", "4102444800"), ("100", "0", "1"),
+            ("100", "-1", "4102444800"), ("100", "60", "4102444800"), ("10", "0", "4102444800"),
+        ] {
+            let usage = try await Self.fetch(
+                engine,
+                body: #"{"credits":50}"#,
+                cycle: ["CYCLE_ALLOWANCE": limit, "CYCLE_EXTRA": extra, "CYCLE_RESET": reset])
+            #expect(usage.primary == nil)
+            #expect(usage.detailRow(label: "Balance")?.value == "50")
+            #expect(usage.detailRow(label: "Plan credits") == nil)
+            #expect(usage.dataConfidence == .exact)
+        }
+    }
+
     private static func fetch(
         _ engine: ProviderPluginEngineKind,
         body: String,
-        status: Int = 200) async throws -> UsageSnapshot
+        status: Int = 200,
+        cycle: [String: String] = [:]) async throws -> UsageSnapshot
     {
         let calls = Counter()
         let runtime = try BundledPluginTestSupport.runtime(
@@ -98,6 +154,7 @@ struct HiggsfieldPluginTests {
         #expect(runtime.manifest.capabilities == [.httpStatus])
         defer { #expect(calls.value == 1) }
         return try await runtime.fetchUsage(
-            settings: ["WORKSPACE_ID": Self.workspace], secrets: ["ACCESS_TOKEN": "fixture-token"])
+            settings: cycle.merging(["WORKSPACE_ID": Self.workspace]) { _, id in id },
+            secrets: ["ACCESS_TOKEN": "fixture-token"])
     }
 }

@@ -73,4 +73,108 @@ struct HiggsfieldProviderTests {
             #expect(descriptor.credentials?.resolveToken(environment: environment) == nil)
         }
     }
+
+    @Test
+    func `cycle inputs require valid amounts and a date in the next 31 local days`() throws {
+        var cycle = HiggsfieldCreditCycle()
+        let timeZone = try #require(TimeZone(secondsFromGMT: -21600))
+        let now = try #require(ISO8601DateFormatter().date(from: "2028-02-01T01:00:00Z"))
+        let reset = try #require(ISO8601DateFormatter().date(from: "2028-02-29T06:00:00Z"))
+        func settings() -> [String: String] { cycle.scriptSettings(now: now, timeZone: timeZone) }
+        cycle.allowance = "100.5"
+        cycle.resetDate = "2028-02-29"
+        #expect(settings().isEmpty)
+        cycle.extraCredits = "0"
+        #expect(settings()["CYCLE_RESET"] == String(Int(reset.timeIntervalSince1970)))
+        #expect(cycle.scriptSettings(now: reset, timeZone: timeZone).isEmpty)
+        for date in ["2028-01-31", "2028-02-30", "2028-02-1", "2028-03-03", "2028-12-31", ""] {
+            cycle.resetDate = date
+            #expect(settings().isEmpty)
+        }
+        cycle.resetDate = "2028-03-02"
+        #expect(!settings().isEmpty)
+        for invalid in ["0", "1e3", "1,000", "-1", "NaN", "inf", "0x1", "1.", ""] {
+            cycle.allowance = invalid
+            #expect(settings().isEmpty)
+        }
+    }
+
+    @Test
+    func `workspace fields round trip without recording an identifier or borrowing another cycle`() async throws {
+        let home = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let directory = home.appendingPathComponent(".config/higgsfield")
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: home) }
+        let environment = ["HOME": home.path]
+        let config = directory.appendingPathComponent("config.json")
+        let workspace = UUID().uuidString.lowercased()
+        try Data(#"{"workspace_id":"\#(workspace)"}"#.utf8).write(to: config)
+        let fixture = try ProviderSettingsDescriptorTests().makeSettingsFixture(
+            suite: "HiggsfieldCreditCycle", environmentBase: environment)
+        let implementation = HiggsfieldProviderImplementation()
+        let context = fixture.settingsContext(provider: .higgsfield)
+        let fields = implementation.settingsFields(context: context)
+        try #require(fields.count == 3)
+        let date = Date.now.addingTimeInterval(86400 * 5)
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.dateFormat = "yyyy-MM-dd"
+        let inputs = ["100", "5.25", formatter.string(from: date)]
+        for (field, value) in zip(fields, inputs) {
+            field.binding.wrappedValue = value
+        }
+        let entry = try #require(fixture.settings.providerConfig(for: .higgsfield))
+        let encoded = try JSONEncoder().encode(entry)
+        let json = try #require(String(data: encoded, encoding: .utf8))
+        #expect(!json.lowercased().contains(workspace))
+        let decoded = try JSONDecoder().decode(ProviderConfig.self, from: encoded)
+        #expect(decoded.higgsfieldCreditCycles == entry.higgsfieldCreditCycles)
+        let descriptor = HiggsfieldProviderDescriptor.descriptor
+        let app = try #require(implementation.settingsSnapshot(context: .init(
+            settings: fixture.settings, tokenOverride: nil)))
+        let cli = try #require(descriptor.settingsSection.credentialContribution(
+            context: .init(config: decoded, account: nil)))
+        let auth = #"{"access_token":"fixture","expires_at":4102444800,"token_type":"bearer"}"#
+        try Data(auth.utf8).write(to: directory.appendingPathComponent("credentials.json"))
+        let strategies = await descriptor.fetchPlan.pipeline.resolveStrategies(
+            ProviderCutoverTestSupport.context(environment: environment))
+        let strategy = try #require(strategies.first as? ScriptFetchStrategy)
+        for contribution in [app, cli] {
+            let snapshot = ProviderSettingsSnapshot(contributions: [contribution])
+            let scoped = ProviderCutoverTestSupport.context(environment: environment, settings: snapshot)
+            #expect(strategy.resolveValues(scoped)?.settings["CYCLE_EXTRA"] == "5.25")
+            var other = environment
+            other["HIGGSFIELD_WORKSPACE_ID"] = UUID().uuidString
+            let switched = ProviderCutoverTestSupport.context(environment: other, settings: snapshot)
+            #expect(strategy.resolveValues(switched)?.settings["CYCLE_ALLOWANCE"] == nil)
+        }
+        try Data(#"{"workspace_id":"\#(UUID().uuidString)"}"#.utf8).write(to: config)
+        let newFields = implementation.settingsFields(context: context)
+        #expect(newFields.map(\.binding.wrappedValue) == ["", "", ""])
+        for field in fields {
+            field.binding.wrappedValue = ""
+        }
+        #expect(fixture.settings.providerConfig(for: .higgsfield)?.higgsfieldCreditCycles.isEmpty == true)
+    }
+
+    @Test
+    func `only the estimated credit window changes the menu label`() {
+        let descriptor = HiggsfieldProviderDescriptor.descriptor
+        let now = Date.now
+        let balance = UsageSnapshot(primary: nil, secondary: nil, updatedAt: now, dataConfidence: .exact)
+        let window = RateWindow(
+            usedPercent: 25,
+            windowMinutes: nil,
+            resetsAt: now.addingTimeInterval(86400),
+            resetDescription: nil,
+            quotaLimit: 100,
+            quotaUnit: "credits")
+        let estimate = UsageSnapshot(primary: window, secondary: nil, updatedAt: now, dataConfidence: .estimated)
+        func label(_ snapshot: UsageSnapshot) -> String {
+            descriptor.presentation.rateWindowLabels(metadata: descriptor.metadata, snapshot: snapshot).primary
+        }
+        #expect(label(balance) == "Credits")
+        #expect(label(estimate) == "Estimated")
+        #expect(!IconRemainingResolver.usesNeutralGlyph(provider: .higgsfield, snapshot: estimate))
+    }
 }

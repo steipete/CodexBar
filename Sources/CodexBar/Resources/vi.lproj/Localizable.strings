@@ -2656,6 +2656,12 @@
 "Morse request failed. Try refreshing later." = "Yêu cầu Morse không thành công. Hãy thử làm mới sau.";
 "Morse returned an unrecognized response. Update CodexBar and try again." = "Morse trả về phản hồi không nhận dạng được. Hãy cập nhật CodexBar rồi thử lại.";
 "Higgsfield" = "Higgsfield";
+"Estimated plan credits" = "Tín dụng ước tính của gói";
+"Extra credits" = "Tín dụng bổ sung";
+"Credit reset date" = "Ngày đặt lại tín dụng";
+"Optional. Fill in all three fields to estimate the percentage for this workspace." = "Không bắt buộc. Điền cả ba trường để ước tính tỷ lệ phần trăm cho không gian làm việc này.";
+"Enter 0 if none. Update after top-ups or expirations." = "Nhập 0 nếu không có. Cập nhật sau khi nạp thêm hoặc khi tín dụng hết hạn.";
+"Use YYYY-MM-DD within 31 days. The estimate ends at local midnight on that date." = "Nhập ngày trong 31 ngày tới theo định dạng YYYY-MM-DD. Ước tính hết hạn vào đầu ngày đó theo giờ địa phương.";
 "Show Higgsfield usage" = "Hiển thị mức sử dụng Higgsfield";
 "Run higgsfield auth login and select a workspace with higgsfield workspace set <id>." = "Chạy higgsfield auth login rồi chọn không gian làm việc bằng higgsfield workspace set <id>.";
 "Higgsfield is rate limiting requests. Try again later." = "Higgsfield đang giới hạn tần suất yêu cầu. Hãy thử lại sau.";

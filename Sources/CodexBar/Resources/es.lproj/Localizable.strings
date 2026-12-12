@@ -1863,7 +1863,7 @@
 
 // Additional localized settings, provider controls, sharing, and widgets.
 "Kilo Pass" = "Pase Kilo";
-"Plan credits" = "Plan de suscripción Créditos";
+"Plan credits" = "Créditos del plan";
 "Premium weekly" = "Uso semanal premium Cuota";
 "DevPass cost history is not available." = "El historial de costos DevPass no está disponible.";
 "DevPass API key" = "Llave DevPass API";
@@ -1986,7 +1986,7 @@
 "On-demand" = "Uso bajo demanda";
 "Current" = "Actual";
 "Refill" = "Recarga";
-"Monthly credits" = "Mensual Créditos";
+"Monthly credits" = "Créditos mensuales";
 "Nous Portal cost summary is not available." = "Nous El resumen de costos del portal no está disponible.";
 "Rolling" = "rodando";
 "Voices" = "Voces";
@@ -2653,6 +2653,12 @@
 "Morse request failed. Try refreshing later." = "La solicitud a Morse ha fallado. Intenta actualizar más tarde.";
 "Morse returned an unrecognized response. Update CodexBar and try again." = "Morse ha devuelto una respuesta desconocida. Actualiza CodexBar e inténtalo de nuevo.";
 "Higgsfield" = "Higgsfield";
+"Estimated plan credits" = "Créditos estimados del plan";
+"Extra credits" = "Créditos adicionales";
+"Credit reset date" = "Fecha de reinicio de créditos";
+"Optional. Fill in all three fields to estimate the percentage for this workspace." = "Opcional. Completa los tres campos para estimar el porcentaje de este espacio de trabajo.";
+"Enter 0 if none. Update after top-ups or expirations." = "Escribe 0 si no tienes créditos adicionales. Actualiza el valor cuando recargues o caduquen créditos.";
+"Use YYYY-MM-DD within 31 days. The estimate ends at local midnight on that date." = "Usa AAAA-MM-DD para una fecha de los próximos 31 días. La estimación vence al comenzar ese día, en hora local.";
 "Show Higgsfield usage" = "Mostrar el uso de Higgsfield";
 "Run higgsfield auth login and select a workspace with higgsfield workspace set <id>." = "Ejecuta higgsfield auth login y selecciona un espacio de trabajo con higgsfield workspace set <id>.";
 "Higgsfield is rate limiting requests. Try again later." = "Higgsfield está limitando las solicitudes. Inténtalo más tarde.";

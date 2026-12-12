@@ -882,3 +882,5 @@ needs OAuth, so the provider is web-only. A changed response shape fails parsing
 
 [Higgsfield](higgsfield.md) reads the selected workspace’s plan credits with one bearer GET. Its native adapter
 reads the existing Higgsfield CLI session and leaves sign-in, workspace selection and renewal to the CLI.
+An optional estimate uses the selected workspace’s manual allowance, extra credits and next reset date.
+The reported balance stays separate from the estimated quota.

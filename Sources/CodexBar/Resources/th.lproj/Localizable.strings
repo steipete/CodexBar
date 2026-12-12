@@ -2657,6 +2657,12 @@
 "Morse request failed. Try refreshing later." = "คำขอ Morse ล้มเหลว ลองรีเฟรชอีกครั้งในภายหลัง";
 "Morse returned an unrecognized response. Update CodexBar and try again." = "Morse ส่งการตอบกลับที่ไม่รู้จัก โปรดอัปเดต CodexBar แล้วลองอีกครั้ง";
 "Higgsfield" = "Higgsfield";
+"Estimated plan credits" = "เครดิตตามแผนโดยประมาณ";
+"Extra credits" = "เครดิตเพิ่มเติม";
+"Credit reset date" = "วันที่รีเซ็ตเครดิต";
+"Optional. Fill in all three fields to estimate the percentage for this workspace." = "ไม่บังคับ กรอกทั้งสามช่องเพื่อประเมินเปอร์เซ็นต์ของพื้นที่ทำงานนี้";
+"Enter 0 if none. Update after top-ups or expirations." = "ป้อน 0 หากไม่มี อัปเดตหลังจากเติมเครดิตหรือเมื่อเครดิตหมดอายุ";
+"Use YYYY-MM-DD within 31 days. The estimate ends at local midnight on that date." = "ระบุวันที่ภายใน 31 วันข้างหน้าในรูปแบบ YYYY-MM-DD การประมาณจะสิ้นสุดเมื่อเริ่มวันนั้นตามเวลาท้องถิ่น";
 "Show Higgsfield usage" = "แสดงการใช้งาน Higgsfield";
 "Run higgsfield auth login and select a workspace with higgsfield workspace set <id>." = "เรียกใช้ higgsfield auth login แล้วเลือกพื้นที่ทำงานด้วย higgsfield workspace set <id>";
 "Higgsfield is rate limiting requests. Try again later." = "Higgsfield กำลังจำกัดความถี่ของคำขอ ลองอีกครั้งในภายหลัง";

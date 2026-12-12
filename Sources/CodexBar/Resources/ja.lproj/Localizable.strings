@@ -2655,6 +2655,12 @@
 "Morse request failed. Try refreshing later." = "Morse へのリクエストに失敗しました。後でもう一度更新してください。";
 "Morse returned an unrecognized response. Update CodexBar and try again." = "Morse から認識できない応答が返されました。CodexBar を更新して、もう一度お試しください。";
 "Higgsfield" = "Higgsfield";
+"Estimated plan credits" = "プランの推定クレジット";
+"Extra credits" = "追加クレジット";
+"Credit reset date" = "クレジットのリセット日";
+"Optional. Fill in all three fields to estimate the percentage for this workspace." = "任意。このワークスペースの割合を推定するには、3 項目すべてを入力してください。";
+"Enter 0 if none. Update after top-ups or expirations." = "ない場合は 0 を入力します。チャージ後や有効期限が切れたときは更新してください。";
+"Use YYYY-MM-DD within 31 days. The estimate ends at local midnight on that date." = "31 日以内の日付を YYYY-MM-DD で入力してください。現地時間の当日午前 0 時に推定が終了します。";
 "Show Higgsfield usage" = "Higgsfield の使用状況を表示";
 "Run higgsfield auth login and select a workspace with higgsfield workspace set <id>." = "higgsfield auth login を実行し、higgsfield workspace set <id> でワークスペースを選択してください。";
 "Higgsfield is rate limiting requests. Try again later." = "Higgsfield がリクエストの頻度を制限しています。後でもう一度お試しください。";

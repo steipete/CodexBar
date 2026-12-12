@@ -2631,6 +2631,12 @@
 "Morse request failed. Try refreshing later." = "Morse 請求失敗。請稍後嘗試重新整理。";
 "Morse returned an unrecognized response. Update CodexBar and try again." = "Morse 傳回了無法辨識的回應。請更新 CodexBar 後再試。";
 "Higgsfield" = "Higgsfield";
+"Estimated plan credits" = "方案預估點數";
+"Extra credits" = "額外點數";
+"Credit reset date" = "點數重設日期";
+"Optional. Fill in all three fields to estimate the percentage for this workspace." = "選填。填寫全部三個欄位即可估算此工作區的剩餘百分比。";
+"Enter 0 if none. Update after top-ups or expirations." = "如無額外點數，請輸入 0。儲值或點數到期後請更新。";
+"Use YYYY-MM-DD within 31 days. The estimate ends at local midnight on that date." = "請以 YYYY-MM-DD 格式輸入未來 31 天內的日期。估算在當地時間當天零時失效。";
 "Show Higgsfield usage" = "顯示 Higgsfield 用量";
 "Run higgsfield auth login and select a workspace with higgsfield workspace set <id>." = "執行 higgsfield auth login，然後用 higgsfield workspace set <id> 選取工作區。";
 "Higgsfield is rate limiting requests. Try again later." = "Higgsfield 正在限制請求頻率。請稍後再試。";
