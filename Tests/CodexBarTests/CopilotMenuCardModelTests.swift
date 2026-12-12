@@ -19,24 +19,12 @@ struct CopilotMenuCardModelTests {
             ],
             updatedAt: now)
         let metadata = try #require(ProviderDefaults.metadata[.copilot])
-        let model = UsageMenuCardView.Model.make(.init(
+        let model = ProviderMenuCardTestFixture.make(
             provider: .copilot,
             metadata: metadata,
             snapshot: snapshot,
-            credits: nil,
-            creditsError: nil,
-            dashboardError: nil,
-            tokenSnapshot: nil,
-            tokenError: nil,
-            account: AccountInfo(email: nil, plan: nil),
-            isRefreshing: false,
-            lastError: nil,
-            usageBarsShowUsed: false,
-            resetTimeDisplayStyle: .countdown,
-            tokenCostUsageEnabled: false,
-            showOptionalCreditsAndExtraUsage: true,
             hidePersonalInfo: false,
-            now: now))
+            now: now)
 
         #expect(model.metrics.map(\.title) == ["Premium", "Chat"])
         #expect(model.metrics.allSatisfy { $0.detailLeftText == nil })
@@ -119,24 +107,14 @@ struct CopilotMenuCardModelTests {
             details: details,
             updatedAt: now)
         let metadata = try #require(ProviderDefaults.metadata[.copilot])
-        return UsageMenuCardView.Model.make(.init(
+        return ProviderMenuCardTestFixture.make(
             provider: .copilot,
             metadata: metadata,
             snapshot: snapshot,
-            credits: nil,
-            creditsError: nil,
-            dashboardError: nil,
-            tokenSnapshot: nil,
-            tokenError: nil,
-            account: AccountInfo(email: nil, plan: nil),
-            isRefreshing: false,
-            lastError: nil,
             usageBarsShowUsed: true,
-            resetTimeDisplayStyle: .countdown,
-            tokenCostUsageEnabled: false,
             showOptionalCreditsAndExtraUsage: showOptionalUsage,
             hidePersonalInfo: hidePersonalInfo,
-            now: now))
+            now: now)
     }
 
     @Test
@@ -232,24 +210,12 @@ struct CopilotMenuCardModelTests {
 
     private static func model(snapshot: UsageSnapshot, now: Date) throws -> UsageMenuCardView.Model {
         let metadata = try #require(ProviderDefaults.metadata[.copilot])
-        return UsageMenuCardView.Model.make(.init(
+        return ProviderMenuCardTestFixture.make(
             provider: .copilot,
             metadata: metadata,
             snapshot: snapshot,
-            credits: nil,
-            creditsError: nil,
-            dashboardError: nil,
-            tokenSnapshot: nil,
-            tokenError: nil,
-            account: AccountInfo(email: nil, plan: nil),
-            isRefreshing: false,
-            lastError: nil,
-            usageBarsShowUsed: false,
-            resetTimeDisplayStyle: .countdown,
-            tokenCostUsageEnabled: false,
-            showOptionalCreditsAndExtraUsage: true,
             hidePersonalInfo: false,
-            now: now))
+            now: now)
     }
 
     private static func date(_ value: String) throws -> Date {

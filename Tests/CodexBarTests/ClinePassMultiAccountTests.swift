@@ -73,7 +73,7 @@ struct ClinePassMultiAccountTests {
         let settings = Self.makeSettings(suite: "ClinePassMultiAccountTests-settings")
         let store = Self.makeStore(settings: settings)
         let descriptor = try #require(
-            ProvidersPane(settings: settings, store: store)._test_tokenAccountDescriptor(for: .clinepass))
+            ProvidersPane(settings: settings, store: store).tokenAccountDescriptor(for: .clinepass))
         #expect(descriptor.provider == .clinepass)
         #expect(descriptor.title == support.title)
         #expect(descriptor.isVisible?() == true)

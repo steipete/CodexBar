@@ -110,12 +110,7 @@ struct SpendDashboardAllTimeTokenSnapshotTests {
             guard let metadata = ProviderRegistry.shared.metadata[candidate] else { continue }
             settings.setProviderEnabled(provider: candidate, metadata: metadata, enabled: candidate == provider)
         }
-        let store = UsageStore(
-            fetcher: UsageFetcher(environment: [:]),
-            browserDetection: BrowserDetection(cacheTTL: 0),
-            settings: settings,
-            startupBehavior: .testing,
-            environmentBase: [:])
+        let store = SpendDashboardTestStore.make(settings: settings)
         return (settings, store)
     }
 

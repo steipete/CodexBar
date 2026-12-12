@@ -164,7 +164,7 @@ public enum DeepSeekProviderDescriptor {
             } else {
                 [DeepSeekPlatformFetchStrategy()]
             }
-        case .cli, .oauth:
+        case .cli, .oauth, .statusline:
             []
         }
     }

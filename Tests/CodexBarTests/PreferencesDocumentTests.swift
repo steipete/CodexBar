@@ -88,7 +88,7 @@ struct PreferencesDocumentTests {
             try PreferencesDocument(data: Data(#"{"version":1,"preferences":{"hidePersonalInfo":true}}"#.utf8))
         try settings.importPreferences(document)
         #expect(settings.refreshFrequency == .twoMinutes)
-        #expect(settings.mergeIconsStacked)
+        #expect(settings.mergedIconDisplayStyle == .stacked)
         #expect(settings.providerSwitcherShortcuts == ProviderSwitcherShortcuts.defaults)
         #expect(settings.hidePersonalInfo)
         #expect(settings.unifiedIconSource == .frontmostApp)

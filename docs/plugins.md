@@ -333,7 +333,9 @@ so portable third-party plugins must use the host helpers below instead of ECMA-
 - `await ctx.browser.cookieHeader(domain)` returns a cookie header only with the `browser-cookies` capability and for a
   declared domain. User plugins use the shared supported-browser order, including Aside; bundled providers retain
   their declared browser order. A header is the first available candidate, not proof that a session is valid.
-  Cookie values are secret-equivalent and redacted.
+  Bundled providers import parent domains explicitly listed in `cookieDomains`; `www` retains its existing apex
+  lookup for all plugins. Domain cookies can reach matching subdomains, while host-only cookies stay on their exact
+  host. Cookie values are secret-equivalent and redacted.
 - `for await (const session of ctx.browser.sessions(domain))` visits origin-bound candidates in order: the exclusive
   manual credential, or the cached session followed by browser profiles in the provider's import order. Each candidate
   has `{id, header, source, origin}`. Enumeration is scoped to one declared domain and stops when candidates are exhausted.

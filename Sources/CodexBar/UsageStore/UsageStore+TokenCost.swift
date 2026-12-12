@@ -58,7 +58,7 @@ extension UsageStore {
             self.lastTokenFetchScope.removeValue(forKey: provider.instanceID)
             self.tokenFetchFailureCooldowns.removeValue(forKey: provider.instanceID)
             self.clearTokenSnapshot(for: provider)
-            self.tokenErrors[provider.instanceID] = "Cursor cost requires a non-empty Manual cookie header."
+            self.tokenErrors[provider.instanceID] = "Grok Build cost requires a non-empty Manual cookie header."
             self.tokenFailureGates[provider.instanceID]?.reset()
             return .reject
         }
