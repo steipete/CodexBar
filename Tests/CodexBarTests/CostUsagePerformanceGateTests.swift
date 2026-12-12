@@ -1,16 +1,11 @@
 // swiftlint:disable file_length
 import Foundation
-#if canImport(Darwin)
-import Darwin
-#elseif canImport(Glibc)
-import Glibc
-#endif
 #if canImport(SQLite3)
 import SQLite3
 import Testing
 @testable import CodexBarCore
 
-// The performance corpus and its fixtures intentionally stay together so timing gates share setup.
+// Deterministic work-count regressions share the synthetic corpus below.
 
 /// Regression gates for the two cost-usage scan-storm classes that have shipped before:
 /// re-parsing unchanged session files on every refresh (#1387, #1392) and re-running the
@@ -45,10 +40,6 @@ struct CostUsagePerformanceGateTests {
         _ = Self.report(day: day, now: day, options: options)
         let firstMetrics = firstRecorder.snapshot()
         let firstCache = CostUsageStoreAccess.read(cacheRoot: env.cacheRoot, home: env.codexStoreHome)
-        print(
-            "[discovery-proof] first=\(firstCache.files.count), "
-                + "discovery=\(firstMetrics.codexDiscoveryVisits), "
-                + "attempts=\(firstMetrics.codexFileScanAttempts)")
 
         #expect(firstMetrics.codexDiscoveryVisits == candidateLimit)
         #expect(firstMetrics.codexFileScanAttempts == candidateLimit)
@@ -61,10 +52,6 @@ struct CostUsagePerformanceGateTests {
         _ = Self.report(day: day, now: day.addingTimeInterval(1), options: options)
         let relaunchedMetrics = relaunchedRecorder.snapshot()
         let relaunchedCache = CostUsageStoreAccess.read(cacheRoot: env.cacheRoot, home: env.codexStoreHome)
-        print(
-            "[discovery-proof] relaunched=\(relaunchedCache.files.count), "
-                + "discovery=\(relaunchedMetrics.codexDiscoveryVisits), "
-                + "attempts=\(relaunchedMetrics.codexFileScanAttempts)")
 
         #expect(relaunchedMetrics.codexDiscoveryVisits == candidateLimit)
         #expect(relaunchedMetrics.codexFileScanAttempts == 0)
@@ -78,12 +65,6 @@ struct CostUsagePerformanceGateTests {
         _ = Self.report(day: day, now: day.addingTimeInterval(2), options: options)
         let secondMetrics = secondRecorder.snapshot()
         let secondCache = CostUsageStoreAccess.read(cacheRoot: env.cacheRoot, home: env.codexStoreHome)
-        print(
-            "[discovery-proof] second=\(secondCache.files.count), "
-                + "discovery=\(secondMetrics.codexDiscoveryVisits), "
-                + "visits=\(secondMetrics.codexCandidateSelectionVisits), "
-                + "attempts=\(secondMetrics.codexFileScanAttempts), "
-                + "accounting=\(secondMetrics.codexProgressAccountingVisits)")
 
         #expect(secondMetrics.codexDiscoveryVisits == candidateLimit)
         #expect(secondMetrics.codexCandidateSelectionVisits == candidateLimit)
@@ -111,9 +92,7 @@ struct CostUsagePerformanceGateTests {
 
         let recorder = CostUsageScanner.CodexScanWorkRecorder()
         options.codexScanWorkRecorderForTesting = recorder
-        let started = ContinuousClock.now
         _ = Self.report(day: day, now: day.addingTimeInterval(1), options: options)
-        let elapsed = ContinuousClock.now - started
         let metrics = recorder.snapshot()
 
         // The cache identity index may inspect only the matching identity bucket per file.
@@ -122,12 +101,6 @@ struct CostUsagePerformanceGateTests {
         #expect(metrics.cacheAliasLookups == corpusSize)
         #expect(metrics.cacheAliasCandidatesVisited == corpusSize)
         #expect(metrics.usageRowsProcessed == 0)
-        let elapsedComponents = elapsed.components
-        let elapsedMilliseconds = elapsedComponents.seconds * 1000
-            + elapsedComponents.attoseconds / 1_000_000_000_000_000
-        print(
-            "[alias-index-proof] warm refresh \(corpusSize) files: \(elapsedMilliseconds) ms, "
-                + "lookups=\(metrics.cacheAliasLookups), candidates=\(metrics.cacheAliasCandidatesVisited)")
     }
 
     @Test
@@ -233,53 +206,18 @@ struct CostUsagePerformanceGateTests {
         #expect(seeded.tokenSnapshots.count == recordCount)
         #expect(cache.files.keys.allSatisfy { !FileManager.default.fileExists(atPath: $0) })
 
-        struct Footprint: CustomStringConvertible {
-            var databaseBytes: Int64
-            var walBytes: Int64
-            var databaseMtime: TimeInterval?
-            var walMtime: TimeInterval?
-
-            var description: String {
-                "dbBytes=\(self.databaseBytes) walBytes=\(self.walBytes) "
-                    + "dbMtime=\(self.databaseMtime ?? -1) walMtime=\(self.walMtime ?? -1)"
-            }
-        }
-
-        let databaseURL = store.databaseURL
-        let walURL = URL(fileURLWithPath: databaseURL.path + "-wal")
-        func footprint() -> Footprint {
-            func values(_ url: URL) -> (Int64, TimeInterval?) {
+        func footprint() -> (databaseBytes: Int64, walBytes: Int64) {
+            func fileSize(_ url: URL) -> Int64 {
                 let attributes = try? FileManager.default.attributesOfItem(atPath: url.path)
-                return (
-                    (attributes?[.size] as? NSNumber)?.int64Value ?? 0,
-                    (attributes?[.modificationDate] as? Date)?.timeIntervalSince1970)
+                return (attributes?[.size] as? NSNumber)?.int64Value ?? 0
             }
-            let database = values(databaseURL)
-            let wal = values(walURL)
-            return Footprint(
-                databaseBytes: database.0,
-                walBytes: wal.0,
-                databaseMtime: database.1,
-                walMtime: wal.1)
-        }
-
-        func measure(_ operation: () -> Void) -> (elapsed: Double, cpu: Double) {
-            let elapsedStart = ProcessInfo.processInfo.systemUptime
-            let cpuStart = clock()
-            operation()
-            return (
-                elapsed: ProcessInfo.processInfo.systemUptime - elapsedStart,
-                cpu: Double(clock() - cpuStart) / Double(CLOCKS_PER_SEC))
+            return (fileSize(store.databaseURL), fileSize(URL(fileURLWithPath: store.databaseURL.path + "-wal")))
         }
 
         cache.lastScanUnixMs += 1
         _ = await store.persistenceWriteMetricsForTesting(resetPageCounter: true)
         let fullCountersBefore = await store.persistenceWriteMetricsForTesting()
-        let fullBefore = footprint()
-        let fullTiming = measure {
-            _ = store.syncSaveCodexCache(cache, calendar: .current, requestedScanWindow: window)
-        }
-        let fullAfter = footprint()
+        _ = store.syncSaveCodexCache(cache, calendar: .current, requestedScanWindow: window)
         let fullCountersAfter = await store.persistenceWriteMetricsForTesting(resetPageCounter: true)
         let fullRows = fullCountersAfter.rows - fullCountersBefore.rows
 
@@ -289,13 +227,11 @@ struct CostUsagePerformanceGateTests {
         _ = await store.persistenceWriteMetricsForTesting(resetPageCounter: true)
         let noOpCountersBefore = await store.persistenceWriteMetricsForTesting()
         let noOpBefore = footprint()
-        let noOpTiming = measure {
-            _ = store.syncSaveCodexCache(
-                unchanged,
-                calendar: .current,
-                requestedScanWindow: window,
-                skipIdenticalContent: true)
-        }
+        _ = store.syncSaveCodexCache(
+            unchanged,
+            calendar: .current,
+            requestedScanWindow: window,
+            skipIdenticalContent: true)
         let noOpAfter = footprint()
         let noOpCountersAfter = await store.persistenceWriteMetricsForTesting(resetPageCounter: true)
         let noOpRows = noOpCountersAfter.rows - noOpCountersBefore.rows
@@ -303,7 +239,6 @@ struct CostUsagePerformanceGateTests {
         #expect(noOpRows == 1)
         #expect(fullRows > noOpRows)
         #expect(noOpCountersAfter.pages <= 2)
-        // Count writes and visits; elapsed/CPU measurements below are diagnostic only.
         #expect(noOpAfter.databaseBytes == noOpBefore.databaseBytes)
         #expect(noOpAfter.walBytes > 0)
 
@@ -319,21 +254,12 @@ struct CostUsagePerformanceGateTests {
         scannerOptions.refreshMinIntervalSeconds = 0
         _ = Self.report(day: scanDay, now: scanDay, options: scannerOptions)
         let headVisits = HeadParseCounter()
-        let warmScannerTiming = measure {
-            _ = CostUsageScanner.withCodexSessionHeadParseObserverForTesting {
-                headVisits.increment()
-            } operation: {
-                Self.report(day: scanDay, now: scanDay.addingTimeInterval(1), options: scannerOptions)
-            }
+        _ = CostUsageScanner.withCodexSessionHeadParseObserverForTesting {
+            headVisits.increment()
+        } operation: {
+            Self.report(day: scanDay, now: scanDay.addingTimeInterval(1), options: scannerOptions)
         }
         #expect(headVisits.value == 0)
-        print("[scale-write-proof] files=\(fileCount) rows=\(recordCount) snapshots=\(recordCount)")
-        print("[scale-write-proof] full elapsed=\(fullTiming.elapsed) cpu=\(fullTiming.cpu) "
-            + "logicalRows=\(fullRows) pages=\(fullCountersAfter.pages) before={\(fullBefore)} after={\(fullAfter)}")
-        print("[scale-write-proof] noOp elapsed=\(noOpTiming.elapsed) cpu=\(noOpTiming.cpu) "
-            + "logicalRows=\(noOpRows) pages=\(noOpCountersAfter.pages) before={\(noOpBefore)} after={\(noOpAfter)}")
-        print("[scale-visit-proof] files=\(fileCount) headVisits=\(headVisits.value) "
-            + "elapsed=\(warmScannerTiming.elapsed) cpu=\(warmScannerTiming.cpu)")
     }
 
     @Test(arguments: [
@@ -457,7 +383,6 @@ struct CostUsagePerformanceGateTests {
         let retained = try #require(await activeFile(store.readSnapshot().files))
         #expect(retained.scanState.isComplete)
         #expect(retained.anchor?.sha256 == coldAnchor)
-        print("[retention-proof] stale-coverage file retained after over-budget prune: \(retained.path)")
 
         let warmCounter = HeadParseCounter()
         CostUsageScanner.withCodexSessionHeadParseObserverForTesting {
@@ -474,7 +399,6 @@ struct CostUsagePerformanceGateTests {
         let warmRow = try #require(await activeFile(store.readSnapshot().files))
         #expect(warmRow.anchor?.sha256 == coldAnchor)
         #expect(warmRow.parsedBytes == coldParsedBytes)
-        print("[retention-proof] warm refresh reused the cached row, headParses=0")
     }
 
     @Test
