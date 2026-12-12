@@ -53,17 +53,7 @@ struct CostUsageFetcherTests {
             tokens: 100)
         _ = try env.writePiSessionFile(
             relativePath: "2026-04-08T10-00-00-000Z_mixed.jsonl",
-            contents: env.jsonl([[
-                "type": "message",
-                "timestamp": env.isoString(for: day),
-                "message": [
-                    "role": "assistant",
-                    "provider": "openai-codex",
-                    "model": "openai/gpt-5.4",
-                    "timestamp": Int(day.timeIntervalSince1970 * 1000),
-                    "usage": ["input": 50, "output": 5, "totalTokens": 55],
-                ],
-            ]]))
+            contents: Self.piAssistant(env: env, day: day))
 
         var options = CostUsageScanner.Options(
             codexSessionsRoot: env.codexSessionsRoot,
@@ -111,17 +101,7 @@ struct CostUsageFetcherTests {
             tokens: 100)
         _ = try env.writePiSessionFile(
             relativePath: "2026-04-08T10-00-00-000Z_mixed.jsonl",
-            contents: env.jsonl([[
-                "type": "message",
-                "timestamp": env.isoString(for: day),
-                "message": [
-                    "role": "assistant",
-                    "provider": "openai-codex",
-                    "model": "openai/gpt-5.4",
-                    "timestamp": Int(day.timeIntervalSince1970 * 1000),
-                    "usage": ["input": 50, "output": 5, "totalTokens": 55],
-                ],
-            ]]))
+            contents: Self.piAssistant(env: env, day: day))
 
         let scannerOptions = CostUsageScanner.Options(
             codexSessionsRoot: env.codexSessionsRoot,
@@ -165,17 +145,7 @@ struct CostUsageFetcherTests {
         try Self.writeCodexSessionFile(homeRoot: otherHome, env: env, day: day, filename: "managed.jsonl", tokens: 10)
         _ = try env.writePiSessionFile(
             relativePath: "2026-04-08T10-00-00-000Z_ambient.jsonl",
-            contents: env.jsonl([[
-                "type": "message",
-                "timestamp": env.isoString(for: day),
-                "message": [
-                    "role": "assistant",
-                    "provider": "openai-codex",
-                    "model": "openai/gpt-5.4",
-                    "timestamp": Int(day.timeIntervalSince1970 * 1000),
-                    "usage": ["input": 50, "output": 5, "totalTokens": 55],
-                ],
-            ]]))
+            contents: Self.piAssistant(env: env, day: day))
 
         let options = CostUsageScanner.Options(
             cacheRoot: env.cacheRoot,
@@ -446,27 +416,9 @@ extension CostUsageFetcherTests {
 
         let oldDay = try env.makeLocalNoon(year: 2026, month: 3, day: 1)
         let newDay = try env.makeLocalNoon(year: 2026, month: 4, day: 8)
-        let oldURL = try env.writeCodexSessionFile(
-            day: oldDay,
-            filename: "old.jsonl",
-            contents: env.jsonl([
-                Self.codexTokenCount(
-                    timestamp: env.isoString(for: oldDay),
-                    model: "openai/gpt-5.4",
-                    usageKey: "last_token_usage",
-                    usage: .init(input: 10, cached: 0, output: 0)),
-            ]))
+        let oldURL = try Self.writeUsage(env: env, day: oldDay, filename: "old.jsonl", input: 10)
         try FileManager.default.setAttributes([.modificationDate: oldDay], ofItemAtPath: oldURL.path)
-        _ = try env.writeCodexSessionFile(
-            day: newDay,
-            filename: "new.jsonl",
-            contents: env.jsonl([
-                Self.codexTokenCount(
-                    timestamp: env.isoString(for: newDay),
-                    model: "openai/gpt-5.4",
-                    usageKey: "last_token_usage",
-                    usage: .init(input: 30, cached: 0, output: 0)),
-            ]))
+        _ = try Self.writeUsage(env: env, day: newDay, filename: "new.jsonl", input: 30)
 
         let options = CostUsageScanner.Options(
             cacheRoot: env.cacheRoot,
@@ -497,26 +449,8 @@ extension CostUsageFetcherTests {
 
         let oldDay = try env.makeLocalNoon(year: 2026, month: 4, day: 2)
         let newDay = try env.makeLocalNoon(year: 2026, month: 4, day: 8)
-        _ = try env.writeCodexSessionFile(
-            day: oldDay,
-            filename: "old.jsonl",
-            contents: env.jsonl([
-                Self.codexTokenCount(
-                    timestamp: env.isoString(for: oldDay),
-                    model: "openai/gpt-5.4",
-                    usageKey: "last_token_usage",
-                    usage: .init(input: 15, cached: 0, output: 0)),
-            ]))
-        _ = try env.writeCodexSessionFile(
-            day: newDay,
-            filename: "new.jsonl",
-            contents: env.jsonl([
-                Self.codexTokenCount(
-                    timestamp: env.isoString(for: newDay),
-                    model: "openai/gpt-5.4",
-                    usageKey: "last_token_usage",
-                    usage: .init(input: 30, cached: 0, output: 0)),
-            ]))
+        _ = try Self.writeUsage(env: env, day: oldDay, filename: "old.jsonl", input: 15)
+        _ = try Self.writeUsage(env: env, day: newDay, filename: "new.jsonl", input: 30)
 
         var options = CostUsageScanner.Options(
             codexSessionsRoot: env.codexSessionsRoot,
@@ -566,26 +500,8 @@ extension CostUsageFetcherTests {
 
         let oldDay = try env.makeLocalNoon(year: 2026, month: 4, day: 2)
         let newDay = try env.makeLocalNoon(year: 2026, month: 4, day: 8)
-        _ = try env.writeCodexSessionFile(
-            day: oldDay,
-            filename: "old.jsonl",
-            contents: env.jsonl([
-                Self.codexTokenCount(
-                    timestamp: env.isoString(for: oldDay),
-                    model: "openai/gpt-5.4",
-                    usageKey: "last_token_usage",
-                    usage: .init(input: 15, cached: 0, output: 0)),
-            ]))
-        _ = try env.writeCodexSessionFile(
-            day: newDay,
-            filename: "new.jsonl",
-            contents: env.jsonl([
-                Self.codexTokenCount(
-                    timestamp: env.isoString(for: newDay),
-                    model: "openai/gpt-5.4",
-                    usageKey: "last_token_usage",
-                    usage: .init(input: 30, cached: 0, output: 0)),
-            ]))
+        _ = try Self.writeUsage(env: env, day: oldDay, filename: "old.jsonl", input: 15)
+        _ = try Self.writeUsage(env: env, day: newDay, filename: "new.jsonl", input: 30)
 
         var options = CostUsageScanner.Options(
             codexSessionsRoot: env.codexSessionsRoot,
@@ -1034,6 +950,38 @@ extension CostUsageFetcherTests {
                 ],
             ],
         ]
+    }
+
+    private static func piAssistant(env: CostUsageTestEnvironment, day: Date) throws -> String {
+        try env.jsonl([[
+            "type": "message",
+            "timestamp": env.isoString(for: day),
+            "message": [
+                "role": "assistant",
+                "provider": "openai-codex",
+                "model": "openai/gpt-5.4",
+                "timestamp": Int(day.timeIntervalSince1970 * 1000),
+                "usage": ["input": 50, "output": 5, "totalTokens": 55],
+            ],
+        ]])
+    }
+
+    private static func writeUsage(
+        env: CostUsageTestEnvironment,
+        day: Date,
+        filename: String,
+        input: Int) throws -> URL
+    {
+        try env.writeCodexSessionFile(
+            day: day,
+            filename: filename,
+            contents: env.jsonl([
+                self.codexTokenCount(
+                    timestamp: env.isoString(for: day),
+                    model: "openai/gpt-5.4",
+                    usageKey: "last_token_usage",
+                    usage: .init(input: input, cached: 0, output: 0)),
+            ]))
     }
 
     private static func writeCodexSessionFile(

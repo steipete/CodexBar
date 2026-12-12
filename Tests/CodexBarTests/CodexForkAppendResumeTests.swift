@@ -3,8 +3,6 @@ import Testing
 @testable import CodexBarCore
 
 struct CodexForkAppendResumeTests {
-    private typealias Usage = (input: Int, cached: Int, output: Int)
-
     @Test
     func `bounded append resumes a complete fork with an unresolved parent`() throws {
         let env = try CostUsageTestEnvironment()
@@ -13,17 +11,13 @@ struct CodexForkAppendResumeTests {
         let day = try env.makeLocalNoon(year: 2026, month: 7, day: 16)
         let timestamp = env.isoString(for: day)
         var initialLines: [[String: Any]] = [
-            [
-                "type": "session_meta",
-                "timestamp": timestamp,
-                "payload": [
-                    "id": "redacted-child",
-                    "forked_from_id": "redacted-missing-parent",
-                    "timestamp": timestamp,
-                ],
-            ],
-            self.turnContext(timestamp: timestamp, model: "openai/gpt-5.4"),
-            self.tokenCount(
+            CodexCompactSubagentFixture.sessionMeta(
+                timestamp: timestamp,
+                id: "redacted-child",
+                forkedFromID: "redacted-missing-parent",
+                payloadTimestamp: timestamp),
+            CodexCompactSubagentFixture.turnContext(timestamp: timestamp, model: "openai/gpt-5.4"),
+            CodexCompactSubagentFixture.tokenCount(
                 timestamp: env.isoString(for: day.addingTimeInterval(1)),
                 model: "openai/gpt-5.4",
                 total: (input: 1000, cached: 900, output: 100)),
@@ -69,10 +63,10 @@ struct CodexForkAppendResumeTests {
         #expect(firstParsedBytes > 512)
 
         let appended = try env.jsonl([
-            self.turnContext(
+            CodexCompactSubagentFixture.turnContext(
                 timestamp: env.isoString(for: day.addingTimeInterval(2)),
                 model: "openai/gpt-5.4"),
-            self.tokenCount(
+            CodexCompactSubagentFixture.tokenCount(
                 timestamp: env.isoString(for: day.addingTimeInterval(3)),
                 model: "openai/gpt-5.4",
                 total: (input: 1050, cached: 910, output: 105),
@@ -129,15 +123,11 @@ struct CodexForkAppendResumeTests {
                     "source": ["subagent": ["thread_spawn": [:]]],
                 ],
             ],
-            self.tokenCount(
+            CodexCompactSubagentFixture.tokenCount(
                 timestamp: env.isoString(for: day.addingTimeInterval(1)),
                 model: "openai/gpt-5.3",
                 total: (input: 1000, cached: 900, output: 100)),
-            [
-                "type": "session_meta",
-                "timestamp": timestamp,
-                "payload": ["id": "redacted-missing-parent"],
-            ],
+            CodexCompactSubagentFixture.sessionMeta(timestamp: timestamp, id: "redacted-missing-parent"),
         ]
         for index in 0..<80 {
             initialLines.append([
@@ -197,7 +187,7 @@ struct CodexForkAppendResumeTests {
         }
 
         let appended = try env.jsonl([
-            self.turnContext(
+            CodexCompactSubagentFixture.turnContext(
                 timestamp: env.isoString(for: day.addingTimeInterval(4)),
                 model: "openai/gpt-5.4"),
             [
@@ -205,7 +195,7 @@ struct CodexForkAppendResumeTests {
                 "timestamp": env.isoString(for: day.addingTimeInterval(4)),
                 "payload": ["trigger_turn": true],
             ],
-            self.tokenCount(
+            CodexCompactSubagentFixture.tokenCount(
                 timestamp: env.isoString(for: day.addingTimeInterval(5)),
                 model: "openai/gpt-5.4",
                 total: (input: 1050, cached: 910, output: 105),
@@ -247,44 +237,5 @@ struct CodexForkAppendResumeTests {
         #expect(secondUsage.codexTokenSnapshots?.count == 2)
         #expect(second.data.first?.totalTokens == 55)
         #expect(secondCache.codexScanCatchUpPending == false)
-    }
-
-    private func turnContext(timestamp: String, model: String) -> [String: Any] {
-        [
-            "type": "turn_context",
-            "timestamp": timestamp,
-            "payload": ["model": model],
-        ]
-    }
-
-    private func tokenCount(
-        timestamp: String,
-        model: String,
-        total: Usage? = nil,
-        last: Usage? = nil) -> [String: Any]
-    {
-        var info: [String: Any] = ["model": model]
-        if let total {
-            info["total_token_usage"] = [
-                "input_tokens": total.input,
-                "cached_input_tokens": total.cached,
-                "output_tokens": total.output,
-            ]
-        }
-        if let last {
-            info["last_token_usage"] = [
-                "input_tokens": last.input,
-                "cached_input_tokens": last.cached,
-                "output_tokens": last.output,
-            ]
-        }
-        return [
-            "type": "event_msg",
-            "timestamp": timestamp,
-            "payload": [
-                "type": "token_count",
-                "info": info,
-            ],
-        ]
     }
 }
