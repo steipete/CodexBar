@@ -407,6 +407,13 @@ is stored on the token account in the config file and does not change quota fetc
     usage** hides it from the menu card and the Balance element immediately. Otherwise a fresh snapshot without a
     successful prepaid credits response has no balance, while a failed refresh keeps the last snapshot and its balance.
   - Account email + inferred plan.
+- An unpinned Web session whose first organization has no quotas, spend, or credit details tries the remaining
+  eligible organizations in the same session, preferring chat organizations and excluding API-only organizations.
+  Fallback considers at most four additional organizations, spending at most five seconds from the caller’s remaining
+  timeout. Explicit organization choices and spend-only results stay authoritative. If all candidates are empty,
+  the first organization’s empty result is retained. Usage, plan, and organization identity always come from the
+  selected organization; no ambient CLI account is substituted.
+  Optional billing timeouts or rate limits retain quotas already recovered from that organization.
   - Limit Reset Credits (see below).
 - A Cloudflare challenge on `claude.ai` is a network-path restriction, not a stale-cookie signal. CodexBar keeps the
   cached cookie and prior quota snapshot, identifies the challenge, and links to Settings. Select OAuth for live
