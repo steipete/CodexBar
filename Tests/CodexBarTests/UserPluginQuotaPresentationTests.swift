@@ -6,6 +6,81 @@ import Testing
 #if canImport(JavaScriptCore)
 struct UserPluginQuotaPresentationTests {
     @Test
+    func `plugin window pace keeps deficit color while following the fill direction`() throws {
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        let window = RateWindow(
+            usedPercent: 26,
+            windowMinutes: 43200,
+            resetsAt: now.addingTimeInterval(43200 * 60 * 0.9),
+            resetDescription: nil)
+        for showUsed in [false, true] {
+            let presentation = UserPluginQuotaPresentation.make(
+                title: "Monthly", window: window, showUsed: showUsed, resetStyle: .countdown, now: now)
+            #expect(presentation.percent == (showUsed ? 26 : 74))
+            #expect(try abs(#require(presentation.pacePercent) - (showUsed ? 10 : 90)) < 0.0001)
+            #expect(!presentation.paceOnTop)
+        }
+        let hidden = UserPluginQuotaPresentation.make(
+            title: "Monthly",
+            window: window,
+            showUsed: false,
+            resetStyle: .countdown,
+            paceVisible: false,
+            now: now)
+        #expect(hidden.percent == 74)
+        #expect(hidden.pacePercent == nil)
+        let reserve = UserPluginQuotaPresentation.make(
+            title: "Session",
+            window: RateWindow(
+                usedPercent: 5,
+                windowMinutes: 300,
+                resetsAt: now.addingTimeInterval(300 * 60 * 0.9),
+                resetDescription: nil),
+            showUsed: false,
+            resetStyle: .countdown,
+            now: now)
+        #expect(reserve.pacePercent != nil)
+        #expect(reserve.paceOnTop)
+        let exhausted = UserPluginQuotaPresentation.make(
+            title: "Monthly",
+            window: RateWindow(
+                usedPercent: 100,
+                windowMinutes: window.windowMinutes,
+                resetsAt: window.resetsAt,
+                resetDescription: nil),
+            showUsed: false,
+            resetStyle: .countdown,
+            now: now)
+        #expect(exhausted.percent == 0)
+        #expect(exhausted.pacePercent == nil)
+    }
+
+    @Test
+    func `plugin window pace requires a known active duration and reset`() {
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        let windows = [
+            RateWindow(
+                usedPercent: 26,
+                windowMinutes: nil,
+                resetsAt: now.addingTimeInterval(60),
+                resetDescription: nil),
+            RateWindow(usedPercent: 26, windowMinutes: 300, resetsAt: nil, resetDescription: nil),
+            RateWindow(usedPercent: 26, windowMinutes: 300, resetsAt: now, resetDescription: nil),
+            RateWindow(
+                usedPercent: 26,
+                windowMinutes: 300,
+                resetsAt: now.addingTimeInterval(86400),
+                resetDescription: nil),
+        ]
+        for window in windows {
+            let presentation = UserPluginQuotaPresentation.make(
+                title: "Primary", window: window, showUsed: false, resetStyle: .countdown, now: now)
+            #expect(presentation.percent == 74)
+            #expect(presentation.pacePercent == nil)
+        }
+    }
+
+    @Test
     func `plugin meters preserve primary and secondary windows independently of the switcher metric`() {
         let snapshot = UsageSnapshot(
             primary: RateWindow(usedPercent: 20, windowMinutes: 300, resetsAt: nil, resetDescription: nil),

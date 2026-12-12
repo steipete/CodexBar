@@ -216,21 +216,30 @@ struct UserPluginQuotaPresentation: Equatable {
     let percent: Double
     let text: String
     let resetText: String?
+    let pacePercent: Double?
+    let paceOnTop: Bool
 
     static func make(
         title: String,
         window: RateWindow,
         showUsed: Bool,
         resetStyle: ResetTimeDisplayStyle,
+        paceVisible: Bool = true,
         now: Date = Date()) -> Self
     {
         let used = min(100, max(0, window.usedPercent))
         let remaining = 100 - used
+        let pace = paceVisible && window.windowMinutes != nil && remaining > 0
+            ? UsagePace.weekly(window: window, now: now) : nil
         return Self(
             title: window.title ?? L(title),
             percent: showUsed ? used : remaining,
             text: UsageFormatter.usageLine(remaining: remaining, used: used, showUsed: showUsed),
-            resetText: UsageFormatter.resetLine(for: window, style: resetStyle, now: now))
+            resetText: UsageFormatter.resetLine(for: window, style: resetStyle, now: now),
+            pacePercent: pace.flatMap { $0.stage == .onTrack ? nil :
+                (showUsed ? $0.expectedUsedPercent : 100 - $0.expectedUsedPercent)
+            },
+            paceOnTop: pace.map { $0.actualUsedPercent <= $0.expectedUsedPercent } ?? true)
     }
 }
 
@@ -342,7 +351,8 @@ struct UserPluginMenuCardView: View {
                 title: title,
                 window: window,
                 showUsed: self.showUsed,
-                resetStyle: self.resetStyle)
+                resetStyle: self.resetStyle,
+                paceVisible: self.paceVisible)
             VStack(alignment: .leading, spacing: 4) {
                 HStack {
                     Text(presentation.title).foregroundStyle(.secondary)
@@ -353,7 +363,9 @@ struct UserPluginMenuCardView: View {
                 UsageProgressBar(
                     percent: presentation.percent,
                     tint: self.tint,
-                    accessibilityLabel: presentation.title)
+                    accessibilityLabel: presentation.title,
+                    pacePercent: presentation.pacePercent,
+                    paceOnTop: presentation.paceOnTop)
                 if let reset = presentation.resetText {
                     Text(reset).font(.caption2).foregroundStyle(.secondary)
                 }
