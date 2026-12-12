@@ -96,11 +96,11 @@ struct MenuBarLayoutConditionalEditorSheet: View {
 
             HStack {
                 Text(L("menu_bar_layout_conditional_then"))
-                self.tokenMenu(selection: self.thenBinding)
+                self.tokenMenu(selection: self.$conditional.thenToken)
             }
             HStack {
                 Text(L("menu_bar_layout_conditional_else"))
-                self.tokenMenu(selection: self.elseBinding)
+                self.tokenMenu(selection: self.$conditional.elseToken)
             }
 
             Text(self.conditional.editorSummary(provider: self.provider))
@@ -257,18 +257,6 @@ struct MenuBarLayoutConditionalEditorSheet: View {
                 let metric = self.conditional.clauses[index].predicate.metric
                 self.conditional.clauses[index].predicate.threshold = $0.clamped(to: metric.thresholdRange)
             })
-    }
-
-    private var thenBinding: Binding<MenuBarLayoutToken> {
-        Binding(
-            get: { self.conditional.thenToken },
-            set: { self.conditional.thenToken = $0 })
-    }
-
-    private var elseBinding: Binding<MenuBarLayoutToken> {
-        Binding(
-            get: { self.conditional.elseToken },
-            set: { self.conditional.elseToken = $0 })
     }
 
     private func tokenMenu(selection: Binding<MenuBarLayoutToken>) -> some View {
