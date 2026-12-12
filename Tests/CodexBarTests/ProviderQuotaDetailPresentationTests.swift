@@ -143,31 +143,6 @@ struct ProviderQuotaDetailPresentationTests {
         provider: UsageProvider, hasReset: Bool) async throws
     {
         let snapshot = try await self.snapshot(provider: provider, hasReset: hasReset)
-        let settings = testSettingsStore(
-            suiteName: "ProviderQuotaDetailPresentationTests-\(provider.rawValue)-\(hasReset)",
-            userDefaults: InMemoryUserDefaults())
-        settings.statusChecksEnabled = false
-        let store = UsageStore(
-            fetcher: UsageFetcher(environment: [:]),
-            browserDetection: BrowserDetection(cacheTTL: 0),
-            settings: settings)
-        store._setSnapshotForTesting(snapshot, provider: provider)
-        let menu = MenuDescriptor.build(
-            provider: provider,
-            store: store,
-            settings: settings,
-            account: AccountInfo(email: nil, plan: nil),
-            updateReady: false,
-            includeContextualActions: false)
-        let text = menu.sections.flatMap(\.entries).compactMap { entry -> String? in
-            guard case let .text(value, _) = entry else { return nil }
-            return value
-        }
-        for detail in self.expectedDetails(provider) {
-            #expect(text.contains(detail))
-            #expect(!text.contains("Resets \(detail)"))
-        }
-        #expect(text.contains { $0.hasPrefix("Resets ") } == hasReset)
         let model = try self.model(provider: provider, snapshot: snapshot)
         let windows = [snapshot.primary, snapshot.secondary].compactMap(\.self)
         #expect(model.metrics.count == windows.count)

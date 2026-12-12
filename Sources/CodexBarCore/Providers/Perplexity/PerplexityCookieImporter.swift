@@ -121,18 +121,6 @@ public enum PerplexityCookieImporter {
         return first
     }
 
-    public static func hasSession(
-        browserDetection: BrowserDetection = BrowserDetection(),
-        logger: ((String) -> Void)? = nil) -> Bool
-    {
-        do {
-            _ = try self.importSession(browserDetection: browserDetection, logger: logger)
-            return true
-        } catch {
-            return false
-        }
-    }
-
     private static func emit(_ message: String, logger: ((String) -> Void)?) {
         logger?("[perplexity-cookie] \(message)")
         self.log.debug(message)

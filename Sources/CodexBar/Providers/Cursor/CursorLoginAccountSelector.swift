@@ -114,8 +114,8 @@ enum CursorLoginAccountSelector {
         popup.selectItem(at: 0)
 
         let alert = NSAlert()
-        alert.messageText = L("Choose Cursor account")
-        alert.informativeText = L("Choose which Cursor account CodexBar should use.")
+        alert.messageText = L("Choose Grok Build account")
+        alert.informativeText = L("Choose which Grok Build account CodexBar should use.")
         alert.alertStyle = .informational
         alert.accessoryView = popup
         alert.addButton(withTitle: L("Use Account"))

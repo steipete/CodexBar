@@ -1,6 +1,11 @@
 import Foundation
 
 extension ProviderConfig {
+    public var claudeSwapCostDeclarations: [ClaudeCostDeclaration]? {
+        get { self.extensionValue(forKey: "claudeSwapCostDeclarations") }
+        set { self.setExtensionValue(newValue, forKey: "claudeSwapCostDeclarations") }
+    }
+
     public var claudeDesktopCookiesEnabled: Bool? {
         get { self.extensionValue(forKey: "claudeDesktopCookiesEnabled") }
         set { self.setExtensionValue(newValue, forKey: "claudeDesktopCookiesEnabled") }

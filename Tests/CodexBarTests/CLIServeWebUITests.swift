@@ -5,6 +5,21 @@ import Testing
 @testable import CodexBarCLI
 
 struct CLIServeWebUITests {
+    @Test
+    func `unknown quota shows no percentage or progress bar in either display mode`() throws {
+        let context = try self.recordingContext()
+        for mode in ["used", "remaining"] {
+            context.evaluateScript("""
+            state.usageDisplay = '\(mode)';
+            var unknown = renderWindow({label:'Quota 1', usedPercent:null, remainingPercent:null});
+            """)
+            #expect(context.exception == nil)
+            #expect(context.evaluateScript("recordedText(unknown)[0]")?.toString() == "Quota 1 · —")
+            #expect(context.evaluateScript(
+                "recordedNodes(unknown).some(node => node.attributes.role === 'progressbar')")?.toBool() == false)
+        }
+    }
+
     private var html: String {
         String(bytes: CLIServeWebUI.response().body, encoding: .utf8) ?? ""
     }
@@ -193,50 +208,6 @@ struct CLIServeWebUITests {
         #expect(widths == (showUsed ? ["20%", "40%", "70%", "10%"] : ["80%", "60%", "30%", "90%"]))
     }
 
-    @Test
-    func `export optional synthetic fill preference proof pages`() throws {
-        guard let path = ProcessInfo.processInfo.environment["CODEXBAR_SERVE_FILL_PROOF_DIR"] else { return }
-        let output = URL(fileURLWithPath: path, isDirectory: true)
-        try FileManager.default.createDirectory(at: output, withIntermediateDirectories: true)
-        let fixtures = try #require(Bundle.module.url(forResource: "Fixtures", withExtension: nil))
-            .appendingPathComponent("WebUI/account-group-snapshot.json")
-        var snapshot = try #require(JSONSerialization.jsonObject(with: Data(contentsOf: fixtures)) as? [String: Any])
-        snapshot["generatedAt"] = ISO8601DateFormatter().string(from: Date())
-        var host = try #require(snapshot["host"] as? [String: Any])
-        for showUsed in [false, true] {
-            host["usageBarsShowUsed"] = showUsed
-            snapshot["host"] = host
-            let data = try JSONSerialization.data(withJSONObject: snapshot, options: [.sortedKeys])
-            let fixture = try #require(String(bytes: data, encoding: .utf8))
-                .replacingOccurrences(of: "</", with: "<\\/")
-            var html = self.html
-            if let icon = CLIServeWebUI.iconResponse(name: "ProviderIcon-claude") {
-                html = html.replacingOccurrences(
-                    of: "/icons/ProviderIcon-claude.svg",
-                    with: "data:image/svg+xml;base64," + icon.body.base64EncodedString())
-            }
-            let start = try #require(html.range(of: "<script>"))
-            let end = try #require(html.range(of: "</script>"))
-            var script = String(html[start.upperBound..<end.lowerBound])
-            let bootstrap = try #require(script.range(of: "const cached = storedSnapshot();", options: .backwards))
-            let fill = try #require(script.range(
-                of: "startProgressiveFill();",
-                range: bootstrap.lowerBound..<script.endIndex))
-            script.replaceSubrange(bootstrap.lowerBound..<fill.upperBound, with: "renderSnapshot(\(fixture));")
-            let isolated = """
-            (() => {
-            const localStorage = {getItem: () => null, setItem() {}, removeItem() {}};
-            const fetch = () => Promise.reject(new Error("Synthetic proof has no network"));
-            const setTimeout = () => 0, setInterval = () => 0, clearTimeout = () => {};
-            \(script)
-            })();
-            """
-            html.replaceSubrange(start.upperBound..<end.lowerBound, with: isolated)
-            let name = showUsed ? "serve-used.html" : "serve-remaining.html"
-            try html.write(to: output.appendingPathComponent(name), atomically: true, encoding: .utf8)
-        }
-    }
-
     @Test(arguments: [true, false], ["en-US", "de-DE"])
     func `shared costs and diagnostics survive account grouping without sharing credits`(
         grouped: Bool, locale: String) throws
@@ -320,79 +291,6 @@ struct CLIServeWebUITests {
         #expect(context.evaluateScript("state.costHistories.claude[0].cost === 0")?.toBool() == true)
         #expect(context.evaluateScript("state.costHistories.claude[1].cost === null")?.toBool() == true)
         #expect(context.evaluateScript("state.costHistories.claude[1].incompleteRequestCount")?.toInt32() == 1)
-    }
-
-    @Test
-    func `render synthetic incomplete cost dashboard proof`() throws {
-        guard let path = ProcessInfo.processInfo.environment["CODEXBAR_CLAUDE_INCOMPLETE_PROOF_DIR"] else { return }
-        let output = URL(fileURLWithPath: path, isDirectory: true)
-        try FileManager.default.createDirectory(at: output, withIntermediateDirectories: true)
-        for before in [true, false] {
-            let snapshot: [String: Any] = [
-                "schemaVersion": 1,
-                "generatedAt": ISO8601DateFormatter().string(from: Date()),
-                "staleAfterSeconds": 86400,
-                "host": ["refreshIntervalSeconds": 60],
-                "providers": [[
-                    "id": "claude",
-                    "name": "Claude",
-                    "enabled": true,
-                    "display": ["sortKey": 0, "accentColor": "#C58060"],
-                    "windows": [],
-                    "cost": before ? ["todayUSD": 0.3224, "last30DaysUSD": 1.4848] : [
-                        "todayUSD": NSNull(),
-                        "last30DaysUSD": 0.84,
-                        "todayIncompleteRequestCount": 1,
-                        "last30DaysIncompleteRequestCount": 2,
-                    ],
-                ]],
-            ]
-            let history: [[String: Any]] = before ? [
-                ["date": "2026-09-14", "cost": 0.4],
-                ["date": "2026-09-15", "cost": 0.7624],
-                ["date": "2026-09-16", "cost": 0.3224],
-            ] : [
-                ["date": "2026-09-14", "cost": 0.4],
-                ["date": "2026-09-15", "cost": 0.44, "incompleteRequestCount": 1],
-                ["date": "2026-09-16", "cost": NSNull(), "incompleteRequestCount": 1],
-            ]
-            func json(_ value: Any) throws -> String {
-                try #require(String(
-                    data: JSONSerialization.data(withJSONObject: value, options: [.sortedKeys]),
-                    encoding: .utf8))
-                    .replacingOccurrences(of: "</", with: "<\\/")
-            }
-            var html = self.html
-            if let icon = CLIServeWebUI.iconResponse(name: "ProviderIcon-claude") {
-                html = html.replacingOccurrences(
-                    of: "/icons/ProviderIcon-claude.svg",
-                    with: "data:image/svg+xml;base64," + icon.body.base64EncodedString())
-            }
-            let start = try #require(html.range(of: "<script>"))
-            let end = try #require(html.range(of: "</script>"))
-            var script = String(html[start.upperBound..<end.lowerBound])
-            let bootstrap = try #require(script.range(of: "const cached = storedSnapshot();", options: .backwards))
-            let fill = try #require(script.range(
-                of: "startProgressiveFill();",
-                range: bootstrap.lowerBound..<script.endIndex))
-            try script.replaceSubrange(
-                bootstrap.lowerBound..<fill.upperBound,
-                with:
-                "state.costHistories.claude = \(json(history)); renderSnapshot(\(json(snapshot)));")
-            let isolated = """
-            (() => {
-            const localStorage = {getItem: () => null, setItem() {}, removeItem() {}};
-            const fetch = () => Promise.reject(new Error("Synthetic proof has no network"));
-            const setTimeout = () => 0, setInterval = () => 0, clearTimeout = () => {};
-            \(script)
-            })();
-            """
-            html.replaceSubrange(start.upperBound..<end.lowerBound, with: isolated)
-            try html.write(
-                to: output.appendingPathComponent(before ? "claude-before.html" : "claude-after.html"),
-                atomically: true,
-                encoding: .utf8)
-        }
     }
 
     private func recordingContext(

@@ -5,14 +5,23 @@ import Testing
 
 @MainActor
 struct UsageStoreSessionQuotaTransitionTests {
-    private func makeSettings(suiteName: String) -> SettingsStore {
-        let defaults = UserDefaults(suiteName: suiteName)!
-        defaults.removePersistentDomain(forName: suiteName)
-        return SettingsStore(
-            userDefaults: defaults,
-            configStore: testConfigStore(suiteName: suiteName),
-            zaiTokenStore: NoopZaiTokenStore(),
-            syntheticTokenStore: NoopSyntheticTokenStore())
+    private func makeFixture() -> (UsageStore, SettingsStore, SessionQuotaNotifierSpy) {
+        let settings = testSettingsStore(
+            suiteName: "UsageStoreSessionQuotaTransitionTests",
+            userDefaults: InMemoryUserDefaults())
+        settings.refreshFrequency = .manual
+        settings.statusChecksEnabled = false
+        let notifier = SessionQuotaNotifierSpy()
+        let store = UsageStore(
+            fetcher: UsageFetcher(environment: [:]),
+            browserDetection: BrowserDetection(
+                homeDirectory: "/synthetic-quota-transition",
+                fileExists: { _ in false }),
+            settings: settings,
+            sessionQuotaNotifier: notifier,
+            startupBehavior: .testing,
+            environmentBase: [:])
+        return (store, settings, notifier)
     }
 
     @MainActor
@@ -42,77 +51,31 @@ struct UsageStoreSessionQuotaTransitionTests {
         }
     }
 
-    @Test
-    func `copilot switch from primary to secondary resets baseline`() {
-        let settings = self.makeSettings(suiteName: "UsageStoreSessionQuotaTransitionTests-primary-secondary")
-        settings.refreshFrequency = .manual
-        settings.statusChecksEnabled = false
+    @Test(arguments: [false, true])
+    func `copilot lane switch resets baseline`(startsWithSecondary: Bool) {
+        let (store, settings, notifier) = self.makeFixture()
         settings.sessionQuotaNotificationsEnabled = true
-
-        let notifier = SessionQuotaNotifierSpy()
-        let store = UsageStore(
-            fetcher: UsageFetcher(),
-            browserDetection: BrowserDetection(cacheTTL: 0),
-            settings: settings,
-            sessionQuotaNotifier: notifier)
-
-        let primarySnapshot = UsageSnapshot(
-            primary: RateWindow(usedPercent: 20, windowMinutes: nil, resetsAt: nil, resetDescription: nil),
-            secondary: nil,
-            updatedAt: Date())
-        store.handleSessionQuotaTransition(provider: .copilot, snapshot: primarySnapshot)
-
-        let secondarySnapshot = UsageSnapshot(
-            primary: nil,
-            secondary: RateWindow(usedPercent: 100, windowMinutes: nil, resetsAt: nil, resetDescription: nil),
-            updatedAt: Date())
-        store.handleSessionQuotaTransition(provider: .copilot, snapshot: secondarySnapshot)
-
-        #expect(notifier.posts.isEmpty)
-    }
-
-    @Test
-    func `copilot switch from secondary to primary resets baseline`() {
-        let settings = self.makeSettings(suiteName: "UsageStoreSessionQuotaTransitionTests-secondary-primary")
-        settings.refreshFrequency = .manual
-        settings.statusChecksEnabled = false
-        settings.sessionQuotaNotificationsEnabled = true
-
-        let notifier = SessionQuotaNotifierSpy()
-        let store = UsageStore(
-            fetcher: UsageFetcher(),
-            browserDetection: BrowserDetection(cacheTTL: 0),
-            settings: settings,
-            sessionQuotaNotifier: notifier)
-
-        let secondarySnapshot = UsageSnapshot(
-            primary: nil,
-            secondary: RateWindow(usedPercent: 20, windowMinutes: nil, resetsAt: nil, resetDescription: nil),
-            updatedAt: Date())
-        store.handleSessionQuotaTransition(provider: .copilot, snapshot: secondarySnapshot)
-
-        let primarySnapshot = UsageSnapshot(
-            primary: RateWindow(usedPercent: 100, windowMinutes: nil, resetsAt: nil, resetDescription: nil),
-            secondary: nil,
-            updatedAt: Date())
-        store.handleSessionQuotaTransition(provider: .copilot, snapshot: primarySnapshot)
-
+        let baseline = RateWindow(usedPercent: 20, windowMinutes: nil, resetsAt: nil, resetDescription: nil)
+        let depleted = RateWindow(usedPercent: 100, windowMinutes: nil, resetsAt: nil, resetDescription: nil)
+        store.handleSessionQuotaTransition(
+            provider: .copilot,
+            snapshot: UsageSnapshot(
+                primary: startsWithSecondary ? nil : baseline,
+                secondary: startsWithSecondary ? baseline : nil,
+                updatedAt: Date()))
+        store.handleSessionQuotaTransition(
+            provider: .copilot,
+            snapshot: UsageSnapshot(
+                primary: startsWithSecondary ? depleted : nil,
+                secondary: startsWithSecondary ? nil : depleted,
+                updatedAt: Date()))
         #expect(notifier.posts.isEmpty)
     }
 
     @Test
     func `claude weekly primary fallback does not emit session quota notifications`() {
-        let settings = self.makeSettings(suiteName: "UsageStoreSessionQuotaTransitionTests-claude-weekly")
-        settings.refreshFrequency = .manual
-        settings.statusChecksEnabled = false
+        let (store, settings, notifier) = self.makeFixture()
         settings.sessionQuotaNotificationsEnabled = true
-
-        let notifier = SessionQuotaNotifierSpy()
-        let store = UsageStore(
-            fetcher: UsageFetcher(),
-            browserDetection: BrowserDetection(cacheTTL: 0),
-            settings: settings,
-            sessionQuotaNotifier: notifier)
 
         let baseline = UsageSnapshot(
             primary: RateWindow(usedPercent: 20, windowMinutes: 7 * 24 * 60, resetsAt: nil, resetDescription: nil),
@@ -131,19 +94,10 @@ struct UsageStoreSessionQuotaTransitionTests {
 
     @Test
     func `claude spend limit fallback does not emit session or quota warning notifications`() throws {
-        let settings = self.makeSettings(suiteName: "UsageStoreSessionQuotaTransitionTests-claude-spend-limit")
-        settings.refreshFrequency = .manual
-        settings.statusChecksEnabled = false
+        let (store, settings, notifier) = self.makeFixture()
         settings.sessionQuotaNotificationsEnabled = true
         settings.quotaWarningNotificationsEnabled = true
         settings.quotaWarningThresholds = [50, 20]
-
-        let notifier = SessionQuotaNotifierSpy()
-        let store = UsageStore(
-            fetcher: UsageFetcher(),
-            browserDetection: BrowserDetection(cacheTTL: 0),
-            settings: settings,
-            sessionQuotaNotifier: notifier)
         let json = """
         {
           "extra_usage": {
@@ -171,19 +125,10 @@ struct UsageStoreSessionQuotaTransitionTests {
 
     @Test
     func `mimo balance and monthly credits do not emit quota notifications`() {
-        let settings = self.makeSettings(suiteName: "UsageStoreSessionQuotaTransitionTests-mimo-balance")
-        settings.refreshFrequency = .manual
-        settings.statusChecksEnabled = false
+        let (store, settings, notifier) = self.makeFixture()
         settings.sessionQuotaNotificationsEnabled = true
         settings.quotaWarningNotificationsEnabled = true
         settings.quotaWarningThresholds = [50, 20]
-
-        let notifier = SessionQuotaNotifierSpy()
-        let store = UsageStore(
-            fetcher: UsageFetcher(),
-            browserDetection: BrowserDetection(cacheTTL: 0),
-            settings: settings,
-            sessionQuotaNotifier: notifier)
         let balanceSnapshot = MiMoUsageSnapshot(
             balance: 0,
             currency: "USD",
@@ -210,17 +155,8 @@ struct UsageStoreSessionQuotaTransitionTests {
 
     @Test
     func `claude five hour primary still emits session quota notifications`() {
-        let settings = self.makeSettings(suiteName: "UsageStoreSessionQuotaTransitionTests-claude-session")
-        settings.refreshFrequency = .manual
-        settings.statusChecksEnabled = false
+        let (store, settings, notifier) = self.makeFixture()
         settings.sessionQuotaNotificationsEnabled = true
-
-        let notifier = SessionQuotaNotifierSpy()
-        let store = UsageStore(
-            fetcher: UsageFetcher(),
-            browserDetection: BrowserDetection(cacheTTL: 0),
-            settings: settings,
-            sessionQuotaNotifier: notifier)
 
         let baseline = UsageSnapshot(
             primary: RateWindow(usedPercent: 20, windowMinutes: 5 * 60, resetsAt: nil, resetDescription: nil),
@@ -239,17 +175,8 @@ struct UsageStoreSessionQuotaTransitionTests {
 
     @Test
     func `antigravity session notification uses quota summary duration instead of family representative`() {
-        let settings = self.makeSettings(suiteName: "UsageStoreSessionQuotaTransitionTests-antigravity-session")
-        settings.refreshFrequency = .manual
-        settings.statusChecksEnabled = false
+        let (store, settings, notifier) = self.makeFixture()
         settings.sessionQuotaNotificationsEnabled = true
-
-        let notifier = SessionQuotaNotifierSpy()
-        let store = UsageStore(
-            fetcher: UsageFetcher(),
-            browserDetection: BrowserDetection(cacheTTL: 0),
-            settings: settings,
-            sessionQuotaNotifier: notifier)
 
         store.handleSessionQuotaTransition(
             provider: .antigravity,
@@ -264,17 +191,8 @@ struct UsageStoreSessionQuotaTransitionTests {
 
     @Test
     func `antigravity preserves session notifications for durationless legacy family lanes`() {
-        let settings = self.makeSettings(suiteName: "UsageStoreSessionQuotaTransitionTests-antigravity-legacy-session")
-        settings.refreshFrequency = .manual
-        settings.statusChecksEnabled = false
+        let (store, settings, notifier) = self.makeFixture()
         settings.sessionQuotaNotificationsEnabled = true
-
-        let notifier = SessionQuotaNotifierSpy()
-        let store = UsageStore(
-            fetcher: UsageFetcher(),
-            browserDetection: BrowserDetection(cacheTTL: 0),
-            settings: settings,
-            sessionQuotaNotifier: notifier)
 
         store.handleSessionQuotaTransition(
             provider: .antigravity,
@@ -289,17 +207,8 @@ struct UsageStoreSessionQuotaTransitionTests {
 
     @Test
     func `antigravity snapshot mode change resets session notification baseline`() {
-        let settings = self.makeSettings(suiteName: "UsageStoreSessionQuotaTransitionTests-antigravity-mode-change")
-        settings.refreshFrequency = .manual
-        settings.statusChecksEnabled = false
+        let (store, settings, notifier) = self.makeFixture()
         settings.sessionQuotaNotificationsEnabled = true
-
-        let notifier = SessionQuotaNotifierSpy()
-        let store = UsageStore(
-            fetcher: UsageFetcher(),
-            browserDetection: BrowserDetection(cacheTTL: 0),
-            settings: settings,
-            sessionQuotaNotifier: notifier)
 
         store.handleSessionQuotaTransition(
             provider: .antigravity,
@@ -313,17 +222,8 @@ struct UsageStoreSessionQuotaTransitionTests {
 
     @Test
     func `quota warning disabled does not post`() {
-        let settings = self.makeSettings(suiteName: "UsageStoreSessionQuotaTransitionTests-warning-disabled")
-        settings.refreshFrequency = .manual
-        settings.statusChecksEnabled = false
+        let (store, settings, notifier) = self.makeFixture()
         settings.quotaWarningNotificationsEnabled = false
-
-        let notifier = SessionQuotaNotifierSpy()
-        let store = UsageStore(
-            fetcher: UsageFetcher(),
-            browserDetection: BrowserDetection(cacheTTL: 0),
-            settings: settings,
-            sessionQuotaNotifier: notifier)
 
         let snapshot = UsageSnapshot(
             primary: RateWindow(usedPercent: 90, windowMinutes: nil, resetsAt: nil, resetDescription: nil),
@@ -336,21 +236,12 @@ struct UsageStoreSessionQuotaTransitionTests {
 
     @Test
     func `quota warning posts once per downward threshold crossing`() {
-        let settings = self.makeSettings(suiteName: "UsageStoreSessionQuotaTransitionTests-warning-once")
-        settings.refreshFrequency = .manual
-        settings.statusChecksEnabled = false
+        let (store, settings, notifier) = self.makeFixture()
         settings.quotaWarningNotificationsEnabled = true
         settings.quotaWarningOnScreenAlertEnabled = true
         settings.quotaWarningThresholds = [50, 20]
         settings.setQuotaWarningWindowEnabled(.session, enabled: true)
         settings.setQuotaWarningWindowEnabled(.weekly, enabled: true)
-
-        let notifier = SessionQuotaNotifierSpy()
-        let store = UsageStore(
-            fetcher: UsageFetcher(),
-            browserDetection: BrowserDetection(cacheTTL: 0),
-            settings: settings,
-            sessionQuotaNotifier: notifier)
 
         store.handleQuotaWarningTransitions(
             provider: .codex,
@@ -395,20 +286,11 @@ struct UsageStoreSessionQuotaTransitionTests {
 
     @Test
     func `quota warning omits account when personal info is hidden`() {
-        let settings = self.makeSettings(suiteName: "UsageStoreSessionQuotaTransitionTests-warning-account-hidden")
-        settings.refreshFrequency = .manual
-        settings.statusChecksEnabled = false
+        let (store, settings, notifier) = self.makeFixture()
         settings.hidePersonalInfo = true
         settings.quotaWarningNotificationsEnabled = true
         settings.quotaWarningThresholds = [50]
         settings.setQuotaWarningWindowEnabled(.session, enabled: true)
-
-        let notifier = SessionQuotaNotifierSpy()
-        let store = UsageStore(
-            fetcher: UsageFetcher(),
-            browserDetection: BrowserDetection(cacheTTL: 0),
-            settings: settings,
-            sessionQuotaNotifier: notifier)
         let identity = ProviderIdentitySnapshot(
             providerID: .codex,
             accountEmail: "person@example.com",
@@ -436,21 +318,12 @@ struct UsageStoreSessionQuotaTransitionTests {
 
     @Test
     func `hidden quota warning markers do not disable warning notifications`() {
-        let settings = self.makeSettings(suiteName: "UsageStoreSessionQuotaTransitionTests-warning-markers-hidden")
-        settings.refreshFrequency = .manual
-        settings.statusChecksEnabled = false
+        let (store, settings, notifier) = self.makeFixture()
         settings.quotaWarningNotificationsEnabled = true
         settings.quotaWarningMarkersVisible = false
         settings.quotaWarningThresholds = [50, 20]
         settings.setQuotaWarningWindowEnabled(.session, enabled: true)
         settings.setQuotaWarningWindowEnabled(.weekly, enabled: true)
-
-        let notifier = SessionQuotaNotifierSpy()
-        let store = UsageStore(
-            fetcher: UsageFetcher(),
-            browserDetection: BrowserDetection(cacheTTL: 0),
-            settings: settings,
-            sessionQuotaNotifier: notifier)
 
         store.handleQuotaWarningTransitions(
             provider: .codex,
@@ -471,20 +344,11 @@ struct UsageStoreSessionQuotaTransitionTests {
 
     @Test
     func `quota warning crossing multiple thresholds posts most severe only`() {
-        let settings = self.makeSettings(suiteName: "UsageStoreSessionQuotaTransitionTests-warning-severe")
-        settings.refreshFrequency = .manual
-        settings.statusChecksEnabled = false
+        let (store, settings, notifier) = self.makeFixture()
         settings.quotaWarningNotificationsEnabled = true
         settings.quotaWarningThresholds = [50, 20]
         settings.setQuotaWarningWindowEnabled(.session, enabled: true)
         settings.setQuotaWarningWindowEnabled(.weekly, enabled: true)
-
-        let notifier = SessionQuotaNotifierSpy()
-        let store = UsageStore(
-            fetcher: UsageFetcher(),
-            browserDetection: BrowserDetection(cacheTTL: 0),
-            settings: settings,
-            sessionQuotaNotifier: notifier)
 
         store.handleQuotaWarningTransitions(
             provider: .codex,
@@ -504,20 +368,11 @@ struct UsageStoreSessionQuotaTransitionTests {
 
     @Test
     func `quota warning recovers and can fire again`() {
-        let settings = self.makeSettings(suiteName: "UsageStoreSessionQuotaTransitionTests-warning-recover")
-        settings.refreshFrequency = .manual
-        settings.statusChecksEnabled = false
+        let (store, settings, notifier) = self.makeFixture()
         settings.quotaWarningNotificationsEnabled = true
         settings.quotaWarningThresholds = [50]
         settings.setQuotaWarningWindowEnabled(.session, enabled: true)
         settings.setQuotaWarningWindowEnabled(.weekly, enabled: true)
-
-        let notifier = SessionQuotaNotifierSpy()
-        let store = UsageStore(
-            fetcher: UsageFetcher(),
-            browserDetection: BrowserDetection(cacheTTL: 0),
-            settings: settings,
-            sessionQuotaNotifier: notifier)
 
         for used in [40, 55, 10, 55] {
             store.handleQuotaWarningTransitions(
@@ -537,21 +392,12 @@ struct UsageStoreSessionQuotaTransitionTests {
 
     @Test
     func `quota warning provider override beats global thresholds`() {
-        let settings = self.makeSettings(suiteName: "UsageStoreSessionQuotaTransitionTests-warning-override")
-        settings.refreshFrequency = .manual
-        settings.statusChecksEnabled = false
+        let (store, settings, notifier) = self.makeFixture()
         settings.quotaWarningNotificationsEnabled = true
         settings.quotaWarningThresholds = [50]
         settings.setQuotaWarningWindowEnabled(.session, enabled: true)
         settings.setQuotaWarningWindowEnabled(.weekly, enabled: true)
         settings.setQuotaWarningThresholds(provider: .codex, window: .session, thresholds: [10])
-
-        let notifier = SessionQuotaNotifierSpy()
-        let store = UsageStore(
-            fetcher: UsageFetcher(),
-            browserDetection: BrowserDetection(cacheTTL: 0),
-            settings: settings,
-            sessionQuotaNotifier: notifier)
 
         store.handleQuotaWarningTransitions(
             provider: .codex,
@@ -569,22 +415,13 @@ struct UsageStoreSessionQuotaTransitionTests {
         #expect(notifier.quotaWarningPosts.map(\.event.threshold) == [10])
     }
 
-    @Test
-    func `quota warning session only config ignores weekly crossings`() {
-        let settings = self.makeSettings(suiteName: "UsageStoreSessionQuotaTransitionTests-warning-session-only")
-        settings.refreshFrequency = .manual
-        settings.statusChecksEnabled = false
+    @Test(arguments: [QuotaWarningWindow.session, .weekly])
+    func `quota warning single window ignores other crossings`(window: QuotaWarningWindow) {
+        let (store, settings, notifier) = self.makeFixture()
         settings.quotaWarningNotificationsEnabled = true
         settings.quotaWarningThresholds = [50]
-        settings.setQuotaWarningWindowEnabled(.session, enabled: true)
-        settings.setQuotaWarningWindowEnabled(.weekly, enabled: false)
-
-        let notifier = SessionQuotaNotifierSpy()
-        let store = UsageStore(
-            fetcher: UsageFetcher(),
-            browserDetection: BrowserDetection(cacheTTL: 0),
-            settings: settings,
-            sessionQuotaNotifier: notifier)
+        settings.setQuotaWarningWindowEnabled(.session, enabled: window == .session)
+        settings.setQuotaWarningWindowEnabled(.weekly, enabled: window == .weekly)
 
         store.handleQuotaWarningTransitions(
             provider: .codex,
@@ -599,58 +436,16 @@ struct UsageStoreSessionQuotaTransitionTests {
                 secondary: RateWindow(usedPercent: 60, windowMinutes: nil, resetsAt: nil, resetDescription: nil),
                 updatedAt: Date()))
 
-        #expect(notifier.quotaWarningPosts.map(\.event.window) == [.session])
-    }
-
-    @Test
-    func `quota warning weekly only config ignores session crossings`() {
-        let settings = self.makeSettings(suiteName: "UsageStoreSessionQuotaTransitionTests-warning-weekly-only")
-        settings.refreshFrequency = .manual
-        settings.statusChecksEnabled = false
-        settings.quotaWarningNotificationsEnabled = true
-        settings.quotaWarningThresholds = [50]
-        settings.setQuotaWarningWindowEnabled(.session, enabled: false)
-        settings.setQuotaWarningWindowEnabled(.weekly, enabled: true)
-
-        let notifier = SessionQuotaNotifierSpy()
-        let store = UsageStore(
-            fetcher: UsageFetcher(),
-            browserDetection: BrowserDetection(cacheTTL: 0),
-            settings: settings,
-            sessionQuotaNotifier: notifier)
-
-        store.handleQuotaWarningTransitions(
-            provider: .codex,
-            snapshot: UsageSnapshot(
-                primary: RateWindow(usedPercent: 40, windowMinutes: nil, resetsAt: nil, resetDescription: nil),
-                secondary: RateWindow(usedPercent: 40, windowMinutes: nil, resetsAt: nil, resetDescription: nil),
-                updatedAt: Date()))
-        store.handleQuotaWarningTransitions(
-            provider: .codex,
-            snapshot: UsageSnapshot(
-                primary: RateWindow(usedPercent: 60, windowMinutes: nil, resetsAt: nil, resetDescription: nil),
-                secondary: RateWindow(usedPercent: 60, windowMinutes: nil, resetsAt: nil, resetDescription: nil),
-                updatedAt: Date()))
-
-        #expect(notifier.quotaWarningPosts.map(\.event.window) == [.weekly])
+        #expect(notifier.quotaWarningPosts.map(\.event.window) == [window])
     }
 
     @Test
     func `minimax quota warning posts for session and weekly windows`() {
-        let settings = self.makeSettings(suiteName: "UsageStoreSessionQuotaTransitionTests-warning-minimax")
-        settings.refreshFrequency = .manual
-        settings.statusChecksEnabled = false
+        let (store, settings, notifier) = self.makeFixture()
         settings.quotaWarningNotificationsEnabled = true
         settings.quotaWarningThresholds = [50, 20]
         settings.setQuotaWarningWindowEnabled(.session, enabled: true)
         settings.setQuotaWarningWindowEnabled(.weekly, enabled: true)
-
-        let notifier = SessionQuotaNotifierSpy()
-        let store = UsageStore(
-            fetcher: UsageFetcher(),
-            browserDetection: BrowserDetection(cacheTTL: 0),
-            settings: settings,
-            sessionQuotaNotifier: notifier)
 
         store.handleQuotaWarningTransitions(
             provider: .minimax,
@@ -666,20 +461,11 @@ struct UsageStoreSessionQuotaTransitionTests {
 
     @Test
     func `amp subscription quota warnings use pool labels`() {
-        let settings = self.makeSettings(suiteName: "UsageStoreSessionQuotaTransitionTests-warning-amp")
-        settings.refreshFrequency = .manual
-        settings.statusChecksEnabled = false
+        let (store, settings, notifier) = self.makeFixture()
         settings.quotaWarningNotificationsEnabled = true
         settings.quotaWarningThresholds = [50]
         settings.setQuotaWarningWindowEnabled(.session, enabled: true)
         settings.setQuotaWarningWindowEnabled(.weekly, enabled: true)
-
-        let notifier = SessionQuotaNotifierSpy()
-        let store = UsageStore(
-            fetcher: UsageFetcher(),
-            browserDetection: BrowserDetection(cacheTTL: 0),
-            settings: settings,
-            sessionQuotaNotifier: notifier)
 
         func snapshot(used: Double) -> UsageSnapshot {
             UsageSnapshot(
@@ -695,20 +481,11 @@ struct UsageStoreSessionQuotaTransitionTests {
 
     @Test
     func `antigravity quota warnings use named session and weekly durations`() {
-        let settings = self.makeSettings(suiteName: "UsageStoreSessionQuotaTransitionTests-warning-antigravity")
-        settings.refreshFrequency = .manual
-        settings.statusChecksEnabled = false
+        let (store, settings, notifier) = self.makeFixture()
         settings.quotaWarningNotificationsEnabled = true
         settings.quotaWarningThresholds = [50]
         settings.setQuotaWarningWindowEnabled(.session, enabled: true)
         settings.setQuotaWarningWindowEnabled(.weekly, enabled: true)
-
-        let notifier = SessionQuotaNotifierSpy()
-        let store = UsageStore(
-            fetcher: UsageFetcher(),
-            browserDetection: BrowserDetection(cacheTTL: 0),
-            settings: settings,
-            sessionQuotaNotifier: notifier)
 
         store.handleQuotaWarningTransitions(
             provider: .antigravity,
@@ -724,20 +501,11 @@ struct UsageStoreSessionQuotaTransitionTests {
 
     @Test
     func `antigravity legacy quota warnings do not infer weekly from family slots`() {
-        let settings = self.makeSettings(suiteName: "UsageStoreSessionQuotaTransitionTests-warning-antigravity-legacy")
-        settings.refreshFrequency = .manual
-        settings.statusChecksEnabled = false
+        let (store, settings, notifier) = self.makeFixture()
         settings.quotaWarningNotificationsEnabled = true
         settings.quotaWarningThresholds = [50]
         settings.setQuotaWarningWindowEnabled(.session, enabled: true)
         settings.setQuotaWarningWindowEnabled(.weekly, enabled: true)
-
-        let notifier = SessionQuotaNotifierSpy()
-        let store = UsageStore(
-            fetcher: UsageFetcher(),
-            browserDetection: BrowserDetection(cacheTTL: 0),
-            settings: settings,
-            sessionQuotaNotifier: notifier)
 
         store.handleQuotaWarningTransitions(
             provider: .antigravity,
@@ -751,20 +519,11 @@ struct UsageStoreSessionQuotaTransitionTests {
 
     @Test
     func `antigravity quota warning mode change resets warning baseline`() {
-        let settings = self.makeSettings(suiteName: "UsageStoreSessionQuotaTransitionTests-warning-antigravity-mode")
-        settings.refreshFrequency = .manual
-        settings.statusChecksEnabled = false
+        let (store, settings, notifier) = self.makeFixture()
         settings.quotaWarningNotificationsEnabled = true
         settings.quotaWarningThresholds = [50]
         settings.setQuotaWarningWindowEnabled(.session, enabled: true)
         settings.setQuotaWarningWindowEnabled(.weekly, enabled: true)
-
-        let notifier = SessionQuotaNotifierSpy()
-        let store = UsageStore(
-            fetcher: UsageFetcher(),
-            browserDetection: BrowserDetection(cacheTTL: 0),
-            settings: settings,
-            sessionQuotaNotifier: notifier)
 
         store.handleQuotaWarningTransitions(
             provider: .antigravity,
@@ -785,19 +544,9 @@ struct UsageStoreSessionQuotaTransitionTests {
 
     @Test
     func `disabling quota warning window clears fired state`() {
-        let settings = self
-            .makeSettings(suiteName: "UsageStoreSessionQuotaTransitionTests-warning-disabled-clears-state")
-        settings.refreshFrequency = .manual
-        settings.statusChecksEnabled = false
+        let (store, settings, notifier) = self.makeFixture()
         settings.quotaWarningNotificationsEnabled = true
         settings.quotaWarningThresholds = [50]
-
-        let notifier = SessionQuotaNotifierSpy()
-        let store = UsageStore(
-            fetcher: UsageFetcher(),
-            browserDetection: BrowserDetection(cacheTTL: 0),
-            settings: settings,
-            sessionQuotaNotifier: notifier)
 
         store.handleQuotaWarningTransitions(
             provider: .codex,

@@ -116,10 +116,6 @@ struct OpenCodeUsageFetchStrategy: ProviderFetchStrategy {
         }
     }
 
-    func shouldFallback(on _: Error, context _: ProviderFetchContext) -> Bool {
-        false
-    }
-
     private static func resolveCookieHeader(context: ProviderFetchContext, allowCached: Bool) throws -> String {
         try OpenCodeWebCookieSupport.resolveCookieHeader(
             context: OpenCodeWebCookieSupport.Context(

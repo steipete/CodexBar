@@ -28,12 +28,8 @@ public enum OpenCodeGoUsageError: LocalizedError {
 
 public struct OpenCodeGoUsageFetcher: Sendable {
     private static let log = CodexBarLog.logger(LogCategories.provider(.opencodego, scope: "usage"))
-    private static let baseURL = URL(string: "https://opencode.ai")!
     private static let authURL = URL(string: "https://opencode.ai/auth")!
-    private static let serverURL = URL(string: "https://opencode.ai/_server")!
     private static let usageAPIURL = URL(string: "https://opencode.ai/zen/go/v1/usage")!
-    private static let workspacesServerID = "def39973159c7f0483d8793a822b8dbb10d067e12c65455fcb4608459ba0234f"
-    private static let billingServerID = "c83b78a614689c38ebee981f9b39a8b377716db85c1fd7dbab604adc02d3313d"
     /// Cookie-authenticated Console workspace list, fetched without a workspace header.
     static let consoleWorkspacesURL = URL(string: "https://opencode.ai/console/api/orgs")!
     /// Go subscription meters for the workspace named by `consoleWorkspaceHeaderField`.
@@ -42,10 +38,6 @@ public struct OpenCodeGoUsageFetcher: Sendable {
     static let consoleBillingStatusURL = URL(string: "https://opencode.ai/console/api/billing/status")!
     /// The console answers HTTP 400 when this header is missing.
     static let consoleWorkspaceHeaderField = "x-org-id"
-
-    private static let userAgent =
-        "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) " +
-        "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36"
 
     private final class RedirectGuardDelegate: NSObject, URLSessionTaskDelegate {
         func urlSession(
@@ -64,13 +56,6 @@ public struct OpenCodeGoUsageFetcher: Sendable {
             }
             completionHandler(request)
         }
-    }
-
-    private struct ServerRequest {
-        let serverID: String
-        let args: String?
-        let method: String
-        let referer: URL
     }
 
     // swiftformat:disable:next redundantSendable
@@ -285,7 +270,7 @@ public struct OpenCodeGoUsageFetcher: Sendable {
     /// to the console login screen, so it is no longer a usable destination.
     public static func dashboardURL(workspaceID raw: String?) -> URL {
         guard let workspaceID = self.normalizeWorkspaceID(raw),
-              let url = URL(string: "\(self.baseURL.absoluteString)/console/\(workspaceID)/go")
+              let url = URL(string: "\(OpenCodeServerRequest.baseURL.absoluteString)/console/\(workspaceID)/go")
         else {
             return self.authURL
         }
@@ -300,14 +285,10 @@ extension OpenCodeGoUsageFetcher {
         timeout: TimeInterval,
         session: URLSession) async throws -> String
     {
-        let argsData = try JSONSerialization.data(withJSONObject: [workspaceID])
-        guard let args = String(data: argsData, encoding: .utf8) else {
-            throw OpenCodeGoUsageError.parseFailed("Could not encode billing request.")
-        }
-        return try await self.fetchServerText(
-            request: ServerRequest(
-                serverID: self.billingServerID,
-                args: args,
+        try await self.fetchServerText(
+            request: OpenCodeServerRequest(
+                serverID: OpenCodeServerRequest.billingServerID,
+                args: [workspaceID],
                 method: "GET",
                 referer: self.zenDashboardURL(workspaceID: workspaceID)),
             cookieHeader: cookieHeader,
@@ -333,11 +314,11 @@ extension OpenCodeGoUsageFetcher {
         session: URLSession) async throws -> String
     {
         let text = try await self.fetchServerText(
-            request: ServerRequest(
-                serverID: self.workspacesServerID,
+            request: OpenCodeServerRequest(
+                serverID: OpenCodeServerRequest.workspacesServerID,
                 args: nil,
                 method: "GET",
-                referer: self.baseURL),
+                referer: OpenCodeServerRequest.baseURL),
             cookieHeader: cookieHeader,
             timeout: timeout,
             session: session)
@@ -351,11 +332,11 @@ extension OpenCodeGoUsageFetcher {
         if ids.isEmpty {
             Self.log.error("OpenCode Go workspace ids missing after GET; retrying with POST.")
             let fallback = try await self.fetchServerText(
-                request: ServerRequest(
-                    serverID: self.workspacesServerID,
-                    args: "[]",
+                request: OpenCodeServerRequest(
+                    serverID: OpenCodeServerRequest.workspacesServerID,
+                    args: [],
                     method: "POST",
-                    referer: self.baseURL),
+                    referer: OpenCodeServerRequest.baseURL),
                 cookieHeader: cookieHeader,
                 timeout: timeout,
                 session: session)
@@ -406,7 +387,7 @@ extension OpenCodeGoUsageFetcher {
         timeout: TimeInterval,
         session: URLSession) async throws -> String
     {
-        let url = URL(string: "https://opencode.ai/workspace/\(workspaceID)/go") ?? self.baseURL
+        let url = URL(string: "https://opencode.ai/workspace/\(workspaceID)/go") ?? OpenCodeServerRequest.baseURL
         let text = try await self.fetchPageText(
             url: url,
             cookieHeader: cookieHeader,
@@ -483,7 +464,7 @@ extension OpenCodeGoUsageFetcher {
         request.httpMethod = "GET"
         request.timeoutInterval = timeout
         request.setValue(cookieHeader, forHTTPHeaderField: "Cookie")
-        request.setValue(self.userAgent, forHTTPHeaderField: "User-Agent")
+        request.setValue(OpenCodeServerRequest.userAgent, forHTTPHeaderField: "User-Agent")
         request.setValue("application/json", forHTTPHeaderField: "Accept")
         if let workspaceID {
             request.setValue(workspaceID, forHTTPHeaderField: self.consoleWorkspaceHeaderField)
@@ -750,31 +731,12 @@ extension OpenCodeGoUsageFetcher {
     }
 
     private static func fetchServerText(
-        request serverRequest: ServerRequest,
+        request serverRequest: OpenCodeServerRequest,
         cookieHeader: String,
         timeout: TimeInterval,
         session: URLSession) async throws -> String
     {
-        let url = self.serverRequestURL(
-            serverID: serverRequest.serverID,
-            args: serverRequest.args,
-            method: serverRequest.method)
-        var urlRequest = URLRequest(url: url)
-        urlRequest.httpMethod = serverRequest.method
-        urlRequest.timeoutInterval = timeout
-        urlRequest.setValue(cookieHeader, forHTTPHeaderField: "Cookie")
-        urlRequest.setValue(serverRequest.serverID, forHTTPHeaderField: "X-Server-Id")
-        urlRequest.setValue("server-fn:\(UUID().uuidString)", forHTTPHeaderField: "X-Server-Instance")
-        urlRequest.setValue(self.userAgent, forHTTPHeaderField: "User-Agent")
-        urlRequest.setValue(self.baseURL.absoluteString, forHTTPHeaderField: "Origin")
-        urlRequest.setValue(serverRequest.referer.absoluteString, forHTTPHeaderField: "Referer")
-        urlRequest.setValue("text/javascript, application/json;q=0.9, */*;q=0.8", forHTTPHeaderField: "Accept")
-        if serverRequest.method.uppercased() != "GET",
-           let args = serverRequest.args
-        {
-            urlRequest.httpBody = args.data(using: .utf8)
-            urlRequest.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        }
+        let urlRequest = try serverRequest.urlRequest(cookieHeader: cookieHeader, timeout: timeout)
 
         let httpResponse = try await session.response(for: urlRequest)
 
@@ -797,7 +759,7 @@ extension OpenCodeGoUsageFetcher {
         request.httpMethod = "GET"
         request.timeoutInterval = timeout
         request.setValue(cookieHeader, forHTTPHeaderField: "Cookie")
-        request.setValue(self.userAgent, forHTTPHeaderField: "User-Agent")
+        request.setValue(OpenCodeServerRequest.userAgent, forHTTPHeaderField: "User-Agent")
         request.setValue(
             "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
             forHTTPHeaderField: "Accept")
@@ -824,20 +786,6 @@ extension OpenCodeGoUsageFetcher {
             throw OpenCodeGoUsageError.parseFailed("Response was not UTF-8.")
         }
         return text
-    }
-
-    private static func serverRequestURL(serverID: String, args: String?, method: String) -> URL {
-        guard method.uppercased() == "GET" else {
-            return self.serverURL
-        }
-
-        var components = URLComponents(url: self.serverURL, resolvingAgainstBaseURL: false)
-        var queryItems = [URLQueryItem(name: "id", value: serverID)]
-        if let args, !args.isEmpty {
-            queryItems.append(URLQueryItem(name: "args", value: args))
-        }
-        components?.queryItems = queryItems
-        return components?.url ?? self.serverURL
     }
 
     static func looksSignedOut(text: String) -> Bool {
