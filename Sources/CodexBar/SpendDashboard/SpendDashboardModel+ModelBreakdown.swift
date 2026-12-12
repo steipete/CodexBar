@@ -169,14 +169,9 @@ extension SpendDashboardModel {
         }
     }
 
-    /// Provider-specific by design: only Antigravity prices an entire local history through a
-    /// catalog that may not know some of its recorded routing variants; other list-price providers
-    /// keep their own retention rules so this cannot widen their breakdowns.
-    /// Antigravity can have a valid aggregate estimate while individual model aliases are
-    /// not present in the pricing catalog. Keep those named token rows visible instead of
-    /// dropping the entire provider breakdown.
+    /// Antigravity and Muse can report a priced subtotal alongside named models with token counts only.
     static func canRetainPartialEstimatedModelHistory(_ summary: InputSummary) -> Bool {
-        guard summary.input.provider == .antigravity,
+        guard summary.input.provider == .antigravity || summary.input.provider == .muse,
               summary.input.snapshot.costProvenance == .listPriceEstimate
         else { return false }
         return summary.entries.allSatisfy { windowEntry in

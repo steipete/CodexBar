@@ -67,6 +67,42 @@ struct MuseTokenHistoryPresentationTests {
     }
 
     @Test
+    func `mixed Muse pricing retains both models and the priced subtotal`() throws {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = .gmt
+        let entry = CostUsageDailyReport.Entry(
+            date: "2026-08-31",
+            inputTokens: 200,
+            outputTokens: 100,
+            totalTokens: 300,
+            requestCount: 2,
+            costUSD: 1.25,
+            modelsUsed: nil,
+            modelBreakdowns: [
+                .init(modelName: "muse-wonder-1.0", costUSD: 1.25, totalTokens: 200),
+                .init(modelName: "muse-wonder-full-1.0", costUSD: nil, totalTokens: 100),
+            ],
+            unpricedRequestCount: 1,
+            estimatedRequestCount: 1)
+        let snapshot = CostUsageFetcher.tokenSnapshot(
+            from: .init(data: [entry], summary: nil),
+            now: self.now,
+            calendar: calendar,
+            costProvenance: .listPriceEstimate)
+        let input = SpendDashboardModel.ProviderInput(provider: .muse, displayName: "Muse Code", snapshot: snapshot)
+        let model = SpendDashboardModel.build(inputs: [input], requestedDays: 30, now: self.now, calendar: calendar)
+        let group = try #require(model.groups.first)
+        #expect(group.totalCost == 1.25)
+        #expect(group.providers.first?.costIsLowerBound == true)
+        #expect(group.modelHistoryCompleteness == .incomplete)
+        #expect(group.models.count == 2)
+        #expect(group.models.first { $0.modelName == "muse-wonder-1.0" }?.totalCost == 1.25)
+        let full = try #require(group.models.first { $0.modelName == "muse-wonder-full-1.0" })
+        #expect(full.totalCost == nil)
+        #expect(full.totalTokens == 100)
+    }
+
+    @Test
     func `incomplete only token days cannot create a cost metric`() {
         let entry = CostUsageDailyReport.Entry(
             date: "2026-08-31",

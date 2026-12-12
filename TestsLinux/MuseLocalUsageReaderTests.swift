@@ -101,14 +101,15 @@ struct MuseLocalUsageReaderTests {
             Self.record(id: "unknown"),
         ])
         defer { try? FileManager.default.removeItem(at: root) }
-        let withoutOverride = try #require(Self.read(root: root).report.data.first)
+        let cache = root.appendingPathComponent("cache")
+        let withoutOverride = try #require(Self.read(root: root, cacheRoot: cache).report.data.first)
         #expect(withoutOverride.unpricedRequestCount == 2)
         #expect(abs((withoutOverride.costUSD ?? -1) - 0.0103602) < 0.0000001)
 
         let customPricing = CostUsageCustomPricing.parse(Data("""
         {"muse/muse-wonder-full-1.0":{"input":8,"cacheRead":0.20,"output":40}}
         """.utf8))
-        let report = try Self.read(root: root, customPricing: customPricing).report
+        let report = try Self.read(root: root, cacheRoot: cache, customPricing: customPricing).report
         let entry = try #require(report.data.first)
         #expect(entry.unpricedRequestCount == 1)
         #expect(entry.estimatedRequestCount == 2)

@@ -62,7 +62,7 @@ struct MusePriceOverrides {
             .mapValues { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
         fields.removeValue(forKey: "cache_read")
         if values.values.allSatisfy(\.isEmpty) {
-            for name in values.keys {
+            for name in Array(values.keys) + ["cacheWrite", "cache_write", "cacheCreation", "cache_creation"] {
                 fields.removeValue(forKey: name)
             }
         } else {
@@ -86,15 +86,22 @@ final class MusePriceEditor: NSObject {
     private let output = NSTextField()
     private let overrides: MusePriceOverrides
 
-    static func models(in days: [CostUsageDailyReport.Entry]) -> [String] {
+    static func models(
+        in days: [CostUsageDailyReport.Entry],
+        pricing: CostUsageCustomPricing = .empty) -> [String]
+    {
         let full = "muse-wonder-full-1.0"
         let observed = days.flatMap { $0.modelBreakdowns ?? [] }.map { $0.modelName.lowercased() }
-        return [full] + Set(observed.filter { $0.hasPrefix("muse-") && $0 != full }).sorted()
+        let saved = pricing.entries.keys.compactMap { key in
+            key.hasPrefix("muse/") ? String(key.dropFirst("muse/".count)) : nil
+        }
+        return [full] + Set((observed + saved).filter { $0.hasPrefix("muse-") && $0 != full }).sorted()
     }
 
-    static func edit(models: [String]) -> Bool {
+    static func edit(days: [CostUsageDailyReport.Entry]) -> Bool {
         do {
             let overrides = try MusePriceOverrides(url: CostUsageCustomPricing.defaultFileURL())
+            let models = self.models(in: days, pricing: overrides.pricing)
             let editor = MusePriceEditor(overrides: overrides)
             return withExtendedLifetime(editor) { editor.show(models: models) }
         } catch {

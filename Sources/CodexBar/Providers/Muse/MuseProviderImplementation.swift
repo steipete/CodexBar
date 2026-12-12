@@ -64,9 +64,7 @@ struct MuseProviderImplementation: ProviderImplementation {
 
     @MainActor
     func settingsActions(context: ProviderSettingsContext) -> [ProviderSettingsActionsDescriptor] {
-        let days = context.store.tokenSnapshot(for: .muse)?.daily ?? []
-        let models = MusePriceEditor.models(in: days)
-        return [
+        [
             ProviderSettingsActionsDescriptor(
                 id: "muse-pricing",
                 title: "Model pricing",
@@ -78,7 +76,9 @@ struct MuseProviderImplementation: ProviderImplementation {
                         style: .bordered,
                         isVisible: nil,
                         perform: {
-                            guard MusePriceEditor.edit(models: models) else { return }
+                            let days = context.store.tokenSnapshot(for: .muse)?.daily ?? []
+                            guard MusePriceEditor.edit(days: days) else { return }
+                            context.store.musePricingRevision &+= 1
                             context.store.clearSpendDashboardTokenSnapshot(for: .muse)
                             await context.store.refreshTokenUsageNow(for: .muse, force: true)
                         }),

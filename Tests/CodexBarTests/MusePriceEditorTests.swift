@@ -43,6 +43,21 @@ struct MusePriceEditorTests {
 
     @MainActor
     @Test
+    func `saved prices remain editable outside the current history window`() throws {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: url) }
+        try Data("""
+        {"muse/muse-example":{"cache_write":1,"cache_read":2,"input":3,"output":4},"other/model":{"input":1}}
+        """.utf8).write(to: url)
+        let overrides = try MusePriceOverrides(url: url)
+        #expect(MusePriceEditor.models(in: [], pricing: overrides.pricing) == [self.model, "muse-example"])
+        try overrides.save(model: "muse-example", input: "", cacheRead: "", output: "")
+        let cleared = try MusePriceOverrides(url: url)
+        #expect(cleared.pricing.entries == ["other/model": .init(input: 1)])
+    }
+
+    @MainActor
+    @Test
     func `model picker includes Wonder Full before first use and deduplicates observed models`() {
         let day = CostUsageDailyReport.Entry(
             date: "2026-08-31",
