@@ -61,6 +61,28 @@ struct StatusItemIconObservationSignatureTests {
     }
 
     @Test
+    func `merged grid observes metric changes in both right column providers`() throws {
+        let (settings, store, controller) = self.makeController(
+            suiteName: "StatusItemIconObservationSignatureTests-grid",
+            menuBarLayout: MenuBarLayout(lines: [[.percent(window: .session)]]))
+        defer { controller.releaseStatusItemsForTesting() }
+        let providers: [UsageProvider] = [.codex, .claude, .cursor, .gemini]
+        settings.setProviderOrder(providers.map(\.instanceID))
+        for provider in providers {
+            settings.setProviderEnabled(provider: provider, metadata: store.metadata(for: provider), enabled: true)
+            store._setSnapshotForTesting(Self.makeSnapshot(provider: provider, email: ""), provider: provider)
+        }
+        settings.mergedIconDisplayStyle = .grid
+        try #require(controller.stackedMergeIconProvidersIfActive()?.providers == providers)
+        for provider in providers.suffix(2) {
+            let before = controller.storeIconObservationSignature()
+            store._setSnapshotForTesting(
+                Self.makeSnapshot(provider: provider, email: "", primaryUsedPercent: 88), provider: provider)
+            #expect(controller.storeIconObservationSignature() != before)
+        }
+    }
+
+    @Test
     func `store icon observation signature ignores refresh and status metadata churn`() {
         let (_, store, controller) = self.makeController(
             suiteName: "StatusItemIconObservationSignatureTests-refresh-metadata")

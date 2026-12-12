@@ -10,7 +10,7 @@ extension StatusItemController {
         let providers: [ProviderInstanceID]
         if let stackedProviders = self.stackedMergeIconProvidersIfActive() {
             primaryProvider = stackedProviders.top.instanceID
-            providers = [stackedProviders.top.instanceID, stackedProviders.bottom.instanceID]
+            providers = stackedProviders.providers.map(\.instanceID)
         } else if mergeIcons {
             let primary = self.primaryProviderForUnifiedIcon()
             primaryProvider = primary

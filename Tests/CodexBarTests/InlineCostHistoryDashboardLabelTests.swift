@@ -612,7 +612,7 @@ struct InlineCostHistoryDashboardLabelTests {
             now: now))
 
         let dashboard = try #require(model.inlineUsageDashboard)
-        #expect(dashboard.kpis.first?.title == "Cursor-metered")
+        #expect(dashboard.kpis.first?.title == "Grok Build-metered")
         #expect(dashboard.kpis.first?.value == "$1.25")
         #expect(dashboard.points.isEmpty)
     }
