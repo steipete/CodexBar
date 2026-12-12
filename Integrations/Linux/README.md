@@ -210,6 +210,8 @@ its first two windows. A window at 0% displays an empty track. With no reported
 windows the tray displays two empty tracks. A static icon is also available.
 The tooltip identifies the displayed providers and stale data.
 Omarchy's popup shares the quota/reset preferences. Quick View tab meters and detailed quota bars both follow the selected used/remaining preference.
+Quick View Overview shows Antigravity's reported Gemini weekly and Claude/GPT weekly pools
+as separate labeled meters. If neither weekly pool is reported, it keeps the first-window summary.
 
 Start-at-login changes apply immediately from Settings. Other preferences use Save.
 Omarchy installation enables theme following by default: colors are read from
@@ -221,7 +223,10 @@ calendar-day and 30-day estimates, token mix, provenance, and coverage. Estimate
 are not invoices. Quick View only displays cached spending, with refresh errors and history
 coverage shown beside totals; opening it never starts a cost scan. Open Spending
 or use its Refresh action to load or update that history. Opening spending scans independently of quota polling, with a
-five-minute cache; Refresh forces a new scan.
+five-minute cache; Refresh starts a new scan. If Codex reports incomplete history without
+an error, an explicit Refresh continues the scan up to three more times, one minute apart.
+The page keeps the returned totals visible while waiting. Continuations stop on completion,
+failure, or a query settings change; opening Spending and ordinary IPC polling do not start them.
 
 Quota polling defaults to five minutes. Optional refresh-on-open updates usage
 when Quick View or the full usage window opens. Refresh and Ctrl+R update the selected tab independently;

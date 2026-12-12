@@ -252,7 +252,7 @@ extension CodexBarCLI {
         // alongside the API-rate estimate. Only providers like Cursor report it.
         let meteredLine: String? = snapshot.meteredCostUSD.map {
             let amount = UsageFormatter.currencyString($0, currencyCode: snapshot.currencyCode)
-            return "Cursor-metered: \(amount) (\(historyLabel.lowercased()))"
+            return "Grok Build-metered: \(amount) (\(historyLabel.lowercased()))"
         }
 
         var lines: [String?] = [
@@ -961,9 +961,9 @@ enum CursorCostAvailabilityError: LocalizedError {
     var errorDescription: String? {
         switch self {
         case .cookieSourceOff:
-            "Cursor cost is unavailable because the Cursor cookie source is set to Off."
+            "Grok Build cost is unavailable because the Grok Build cookie source is set to Off."
         case .manualCookieMissing:
-            "Cursor cost requires a non-empty Manual cookie header."
+            "Grok Build cost requires a non-empty Manual cookie header."
         }
     }
 }

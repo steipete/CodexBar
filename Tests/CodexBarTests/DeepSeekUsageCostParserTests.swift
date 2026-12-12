@@ -465,9 +465,18 @@ extension DeepSeekUsageCostParserTests {
                     "PROMPT_CACHE_HIT_TOKEN": "100",
                     "PROMPT_CACHE_MISS_TOKEN": 50,
                     "RESPONSE_TOKEN": 25,
-                    "REQUEST": 2
+                    "REQUEST": 8675,
+                    "FUNCTION_CALL": 13
                   }
                 }]
+              }],
+              "function_series": [{
+                "model": "server-tool-search",
+                "buckets": [
+                  {"time": \(day - 86400), "usage": {"FUNCTION_CALL": 2}},
+                  {"time": \(day), "usage": {"FUNCTION_CALL": "3", "REQUEST": 3}},
+                  {"time": \(day - 30 * 86400), "usage": {"FUNCTION_CALL": 20}}
+                ]
               }]
             }
           }
@@ -497,13 +506,36 @@ extension DeepSeekUsageCostParserTests {
             calendar: self.fixtureCalendar)
         #expect(summary.todayTokens == 175)
         #expect(summary.todayCost == 0.12)
-        #expect(summary.currentMonthRequestCount == 2)
+        #expect(summary.requestCount == 8678)
+        #expect(summary.currentMonthRequestCount == 8680)
+        #expect(summary.currentMonthTokens == 175)
+        #expect(summary.currentMonthCost == 0.12)
         #expect(summary.apiKeyCount == 1)
         #expect(summary.topModel == "deepseek-chat")
-        #expect(summary.daily.count == 1)
-        #expect(summary.daily[0].totalTokens == 175)
-        #expect(summary.daily[0].cost == 0.12)
+        #expect(summary.daily.count == 2)
+        #expect(summary.daily.first?.requestCount == 2)
+        #expect(summary.daily.last?.totalTokens == 175)
+        #expect(summary.daily.last?.requestCount == 8678)
+        #expect(summary.daily.last?.cost == 0.12)
         #expect(summary.period == .last30Days)
+    }
+
+    @Test
+    func `by-api-key payload without function series keeps model request counts`() throws {
+        let day = Int(self.fixtureNow.timeIntervalSince1970)
+        let amount = Data("""
+        {"data":{"biz_data":{"series":[{"model":"deepseek-chat","buckets":[
+        {"time":\(day),"usage":{"REQUEST":7,"RESPONSE_TOKEN":11}}]}]}}}
+        """.utf8)
+        let cost = Data("""
+        {"data":{"biz_data":{"data":[]}}}
+        """.utf8)
+        let summary = try DeepSeekUsageCostParser.parseByAPIKey(
+            amountData: amount, costData: cost, now: self.fixtureNow, calendar: self.fixtureCalendar)
+        #expect(summary.requestCount == 7)
+        #expect(summary.currentMonthRequestCount == 7)
+        #expect(summary.currentMonthTokens == 11)
+        #expect(summary.daily.count == 1)
     }
 
     @Test

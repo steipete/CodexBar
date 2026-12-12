@@ -18,11 +18,11 @@ public enum CostUsageError: LocalizedError, Sendable {
             return "Cost refresh timed out after \(seconds)s."
         case let .cursorPaginationIncomplete(expected, received):
             if let expected {
-                return "Cursor cost refresh was incomplete (received \(received) of \(expected) events)."
+                return "Grok Build cost refresh was incomplete (received \(received) of \(expected) events)."
             }
-            return "Cursor cost refresh reached its pagination safety limit after \(received) events."
+            return "Grok Build cost refresh reached its pagination safety limit after \(received) events."
         case let .cursorPaginationInconsistent(expected, received):
-            return "Cursor cost pagination was inconsistent (expected \(expected), received \(received) events)."
+            return "Grok Build cost pagination was inconsistent (expected \(expected), received \(received) events)."
         }
     }
 }
@@ -1183,19 +1183,21 @@ public struct CostUsageFetcher: Sendable {
     private static func codexReportView(
         options: CostUsageScanner.Options,
         range: CostUsageScanner.CostUsageDayRange,
-        sourceScope: OpenCodeLocalHistoryAdapter.ReadScope? = nil) -> CostUsageStoreReadView
+        sourceScope: OpenCodeLocalHistoryAdapter.ReadScope? = nil,
+        requireCompleteHistory: Bool = false) -> CostUsageStoreReadView
     {
         let roots = CostUsageScanner.codexSessionsRoots(options: options)
         let rootsFingerprint = CostUsageScanner.codexRootsFingerprint(options: options)
-        let store = CostUsageStore(cacheRoot: options.cacheRoot, home: CodexHomeCostStoreScope.key(options: options))
-        func read(_ purpose: CostUsageStoreReadPurpose) -> CostUsageStoreReadView {
-            store.syncLoadCodexReadView(calendar: options.calendar, purpose: purpose, sourceScope: sourceScope)
-                .scoped(to: roots)
-        }
-        var view = read(sourceScope == nil ? .status : .activity)
-        if view.hasPendingScan { view = read(.activity) }
-        if view.previousReport(range: range, rootsFingerprint: rootsFingerprint) == nil { view = read(.report) }
-        return view
+        return CostUsageStoreAccess.reportView(
+            cacheRoot: options.cacheRoot,
+            home: CodexHomeCostStoreScope.key(options: options),
+            request: CodexReportViewRequest(
+                calendar: options.calendar,
+                roots: roots,
+                range: range,
+                rootsFingerprint: rootsFingerprint,
+                sourceScope: sourceScope,
+                requireCompleteHistory: requireCompleteHistory))
     }
 
     private struct PricingRefreshOptions: Sendable {
@@ -1443,6 +1445,14 @@ public struct CostUsageFetcher: Sendable {
         }
     }
 
+    private static func piProcessContexts(
+        requested: Bool,
+        environment: [String: String]) async -> [PiSessionProcessContext]
+    {
+        guard requested else { return [] }
+        return await LocalAgentSessionScanner().piSessionProcessContexts(environment: environment)
+    }
+
     static func loadCachedCodexTokenSnapshotResult(
         now: Date = Date(),
         codexHomePath: String? = nil,
@@ -1459,11 +1469,9 @@ public struct CostUsageFetcher: Sendable {
         let scopedCodexHomePath = codexHomePath?.trimmingCharacters(in: .whitespacesAndNewlines)
         guard scopedCodexHomePath?.isEmpty != false || allowScopedCodexHome else { return nil }
         let piHistoryRequested = includePiSessions && scopedCodexHomePath?.isEmpty != false
-        let processContexts: [PiSessionProcessContext] = if piHistoryRequested, piScannerOptions == nil {
-            await LocalAgentSessionScanner().piSessionProcessContexts(environment: environment)
-        } else {
-            []
-        }
+        let processContexts = await Self.piProcessContexts(
+            requested: piHistoryRequested && piScannerOptions == nil,
+            environment: environment)
 
         // Snapshot assembly can touch many SQLite rows; keep it off the cooperative pool
         // alongside the scans themselves.
@@ -1477,15 +1485,16 @@ public struct CostUsageFetcher: Sendable {
                 codexHomePath: codexHomePath)
             let since = CostReportingPeriod.rolling(days: clampedHistoryDays)
                 .bounds(now: now, calendar: options.calendar).lowerBound
-            let range = CostUsageScanner.CostUsageDayRange(
-                since: since,
-                until: now,
-                calendar: options.calendar)
+            let range = CostUsageScanner.CostUsageDayRange(since: since, until: now, calendar: options.calendar)
             let roots = CostUsageScanner.codexSessionsRoots(options: options)
             let rootsFingerprint = CostUsageScanner.codexRootsFingerprint(options: options)
             let sourceScope = OpenCodeLocalHistoryAdapter.readScope(
                 options: options, environment: environment, range: range)
-            let cache = Self.codexReportView(options: options, range: range, sourceScope: sourceScope)
+            let cache = Self.codexReportView(
+                options: options,
+                range: range,
+                sourceScope: sourceScope,
+                requireCompleteHistory: requireCompleteHistory)
             var reports: [CostUsageDailyReport] = []
             var projects: [CostUsageProjectBreakdown] = []
             var sessions: [CostUsageSessionBreakdown] = []

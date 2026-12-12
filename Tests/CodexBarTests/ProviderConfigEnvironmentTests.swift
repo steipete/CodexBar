@@ -2,6 +2,24 @@ import CodexBarCore
 import Testing
 
 struct ProviderConfigEnvironmentTests {
+    @Test(arguments: [
+        (UsageProvider.amp, AmpSettingsReader.apiTokenKey, "sgamp-config"),
+        (UsageProvider.openrouter, OpenRouterSettingsReader.envKey, "or-token"),
+        (UsageProvider.doubao, DoubaoSettingsReader.apiKeyEnvironmentKeys[0], "db-token"),
+        (UsageProvider.elevenlabs, ElevenLabsSettingsReader.apiKeyEnvironmentKey, "xi-token"),
+        (UsageProvider.groq, GroqSettingsReader.apiKeyEnvironmentKey, "gsk-token"),
+        (UsageProvider.deepgram, DeepgramSettingsReader.apiKeyEnvironmentKey, "dg-token"),
+        (UsageProvider.poe, PoeProviderDescriptor.spec.environmentKey, "poe-token"),
+    ])
+    func `API key overrides reach provider environment and token resolution`(
+        provider: UsageProvider, key: String, token: String)
+    {
+        let env = ProviderConfigEnvironment.applyAPIKeyOverride(
+            base: [:], provider: provider, config: ProviderConfig(id: provider.instanceID, apiKey: token))
+        #expect(env[key] == token)
+        #expect(ProviderTokenResolver.token(for: provider, environment: env) == token)
+    }
+
     @Test
     func `projects Moonshot key with its bound region`() {
         var config = ProviderConfig(
@@ -19,18 +37,6 @@ struct ProviderConfigEnvironmentTests {
         #expect(env[MoonshotSettingsReader.configAPIKeyRegionEnvironmentKey] == "china")
         #expect(MoonshotSettingsReader.apiKey(for: .china, environment: env) == "china-token")
         #expect(MoonshotSettingsReader.apiKey(for: .international, environment: env) == "international-token")
-    }
-
-    @Test
-    func `applies API key override for amp`() {
-        let config = ProviderConfig(id: .amp, apiKey: "sgamp-config")
-        let env = ProviderConfigEnvironment.applyAPIKeyOverride(
-            base: [:],
-            provider: .amp,
-            config: config)
-
-        #expect(env[AmpSettingsReader.apiTokenKey] == "sgamp-config")
-        #expect(ProviderTokenResolver.token(for: .amp, environment: env) == "sgamp-config")
     }
 
     @Test
@@ -61,76 +67,18 @@ struct ProviderConfigEnvironmentTests {
         #expect(env[key] == "w-token")
     }
 
-    @Test
-    func `applies API key override for open router`() {
-        let config = ProviderConfig(id: .openrouter, apiKey: "or-token")
-        let env = ProviderConfigEnvironment.applyAPIKeyOverride(
-            base: [:],
-            provider: .openrouter,
-            config: config)
-
-        #expect(env[OpenRouterSettingsReader.envKey] == "or-token")
-    }
-
-    @Test
-    func `applies API key override for doubao`() {
-        let config = ProviderConfig(id: .doubao, apiKey: "db-token")
-        let env = ProviderConfigEnvironment.applyAPIKeyOverride(
-            base: [:],
-            provider: .doubao,
-            config: config)
-
-        #expect(env[DoubaoSettingsReader.apiKeyEnvironmentKeys[0]] == "db-token")
-        #expect(ProviderTokenResolver.token(for: .doubao, environment: env) == "db-token")
-    }
-
-    @Test
-    func `preserves doubao ark API key when environment secret key is present`() {
-        let config = ProviderConfig(id: .doubao, apiKey: "ark-config")
-        let env = ProviderConfigEnvironment.applyAPIKeyOverride(
-            base: [
-                DoubaoSettingsReader.secretAccessKeyEnvironmentKeys[0]: "sk-env",
-            ],
-            provider: .doubao,
-            config: config)
-
-        #expect(env[DoubaoSettingsReader.apiKeyEnvironmentKeys[0]] == "ark-config")
-        #expect(env[DoubaoSettingsReader.accessKeyIDEnvironmentKeys[0]] == nil)
-        #expect(env[DoubaoSettingsReader.secretAccessKeyEnvironmentKeys[0]] == nil)
-        #expect(DoubaoSettingsReader.codingPlanCredentials(environment: env) == nil)
-        #expect(ProviderTokenResolver.token(for: .doubao, environment: env) == "ark-config")
-    }
-
-    @Test
-    func `preserves doubao ark API key when config secret key is present`() {
-        let config = ProviderConfig(
-            id: .doubao,
-            apiKey: "ark-config",
-            secretKey: "sk-config")
-        let env = ProviderConfigEnvironment.applyAPIKeyOverride(
-            base: [:],
-            provider: .doubao,
-            config: config)
-
-        #expect(env[DoubaoSettingsReader.apiKeyEnvironmentKeys[0]] == "ark-config")
-        #expect(env[DoubaoSettingsReader.accessKeyIDEnvironmentKeys[0]] == nil)
-        #expect(env[DoubaoSettingsReader.secretAccessKeyEnvironmentKeys[0]] == nil)
-        #expect(DoubaoSettingsReader.codingPlanCredentials(environment: env) == nil)
-        #expect(ProviderTokenResolver.token(for: .doubao, environment: env) == "ark-config")
-    }
-
-    @Test
-    func `doubao ark API key config overrides environment coding plan credentials`() {
-        let config = ProviderConfig(id: .doubao, apiKey: "ark-config")
-        let env = ProviderConfigEnvironment.applyAPIKeyOverride(
-            base: [
-                DoubaoSettingsReader.accessKeyIDEnvironmentKeys[0]: "AKLT-env",
-                DoubaoSettingsReader.secretAccessKeyEnvironmentKeys[0]: "sk-env",
-                DoubaoSettingsReader.regionEnvironmentKeys[0]: "cn-shanghai",
-            ],
-            provider: .doubao,
-            config: config)
-
+    @Test(arguments: [
+        (nil, [DoubaoSettingsReader.secretAccessKeyEnvironmentKeys[0]: "sk-env"]),
+        ("sk-config", [:]),
+        (nil, [
+            DoubaoSettingsReader.accessKeyIDEnvironmentKeys[0]: "AKLT-env",
+            DoubaoSettingsReader.secretAccessKeyEnvironmentKeys[0]: "sk-env",
+            DoubaoSettingsReader.regionEnvironmentKeys[0]: "cn-shanghai",
+        ]),
+    ] as [(String?, [String: String])])
+    func `doubao Ark key overrides conflicting coding plan credentials`(secret: String?, base: [String: String]) {
+        let config = ProviderConfig(id: .doubao, apiKey: "ark-config", secretKey: secret)
+        let env = ProviderConfigEnvironment.applyAPIKeyOverride(base: base, provider: .doubao, config: config)
         #expect(env[DoubaoSettingsReader.apiKeyEnvironmentKeys[0]] == "ark-config")
         #expect(env[DoubaoSettingsReader.accessKeyIDEnvironmentKeys[0]] == nil)
         #expect(env[DoubaoSettingsReader.secretAccessKeyEnvironmentKeys[0]] == nil)
@@ -167,34 +115,17 @@ struct ProviderConfigEnvironmentTests {
         #expect(DoubaoSettingsReader.codingPlanCredentials(environment: env)?.region == "cn-shanghai")
     }
 
-    @Test
-    func `does not project incomplete doubao access key as ark API key`() {
+    @Test(arguments: [nil, "ark-env"] as [String?])
+    func `incomplete doubao access key preserves the ambient Ark key`(ambientKey: String?) {
         let config = ProviderConfig(id: .doubao, apiKey: "AKLT-config")
         let env = ProviderConfigEnvironment.applyAPIKeyOverride(
-            base: [:],
+            base: ambientKey.map { [DoubaoSettingsReader.apiKeyEnvironmentKeys[0]: $0] } ?? [:],
             provider: .doubao,
             config: config)
-
         #expect(env[DoubaoSettingsReader.accessKeyIDEnvironmentKeys[0]] == nil)
-        #expect(env[DoubaoSettingsReader.apiKeyEnvironmentKeys[0]] == nil)
+        #expect(env[DoubaoSettingsReader.apiKeyEnvironmentKeys[0]] == ambientKey)
         #expect(DoubaoSettingsReader.codingPlanCredentials(environment: env) == nil)
-        #expect(ProviderTokenResolver.token(for: .doubao, environment: env) == nil)
-    }
-
-    @Test
-    func `keeps base doubao ark API key when config access key lacks secret`() {
-        let config = ProviderConfig(id: .doubao, apiKey: "AKLT-config")
-        let env = ProviderConfigEnvironment.applyAPIKeyOverride(
-            base: [
-                DoubaoSettingsReader.apiKeyEnvironmentKeys[0]: "ark-env",
-            ],
-            provider: .doubao,
-            config: config)
-
-        #expect(env[DoubaoSettingsReader.accessKeyIDEnvironmentKeys[0]] == nil)
-        #expect(env[DoubaoSettingsReader.apiKeyEnvironmentKeys[0]] == "ark-env")
-        #expect(DoubaoSettingsReader.codingPlanCredentials(environment: env) == nil)
-        #expect(ProviderTokenResolver.token(for: .doubao, environment: env) == "ark-env")
+        #expect(ProviderTokenResolver.token(for: .doubao, environment: env) == ambientKey)
     }
 
     @Test
@@ -335,18 +266,6 @@ struct ProviderConfigEnvironmentTests {
     }
 
     @Test
-    func `applies API key override for elevenlabs`() {
-        let config = ProviderConfig(id: .elevenlabs, apiKey: "xi-token")
-        let env = ProviderConfigEnvironment.applyAPIKeyOverride(
-            base: [:],
-            provider: .elevenlabs,
-            config: config)
-
-        #expect(env[ElevenLabsSettingsReader.apiKeyEnvironmentKey] == "xi-token")
-        #expect(ProviderTokenResolver.token(for: .elevenlabs, environment: env) == "xi-token")
-    }
-
-    @Test
     func `applies API key override for NeuralWatt`() {
         let config = ProviderConfig(id: .neuralwatt, apiKey: "sk-neuralwatt-config")
         let env = ProviderConfigEnvironment.applyAPIKeyOverride(
@@ -357,18 +276,6 @@ struct ProviderConfigEnvironmentTests {
         #expect(env[NeuralWattSettingsReader.apiKeyEnvironmentKey] == "sk-neuralwatt-config")
         #expect(ProviderTokenResolver.token(for: .neuralwatt, environment: env) == "sk-neuralwatt-config")
         #expect(ProviderConfigEnvironment.supportsAPIKeyOverride(for: .neuralwatt))
-    }
-
-    @Test
-    func `applies API key override for groq`() {
-        let config = ProviderConfig(id: .groq, apiKey: "gsk-token")
-        let env = ProviderConfigEnvironment.applyAPIKeyOverride(
-            base: [:],
-            provider: .groq,
-            config: config)
-
-        #expect(env[GroqSettingsReader.apiKeyEnvironmentKey] == "gsk-token")
-        #expect(ProviderTokenResolver.token(for: .groq, environment: env) == "gsk-token")
     }
 
     @Test
@@ -745,18 +652,6 @@ struct ProviderConfigEnvironmentTests {
     }
 
     @Test
-    func `applies API key override for deepgram`() {
-        let config = ProviderConfig(id: .deepgram, apiKey: "dg-token")
-        let env = ProviderConfigEnvironment.applyAPIKeyOverride(
-            base: [:],
-            provider: .deepgram,
-            config: config)
-
-        #expect(env[DeepgramSettingsReader.apiKeyEnvironmentKey] == "dg-token")
-        #expect(ProviderTokenResolver.token(for: .deepgram, environment: env) == "dg-token")
-    }
-
-    @Test
     func `applies Deepgram project ID override from provider config`() {
         let config = ProviderConfig(id: .deepgram, workspaceID: "proj-123")
         let env = ProviderConfigEnvironment.applyProviderConfigOverrides(
@@ -801,18 +696,6 @@ struct ProviderConfigEnvironmentTests {
             config: config)
 
         #expect(env[ZaiSettingsReader.apiTokenKey] == "existing")
-    }
-
-    @Test
-    func `applies API key override for poe`() {
-        let config = ProviderConfig(id: .poe, apiKey: "poe-token")
-        let env = ProviderConfigEnvironment.applyAPIKeyOverride(
-            base: [:],
-            provider: .poe,
-            config: config)
-
-        #expect(env[PoeProviderDescriptor.spec.environmentKey] == "poe-token")
-        #expect(ProviderTokenResolver.token(for: .poe, environment: env) == "poe-token")
     }
 
     @Test
