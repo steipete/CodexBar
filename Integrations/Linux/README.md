@@ -210,6 +210,8 @@ its first two windows. A window at 0% displays an empty track. With no reported
 windows the tray displays two empty tracks. A static icon is also available.
 The tooltip identifies the displayed providers and stale data.
 Omarchy's popup shares the quota/reset preferences. Quick View tab meters and detailed quota bars both follow the selected used/remaining preference.
+Quick View Overview shows Antigravity's reported Gemini weekly and Claude/GPT weekly pools
+as separate labeled meters. If neither weekly pool is reported, it keeps the first-window summary.
 
 Start-at-login changes apply immediately from Settings. Other preferences use Save.
 Omarchy installation enables theme following by default: colors are read from

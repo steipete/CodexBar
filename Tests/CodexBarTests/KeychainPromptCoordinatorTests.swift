@@ -69,7 +69,7 @@ struct KeychainPromptCoordinatorTests {
     @Test
     func `cookie explanations retain each provider and credential purpose`() {
         let providers: [(KeychainPromptContext.Kind, String)] = [
-            (.cursorCookie, "Cursor"), (.opencodeCookie, "OpenCode"), (.factoryCookie, "Factory"),
+            (.cursorCookie, "Grok Build"), (.opencodeCookie, "OpenCode"), (.factoryCookie, "Factory"),
             (.minimaxCookie, "MiniMax"), (.augmentCookie, "Augment"), (.ampCookie, "Amp"),
         ]
         for (kind, name) in providers {
