@@ -60,7 +60,9 @@ extension StatusItemController: StatusItemMenuPersistentActionDelegate {
         interaction: ProviderInteraction) async
     {
         await self.withProviderInteraction(interaction) {
-            await self.store.refresh(enrichmentMode: enrichmentMode)
+            await self.store.refresh(
+                enrichmentMode: enrichmentMode,
+                includeOverviewAccounts: self.shouldRefreshCodexOverviewAccounts(isGlobalRefresh: true))
             guard !Task.isCancelled, !self.hasPreparedForAppShutdown else { return }
             self.store.scheduleStorageFootprintRefreshForOverview(force: true)
             if refreshOpenMenusWhenComplete {

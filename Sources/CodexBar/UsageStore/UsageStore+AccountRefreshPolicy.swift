@@ -3,6 +3,50 @@ import CodexBarCore
 extension UsageStore {
     static let tokenAccountMenuSnapshotLimit = 6
 
+    func refreshProviderIncludingOverviewAccounts(
+        _ provider: UsageProvider,
+        coalesceIfRefreshing: Bool,
+        includeOverviewAccounts: Bool) async
+    {
+        // Provider-specific by design: Codex Overview expands beyond the account-tab layout and batch cap.
+        if includeOverviewAccounts, provider == .codex, self.settings.mergedOverviewAllAccounts,
+           !self.shouldUseAmbientCodexPATForUsage()
+        {
+            let accounts = self.freshCodexVisibleAccountProjectionForAccountRefresh().visibleAccounts
+            if accounts.count > 1 {
+                let requestedIDs = Set(accounts.map(\.id))
+                // Keep the whole batch scope after the UI has cleared its completed account IDs.
+                let coalescedBatch = coalesceIfRefreshing ? self.codexAccountRefreshBatch : nil
+                var canReuseBatch = true
+                while !self.codexSettingsRefreshingAccountIDs.isEmpty ||
+                    (coalesceIfRefreshing && self.providerRefreshCoordinator
+                        .coalescingState(for: provider.instanceID) != nil)
+                {
+                    guard !Task.isCancelled else { return }
+                    if let running = self.providerRefreshCoordinator.coalescingState(for: provider.instanceID) {
+                        if await self.providerRefreshCoordinator.wait(for: provider.instanceID, state: running)
+                            == .retryRequired
+                        {
+                            canReuseBatch = false
+                        }
+                    } else {
+                        // The batch owner still needs to clear its IDs or start the next batch.
+                        try? await Task.sleep(for: .milliseconds(20))
+                    }
+                }
+                guard !Task.isCancelled else { return }
+                if canReuseBatch, let coalescedBatch, coalescedBatch.completed,
+                   requestedIDs.isSubset(of: coalescedBatch.accountIDs)
+                {
+                    return
+                }
+                await self.refreshCodexAccounts(requestedIDs)
+                return
+            }
+        }
+        await self.refreshProvider(provider, coalesceIfRefreshing: coalesceIfRefreshing)
+    }
+
     func freshCodexVisibleAccountsForSnapshotHydration() -> [CodexVisibleAccount] {
         self.freshCodexVisibleAccountProjectionForAccountRefresh().visibleAccounts
     }

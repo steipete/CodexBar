@@ -1443,3 +1443,97 @@ extension MenuLayoutScreenshotRenderTests {
         }
     }
 }
+
+extension MenuLayoutScreenshotRenderTests {
+    func test_renderBalanceOnlySwitcherProof() throws {
+        guard let dir = ProcessInfo.processInfo.environment["CODEXBAR_BALANCE_SWITCHER_PROOF_DIR"] else {
+            throw XCTSkip("Set CODEXBAR_BALANCE_SWITCHER_PROOF_DIR for synthetic switcher proof.")
+        }
+        let balance = UsageSnapshot(
+            primary: RateWindow(usedPercent: 0, windowMinutes: nil, resetsAt: nil, resetDescription: "$12.00"),
+            secondary: nil,
+            updatedAt: Self.now)
+        let quota = UsageSnapshot(
+            primary: RateWindow(usedPercent: 26, windowMinutes: 300, resetsAt: nil, resetDescription: nil),
+            secondary: nil,
+            updatedAt: Self.now)
+        let empty = UsageSnapshot(primary: nil, secondary: nil, updatedAt: Self.now)
+        let snapshots: [UsageProvider: UsageSnapshot] = [.codex: quota, .moonshot: empty, .deepseek: balance]
+        let switcher = ProviderSwitcherView(
+            providers: [.codex, .moonshot, .deepseek],
+            selected: .overview,
+            includesOverview: true,
+            width: Self.width,
+            showsIcons: true,
+            iconProvider: { ProviderBrandIcon.image(for: $0) ?? NSImage() },
+            weeklyRemainingProvider: { id in
+                guard let provider = id.firstPartyProvider else { return nil }
+                return StatusItemController.switcherWeeklyMetricPercent(
+                    for: provider, snapshot: snapshots[provider], showUsed: false)
+            },
+            onSelect: { _ in })
+        switcher.appearance = NSAppearance(named: .aqua)
+        switcher.layer?.backgroundColor = NSColor.windowBackgroundColor.cgColor
+        let directory = URL(fileURLWithPath: dir, isDirectory: true)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let png = try XCTUnwrap(Self.pngDataWithWindow(hosting: switcher))
+        try png.write(to: directory.appendingPathComponent("balance-switcher.png"))
+    }
+
+    func test_renderPluginWindowPaceProof() throws {
+        guard let dir = ProcessInfo.processInfo.environment["CODEXBAR_PLUGIN_PACE_PROOF_DIR"] else {
+            throw XCTSkip("Set CODEXBAR_PLUGIN_PACE_PROOF_DIR for synthetic plugin pace proof.")
+        }
+        let fixture = try UserProviderPluginTests.Fixture()
+        defer { try? FileManager.default.removeItem(at: fixture.root) }
+        let file = try fixture.write(name: "boat.js", source: """
+        defineProvider({
+          id: "boat", name: "Boat", endpoints: ["https://fixture.example"], settings: [],
+          icon: { monogram: "BT", tint: "#336699" },
+          fetchUsage() { return { primary: { usedPercent: 26 } }; },
+        });
+        """)
+        let plugin = try fixture.loader(transport: UserProviderPluginTests.RecordingTransport(responseJSON: "{}"))
+            .load(fileURL: file)
+        let snapshot = UsageSnapshot(
+            primary: RateWindow(
+                usedPercent: 26,
+                windowMinutes: 43200,
+                resetsAt: Date().addingTimeInterval(43200 * 60 * 0.9),
+                resetDescription: nil,
+                title: "Monthly hours"),
+            secondary: nil,
+            updatedAt: Self.now)
+        let directory = URL(fileURLWithPath: dir, isDirectory: true)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        for showUsed in [false, true] {
+            let card = UserPluginMenuCardView(
+                plugin: plugin,
+                snapshot: snapshot,
+                error: nil,
+                isRefreshing: false,
+                showUsed: showUsed,
+                resetStyle: .countdown,
+                width: Self.width,
+                onRefresh: {})
+            let hosting = NSHostingView(rootView: AnyView(card
+                    .tint(.blue)
+                    .environment(\.colorScheme, .light)
+                    .environment(\.displayScale, 2)
+                    .background(Color(nsColor: .windowBackgroundColor))))
+            hosting.appearance = NSAppearance(named: .aqua)
+            let png = try XCTUnwrap(Self.pngDataWithWindow(hosting: hosting))
+            try png.write(to: directory.appendingPathComponent("plugin-\(showUsed ? "used" : "left").png"))
+            let bitmap = try XCTUnwrap(NSBitmapImageRep(data: png))
+            let hasDeficitMarker = (0..<bitmap.pixelsHigh).contains { y in
+                (0..<bitmap.pixelsWide).contains { x in
+                    guard let color = bitmap.colorAt(x: x, y: y)?.usingColorSpace(.deviceRGB) else { return false }
+                    return color.alphaComponent > 0.5 && color.redComponent > 0.6
+                        && color.redComponent > color.greenComponent * 1.5
+                        && color.redComponent > color.blueComponent * 1.5
+                }
+            }
+            XCTAssertTrue(hasDeficitMarker, "26% consumed after 10% of the window needs a red pace marker")
+        }
+    }
+}

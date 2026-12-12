@@ -52,6 +52,7 @@ extension StatusItemController {
         preference: MenuBarMetricPreference = .automatic,
         percentWindowPreference: MenuBarPercentWindowPreference? = nil) -> Double?
     {
+        guard !IconRemainingResolver.usesNeutralGlyph(provider: provider, snapshot: snapshot) else { return nil }
         let descriptor = ProviderDescriptorRegistry.descriptor(for: provider)
         // Shared layouts can carry another provider's named allowance.
         if case let .extra(id) = percentWindowPreference,

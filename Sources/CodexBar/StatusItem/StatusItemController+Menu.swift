@@ -647,6 +647,14 @@ extension StatusItemController {
         return true
     }
 
+    func shouldRefreshCodexOverviewAccounts(isGlobalRefresh: Bool) -> Bool {
+        guard isGlobalRefresh, self.shouldMergeIcons, self.settings.mergedOverviewAllAccounts else { return false }
+        let providers = self.store.enabledFirstPartyProvidersForDisplay()
+        // Provider-specific by design: only Codex expands its Overview refresh beyond the account-tab layout.
+        return self.includesOverviewTab(enabledProviders: providers) &&
+            self.visibleOverviewProviderIDs(enabledProviders: providers).contains(.codex)
+    }
+
     func overviewProviderScopes(
         enabledProviders: [UsageProvider]) -> (visible: [ProviderInstanceID], spend: [UsageProvider])
     {
@@ -1215,6 +1223,7 @@ extension StatusItemController {
                 return
             }
             self.deferredMenuInteractionRefreshProviders.formUnion(retryInstanceIDs)
+            let includeOverviewAccounts = self.shouldRefreshCodexOverviewAccounts(isGlobalRefresh: refreshAllOnOpen)
             await ProviderInteractionContext.$current.withValue(.background) {
                 if plan.scheduling == .concurrent {
                     // Refresh concurrently so one slow provider doesn't delay the rest, mirroring the
@@ -1223,14 +1232,18 @@ extension StatusItemController {
                     await withTaskGroup(of: Void.self) { group in
                         for provider in retryProviders {
                             group.addTask {
-                                await self.store.refreshProvider(provider, coalesceIfRefreshing: true)
+                                await self.store.refreshProviderIncludingOverviewAccounts(
+                                    provider,
+                                    coalesceIfRefreshing: true,
+                                    includeOverviewAccounts: includeOverviewAccounts)
                             }
                         }
                     }
                 } else {
                     for provider in retryProviders {
                         guard !Task.isCancelled else { return }
-                        await self.store.refreshProvider(provider, coalesceIfRefreshing: true)
+                        await self.store.refreshProviderIncludingOverviewAccounts(
+                            provider, coalesceIfRefreshing: true, includeOverviewAccounts: includeOverviewAccounts)
                     }
                 }
             }

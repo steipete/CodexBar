@@ -6,13 +6,211 @@ import Testing
 private actor OverviewFetchRecorder {
     var workspaceIDs: [String] = []
 
-    func record(_ id: String) {
+    @discardableResult
+    func record(_ id: String) -> Bool {
         self.workspaceIDs.append(id)
+        return self.workspaceIDs.count == 1
     }
+}
+
+enum CodexOverviewRefreshEntryPoint: CaseIterable {
+    case menuOpen, manual, periodic, login, excludedFromOverview
 }
 
 @MainActor
 extension CodexAccountScopedRefreshTests {
+    @Test
+    func `newer provider refresh stops an older account batch`() async throws {
+        try await self.withSelectedAccountRetentionFixture(sameEmail: false, count: 8) { store, _, accounts in
+            let recorder = OverviewFetchRecorder()
+            let gate = SequencedCodexSnapshotLoader(steps: [.success(
+                self.codexSnapshot(email: accounts[0].email, usedPercent: 77), gated: true)])
+            self.installOverviewProvider(on: store, accounts: accounts, recorder: recorder, beforeFirstFetch: {
+                _ = try await gate.load()
+            })
+            let startedAt = Date()
+            let first = Task { @MainActor in await store.refreshCodexAccounts(Set(accounts.map(\.id))) }
+            let didStart = await gate.waitUntilCallCount(1)
+            #expect(didStart)
+            guard didStart else {
+                await gate.release(call: 1)
+                await first.value
+                return
+            }
+            let batch = store.codexAccountRefreshBatch
+            let originalGeneration = store.providerRefreshPublicationContexts[.codex]?.generation
+            let replacement = Task { @MainActor in await store.refreshProvider(.codex) }
+            for _ in 0..<100
+                where store.providerRefreshPublicationContexts[.codex]?.generation == originalGeneration
+            {
+                await Task.yield()
+            }
+            let replacementGeneration = store.providerRefreshPublicationContexts[.codex]?.generation
+            #expect(replacementGeneration != originalGeneration)
+            await gate.release(call: 1)
+            await first.value
+            await replacement.value
+
+            #expect(replacementGeneration.map {
+                store.providerRefreshCoordinator.isCurrent($0, for: .codex)
+            } == true)
+            #expect(batch?.completed == false)
+            #expect((store.snapshot(for: .codex)?.updatedAt ?? .distantPast) >= startedAt)
+        }
+    }
+
+    @Test
+    func `overview coalesces a full account refresh across multiple batches`() async throws {
+        try await self.withSelectedAccountRetentionFixture(sameEmail: false, count: 8) { store, _, accounts in
+            store.settings.mergedOverviewAllAccounts = true
+            let recorder = OverviewFetchRecorder()
+            let gate = SequencedCodexSnapshotLoader(steps: [.success(
+                self.codexSnapshot(email: accounts[0].email, usedPercent: 77), gated: true)])
+            self.installOverviewProvider(on: store, accounts: accounts, recorder: recorder, beforeFirstFetch: {
+                _ = try await gate.load()
+            })
+            let first = Task { @MainActor in await store.refreshCodexAccounts(Set(accounts.map(\.id))) }
+            let didStart = await gate.waitUntilCallCount(1)
+            #expect(didStart)
+            guard didStart else {
+                await gate.release(call: 1)
+                await first.value
+                return
+            }
+            var joined = false
+            let second = Task { @MainActor in
+                joined = true
+                await store.refreshProviderIncludingOverviewAccounts(
+                    .codex, coalesceIfRefreshing: true, includeOverviewAccounts: true)
+            }
+            for _ in 0..<100 where !joined {
+                await Task.yield()
+            }
+            #expect(joined)
+            await gate.release(call: 1)
+            await first.value
+            await second.value
+
+            let fetched = await recorder.workspaceIDs
+            #expect(fetched.count == accounts.count)
+            #expect(Set(fetched) == Set(accounts.compactMap(\.workspaceAccountID)))
+        }
+    }
+
+    @Test(arguments: [false, true], [false, true])
+    func `overview waits for account refresh without losing pending accounts`(
+        cancel: Bool, settingsRefresh: Bool) async throws
+    {
+        try await self.withSelectedAccountRetentionFixture(sameEmail: false) { store, _, accounts in
+            store.settings.mergedOverviewAllAccounts = true
+            let source = store.settings.codexActiveSource
+            let recorder = OverviewFetchRecorder()
+            let gate = SequencedCodexSnapshotLoader(steps: [.success(
+                self.codexSnapshot(email: accounts[1].email, usedPercent: 77), gated: true)])
+            self.installOverviewProvider(on: store, accounts: accounts, recorder: recorder, beforeFirstFetch: {
+                _ = try await gate.load()
+            })
+            let startedAt = Date()
+            let targeted = Task { @MainActor in
+                if settingsRefresh {
+                    await store.refreshCodexAccounts([accounts[1].id])
+                } else {
+                    await store.refreshProvider(.codex)
+                }
+            }
+            let didStart = await gate.waitUntilCallCount(1)
+            #expect(didStart)
+            guard didStart else {
+                await gate.release(call: 1)
+                await targeted.value
+                return
+            }
+            var overviewStarted = false
+            var overviewFinished = false
+            let overview = Task { @MainActor in
+                overviewStarted = true
+                await store.refreshProviderIncludingOverviewAccounts(
+                    .codex, coalesceIfRefreshing: true, includeOverviewAccounts: true)
+                overviewFinished = true
+            }
+            for _ in 0..<100 where !overviewStarted {
+                await Task.yield()
+            }
+            #expect(overviewStarted)
+            #expect(!overviewFinished)
+            if cancel { overview.cancel() }
+            await gate.release(call: 1)
+            await targeted.value
+            await overview.value
+
+            let fetched = await recorder.workspaceIDs
+            if cancel {
+                let refreshed = accounts[settingsRefresh ? 1 : 0]
+                #expect(fetched == [refreshed].compactMap(\.workspaceAccountID))
+                let record = try #require(store.codexAccountSnapshots.first { $0.id == refreshed.id })
+                #expect((record.snapshot?.updatedAt ?? .distantPast) >= startedAt)
+            } else {
+                #expect(Set(fetched) == Set(accounts.compactMap(\.workspaceAccountID)))
+                #expect(store.codexAccountSnapshots
+                    .allSatisfy { ($0.snapshot?.updatedAt ?? .distantPast) >= startedAt })
+            }
+            #expect(store.settings.codexActiveSource == source)
+            #expect(store.codexSettingsRefreshingAccountIDs.isEmpty)
+        }
+    }
+
+    @Test(arguments: CodexOverviewRefreshEntryPoint.allCases)
+    func `overview refresh updates every Codex account without widening other refresh actions`(
+        entryPoint: CodexOverviewRefreshEntryPoint) async throws
+    {
+        try await self.withSelectedAccountRetentionFixture(sameEmail: false, count: 8) { store, _, accounts in
+            let settings = store.settings
+            settings.mergedOverviewAllAccounts = true
+            settings.statusChecksEnabled = false
+            settings.openAIWebAccessEnabled = false
+            for provider in UsageProvider.allCases {
+                settings.setProviderEnabled(
+                    provider: provider,
+                    metadata: ProviderDefaults.metadata[provider]!,
+                    enabled: provider == .codex)
+            }
+            store._test_tokenUsageRefreshOverride = { _, _ in }
+            store._test_codexCreditsLoaderOverride = { CreditsSnapshot(remaining: 0, events: [], updatedAt: Date()) }
+            let source = settings.codexActiveSource
+            let recorder = OverviewFetchRecorder()
+            self.installOverviewProvider(on: store, accounts: accounts, recorder: recorder)
+            let startedAt = Date()
+
+            switch entryPoint {
+            case .menuOpen, .excludedFromOverview:
+                await store.refreshProviderIncludingOverviewAccounts(
+                    .codex, coalesceIfRefreshing: true, includeOverviewAccounts: entryPoint == .menuOpen)
+            case .manual:
+                await ProviderInteractionContext.$current.withValue(.userInitiated) {
+                    await store.refresh(enrichmentMode: .forcedBackground, includeOverviewAccounts: true)
+                }
+            case .periodic:
+                await store.refresh(enrichmentMode: .automatic)
+            case .login:
+                await ProviderInteractionContext.$current.withValue(.userInitiated) {
+                    await store.refresh()
+                }
+            }
+            await store.awaitForcedRefreshEnrichment()
+            await store.creditsRefreshTask?.value
+
+            let fetched = await recorder.workspaceIDs
+            let expected = entryPoint == .menuOpen || entryPoint == .manual ? accounts : Array(accounts.prefix(1))
+            #expect(fetched.count == expected.count)
+            #expect(Set(fetched) == Set(expected.compactMap(\.workspaceAccountID)))
+            for record in store.codexAccountSnapshots {
+                #expect(((record.snapshot?.updatedAt ?? .distantPast) >= startedAt)
+                    == expected.contains { $0.id == record.id })
+            }
+            #expect(settings.codexActiveSource == source)
+        }
+    }
+
     @Test
     func `mixed monthly catalogue semantics are independent of account order`() async throws {
         try await CodexAccountScopedRefreshTests()
@@ -154,7 +352,7 @@ extension CodexAccountScopedRefreshTests {
             let recorder = OverviewFetchRecorder()
             self.installOverviewProvider(on: store, accounts: accounts, recorder: recorder)
 
-            await store.refreshCodexAccountsForSettings([accounts[1].id])
+            await store.refreshCodexAccounts([accounts[1].id])
             await store.widgetSnapshotPersistTask?.value
 
             #expect(await recorder.workspaceIDs == accounts[1...1].compactMap(\.workspaceAccountID))
@@ -181,7 +379,7 @@ extension CodexAccountScopedRefreshTests {
                 let recorder = OverviewFetchRecorder()
                 self.installOverviewProvider(on: store, accounts: accounts, recorder: recorder)
 
-                await store.refreshCodexAccountsForSettings(Set(accounts.map(\.id)))
+                await store.refreshCodexAccounts(Set(accounts.map(\.id)))
                 await store.widgetSnapshotPersistTask?.value
 
                 let fetched = await recorder.workspaceIDs
@@ -200,7 +398,7 @@ extension CodexAccountScopedRefreshTests {
             self.installContextualCodexProvider(on: store, sourceLabel: "oauth", kind: .oauth) { _ in
                 throw URLError(.notConnectedToInternet)
             }
-            await store.refreshCodexAccountsForSettings([accounts[1].id])
+            await store.refreshCodexAccounts([accounts[1].id])
             await store.widgetSnapshotPersistTask?.value
             let refreshed = try #require(store.codexAccountSnapshots.first { $0.id == accounts[1].id })
             #expect(refreshed.snapshot?.updatedAt == previous.snapshot?.updatedAt)
@@ -228,7 +426,7 @@ extension CodexAccountScopedRefreshTests {
                 throw CodexOAuthFetchError.unauthorized
             }
 
-            await store.refreshCodexAccountsForSettings([sibling.id])
+            await store.refreshCodexAccounts([sibling.id])
             await store.widgetSnapshotPersistTask?.value
 
             let failure = try #require(store.codexAccountSnapshots.first { $0.id == sibling.id })
@@ -255,11 +453,14 @@ extension CodexAccountScopedRefreshTests {
     private func installOverviewProvider(
         on store: UsageStore,
         accounts: [CodexVisibleAccount],
-        recorder: OverviewFetchRecorder)
+        recorder: OverviewFetchRecorder,
+        beforeFirstFetch: (@Sendable () async throws -> Void)? = nil)
     {
         self.installContextualCodexProvider(on: store, sourceLabel: "oauth", kind: .oauth) { context in
             let workspace = try #require(context.codexWorkspaceID)
-            await recorder.record(workspace)
+            if await recorder.record(workspace) {
+                try await beforeFirstFetch?()
+            }
             let account = try #require(accounts.first { $0.workspaceAccountID == workspace })
             return UsageSnapshot(
                 primary: RateWindow(usedPercent: 77, windowMinutes: 300, resetsAt: nil, resetDescription: nil),
@@ -293,7 +494,7 @@ extension CodexAccountScopedRefreshTests {
                         loginMethod: "Pro",
                         accountID: context.codexWorkspaceID))
             }
-            await store.refreshCodexAccountsForSettings([accounts[1].id])
+            await store.refreshCodexAccounts([accounts[1].id])
             await store.widgetSnapshotPersistTask?.value
             #expect(store.codexAccountSnapshots.first { $0.id == accounts[1].id }?.snapshot?.updatedAt
                 == previous.snapshot?.updatedAt)
@@ -308,7 +509,7 @@ extension CodexAccountScopedRefreshTests {
             let recorder = OverviewFetchRecorder()
             self.installOverviewProvider(on: store, accounts: accounts, recorder: recorder)
             #expect(store.codexAccountUsageOverview(onRefresh: { _ in }) == nil)
-            await store.refreshCodexAccountsForSettings(Set(accounts.map(\.id)))
+            await store.refreshCodexAccounts(Set(accounts.map(\.id)))
             #expect(await recorder.workspaceIDs.isEmpty)
         }
     }

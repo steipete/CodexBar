@@ -98,7 +98,8 @@ extension UsageStore {
         _ provider: UsageProvider,
         allowDisabled: Bool = false,
         coalesceIfRefreshing: Bool = false,
-        codexAccountIDs: Set<String>? = nil) async
+        codexAccountIDs: Set<String>? = nil,
+        codexAccountBatch: CodexAccountRefreshBatch? = nil) async
     {
         // Codex source reconciliation can persist a settings correction. Perform it before
         // capturing the publication revision so the request cannot invalidate itself.
@@ -118,6 +119,7 @@ extension UsageStore {
         }
 
         let request = self.providerRefreshCoordinator.beginReplacingRequest(for: provider.instanceID)
+        codexAccountBatch?.generation = request.generation
         self.providerRefreshPublicationContexts[provider.instanceID] = ProviderRefreshPublicationContext(
             generation: request.generation,
             enablementRevision: self.settings.providerEnablementRevision(for: provider),
