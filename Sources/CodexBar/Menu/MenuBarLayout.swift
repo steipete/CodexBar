@@ -585,6 +585,7 @@ enum MenuBarLayoutToken: Codable, Hashable, Sendable {
     /// Explicit reset windows keep separate discriminators so persisted automatic tokens stay unchanged.
     case windowResetCountdown(window: PercentWindow)
     case windowResetAbsolute(window: PercentWindow)
+    case extraResetCountdown(id: String)
     case runsOut
     case runsOutCompact
     case balance
@@ -609,7 +610,7 @@ enum MenuBarLayoutToken: Codable, Hashable, Sendable {
     private enum CodingKeys: String, CodingKey {
         case icon, providerName, accountLabel, percent, lanePercent, extraPercent, pace, extraPace, usageBar
         case progressBar
-        case resetCountdown, resetAbsolute, windowResetCountdown, windowResetAbsolute
+        case resetCountdown, resetAbsolute, windowResetCountdown, windowResetAbsolute, extraResetCountdown
         case runsOut, runsOutCompact, balance, costToday, tokensPerMinute, tokensSparkline
         case costWindow = "cost30d"
         case spendAmount, spendBudget
@@ -651,6 +652,7 @@ enum MenuBarLayoutToken: Codable, Hashable, Sendable {
     }
 
     var v7Compatible: MenuBarLayoutToken {
+        if case .extraResetCountdown = self { return .hidden }
         if case let .extraPace(id) = self { return .extraPercent(id: id) }
         return self
     }
@@ -767,6 +769,11 @@ enum MenuBarLayoutNamedExtra {
         self.windows(provider: provider, snapshot: snapshot)
             .filter { $0.window.windowMinutes != nil }
             .map { .extraPace(id: $0.id) }
+    }
+
+    static func availableResetTokens(provider: UsageProvider?, snapshot: UsageSnapshot?) -> [MenuBarLayoutToken] {
+        self.windows(provider: provider, snapshot: snapshot, includeDynamic: true)
+            .map { .extraResetCountdown(id: $0.id) }
     }
 }
 
