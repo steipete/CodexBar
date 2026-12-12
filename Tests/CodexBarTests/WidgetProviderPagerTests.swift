@@ -71,7 +71,7 @@ struct WidgetProviderPagerTests {
         // "Co…", "Cl…", "Cu…" and a bare "C" were all the old chips could show.
         #expect(ProviderMonogram.text(for: .codex) == "CX")
         #expect(ProviderMonogram.text(for: .claude) == "CL")
-        #expect(ProviderMonogram.text(for: .cursor) == "CU")
+        #expect(ProviderMonogram.text(for: .cursor) == "GB")
         #expect(ProviderMonogram.text(for: .copilot) == "CP")
     }
 

@@ -134,7 +134,7 @@ file or put bearer tokens in shell history. The safe product-level check is
 |------|----------|---------|
 | `CodexOAuthCredentials.swift` | `Sources/CodexBarCore/Providers/Codex/CodexOAuth/` | Token storage model + loader |
 | `CodexOAuthUsageFetcher.swift` | `Sources/CodexBarCore/Providers/Codex/CodexOAuth/` | API client for usage endpoint |
-| `CodexTokenRefresher.swift` | `Sources/CodexBarCore/Providers/Codex/CodexOAuth/` | Refresh-error classification and isolated transport tests; not shared-file usage ownership |
+| `CodexTokenRefresher.swift` | `Sources/CodexBarCore/Providers/Codex/CodexOAuth/` | Legacy refresh-error classification; no token redemption transport |
 
 ### Files to Modify
 
@@ -290,9 +290,8 @@ public enum CodexOAuthUsageFetcher {
 
 ### Step 3: CodexTokenRefresher.swift
 
-The usage path must not call `CodexTokenRefresher.refresh` for a credential loaded from native,
-legacy, or OpenCode auth files. The type is retained for refresh-error classification and isolated
-transport tests, but ownership is handled as follows:
+CodexBar has no in-process token redemption transport. `CodexTokenRefresher` retains only legacy
+refresh-error classification used by fallback handling. Refresh ownership is handled as follows:
 
 - `CodexOAuthFetchStrategy` throws `nativeRefreshRequired` for stale native credentials;
 - `CodexOAuthNativeRefreshCLIStrategy` delegates that recovery to Codex CLI;

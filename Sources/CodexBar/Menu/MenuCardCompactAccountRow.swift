@@ -166,10 +166,11 @@ struct MenuCardCompactAccountRowView: View {
 struct MenuCardCollapsedAccountsRowView: View {
     let count: Int
     let width: CGFloat
+    var isExpanded = false
     @Environment(\.menuItemHighlighted) private var isHighlighted
 
     var title: String {
-        String(format: L("%d more accounts ready"), self.count)
+        self.isExpanded ? L("Show fewer accounts") : String(format: L("%d more accounts ready"), self.count)
     }
 
     var body: some View {
@@ -181,7 +182,7 @@ struct MenuCardCollapsedAccountsRowView: View {
                 .font(.footnote)
                 .foregroundStyle(MenuHighlightStyle.secondary(self.isHighlighted))
             Spacer(minLength: 12)
-            Image(systemName: "chevron.down")
+            Image(systemName: self.isExpanded ? "chevron.up" : "chevron.down")
                 .font(.caption2)
                 .foregroundStyle(MenuHighlightStyle.secondary(self.isHighlighted))
         }
@@ -190,6 +191,6 @@ struct MenuCardCollapsedAccountsRowView: View {
         .frame(width: self.width, alignment: .leading)
         .accessibilityElement(children: .combine)
         .accessibilityLabel(self.title)
-        .accessibilityHint(L("Shows the hidden accounts"))
+        .accessibilityHint(self.isExpanded ? L("Show fewer accounts") : L("Shows the hidden accounts"))
     }
 }

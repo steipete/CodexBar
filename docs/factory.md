@@ -142,6 +142,7 @@ Endpoints:
 
 ## Snapshot mapping
 - Token-rate-limits accounts: primary 5h, secondary weekly, tertiary monthly (+ optional Core windows).
+- The provider switcher's weekly bar follows the standard Weekly allowance; separate Core quotas stay on the detail card.
 - Legacy Standard/Premium accounts: primary Standard, secondary Premium; reset at billing period end.
 - Plan/tier + org name from auth response.
 

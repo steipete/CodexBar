@@ -4,23 +4,9 @@ import Testing
 
 @Suite(.serialized)
 struct ClaudeOAuthCredentialsStoreSecurityCLIFallbackPolicyTests {
-    private func makeCredentialsData(accessToken: String, expiresAt: Date) -> Data {
-        let millis = Int(expiresAt.timeIntervalSince1970 * 1000)
-        let json = """
-        {
-          "claudeAiOauth": {
-            "accessToken": "\(accessToken)",
-            "expiresAt": \(millis),
-            "scopes": ["user:profile"]
-          }
-        }
-        """
-        return Data(json.utf8)
-    }
-
     @Test
     func `experimental reader blocks background fallback per stored policy`() {
-        let fallbackData = self.makeCredentialsData(
+        let fallbackData = ClaudeCredentialTestFixture.data(
             accessToken: "fallback-should-be-blocked",
             expiresAt: Date(timeIntervalSinceNow: 3600))
 
@@ -62,7 +48,7 @@ struct ClaudeOAuthCredentialsStoreSecurityCLIFallbackPolicyTests {
                     ClaudeOAuthCredentialsStore.invalidateCache()
                     defer { ClaudeOAuthCredentialsStore.invalidateCache() }
 
-                    let fallbackData = self.makeCredentialsData(
+                    let fallbackData = ClaudeCredentialTestFixture.data(
                         accessToken: "sync-fallback-should-be-blocked",
                         expiresAt: Date(timeIntervalSinceNow: 3600))
                     final class Counter: @unchecked Sendable {

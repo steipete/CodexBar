@@ -27,34 +27,14 @@ struct OpenAIDashboardParserLinuxTests {
         """
     }
 
-    @Test
-    func parsesResetLineForEveryFullWeekdayName() {
-        let now = Self.fixedNow()
-        for weekday in ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"] {
-            let result = OpenAIDashboardParser.parseRateLimits(
-                bodyText: Self.body(forWeekday: weekday),
-                now: now)
-            #expect(
-                result.primary?.resetsAt != nil,
-                "Expected a parsed resetsAt for weekday \(weekday)")
-        }
-    }
-
-    @Test
-    func parsesResetLineForLowercaseWednesday() {
-        let now = Self.fixedNow()
+    @Test(arguments: [
+        "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday",
+        "wednesday", "saturday",
+    ])
+    func `parses reset lines for full weekday names including lowercase regressions`(weekday: String) {
         let result = OpenAIDashboardParser.parseRateLimits(
-            bodyText: Self.body(forWeekday: "wednesday"),
-            now: now)
-        #expect(result.primary?.resetsAt != nil)
-    }
-
-    @Test
-    func parsesResetLineForLowercaseSaturday() {
-        let now = Self.fixedNow()
-        let result = OpenAIDashboardParser.parseRateLimits(
-            bodyText: Self.body(forWeekday: "saturday"),
-            now: now)
-        #expect(result.primary?.resetsAt != nil)
+            bodyText: Self.body(forWeekday: weekday),
+            now: Self.fixedNow())
+        #expect(result.primary?.resetsAt != nil, "Expected a parsed resetsAt for weekday \(weekday)")
     }
 }

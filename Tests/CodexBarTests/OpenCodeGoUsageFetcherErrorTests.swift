@@ -672,6 +672,9 @@ struct OpenCodeGoUsageFetcherErrorTests {
         #expect(query["args"] == #"["wrk_TEST123"]"#)
         #expect(billingRequest.value(forHTTPHeaderField: "Cookie") == "auth=test")
         #expect(billingRequest.value(forHTTPHeaderField: "Referer") == "https://opencode.ai/workspace/wrk_TEST123")
+        #expect(billingRequest.value(forHTTPHeaderField: "Origin") == "https://opencode.ai")
+        #expect(billingRequest.value(forHTTPHeaderField: "X-Server-Instance")?.hasPrefix("server-fn:") == true)
+        #expect(billingRequest.value(forHTTPHeaderField: "Content-Type") == nil)
     }
 
     @Test

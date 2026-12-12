@@ -268,13 +268,20 @@ struct GrokAccountContextTests {
 
     @Test
     func `missing RPC billing retains local tokens through the proxy fallback`() async throws {
+        // Keep the CLI settings request offline even when this routing regression fails.
+        URLProtocol.registerClass(GrokAccountFixtureURLProtocol.self)
+        defer { URLProtocol.unregisterClass(GrokAccountFixtureURLProtocol.self) }
         let fixture = try GrokAccountFixture()
         defer { fixture.remove() }
         try fixture.write(account: "a")
-        let context = fixture.context(sourceMode: .auto)
+        let context = fixture.context(sourceMode: .auto, includeOptionalUsage: false)
         let binary = try #require(context.env["GROK_CLI_PATH"])
         let script = """
         #!/bin/sh
+        if [ "$1" = "usage" ]; then
+            printf '%s\\n' '{"status":"ok","period":"weekly","usedPercent":90,"partialFailure":null}'
+            exit 0
+        fi
         if [ "$1" = "--version" ]; then
             printf '%s\\n' 'grok synthetic-version'
             exit 0
@@ -382,7 +389,10 @@ private struct GrokAccountFixture: Sendable {
         try? FileManager.default.removeItem(at: self.home)
     }
 
-    func context(sourceMode: ProviderSourceMode = .oauth) -> ProviderFetchContext {
+    func context(
+        sourceMode: ProviderSourceMode = .oauth,
+        includeOptionalUsage: Bool = true) -> ProviderFetchContext
+    {
         #if os(macOS)
         let browserDetection = BrowserDetection(
             homeDirectory: self.home.path,
@@ -404,6 +414,7 @@ private struct GrokAccountFixture: Sendable {
             runtime: .cli,
             sourceMode: sourceMode,
             includeCredits: true,
+            includeOptionalUsage: includeOptionalUsage,
             webTimeout: 1,
             webDebugDumpHTML: false,
             verbose: false,
@@ -438,4 +449,18 @@ private actor GrokBillingGate {
         self.continuation?.resume()
         self.continuation = nil
     }
+}
+
+private final class GrokAccountFixtureURLProtocol: URLProtocol {
+    override static func canInit(with request: URLRequest) -> Bool {
+        request.value(forHTTPHeaderField: "Authorization") == "Bearer fake-token-a"
+    }
+
+    override static func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+
+    override func startLoading() {
+        self.client?.urlProtocol(self, didFailWithError: URLError(.notConnectedToInternet))
+    }
+
+    override func stopLoading() {}
 }
