@@ -18,10 +18,13 @@ The provider is disabled by default and uses CodexBar's existing local provider 
 Each refresh makes one free, read-only bearer-authenticated request:
 
 ```text
-GET https://api.meshy.ai/openapi/v1/balance
+GET https://api.meshy.ai/openapi/v2/balance
 ```
 
-The [official balance endpoint](https://docs.meshy.ai/en/api/balance) returns the spendable integer credit balance
+The [official balance endpoint](https://docs.meshy.ai/en/api/v2/balance) returns the spendable integer credit balance
 for the account or shared team pool associated with the API key. CodexBar displays only **Balance** and ignores
 other fields, including the monthly and permanent credit breakdowns and reset timestamp. It does not infer a quota,
 convert credits to money, or submit generation tasks. Missing or invalid balances fail rather than appearing as zero.
+
+The v2 endpoint preserves the v1 balance response and avoids the [announced v1 retirement](https://docs.meshy.ai/en/api/migrate-to-v2)
+on March 15, 2027.

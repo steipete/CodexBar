@@ -13,7 +13,7 @@ defineProvider({
     const messages: Record<string, string> = JSON.parse(ctx.settings.get("MESSAGES") || "{}");
     const message = (key: string): string => messages[key] || key;
     const version = ctx.settings.get("CLIENT_VERSION") || "0.0.0";
-    const response = await ctx.http.get("https://api.meshy.ai/openapi/v1/balance", {
+    const response = await ctx.http.get("https://api.meshy.ai/openapi/v2/balance", {
       headers: { "User-Agent": `CodexBar/${version}` },
     });
     if (response.status === 401) throw ctx.fail.authenticationExpired(message("Check your API key in Settings."));

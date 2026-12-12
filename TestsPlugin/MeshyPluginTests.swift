@@ -1,9 +1,9 @@
 import Foundation
+import Testing
+@testable import CodexBarCore
 #if canImport(FoundationNetworking)
 import FoundationNetworking
 #endif
-import Testing
-@testable import CodexBarCore
 
 struct MeshyPluginTests {
     @Test(arguments: BundledPluginTestSupport.engines)
@@ -64,7 +64,7 @@ struct MeshyPluginTests {
         let runtime = try BundledPluginTestSupport.runtime(
             "meshy", engine: engine, transport: ProviderHTTPTransportHandler { request in
                 await calls.increment()
-                #expect(request.url?.absoluteString == "https://api.meshy.ai/openapi/v1/balance")
+                #expect(request.url?.absoluteString == "https://api.meshy.ai/openapi/v2/balance")
                 #expect(request.httpMethod == "GET")
                 #expect(request.value(forHTTPHeaderField: "Authorization") == "Bearer meshy_fixture")
                 #expect(request.value(forHTTPHeaderField: "User-Agent") == "CodexBar/1.2.3")

@@ -1449,7 +1449,7 @@ extension MenuLayoutScreenshotRenderTests {
     func test_meshyBalanceCard() async throws {
         let runtime = try BundledPluginTestSupport.runtime(
             "meshy", engine: .javaScriptCore, transport: ProviderHTTPTransportHandler { request in
-                XCTAssertEqual(request.url?.absoluteString, "https://api.meshy.ai/openapi/v1/balance")
+                XCTAssertEqual(request.url?.absoluteString, "https://api.meshy.ai/openapi/v2/balance")
                 let response = try XCTUnwrap(try HTTPURLResponse(
                     url: XCTUnwrap(request.url),
                     statusCode: 200,
@@ -1459,6 +1459,9 @@ extension MenuLayoutScreenshotRenderTests {
             })
         let snapshot = try await runtime.fetchUsage(
             settings: ["CLIENT_VERSION": "1.2.3"], secrets: ["MESHY_API_KEY": "meshy_fixture"])
+        XCTAssertEqual(MenuBarLayoutBalanceResolver.balance(provider: .meshy, snapshot: snapshot), "125")
+        XCTAssertEqual(StatusItemController.menuBarLayoutAutomaticText(
+            provider: .meshy, snapshot: snapshot, automatic: nil), "125")
         let model = UsageMenuCardView.Model.make(.init(
             provider: .meshy,
             metadata: MeshyProviderDescriptor.descriptor.metadata,
