@@ -282,32 +282,41 @@ struct SubprocessExitTests {
         let ready = root.appendingPathComponent("ready")
         let forkGate = root.appendingPathComponent("fork")
         let replacementFile = root.appendingPathComponent("replacement")
+        let escalating = AsyncStream.makeStream(of: Void.self)
+        let release = DispatchSemaphore(value: 0)
+        defer { release.signal() }
         let input = Pipe()
         defer { try? input.fileHandleForWriting.close() }
         let timeouts = AsyncStream.makeStream(of: (@Sendable () -> Void).self)
         let task = Task {
-            try await SubprocessRunner.$scheduleTimeout.withValue({ _, fire in
-                timeouts.continuation.yield(fire)
+            try await SpawnedProcessGroup.$abortWillEscalateForTesting.withValue({
+                escalating.continuation.yield(())
+                release.wait()
             }) {
-                try await SubprocessRunner.run(
-                    binary: "/usr/bin/python3",
-                    arguments: ["-c", """
-                    import os, signal, sys, time
-                    if os.fork() == 0:
-                        signal.signal(signal.SIGTERM, signal.SIG_IGN)
-                        with open(sys.argv[1] + '.tmp', 'w') as handle:
-                            handle.write(str(os.getpid()) + ' ' + str(os.getppid()))
-                        os.rename(sys.argv[1] + '.tmp', sys.argv[1])
-                        while not os.path.exists(sys.argv[2]): time.sleep(0.001)
+                try await SubprocessRunner.$scheduleTimeout.withValue({ _, fire in
+                    timeouts.continuation.yield(fire)
+                }) {
+                    try await SubprocessRunner.run(
+                        binary: "/usr/bin/python3",
+                        arguments: ["-c", """
+                        import os, signal, sys, time
                         if os.fork() == 0:
-                            if sys.argv[4] == 'escape': os.setsid()
-                            with open(sys.argv[3], 'w') as handle: handle.write(str(os.getpid()))
-                        signal.pause()
-                    else:
-                        sys.stdin.read(1)
-                    """, ready.path, forkGate.path, replacementFile.path, escapeReplacement ? "escape" : "group"],
-                    environment: [:], timeout: 0, standardInput: input,
-                    label: "timeout-cleanup-fixture")
+                            signal.signal(signal.SIGTERM, signal.SIG_IGN)
+                            with open(sys.argv[1] + '.tmp', 'w') as handle:
+                                handle.write(str(os.getpid()) + ' ' + str(os.getppid()))
+                            os.rename(sys.argv[1] + '.tmp', sys.argv[1])
+                            while not os.path.exists(sys.argv[2]): time.sleep(0.001)
+                            if os.fork() == 0:
+                                if sys.argv[4] == 'escape': os.setsid()
+                                with open(sys.argv[3] + '.tmp', 'w') as handle: handle.write(str(os.getpid()))
+                                os.rename(sys.argv[3] + '.tmp', sys.argv[3])
+                            signal.pause()
+                        else:
+                            sys.stdin.read(1)
+                        """, ready.path, forkGate.path, replacementFile.path, escapeReplacement ? "escape" : "group"],
+                        environment: [:], timeout: 0, standardInput: input,
+                        label: "timeout-cleanup-fixture")
+                }
             }
         }
         defer { task.cancel() }
@@ -317,16 +326,17 @@ struct SubprocessExitTests {
         }
         let pids = try String(contentsOf: ready, encoding: .utf8).split(separator: " ").compactMap { pid_t($0) }
         let child = try #require(pids.first)
-        let parent = try #require(pids.last)
         defer { _ = kill(child, SIGKILL) }
         var iterator = timeouts.stream.makeAsyncIterator()
         let fire = try #require(await iterator.next())
         Thread.detachNewThread { fire() }
-        while let parentStat = try? String(contentsOfFile: "/proc/\(parent)/stat", encoding: .utf8) {
-            if parentStat.split(separator: ")").last?.split(separator: " ").first == "Z" { break }
-            try await Task.sleep(for: .milliseconds(1))
-        }
+        var escalationIterator = escalating.stream.makeAsyncIterator()
+        try #require(await escalationIterator.next() != nil)
         try Data().write(to: forkGate)
+        while !FileManager.default.fileExists(atPath: replacementFile.path) {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        release.signal()
         do {
             _ = try await task.value
             Issue.record("Expected timeout")

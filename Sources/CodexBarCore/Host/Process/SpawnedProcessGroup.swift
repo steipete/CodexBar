@@ -18,6 +18,7 @@ private enum SpawnedProcessGroupTestingOverrides {
 
 package final class SpawnedProcessGroup: @unchecked Sendable {
     @TaskLocal static var waiterStartError: Int32 = 0
+    @TaskLocal static var abortWillEscalateForTesting: (@Sendable () -> Void)?
     @TaskLocal package static var exitObservedForTesting: (@Sendable () -> Void)?
     @TaskLocal static var rootIdentityProvider: @Sendable (pid_t) -> TTYProcessTreeTerminator.ProcessIdentity? =
         TTYProcessTreeTerminator.processIdentity(for:)
@@ -294,6 +295,7 @@ package final class SpawnedProcessGroup: @unchecked Sendable {
     package let pid: pid_t
     package let processGroup: pid_t
     private let termination = TerminationState()
+    private let abortWillEscalate = SpawnedProcessGroup.abortWillEscalateForTesting
     private let observedProcessGroupMembers = ProcessIdentityState()
     private let outputPipes: Set<OutputPipeIdentity>
     private let outputTTYs: Set<OutputTTYIdentity>
@@ -549,6 +551,7 @@ package final class SpawnedProcessGroup: @unchecked Sendable {
             usleep(20000)
         }
 
+        self.abortWillEscalate?()
         processIdentities.formUnion(self.currentAbortProcessIdentities(ownsRoot: ownsRoot))
         for identity in processIdentities where TTYProcessTreeTerminator.isCurrent(identity) {
             processIdentities.formUnion(
@@ -691,7 +694,7 @@ package final class SpawnedProcessGroup: @unchecked Sendable {
             } while result == -1 && errno == EINTR
             termination.completion.resolve(result == pid ? Self.exitStatus(from: rawStatus) : 1)
         }
-        #if canImport(Darwin)
+        #if canImport(Darwin) || canImport(Musl)
         var thread: pthread_t?
         #else
         var thread = pthread_t()
@@ -713,7 +716,7 @@ package final class SpawnedProcessGroup: @unchecked Sendable {
             while waitpid(pid, nil, 0) == -1, errno == EINTR {}
             throw LaunchError.setupFailed("process waiter: \(String(cString: strerror(result)))")
         }
-        #if canImport(Darwin)
+        #if canImport(Darwin) || canImport(Musl)
         pthread_detach(thread!)
         #else
         pthread_detach(thread)
