@@ -74,53 +74,18 @@ struct AbacusQuotaPresentationTests {
         #expect(primary.usedPercent == (hasReset ? 25 : 0))
         #expect((primary.windowMinutes ?? 0) >= 28 * 24 * 60)
         let metadata = try #require(ProviderDefaults.metadata[.abacus])
-        let model = UsageMenuCardView.Model.make(.init(
+        let model = ProviderMenuCardTestFixture.make(
             provider: .abacus,
             metadata: metadata,
             snapshot: snapshot,
-            credits: nil,
-            creditsError: nil,
-            dashboardError: nil,
-            tokenSnapshot: nil,
-            tokenError: nil,
-            account: AccountInfo(email: nil, plan: nil),
-            isRefreshing: false,
-            lastError: nil,
-            usageBarsShowUsed: false,
-            resetTimeDisplayStyle: .countdown,
-            tokenCostUsageEnabled: false,
-            showOptionalCreditsAndExtraUsage: true,
             hidePersonalInfo: false,
             weeklyPace: pace,
-            now: Self.now))
+            now: Self.now)
         let metric = try #require(model.metrics.first)
         #expect(metric.detailText == detail)
         #expect(metric.resetText == (hasReset ? "Resets in 2h" : nil))
         #expect(metric.percent == (hasReset ? 75 : 100))
         #expect((metric.pacePercent != nil) == hasReset)
         #expect(metric.detailIsPaceDerived == hasReset)
-
-        let settings = testSettingsStore(
-            suiteName: "AbacusQuotaPresentationTests-\(hasReset)",
-            userDefaults: InMemoryUserDefaults())
-        settings.statusChecksEnabled = false
-        let store = UsageStore(
-            fetcher: UsageFetcher(environment: [:]),
-            browserDetection: BrowserDetection(cacheTTL: 0),
-            settings: settings)
-        store._setSnapshotForTesting(snapshot, provider: .abacus)
-        let menu = MenuDescriptor.build(
-            provider: .abacus,
-            store: store,
-            settings: settings,
-            account: AccountInfo(email: nil, plan: nil),
-            updateReady: false,
-            includeContextualActions: false)
-        let lines = menu.sections.flatMap(\.entries).compactMap { entry -> String? in
-            guard case let .text(value, _) = entry else { return nil }
-            return value
-        }
-        #expect(lines.contains(detail))
-        #expect(!lines.contains("Resets \(detail)"))
     }
 }

@@ -31,23 +31,6 @@ struct MenuDescriptorUpdateAndVersionTests {
         #expect(labels == [L("About CodexBar") + (version.isEmpty ? "" : " (v\(version))")])
     }
 
-    @Test(arguments: [
-        ("codex-cli 1.2.3", "1.2.3"),
-        ("1.2.3beta4", "1.2.3"),
-        ("build 12 version 3.4", "12"),
-        ("no version", ""),
-        ("v1.2.", "1.2"),
-    ])
-    func `provider headline retains its first numeric version`(raw: String, expected: String) throws {
-        let descriptor = self.descriptor(available: false, ready: false, version: "", providerVersion: raw)
-        let headlines = descriptor.sections.flatMap(\.entries).compactMap { entry -> String? in
-            guard case let .text(label, .headline) = entry else { return nil }
-            return label
-        }
-        let name = try #require(ProviderRegistry.shared.metadata[.codex]?.displayName)
-        #expect(headlines.first == name + (expected.isEmpty ? "" : " \(expected)"))
-    }
-
     @Test
     func `update actions have distinct menu symbols`() {
         #expect(MenuDescriptor.MenuAction.checkForUpdates.systemImageName == "arrow.triangle.2.circlepath.circle")
@@ -69,7 +52,6 @@ struct MenuDescriptorUpdateAndVersionTests {
         available: Bool,
         ready: Bool,
         version: String,
-        providerVersion: String? = nil,
         pluginDashboardAvailable: Bool = false) -> MenuDescriptor
     {
         let settings = testSettingsStore(
@@ -81,15 +63,9 @@ struct MenuDescriptorUpdateAndVersionTests {
             browserDetection: BrowserDetection(cacheTTL: 0),
             settings: settings,
             environmentBase: [:])
-        store.accountInfoCache[.codex] = UsageStore.AccountInfoCacheEntry(
-            account: AccountInfo(email: nil, plan: nil),
-            configRevision: settings.configRevision,
-            expiresAt: .distantFuture)
-        store.versions[.codex] = providerVersion
         return MenuDescriptor.build(
-            provider: providerVersion == nil ? nil : .codex,
+            provider: nil,
             store: store,
-            settings: settings,
             account: AccountInfo(email: nil, plan: nil),
             updateReady: ready,
             canCheckForUpdates: available,

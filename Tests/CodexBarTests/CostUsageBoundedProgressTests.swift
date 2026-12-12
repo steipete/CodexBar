@@ -503,111 +503,12 @@ struct CostUsageBoundedProgressTests {
         #expect(restoredPendingCache.codexScanCatchUpPending == true)
     }
 
-    @Test
-    func `bounded queue advances past a cached complete prefix`() throws {
+    @Test(arguments: [false, true])
+    func `bounded queue advances past a cached prefix and rescans an appended tail`(appendTail: Bool) throws {
         let env = try CostUsageTestEnvironment()
         defer { env.cleanup() }
         let day = try env.makeLocalNoon(year: 2026, month: 5, day: 10)
-        let corpusSize = CostUsageScanner.codexCatchUpScanCandidateLimit + 1
-        let fileURLs = try Self.writeSyntheticCorpus(env: env, day: day, fileCount: corpusSize)
-        let oldModificationDate = day.addingTimeInterval(-24 * 60 * 60)
-        for fileURL in fileURLs {
-            try FileManager.default.setAttributes(
-                [.modificationDate: oldModificationDate],
-                ofItemAtPath: fileURL.path)
-        }
-
-        var options = CostUsageScanner.Options(
-            codexSessionsRoot: env.codexSessionsRoot,
-            claudeProjectsRoots: nil,
-            cacheRoot: env.cacheRoot,
-            codexTraceDatabaseURL: env.root.appendingPathComponent("missing.sqlite"),
-            maxCodexSessionFileBytes: 0,
-            maxCodexScanBytesPerRefresh: 0)
-        options.refreshMinIntervalSeconds = 0
-        _ = CostUsageControlledClockScanner.loadDailyReport(
-            provider: .codex,
-            since: day,
-            until: day,
-            now: day,
-            options: options)
-
-        var pendingCache = CostUsageStoreAccess.read(cacheRoot: env.cacheRoot, home: env.codexStoreHome)
-        let incompleteFilename = try #require(fileURLs.last?.lastPathComponent)
-        let incompletePath = try #require(pendingCache.files.keys.first { $0.hasSuffix(incompleteFilename) })
-        pendingCache.files[incompletePath]?.codexScanComplete = false
-        pendingCache.codexActiveLookbackState = try Self.completedLookbackState(
-            cache: pendingCache,
-            options: options,
-            pendingFilePaths: fileURLs.map(\.path.resolvingTemporaryPath))
-        pendingCache.codexScanCatchUpPending = true
-        CostUsageStoreAccess.replace(cacheRoot: env.cacheRoot, home: env.codexStoreHome, cache: pendingCache)
-
-        options.maxCodexScanDurationPerRefresh = 60
-        let recorder = CostUsageScanner.CodexScanWorkRecorder()
-        options.codexScanWorkRecorderForTesting = recorder
-        _ = CostUsageControlledClockScanner.loadDailyReport(
-            provider: .codex,
-            since: day,
-            until: day,
-            now: day.addingTimeInterval(1),
-            options: options)
-
-        let firstMetrics = recorder.snapshot()
-        let firstCache = CostUsageStoreAccess.read(cacheRoot: env.cacheRoot, home: env.codexStoreHome)
-        #expect(firstMetrics.codexCandidateSelectionVisits == CostUsageScanner.codexCatchUpScanCandidateLimit)
-        #expect(firstMetrics.codexFileScanAttempts == CostUsageScanner.codexCatchUpScanCandidateLimit)
-        #expect(firstMetrics.codexProgressAccountingVisits == 0)
-        #expect(firstCache.codexActiveLookbackState?.pendingFilePaths == [incompletePath.resolvingTemporaryPath])
-        #expect(firstCache.files[incompletePath]?.codexScanComplete == false)
-        #expect(firstCache.codexScanCompletedFiles == corpusSize - 1)
-        #expect(firstCache.codexScanTotalFiles == corpusSize)
-        #expect(firstCache.codexScanInventoryPaths == nil)
-        #expect(firstCache.codexScanCatchUpPending == true)
-
-        let secondRecorder = CostUsageScanner.CodexScanWorkRecorder()
-        options.codexScanWorkRecorderForTesting = secondRecorder
-        _ = CostUsageControlledClockScanner.loadDailyReport(
-            provider: .codex,
-            since: day,
-            until: day,
-            now: day.addingTimeInterval(2),
-            options: options)
-        let secondMetrics = secondRecorder.snapshot()
-        let secondCache = CostUsageStoreAccess.read(cacheRoot: env.cacheRoot, home: env.codexStoreHome)
-        #expect(secondMetrics.codexCandidateSelectionVisits == 1)
-        #expect(secondMetrics.codexFileScanAttempts == 1)
-        #expect(secondMetrics.codexProgressAccountingVisits == 0)
-        #expect(secondCache.files[incompletePath]?.codexScanComplete == true)
-        #expect(secondCache.codexActiveLookbackState?.pendingFilePaths.isEmpty == true)
-        #expect(secondCache.codexScanCompletedFiles == corpusSize)
-        #expect(secondCache.codexScanTotalFiles == corpusSize)
-        #expect(secondCache.codexScanCatchUpPending == true)
-
-        let finalRecorder = CostUsageScanner.CodexScanWorkRecorder()
-        options.codexScanWorkRecorderForTesting = finalRecorder
-        _ = CostUsageControlledClockScanner.loadDailyReport(
-            provider: .codex,
-            since: day,
-            until: day,
-            now: day.addingTimeInterval(3),
-            options: options)
-        let finalCache = CostUsageStoreAccess.read(cacheRoot: env.cacheRoot, home: env.codexStoreHome)
-        #expect(finalRecorder.snapshot().codexCandidateSelectionVisits == 0)
-        #expect(finalRecorder.snapshot().codexFileScanAttempts == 0)
-        #expect(finalRecorder.snapshot().codexProgressAccountingVisits == corpusSize)
-        #expect(finalCache.codexActiveLookbackState == nil)
-        #expect(finalCache.codexScanCompletedFiles == corpusSize)
-        #expect(finalCache.codexScanTotalFiles == corpusSize)
-        #expect(finalCache.codexScanCatchUpPending == false)
-    }
-
-    @Test
-    func `bounded queue rescans an appended cached complete path outside the first slice`() throws {
-        let env = try CostUsageTestEnvironment()
-        defer { env.cleanup() }
-        let day = try env.makeLocalNoon(year: 2026, month: 5, day: 10)
-        let corpusSize = CostUsageScanner.codexCatchUpScanCandidateLimit + 2
+        let corpusSize = CostUsageScanner.codexCatchUpScanCandidateLimit + (appendTail ? 2 : 1)
         let fileURLs = try Self.writeSyntheticCorpus(env: env, day: day, fileCount: corpusSize)
         let oldModificationDate = day.addingTimeInterval(-24 * 60 * 60)
         for fileURL in fileURLs {
@@ -618,7 +519,7 @@ struct CostUsageBoundedProgressTests {
 
         var options = Self.boundedOptions(env: env)
         options.maxCodexScanDurationPerRefresh = nil
-        options.preferNewestCodexSessionsFirst = false
+        options.preferNewestCodexSessionsFirst = !appendTail
         _ = CostUsageControlledClockScanner.loadDailyReport(
             provider: .codex,
             since: day,
@@ -633,8 +534,10 @@ struct CostUsageBoundedProgressTests {
         let incompletePath = try #require(pendingCache.files.keys
             .first { $0.hasSuffix(incompleteURL.lastPathComponent) })
         let beforeTotals = try #require(pendingCache.files[appendedPath]?.lastCountedTotals)
-        #expect(beforeTotals.input == 100)
-        #expect(beforeTotals.cached == 20)
+        if appendTail {
+            #expect(beforeTotals.input == 100)
+            #expect(beforeTotals.cached == 20)
+        }
         pendingCache.files[incompletePath]?.codexScanComplete = false
         pendingCache.codexActiveLookbackState = try Self.completedLookbackState(
             cache: pendingCache,
@@ -657,18 +560,29 @@ struct CostUsageBoundedProgressTests {
         #expect(firstMetrics.codexCandidateSelectionVisits == CostUsageScanner.codexCatchUpScanCandidateLimit)
         #expect(firstMetrics.codexFileScanAttempts == CostUsageScanner.codexCatchUpScanCandidateLimit)
         #expect(firstMetrics.codexProgressAccountingVisits == 0)
-        #expect(firstCache.codexActiveLookbackState?.pendingFilePaths.count == 2)
+        if appendTail {
+            #expect(firstCache.codexActiveLookbackState?.pendingFilePaths.count == 2)
+        } else {
+            #expect(firstCache.codexActiveLookbackState?.pendingFilePaths == [incompletePath.resolvingTemporaryPath])
+            #expect(firstCache.files[incompletePath]?.codexScanComplete == false)
+            #expect(firstCache.codexScanCompletedFiles == corpusSize - 1)
+            #expect(firstCache.codexScanTotalFiles == corpusSize)
+            #expect(firstCache.codexScanInventoryPaths == nil)
+            #expect(firstCache.codexScanCatchUpPending == true)
+        }
 
-        let iso = env.isoString(for: day.addingTimeInterval(2))
-        let appendedLine = [
-            #"{"type":"event_msg","timestamp":"\#(iso)","payload":{"type":"token_count","info":"#,
-            #"{"total_token_usage":{"input_tokens":250,"cached_input_tokens":80,"output_tokens":30},"#,
-            #""model":"openai/gpt-5.2-codex"}}}"#,
-        ].joined()
-        let handle = try FileHandle(forWritingTo: appendedURL)
-        try handle.seekToEnd()
-        try handle.write(contentsOf: Data((appendedLine + "\n").utf8))
-        try handle.close()
+        if appendTail {
+            let iso = env.isoString(for: day.addingTimeInterval(2))
+            let appendedLine = [
+                #"{"type":"event_msg","timestamp":"\#(iso)","payload":{"type":"token_count","info":"#,
+                #"{"total_token_usage":{"input_tokens":250,"cached_input_tokens":80,"output_tokens":30},"#,
+                #""model":"openai/gpt-5.2-codex"}}}"#,
+            ].joined()
+            let handle = try FileHandle(forWritingTo: appendedURL)
+            try handle.seekToEnd()
+            try handle.write(contentsOf: Data((appendedLine + "\n").utf8))
+            try handle.close()
+        }
 
         let secondRecorder = CostUsageScanner.CodexScanWorkRecorder()
         options.codexScanWorkRecorderForTesting = secondRecorder
@@ -681,13 +595,15 @@ struct CostUsageBoundedProgressTests {
         let secondMetrics = secondRecorder.snapshot()
         let secondCache = CostUsageStoreAccess.read(cacheRoot: env.cacheRoot, home: env.codexStoreHome)
         let afterTotals = try #require(secondCache.files[appendedPath]?.lastCountedTotals)
-        #expect(secondMetrics.codexCandidateSelectionVisits == 2)
-        #expect(secondMetrics.codexFileScanAttempts == 2)
+        #expect(secondMetrics.codexCandidateSelectionVisits == (appendTail ? 2 : 1))
+        #expect(secondMetrics.codexFileScanAttempts == (appendTail ? 2 : 1))
         #expect(secondMetrics.codexProgressAccountingVisits == 0)
-        #expect(afterTotals.input == 250)
-        #expect(afterTotals.cached == 80)
-        #expect(afterTotals.output == 30)
-        #expect(afterTotals != beforeTotals)
+        if appendTail {
+            #expect(afterTotals.input == 250)
+            #expect(afterTotals.cached == 80)
+            #expect(afterTotals.output == 30)
+            #expect(afterTotals != beforeTotals)
+        }
         #expect(secondCache.files[incompletePath]?.codexScanComplete == true)
         #expect(secondCache.codexActiveLookbackState?.pendingFilePaths.isEmpty == true)
         #expect(secondCache.codexScanCompletedFiles == corpusSize)

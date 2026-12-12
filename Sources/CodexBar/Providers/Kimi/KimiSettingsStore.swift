@@ -14,7 +14,7 @@ extension SettingsStore {
             case .auto: .auto
             case .api: .api
             case .web: .web
-            case .cli, .oauth: .auto
+            case .cli, .oauth, .statusline: .auto
             }
             self.updateProviderConfig(provider: .kimi) { entry in
                 entry.source = source

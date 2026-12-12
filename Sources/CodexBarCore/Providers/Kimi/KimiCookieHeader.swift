@@ -31,34 +31,15 @@ public enum KimiCookieHeader {
             return nil
         }
 
-        if let token = self.extractKIMAuthToken(from: raw) {
+        if let token = CookieHeaderNormalizer.extractHeader(from: raw, patterns: [
+            #"(?i)kimi-auth=([A-Za-z0-9._\-+=/]+)"#,
+            #"(?i)kimi-auth:\s*([A-Za-z0-9._\-+=/]+)"#,
+        ]) {
             return KimiCookieOverride(token: token)
         }
 
         if raw.hasPrefix("eyJ"), raw.split(separator: ".").count == 3 {
             return KimiCookieOverride(token: raw)
-        }
-
-        return nil
-    }
-
-    private static func extractKIMAuthToken(from raw: String) -> String? {
-        let patterns = [
-            #"(?i)kimi-auth=([A-Za-z0-9._\-+=/]+)"#,
-            #"(?i)kimi-auth:\s*([A-Za-z0-9._\-+=/]+)"#,
-        ]
-
-        for pattern in patterns {
-            guard let regex = try? NSRegularExpression(pattern: pattern, options: []) else { continue }
-            let range = NSRange(raw.startIndex..<raw.endIndex, in: raw)
-            guard let match = regex.firstMatch(in: raw, options: [], range: range),
-                  match.numberOfRanges >= 2,
-                  let captureRange = Range(match.range(at: 1), in: raw)
-            else {
-                continue
-            }
-            let token = String(raw[captureRange]).trimmingCharacters(in: .whitespacesAndNewlines)
-            if !token.isEmpty { return token }
         }
 
         return nil

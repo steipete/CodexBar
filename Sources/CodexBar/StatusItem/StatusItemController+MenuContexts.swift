@@ -20,7 +20,7 @@ extension StatusItemController {
     }
 
     struct MenuRebuildContext {
-        let enabledProviders: [UsageProvider]
+        let switcherProviderIDs: [ProviderInstanceID]
         let includesOverview: Bool
         let switcherSelection: ProviderSwitcherSelection?
         let currentProvider: UsageProvider

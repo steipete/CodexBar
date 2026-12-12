@@ -379,7 +379,7 @@ and notification windows; sound, on-screen alerts and threshold markers; pace vi
 and tick appearance; usage/reset display; local cost display, comparisons and summary style; privacy,
 blink/confetti effects, highest-usage selection, optional credits/extra usage, changelog links, currency
 and alphabetical provider sorting. JSON keys match the `SyncedPreferences` fields. It additionally includes
-`limitResetNotificationsEnabled`, `upcomingResetNotificationsEnabled`, `mergeIcons`, `mergeIconsStacked`, `switcherShowsIcons`,
+`limitResetNotificationsEnabled`, `upcomingResetNotificationsEnabled`, `mergeIcons`, `mergedIconDisplayStyle`, `switcherShowsIcons`,
 `mergedOverviewLayout`,
 `mergedOverviewSelectedProviders`, and `switcherShortcuts`. An overview selection is applied intentionally
 to the receiving Mac's active providers, including an empty selection. `weeklyProgressWorkDays: null`
@@ -391,6 +391,7 @@ debug settings, and consent are excluded. Import does not enable activity-scan c
 iCloud projection syncs onward; reset and upcoming-reset notifications, the additional menu settings, and switcher
 shortcuts stay local
 unless explicitly exported and imported. Import does not modify `config.json` or iCloud's remote-update suppression.
+The Weekly reset sort option stays on this Mac and is not included in portable preferences.
 
 ### Menu bar controls
 
@@ -417,6 +418,8 @@ The layout editor includes an optional **Tokens / min** value token (for example
 
 Switching from **Icon & percent** back to **Meters** or **Critters** redraws the selected style immediately, even when usage has not changed.
 
+With **Merge icons** and **Icon & percent**, select **2×2** under **Combined icon** to display the first four enabled built-in providers in display order. The first two fill the left column from top to bottom. The third starts the right column, and the fourth sits beneath it. Clicking the icon opens the full merged menu.
+
 Custom two-line layouts show a single leading provider icon at full size beside both text rows, including when colored by provider. Merged-provider rows, multiple icons, icon-only rows, and high-contrast mode retain inline icons.
 An empty secondary meter keeps the same height and position as a populated meter. The compact lower lane is reserved for layouts showing a taller credits meter.
 
@@ -436,6 +439,12 @@ In **Settings → Menu Bar**, inactive combined-icon controls use dimmed labels.
 The open menu's persistent **Refresh** row uses a text label aligned with the other actions, without a decorative icon. Click the row, press **⌘R**, or use its VoiceOver button action to refresh.
 
 ### Provider switcher shortcuts
+
+**Settings → General → Cycle provider** records an optional global shortcut, unset by default. With **Merge Icons**
+and **Current selection**, each press advances the collapsed icon to the next enabled provider in configured order
+and wraps after the last. Overview is never a stop; cycling starts from the provider currently shown in the icon.
+The menu stays closed and the focused app keeps focus. The shortcut does nothing with an open merged menu, stacked
+or separate icons, **Highest usage**, or **Frontmost provider app**. Clear the recorder to disable it.
 
 **Settings → General → Provider Switcher Shortcuts…** edits the same mapping as `switcherShortcuts` above.
 Defaults are `left`/`right` for `previous`/`next` and `cmd+1` through `cmd+9` for `select1` through `select9`.

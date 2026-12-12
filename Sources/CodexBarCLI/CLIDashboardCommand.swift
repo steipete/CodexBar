@@ -250,8 +250,7 @@ extension CodexBarCLI {
                     startedAt: startedAt,
                     requestTimeout: timeout),
                 providerOperations: providerOperations,
-                includeAllCodexAccounts: false,
-                persistCLISessions: false),
+                includeAllCodexAccounts: false),
             costCollection: ServeCostCollectionContext(
                 configFingerprint: configSnapshot.cacheToken,
                 providerTimeout: providerTimeout,
@@ -425,7 +424,6 @@ extension CodexBarCLI {
     {
         await providerOperations.shutdown()
         await costOperations.shutdown()
-        await ProviderCLISessionLifecycle.shutdownPersistentSessions()
         TTYCommandRunner.terminateActiveProcessesForAppShutdown()
     }
 }

@@ -1,6 +1,4 @@
-import AppKit
 import Foundation
-import SwiftUI
 import Testing
 @testable import CodexBar
 @testable import CodexBarCore
@@ -33,14 +31,27 @@ struct ClaudeSwapSettingsPlacementTests {
     }
 
     @Test
+    func `source picker is not one of the standalone pickers`() throws {
+        let fixture = try ProviderSettingsDescriptorTests()
+            .makeSettingsFixture(suite: "ProviderSettingsDescriptorTests-claude-swap-source-placement")
+        fixture.settings.claudeSwapEnabled = true
+        let context = fixture.settingsContext(provider: .claude)
+        let pickerIDs = ClaudeProviderImplementation().settingsPickers(context: context).map(\.id)
+        #expect(!pickerIDs.contains("claude-swap-source"))
+    }
+
+    @Test
     func `source picker appears with the integration and switches to tcr`() throws {
         let fixture = try ProviderSettingsDescriptorTests()
             .makeSettingsFixture(suite: "ProviderSettingsDescriptorTests-claude-swap-source")
         let context = fixture.settingsContext(provider: .claude)
         let implementation = ClaudeProviderImplementation()
-        let picker = try #require(implementation.settingsPickers(context: context).first {
-            $0.id == "claude-swap-source"
-        })
+        let toggles = implementation.settingsToggles(context: context)
+        let toggle = try #require(toggles.first { $0.id == "claude-swap-accounts" })
+        #expect(toggle.inlinePickers.map(\.id) == ["claude-swap-source"])
+        let otherPickersAreEmpty = toggles.filter { $0.id != toggle.id }.allSatisfy(\.inlinePickers.isEmpty)
+        #expect(otherPickersAreEmpty)
+        let picker = try #require(toggle.inlinePickers.first)
         #expect(picker.options.map(\.id) == ["claude-swap", "tcr"])
         #expect(picker.isVisible?() == false)
         #expect(picker.binding.wrappedValue == "claude-swap")
@@ -97,32 +108,5 @@ struct ClaudeSwapSettingsPlacementTests {
         #expect(toggle.statusText?() == "Set the tcr executable path below.")
         let setupText = [toggle.subtitle, field.title, field.subtitle, field.placeholder ?? "", toggle.statusText?()]
         #expect(!setupText.contains { $0?.contains("cswap") == true })
-    }
-
-    @Test
-    func `render synthetic claude swap settings proof`() throws {
-        guard let directory = ProcessInfo.processInfo.environment["CODEXBAR_CLAUDE_PRESENTATION_PROOF_DIR"] else {
-            return
-        }
-        let fixture = try ProviderSettingsDescriptorTests()
-            .makeSettingsFixture(suite: "ProviderSettingsDescriptorTests-claude-swap-proof")
-        fixture.settings.claudeSwapEnabled = true
-        let context = fixture.settingsContext(provider: .claude)
-        let implementation = ClaudeProviderImplementation()
-        let fields = implementation.settingsFields(context: context).filter { $0.id == "claude-swap-executable-path" }
-        let toggles = implementation.settingsToggles(context: context).filter { $0.id == "claude-swap-accounts" }
-        let hosting = NSHostingView(rootView: Form {
-            ForEach(fields) { ProviderSettingsFieldRowView(field: $0) }
-            Section("Options") {
-                ForEach(toggles) { ProviderSettingsToggleRowView(toggle: $0) }
-            }
-        }
-        .formStyle(.grouped)
-        .frame(width: 600, height: 360)
-        .environment(\.locale, Locale(identifier: "en"))
-        .preferredColorScheme(.light))
-        hosting.appearance = NSAppearance(named: .aqua)
-        let png = try #require(MenuLayoutScreenshotRenderTests.pngDataWithWindow(hosting: hosting))
-        try png.write(to: URL(fileURLWithPath: directory).appendingPathComponent("settings.png"))
     }
 }
