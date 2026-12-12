@@ -49,8 +49,22 @@ extension StatusItemController {
         for provider: UsageProvider,
         snapshot: UsageSnapshot?,
         showUsed: Bool,
-        preference: MenuBarMetricPreference = .automatic) -> Double?
+        preference: MenuBarMetricPreference = .automatic,
+        percentWindowPreference: MenuBarPercentWindowPreference? = nil) -> Double?
     {
+        let descriptor = ProviderDescriptorRegistry.descriptor(for: provider)
+        // Shared layouts can carry another provider's named allowance.
+        if case let .extra(id) = percentWindowPreference,
+           descriptor.menuBarMetrics.namedExtras[id] != nil || MenuBarLayoutNamedExtra.isDynamicAntigravityQuota(
+               id: id, provider: provider)
+        {
+            guard let named = MenuBarLayoutNamedExtra.projectedWindows(provider: provider, snapshot: snapshot)
+                .first(where: { $0.id == id }),
+                named.usageKnown, named.window.usedPercent.isFinite, !named.window.isSyntheticPlaceholder
+            else { return nil }
+            let used = min(100, max(0, named.window.usedPercent))
+            return showUsed ? used : 100 - used
+        }
         let metric = preference == .automatic || preference == .monthlyPlan
             ? MenuBarMetricWindowResolver.rateWindow(
                 preference: preference,
@@ -58,7 +72,7 @@ extension StatusItemController {
                 snapshot: snapshot,
                 supportsAverage: false)
             : nil
-        let presentation = ProviderDescriptorRegistry.descriptor(for: provider).presentation
+        let presentation = descriptor.presentation
         let window: RateWindow? = if preference == .monthlyPlan {
             metric
         } else if provider == .mistral {

@@ -119,33 +119,3 @@ struct KimiMonthlyBlockingTests {
             now: self.now))
     }
 }
-
-@MainActor
-final class KimiMonthlyBlockingProofTests: XCTestCase {
-    func test_syntheticBlockedWindows() throws {
-        guard let path = ProcessInfo.processInfo.environment["CODEXBAR_KIMI_BLOCKING_PROOF_DIR"] else {
-            throw XCTSkip("Set CODEXBAR_KIMI_BLOCKING_PROOF_DIR for synthetic offscreen rendering")
-        }
-        let model = try KimiMonthlyBlockingTests.model(KimiMonthlyBlockingTests.snapshot(ratio: 1))
-        let view = VStack(alignment: .leading, spacing: 16) {
-            Text("Kimi Code · Synthetic monthly limit").font(.headline)
-            ForEach(model.metrics) { metric in
-                MetricRow(metric: metric, layoutMetric: metric, title: metric.title, progressColor: model.progressColor)
-            }
-        }
-        .padding(20)
-        .frame(width: 500, height: 400, alignment: .topLeading)
-        .background(Color(NSColor.windowBackgroundColor))
-        let hosting = NSHostingView(rootView: view)
-        hosting.frame = NSRect(x: 0, y: 0, width: 500, height: 400)
-        hosting.appearance = NSAppearance(named: .aqua)
-        hosting.layoutSubtreeIfNeeded()
-        RunLoop.main.run(until: Date().addingTimeInterval(0.15))
-        let bitmap = try XCTUnwrap(hosting.bitmapImageRepForCachingDisplay(in: hosting.bounds))
-        hosting.cacheDisplay(in: hosting.bounds, to: bitmap)
-        let data = try XCTUnwrap(bitmap.representation(using: .png, properties: [:]))
-        let output = URL(fileURLWithPath: path, isDirectory: true)
-        try FileManager.default.createDirectory(at: output, withIntermediateDirectories: true)
-        try data.write(to: output.appendingPathComponent("kimi-monthly.png"))
-    }
-}
