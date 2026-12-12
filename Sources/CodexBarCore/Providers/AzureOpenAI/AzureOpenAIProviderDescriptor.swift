@@ -88,22 +88,15 @@ struct AzureOpenAIAPIFetchStrategy: ProviderFetchStrategy {
     let id: String = "azureopenai.api"
     let kind: ProviderFetchKind = .apiToken
 
-    func isAvailable(_ context: ProviderFetchContext) async -> Bool {
-        _ = context
-        // Keep the strategy available so missing partial configuration surfaces
-        // as a precise settings error instead of a generic no-strategy failure.
-        return true
-    }
-
     func fetch(_ context: ProviderFetchContext) async throws -> ProviderFetchResult {
-        guard let apiKey = Self.resolveAPIKey(environment: context.env) else {
+        guard let apiKey = ProviderTokenResolver.token(for: .azureopenai, environment: context.env) else {
             throw AzureOpenAIUsageError.missingAPIKey
         }
         try AzureOpenAISettingsReader.validateEndpointOverrides(environment: context.env)
-        guard let endpoint = Self.resolveEndpoint(environment: context.env) else {
+        guard let endpoint = AzureOpenAISettingsReader.endpoint(environment: context.env) else {
             throw AzureOpenAIUsageError.missingEndpoint
         }
-        guard let deploymentName = Self.resolveDeploymentName(environment: context.env) else {
+        guard let deploymentName = AzureOpenAISettingsReader.deploymentName(environment: context.env) else {
             throw AzureOpenAIUsageError.missingDeploymentName
         }
 
@@ -115,22 +108,6 @@ struct AzureOpenAIAPIFetchStrategy: ProviderFetchStrategy {
         return self.makeResult(
             usage: usage.toUsageSnapshot(),
             sourceLabel: "deployment")
-    }
-
-    func shouldFallback(on _: Error, context _: ProviderFetchContext) -> Bool {
-        false
-    }
-
-    private static func resolveAPIKey(environment: [String: String]) -> String? {
-        ProviderTokenResolver.token(for: .azureopenai, environment: environment)
-    }
-
-    private static func resolveEndpoint(environment: [String: String]) -> URL? {
-        AzureOpenAISettingsReader.endpoint(environment: environment)
-    }
-
-    private static func resolveDeploymentName(environment: [String: String]) -> String? {
-        AzureOpenAISettingsReader.deploymentName(environment: environment)
     }
 }
 

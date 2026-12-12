@@ -21,11 +21,7 @@ extension HistoricalUsagePaceTests {
             usageBreakdown: Self.syntheticBreakdown(endingAt: snapshotNow, days: 35, dailyCredits: 10),
             creditsPurchaseURL: nil,
             primaryLimit: nil,
-            secondaryLimit: RateWindow(
-                usedPercent: 50,
-                windowMinutes: 10080,
-                resetsAt: snapshotNow.addingTimeInterval(2 * 24 * 60 * 60),
-                resetDescription: nil),
+            secondaryLimit: paceWindow(50, minutes: 10080, resetsAt: snapshotNow.addingTimeInterval(2 * 24 * 60 * 60)),
             creditsRemaining: nil,
             accountPlan: nil,
             updatedAt: snapshotNow)
@@ -60,11 +56,7 @@ extension HistoricalUsagePaceTests {
             usageBreakdown: Self.syntheticBreakdown(endingAt: snapshotNow, days: 35, dailyCredits: 10),
             creditsPurchaseURL: nil,
             primaryLimit: nil,
-            secondaryLimit: RateWindow(
-                usedPercent: 50,
-                windowMinutes: 10080,
-                resetsAt: snapshotNow.addingTimeInterval(2 * 24 * 60 * 60),
-                resetDescription: nil),
+            secondaryLimit: paceWindow(50, minutes: 10080, resetsAt: snapshotNow.addingTimeInterval(2 * 24 * 60 * 60)),
             creditsRemaining: nil,
             accountPlan: nil,
             updatedAt: snapshotNow)
@@ -93,11 +85,7 @@ extension HistoricalUsagePaceTests {
         let snapshotNow = Date(timeIntervalSince1970: 1_770_000_000)
         let staleSnapshot = UsageSnapshot(
             primary: nil,
-            secondary: RateWindow(
-                usedPercent: 5,
-                windowMinutes: 10080,
-                resetsAt: snapshotNow.addingTimeInterval(2 * 24 * 60 * 60),
-                resetDescription: nil),
+            secondary: paceWindow(5, minutes: 10080, resetsAt: snapshotNow.addingTimeInterval(2 * 24 * 60 * 60)),
             tertiary: nil,
             providerCost: nil,
             updatedAt: snapshotNow.addingTimeInterval(-30 * 60),
@@ -112,11 +100,7 @@ extension HistoricalUsagePaceTests {
             usageBreakdown: Self.syntheticBreakdown(endingAt: snapshotNow, days: 35, dailyCredits: 10),
             creditsPurchaseURL: nil,
             primaryLimit: nil,
-            secondaryLimit: RateWindow(
-                usedPercent: 50,
-                windowMinutes: 10080,
-                resetsAt: snapshotNow.addingTimeInterval(2 * 24 * 60 * 60),
-                resetDescription: nil),
+            secondaryLimit: paceWindow(50, minutes: 10080, resetsAt: snapshotNow.addingTimeInterval(2 * 24 * 60 * 60)),
             creditsRemaining: nil,
             accountPlan: nil,
             updatedAt: snapshotNow)
@@ -148,11 +132,7 @@ extension HistoricalUsagePaceTests {
 
         let snapshotNow = Date(timeIntervalSince1970: 1_770_000_000)
         let seededSnapshot = UsageSnapshot(
-            primary: RateWindow(
-                usedPercent: 22,
-                windowMinutes: 300,
-                resetsAt: snapshotNow.addingTimeInterval(2 * 60 * 60),
-                resetDescription: nil),
+            primary: paceWindow(22, minutes: 300, resetsAt: snapshotNow.addingTimeInterval(2 * 60 * 60)),
             secondary: nil,
             tertiary: nil,
             updatedAt: snapshotNow,
@@ -166,11 +146,7 @@ extension HistoricalUsagePaceTests {
             dailyBreakdown: [],
             usageBreakdown: Self.syntheticBreakdown(endingAt: snapshotNow, days: 35, dailyCredits: 10),
             creditsPurchaseURL: nil,
-            primaryLimit: RateWindow(
-                usedPercent: 50,
-                windowMinutes: 10080,
-                resetsAt: snapshotNow.addingTimeInterval(2 * 24 * 60 * 60),
-                resetDescription: nil),
+            primaryLimit: paceWindow(50, minutes: 10080, resetsAt: snapshotNow.addingTimeInterval(2 * 24 * 60 * 60)),
             secondaryLimit: nil,
             creditsRemaining: nil,
             accountPlan: nil,
@@ -219,11 +195,7 @@ extension HistoricalUsagePaceTests {
             usageBreakdown: Self.syntheticBreakdown(endingAt: snapshotNow, days: 35, dailyCredits: 10),
             creditsPurchaseURL: nil,
             primaryLimit: nil,
-            secondaryLimit: RateWindow(
-                usedPercent: 50,
-                windowMinutes: 10080,
-                resetsAt: snapshotNow.addingTimeInterval(2 * 24 * 60 * 60),
-                resetDescription: nil),
+            secondaryLimit: paceWindow(50, minutes: 10080, resetsAt: snapshotNow.addingTimeInterval(2 * 24 * 60 * 60)),
             creditsRemaining: nil,
             accountPlan: nil,
             updatedAt: snapshotNow)
@@ -258,11 +230,7 @@ extension HistoricalUsagePaceTests {
         let windowMinutes = 10080
         let duration = TimeInterval(windowMinutes) * 60
         let currentResetsAt = now.addingTimeInterval(duration / 2)
-        let window = RateWindow(
-            usedPercent: 50,
-            windowMinutes: windowMinutes,
-            resetsAt: currentResetsAt,
-            resetDescription: nil)
+        let window = paceWindow(50, minutes: windowMinutes, resetsAt: currentResetsAt)
 
         let weeks = (0..<4).map { index in
             HistoricalWeekProfile(
@@ -321,11 +289,7 @@ extension HistoricalUsagePaceTests {
         store._cancelPlanUtilizationHistoryLoadForTesting()
 
         let now = Date(timeIntervalSince1970: 0)
-        let window = RateWindow(
-            usedPercent: 50,
-            windowMinutes: 10080,
-            resetsAt: now.addingTimeInterval(4 * 24 * 60 * 60),
-            resetDescription: nil)
+        let window = paceWindow(50, minutes: 10080, resetsAt: now.addingTimeInterval(4 * 24 * 60 * 60))
 
         let twoWeeksDataset = CodexHistoricalDataset(weeks: [
             HistoricalWeekProfile(
@@ -361,11 +325,7 @@ extension HistoricalUsagePaceTests {
         let now = Date(timeIntervalSince1970: 0)
         let duration = TimeInterval(10080 * 60)
         let resetsAt = now.addingTimeInterval(duration / 2)
-        let window = RateWindow(
-            usedPercent: 60,
-            windowMinutes: 10080,
-            resetsAt: resetsAt,
-            resetDescription: nil)
+        let window = paceWindow(60, minutes: 10080, resetsAt: resetsAt)
         let dataset = CodexHistoricalDataset(weeks: (0..<5).map { index in
             HistoricalWeekProfile(
                 resetsAt: resetsAt.addingTimeInterval(-duration * Double(index + 1)),
@@ -420,11 +380,7 @@ extension HistoricalUsagePaceTests {
             month: 6,
             day: 11)))
         let duration = TimeInterval(10080 * 60)
-        let window = RateWindow(
-            usedPercent: 60,
-            windowMinutes: 10080,
-            resetsAt: resetsAt,
-            resetDescription: nil)
+        let window = paceWindow(60, minutes: 10080, resetsAt: resetsAt)
         let weeks = (0..<5).map { index in
             HistoricalWeekProfile(
                 resetsAt: resetsAt.addingTimeInterval(-duration * Double(index + 1)),
@@ -469,11 +425,7 @@ extension HistoricalUsagePaceTests {
             historyFileURL: Self.makeTempURL())
 
         let now = Date(timeIntervalSince1970: 0)
-        let window = RateWindow(
-            usedPercent: 40,
-            windowMinutes: 10080,
-            resetsAt: now.addingTimeInterval(4 * 24 * 60 * 60),
-            resetDescription: nil)
+        let window = paceWindow(40, minutes: 10080, resetsAt: now.addingTimeInterval(4 * 24 * 60 * 60))
 
         let pace = store.weeklyPace(provider: .zai, window: window, dataConfidence: .unknown, now: now)
 
@@ -491,22 +443,10 @@ extension HistoricalUsagePaceTests {
 
         let now = Date(timeIntervalSince1970: 0)
         // 3 of 7 days elapsed => 42.86% expected. 60% used runs ahead of it, 30% runs behind.
-        let deficit = RateWindow(
-            usedPercent: 60,
-            windowMinutes: 10080,
-            resetsAt: now.addingTimeInterval(4 * 24 * 60 * 60),
-            resetDescription: nil)
-        let reserve = RateWindow(
-            usedPercent: 30,
-            windowMinutes: 10080,
-            resetsAt: now.addingTimeInterval(4 * 24 * 60 * 60),
-            resetDescription: nil)
+        let deficit = paceWindow(60, minutes: 10080, resetsAt: now.addingTimeInterval(4 * 24 * 60 * 60))
+        let reserve = paceWindow(30, minutes: 10080, resetsAt: now.addingTimeInterval(4 * 24 * 60 * 60))
         // Barely into the window: below even the 1% menu-token floor, so pace stays unavailable.
-        let tooEarly = RateWindow(
-            usedPercent: 1,
-            windowMinutes: 10080,
-            resetsAt: now.addingTimeInterval(7 * 24 * 60 * 60 - 60 * 60),
-            resetDescription: nil)
+        let tooEarly = paceWindow(1, minutes: 10080, resetsAt: now.addingTimeInterval(7 * 24 * 60 * 60 - 60 * 60))
 
         #expect(store
             .menuBarLayoutPaceText(provider: .zai, window: deficit, dataConfidence: .unknown, now: now) == "+17%")
@@ -528,11 +468,10 @@ extension HistoricalUsagePaceTests {
         let now = Date(timeIntervalSince1970: 0)
         // 4 of 168 hours elapsed => 2.38% expected usage, inside the 1-3% band where the menu-bar
         // token still shows pace but the menu card keeps the 3% floor.
-        let barelyIntoWindow = RateWindow(
-            usedPercent: 5,
-            windowMinutes: 10080,
-            resetsAt: now.addingTimeInterval(7 * 24 * 60 * 60 - 4 * 60 * 60),
-            resetDescription: nil)
+        let barelyIntoWindow = paceWindow(
+            5,
+            minutes: 10080,
+            resetsAt: now.addingTimeInterval(7 * 24 * 60 * 60 - 4 * 60 * 60))
 
         #expect(store.menuBarLayoutPaceText(
             provider: .zai,
@@ -569,11 +508,7 @@ extension HistoricalUsagePaceTests {
         let windowMinutes = 10080
         let duration = TimeInterval(windowMinutes) * 60
         let resetsAt = now.addingTimeInterval(duration - 4 * 60 * 60)
-        let window = RateWindow(
-            usedPercent: 5,
-            windowMinutes: windowMinutes,
-            resetsAt: resetsAt,
-            resetDescription: nil)
+        let window = paceWindow(5, minutes: windowMinutes, resetsAt: resetsAt)
         let flatEarlyCurve = (0..<CodexHistoricalDataset.gridPointCount).map { index in
             let progress = Double(index) / Double(CodexHistoricalDataset.gridPointCount - 1)
             return progress < 0.1 ? 0 : ((progress - 0.1) / 0.9) * 100
@@ -626,11 +561,7 @@ extension HistoricalUsagePaceTests {
             year: 2026,
             month: 3,
             day: 1)))
-        let window = RateWindow(
-            usedPercent: 5,
-            windowMinutes: 30 * 24 * 60,
-            resetsAt: resetsAt,
-            resetDescription: nil)
+        let window = paceWindow(5, minutes: 30 * 24 * 60, resetsAt: resetsAt)
 
         let pace = try #require(
             store.weeklyPace(
@@ -652,16 +583,8 @@ extension HistoricalUsagePaceTests {
         // Session window 2 minutes in of 120: 1.67% expected. Weekly window 4 hours in of 7 days:
         // 2.38% expected, inside the 1-3% band that only the weekly token may open early.
         let snapshot = UsageSnapshot(
-            primary: RateWindow(
-                usedPercent: 5,
-                windowMinutes: 120,
-                resetsAt: now.addingTimeInterval(118 * 60),
-                resetDescription: nil),
-            secondary: RateWindow(
-                usedPercent: 5,
-                windowMinutes: 10080,
-                resetsAt: now.addingTimeInterval(7 * 24 * 60 * 60 - 4 * 60 * 60),
-                resetDescription: nil),
+            primary: paceWindow(5, minutes: 120, resetsAt: now.addingTimeInterval(118 * 60)),
+            secondary: paceWindow(5, minutes: 10080, resetsAt: now.addingTimeInterval(7 * 24 * 60 * 60 - 4 * 60 * 60)),
             updatedAt: now)
 
         store._setSnapshotForTesting(snapshot, provider: .zai)
@@ -702,11 +625,7 @@ extension HistoricalUsagePaceTests {
             year: 2026,
             month: 6,
             day: 11)))
-        let window = RateWindow(
-            usedPercent: 60,
-            windowMinutes: 10080,
-            resetsAt: resetsAt,
-            resetDescription: nil)
+        let window = paceWindow(60, minutes: 10080, resetsAt: resetsAt)
 
         let pace = try #require(store.weeklyPace(provider: .zai, window: window, dataConfidence: .unknown, now: now))
 
@@ -723,11 +642,7 @@ extension HistoricalUsagePaceTests {
             historyFileURL: Self.makeTempURL())
 
         let now = Date(timeIntervalSince1970: 0)
-        let window = RateWindow(
-            usedPercent: 40,
-            windowMinutes: nil,
-            resetsAt: now.addingTimeInterval(4 * 24 * 60 * 60),
-            resetDescription: nil)
+        let window = paceWindow(40, minutes: nil, resetsAt: now.addingTimeInterval(4 * 24 * 60 * 60))
 
         let pace = store.weeklyPace(provider: .factory, window: window, dataConfidence: .unknown, now: now)
 

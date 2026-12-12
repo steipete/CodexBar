@@ -1,9 +1,9 @@
 import Foundation
+import Testing
+@testable import CodexBarCore
 #if canImport(FoundationNetworking)
 import FoundationNetworking
 #endif
-import Testing
-@testable import CodexBarCore
 
 /// Plugin-engine coverage for the bundled Raycast credits script.
 struct RaycastPluginTests {
@@ -132,7 +132,7 @@ struct RaycastPluginTests {
                 #expect(request.value(forHTTPHeaderField: "Referer") == "https://www.raycast.com/settings")
                 #expect(request.value(forHTTPHeaderField: "User-Agent")?.contains("Chrome/") == true)
                 #expect(request.timeoutInterval == 22)
-                return try Self.response(request, body: Self.credits)
+                return try BundledPluginTestSupport.response(request, body: Self.credits)
             })
         _ = try await runtime.fetchUsage(
             settings: ["webTimeoutSeconds": "22"],
@@ -220,13 +220,20 @@ struct RaycastPluginTests {
 
     @Test(arguments: BundledPluginTestSupport.engines)
     func `rejected candidates advance within the same refresh`(engine: ProviderPluginEngineKind) async throws {
-        let sessions = SessionTrace(headers: ["csrf_token=only", "__raycast_session=rejected-fixture-session", Self.fixtureCookie])
+        let sessions = SessionTrace(headers: [
+            "csrf_token=only",
+            "__raycast_session=rejected-fixture-session",
+            Self.fixtureCookie,
+        ])
         let runtime = try BundledPluginTestSupport.runtime(
             "raycast", engine: engine,
             transport: ProviderHTTPTransportHandler { request in
                 let header = request.value(forHTTPHeaderField: "Cookie") ?? ""
                 sessions.request(header)
-                return try Self.response(request, body: Self.credits, status: header.contains("rejected-fixture-session") ? 401 : 200)
+                return try BundledPluginTestSupport.response(
+                    request,
+                    body: Self.credits,
+                    status: header.contains("rejected-fixture-session") ? 401 : 200)
             })
         let usage = try await runtime.fetchUsage(
             cookieSessionResolver: { domain, _ in
@@ -251,7 +258,7 @@ struct RaycastPluginTests {
             "raycast", engine: engine,
             transport: ProviderHTTPTransportHandler { request in
                 sessions.request(request.value(forHTTPHeaderField: "Cookie") ?? "")
-                return try Self.response(request, body: "{}", status: 401)
+                return try BundledPluginTestSupport.response(request, body: "{}", status: 401)
             })
         await Self.expectFailure(source == .off ? .missingCredential : .authenticationExpired) {
             _ = try await runtime.fetchUsage(
@@ -272,7 +279,7 @@ struct RaycastPluginTests {
             "raycast", engine: engine,
             transport: ProviderHTTPTransportHandler { request in
                 sessions.request(request.value(forHTTPHeaderField: "Cookie") ?? "")
-                return try Self.response(request, body: "invalid JSON", status: status)
+                return try BundledPluginTestSupport.response(request, body: "invalid JSON", status: status)
             })
         let expected: ProviderFetchClassifiedError.Kind = switch status {
         case 403: .permissionDenied
@@ -335,7 +342,7 @@ struct RaycastPluginTests {
             "raycast",
             engine: engine,
             transport: ProviderHTTPTransportHandler { request in
-                try Self.response(request, body: body, status: status)
+                try BundledPluginTestSupport.response(request, body: body, status: status)
             })
         return try await runtime.fetchUsage(cookieResolver: Self.cookieResolver)
     }
@@ -369,18 +376,5 @@ struct RaycastPluginTests {
         let plain = ISO8601DateFormatter()
         plain.formatOptions = [.withInternetDateTime]
         return plain.date(from: raw)
-    }
-
-    private static func response(
-        _ request: URLRequest,
-        body: String,
-        status: Int = 200) throws -> (Data, URLResponse)
-    {
-        let response = try #require(HTTPURLResponse(
-            url: request.url!,
-            statusCode: status,
-            httpVersion: nil,
-            headerFields: ["Content-Type": "application/json"]))
-        return (Data(body.utf8), response)
     }
 }

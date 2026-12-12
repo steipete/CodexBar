@@ -11,33 +11,12 @@ final class UserPluginCardPresentationTests: XCTestCase {
         defer { try? FileManager.default.removeItem(at: fixture.root) }
         let plugin = try Self.plugin(fixture: fixture)
         try Self.withLanguage("zh-Hans") {
-            let hosting = Self.hosting(plugin: plugin, language: "zh-Hans", dark: false)
+            let hosting = Self.hosting(plugin: plugin, language: "zh-Hans")
             _ = try XCTUnwrap(MenuLayoutScreenshotRenderTests.pngDataWithWindow(hosting: hosting))
             let text = MenuLayoutScreenshotRenderTests.accessibilityText(hosting)
             XCTAssertTrue(text.contains(plugin.manifest.name), text)
             XCTAssertFalse(text.contains(plugin.fileURL.lastPathComponent), text)
             XCTAssertTrue(text.contains(L("Plan")), text)
-        }
-    }
-
-    func test_renderSyntheticCards() throws {
-        guard let path = ProcessInfo.processInfo.environment["CODEXBAR_PLUGIN_CARD_SCREENSHOT_DIR"] else {
-            throw XCTSkip("Set CODEXBAR_PLUGIN_CARD_SCREENSHOT_DIR to render synthetic plugin cards.")
-        }
-        let directory = URL(fileURLWithPath: path, isDirectory: true)
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        let fixture = try UserProviderPluginTests.Fixture()
-        defer { try? FileManager.default.removeItem(at: fixture.root) }
-        let plugin = try Self.plugin(fixture: fixture)
-        for language in ["en", "zh-Hans"] {
-            try Self.withLanguage(language) {
-                for dark in [false, true] {
-                    let hosting = Self.hosting(plugin: plugin, language: language, dark: dark)
-                    let data = try XCTUnwrap(MenuLayoutScreenshotRenderTests.pngDataWithWindow(hosting: hosting))
-                    let name = "plugin-card-\(language)-\(dark ? "dark" : "light").png"
-                    try data.write(to: directory.appendingPathComponent(name))
-                }
-            }
         }
     }
 
@@ -67,8 +46,7 @@ final class UserPluginCardPresentationTests: XCTestCase {
 
     private static func hosting(
         plugin: UserProviderPlugin,
-        language: String,
-        dark: Bool) -> NSHostingView<AnyView>
+        language: String) -> NSHostingView<AnyView>
     {
         let snapshot = UsageSnapshot(
             primary: RateWindow(usedPercent: 25, windowMinutes: 300, resetsAt: nil, resetDescription: nil),
@@ -89,12 +67,12 @@ final class UserPluginCardPresentationTests: XCTestCase {
             width: 320,
             onRefresh: {})
             .environment(\.locale, Locale(identifier: language))
-            .environment(\.colorScheme, dark ? .dark : .light)
+            .environment(\.colorScheme, .light)
             .environment(\.displayScale, 2)
             .environment(\.accessibilityEnabled, true)
             .background(Color(nsColor: .windowBackgroundColor)))
         let hosting = NSHostingView(rootView: view)
-        hosting.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
+        hosting.appearance = NSAppearance(named: .aqua)
         return hosting
     }
 }

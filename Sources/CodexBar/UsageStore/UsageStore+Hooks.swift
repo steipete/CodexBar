@@ -223,19 +223,17 @@ extension UsageStore {
         self.quotaLowHookConfigRevision = revision
     }
 
-    /// Extra quota lanes can disappear between snapshots. Forget their baselines
-    /// so a later reappearance starts fresh rather than reporting a stale crossing.
+    /// Forget inactive lanes so their next sample starts fresh. A nil ID denotes an aggregate lane.
     func pruneQuotaLowHookUsage(
         provider: ProviderInstanceID,
         accountDiscriminator: String?,
-        keepingExtraWindowIDs: Set<String>)
+        keepingWindowIDs: Set<String?>)
     {
         self.quotaLowHookUsage = self.quotaLowHookUsage.filter { key, _ in
             guard key.provider == provider,
-                  key.accountDiscriminator == accountDiscriminator,
-                  let windowID = key.windowID
+                  key.accountDiscriminator == accountDiscriminator
             else { return true }
-            return keepingExtraWindowIDs.contains(windowID)
+            return keepingWindowIDs.contains(key.windowID)
         }
     }
 
