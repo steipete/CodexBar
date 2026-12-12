@@ -117,13 +117,12 @@ struct SpendDashboardSourceConcurrencyTests {
     func `gate readiness tolerates a delayed producer`() async throws {
         let gate = SpendDashboardPendingLoads<CostUsageTokenSnapshot>()
         defer { gate.close() }
-        let producer = Task {
-            try await Task.sleep(for: .seconds(2))
-            return try await gate.load()
-        }
-
+        let readiness = Task { try await gate.waitForPendingCount(1) }
+        defer { readiness.cancel() }
+        try await SpendDashboardStateWait.until { gate.readinessWaiterCount == 1 }
+        let producer = Task { try await gate.load() }
         defer { producer.cancel() }
-        try await gate.waitForPendingCount(1)
+        try await readiness.value
         #expect(gate.isSuspended)
         gate.resume(returning: Self.input(cost: 5).snapshot)
         let snapshot = try await producer.value
@@ -747,12 +746,7 @@ struct SpendDashboardSourceConcurrencyTests {
                 metadata: metadata,
                 enabled: provider == .claude || provider == .mistral)
         }
-        let store = UsageStore(
-            fetcher: UsageFetcher(environment: [:]),
-            browserDetection: BrowserDetection(cacheTTL: 0),
-            settings: settings,
-            startupBehavior: .testing,
-            environmentBase: [:])
+        let store = SpendDashboardTestStore.make(settings: settings)
         let providers = SpendDashboardSource.costCapableProviders(store: store)
         #expect(providers == [.claude, .mistral])
         let firstProvider = UsageProvider.claude

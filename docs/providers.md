@@ -39,7 +39,7 @@ arriving during a scan coalesce into a follow-up; a failed attempt waits for a n
 dashboard refresh before retrying. Codex account-cache ownership and provider-derived spend sources are unchanged.
 
 Native cost-history sources are the descriptors that advertise token-cost support: Codex, Claude, OpenAI Admin,
-Mistral, AWS Bedrock, Vertex AI, Cursor, and OpenCode Go. Providers without that contract are omitted instead of
+Mistral, AWS Bedrock, Vertex AI, Grok Build, and OpenCode Go. Providers without that contract are omitted instead of
 appearing as empty subscriptions. Each native currency has its own total, ranking, and daily chart; CodexBar never
 adds or ranks amounts across currencies.
 
@@ -81,7 +81,7 @@ complete when the available scan window covers fewer days.
 | Claude | Admin API key (`api`) when configured; otherwise App Auto: OAuth API (`oauth`) → CLI PTY (`claude`) → Web API (`web`). CLI Auto: Web API (`web`) → CLI PTY (`claude`); on Linux, Web API (`web`) → OAuth API (`oauth`) → CLI PTY (`claude`). |
 | Gemini | Gemini CLI OAuth quotas (`auto`/`api`, default), or opt-in Gemini app 5-hour/weekly limits via cookies (`web`). |
 | Antigravity | Local LSP/HTTP probe (`local`). |
-| Cursor | Web API via cookies → legacy stored session → Cursor.app local auth (`web`). |
+| Grok Build | macOS: Grok Build app local auth → cached cookie → browser cookies → legacy stored session (`web`). Linux: cached cookie → stored session → app token → `cursor-agent` token. |
 | OpenCode | Web dashboard via cookies (`web`). |
 | OpenCode Go | Unscoped Auto: local SQLite history with configured API, browser, then CLI quotas (`local+api`/`local+web`/`local+cli`). Without history: configured API key first; otherwise web → CLI. Scoped Auto (selected account/manual cookie/workspace): web → local → API. Explicit API/Web: selected source only. |
 | Alibaba Coding Plan | Console RPC via web cookies (auto/manual) with API key fallback (`web`, `api`). |
@@ -309,12 +309,12 @@ Additional providers, generated from each provider's documentation:
 - Status: Google Workspace incidents (Gemini product).
 - Details: `docs/antigravity.md`.
 
-## Cursor
-- Web API via browser cookies (`cursor.com` + `cursor.sh`).
-- Fallbacks: a legacy stored session, then Cursor.app local auth.
-- Add Account and Switch Account open Cursor's authenticator in a supported browser; Switch Account prefers stable account IDs and falls back to normalized email when IDs are unavailable. CodexBar uses the supported system HTTPS handler when possible and otherwise asks the user to choose an eligible supported browser.
-- Grok Bot weekly included usage is a fourth Cursor card bar from `POST /api/dashboard/get-sand-usage-status` (same session). Paid 7-day Bot allowances show weekly pace on that extra bar. Accounts without a Bot allowance omit the bar.
-- Status: Statuspage.io (Cursor).
+## Grok Build
+- Web API via browser cookies (`cursor.com` + `cursor.sh`). Config id and `--provider cursor` stay `cursor`.
+- macOS Auto tries the Grok Build app (`Cursor.app`) local auth first, then cached and browser cookies, then a legacy stored session. CLI aliases: `grok-build`, `grokbuild`.
+- Add Account and Switch Account open Grok Build's authenticator in a supported browser; Switch Account prefers stable account IDs and falls back to normalized email when IDs are unavailable. CodexBar uses the supported system HTTPS handler when possible and otherwise asks the user to choose an eligible supported browser.
+- Grok Bot weekly included usage is a fourth Grok Build card bar from `POST /api/dashboard/get-sand-usage-status` (same session). Paid 7-day Bot allowances show weekly pace on that extra bar. Accounts without a Bot allowance omit the bar.
+- Status: status.cursor.com.
 - Details: `docs/cursor.md`.
 
 ## OpenCode

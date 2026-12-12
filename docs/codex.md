@@ -670,8 +670,9 @@ Every participating CLI must support schema 2. This opt-in mode does not change 
   visible as lower bounds once discovery finishes, including project subtotals. Fork-only days remain unknown;
   quiet days in a finished scan retain their zero lower bound. Cached hydration and bounded refreshes preserve the
   unmetered fork markers and lower-bound status, including when optional source history is merged. The daily ledger
-  keeps reported request counts as lower bounds instead of dropping them with the gap. Independent dates can publish
-  normally. A session's start date alone cannot establish that independence. Existing caches retain stored rows,
+  keeps reported request counts as lower bounds only after the native scan has settled; truncated scans keep daily
+  request counts unknown. Independent dates can publish normally. A session's start date alone cannot establish
+  that independence. Existing caches retain stored rows,
   replay buffers, and scan checkpoints during this update, including the 0.70.0 parser fingerprint
   `04a6361469a4ff77`. The change settles scheduling and checks coverage from existing metadata; it does not change
   parsed token rows or replay checkpoints, so compatible predecessor caches do not need a rebuild.

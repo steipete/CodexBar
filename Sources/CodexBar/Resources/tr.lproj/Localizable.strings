@@ -95,10 +95,10 @@
 "Check for updates automatically" = "Güncellemeleri otomatik denetle";
 "Choose a supported browser so CodexBar can read the matching account." = "CodexBar'ın eşleşen hesabı okuyabilmesi için desteklenen bir tarayıcı seçin.";
 "Choose Codex workspace" = "Codex çalışma alanını seçin";
-"Choose Cursor account" = "Cursor hesabını seçin";
+"Choose Grok Build account" = "Grok Build hesabını seçin";
 "Choose the MiniMax host (global .io or China mainland .com)." = "MiniMax sunucusunu seçin (küresel .io veya Çin anakarası .com).";
 "Choose which Codex account CodexBar should follow." = "CodexBar'ın hangi Codex hesabını izleyeceğini seçin.";
-"Choose which Cursor account CodexBar should use." = "CodexBar'ın hangi Cursor hesabını kullanacağını seçin.";
+"Choose which Grok Build account CodexBar should use." = "CodexBar'ın hangi Grok Build hesabını kullanacağını seçin.";
 "Chrome" = "Chrome";
 "Claude CLI not found" = "Claude CLI bulunamadı";
 "Claude binary" = "Claude çalıştırılabilir dosyası";
@@ -135,8 +135,8 @@
 "Individual credits" = "Bireysel krediler";
 "Workspace" = "Çalışma alanı";
 "Credits history" = "Kredi geçmişi";
-"Cursor app session expired — open Cursor to sign in again, or sign in to cursor.com in your browser." = "Cursor uygulama oturumunun süresi doldu — yeniden giriş yapmak için Cursor’ı açın veya tarayıcınızda cursor.com’a giriş yapın.";
-"Cursor login failed" = "Cursor girişi başarısız";
+"Grok Build app session expired — open Grok Build to sign in again, or sign in to cursor.com in your browser." = "Grok Build uygulama oturumunun süresi doldu — yeniden giriş yapmak için Grok Build’ı açın veya tarayıcınızda cursor.com’a giriş yapın.";
+"Grok Build login failed" = "Grok Build girişi başarısız";
 "Custom" = "Özel";
 "Custom Path" = "Özel yol";
 "Daily Routines" = "Günlük rutinler";
@@ -254,7 +254,7 @@
 "Status" = "Durum";
 "Store multiple Abacus AI Cookie headers." = "Birden fazla Abacus AI çerez başlığı depolayın.";
 "Store multiple Augment Cookie headers." = "Birden fazla Augment çerez başlığı depolayın.";
-"Store multiple Cursor Cookie headers." = "Birden fazla Cursor çerez başlığı depolayın.";
+"Store multiple Grok Build Cookie headers." = "Birden fazla Grok Build çerez başlığı depolayın.";
 "Store multiple MiniMax Cookie headers." = "Birden fazla MiniMax çerez başlığı depolayın.";
 "Store multiple Mistral Cookie headers." = "Birden fazla Mistral çerez başlığı depolayın.";
 "Store multiple OpenCode Cookie headers." = "Birden fazla OpenCode çerez başlığı depolayın.";
@@ -975,7 +975,7 @@
 "CodexBar will ask macOS Keychain for your OpenAI cookie header so it can fetch Codex dashboard extras. Click OK to continue." = "CodexBar, Codex panel eklerini almak için macOS Anahtar Zinciri'nden OpenAI çerez başlığınızı isteyecek. Devam etmek için Tamam'a tıklayın.";
 "CodexBar will ask macOS Keychain for your Synthetic API key so it can fetch usage. Click OK to continue." = "CodexBar, kullanımı almak için macOS Anahtar Zinciri'nden Synthetic API anahtarınızı isteyecek. Devam etmek için Tamam'a tıklayın.";
 "CodexBar will ask macOS Keychain for your z.ai API token so it can fetch usage. Click OK to continue." = "CodexBar, kullanımı almak için macOS Anahtar Zinciri'nden z.ai API tokenınızı isteyecek. Devam etmek için Tamam'a tıklayın.";
-"Could not open Cursor login in your browser." = "Tarayıcınızda Cursor girişi açılamadı.";
+"Could not open Grok Build login in your browser." = "Tarayıcınızda Grok Build girişi açılamadı.";
 "Could not open browser for Antigravity" = "Antigravity için tarayıcı açılamadı";
 "Credits used" = "Kullanılan krediler";
 "Day" = "Gün";
@@ -1048,7 +1048,7 @@
 "Service" = "Hizmet";
 "Show or hide Kiro credits, percent, or both next to the menu bar icon." = "Menü çubuğu simgesinin yanında Kiro kredilerini, yüzdeyi veya ikisini birden göster veya gizle.";
 "Show usage for organizations you belong to. Personal account is always shown." = "Üye olduğunuz kuruluşların kullanımını göster. Kişisel hesap her zaman gösterilir.";
-"Sign in to cursor.com in your browser, then refresh Cursor in CodexBar." = "Tarayıcınızda cursor.com'da oturum açın, ardından CodexBar'da Cursor'ı yenileyin.";
+"Sign in to cursor.com in your browser, then refresh Grok Build in CodexBar." = "Tarayıcınızda cursor.com'da oturum açın, ardından CodexBar'da Grok Build'ı yenileyin.";
 "Simulated error text" = "Simüle edilmiş hata metni";
 "StepFun platform account (phone number or email)." = "StepFun platform hesabı (telefon numarası veya e-posta).";
 "Stored in ~/.codexbar/config.json." = "~/.codexbar/config.json dosyasında depolandı.";
@@ -1065,8 +1065,8 @@
 "Team mode" = "Takım modu";
 "That account is no longer available in CodexBar. Refresh the account list and try again." = "Bu hesap artık CodexBar'da kullanılamıyor. Hesap listesini yenileyin ve tekrar deneyin.";
 "The browser login did not complete in time. Try Antigravity login again." = "Tarayıcı girişi zamanında tamamlanmadı. Antigravity girişini tekrar deneyin.";
-"Timed out waiting for Cursor login. %@" = "Cursor girişi beklenirken zaman aşımına uğradı. %@";
-"Timed out waiting for Cursor login. %@ Last error: %@" = "Cursor girişi beklenirken zaman aşımına uğradı. %@ Son hata: %@";
+"Timed out waiting for Grok Build login. %@" = "Grok Build girişi beklenirken zaman aşımına uğradı. %@";
+"Timed out waiting for Grok Build login. %@ Last error: %@" = "Grok Build girişi beklenirken zaman aşımına uğradı. %@ Son hata: %@";
 "Today requests" = "Bugünkü istekler";
 "Total (30d): %@ credits" = "Toplam (30 gün): %@ kredi";
 "Username" = "Kullanıcı adı";
@@ -1132,9 +1132,9 @@
 "Share AI Usage" = "Yapay zekâ kullanımını paylaş";
 "Share Stats…" = "İstatistikleri paylaş…";
 "Stats copied" = "İstatistikler kopyalandı";
-"Finish switching to a different Cursor account in your browser, then try again." = "Tarayıcınızda farklı bir Cursor hesabına geçişi tamamlayın, ardından yeniden deneyin.";
-"Timed out waiting for Cursor account switch. %@" = "Cursor hesap değişikliği beklenirken zaman aşımına uğradı. %@";
-"Timed out waiting for Cursor account switch. %@ Last error: %@" = "Cursor hesap değişikliği beklenirken zaman aşımına uğradı. %@ Son hata: %@";
+"Finish switching to a different Grok Build account in your browser, then try again." = "Tarayıcınızda farklı bir Grok Build hesabına geçişi tamamlayın, ardından yeniden deneyin.";
+"Timed out waiting for Grok Build account switch. %@" = "Grok Build hesap değişikliği beklenirken zaman aşımına uğradı. %@";
+"Timed out waiting for Grok Build account switch. %@ Last error: %@" = "Grok Build hesap değişikliği beklenirken zaman aşımına uğradı. %@ Son hata: %@";
 
 /* Spend dashboard */
 "tab_usage_spend" = "Kullanım ve Harcama";
@@ -1560,8 +1560,8 @@
 "Create a key at app.fireworks.ai/settings. The same key authorizes billing reads." = "app.fireworks.ai/settings. adresinde bir anahtar oluşturun Aynı anahtar, fatura okumalarına yetki verir.";
 "Credits + percent" = "Krediler ve kalan yüzde";
 "Credits left" = "Kalan Krediler";
-"Cursor-metered" = "Cursor'de ölçülü kullanım";
-"Cursor-metered: %@ (%@)" = "Cursor ölçümlü: %1$@ (%2$@)";
+"Grok Build-metered" = "Grok Build'de ölçülü kullanım";
+"Grok Build-metered: %@ (%@)" = "Grok Build ölçümlü: %1$@ (%2$@)";
 "DATA THROUGH %@" = "%@ tarihine kadar veriler";
 "Daily usage" = "Günlük kullanım";
 "Default uses AZURE_OPENAI_API_VERSION when set." = "Ayarlandığında varsayılan AZURE_OPENAI_API_VERSION'yi kullanır.";
@@ -2632,6 +2632,9 @@
 "MiMo is rate limiting requests. Try again later." = "MiMo istek sıklığını sınırlıyor. Daha sonra tekrar deneyin.";
 "MiMo request failed. Try refreshing later." = "MiMo isteği başarısız oldu. Daha sonra yeniden yenileyin.";
 "Skip cost refresh" = "Maliyet yenilemeyi atla";
+"Grok Build" = "Grok Build";
+"No Grok Build cost usage found. Sign in to Grok Build in your browser or the Grok Build app." = "Grok Build maliyet verisi bulunamadı. Tarayıcınızdan veya Grok Build uygulamasından Grok Build hesabınıza giriş yapın.";
+"Show Grok Build usage" = "Grok Build kullanımını göster";
 
 "Large models (monthly)" = "Büyük modeller (aylık)";
 "Google requires browser verification. Open gemini.google.com/usage in your signed-in browser, then refresh." = "Google, tarayıcı doğrulaması gerektiriyor. Oturum açtığınız tarayıcıda gemini.google.com/usage adresini açın, ardından yenileyin.";

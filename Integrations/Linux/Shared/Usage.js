@@ -201,6 +201,7 @@ function costs(text, today) {
             tokens: number(row.last30DaysTokens), input: number(totals.inputTokens), output: number(totals.outputTokens),
             cached: number(totals.cacheReadTokens), provenance: String(row.provenance || "unknown"),
             coverage: row.historyCoverageIsEstablished === true ? "Local history" : "History may be incomplete",
+            codexHistoryPending: row.provider === "codex" && row.historyCoverageIsEstablished === false && !row.error,
             error: row.error ? "Local cost history unavailable" : "",
             chart: chart({title: "Recorded daily cost · USD", unit: "USD", kind: "bars",
                 points: daily.map(function(day) { return {label: day.date, value: day.totalCost}; })})};

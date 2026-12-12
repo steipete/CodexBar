@@ -987,7 +987,7 @@ extension SpendDashboardDateTruthTests {
             Self.entry(day: "2026-06-07", cost: 2),
             Self.entry(day: "2026-07-16", cost: 3, tokens: 20, requests: 2),
         ]
-        let snapshot = CostUsageTokenSnapshot(
+        var snapshot = CostUsageTokenSnapshot(
             sessionTokens: 20,
             sessionCostUSD: 3,
             last30DaysTokens: 30,
@@ -1004,6 +1004,13 @@ extension SpendDashboardDateTruthTests {
                 daily: daily,
                 modelBreakdowns: nil)],
             updatedAt: Self.now)
+        let truncated = try #require(SpendDashboardModel.build(
+            inputs: [.init(provider: .codex, displayName: "Codex", snapshot: snapshot)],
+            requestedDays: 90,
+            now: Self.now,
+            calendar: Self.calendar).groups.first)
+        #expect(truncated.dailySummaries.last?.requestCount == nil)
+        snapshot.hasSettledMissingParentGap = true
         let input = SpendDashboardModel.ProviderInput(provider: .codex, displayName: "Codex", snapshot: snapshot)
 
         let recent = try #require(SpendDashboardModel.build(
@@ -1022,7 +1029,8 @@ extension SpendDashboardDateTruthTests {
         #expect(wider.providers.first?.tokensAreLowerBound == true)
         #expect(wider.coverage.unmetered == 1)
         #expect(wider.dailyPoints.count == 2)
-        #expect(wider.dailySummaries.first?.totalCost == nil)
+        let forkDay = try #require(wider.dailySummaries.first { $0.totalTokens == nil })
+        #expect(forkDay.totalCost == nil)
         #expect(wider.projects.count == 1)
         #expect(wider.projects.first?.totalCost == 5)
         #expect(wider.projects.first?.totalTokens == 30)
@@ -1030,7 +1038,7 @@ extension SpendDashboardDateTruthTests {
         #expect(recent.projects.first?.isLowerBound == true)
         #expect(wider.dailySummaries.last?.requestCount == 2)
         #expect(wider.dailySummaries.last?.providers.first?.countsAreLowerBound == true)
-        #expect(wider.dailySummaries.first?.requestCount == nil)
+        #expect(forkDay.requestCount == nil)
         let overview = CodexBarLocalizationOverride.$appLanguage.withValue("en") {
             OverviewSpendSummary(model: widerModel, providerCount: 1)
         }

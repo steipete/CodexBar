@@ -1140,7 +1140,7 @@ struct SpendDashboardModel: Equatable, Sendable {
                 value: \.totalTokens),
             requestCount: Self.dailyIntegerTotal(
                 entries: entries,
-                isComplete: summary.hasCompleteRequestHistory || summary.historyScanIsPartial,
+                isComplete: summary.hasCompleteRequestHistory || Self.hasSettledCodexForkGap(summary.input),
                 scanIsPartial: summary.historyScanIsPartial,
                 value: \.requestCount),
             totalCost: totalCost)
