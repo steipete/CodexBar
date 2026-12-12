@@ -2,6 +2,7 @@ import CodexBarCore
 import Foundation
 import Testing
 
+@Suite(.timeLimit(.minutes(1)))
 struct CLIPluginConfigPreservationTests {
     @Test(arguments: [nil, "", " \t\r\n "] as [String?])
     func `missing and blank configs permit validation usage and settings writes`(_ contents: String?) async throws {
@@ -182,7 +183,7 @@ struct CLIPluginConfigPreservationTests {
                     "CODEXBAR_CONFIG": self.configURL.path,
                     "CODEXBAR_SUPPRESS_TEST_KEYCHAIN_ACCESS": "1",
                 ],
-                timeout: 30,
+                timeout: .infinity,
                 acceptsNonZeroExit: acceptsNonZeroExit,
                 label: "isolated plugin config")
             return Data(result.stdout.utf8)

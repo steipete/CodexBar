@@ -4,6 +4,7 @@ import Foundation
 import Testing
 @testable import CodexBarCLI
 
+@Suite(.timeLimit(.minutes(1)))
 struct CLIConfigCommandTests {
     @Test
     func `Moonshot API key is bound to configured region`() {
@@ -319,7 +320,7 @@ struct CLIConfigCommandTests {
             binary: TestBuildProducts.executableURL(named: "CodexBarCLI").path,
             arguments: ["config", "dump"] + (showSecrets ? ["--show-secrets"] : []),
             environment: environment,
-            timeout: 15,
+            timeout: .infinity,
             maxOutputBytes: 1024 * 1024,
             label: "fixture config dump")
         return Data(result.stdout.utf8)

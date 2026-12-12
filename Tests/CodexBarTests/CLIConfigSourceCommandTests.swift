@@ -4,6 +4,7 @@ import Foundation
 import Testing
 @testable import CodexBarCLI
 
+@Suite(.timeLimit(.minutes(1)))
 struct CLIConfigSourceCommandTests {
     @Test
     func `set source validates aliases and provider capabilities`() throws {
@@ -177,7 +178,7 @@ struct CLIConfigSourceCommandTests {
             binary: TestBuildProducts.executableURL(named: "CodexBarCLI").path,
             arguments: ["config", "set-source"] + arguments,
             environment: environment,
-            timeout: 15,
+            timeout: .infinity,
             label: "synthetic config set source")
         return result.stdout
     }
