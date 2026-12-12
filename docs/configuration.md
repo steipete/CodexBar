@@ -338,6 +338,33 @@ Never synced, by design: `hooks` (sync payloads structurally cannot create or mo
 - Keep the file private; it contains secrets.
 - Validate the file with `codexbar config validate` (JSON output available with `--format json`).
 
+## Network proxy
+
+**Settings → General → Network proxy** optionally routes CodexBar's own HTTP requests through one proxy.
+It is off by default. Enter `http://host:port`, `https://host:port`, or `socks5://host:port` (bare `host:port`
+means HTTP) and save. Restart CodexBar to apply changes. Clearing the field and restarting restores system proxy behavior.
+There is no proxy authentication or per-provider override. This preference stays on this Mac and is not
+part of iCloud or portable-preferences exports.
+
+The shared session factory covers provider requests, including isolated Codex OAuth/reset-credit and
+plugin cookie sessions, plus WebKit dashboard and credit-purchase windows. It preserves redirect, cookie and account isolation.
+HTTP and HTTPS proxies must support CONNECT. For remote destinations, an invalid, unreachable, or refusing
+proxy fails with a clear proxy error and never retries directly. Proxy TLS and proxied origins use normal
+certificate verification. Proxied WebKit views disable WebRTC and WebTransport, whose direct sockets can bypass the data-store proxy.
+DNS resolution, including speculative lookups on some WebKit versions, remains managed by macOS.
+
+Local destinations connect directly by design: `localhost`, `127.0.0.0/8`, `::1`, link-local addresses
+(`169.254.0.0/16` and `fe80::/10`), and `*.local`. This keeps local IDE endpoints working, including their
+existing localhost certificate policy. On macOS, URLSession redirects that would change the selected
+proxy or direct route are refused instead of reusing the wrong route.
+
+The CLI uses proxy environment variables instead of the app preference; see [HTTP proxies](cli.md#http-proxies).
+Its optional WebKit dashboard source requires matching HTTP and HTTPS proxy routes; use `ALL_PROXY` or matching
+scheme-specific variables. Incompatible routes fail before loading the dashboard.
+Linux FoundationNetworking uses the installed libcurl's native proxy handling. CodexBar does not rewrite
+the environment. Provider subprocesses (including Claude, Codex, and agy) inherit the caller's environment;
+the app setting does not configure those CLIs. External browsers and Sparkle keep their own networking settings.
+
 ## Portable UI preferences
 
 On macOS, **Settings → General → Portable preferences** exports or imports a versioned `preferences.json`

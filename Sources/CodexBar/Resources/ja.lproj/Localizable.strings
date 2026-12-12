@@ -178,6 +178,11 @@
 "Gateway region" = "ゲートウェイリージョン";
 "Gemini CLI not found" = "Gemini CLI が見つかりません";
 "General" = "一般";
+
+"Network proxy" = "ネットワークプロキシ";
+"Proxy (optional)" = "プロキシ（任意）";
+"Leave empty to use the system proxy. Restart CodexBar to apply changes." = "空欄の場合はシステムのプロキシを使用します。変更を適用するには CodexBar を再起動してください。";
+"HTTP, HTTPS or SOCKS5 host:port. No proxy authentication. Remote requests fail if the proxy is unavailable. Localhost, loopback, link-local and .local destinations connect directly." = "HTTP、HTTPS または SOCKS5 の host:port。プロキシ認証には対応していません。プロキシを利用できない場合、リモートリクエストは失敗します。localhost、ループバック、リンクローカル、.local の宛先には直接接続します。";
 "GitHub" = "GitHub";
 "GitHub Copilot Login" = "GitHub Copilot ログイン";
 "GitHub Login" = "GitHub ログイン";

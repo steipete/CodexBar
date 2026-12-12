@@ -363,6 +363,7 @@ final class OpenAICreditsPurchaseWindowController: NSWindowController, WKNavigat
     private var accountEmail: String?
     private var cacheScope: CookieHeaderCache.Scope?
     private var pendingAutoStart = false
+    private var requestedURL: URL?
     private let logHandler = WeakScriptMessageHandler()
 
     init() {
@@ -392,7 +393,13 @@ final class OpenAICreditsPurchaseWindowController: NSWindowController, WKNavigat
         if self.window == nil || normalizedEmail != self.accountEmail || cacheScope != self.cacheScope {
             self.accountEmail = normalizedEmail
             self.cacheScope = cacheScope
-            self.buildWindow()
+            do {
+                try self.buildWindow()
+            } catch {
+                self.close()
+                NSApp.presentError(error)
+                return
+            }
         }
         Self.resetDebugLog()
         let accountValue = normalizedEmail == nil ? "none" : "set"
@@ -410,12 +417,18 @@ final class OpenAICreditsPurchaseWindowController: NSWindowController, WKNavigat
         NSApp.activate(ignoringOtherApps: true)
     }
 
-    private func buildWindow() {
-        let config = WKWebViewConfiguration()
-        config.userContentController.add(self.logHandler, name: Self.logHandlerName)
-        config.websiteDataStore = OpenAIDashboardWebsiteDataStore.store(
+    static func makeConfiguration(websiteDataStore: WKWebsiteDataStore) throws -> WKWebViewConfiguration {
+        let configuration = WKWebViewConfiguration()
+        configuration.websiteDataStore = websiteDataStore
+        try ProviderNetworkProxy.configureWebKit(configuration)
+        return configuration
+    }
+
+    private func buildWindow() throws {
+        let config = try Self.makeConfiguration(websiteDataStore: OpenAIDashboardWebsiteDataStore.store(
             forAccountEmail: self.accountEmail,
-            scope: self.cacheScope)
+            scope: self.cacheScope))
+        config.userContentController.add(self.logHandler, name: Self.logHandlerName)
 
         let webView = WKWebView(frame: .zero, configuration: config)
         webView.navigationDelegate = self
@@ -449,8 +462,27 @@ final class OpenAICreditsPurchaseWindowController: NSWindowController, WKNavigat
 
     private func load(url: URL) {
         guard let webView else { return }
+        self.requestedURL = url
         let request = URLRequest(url: url)
         webView.load(request)
+    }
+
+    func webView(_: WKWebView, didFailProvisionalNavigation _: WKNavigation!, withError error: Error) {
+        self.handleNavigationFailure(error)
+    }
+
+    func webView(_: WKWebView, didFail _: WKNavigation!, withError error: Error) {
+        self.handleNavigationFailure(error)
+    }
+
+    private func handleNavigationFailure(_ error: Error) {
+        let nsError = error as NSError
+        guard !(nsError.domain == NSURLErrorDomain && nsError.code == NSURLErrorCancelled),
+              !(nsError.domain == "WebKitErrorDomain" && nsError.code == 102) else { return }
+        self.pendingAutoStart = false
+        let url = nsError.userInfo[NSURLErrorFailingURLErrorKey] as? URL ?? self.requestedURL
+        let failure = url.map { ProviderNetworkProxy.connectionError(error, for: URLRequest(url: $0)) } ?? error
+        NSApp.presentError(failure)
     }
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {

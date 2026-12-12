@@ -655,7 +655,7 @@ error and can also be deleted.
 
 ## Security and limitations
 
-User plugins share one process-lifetime HTTP session with a stateless delegate. Each request has its own response
+User plugins share one process-lifetime base HTTP session with a stateless delegate. An explicit network proxy uses the shared routed-session factory with the same isolation. Each request has its own response
 buffer and byte limit; completion or cancellation removes its state. The session retains no plugin runtime or client.
 Cookies, caches, and credential storage remain disabled, redirects are refused, and both session timeouts remain 15 seconds.
 

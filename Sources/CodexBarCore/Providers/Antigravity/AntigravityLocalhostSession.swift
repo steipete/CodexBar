@@ -7,11 +7,14 @@ enum LocalhostTrustPolicy {
     static func shouldAcceptServerTrust(
         host: String,
         authenticationMethod: String,
-        hasServerTrust: Bool) -> Bool
+        hasServerTrust: Bool,
+        isProxy: Bool,
+        usesConfiguredProxy: Bool) -> Bool
     {
         #if !os(Linux)
         guard authenticationMethod == NSURLAuthenticationMethodServerTrust else { return false }
         #endif
+        guard !isProxy, !usesConfiguredProxy else { return false }
         let normalizedHost = host.lowercased()
         guard normalizedHost == "127.0.0.1" || normalizedHost == "localhost" else { return false }
         return hasServerTrust
@@ -20,12 +23,14 @@ enum LocalhostTrustPolicy {
 
 final class LocalhostSessionDelegate: NSObject {
     func data(for request: URLRequest, session: URLSession) async throws -> (Data, URLResponse) {
+        let routedSession = try ProviderNetworkProxy.session(for: request, copying: session)
+        defer { if routedSession !== session { routedSession.finishTasksAndInvalidate() } }
         let state = LocalhostSessionTaskState()
         return try await withTaskCancellationHandler {
             try await withCheckedThrowingContinuation { continuation in
-                let task = session.dataTask(with: request) { data, response, error in
+                let task = routedSession.dataTask(with: request) { data, response, error in
                     if let error {
-                        continuation.resume(throwing: error)
+                        continuation.resume(throwing: ProviderNetworkProxy.connectionError(error, for: request))
                         return
                     }
                     guard let data, let response else {
@@ -42,7 +47,7 @@ final class LocalhostSessionDelegate: NSObject {
         }
     }
 
-    private func challengeResult(_ challenge: URLAuthenticationChallenge) -> (
+    private func challengeResult(_ challenge: URLAuthenticationChallenge, session: URLSession) -> (
         disposition: URLSession.AuthChallengeDisposition,
         credential: URLCredential?)
     {
@@ -54,7 +59,9 @@ final class LocalhostSessionDelegate: NSObject {
         guard LocalhostTrustPolicy.shouldAcceptServerTrust(
             host: protectionSpace.host,
             authenticationMethod: protectionSpace.authenticationMethod,
-            hasServerTrust: trust != nil),
+            hasServerTrust: trust != nil,
+            isProxy: protectionSpace.isProxy(),
+            usesConfiguredProxy: !session.configuration.proxyConfigurations.isEmpty),
             let trust
         else {
             return (.performDefaultHandling, nil)
@@ -69,17 +76,26 @@ extension LocalhostSessionDelegate: URLSessionDelegate {
         _ session: URLSession,
         didReceive challenge: URLAuthenticationChallenge) async -> (URLSession.AuthChallengeDisposition, URLCredential?)
     {
-        self.challengeResult(challenge)
+        self.challengeResult(challenge, session: session)
     }
 }
 
 extension LocalhostSessionDelegate: URLSessionTaskDelegate {
     func urlSession(
+        _: URLSession,
+        task _: URLSessionTask,
+        willPerformHTTPRedirection response: HTTPURLResponse,
+        newRequest request: URLRequest) async -> URLRequest?
+    {
+        ProviderNetworkProxy.allowsRedirect(from: response.url, to: request.url) ? request : nil
+    }
+
+    func urlSession(
         _ session: URLSession,
         task: URLSessionTask,
         didReceive challenge: URLAuthenticationChallenge) async -> (URLSession.AuthChallengeDisposition, URLCredential?)
     {
-        self.challengeResult(challenge)
+        self.challengeResult(challenge, session: session)
     }
 }
 

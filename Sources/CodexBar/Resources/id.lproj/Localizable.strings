@@ -161,6 +161,11 @@
 "Gateway region" = "Wilayah gateway";
 "Gemini CLI not found" = "Gemini CLI tidak ditemukan";
 "General" = "Umum";
+
+"Network proxy" = "Proksi jaringan";
+"Proxy (optional)" = "Proksi (opsional)";
+"Leave empty to use the system proxy. Restart CodexBar to apply changes." = "Biarkan kosong untuk menggunakan proksi sistem. Mulai ulang CodexBar untuk menerapkan perubahan.";
+"HTTP, HTTPS or SOCKS5 host:port. No proxy authentication. Remote requests fail if the proxy is unavailable. Localhost, loopback, link-local and .local destinations connect directly." = "HTTP, HTTPS, atau SOCKS5 host:port. Tanpa autentikasi proksi. Permintaan jarak jauh gagal jika proksi tidak tersedia. Tujuan localhost, loopback, link-local, dan .local terhubung langsung.";
 "GitHub" = "GitHub";
 "GitHub Copilot Login" = "Login GitHub Copilot";
 "GitHub Login" = "Login GitHub";

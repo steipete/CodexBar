@@ -179,6 +179,11 @@
 "Gateway region" = "Регион шлюза";
 "Gemini CLI not found" = "Gemini CLI не найден";
 "General" = "Общие";
+
+"Network proxy" = "Сетевой прокси";
+"Proxy (optional)" = "Прокси (необязательно)";
+"Leave empty to use the system proxy. Restart CodexBar to apply changes." = "Оставьте поле пустым для использования системного прокси. Перезапустите CodexBar, чтобы применить изменения.";
+"HTTP, HTTPS or SOCKS5 host:port. No proxy authentication. Remote requests fail if the proxy is unavailable. Localhost, loopback, link-local and .local destinations connect directly." = "HTTP, HTTPS или SOCKS5 host:port. Аутентификация прокси не поддерживается. Удалённые запросы завершаются ошибкой, если прокси недоступен. Адреса localhost, loopback, link-local и .local подключаются напрямую.";
 "GitHub" = "GitHub";
 "GitHub Copilot Login" = "Вход в GitHub Copilot";
 "GitHub Login" = "Вход в GitHub";
