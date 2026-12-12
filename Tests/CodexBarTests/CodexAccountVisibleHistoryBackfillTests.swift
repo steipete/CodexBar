@@ -20,26 +20,20 @@ extension CodexAccountScopedRefreshTests {
             .appendingPathComponent("codex-visible-sibling-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: targetHome, withIntermediateDirectories: true)
         try FileManager.default.createDirectory(at: siblingHome, withIntermediateDirectories: true)
-        let targetAccount = ManagedCodexAccount(
+        let targetAccount = CodexAccountTestFixtures.managed(
             id: targetID,
             email: "target@example.com",
             providerAccountID: "acct-target",
             workspaceLabel: "Target Team",
             workspaceAccountID: "acct-target",
-            managedHomePath: targetHome.path,
-            createdAt: 1,
-            updatedAt: 2,
-            lastAuthenticatedAt: 2)
-        let siblingAccount = ManagedCodexAccount(
+            managedHomePath: targetHome.path)
+        let siblingAccount = CodexAccountTestFixtures.managed(
             id: siblingID,
             email: "sibling@example.com",
             providerAccountID: "acct-sibling",
             workspaceLabel: "Sibling Team",
             workspaceAccountID: "acct-sibling",
-            managedHomePath: siblingHome.path,
-            createdAt: 1,
-            updatedAt: 2,
-            lastAuthenticatedAt: 2)
+            managedHomePath: siblingHome.path)
         let storeURL = try self.makeManagedAccountStoreURL(accounts: [targetAccount, siblingAccount])
         defer {
             settings._test_managedCodexAccountStoreURL = nil
@@ -60,14 +54,7 @@ extension CodexAccountScopedRefreshTests {
         let now = Date()
         self.installContextualCodexProvider(on: store) { context in
             let isTarget = context.env["CODEX_HOME"] == targetHome.path
-            return UsageSnapshot(
-                primary: RateWindow(
-                    usedPercent: isTarget ? 1 : 22,
-                    windowMinutes: 0,
-                    resetsAt: nil,
-                    resetDescription: nil),
-                secondary: nil,
-                updatedAt: now)
+            return CodexAccountTestFixtures.usage(usedPercent: isTarget ? 1 : 22, windowMinutes: 0, updatedAt: now)
         }
 
         let targetHistoryKey = try #require(CodexHistoryOwnership.canonicalKey(for: .providerAccount(
@@ -173,26 +160,20 @@ extension CodexAccountScopedRefreshTests {
             email: "other-stack@example.com",
             plan: "pro",
             accountId: "acct-materialize-other")
-        let targetAccount = ManagedCodexAccount(
+        let targetAccount = CodexAccountTestFixtures.managed(
             id: targetID,
             email: "materialize-stack@example.com",
             providerAccountID: "acct-materialize-stack",
             workspaceLabel: "Target Team",
             workspaceAccountID: "acct-materialize-stack",
-            managedHomePath: targetHome.path,
-            createdAt: 1,
-            updatedAt: 2,
-            lastAuthenticatedAt: 2)
-        let siblingAccount = ManagedCodexAccount(
+            managedHomePath: targetHome.path)
+        let siblingAccount = CodexAccountTestFixtures.managed(
             id: siblingID,
             email: "other-stack@example.com",
             providerAccountID: "acct-materialize-other",
             workspaceLabel: "Other Team",
             workspaceAccountID: "acct-materialize-other",
-            managedHomePath: siblingHome.path,
-            createdAt: 1,
-            updatedAt: 2,
-            lastAuthenticatedAt: 2)
+            managedHomePath: siblingHome.path)
         let storeURL = try self.makeManagedAccountStoreURL(accounts: [targetAccount, siblingAccount])
         defer {
             settings._test_managedCodexAccountStoreURL = nil
@@ -253,26 +234,20 @@ extension CodexAccountScopedRefreshTests {
             email: "selected-shared@example.com",
             plan: "pro",
             accountId: "acct-selected-sibling")
-        let targetAccount = ManagedCodexAccount(
+        let targetAccount = CodexAccountTestFixtures.managed(
             id: targetID,
             email: "selected-shared@example.com",
             providerAccountID: "acct-selected-target",
             workspaceLabel: "Target Team",
             workspaceAccountID: "acct-selected-target",
-            managedHomePath: targetHome.path,
-            createdAt: 1,
-            updatedAt: 2,
-            lastAuthenticatedAt: 2)
-        let siblingAccount = ManagedCodexAccount(
+            managedHomePath: targetHome.path)
+        let siblingAccount = CodexAccountTestFixtures.managed(
             id: siblingID,
             email: "selected-shared@example.com",
             providerAccountID: "acct-selected-sibling",
             workspaceLabel: "Sibling Team",
             workspaceAccountID: "acct-selected-sibling",
-            managedHomePath: siblingHome.path,
-            createdAt: 1,
-            updatedAt: 2,
-            lastAuthenticatedAt: 2)
+            managedHomePath: siblingHome.path)
         let storeURL = try self.makeManagedAccountStoreURL(accounts: [targetAccount, siblingAccount])
         defer {
             settings._test_managedCodexAccountStoreURL = nil
@@ -300,22 +275,17 @@ extension CodexAccountScopedRefreshTests {
             emailHistoryKey: [staleSession],
             legacyEmailHistoryKey: [staleWeekly],
         ])
-        let currentSnapshot = UsageSnapshot(
-            primary: RateWindow(
-                usedPercent: 4,
-                windowMinutes: 300,
-                resetsAt: now.addingTimeInterval(3 * 60 * 60),
-                resetDescription: nil),
+        let currentSnapshot = CodexAccountTestFixtures.usage(
+            usedPercent: 4,
+            resetsAt: now.addingTimeInterval(3 * 60 * 60),
             secondary: RateWindow(
                 usedPercent: 6,
                 windowMinutes: 10080,
                 resetsAt: now.addingTimeInterval(3 * 24 * 60 * 60),
                 resetDescription: nil),
             updatedAt: now,
-            identity: ProviderIdentitySnapshot(
-                providerID: .codex,
-                accountEmail: "selected-shared@example.com",
-                accountOrganization: nil,
+            identity: CodexAccountTestFixtures.identity(
+                email: "selected-shared@example.com",
                 loginMethod: "Target Team"))
 
         await store.recordPlanUtilizationHistorySample(
@@ -345,26 +315,20 @@ extension CodexAccountScopedRefreshTests {
             .appendingPathComponent("codex-visible-cache-sibling-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: targetHome, withIntermediateDirectories: true)
         try FileManager.default.createDirectory(at: siblingHome, withIntermediateDirectories: true)
-        let targetAccount = ManagedCodexAccount(
+        let targetAccount = CodexAccountTestFixtures.managed(
             id: targetID,
             email: "shared@example.com",
             providerAccountID: "acct-cache-target",
             workspaceLabel: "Target Team",
             workspaceAccountID: "acct-cache-target",
-            managedHomePath: targetHome.path,
-            createdAt: 1,
-            updatedAt: 2,
-            lastAuthenticatedAt: 2)
-        let siblingAccount = ManagedCodexAccount(
+            managedHomePath: targetHome.path)
+        let siblingAccount = CodexAccountTestFixtures.managed(
             id: siblingID,
             email: "shared@example.com",
             providerAccountID: "acct-cache-sibling",
             workspaceLabel: "Sibling Team",
             workspaceAccountID: "acct-cache-sibling",
-            managedHomePath: siblingHome.path,
-            createdAt: 1,
-            updatedAt: 2,
-            lastAuthenticatedAt: 2)
+            managedHomePath: siblingHome.path)
         let storeURL = try self.makeManagedAccountStoreURL(accounts: [targetAccount, siblingAccount])
         defer {
             settings._test_managedCodexAccountStoreURL = nil
@@ -388,32 +352,21 @@ extension CodexAccountScopedRefreshTests {
             source: .managedAccount(id: siblingID),
             identity: .providerAccount(id: "acct-cache-sibling"),
             accountKey: "shared@example.com")
-        store.lastKnownResetSnapshots[.codex] = UsageSnapshot(
-            primary: RateWindow(
-                usedPercent: 44,
-                windowMinutes: 300,
-                resetsAt: staleReset,
-                resetDescription: nil),
+        store.lastKnownResetSnapshots[.codex] = CodexAccountTestFixtures.usage(
+            usedPercent: 44,
+            resetsAt: staleReset,
             secondary: RateWindow(
                 usedPercent: 55,
                 windowMinutes: 10080,
                 resetsAt: now.addingTimeInterval(2 * 24 * 60 * 60),
                 resetDescription: nil),
             updatedAt: now,
-            identity: ProviderIdentitySnapshot(
-                providerID: .codex,
-                accountEmail: "shared@example.com",
-                accountOrganization: nil,
-                loginMethod: "Sibling Team"))
+            identity: CodexAccountTestFixtures.identity(email: "shared@example.com", loginMethod: "Sibling Team"))
         self.installContextualCodexProvider(on: store) { context in
             let isTarget = context.env["CODEX_HOME"] == targetHome.path
-            return UsageSnapshot(
-                primary: RateWindow(
-                    usedPercent: isTarget ? 4 : 9,
-                    windowMinutes: 0,
-                    resetsAt: nil,
-                    resetDescription: nil),
-                secondary: nil,
+            return CodexAccountTestFixtures.usage(
+                usedPercent: isTarget ? 4 : 9,
+                windowMinutes: 0,
                 updatedAt: now.addingTimeInterval(1))
         }
 
@@ -449,26 +402,20 @@ extension CodexAccountScopedRefreshTests {
             .appendingPathComponent("codex-visible-current-sibling-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: targetHome, withIntermediateDirectories: true)
         try FileManager.default.createDirectory(at: siblingHome, withIntermediateDirectories: true)
-        let targetAccount = ManagedCodexAccount(
+        let targetAccount = CodexAccountTestFixtures.managed(
             id: targetID,
             email: "current@example.com",
             providerAccountID: "acct-current-target",
             workspaceLabel: "Target Team",
             workspaceAccountID: "acct-current-target",
-            managedHomePath: targetHome.path,
-            createdAt: 1,
-            updatedAt: 2,
-            lastAuthenticatedAt: 2)
-        let siblingAccount = ManagedCodexAccount(
+            managedHomePath: targetHome.path)
+        let siblingAccount = CodexAccountTestFixtures.managed(
             id: siblingID,
             email: "current@example.com",
             providerAccountID: "acct-current-sibling",
             workspaceLabel: "Sibling Team",
             workspaceAccountID: "acct-current-sibling",
-            managedHomePath: siblingHome.path,
-            createdAt: 1,
-            updatedAt: 2,
-            lastAuthenticatedAt: 2)
+            managedHomePath: siblingHome.path)
         let storeURL = try self.makeManagedAccountStoreURL(accounts: [targetAccount, siblingAccount])
         defer {
             settings._test_managedCodexAccountStoreURL = nil
@@ -486,12 +433,9 @@ extension CodexAccountScopedRefreshTests {
             CodexAccountUsageSnapshot(
                 account: account,
                 snapshot: account.workspaceAccountID == "acct-current-target"
-                    ? UsageSnapshot(
-                        primary: RateWindow(
-                            usedPercent: 2,
-                            windowMinutes: 300,
-                            resetsAt: staleSessionReset,
-                            resetDescription: nil),
+                    ? CodexAccountTestFixtures.usage(
+                        usedPercent: 2,
+                        resetsAt: staleSessionReset,
                         secondary: RateWindow(
                             usedPercent: 3,
                             windowMinutes: 10080,
@@ -517,33 +461,19 @@ extension CodexAccountScopedRefreshTests {
             accountKey: "current@example.com")
         store.lastCodexUsagePublicationGuard = publicationGuard
         store.lastCodexAccountScopedRefreshGuard = publicationGuard
-        store.lastKnownResetSnapshots[.codex] = UsageSnapshot(
-            primary: RateWindow(
-                usedPercent: 44,
-                windowMinutes: 300,
-                resetsAt: sessionReset,
-                resetDescription: nil),
+        store.lastKnownResetSnapshots[.codex] = CodexAccountTestFixtures.usage(
+            usedPercent: 44,
+            resetsAt: sessionReset,
             secondary: RateWindow(
                 usedPercent: 55,
                 windowMinutes: 10080,
                 resetsAt: weeklyReset,
                 resetDescription: nil),
             updatedAt: now,
-            identity: ProviderIdentitySnapshot(
-                providerID: .codex,
-                accountEmail: "current@example.com",
-                accountOrganization: nil,
-                loginMethod: "Pro"))
+            identity: CodexAccountTestFixtures.identity(email: "current@example.com", loginMethod: "Pro"))
         self.installContextualCodexProvider(on: store) { context in
             let isTarget = context.env["CODEX_HOME"] == targetHome.path
-            return UsageSnapshot(
-                primary: RateWindow(
-                    usedPercent: isTarget ? 4 : 9,
-                    windowMinutes: 0,
-                    resetsAt: nil,
-                    resetDescription: nil),
-                secondary: nil,
-                updatedAt: now)
+            return CodexAccountTestFixtures.usage(usedPercent: isTarget ? 4 : 9, windowMinutes: 0, updatedAt: now)
         }
 
         await store.refreshCodexVisibleAccountsForMenu()
@@ -580,26 +510,20 @@ extension CodexAccountScopedRefreshTests {
             .appendingPathComponent("codex-visible-prior-sibling-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: targetHome, withIntermediateDirectories: true)
         try FileManager.default.createDirectory(at: siblingHome, withIntermediateDirectories: true)
-        let targetAccount = ManagedCodexAccount(
+        let targetAccount = CodexAccountTestFixtures.managed(
             id: targetID,
             email: "prior@example.com",
             providerAccountID: "acct-prior-new",
             workspaceLabel: "New Team",
             workspaceAccountID: "acct-prior-new",
-            managedHomePath: targetHome.path,
-            createdAt: 1,
-            updatedAt: 2,
-            lastAuthenticatedAt: 2)
-        let siblingAccount = ManagedCodexAccount(
+            managedHomePath: targetHome.path)
+        let siblingAccount = CodexAccountTestFixtures.managed(
             id: siblingID,
             email: "other-prior@example.com",
             providerAccountID: "acct-prior-sibling",
             workspaceLabel: "Sibling Team",
             workspaceAccountID: "acct-prior-sibling",
-            managedHomePath: siblingHome.path,
-            createdAt: 1,
-            updatedAt: 2,
-            lastAuthenticatedAt: 2)
+            managedHomePath: siblingHome.path)
         let oldVisibleAccount = CodexVisibleAccount(
             id: "prior@example.com",
             email: "prior@example.com",
@@ -626,19 +550,11 @@ extension CodexAccountScopedRefreshTests {
         let snapshotStore = RecordingCodexAccountUsageSnapshotStore(initialSnapshots: [
             CodexAccountUsageSnapshot(
                 account: oldVisibleAccount,
-                snapshot: UsageSnapshot(
-                    primary: RateWindow(
-                        usedPercent: 72,
-                        windowMinutes: 300,
-                        resetsAt: staleReset,
-                        resetDescription: nil),
-                    secondary: nil,
+                snapshot: CodexAccountTestFixtures.usage(
+                    usedPercent: 72,
+                    resetsAt: staleReset,
                     updatedAt: now,
-                    identity: ProviderIdentitySnapshot(
-                        providerID: .codex,
-                        accountEmail: "prior@example.com",
-                        accountOrganization: nil,
-                        loginMethod: "Old Team")),
+                    identity: CodexAccountTestFixtures.identity(email: "prior@example.com", loginMethod: "Old Team")),
                 error: nil,
                 sourceLabel: "cached"),
         ])
@@ -650,14 +566,7 @@ extension CodexAccountScopedRefreshTests {
             startupBehavior: .testing)
         self.installContextualCodexProvider(on: store) { context in
             let isTarget = context.env["CODEX_HOME"] == targetHome.path
-            return UsageSnapshot(
-                primary: RateWindow(
-                    usedPercent: isTarget ? 4 : 9,
-                    windowMinutes: 0,
-                    resetsAt: nil,
-                    resetDescription: nil),
-                secondary: nil,
-                updatedAt: now)
+            return CodexAccountTestFixtures.usage(usedPercent: isTarget ? 4 : 9, windowMinutes: 0, updatedAt: now)
         }
 
         await store.refreshCodexVisibleAccountsForMenu()
@@ -686,26 +595,20 @@ extension CodexAccountScopedRefreshTests {
             .appendingPathComponent("codex-visible-history-sibling-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: targetHome, withIntermediateDirectories: true)
         try FileManager.default.createDirectory(at: siblingHome, withIntermediateDirectories: true)
-        let targetAccount = ManagedCodexAccount(
+        let targetAccount = CodexAccountTestFixtures.managed(
             id: targetID,
             email: "history-shared@example.com",
             providerAccountID: "acct-history-target",
             workspaceLabel: "Target Team",
             workspaceAccountID: "acct-history-target",
-            managedHomePath: targetHome.path,
-            createdAt: 1,
-            updatedAt: 2,
-            lastAuthenticatedAt: 2)
-        let siblingAccount = ManagedCodexAccount(
+            managedHomePath: targetHome.path)
+        let siblingAccount = CodexAccountTestFixtures.managed(
             id: siblingID,
             email: "history-shared@example.com",
             providerAccountID: "acct-history-sibling",
             workspaceLabel: "Sibling Team",
             workspaceAccountID: "acct-history-sibling",
-            managedHomePath: siblingHome.path,
-            createdAt: 1,
-            updatedAt: 2,
-            lastAuthenticatedAt: 2)
+            managedHomePath: siblingHome.path)
         let storeURL = try self.makeManagedAccountStoreURL(accounts: [targetAccount, siblingAccount])
         defer {
             settings._test_managedCodexAccountStoreURL = nil
@@ -741,14 +644,7 @@ extension CodexAccountScopedRefreshTests {
         ])
         self.installContextualCodexProvider(on: store) { context in
             let isTarget = context.env["CODEX_HOME"] == targetHome.path
-            return UsageSnapshot(
-                primary: RateWindow(
-                    usedPercent: isTarget ? 4 : 9,
-                    windowMinutes: 0,
-                    resetsAt: nil,
-                    resetDescription: nil),
-                secondary: nil,
-                updatedAt: now)
+            return CodexAccountTestFixtures.usage(usedPercent: isTarget ? 4 : 9, windowMinutes: 0, updatedAt: now)
         }
 
         await store.refreshCodexVisibleAccountsForMenu()
@@ -777,21 +673,17 @@ extension CodexAccountScopedRefreshTests {
             .appendingPathComponent("codex-visible-live-prior-managed-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: liveHome, withIntermediateDirectories: true)
         try FileManager.default.createDirectory(at: managedHome, withIntermediateDirectories: true)
-        settings._test_liveSystemCodexAccount = ObservedSystemCodexAccount(
+        settings._test_liveSystemCodexAccount = CodexAccountTestFixtures.live(
             email: "live-prior@example.com",
             codexHomePath: liveHome.path,
-            observedAt: Date(),
             identity: .emailOnly(normalizedEmail: "live-prior@example.com"))
-        let managedAccount = ManagedCodexAccount(
+        let managedAccount = CodexAccountTestFixtures.managed(
             id: managedID,
             email: "managed-prior@example.com",
             providerAccountID: "acct-managed-prior",
             workspaceLabel: "Managed Team",
             workspaceAccountID: "acct-managed-prior",
-            managedHomePath: managedHome.path,
-            createdAt: 1,
-            updatedAt: 2,
-            lastAuthenticatedAt: 2)
+            managedHomePath: managedHome.path)
         let storeURL = try self.makeManagedAccountStoreURL(accounts: [managedAccount])
         defer {
             settings._test_managedCodexAccountStoreURL = nil
@@ -809,13 +701,9 @@ extension CodexAccountScopedRefreshTests {
             CodexAccountUsageSnapshot(
                 account: account,
                 snapshot: account.selectionSource == .liveSystem
-                    ? UsageSnapshot(
-                        primary: RateWindow(
-                            usedPercent: 18,
-                            windowMinutes: 300,
-                            resetsAt: priorReset,
-                            resetDescription: nil),
-                        secondary: nil,
+                    ? CodexAccountTestFixtures.usage(
+                        usedPercent: 18,
+                        resetsAt: priorReset,
                         updatedAt: now.addingTimeInterval(-60))
                     : nil,
                 error: nil,
@@ -829,14 +717,7 @@ extension CodexAccountScopedRefreshTests {
             codexAccountUsageSnapshotStore: snapshotStore,
             startupBehavior: .testing)
         self.installContextualCodexProvider(on: store) { _ in
-            UsageSnapshot(
-                primary: RateWindow(
-                    usedPercent: 9,
-                    windowMinutes: 0,
-                    resetsAt: nil,
-                    resetDescription: nil),
-                secondary: nil,
-                updatedAt: now)
+            CodexAccountTestFixtures.usage(usedPercent: 9, windowMinutes: 0, updatedAt: now)
         }
 
         await store.refreshCodexVisibleAccountsForMenu()
@@ -863,22 +744,18 @@ extension CodexAccountScopedRefreshTests {
             .appendingPathComponent("codex-visible-live-prior-auth-managed-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: liveHome, withIntermediateDirectories: true)
         try FileManager.default.createDirectory(at: managedHome, withIntermediateDirectories: true)
-        settings._test_liveSystemCodexAccount = ObservedSystemCodexAccount(
+        settings._test_liveSystemCodexAccount = CodexAccountTestFixtures.live(
             email: "live-prior-auth@example.com",
             authFingerprint: "current-live-auth-fingerprint",
             codexHomePath: liveHome.path,
-            observedAt: Date(),
             identity: .emailOnly(normalizedEmail: "live-prior-auth@example.com"))
-        let managedAccount = ManagedCodexAccount(
+        let managedAccount = CodexAccountTestFixtures.managed(
             id: managedID,
             email: "managed-prior-auth@example.com",
             providerAccountID: "acct-managed-prior-auth",
             workspaceLabel: "Managed Team",
             workspaceAccountID: "acct-managed-prior-auth",
-            managedHomePath: managedHome.path,
-            createdAt: 1,
-            updatedAt: 2,
-            lastAuthenticatedAt: 2)
+            managedHomePath: managedHome.path)
         let storeURL = try self.makeManagedAccountStoreURL(accounts: [managedAccount])
         defer {
             settings._test_managedCodexAccountStoreURL = nil
@@ -910,13 +787,9 @@ extension CodexAccountScopedRefreshTests {
         let snapshotStore = RecordingCodexAccountUsageSnapshotStore(initialSnapshots: [
             CodexAccountUsageSnapshot(
                 account: priorLiveAccount,
-                snapshot: UsageSnapshot(
-                    primary: RateWindow(
-                        usedPercent: 18,
-                        windowMinutes: 300,
-                        resetsAt: priorReset,
-                        resetDescription: nil),
-                    secondary: nil,
+                snapshot: CodexAccountTestFixtures.usage(
+                    usedPercent: 18,
+                    resetsAt: priorReset,
                     updatedAt: now.addingTimeInterval(-60)),
                 error: nil,
                 sourceLabel: "cached"),
@@ -928,14 +801,7 @@ extension CodexAccountScopedRefreshTests {
             codexAccountUsageSnapshotStore: snapshotStore,
             startupBehavior: .testing)
         self.installContextualCodexProvider(on: store) { _ in
-            UsageSnapshot(
-                primary: RateWindow(
-                    usedPercent: 9,
-                    windowMinutes: 0,
-                    resetsAt: nil,
-                    resetDescription: nil),
-                secondary: nil,
-                updatedAt: now)
+            CodexAccountTestFixtures.usage(usedPercent: 9, windowMinutes: 0, updatedAt: now)
         }
 
         await store.refreshCodexVisibleAccountsForMenu()
@@ -962,22 +828,18 @@ extension CodexAccountScopedRefreshTests {
             .appendingPathComponent("codex-visible-live-active-auth-managed-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: liveHome, withIntermediateDirectories: true)
         try FileManager.default.createDirectory(at: managedHome, withIntermediateDirectories: true)
-        settings._test_liveSystemCodexAccount = ObservedSystemCodexAccount(
+        settings._test_liveSystemCodexAccount = CodexAccountTestFixtures.live(
             email: "live-active-auth@example.com",
             authFingerprint: "current-live-active-auth",
             codexHomePath: liveHome.path,
-            observedAt: Date(),
             identity: .emailOnly(normalizedEmail: "live-active-auth@example.com"))
-        let managedAccount = ManagedCodexAccount(
+        let managedAccount = CodexAccountTestFixtures.managed(
             id: managedID,
             email: "managed-active-auth@example.com",
             providerAccountID: "acct-managed-active-auth",
             workspaceLabel: "Managed Team",
             workspaceAccountID: "acct-managed-active-auth",
-            managedHomePath: managedHome.path,
-            createdAt: 1,
-            updatedAt: 2,
-            lastAuthenticatedAt: 2)
+            managedHomePath: managedHome.path)
         let storeURL = try self.makeManagedAccountStoreURL(accounts: [managedAccount])
         defer {
             settings._test_managedCodexAccountStoreURL = nil
@@ -1004,19 +866,11 @@ extension CodexAccountScopedRefreshTests {
             identity: .emailOnly(normalizedEmail: "live-active-auth@example.com"),
             accountKey: "live-active-auth@example.com",
             authFingerprint: "stale-live-active-auth")
-        store.lastKnownResetSnapshots[.codex] = UsageSnapshot(
-            primary: RateWindow(
-                usedPercent: 44,
-                windowMinutes: 300,
-                resetsAt: staleSessionReset,
-                resetDescription: nil),
-            secondary: nil,
+        store.lastKnownResetSnapshots[.codex] = CodexAccountTestFixtures.usage(
+            usedPercent: 44,
+            resetsAt: staleSessionReset,
             updatedAt: now.addingTimeInterval(-60),
-            identity: ProviderIdentitySnapshot(
-                providerID: .codex,
-                accountEmail: "live-active-auth@example.com",
-                accountOrganization: nil,
-                loginMethod: nil))
+            identity: CodexAccountTestFixtures.identity(email: "live-active-auth@example.com"))
         let emailHistoryKey = CodexHistoryOwnership.canonicalEmailHashKey(for: "live-active-auth@example.com")
         store.planUtilizationHistory[.codex] = PlanUtilizationHistoryBuckets(accounts: [
             emailHistoryKey: [
@@ -1029,14 +883,7 @@ extension CodexAccountScopedRefreshTests {
             ],
         ])
         self.installContextualCodexProvider(on: store) { _ in
-            UsageSnapshot(
-                primary: RateWindow(
-                    usedPercent: 9,
-                    windowMinutes: 0,
-                    resetsAt: nil,
-                    resetDescription: nil),
-                secondary: nil,
-                updatedAt: now)
+            CodexAccountTestFixtures.usage(usedPercent: 9, windowMinutes: 0, updatedAt: now)
         }
 
         await store.refreshCodexVisibleAccountsForMenu()
@@ -1065,22 +912,18 @@ extension CodexAccountScopedRefreshTests {
             .appendingPathComponent("codex-visible-selected-auth-managed-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: liveHome, withIntermediateDirectories: true)
         try FileManager.default.createDirectory(at: managedHome, withIntermediateDirectories: true)
-        settings._test_liveSystemCodexAccount = ObservedSystemCodexAccount(
+        settings._test_liveSystemCodexAccount = CodexAccountTestFixtures.live(
             email: "selected-auth@example.com",
             authFingerprint: "old-live-selected-auth",
             codexHomePath: liveHome.path,
-            observedAt: Date(),
             identity: .emailOnly(normalizedEmail: "selected-auth@example.com"))
-        let managedAccount = ManagedCodexAccount(
+        let managedAccount = CodexAccountTestFixtures.managed(
             id: managedID,
             email: "managed-selected-auth@example.com",
             providerAccountID: "acct-managed-selected-auth",
             workspaceLabel: "Managed Team",
             workspaceAccountID: "acct-managed-selected-auth",
-            managedHomePath: managedHome.path,
-            createdAt: 1,
-            updatedAt: 2,
-            lastAuthenticatedAt: 2)
+            managedHomePath: managedHome.path)
         let storeURL = try self.makeManagedAccountStoreURL(accounts: [managedAccount])
         defer {
             SettingsStore.codexAccountReconciliationSnapshotCacheIntervalOverrideForTesting = nil
@@ -1103,19 +946,11 @@ extension CodexAccountScopedRefreshTests {
             startupBehavior: .testing)
         let now = Date()
         let staleReset = now.addingTimeInterval(2 * 60 * 60)
-        let priorDisplayedSnapshot = UsageSnapshot(
-            primary: RateWindow(
-                usedPercent: 11,
-                windowMinutes: 300,
-                resetsAt: staleReset,
-                resetDescription: nil),
-            secondary: nil,
+        let priorDisplayedSnapshot = CodexAccountTestFixtures.usage(
+            usedPercent: 11,
+            resetsAt: staleReset,
             updatedAt: now,
-            identity: ProviderIdentitySnapshot(
-                providerID: .codex,
-                accountEmail: "selected-auth@example.com",
-                accountOrganization: nil,
-                loginMethod: nil))
+            identity: CodexAccountTestFixtures.identity(email: "selected-auth@example.com"))
         store._setSnapshotForTesting(priorDisplayedSnapshot, provider: .codex)
         store.lastKnownResetSnapshots[.codex] = priorDisplayedSnapshot
         let priorGuard = store.currentCodexAccountScopedRefreshGuard(
@@ -1128,46 +963,30 @@ extension CodexAccountScopedRefreshTests {
             if context.env["CODEX_HOME"] == liveHomePath {
                 return try await blocker.awaitResult()
             }
-            return UsageSnapshot(
-                primary: RateWindow(
-                    usedPercent: 7,
-                    windowMinutes: 300,
-                    resetsAt: nil,
-                    resetDescription: nil),
-                secondary: nil,
+            return CodexAccountTestFixtures.usage(
+                usedPercent: 7,
                 updatedAt: now,
-                identity: ProviderIdentitySnapshot(
-                    providerID: .codex,
-                    accountEmail: "managed-selected-auth@example.com",
-                    accountOrganization: nil,
+                identity: CodexAccountTestFixtures.identity(
+                    email: "managed-selected-auth@example.com",
                     loginMethod: "Managed Team"))
         }
 
         let refreshTask = Task { await store.refreshCodexVisibleAccountsForMenu() }
         await blocker.waitUntilStarted()
-        settings._test_liveSystemCodexAccount = ObservedSystemCodexAccount(
+        settings._test_liveSystemCodexAccount = CodexAccountTestFixtures.live(
             email: "selected-auth@example.com",
             authFingerprint: "new-live-selected-auth",
             codexHomePath: liveHome.path,
-            observedAt: Date(),
             identity: .emailOnly(normalizedEmail: "selected-auth@example.com"))
         settings.cachedCodexAccountReconciliationSnapshot = CachedCodexAccountReconciliationSnapshot(
             activeSource: .liveSystem,
             loadedAt: Date(),
             snapshot: staleReconciliationSnapshot)
-        await blocker.resume(with: .success(UsageSnapshot(
-            primary: RateWindow(
-                usedPercent: 77,
-                windowMinutes: 300,
-                resetsAt: staleReset,
-                resetDescription: nil),
-            secondary: nil,
+        await blocker.resume(with: .success(CodexAccountTestFixtures.usage(
+            usedPercent: 77,
+            resetsAt: staleReset,
             updatedAt: now,
-            identity: ProviderIdentitySnapshot(
-                providerID: .codex,
-                accountEmail: "selected-auth@example.com",
-                accountOrganization: nil,
-                loginMethod: nil))))
+            identity: CodexAccountTestFixtures.identity(email: "selected-auth@example.com"))))
         await refreshTask.value
 
         #expect(store.snapshots[.codex] == nil)
@@ -1194,24 +1013,20 @@ extension CodexAccountScopedRefreshTests {
             .appendingPathComponent("codex-visible-selected-token-managed-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: liveHome, withIntermediateDirectories: true)
         try FileManager.default.createDirectory(at: managedHome, withIntermediateDirectories: true)
-        settings._test_liveSystemCodexAccount = ObservedSystemCodexAccount(
+        settings._test_liveSystemCodexAccount = CodexAccountTestFixtures.live(
             email: "selected-token@example.com",
             workspaceLabel: "Live Team",
             workspaceAccountID: "acct-selected-token",
             authFingerprint: "old-live-selected-token",
             codexHomePath: liveHome.path,
-            observedAt: Date(),
             identity: .providerAccount(id: "acct-selected-token"))
-        let managedAccount = ManagedCodexAccount(
+        let managedAccount = CodexAccountTestFixtures.managed(
             id: managedID,
             email: "managed-selected-token@example.com",
             providerAccountID: "acct-managed-selected-token",
             workspaceLabel: "Managed Team",
             workspaceAccountID: "acct-managed-selected-token",
-            managedHomePath: managedHome.path,
-            createdAt: 1,
-            updatedAt: 2,
-            lastAuthenticatedAt: 2)
+            managedHomePath: managedHome.path)
         let storeURL = try self.makeManagedAccountStoreURL(accounts: [managedAccount])
         defer {
             settings._test_managedCodexAccountStoreURL = nil
@@ -1238,44 +1053,28 @@ extension CodexAccountScopedRefreshTests {
             if context.env["CODEX_HOME"] == liveHomePath {
                 return try await blocker.awaitResult()
             }
-            return UsageSnapshot(
-                primary: RateWindow(
-                    usedPercent: 7,
-                    windowMinutes: 300,
-                    resetsAt: nil,
-                    resetDescription: nil),
-                secondary: nil,
+            return CodexAccountTestFixtures.usage(
+                usedPercent: 7,
                 updatedAt: now,
-                identity: ProviderIdentitySnapshot(
-                    providerID: .codex,
-                    accountEmail: "managed-selected-token@example.com",
-                    accountOrganization: nil,
+                identity: CodexAccountTestFixtures.identity(
+                    email: "managed-selected-token@example.com",
                     loginMethod: "Managed Team"))
         }
 
         let refreshTask = Task { await store.refreshCodexVisibleAccountsForMenu() }
         await blocker.waitUntilStarted()
-        settings._test_liveSystemCodexAccount = ObservedSystemCodexAccount(
+        settings._test_liveSystemCodexAccount = CodexAccountTestFixtures.live(
             email: "selected-token@example.com",
             workspaceLabel: "Live Team",
             workspaceAccountID: "acct-selected-token",
             authFingerprint: "new-live-selected-token",
             codexHomePath: liveHome.path,
-            observedAt: Date(),
             identity: .providerAccount(id: "acct-selected-token"))
-        await blocker.resume(with: .success(UsageSnapshot(
-            primary: RateWindow(
-                usedPercent: 77,
-                windowMinutes: 300,
-                resetsAt: reset,
-                resetDescription: nil),
-            secondary: nil,
+        await blocker.resume(with: .success(CodexAccountTestFixtures.usage(
+            usedPercent: 77,
+            resetsAt: reset,
             updatedAt: now,
-            identity: ProviderIdentitySnapshot(
-                providerID: .codex,
-                accountEmail: "selected-token@example.com",
-                accountOrganization: nil,
-                loginMethod: "Pro"))))
+            identity: CodexAccountTestFixtures.identity(email: "selected-token@example.com", loginMethod: "Pro"))))
         await refreshTask.value
 
         let selectedSnapshot = try #require(store.snapshots[.codex])
@@ -1312,24 +1111,20 @@ extension CodexAccountScopedRefreshTests {
             .appendingPathComponent("codex-visible-selected-email-managed-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: liveHome, withIntermediateDirectories: true)
         try FileManager.default.createDirectory(at: managedHome, withIntermediateDirectories: true)
-        settings._test_liveSystemCodexAccount = ObservedSystemCodexAccount(
+        settings._test_liveSystemCodexAccount = CodexAccountTestFixtures.live(
             email: "old-selected@example.com",
             workspaceLabel: "Live Team",
             workspaceAccountID: "acct-selected-email",
             authFingerprint: "old-live-selected-email",
             codexHomePath: liveHome.path,
-            observedAt: Date(),
             identity: .providerAccount(id: "acct-selected-email"))
-        let managedAccount = ManagedCodexAccount(
+        let managedAccount = CodexAccountTestFixtures.managed(
             id: managedID,
             email: "managed-selected-email@example.com",
             providerAccountID: "acct-managed-selected-email",
             workspaceLabel: "Managed Team",
             workspaceAccountID: "acct-managed-selected-email",
-            managedHomePath: managedHome.path,
-            createdAt: 1,
-            updatedAt: 2,
-            lastAuthenticatedAt: 2)
+            managedHomePath: managedHome.path)
         let storeURL = try self.makeManagedAccountStoreURL(accounts: [managedAccount])
         defer {
             SettingsStore.codexAccountReconciliationSnapshotCacheIntervalOverrideForTesting = nil
@@ -1352,19 +1147,11 @@ extension CodexAccountScopedRefreshTests {
             startupBehavior: .testing)
         let now = Date()
         let staleReset = now.addingTimeInterval(2 * 60 * 60)
-        let priorDisplayedSnapshot = UsageSnapshot(
-            primary: RateWindow(
-                usedPercent: 11,
-                windowMinutes: 300,
-                resetsAt: staleReset,
-                resetDescription: nil),
-            secondary: nil,
+        let priorDisplayedSnapshot = CodexAccountTestFixtures.usage(
+            usedPercent: 11,
+            resetsAt: staleReset,
             updatedAt: now,
-            identity: ProviderIdentitySnapshot(
-                providerID: .codex,
-                accountEmail: "old-selected@example.com",
-                accountOrganization: nil,
-                loginMethod: nil))
+            identity: CodexAccountTestFixtures.identity(email: "old-selected@example.com"))
         store._setSnapshotForTesting(priorDisplayedSnapshot, provider: .codex)
         store.lastKnownResetSnapshots[.codex] = priorDisplayedSnapshot
         store.lastCodexAccountScopedRefreshGuard = store.currentCodexAccountScopedRefreshGuard(
@@ -1375,48 +1162,32 @@ extension CodexAccountScopedRefreshTests {
             if context.env["CODEX_HOME"] == liveHomePath {
                 return try await blocker.awaitResult()
             }
-            return UsageSnapshot(
-                primary: RateWindow(
-                    usedPercent: 7,
-                    windowMinutes: 300,
-                    resetsAt: nil,
-                    resetDescription: nil),
-                secondary: nil,
+            return CodexAccountTestFixtures.usage(
+                usedPercent: 7,
                 updatedAt: now,
-                identity: ProviderIdentitySnapshot(
-                    providerID: .codex,
-                    accountEmail: "managed-selected-email@example.com",
-                    accountOrganization: nil,
+                identity: CodexAccountTestFixtures.identity(
+                    email: "managed-selected-email@example.com",
                     loginMethod: "Managed Team"))
         }
 
         let refreshTask = Task { await store.refreshCodexVisibleAccountsForMenu() }
         await blocker.waitUntilStarted()
-        settings._test_liveSystemCodexAccount = ObservedSystemCodexAccount(
+        settings._test_liveSystemCodexAccount = CodexAccountTestFixtures.live(
             email: "new-selected@example.com",
             workspaceLabel: "Live Team",
             workspaceAccountID: "acct-selected-email",
             authFingerprint: "new-live-selected-email",
             codexHomePath: liveHome.path,
-            observedAt: Date(),
             identity: .providerAccount(id: "acct-selected-email"))
         settings.cachedCodexAccountReconciliationSnapshot = CachedCodexAccountReconciliationSnapshot(
             activeSource: .liveSystem,
             loadedAt: Date(),
             snapshot: staleReconciliationSnapshot)
-        await blocker.resume(with: .success(UsageSnapshot(
-            primary: RateWindow(
-                usedPercent: 77,
-                windowMinutes: 300,
-                resetsAt: staleReset,
-                resetDescription: nil),
-            secondary: nil,
+        await blocker.resume(with: .success(CodexAccountTestFixtures.usage(
+            usedPercent: 77,
+            resetsAt: staleReset,
             updatedAt: now,
-            identity: ProviderIdentitySnapshot(
-                providerID: .codex,
-                accountEmail: "old-selected@example.com",
-                accountOrganization: nil,
-                loginMethod: nil))))
+            identity: CodexAccountTestFixtures.identity(email: "old-selected@example.com"))))
         await refreshTask.value
 
         #expect(store.snapshots[.codex] == nil)
@@ -1450,36 +1221,29 @@ extension CodexAccountScopedRefreshTests {
             .appendingPathComponent("codex-visible-provider-email-sibling-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: targetHome, withIntermediateDirectories: true)
         try FileManager.default.createDirectory(at: siblingHome, withIntermediateDirectories: true)
-        let originalTarget = ManagedCodexAccount(
+        let originalTarget = CodexAccountTestFixtures.managed(
             id: targetID,
             email: "old-provider@example.com",
             providerAccountID: "acct-provider-email",
             workspaceLabel: "Provider Team",
             workspaceAccountID: "acct-provider-email",
-            managedHomePath: targetHome.path,
-            createdAt: 1,
-            updatedAt: 2,
-            lastAuthenticatedAt: 2)
-        let updatedTarget = ManagedCodexAccount(
+            managedHomePath: targetHome.path)
+        let updatedTarget = CodexAccountTestFixtures.managed(
             id: targetID,
             email: "new-provider@example.com",
             providerAccountID: "acct-provider-email",
             workspaceLabel: "Provider Team",
             workspaceAccountID: "acct-provider-email",
             managedHomePath: targetHome.path,
-            createdAt: 1,
             updatedAt: 3,
             lastAuthenticatedAt: 3)
-        let siblingAccount = ManagedCodexAccount(
+        let siblingAccount = CodexAccountTestFixtures.managed(
             id: siblingID,
             email: "sibling-provider@example.com",
             providerAccountID: "acct-provider-sibling",
             workspaceLabel: "Sibling Team",
             workspaceAccountID: "acct-provider-sibling",
-            managedHomePath: siblingHome.path,
-            createdAt: 1,
-            updatedAt: 2,
-            lastAuthenticatedAt: 2)
+            managedHomePath: siblingHome.path)
         let storeURL = try self.makeManagedAccountStoreURL(accounts: [originalTarget, siblingAccount])
         defer {
             settings._test_managedCodexAccountStoreURL = nil
@@ -1501,18 +1265,12 @@ extension CodexAccountScopedRefreshTests {
         let targetHomePath = targetHome.path
         let now = Date()
         let reset = now.addingTimeInterval(90 * 60)
-        let prior = UsageSnapshot(
-            primary: RateWindow(
-                usedPercent: 63,
-                windowMinutes: 300,
-                resetsAt: reset,
-                resetDescription: nil),
-            secondary: nil,
+        let prior = CodexAccountTestFixtures.usage(
+            usedPercent: 63,
+            resetsAt: reset,
             updatedAt: now.addingTimeInterval(-60),
-            identity: ProviderIdentitySnapshot(
-                providerID: .codex,
-                accountEmail: "old-provider@example.com",
-                accountOrganization: nil,
+            identity: CodexAccountTestFixtures.identity(
+                email: "old-provider@example.com",
                 loginMethod: "Provider Team"))
         let priorGuard = CodexAccountScopedRefreshGuard(
             source: .managedAccount(id: targetID),
@@ -1526,18 +1284,11 @@ extension CodexAccountScopedRefreshTests {
             if context.env["CODEX_HOME"] == targetHomePath {
                 return try await blocker.awaitResult()
             }
-            return UsageSnapshot(
-                primary: RateWindow(
-                    usedPercent: 11,
-                    windowMinutes: 300,
-                    resetsAt: nil,
-                    resetDescription: nil),
-                secondary: nil,
+            return CodexAccountTestFixtures.usage(
+                usedPercent: 11,
                 updatedAt: now,
-                identity: ProviderIdentitySnapshot(
-                    providerID: .codex,
-                    accountEmail: "sibling-provider@example.com",
-                    accountOrganization: nil,
+                identity: CodexAccountTestFixtures.identity(
+                    email: "sibling-provider@example.com",
                     loginMethod: "Sibling Team"))
         }
 
@@ -1546,19 +1297,11 @@ extension CodexAccountScopedRefreshTests {
         try FileManagedCodexAccountStore(fileURL: storeURL).storeAccounts(ManagedCodexAccountSet(
             version: FileManagedCodexAccountStore.currentVersion,
             accounts: [updatedTarget, siblingAccount]))
-        await blocker.resume(with: .success(UsageSnapshot(
-            primary: RateWindow(
-                usedPercent: 64,
-                windowMinutes: 300,
-                resetsAt: reset,
-                resetDescription: nil),
-            secondary: nil,
+        await blocker.resume(with: .success(CodexAccountTestFixtures.usage(
+            usedPercent: 64,
+            resetsAt: reset,
             updatedAt: now,
-            identity: ProviderIdentitySnapshot(
-                providerID: .codex,
-                accountEmail: "old-provider@example.com",
-                accountOrganization: nil,
-                loginMethod: "Pro"))))
+            identity: CodexAccountTestFixtures.identity(email: "old-provider@example.com", loginMethod: "Pro"))))
         await refreshTask.value
 
         #expect(store.snapshots[.codex] == nil)

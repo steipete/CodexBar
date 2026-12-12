@@ -101,7 +101,7 @@ struct WorkBuddyPluginTests {
                             : "TCACA_code_002_AkiJS3ZHF5"))
                     #expect(codes.count == (path == Self.freePath ? 11 : 9))
                 }
-                return try Self.response(request, body: Self.route(path).1)
+                return try BundledPluginTestSupport.response(request, body: Self.route(path).1)
             })
         let sessions = SessionTrace(headers: [Self.fixtureCookie])
         _ = try await runtime.fetchUsage(
@@ -335,7 +335,9 @@ struct WorkBuddyPluginTests {
             transport: ProviderHTTPTransportHandler { request in
                 let path = request.url?.path ?? ""
                 paths.append(path)
-                return try Self.response(request, body: path == Self.paidPath ? paid : Self.route(path).1)
+                return try BundledPluginTestSupport.response(
+                    request,
+                    body: path == Self.paidPath ? paid : Self.route(path).1)
             })
         let sessions = SessionTrace(headers: [Self.fixtureCookie])
         let snapshot = try await runtime.fetchUsage(
@@ -403,7 +405,7 @@ struct WorkBuddyPluginTests {
                 paths.append(request.url?.path ?? "")
                 if request.url?.path == Self.summaryPath {
                     #expect(request.timeoutInterval == 30)
-                    return try Self.response(request, body: Self.summary)
+                    return try BundledPluginTestSupport.response(request, body: Self.summary)
                 }
                 #expect(request.url?.path == Self.paidPath)
                 #expect(request.timeoutInterval == 5)
@@ -450,7 +452,7 @@ struct WorkBuddyPluginTests {
             "workbuddy", engine: engine, wallClock: Self.now,
             transport: ProviderHTTPTransportHandler { request in
                 if request.url?.path != Self.summaryPath { throw URLError(.cancelled) }
-                return try Self.response(request, body: Self.summary)
+                return try BundledPluginTestSupport.response(request, body: Self.summary)
             })
         let sessions = SessionTrace(headers: [Self.fixtureCookie])
         await #expect(throws: CancellationError.self) {
@@ -553,7 +555,10 @@ struct WorkBuddyPluginTests {
                 if path == Self
                     .summaryPath { sessions.request(header.contains("rejected-fixture") ? "rejected" : "valid") }
                 let rejected = header.contains("rejected-fixture")
-                return try Self.response(request, body: Self.route(path).1, status: rejected ? 401 : 200)
+                return try BundledPluginTestSupport.response(
+                    request,
+                    body: Self.route(path).1,
+                    status: rejected ? 401 : 200)
             })
         let usage = try await runtime.fetchUsage(
             now: Self.now,
@@ -580,7 +585,7 @@ struct WorkBuddyPluginTests {
             "workbuddy", engine: engine, wallClock: Self.now,
             transport: ProviderHTTPTransportHandler { request in
                 sessions.request(request.value(forHTTPHeaderField: "Cookie") ?? "")
-                return try Self.response(request, body: "{}", status: 401)
+                return try BundledPluginTestSupport.response(request, body: "{}", status: 401)
             })
         await Self.expectFailure(source == .off ? .missingCredential : .authenticationExpired) {
             _ = try await runtime.fetchUsage(
@@ -603,7 +608,7 @@ struct WorkBuddyPluginTests {
             "workbuddy", engine: engine, wallClock: Self.now,
             transport: ProviderHTTPTransportHandler { request in
                 sessions.request(request.value(forHTTPHeaderField: "Cookie") ?? "")
-                return try Self.response(request, body: "{}", status: status)
+                return try BundledPluginTestSupport.response(request, body: "{}", status: status)
             })
         let expected: ProviderFetchClassifiedError.Kind = switch status {
         case 403: .permissionDenied
@@ -634,7 +639,10 @@ struct WorkBuddyPluginTests {
                 let agent = request.value(forHTTPHeaderField: "User-Agent") ?? "none"
                 if path == Self.summaryPath { agents.append(agent) }
                 let accepted = agent == Self.chromeUserAgent(153)
-                return try Self.response(request, body: Self.route(path).1, status: accepted ? 200 : 401)
+                return try BundledPluginTestSupport.response(
+                    request,
+                    body: Self.route(path).1,
+                    status: accepted ? 200 : 401)
             })
         let sessions = SessionTrace(headers: [Self.fixtureCookie])
         let usage = try await runtime.fetchUsage(
@@ -664,9 +672,9 @@ struct WorkBuddyPluginTests {
                 #expect(request.value(forHTTPHeaderField: "User-Agent") == expected)
                 paths.append(path)
                 if path == Self.paidPath {
-                    return try Self.response(request, body: #"{"code":0,"data":{"Accounts":[]}}"#)
+                    return try BundledPluginTestSupport.response(request, body: #"{"code":0,"data":{"Accounts":[]}}"#)
                 }
-                return try Self.response(request, body: Self.route(path).1)
+                return try BundledPluginTestSupport.response(request, body: Self.route(path).1)
             })
         let sessions = SessionTrace(headers: [Self.fixtureCookie])
         let usage = try await runtime.fetchUsage(
@@ -704,7 +712,7 @@ struct WorkBuddyPluginTests {
             "workbuddy", engine: engine, wallClock: Self.now,
             transport: ProviderHTTPTransportHandler { request in
                 agents.append(request.value(forHTTPHeaderField: "User-Agent") ?? "none")
-                return try Self.response(request, body: "{}", status: 401)
+                return try BundledPluginTestSupport.response(request, body: "{}", status: 401)
             })
         let sessions = SessionTrace(headers: [Self.fixtureCookie])
         await Self.expectFailure(.authenticationExpired) {
@@ -730,7 +738,7 @@ struct WorkBuddyPluginTests {
         let runtime = try BundledPluginTestSupport.runtime(
             "workbuddy", engine: engine, wallClock: Self.now,
             transport: ProviderHTTPTransportHandler { request in
-                try Self.response(request, body: Self.route(request.url?.path ?? "").1)
+                try BundledPluginTestSupport.response(request, body: Self.route(request.url?.path ?? "").1)
             })
         _ = try await runtime.fetchUsage(
             now: Self.now,
@@ -822,7 +830,7 @@ struct WorkBuddyPluginTests {
             transport: ProviderHTTPTransportHandler { request in
                 let path = request.url?.path ?? ""
                 let (status, body) = routes[path] ?? Self.route(path)
-                return try Self.response(request, body: body, status: status)
+                return try BundledPluginTestSupport.response(request, body: body, status: status)
             })
         let sessions = SessionTrace(headers: [Self.fixtureCookie])
         return try await runtime.fetchUsage(
@@ -871,18 +879,5 @@ struct WorkBuddyPluginTests {
         #expect(presentation.extraRateWindows(snapshot: snapshot).map(\.id) == ["rewards"])
         // The balance lives in the description, so the card has to print it as the detail line.
         #expect(presentation.menuCard.extraRateWindowShowsResetDescriptionAsDetail(rewards))
-    }
-
-    private static func response(
-        _ request: URLRequest,
-        body: String,
-        status: Int = 200) throws -> (Data, URLResponse)
-    {
-        let response = try #require(HTTPURLResponse(
-            url: request.url!,
-            statusCode: status,
-            httpVersion: nil,
-            headerFields: ["Content-Type": "application/json"]))
-        return (Data(body.utf8), response)
     }
 }

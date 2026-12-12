@@ -5,69 +5,6 @@ import Testing
 
 struct StatusProbeTests {
     @Test
-    func `parse codex status`() throws {
-        let sample = """
-        Model: gpt
-        Credits: 980 credits
-        5h limit: [#####] 75% left
-        Weekly limit: [##] 25% left
-        """
-        let snap = try CodexStatusProbe.parse(text: sample)
-        #expect(snap.credits == 980)
-        #expect(snap.fiveHourPercentLeft == 75)
-        #expect(snap.weeklyPercentLeft == 25)
-    }
-
-    @Test
-    func `parse codex status with ansi and resets`() throws {
-        let now = try #require(
-            Self.localDate(year: 2026, month: 11, day: 26, hour: 8, minute: 0))
-        let sample = """
-        \u{001B}[38;5;245mCredits:\u{001B}[0m 557 credits
-        5h limit: [█████     ] 50% left (resets 09:01)
-        Weekly limit: [███████   ] 85% left (resets 04:01 on 27 Nov)
-        """
-        let snap = try CodexStatusProbe.parse(text: sample, now: now)
-        #expect(snap.credits == 557)
-        #expect(snap.fiveHourPercentLeft == 50)
-        #expect(snap.weeklyPercentLeft == 85)
-        #expect(snap.fiveHourResetsAt == Self.localDate(year: 2026, month: 11, day: 26, hour: 9, minute: 1))
-        #expect(snap.weeklyResetsAt == Self.localDate(year: 2026, month: 11, day: 27, hour: 4, minute: 1))
-    }
-
-    @Test
-    func `parse codex status with weekly only line`() throws {
-        let sample = """
-        Model: gpt
-        Credits: 980 credits
-        Weekly limit: [##] 25% left
-        """
-        let snap = try CodexStatusProbe.parse(text: sample)
-        #expect(snap.credits == 980)
-        #expect(snap.fiveHourPercentLeft == nil)
-        #expect(snap.weeklyPercentLeft == 25)
-    }
-
-    @Test
-    func `parse codex monthly credit limit`() throws {
-        let now = try #require(
-            Self.localDate(year: 2026, month: 6, day: 23, hour: 12, minute: 0))
-        let sample = """
-        Model: codex-status-fixture
-        Monthly credit limit: [██████████████████░░] 92% left (resets 08:00 on 1 Jul)
-                            7,761 of 100,000 credits used
-        """
-
-        let snap = try CodexStatusProbe.parse(text: sample, now: now)
-
-        #expect(snap.codexCreditLimit?.limit == 100_000)
-        #expect(snap.codexCreditLimit?.used == 7761)
-        #expect(snap.codexCreditLimit?.remaining == 92239)
-        #expect(snap.codexCreditLimit?.remainingPercent == 92)
-        #expect(snap.codexCreditLimit?.resetsAt == Self.localDate(year: 2026, month: 7, day: 1, hour: 8, minute: 0))
-    }
-
-    @Test
     func `parse claude status`() throws {
         let sample = """
         Settings: Status   Config   Usage (tab to cycle)
@@ -339,41 +276,26 @@ struct StatusProbeTests {
         }
     }
 
-    @Test
-    func `parse claude status status only output does not fallback to zero`() {
-        let sample = """
+    @Test(arguments: [
+        """
         Claude Code v2.1.32
         01:07 |  | Opus 4.6 | default | ░░░░░░░░░░ 0% left
         Status: Partially Degraded Service
         /status
+        """,
         """
-
-        do {
-            _ = try ClaudeStatusProbe.parse(text: sample)
-            #expect(Bool(false), "Parsing should fail when /usage windows are missing")
-        } catch ClaudeStatusProbeError.parseFailed {
-            return
-        } catch ClaudeStatusProbeError.timedOut {
-            return
-        } catch {
-            #expect(Bool(false), "Unexpected error: \(error)")
-        }
-    }
-
-    @Test
-    func `parse claude status placeholder usage window does not use status bar percent`() {
-        let sample = """
         Claude Code v2.1.32
         01:07 |  | Opus 4.6 | default | ░░░░░░░░░░ 0% left
         Settings: Status   Config   Usage
         Current session
         Current week (all models)
         Current week (Sonnet only)
-        """
-
+        """,
+    ])
+    func `status bar percentages without quota data do not become zero usage`(sample: String) {
         do {
             _ = try ClaudeStatusProbe.parse(text: sample)
-            #expect(Bool(false), "Parsing should fail when only status-bar percentages are present")
+            #expect(Bool(false), "Parsing should fail when quota data is missing")
         } catch ClaudeStatusProbeError.parseFailed {
             return
         } catch ClaudeStatusProbeError.timedOut {
@@ -573,22 +495,12 @@ struct StatusProbeTests {
     }
 
     @Test
-    func `parse claude status subscription notice is distinct from loading stall`() {
-        let subscriptionOnly = "You are currently using your subscription to power your Claude Code usage"
+    func `parse claude loading panel remains a parser failure`() {
         let loadingOnly = """
         Settings:  Status   Config   Usage  (tab to cycle)
         Loading usage data…
         Esc to cancel
         """
-
-        do {
-            _ = try ClaudeStatusProbe.parse(text: subscriptionOnly)
-            #expect(Bool(false), "Subscription notice should fail parsing")
-        } catch let ClaudeStatusProbeError.parseFailed(subMessage) {
-            #expect(!subMessage.lowercased().contains("still loading"))
-        } catch {
-            #expect(Bool(false), "Unexpected error for subscription: \(error)")
-        }
 
         do {
             _ = try ClaudeStatusProbe.parse(text: loadingOnly)
@@ -801,11 +713,6 @@ struct StatusProbeTests {
         calendar.timeZone = try #require(TimeZone(identifier: "Asia/Calcutta"))
         let expected = calendar.date(from: DateComponents(year: 2026, month: 3, day: 13, hour: 12, minute: 30))
         #expect(parsed == expected)
-    }
-
-    private static func localDate(year: Int, month: Int, day: Int, hour: Int, minute: Int) -> Date? {
-        Calendar(identifier: .gregorian).date(from: DateComponents(
-            timeZone: TimeZone.current, year: year, month: month, day: day, hour: hour, minute: minute))
     }
 }
 

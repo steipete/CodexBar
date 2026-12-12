@@ -15,26 +15,11 @@ final class AmpTierMenuRegressionTests: XCTestCase {
         Individual credits: $20 remaining
         """
         let snapshot = try AmpUsageParser.parse(displayText: output, now: now).toUsageSnapshot(now: now)
-        let model = try UsageMenuCardView.Model.make(.init(
+        let model = try ProviderMenuCardTestFixture.make(
             provider: .amp,
             metadata: XCTUnwrap(ProviderDefaults.metadata[.amp]),
             snapshot: snapshot,
-            credits: nil,
-            creditsError: nil,
-            dashboardError: nil,
-            tokenSnapshot: nil,
-            tokenError: nil,
-            account: AccountInfo(email: nil, plan: nil),
-            isRefreshing: false,
-            lastError: nil,
-            usageBarsShowUsed: false,
-            resetTimeDisplayStyle: .countdown,
-            tokenCostUsageEnabled: false,
-            showOptionalCreditsAndExtraUsage: true,
-            hidePersonalInfo: true,
-            paceVisible: true,
-            usesLiveSubtitle: false,
-            now: now))
+            now: now)
 
         if let path = ProcessInfo.processInfo.environment["CODEXBAR_AMP_TIER_PROOF_DIR"] {
             let directory = URL(fileURLWithPath: path, isDirectory: true)

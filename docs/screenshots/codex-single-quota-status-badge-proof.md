@@ -18,15 +18,9 @@ The before image was regenerated with the `main` renderer at `c3a25fd85ff0`; the
 fix integrated with the same base. Both images are byte-identical to the contributor's original proof.
 The images are attached to [PR #3354](https://github.com/steipete/CodexBar/pull/3354).
 
-The harness also writes a 120-case pixel matrix covering ten quota layouts, six status indicators, and
+The harness also wrote a 120-case pixel matrix covering ten quota layouts, six status indicators, and
 the provider-specific and combined icon styles. Exactly twelve single-quota minor/maintenance cases
 change; all 108 other renders remain byte-identical, including reserved lanes and severe-status glyphs.
 
-Generate the after proof with:
-
-```sh
-CODEXBAR_STATUS_ICON_PROOF_DIR=/tmp/codexbar-status-proof \
-  swift test --filter IconRendererScreenshotRenderTests.test_renderSyntheticSingleQuotaStatusBadge
-```
-
-The opt-in screenshot test is skipped during normal test runs.
+These are archived captures; the opt-in screenshot generator has been removed. Current status-badge
+placement coverage remains in `IconRendererStatusOverlayTests`.

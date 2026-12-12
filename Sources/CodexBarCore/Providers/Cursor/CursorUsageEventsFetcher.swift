@@ -51,7 +51,7 @@ struct CursorUsageEventsPage: Decodable, Sendable {
             throw DecodingError.dataCorruptedError(
                 forKey: .totalUsageEventsCount,
                 in: container,
-                debugDescription: "Cursor usage event count cannot be negative")
+                debugDescription: "Grok Build usage event count cannot be negative")
         }
         self.totalUsageEventsCount = decodedCount
         if decodedCount != nil,
@@ -149,6 +149,13 @@ struct CursorUsageEvent: Decodable, Sendable, Hashable {
     var validTimestampMS: Int64? {
         guard let timestampMS = self.timestampMS, timestampMS > 0 else { return nil }
         return timestampMS
+    }
+
+    var isGrokBotModel: Bool {
+        guard let normalized = self.model?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() else {
+            return false
+        }
+        return normalized == "grok-bot" || normalized.hasPrefix("grok-bot-")
     }
 }
 
@@ -283,6 +290,17 @@ struct CursorEventTokenUsage: Decodable, Sendable, Hashable {
 struct CursorCostFetchResult: Sendable {
     let daily: CostUsageDailyReport
     let meteredCostUSD: Double?
+    let grokBot: CursorGrokBotSpend?
+
+    init(
+        daily: CostUsageDailyReport,
+        meteredCostUSD: Double?,
+        grokBot: CursorGrokBotSpend? = nil)
+    {
+        self.daily = daily
+        self.meteredCostUSD = meteredCostUSD
+        self.grokBot = grokBot
+    }
 }
 
 /// Lenient numeric decoding because Cursor serializes some numbers as strings.
@@ -386,7 +404,8 @@ struct CursorUsageEventsFetcher: Sendable {
             logger: logger)
         return CursorCostFetchResult(
             daily: Self.makeDailyReport(from: events, calendar: calendar),
-            meteredCostUSD: Self.meteredCostUSD(from: events))
+            meteredCostUSD: Self.meteredCostUSD(from: events),
+            grokBot: Self.grokBotSpend(from: events))
     }
 
     private func fetchAllEvents(
@@ -543,13 +562,20 @@ struct CursorUsageEventsFetcher: Sendable {
         for event in events {
             guard event.validTimestampMS != nil else { continue }
             sawValidEvent = true
-            guard let cents = event.chargedCents else { return nil }
-            guard cents >= 0 else { return nil }
+            guard let cents = event.chargedCents, cents >= 0 else { return nil }
             let nextTotal = totalCents + cents
             guard nextTotal.isFinite else { return nil }
             totalCents = nextTotal
         }
         return sawValidEvent ? totalCents / 100.0 : nil
+    }
+
+    /// Grok Bot slice of `meteredCostUSD` and request count. Returns `nil` when there are no
+    /// valid Grok Bot events or any omits `chargedCents`, matching ``meteredCostUSD(from:)``.
+    static func grokBotSpend(from events: [CursorUsageEvent]) -> CursorGrokBotSpend? {
+        let grokBotEvents = events.filter { $0.validTimestampMS != nil && $0.isGrokBotModel }
+        guard let chargedUSD = Self.meteredCostUSD(from: grokBotEvents) else { return nil }
+        return CursorGrokBotSpend(chargedUSD: chargedUSD, requests: grokBotEvents.count)
     }
 
     /// Group usage events into per-day, per-model cost entries.
@@ -747,7 +773,8 @@ struct CursorUsageEventsFetcher: Sendable {
     /// disjointly, so the original counters are preserved for the Claude fallback.
     /// Cursor emits dotted Claude aliases such as "claude-4.5-sonnet"; the bundled
     /// Claude catalog keys on "claude-sonnet-4-5", so the alias order is swapped before
-    /// that lookup.
+    /// that lookup. Grok models then try the models.dev `xai` catalog with disjoint counters,
+    /// and finally bundled xAI and Cursor Composer list prices for exact model IDs.
     private static func estimatedListPriceCents(
         for usage: CursorEventTokenUsage,
         eventDate: Date,
@@ -775,6 +802,31 @@ struct CursorUsageEventsFetcher: Sendable {
             outputTokens: usage.outputTokens,
             pricingDate: eventDate,
             modelsDevCatalog: modelsDevCatalog)
+        {
+            return usd * 100
+        }
+        // Provider-specific by design: Cursor Grok usage events are priced from models.dev's xAI
+        // catalog after Codex/Claude miss; this is an estimate route, not Grok provider ownership.
+        if model.hasPrefix("grok-"),
+           let usd = CostUsagePricing.providerCostUSD(
+               providerID: "xai",
+               model: model,
+               inputTokens: usage.inputTokens,
+               cachedInputTokens: usage.cacheReadTokens,
+               cacheWriteInputTokens: usage.cacheWriteTokens,
+               outputTokens: usage.outputTokens,
+               pricingDate: eventDate,
+               catalog: modelsDevCatalog,
+               customPricing: .empty)
+        {
+            return usd * 100
+        }
+        if let usd = CursorBundledListPricing.costUSD(
+            model: model,
+            inputTokens: usage.inputTokens,
+            cacheReadTokens: usage.cacheReadTokens,
+            cacheWriteTokens: usage.cacheWriteTokens,
+            outputTokens: usage.outputTokens)
         {
             return usd * 100
         }
