@@ -24,15 +24,6 @@ public enum PerplexityCookieHeader {
         "next-auth.session-token",
     ]
 
-    public static func resolveCookieOverride(context: ProviderFetchContext) -> PerplexityCookieOverride? {
-        if let settings = context.settings?.perplexity, settings.cookieSource == .manual {
-            if let manual = settings.manualCookieHeader, !manual.isEmpty {
-                return self.override(from: manual)
-            }
-        }
-        return nil
-    }
-
     public static func override(from raw: String?) -> PerplexityCookieOverride? {
         guard let raw = raw?.trimmingCharacters(in: .whitespacesAndNewlines), !raw.isEmpty else {
             return nil
