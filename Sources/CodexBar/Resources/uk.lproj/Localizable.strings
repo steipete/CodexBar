@@ -2644,6 +2644,12 @@
 "Morse is rate limiting requests. Try again later." = "Morse обмежує частоту запитів. Спробуйте пізніше.";
 "Morse request failed. Try refreshing later." = "Запит до Morse не виконано. Спробуйте оновити пізніше.";
 "Morse returned an unrecognized response. Update CodexBar and try again." = "Morse повернув невідому відповідь. Оновіть CodexBar і спробуйте знову.";
+"Higgsfield" = "Higgsfield";
+"Show Higgsfield usage" = "Показувати використання Higgsfield";
+"Run higgsfield auth login and select a workspace with higgsfield workspace set <id>." = "Виконайте higgsfield auth login і виберіть робочий простір командою higgsfield workspace set <id>.";
+"Higgsfield is rate limiting requests. Try again later." = "Higgsfield обмежує частоту запитів. Спробуйте пізніше.";
+"Higgsfield request failed. Try refreshing later." = "Запит до Higgsfield не виконано. Спробуйте оновити пізніше.";
+"Higgsfield returned an unrecognized response. Update CodexBar and try again." = "Higgsfield повернув невідому відповідь. Оновіть CodexBar і спробуйте знову.";
 "cache_savings_title" = "Економія кешу за прайс-листом API";
 "cache_savings_help" = "Оцінка тих самих запитів як звичайного вводу за прайс-листом API, окремо від передплати. Для невідомого строку запису кешу застосовується годинний тариф. Запити без ціни або без тарифу API виключено.";
 "cache_savings_ratio" = "Економія / вартість API тих самих запитів: %@×.";

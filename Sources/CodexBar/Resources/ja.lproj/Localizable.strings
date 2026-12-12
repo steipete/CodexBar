@@ -2644,6 +2644,12 @@
 "Morse is rate limiting requests. Try again later." = "Morse がリクエストの頻度を制限しています。後でもう一度お試しください。";
 "Morse request failed. Try refreshing later." = "Morse へのリクエストに失敗しました。後でもう一度更新してください。";
 "Morse returned an unrecognized response. Update CodexBar and try again." = "Morse から認識できない応答が返されました。CodexBar を更新して、もう一度お試しください。";
+"Higgsfield" = "Higgsfield";
+"Show Higgsfield usage" = "Higgsfield の使用状況を表示";
+"Run higgsfield auth login and select a workspace with higgsfield workspace set <id>." = "higgsfield auth login を実行し、higgsfield workspace set <id> でワークスペースを選択してください。";
+"Higgsfield is rate limiting requests. Try again later." = "Higgsfield がリクエストの頻度を制限しています。後でもう一度お試しください。";
+"Higgsfield request failed. Try refreshing later." = "Higgsfield へのリクエストに失敗しました。後でもう一度更新してください。";
+"Higgsfield returned an unrecognized response. Update CodexBar and try again." = "Higgsfield から認識できない応答が返されました。CodexBar を更新して、もう一度お試しください。";
 "cache_savings_title" = "API定価でのキャッシュ節約額";
 "cache_savings_help" = "同じプロンプトを通常入力としてAPI定価で課金した場合の推定で、サブスクリプション料金とは別です。保存期間が不明なキャッシュ書き込みには1時間の料金を適用します。価格不明またはAPI価格の対象外のリクエストは除外します。";
 "cache_savings_ratio" = "節約額 / 同じリクエストのAPI推定費用：%@倍。";

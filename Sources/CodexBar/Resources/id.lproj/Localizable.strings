@@ -2646,6 +2646,12 @@
 "Morse is rate limiting requests. Try again later." = "Morse membatasi frekuensi permintaan. Coba lagi nanti.";
 "Morse request failed. Try refreshing later." = "Permintaan Morse gagal. Coba segarkan lagi nanti.";
 "Morse returned an unrecognized response. Update CodexBar and try again." = "Morse mengembalikan respons yang tidak dikenali. Perbarui CodexBar dan coba lagi.";
+"Higgsfield" = "Higgsfield";
+"Show Higgsfield usage" = "Tampilkan penggunaan Higgsfield";
+"Run higgsfield auth login and select a workspace with higgsfield workspace set <id>." = "Jalankan higgsfield auth login dan pilih ruang kerja dengan higgsfield workspace set <id>.";
+"Higgsfield is rate limiting requests. Try again later." = "Higgsfield membatasi frekuensi permintaan. Coba lagi nanti.";
+"Higgsfield request failed. Try refreshing later." = "Permintaan Higgsfield gagal. Coba segarkan lagi nanti.";
+"Higgsfield returned an unrecognized response. Update CodexBar and try again." = "Higgsfield mengembalikan respons yang tidak dikenali. Perbarui CodexBar dan coba lagi.";
 "cache_savings_title" = "Penghematan cache dengan harga daftar API";
 "cache_savings_help" = "Perkiraan prompt yang sama ditagih sebagai input biasa dengan harga daftar API, terpisah dari biaya langganan. Durasi penulisan cache yang tidak diketahui memakai tarif satu jam. Permintaan tanpa harga atau tanpa harga API dikecualikan.";
 "cache_savings_ratio" = "Penghematan / biaya API permintaan yang sama: %@×.";

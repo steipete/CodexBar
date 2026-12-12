@@ -753,6 +753,7 @@ struct LocalizationLanguageCatalogTests {
             "Grok Build",
             "Grok CLI",
             "Helmcode Cloud",
+            "Higgsfield",
             "Input",
             "Kimi Code",
             "LLMMAN_API_KEY",

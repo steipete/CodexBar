@@ -754,5 +754,19 @@
     "strategies": ["morse.js"],
     "supportsTokenCost": false,
     "workspaceOrder": null
+  },
+  {
+    "availability": [false, false, false],
+    "cliResolution": {"HIGGSFIELD": ["higgsfield"]},
+    "enterpriseHost": false,
+    "environmentAvailability": [[false, false], [false, false], [false, false], [false, false]],
+    "fields": [],
+    "id": "higgsfield",
+    "projectToken": "",
+    "projections": {},
+    "sourceModes": ["auto", "oauth"],
+    "strategies": ["higgsfield.js"],
+    "supportsTokenCost": false,
+    "workspaceOrder": null
   }
 ]

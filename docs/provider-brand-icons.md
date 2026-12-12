@@ -106,3 +106,4 @@ The contributor's [historical packaged application proof](https://github.com/Yux
 records the production settings window with synthetic inputs. The maintained regression path is the
 component rendering suite above; no temporary application-entrypoint overlay is shipped here.
 Menu and widget accent overrides continue to follow the existing palette policy.
+| Higgsfield (monochrome) | [Higgsfield homepage](https://higgsfield.ai/) header (`hf-logo__glyph`) | Retained the static symbol path and `currentColor` without the animated mask. The square viewBox adds one unit of padding. |

@@ -2646,6 +2646,12 @@
 "Morse is rate limiting requests. Try again later." = "Morse กำลังจำกัดความถี่ของคำขอ ลองอีกครั้งในภายหลัง";
 "Morse request failed. Try refreshing later." = "คำขอ Morse ล้มเหลว ลองรีเฟรชอีกครั้งในภายหลัง";
 "Morse returned an unrecognized response. Update CodexBar and try again." = "Morse ส่งการตอบกลับที่ไม่รู้จัก โปรดอัปเดต CodexBar แล้วลองอีกครั้ง";
+"Higgsfield" = "Higgsfield";
+"Show Higgsfield usage" = "แสดงการใช้งาน Higgsfield";
+"Run higgsfield auth login and select a workspace with higgsfield workspace set <id>." = "เรียกใช้ higgsfield auth login แล้วเลือกพื้นที่ทำงานด้วย higgsfield workspace set <id>";
+"Higgsfield is rate limiting requests. Try again later." = "Higgsfield กำลังจำกัดความถี่ของคำขอ ลองอีกครั้งในภายหลัง";
+"Higgsfield request failed. Try refreshing later." = "คำขอ Higgsfield ล้มเหลว ลองรีเฟรชอีกครั้งในภายหลัง";
+"Higgsfield returned an unrecognized response. Update CodexBar and try again." = "Higgsfield ส่งการตอบกลับที่ไม่รู้จัก โปรดอัปเดต CodexBar แล้วลองอีกครั้ง";
 "cache_savings_title" = "ยอดประหยัดจากแคชตามราคาปลีก API";
 "cache_savings_help" = "ค่าประมาณเมื่อคิดพรอมต์เดิมเป็นอินพุตปกติตามราคาปลีก API แยกจากค่าสมัครสมาชิก หากไม่ทราบระยะเวลาการเขียนแคช จะใช้อัตราหนึ่งชั่วโมง โดยไม่รวมคำขอที่ไม่มีราคาหรือไม่ได้คิดราคาตาม API";
 "cache_savings_ratio" = "ยอดประหยัด / ค่า API ของคำขอชุดเดียวกัน: %@ เท่า";
