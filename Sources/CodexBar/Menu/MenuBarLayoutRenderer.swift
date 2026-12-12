@@ -646,7 +646,7 @@ final class MenuBarLayoutRenderer {
             statusImage: highContrast ? nil : self.statusImage(title: title, foregroundColor: .labelColor))
     }
 
-    private static func statusImage(
+    static func statusImage(
         title: NSAttributedString, foregroundColor: NSColor, verticalAdjustment: Int = 0) -> NSImage?
     {
         guard title.length > 0 else { return nil }

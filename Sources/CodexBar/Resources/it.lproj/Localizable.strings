@@ -495,7 +495,7 @@
 "merge_icons_title" = "Unisci icone";
 "merge_icons_subtitle" = "Usa un'unica icona nella barra menu con selettore provider.";
 "merged_icon_style_title" = "Stile icona combinata";
-"merged_icon_style_subtitle" = "Il selettore passa da un provider all'altro uno alla volta; Impilato mostra due provider contemporaneamente, uno per riga.";
+"merged_icon_style_subtitle" = "Il selettore passa da un provider all'altro uno alla volta; Impilato mostra due provider contemporaneamente, uno per riga. La griglia 2×2 mostra fino a quattro provider nell’ordine impostato.";
 "merged_icon_style_switcher" = "Selettore";
 "merged_icon_style_stacked" = "Impilato";
 "merge_icon_stacked_top_provider_title" = "Riga superiore";

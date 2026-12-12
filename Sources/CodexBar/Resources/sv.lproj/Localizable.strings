@@ -486,7 +486,7 @@
 "merge_icons_title" = "Slå ihop ikoner";
 "merge_icons_subtitle" = "Använd en enda menyradsikon med leverantörsväxlare.";
 "merged_icon_style_title" = "Kombinerad ikonstil";
-"merged_icon_style_subtitle" = "Växlaren växlar mellan leverantörer en i taget; Staplad visar två leverantörer samtidigt, en rad var.";
+"merged_icon_style_subtitle" = "Växlaren växlar mellan leverantörer en i taget; Staplad visar två leverantörer samtidigt, en rad var. Rutnätet 2×2 visar upp till fyra leverantörer i den valda ordningen.";
 "merged_icon_style_switcher" = "Växlare";
 "merged_icon_style_stacked" = "Staplad";
 "merge_icon_stacked_top_provider_title" = "Övre raden";

@@ -722,7 +722,8 @@ extension SettingsStore {
                 ?? MergedOverviewLayout.detailed.rawValue,
             mergedOverviewAllAccounts: userDefaults.bool(forKey: "mergedOverviewAllAccounts"),
             switcherShowsIcons: userDefaults.object(forKey: "switcherShowsIcons") as? Bool ?? true,
-            mergeIconsStacked: userDefaults.object(forKey: "mergeIconsStacked") as? Bool ?? false,
+            mergedIconDisplayStyleRaw: userDefaults.string(forKey: "mergedIconDisplayStyle")
+                ?? (userDefaults.bool(forKey: "mergeIconsStacked") ? "stacked" : "switcher"),
             mergeIconStackedTopProviderRaw: userDefaults.string(forKey: "mergeIconStackedTopProvider"),
             mergeIconStackedBottomProviderRaw: userDefaults.string(forKey: "mergeIconStackedBottomProvider"),
             mergedMenuLastSelectedWasOverview: userDefaults.object(
