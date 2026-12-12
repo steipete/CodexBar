@@ -7,29 +7,29 @@ import Testing
 struct CLIArgumentParsingTests {
     @Test
     func `json shortcut does not enable json logs`() throws {
-        let signature = CodexBarCLI._usageSignatureForTesting()
+        let signature = CommandSignature.describe(UsageOptions()).flattened()
         let parser = CommandParser(signature: signature)
         let parsed = try parser.parse(arguments: ["--json"])
 
         #expect(parsed.flags.contains("jsonShortcut"))
         #expect(!parsed.flags.contains("jsonOutput"))
-        #expect(CodexBarCLI._decodeFormatForTesting(from: parsed) == .json)
+        #expect(CLIOutputPreferences.from(values: parsed).format == .json)
     }
 
     @Test
     func `json output flag enables json logs`() throws {
-        let signature = CodexBarCLI._usageSignatureForTesting()
+        let signature = CommandSignature.describe(UsageOptions()).flattened()
         let parser = CommandParser(signature: signature)
         let parsed = try parser.parse(arguments: ["--json-output"])
 
         #expect(parsed.flags.contains("jsonOutput"))
         #expect(!parsed.flags.contains("jsonShortcut"))
-        #expect(CodexBarCLI._decodeFormatForTesting(from: parsed) == .text)
+        #expect(CLIOutputPreferences.from(values: parsed).format == .text)
     }
 
     @Test
     func `log level and verbose are parsed`() throws {
-        let signature = CodexBarCLI._usageSignatureForTesting()
+        let signature = CommandSignature.describe(UsageOptions()).flattened()
         let parser = CommandParser(signature: signature)
         let parsed = try parser.parse(arguments: ["--log-level", "info", "--verbose"])
 
@@ -46,29 +46,29 @@ struct CLIArgumentParsingTests {
 
     @Test
     func `format option overrides json shortcut`() throws {
-        let signature = CodexBarCLI._usageSignatureForTesting()
+        let signature = CommandSignature.describe(UsageOptions()).flattened()
         let parser = CommandParser(signature: signature)
         let parsed = try parser.parse(arguments: ["--json", "--format", "text"])
 
         #expect(parsed.flags.contains("jsonShortcut"))
         #expect(parsed.options["format"] == ["text"])
-        #expect(CodexBarCLI._decodeFormatForTesting(from: parsed) == .text)
+        #expect(CLIOutputPreferences.from(values: parsed).format == .text)
     }
 
     @Test
     func `json only enables json format`() throws {
-        let signature = CodexBarCLI._usageSignatureForTesting()
+        let signature = CommandSignature.describe(UsageOptions()).flattened()
         let parser = CommandParser(signature: signature)
         let parsed = try parser.parse(arguments: ["--json-only"])
 
         #expect(parsed.flags.contains("jsonOnly"))
         #expect(!parsed.flags.contains("jsonOutput"))
-        #expect(CodexBarCLI._decodeFormatForTesting(from: parsed) == .json)
+        #expect(CLIOutputPreferences.from(values: parsed).format == .json)
     }
 
     @Test
     func `app auto verifier flag parses through the usage signature`() throws {
-        let signature = CodexBarCLI._usageSignatureForTesting()
+        let signature = CommandSignature.describe(UsageOptions()).flattened()
         let parser = CommandParser(signature: signature)
         let parsed = try parser.parse(arguments: ["--app-auto-verifier"])
 
@@ -81,7 +81,7 @@ struct CLIArgumentParsingTests {
         ["--app-auto-verifier", "--all-accounts"],
     ])
     func `app auto verifier rejects account overrides`(arguments: [String]) throws {
-        let signature = CodexBarCLI._usageSignatureForTesting()
+        let signature = CommandSignature.describe(UsageOptions()).flattened()
         let parser = CommandParser(signature: signature)
         let parsed = try parser.parse(arguments: arguments)
         let selection = try CodexBarCLI.decodeTokenAccountSelection(from: parsed)
@@ -96,7 +96,7 @@ struct CLIArgumentParsingTests {
 
     @Test
     func `diagnose accepts json output flag but discards provider logs`() throws {
-        let signature = CodexBarCLI._diagnoseSignatureForTesting()
+        let signature = CommandSignature.describe(DiagnoseOptions()).flattened()
         let parser = CommandParser(signature: signature)
         let parsed = try parser.parse(arguments: [
             "--provider", "minimax",
@@ -116,7 +116,7 @@ struct CLIArgumentParsingTests {
 
     @Test
     func `diagnose accepts explicit redact and output path`() throws {
-        let signature = CodexBarCLI._diagnoseSignatureForTesting()
+        let signature = CommandSignature.describe(DiagnoseOptions()).flattened()
         let parser = CommandParser(signature: signature)
         let parsed = try parser.parse(arguments: [
             "--provider", "minimax",

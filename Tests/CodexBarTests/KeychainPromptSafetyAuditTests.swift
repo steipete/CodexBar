@@ -267,6 +267,8 @@ struct KeychainPromptSafetyAuditTests {
             "withKeychainAccessOverrideForTesting(true)",
             "withSecurityCLIReadOverrideForTesting",
             "KeychainAccessPreflight.withCheckGenericPasswordOverrideForTesting",
+            // ClaudeOAuthPartitionTests' fixture overrides SecItemCopyMatching with synthetic results.
+            "self.withFixture(reads:",
         ]
         return helperNames.contains { helperName in
             self.hasOpenScope(containing: helperName, lines: lines, before: oneBasedLineNumber)

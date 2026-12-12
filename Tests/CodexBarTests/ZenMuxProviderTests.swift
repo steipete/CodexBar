@@ -213,10 +213,10 @@ struct ZenMuxProviderTests {
 
     @Test
     func `settings reader trims quotes`() {
-        #expect(ZenMuxSettingsReader.managementAPIKey(environment: [
-            ZenMuxSettingsReader.managementAPIKeyEnvironmentKey: "  'management-key'  ",
+        #expect(ZenMuxProviderDescriptor.spec.apiKey(environment: [
+            ZenMuxProviderDescriptor.spec.environmentKey: "  'management-key'  ",
         ]) == "management-key")
-        #expect(ZenMuxSettingsReader.managementAPIKey(environment: [:]) == nil)
+        #expect(ZenMuxProviderDescriptor.spec.apiKey(environment: [:]) == nil)
     }
 
     @Test @MainActor

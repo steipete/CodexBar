@@ -387,7 +387,7 @@ extension UsageMenuCardView.Model {
         if input.provider == .cursor, let meteredCostUSD = snapshot.meteredCostUSD {
             kpis.insert(
                 .init(
-                    title: L("Cursor-metered"),
+                    title: L("Grok Build-metered"),
                     value: convertedString(meteredCostUSD),
                     emphasis: true),
                 at: 0)
