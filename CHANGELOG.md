@@ -1,27 +1,34 @@
 # Changelog
 
-## 0.86.1 — Unreleased
+## 0.87.0 — 2026-12-12
+
+**Highlights:** Track four providers in one menu bar icon, see GPT-6.3 Astra costs, and check Mistral and Antigravity quotas without browser cookies. Standalone macOS CLI downloads are now signed and notarized.
 
 ### Added
 
-- Nous Portal: show daily, weekly, monthly, and large-model allowances while preserving legacy credits (#5241). Thanks @FaisalPixels!
+- Menu bar: fit up to four providers in a single 2×2 grid icon. Thanks @psufka!
 - Mistral: `codexbar usage --provider mistral --source api` reads API and Vibe allowances with an API key on macOS and Linux, without browser cookies. Detailed billing still uses the web source (#5304). Thanks @huaxel!
 - Antigravity can display quota from the official CLI status line. The opt-in source reads the last local snapshot and shows its capture time (#5298). Thanks @primerch!
 - Antigravity: offer independent five-hour family layout choices and clarify the generic Session/Weekly metric labels (#5174, #5196). Thanks @ViaxCo!
 - Antigravity: add separate Claude/GPT quota history and burndown lanes for explicit five-hour and weekly windows (#5290). Thanks @Volutionn!
+- Nous Portal: show daily, weekly, monthly, and large-model allowances while preserving legacy credits (#5241). Thanks @FaisalPixels!
+- Grok Build: show Grok Bot spend and request counts. Thanks @udiram!
 - Menu bar: show each named allowance's own pace (#5177). Thanks @ViaxCo!
 - Cursor: estimate omitted Grok and Composer usage costs from published list prices (#5240). Thanks @Chipagosfinest!
 
 ### Changed
 
+- Grok Build: show the former Cursor provider under its new name, including in diagnostics and docs. Existing sessions, cookies, and `--provider cursor` keep working, and `--provider grok-build` or `grokbuild` select the same provider.
 - Codex: eliminate temporary SQLite sort writes when reading local cost history, without rebuilding existing caches (#5410, #5407). Thanks @dennech!
 - Codex: reduce local cost report CPU use by reusing reads and skipping unused request-ledger decoding (#5409, #5407). Thanks @dennech!
 - Docs: update the community integration listing to Sterna, formerly omp-codexbar (#5293). Thanks @materemias!
-- Grok Build: show the former Cursor provider under its new name, including in diagnostics and docs. Existing sessions, cookies, and `--provider cursor` keep working, and `--provider grok-build` or `grokbuild` select the same provider.
 
 ### Fixed
 
 - Codex: show GPT-6.3 Astra costs for Standard and Fast sessions, including cached tokens and long requests.
+- Claude and Codex: correct cached input counts and daily attribution, and include large Claude records in local cost reports. Thanks @chenchihcu!
+- macOS: ship Developer ID–signed, notarized standalone CLI downloads for Apple Silicon and Intel.
+- macOS: prevent memory growth when inspecting Keychain access controls on versions before 26.4 (#5239). Thanks @ogiorgil!
 - Antigravity: make saved accounts selectable in account widgets when Google verifies the quota request's account (#5303). Thanks @ArmantG!
 - Google Developer Program: combine applied, unexpired monthly credit grants so renewals keep showing the spendable balance and its next expiry (#5404, #5310). Thanks @trendelkamp!
 - Claude: stop re-encoding unchanged local cost reports on progress-only refreshes, which caused long CPU spikes with large histories (#5403, #5108). Thanks @tkafka and @gg3971!
@@ -33,7 +40,6 @@
 - Codex: stop missing logs from repeatedly forcing cost-cache recovery while preserving history and the last complete report (#5425, #5407). Thanks @Valexander7 and @dennech!
 - Grok: recover weekly usage when ACP billing is unavailable, preserving existing sources and Team-account ownership (#5427, #5426). Thanks @fun0120!
 - DeepSeek: include server-side tool calls in Platform request totals without changing token or cost totals (#5418). Thanks @AmrMohamad!
-- macOS: ship Developer ID–signed, notarized standalone CLI downloads for Apple Silicon and Intel.
 
 ## 0.86.0 — 2026-12-08
 
