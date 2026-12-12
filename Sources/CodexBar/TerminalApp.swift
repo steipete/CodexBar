@@ -36,10 +36,6 @@ enum TerminalApp: String, CaseIterable, Identifiable {
         }
     }
 
-    var isInstalled: Bool {
-        self.isInstalled { NSWorkspace.shared.urlForApplication(withBundleIdentifier: $0) }
-    }
-
     func isInstalled(applicationURL: (String) -> URL?) -> Bool {
         self == .terminal || applicationURL(self.bundleIdentifier) != nil
     }
@@ -86,14 +82,6 @@ enum TerminalApp: String, CaseIterable, Identifiable {
         }
         resized.isTemplate = icon.isTemplate
         return resized
-    }
-
-    static var installed: [Self] {
-        self.installed { NSWorkspace.shared.urlForApplication(withBundleIdentifier: $0) }
-    }
-
-    static func installed(applicationURL: (String) -> URL?) -> [Self] {
-        self.allCases.filter { $0.isInstalled(applicationURL: applicationURL) }
     }
 
     static func pickerOptions(selected: Self) -> [Self] {
