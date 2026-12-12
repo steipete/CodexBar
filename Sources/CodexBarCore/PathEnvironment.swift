@@ -1018,9 +1018,9 @@ public enum ShellCommandLocator {
             maxBytes: 0)
 
         // Snapshot pipe identities before the readers can reach EOF and close their descriptors.
-        let process = SpawnedProcessGroup.adopt(
+        guard let process = try? SpawnedProcessGroup.adopt(
             pid: pid,
-            outputFileDescriptors: [stdoutFds.read, stderrFds.read])
+            outputFileDescriptors: [stdoutFds.read, stderrFds.read]) else { return nil }
         stdoutCapture.start()
         stderrCapture.start()
         defer {

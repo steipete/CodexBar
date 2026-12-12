@@ -349,6 +349,13 @@ provider-toggle actions under test on the production setter; the fixture helper 
 
 ### Subprocess timeout fixtures
 
+`SubprocessRunner` shares the direct `SpawnedProcessGroup` launcher with PTY/pipe probes. Child exit is observed
+with `waitid`/`waitpid`, independently of output EOF. Swift Foundation's Linux `Process` passes a lifecycle socket
+into its child; an inheriting sibling or descendant can keep it open after the command exits and cause false
+timeouts. The shared launcher closes unrelated descriptors, while preserving explicit stdin and working directories.
+Owned waiter threads keep blocking `waitid` calls off the timeout worker pool. Timeout/cancellation cleanup reserves
+the unreaped leader through escalation, so its process-group ID cannot be reused while descendants are terminated.
+
 Port-discovery policy tests inject lsof results and errors instead of racing shell startup against a short deadline.
 The injected runner checks the executable, arguments, and forwarded budget, and yields a fixed amount of work;
 CLI readiness advances its synthetic clock with discovery attempts. The Linux listener test still reads real procfs.
