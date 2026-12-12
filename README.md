@@ -97,7 +97,7 @@ See [CLI configuration](docs/cli-configuration.md) for the full flow.
 - [Azure OpenAI](docs/azure-openai.md) — API key, endpoint, and deployment validation probe.
 - [Claude](docs/claude.md) — OAuth API, browser cookies, or CLI PTY fallback; session and weekly usage where available.
 - [ClinePass](docs/clinepass.md) — API key for five-hour, weekly, and monthly subscription limits.
-- [Cursor](docs/cursor.md) — Browser session cookies for plan + usage + billing resets.
+- [Grok Build](docs/cursor.md) — Browser session cookies for plan + usage + billing resets. The provider id remains `cursor`.
 - [OpenCode](docs/opencode.md) — Browser cookies for workspace subscription usage.
 - [OpenCode Go](docs/opencodego.md) — Usage API, browser fallback, and local SQLite cost history.
 - [Alibaba Coding Plan](docs/alibaba-coding-plan.md) — Web cookies or API key for coding-plan quotas.
