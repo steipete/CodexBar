@@ -157,17 +157,10 @@ struct ClaudeSwapAccountProjectionTests {
     @Test
     func `projects usage windows even when status is unavailable`() throws {
         let reset = Date(timeIntervalSince1970: 1_782_003_600)
-        let list = ClaudeSwapAccountList(
-            activeAccountNumber: 1,
-            accounts: [
-                ClaudeSwapAccountRow(
-                    number: 1,
-                    email: "a@b.c",
-                    isActive: true,
-                    usageStatus: .unavailable,
-                    fiveHour: ClaudeSwapUsageWindow(usedPercent: 100, resetsAt: reset),
-                    sevenDay: ClaudeSwapUsageWindow(usedPercent: 42, resetsAt: nil)),
-            ])
+        let list = self.list(
+            status: .unavailable,
+            session: ClaudeSwapUsageWindow(usedPercent: 100, resetsAt: reset),
+            weekly: ClaudeSwapUsageWindow(usedPercent: 42, resetsAt: nil))
 
         let account = try #require(ClaudeSwapAccountProjection.accountSnapshots(from: list, now: self.now).first)
         let snapshot = try #require(account.snapshot)
@@ -179,21 +172,10 @@ struct ClaudeSwapAccountProjectionTests {
 
     @Test
     func `unavailable attached windows drop expired lanes and keep remaining at limit`() throws {
-        let list = ClaudeSwapAccountList(
-            activeAccountNumber: 1,
-            accounts: [
-                ClaudeSwapAccountRow(
-                    number: 1,
-                    email: "a@b.c",
-                    isActive: true,
-                    usageStatus: .unavailable,
-                    fiveHour: ClaudeSwapUsageWindow(
-                        usedPercent: 100,
-                        resetsAt: self.now.addingTimeInterval(-60)),
-                    sevenDay: ClaudeSwapUsageWindow(
-                        usedPercent: 100,
-                        resetsAt: self.now.addingTimeInterval(86400))),
-            ])
+        let list = self.list(
+            status: .unavailable,
+            session: ClaudeSwapUsageWindow(usedPercent: 100, resetsAt: self.now.addingTimeInterval(-60)),
+            weekly: ClaudeSwapUsageWindow(usedPercent: 100, resetsAt: self.now.addingTimeInterval(86400)))
 
         let account = try #require(ClaudeSwapAccountProjection.accountSnapshots(from: list, now: self.now).first)
         #expect(account.snapshot?.primary == nil)
@@ -237,29 +219,12 @@ struct ClaudeSwapAccountProjectionTests {
     @Test
     func `unavailable without windows retains previous snapshot as current at limit usage`() throws {
         let reset = Date(timeIntervalSince1970: 1_782_259_200)
-        let previousList = ClaudeSwapAccountList(
-            activeAccountNumber: 1,
-            accounts: [
-                ClaudeSwapAccountRow(
-                    number: 1,
-                    email: "a@b.c",
-                    isActive: true,
-                    usageStatus: .ok,
-                    fiveHour: ClaudeSwapUsageWindow(usedPercent: 100, resetsAt: reset),
-                    sevenDay: ClaudeSwapUsageWindow(usedPercent: 100, resetsAt: reset)),
-            ])
+        let previousList = self.list(
+            status: .ok,
+            session: ClaudeSwapUsageWindow(usedPercent: 100, resetsAt: reset),
+            weekly: ClaudeSwapUsageWindow(usedPercent: 100, resetsAt: reset))
         let previous = ClaudeSwapAccountProjection.accountSnapshots(from: previousList, now: self.now)
-        let list = ClaudeSwapAccountList(
-            activeAccountNumber: 1,
-            accounts: [
-                ClaudeSwapAccountRow(
-                    number: 1,
-                    email: "a@b.c",
-                    isActive: true,
-                    usageStatus: .unavailable,
-                    fiveHour: nil,
-                    sevenDay: nil),
-            ])
+        let list = self.list(status: .unavailable)
 
         let account = try #require(
             ClaudeSwapAccountProjection.accountSnapshots(
@@ -280,33 +245,12 @@ struct ClaudeSwapAccountProjectionTests {
     @Test
     func `unavailable retain drops expired windows and keeps remaining at limit lanes`() throws {
         let previous = ClaudeSwapAccountProjection.accountSnapshots(
-            from: ClaudeSwapAccountList(
-                activeAccountNumber: 1,
-                accounts: [
-                    ClaudeSwapAccountRow(
-                        number: 1,
-                        email: "a@b.c",
-                        isActive: true,
-                        usageStatus: .ok,
-                        fiveHour: ClaudeSwapUsageWindow(
-                            usedPercent: 100,
-                            resetsAt: self.now.addingTimeInterval(-60)),
-                        sevenDay: ClaudeSwapUsageWindow(
-                            usedPercent: 100,
-                            resetsAt: self.now.addingTimeInterval(86400))),
-                ]),
+            from: self.list(
+                status: .ok,
+                session: ClaudeSwapUsageWindow(usedPercent: 100, resetsAt: self.now.addingTimeInterval(-60)),
+                weekly: ClaudeSwapUsageWindow(usedPercent: 100, resetsAt: self.now.addingTimeInterval(86400))),
             now: self.now)
-        let list = ClaudeSwapAccountList(
-            activeAccountNumber: 1,
-            accounts: [
-                ClaudeSwapAccountRow(
-                    number: 1,
-                    email: "a@b.c",
-                    isActive: true,
-                    usageStatus: .unavailable,
-                    fiveHour: nil,
-                    sevenDay: nil),
-            ])
+        let list = self.list(status: .unavailable)
 
         let account = try #require(
             ClaudeSwapAccountProjection.accountSnapshots(
@@ -324,33 +268,12 @@ struct ClaudeSwapAccountProjectionTests {
     @Test
     func `unavailable retain drops a snapshot whose at limit windows have all reset`() throws {
         let previous = ClaudeSwapAccountProjection.accountSnapshots(
-            from: ClaudeSwapAccountList(
-                activeAccountNumber: 1,
-                accounts: [
-                    ClaudeSwapAccountRow(
-                        number: 1,
-                        email: "a@b.c",
-                        isActive: true,
-                        usageStatus: .ok,
-                        fiveHour: ClaudeSwapUsageWindow(
-                            usedPercent: 100,
-                            resetsAt: self.now.addingTimeInterval(-3600)),
-                        sevenDay: ClaudeSwapUsageWindow(
-                            usedPercent: 100,
-                            resetsAt: self.now.addingTimeInterval(-60))),
-                ]),
+            from: self.list(
+                status: .ok,
+                session: ClaudeSwapUsageWindow(usedPercent: 100, resetsAt: self.now.addingTimeInterval(-3600)),
+                weekly: ClaudeSwapUsageWindow(usedPercent: 100, resetsAt: self.now.addingTimeInterval(-60))),
             now: self.now)
-        let list = ClaudeSwapAccountList(
-            activeAccountNumber: 1,
-            accounts: [
-                ClaudeSwapAccountRow(
-                    number: 1,
-                    email: "a@b.c",
-                    isActive: true,
-                    usageStatus: .unavailable,
-                    fiveHour: nil,
-                    sevenDay: nil),
-            ])
+        let list = self.list(status: .unavailable)
 
         let account = try #require(
             ClaudeSwapAccountProjection.accountSnapshots(
@@ -364,31 +287,12 @@ struct ClaudeSwapAccountProjectionTests {
     @Test
     func `unavailable retain drops exhausted windows without a reset timestamp`() throws {
         let previous = ClaudeSwapAccountProjection.accountSnapshots(
-            from: ClaudeSwapAccountList(
-                activeAccountNumber: 1,
-                accounts: [
-                    ClaudeSwapAccountRow(
-                        number: 1,
-                        email: "a@b.c",
-                        isActive: true,
-                        usageStatus: .ok,
-                        fiveHour: ClaudeSwapUsageWindow(usedPercent: 100, resetsAt: nil),
-                        sevenDay: ClaudeSwapUsageWindow(
-                            usedPercent: 100,
-                            resetsAt: self.now.addingTimeInterval(86400))),
-                ]),
+            from: self.list(
+                status: .ok,
+                session: ClaudeSwapUsageWindow(usedPercent: 100, resetsAt: nil),
+                weekly: ClaudeSwapUsageWindow(usedPercent: 100, resetsAt: self.now.addingTimeInterval(86400))),
             now: self.now)
-        let list = ClaudeSwapAccountList(
-            activeAccountNumber: 1,
-            accounts: [
-                ClaudeSwapAccountRow(
-                    number: 1,
-                    email: "a@b.c",
-                    isActive: true,
-                    usageStatus: .unavailable,
-                    fiveHour: nil,
-                    sevenDay: nil),
-            ])
+        let list = self.list(status: .unavailable)
 
         let account = try #require(
             ClaudeSwapAccountProjection.accountSnapshots(
@@ -405,31 +309,12 @@ struct ClaudeSwapAccountProjectionTests {
     @Test
     func `unavailable retain drops unknown reset lanes that are not exhausted`() throws {
         let previous = ClaudeSwapAccountProjection.accountSnapshots(
-            from: ClaudeSwapAccountList(
-                activeAccountNumber: 1,
-                accounts: [
-                    ClaudeSwapAccountRow(
-                        number: 1,
-                        email: "a@b.c",
-                        isActive: true,
-                        usageStatus: .ok,
-                        fiveHour: ClaudeSwapUsageWindow(usedPercent: 40, resetsAt: nil),
-                        sevenDay: ClaudeSwapUsageWindow(
-                            usedPercent: 100,
-                            resetsAt: self.now.addingTimeInterval(86400))),
-                ]),
+            from: self.list(
+                status: .ok,
+                session: ClaudeSwapUsageWindow(usedPercent: 40, resetsAt: nil),
+                weekly: ClaudeSwapUsageWindow(usedPercent: 100, resetsAt: self.now.addingTimeInterval(86400))),
             now: self.now)
-        let list = ClaudeSwapAccountList(
-            activeAccountNumber: 1,
-            accounts: [
-                ClaudeSwapAccountRow(
-                    number: 1,
-                    email: "a@b.c",
-                    isActive: true,
-                    usageStatus: .unavailable,
-                    fiveHour: nil,
-                    sevenDay: nil),
-            ])
+        let list = self.list(status: .unavailable)
 
         let account = try #require(
             ClaudeSwapAccountProjection.accountSnapshots(
@@ -445,29 +330,9 @@ struct ClaudeSwapAccountProjectionTests {
 
     @Test
     func `token expired does not retain a previous usage snapshot`() throws {
-        let previousList = ClaudeSwapAccountList(
-            activeAccountNumber: 1,
-            accounts: [
-                ClaudeSwapAccountRow(
-                    number: 1,
-                    email: "a@b.c",
-                    isActive: true,
-                    usageStatus: .ok,
-                    fiveHour: ClaudeSwapUsageWindow(usedPercent: 100, resetsAt: nil),
-                    sevenDay: nil),
-            ])
+        let previousList = self.list(status: .ok, session: ClaudeSwapUsageWindow(usedPercent: 100, resetsAt: nil))
         let previous = ClaudeSwapAccountProjection.accountSnapshots(from: previousList, now: self.now)
-        let list = ClaudeSwapAccountList(
-            activeAccountNumber: 1,
-            accounts: [
-                ClaudeSwapAccountRow(
-                    number: 1,
-                    email: "a@b.c",
-                    isActive: true,
-                    usageStatus: .tokenExpired,
-                    fiveHour: nil,
-                    sevenDay: nil),
-            ])
+        let list = self.list(status: .tokenExpired)
 
         let account = try #require(
             ClaudeSwapAccountProjection.accountSnapshots(
@@ -480,17 +345,10 @@ struct ClaudeSwapAccountProjectionTests {
 
     @Test
     func `token expired with cached windows stays metrics less`() throws {
-        let list = ClaudeSwapAccountList(
-            activeAccountNumber: 1,
-            accounts: [
-                ClaudeSwapAccountRow(
-                    number: 1,
-                    email: "a@b.c",
-                    isActive: true,
-                    usageStatus: .tokenExpired,
-                    fiveHour: ClaudeSwapUsageWindow(usedPercent: 100, resetsAt: nil),
-                    sevenDay: ClaudeSwapUsageWindow(usedPercent: 80, resetsAt: nil)),
-            ])
+        let list = self.list(
+            status: .tokenExpired,
+            session: ClaudeSwapUsageWindow(usedPercent: 100, resetsAt: nil),
+            weekly: ClaudeSwapUsageWindow(usedPercent: 80, resetsAt: nil))
 
         let account = try #require(ClaudeSwapAccountProjection.accountSnapshots(from: list, now: self.now).first)
         #expect(account.snapshot == nil)
@@ -501,29 +359,12 @@ struct ClaudeSwapAccountProjectionTests {
     func `unavailable does not reuse a previous snapshot from a different email`() throws {
         let reset = Date(timeIntervalSince1970: 1_782_259_200)
         let previous = ClaudeSwapAccountProjection.accountSnapshots(
-            from: ClaudeSwapAccountList(
-                activeAccountNumber: 1,
-                accounts: [
-                    ClaudeSwapAccountRow(
-                        number: 1,
-                        email: "old@example.com",
-                        isActive: true,
-                        usageStatus: .ok,
-                        fiveHour: ClaudeSwapUsageWindow(usedPercent: 100, resetsAt: reset),
-                        sevenDay: nil),
-                ]),
+            from: self.list(
+                email: "old@example.com",
+                status: .ok,
+                session: ClaudeSwapUsageWindow(usedPercent: 100, resetsAt: reset)),
             now: self.now)
-        let list = ClaudeSwapAccountList(
-            activeAccountNumber: 1,
-            accounts: [
-                ClaudeSwapAccountRow(
-                    number: 1,
-                    email: "new@example.com",
-                    isActive: true,
-                    usageStatus: .unavailable,
-                    fiveHour: nil,
-                    sevenDay: nil),
-            ])
+        let list = self.list(email: "new@example.com", status: .unavailable)
 
         let account = try #require(
             ClaudeSwapAccountProjection.accountSnapshots(
@@ -538,29 +379,9 @@ struct ClaudeSwapAccountProjectionTests {
     @Test
     func `unavailable does not retain a previous snapshot that is not at a limit`() throws {
         let previous = ClaudeSwapAccountProjection.accountSnapshots(
-            from: ClaudeSwapAccountList(
-                activeAccountNumber: 1,
-                accounts: [
-                    ClaudeSwapAccountRow(
-                        number: 1,
-                        email: "a@b.c",
-                        isActive: true,
-                        usageStatus: .ok,
-                        fiveHour: ClaudeSwapUsageWindow(usedPercent: 20, resetsAt: nil),
-                        sevenDay: nil),
-                ]),
+            from: self.list(status: .ok, session: ClaudeSwapUsageWindow(usedPercent: 20, resetsAt: nil)),
             now: self.now)
-        let list = ClaudeSwapAccountList(
-            activeAccountNumber: 1,
-            accounts: [
-                ClaudeSwapAccountRow(
-                    number: 1,
-                    email: "a@b.c",
-                    isActive: true,
-                    usageStatus: .unavailable,
-                    fiveHour: nil,
-                    sevenDay: nil),
-            ])
+        let list = self.list(status: .unavailable)
 
         let account = try #require(
             ClaudeSwapAccountProjection.accountSnapshots(
@@ -573,17 +394,7 @@ struct ClaudeSwapAccountProjectionTests {
 
     @Test
     func `ok row without windows reports missing usage instead of an empty card`() throws {
-        let list = ClaudeSwapAccountList(
-            activeAccountNumber: 1,
-            accounts: [
-                ClaudeSwapAccountRow(
-                    number: 1,
-                    email: "a@b.c",
-                    isActive: true,
-                    usageStatus: .ok,
-                    fiveHour: nil,
-                    sevenDay: nil),
-            ])
+        let list = self.list(status: .ok)
 
         let snapshot = try #require(ClaudeSwapAccountProjection.accountSnapshots(from: list, now: self.now).first)
         #expect(snapshot.snapshot == nil)
@@ -667,30 +478,13 @@ struct ClaudeSwapAccountProjectionTests {
     func `unavailable retain ignores cached windows after the slot account changes`() throws {
         let reset = Date(timeIntervalSince1970: 1_782_259_200)
         let previous = ClaudeSwapAccountProjection.accountSnapshots(
-            from: ClaudeSwapAccountList(
-                activeAccountNumber: 1,
-                accounts: [
-                    ClaudeSwapAccountRow(
-                        number: 1,
-                        email: "old@example.com",
-                        isActive: true,
-                        usageStatus: .ok,
-                        fiveHour: ClaudeSwapUsageWindow(usedPercent: 100, resetsAt: reset),
-                        sevenDay: nil),
-                ]),
+            from: self.list(
+                email: "old@example.com",
+                status: .ok,
+                session: ClaudeSwapUsageWindow(usedPercent: 100, resetsAt: reset)),
             now: self.now)
         let cached = ClaudeSwapRetainedUsageStore.snapshotsForRetention(previous)
-        let list = ClaudeSwapAccountList(
-            activeAccountNumber: 1,
-            accounts: [
-                ClaudeSwapAccountRow(
-                    number: 1,
-                    email: "new@example.com",
-                    isActive: true,
-                    usageStatus: .unavailable,
-                    fiveHour: nil,
-                    sevenDay: nil),
-            ])
+        let list = self.list(email: "new@example.com", status: .unavailable)
 
         let account = try #require(
             ClaudeSwapAccountProjection.accountSnapshots(
@@ -706,31 +500,11 @@ struct ClaudeSwapAccountProjectionTests {
     func `unavailable retain ignores cached windows when the slot has no email`() throws {
         let reset = Date(timeIntervalSince1970: 1_782_259_200)
         let previous = ClaudeSwapAccountProjection.accountSnapshots(
-            from: ClaudeSwapAccountList(
-                activeAccountNumber: 1,
-                accounts: [
-                    ClaudeSwapAccountRow(
-                        number: 1,
-                        email: "",
-                        isActive: true,
-                        usageStatus: .ok,
-                        fiveHour: ClaudeSwapUsageWindow(usedPercent: 100, resetsAt: reset),
-                        sevenDay: nil),
-                ]),
+            from: self.list(email: "", status: .ok, session: ClaudeSwapUsageWindow(usedPercent: 100, resetsAt: reset)),
             now: self.now)
         let cached = ClaudeSwapRetainedUsageStore.snapshotsForRetention(previous)
         #expect(cached.isEmpty)
-        let list = ClaudeSwapAccountList(
-            activeAccountNumber: 1,
-            accounts: [
-                ClaudeSwapAccountRow(
-                    number: 1,
-                    email: "",
-                    isActive: true,
-                    usageStatus: .unavailable,
-                    fiveHour: nil,
-                    sevenDay: nil),
-            ])
+        let list = self.list(email: "", status: .unavailable)
 
         let account = try #require(
             ClaudeSwapAccountProjection.accountSnapshots(
@@ -746,30 +520,13 @@ struct ClaudeSwapAccountProjectionTests {
     func `unavailable retain keeps cached windows for the same slot account`() throws {
         let reset = Date(timeIntervalSince1970: 1_782_259_200)
         let previous = ClaudeSwapAccountProjection.accountSnapshots(
-            from: ClaudeSwapAccountList(
-                activeAccountNumber: 1,
-                accounts: [
-                    ClaudeSwapAccountRow(
-                        number: 1,
-                        email: "same@example.com",
-                        isActive: true,
-                        usageStatus: .ok,
-                        fiveHour: ClaudeSwapUsageWindow(usedPercent: 100, resetsAt: reset),
-                        sevenDay: nil),
-                ]),
+            from: self.list(
+                email: "same@example.com",
+                status: .ok,
+                session: ClaudeSwapUsageWindow(usedPercent: 100, resetsAt: reset)),
             now: self.now)
         let cached = ClaudeSwapRetainedUsageStore.snapshotsForRetention(previous)
-        let list = ClaudeSwapAccountList(
-            activeAccountNumber: 1,
-            accounts: [
-                ClaudeSwapAccountRow(
-                    number: 1,
-                    email: "same@example.com",
-                    isActive: true,
-                    usageStatus: .unavailable,
-                    fiveHour: nil,
-                    sevenDay: nil),
-            ])
+        let list = self.list(email: "same@example.com", status: .unavailable)
 
         let account = try #require(
             ClaudeSwapAccountProjection.accountSnapshots(
@@ -785,17 +542,10 @@ struct ClaudeSwapAccountProjectionTests {
     func `unavailable retain ignores a cache entry with no account discriminator`() throws {
         let reset = Date(timeIntervalSince1970: 1_782_259_200)
         let previous = ClaudeSwapAccountProjection.accountSnapshots(
-            from: ClaudeSwapAccountList(
-                activeAccountNumber: 1,
-                accounts: [
-                    ClaudeSwapAccountRow(
-                        number: 1,
-                        email: "old@example.com",
-                        isActive: true,
-                        usageStatus: .ok,
-                        fiveHour: ClaudeSwapUsageWindow(usedPercent: 100, resetsAt: reset),
-                        sevenDay: nil),
-                ]),
+            from: self.list(
+                email: "old@example.com",
+                status: .ok,
+                session: ClaudeSwapUsageWindow(usedPercent: 100, resetsAt: reset)),
             now: self.now)
         let stripped = previous.map { account in
             ProviderAccountUsageSnapshot(
@@ -814,17 +564,7 @@ struct ClaudeSwapAccountProjectionTests {
                 error: nil,
                 sourceLabel: account.sourceLabel)
         }
-        let list = ClaudeSwapAccountList(
-            activeAccountNumber: 1,
-            accounts: [
-                ClaudeSwapAccountRow(
-                    number: 1,
-                    email: "old@example.com",
-                    isActive: true,
-                    usageStatus: .unavailable,
-                    fiveHour: nil,
-                    sevenDay: nil),
-            ])
+        let list = self.list(email: "old@example.com", status: .unavailable)
 
         let account = try #require(
             ClaudeSwapAccountProjection.accountSnapshots(
@@ -838,19 +578,29 @@ struct ClaudeSwapAccountProjectionTests {
     @Test
     func `previous accounts prefer in-memory snapshots over an empty cache load`() {
         let previous = ClaudeSwapAccountProjection.accountSnapshots(
-            from: ClaudeSwapAccountList(
-                activeAccountNumber: 1,
-                accounts: [
-                    ClaudeSwapAccountRow(
-                        number: 1,
-                        email: "work@example.com",
-                        isActive: true,
-                        usageStatus: .ok,
-                        fiveHour: ClaudeSwapUsageWindow(usedPercent: 40, resetsAt: nil),
-                        sevenDay: nil),
-                ]),
+            from: self.list(
+                email: "work@example.com",
+                status: .ok,
+                session: ClaudeSwapUsageWindow(usedPercent: 40, resetsAt: nil)),
             now: self.now)
         #expect(ClaudeSwapRetainedUsageStore.previousAccounts(inMemory: previous).count == previous.count)
         #expect(ClaudeSwapRetainedUsageStore.previousAccounts(inMemory: []).isEmpty)
+    }
+
+    private func list(
+        email: String = "a@b.c",
+        status: ClaudeSwapUsageStatus,
+        session: ClaudeSwapUsageWindow? = nil,
+        weekly: ClaudeSwapUsageWindow? = nil) -> ClaudeSwapAccountList
+    {
+        ClaudeSwapAccountList(
+            activeAccountNumber: 1,
+            accounts: [ClaudeSwapAccountRow(
+                number: 1,
+                email: email,
+                isActive: true,
+                usageStatus: status,
+                fiveHour: session,
+                sevenDay: weekly)])
     }
 }

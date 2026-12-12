@@ -103,56 +103,31 @@ struct ClaudeCLIScopedWeeklyUsageTests {
         #expect(snapshot.opus == nil)
     }
 
-    @Test
-    func `scoped weekly panel does not become all models weekly usage`() throws {
-        let cliUsage = """
-        Current session
-        9% used
-
-        Current week (Fable)
-        68% used
-        """
-
-        let snapshot = try ClaudeStatusProbe.parse(text: cliUsage)
-
+    @Test(arguments: [
+        ("Current week (Fable)\n68% used", "Fable only", 68.0),
+        ("Currentweek(Fable)\n68% used", "Fable only", 68.0),
+        (
+            "Current week (Example Model)\nrendering\n\nCurrent week (Example Model Plus)\n42% used",
+            "Example Model Plus only",
+            42.0),
+        ("Current week (all models)\nrendering\n\nCurrent week (Fable)\n42% used", "Fable only", 42.0),
+    ])
+    func `scoped panels preserve their own quota without inventing all models usage`(
+        panel: String, title: String, usedPercent: Double) throws
+    {
+        let snapshot = try ClaudeStatusProbe.parse(text: "Current session\n9% used\n\n" + panel)
         #expect(snapshot.weeklyPercentLeft == nil)
         #expect(snapshot.secondaryResetDescription == nil)
-        #expect(snapshot.extraRateWindows.map(\.title) == ["Fable only"])
+        #expect(snapshot.extraRateWindows.map(\.title) == [title])
+        #expect(snapshot.extraRateWindows.first?.window.usedPercent == usedPercent)
     }
 
-    @Test
-    func `compact scoped weekly label is parsed`() throws {
-        let snapshot = try ClaudeStatusProbe.parse(text: """
-        Current session
-        9% used
-
-        Currentweek(Fable)
-        68% used
-        """)
-
-        #expect(snapshot.extraRateWindows.map(\.title) == ["Fable only"])
-        #expect(snapshot.extraRateWindows.first?.window.usedPercent == 68)
-    }
-
-    @Test
-    func `overlapping scoped model names do not cross panel boundaries`() throws {
-        let snapshot = try ClaudeStatusProbe.parse(text: """
-        Current session
-        9% used
-
-        Current week (Example Model)
-        rendering
-
-        Current week (Example Model Plus)
-        42% used
-        """)
-
-        #expect(snapshot.extraRateWindows.map(\.title) == ["Example Model Plus only"])
-        #expect(snapshot.extraRateWindows.first?.window.usedPercent == 42)
-    }
-
-    @Test
-    func `informational Sonnet prose does not duplicate a scoped limit`() throws {
+    @Test(arguments: [
+        ("Current week (Fable)\n42% used\n\nSonnet now has its own limit.", "Fable only"),
+        ("Current week (Sonnet Test Variant)\n42% used", "Sonnet Test Variant only"),
+        ("Current week (Opus)\nrendering\n\nCurrent week (Opus Test Variant)\n42% used", "Opus Test Variant only"),
+    ])
+    func `legacy model detection stays inside its own panel`(panel: String, title: String) throws {
         let snapshot = try ClaudeStatusProbe.parse(text: """
         Current session
         9% used
@@ -160,32 +135,10 @@ struct ClaudeCLIScopedWeeklyUsageTests {
         Current week (all models)
         20% used
 
-        Current week (Fable)
-        42% used
-
-        Sonnet now has its own limit.
+        \(panel)
         """)
-
         #expect(snapshot.opusPercentLeft == nil)
-        #expect(snapshot.extraRateWindows.map(\.title) == ["Fable only"])
-        #expect(snapshot.extraRateWindows.first?.window.usedPercent == 42)
-    }
-
-    @Test
-    func `Sonnet prefixed scoped model does not become legacy quota`() throws {
-        let snapshot = try ClaudeStatusProbe.parse(text: """
-        Current session
-        9% used
-
-        Current week (all models)
-        20% used
-
-        Current week (Sonnet Test Variant)
-        42% used
-        """)
-
-        #expect(snapshot.opusPercentLeft == nil)
-        #expect(snapshot.extraRateWindows.map(\.title) == ["Sonnet Test Variant only"])
+        #expect(snapshot.extraRateWindows.map(\.title) == [title])
         #expect(snapshot.extraRateWindows.first?.window.usedPercent == 42)
     }
 
@@ -233,49 +186,6 @@ struct ClaudeCLIScopedWeeklyUsageTests {
         #expect(snapshot.sessionPercentLeft == 91)
         #expect(snapshot.weeklyPercentLeft == 80)
         #expect(snapshot.extraRateWindows.isEmpty)
-    }
-
-    @Test
-    func `incomplete all models panel does not consume scoped percentage`() throws {
-        let cliUsage = """
-        Current session
-        9% used
-
-        Current week (all models)
-        rendering
-
-        Current week (Fable)
-        42% used
-        """
-
-        let snapshot = try ClaudeStatusProbe.parse(text: cliUsage)
-
-        #expect(snapshot.weeklyPercentLeft == nil)
-        #expect(snapshot.extraRateWindows.map(\.title) == ["Fable only"])
-        #expect(snapshot.extraRateWindows.first?.window.usedPercent == 42)
-    }
-
-    @Test
-    func `incomplete Opus panel does not consume prefixed scoped percentage`() throws {
-        let cliUsage = """
-        Current session
-        9% used
-
-        Current week (all models)
-        20% used
-
-        Current week (Opus)
-        rendering
-
-        Current week (Opus Test Variant)
-        42% used
-        """
-
-        let snapshot = try ClaudeStatusProbe.parse(text: cliUsage)
-
-        #expect(snapshot.opusPercentLeft == nil)
-        #expect(snapshot.extraRateWindows.map(\.title) == ["Opus Test Variant only"])
-        #expect(snapshot.extraRateWindows.first?.window.usedPercent == 42)
     }
 
     @Test
