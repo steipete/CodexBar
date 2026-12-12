@@ -34,23 +34,14 @@ struct CodexBarWidgetProviderTests {
             updatedAt: Date(),
             primary: nil,
             secondary: nil,
-            tertiary: nil,
             usageRows: [],
-            creditsRemaining: nil,
-            codeReviewRemainingPercent: nil,
-            tokenUsage: tokenUsage,
-            dailyUsage: [])
+            tokenUsage: tokenUsage)
         let windowedEntry = WidgetSnapshot.ProviderEntry(
             provider: .claude,
             updatedAt: Date(),
             primary: RateWindow(usedPercent: 25, windowMinutes: 300, resetsAt: nil, resetDescription: nil),
             secondary: nil,
-            tertiary: nil,
-            usageRows: nil,
-            creditsRemaining: nil,
-            codeReviewRemainingPercent: nil,
-            tokenUsage: tokenUsage,
-            dailyUsage: [])
+            tokenUsage: tokenUsage)
 
         #expect(WidgetUsageRow.compactTokenUsage(for: entry)?.sessionTokens == 4200)
         #expect(WidgetUsageRow.compactTokenUsage(for: windowedEntry) == nil)
@@ -63,17 +54,12 @@ struct CodexBarWidgetProviderTests {
             updatedAt: Date(),
             primary: nil,
             secondary: nil,
-            tertiary: nil,
             usageRows: [
                 WidgetSnapshot.WidgetUsageRowSnapshot(id: "one", title: "One", percentLeft: 90),
                 WidgetSnapshot.WidgetUsageRowSnapshot(id: "two", title: "Two", percentLeft: 80),
                 WidgetSnapshot.WidgetUsageRowSnapshot(id: "three", title: "Three", percentLeft: 70),
                 WidgetSnapshot.WidgetUsageRowSnapshot(id: "four", title: "Four", percentLeft: 60),
-            ],
-            creditsRemaining: nil,
-            codeReviewRemainingPercent: nil,
-            tokenUsage: nil,
-            dailyUsage: [])
+            ])
 
         #expect(WidgetUsageRow.rows(for: entry, limit: 2).map(\.id) == ["one", "two"])
         #expect(WidgetUsageRow.rows(for: entry).count == 4)
@@ -86,7 +72,6 @@ struct CodexBarWidgetProviderTests {
             updatedAt: Date(),
             primary: nil,
             secondary: nil,
-            tertiary: nil,
             usageRows: [
                 WidgetSnapshot.WidgetUsageRowSnapshot(
                     id: "antigravity-quota-summary-gemini-session",
@@ -104,11 +89,7 @@ struct CodexBarWidgetProviderTests {
                     id: "antigravity-quota-summary-third-party-weekly",
                     title: "Claude and GPT models Weekly Limit",
                     percentLeft: 60),
-            ],
-            creditsRemaining: nil,
-            codeReviewRemainingPercent: nil,
-            tokenUsage: nil,
-            dailyUsage: [])
+            ])
 
         let rows = WidgetUsageRow.rows(for: entry, limit: 2)
 
@@ -133,7 +114,6 @@ struct CodexBarWidgetProviderTests {
             updatedAt: Date(),
             primary: nil,
             secondary: nil,
-            tertiary: nil,
             usageRows: [
                 WidgetSnapshot.WidgetUsageRowSnapshot(
                     id: "antigravity-quota-summary-gemini-5h",
@@ -151,11 +131,7 @@ struct CodexBarWidgetProviderTests {
                     id: "antigravity-quota-summary-other-5h",
                     title: "Other Five Hour Limit",
                     percentLeft: 1),
-            ],
-            creditsRemaining: nil,
-            codeReviewRemainingPercent: nil,
-            tokenUsage: nil,
-            dailyUsage: [])
+            ])
 
         let rows = WidgetUsageRow.rows(for: entry, limit: 2)
 
@@ -172,16 +148,11 @@ struct CodexBarWidgetProviderTests {
             updatedAt: Date(),
             primary: nil,
             secondary: nil,
-            tertiary: nil,
             usageRows: [
                 WidgetSnapshot.WidgetUsageRowSnapshot(id: "one", title: "One", percentLeft: 90),
                 WidgetSnapshot.WidgetUsageRowSnapshot(id: "two", title: "Two", percentLeft: 80),
                 WidgetSnapshot.WidgetUsageRowSnapshot(id: "three", title: "Three", percentLeft: 70),
-            ],
-            creditsRemaining: nil,
-            codeReviewRemainingPercent: nil,
-            tokenUsage: nil,
-            dailyUsage: [])
+            ])
 
         let limit = WidgetUsageRow.smallWidgetRowLimit(for: entry)
 
@@ -196,7 +167,6 @@ struct CodexBarWidgetProviderTests {
             updatedAt: Date(),
             primary: nil,
             secondary: nil,
-            tertiary: nil,
             usageRows: [
                 WidgetSnapshot.WidgetUsageRowSnapshot(
                     id: "antigravity-quota-summary-gemini-session",
@@ -210,11 +180,7 @@ struct CodexBarWidgetProviderTests {
                     id: "antigravity-quota-summary-third-party-session",
                     title: "Claude and GPT models Five Hour Limit",
                     percentLeft: 80),
-            ],
-            creditsRemaining: nil,
-            codeReviewRemainingPercent: nil,
-            tokenUsage: nil,
-            dailyUsage: [])
+            ])
 
         let rows = WidgetUsageRow.rows(for: entry, limit: 2)
 
@@ -228,7 +194,6 @@ struct CodexBarWidgetProviderTests {
             updatedAt: Date(),
             primary: nil,
             secondary: nil,
-            tertiary: nil,
             usageRows: [
                 WidgetSnapshot.WidgetUsageRowSnapshot(
                     id: "antigravity-quota-summary-other-session",
@@ -238,39 +203,52 @@ struct CodexBarWidgetProviderTests {
                     id: "antigravity-quota-summary-other-weekly",
                     title: "Other Weekly",
                     percentLeft: 40),
-            ],
-            creditsRemaining: nil,
-            codeReviewRemainingPercent: nil,
-            tokenUsage: nil,
-            dailyUsage: [])
+            ])
 
         let rows = WidgetUsageRow.rows(for: entry, limit: 2)
 
         #expect(rows.map(\.title) == ["Other Weekly", "Other Session"])
     }
 
-    @Test
-    func `provider choice supports alibaba`() {
-        #expect(ProviderChoice(provider: .alibaba) == .alibaba)
-        #expect(ProviderChoice.alibaba.provider == .alibaba)
+    @Test(arguments: [
+        (ProviderChoice.alibaba, UsageProvider.alibaba),
+        (.alibabatokenplan, .alibabatokenplan),
+        (.opencodego, .opencodego),
+        (.devin, .devin),
+        (.mistral, .mistral),
+        (.kimi, .kimi),
+        (.cursor, .cursor),
+    ])
+    func `provider choices round trip`(choice: ProviderChoice, provider: UsageProvider) {
+        #expect(ProviderChoice(provider: provider) == choice)
+        #expect(choice.provider == provider)
     }
 
-    @Test
-    func `provider choice supports alibaba token plan`() {
-        #expect(ProviderChoice(provider: .alibabatokenplan) == .alibabatokenplan)
-        #expect(ProviderChoice.alibabatokenplan.provider == .alibabatokenplan)
+    struct SupportedProviderCase: Sendable {
+        let provider: UsageProvider
+        var primary: RateWindow?
+        var secondary: RateWindow?
     }
 
-    @Test
-    func `provider choice supports opencode go`() {
-        #expect(ProviderChoice(provider: .opencodego) == .opencodego)
-        #expect(ProviderChoice.opencodego.provider == .opencodego)
-    }
-
-    @Test
-    func `provider choice supports devin`() {
-        #expect(ProviderChoice(provider: .devin) == .devin)
-        #expect(ProviderChoice.devin.provider == .devin)
+    @Test(arguments: [
+        SupportedProviderCase(provider: .alibaba),
+        .init(provider: .alibabatokenplan),
+        .init(provider: .mistral),
+        .init(
+            provider: .kimi,
+            primary: RateWindow(usedPercent: 25, windowMinutes: nil, resetsAt: nil, resetDescription: nil),
+            secondary: RateWindow(usedPercent: 50, windowMinutes: 300, resetsAt: nil, resetDescription: nil)),
+        .init(
+            provider: .cursor,
+            primary: RateWindow(usedPercent: 25, windowMinutes: 43200, resetsAt: nil, resetDescription: nil)),
+    ])
+    func `supported providers retain the only enabled provider`(testCase: SupportedProviderCase) {
+        let now = Date(timeIntervalSince1970: 1_700_000_000)
+        let entry = WidgetSnapshot.ProviderEntry(
+            provider: testCase.provider, updatedAt: now, primary: testCase.primary, secondary: testCase.secondary)
+        let snapshot = WidgetSnapshot(
+            entries: [entry], enabledProviders: [testCase.provider.instanceID], generatedAt: now)
+        #expect(CodexBarSwitcherTimelineProvider.supportedProviders(from: snapshot) == [testCase.provider])
     }
 
     @Test
@@ -280,11 +258,6 @@ struct CodexBarWidgetProviderTests {
             updatedAt: Date(timeIntervalSince1970: 1_700_000_000),
             primary: nil,
             secondary: nil,
-            tertiary: nil,
-            creditsRemaining: nil,
-            codeReviewRemainingPercent: nil,
-            tokenUsage: nil,
-            dailyUsage: [],
             providerCost: ProviderCostSnapshot(
                 used: 48.0,
                 limit: 0,
@@ -307,11 +280,6 @@ struct CodexBarWidgetProviderTests {
             updatedAt: Date(timeIntervalSince1970: 1_700_000_000),
             primary: nil,
             secondary: nil,
-            tertiary: nil,
-            creditsRemaining: nil,
-            codeReviewRemainingPercent: nil,
-            tokenUsage: nil,
-            dailyUsage: [],
             providerCost: ProviderCostSnapshot(
                 used: 48.0,
                 limit: 0,
@@ -331,11 +299,6 @@ struct CodexBarWidgetProviderTests {
             updatedAt: Date(timeIntervalSince1970: 1_700_000_000),
             primary: nil,
             secondary: nil,
-            tertiary: nil,
-            creditsRemaining: nil,
-            codeReviewRemainingPercent: nil,
-            tokenUsage: nil,
-            dailyUsage: [],
             providerCost: ProviderCostSnapshot(
                 used: 48.0,
                 limit: 0,
@@ -357,11 +320,6 @@ struct CodexBarWidgetProviderTests {
             updatedAt: Date(timeIntervalSince1970: 1_700_000_000),
             primary: nil,
             secondary: nil,
-            tertiary: nil,
-            creditsRemaining: nil,
-            codeReviewRemainingPercent: nil,
-            tokenUsage: nil,
-            dailyUsage: [],
             providerCost: ProviderCostSnapshot(
                 used: 12.0,
                 limit: 100.0,
@@ -372,18 +330,6 @@ struct CodexBarWidgetProviderTests {
     }
 
     @Test
-    func `provider choice supports Mistral`() {
-        #expect(ProviderChoice(provider: .mistral) == .mistral)
-        #expect(ProviderChoice.mistral.provider == .mistral)
-    }
-
-    @Test
-    func `provider choice supports Kimi`() {
-        #expect(ProviderChoice(provider: .kimi) == .kimi)
-        #expect(ProviderChoice.kimi.provider == .kimi)
-    }
-
-    @Test
     func `compact Kimi widgets keep established row fit while large widgets show all quotas`() {
         let now = Date(timeIntervalSince1970: 1_700_000_000)
         let entry = WidgetSnapshot.ProviderEntry(
@@ -391,17 +337,12 @@ struct CodexBarWidgetProviderTests {
             updatedAt: now,
             primary: RateWindow(usedPercent: 25, windowMinutes: nil, resetsAt: nil, resetDescription: nil),
             secondary: RateWindow(usedPercent: 50, windowMinutes: 300, resetsAt: nil, resetDescription: nil),
-            tertiary: nil,
             usageRows: [
                 WidgetSnapshot.WidgetUsageRowSnapshot(id: "primary", title: "7-day usage", percentLeft: 75),
                 WidgetSnapshot.WidgetUsageRowSnapshot(id: "secondary", title: "5-hour usage", percentLeft: 50),
                 WidgetSnapshot.WidgetUsageRowSnapshot(id: "kimi-monthly", title: "Total usage", percentLeft: 25),
                 WidgetSnapshot.WidgetUsageRowSnapshot(id: "kimi-code-7d", title: "Code 7-day", percentLeft: 90),
-            ],
-            creditsRemaining: nil,
-            codeReviewRemainingPercent: nil,
-            tokenUsage: nil,
-            dailyUsage: [])
+            ])
 
         let smallRows = WidgetUsageRow.rows(
             for: entry,
@@ -432,90 +373,13 @@ struct CodexBarWidgetProviderTests {
     }
 
     @Test
-    func `supported providers keep alibaba when it is the only enabled provider`() {
-        let now = Date(timeIntervalSince1970: 1_700_000_000)
-        let entry = WidgetSnapshot.ProviderEntry(
-            provider: .alibaba,
-            updatedAt: now,
-            primary: nil,
-            secondary: nil,
-            tertiary: nil,
-            creditsRemaining: nil,
-            codeReviewRemainingPercent: nil,
-            tokenUsage: nil,
-            dailyUsage: [])
-        let snapshot = WidgetSnapshot(entries: [entry], enabledProviders: [.alibaba], generatedAt: now)
-
-        #expect(CodexBarSwitcherTimelineProvider.supportedProviders(from: snapshot) == [.alibaba])
-    }
-
-    @Test
-    func `supported providers keep alibaba token plan when it is the only enabled provider`() {
-        let now = Date(timeIntervalSince1970: 1_700_000_000)
-        let entry = WidgetSnapshot.ProviderEntry(
-            provider: .alibabatokenplan,
-            updatedAt: now,
-            primary: nil,
-            secondary: nil,
-            tertiary: nil,
-            creditsRemaining: nil,
-            codeReviewRemainingPercent: nil,
-            tokenUsage: nil,
-            dailyUsage: [])
-        let snapshot = WidgetSnapshot(entries: [entry], enabledProviders: [.alibabatokenplan], generatedAt: now)
-
-        #expect(CodexBarSwitcherTimelineProvider.supportedProviders(from: snapshot) == [.alibabatokenplan])
-    }
-
-    @Test
-    func `supported providers keep Mistral when it is the only enabled provider`() {
-        let now = Date(timeIntervalSince1970: 1_700_000_000)
-        let entry = WidgetSnapshot.ProviderEntry(
-            provider: .mistral,
-            updatedAt: now,
-            primary: nil,
-            secondary: nil,
-            tertiary: nil,
-            creditsRemaining: nil,
-            codeReviewRemainingPercent: nil,
-            tokenUsage: nil,
-            dailyUsage: [])
-        let snapshot = WidgetSnapshot(entries: [entry], enabledProviders: [.mistral], generatedAt: now)
-
-        #expect(CodexBarSwitcherTimelineProvider.supportedProviders(from: snapshot) == [.mistral])
-    }
-
-    @Test
-    func `supported providers keep Kimi when it is the only enabled provider`() {
-        let now = Date(timeIntervalSince1970: 1_700_000_000)
-        let entry = WidgetSnapshot.ProviderEntry(
-            provider: .kimi,
-            updatedAt: now,
-            primary: RateWindow(usedPercent: 25, windowMinutes: nil, resetsAt: nil, resetDescription: nil),
-            secondary: RateWindow(usedPercent: 50, windowMinutes: 300, resetsAt: nil, resetDescription: nil),
-            tertiary: nil,
-            creditsRemaining: nil,
-            codeReviewRemainingPercent: nil,
-            tokenUsage: nil,
-            dailyUsage: [])
-        let snapshot = WidgetSnapshot(entries: [entry], enabledProviders: [.kimi], generatedAt: now)
-
-        #expect(CodexBarSwitcherTimelineProvider.supportedProviders(from: snapshot) == [.kimi])
-    }
-
-    @Test
     func `codex weekly only widget rows omit session`() {
         let now = Date(timeIntervalSince1970: 1_700_000_000)
         let entry = WidgetSnapshot.ProviderEntry(
             provider: .codex,
             updatedAt: now,
             primary: nil,
-            secondary: RateWindow(usedPercent: 25, windowMinutes: 10080, resetsAt: nil, resetDescription: nil),
-            tertiary: nil,
-            creditsRemaining: nil,
-            codeReviewRemainingPercent: nil,
-            tokenUsage: nil,
-            dailyUsage: [])
+            secondary: RateWindow(usedPercent: 25, windowMinutes: 10080, resetsAt: nil, resetDescription: nil))
 
         let rows = WidgetUsageRow.rows(for: entry)
 
@@ -532,11 +396,7 @@ struct CodexBarWidgetProviderTests {
             updatedAt: now,
             primary: RateWindow(usedPercent: 10, windowMinutes: 300, resetsAt: nil, resetDescription: nil),
             secondary: RateWindow(usedPercent: 25, windowMinutes: 10080, resetsAt: nil, resetDescription: nil),
-            tertiary: nil,
-            creditsRemaining: nil,
-            codeReviewRemainingPercent: 60,
-            tokenUsage: nil,
-            dailyUsage: [])
+            codeReviewRemainingPercent: 60)
 
         let rows = WidgetUsageRow.rows(for: entry)
 
@@ -553,14 +413,9 @@ struct CodexBarWidgetProviderTests {
             updatedAt: now,
             primary: RateWindow(usedPercent: 10, windowMinutes: 300, resetsAt: nil, resetDescription: nil),
             secondary: RateWindow(usedPercent: 25, windowMinutes: 10080, resetsAt: nil, resetDescription: nil),
-            tertiary: nil,
             usageRows: [
                 WidgetSnapshot.WidgetUsageRowSnapshot(id: "weekly", title: "Weekly", percentLeft: 75),
-            ],
-            creditsRemaining: nil,
-            codeReviewRemainingPercent: nil,
-            tokenUsage: nil,
-            dailyUsage: [])
+            ])
 
         let rows = WidgetUsageRow.rows(for: entry)
 
@@ -586,7 +441,6 @@ struct CodexBarWidgetProviderTests {
             updatedAt: now.addingTimeInterval(-7200),
             primary: sessionWindow,
             secondary: weeklyWindow,
-            tertiary: nil,
             usageRows: [
                 WidgetSnapshot.WidgetUsageRowSnapshot(
                     id: "session",
@@ -598,11 +452,7 @@ struct CodexBarWidgetProviderTests {
                     title: "Weekly",
                     percentLeft: 0,
                     window: weeklyWindow),
-            ],
-            creditsRemaining: nil,
-            codeReviewRemainingPercent: nil,
-            tokenUsage: nil,
-            dailyUsage: [])
+            ])
 
         let capped = WidgetUsageRow.rows(for: entry, now: now)
         let reset = WidgetUsageRow.rows(for: entry, now: weeklyReset)
@@ -619,11 +469,7 @@ struct CodexBarWidgetProviderTests {
             updatedAt: now,
             primary: RateWindow(usedPercent: 10, windowMinutes: nil, resetsAt: nil, resetDescription: nil),
             secondary: RateWindow(usedPercent: 20, windowMinutes: nil, resetsAt: nil, resetDescription: nil),
-            tertiary: RateWindow(usedPercent: 30, windowMinutes: nil, resetsAt: nil, resetDescription: nil),
-            creditsRemaining: nil,
-            codeReviewRemainingPercent: nil,
-            tokenUsage: nil,
-            dailyUsage: [])
+            tertiary: RateWindow(usedPercent: 30, windowMinutes: nil, resetsAt: nil, resetDescription: nil))
 
         let rows = WidgetUsageRow.rows(for: entry)
 
@@ -887,12 +733,7 @@ struct CodexBarWidgetProviderTests {
                     windowMinutes: secondaryWindowMinutes,
                     resetsAt: secondaryReset,
                     resetDescription: nil)
-            },
-            tertiary: nil,
-            creditsRemaining: nil,
-            codeReviewRemainingPercent: nil,
-            tokenUsage: nil,
-            dailyUsage: [])
+            })
         return WidgetSnapshot(entries: [entry], generatedAt: entry.updatedAt)
     }
 }
@@ -909,30 +750,6 @@ extension CodexBarWidgetProviderTests {
     }
 
     @Test
-    func `provider choice supports Cursor`() {
-        #expect(ProviderChoice(provider: .cursor) == .cursor)
-        #expect(ProviderChoice.cursor.provider == .cursor)
-    }
-
-    @Test
-    func `supported providers keep Cursor when it is the only enabled provider`() {
-        let now = Date(timeIntervalSince1970: 1_700_000_000)
-        let entry = WidgetSnapshot.ProviderEntry(
-            provider: .cursor,
-            updatedAt: now,
-            primary: RateWindow(usedPercent: 25, windowMinutes: 43200, resetsAt: nil, resetDescription: nil),
-            secondary: nil,
-            tertiary: nil,
-            creditsRemaining: nil,
-            codeReviewRemainingPercent: nil,
-            tokenUsage: nil,
-            dailyUsage: [])
-        let snapshot = WidgetSnapshot(entries: [entry], enabledProviders: [.cursor], generatedAt: now)
-
-        #expect(CodexBarSwitcherTimelineProvider.supportedProviders(from: snapshot) == [.cursor])
-    }
-
-    @Test
     func `compact cost labels retain billing disclosure without baking in a stale age`() {
         let entryUpdatedAt = Date()
         let staleToken = WidgetSnapshot.TokenUsageSummary(
@@ -946,11 +763,7 @@ extension CodexBarWidgetProviderTests {
             updatedAt: entryUpdatedAt,
             primary: nil,
             secondary: nil,
-            tertiary: nil,
-            creditsRemaining: nil,
-            codeReviewRemainingPercent: nil,
-            tokenUsage: staleToken,
-            dailyUsage: [])
+            tokenUsage: staleToken)
         let todayMetric = CompactMetricFormatter.display(for: entry, metric: .todayCost)
         let historyMetric = CompactMetricFormatter.display(for: entry, metric: .last30DaysCost)
 
