@@ -409,126 +409,33 @@ struct AlibabaCodingPlanUsageParsingTests {
         #expect(snapshot.fiveHourUsedQuota == 0)
     }
 
-    @Test
-    func `plan usage fallback stays visible but non quantitative`() throws {
-        let now = Date(timeIntervalSince1970: 1_700_000_000)
+    @Test(arguments: [
+        (
+            #"[{"planName":"Coding Plan Lite","status":"VALID","planUsage":"0%","endTime":"2026-04-01 17:00"}]"#,
+            "Coding Plan Lite"),
+        (#"[{"planName":"Coding Plan Lite","status":"VALID","endTime":"2026-04-01 17:00"}]"#, "Coding Plan Lite"),
+        (#"[{"planName":"Coding Plan Lite","endTime":"2030-04-01 17:00"}]"#, "Coding Plan Lite"),
+        (
+            #"""
+            [{"planName":"Expired Starter","status":"EXPIRED","endTime":"2025-04-01 17:00"},
+             {"planName":"Active Pro","status":"VALID","planUsage":"42%"}]
+            """#,
+            "Active Pro"),
+    ])
+    func `active plans without quota remain visible and non quantitative`(instances: String, plan: String) throws {
         let json = """
-        {
-          "data": {
-            "codingPlanInstanceInfos": [
-              {
-                "planName": "Coding Plan Lite",
-                "status": "VALID",
-                "planUsage": "0%",
-                "endTime": "2026-04-01 17:00"
-              }
-            ]
-          },
-          "status_code": 0
-        }
+        {"data":{"codingPlanInstanceInfos":\(instances)},"status_code":0}
         """
-
-        let snapshot = try AlibabaCodingPlanUsageFetcher.parseUsageSnapshot(from: Data(json.utf8), now: now)
-
-        #expect(snapshot.planName == "Coding Plan Lite")
+        let snapshot = try AlibabaCodingPlanUsageFetcher.parseUsageSnapshot(
+            from: Data(json.utf8), now: Date(timeIntervalSince1970: 1_700_000_000))
+        #expect(snapshot.planName == plan)
         #expect(snapshot.fiveHourUsedQuota == nil)
         #expect(snapshot.fiveHourTotalQuota == nil)
         #expect(snapshot.fiveHourNextRefreshTime == nil)
-
-        let usage = snapshot.toUsageSnapshot()
-        #expect(usage.primary == nil)
-        #expect(usage.loginMethod(for: .alibaba) == "Coding Plan Lite")
-    }
-
-    @Test
-    func `falls back to active plan when quota and usage missing`() throws {
-        let now = Date(timeIntervalSince1970: 1_700_000_000)
-        let json = """
-        {
-          "data": {
-            "codingPlanInstanceInfos": [
-              {
-                "planName": "Coding Plan Lite",
-                "status": "VALID",
-                "endTime": "2026-04-01 17:00"
-              }
-            ]
-          },
-          "status_code": 0
-        }
-        """
-
-        let snapshot = try AlibabaCodingPlanUsageFetcher.parseUsageSnapshot(from: Data(json.utf8), now: now)
-
-        #expect(snapshot.planName == "Coding Plan Lite")
-        #expect(snapshot.fiveHourUsedQuota == nil)
-        #expect(snapshot.fiveHourTotalQuota == nil)
-
-        let usage = snapshot.toUsageSnapshot()
-        #expect(usage.primary == nil)
-        #expect(usage.loginMethod(for: .alibaba) == "Coding Plan Lite")
-    }
-
-    @Test
-    func `future end time counts as positive active signal`() throws {
-        let now = Date(timeIntervalSince1970: 1_700_000_000)
-        let json = """
-        {
-          "data": {
-            "codingPlanInstanceInfos": [
-              {
-                "planName": "Coding Plan Lite",
-                "endTime": "2030-04-01 17:00"
-              }
-            ]
-          },
-          "status_code": 0
-        }
-        """
-
-        let snapshot = try AlibabaCodingPlanUsageFetcher.parseUsageSnapshot(from: Data(json.utf8), now: now)
-
-        #expect(snapshot.planName == "Coding Plan Lite")
-        #expect(snapshot.fiveHourUsedQuota == nil)
         #expect(snapshot.weeklyTotalQuota == nil)
-
         let usage = snapshot.toUsageSnapshot()
         #expect(usage.primary == nil)
-        #expect(usage.loginMethod(for: .alibaba) == "Coding Plan Lite")
-    }
-
-    @Test
-    func `multi instance fallback uses selected active instance plan name`() throws {
-        let now = Date(timeIntervalSince1970: 1_700_000_000)
-        let json = """
-        {
-          "data": {
-            "codingPlanInstanceInfos": [
-              {
-                "planName": "Expired Starter",
-                "status": "EXPIRED",
-                "endTime": "2025-04-01 17:00"
-              },
-              {
-                "planName": "Active Pro",
-                "status": "VALID",
-                "planUsage": "42%"
-              }
-            ]
-          },
-          "status_code": 0
-        }
-        """
-
-        let snapshot = try AlibabaCodingPlanUsageFetcher.parseUsageSnapshot(from: Data(json.utf8), now: now)
-
-        #expect(snapshot.planName == "Active Pro")
-        #expect(snapshot.fiveHourUsedQuota == nil)
-        #expect(snapshot.fiveHourTotalQuota == nil)
-
-        let usage = snapshot.toUsageSnapshot()
-        #expect(usage.primary == nil)
-        #expect(usage.loginMethod(for: .alibaba) == "Active Pro")
+        #expect(usage.loginMethod(for: .alibaba) == plan)
     }
 
     @Test
@@ -651,37 +558,17 @@ struct AlibabaCodingPlanUsageParsingTests {
 
 @Suite(.serialized)
 struct AlibabaCodingPlanFallbackTests {
-    private struct StubClaudeFetcher: ClaudeUsageFetching {
-        func loadLatestUsage(model _: String) async throws -> ClaudeUsageSnapshot {
-            throw ClaudeUsageError.parseFailed("stub")
-        }
-
-        func debugRawProbe(model _: String) async -> String {
-            "stub"
-        }
-
-        func detectVersion() -> String? {
-            nil
-        }
-    }
-
     private func makeContext(
         sourceMode: ProviderSourceMode,
         settings: ProviderSettingsSnapshot? = nil,
         env: [String: String] = [:]) -> ProviderFetchContext
     {
         let browserDetection = BrowserDetection(cacheTTL: 0)
-        return ProviderFetchContext(
+        return ProviderFetchTestFixture.make(
             runtime: .cli,
             sourceMode: sourceMode,
-            includeCredits: false,
-            webTimeout: 1,
-            webDebugDumpHTML: false,
-            verbose: false,
             env: env,
             settings: settings,
-            fetcher: UsageFetcher(environment: env),
-            claudeFetcher: StubClaudeFetcher(),
             browserDetection: browserDetection)
     }
 
