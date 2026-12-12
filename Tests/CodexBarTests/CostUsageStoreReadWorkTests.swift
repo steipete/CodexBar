@@ -64,7 +64,7 @@ struct CostUsageStoreReadWorkTests {
             #expect(snapshot.updatedAt == fixture.now.addingTimeInterval(retainedReport ? -60 : 0))
             #expect(work.scannerSnapshotReads == 1)
             #expect(work.tokenSnapshotRows == 0)
-            #expect(work.integrityChecks == 2)
+            #expect(work.integrityChecks == 1)
             #expect(work.usageRowDecodeAttempts == fixture.rowCount * (retainedReport ? 1 : 2))
         }
     }
@@ -699,9 +699,10 @@ struct CostUsageStoreReadWorkTests {
             #expect(work.usageRows == fixture.rowCount)
             #expect(work.usageRowDecodeAttempts == fixture.rowCount)
             #expect(work.usagePayloadBytes > 0)
-            // One metadata precheck and one exact report read share the same validated connection.
-            #expect(work.retryPresenceRows == (incomplete ? 3 : 0))
-            #expect(work.readViewConversions == (incomplete ? 3 : 2))
+            // Without a retained previous report, the report read skips redundant status/activity prechecks.
+            #expect(work.fileRows == fixture.fileCount)
+            #expect(work.retryPresenceRows == (incomplete ? 1 : 0))
+            #expect(work.readViewConversions == 1)
             #expect(work.integrityChecks == 1)
             #expect(work.readViewConversionsInTransaction == 0)
         }

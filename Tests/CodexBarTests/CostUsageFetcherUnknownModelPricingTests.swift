@@ -71,19 +71,10 @@ struct CostUsageFetcherUnknownModelPricingTests {
     func `fetcher reprices a bare claude vendor model after an on demand catalog refresh`() async throws {
         let fixture = try UnknownModelPricingFixture()
         defer { fixture.environment.cleanup() }
-        let assistant: [String: Any] = [
-            "type": "assistant",
-            "timestamp": fixture.environment.isoString(for: fixture.day),
-            "message": [
-                "model": "deepseek-v4-flash",
-                "usage": [
-                    "input_tokens": 100,
-                    "cache_creation_input_tokens": 0,
-                    "cache_read_input_tokens": 0,
-                    "output_tokens": 10,
-                ],
-            ],
-        ]
+        let assistant: [String: Any] = CostUsageLogFixture.claude(
+            timestamp: fixture.environment.isoString(for: fixture.day),
+            model: "deepseek-v4-flash",
+            usage: (input: 100, cacheCreation: 0, cacheRead: 0, output: 10))
         _ = try fixture.environment.writeClaudeProjectFile(
             relativePath: "project-a/unknown-vendor-model.jsonl",
             contents: fixture.environment.jsonl([assistant]))

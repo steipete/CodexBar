@@ -496,10 +496,16 @@ struct ProviderSettingsDescriptorTests {
         let pickers = AntigravityProviderImplementation().settingsPickers(context: context)
         let usagePicker = try #require(pickers.first(where: { $0.id == "antigravity-usage-source" }))
 
-        #expect(usagePicker.options.map(\.title) == ["Auto", "Google OAuth", "Local API / agy CLI"])
+        #expect(usagePicker.options.map(\.title) == [
+            "Auto", "Google OAuth", "Local API / agy CLI", "CLI statusLine (local snapshot)",
+        ])
         #expect(usagePicker.subtitle ==
             "Auto skips agy reports without account identity for selected or injected Google accounts. " +
             "Try Local API / agy CLI to use the local app or agy's signed-in account, which may differ.")
+        fixture.settings.antigravityUsageDataSource = .statusline
+        #expect(fixture.settings.antigravityUsageDataSource == .statusline)
+        #expect(AntigravityProviderImplementation().settingsActions(context: context).isEmpty)
+        fixture.settings.antigravityUsageDataSource = .auto
         if let directory = ProcessInfo.processInfo.environment["CODEXBAR_ANTIGRAVITY_GUIDANCE_PROOF_DIR"] {
             let previous = ProviderSettingsPickerDescriptor(
                 id: usagePicker.id,
@@ -759,7 +765,7 @@ struct ProviderSettingsDescriptorTests {
         #expect(header.title == "Cookie header")
 
         let pane = ProvidersPane(settings: fixture.settings, store: fixture.store)
-        #expect(pane._test_tokenAccountDescriptor(for: .raycast) == nil)
+        #expect(pane.tokenAccountDescriptor(for: .raycast) == nil)
     }
 
     @Test
@@ -1161,7 +1167,7 @@ extension ProviderSettingsDescriptorTests {
         fixture.store.refreshingProviders.insert(.deepseek)
 
         let model = ProvidersPane(settings: fixture.settings, store: fixture.store)
-            ._test_menuCardModel(for: .deepseek)
+            .store.menuCardModel(for: .deepseek, context: .settings)
 
         let balance = try #require(model.metrics.first)
         #expect(balance.title == "Balance")
@@ -1205,12 +1211,12 @@ extension ProviderSettingsDescriptorTests {
         #expect(fixture.store.snapshots[.deepseek] == nil)
         #expect(fixture.store.lastKnownResetSnapshots[.deepseek] == nil)
         let model = ProvidersPane(settings: fixture.settings, store: fixture.store)
-            ._test_menuCardModel(for: .deepseek)
+            .store.menuCardModel(for: .deepseek, context: .settings)
         #expect(model.metrics.first?.statusText == "$8.06 (Paid: $8.06 / Granted: $0.00)")
         #expect(model.inlineUsageDashboard == nil)
         #expect(model.usageNotes.isEmpty)
         #expect(!ProvidersPane(settings: fixture.settings, store: fixture.store)
-            ._test_providerSubtitle(.deepseek).contains("usage not fetched yet"))
+            .providerSubtitle(.deepseek).contains("usage not fetched yet"))
         let transitionPicker = try #require(DeepSeekProviderImplementation().settingsPickers(context: context).first)
         #expect(transitionPicker.options.map(\.id) == ["chrome:Default", "chrome:Profile 2"])
         #expect(!(transitionPicker.isEnabled?() ?? true))

@@ -9,7 +9,7 @@ ApplicationWindow {
     width: 820; height: 700
     minimumWidth: 480; minimumHeight: 420
     property int selectedTab: 0
-    readonly property bool refreshing: selectedTab === 0 ? desktop.busy : desktop.costBusy
+    readonly property bool refreshing: selectedTab === 0 ? desktop.busy : desktop.costBusy || desktop.costRetryPending
     function refreshCurrent() {
         if (selectedTab === 0) desktop.refresh();
         else desktop.refreshCosts();
@@ -73,7 +73,10 @@ ApplicationWindow {
                 Label {
                     visible: window.selectedTab === 1
                     Layout.fillWidth: true; wrapMode: Text.Wrap
-                    text: !desktop.settings.showCosts ? "Enable local spending in Settings." : desktop.costBusy ? "Reading local history…" : desktop.costError
+                    text: !desktop.settings.showCosts ? "Enable local spending in Settings." :
+                        desktop.costBusy ? "Reading local history…" :
+                        desktop.costRetryPending ? "History scan incomplete. Automatically continuing in about a minute…" :
+                        desktop.costError
                 }
                 Repeater {
                     model: window.selectedTab === 1 && desktop.settings.showCosts ? desktop.spending : []

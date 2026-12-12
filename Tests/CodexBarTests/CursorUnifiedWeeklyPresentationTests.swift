@@ -43,25 +43,13 @@ struct CursorUnifiedWeeklyPresentationTests {
         #expect(notifier.quotaWarningPosts.count == 1)
         #expect(notifier.quotaWarningPosts.first?.event.window == .weekly)
 
-        let model = try UsageMenuCardView.Model.make(.init(
+        let model = try ProviderMenuCardTestFixture.make(
             provider: .cursor,
             metadata: #require(ProviderDefaults.metadata[.cursor]),
             snapshot: usage,
-            credits: nil,
-            creditsError: nil,
-            dashboardError: nil,
-            tokenSnapshot: nil,
-            tokenError: nil,
-            account: AccountInfo(email: nil, plan: nil),
-            isRefreshing: false,
-            lastError: nil,
-            usageBarsShowUsed: false,
-            resetTimeDisplayStyle: .countdown,
-            tokenCostUsageEnabled: false,
             showOptionalCreditsAndExtraUsage: false,
-            hidePersonalInfo: true,
             quotaWarningThresholds: [.session: [], .weekly: [50]],
-            now: Self.now))
+            now: Self.now)
         #expect(model.metrics.count == 1)
         #expect(model.metrics.first?.warningMarkerPercents == [50])
 
