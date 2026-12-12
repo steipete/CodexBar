@@ -652,6 +652,70 @@ struct CodexManagedOpenAIWebRefreshTests {
         #expect(UsageStore.openAIWebRetryDashboardFetchTimeout(afterCookieImport: true) == 25)
     }
 
+    @Test
+    func `empty retry body preserves the original missing dashboard diagnostic`() async throws {
+        let store = try self.makeRetryStore(suite: "CodexManagedOpenAIWebRefreshTests-no-data-diagnostic")
+        var calls = 0
+        store._test_openAIDashboardLoaderOverride = { _, _, _, _ in
+            calls += 1
+            throw OpenAIDashboardFetcher.FetchError.noDashboardData(body: calls == 1 ? "initial diagnostic" : "")
+        }
+
+        await store.refreshOpenAIDashboardIfNeeded(
+            force: true,
+            expectedGuard: store.currentCodexOpenAIWebRefreshGuard())
+
+        #expect(calls == 2)
+        #expect(store.lastOpenAIDashboardError ==
+            OpenAIDashboardFetcher.FetchError.noDashboardData(body: "initial diagnostic").localizedDescription)
+        #expect(store.openAIDashboardRequiresLogin == false)
+    }
+
+    @Test
+    func `login required after successful import retains sign in guidance`() async throws {
+        let store = try self.makeRetryStore(suite: "CodexManagedOpenAIWebRefreshTests-login-retry")
+        var calls = 0
+        store._test_openAIDashboardLoaderOverride = { _, _, _, _ in
+            calls += 1
+            throw OpenAIDashboardFetcher.FetchError.loginRequired
+        }
+
+        await store.refreshOpenAIDashboardIfNeeded(
+            force: true,
+            expectedGuard: store.currentCodexOpenAIWebRefreshGuard())
+
+        #expect(calls == 2)
+        #expect(store.openAIDashboardRequiresLogin == true)
+        #expect(store.lastOpenAIDashboardError?.contains("signed-in chatgpt.com session") == true)
+        #expect(store.lastOpenAIDashboardError?.contains("Providers → Codex") == true)
+    }
+
+    private func makeRetryStore(suite: String) throws -> UsageStore {
+        let settings = try self.makeSettingsStore(suite: suite)
+        let account = ManagedCodexAccount(
+            id: UUID(),
+            email: "managed@example.com",
+            managedHomePath: CodexCredentialFixtures.root.appendingPathComponent("managed").path,
+            createdAt: 1,
+            updatedAt: 1,
+            lastAuthenticatedAt: 1)
+        settings._test_activeManagedCodexAccount = account
+        settings.codexActiveSource = .managedAccount(id: account.id)
+        let store = UsageStore(
+            fetcher: UsageFetcher(environment: [:]),
+            browserDetection: BrowserDetection(cacheTTL: 0),
+            settings: settings,
+            startupBehavior: .testing)
+        store._test_openAIDashboardCookieImportOverride = { targetEmail, _, _, _, _ in
+            OpenAIDashboardBrowserCookieImporter.ImportResult(
+                sourceLabel: "Safari",
+                cookieCount: 2,
+                signedInEmail: targetEmail,
+                matchesCodexEmail: true)
+        }
+        return store
+    }
+
     private func makeSettingsStore(suite: String) throws -> SettingsStore {
         let settings = testSettingsStore(suiteName: suite)
         let codexMetadata = try #require(ProviderDescriptorRegistry.metadata[.codex])

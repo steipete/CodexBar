@@ -128,6 +128,7 @@ struct CostUsageCodexPreviousReport: Codable, Equatable {
     }
 
     struct Entry: Codable, Equatable {
+        var cacheSavings: CostUsageCacheSavings?
         var date: String
         var inputTokens: Int?
         var cacheReadTokens: Int?
@@ -145,6 +146,7 @@ struct CostUsageCodexPreviousReport: Codable, Equatable {
         var estimatedRequestCount: Int?
 
         init(_ entry: CostUsageDailyReport.Entry) {
+            self.cacheSavings = entry.cacheSavings
             self.date = entry.date
             self.inputTokens = entry.inputTokens
             self.cacheReadTokens = entry.cacheReadTokens
@@ -163,7 +165,7 @@ struct CostUsageCodexPreviousReport: Codable, Equatable {
         }
 
         var dailyReportValue: CostUsageDailyReport.Entry {
-            CostUsageDailyReport.Entry(
+            var entry = CostUsageDailyReport.Entry(
                 date: self.date,
                 inputTokens: self.inputTokens,
                 outputTokens: self.outputTokens,
@@ -179,6 +181,8 @@ struct CostUsageCodexPreviousReport: Codable, Equatable {
                 unmeteredRequestCount: self.unmeteredRequestCount,
                 estimatedRequestCount: self.estimatedRequestCount,
                 pricedRequestCount: self.pricedRequestCount)
+            entry.cacheSavings = self.cacheSavings
+            return entry
         }
     }
 
@@ -323,7 +327,8 @@ struct CostUsageCodexRetryBufferPresence: Codable, Equatable, Sendable {
 
 struct CostUsageFileUsage: Codable, Equatable {
     /// Increment for native parser corrections; older or absent revisions use bounded reparsing.
-    static let currentCodexParserRevision = 15
+    /// Revision 16 keeps cached reads inside total input for bare `usage` rows.
+    static let currentCodexParserRevision = 16
 
     var mtimeUnixMs: Int64
     var size: Int64

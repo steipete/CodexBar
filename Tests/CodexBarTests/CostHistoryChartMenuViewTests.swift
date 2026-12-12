@@ -142,19 +142,19 @@ struct CostHistoryChartMenuViewTests {
 
     @Test
     func `partial Codex token history is marked refreshing until coverage completes`() {
-        #expect(CostHistoryChartMenuView._showsHistoryRefreshingForTesting(
+        #expect(CostHistoryChartMenuView.showsHistoryRefreshing(
             provider: .codex,
             metric: .tokens,
             historyCoverageIsEstablished: false))
-        #expect(!CostHistoryChartMenuView._showsHistoryRefreshingForTesting(
+        #expect(!CostHistoryChartMenuView.showsHistoryRefreshing(
             provider: .codex,
             metric: .tokens,
             historyCoverageIsEstablished: true))
-        #expect(!CostHistoryChartMenuView._showsHistoryRefreshingForTesting(
+        #expect(!CostHistoryChartMenuView.showsHistoryRefreshing(
             provider: .codex,
             metric: .cost,
             historyCoverageIsEstablished: false))
-        #expect(!CostHistoryChartMenuView._showsHistoryRefreshingForTesting(
+        #expect(!CostHistoryChartMenuView.showsHistoryRefreshing(
             provider: .claude,
             metric: .tokens,
             historyCoverageIsEstablished: false))
@@ -165,7 +165,7 @@ struct CostHistoryChartMenuViewTests {
         let hongKong = try #require(TimeZone(identifier: "Asia/Hong_Kong"))
         var sourceCalendar = Calendar(identifier: .buddhist)
         sourceCalendar.timeZone = hongKong
-        let date = try #require(CostHistoryChartMenuView._dateFromDayKeyForTesting(
+        let date = try #require(CostHistoryChartMenuView.dateFromDayKey(
             "2026-08-14",
             provider: .codex,
             calendar: sourceCalendar))
@@ -185,11 +185,11 @@ struct CostHistoryChartMenuViewTests {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = hongKong
 
-        #expect(CostHistoryChartMenuView._dateFromDayKeyForTesting(
+        #expect(CostHistoryChartMenuView.dateFromDayKey(
             "2026-8-14",
             provider: .codex,
             calendar: calendar) == nil)
-        #expect(CostHistoryChartMenuView._dateFromDayKeyForTesting(
+        #expect(CostHistoryChartMenuView.dateFromDayKey(
             "2026-02-30",
             provider: .codex,
             calendar: calendar) == nil)
@@ -200,7 +200,7 @@ struct CostHistoryChartMenuViewTests {
         let losAngeles = try #require(TimeZone(identifier: "America/Los_Angeles"))
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = losAngeles
-        let date = try #require(CostHistoryChartMenuView._dateFromDayKeyForTesting(
+        let date = try #require(CostHistoryChartMenuView.dateFromDayKey(
             "2026-08-14",
             provider: .mistral,
             calendar: calendar))
@@ -248,8 +248,8 @@ struct CostHistoryChartMenuViewTests {
             Self.dailyEntry(date: "2026-08-12", totalTokens: 1_250_000, costUSD: 1.25),
         ]
 
-        #expect(CostHistoryChartMenuView._defaultMetricForTesting(provider: .codex, daily: daily) == .tokens)
-        #expect(CostHistoryChartMenuView._defaultMetricForTesting(provider: .claude, daily: daily) == .cost)
+        #expect(CostHistoryChartMenuView.defaultMetric(provider: .codex, daily: daily) == .tokens)
+        #expect(CostHistoryChartMenuView.defaultMetric(provider: .claude, daily: daily) == .cost)
     }
 
     @Test
@@ -258,8 +258,8 @@ struct CostHistoryChartMenuViewTests {
             Self.dailyEntry(date: "2026-08-12", totalTokens: nil, costUSD: 1.25),
         ]
 
-        #expect(CostHistoryChartMenuView._availableMetricsForTesting(provider: .codex, daily: daily) == [.cost])
-        #expect(CostHistoryChartMenuView._defaultMetricForTesting(provider: .codex, daily: daily) == .cost)
+        #expect(CostHistoryChartMenuView.availableMetrics(provider: .codex, daily: daily) == [.cost])
+        #expect(CostHistoryChartMenuView.defaultMetric(provider: .codex, daily: daily) == .cost)
     }
 
     @Test
@@ -270,7 +270,7 @@ struct CostHistoryChartMenuViewTests {
         ]
 
         #expect(
-            CostHistoryChartMenuView._availableMetricsForTesting(provider: .codex, daily: daily)
+            CostHistoryChartMenuView.availableMetrics(provider: .codex, daily: daily)
                 == [.tokens, .cost])
         #expect(
             CostHistoryChartMenuView._chartValuesForTesting(
@@ -306,8 +306,8 @@ struct CostHistoryChartMenuViewTests {
 
     @Test
     func `token axis uses compact token labels instead of currency`() {
-        #expect(CostHistoryChartMenuView._yAxisTokenStringForTesting(1_250_000) == "1.2M")
-        #expect(!CostHistoryChartMenuView._yAxisTokenStringForTesting(1_250_000).contains("$"))
+        #expect(CostHistoryChartMenuView.yAxisTokenString(1_250_000) == "1.2M")
+        #expect(!CostHistoryChartMenuView.yAxisTokenString(1_250_000).contains("$"))
     }
 
     @Test
@@ -613,24 +613,24 @@ struct CostHistoryChartMenuViewTests {
     @Test
     @MainActor
     func `y-axis tick values are empty for flat or no data`() {
-        #expect(CostHistoryChartMenuView._yAxisTickValuesForTesting(maxCostUSD: 0).isEmpty)
-        #expect(CostHistoryChartMenuView._yAxisTickValuesForTesting(maxCostUSD: -1).isEmpty)
+        #expect(CostHistoryChartMenuView.yAxisTickValues(maxCostUSD: 0).isEmpty)
+        #expect(CostHistoryChartMenuView.yAxisTickValues(maxCostUSD: -1).isEmpty)
     }
 
     @Test
     @MainActor
     func `y-axis tick values use two ticks for small ranges`() {
-        let ticks = CostHistoryChartMenuView._yAxisTickValuesForTesting(maxCostUSD: 0.50)
+        let ticks = CostHistoryChartMenuView.yAxisTickValues(maxCostUSD: 0.50)
         #expect(ticks == [0, 0.50])
     }
 
     @Test
     @MainActor
     func `y-axis tick values use three ticks for ranges at or above one dollar`() {
-        let ticks = CostHistoryChartMenuView._yAxisTickValuesForTesting(maxCostUSD: 12.0)
+        let ticks = CostHistoryChartMenuView.yAxisTickValues(maxCostUSD: 12.0)
         #expect(ticks == [0, 6.0, 12.0])
 
-        let large = CostHistoryChartMenuView._yAxisTickValuesForTesting(maxCostUSD: 1000.0)
+        let large = CostHistoryChartMenuView.yAxisTickValues(maxCostUSD: 1000.0)
         #expect(large == [0, 500.0, 1000.0])
     }
 
@@ -644,7 +644,7 @@ struct CostHistoryChartMenuViewTests {
         value: Double,
         expected: String)
     {
-        #expect(CostHistoryChartMenuView._yAxisCostStringForTesting(value) == expected)
+        #expect(CostHistoryChartMenuView.yAxisCostString(value, currencyCode: "USD") == expected)
     }
 
     @Test

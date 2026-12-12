@@ -52,6 +52,11 @@ DesktopController::DesktopController(const QString &cliOverride, QObject *parent
     m_poll.start(m_settings.value("refreshSeconds").toInt() * 1000);
     connect(&m_clock, &QTimer::timeout, this, &DesktopController::changed);
     m_clock.start(30000);
+    // The CLI's ordinary history scan has a 60-second refresh cache.
+    m_costRetry.setInterval(60000);
+    m_costRetry.setTimerType(Qt::PreciseTimer);
+    m_costRetry.setSingleShot(true);
+    connect(&m_costRetry, &QTimer::timeout, this, &DesktopController::scanCosts);
     QTimer::singleShot(0, this, &DesktopController::refresh);
 }
 
@@ -180,6 +185,8 @@ bool DesktopController::saveSettings(const QVariantMap &changes) {
     m_settings = next; m_configError.clear();
     if (queryChanged) {
         ++m_generation;
+        m_costRetry.stop();
+        m_costRetriesLeft = 0;
         if (m_usage.state() == QProcess::NotRunning) { m_usageBatch = false; m_pendingProviders.clear(); }
         m_entries.clear(); m_spending.clear(); m_updated = 0; m_costUpdated = 0;
     }
@@ -221,7 +228,13 @@ void DesktopController::nextProvider() {
 }
 
 void DesktopController::refreshCosts() {
-    if (costBusy() || !m_settings.value("showCosts").toBool()) return;
+    if (costBusy() || costRetryPending() || !m_settings.value("showCosts").toBool()) return;
+    m_costRetriesLeft = 3;
+    scanCosts();
+}
+
+void DesktopController::scanCosts() {
+    if (costBusy() || costRetryPending() || !m_settings.value("showCosts").toBool()) return;
     probe(m_cost, {m_settings.value("executable").toString(), "cost", "--provider", "both", "--format", "json", "--days", "30"}, true);
 }
 
@@ -238,7 +251,7 @@ void DesktopController::probe(QProcess &process, const QStringList &command, boo
         *complete = true; deadline->stop(); deadline->deleteLater();
         if (generation != m_generation) {
             if (!cost) { m_usageBatch = false; m_pendingProviders.clear(); }
-            QTimer::singleShot(0, this, cost ? &DesktopController::refreshCosts : &DesktopController::refresh);
+            QTimer::singleShot(0, this, cost ? &DesktopController::scanCosts : &DesktopController::refresh);
             return;
         }
         output->append(process.readAllStandardOutput());
@@ -247,8 +260,23 @@ void DesktopController::probe(QProcess &process, const QStringList &command, boo
         const auto parsed = call(m_usageModel, cost ? "costs" : "rows", arguments);
         const bool invalid = failed || parsed.isError() || !parsed.isArray() || output->size() > 8 * 1024 * 1024;
         if (cost) {
-            if (invalid) m_costError = "Local spending could not be refreshed. Previous data may be stale.";
-            else { m_spending = parsed.toVariant().toList(); m_costError.clear(); m_costUpdated = QDateTime::currentMSecsSinceEpoch(); }
+            if (invalid) {
+                m_costError = "Local spending could not be refreshed. Previous data may be stale.";
+                m_costRetriesLeft = 0;
+            } else {
+                m_spending = parsed.toVariant().toList();
+                m_costError.clear();
+                m_costUpdated = QDateTime::currentMSecsSinceEpoch();
+                const bool partial = std::any_of(m_spending.cbegin(), m_spending.cend(), [](const QVariant &item) {
+                    return item.toMap().value("codexHistoryPending").toBool();
+                });
+                if (partial && m_costRetriesLeft > 0) {
+                    --m_costRetriesLeft;
+                    m_costRetry.start();
+                } else {
+                    m_costRetriesLeft = 0;
+                }
+            }
         } else {
             const bool custom = m_settings.value("provider") == "custom";
             auto rows = invalid ? QVariantList{} : parsed.toVariant().toList();
@@ -320,7 +348,7 @@ void DesktopController::copySummary() {
 }
 
 void DesktopController::showWindow(const QString &page) {
-    if (page == "spending" && QDateTime::currentMSecsSinceEpoch() - m_costUpdated > 300000) refreshCosts();
+    if (page == "spending" && QDateTime::currentMSecsSinceEpoch() - m_costUpdated > 300000) scanCosts();
     if ((page == "usage" || page == "quick-view") && m_settings.value("refreshOnOpen").toBool()) refresh();
     emit windowRequested(page);
 }
@@ -388,7 +416,8 @@ QJsonObject DesktopController::snapshot() const {
     }
     return {{"schemaVersion", 1}, {"pid", QCoreApplication::applicationPid()}, {"summary", m_summary}, {"barEntries", m_barEntries},
         {"entries", compact}, {"quotaDisplay", m_settings.value("quotaDisplay").toString()}, {"busy", busy()}, {"stale", stale()}, {"error", m_error},
-        {"updated", updated()}, {"costBusy", costBusy()}, {"costProviders", m_spending.size()}, {"costError", m_costError}, {"spending", spending}};
+        {"updated", updated()}, {"costBusy", costBusy()}, {"costRetryPending", costRetryPending()},
+        {"costProviders", m_spending.size()}, {"costError", m_costError}, {"spending", spending}};
 }
 
 bool DesktopController::listen(const QString &socketPath) {
@@ -415,7 +444,7 @@ bool DesktopController::listen(const QString &socketPath) {
                     if (request.value("spending").toBool() && !costBusy() && now - m_costUpdated > 300000 &&
                         (m_costError.isEmpty() || now - m_costRequested > 5000)) {
                         m_costRequested = now;
-                        refreshCosts();
+                        scanCosts();
                     }
                     response = snapshot();
                 }
