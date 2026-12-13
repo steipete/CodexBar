@@ -351,7 +351,18 @@ private actor TokenAccountCLIWriteback {
     }
 
     func updateManual(provider: UsageProvider, token: String) {
-        try? ProviderDescriptorRegistry.descriptor(for: provider).credentials?.persistManualToken(token)
+        guard let field = ProviderDescriptorRegistry.descriptor(for: provider).credentials?.manualTokenField,
+              let token = SettingsValue.cleaned(token)
+        else { return }
+        do {
+            var config = try self.store.load() ?? .makeDefault()
+            var entry = config.providerConfig(for: provider.instanceID) ?? ProviderConfig(id: provider.instanceID)
+            entry[keyPath: field] = token
+            config.setProviderConfig(entry)
+            try self.store.save(config)
+        } catch {
+            return
+        }
     }
 
     func update(provider: UsageProvider, account: ProviderTokenAccount, token: String) {

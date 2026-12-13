@@ -3,6 +3,35 @@ import Foundation
 import FoundationNetworking
 #endif
 
+struct AlibabaCodingPlanCookies: Codable, Sendable {
+    let api: String
+    let dashboard: String?
+    let userInfo: String?
+
+    init(header: String) {
+        self.api = header
+        self.dashboard = header
+        self.userInfo = header
+    }
+
+    init?(cached: String) {
+        guard let data = Data(base64Encoded: cached),
+              let headers = try? JSONDecoder().decode(Self.self, from: data) else { return nil }
+        self = headers
+    }
+
+    init?(cookies: [HTTPCookie], region: AlibabaCodingPlanAPIRegion) {
+        // An explicit HTTPS proxy represents these same three regional destinations.
+        guard let api = OneConsoleCookieHeaderBuilder.header(from: cookies, targetURL: region.consoleRPCURL) else {
+            return nil
+        }
+        self.api = api
+        self.dashboard = OneConsoleCookieHeaderBuilder.header(from: cookies, targetURL: region.dashboardURL)
+        let info = region.dashboardURL.deletingLastPathComponent().appendingPathComponent("tool/user/info.json")
+        self.userInfo = OneConsoleCookieHeaderBuilder.header(from: cookies, targetURL: info)
+    }
+}
+
 public struct AlibabaCodingPlanUsageFetcher: Sendable {
     private static let log = CodexBarLog.logger("alibaba-coding-plan")
     private static let browserLikeUserAgent =
@@ -70,35 +99,35 @@ public struct AlibabaCodingPlanUsageFetcher: Sendable {
         guard let normalizedCookie = CookieHeaderNormalizer.normalize(cookieHeader) else {
             throw AlibabaCodingPlanSettingsError.invalidCookie
         }
-        if let rejectedKey = AlibabaCodingPlanSettingsReader.rejectedEndpointOverrideKey(environment: environment) {
-            throw ProviderEndpointOverrideError.alibabaCodingPlan(rejectedKey)
-        }
-
-        if region != .international {
-            return try await self.fetchUsageOnce(
-                cookieHeader: normalizedCookie,
-                region: region,
+        return try await self.fetchUsage(region: region) { target in
+            try await self.fetchUsageOnce(
+                cookies: AlibabaCodingPlanCookies(header: normalizedCookie),
+                region: target,
                 environment: environment,
                 now: now,
                 transport: transport)
         }
+    }
 
+    static func fetchUsage(
+        region: AlibabaCodingPlanAPIRegion,
+        load: (AlibabaCodingPlanAPIRegion) async throws -> AlibabaCodingPlanUsageSnapshot)
+        async throws -> AlibabaCodingPlanUsageSnapshot
+    {
         do {
-            return try await self.fetchUsageOnce(
-                cookieHeader: normalizedCookie,
-                region: .international,
-                environment: environment,
-                now: now,
-                transport: transport)
-        } catch let error as AlibabaCodingPlanUsageError {
-            guard error.shouldRetryOnAlternateRegion else { throw error }
-            Self.log.debug("Alibaba Coding Plan cookie request failed on intl host; retrying cn host")
-            return try await self.fetchUsageOnce(
-                cookieHeader: normalizedCookie,
-                region: .chinaMainland,
-                environment: environment,
-                now: now,
-                transport: transport)
+            return try await load(region)
+        } catch {
+            guard region == .international else { throw error }
+            switch error {
+            case AlibabaCodingPlanSettingsError.missingCookie: break
+            case let failure as AlibabaCodingPlanUsageError where failure.shouldRetryOnAlternateRegion: break
+            default: throw error
+            }
+            do {
+                return try await load(.chinaMainland)
+            } catch AlibabaCodingPlanSettingsError.missingCookie {
+                throw error
+            }
         }
     }
 
@@ -136,16 +165,20 @@ public struct AlibabaCodingPlanUsageFetcher: Sendable {
         return try self.parseUsageSnapshot(from: data, now: now, authMode: .apiKey)
     }
 
-    private static func fetchUsageOnce(
-        cookieHeader: String,
+    static func fetchUsageOnce(
+        cookies: AlibabaCodingPlanCookies,
         region: AlibabaCodingPlanAPIRegion,
         environment: [String: String],
-        now: Date,
-        transport: any ProviderHTTPTransport) async throws -> AlibabaCodingPlanUsageSnapshot
+        now: Date = Date(),
+        transport: any ProviderHTTPTransport = ProviderHTTPClient.shared) async throws -> AlibabaCodingPlanUsageSnapshot
     {
+        if let rejectedKey = AlibabaCodingPlanSettingsReader.rejectedEndpointOverrideKey(environment: environment) {
+            throw ProviderEndpointOverrideError.alibabaCodingPlan(rejectedKey)
+        }
+        let cookieHeader = cookies.api
         let url = self.resolveConsoleQuotaURL(region: region, environment: environment)
         let secToken = try await self.resolveConsoleSECToken(
-            cookieHeader: cookieHeader,
+            cookies: cookies,
             region: region,
             environment: environment,
             transport: transport)
@@ -322,18 +355,18 @@ public struct AlibabaCodingPlanUsageFetcher: Sendable {
     }
 
     private static func resolveConsoleSECToken(
-        cookieHeader: String,
+        cookies: AlibabaCodingPlanCookies,
         region: AlibabaCodingPlanAPIRegion,
         environment: [String: String],
         transport: any ProviderHTTPTransport) async throws -> String
     {
-        let cookieSECToken = self.extractCookieValue(name: "sec_token", from: cookieHeader)
+        let cookieSECToken = self.extractCookieValue(name: "sec_token", from: cookies.api)
 
         let dashboardURL = self.resolveConsoleDashboardURL(region: region, environment: environment)
 
         var request = URLRequest(url: dashboardURL)
         request.httpMethod = "GET"
-        request.setValue(cookieHeader, forHTTPHeaderField: "Cookie")
+        request.setValue(cookies.dashboard, forHTTPHeaderField: "Cookie")
         request.setValue(Self.safariLikeUserAgent, forHTTPHeaderField: "User-Agent")
         request.setValue(
             "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
@@ -349,7 +382,7 @@ public struct AlibabaCodingPlanUsageFetcher: Sendable {
         }
 
         if let token = try? await self.fetchSECTokenFromUserInfo(
-            cookieHeader: cookieHeader,
+            cookieHeader: cookies.userInfo,
             region: region,
             environment: environment,
             transport: transport)
@@ -386,7 +419,7 @@ public struct AlibabaCodingPlanUsageFetcher: Sendable {
     }
 
     private static func fetchSECTokenFromUserInfo(
-        cookieHeader: String,
+        cookieHeader: String?,
         region: AlibabaCodingPlanAPIRegion,
         environment: [String: String],
         transport: any ProviderHTTPTransport) async throws -> String?

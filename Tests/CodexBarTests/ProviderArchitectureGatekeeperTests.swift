@@ -3251,13 +3251,6 @@ struct ProviderArchitectureGatekeeperTests {
             ],
             reason: "This exact shared provider integration dispatches a capability owned by the provider descriptor or adapter."),
         AllowedProviderConstruct(
-            path: "Sources/CodexBarCore/Providers/ProviderCredentialAdapter.swift",
-            anchor: "} else if provider == .stepfun, self.config?.sanitizedRegion != nil {",
-            expectedProviderIDs: ["stepfun"],
-            expectedReferenceCount: 1,
-            expectedReferenceFingerprint: ["stepfun@0"],
-            reason: "This exact shared provider integration dispatches a capability owned by the provider descriptor or adapter."),
-        AllowedProviderConstruct(
             path: "Sources/CodexBarCore/Providers/ProviderDiagnosticExport.swift",
             anchor: "case \"minimax\":",
             expectedProviderIDs: ["minimax"],

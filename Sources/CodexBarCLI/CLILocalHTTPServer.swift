@@ -41,12 +41,9 @@ struct CLILocalHTTPRequest {
         allowedHosts: CLILocalHTTPAllowedHosts = .loopbackOnly)
         -> Result<CLILocalHTTPRequest, CLILocalHTTPRequestParseError>
     {
-        guard let raw = String(data: data, encoding: .utf8),
-              let firstLine = raw.components(separatedBy: "\r\n").first
-        else {
-            return .failure(.invalidRequest)
-        }
-
+        guard let raw = String(data: data, encoding: .utf8) else { return .failure(.invalidRequest) }
+        let lines = raw.components(separatedBy: "\r\n")
+        guard let firstLine = lines.first else { return .failure(.invalidRequest) }
         let parts = firstLine.split(separator: " ")
         guard parts.count >= 3 else { return .failure(.invalidRequest) }
 
@@ -54,27 +51,24 @@ struct CLILocalHTTPRequest {
         let target = String(parts[1])
         guard target.hasPrefix("/") else { return .failure(.invalidRequest) }
 
-        let headerResult = Self.parseHeaders(raw)
-        let host: String
-        let authorization: String?
-        switch headerResult {
-        case let .success(headers):
-            let hosts = headers.compactMap { name, value in
-                name.lowercased() == "host" ? value : nil
+        var hosts: [String] = []
+        var authorizations: [String] = []
+        for line in lines.dropFirst() {
+            if line.isEmpty { break }
+            guard let separator = line.firstIndex(of: ":") else { return .failure(.invalidRequest) }
+            let name = line[..<separator].trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !name.isEmpty else { return .failure(.invalidRequest) }
+            let value = line[line.index(after: separator)...]
+            switch name.lowercased() {
+            case "host": hosts.append(value.trimmingCharacters(in: .whitespacesAndNewlines))
+            case "authorization": authorizations.append(value.trimmingCharacters(in: .whitespacesAndNewlines))
+            default: continue
             }
-            guard let candidate = hosts.first else { return .failure(.missingHost) }
-            guard hosts.count == 1 else { return .failure(.duplicateHost) }
-            guard Self.isAllowedHost(candidate, allowedHosts: allowedHosts) else { return .failure(.disallowedHost) }
-            host = candidate
-
-            let authorizations = headers.compactMap { name, value in
-                name.lowercased() == "authorization" ? value : nil
-            }
-            guard authorizations.count <= 1 else { return .failure(.duplicateAuthorization) }
-            authorization = authorizations.first
-        case let .failure(error):
-            return .failure(error)
         }
+        guard let host = hosts.first else { return .failure(.missingHost) }
+        guard hosts.count == 1 else { return .failure(.duplicateHost) }
+        guard Self.isAllowedHost(host, allowedHosts: allowedHosts) else { return .failure(.disallowedHost) }
+        guard authorizations.count <= 1 else { return .failure(.duplicateAuthorization) }
 
         let components = URLComponents(string: "http://localhost\(target)")
         let path = components?.path ?? target
@@ -91,27 +85,7 @@ struct CLILocalHTTPRequest {
             host: host,
             path: path,
             queryItems: queryItems,
-            authorization: authorization))
-    }
-
-    private static func parseHeaders(_ raw: String) -> Result<[(String, String)], CLILocalHTTPRequestParseError> {
-        let lines = raw.components(separatedBy: "\r\n")
-        var headers: [(String, String)] = []
-
-        for line in lines.dropFirst() {
-            if line.isEmpty {
-                break
-            }
-            guard let separator = line.firstIndex(of: ":") else {
-                return .failure(.invalidRequest)
-            }
-            let name = String(line[..<separator]).trimmingCharacters(in: .whitespacesAndNewlines)
-            let value = String(line[line.index(after: separator)...]).trimmingCharacters(in: .whitespacesAndNewlines)
-            guard !name.isEmpty else { return .failure(.invalidRequest) }
-            headers.append((name, value))
-        }
-
-        return .success(headers)
+            authorization: authorizations.first))
     }
 
     private static func isAllowedHost(_ host: String, allowedHosts: CLILocalHTTPAllowedHosts) -> Bool {
@@ -506,7 +480,7 @@ private func readRequest(
     var data = Data()
     var buffer = [UInt8](repeating: 0, count: 4096)
     let bufferSize = buffer.count
-    var sawHeaderEnd = false
+    let headerEnd = Data("\r\n\r\n".utf8)
 
     let startedAt = DispatchTime.now().uptimeNanoseconds
 
@@ -527,14 +501,11 @@ private func readRequest(
         }
         guard count > 0 else { break }
         data.append(buffer, count: count)
-        if data.range(of: Data("\r\n\r\n".utf8)) != nil {
-            sawHeaderEnd = true
-            break
+        if data.range(of: headerEnd) != nil {
+            return CLILocalHTTPRequest.parse(data, allowedHosts: allowedHosts)
         }
     }
-
-    guard sawHeaderEnd else { return .failure(.invalidRequest) }
-    return CLILocalHTTPRequest.parse(data, allowedHosts: allowedHosts)
+    return .failure(.invalidRequest)
 }
 
 private func sendResponse(_ response: CLILocalHTTPResponse, to fd: Int32) {

@@ -86,6 +86,42 @@ struct PluginDashboardTests {
         }
     }
 
+    @Test
+    func `unchanged approvals decode once and external edits take effect immediately`() throws {
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: file) }
+        let reader = ProviderPluginApprovalStore(fileURL: file)
+        let writer = ProviderPluginApprovalStore(fileURL: file)
+        let first = try ProviderPluginApprovalBinding(
+            manifest: self.manifest(field: Self.literal("https://api.example.test/one")), settings: [:])
+        let other = try ProviderPluginApprovalBinding(
+            manifest: self.manifest(field: Self.literal("https://api.example.test/two")), settings: [:])
+        try writer.record(first)
+        let stamp = try #require(file.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate)
+        for _ in 0..<20 {
+            #expect(reader.isApproved(first))
+            #expect(!reader.isApproved(other))
+        }
+        #if DEBUG
+        #expect(reader.decodeCountForTesting == 1)
+        #endif
+
+        try writer.record(other)
+        try FileManager.default.setAttributes(
+            [.modificationDate: stamp], ofItemAtPath: file.path)
+        #expect(!reader.isApproved(first))
+        #expect(reader.isApproved(other))
+        #if DEBUG
+        #expect(reader.decodeCountForTesting == 2)
+        #endif
+        try Data("{".utf8).write(to: file)
+        #expect(!reader.isApproved(other))
+        try writer.record(first)
+        #expect(reader.isApproved(first))
+        try FileManager.default.removeItem(at: file)
+        #expect(!reader.isApproved(first))
+    }
+
     private func manifest(
         field: String?,
         settings: String = "[]",
