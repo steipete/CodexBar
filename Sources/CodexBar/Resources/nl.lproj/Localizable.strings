@@ -487,7 +487,7 @@
 "merge_icons_title" = "Pictogrammen samenvoegen";
 "merge_icons_subtitle" = "Gebruik één menubalkpictogram met een providerwisselaar.";
 "merged_icon_style_title" = "Gecombineerde pictogramstijl";
-"merged_icon_style_subtitle" = "Wisselaar doorloopt providers één voor één; Gestapeld toont twee providers tegelijk, elk op een eigen regel.";
+"merged_icon_style_subtitle" = "Wisselaar doorloopt providers één voor één; Gestapeld toont twee providers tegelijk, elk op een eigen regel. Het 2×2-raster toont maximaal vier aanbieders in de ingestelde volgorde.";
 "merged_icon_style_switcher" = "Wisselaar";
 "merged_icon_style_stacked" = "Gestapeld";
 "merge_icon_stacked_top_provider_title" = "Bovenste rij";
@@ -2576,6 +2576,11 @@
 "Tripo is rate limiting requests. Try again later." = "Tripo beperkt het aantal verzoeken. Probeer het later opnieuw.";
 "Tripo request failed. Try refreshing later." = "Het Tripo-verzoek is mislukt. Probeer later opnieuw te vernieuwen.";
 "Tripo returned an unrecognized response. Update CodexBar and try again." = "Tripo heeft een onbekend antwoord teruggegeven. Werk CodexBar bij en probeer het opnieuw.";
+"Meshy" = "Meshy";
+"Show Meshy usage" = "Meshy-gebruik tonen";
+"Meshy is rate limiting requests. Try again later." = "Meshy beperkt het aantal verzoeken. Probeer het later opnieuw.";
+"Meshy request failed. Try refreshing later." = "Het Meshy-verzoek is mislukt. Probeer later opnieuw te vernieuwen.";
+"Meshy returned an unrecognized response. Update CodexBar and try again." = "Meshy heeft een onbekend antwoord teruggegeven. Werk CodexBar bij en probeer het opnieuw.";
 
 /* Provider setup guidance. */
 "Authorize GitHub's device code to save a Copilot token account." = "Autoriseer de apparaatcode van GitHub om een Copilot-tokenaccount op te slaan.";
@@ -2677,3 +2682,5 @@
 "Mistral's billing API did not return usable allowances." = "De facturerings-API van Mistral heeft geen bruikbare quota teruggegeven.";
 "Could not reach the Mistral billing API." = "De facturerings-API van Mistral kon niet worden bereikt.";
 "Mistral billing budget request failed." = "Het verzoek om het factureringsbudget van Mistral is mislukt.";
+"Grok Bot: %@ charged · %d request (%@)" = "Grok Bot: %1$@ in rekening gebracht · %2$d verzoek (%3$@)";
+"Grok Bot: %@ charged · %d requests (%@)" = "Grok Bot: %1$@ in rekening gebracht · %2$d verzoeken (%3$@)";

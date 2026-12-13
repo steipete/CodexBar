@@ -54,6 +54,7 @@ struct HiggsfieldProviderTests {
         #expect(values.settings.values.allSatisfy { !$0.contains("fixture") && !$0.contains("private-marker") })
         #expect(descriptor.credentials?.resolveToken(environment: environment)?.source == .authFile)
         #expect(try Data(contentsOf: credentials) == Data(valid.utf8))
+        #expect(try Data(contentsOf: config) == Data(#"{"workspace_id":"\#(workspace)"}"#.utf8))
 
         var scoped = environment
         scoped["HIGGSFIELD_WORKSPACE_ID"] = "invalid"

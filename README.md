@@ -10,7 +10,7 @@
 [![License: MIT](https://img.shields.io/badge/license-MIT-6e5aff?style=flat-square)](LICENSE)
 [![Site](https://img.shields.io/badge/site-codexbar.app-16d3b4?style=flat-square)](https://codexbar.app)
 
-<a href="https://codexbar.app"><img src="docs/social.png?v=2e43a133b4f920c8" alt="CodexBar — every AI coding limit in your menu bar. 117 providers." width="100%" /></a>
+<a href="https://codexbar.app"><img src="docs/social.png?v=f638312a052d76e8" alt="CodexBar — every AI coding limit in your menu bar. 118 providers." width="100%" /></a>
 
 Tiny macOS 14+ menu bar app that keeps **AI coding-provider limits visible** and shows when each window resets. See the [supported providers](#providers) below. One status item per provider, or Merge Icons mode with a provider switcher. No Dock icon, minimal UI, dynamic bar icons.
 
@@ -104,7 +104,7 @@ See [CLI configuration](docs/cli-configuration.md) for the full flow.
 - [Alibaba Token Plan](docs/alibaba-token-plan.md) — Bailian browser/manual cookies for token-plan credits.
 - [Qwen Cloud](docs/qwen-cloud.md) — 5-hour and weekly individual Token Plan usage via browser/manual cookies.
 - [Gemini](docs/gemini.md) — OAuth-backed quota API using Gemini CLI credentials (no browser cookies).
-- [Antigravity](docs/antigravity.md) — Local language server probe, `agy` CLI HTTPS source, and Google OAuth fallback (experimental).
+- [Antigravity](docs/antigravity.md) — Documented `agy usage --json`, opt-in CLI statusLine snapshots, and offline conversation count (experimental).
 - [Droid](docs/factory.md) — Browser cookies + WorkOS token flows for Factory usage + billing.
 - [Copilot](docs/copilot.md) — GitHub device flow + Copilot internal usage API.
 - [Devin](docs/devin.md) — Chrome localStorage session or manual Bearer token for daily and weekly quotas.
@@ -209,6 +209,7 @@ See [CLI configuration](docs/cli-configuration.md) for the full flow.
 - [Google Developer Program](docs/googledeveloper.md) — Browser or manual me.developers.google.com session cookies for the current monthly Gen AI & Cloud credit of Google AI Pro and Ultra.
 - [TrustedRouter](docs/trustedrouter.md) — API key for the key's remaining limit and daily, weekly, monthly, and total spend.
 - [Morse](docs/morse.md) — API key for the account's credit balance, or a limited key's remaining spend and limit.
+- [Meshy](docs/meshy.md) — API key for available account or shared team credits from the official balance endpoint.
 - [Higgsfield](docs/higgsfield.md) — Higgsfield CLI session for the selected workspace’s remaining credits and plan.
 <!-- End generated provider additions -->
 - Open to new providers: [provider authoring guide](docs/provider.md).

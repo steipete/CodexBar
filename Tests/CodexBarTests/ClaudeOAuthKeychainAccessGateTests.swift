@@ -5,17 +5,12 @@ import Testing
 @Suite(.serialized)
 struct ClaudeOAuthKeychainAccessGateTests {
     @Test
-    func `completed prompt attempt advances generation for queued callers`() {
-        KeychainAccessGate.withTaskOverrideForTesting(false) {
+    func `cooldown reset does not reset an isolated prompt generation`() {
+        ClaudeOAuthCredentialsStore.withIsolatedMemoryCacheForTesting {
+            let state = ClaudeOAuthCredentialsStore.promptAttemptState
+            state.complete(nil)
             ClaudeOAuthKeychainAccessGate.resetForTesting()
-            defer { ClaudeOAuthKeychainAccessGate.resetForTesting() }
-
-            let generation = ClaudeOAuthKeychainAccessGate.promptAttemptGeneration()
-
-            _ = ClaudeOAuthKeychainAccessGate.recordPromptAttemptCompleted()
-
-            #expect(ClaudeOAuthKeychainAccessGate.promptAttemptGeneration() == generation + 1)
-            #expect(ClaudeOAuthKeychainAccessGate.shouldAllowPrompt())
+            #expect(state.read().generation == 1)
         }
     }
 

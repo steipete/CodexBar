@@ -2,6 +2,66 @@
 <rss xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle" version="2.0">
   <channel>
     <item>
+      <title>0.87.0</title>
+      <pubDate>Sun, 13 Dec 2026 03:59:56 +0000</pubDate>
+      <sparkle:version>180</sparkle:version>
+      <sparkle:shortVersionString>0.87.0</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
+      <description sparkle:format="markdown">## CodexBar 0.87.0
+
+**Highlights:** Antigravity quota now comes from Google's documented `agy usage --json` CLI instead of CodexBar signing in on its own. Track four providers in one menu bar icon, see GPT-6.3 Astra costs, and read Mistral allowances without browser cookies. Plugins, Codex cost history, and Agent Sessions use far less memory, CPU, and disk, and standalone macOS CLI downloads are now signed and notarized.
+
+### Added
+
+- Menu bar: fit up to four providers in a single 2×2 grid icon, preserving saved stacked choices ([#5456](https://github.com/steipete/CodexBar/issues/5456)). Thanks [@psufka](https://github.com/psufka)!
+- Mistral: `codexbar usage --provider mistral --source api` reads API and Vibe allowances with an API key on macOS and Linux, without browser cookies. Detailed billing still uses the web source ([#5304](https://github.com/steipete/CodexBar/issues/5304)). Thanks [@huaxel](https://github.com/huaxel)!
+- Antigravity can display quota from the official CLI status line. The opt-in source reads the last local snapshot and shows its capture time ([#5298](https://github.com/steipete/CodexBar/issues/5298)). Thanks [@primerch](https://github.com/primerch)!
+- Antigravity: offer independent five-hour family layout choices and clarify the generic Session/Weekly metric labels ([#5174](https://github.com/steipete/CodexBar/issues/5174), [#5196](https://github.com/steipete/CodexBar/issues/5196)). Thanks [@ViaxCo](https://github.com/ViaxCo)!
+- Antigravity: add separate Claude/GPT quota history and burndown lanes for explicit five-hour and weekly windows ([#5290](https://github.com/steipete/CodexBar/issues/5290)). Thanks [@Volutionn](https://github.com/Volutionn)!
+- Nous Portal: show daily, weekly, monthly, and large-model allowances while preserving legacy credits ([#5241](https://github.com/steipete/CodexBar/issues/5241)). Thanks [@FaisalPixels](https://github.com/FaisalPixels)!
+- Grok Build: show Grok Bot charged spend and request counts in the cost summary and CLI, including zero-cost requests ([#5423](https://github.com/steipete/CodexBar/issues/5423)). Thanks [@udiram](https://github.com/udiram)!
+- Menu bar: show each named allowance's own pace ([#5177](https://github.com/steipete/CodexBar/issues/5177)). Thanks [@ViaxCo](https://github.com/ViaxCo)!
+- Cursor: estimate omitted Grok and Composer usage costs from published list prices ([#5240](https://github.com/steipete/CodexBar/issues/5240)). Thanks [@Chipagosfinest](https://github.com/Chipagosfinest)!
+
+### Changed
+
+- Antigravity: read quota through the documented `agy usage --json` (v1.5.22+), then a configured CLI statusLine snapshot, then offline conversation counts. CodexBar's own OAuth login, credential copies, saved-account live switching, and app/IDE probes are retired; local cost history, quota history, and burndown charts stay ([#5463](https://github.com/steipete/CodexBar/issues/5463), [#5420](https://github.com/steipete/CodexBar/issues/5420)). Thanks [@raulgg](https://github.com/raulgg)!
+- Grok Build: show the former Cursor provider under its new name, including in diagnostics and docs. Existing sessions, cookies, and `--provider cursor` keep working, and `--provider grok-build` or `grokbuild` select the same provider.
+- Plugins: free unreachable QuickJS memory after each fetch, cutting idle memory while preserving live plugin state and cached values ([#5441](https://github.com/steipete/CodexBar/issues/5441)).
+- Codex: eliminate temporary SQLite sort writes when reading local cost history, without rebuilding existing caches ([#5410](https://github.com/steipete/CodexBar/issues/5410), [#5407](https://github.com/steipete/CodexBar/issues/5407)). Thanks [@dennech](https://github.com/dennech)!
+- Codex: reduce local cost report CPU use by reusing reads and skipping unused request-ledger decoding ([#5409](https://github.com/steipete/CodexBar/issues/5409), [#5407](https://github.com/steipete/CodexBar/issues/5407)). Thanks [@dennech](https://github.com/dennech)!
+- Agent Sessions: resolve Codex title databases once per project per scan, cutting background file reads ([#5440](https://github.com/steipete/CodexBar/issues/5440)).
+- Claude: reduce CPU and temporary allocations during local cost refreshes ([#5466](https://github.com/steipete/CodexBar/issues/5466)).
+- Grok: skip redundant CLI version probes during usage refreshes ([#5359](https://github.com/steipete/CodexBar/issues/5359)).
+- Docs: update the community integration listing to Sterna, formerly omp-codexbar ([#5293](https://github.com/steipete/CodexBar/issues/5293)). Thanks [@materemias](https://github.com/materemias)!
+
+### Fixed
+
+- Codex: show GPT-6.3 Astra costs for Standard and Fast sessions, including cached tokens and long requests.
+- macOS: ship Developer ID–signed, notarized standalone CLI downloads for Apple Silicon and Intel.
+- Keychain: stop legacy access-control checks from leaking memory on macOS 15 through 26.3 by running them in a short-lived helper process; macOS 26.4 and later are unaffected ([#5246](https://github.com/steipete/CodexBar/issues/5246), [#5239](https://github.com/steipete/CodexBar/issues/5239)). Thanks [@ogiorgil](https://github.com/ogiorgil)!
+- Claude: stop re-encoding unchanged local cost reports on progress-only refreshes, which caused long CPU spikes with large histories ([#5403](https://github.com/steipete/CodexBar/issues/5403), [#5108](https://github.com/steipete/CodexBar/issues/5108)). Thanks [@tkafka](https://github.com/tkafka) and [@gg3971](https://github.com/gg3971)!
+- Codex: stop missing logs from repeatedly forcing cost-cache recovery while preserving history and the last complete report ([#5425](https://github.com/steipete/CodexBar/issues/5425), [#5407](https://github.com/steipete/CodexBar/issues/5407)). Thanks [@Valexander7](https://github.com/Valexander7) and [@dennech](https://github.com/dennech)!
+- Local usage: correct Codex cached-input totals and day attribution, count large Claude records, and safely refresh affected caches ([#5455](https://github.com/steipete/CodexBar/issues/5455)). Thanks [@chenchihcu](https://github.com/chenchihcu)!
+- Claude: recover Team usage when an earlier Free organization is empty, with bounded retries and matching account details ([#5444](https://github.com/steipete/CodexBar/issues/5444), [#5435](https://github.com/steipete/CodexBar/issues/5435)). Thanks [@LeoLin990405](https://github.com/LeoLin990405)!
+- Claude: restore reset countdowns when Claude Code appends window-progress text ([#5447](https://github.com/steipete/CodexBar/issues/5447)). Thanks [@giuseppebisemi](https://github.com/giuseppebisemi)!
+- Google Developer Program: combine applied, unexpired monthly credit grants so renewals keep showing the spendable balance and its next expiry ([#5404](https://github.com/steipete/CodexBar/issues/5404), [#5310](https://github.com/steipete/CodexBar/issues/5310)). Thanks [@trendelkamp](https://github.com/trendelkamp)!
+- Qoder: show Teams organization balances when member credits are empty, preserve plan refresh dates, and select available credits automatically ([#5140](https://github.com/steipete/CodexBar/issues/5140), [#5103](https://github.com/steipete/CodexBar/issues/5103)). Thanks [@gushan1wood](https://github.com/gushan1wood)!
+- Antigravity: split local usage correctly across midday quota resets and preserve hourly history ([#5299](https://github.com/steipete/CodexBar/issues/5299)). Thanks [@chadneal](https://github.com/chadneal)!
+- Antigravity: preserve quota burndown history across small same-reset corrections ([#5461](https://github.com/steipete/CodexBar/issues/5461), [#5408](https://github.com/steipete/CodexBar/issues/5408)). Thanks [@dennech](https://github.com/dennech)!
+- Perplexity: show separate API Console organization balances for API-only accounts that failed with `no_ubb_customer`, while preserving consumer sessions ([#5436](https://github.com/steipete/CodexBar/issues/5436), [#5167](https://github.com/steipete/CodexBar/issues/5167)). Thanks [@LeoLin990405](https://github.com/LeoLin990405)!
+- Kiro: include named CLI bonus grants and their earliest expiry while keeping monthly plan credits separate ([#5296](https://github.com/steipete/CodexBar/issues/5296), [#5295](https://github.com/steipete/CodexBar/issues/5295)). Thanks [@MadanChaollaPark](https://github.com/MadanChaollaPark)!
+- Grok: recover weekly usage when ACP billing is unavailable, preserving existing sources and Team-account ownership ([#5427](https://github.com/steipete/CodexBar/issues/5427), [#5426](https://github.com/steipete/CodexBar/issues/5426)). Thanks [@fun0120](https://github.com/fun0120)!
+- DeepSeek: include server-side tool calls in Platform request totals without changing token or cost totals ([#5418](https://github.com/steipete/CodexBar/issues/5418)). Thanks [@AmrMohamad](https://github.com/AmrMohamad)!
+- Droid: keep the switcher bar on the standard Weekly quota when the separate Core pool is exhausted ([#5416](https://github.com/steipete/CodexBar/issues/5416)). Thanks [@zicojiao](https://github.com/zicojiao)!
+- CLI: skip directories and directory symlinks during program lookup so they cannot mask installed executables ([#5457](https://github.com/steipete/CodexBar/issues/5457)). Thanks [@youqad](https://github.com/youqad)!
+- Linux: show both reported Antigravity weekly pools in Quick View Overview ([#5448](https://github.com/steipete/CodexBar/issues/5448)). Thanks [@WizLiang](https://github.com/WizLiang)!
+- Linux: continue incomplete Codex Spending scans after a manual refresh with bounded one-minute retries ([#5449](https://github.com/steipete/CodexBar/issues/5449)). Thanks [@WizLiang](https://github.com/WizLiang)!
+- Linux: stop provider CLI probes from waiting out their full timeout when a background child keeps an inherited descriptor open ([#5465](https://github.com/steipete/CodexBar/issues/5465)).
+</description>
+      <enclosure url="https://github.com/steipete/CodexBar/releases/download/v0.87.0/CodexBar-macos-universal-0.87.0.zip" length="88307017" type="application/octet-stream" sparkle:edSignature="/uxqJ+NXp/Js9ousNfJKpV2M+oaxKZ5L9htmK60ZZhTC2kphhBELGc1moN9/PoZa8Iay3sAhmzVuvBUIWl29Aw==" />
+    </item>
+    <item>
       <title>0.86.0</title>
       <pubDate>Wed, 09 Dec 2026 11:47:47 +0000</pubDate>
       <sparkle:version>179</sparkle:version>

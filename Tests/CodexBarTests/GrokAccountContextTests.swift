@@ -344,11 +344,8 @@ struct GrokAccountContextTests {
 
     private static func expectAccountA(_ credentials: GrokCredentials?) {
         #expect(credentials?.accessToken == "fake-token-a")
-        #expect(credentials?.refreshToken == "fake-refresh-a")
         #expect(credentials?.email == "a@example.com")
         #expect(credentials?.teamId == "team-a")
-        #expect(credentials?.userId == "user-a")
-        #expect(credentials?.scope == "https://auth.x.ai::fake-client")
         #expect(credentials?.authMode == "oidc")
         #expect(credentials?.isExpired == false)
     }
@@ -356,7 +353,7 @@ struct GrokAccountContextTests {
 
 extension GrokWebFetchStrategy {
     static var isolated: Self {
-        Self(localSummary: { _ in nil }, cliVersion: { _ in nil }, remainingResetsLookup: { _, _, _ in .empty })
+        Self(localSummary: { _ in nil }, remainingResetsLookup: { _, _, _ in .empty })
     }
 }
 
@@ -410,17 +407,12 @@ private struct GrokAccountFixture: Sendable {
             "GROK_CLI_PATH": self.home.appendingPathComponent("missing-grok").path,
             "PATH": self.home.path,
         ]
-        return ProviderFetchContext(
+        return ProviderFetchTestFixture.make(
             runtime: .cli,
             sourceMode: sourceMode,
             includeCredits: true,
             includeOptionalUsage: includeOptionalUsage,
-            webTimeout: 1,
-            webDebugDumpHTML: false,
-            verbose: false,
             env: environment,
-            settings: nil,
-            fetcher: UsageFetcher(environment: environment),
             claudeFetcher: ClaudeUsageFetcher(browserDetection: browserDetection),
             browserDetection: browserDetection)
     }

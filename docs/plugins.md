@@ -106,6 +106,9 @@ The API plugin needs no browser access; the existing console and local sources r
 [Tripo](tripo.md) reads available and reserved API credits with one fixed-origin bearer request. It keeps credits
 as credits, without inferred quota windows or dollar conversions.
 
+[Meshy](meshy.md) reads spendable account or shared team credits with one fixed-origin bearer request.
+It displays the total balance without inferring a quota or reset.
+
 [TrustedRouter](trustedrouter.md) reads the current API key's microdollar limit and spend with one fixed-origin
 bearer request. Remaining is the API's reservation-aware amount, without inferred reset dates.
 
@@ -430,9 +433,10 @@ CodexBar. JavaScriptCore has no public interrupt API, so a timed-out rollback-en
 abandoned evaluation thread can remain alive until process exit.
 
 QuickJS worker jobs drain autoreleased host objects when they finish, preventing refresh temporaries from building up
-across a plugin's lifetime. JavaScriptCore registration and completed-fetch callbacks do not keep retired runtimes or
-contexts alive. Completed-fetch watchdogs copy the timeout value, allowing retired runtimes to be released
-as soon as the fetch finishes.
+across a plugin's lifetime. After each fetch, QuickJS collects unreachable JavaScript cycles before its worker goes idle;
+live globals and `ctx.cache` values remain available for the next fetch. JavaScriptCore registration and completed-fetch
+callbacks do not keep retired runtimes or contexts alive. Completed-fetch watchdogs copy the timeout value, allowing
+retired runtimes to be released as soon as the fetch finishes.
 
 ## Snapshot result
 

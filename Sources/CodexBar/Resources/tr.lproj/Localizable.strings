@@ -493,7 +493,7 @@
 "merge_icons_title" = "Simgeleri birleştir";
 "merge_icons_subtitle" = "Sağlayıcı seçicili tek bir menü çubuğu simgesi kullan.";
 "merged_icon_style_title" = "Birleşik simge stili";
-"merged_icon_style_subtitle" = "Değiştirici sağlayıcılar arasında tek tek geçiş yapar; Yığılmış ise iki sağlayıcıyı aynı anda, her biri kendi satırında gösterir.";
+"merged_icon_style_subtitle" = "Değiştirici sağlayıcılar arasında tek tek geçiş yapar; Yığılmış ise iki sağlayıcıyı aynı anda, her biri kendi satırında gösterir. 2×2 ızgara, ayarlanan sırayla en fazla dört sağlayıcı gösterir.";
 "merged_icon_style_switcher" = "Değiştirici";
 "merged_icon_style_stacked" = "Yığılmış";
 "merge_icon_stacked_top_provider_title" = "Üst satır";
@@ -2582,6 +2582,11 @@
 "Tripo is rate limiting requests. Try again later." = "Tripo istek sıklığını sınırlıyor. Daha sonra tekrar deneyin.";
 "Tripo request failed. Try refreshing later." = "Tripo isteği başarısız oldu. Daha sonra yeniden yenileyin.";
 "Tripo returned an unrecognized response. Update CodexBar and try again." = "Tripo tanınmayan bir yanıt döndürdü. CodexBar’ı güncelleyip tekrar deneyin.";
+"Meshy" = "Meshy";
+"Show Meshy usage" = "Meshy kullanımını göster";
+"Meshy is rate limiting requests. Try again later." = "Meshy istek sıklığını sınırlıyor. Daha sonra tekrar deneyin.";
+"Meshy request failed. Try refreshing later." = "Meshy isteği başarısız oldu. Daha sonra yeniden yenileyin.";
+"Meshy returned an unrecognized response. Update CodexBar and try again." = "Meshy tanınmayan bir yanıt döndürdü. CodexBar’ı güncelleyip tekrar deneyin.";
 
 /* Provider setup guidance. */
 "Authorize GitHub's device code to save a Copilot token account." = "Bir Copilot belirteç hesabı kaydetmek için GitHub cihaz kodunu onaylayın.";
@@ -2683,3 +2688,5 @@
 "Mistral's billing API did not return usable allowances." = "Mistral faturalandırma API’si kullanılabilir kota döndürmedi.";
 "Could not reach the Mistral billing API." = "Mistral faturalandırma API’sine ulaşılamadı.";
 "Mistral billing budget request failed." = "Mistral faturalandırma bütçesi isteği başarısız oldu.";
+"Grok Bot: %@ charged · %d request (%@)" = "Grok Bot: %1$@ ücretlendirildi · %2$d istek (%3$@)";
+"Grok Bot: %@ charged · %d requests (%@)" = "Grok Bot: %1$@ ücretlendirildi · %2$d istek (%3$@)";

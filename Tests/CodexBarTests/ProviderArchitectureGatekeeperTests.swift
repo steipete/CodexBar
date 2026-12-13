@@ -157,8 +157,8 @@ struct ProviderArchitectureGatekeeperTests {
         }
 
         // Higgsfield extends the audited palette without changing existing provider colors.
-        #expect(widgetFingerprint == 16_851_147_498_501_502_899)
-        #expect(burnDownFingerprint == 8_722_306_698_587_472_951)
+        #expect(widgetFingerprint == 14_146_744_489_085_393_379)
+        #expect(burnDownFingerprint == 4_629_965_790_757_782_061)
     }
 
     @Test
@@ -198,7 +198,7 @@ struct ProviderArchitectureGatekeeperTests {
         let descriptors = ProviderDescriptorRegistry.all
         #expect(Set(descriptors.filter(\.metadata.balanceOnly).map(\.id)) == [
             .deepseek, .deepinfra, .moonshot, .poe, .hyper, .atlascloud, .vercel, .lithosai, .xapi, .linkup, .tinyapi,
-            .sailresearch, .sofya, .fal, .flora, .parallel, .siliconflow, .tripo, .higgsfield,
+            .sailresearch, .sofya, .fal, .flora, .parallel, .siliconflow, .tripo, .meshy, .higgsfield,
         ])
         #expect(Set(descriptors.filter(\.metadata.usesDetailBackedWindow).map(\.id)) == [
             .perplexity,
@@ -1006,16 +1006,6 @@ struct ProviderArchitectureGatekeeperTests {
             expectedProviderIDs: ["codex"],
             reason: "This exact provider-owned construct passes a fixed identity to shared infrastructure."),
         SuppressedProviderReference(
-            path: "Sources/CodexBar/Settings/SettingsStore+MenuObservation.swift",
-            anchor: "_ = self[providerConfig: .synthetic, field: .apiKey]",
-            expectedProviderIDs: ["synthetic"],
-            reason: "This observation touchpoint reads a fixed provider field so UI invalidation tracks that setting."),
-        SuppressedProviderReference(
-            path: "Sources/CodexBar/Settings/SettingsStore+MenuObservation.swift",
-            anchor: "_ = self[providerConfig: .warp, field: .apiKey]",
-            expectedProviderIDs: ["warp"],
-            reason: "This observation touchpoint reads a fixed provider field so UI invalidation tracks that setting."),
-        SuppressedProviderReference(
             path: "Sources/CodexBar/SpendDashboard/SpendDashboardController.swift",
             occurrence: 1,
             anchor: "provider: .codex,",
@@ -1474,11 +1464,6 @@ struct ProviderArchitectureGatekeeperTests {
             expectedProviderIDs: ["cursor", "zed"],
             reason: "This session-source classifier recognizes editor-origin strings emitted by upstream clients."),
         SuppressedProviderReference(
-            path: "Sources/CodexBarCore/DarwinProcessEnumerator.swift",
-            anchor: "if lowercasedPath.contains(\"antigravity\") {",
-            expectedProviderIDs: ["antigravity"],
-            reason: "This argv privacy prefilter recognizes Antigravity's fixed executable-path signature."),
-        SuppressedProviderReference(
             path: "Sources/CodexBarCore/Providers/Antigravity/AntigravityStatusProbe.swift",
             anchor: "matching: .gemini,",
             expectedProviderIDs: ["gemini"],
@@ -1510,14 +1495,9 @@ struct ProviderArchitectureGatekeeperTests {
             reason: "Gemini's upstream deprecation response names the Antigravity migration destination."),
         SuppressedProviderReference(
             path: "Sources/CodexBarCore/Providers/ProviderVersionDetector.swift",
-            anchor: "return whichHook(\"claude\") != nil",
+            anchor: "return whichHook(\"claude\")",
             expectedProviderIDs: ["claude"],
-            reason: "The Claude binary resolvability check asks its injected locator for the fixed executable name."),
-        SuppressedProviderReference(
-            path: "Sources/CodexBarCore/Providers/ProviderVersionDetector.swift",
-            anchor: "? self.whichHook!(\"claude\")",
-            expectedProviderIDs: ["claude"],
-            reason: "The Claude version detector asks its injected locator for the fixed Claude executable name."),
+            reason: "Claude version detection and resolvability share the injected locator's fixed executable name."),
         SuppressedProviderReference(
             path: "Sources/CodexBarWidget/BurnDownWidgetProvider.swift",
             occurrence: 1,

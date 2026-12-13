@@ -33,6 +33,7 @@ struct BurnDownCapabilityTests {
                 .tripo,
                 .trustedrouter,
                 .morse,
+                .meshy,
                 .higgsfield,
             ]
                 .contains(provider) ? [] : [provider]

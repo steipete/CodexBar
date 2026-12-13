@@ -484,7 +484,7 @@
 "merge_icons_title" = "Mesclar Ícones";
 "merge_icons_subtitle" = "Usa um único ícone na barra de menus com alternador de provedores.";
 "merged_icon_style_title" = "Estilo de ícone combinado";
-"merged_icon_style_subtitle" = "O alternador percorre os provedores um de cada vez; Empilhado mostra dois provedores ao mesmo tempo, cada um em uma linha.";
+"merged_icon_style_subtitle" = "O alternador percorre os provedores um de cada vez; Empilhado mostra dois provedores ao mesmo tempo, cada um em uma linha. A grade 2×2 mostra até quatro provedores na ordem configurada.";
 "merged_icon_style_switcher" = "Alternador";
 "merged_icon_style_stacked" = "Empilhado";
 "merge_icon_stacked_top_provider_title" = "Linha superior";
@@ -2579,6 +2579,11 @@
 "Tripo is rate limiting requests. Try again later." = "O Tripo está limitando a frequência das solicitações. Tente novamente mais tarde.";
 "Tripo request failed. Try refreshing later." = "A solicitação ao Tripo falhou. Tente atualizar mais tarde.";
 "Tripo returned an unrecognized response. Update CodexBar and try again." = "O Tripo retornou uma resposta desconhecida. Atualize o CodexBar e tente novamente.";
+"Meshy" = "Meshy";
+"Show Meshy usage" = "Mostrar uso do Meshy";
+"Meshy is rate limiting requests. Try again later." = "O Meshy está limitando a frequência das solicitações. Tente novamente mais tarde.";
+"Meshy request failed. Try refreshing later." = "A solicitação ao Meshy falhou. Tente atualizar mais tarde.";
+"Meshy returned an unrecognized response. Update CodexBar and try again." = "O Meshy retornou uma resposta desconhecida. Atualize o CodexBar e tente novamente.";
 
 /* Provider setup guidance. */
 "Authorize GitHub's device code to save a Copilot token account." = "Autorize o código de dispositivo do GitHub para salvar uma conta com token do Copilot.";
@@ -2680,3 +2685,5 @@
 "Mistral's billing API did not return usable allowances." = "A API de faturamento do Mistral não retornou cotas utilizáveis.";
 "Could not reach the Mistral billing API." = "Não foi possível acessar a API de faturamento do Mistral.";
 "Mistral billing budget request failed." = "A solicitação do orçamento de faturamento do Mistral falhou.";
+"Grok Bot: %@ charged · %d request (%@)" = "Grok Bot: %1$@ cobrados · %2$d solicitação (%3$@)";
+"Grok Bot: %@ charged · %d requests (%@)" = "Grok Bot: %1$@ cobrados · %2$d solicitações (%3$@)";

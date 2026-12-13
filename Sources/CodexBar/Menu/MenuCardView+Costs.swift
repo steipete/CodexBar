@@ -215,11 +215,8 @@ extension UsageMenuCardView.Model {
         preferredCurrencyCode: String = "auto",
         calendar: Calendar = .current) -> TokenUsageSection?
     {
-        guard ProviderDescriptorRegistry.descriptor(for: provider).tokenCost.supportsTokenCost else {
-            return nil
-        }
-        guard enabled else { return nil }
-        guard let snapshot else { return nil }
+        guard ProviderDescriptorRegistry.descriptor(for: provider).tokenCost.supportsTokenCost, enabled,
+              let snapshot else { return nil }
         let tokensOnly = ProviderDescriptorRegistry.descriptor(for: provider).tokenCost.presentation == .tokensOnly
 
         let sessionCost = snapshot.sessionCostUSD.map {
@@ -285,6 +282,13 @@ extension UsageMenuCardView.Model {
                 providerCurrency: snapshot.currencyCode)
             return String(format: L("Grok Build-metered: %@ (%@)"), amount, windowLabel.lowercased())
         }
+        let grokBotLine: String? = (tokensOnly ? nil : snapshot.cursorGrokBot).map { spend in
+            Self.cursorGrokBotLine(
+                spend: spend,
+                preferredCurrencyCode: preferredCurrencyCode,
+                providerCurrencyCode: snapshot.currencyCode,
+                windowLabel: windowLabel)
+        }
         let incompleteCount = CostUsageIncompleteRequests.sum(snapshot.daily.map(\.incompleteRequestCount))
         let todayIncompleteCount = snapshot.summary(forLastDays: 1, calendar: calendar).incompleteRequestCount
         let err = (error?.isEmpty ?? true) ? nil : error
@@ -299,7 +303,7 @@ extension UsageMenuCardView.Model {
             sessionLine: sessionLine + UsageFormatter.incompleteUsageSuffix(todayIncompleteCount),
             monthLine: monthLine + UsageFormatter.incompleteUsageSuffix(incompleteCount),
             meteredLine: meteredLine,
-            comparisonLines: comparisonPeriodsEnabled
+            comparisonLines: [grokBotLine].compactMap(\.self) + (comparisonPeriodsEnabled
                 ? snapshot.comparisonSummaries(calendar: calendar).map {
                     tokensOnly ? Self.tokenWindowLine(
                         label: Self.costHistoryWindowLabel(days: $0.days), tokens: $0.totalTokens) : Self
@@ -310,10 +314,26 @@ extension UsageMenuCardView.Model {
                                 providerCurrency: snapshot.currencyCode),
                             sourceCurrencyCode: snapshot.currencyCode)
                 }
-                : [],
+                : []),
             hintLine: hints.isEmpty ? nil : hints.joined(separator: "\n"),
             errorLine: err,
             errorCopyText: (error?.isEmpty ?? true) ? nil : error)
+    }
+
+    static func cursorGrokBotLine(
+        spend: CursorGrokBotSpend,
+        preferredCurrencyCode: String,
+        providerCurrencyCode: String?,
+        windowLabel: String) -> String
+    {
+        let amount = UsageFormatter.convertedCostString(
+            spend.chargedUSD,
+            preferredCurrency: preferredCurrencyCode,
+            providerCurrency: providerCurrencyCode)
+        let format = spend.requests == 1
+            ? L("Grok Bot: %@ charged · %d request (%@)")
+            : L("Grok Bot: %@ charged · %d requests (%@)")
+        return String(format: format, amount, spend.requests, windowLabel.lowercased())
     }
 
     static func costWindowLine(

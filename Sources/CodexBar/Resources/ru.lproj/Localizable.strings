@@ -488,7 +488,7 @@
 "merge_icons_title" = "Объединять значки";
 "merge_icons_subtitle" = "Использовать один значок в строке меню с переключателем провайдеров.";
 "merged_icon_style_title" = "Стиль объединённого значка";
-"merged_icon_style_subtitle" = "Переключатель показывает провайдеров по очереди; Стопка показывает двух провайдеров одновременно, каждый в своей строке.";
+"merged_icon_style_subtitle" = "Переключатель показывает провайдеров по очереди; Стопка показывает двух провайдеров одновременно, каждый в своей строке. Сетка 2×2 показывает до четырёх провайдеров в заданном порядке.";
 "merged_icon_style_switcher" = "Переключатель";
 "merged_icon_style_stacked" = "Стопка";
 "merge_icon_stacked_top_provider_title" = "Верхняя строка";
@@ -2580,6 +2580,11 @@
 "Tripo is rate limiting requests. Try again later." = "Tripo ограничивает частоту запросов. Повторите попытку позже.";
 "Tripo request failed. Try refreshing later." = "Запрос к Tripo не выполнен. Попробуйте обновить позже.";
 "Tripo returned an unrecognized response. Update CodexBar and try again." = "Tripo вернул неизвестный ответ. Обновите CodexBar и повторите попытку.";
+"Meshy" = "Meshy";
+"Show Meshy usage" = "Показывать использование Meshy";
+"Meshy is rate limiting requests. Try again later." = "Meshy ограничивает частоту запросов. Повторите попытку позже.";
+"Meshy request failed. Try refreshing later." = "Запрос к Meshy не выполнен. Попробуйте обновить позже.";
+"Meshy returned an unrecognized response. Update CodexBar and try again." = "Meshy вернул неизвестный ответ. Обновите CodexBar и повторите попытку.";
 
 /* Provider setup guidance. */
 "Authorize GitHub's device code to save a Copilot token account." = "Подтвердите код устройства GitHub, чтобы сохранить учётную запись с токеном Copilot.";
@@ -2681,3 +2686,5 @@
 "Mistral's billing API did not return usable allowances." = "API биллинга Mistral не вернул пригодные данные о квотах.";
 "Could not reach the Mistral billing API." = "Не удалось подключиться к API биллинга Mistral.";
 "Mistral billing budget request failed." = "Не удалось получить бюджет биллинга Mistral.";
+"Grok Bot: %@ charged · %d request (%@)" = "Grok Bot: %1$@ списано · %2$d запрос (%3$@)";
+"Grok Bot: %@ charged · %d requests (%@)" = "Grok Bot: %1$@ списано · %2$d запросов (%3$@)";

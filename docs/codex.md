@@ -355,6 +355,13 @@ and stable account numbers distinguish rows while usable workspace labels remain
 
 ## Cost usage (local log scan)
 
+Bare `codex exec`/headless usage records keep cached tokens inside input totals, matching ordinary `token_count`
+records: 120 input, 20 cached, and 30 output count as 150 tokens, with 100 input tokens charged at the uncached
+rate. Their day follows the report’s selected calendar. Existing source files reparse through the normal scan
+budget after upgrade. Old-revision history whose source is already missing stays cached within unchanged roots.
+Partial recounts replace cached rows incrementally and follow normal deletion cleanup if their source disappears.
+Unavailable old-revision sources receive readability checks during report loading so returning files can be reparsed.
+
 Usage & Spend can show a [prompt-cache counterfactual](cost-reporting-periods.md#prompt-cache-counterfactual) from priced native requests, separately from ordinary spend and subscription charges.
 
 Account quota and estimated API cost have different coverage. Remote quota can include work with no readable local
@@ -444,6 +451,10 @@ Every participating CLI must support schema 2. This opt-in mode does not change 
     rates applicable before or after August 21, 2026; see [model pricing](model-pricing.md).
   - Codex reserve telemetry uses the bundled GPT-5.6 Luna list-price estimate, including existing cached token rows.
     This estimates API-equivalent cost; it is not a charge for using a subscription reserve allowance.
+  - [GPT-6.3 Astra](https://developers.openai.com/api/docs/models/gpt-6.3-astra) uses the same Standard
+    rates as GPT-6.2 Astra: $8 input, $0.40 cached input, $10 cache writes (30 minutes), and $40 output per
+    million tokens. Above 272K input tokens those rates are $16, $0.80, $20, and $60 for the whole request.
+    Fast costs twice Standard at either length. GPT-6.3 Astra does not support Ultrafast or Pro mode.
   - Bundled `gpt-6-astra` pricing covers input, cache reads/writes, output, and the full-request long-context
     threshold above 272K input tokens. Astra Fast pricing is twice the applicable Standard rates when
     existing priority-request evidence selects that mode. Stored token rows are repriced without a history rebuild.

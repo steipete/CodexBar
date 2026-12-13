@@ -134,8 +134,9 @@ final class CostUsageClaudeReportMemo: @unchecked Sendable {
     #endif
     static let persistedVersion = 1
     /// Bump when bundled pricing, model aliases, daily-report aggregation, or the persisted session/project
-    /// breakdown attribution changes without new artifact stamps.
-    static let reportSemanticsVersion = 13
+    /// breakdown attribution changes without new artifact stamps. Also bump it with the transcript cache
+    /// `schemaVersion`: an unchanged inventory serves the memo before the stale cache is loaded and rejected.
+    static let reportSemanticsVersion = 14
 
     private struct PersistedEnvelope: Codable {
         var version: Int
@@ -429,6 +430,7 @@ extension CostUsageScanner {
         case artifactWrite
         case reprice
         case normalizationCacheMiss
+        case identifierTrim
         case vertexMetadataWalk
         case claudeLineDecode
         case claudeCostCalculation
@@ -623,8 +625,9 @@ extension CostUsageScanner.ClaudeUsageRow {
 /// Claude and Vertex retain their transcript cache. Codex deliberately has no route
 /// through this JSON I/O boundary; its only persistence authority is `CostUsageStore`.
 enum CostUsageClaudeCacheIO {
-    /// v8 retains provider identity and unknown cache-write durations; older artifacts rebuild from transcripts.
-    private static let schemaVersion = 8
+    /// v8 retains provider identity and unknown cache-write durations; v9 recounts assistant lines larger than
+    /// 512 KB that earlier parsers skipped. Older artifacts rebuild from transcripts.
+    private static let schemaVersion = 9
 
     #if DEBUG
     @TaskLocal static var readForTesting: (@Sendable (URL, Data.ReadingOptions) -> Data?)?

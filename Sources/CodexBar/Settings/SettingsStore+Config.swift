@@ -227,20 +227,7 @@ extension SettingsStore {
             .map(QuotaWarningThresholds.sanitized)
         guard currentThresholds != sanitizedThresholds else { return }
 
-        self.updateProviderConfig(provider: provider) { entry in
-            var config = entry.quotaWarnings ?? QuotaWarningConfig()
-            switch window {
-            case .session:
-                var windowConfig = config.session ?? QuotaWarningWindowConfig()
-                windowConfig.thresholds = sanitizedThresholds
-                config.session = windowConfig.hasOverride ? windowConfig : nil
-            case .weekly:
-                var windowConfig = config.weekly ?? QuotaWarningWindowConfig()
-                windowConfig.thresholds = sanitizedThresholds
-                config.weekly = windowConfig.hasOverride ? windowConfig : nil
-            }
-            entry.quotaWarnings = config.isEmpty ? nil : config
-        }
+        self.updateQuotaWarningWindow(provider: provider, window: window) { $0.thresholds = sanitizedThresholds }
     }
 
     func setQuotaWarningThresholdsIfOverridden(
@@ -268,39 +255,14 @@ extension SettingsStore {
         thresholds: [Int]?,
         enabled: Bool?)
     {
-        self.updateProviderConfig(provider: provider) { entry in
-            var config = entry.quotaWarnings ?? QuotaWarningConfig()
-            switch window {
-            case .session:
-                var windowConfig = config.session ?? QuotaWarningWindowConfig()
-                windowConfig.thresholds = thresholds.map(QuotaWarningThresholds.sanitized)
-                windowConfig.enabled = enabled
-                config.session = windowConfig.hasOverride ? windowConfig : nil
-            case .weekly:
-                var windowConfig = config.weekly ?? QuotaWarningWindowConfig()
-                windowConfig.thresholds = thresholds.map(QuotaWarningThresholds.sanitized)
-                windowConfig.enabled = enabled
-                config.weekly = windowConfig.hasOverride ? windowConfig : nil
-            }
-            entry.quotaWarnings = config.isEmpty ? nil : config
+        self.updateQuotaWarningWindow(provider: provider, window: window) {
+            $0.thresholds = thresholds.map(QuotaWarningThresholds.sanitized)
+            $0.enabled = enabled
         }
     }
 
     func setQuotaWarningWindowEnabled(provider: UsageProvider, window: QuotaWarningWindow, enabled: Bool?) {
-        self.updateProviderConfig(provider: provider) { entry in
-            var config = entry.quotaWarnings ?? QuotaWarningConfig()
-            switch window {
-            case .session:
-                var windowConfig = config.session ?? QuotaWarningWindowConfig()
-                windowConfig.enabled = enabled
-                config.session = windowConfig.hasOverride ? windowConfig : nil
-            case .weekly:
-                var windowConfig = config.weekly ?? QuotaWarningWindowConfig()
-                windowConfig.enabled = enabled
-                config.weekly = windowConfig.hasOverride ? windowConfig : nil
-            }
-            entry.quotaWarnings = config.isEmpty ? nil : config
-        }
+        self.updateQuotaWarningWindow(provider: provider, window: window) { $0.enabled = enabled }
     }
 
     // MARK: - Hooks
@@ -338,23 +300,27 @@ extension SettingsStore {
             config.events.removeAll { $0.id == id }
         }
     }
-
-    var tokenAccountsByProvider: [UsageProvider: ProviderTokenAccountData] {
-        get {
-            Dictionary(uniqueKeysWithValues: self.configSnapshot.providers.compactMap { entry in
-                guard let provider = entry.id.firstPartyProvider,
-                      let accounts = entry.tokenAccounts
-                else { return nil }
-                return (provider, accounts)
-            })
-        }
-        set {
-            self.updateProviderTokenAccounts(newValue)
-        }
-    }
 }
 
 extension SettingsStore {
+    private func updateQuotaWarningWindow(
+        provider: UsageProvider,
+        window: QuotaWarningWindow,
+        update: (inout QuotaWarningWindowConfig) -> Void)
+    {
+        self.updateProviderConfig(provider: provider) { entry in
+            var config = entry.quotaWarnings ?? QuotaWarningConfig()
+            let keyPath: WritableKeyPath<QuotaWarningConfig, QuotaWarningWindowConfig?> = switch window {
+            case .session: \.session
+            case .weekly: \.weekly
+            }
+            var windowConfig = config[keyPath: keyPath] ?? QuotaWarningWindowConfig()
+            update(&windowConfig)
+            config[keyPath: keyPath] = windowConfig.hasOverride ? windowConfig : nil
+            entry.quotaWarnings = config.isEmpty ? nil : config
+        }
+    }
+
     private func quotaWarningWindowConfig(
         provider: UsageProvider,
         window: QuotaWarningWindow) -> QuotaWarningWindowConfig?

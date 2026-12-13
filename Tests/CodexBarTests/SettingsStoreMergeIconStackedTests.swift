@@ -4,6 +4,20 @@ import Testing
 
 @MainActor
 struct SettingsStoreMergeIconStackedTests {
+    @Test(arguments: [false, true])
+    func `legacy stacked defaults migrate and grid survives relaunch and export`(stacked: Bool) throws {
+        let defaults = InMemoryUserDefaults()
+        defaults.set(stacked, forKey: "mergeIconsStacked")
+        let settings = testSettingsStore(suiteName: "Grid-legacy", userDefaults: defaults)
+        #expect(settings.mergedIconDisplayStyle == (stacked ? .stacked : .switcher))
+        settings.mergedIconDisplayStyle = .grid
+        let reloaded = testSettingsStore(suiteName: "Grid-reload", userDefaults: defaults)
+        #expect(reloaded.mergedIconDisplayStyle == .grid)
+        let target = testSettingsStore(suiteName: "Grid-import")
+        try target.importPreferences(reloaded.exportPreferences())
+        #expect(target.mergedIconDisplayStyle == .grid)
+    }
+
     @Test
     func `stacked projection preserves layout inheritance preferences and restart state`() {
         let defaults = InMemoryUserDefaults()
@@ -33,7 +47,7 @@ struct SettingsStoreMergeIconStackedTests {
         #expect(reloaded.menuBarLayout(for: .codex) == shared)
         #expect(reloaded.menuBarLayout(for: .claude) == custom)
         reloaded.mergedIconDisplayStyle = .switcher
-        #expect(!reloaded.mergeIconsStacked)
+        #expect(reloaded.mergedIconDisplayStyle == .switcher)
         #expect(reloaded.menuBarLayout(for: .claude) == custom)
     }
 }
