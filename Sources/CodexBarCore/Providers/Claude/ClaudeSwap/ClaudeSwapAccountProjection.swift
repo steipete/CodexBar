@@ -36,18 +36,20 @@ public enum ClaudeSwapAccountProjection {
             }
             return lhs.number < rhs.number
         }
-        let costKeys = ordered.compactMap { self.historyAccountKey(for: $0, source: source) }
+        let historyKeys = ordered.map { self.historyAccountKey(for: $0, source: source) }
+        let costKeys = historyKeys.compactMap(\.self)
         let duplicateCostKeys = Set(Dictionary(grouping: costKeys, by: { $0 }).filter { $0.value.count > 1 }.keys)
         let duplicateEmails = self.duplicateEmails(in: ordered)
         let labels = self.displayLabels(for: ordered, duplicateEmails: duplicateEmails)
-        return zip(ordered, labels).map { row, label in
+        return ordered.indices.map { index in
+            let row = ordered[index]
             let id = ProviderAccountIdentity(source: source.label, opaqueID: String(row.number))
             let projected = self.usageSnapshot(
                 for: row,
                 source: source,
                 previous: previousByID[id],
                 now: now)
-            let historyKey = self.historyAccountKey(for: row, source: source)
+            let historyKey = historyKeys[index]
             let costKey = historyKey.flatMap { key in
                 row.email.contains("@") && !row.organizationUuid.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
                     && !duplicateCostKeys.contains(key) ? key : nil
@@ -55,7 +57,7 @@ public enum ClaudeSwapAccountProjection {
             return ProviderAccountUsageSnapshot(
                 id: id,
                 provider: .claude,
-                displayLabel: self.decoratedLabel(label, row: row),
+                displayLabel: self.decoratedLabel(labels[index], row: row),
                 accountEmail: row.email.isEmpty ? nil : row.email,
                 historyAccountKey: historyKey,
                 localCostAccountKey: costKey,
@@ -240,14 +242,7 @@ public enum ClaudeSwapAccountProjection {
     {
         let primary = self.unexpiredWindow(snapshot.primary, now: now)
         let secondary = self.unexpiredWindow(snapshot.secondary, now: now)
-        let extra = (snapshot.extraRateWindows ?? []).compactMap { named -> NamedRateWindow? in
-            guard let window = self.unexpiredWindow(named.window, now: now) else { return nil }
-            return NamedRateWindow(
-                id: named.id,
-                title: named.title,
-                window: window,
-                usageKnown: named.usageKnown)
-        }
+        let extra = (snapshot.extraRateWindows ?? []).filter { self.unexpiredWindow($0.window, now: now) != nil }
         let remaining = [primary, secondary].compactMap(\.self) + extra.map(\.window)
         guard remaining.contains(where: { $0.usedPercent >= self.exhaustedUsedPercent }) else {
             return nil
@@ -272,20 +267,16 @@ public enum ClaudeSwapAccountProjection {
         source: ClaudeSwapAccountSource,
         updatedAt: Date) -> UsageSnapshot?
     {
-        let primary = measurement.fiveHour.map { window in
-            RateWindow(
+        func rateWindow(_ window: ClaudeSwapUsageWindow?, minutes: Int) -> RateWindow? {
+            guard let window else { return nil }
+            return RateWindow(
                 usedPercent: window.usedPercent,
-                windowMinutes: self.fiveHourWindowMinutes,
+                windowMinutes: minutes,
                 resetsAt: window.resetsAt,
                 resetDescription: nil)
         }
-        let secondary = measurement.sevenDay.map { window in
-            RateWindow(
-                usedPercent: window.usedPercent,
-                windowMinutes: self.sevenDayWindowMinutes,
-                resetsAt: window.resetsAt,
-                resetDescription: nil)
-        }
+        let primary = rateWindow(measurement.fiveHour, minutes: self.fiveHourWindowMinutes)
+        let secondary = rateWindow(measurement.sevenDay, minutes: self.sevenDayWindowMinutes)
         let scoped = self.scopedRateWindows(measurement.scoped)
         // Pay-as-you-go spend uses the shared cost row beside the 5h/7d bars.
         let providerCost = measurement.spend.map { spend in
