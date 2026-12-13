@@ -35,8 +35,8 @@ hermes usage --provider google-ai-ultra --json
 
 Hermes handles authorization, token renewal and the quota request. CodexBar never reads Hermes credentials,
 runs authentication commands or connects to Google for usage. It runs the CLI with closed stdin, a private
-working directory, a 90-second timeout and a 1 MiB output limit. Overlapping refreshes share one run.
-Background requests follow the normal CodexBar refresh interval. A manual refresh can request a new reading sooner.
+working directory, a 90-second timeout and a 1 MiB output limit. Google AI Ultra follows CodexBar’s normal
+refresh schedule and coalescing rules.
 
 ## What the card shows
 
