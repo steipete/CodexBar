@@ -47,23 +47,13 @@ public struct ProviderCredentialSettingsContext: Sendable {
         self.account = account
     }
 
-    public func cookieSettings(
-        for provider: UsageProvider,
-        configuredHeader: String? = nil) -> CookieProviderSettings
-    {
-        let configuredSource: ProviderCookieSource = if let override = self.config?.cookieSource {
-            override
-        } else if provider == .stepfun, self.config?.sanitizedRegion != nil {
-            .manual
-        } else if self.config?.sanitizedCookieHeader != nil {
-            .manual
-        } else {
-            .auto
-        }
+    public func cookieSettings(for provider: UsageProvider) -> CookieProviderSettings {
+        let header = self.config?.sanitizedCookieHeader
+        let configuredSource = self.config?.cookieSource ?? (header == nil ? .auto : .manual)
         return ProviderCookieSettingsResolver.resolve(
             provider: provider,
             configuredSource: configuredSource,
-            configuredHeader: configuredHeader ?? self.config?.sanitizedCookieHeader,
+            configuredHeader: header,
             selectedAccount: self.account)
     }
 }
@@ -93,7 +83,7 @@ public struct ProviderCredentialAdapter: Sendable {
         _ base: ProviderSourceMode,
         _ account: ProviderTokenAccount?,
         _ config: ProviderConfig?) -> ProviderSourceMode
-    public typealias ManualTokenPersister = @Sendable (_ token: String) throws -> Void
+    public typealias ManualTokenField = Sendable & WritableKeyPath<ProviderConfig, String?>
 
     public let supportsAPIKeyOverride: Bool
     public let requiresAPIKeyForAPISource: Bool
@@ -110,7 +100,7 @@ public struct ProviderCredentialAdapter: Sendable {
     private let missingCredentialMessage: MissingCredentialMessage?
     private let accountEnvironmentOverride: AccountEnvironmentOverride
     private let selectedAccountSourceModeResolver: SelectedAccountSourceModeResolver
-    private let manualTokenPersister: ManualTokenPersister?
+    package let manualTokenField: ManualTokenField?
 
     public init(
         supportsAPIKeyOverride: Bool = false,
@@ -128,7 +118,7 @@ public struct ProviderCredentialAdapter: Sendable {
         missingCredentialMessage: MissingCredentialMessage? = nil,
         accountEnvironmentOverride: @escaping AccountEnvironmentOverride = { _, _ in },
         selectedAccountSourceModeResolver: @escaping SelectedAccountSourceModeResolver = { base, _, _ in base },
-        manualTokenPersister: ManualTokenPersister? = nil)
+        manualTokenField: ManualTokenField? = nil)
     {
         self.supportsAPIKeyOverride = supportsAPIKeyOverride
         self.requiresAPIKeyForAPISource = requiresAPIKeyForAPISource
@@ -145,7 +135,7 @@ public struct ProviderCredentialAdapter: Sendable {
         self.missingCredentialMessage = missingCredentialMessage
         self.accountEnvironmentOverride = accountEnvironmentOverride
         self.selectedAccountSourceModeResolver = selectedAccountSourceModeResolver
-        self.manualTokenPersister = manualTokenPersister
+        self.manualTokenField = manualTokenField
     }
 
     public func applyConfig(base: [String: String], config: ProviderConfig?) -> [String: String] {
@@ -211,10 +201,6 @@ public struct ProviderCredentialAdapter: Sendable {
         config: ProviderConfig?) -> ProviderSourceMode
     {
         self.selectedAccountSourceModeResolver(base, account, config)
-    }
-
-    public func persistManualToken(_ token: String) throws {
-        try self.manualTokenPersister?(token)
     }
 }
 

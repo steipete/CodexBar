@@ -8,18 +8,7 @@ public enum ClaudePlan: String, CaseIterable, Sendable {
     case ultra
 
     public var brandedLoginMethod: String {
-        switch self {
-        case .max:
-            "Claude Max"
-        case .pro:
-            "Claude Pro"
-        case .team:
-            "Claude Team"
-        case .enterprise:
-            "Claude Enterprise"
-        case .ultra:
-            "Claude Ultra"
-        }
+        "Claude \(self.compactLoginMethod)"
     }
 
     /// Branded label including the Max usage multiplier when the rate-limit tier carries one.
@@ -78,25 +67,7 @@ public enum ClaudePlan: String, CaseIterable, Sendable {
 
     public static func fromCompatibilityLoginMethod(_ loginMethod: String?) -> Self? {
         let words = Self.normalizedWords(loginMethod)
-        if words.isEmpty {
-            return nil
-        }
-        if words.contains("max") {
-            return .max
-        }
-        if words.contains("pro") {
-            return .pro
-        }
-        if words.contains("team") {
-            return .team
-        }
-        if words.contains("enterprise") {
-            return .enterprise
-        }
-        if words.contains("ultra") {
-            return .ultra
-        }
-        return nil
+        return Self.allCases.first { words.contains($0.rawValue) }
     }
 
     public static func oauthLoginMethod(rateLimitTier: String?) -> String? {
@@ -151,19 +122,7 @@ public enum ClaudePlan: String, CaseIterable, Sendable {
 
     private static func fromRateLimitTier(_ rateLimitTier: String?) -> Self? {
         let tier = Self.normalized(rateLimitTier)
-        if tier.contains("max") {
-            return .max
-        }
-        if tier.contains("pro") {
-            return .pro
-        }
-        if tier.contains("team") {
-            return .team
-        }
-        if tier.contains("enterprise") {
-            return .enterprise
-        }
-        return nil
+        return [Self.max, .pro, .team, .enterprise].first { tier.contains($0.rawValue) }
     }
 
     private static func maxUsageMultiplier(rateLimitTier: String?) -> String? {

@@ -3,7 +3,6 @@ import CodexBarCore
 import SwiftUI
 
 extension StatusItemController {
-    /// Smart update: rebuild everything below the provider switcher while keeping the switcher view intact.
     struct MenuUpdateContext {
         let provider: UsageProvider?
         let currentProvider: UsageProvider
@@ -28,11 +27,9 @@ extension StatusItemController {
                 switcherView.updateQuotaIndicators()
             }
             let outgoingSelection = self.lastMergedMenuContentSelection
-            let isSelectionSwitch = outgoingSelection != nil && outgoingSelection != context.switcherSelection
             let enabledProviders = self.store.enabledFirstPartyProvidersForDisplay()
 
-            if isSelectionSwitch,
-               let outgoingSelection,
+            if let outgoingSelection, outgoingSelection != context.switcherSelection,
                let cachedItems = self.reusableMergedSwitcherContent(
                    for: context.switcherSelection,
                    in: menu,
@@ -111,19 +108,18 @@ extension StatusItemController {
         captureMenu: NSMenu,
         context: MenuUpdateContext)
     {
-        self.addCodexAccountSwitcherIfNeeded(
-            to: target,
-            display: context.codexAccountDisplay,
-            width: context.menuWidth,
-            captureMenu: captureMenu)
+        if let display = context.codexAccountDisplay, display.showSwitcher {
+            self.addSwitcher(
+                self.makeCodexAccountSwitcherView(display: display, menu: captureMenu, width: context.menuWidth),
+                to: target)
+        }
         self.lastCodexAccountMenuDisplay = context.codexAccountDisplay
-        self.addTokenAccountSwitcherIfNeeded(
-            to: target,
-            display: context.tokenAccountDisplay,
-            width: context.menuWidth,
-            captureMenu: captureMenu)
+        if let display = context.tokenAccountDisplay, display.showSwitcher {
+            self.addSwitcher(
+                self.makeTokenAccountSwitcherView(display: display, menu: captureMenu, width: context.menuWidth),
+                to: target)
+        }
         self.lastTokenAccountMenuDisplay = context.tokenAccountDisplay
-
         let menuContext = MenuCardContext(
             currentProvider: context.currentProvider,
             selectedProvider: context.provider,

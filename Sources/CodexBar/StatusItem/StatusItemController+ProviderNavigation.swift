@@ -19,15 +19,12 @@ extension StatusItemController {
         self.refreshProviderSelectionDependentUI()
     }
 
-    func refreshProviderSelectionDependentUI(
-        refreshOpenMenus: Bool = false,
-        deferRendering: Bool = false)
-    {
+    func refreshProviderSelectionDependentUI(deferRendering: Bool = false) {
         #if DEBUG
         guard !self.isReleasedForTesting else { return }
         #endif
         self.advanceMenuInteraction(for: self.mergedMenu)
-        self.invalidateMenus(refreshOpenMenus: refreshOpenMenus)
+        self.invalidateMenus()
         if deferRendering {
             self.scheduleProviderSelectionUIRefresh()
             return

@@ -101,6 +101,11 @@ replace the pasted header with one from a fresh quota request.
 
 ## Troubleshooting
 
+### Expired Personal/Solo CLI login
+
+Run `bl auth login --oauth`, adding `--console-site international` for the international gateway.
+Older versions of `bl` may request `--console` instead of `--oauth`. Team still requires OpenAPI credentials.
+
 ### "No Alibaba Token Plan session cookies found in browsers"
 
 Log in at `https://bailian.console.aliyun.com/cn-beijing?tab=plan#/efm/subscription/token-plan` in a supported browser, then refresh CodexBar.

@@ -1983,6 +1983,10 @@ public struct CostUsageFetcher: Sendable {
             quotaSlices: daily.quotaSlices,
             updatedAt: updatedAt ?? now)
         snapshot.hasSettledMissingParentGap = hasSettledMissingParentGap
+        if let updatedAt, !calendar.isDate(updatedAt, inSameDayAs: now) {
+            snapshot.historyEndDate = calendar.startOfDay(for: now)
+            snapshot.bucketCalendar = calendar
+        }
         return snapshot
     }
 

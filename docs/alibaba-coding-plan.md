@@ -15,6 +15,11 @@ Alibaba Coding Plan supports both browser-session and API-key paths, but the sup
 2) Manual cookie header from Settings.
 3) Environment variable `ALIBABA_CODING_PLAN_COOKIE`.
 
+Automatic browser sessions are cached separately for China mainland and International. The old shared
+cache lost cookie domains, so CodexBar rebuilds it from the browser on the next permitted import. If the
+session is missing after an upgrade, sign in to the selected console and refresh manually or paste its
+Cookie header. An International retry uses China mainland browser cookies only when available.
+
 Browser quota requests use form encoding that preserves reserved characters in the security token and JSON parameters, including cookie-derived anonymous IDs.
 
 When the RPC endpoint returns `ConsoleNeedLogin`, CodexBar treats that as a console-session requirement. In API mode it is surfaced as an explicit API-path limitation; in `auto` mode fallback remains observable through the fetch-attempt chain.

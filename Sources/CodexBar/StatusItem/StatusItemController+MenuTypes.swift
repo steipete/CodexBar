@@ -16,12 +16,7 @@ extension StatusItemController {
 
 extension ProviderSwitcherSelection {
     var provider: UsageProvider? {
-        switch self {
-        case .overview:
-            nil
-        case let .provider(instanceID):
-            instanceID.firstPartyProvider
-        }
+        self.instanceID?.firstPartyProvider
     }
 
     var instanceID: ProviderInstanceID? {
@@ -86,13 +81,6 @@ struct OverviewMenuCardRowView: View {
     }
 }
 
-struct OpenAIWebMenuItems {
-    let hasUsageBreakdown: Bool
-    let hasCreditsHistory: Bool
-    let hasCostHistory: Bool
-    let canShowBuyCredits: Bool
-}
-
 struct TokenAccountMenuDisplay: Equatable {
     let provider: UsageProvider
     let accounts: [ProviderTokenAccount]
@@ -110,48 +98,17 @@ struct TokenAccountMenuDisplay: Equatable {
 
     static func == (lhs: TokenAccountMenuDisplay, rhs: TokenAccountMenuDisplay) -> Bool {
         lhs.provider == rhs.provider &&
-            lhs.accountIdentity == rhs.accountIdentity &&
+            lhs.accounts.elementsEqual(rhs.accounts) {
+                $0.id == $1.id && $0.label == $1.label && $0.externalIdentifier == $1.externalIdentifier &&
+                    $0.usageScope == $1.usageScope && $0.organizationID == $1.organizationID &&
+                    $0.workspaceID == $1.workspaceID
+            } &&
             lhs.activeIndex == rhs.activeIndex &&
             lhs.layout == rhs.layout &&
-            lhs.snapshotIdentity == rhs.snapshotIdentity
-    }
-
-    private var accountIdentity: [AccountIdentity] {
-        self.accounts.map { account in
-            AccountIdentity(
-                id: account.id,
-                label: account.label,
-                externalIdentifier: account.externalIdentifier,
-                usageScope: account.usageScope,
-                organizationID: account.organizationID,
-                workspaceID: account.workspaceID)
-        }
-    }
-
-    private var snapshotIdentity: [SnapshotIdentity] {
-        self.snapshots.map { snapshot in
-            SnapshotIdentity(
-                id: snapshot.id,
-                hasSnapshot: snapshot.snapshot != nil,
-                error: snapshot.error,
-                sourceLabel: snapshot.sourceLabel)
-        }
-    }
-
-    private struct AccountIdentity: Equatable {
-        let id: UUID
-        let label: String
-        let externalIdentifier: String?
-        let usageScope: String?
-        let organizationID: String?
-        let workspaceID: String?
-    }
-
-    private struct SnapshotIdentity: Equatable {
-        let id: UUID
-        let hasSnapshot: Bool
-        let error: String?
-        let sourceLabel: String?
+            lhs.snapshots.elementsEqual(rhs.snapshots) {
+                $0.id == $1.id && ($0.snapshot != nil) == ($1.snapshot != nil) &&
+                    $0.error == $1.error && $0.sourceLabel == $1.sourceLabel
+            }
     }
 }
 
@@ -181,27 +138,11 @@ struct CodexAccountMenuDisplay: Equatable {
         lhs.accounts == rhs.accounts &&
             lhs.activeVisibleAccountID == rhs.activeVisibleAccountID &&
             lhs.layout == rhs.layout &&
-            lhs.snapshotIdentity == rhs.snapshotIdentity
-    }
-
-    private var snapshotIdentity: [SnapshotIdentity] {
-        self.snapshots.map { snapshot in
-            SnapshotIdentity(
-                id: snapshot.id,
-                hasSnapshot: snapshot.snapshot != nil,
-                error: snapshot.error,
-                sourceLabel: snapshot.sourceLabel,
-                creditLimitUsed: snapshot.credits?.codexCreditLimit?.used,
-                creditLimit: snapshot.credits?.codexCreditLimit?.limit)
-        }
-    }
-
-    private struct SnapshotIdentity: Equatable {
-        let id: String
-        let hasSnapshot: Bool
-        let error: String?
-        let sourceLabel: String?
-        let creditLimitUsed: Double?
-        let creditLimit: Double?
+            lhs.snapshots.elementsEqual(rhs.snapshots) {
+                $0.id == $1.id && ($0.snapshot != nil) == ($1.snapshot != nil) &&
+                    $0.error == $1.error && $0.sourceLabel == $1.sourceLabel &&
+                    $0.credits?.codexCreditLimit?.used == $1.credits?.codexCreditLimit?.used &&
+                    $0.credits?.codexCreditLimit?.limit == $1.credits?.codexCreditLimit?.limit
+            }
     }
 }
