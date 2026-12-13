@@ -65,7 +65,12 @@ struct UsageStoreSpendDashboardCodexCostCatchUpCacheTests {
         }
         store.startSpendDashboardCodexCostCatchUpIfNeeded(accounts: accounts)
         let original = try #require(store.spendDashboardCodexCostCatchUpTask)
-        try await sleep.waitForPendingCount(1)
+        // The first SQLite pass can queue behind other scans. Fail if the worker exits without parking.
+        Task {
+            await original.value
+            sleep.close()
+        }
+        try await sleep.waitForPendingCount(1, timeout: nil)
         #expect(scheduledDelay == 1998)
         #expect(scanPasses == 1)
         #expect(store.spendDashboardCodexCostCatchUpActivity?.phase == .indexing)
