@@ -36,15 +36,10 @@ struct CodexBarWidgetProviderTests {
             secondary: nil,
             usageRows: [],
             tokenUsage: tokenUsage)
-        let windowedEntry = WidgetSnapshot.ProviderEntry(
-            provider: .claude,
-            updatedAt: Date(),
-            primary: RateWindow(usedPercent: 25, windowMinutes: 300, resetsAt: nil, resetDescription: nil),
-            secondary: nil,
-            tokenUsage: tokenUsage)
-
-        #expect(WidgetUsageRow.compactTokenUsage(for: entry)?.sessionTokens == 4200)
-        #expect(WidgetUsageRow.compactTokenUsage(for: windowedEntry) == nil)
+        let rows = WidgetMetricRows.rows(for: entry, size: .small)
+        #expect(rows.first?.id == "session-cost")
+        #expect(rows.first?.value == WidgetFormat.currency(1.25, code: "USD"))
+        #expect(WidgetMetricRows.rows(for: entry, size: .small, secondaryLaneCount: 1).isEmpty)
     }
 
     @Test

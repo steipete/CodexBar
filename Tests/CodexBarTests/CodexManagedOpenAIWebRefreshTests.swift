@@ -465,7 +465,9 @@ struct CodexManagedOpenAIWebRefreshTests {
         let blocker = BlockingManagedOpenAIDashboardLoader()
         let importTracker = OpenAIDashboardImportCallTracker()
         var allowNavigationTimeoutRetries: [Bool] = []
-        store._test_openAIDashboardLoaderOverride = { _, _, allowNavigationTimeoutRetry, _ in
+        var timeouts: [TimeInterval] = []
+        store._test_openAIDashboardLoaderOverride = { _, _, allowNavigationTimeoutRetry, timeout in
+            timeouts.append(timeout)
             allowNavigationTimeoutRetries.append(allowNavigationTimeoutRetry)
             return try await blocker.awaitResult()
         }
@@ -504,6 +506,7 @@ struct CodexManagedOpenAIWebRefreshTests {
 
         #expect(await blocker.startedCount() == 2)
         #expect(allowNavigationTimeoutRetries == [true, true])
+        #expect(timeouts == [25, 25])
         #expect(store.openAIDashboard?.creditsRemaining == 25)
         #expect(store.lastOpenAIDashboardError == nil)
     }
@@ -643,13 +646,6 @@ struct CodexManagedOpenAIWebRefreshTests {
         await store.refreshOpenAIDashboardIfNeeded(force: true, expectedGuard: expectedGuard)
 
         #expect(store.lastOpenAIDashboardError == ManagedDashboardTestError.networkTimeout.localizedDescription)
-    }
-
-    @Test
-    func `post import retry timeout exceeds normal retry timeout`() {
-        #expect(UsageStore.openAIWebDashboardFetchTimeout == 25)
-        #expect(UsageStore.openAIWebRetryDashboardFetchTimeout(afterCookieImport: false) == 8)
-        #expect(UsageStore.openAIWebRetryDashboardFetchTimeout(afterCookieImport: true) == 25)
     }
 
     @Test

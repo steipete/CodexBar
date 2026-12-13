@@ -2,30 +2,16 @@ import CodexBarCore
 import Foundation
 
 struct CodexAccountUsageSnapshot: Identifiable {
-    let id: String
+    var id: String {
+        self.account.id
+    }
+
     let account: CodexVisibleAccount
     let snapshot: UsageSnapshot?
-    let error: String?
+    var error: String?
     let sourceLabel: String?
-    let credits: CreditsSnapshot?
-    let weeklyResetCandidate: CodexWeeklyResetPublicationCandidate?
-
-    init(
-        account: CodexVisibleAccount,
-        snapshot: UsageSnapshot?,
-        error: String?,
-        sourceLabel: String?,
-        credits: CreditsSnapshot? = nil,
-        weeklyResetCandidate: CodexWeeklyResetPublicationCandidate? = nil)
-    {
-        self.id = account.id
-        self.account = account
-        self.snapshot = snapshot
-        self.error = error
-        self.sourceLabel = sourceLabel
-        self.credits = credits
-        self.weeklyResetCandidate = weeklyResetCandidate
-    }
+    var credits: CreditsSnapshot?
+    var weeklyResetCandidate: CodexWeeklyResetPublicationCandidate?
 }
 
 enum CodexMonthlyCreditPreservation {
@@ -34,11 +20,8 @@ enum CodexMonthlyCreditPreservation {
         prior: CreditsSnapshot?,
         enrichmentFailed: Bool) -> CreditsSnapshot?
     {
-        guard enrichmentFailed else { return incoming }
-        guard let priorLimit = prior?.codexCreditLimit else { return incoming }
-        if incoming?.codexCreditLimit != nil {
-            return incoming
-        }
+        guard enrichmentFailed, incoming?.codexCreditLimit == nil,
+              let priorLimit = prior?.codexCreditLimit else { return incoming }
         guard let incoming else {
             return CreditsSnapshot(
                 remaining: 0,
@@ -67,17 +50,8 @@ enum CodexMonthlyCreditPreservation {
         prior: CreditsSnapshot?,
         enrichmentFailed: Bool) -> StandaloneRefreshOutcome
     {
-        if let credits = self.merging(
-            incoming: incoming,
-            prior: prior,
-            enrichmentFailed: enrichmentFailed)
-        {
-            return .published(credits)
-        }
-        if enrichmentFailed {
-            return .published(nil)
-        }
-        return .notFound
+        let credits = self.merging(incoming: incoming, prior: prior, enrichmentFailed: enrichmentFailed)
+        return credits != nil || enrichmentFailed ? .published(credits) : .notFound
     }
 
     static func shouldPublishSelectedCredits(
@@ -139,15 +113,9 @@ struct FileCodexAccountUsageSnapshotStore: CodexAccountUsageSnapshotStoring, @un
         }
 
         func matches(_ account: CodexVisibleAccount) -> Bool {
-            guard let normalizedEmail = self.normalizedEmail,
-                  normalizedEmail == CodexIdentityResolver.normalizeEmail(account.email),
-                  let workspaceAccountID = self.workspaceAccountID,
-                  workspaceAccountID == CodexOpenAIWorkspaceResolver.normalizeWorkspaceAccountID(
-                      account.workspaceAccountID)
-            else {
-                return false
-            }
-            return true
+            guard let email = self.normalizedEmail, let workspace = self.workspaceAccountID else { return false }
+            return email == CodexIdentityResolver.normalizeEmail(account.email) &&
+                workspace == CodexOpenAIWorkspaceResolver.normalizeWorkspaceAccountID(account.workspaceAccountID)
         }
     }
 
