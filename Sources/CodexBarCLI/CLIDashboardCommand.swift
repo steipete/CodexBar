@@ -113,42 +113,11 @@ struct DashboardSnapshotProducer: Sendable {
                     collectsDashboardAccounts: true)
             },
             collectCost: { providers, config in
-                let costFetcher = CostUsageFetcher(calendar: context.costCollection.calendar)
-                let piSessionProcessContexts = await CodexBarCLI.piSessionProcessContextsForCost(
-                    providers: providers,
-                    includePiSessions: true)
-                return await CodexBarCLI.collectConfiguredCostPayloads(
+                await CodexBarCLI.collectCostPayloads(
                     providers: providers,
                     config: config,
-                    context: context.costCollection)
-                { provider, cursorCookieHeaderOverride in
-                    do {
-                        let snapshot = try await costFetcher.loadTokenSnapshot(
-                            provider: provider,
-                            antigravityAdditionalProfileHomes:
-                            config.providerConfig(for: provider.instanceID)?.antigravityAdditionalProfileHomes ?? [],
-                            now: context.costCollection.snapshotDate,
-                            forceRefresh: false,
-                            historyDays: context.costCollection.period.days(
-                                now: context.costCollection.snapshotDate, calendar: context.costCollection.calendar),
-                            cursorCookieHeaderOverride: cursorCookieHeaderOverride,
-                            refreshPricingInBackground: context.costRefreshesPricingInBackground,
-                            includePiSessions: CodexBarCLI.costIncludePiSessions(
-                                provider: provider,
-                                selectedProviders: providers,
-                                groupBy: .none,
-                                format: .json,
-                                includePiSessions: true),
-                            piSessionProcessContexts: piSessionProcessContexts).reporting(context.costCollection.period)
-                        return CodexBarCLI.makeCostPayload(
-                            provider: provider,
-                            snapshot: snapshot,
-                            error: nil,
-                            calendar: context.costCollection.calendar)
-                    } catch {
-                        return CodexBarCLI.makeCostPayload(provider: provider, snapshot: nil, error: error)
-                    }
-                }
+                    context: context.costCollection,
+                    refreshPricingInBackground: context.costRefreshesPricingInBackground)
             },
             now: { Date() },
             collectAccounts: { config, provider in

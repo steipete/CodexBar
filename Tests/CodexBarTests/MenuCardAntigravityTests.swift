@@ -572,7 +572,7 @@ struct MenuCardAntigravityTests {
     }
 
     @Test
-    func `antigravity quota summary hides an untouched model family`() throws {
+    func `antigravity CLI quota summary keeps enabled untouched model families`() throws {
         let now = Date(timeIntervalSince1970: 1_735_000_000)
         let model = try Self.quotaSummaryModel(
             windows: [
@@ -586,6 +586,8 @@ struct MenuCardAntigravityTests {
         #expect(model.metrics.map(\.id) == [
             "antigravity-quota-summary-gemini-5h",
             "antigravity-quota-summary-gemini-weekly",
+            "antigravity-quota-summary-3p-5h",
+            "antigravity-quota-summary-3p-weekly",
         ])
     }
 
@@ -612,6 +614,7 @@ struct MenuCardAntigravityTests {
             "antigravity-quota-summary-3p-5h",
             "antigravity-quota-summary-3p-weekly",
         ])
+        #expect(model.metrics.last?.statusText == "Unavailable")
     }
 
     @Test
@@ -657,7 +660,7 @@ struct MenuCardAntigravityTests {
     }
 
     @Test
-    func `antigravity hides a renamed third party pair when it is untouched`() throws {
+    func `antigravity CLI keeps a renamed third party pair when it is untouched`() throws {
         let now = Date(timeIntervalSince1970: 1_735_000_000)
         let model = try Self.quotaSummaryModel(
             windows: [
@@ -675,6 +678,8 @@ struct MenuCardAntigravityTests {
         #expect(model.metrics.map(\.id) == [
             "antigravity-quota-summary-gemini-5h",
             "antigravity-quota-summary-gemini-weekly",
+            "antigravity-quota-summary-3p-5h",
+            "antigravity-quota-summary-3p-weekly",
         ])
     }
 
@@ -701,7 +706,7 @@ struct MenuCardAntigravityTests {
     }
 
     @Test
-    func `antigravity hides an unfamiliar family pair when it is untouched`() throws {
+    func `antigravity CLI keeps an unfamiliar family pair when it is untouched`() throws {
         let now = Date(timeIntervalSince1970: 1_735_000_000)
         let model = try Self.quotaSummaryModel(
             windows: [
@@ -715,12 +720,14 @@ struct MenuCardAntigravityTests {
         #expect(model.metrics.map(\.id) == [
             "antigravity-quota-summary-gemini-5h",
             "antigravity-quota-summary-gemini-weekly",
+            "antigravity-quota-summary-grok-5h",
+            "antigravity-quota-summary-grok-weekly",
         ])
     }
 
     @Test
     func `antigravity provider details keep every family`() throws {
-        // Provider details is the diagnostic surface, so it lists lanes the menu curates away.
+        // Provider details retain every reported family for either source.
         let now = Date(timeIntervalSince1970: 1_735_000_000)
         let model = try Self.quotaSummaryModel(
             windows: [
@@ -738,6 +745,27 @@ struct MenuCardAntigravityTests {
             "antigravity-quota-summary-3p-5h",
             "antigravity-quota-summary-3p-weekly",
         ])
+    }
+
+    @Test
+    func `enabled unused Gemini quotas survive visibility filtering`() throws {
+        let model = try Self.quotaSummaryModel(
+            windows: [
+                Self.quotaSummaryWindow(id: "gemini-5h", title: "Gemini 5-hour", usedPercent: 0),
+                Self.quotaSummaryWindow(id: "gemini-weekly", title: "Gemini weekly", usedPercent: 0, weekly: true),
+                Self.quotaSummaryWindow(id: "3p-5h", title: "Claude/GPT 5-hour", usedPercent: 20),
+                Self.quotaSummaryWindow(id: "3p-weekly", title: "Claude/GPT weekly", usedPercent: 40, weekly: true),
+            ],
+            now: Date(timeIntervalSince1970: 1_735_000_000))
+            .applyingUsageItemVisibility(hiddenItemIDs: [
+                .metric("antigravity-quota-summary-3p-5h"),
+                .metric("antigravity-quota-summary-3p-weekly"),
+            ])
+        #expect(model.metrics.map(\.id) == [
+            "antigravity-quota-summary-gemini-5h",
+            "antigravity-quota-summary-gemini-weekly",
+        ])
+        #expect(model.metrics.allSatisfy { $0.percent == 0 && $0.statusText == nil })
     }
 
     private static func quotaSummaryWindow(
@@ -793,6 +821,7 @@ struct MenuCardAntigravityTests {
             tokenCostUsageEnabled: false,
             showOptionalCreditsAndExtraUsage: false,
             showsAllUsageLanes: showsAllUsageLanes,
+            sourceLabel: "cli",
             hidePersonalInfo: false,
             now: now))
     }
