@@ -2372,18 +2372,11 @@ struct ProviderArchitectureGatekeeperTests {
             reason: "Claude, Codex, and Grok weekly resets use distinct confirmation evidence in the shared detector."),
         AllowedProviderConstruct(
             path: "Sources/CodexBar/UsageStore/UsageStore+LimitResetCelebration.swift",
-            anchor: "if input.provider == .codex, input.seriesName == .weekly {",
-            expectedProviderIDs: ["codex", "grok"],
-            expectedReferenceCount: 2,
-            expectedReferenceFingerprint: ["codex@0", "grok@6"],
-            reason: "Codex and Grok weekly confirmation require provider-specific boundary evidence."),
-        AllowedProviderConstruct(
-            path: "Sources/CodexBar/UsageStore/UsageStore+LimitResetCelebration.swift",
-            anchor: "snapshot.loginMethod(for: .codex)?",
-            expectedProviderIDs: ["codex"],
-            expectedReferenceCount: 1,
-            expectedReferenceFingerprint: ["codex@0"],
-            reason: "Codex weekly confirmation compares its provider boundary and subscription tier."),
+            anchor: "if input.provider == .codex {",
+            expectedProviderIDs: ["antigravity", "codex", "grok"],
+            expectedReferenceCount: 4,
+            expectedReferenceFingerprint: ["codex@0", "antigravity@4", "grok@7", "codex@18"],
+            reason: "Weekly resets check provider-specific boundaries and the Codex subscription tier."),
         AllowedProviderConstruct(
             path: "Sources/CodexBar/UsageStore/UsageStore+LimitResetIdentity.swift",
             anchor: "if provider == .codex {",

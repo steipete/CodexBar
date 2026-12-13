@@ -9,6 +9,13 @@
 - Claude: show weekly Duet credit and expiry from Web usage as its own allowance, kept with its owning organization (#5470, #5199). Thanks @davisonio!
 - Meshy: new opt-in provider for account and team credit balances through the bundled plugin runtime (#5473, #5445). Thanks @ericli-meshy!
 - Muse Code: estimate local token spend at Meta's published API rates, honor shared custom-pricing overrides, and mark partial histories (#5477). Thanks @zichenzheng!
+- Higgsfield: new opt-in provider showing the selected workspace's remaining plan credits from your existing Higgsfield CLI login (#5475). Thanks @Perafan18!
+
+### Changed
+
+- Performance: refresh weekly quota totals for large local histories with about 25% less CPU by reusing ordered usage events instead of copying and re-sorting them (#5500).
+- Performance: skip idle store updates when account lists, storage tracking or usage history have nothing to change, and simplify refresh decisions (#5494).
+- Spend dashboard: reuse the overview trend projection and group model rows once per provider when viewing provider details (#5492).
 
 ### Fixed
 
@@ -17,6 +24,11 @@
 - Antigravity: price Claude Sonnet 5.5 medium/high and Opus 5.5 high usage at base rates when no exact price exists (#5491, #5490). Thanks @metaxylen!
 - Gemini: choose the Google account slot for Gemini app usage, and stop showing a failed refresh after a successful update (#5488). Thanks @ker2xu!
 - Grok Build: identify local Tokscale history instead of dashboard data in `codexbar cost` and `/cost` (#5486). Thanks @vincent-peng!
+- Codex: Refresh and refresh-on-open now update every Codex account shown in Overview, keeping the selected account (#5471, #5459). Thanks @LaymanLab!
+- Codex: keep measured spend and tokens visible as lower bounds when fork parents are missing, including cached history and project totals (#5458). Thanks @zichenzheng!
+- Menu bar: stop drawing a percentage meter under balance-only providers in the switcher (#5471, #5451). Thanks @WiFi1226!
+- Plugins: show correctly directed pace markers on plugin usage bars from their window and reset metadata (#5471, #5452). Thanks @bdamokos!
+- Plugins: release expired cached values when a plugin writes new keys, so plugins that rotate cache keys no longer keep old values alive for the life of their runtime (#5495).
 
 ## 0.87.0 — 2026-12-12
 

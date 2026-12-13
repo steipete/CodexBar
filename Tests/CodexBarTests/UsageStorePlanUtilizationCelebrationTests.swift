@@ -876,6 +876,49 @@ extension UsageStorePlanUtilizationTests {
 
     @MainActor
     @Test
+    func `antigravity weekly celebration requires a rollover and remembers it across refreshes`() async {
+        let store = Self.makeStore()
+        let label = "weekly@example.test"
+        let recorder = WeeklyLimitResetEventRecorder(provider: .antigravity, accountLabel: label)
+        defer { recorder.invalidate() }
+        let boundary = Date(timeIntervalSince1970: 1_700_000_000)
+        let next = boundary.addingTimeInterval(7 * 86400)
+
+        func record(_ used: Double, at offset: TimeInterval, until end: Date?) async {
+            let now = boundary.addingTimeInterval(offset)
+            let weekly = RateWindow(usedPercent: used, windowMinutes: 10080, resetsAt: end, resetDescription: nil)
+            let snapshot = UsageSnapshot(
+                primary: weekly,
+                secondary: nil,
+                extraRateWindows: [
+                    NamedRateWindow(id: "antigravity-quota-summary-gemini-weekly", title: "Gemini", window: weekly),
+                ],
+                updatedAt: now,
+                identity: ProviderIdentitySnapshot(
+                    providerID: .antigravity, accountEmail: label, accountOrganization: nil, loginMethod: nil))
+            await store.recordPlanUtilizationHistorySample(provider: .antigravity, snapshot: snapshot, now: now)
+        }
+
+        await record(2, at: -60, until: boundary)
+        await record(0.54, at: -50, until: boundary)
+        await record(2, at: -40, until: boundary)
+        await record(0.54, at: -30, until: boundary)
+        await record(0.54, at: -20, until: nil)
+        await record(0.54, at: -10, until: next)
+        #expect(recorder.events.isEmpty)
+
+        await record(0.54, at: 1, until: next)
+        #expect(recorder.events.map(\.usedPercent) == [0.54])
+        store.weeklyLimitResetDetectorStates = UsageStore.loadWeeklyLimitResetDetectorStates(
+            from: store.settings.userDefaults)
+        #expect(store.weeklyLimitResetDetectorStates.values.first?.lastPostedResetBoundary == next)
+        await record(2, at: 10, until: boundary)
+        await record(0.54, at: 20, until: next)
+        #expect(recorder.count == 1)
+    }
+
+    @MainActor
+    @Test
     func `antigravity weekly celebration samples stable named bucket maximum`() async {
         let store = Self.makeStore()
         let recorder = WeeklyLimitResetEventRecorder(provider: .antigravity, accountLabel: nil)

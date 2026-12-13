@@ -104,6 +104,9 @@ The menu, CLI, dashboard and provider widgets retain the Gemini and Claude/GPT f
 allowances supplied by the CLI. Missing quota is unavailable, never zero usage. Offline counts are labeled
 Offline and have unknown quota. The provider has no OAuth account picker or inferred app-version row.
 
+- Weekly reset confetti, notifications and hooks wait for the previous reset time to pass and a new future
+  reset time to appear. Crossing back below 1% within the same week does not count. When the source supplies
+  no reset times, the detector still uses the drop from above 1% to 1% or less.
 - Menu-bar layout Session and Weekly tokens independently select the most constrained known quota-summary row for
   each cadence across model families. They do not use the Gemini and Claude/GPT family representatives, which can
   represent different cadences. Unknown or missing summary cadences remain unavailable; snapshots without summary
