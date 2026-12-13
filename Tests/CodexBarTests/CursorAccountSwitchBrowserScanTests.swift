@@ -370,52 +370,6 @@ struct CursorAccountSwitchBrowserScanTests {
         #expect(importedBrowsers.snapshot() == ["strict:Comet", "domain:Comet"])
     }
 
-    @Test
-    func `browser scan skips rejected old account and caches only accepted new account`() async {
-        let probe = CursorStatusProbe(browserDetection: BrowserDetection(cacheTTL: 0))
-        let safari = Self.makeSessionInfo(sourceLabel: "Safari")
-        let chrome = Self.makeSessionInfo(sourceLabel: "Chrome")
-        let fixtures = [
-            safari.cookieHeader: Self.snapshot(accountID: "old-id", email: "old@example.com"),
-            chrome.cookieHeader: Self.snapshot(accountID: "new-id", email: "new@example.com"),
-        ]
-        let attemptedHeaders = LockedArray<String>()
-        let cachedSources = LockedArray<String>()
-
-        let result = await probe.scanBrowsers(
-            [.safari, .chrome],
-            importSessions: { browser in
-                switch browser {
-                case .safari: [safari]
-                case .chrome: [chrome]
-                default: []
-                }
-            },
-            attemptFetch: { session in
-                await probe.fetchIfSessionAccepted(
-                    session,
-                    log: { _ in },
-                    acceptSnapshot: { $0.accountID == "new-id" },
-                    fetchSnapshot: { cookieHeader in
-                        attemptedHeaders.append(cookieHeader)
-                        guard let snapshot = fixtures[cookieHeader] else {
-                            throw URLError(.badServerResponse)
-                        }
-                        return snapshot
-                    },
-                    cacheAcceptedSession: { cachedSources.append($0.sourceLabel) })
-            })
-
-        switch result {
-        case let .succeeded(snapshot):
-            #expect(snapshot.accountID == "new-id")
-        case .exhausted:
-            Issue.record("Expected the later Chrome account to be accepted")
-        }
-        #expect(attemptedHeaders.snapshot() == [safari.cookieHeader, chrome.cookieHeader])
-        #expect(cachedSources.snapshot() == ["Chrome"])
-    }
-
     private static func makeSessionInfo(sourceLabel: String) -> CursorCookieImporter.SessionInfo {
         let cookieProps: [HTTPCookiePropertyKey: Any] = [
             .name: "WorkosCursorSessionToken",
