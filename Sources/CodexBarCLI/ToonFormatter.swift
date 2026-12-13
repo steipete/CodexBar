@@ -228,13 +228,9 @@ enum ToonSerializer {
 
     private static func renderValue(key: String?, node: ToonNode, indent: Int) -> [String] {
         switch node.kind {
-        case .null: [self.scalarLine(key, "null", indent)]
-        case let .bool(value): [self.scalarLine(key, value ? "true" : "false", indent)]
-        case let .int(value): [self.scalarLine(key, String(value), indent)]
-        case let .double(value): [self.scalarLine(key, self.formatNumber(value), indent)]
-        case let .string(value): [self.scalarLine(key, self.quoteIfNeeded(value), indent)]
         case let .array(items): self.renderArray(key: key, items: items, indent: indent)
         case let .object(entries): self.renderObject(key: key, entries: entries, indent: indent)
+        case .null, .bool, .int, .double, .string: [self.scalarLine(key, self.scalarLiteral(node), indent)]
         }
     }
 
@@ -317,14 +313,9 @@ enum ToonSerializer {
         let prefix = self.pad(indent)
         let headerKey = key.map(self.quoteKeyIfNeeded) ?? ""
 
-        guard !items.isEmpty else {
-            if key != nil { return ["\(prefix)\(headerKey): []"] }
-            return ["\(prefix)[]"]
-        }
-
         switch self.classify(items) {
         case .empty:
-            return ["\(prefix)\(headerKey): []"]
+            return key == nil ? ["\(prefix)[]"] : ["\(prefix)\(headerKey): []"]
 
         case .inlinePrimitives:
             let values = items.map(self.scalarLiteral).joined(separator: ",")

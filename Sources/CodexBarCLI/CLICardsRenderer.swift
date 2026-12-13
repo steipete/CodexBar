@@ -12,22 +12,8 @@ struct CLICardMetric: Sendable, Equatable {
     let label: String
     let remainingPercent: Double?
     let resetText: String?
-    let resetAt: Date?
-    let detailText: String?
-
-    init(
-        label: String,
-        remainingPercent: Double?,
-        resetText: String?,
-        resetAt: Date? = nil,
-        detailText: String? = nil)
-    {
-        self.label = label
-        self.remainingPercent = remainingPercent
-        self.resetText = resetText
-        self.resetAt = resetAt
-        self.detailText = detailText
-    }
+    var resetAt: Date?
+    var detailText: String?
 }
 
 struct CLICardModel: Sendable, Equatable {
@@ -36,44 +22,14 @@ struct CLICardModel: Sendable, Equatable {
     let sourceLabel: String
     let planBadge: String?
     let accountLine: String?
-    let isActive: Bool
-    let usesLastKnownUsage: Bool
-    let accountProblem: String?
+    var isActive = false
+    var usesLastKnownUsage = false
+    var accountProblem: String?
     let infoLines: [String]
     let metrics: [CLICardMetric]
     let extraLines: [String]
-    let historySummary: String?
+    var historySummary: String?
     let statusLine: String?
-
-    init(
-        provider: UsageProvider,
-        title: String,
-        sourceLabel: String,
-        planBadge: String?,
-        accountLine: String?,
-        isActive: Bool = false,
-        usesLastKnownUsage: Bool = false,
-        accountProblem: String? = nil,
-        infoLines: [String],
-        metrics: [CLICardMetric],
-        extraLines: [String],
-        historySummary: String? = nil,
-        statusLine: String?)
-    {
-        self.provider = provider
-        self.title = title
-        self.sourceLabel = sourceLabel
-        self.planBadge = planBadge
-        self.accountLine = accountLine
-        self.isActive = isActive
-        self.usesLastKnownUsage = usesLastKnownUsage
-        self.accountProblem = accountProblem
-        self.infoLines = infoLines
-        self.metrics = metrics
-        self.extraLines = extraLines
-        self.historySummary = historySummary
-        self.statusLine = statusLine
-    }
 }
 
 struct CLICardFailure: Sendable, Equatable {
@@ -101,7 +57,7 @@ enum CLICardsRenderer {
     static let cardGap = 2
 
     static func terminalColumnCount() -> Int {
-        if let value = terminalColumnCountFromTTY(), value > 0 {
+        if let value = terminalColumnCountFromTTY() {
             return value
         }
         if let columns = ProcessInfo.processInfo.environment["COLUMNS"],
@@ -113,10 +69,10 @@ enum CLICardsRenderer {
         return 80
     }
 
-    private static func terminalColumnCountFromTTY(fileDescriptor: Int32 = STDOUT_FILENO) -> Int? {
-        guard isatty(fileDescriptor) == 1 else { return nil }
+    private static func terminalColumnCountFromTTY() -> Int? {
+        guard isatty(STDOUT_FILENO) == 1 else { return nil }
         var windowSize = winsize(ws_row: 0, ws_col: 0, ws_xpixel: 0, ws_ypixel: 0)
-        guard ioctl(fileDescriptor, UInt(TIOCGWINSZ), &windowSize) == 0 else { return nil }
+        guard ioctl(STDOUT_FILENO, UInt(TIOCGWINSZ), &windowSize) == 0 else { return nil }
         let columns = Int(windowSize.ws_col)
         return columns > 0 ? columns : nil
     }
@@ -294,6 +250,17 @@ enum CLICardsRenderer {
     static func renderCard(_ card: CLICardModel, width: Int, useColor: Bool, enhanced: Bool = false) -> [String] {
         let innerWidth = max(12, width - 4)
         var lines: [String] = []
+        func content(_ text: String, style: ContentStyle = .normal) {
+            lines.append(Self.contentLine(
+                text, innerWidth: innerWidth, useColor: useColor, enhanced: enhanced, style: style))
+        }
+
+        func details(_ values: [String]) {
+            for value in values {
+                lines.append(Self.detailLine(value, innerWidth: innerWidth, useColor: useColor, enhanced: enhanced))
+            }
+        }
+
         lines.append(Self.boxLine(kind: .top, innerWidth: innerWidth, useColor: useColor, enhanced: enhanced))
         lines.append(Self.headerLine(card: card, innerWidth: innerWidth, useColor: useColor, enhanced: enhanced))
 
@@ -301,41 +268,21 @@ enum CLICardsRenderer {
             let active = card.isActive ? " [active]" : ""
             let labelWidth = max(1, innerWidth - 2 - active.count)
             let accountText = "@ \(Self.truncatePlain(account, width: labelWidth))\(active)"
-            lines.append(Self.contentLine(
-                accountText,
-                innerWidth: innerWidth,
-                useColor: useColor,
-                enhanced: enhanced,
-                style: .subtle))
+            content(accountText, style: .subtle)
         }
 
         lines.append(Self.separatorLine(innerWidth: innerWidth, useColor: useColor, enhanced: enhanced))
 
         if let problem = card.accountProblem, !problem.isEmpty {
             for problemLine in Self.wrapPlainText(problem, width: innerWidth) {
-                lines.append(Self.contentLine(
-                    problemLine,
-                    innerWidth: innerWidth,
-                    useColor: useColor,
-                    enhanced: enhanced))
+                content(problemLine)
             }
         }
 
-        for infoLine in card.infoLines {
-            lines.append(Self.detailLine(
-                infoLine,
-                innerWidth: innerWidth,
-                useColor: useColor,
-                enhanced: enhanced))
-        }
-
-        if !card.metrics.isEmpty, !card.infoLines.isEmpty {
-            lines.append(Self.contentLine("", innerWidth: innerWidth, useColor: useColor, enhanced: enhanced))
-        }
-
+        details(card.infoLines)
         for (index, metric) in card.metrics.enumerated() {
-            if index > 0 {
-                lines.append(Self.contentLine("", innerWidth: innerWidth, useColor: useColor, enhanced: enhanced))
+            if index > 0 || !card.infoLines.isEmpty {
+                content("")
             }
             lines.append(Self.metricLabelLine(
                 metric: metric,
@@ -350,40 +297,17 @@ enum CLICardsRenderer {
             {
                 lines.append(bar)
             }
-            if let resetText = metric.resetText {
-                lines.append(Self.contentLine(
-                    resetText,
-                    innerWidth: innerWidth,
-                    useColor: useColor,
-                    enhanced: enhanced,
-                    style: .subtle))
-            }
-            if let detailText = metric.detailText {
-                lines.append(Self.contentLine(
-                    detailText,
-                    innerWidth: innerWidth,
-                    useColor: useColor,
-                    enhanced: enhanced,
-                    style: .subtle))
-            }
+            if let reset = metric.resetText { content(reset, style: .subtle) }
+            if let detail = metric.detailText { content(detail, style: .subtle) }
         }
 
-        for extraLine in card.extraLines {
-            lines.append(Self.detailLine(extraLine, innerWidth: innerWidth, useColor: useColor, enhanced: enhanced))
-        }
+        details(card.extraLines)
         if let history = card.historySummary {
-            for historyLine in Self.wrapPlainText(history, width: innerWidth) {
-                lines.append(Self.contentLine(
-                    historyLine,
-                    innerWidth: innerWidth,
-                    useColor: useColor,
-                    enhanced: enhanced))
+            for line in Self.wrapPlainText(history, width: innerWidth) {
+                content(line)
             }
         }
-
-        if let statusLine = card.statusLine {
-            lines.append(Self.contentLine(statusLine, innerWidth: innerWidth, useColor: useColor, enhanced: enhanced))
-        }
+        if let status = card.statusLine { content(status) }
 
         lines.append(Self.boxLine(kind: .bottom, innerWidth: innerWidth, useColor: useColor, enhanced: enhanced))
         return lines
@@ -550,7 +474,7 @@ enum CLICardsRenderer {
         let stripped = TextParsing.stripANSICodes(normalized)
         let clipped = stripped.count <= innerWidth
             ? normalized
-            : (innerWidth <= 1 ? String(stripped.prefix(innerWidth)) : String(stripped.prefix(innerWidth - 1)) + "…")
+            : Self.truncatePlain(stripped, width: innerWidth)
         let display: String = if style == .subtle, useColor, enhanced {
             CLIRenderer.colorizeEnhancedSubtle(TextParsing.stripANSICodes(clipped))
         } else if style == .subtle, useColor {
@@ -600,7 +524,7 @@ enum CLICardsRenderer {
         TextParsing.stripANSICodes(self.normalizeGlyphs(text)).count
     }
 
-    private static func truncatePlain(_ text: String, width: Int) -> String {
+    static func truncatePlain(_ text: String, width: Int) -> String {
         guard width > 0 else { return "" }
         guard text.count > width else { return text }
         if width <= 1 {
@@ -682,7 +606,7 @@ enum CLICardsRenderer {
         if trimmed.contains("oauth") {
             return "oauth"
         }
-        if trimmed.contains("web") || trimmed.contains("openai-web") {
+        if trimmed.contains("web") {
             return "web"
         }
         if trimmed.contains("api") {
