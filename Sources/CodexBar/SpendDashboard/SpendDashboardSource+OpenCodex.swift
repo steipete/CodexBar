@@ -13,33 +13,11 @@ extension SpendDashboardSource {
         inputs: [SpendDashboardModel.ProviderInput],
         observation: SpendDashboardLoadResult.OpenCodexObservation)
     {
-        guard request.configuration.openCodexUsageLogsEnabled,
-              !request.configuration.hiddenSourceIDs.contains(SpendDashboardModel.openCodexSourceID)
-        else {
-            return (
-                inputs.filter { $0.id != SpendDashboardModel.openCodexSourceID },
-                .disabled)
+        let loaded = self.loadOpenCodex(request: request, environment: environment, entryLoader: entryLoader)
+        if !loaded.entries.isEmpty {
+            await pricingRefresher(loaded.entries, request.now)
         }
-        guard let logURL = OpenCodexUsageLog.usageLogURL(environment: environment) else {
-            return (inputs.filter { $0.id != SpendDashboardModel.openCodexSourceID }, .unavailable)
-        }
-        let store = OpenCodexUsageStore(cacheRoot: OpenCodexUsageLog.cacheRoot())
-        let entries: [OpenCodexUsageEntry]
-        do {
-            entries = try entryLoader?(logURL) ?? store.loadEntries(logURL: logURL)
-        } catch {
-            return (inputs.filter { $0.id != SpendDashboardModel.openCodexSourceID }, .unavailable)
-        }
-        guard !entries.isEmpty else {
-            return (inputs.filter { $0.id != SpendDashboardModel.openCodexSourceID }, .confirmedEmpty)
-        }
-
-        await pricingRefresher(entries, request.now)
-        return self.mergingOpenCodexInputsWithObservation(
-            inputs,
-            request: request,
-            environment: environment,
-            entryLoader: { _ in entries })
+        return self.mergeOpenCodex(inputs, request: request, loaded: loaded)
     }
 
     static func mergingOpenCodexInputsWithObservation(
@@ -50,33 +28,50 @@ extension SpendDashboardSource {
         inputs: [SpendDashboardModel.ProviderInput],
         observation: SpendDashboardLoadResult.OpenCodexObservation)
     {
+        let loaded = self.loadOpenCodex(request: request, environment: environment, entryLoader: entryLoader)
+        return self.mergeOpenCodex(inputs, request: request, loaded: loaded)
+    }
+
+    private typealias OpenCodexLoad = (
+        entries: [OpenCodexUsageEntry], observation: SpendDashboardLoadResult.OpenCodexObservation)
+
+    private static func loadOpenCodex(
+        request: SpendDashboardLoadRequest,
+        environment: [String: String],
+        entryLoader: ((URL) throws -> [OpenCodexUsageEntry])?) -> OpenCodexLoad
+    {
         guard request.configuration.openCodexUsageLogsEnabled,
               !request.configuration.hiddenSourceIDs.contains(SpendDashboardModel.openCodexSourceID)
         else {
-            return (
-                inputs.filter { $0.id != SpendDashboardModel.openCodexSourceID },
-                .disabled)
+            return ([], .disabled)
         }
         guard let logURL = OpenCodexUsageLog.usageLogURL(environment: environment) else {
-            return (inputs.filter { $0.id != SpendDashboardModel.openCodexSourceID }, .unavailable)
+            return ([], .unavailable)
         }
-        let store = OpenCodexUsageStore(cacheRoot: OpenCodexUsageLog.cacheRoot())
-        let entries: [OpenCodexUsageEntry]
         do {
-            entries = try entryLoader?(logURL) ?? store.loadEntries(logURL: logURL)
+            let entries = try entryLoader?(logURL) ?? OpenCodexUsageStore(cacheRoot: OpenCodexUsageLog.cacheRoot())
+                .loadEntries(logURL: logURL)
+            return (entries, entries.isEmpty ? .confirmedEmpty : .available)
         } catch {
-            return (inputs.filter { $0.id != SpendDashboardModel.openCodexSourceID }, .unavailable)
+            return ([], .unavailable)
         }
-        guard !entries.isEmpty else {
-            return (inputs.filter { $0.id != SpendDashboardModel.openCodexSourceID }, .confirmedEmpty)
-        }
+    }
+
+    private static func mergeOpenCodex(
+        _ inputs: [SpendDashboardModel.ProviderInput],
+        request: SpendDashboardLoadRequest,
+        loaded: OpenCodexLoad) -> (
+        inputs: [SpendDashboardModel.ProviderInput],
+        observation: SpendDashboardLoadResult.OpenCodexObservation)
+    {
+        var merged = inputs.filter { $0.id != SpendDashboardModel.openCodexSourceID }
+        guard !loaded.entries.isEmpty else { return (merged, loaded.observation) }
 
         let snapshots = OpenCodexUsageFanOut.snapshotsBySubscription(
-            entries: entries,
+            entries: loaded.entries,
             now: request.now,
             historyDays: Self.scanDays,
             calendar: request.configuration.bucketCalendar)
-        var merged = inputs.filter { $0.id != SpendDashboardModel.openCodexSourceID }
         var published = false
 
         for (provider, supplement) in snapshots {
@@ -84,24 +79,15 @@ extension SpendDashboardSource {
             published = true
             // Provider-specific by design: hide-native keeps OpenCodex on its own Codex row
             // so visibleInputs can drop overlapping native Codex snapshots.
-            if provider == .codex,
-               request.configuration.hideNativeCodexCostWhenOpenCodexPresent
-            {
-                merged.append(SpendDashboardModel.ProviderInput(
-                    id: SpendDashboardModel.openCodexSourceID,
-                    provider: provider,
-                    displayName: ProviderDescriptorRegistry.descriptor(for: provider).metadata.displayName,
-                    snapshot: supplement,
-                    sourceKind: .openCodex))
-                continue
-            }
-            if let index = Self.preferredMergeIndex(for: provider, in: merged) {
+            let separate = provider == .codex && request.configuration.hideNativeCodexCostWhenOpenCodexPresent
+            if !separate, let index = Self.preferredMergeIndex(for: provider, in: merged) {
                 merged[index] = Self.mergeProviderInput(
                     merged[index],
                     supplement: supplement,
                     request: request)
             } else {
                 merged.append(SpendDashboardModel.ProviderInput(
+                    id: separate ? SpendDashboardModel.openCodexSourceID : nil,
                     provider: provider,
                     displayName: ProviderDescriptorRegistry.descriptor(for: provider).metadata.displayName,
                     snapshot: supplement,
@@ -117,16 +103,10 @@ extension SpendDashboardSource {
     {
         // Provider-specific by design: OpenCodex fan-out merges into the native Codex subscription row when exactly one
         // exists.
-        if provider == .codex {
-            let codexIndices = inputs.indices.filter { inputs[$0].provider == .codex }
-            guard codexIndices.count == 1 else { return nil }
-            return codexIndices.first
-        }
         let matching = inputs.indices.filter { inputs[$0].provider == provider.instanceID }
-        guard matching.count == 1 else {
-            return inputs.firstIndex(where: { $0.provider == provider.instanceID && $0.sourceKind == .native })
-        }
-        return matching.first
+        if matching.count == 1 { return matching.first }
+        guard provider != .codex else { return nil }
+        return matching.first { inputs[$0].sourceKind == .native }
     }
 
     private static func mergeProviderInput(

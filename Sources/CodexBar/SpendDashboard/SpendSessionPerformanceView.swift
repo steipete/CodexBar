@@ -290,7 +290,7 @@ private func spendPerformanceFirstTokenCoverage(_ group: CostUsageTurnPerformanc
         codexBarLocalizedInteger(group.sampleCount))
 }
 
-private func spendPerformanceSeconds(_ milliseconds: Double?) -> String {
+func spendPerformanceSeconds(_ milliseconds: Double?) -> String {
     milliseconds.map { L("spend_performance_seconds", spendPerformanceNumber($0 / 1000)) } ?? "—"
 }
 

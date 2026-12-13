@@ -2129,10 +2129,10 @@ struct ProviderArchitectureGatekeeperTests {
         AllowedProviderConstruct(
             path: "Sources/CodexBar/SpendDashboard/SpendDashboardModel+ModelBreakdown.swift",
             anchor: "guard summary.input.provider == .codex else { return false }",
-            expectedProviderIDs: ["codex"],
-            expectedReferenceCount: 1,
-            expectedReferenceFingerprint: ["codex@0"],
-            reason: "This exact shared construct dispatches a provider-owned capability at the generic integration boundary."),
+            expectedProviderIDs: ["antigravity", "codex", "muse"],
+            expectedReferenceCount: 3,
+            expectedReferenceFingerprint: ["codex@0", "antigravity@11", "muse@11"],
+            reason: "Codex keeps request-priced subtotals; Antigravity and Muse retain named unpriced token rows."),
         AllowedProviderConstruct(
             path: "Sources/CodexBar/SpendDashboard/SpendDashboardModel.swift",
             anchor: "guard provider == .mistral || provider == .openrouter || provider == .xai else { return displayCalendar }",
@@ -3002,7 +3002,7 @@ struct ProviderArchitectureGatekeeperTests {
             reason: "Claude and OpenCode Go expose daily and per-model local history in the shared CLI renderer."),
         AllowedProviderConstruct(
             path: "Sources/CodexBarCLI/CLICostCommand.swift",
-            anchor: "provider == .codex",
+            anchor: "return provider == .codex",
             expectedProviderIDs: ["codex"],
             expectedReferenceCount: 1,
             expectedReferenceFingerprint: ["codex@0"],

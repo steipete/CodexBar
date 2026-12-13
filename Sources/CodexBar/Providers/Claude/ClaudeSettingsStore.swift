@@ -116,7 +116,7 @@ extension SettingsStore {
                 routing: routing,
                 hasSelectedAccount: account != nil),
             webExtrasEnabled: self.claudeWebExtrasEnabled,
-            cookieSource: self.claudeSnapshotCookieSource(tokenOverride: tokenOverride, routing: routing),
+            cookieSource: self.claudeSnapshotCookieSource(routing: routing),
             manualCookieHeader: self.claudeSnapshotCookieHeader(
                 routing: routing,
                 hasSelectedAccount: account != nil),
@@ -172,7 +172,6 @@ extension SettingsStore {
     }
 
     private func claudeSnapshotCookieSource(
-        tokenOverride: TokenAccountOverride?,
         routing: ClaudeCredentialRouting) -> ProviderCookieSource
     {
         let fallback = self.claudeCookieSource

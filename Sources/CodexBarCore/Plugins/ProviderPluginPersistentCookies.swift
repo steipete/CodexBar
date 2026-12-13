@@ -169,10 +169,9 @@ final class ProviderPluginPersistentCookies {
         }
         // Native single-origin caches store the plain header; paired-host caches use headersByHost above.
         guard self.policy.requestHosts.count == 1,
-              let header = CookieHeaderNormalizer.normalize(raw), !CookieHeaderNormalizer.pairs(from: header).isEmpty
-        else { return nil }
-        guard self.policy.requiredCookies.isSubset(of: Set(CookieHeaderNormalizer.pairs(from: header).map(\.name)))
-        else { return nil }
+              let header = CookieHeaderNormalizer.normalize(raw) else { return nil }
+        let pairs = CookieHeaderNormalizer.pairs(from: header)
+        guard !pairs.isEmpty, self.policy.requiredCookies.isSubset(of: Set(pairs.map(\.name))) else { return nil }
         return Payload(headersByHost: [domain: header])
     }
 

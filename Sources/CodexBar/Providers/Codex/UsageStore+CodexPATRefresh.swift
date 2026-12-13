@@ -32,14 +32,8 @@ extension UsageStore {
         CodexAccountScopedRefreshGuard?,
         CodexLimitResetOwnerKey?)
     {
-        let publishesPAT = provider == .codex && self.isCodexPATOutcome(outcome)
-        let explicitPATFailure = explicitPAT && {
-            if case .failure = outcome.result { return true }
-            return false
-        }()
-        if publishesPAT || explicitPATFailure {
-            return (nil, publishesPAT ? nil : limitResetOwnerKey)
-        }
+        if provider == .codex, self.isCodexPATOutcome(outcome) { return (nil, nil) }
+        if explicitPAT, case .failure = outcome.result { return (nil, limitResetOwnerKey) }
         return (expectedGuard, limitResetOwnerKey)
     }
 
@@ -50,18 +44,18 @@ extension UsageStore {
         guard !Task.isCancelled,
               self.isCurrentProviderRefreshGeneration(.codex, generation: resolution.generation)
         else { return nil }
-        if case let .success(result) = resolution.initialOutcome.result,
-           !Self.isCodexPATOutcome(resolution.initialOutcome),
-           let expectedGuard = resolution.expectedGuard,
-           !self.shouldApplyCodexUsageResult(
-               expectedGuard: expectedGuard,
-               usage: result.usage.scoped(to: .codex))
-        {
+        func acceptsOwner(_ outcome: ProviderFetchOutcome) -> Bool {
+            guard case let .success(result) = outcome.result, !Self.isCodexPATResult(result),
+                  let expectedGuard = resolution.expectedGuard else { return true }
+            if self.shouldApplyCodexUsageResult(expectedGuard: expectedGuard, usage: result.usage.scoped(to: .codex)) {
+                return true
+            }
             self.retireCodexStateIfRefreshOwnerChanged(
                 expectedGuard: expectedGuard,
                 generation: resolution.generation)
-            return nil
+            return false
         }
+        guard acceptsOwner(resolution.initialOutcome) else { return nil }
         let admission = await Self.codexOutcomeAdmittedForPublication(
             initialOutcome: resolution.initialOutcome,
             previousSnapshot: resolution.previousSnapshot,
@@ -90,18 +84,6 @@ extension UsageStore {
             }
             return nil
         }
-        if case let .success(result) = admittedOutcome.result,
-           !Self.isCodexPATOutcome(admittedOutcome),
-           let expectedGuard = resolution.expectedGuard,
-           !self.shouldApplyCodexUsageResult(
-               expectedGuard: expectedGuard,
-               usage: result.usage.scoped(to: .codex))
-        {
-            self.retireCodexStateIfRefreshOwnerChanged(
-                expectedGuard: expectedGuard,
-                generation: resolution.generation)
-            return nil
-        }
-        return admittedOutcome
+        return acceptsOwner(admittedOutcome) ? admittedOutcome : nil
     }
 }

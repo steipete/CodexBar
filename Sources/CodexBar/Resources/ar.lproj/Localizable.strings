@@ -161,6 +161,11 @@
 "Gateway region" = "منطقة البوابة";
 "Gemini CLI not found" = "Gemini CLI لم يعثر عليه";
 "General" = "عام";
+
+"Network proxy" = "وكيل الشبكة";
+"Proxy (optional)" = "الوكيل (اختياري)";
+"Leave empty to use the system proxy. Restart CodexBar to apply changes." = "اتركه فارغًا لاستخدام وكيل النظام. أعد تشغيل CodexBar لتطبيق التغييرات.";
+"HTTP, HTTPS or SOCKS5 host:port. No proxy authentication. Remote requests fail if the proxy is unavailable. Localhost, loopback, link-local and .local destinations connect directly." = "HTTP أو HTTPS أو SOCKS5 بصيغة host:port. مصادقة الوكيل غير مدعومة. تفشل الطلبات البعيدة إذا لم يتوفر الوكيل. تتصل وجهات localhost وloopback وlink-local و.local مباشرة.";
 "GitHub" = "GitHub";
 "GitHub Copilot Login" = "GitHub Copilot تسجيل الدخول";
 "GitHub Login" = "GitHub تسجيل الدخول";

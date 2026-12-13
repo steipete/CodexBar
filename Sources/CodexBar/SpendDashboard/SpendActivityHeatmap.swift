@@ -85,19 +85,20 @@ struct SpendActivitySeries {
         let dates = (0..<cellCount).map { index in
             calendar.date(byAdding: .day, value: index, to: start).map { calendar.startOfDay(for: $0) }
         }
-        for index in 0..<cellCount {
+        var visible: [Int] = []
+        var coveredDayCount = 0
+        for index in dates.indices {
             // Midnight DST transitions can leave the aligned start at 01:00. Match the day keys above.
             guard let date = dates[index], rangeStart...today ~= date
             else {
                 continue
             }
+            visible.append(index)
             isScanned[index] = !unscannedDays.contains(date)
             guard !unknownDays.contains(date), let total = totals[date] else { continue }
             daily[index] = total
             isCovered[index] = true
-        }
-        let visible = dates.indices.filter { index in
-            dates[index].map { rangeStart...today ~= $0 } ?? false
+            coveredDayCount += 1
         }
         return Self(
             daily: daily,
@@ -109,7 +110,7 @@ struct SpendActivitySeries {
             calendar: calendar,
             dates: dates,
             visibleIndices: visible,
-            coveredDayCount: visible.count(where: { isCovered[$0] }))
+            coveredDayCount: coveredDayCount)
     }
 
     func date(at index: Int) -> Date? {
@@ -130,8 +131,12 @@ struct SpendActivitySeries {
         self.coveredDayCount < self.visibleDayCount
     }
 
+    var coverageText: String {
+        spendDashboardCoverageText(covered: self.coveredDayCount, requested: self.visibleDayCount)
+    }
+
     func weeklyActivity() -> SpendActivityAggregateSeries {
-        let firstScannedIndex = self.daily.indices.first { self.isVisible($0) && self.isScanned[$0] }
+        let firstScannedIndex = self.visibleIndices.first { self.isScanned[$0] } ?? self.daily.endIndex
         var values: [Int] = []
         var coverage: [Bool] = []
         var scanned: [Bool] = []
@@ -143,11 +148,7 @@ struct SpendActivitySeries {
             // edge; they cannot make a week unavailable. Every visible day from that point on
             // counts, so a trailing unscanned day (a stale snapshot) keeps its week — and every
             // later running total — unavailable.
-            let counted: [Int] = if let firstScannedIndex {
-                visible.filter { $0 >= firstScannedIndex }
-            } else {
-                []
-            }
+            let counted = visible.drop { $0 < firstScannedIndex }
             values.append(visible.reduce(0) { Self.saturatingAdd($0, self.daily[$1]) })
             coverage.append(!counted.isEmpty && counted.allSatisfy { self.isCovered[$0] })
             scanned.append(!counted.isEmpty)
@@ -271,15 +272,8 @@ struct SpendActivityGridGeometry {
     }
 }
 
-enum SpendActivityGridMove {
-    case left
-    case right
-    case up
-    case down
-}
-
 enum SpendActivityGridNavigation {
-    static func candidate(from current: Int, move: SpendActivityGridMove, rows: Int) -> Int? {
+    static func candidate(from current: Int, move: MoveCommandDirection, rows: Int) -> Int? {
         guard rows > 0 else { return nil }
         let row = current % rows
         return switch move {
@@ -364,13 +358,13 @@ struct SpendActivityHeatmapView: View {
     }
 
     var body: some View {
-        let hasActivity = (self.series.daily.max() ?? 0) > 0
         let hasUnknownCoverage = self.series.hasUnknownCoverage
         let totalTokens = self.series.daily.reduce(0, SpendActivitySeries.saturatingAdd)
-        let coverageText = spendDashboardCoverageText(
-            covered: self.series.coveredDayCount,
-            requested: self.series.visibleDayCount)
-        let heading = self.heading(hasActivity: hasActivity, totalTokens: totalTokens, coverageText: coverageText)
+        let hasActivity = totalTokens > 0
+        let heading = self.heading(
+            hasActivity: hasActivity,
+            totalTokens: totalTokens,
+            coverageText: self.series.coverageText)
         VStack(alignment: .leading, spacing: 8) {
             ViewThatFits(in: .horizontal) {
                 HStack(alignment: .firstTextBaseline, spacing: 16) {
@@ -511,14 +505,13 @@ private struct SpendActivityDailyGrid: View {
         { size, visibleRect in
             VStack(alignment: .leading, spacing: 3) {
                 self.monthRow
-                let gridFrame = CGRect(origin: .zero, size: size)
-                let pitch = gridFrame.width / CGFloat(self.columns)
+                let pitch = size.width / CGFloat(self.columns)
                 let cell = pitch - SpendActivityGridGeometry.cellSpacing
                 ZStack(alignment: .topLeading) {
                     ZStack(alignment: .topLeading) {
                         Canvas { context, _ in
                             let corner = min(cell * 0.22, 2.5)
-                            for index in 0..<(self.columns * self.rows) where self.series.isVisible(index) {
+                            for index in self.series.visibleIndices {
                                 let col = index / self.rows
                                 let row = index % self.rows
                                 let rect = CGRect(
@@ -534,9 +527,9 @@ private struct SpendActivityDailyGrid: View {
                             }
                         }
                         self.hoverHighlight(cell: cell, pitch: pitch)
-                        self.tooltip(size: gridFrame.size, pitch: pitch, visibleRect: visibleRect)
+                        self.tooltip(size: size, pitch: pitch, visibleRect: visibleRect)
                     }
-                    .frame(width: gridFrame.width, height: gridFrame.height)
+                    .frame(width: size.width, height: size.height)
                     .contentShape(Rectangle())
                     .onContinuousHover { phase in
                         switch phase {
@@ -550,7 +543,7 @@ private struct SpendActivityDailyGrid: View {
                         self.handleTap(at: event.location, pitch: pitch)
                     })
                 }
-                .frame(width: gridFrame.width, height: gridFrame.height)
+                .frame(width: size.width, height: size.height)
             }
             .onChange(of: visibleRect.minX) { _, _ in self.hoveredIndex = nil }
             .accessibilityElement(children: .contain)
@@ -618,36 +611,17 @@ private struct SpendActivityDailyGrid: View {
 
     @ViewBuilder
     private func tooltip(size: CGSize, pitch: CGFloat, visibleRect: CGRect) -> some View {
-        if let index = self.activeIndex,
-           let date = self.series.date(at: index),
-           visibleRect.minX <= CGFloat(index / self.rows) * pitch + pitch / 2,
-           visibleRect.maxX >= CGFloat(index / self.rows) * pitch + pitch / 2
-        {
-            let col = index / self.rows
-            let row = index % self.rows
-            let anchorX = CGFloat(col) * pitch + pitch / 2
-            let anchorY = CGFloat(row) * pitch + pitch / 2
-            let width = min(SpendActivityGridGeometry.tooltipWidth, max(visibleRect.width - 8, 1))
-            let height = SpendActivityGridGeometry.effectiveTooltipHeight(gridHeight: size.height)
-            let originY = SpendActivityGridGeometry.tooltipOriginY(
-                anchorY: anchorY,
-                tooltipHeight: height,
-                gridHeight: size.height)
-            SpendActivityTooltip(
-                title: self.series.isCovered[index]
-                    ? UsageFormatter.tokenCountString(self.series.daily[index])
-                    : L("Unavailable"),
-                subtitle: SpendActivityDateFormatting.mediumDateString(date, calendar: self.series.calendar),
-                width: width,
-                height: height)
-                .position(
-                    x: SpendActivityGridGeometry.tooltipCenterX(
-                        anchorX: anchorX,
-                        tooltipWidth: width,
-                        gridWidth: size.width,
-                        visibleRect: visibleRect),
-                    y: originY + height / 2)
-                .allowsHitTesting(false)
+        if let index = self.activeIndex, let date = self.series.date(at: index) {
+            let anchorX = CGFloat(index / self.rows) * pitch + pitch / 2
+            if visibleRect.minX <= anchorX, anchorX <= visibleRect.maxX {
+                SpendActivityTooltip(
+                    title: self.accessibilityTokenValue(at: index),
+                    date: date,
+                    calendar: self.series.calendar,
+                    anchor: CGPoint(x: anchorX, y: CGFloat(index % self.rows) * pitch + pitch / 2),
+                    size: size,
+                    visibleRect: visibleRect)
+            }
         }
     }
 
@@ -661,8 +635,8 @@ private struct SpendActivityDailyGrid: View {
     }
 
     private func handleTap(at location: CGPoint, pitch: CGFloat) {
-        guard let onSelectDay, let index = self.cellIndex(at: location, pitch: pitch) else { return }
-        guard self.series.isCovered.indices.contains(index), self.series.isCovered[index] else { return }
+        guard let onSelectDay, let index = self.cellIndex(at: location, pitch: pitch),
+              self.series.isCovered.indices.contains(index), self.series.isCovered[index] else { return }
         onSelectDay(SpendActivityDaySelection.day(from: self.series, at: index, selectedDay: self.selectedDay))
     }
 
@@ -674,20 +648,7 @@ private struct SpendActivityDailyGrid: View {
         self.hoveredIndex = nil
         guard let current = self.keyboardIndex ?? self.series.visibleIndices.last else { return }
         self.keyboardIndex = current
-        let move: SpendActivityGridMove? = switch direction {
-        case .left:
-            .left
-        case .right:
-            .right
-        case .up:
-            .up
-        case .down:
-            .down
-        default:
-            nil
-        }
-        guard let move else { return }
-        let candidate = SpendActivityGridNavigation.candidate(from: current, move: move, rows: self.rows)
+        let candidate = SpendActivityGridNavigation.candidate(from: current, move: direction, rows: self.rows)
         guard let candidate, self.series.isVisible(candidate) else { return }
         self.keyboardIndex = candidate
     }
@@ -735,10 +696,7 @@ private struct SpendActivityDailyGrid: View {
         }
         let total = UsageFormatter.tokenCountString(self.series.daily.reduce(0, SpendActivitySeries.saturatingAdd))
         guard self.series.hasUnknownCoverage else { return total }
-        let coverage = spendDashboardCoverageText(
-            covered: self.series.coveredDayCount,
-            requested: self.series.visibleDayCount)
-        return "\(total) · \(coverage)"
+        return "\(total) · \(self.series.coverageText)"
     }
 
     private func accessibilityDescription(at index: Int, date: Date) -> String {
@@ -767,13 +725,12 @@ private struct SpendActivityWeekGrid: View {
 
     var body: some View {
         let palette = SpendActivityPalette(colorScheme: self.colorScheme, contrast: self.contrast)
-        let maxValue = self.activity.values.enumerated()
+        let maxValue = self.activity.values.enumerated().lazy
             .filter { self.activity.isCovered[$0.offset] }
             .map(\.element)
             .max() ?? 0
         SpendActivityScrollableGrid { size, visibleRect in
-            let gridFrame = CGRect(origin: .zero, size: size)
-            let pitch = gridFrame.width / CGFloat(self.columns)
+            let pitch = size.width / CGFloat(self.columns)
             let cell = pitch - SpendActivityGridGeometry.cellSpacing
             ZStack(alignment: .topLeading) {
                 Canvas { context, _ in
@@ -802,9 +759,9 @@ private struct SpendActivityWeekGrid: View {
                         }
                     }
                 }
-                self.tooltip(size: gridFrame.size, pitch: pitch, visibleRect: visibleRect)
+                self.tooltip(size: size, pitch: pitch, visibleRect: visibleRect)
             }
-            .frame(width: gridFrame.width, height: gridFrame.height)
+            .frame(width: size.width, height: size.height)
             .contentShape(Rectangle())
             .onContinuousHover { phase in
                 switch phase {
@@ -835,27 +792,13 @@ private struct SpendActivityWeekGrid: View {
            col < self.activity.values.count,
            let weekStart = self.series.weekStartDate(at: col)
         {
-            let width = min(SpendActivityGridGeometry.tooltipWidth, max(visibleRect.width - 8, 1))
-            let height = SpendActivityGridGeometry.effectiveTooltipHeight(gridHeight: size.height)
-            let originY = SpendActivityGridGeometry.tooltipOriginY(
-                anchorY: location.y,
-                tooltipHeight: height,
-                gridHeight: size.height)
             SpendActivityTooltip(
-                title: self.activity.isCovered[col]
-                    ? UsageFormatter.tokenCountString(self.activity.values[col])
-                    : L("Unavailable"),
-                subtitle: SpendActivityDateFormatting.mediumDateString(weekStart, calendar: self.series.calendar),
-                width: width,
-                height: height)
-                .position(
-                    x: SpendActivityGridGeometry.tooltipCenterX(
-                        anchorX: CGFloat(col) * pitch + pitch / 2,
-                        tooltipWidth: width,
-                        gridWidth: size.width,
-                        visibleRect: visibleRect),
-                    y: originY + height / 2)
-                .allowsHitTesting(false)
+                title: self.tokenValue(at: col),
+                date: weekStart,
+                calendar: self.series.calendar,
+                anchor: CGPoint(x: CGFloat(col) * pitch + pitch / 2, y: location.y),
+                size: size,
+                visibleRect: visibleRect)
         }
     }
 
@@ -888,47 +831,53 @@ private struct SpendActivityWeekGrid: View {
             self.isVisible(index) && !covered
         }
         guard hasUnavailable else { return total }
-        let coverage = spendDashboardCoverageText(
-            covered: self.series.coveredDayCount,
-            requested: self.series.visibleDayCount)
-        return "\(total) · \(coverage)"
+        return "\(total) · \(self.series.coverageText)"
+    }
+
+    private func tokenValue(at index: Int) -> String {
+        self.activity.isCovered[index] ? UsageFormatter.tokenCountString(self.activity.values[index]) : L("Unavailable")
     }
 
     private func accessibilityDescription(at index: Int, weekStart: Date) -> String {
-        let value = self.activity.isCovered[index]
-            ? UsageFormatter.tokenCountString(self.activity.values[index])
-            : L("Unavailable")
-        return SpendActivityAccessibility.description(
-            date: weekStart, value: value, calendar: self.series.calendar)
+        SpendActivityAccessibility.description(
+            date: weekStart, value: self.tokenValue(at: index), calendar: self.series.calendar)
     }
 }
 
 private struct SpendActivityTooltip: View {
     let title: String
-    let subtitle: String
-    let width: CGFloat
-    let height: CGFloat
+    let date: Date
+    let calendar: Calendar
+    let anchor: CGPoint
+    let size: CGSize
+    let visibleRect: CGRect
 
     var body: some View {
+        let width = min(SpendActivityGridGeometry.tooltipWidth, max(self.visibleRect.width - 8, 1))
+        let height = SpendActivityGridGeometry.effectiveTooltipHeight(gridHeight: self.size.height)
+        let originY = SpendActivityGridGeometry.tooltipOriginY(
+            anchorY: self.anchor.y, tooltipHeight: height, gridHeight: self.size.height)
         VStack(alignment: .leading, spacing: 1) {
             Text(self.title)
                 .font(.caption.weight(.semibold))
                 .foregroundStyle(.primary)
                 .lineLimit(1)
-            Text(self.subtitle)
+            Text(SpendActivityDateFormatting.mediumDateString(self.date, calendar: self.calendar))
                 .font(.caption2)
                 .foregroundStyle(.secondary)
                 .lineLimit(1)
         }
         .padding(.horizontal, 8)
-        .frame(
-            width: self.width,
-            height: self.height,
-            alignment: .leading)
+        .frame(width: width, height: height, alignment: .leading)
         .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
         .overlay {
             RoundedRectangle(cornerRadius: 7, style: .continuous)
                 .strokeBorder(Color(nsColor: .separatorColor).opacity(0.3))
         }
+        .position(
+            x: SpendActivityGridGeometry.tooltipCenterX(
+                anchorX: self.anchor.x, tooltipWidth: width, gridWidth: self.size.width, visibleRect: self.visibleRect),
+            y: originY + height / 2)
+        .allowsHitTesting(false)
     }
 }

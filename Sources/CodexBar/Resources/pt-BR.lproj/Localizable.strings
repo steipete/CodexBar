@@ -178,6 +178,11 @@
 "Gateway region" = "Região do gateway";
 "Gemini CLI not found" = "CLI do Gemini não encontrada";
 "General" = "Geral";
+
+"Network proxy" = "Proxy de rede";
+"Proxy (optional)" = "Proxy (opcional)";
+"Leave empty to use the system proxy. Restart CodexBar to apply changes." = "Deixe vazio para usar o proxy do sistema. Reinicie o CodexBar para aplicar as alterações.";
+"HTTP, HTTPS or SOCKS5 host:port. No proxy authentication. Remote requests fail if the proxy is unavailable. Localhost, loopback, link-local and .local destinations connect directly." = "HTTP, HTTPS ou SOCKS5 host:port. Sem autenticação de proxy. As solicitações remotas falham se o proxy estiver indisponível. Os destinos localhost, loopback, link-local e .local se conectam diretamente.";
 "GitHub" = "GitHub";
 "GitHub Copilot Login" = "Login do GitHub Copilot";
 "GitHub Login" = "Login do GitHub";

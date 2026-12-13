@@ -178,6 +178,11 @@
 "Gateway region" = "Vùng cổng";
 "Gemini CLI not found" = "Gemini CLI";
 "General" = "Chung";
+
+"Network proxy" = "Proxy mạng";
+"Proxy (optional)" = "Proxy (không bắt buộc)";
+"Leave empty to use the system proxy. Restart CodexBar to apply changes." = "Để trống để dùng proxy hệ thống. Khởi động lại CodexBar để áp dụng thay đổi.";
+"HTTP, HTTPS or SOCKS5 host:port. No proxy authentication. Remote requests fail if the proxy is unavailable. Localhost, loopback, link-local and .local destinations connect directly." = "HTTP, HTTPS hoặc SOCKS5 host:port. Không hỗ trợ xác thực proxy. Yêu cầu từ xa sẽ thất bại nếu proxy không khả dụng. Các đích localhost, loopback, link-local và .local kết nối trực tiếp.";
 "GitHub" = "GitHub";
 "GitHub Copilot Login" = "Đăng nhập GitHub Copilot";
 "GitHub Login" = "Đăng nhập GitHub";

@@ -212,7 +212,7 @@ struct CostHistoryChartMenuView: View {
                     (activeMetric == .tokens
                         ? accessibilityTokens.map { L("%@ tokens", UsageFormatter.tokenCountString($0)) } ?? "—"
                         : String(format: L("%d days of cost data"), model.points.count))
-                        + UsageFormatter.incompleteUsageSuffix(incompleteCount))
+                        + self.accessibilitySuffix(for: activeMetric))
                 .chartOverlay { proxy in
                     DailyBarChartOverlay(
                         proxy: proxy,
@@ -330,18 +330,16 @@ struct CostHistoryChartMenuView: View {
 
             if self.totalCostUSD != nil || incompleteCount > 0 {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(String(
-                        format: incompleteCount > 0 ? L("Est. subtotal (%@): %@") : L("Est. total (%@): %@"),
-                        self.windowLabel,
-                        self.totalCostUSD.map(self.costString) ?? "—")
-                        + UsageFormatter.incompleteUsageSuffix(incompleteCount))
+                    Text(self.totalCostText)
                         .font(.caption)
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
                         .truncationMode(.head)
                         .frame(height: Self.detailPrimaryLineHeight, alignment: .leading)
                     if let disclaimer = UsageFormatter.incompleteUsageNote(incompleteCount)
-                        ?? Self.estimateDisclaimer(provider: self.provider, daily: self.daily)
+                        ?? (self.historyCoverageIsEstablished
+                            ? Self
+                            .estimateDisclaimer(provider: self.provider, daily: self.daily) : L("Partial estimate"))
                     {
                         Text(disclaimer)
                             .help(disclaimer)
@@ -403,12 +401,36 @@ struct CostHistoryChartMenuView: View {
         }
     }
 
+    var totalCostText: String {
+        let incomplete = CostUsageIncompleteRequests.sum(self.daily.map(\.incompleteRequestCount))
+        let unpriced = self.daily.contains { ($0.unpricedRequestCount ?? 0) > 0 }
+        let isSubtotal = incomplete > 0 || unpriced || !self.historyCoverageIsEstablished
+        return String(
+            format: isSubtotal ? L("Est. subtotal (%@): %@") : L("Est. total (%@): %@"),
+            self.windowLabel,
+            self.totalCostUSD.map(self.costString) ?? "—") + UsageFormatter.incompleteUsageSuffix(incomplete)
+    }
+
+    func accessibilitySuffix(for metric: ChartMetric) -> String {
+        let incomplete = CostUsageIncompleteRequests.sum(self.daily.map(\.incompleteRequestCount))
+        let unpriced = self.daily.reduce(0) { $0 + max(0, $1.unpricedRequestCount ?? 0) }
+        let pricingNote: String? = if metric == .cost {
+            UsageFormatter.unpricedUsageNote(unpriced)
+                ?? (self.historyCoverageIsEstablished ? nil : L("Partial estimate"))
+        } else {
+            nil
+        }
+        return UsageFormatter.incompleteUsageSuffix(incomplete) + (pricingNote.map { " · " + $0 } ?? "")
+    }
+
     static func estimateDisclaimer(provider: UsageProvider, daily: [DailyEntry] = []) -> String? {
         guard !daily.contains(where: { $0.modelBreakdowns?.contains(where: { $0.sourceRecorded == true }) == true }),
               let hint = ProviderDescriptorRegistry.descriptor(for: provider).tokenCost.chartEstimateDisclaimer
         else {
             return nil
         }
+        let unpriced = daily.reduce(0) { $0 + max(0, $1.unpricedRequestCount ?? 0) }
+        if let note = UsageFormatter.unpricedUsageNote(unpriced) { return note }
         return switch hint {
         case let .localized(key): L(key)
         case .estimate: UsageFormatter.costEstimateHint(provider: provider)
@@ -701,13 +723,13 @@ struct CostHistoryChartMenuView: View {
 
         let displayCalendar = self.gregorianCalendar(timeZone: sourceCalendar.timeZone)
         let bucketCalendar = self.bucketCalendar(provider: provider, displayCalendar: displayCalendar)
-        guard let date = bucketCalendar.date(from: DateComponents(year: year, month: month, day: day)) else {
-            return nil
-        }
-        guard bucketCalendar.dateComponents([.year, .month, .day], from: date) == DateComponents(
-            year: year,
-            month: month,
-            day: day)
+        guard let date = bucketCalendar.date(from: DateComponents(year: year, month: month, day: day)),
+              bucketCalendar.dateComponents(
+                  [.year, .month, .day],
+                  from: date) == DateComponents(
+                  year: year,
+                  month: month,
+                  day: day)
         else { return nil }
         return displayCalendar.startOfDay(for: date)
     }
@@ -717,9 +739,8 @@ struct CostHistoryChartMenuView: View {
         provider: UsageProvider,
         metric: ChartMetric) -> (value: Double, date: Date)?
     {
-        if metric == .cost,
-           ProviderDescriptorRegistry.descriptor(for: provider).tokenCost.presentation == .tokensOnly
-        {
+        let presentation = ProviderDescriptorRegistry.descriptor(for: provider).tokenCost.presentation
+        if metric == .cost, presentation.showsTokensOnly(hasEstimates: entry.costUSD != nil) {
             return nil
         }
         let value: Double? = switch metric {
@@ -729,8 +750,9 @@ struct CostHistoryChartMenuView: View {
             entry.costUSD.flatMap { $0 >= 0 ? $0 : nil }
         }
         // An incomplete-only day keeps a selectable marker, not a fabricated zero total.
-        guard let value = value ?? (entry.incompleteRequestCount > 0 ? 0 : nil) else { return nil }
-        guard let date = self.dateFromDayKey(entry.date, provider: provider) else { return nil }
+        guard let value = value ?? (entry.incompleteRequestCount > 0 ? 0 : nil), let date = self.dateFromDayKey(
+            entry.date,
+            provider: provider) else { return nil }
         return (value, date)
     }
 
@@ -769,10 +791,11 @@ struct CostHistoryChartMenuView: View {
     }
 
     static func defaultMetric(provider: UsageProvider, daily: [DailyEntry]) -> ChartMetric {
-        if ProviderDescriptorRegistry.descriptor(for: provider).tokenCost.presentation == .tokensOnly {
+        let available = self.availableMetrics(provider: provider, daily: daily)
+        let presentation = ProviderDescriptorRegistry.descriptor(for: provider).tokenCost.presentation
+        if presentation.showsTokensOnly(hasEstimates: available.contains(.cost)) {
             return .tokens
         }
-        let available = self.availableMetrics(provider: provider, daily: daily)
         // Provider-specific by design: Codex exposes exact local token totals, so its chart defaults to tokens.
         if provider == .codex, available.contains(.tokens) {
             return .tokens
@@ -1084,6 +1107,7 @@ extension CostHistoryChartMenuView {
         let historyCoverageIsEstablished: Bool
         let windowLabel: String?
         let totalCostBitPattern: UInt64?
+        let unpricedHint: String?
         let hasDailyEntries: Bool
         let daily: [VisibleDailyFingerprint]
         let projects: [VisibleProjectFingerprint]
@@ -1174,6 +1198,8 @@ extension CostHistoryChartMenuView {
             historyCoverageIsEstablished: snapshot.historyCoverageIsEstablished,
             windowLabel: snapshot.historyLabel,
             totalCostBitPattern: snapshot.last30DaysCostUSD.map(\.bitPattern),
+            unpricedHint: UsageFormatter.unpricedUsageNote(
+                CostUsageIncompleteRequests.sum(snapshot.daily.compactMap(\.unpricedRequestCount))),
             hasDailyEntries: !snapshot.daily.isEmpty,
             daily: snapshot.daily
                 .filter { entry in
