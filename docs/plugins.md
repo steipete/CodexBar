@@ -106,6 +106,9 @@ The API plugin needs no browser access; the existing console and local sources r
 [Tripo](tripo.md) reads available and reserved API credits with one fixed-origin bearer request. It keeps credits
 as credits, without inferred quota windows or dollar conversions.
 
+[Meshy](meshy.md) reads spendable account or shared team credits with one fixed-origin bearer request.
+It displays the total balance without inferring a quota or reset.
+
 [TrustedRouter](trustedrouter.md) reads the current API key's microdollar limit and spend with one fixed-origin
 bearer request. Remaining is the API's reservation-aware amount, without inferred reset dates.
 
