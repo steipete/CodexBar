@@ -217,7 +217,8 @@ extension UsageMenuCardView.Model {
     {
         guard ProviderDescriptorRegistry.descriptor(for: provider).tokenCost.supportsTokenCost, enabled,
               let snapshot else { return nil }
-        let tokensOnly = ProviderDescriptorRegistry.descriptor(for: provider).tokenCost.presentation == .tokensOnly
+        let presentation = ProviderDescriptorRegistry.descriptor(for: provider).tokenCost.presentation
+        let tokensOnly = presentation.showsTokensOnly(hasEstimates: snapshot.last30DaysCostUSD != nil)
 
         let sessionCost = snapshot.sessionCostUSD.map {
             UsageFormatter.convertedCostString(
@@ -292,10 +293,13 @@ extension UsageMenuCardView.Model {
         let incompleteCount = CostUsageIncompleteRequests.sum(snapshot.daily.map(\.incompleteRequestCount))
         let todayIncompleteCount = snapshot.summary(forLastDays: 1, calendar: calendar).incompleteRequestCount
         let err = (error?.isEmpty ?? true) ? nil : error
+        let showsCoverage = tokensOnly || (presentation == .costWhenAvailable && snapshot.historyScanIsPartial)
+        let unpricedCount = snapshot.daily.reduce(0) { $0 + max(0, $1.unpricedRequestCount ?? 0) }
         let hints = [
-            Self.tokenUsageHint(provider: provider),
+            Self.tokenUsageHint(provider: provider, tokensOnly: tokensOnly),
             UsageFormatter.incompleteUsageNote(incompleteCount),
-            tokensOnly ? Self.tokenHistoryCoverageHint(snapshot) : nil,
+            showsCoverage ? Self.tokenHistoryCoverageHint(snapshot) : nil,
+            !tokensOnly ? UsageFormatter.unpricedUsageNote(unpricedCount) : nil,
         ]
             .compactMap(\.self)
         return TokenUsageSection(
@@ -357,8 +361,8 @@ extension UsageMenuCardView.Model {
             UsageFormatter.tokenCountString(totalTokens)) + suffix
     }
 
-    static func tokenUsageHint(provider: UsageProvider) -> String? {
-        let lines = Self.tokenUsageHintLines(provider: provider)
+    static func tokenUsageHint(provider: UsageProvider, tokensOnly: Bool = false) -> String? {
+        let lines = Self.tokenUsageHintLines(provider: provider, tokensOnly: tokensOnly)
         return lines.isEmpty ? nil : lines.joined(separator: "\n")
     }
 
@@ -379,8 +383,12 @@ extension UsageMenuCardView.Model {
             : L("Local token history is unavailable or incomplete.")
     }
 
-    static func tokenUsageHintLines(provider: UsageProvider) -> [String] {
-        ProviderDescriptorRegistry.descriptor(for: provider).tokenCost.menuHintLines.map { hint in
+    static func tokenUsageHintLines(provider: UsageProvider, tokensOnly: Bool = false) -> [String] {
+        let tokenCost = ProviderDescriptorRegistry.descriptor(for: provider).tokenCost
+        if tokensOnly, tokenCost.presentation == .costWhenAvailable {
+            return [L("Local token history · dollar costs unavailable")]
+        }
+        return tokenCost.menuHintLines.map { hint in
             switch hint {
             case let .localized(key): L(key)
             case .estimate: UsageFormatter.costEstimateHint(provider: provider)
@@ -723,5 +731,9 @@ extension UsageFormatter {
 
     static func incompleteUsageNote(_ count: Int) -> String? {
         count > 0 ? L("Excluded requests with missing final usage: %d", count) : nil
+    }
+
+    static func unpricedUsageNote(_ count: Int) -> String? {
+        count > 0 ? "\(L("Partial estimate")) · \(L("Unpriced")) \(count)" : nil
     }
 }
