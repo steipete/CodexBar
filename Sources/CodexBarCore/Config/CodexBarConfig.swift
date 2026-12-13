@@ -128,6 +128,33 @@ public struct CodexBarConfig: Codable, Sendable {
         return result
     }
 
+    package static func replacingPluginConfig(_ entry: ProviderConfig, in data: Data) throws -> Data {
+        struct RecordID: Decodable {
+            let id: String
+        }
+        guard entry.id.firstPartyProvider == nil else { throw CocoaError(.coderInvalidValue) }
+        let array = try OpaqueConfigJSON.providers(in: data)
+        let decoder = JSONDecoder()
+        let matches = try array.entries.filter {
+            let id = try decoder.decode(RecordID.self, from: data.subdata(in: $0)).id
+            return ProviderInstanceID(rawValue: id) == entry.id
+        }
+        guard matches.count <= 1 else { throw CocoaError(.coderInvalidValue) }
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
+        let replacement = try encoder.encode(entry)
+        var result = data
+        if let range = matches.first {
+            result.replaceSubrange(range, with: replacement)
+        } else {
+            var insertion = Data((array.entries.isEmpty ? "" : ",").utf8)
+            insertion.append(replacement)
+            let index = array.entries.last?.upperBound ?? (array.range.lowerBound + 1)
+            result.insert(contentsOf: insertion, at: index)
+        }
+        return result
+    }
+
     public static func makeDefault(
         metadata: [UsageProvider: ProviderMetadata] = ProviderDescriptorRegistry.metadata) -> CodexBarConfig
     {

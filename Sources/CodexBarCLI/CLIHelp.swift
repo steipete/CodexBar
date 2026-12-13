@@ -18,6 +18,19 @@ extension CodexBarCLI {
         """
     }
 
+    static func pluginSecretHelp(version: String) -> String {
+        """
+        CodexBar \(version)
+        Usage:
+          codexbar plugin secret set <plugin> <key> [--json] < secret-file
+          codexbar plugin secret unset <plugin> <key> [--json]
+
+        Values come only from piped stdin and are never printed. Keys must be declared secure
+        settings of an installed user plugin. A concurrent config change fails with
+        "config changed, retry"; reload and retry instead of overwriting another writer.
+        """
+    }
+
     static func pluginsHelp(version: String) -> String {
         """
         CodexBar \(version)
@@ -140,8 +153,7 @@ extension CodexBarCLI {
 
         Description:
           Print local token cost usage from Claude/Codex native logs plus supported pi and OMP sessions.
-          Antigravity token history is read locally, with API-price estimates for known models; Muse Code remains
-          token-only.
+          Antigravity and Muse Code read local token history and estimate spend for models with known rates.
           Local readers need no web or provider CLI access; Cursor uses its authenticated dashboard API.
           Use --refresh to bypass cached scan results.
           Use --breakdown with Claude text output to show daily and model details.
@@ -561,6 +573,7 @@ extension CodexBarCLI {
           codexbar hooks <list|enable|disable> [--format text|json] [--pretty]
           codexbar hooks test <event> --provider <name>
           codexbar plugins <list|fetch <id>> [--json] [--pretty]
+          codexbar plugin secret <set|unset> <plugin> <key> [--json]
           codexbar cache clear <--cookies|--cost|--all> [--provider <name>]
           codexbar cookie refresh <--provider <name>|--all> [--allow-keychain-prompt]
           codexbar diagnose --provider <name|all> --format json [--redact] [--output <path>] [--pretty]

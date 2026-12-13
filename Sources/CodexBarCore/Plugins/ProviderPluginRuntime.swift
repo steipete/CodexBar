@@ -426,7 +426,7 @@ final class JavaScriptCoreProviderPluginEngine: ProviderPluginEngine, @unchecked
     private let transport: any ProviderHTTPTransport
     private let responseSizeLimit: Int
     private let enforcesUserResponsePolicy: Bool
-    private var cache: [String: (value: JSValue, expiresAt: Date)] = [:]
+    private var cache = ProviderPluginRuntimeCache<JSValue>()
     private var retainedCallbacks: [UUID: [Any]] = [:]
     private let requestLock = NSLock()
     private var requests: [UUID: Task<Void, Never>] = [:]
@@ -562,7 +562,10 @@ final class JavaScriptCoreProviderPluginEngine: ProviderPluginEngine, @unchecked
         let reject: @convention(block) (JSValue) -> Void = { [weak self] value in
             guard let self else { return }
             defer { self.retainedCallbacks[callbackID] = nil }
-            completion(.failure(self.failure(from: value, redactionValues: redactionValues)))
+            let error = redactionValues.failure(
+                for: JavaScriptCorePluginValue(value, keyEnumerator: self.keyEnumerator),
+                message: self.message(from: value))
+            completion(.failure(error))
         }
         self.retainedCallbacks[callbackID] = [resolve, reject]
 
@@ -760,11 +763,7 @@ final class JavaScriptCoreProviderPluginEngine: ProviderPluginEngine, @unchecked
                 else { return JSValue(undefinedIn: self.context) }
                 return self.context.objectForKeyedSubscript("JSON").invokeMethod("parse", withArguments: [json])
             }
-            guard let entry = self.cache[key], entry.expiresAt > Date() else {
-                self.cache[key] = nil
-                return JSValue(undefinedIn: self.context)
-            }
-            return entry.value
+            return self.cache.get(key, now: Date()) ?? JSValue(undefinedIn: self.context)
         }
         let cacheSet: @convention(block) (String, JSValue, Double) -> Void = { [weak self] key, value, ttl in
             guard let self, ttl.isFinite, ttl > 0 else { return }
@@ -778,7 +777,7 @@ final class JavaScriptCoreProviderPluginEngine: ProviderPluginEngine, @unchecked
                     ttl: ttl)
                 return
             }
-            self.cache[key] = (value, Date().addingTimeInterval(min(ttl, 86400)))
+            self.cache.set(value, for: key, ttl: ttl, now: Date())
         }
         host.setObject(cacheGet, forKeyedSubscript: "cacheGet" as NSString)
         host.setObject(cacheSet, forKeyedSubscript: "cacheSet" as NSString)
@@ -980,20 +979,6 @@ final class JavaScriptCoreProviderPluginEngine: ProviderPluginEngine, @unchecked
             return message.toString()
         }
         return value.toString()
-    }
-
-    private func failure(
-        from value: JSValue,
-        redactionValues: ProviderPluginRedactionValues) -> Error
-    {
-        if let error = redactionValues.transportErrors.error(for: JavaScriptCorePluginValue(
-            value,
-            keyEnumerator: self.keyEnumerator)) { return error }
-        let message = redactionValues.redact(self.message(from: value))
-        if let classified = ProviderPluginClassifiedFailureParser.error(from: message) {
-            return classified
-        }
-        return ProviderPluginError.script(message)
     }
 
     private static func exceptionMessage(_ context: JSContext) -> String? {

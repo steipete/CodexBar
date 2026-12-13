@@ -18,7 +18,8 @@ extension UsageStore {
             let source = usageSource?(provider) ?? .local(self.menuBarSnapshot(for: provider.instanceID))
             guard self.isEnabled(provider) || source.isFleet,
                   let snapshot = source.snapshot else { continue }
-            let automatic = self.settings.menuBarMetricPreference(for: provider, snapshot: snapshot) == .automatic
+            let preference = self.settings.menuBarMetricPreference(for: provider, snapshot: snapshot)
+            let automatic = preference == .automatic
             // Provider-specific by design: Codex projection retains source pace slots after lane reclassification.
             let selection: AutomaticQuotaSelection.Selection? = if provider == .codex, automatic, !source.isFleet {
                 self.codexConsumerProjection(
@@ -28,6 +29,7 @@ extension UsageStore {
             } else if let window = self.menuBarMetricWindowForHighestUsage(
                 provider: provider,
                 snapshot: snapshot,
+                effectivePreference: preference,
                 includeLocalDerivedData: !source.isFleet,
                 now: now)
             {
@@ -42,15 +44,13 @@ extension UsageStore {
                 nil
             }
             guard let selection else { continue }
-            let window = selection.window
-            let percent = window.usedPercent
-            guard !self.shouldExcludeFromHighestUsage(
+            if selection.window.usedPercent >= 100, self.shouldExcludeFromHighestUsage(
                 provider: provider,
                 snapshot: snapshot,
-                metricPercent: percent,
+                effectivePreference: preference,
                 includeLocalDerivedData: !source.isFleet,
                 now: now)
-            else {
+            {
                 continue
             }
             let priority = automatic
@@ -66,10 +66,10 @@ extension UsageStore {
     private func menuBarMetricWindowForHighestUsage(
         provider: UsageProvider,
         snapshot: UsageSnapshot,
+        effectivePreference: MenuBarMetricPreference,
         includeLocalDerivedData: Bool,
         now: Date) -> RateWindow?
     {
-        let effectivePreference = self.settings.menuBarMetricPreference(for: provider, snapshot: snapshot)
         // Provider-specific by design: these paths depend on live Codex projection and Antigravity user policy.
         if provider == .antigravity,
            effectivePreference == .automatic,
@@ -92,13 +92,11 @@ extension UsageStore {
     private func shouldExcludeFromHighestUsage(
         provider: UsageProvider,
         snapshot: UsageSnapshot,
-        metricPercent: Double,
+        effectivePreference: MenuBarMetricPreference,
         includeLocalDerivedData: Bool,
         now: Date)
         -> Bool
     {
-        let effectivePreference = self.settings.menuBarMetricPreference(for: provider, snapshot: snapshot)
-        guard metricPercent >= 100 else { return false }
         // Provider-specific by design: exclusion mirrors each provider's multi-lane resolver and optional quotas.
         if provider == .codex || provider == .claude, effectivePreference == .primaryAndSecondary {
             if provider == .codex,
@@ -118,19 +116,15 @@ extension UsageStore {
             }
             // Ignore synthesized placeholder lanes (e.g. Claude web's null `five_hour` 0% session) so a
             // fully exhausted weekly-only account is excluded rather than kept eligible by a phantom 0%.
-            let percents = [snapshot.primary, snapshot.secondary]
+            return [snapshot.primary, snapshot.secondary]
                 .compactMap(\.self)
-                .filter { !$0.isSyntheticPlaceholder }
-                .map(\.usedPercent)
-            guard !percents.isEmpty else { return true }
-            return percents.allSatisfy { $0 >= 100 }
+                .allSatisfy { $0.isSyntheticPlaceholder || $0.usedPercent >= 100 }
         }
         if provider == .antigravity, effectivePreference == .automatic {
             if self.settings.antigravityPrioritizeExhaustedQuotas {
                 return MenuBarMetricWindowResolver.antigravityQuotaSummaryFamiliesAreAllBlocked(snapshot: snapshot)
             }
             let windows = Self.antigravityRenderedQuotaSummaryWindows(snapshot: snapshot)
-            guard !windows.isEmpty else { return true }
             return windows.allSatisfy { $0.usedPercent >= 100 }
         }
         if provider == .copilot,
@@ -141,29 +135,20 @@ extension UsageStore {
             // In automatic mode Copilot can have one depleted lane while another still has quota.
             return primary.usedPercent >= 100 && secondary.usedPercent >= 100
         }
+        func allWindowsExhausted() -> Bool {
+            [snapshot.primary, snapshot.secondary, snapshot.tertiary]
+                .compactMap(\.self).allSatisfy { $0.usedPercent >= 100 }
+        }
         if provider == .cursor,
            effectivePreference == .automatic
         {
-            let percents = [
-                snapshot.primary?.usedPercent,
-                snapshot.secondary?.usedPercent,
-                snapshot.tertiary?.usedPercent,
-            ].compactMap(\.self)
-            guard !percents.isEmpty else { return true }
-            return percents.allSatisfy { $0 >= 100 }
+            return allWindowsExhausted()
         }
         if effectivePreference == .automatic,
            MenuBarMetricWindowResolver.automaticSelectionPrioritizesExhaustedWindow(for: provider)
         {
-            let percents = [
-                snapshot.primary?.usedPercent,
-                snapshot.secondary?.usedPercent,
-                snapshot.tertiary?.usedPercent,
-            ].compactMap(\.self)
-            guard !percents.isEmpty else { return true }
-            return percents.allSatisfy { $0 >= 100 }
+            return allWindowsExhausted()
         }
-
         return true
     }
 
@@ -172,7 +157,6 @@ extension UsageStore {
         -> RateWindow?
     {
         let windows = self.antigravityRenderedQuotaSummaryWindows(snapshot: snapshot)
-        guard !windows.isEmpty else { return nil }
 
         let usableWindows = windows.filter { $0.usedPercent < 100 }
         if let maxUsable = usableWindows.max(by: { $0.usedPercent < $1.usedPercent }) {

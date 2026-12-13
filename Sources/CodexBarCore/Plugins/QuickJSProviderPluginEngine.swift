@@ -48,11 +48,11 @@ private func quickJSHostCallback(
     _ argc: Int32,
     _ argv: UnsafeMutablePointer<JSValue>?) -> JSValue
 {
-    guard let opaque, let context, let function = QuickJSHostFunction(rawValue: magic) else {
+    guard let opaque, context != nil, let function = QuickJSHostFunction(rawValue: magic) else {
         return cqjs_undefined()
     }
     let engine = Unmanaged<QuickJSProviderPluginEngine>.fromOpaque(opaque).takeUnretainedValue()
-    return engine.handleHostCall(function, context: context, arguments: argv, count: Int(argc))
+    return engine.handleHostCall(function, arguments: argv, count: Int(argc))
 }
 
 private final class QuickJSPluginValue: ProviderPluginValue {
@@ -185,11 +185,6 @@ final class QuickJSProviderPluginEngine: ProviderPluginEngine, @unchecked Sendab
         let deadline: Date
     }
 
-    private struct CacheEntry {
-        let json: String
-        let expiresAt: Date
-    }
-
     // @unchecked Sendable is safe because every mutable engine field and QuickJS API call is confined
     // to this serial worker. requestInterrupt() is the watchdog's explicitly thread-safe escape hatch.
     private let worker: QuickJSSerialWorker
@@ -208,7 +203,7 @@ final class QuickJSProviderPluginEngine: ProviderPluginEngine, @unchecked Sendab
     private var loadedManifest: ProviderPluginManifest?
     private var fetchState: FetchState?
     private var hostCallDepth = 0
-    private var cache: [String: CacheEntry] = [:]
+    private var cache = ProviderPluginRuntimeCache<String>()
 
     var manifest: ProviderPluginManifest {
         guard let loadedManifest = self.loadedManifest else {
@@ -305,11 +300,7 @@ final class QuickJSProviderPluginEngine: ProviderPluginEngine, @unchecked Sendab
                 cqjs_watchdog_destroy(watchdog)
             }
         }
-        if self.worker.isCurrentThread {
-            teardown()
-        } else {
-            try? self.worker.sync(teardown)
-        }
+        try? self.worker.sync(teardown)
         self.worker.shutdown()
     }
 
@@ -488,7 +479,6 @@ final class QuickJSProviderPluginEngine: ProviderPluginEngine, @unchecked Sendab
 
     fileprivate func handleHostCall(
         _ function: QuickJSHostFunction,
-        context _: OpaquePointer,
         arguments: UnsafeMutablePointer<JSValue>?,
         count: Int) -> JSValue
     {
@@ -612,7 +602,7 @@ final class QuickJSProviderPluginEngine: ProviderPluginEngine, @unchecked Sendab
                 redactionValues: state.redactionValues,
                 cookieJar: state.input.contextOptions.cookieJar)
             // Paired GETs run in the host, even while this confined worker waits for their result.
-            let payload = try self.blockingValue(timeout: self.timeout) {
+            let payload = try self.blockingValue {
                 try await ProviderPluginHTTPResponse.fetch(
                     request,
                     transport: self.transport,
@@ -664,7 +654,7 @@ final class QuickJSProviderPluginEngine: ProviderPluginEngine, @unchecked Sendab
             let payload: String
             if session, let resolver = state.input.contextOptions.cookieSessionResolver {
                 let cachedOnly = JS_ToBool(self.context, arguments[1]) == 1
-                let candidate = try self.blockingValue(timeout: self.timeout) { try await resolver(domain, cachedOnly) }
+                let candidate = try self.blockingValue { try await resolver(domain, cachedOnly) }
                 guard candidate == nil || candidate?.origin == "https://\(domain)" else {
                     throw ProviderPluginError.secretAccess("cookie session origin does not match its domain")
                 }
@@ -676,10 +666,10 @@ final class QuickJSProviderPluginEngine: ProviderPluginEngine, @unchecked Sendab
             } else if !session, let provider = self.manifest.id.firstPartyProvider,
                       let resolver = state.input.cookieResolver
             {
-                header = try self.blockingValue(timeout: self.timeout) { try await resolver(provider, domain) }
+                header = try self.blockingValue { try await resolver(provider, domain) }
                 payload = header
             } else if !session, let resolver = state.input.instanceCookieResolver {
-                header = try self.blockingValue(timeout: self.timeout) { try await resolver(self.manifest.id, domain) }
+                header = try self.blockingValue { try await resolver(self.manifest.id, domain) }
                 payload = header
             } else {
                 throw ProviderPluginError.secretAccess("browser cookie access is unavailable")
@@ -699,16 +689,11 @@ final class QuickJSProviderPluginEngine: ProviderPluginEngine, @unchecked Sendab
     private func hostCacheGet(_ arguments: UnsafeBufferPointer<JSValue>) throws -> JSValue {
         guard let keyValue = arguments.first else { return cqjs_undefined() }
         let key = try self.string(from: keyValue)
-        if self.manifest.cookiePolicy?.cache == .validatedSingleEntry {
-            guard let json = ProviderPluginMemoryCache.shared.get(namespace: self.manifest.id.rawValue, key: key)
-            else { return cqjs_undefined() }
-            return try self.parseJSON(json)
-        }
-        guard let entry = self.cache[key], entry.expiresAt > Date() else {
-            self.cache[key] = nil
-            return cqjs_undefined()
-        }
-        return try self.parseJSON(entry.json)
+        let json = self.manifest.cookiePolicy?.cache == .validatedSingleEntry
+            ? ProviderPluginMemoryCache.shared.get(namespace: self.manifest.id.rawValue, key: key)
+            : self.cache.get(key, now: Date())
+        guard let json else { return cqjs_undefined() }
+        return try self.parseJSON(json)
     }
 
     private func hostCacheSet(_ arguments: UnsafeBufferPointer<JSValue>) throws {
@@ -721,7 +706,7 @@ final class QuickJSProviderPluginEngine: ProviderPluginEngine, @unchecked Sendab
             ProviderPluginMemoryCache.shared.set(namespace: self.manifest.id.rawValue, key: key, json: json, ttl: ttl)
             return
         }
-        self.cache[key] = CacheEntry(json: json, expiresAt: Date().addingTimeInterval(min(ttl, 86400)))
+        self.cache.set(json, for: key, ttl: ttl, now: Date())
     }
 
     private func hostAddMonths(_ arguments: UnsafeBufferPointer<JSValue>) throws -> JSValue {
@@ -778,10 +763,9 @@ final class QuickJSProviderPluginEngine: ProviderPluginEngine, @unchecked Sendab
     }
 
     private func blockingValue<Value: Sendable>(
-        timeout: TimeInterval,
         operation: @escaping @Sendable () async throws -> Value) throws -> Value
     {
-        let fetchDeadline = self.fetchState?.deadline ?? Date().addingTimeInterval(timeout)
+        let fetchDeadline = self.fetchState?.deadline ?? Date().addingTimeInterval(self.timeout)
         let box = QuickJSBlockingResult<Value>()
         let task = Task.detached {
             box.markStarted()
@@ -793,7 +777,7 @@ final class QuickJSProviderPluginEngine: ProviderPluginEngine, @unchecked Sendab
             }
         }
         defer { task.cancel() }
-        return try box.value(timeout: timeout, fetchDeadline: fetchDeadline, watchdog: self.watchdog)
+        return try box.value(timeout: self.timeout, fetchDeadline: fetchDeadline, watchdog: self.watchdog)
     }
 
     private func invoke(_ function: JSValue, argument: JSValue) throws {
@@ -831,15 +815,8 @@ final class QuickJSProviderPluginEngine: ProviderPluginEngine, @unchecked Sendab
 
     private func evaluate(_ source: String, filename: String) throws -> JSValue {
         JS_UpdateStackTop(self.runtime)
-        let result = source.utf8CString.withUnsafeBufferPointer { sourceBuffer in
-            filename.withCString { filenamePointer in
-                JS_Eval(
-                    self.context,
-                    sourceBuffer.baseAddress,
-                    sourceBuffer.count - 1,
-                    filenamePointer,
-                    JS_EVAL_TYPE_GLOBAL)
-            }
+        let result = source.withCString { buffer in
+            JS_Eval(self.context, buffer, source.utf8.count, filename, JS_EVAL_TYPE_GLOBAL)
         }
         guard !cqjs_is_exception(result) else { throw self.scriptErrorFromException() }
         return result
@@ -865,13 +842,9 @@ final class QuickJSProviderPluginEngine: ProviderPluginEngine, @unchecked Sendab
         if let watchdog = self.watchdog, cqjs_watchdog_is_interrupted(watchdog) {
             return ProviderPluginError.timedOut
         }
-        if let error = redactionValues.transportErrors.error(for:
-            QuickJSPluginValue(engine: self, value: cqjs_dup_value(self.context, value))) { return error }
-        let message = redactionValues.redact((try? self.message(from: value)) ?? "unknown plugin failure")
-        if let classified = ProviderPluginClassifiedFailureParser.error(from: message) {
-            return classified
-        }
-        return ProviderPluginError.script(message)
+        return redactionValues.failure(
+            for: QuickJSPluginValue(engine: self, value: cqjs_dup_value(self.context, value)),
+            message: (try? self.message(from: value)) ?? "unknown plugin failure")
     }
 
     private func message(from value: JSValue) throws -> String {
@@ -890,9 +863,7 @@ final class QuickJSProviderPluginEngine: ProviderPluginEngine, @unchecked Sendab
     }
 
     private func makeString(_ value: String) -> JSValue {
-        value.utf8CString.withUnsafeBufferPointer { buffer in
-            JS_NewStringLen(self.context, buffer.baseAddress, buffer.count - 1)
-        }
+        value.withCString { JS_NewStringLen(self.context, $0, value.utf8.count) }
     }
 
     fileprivate func string(from value: JSValue) throws -> String {
@@ -941,9 +912,7 @@ final class QuickJSProviderPluginEngine: ProviderPluginEngine, @unchecked Sendab
     }
 
     private func parseJSON(_ string: String) throws -> JSValue {
-        let result = string.utf8CString.withUnsafeBufferPointer { buffer in
-            JS_ParseJSON(self.context, buffer.baseAddress, buffer.count - 1, "<host-json>")
-        }
+        let result = string.withCString { JS_ParseJSON(self.context, $0, string.utf8.count, "<host-json>") }
         guard !cqjs_is_exception(result) else { throw self.scriptErrorFromException() }
         return result
     }

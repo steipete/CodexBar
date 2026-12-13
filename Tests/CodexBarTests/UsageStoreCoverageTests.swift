@@ -709,6 +709,69 @@ extension UsageStoreCoverageTests {
     }
 
     @Test
+    func `disabled history invalidates pace only when clearing state`() async {
+        let settings = Self.makeSettingsStore(suite: "UsageStoreCoverageTests-disabled-history")
+        settings.historicalTrackingEnabled = false
+        let store = Self.makeUsageStore(settings: settings)
+        store._setCodexHistoricalDatasetForTesting(nil, accountKey: "synthetic")
+        let revision = store.historicalPaceRevision
+        await store.refreshHistoricalDatasetIfNeeded()
+        #expect(store.historicalPaceRevision == revision + 1)
+        await store.refreshHistoricalDatasetIfNeeded()
+        #expect(store.historicalPaceRevision == revision + 1)
+    }
+
+    @Test
+    func `disabled storage does not republish an empty footprint cache`() {
+        let settings = Self.makeSettingsStore(suite: "UsageStoreCoverageTests-disabled-storage")
+        settings.providerStorageFootprintsEnabled = false
+        let store = Self.makeUsageStore(settings: settings)
+        let changed = ObservationFlag()
+        withObservationTracking {
+            _ = store.providerStorageFootprints
+        } onChange: {
+            changed.set()
+        }
+        store.scheduleStorageFootprintRefresh(for: [.codex])
+        #expect(!changed.get())
+    }
+
+    @Test
+    func `pruning publishes only when a cached account is removed`() {
+        let settings = Self.makeSettingsStore(suite: "UsageStoreCoverageTests-pruning")
+        let store = Self.makeUsageStore(settings: settings)
+        let account = ProviderTokenAccount(id: UUID(), label: "Account", token: "token", addedAt: 0, lastUsed: nil)
+        let changed = ObservationFlag()
+        withObservationTracking {
+            _ = store.accountSnapshots
+        } onChange: {
+            changed.set()
+        }
+        store.pruneTokenAccountSnapshots(provider: .synthetic, accounts: [account])
+        #expect(!changed.get())
+
+        store.accountSnapshots[.synthetic] = [
+            TokenAccountUsageSnapshot(
+                account: account,
+                snapshot: nil,
+                error: "offline",
+                sourceLabel: nil,
+                cacheKey: store.tokenAccountSnapshotCacheKey(provider: .synthetic, account: account)),
+        ]
+        let pruned = ObservationFlag()
+        withObservationTracking {
+            _ = store.accountSnapshots
+        } onChange: {
+            pruned.set()
+        }
+        store.pruneTokenAccountSnapshots(provider: .synthetic, accounts: [account])
+        #expect(!pruned.get())
+        store.pruneTokenAccountSnapshots(provider: .synthetic, accounts: [])
+        #expect(pruned.get())
+        #expect(store.accountSnapshots[.synthetic] == nil)
+    }
+
+    @Test
     func `refresh clears enabled but unavailable cached state`() async throws {
         let settings = Self.makeSettingsStore(suite: "UsageStoreCoverageTests-background-cleanup")
         settings.refreshFrequency = .manual

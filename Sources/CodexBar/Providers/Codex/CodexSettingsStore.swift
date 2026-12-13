@@ -20,39 +20,30 @@ extension SettingsStore {
         self.providerConfig(for: .codex)?.codexActiveSource ?? .liveSystem
     }
 
-    private enum ManagedCodexAccountStoreState {
-        case none
-        case selected(ManagedCodexAccount)
-        case unreadable
-    }
-
-    private static func failClosedManagedCodexHomePath(fileManager: FileManager = .default) -> String {
-        ManagedCodexHomeFactory.defaultRootURL(fileManager: fileManager)
+    private static func failClosedManagedCodexHomePath() -> String {
+        ManagedCodexHomeFactory.defaultRootURL(fileManager: .default)
             .appendingPathComponent("managed-store-unreadable", isDirectory: true)
             .path
     }
 
     private static func normalizedCodexProfileHomePaths(_ paths: [String]?) -> [String] {
         var seen: Set<String> = []
-        var result: [String] = []
-        for path in (paths ?? []).compactMap({ CodexHomeScope.normalizedHomePath($0) }) {
-            guard seen.insert(path).inserted else { continue }
-            result.append(path)
-        }
-        return result
+        return (paths ?? []).compactMap { CodexHomeScope.normalizedHomePath($0) }
+            .filter { seen.insert($0).inserted }
     }
 
     private func loadManagedCodexAccounts() throws -> ManagedCodexAccountSet {
         #if DEBUG
-        if CodexManagedRemoteHomeTestingOverride.value(for: self).unreadableStore {
+        let overrides = CodexManagedRemoteHomeTestingOverride.value(for: self)
+        if overrides.unreadableStore {
             throw CodexManagedRemoteHomeTestingOverrideError.unreadableManagedStore
         }
-        if let override = CodexManagedRemoteHomeTestingOverride.value(for: self).account {
+        if let override = overrides.account {
             return ManagedCodexAccountSet(
                 version: FileManagedCodexAccountStore.currentVersion,
                 accounts: [override])
         }
-        let store = if let storeURL = CodexManagedRemoteHomeTestingOverride.value(for: self).managedStoreURL {
+        let store = if let storeURL = overrides.managedStoreURL {
             FileManagedCodexAccountStore(fileURL: storeURL)
         } else {
             FileManagedCodexAccountStore()
@@ -64,34 +55,9 @@ extension SettingsStore {
         return try store.loadAccounts()
     }
 
-    private func managedCodexAccountStoreState(
-        activeSource: CodexActiveSource? = nil) -> ManagedCodexAccountStoreState
-    {
-        let source = activeSource ?? self.codexResolvedActiveSource
-        guard case let .managedAccount(id) = source else {
-            return .none
-        }
-        do {
-            let accounts = try self.loadManagedCodexAccounts()
-            guard let account = accounts.account(id: id)
-            else {
-                return .none
-            }
-            return .selected(account)
-        } catch {
-            return .unreadable
-        }
-    }
-
     var activeManagedCodexAccount: ManagedCodexAccount? {
-        guard case let .selected(account) = self.managedCodexAccountStoreState() else {
-            return nil
-        }
-        return account
-    }
-
-    var activeManagedCodexRemoteHomePath: String? {
-        self.managedCodexRemoteHomePath(forActiveSource: self.codexResolvedActiveSource)
+        guard case let .managedAccount(id) = self.codexResolvedActiveSource else { return nil }
+        return try? self.loadManagedCodexAccounts().account(id: id)
     }
 
     func liveSystemCodexHomePath(forActiveSource source: CodexActiveSource) -> String? {
@@ -134,24 +100,9 @@ extension SettingsStore {
         }
         #endif
 
-        do {
-            let accounts = try self.loadManagedCodexAccounts()
-            // A selected managed source must never fall back to ambient ~/.codex.
-            return accounts.account(id: id)?.managedHomePath ?? Self.failClosedManagedCodexHomePath()
-        } catch {
-            return Self.failClosedManagedCodexHomePath()
-        }
-    }
-
-    var activeManagedCodexCookieCacheScope: CookieHeaderCache.Scope? {
-        switch self.managedCodexAccountStoreState() {
-        case let .selected(account):
-            .managedAccount(account.id)
-        case .unreadable:
-            .managedStoreUnreadable
-        case .none:
-            nil
-        }
+        // A selected managed source must never fall back to ambient ~/.codex.
+        let account = try? self.loadManagedCodexAccounts().account(id: id)
+        return account?.managedHomePath ?? Self.failClosedManagedCodexHomePath()
     }
 
     var hasUnreadableManagedCodexAccountStore: Bool {
