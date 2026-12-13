@@ -7,6 +7,35 @@ struct CLIUnificationGoldenTests {
     private static let now = Date(timeIntervalSince1970: 1_700_000_000)
 
     @Test
+    func `brief table preserves narrow borders and active account clipping byte for byte`() {
+        let row = CLICardsBriefRow(
+            provider: .kiro,
+            providerName: "Kiro",
+            sourceLabel: "cli",
+            planBadge: nil,
+            accountLabel: "Work",
+            isActive: true,
+            accountProblem: nil,
+            metricLabel: "Session",
+            usedPercent: 50,
+            resetLabel: "2h",
+            resetAt: nil)
+        let output = CLICardsBriefRenderer.render(
+            rows: [row], failures: [], terminalWidth: 46, useColor: false, now: Self.now)
+        let expected = """
+        codexbar • AI Usage & Limits
+        Next reset: Kiro in 2h
+
+        ┌──────────┬──────────────────────┬──────────┐
+        │ Provider │ Usage                │    Reset │
+        ├──────────┼──────────────────────┼──────────┤
+        │ [active] │ 50% ████████░░░░░░░░ │       2h │
+        └──────────┴──────────────────────┴──────────┘
+        """
+        #expect(output.utf8.elementsEqual(expected.utf8))
+    }
+
+    @Test
     func `missing and placeholder primary windows preserve fallback and note output`() {
         let placeholder = RateWindow(
             usedPercent: 0,

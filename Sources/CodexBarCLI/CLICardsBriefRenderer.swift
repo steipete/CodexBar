@@ -107,7 +107,7 @@ enum CLICardsBriefRenderer {
         let timestamp = Self.timestampString(now: now)
         guard Self.visibleLength(left) + timestamp.count + 1 <= terminalWidth else {
             if Self.visibleLength(left) <= terminalWidth { return left }
-            return Self.truncatePlain(TextParsing.stripANSICodes(left), width: terminalWidth)
+            return CLICardsRenderer.truncatePlain(TextParsing.stripANSICodes(left), width: terminalWidth)
         }
         let gap = max(1, terminalWidth - Self.visibleLength(left) - timestamp.count)
         let right: String = if useColor, enhanced {
@@ -127,17 +127,8 @@ enum CLICardsBriefRenderer {
         useColor: Bool,
         enhanced: Bool) -> [String]
     {
-        var parts: [String] = []
-        if let nextReset = Self.nextResetSummary(rows: rows, now: now) {
-            parts.append("Next reset: \(nextReset)")
-        }
-        let text = parts.joined(separator: " • ")
-        guard !text.isEmpty else { return [] }
-        let lines = Self.wrapText(
-            text,
-            firstPrefix: "",
-            continuationPrefix: "  ",
-            width: terminalWidth)
+        guard let nextReset = nextResetSummary(rows: rows, now: now) else { return [] }
+        let lines = Self.wrapText("Next reset: \(nextReset)", firstPrefix: "", width: terminalWidth)
         if useColor, enhanced {
             return lines.map(CLIRenderer.colorizeEnhancedReadable)
         }
@@ -164,126 +155,33 @@ enum CLICardsBriefRenderer {
         useColor: Bool,
         enhanced: Bool) -> [String]
     {
-        let columns = Self.tableColumnWidths(
-            rows: rows,
-            terminalWidth: terminalWidth)
-
-        let top = Self.tableTop(
-            providerWidth: columns.provider,
-            usageWidth: columns.usage,
-            resetWidth: columns.reset,
-            useColor: useColor,
-            enhanced: enhanced)
-        let header = Self.tableHeaderRow(
-            providerWidth: columns.provider,
-            usageWidth: columns.usage,
-            resetWidth: columns.reset,
-            useColor: useColor,
-            enhanced: enhanced)
-        let divider = Self.tableDivider(
-            providerWidth: columns.provider,
-            usageWidth: columns.usage,
-            resetWidth: columns.reset,
-            useColor: useColor,
-            enhanced: enhanced)
-
-        var lines = [top, header, divider]
-        for row in rows {
-            lines.append(Self.dataRow(
-                row: row,
-                columns: columns,
-                useColor: useColor,
-                enhanced: enhanced))
+        let columns = Self.tableColumnWidths(rows: rows, terminalWidth: terminalWidth)
+        let segments = [columns.provider, columns.usage, columns.reset].map { String(repeating: "─", count: $0 + 2) }
+        func border(_ left: String, _ joint: String, _ right: String) -> String {
+            let line = left + segments.joined(separator: joint) + right
+            guard useColor else { return line }
+            return enhanced ? CLIRenderer.colorizeEnhancedBorder(line) : CLIRenderer.colorizeCardBorder(line)
         }
-        lines.append(Self.tableBottom(
-            providerWidth: columns.provider,
-            usageWidth: columns.usage,
-            resetWidth: columns.reset,
-            useColor: useColor,
-            enhanced: enhanced))
+
+        func header(_ label: String, width: Int, alignRight: Bool = false) -> String {
+            let text = Self.readable(label, useColor: useColor, enhanced: enhanced)
+            return Self.pad(text, width: width, alignRight: alignRight)
+        }
+
+        let provider = header("Provider", width: columns.provider)
+        let usage = header("Usage", width: columns.usage)
+        let reset = header("Reset", width: columns.reset, alignRight: true)
+        var lines = [border("┌", "┬", "┐"), "│ \(provider) │ \(usage) │ \(reset) │", border("├", "┼", "┤")]
+        for row in rows {
+            lines.append(Self.dataRow(row: row, columns: columns, useColor: useColor, enhanced: enhanced))
+        }
+        lines.append(border("└", "┴", "┘"))
         return lines
     }
 
-    private static func tableBorderLine(_ line: String, useColor: Bool, enhanced: Bool) -> String {
-        guard useColor else { return line }
-        if enhanced {
-            return CLIRenderer.colorizeEnhancedBorder(line)
-        }
-        return CLIRenderer.colorizeCardBorder(line)
-    }
-
-    private static func tableHeaderRow(
-        providerWidth: Int,
-        usageWidth: Int,
-        resetWidth: Int,
-        useColor: Bool,
-        enhanced: Bool) -> String
-    {
-        let provider = Self.styledHeaderLabel("Provider", width: providerWidth, useColor: useColor, enhanced: enhanced)
-        let usage = Self.styledHeaderLabel("Usage", width: usageWidth, useColor: useColor, enhanced: enhanced)
-        let reset = Self.styledHeaderLabel(
-            "Reset",
-            width: resetWidth,
-            alignRight: true,
-            useColor: useColor,
-            enhanced: enhanced)
-        return "│ \(provider) │ \(usage) │ \(reset) │"
-    }
-
-    private static func styledHeaderLabel(
-        _ text: String,
-        width: Int,
-        alignRight: Bool = false,
-        useColor: Bool,
-        enhanced: Bool) -> String
-    {
-        let styled: String = if useColor, enhanced {
-            CLIRenderer.colorizeEnhancedReadable(text)
-        } else if useColor {
-            CLIRenderer.colorizeReadable(text)
-        } else {
-            text
-        }
-        return Self.pad(styled, width: width, alignRight: alignRight)
-    }
-
-    private static func tableTop(
-        providerWidth: Int,
-        usageWidth: Int,
-        resetWidth: Int,
-        useColor: Bool,
-        enhanced: Bool) -> String
-    {
-        let line = "┌" + String(repeating: "─", count: providerWidth + 2)
-            + "┬" + String(repeating: "─", count: usageWidth + 2)
-            + "┬" + String(repeating: "─", count: resetWidth + 2) + "┐"
-        return Self.tableBorderLine(line, useColor: useColor, enhanced: enhanced)
-    }
-
-    private static func tableBottom(
-        providerWidth: Int,
-        usageWidth: Int,
-        resetWidth: Int,
-        useColor: Bool,
-        enhanced: Bool) -> String
-    {
-        let line = "└" + String(repeating: "─", count: providerWidth + 2)
-            + "┴" + String(repeating: "─", count: usageWidth + 2)
-            + "┴" + String(repeating: "─", count: resetWidth + 2) + "┘"
-        return Self.tableBorderLine(line, useColor: useColor, enhanced: enhanced)
-    }
-
-    private static func tableDivider(
-        providerWidth: Int,
-        usageWidth: Int,
-        resetWidth: Int,
-        useColor: Bool,
-        enhanced: Bool) -> String
-    {
-        let line = "├" + String(repeating: "─", count: providerWidth + 2)
-            + "┼" + String(repeating: "─", count: usageWidth + 2)
-            + "┼" + String(repeating: "─", count: resetWidth + 2) + "┤"
-        return Self.tableBorderLine(line, useColor: useColor, enhanced: enhanced)
+    private static func readable(_ text: String, useColor: Bool, enhanced: Bool) -> String {
+        guard useColor else { return text }
+        return enhanced ? CLIRenderer.colorizeEnhancedReadable(text) : CLIRenderer.colorizeReadable(text)
     }
 
     private static func styledProviderCell(
@@ -292,76 +190,33 @@ enum CLICardsBriefRenderer {
         useColor: Bool,
         enhanced: Bool) -> String
     {
-        if row.isActive, width < row.providerName.count + " [active]".count {
-            let fitted = Self.fitCell("[active]", width: width)
-            if useColor, enhanced {
-                return CLIRenderer.colorizeEnhancedReadable(fitted)
-            }
-            return useColor ? CLIRenderer.colorizeReadable(fitted) : fitted
+        let activeOnly = row.isActive && width < row.providerName.count + " [active]".count
+        if activeOnly || row.accountLabel?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false {
+            let label = activeOnly ? "[active]" : Self.providerPlainLabel(row)
+            return Self.readable(Self.fitCell(label, width: width), useColor: useColor, enhanced: enhanced)
         }
-        if row.accountLabel?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false {
-            let fitted = Self.fitCell(Self.providerPlainLabel(row), width: width)
-            if useColor, enhanced {
-                return CLIRenderer.colorizeEnhancedReadable(fitted)
-            }
-            return useColor ? CLIRenderer.colorizeReadable(fitted) : fitted
-        }
-        guard useColor else {
-            return self.plainProviderCell(row: row, width: width)
-        }
+        guard useColor else { return Self.plainProviderCell(row: row, width: width) }
 
-        let sourceVisibleWidth = row.sourceLabel.count + 2
-        let prefixVisibleWidth = row.providerName.count + 1 + sourceVisibleWidth
-        let plan: String? = row.planBadge.flatMap { $0.isEmpty ? nil : $0 }
-        let planPrefix = " · "
-        let planWidth = plan.map { _ in max(0, width - prefixVisibleWidth - planPrefix.count) } ?? 0
-
-        let styled: String = if enhanced {
-            CLIRenderer.colorizeEnhancedAccentBold(row.providerName)
-                + " "
-                + CLIRenderer.colorizeEnhancedBadge(row.sourceLabel)
-                + Self.styledProviderPlan(
-                    plan,
-                    prefix: planPrefix,
-                    width: planWidth,
-                    useColor: useColor,
-                    enhanced: enhanced)
-        } else {
-            CLIRenderer.colorizeReadable(row.providerName)
-                + " "
-                + CLIRenderer.colorizeCardBadge(row.sourceLabel)
-                + Self.styledProviderPlan(
-                    plan,
-                    prefix: planPrefix,
-                    width: planWidth,
-                    useColor: useColor,
-                    enhanced: enhanced)
+        let name = enhanced
+            ? CLIRenderer.colorizeEnhancedAccentBold(row.providerName)
+            : CLIRenderer.colorizeReadable(row.providerName)
+        let badge = enhanced
+            ? CLIRenderer.colorizeEnhancedBadge(row.sourceLabel)
+            : CLIRenderer.colorizeCardBadge(row.sourceLabel)
+        var label = name + " " + badge
+        let separator = " · "
+        let badgeWidth = row.sourceLabel.count + 2
+        let planWidth = width - row.providerName.count - 1 - badgeWidth - separator.count
+        if let plan = row.planBadge, !plan.isEmpty, planWidth > 0 {
+            let text = separator + CLICardsRenderer.truncatePlain(plan, width: planWidth)
+            label += enhanced
+                ? CLIRenderer.colorizeEnhancedReadableMuted(text)
+                : CLIRenderer.colorizeReadableMuted(text)
         }
-        return Self.fitCell(styled, width: width)
-    }
-
-    private static func styledProviderPlan(
-        _ plan: String?,
-        prefix: String,
-        width: Int,
-        useColor: Bool,
-        enhanced: Bool) -> String
-    {
-        guard let plan, width > 0 else { return "" }
-        let text = prefix + Self.truncatePlain(plan, width: width)
-        if useColor, enhanced {
-            return CLIRenderer.colorizeEnhancedReadableMuted(text)
-        }
-        if useColor {
-            return CLIRenderer.colorizeReadableMuted(text)
-        }
-        return text
+        return Self.fitCell(label, width: width)
     }
 
     private static func plainProviderCell(row: CLICardsBriefRow, width: Int) -> String {
-        if row.accountLabel?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false {
-            return self.fitCell(self.providerPlainLabel(row), width: width)
-        }
         guard
             let plan = row.planBadge,
             !plan.isEmpty
@@ -372,7 +227,7 @@ enum CLICardsBriefRenderer {
         let prefix = "\(row.providerName) · \(row.sourceLabel) · "
         let planWidth = max(0, width - prefix.count)
         if planWidth > 0 {
-            return Self.pad(prefix + Self.truncatePlain(plan, width: planWidth), width: width)
+            return Self.pad(prefix + CLICardsRenderer.truncatePlain(plan, width: planWidth), width: width)
         }
         return Self.fitCell("\(row.providerName) · \(row.sourceLabel)", width: width)
     }
@@ -401,14 +256,7 @@ enum CLICardsBriefRenderer {
             enhanced: enhanced)
         let usage: String
         if let problem = row.accountProblem, !problem.isEmpty {
-            let fitted = Self.fitCell(problem, width: columns.usage)
-            if useColor, enhanced {
-                usage = CLIRenderer.colorizeEnhancedReadable(fitted)
-            } else if useColor {
-                usage = CLIRenderer.colorizeReadable(fitted)
-            } else {
-                usage = fitted
-            }
+            usage = Self.readable(Self.fitCell(problem, width: columns.usage), useColor: useColor, enhanced: enhanced)
         } else if let used = row.usedPercent {
             let percent = String(format: "%.0f%%", used.rounded())
             let barWidth = max(4, min(Self.usageBarMaxWidth, columns.usage - Self.visibleLength(percent) - 1))
@@ -448,7 +296,6 @@ enum CLICardsBriefRenderer {
         let lines = Self.wrapText(
             warnings.joined(separator: "; "),
             firstPrefix: "⚠ Warnings: ",
-            continuationPrefix: "  ",
             width: terminalWidth)
         return useColor ? lines.map(CLIRenderer.colorizeWarning) : lines
     }
@@ -456,9 +303,9 @@ enum CLICardsBriefRenderer {
     private static func wrapText(
         _ text: String,
         firstPrefix: String,
-        continuationPrefix: String,
         width: Int) -> [String]
     {
+        let continuationPrefix = "  "
         let lineWidth = max(16, width)
         var lines: [String] = []
         var line = firstPrefix
@@ -473,10 +320,10 @@ enum CLICardsBriefRenderer {
             if hasContent {
                 lines.append(line)
             } else if !line.isEmpty {
-                lines.append(Self.truncatePlain(line, width: lineWidth))
+                lines.append(CLICardsRenderer.truncatePlain(line, width: lineWidth))
             }
             let available = max(1, lineWidth - continuationPrefix.count)
-            line = continuationPrefix + Self.truncatePlain(word, width: available)
+            line = continuationPrefix + CLICardsRenderer.truncatePlain(word, width: available)
             hasContent = true
         }
         if hasContent {
@@ -505,17 +352,11 @@ enum CLICardsBriefRenderer {
     private static func resetDurationMinutes(_ label: String) -> Int? {
         var minutes = 0
         var matched = false
-        if let match = label.range(of: #"(\d+)d"#, options: .regularExpression) {
-            matched = true
-            minutes += (Int(label[match].dropLast()) ?? 0) * 24 * 60
-        }
-        if let match = label.range(of: #"(\d+)h"#, options: .regularExpression) {
-            matched = true
-            minutes += (Int(label[match].dropLast()) ?? 0) * 60
-        }
-        if let match = label.range(of: #"(\d+)m"#, options: .regularExpression) {
-            matched = true
-            minutes += Int(label[match].dropLast()) ?? 0
+        for (unit, multiplier) in [("d", 1440), ("h", 60), ("m", 1)] {
+            if let match = label.range(of: #"(\d+)\#(unit)"#, options: .regularExpression) {
+                matched = true
+                minutes += (Int(label[match].dropLast()) ?? 0) * multiplier
+            }
         }
         return matched ? minutes : nil
     }
@@ -594,15 +435,8 @@ enum CLICardsBriefRenderer {
             return Self.pad(text, width: width, alignRight: alignRight)
         }
         let plain = TextParsing.stripANSICodes(text)
-        let clipped = Self.truncatePlain(plain, width: width)
+        let clipped = CLICardsRenderer.truncatePlain(plain, width: width)
         return alignRight ? Self.pad(clipped, width: width, alignRight: true) : clipped
-    }
-
-    private static func truncatePlain(_ text: String, width: Int) -> String {
-        guard width > 0 else { return "" }
-        if text.count <= width { return text }
-        guard width > 1 else { return String(text.prefix(width)) }
-        return String(text.prefix(width - 1)) + "…"
     }
 
     private static func visibleLength(_ text: String) -> Int {

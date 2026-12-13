@@ -422,30 +422,17 @@ extension CodexBarCLI {
     }
 
     static func loadConfig(output: CLIOutputPreferences) -> CodexBarConfig {
-        let store = CodexBarConfigStore()
         do {
-            if let existing = try store.load() {
-                return existing
-            }
-            return CodexBarConfig.makeDefault()
+            return try CodexBarConfigStore().load() ?? CodexBarConfig.makeDefault()
         } catch {
             if output.usesJSONOutput {
-                let payload = ProviderPayload(
-                    providerID: "cli",
-                    account: nil,
-                    version: nil,
-                    source: "cli",
-                    status: nil,
-                    usage: nil,
-                    credits: nil,
-                    antigravityPlanInfo: nil,
-                    openaiDashboard: nil,
-                    error: self.makeErrorPayload(code: .failure, message: error.localizedDescription, kind: .config))
+                let payload = self.makeCLIErrorProviderPayload(
+                    message: error.localizedDescription, code: .failure, kind: .config)
                 self.printProviderPayloads([payload], output: output)
             } else {
                 self.writeStderr("Error: \(error.localizedDescription)\n")
             }
-            Self.platformExit(ExitCode.failure.rawValue)
+            platformExit(ExitCode.failure.rawValue)
         }
     }
 }
