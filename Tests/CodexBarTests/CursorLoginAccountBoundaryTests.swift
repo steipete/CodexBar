@@ -19,21 +19,24 @@ struct CursorLoginAccountBoundaryTests {
                 launches.append(route)
                 return true
             },
-            loadSnapshot: {
-                CursorStatusSnapshot(
-                    planPercentUsed: 20,
-                    planUsedUSD: 4,
-                    planLimitUSD: 20,
-                    onDemandUsedUSD: 0,
-                    onDemandLimitUSD: nil,
-                    teamOnDemandUsedUSD: nil,
-                    teamOnDemandLimitUSD: nil,
-                    billingCycleEnd: nil,
-                    membershipType: "pro",
-                    accountEmail: "cursor-login@example.test",
-                    accountID: "cursor-login-fixture",
-                    accountName: nil,
-                    rawJSON: nil)
+            loadBrowserLoginCandidates: { _, _ in
+                [.init(
+                    snapshot:
+                    CursorStatusSnapshot(
+                        planPercentUsed: 20,
+                        planUsedUSD: 4,
+                        planLimitUSD: 20,
+                        onDemandUsedUSD: 0,
+                        onDemandLimitUSD: nil,
+                        teamOnDemandUsedUSD: nil,
+                        teamOnDemandLimitUSD: nil,
+                        billingCycleEnd: nil,
+                        membershipType: "pro",
+                        accountEmail: "cursor-login@example.test",
+                        accountID: "cursor-login-fixture",
+                        accountName: nil,
+                        rawJSON: nil),
+                    session: .init(cookieHeader: "WorkosCursorSessionToken=fixture", sourceLabel: "Browser"))]
             },
             sleeper: { _ in },
             browserApplicationResolver: { _ in browser },

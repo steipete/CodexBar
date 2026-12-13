@@ -47,16 +47,22 @@ public enum ClaudeAdminAPIUsageFetcher {
 
         let calendar = Self.utcCalendar
         let range = Self.dailyRange(now: now, calendar: calendar)
-        let costs = try await Self.fetchCostReport(
+        let costs: ReportResponse<CostResult> = try await Self.fetchReport(
+            url: Self.url(
+                baseURL: costURL,
+                range: range,
+                queryItems: (workspaceSpendEnabled ? ["description", "workspace_id"] : ["description"])
+                    .map { URLQueryItem(name: "group_by[]", value: $0) }),
             apiKey: trimmed,
-            baseURL: costURL,
-            range: range,
-            workspaceSpendEnabled: workspaceSpendEnabled,
+            endpoint: "cost_report",
             transport: transport)
-        let messages = try await Self.fetchMessagesUsage(
+        let messages: ReportResponse<MessagesResult> = try await Self.fetchReport(
+            url: Self.url(
+                baseURL: messagesURL,
+                range: range,
+                queryItems: [URLQueryItem(name: "group_by[]", value: "model")]),
             apiKey: trimmed,
-            baseURL: messagesURL,
-            range: range,
+            endpoint: "messages",
             transport: transport)
 
         return Self.makeSnapshot(
@@ -74,8 +80,8 @@ public enum ClaudeAdminAPIUsageFetcher {
         workspaceSpendEnabled: Bool = false,
         calendar: Calendar = Self.utcCalendar) throws -> ClaudeAdminAPIUsageSnapshot
     {
-        let costs = try Self.decodeCosts(costs)
-        let messages = try Self.decodeMessages(messages)
+        let costs: ReportResponse<CostResult> = try Self.decodeReport(costs, endpoint: "cost_report")
+        let messages: ReportResponse<MessagesResult> = try Self.decodeReport(messages, endpoint: "messages")
         return Self.makeSnapshot(
             costs: costs,
             messages: messages,
@@ -84,43 +90,11 @@ public enum ClaudeAdminAPIUsageFetcher {
             workspaceSpendEnabled: workspaceSpendEnabled)
     }
 
-    private static func fetchCostReport(
-        apiKey: String,
-        baseURL: URL,
-        range: DateRange,
-        workspaceSpendEnabled: Bool,
-        transport: any ProviderHTTPTransport) async throws -> CostReportResponse
-    {
-        let url = Self.url(
-            baseURL: baseURL,
-            range: range,
-            queryItems: (workspaceSpendEnabled ? ["description", "workspace_id"] : ["description"])
-                .map { URLQueryItem(name: "group_by[]", value: $0) })
-        let data = try await Self.fetchData(url: url, apiKey: apiKey, endpoint: "cost_report", transport: transport)
-        return try Self.decodeCosts(data)
-    }
-
-    private static func fetchMessagesUsage(
-        apiKey: String,
-        baseURL: URL,
-        range: DateRange,
-        transport: any ProviderHTTPTransport) async throws -> MessagesUsageResponse
-    {
-        let url = Self.url(
-            baseURL: baseURL,
-            range: range,
-            queryItems: [
-                URLQueryItem(name: "group_by[]", value: "model"),
-            ])
-        let data = try await Self.fetchData(url: url, apiKey: apiKey, endpoint: "messages", transport: transport)
-        return try Self.decodeMessages(data)
-    }
-
-    private static func fetchData(
+    private static func fetchReport<Result: Decodable>(
         url: URL,
         apiKey: String,
         endpoint: String,
-        transport: any ProviderHTTPTransport) async throws -> Data
+        transport: any ProviderHTTPTransport) async throws -> ReportResponse<Result>
     {
         var request = URLRequest(url: url)
         request.httpMethod = "GET"
@@ -140,28 +114,22 @@ public enum ClaudeAdminAPIUsageFetcher {
         guard response.statusCode == 200 else {
             throw ClaudeAdminAPIUsageError.apiError(endpoint: endpoint, statusCode: response.statusCode)
         }
-        return response.data
+        return try Self.decodeReport(response.data, endpoint: endpoint)
     }
 
-    private static func decodeCosts(_ data: Data) throws -> CostReportResponse {
+    private static func decodeReport<Result: Decodable>(
+        _ data: Data, endpoint: String) throws -> ReportResponse<Result>
+    {
         do {
-            return try JSONDecoder().decode(CostReportResponse.self, from: data)
+            return try JSONDecoder().decode(ReportResponse<Result>.self, from: data)
         } catch {
-            throw ClaudeAdminAPIUsageError.parseFailed(endpoint: "cost_report", message: error.localizedDescription)
-        }
-    }
-
-    private static func decodeMessages(_ data: Data) throws -> MessagesUsageResponse {
-        do {
-            return try JSONDecoder().decode(MessagesUsageResponse.self, from: data)
-        } catch {
-            throw ClaudeAdminAPIUsageError.parseFailed(endpoint: "messages", message: error.localizedDescription)
+            throw ClaudeAdminAPIUsageError.parseFailed(endpoint: endpoint, message: error.localizedDescription)
         }
     }
 
     private static func makeSnapshot(
-        costs: CostReportResponse,
-        messages: MessagesUsageResponse,
+        costs: ReportResponse<CostResult>,
+        messages: ReportResponse<MessagesResult>,
         now: Date,
         calendar: Calendar,
         workspaceSpendEnabled: Bool) -> ClaudeAdminAPIUsageSnapshot
@@ -372,8 +340,8 @@ private struct ModelAccumulator {
     }
 }
 
-private struct CostReportResponse: Decodable {
-    let data: [CostBucket]
+private struct ReportResponse<Result: Decodable>: Decodable {
+    let data: [ReportBucket<Result>]
     let hasMore: Bool?
     let nextPage: String?
 
@@ -384,10 +352,10 @@ private struct CostReportResponse: Decodable {
     }
 }
 
-private struct CostBucket: Decodable {
+private struct ReportBucket<Result: Decodable>: Decodable {
     let startingAt: String
     let endingAt: String
-    let results: [CostResult]
+    let results: [Result]
 
     private enum CodingKeys: String, CodingKey {
         case startingAt = "starting_at"
@@ -409,30 +377,6 @@ private struct CostResult: Decodable {
         case description
         case costType = "cost_type"
         case workspaceID = "workspace_id"
-    }
-}
-
-private struct MessagesUsageResponse: Decodable {
-    let data: [MessagesBucket]
-    let hasMore: Bool?
-    let nextPage: String?
-
-    private enum CodingKeys: String, CodingKey {
-        case data
-        case hasMore = "has_more"
-        case nextPage = "next_page"
-    }
-}
-
-private struct MessagesBucket: Decodable {
-    let startingAt: String
-    let endingAt: String
-    let results: [MessagesResult]
-
-    private enum CodingKeys: String, CodingKey {
-        case startingAt = "starting_at"
-        case endingAt = "ending_at"
-        case results
     }
 }
 

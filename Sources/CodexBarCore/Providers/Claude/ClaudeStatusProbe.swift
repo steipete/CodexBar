@@ -87,9 +87,6 @@ public struct ClaudeStatusProbe: Sendable {
     public var timeout: TimeInterval = 20.0
     public var keepCLISessionsAlive: Bool = false
     @ProcessEnvironment public var environment: [String: String] = ProcessInfo.processInfo.environment
-    // Claude's interactive process binds account state at launch. Cross-refresh reuse is permitted only because the
-    // session actor also requires the hashed config-root + active-account scope to match.
-    static let accountScopedSessionReuseEnabled = true
     private static let log = CodexBarLog.logger(LogCategories.provider(.claude, scope: "probe"))
     #if DEBUG
     public typealias FetchOverride = @Sendable (String, TimeInterval, Bool) async throws -> ClaudeStatusSnapshot
@@ -142,7 +139,7 @@ public struct ClaudeStatusProbe: Sendable {
 
         // Run commands sequentially through a shared Claude session to avoid warm-up churn.
         let timeout = self.timeout
-        let keepAlive = Self.shouldKeepCLISessionAlive(requested: self.keepCLISessionsAlive)
+        let keepAlive = self.keepCLISessionsAlive
         let accountScope = ClaudeAccountProfile.sessionScope(environment: self.environment)
         #if DEBUG
         if let override = Self.fetchOverride {
@@ -199,10 +196,6 @@ public struct ClaudeStatusProbe: Sendable {
         guard !removed.isEmpty else { return }
         Self.log.debug("Claude probe session artifacts removed", metadata: ["count": "\(removed.count)"])
     }
-
-    static func shouldKeepCLISessionAlive(requested: Bool) -> Bool {
-        requested && self.accountScopedSessionReuseEnabled
-    }
 }
 
 extension ClaudeStatusProbe {
@@ -219,17 +212,10 @@ extension ClaudeStatusProbe {
     private struct LabelSearchContext {
         let lines: [String]
         let normalizedLines: [String]
-        let normalizedData: Data
 
         init(text: String) {
             self.lines = text.components(separatedBy: .newlines)
             self.normalizedLines = self.lines.map { ClaudeStatusProbe.normalizedForLabelSearch($0) }
-            let normalized = ClaudeStatusProbe.normalizedForLabelSearch(text)
-            self.normalizedData = Data(normalized.utf8)
-        }
-
-        func contains(_ needle: String) -> Bool {
-            self.normalizedData.range(of: Data(needle.utf8)) != nil
         }
     }
 
@@ -259,10 +245,7 @@ extension ClaudeStatusProbe {
             throw ClaudeStatusProbeError.parseFailed("Claude CLI /usage is still loading usage data.")
         }
 
-        // Claude CLI renders /usage as a TUI. Our PTY capture includes earlier screen fragments (including a status
-        // line
-        // with a "0%" context meter) before the usage panel is drawn. To keep parsing stable, trim to the last
-        // Settings/Usage panel when present.
+        // Ignore startup fragments, including the status line's context meter, before the latest usage panel.
         let usagePanelText = latestUsagePanel ?? clean
         let labelContext = LabelSearchContext(text: usagePanelText)
 
@@ -398,43 +381,40 @@ extension ClaudeStatusProbe {
     }
 
     private static func extractPercent(labelSubstring: String, context: LabelSearchContext) -> Int? {
-        // Prefer an exact label match; only fall back to a fuzzy (garbled-capture) match when no exact
-        // copy yields a value, so a clean row always wins over a corrupted duplicate regardless of order.
-        self.extractPercent(labelSubstring: labelSubstring, context: context, allowFuzzy: false)
-            ?? self.extractPercent(labelSubstring: labelSubstring, context: context, allowFuzzy: true)
+        self.extractValue(
+            labelSubstring: labelSubstring,
+            context: context,
+            lineLimit: 12,
+            extract: self.percentFromLine)
     }
 
-    private static func extractPercent(
+    /// Prefer exact labels to garbled duplicates, and never scan past another quota's heading.
+    private static func extractValue<Value>(
         labelSubstring: String,
         context: LabelSearchContext,
-        allowFuzzy: Bool) -> Int?
+        lineLimit: Int,
+        extract: (String) -> Value?) -> Value?
     {
-        let lines = context.lines
         let label = self.normalizedForLabelSearch(labelSubstring)
-        for (idx, line) in lines.enumerated() {
-            let normalizedLine = context.normalizedLines[idx]
-            guard self.matchesLabel(
-                line: line,
-                normalizedLine: normalizedLine,
-                labelSubstring: labelSubstring,
-                normalizedLabel: label,
-                allowFuzzy: allowFuzzy)
-            else { continue }
-
-            // Claude's usage panel can take a moment to render percentages (especially on enterprise accounts),
-            // so scan a larger window than the original 3–4 lines.
-            let window = lines.dropFirst(idx).prefix(12)
-            for candidate in window {
-                if self.crossesLabelBoundary(
-                    line: candidate,
+        for allowFuzzy in [false, true] {
+            for (index, line) in context.lines.enumerated() {
+                guard self.matchesLabel(
+                    line: line,
+                    normalizedLine: context.normalizedLines[index],
                     labelSubstring: labelSubstring,
                     normalizedLabel: label,
                     allowFuzzy: allowFuzzy)
-                {
-                    break
-                }
-                if let pct = self.percentFromLine(candidate) {
-                    return pct
+                else { continue }
+                for candidate in context.lines.dropFirst(index).prefix(lineLimit) {
+                    if self.crossesLabelBoundary(
+                        line: candidate,
+                        labelSubstring: labelSubstring,
+                        normalizedLabel: label,
+                        allowFuzzy: allowFuzzy)
+                    {
+                        break
+                    }
+                    if let value = extract(candidate) { return value }
                 }
             }
         }
@@ -520,7 +500,7 @@ extension ClaudeStatusProbe {
                 : "\(usage.modelName) only"
             let resetDescription = usage.resetDescription ?? fallbackResetDescription
             return NamedRateWindow(
-                id: "claude-weekly-scoped-\(self.slug(usage.modelName))",
+                id: "claude-weekly-scoped-\(TextParsing.slug(usage.modelName))",
                 title: modelTitle,
                 window: RateWindow(
                     usedPercent: usedPercent,
@@ -532,22 +512,7 @@ extension ClaudeStatusProbe {
         }
     }
 
-    private static func slug(_ value: String) -> String {
-        var result = ""
-        var lastWasDash = false
-        for scalar in value.lowercased().unicodeScalars {
-            if CharacterSet.alphanumerics.contains(scalar) {
-                result.unicodeScalars.append(scalar)
-                lastWasDash = false
-            } else if !lastWasDash {
-                result.append("-")
-                lastWasDash = true
-            }
-        }
-        return result.trimmingCharacters(in: CharacterSet(charactersIn: "-"))
-    }
-
-    private static func percentFromLine(_ line: String, assumeRemainingWhenUnclear: Bool = false) -> Int? {
+    private static func percentFromLine(_ line: String) -> Int? {
         if self.isLikelyStatusContextLine(line) {
             return nil
         }
@@ -571,7 +536,7 @@ extension ClaudeStatusProbe {
         if remainingKeywords.contains(where: lower.contains) {
             return Int(clamped.rounded())
         }
-        return assumeRemainingWhenUnclear ? Int(clamped.rounded()) : nil
+        return nil
     }
 
     private static func isLikelyStatusContextLine(_ line: String) -> Bool {
@@ -582,12 +547,8 @@ extension ClaudeStatusProbe {
     }
 
     private static func extractFirst(pattern: String, text: String) -> String? {
-        guard let regex = try? NSRegularExpression(pattern: pattern, options: [.caseInsensitive]) else { return nil }
-        let range = NSRange(text.startIndex..<text.endIndex, in: text)
-        guard let match = regex.firstMatch(in: text, options: [], range: range),
-              match.numberOfRanges >= 2,
-              let r = Range(match.range(at: 1), in: text) else { return nil }
-        return String(text[r]).trimmingCharacters(in: .whitespacesAndNewlines)
+        TextParsing.firstCapture(pattern: pattern, text: text, options: [.caseInsensitive])?
+            .trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
     private static func extractIdentity(usageText: String, statusText: String?) -> ClaudeAccountIdentity {
@@ -775,7 +736,7 @@ extension ClaudeStatusProbe {
 
         // Keep this strict to avoid matching Claude's status-line context meter (e.g. "0%") as session usage when the
         // /usage panel is still rendering.
-        return lines.compactMap { self.percentFromLine($0, assumeRemainingWhenUnclear: false) }
+        return lines.compactMap(self.percentFromLine)
     }
 
     /// Ignore earlier screen fragments when a Settings/Usage navigation header is present.
@@ -802,44 +763,7 @@ extension ClaudeStatusProbe {
     }
 
     private static func extractReset(labelSubstring: String, context: LabelSearchContext) -> String? {
-        // Exact match wins over a garbled duplicate, mirroring extractPercent's candidate selection.
-        self.extractReset(labelSubstring: labelSubstring, context: context, allowFuzzy: false)
-            ?? self.extractReset(labelSubstring: labelSubstring, context: context, allowFuzzy: true)
-    }
-
-    private static func extractReset(
-        labelSubstring: String,
-        context: LabelSearchContext,
-        allowFuzzy: Bool) -> String?
-    {
-        let lines = context.lines
-        let label = self.normalizedForLabelSearch(labelSubstring)
-        for (idx, line) in lines.enumerated() {
-            let normalizedLine = context.normalizedLines[idx]
-            guard self.matchesLabel(
-                line: line,
-                normalizedLine: normalizedLine,
-                labelSubstring: labelSubstring,
-                normalizedLabel: label,
-                allowFuzzy: allowFuzzy)
-            else { continue }
-
-            let window = lines.dropFirst(idx).prefix(14)
-            for candidate in window {
-                if self.crossesLabelBoundary(
-                    line: candidate,
-                    labelSubstring: labelSubstring,
-                    normalizedLabel: label,
-                    allowFuzzy: allowFuzzy)
-                {
-                    break
-                }
-                if let reset = self.resetFromLine(candidate) {
-                    return reset
-                }
-            }
-        }
-        return nil
+        self.extractValue(labelSubstring: labelSubstring, context: context, lineLimit: 14, extract: self.resetFromLine)
     }
 
     private static func matchesLabel(
