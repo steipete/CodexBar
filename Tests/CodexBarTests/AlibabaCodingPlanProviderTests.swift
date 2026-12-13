@@ -596,7 +596,9 @@ struct AlibabaCodingPlanFallbackTests {
                 apiRegion: .international))
         let context = self.makeContext(sourceMode: .auto, settings: settings)
 
-        CookieHeaderCache.clear(provider: .alibaba)
+        CookieHeaderCache.clear(
+            provider: .alibaba,
+            scope: AlibabaCodingPlanAPIRegion.international.cookieCacheScope)
         try AlibabaCodingPlanCookieImporter.withImportSessionOverrideForTesting { _, _ in
             throw AlibabaCodingPlanSettingsError.missingCookie()
         } operation: {
@@ -628,11 +630,110 @@ struct AlibabaCodingPlanFallbackTests {
             settings: settings,
             env: [AlibabaCodingPlanSettingsReader.apiTokenKey: "token-abc"])
 
-        CookieHeaderCache.clear(provider: .alibaba)
+        CookieHeaderCache.clear(
+            provider: .alibaba,
+            scope: AlibabaCodingPlanAPIRegion.international.cookieCacheScope)
         try await AlibabaCodingPlanCookieImporter.withImportSessionOverrideForTesting { _, _ in
             throw AlibabaCodingPlanSettingsError.missingCookie()
         } operation: {
             #expect(await strategy.isAvailable(context) == false)
+        }
+    }
+}
+
+extension AlibabaCodingPlanProviderTests {
+    @Test
+    func `browser cookie resolution isolates China and international cookies and cache scopes`() throws {
+        let cnTicket = try #require(HTTPCookie(properties: [
+            .domain: ".aliyun.com",
+            .path: "/",
+            .name: "login_aliyunid_ticket",
+            .value: "cn-ticket",
+            .expires: Date().addingTimeInterval(7200),
+        ]))
+        let cnPK = try #require(HTTPCookie(properties: [
+            .domain: ".aliyun.com",
+            .path: "/",
+            .name: "login_aliyunid_pk",
+            .value: "cn-pk",
+            .expires: Date().addingTimeInterval(7200),
+        ]))
+        let intlTicket = try #require(HTTPCookie(properties: [
+            .domain: ".alibabacloud.com",
+            .path: "/",
+            .name: "login_aliyunid_ticket",
+            .value: "intl-ticket",
+            .expires: Date().addingTimeInterval(3600),
+        ]))
+        let intlPK = try #require(HTTPCookie(properties: [
+            .domain: ".alibabacloud.com",
+            .path: "/",
+            .name: "login_aliyunid_pk",
+            .value: "intl-pk",
+            .expires: Date().addingTimeInterval(3600),
+        ]))
+
+        let session = AlibabaCodingPlanCookieImporter.SessionInfo(
+            cookies: [cnTicket, cnPK, intlTicket, intlPK],
+            sourceLabel: "Chrome")
+        let cnContext = self.makeContext(
+            sourceMode: .web,
+            settings: ProviderSettingsSnapshot.make(
+                alibaba: ProviderSettingsSnapshot.AlibabaCodingPlanProviderSettings(
+                    cookieSource: .auto,
+                    manualCookieHeader: nil,
+                    apiRegion: .chinaMainland)))
+        let intlContext = self.makeContext(
+            sourceMode: .web,
+            settings: ProviderSettingsSnapshot.make(
+                alibaba: ProviderSettingsSnapshot.AlibabaCodingPlanProviderSettings(
+                    cookieSource: .auto,
+                    manualCookieHeader: nil,
+                    apiRegion: .international)))
+
+        CookieHeaderCache.clear(
+            provider: .alibaba,
+            scope: AlibabaCodingPlanAPIRegion.chinaMainland.cookieCacheScope)
+        CookieHeaderCache.clear(
+            provider: .alibaba,
+            scope: AlibabaCodingPlanAPIRegion.international.cookieCacheScope)
+        defer {
+            CookieHeaderCache.clear(
+                provider: .alibaba,
+                scope: AlibabaCodingPlanAPIRegion.chinaMainland.cookieCacheScope)
+            CookieHeaderCache.clear(
+                provider: .alibaba,
+                scope: AlibabaCodingPlanAPIRegion.international.cookieCacheScope)
+        }
+
+        try AlibabaCodingPlanCookieImporter.withImportSessionOverrideForTesting { _, _ in
+            session
+        } operation: {
+            let cnHeader = try AlibabaCodingPlanWebFetchStrategy.resolveCookieHeader(
+                context: cnContext,
+                allowCached: true)
+            let intlHeader = try AlibabaCodingPlanWebFetchStrategy.resolveCookieHeader(
+                context: intlContext,
+                allowCached: true)
+
+            #expect(cnHeader.contains("login_aliyunid_ticket=cn-ticket"))
+            #expect(!cnHeader.contains("intl-ticket"))
+            #expect(intlHeader.contains("login_aliyunid_ticket=intl-ticket"))
+            #expect(!intlHeader.contains("cn-ticket"))
+        }
+
+        try AlibabaCodingPlanCookieImporter.withImportSessionOverrideForTesting { _, _ in
+            throw AlibabaCodingPlanSettingsError.missingCookie()
+        } operation: {
+            let cachedCN = try AlibabaCodingPlanWebFetchStrategy.resolveCookieHeader(
+                context: cnContext,
+                allowCached: true)
+            let cachedIntl = try AlibabaCodingPlanWebFetchStrategy.resolveCookieHeader(
+                context: intlContext,
+                allowCached: true)
+
+            #expect(cachedCN.contains("login_aliyunid_ticket=cn-ticket"))
+            #expect(cachedIntl.contains("login_aliyunid_ticket=intl-ticket"))
         }
     }
 }

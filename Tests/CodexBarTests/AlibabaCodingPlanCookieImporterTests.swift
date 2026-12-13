@@ -258,6 +258,50 @@ struct AlibabaCodingPlanCookieImporterTests {
         #expect(candidates.first == .safari)
         #expect(candidates.contains(.chrome) == false)
     }
+
+    @Test
+    func `filteredRecords rejects lookalike domains from primary cookie queries`() {
+        let records = [
+            BrowserCookieRecord(
+                domain: ".aliyun.com",
+                name: "login_aliyunid_ticket",
+                path: "/",
+                value: "cn-ticket",
+                expires: nil,
+                isSecure: true,
+                isHTTPOnly: true),
+            BrowserCookieRecord(
+                domain: "evilaliyun.com",
+                name: "login_aliyunid_ticket",
+                path: "/",
+                value: "evil-ticket",
+                expires: nil,
+                isSecure: true,
+                isHTTPOnly: true),
+            BrowserCookieRecord(
+                domain: "notalibabacloud.com",
+                name: "login_aliyunid_pk",
+                path: "/",
+                value: "evil-pk",
+                expires: nil,
+                isSecure: true,
+                isHTTPOnly: false),
+            BrowserCookieRecord(
+                domain: ".alibabacloud.com",
+                name: "login_aliyunid_pk",
+                path: "/",
+                value: "intl-pk",
+                expires: nil,
+                isSecure: true,
+                isHTTPOnly: false),
+        ]
+
+        let filtered = AliyunOneConsoleCookieImporter.filteredRecords(
+            records,
+            domains: ["aliyun.com", "alibabacloud.com"])
+
+        #expect(filtered.map(\.value) == ["cn-ticket", "intl-pk"])
+    }
 }
 
 #else

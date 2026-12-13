@@ -101,7 +101,9 @@ public enum AliyunOneConsoleCookieImporter {
                     }
                 }
                 for source in sources where !source.records.isEmpty {
-                    let httpCookies = BrowserCookieClient.makeHTTPCookies(source.records, origin: query.origin)
+                    let matchingRecords = Self.filteredRecords(source.records, domains: domains)
+                    guard !matchingRecords.isEmpty else { continue }
+                    let httpCookies = BrowserCookieClient.makeHTTPCookies(matchingRecords, origin: query.origin)
                     if isAuthenticatedSession(httpCookies) {
                         log("Found \(httpCookies.count) \(sessionLabel) cookies in \(source.label)")
                         return SessionInfo(cookies: httpCookies, sourceLabel: source.label)
@@ -196,6 +198,13 @@ public enum AliyunOneConsoleCookieImporter {
         importOrder: BrowserCookieImportOrder) -> [Browser]
     {
         importOrder.cookieImportCandidates(using: browserDetection)
+    }
+
+    static func filteredRecords(
+        _ records: [BrowserCookieRecord],
+        domains: [String]) -> [BrowserCookieRecord]
+    {
+        records.filter { self.matchesCookieDomain($0.domain, patterns: domains) }
     }
 
     public static func matchesCookieDomain(_ domain: String, patterns: [String]) -> Bool {
