@@ -16,6 +16,15 @@ struct FactoryProviderDescriptorTests {
 
 struct FactoryStatusSnapshotTests {
     @Test
+    func `unused feature configs retain their keys and encode as null`() throws {
+        let data = Data(#"{"configs":{"nested":{"list":[1,true]},"flag":false,"empty":null}}"#.utf8)
+        let flags = try JSONDecoder().decode(FactoryFeatureFlags.self, from: data)
+        let encoded = try JSONEncoder().encode(flags)
+        let json = try #require(try JSONSerialization.jsonObject(with: encoded) as? [String: [String: NSNull]])
+        #expect(json["configs"]?.keys.sorted() == ["empty", "flag", "nested"])
+    }
+
+    @Test
     func `maps usage snapshot windows and login method`() {
         let periodEnd = Date(timeIntervalSince1970: 1_738_368_000) // Feb 1, 2025
         let snapshot = FactoryStatusSnapshot(
