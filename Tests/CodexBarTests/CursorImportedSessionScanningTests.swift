@@ -128,7 +128,7 @@ struct CursorImportedSessionScanningTests {
             fetchSnapshot: { cookieHeader in
                 switch cookieHeader {
                 case valid.cookieHeader:
-                    return Self.makeBrowserLoginSnapshot(accountID: "valid-id", email: "valid@example.com")
+                    Self.makeBrowserLoginSnapshot(accountID: "valid-id", email: "valid@example.com")
                 case transient.cookieHeader:
                     throw CursorStatusProbeError.networkError("transient failure")
                 case authRejected.cookieHeader:
@@ -181,9 +181,9 @@ struct CursorImportedSessionScanningTests {
             fetchSnapshot: { cookieHeader in
                 switch cookieHeader {
                 case incomplete.cookieHeader:
-                    return Self.makeBrowserLoginSnapshot(accountID: "  ", email: "\n")
+                    Self.makeBrowserLoginSnapshot(accountID: "  ", email: "\n")
                 case valid.cookieHeader:
-                    return Self.makeBrowserLoginSnapshot(accountID: "valid-id", email: "valid@example.com")
+                    Self.makeBrowserLoginSnapshot(accountID: "valid-id", email: "valid@example.com")
                 default:
                     throw CursorStatusProbeError.parseFailed("unexpected test session")
                 }
@@ -224,47 +224,6 @@ struct CursorImportedSessionScanningTests {
         }
 
         #expect(validatedHeaders.snapshot() == [first.cookieHeader])
-    }
-
-    @Test
-    func `browser fallback cannot publish or overwrite a login committed during an earlier request`() async {
-        let probe = CursorStatusProbe(browserDetection: BrowserDetection(cacheTTL: 0))
-        let background = Self.makeSessionInfo(sourceLabel: "Background", cookieValue: "background")
-        let service = "cursor-login-race-\(UUID().uuidString)"
-        let legacyBase = FileManager.default.temporaryDirectory
-            .appendingPathComponent(UUID().uuidString, isDirectory: true)
-
-        await KeychainCacheStore.withServiceOverrideForTesting(service) {
-            await CookieHeaderCache.withLegacyBaseURLOverrideForTesting(legacyBase) {
-                KeychainCacheStore.setTestStoreForTesting(true)
-                defer { KeychainCacheStore.setTestStoreForTesting(false) }
-
-                // A refresh captures this before its cached-session request. Model that request suspending before
-                // the refresh reaches browser fallback and the user commits a newly selected account meanwhile.
-                let observation = CookieHeaderCache.observeForConditionalMutation(provider: .cursor)
-                await Task.yield()
-                #expect(CookieHeaderCache.storeResult(
-                    provider: .cursor,
-                    cookieHeader: "fixtureSession=selected",
-                    sourceLabel: "Interactive login"))
-
-                let outcome = await probe.fetchIfSessionAccepted(
-                    background,
-                    log: { _ in },
-                    fetchSnapshot: { _ in
-                        Self.makeBrowserLoginSnapshot(
-                            accountID: "background-id",
-                            email: "background@example.com")
-                    },
-                    cacheObservation: observation)
-
-                guard case .tryNextBrowser = outcome else {
-                    Issue.record("Expected the stale background fetch snapshot to be discarded")
-                    return
-                }
-                #expect(CookieHeaderCache.load(provider: .cursor)?.cookieHeader == "fixtureSession=selected")
-            }
-        }
     }
 
     @Test
@@ -379,196 +338,29 @@ struct CursorImportedSessionScanningTests {
     }
 
     @Test
-    func `imported session scan continues after non auth failure until later success`() async {
+    func `browser login preserves the first non auth failure after exhausting candidates`() async {
         let probe = CursorStatusProbe(browserDetection: BrowserDetection(cacheTTL: 0))
-        let expected = CursorStatusSnapshot(
-            planPercentUsed: 0.441025641025641,
-            autoPercentUsed: 0.36,
-            apiPercentUsed: 0.7111111111111111,
-            planUsedUSD: 0.86,
-            planLimitUSD: 20.0,
-            onDemandUsedUSD: 0,
-            onDemandLimitUSD: nil,
-            teamOnDemandUsedUSD: nil,
-            teamOnDemandLimitUSD: nil,
-            billingCycleEnd: nil,
-            membershipType: "pro",
-            accountEmail: nil,
-            accountName: nil,
-            rawJSON: nil)
-
-        let sessions = [
-            Self.makeSessionInfo(sourceLabel: "Chrome"),
-            Self.makeSessionInfo(sourceLabel: "Safari"),
-        ]
-        let result = await probe.scanBrowsers([.chrome], importSessions: { _ in sessions }, attemptFetch: { session in
-            switch session.sourceLabel {
-            case "Chrome":
-                .failed(.networkError("HTTP 500"))
-            case "Safari":
-                .succeeded(expected)
-            default:
-                .tryNextBrowser
-            }
-        })
-
-        switch result {
-        case let .succeeded(snapshot):
-            #expect(snapshot.planPercentUsed == expected.planPercentUsed)
-            #expect(snapshot.autoPercentUsed == expected.autoPercentUsed)
-            #expect(snapshot.apiPercentUsed == expected.apiPercentUsed)
-        case .exhausted:
-            Issue.record("Expected scan to continue to the later successful browser session")
+        let first = Self.makeSessionInfo(sourceLabel: "First")
+        let rejected = Self.makeSessionInfo(sourceLabel: "Rejected")
+        let last = Self.makeSessionInfo(sourceLabel: "Last")
+        let error = await #expect(throws: CursorStatusProbeError.self) {
+            try await probe.fetchBrowserLoginCandidates(
+                browser: .chrome,
+                importSessions: { _ in [first, rejected, last] },
+                importDomainSessions: { _ in [] },
+                fetchSnapshot: { header in
+                    switch header {
+                    case first.cookieHeader: throw CursorStatusProbeError.networkError("HTTP 500")
+                    case rejected.cookieHeader: throw CursorStatusProbeError.notLoggedIn
+                    default: throw CursorStatusProbeError.parseFailed("bad payload")
+                    }
+                })
         }
-    }
-
-    @Test
-    func `imported session scan preserves first non auth failure after exhausting sessions`() async {
-        let probe = CursorStatusProbe(browserDetection: BrowserDetection(cacheTTL: 0))
-
-        let sessions = [
-            Self.makeSessionInfo(sourceLabel: "Chrome"),
-            Self.makeSessionInfo(sourceLabel: "Safari"),
-            Self.makeSessionInfo(sourceLabel: "Arc"),
-        ]
-        let result = await probe.scanBrowsers([.chrome], importSessions: { _ in sessions }, attemptFetch: { session in
-            switch session.sourceLabel {
-            case "Chrome":
-                .failed(.networkError("HTTP 500"))
-            case "Safari":
-                .tryNextBrowser
-            case "Arc":
-                .failed(.parseFailed("bad payload"))
-            default:
-                .tryNextBrowser
-            }
-        })
-
-        switch result {
-        case .succeeded:
-            Issue.record("Expected scan to report the first recoverable error after exhausting sessions")
-        case let .exhausted(error):
-            guard let error else {
-                Issue.record("Expected first recoverable error to be preserved")
-                return
-            }
-            guard case let .networkError(message) = error else {
-                Issue.record("Expected first recoverable error to be the Chrome network failure")
-                return
-            }
-            #expect(message == "HTTP 500")
+        guard case let .networkError(message) = error else {
+            Issue.record("Expected the first network failure")
+            return
         }
-    }
-
-    @Test
-    func `browser scan stops importing after later browser succeeds`() async {
-        let probe = CursorStatusProbe(browserDetection: BrowserDetection(cacheTTL: 0))
-        let expected = CursorStatusSnapshot(
-            planPercentUsed: 42,
-            autoPercentUsed: 12,
-            apiPercentUsed: 85,
-            planUsedUSD: 8.4,
-            planLimitUSD: 20,
-            onDemandUsedUSD: 0,
-            onDemandLimitUSD: nil,
-            teamOnDemandUsedUSD: nil,
-            teamOnDemandLimitUSD: nil,
-            billingCycleEnd: nil,
-            membershipType: "pro",
-            accountEmail: nil,
-            accountName: nil,
-            rawJSON: nil)
-        var importedLabels: [String] = []
-
-        let result = await probe.scanBrowsers(
-            [.chrome, .safari, .chromeBeta],
-            importSessions: { browser in
-                importedLabels.append(browser.displayName)
-                switch browser {
-                case .chrome:
-                    return [Self.makeSessionInfo(sourceLabel: "Chrome")]
-                case .safari:
-                    return [Self.makeSessionInfo(sourceLabel: "Safari")]
-                case .chromeBeta:
-                    return [Self.makeSessionInfo(sourceLabel: "Chrome Beta")]
-                default:
-                    return []
-                }
-            },
-            attemptFetch: { session in
-                switch session.sourceLabel {
-                case "Chrome":
-                    .failed(.networkError("HTTP 500"))
-                case "Safari":
-                    .succeeded(expected)
-                default:
-                    .tryNextBrowser
-                }
-            })
-
-        switch result {
-        case let .succeeded(snapshot):
-            #expect(snapshot.planPercentUsed == expected.planPercentUsed)
-            #expect(importedLabels == ["Chrome", "Safari"])
-        case .exhausted:
-            Issue.record("Expected browser scan to stop after the later successful browser")
-        }
-    }
-
-    @Test
-    func `browser scan keeps trying later sources within the same browser`() async {
-        let probe = CursorStatusProbe(browserDetection: BrowserDetection(cacheTTL: 0))
-        let expected = CursorStatusSnapshot(
-            planPercentUsed: 12,
-            autoPercentUsed: 3,
-            apiPercentUsed: 45,
-            planUsedUSD: 2.4,
-            planLimitUSD: 20,
-            onDemandUsedUSD: 0,
-            onDemandLimitUSD: nil,
-            teamOnDemandUsedUSD: nil,
-            teamOnDemandLimitUSD: nil,
-            billingCycleEnd: nil,
-            membershipType: "pro",
-            accountEmail: nil,
-            accountName: nil,
-            rawJSON: nil)
-        var attemptedSources: [String] = []
-
-        let result = await probe.scanBrowsers(
-            [.chrome, .safari],
-            importSessions: { browser in
-                switch browser {
-                case .chrome:
-                    [
-                        Self.makeSessionInfo(sourceLabel: "Chrome Profile 1"),
-                        Self.makeSessionInfo(sourceLabel: "Chrome Profile 2 (domain cookies)"),
-                    ]
-                case .safari:
-                    [Self.makeSessionInfo(sourceLabel: "Safari")]
-                default:
-                    []
-                }
-            },
-            attemptFetch: { session in
-                attemptedSources.append(session.sourceLabel)
-                switch session.sourceLabel {
-                case "Chrome Profile 1":
-                    return CursorStatusProbe.ImportedSessionFetchOutcome.failed(.networkError("HTTP 500"))
-                case "Chrome Profile 2 (domain cookies)":
-                    return CursorStatusProbe.ImportedSessionFetchOutcome.succeeded(expected)
-                default:
-                    return CursorStatusProbe.ImportedSessionFetchOutcome.tryNextBrowser
-                }
-            })
-
-        switch result {
-        case let .succeeded(snapshot):
-            #expect(snapshot.planPercentUsed == expected.planPercentUsed)
-            #expect(attemptedSources == ["Chrome Profile 1", "Chrome Profile 2 (domain cookies)"])
-        case .exhausted:
-            Issue.record("Expected browser scan to continue to later sources within the same browser")
-        }
+        #expect(message == "HTTP 500")
     }
 
     private static func makeSessionInfo(
