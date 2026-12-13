@@ -8,7 +8,7 @@ import Testing
 struct UsageStoreSpendDashboardCodexCostCatchUpCompletionTests {
     @Test
     func `confirmed completion retires an automatic worker during its scheduled sleep`() async throws {
-        let fixture = try DashboardCatchUpCompletionFixture()
+        let fixture = try DashboardCatchUpCompletionFixture(sleep: .init(releaseTimeout: nil))
         defer { fixture.close() }
         try await fixture.start()
         let original = try #require(fixture.store.spendDashboardCodexCostCatchUpTask)
@@ -16,9 +16,8 @@ struct UsageStoreSpendDashboardCodexCostCatchUpCompletionTests {
         fixture.completeAllAccounts()
 
         fixture.store.synchronizeSpendDashboardCodexCostCatchUp(accounts: fixture.accounts)
-        try? await SpendDashboardStateWait.until(timeout: .seconds(2)) {
-            fixture.store.spendDashboardCodexCostCatchUpActivity?.phase == .complete
-        }
+        let check = try #require(fixture.store.spendDashboardCodexCostCatchUpCompletionCheckTask)
+        await check.value
 
         #expect(fixture.store.spendDashboardCodexCostCatchUpActivity?.phase == .complete)
         #expect(fixture.scanPasses == 1)
@@ -318,13 +317,14 @@ struct UsageStoreSpendDashboardCodexCostCatchUpCompletionTests {
 private final class DashboardCatchUpCompletionFixture {
     let store: UsageStore
     let accounts: [CodexSpendScanRequest]
-    let sleep = SpendDashboardPendingLoads<Void>()
+    let sleep: SpendDashboardPendingLoads<Void>
     var statuses: [String: CostUsageFetcher.CodexScanCatchUpStatus] = [:]
     var scanPasses = 0
     var statusReads = 0
     var scheduledDelay: TimeInterval?
 
-    init(accountCount: Int = 1) throws {
+    init(accountCount: Int = 1, sleep: SpendDashboardPendingLoads<Void> = .init()) throws {
+        self.sleep = sleep
         self.store = try UsageStoreSpendDashboardCodexCostCatchUpTests.makeStore(suite: "sleep-completion")
         self.accounts = (0..<accountCount).map {
             UsageStoreSpendDashboardCodexCostCatchUpTests.account(

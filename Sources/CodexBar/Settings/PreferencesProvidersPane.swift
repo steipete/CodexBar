@@ -61,7 +61,7 @@ struct ProvidersPane: View {
         let overview = self.provider == .codex ? self.store.codexAccountUsageOverview { accountIDs in
             Task { @MainActor in
                 await ProviderSettingsRefreshInteraction.perform {
-                    await self.store.refreshCodexAccountsForSettings(accountIDs)
+                    await self.store.refreshCodexAccounts(accountIDs)
                 }
             }
         } : nil

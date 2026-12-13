@@ -205,24 +205,22 @@ struct AdaptiveRefreshTimerTests {
         let settings = Self.makeSettingsStore(suite: "AdaptiveRefreshTimerTests-manual", frequency: .manual)
         let store = Self.makeUsageStore(settings: settings, startupBehavior: .full)
         try await Self.waitUntil { store.completedRefreshCountForTesting >= 1 }
-
-        // Manual mode never starts a timer, so nothing can push the count past the one launch refresh
-        // no matter how long we wait; a short settle window is enough to catch a regression.
-        try await Task.sleep(for: .milliseconds(300))
+        #expect(store.timerTask == nil)
         #expect(store.completedRefreshCountForTesting == 1)
     }
 
     @Test
-    func `fixed mode ticks recur at the overridden cadence`() async throws {
-        let settings = Self.makeSettingsStore(suite: "AdaptiveRefreshTimerTests-fixed", frequency: .oneMinute)
-        let store = Self.makeUsageStore(settings: settings, startupBehavior: .full)
-        store.restartTimerWithSleepOverrideForTesting(.milliseconds(20))
+    func `fixed mode ticks recur at the overridden cadence`() async {
+        let harness = FixedTimerLoopHarness()
 
-        // 1 initial launch refresh plus at least one 20ms-cadence tick; proves the loop recurs
-        // rather than sleeping once and stopping. Each refresh cycle here costs low single-digit
-        // seconds of wall time even with every provider disabled, so the timeout is generous.
-        try await Self.waitUntil(timeout: .seconds(45)) { store.completedRefreshCountForTesting >= 2 }
-        #expect(store.completedRefreshCountForTesting >= 2)
+        await UsageStore.runFixedRefreshTimer(
+            interval: .seconds(60),
+            sleepOverride: .milliseconds(20),
+            now: { await harness.now() },
+            sleep: { duration in try await harness.sleep(for: duration) },
+            refresh: { await harness.refresh() })
+
+        #expect(await harness.recordedStarts() == [.milliseconds(20), .milliseconds(40)])
     }
 
     @Test
@@ -307,8 +305,8 @@ struct AdaptiveRefreshTimerTests {
         await UsageStore.runFixedRefreshTimer(
             interval: .milliseconds(100),
             now: { await harness.now() },
-            sleep: { duration in await harness.sleep(for: duration) },
-            refresh: { await harness.refresh() })
+            sleep: { duration in try await harness.sleep(for: duration) },
+            refresh: { await harness.refresh(taking: .milliseconds(160)) })
 
         #expect(await harness.recordedStarts() == [.milliseconds(100), .milliseconds(300)])
         #expect(await harness.maximumConcurrentRefreshes() == 1)
@@ -319,131 +317,66 @@ struct AdaptiveRefreshTimerTests {
         let settings = Self.makeSettingsStore(suite: "AdaptiveRefreshTimerTests-adaptive", frequency: .adaptive)
         let store = Self.makeUsageStore(settings: settings, startupBehavior: .full)
         store.restartTimerWithSleepOverrideForTesting(.milliseconds(20))
-        try await Self.waitUntil(timeout: .seconds(45)) { store.completedRefreshCountForTesting >= 1 }
+        try await Self.waitUntil { store.completedRefreshCountForTesting >= 1 }
         let countBeforeMenuOpen = store.completedRefreshCountForTesting
 
         store.noteMenuOpened()
 
         // The loop kept looping (recomputing the decision from a fresh Input) after lastMenuOpenAt
         // changed, rather than sleeping once on a captured delay and stopping.
-        try await Self.waitUntil(timeout: .seconds(45)) { store.completedRefreshCountForTesting > countBeforeMenuOpen }
-        #expect(store.completedRefreshCountForTesting > countBeforeMenuOpen)
+        try await Self.waitUntil { store.completedRefreshCountForTesting > countBeforeMenuOpen }
     }
 
     @Test
-    func `changing frequency away from fixed cancels the pending tick without an extra refresh`() async throws {
+    func `changing frequency away from fixed cancels the pending tick`() async throws {
         let settings = Self.makeSettingsStore(suite: "AdaptiveRefreshTimerTests-cancel", frequency: .oneMinute)
         let store = Self.makeUsageStore(settings: settings, startupBehavior: .full)
-        // Deliberately much longer than anything else in this test: the assertion only needs this
-        // sleep to still be pending (uncompleted) when we switch away, not to time anything precisely.
-        store.restartTimerWithSleepOverrideForTesting(.seconds(5))
-        // Only the initial launch refresh can land this quickly; the fixed-mode timer's first tick
-        // needs the full 5s override to elapse, so it cannot have fired yet.
+        let timer = try #require(store.timerTask)
         try await Self.waitUntil { store.completedRefreshCountForTesting >= 1 }
-        let countBeforeSwitch = store.completedRefreshCountForTesting
 
+        let countBeforeSwitch = store.completedRefreshCountForTesting
         settings.refreshFrequency = .manual
 
-        // The settings-change path (outside adaptive-refresh scope) may fire its own refresh(es) for
-        // reasons unrelated to the timer under test; wait for the count to stop moving rather than
-        // assuming it fires exactly once. Windows are doubled from an earlier version that flaked once
-        // under full parallel `make test` load.
-        let countAfterSettling = try await Self.waitForStableCount(store: store, settleWindow: .milliseconds(800))
-        #expect(countAfterSettling > countBeforeSwitch)
-
-        // Settle comfortably within the 5s override window. If the old fixed-mode timer had not been
-        // canceled, its pending tick would eventually land and push the count past the settled value —
-        // but not within this window, so any further increase here indicates a real cancellation bug,
-        // not settings-change noise.
-        try await Task.sleep(for: .milliseconds(1600))
-        #expect(store.completedRefreshCountForTesting == countAfterSettling)
+        // The settings observer restarts the timer before requesting its own refresh.
+        try await Self.waitUntil { store.completedRefreshCountForTesting > countBeforeSwitch }
+        #expect(timer.isCancelled)
+        #expect(store.fixedRefreshIntervalForTesting == nil)
     }
-
-    // The test above goes through `settings.refreshFrequency = .manual`, which also triggers the
-    // settings-observer's own `refreshForSettingsChange()` — a legitimate refresh unrelated to the
-    // timer. That confound means it cannot, by itself, prove the `guard !Task.isCancelled else { return }`
-    // after each branch's sleep is load-bearing (deleting either guard still leaves this test green,
-    // since the settings-observer refresh already accounts for the "count increased" expectation).
-    // The two tests below isolate `startTimer()`'s cancel-and-replace path directly, by calling
-    // `restartTimerWithSleepOverrideForTesting` a second time at the *same* frequency — which goes
-    // straight through `startTimer()` with no settings observation involved — so no refresh is
-    // legitimately expected at all, and any extra one proves a canceled sleep still ran its body.
 
     @Test
     func `restarting the timer cancels a pending fixed tick without an extra refresh`() async throws {
         let settings = Self.makeSettingsStore(suite: "AdaptiveRefreshTimerTests-cancel-fixed", frequency: .oneMinute)
-        let store = Self.makeUsageStore(settings: settings, startupBehavior: .full)
-        store.restartTimerWithSleepOverrideForTesting(.seconds(5))
-        try await Self.waitUntil { store.completedRefreshCountForTesting >= 1 }
-        let countBeforeRestart = store.completedRefreshCountForTesting
+        let store = Self.makeUsageStore(settings: settings, startupBehavior: .testing)
+        store.restartTimerWithSleepOverrideForTesting(nil)
+        let pending = try #require(store.timerTask)
 
-        // Cancels the pending 5s sleep above and starts a fresh one, still at .oneMinute. No settings
-        // mutation, so no settings-observer refresh is expected here at all.
-        store.restartTimerWithSleepOverrideForTesting(.seconds(5))
-
-        // Neither the old (canceled) timer's tick nor the new timer's first tick can land within this
-        // window — both need the full 5s override. Any refresh here can only be the canceled sleep's
-        // body running anyway.
-        try await Task.sleep(for: .milliseconds(800))
-        #expect(store.completedRefreshCountForTesting == countBeforeRestart)
+        store.restartTimerWithSleepOverrideForTesting(nil)
+        try #require(pending.isCancelled)
+        await pending.value
+        #expect(store.completedRefreshCountForTesting == 0)
     }
 
     @Test
     func `restarting the timer cancels a pending adaptive tick without an extra refresh`() async throws {
         let settings = Self.makeSettingsStore(suite: "AdaptiveRefreshTimerTests-cancel-adaptive", frequency: .adaptive)
-        let store = Self.makeUsageStore(settings: settings, startupBehavior: .full)
-        store.restartTimerWithSleepOverrideForTesting(.seconds(5))
-        try await Self.waitUntil { store.completedRefreshCountForTesting >= 1 }
-        let countBeforeRestart = store.completedRefreshCountForTesting
+        let store = Self.makeUsageStore(settings: settings, startupBehavior: .testing)
+        store.restartTimerWithSleepOverrideForTesting(nil)
+        let pending = try #require(store.timerTask)
+        try await Self.waitUntil { store.adaptiveRefreshScheduledAt != nil }
 
-        store.restartTimerWithSleepOverrideForTesting(.seconds(5))
-
-        try await Task.sleep(for: .milliseconds(800))
-        #expect(store.completedRefreshCountForTesting == countBeforeRestart)
+        store.restartTimerWithSleepOverrideForTesting(nil)
+        try #require(pending.isCancelled)
+        await pending.value
+        #expect(store.completedRefreshCountForTesting == 0)
     }
 
-    /// Polls `condition` until it's true or `timeout` elapses, without assuming how long setup or
-    /// scheduling takes. Throws `CancellationError` (surfaced as a test failure) on timeout.
-    private static func waitUntil(
-        timeout: Duration = .seconds(30),
-        pollInterval: Duration = .milliseconds(20),
-        _ condition: () -> Bool) async throws
-    {
-        let deadline = ContinuousClock.now + timeout
-        while !condition() {
-            if ContinuousClock.now >= deadline {
-                throw CancellationError()
-            }
-            try await Task.sleep(for: pollInterval)
+    /// Count main-actor turns so unrelated work cannot use up the budget while this test is suspended.
+    private static func waitUntil(_ condition: () -> Bool) async throws {
+        for _ in 0..<1500 {
+            if condition() { return }
+            try await Task.sleep(for: .milliseconds(20))
         }
-    }
-
-    /// Polls `store.completedRefreshCountForTesting` until it stops changing for `settleWindow`,
-    /// tolerating an unknown number of in-flight refreshes (e.g. settings-change side effects
-    /// unrelated to the timer under test) before returning the final, stable count.
-    private static func waitForStableCount(
-        store: UsageStore,
-        settleWindow: Duration,
-        timeout: Duration = .seconds(30),
-        pollInterval: Duration = .milliseconds(20)) async throws -> Int
-    {
-        let deadline = ContinuousClock.now + timeout
-        var lastCount = store.completedRefreshCountForTesting
-        var lastChangedAt = ContinuousClock.now
-        while true {
-            try await Task.sleep(for: pollInterval)
-            let current = store.completedRefreshCountForTesting
-            let now = ContinuousClock.now
-            if current != lastCount {
-                lastCount = current
-                lastChangedAt = now
-            } else if now - lastChangedAt >= settleWindow {
-                return lastCount
-            }
-            if now >= deadline {
-                throw CancellationError()
-            }
-        }
+        try #require(condition(), "Timer state did not advance")
     }
 
     private static func makeSettingsStore(suite: String, frequency: RefreshFrequency) -> SettingsStore {
@@ -475,6 +408,7 @@ struct AdaptiveRefreshTimerTests {
 private actor FixedTimerLoopHarness {
     private let origin = ContinuousClock.now
     private var elapsed = Duration.zero
+    private var remainingSleeps = 2
     private var starts: [Duration] = []
     private var activeRefreshes = 0
     private var maximumActiveRefreshes = 0
@@ -483,21 +417,18 @@ private actor FixedTimerLoopHarness {
         self.origin + self.elapsed
     }
 
-    func sleep(for duration: Duration) {
+    func sleep(for duration: Duration) throws {
+        guard self.remainingSleeps > 0 else { throw CancellationError() }
+        self.remainingSleeps -= 1
         self.elapsed += duration
     }
 
-    func refresh() {
+    func refresh(taking duration: Duration = .zero) {
         self.activeRefreshes += 1
         self.maximumActiveRefreshes = max(self.maximumActiveRefreshes, self.activeRefreshes)
         self.starts.append(self.elapsed)
-        if self.starts.count == 1 {
-            self.elapsed += .milliseconds(160)
-        }
+        self.elapsed += duration
         self.activeRefreshes -= 1
-        if self.starts.count == 2 {
-            withUnsafeCurrentTask { $0?.cancel() }
-        }
     }
 
     func recordedStarts() -> [Duration] {
