@@ -85,7 +85,7 @@ struct HookRuleRow: View {
                 }
                 .labelsHidden()
 
-                Picker(L("hooks_provider"), selection: self.providerBinding) {
+                Picker(L("hooks_provider"), selection: self.$rule.provider) {
                     Text(L("hooks_any_provider")).tag(String?.none)
                     ForEach(UsageProvider.allCases, id: \.self) { provider in
                         Text(ProviderDescriptorRegistry.descriptor(for: provider).metadata.displayName)
@@ -181,10 +181,6 @@ struct HookRuleRow: View {
                 self.argumentRows = arguments.map(ArgumentRow.init(value:))
             }
         }
-    }
-
-    private var providerBinding: Binding<String?> {
-        Binding(get: { self.rule.provider }, set: { self.rule.provider = $0 })
     }
 
     /// Threshold stored as a 0...1 fraction, edited as a 0...100 percentage.

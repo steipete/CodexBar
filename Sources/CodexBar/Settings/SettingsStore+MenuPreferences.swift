@@ -123,28 +123,13 @@ enum AgentSessionLabelStyle: String, CaseIterable {
     }
 
     func label(for session: AgentSession) -> String {
-        let project = session.projectName?.trimmingCharacters(in: .whitespacesAndNewlines)
-        let descriptive = session.sessionName?.trimmingCharacters(in: .whitespacesAndNewlines)
-        switch self {
-        case .project:
-            return project?.nilIfEmpty ?? L("agent_session_unknown_project")
-        case .descriptive:
-            return descriptive?.nilIfEmpty ?? project?.nilIfEmpty ?? L("agent_session_unknown_project")
-        case .descriptiveAndProject:
-            guard let descriptive = descriptive?.nilIfEmpty else {
-                return project?.nilIfEmpty ?? L("agent_session_unknown_project")
-            }
-            guard let project = project?.nilIfEmpty,
-                  descriptive.caseInsensitiveCompare(project) != .orderedSame
-            else { return descriptive }
-            return "\(descriptive) · \(project)"
+        let project = SettingsStore.normalizedConfigField(session.projectName)
+        guard self != .project, let descriptive = SettingsStore.normalizedConfigField(session.sessionName) else {
+            return project ?? L("agent_session_unknown_project")
         }
-    }
-}
-
-extension String {
-    fileprivate var nilIfEmpty: String? {
-        self.isEmpty ? nil : self
+        guard self == .descriptiveAndProject, let project,
+              descriptive.caseInsensitiveCompare(project) != .orderedSame else { return descriptive }
+        return "\(descriptive) · \(project)"
     }
 }
 
@@ -157,15 +142,9 @@ extension SettingsStore {
             return self.menuBarHidesCritters ? .bars : .critters
         }
         set {
-            switch newValue {
-            case .critters:
-                self.menuBarShowsBrandIconWithPercent = false
-                self.menuBarHidesCritters = false
-            case .bars:
-                self.menuBarShowsBrandIconWithPercent = false
-                self.menuBarHidesCritters = true
-            case .iconAndPercent:
-                self.menuBarShowsBrandIconWithPercent = true
+            self.menuBarShowsBrandIconWithPercent = newValue == .iconAndPercent
+            if newValue != .iconAndPercent {
+                self.menuBarHidesCritters = newValue == .bars
             }
         }
     }
@@ -288,8 +267,8 @@ extension SettingsStore {
     }
 
     func menuBarMetricSupportsExtraUsage(for provider: UsageProvider, snapshot: UsageSnapshot?) -> Bool {
-        guard self.menuBarMetricSupportsExtraUsage(for: provider) else { return false }
-        guard let cost = snapshot?.providerCost else { return false }
+        guard self.menuBarMetricSupportsExtraUsage(for: provider),
+              let cost = snapshot?.providerCost else { return false }
         return cost.limit > 0
     }
 

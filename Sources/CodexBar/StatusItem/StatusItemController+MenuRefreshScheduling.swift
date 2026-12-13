@@ -3,8 +3,6 @@ import CodexBarCore
 import QuartzCore
 
 extension StatusItemController {
-    private static let providerSwitcherMenuRebuildDebounceNanoseconds: UInt64 = 0
-
     private struct ScheduledOpenMenuRebuild {
         let provider: UsageProvider?
         let shouldCloseHostedSubviewMenus: Bool
@@ -13,7 +11,7 @@ extension StatusItemController {
 
     func didMenuAdjunctReadinessChange() -> Bool {
         let signature = self.menuAdjunctReadinessSignature()
-        defer { self.recordMenuAdjunctReadinessBaseline(signature) }
+        defer { self.lastMenuAdjunctReadinessSignature = signature }
         return signature != self.lastMenuAdjunctReadinessSignature
     }
 
@@ -28,7 +26,7 @@ extension StatusItemController {
     /// content during an in-flight refresh — that would record live store data while the visible menu
     /// still shows older content and mask the refresh-completion update.
     func resyncMenuAdjunctReadinessBaseline() {
-        self.recordMenuAdjunctReadinessBaseline(self.menuAdjunctReadinessSignature())
+        self.lastMenuAdjunctReadinessSignature = self.menuAdjunctReadinessSignature()
     }
 
     /// Resyncs a root-menu baseline after open and handles the narrow race where a store change
@@ -47,39 +45,14 @@ extension StatusItemController {
         let menuRenderedCurrentSignature =
             self.menuSession.renderedVersion(for: menuKey) == self.menuSession.contentVersion &&
             self.menuReadinessSignatures[menuKey] == signature
-        guard signature != self.lastMenuAdjunctReadinessSignature else {
-            guard menuWasFreshBeforeOpen, !menuRenderedCurrentSignature else {
-                self.lastMenuAdjunctReadinessBaselineVersion = self.menuSession.contentVersion
-                return
-            }
+        if menuWasFreshBeforeOpen, !menuRenderedCurrentSignature {
             guard !self.isMenuDataRefreshInFlight else { return }
             self.invalidateMenus()
             self.populateMenu(menu, provider: provider)
             self.markMenuFresh(menu)
             self.rememberRootOpenHandledMenuObservation(signature: signature)
-            self.recordMenuAdjunctReadinessBaseline(signature)
-            return
         }
-
-        if menuWasFreshBeforeOpen {
-            if self.isMenuDataRefreshInFlight, !menuRenderedCurrentSignature {
-                return
-            }
-            if menuRenderedCurrentSignature {
-                self.recordMenuAdjunctReadinessBaseline(signature)
-                return
-            }
-            self.invalidateMenus()
-            self.populateMenu(menu, provider: provider)
-            self.markMenuFresh(menu)
-            self.rememberRootOpenHandledMenuObservation(signature: signature)
-        }
-        self.recordMenuAdjunctReadinessBaseline(signature)
-    }
-
-    private func recordMenuAdjunctReadinessBaseline(_ signature: String) {
         self.lastMenuAdjunctReadinessSignature = signature
-        self.lastMenuAdjunctReadinessBaselineVersion = self.menuSession.contentVersion
     }
 
     private func rememberRootOpenHandledMenuObservation(signature: String) {
@@ -100,7 +73,7 @@ extension StatusItemController {
             return false
         }
         self.rootOpenHandledMenuObservationSignature = nil
-        self.recordMenuAdjunctReadinessBaseline(signature)
+        self.lastMenuAdjunctReadinessSignature = signature
         return true
     }
 
@@ -228,30 +201,18 @@ extension StatusItemController {
         self.providerSwitcherUpdateToken &+= 1
         let updateToken = self.providerSwitcherUpdateToken
         #if DEBUG
-        let debounceNanoseconds = self._test_providerSwitcherMenuRebuildDebounceNanoseconds ?? (
-            self._test_openMenuRebuildObserver == nil ? Self.providerSwitcherMenuRebuildDebounceNanoseconds : 0)
+        let debounceNanoseconds = self._test_providerSwitcherMenuRebuildDebounceNanoseconds ?? 0
         #else
-        let debounceNanoseconds = Self.providerSwitcherMenuRebuildDebounceNanoseconds
+        let debounceNanoseconds: UInt64 = 0
         #endif
-        if debounceNanoseconds == 0, !self.usesTaskSchedulerForTesting {
-            self.scheduleTrackingMenuRebuildIfStillVisible(
-                menu,
-                provider: provider,
-                closeHostedSubviewMenusBeforeRebuild: true)
-            { [weak self] in
-                guard let self else { return false }
-                return self.providerSwitcherUpdateToken == updateToken
-            }
-            return
-        }
         self.scheduleOpenMenuRebuildIfStillVisible(
             menu,
             provider: provider,
             closeHostedSubviewMenusBeforeRebuild: true,
+            duringTracking: true,
             debounceNanoseconds: debounceNanoseconds)
         { [weak self] in
-            guard let self else { return false }
-            return self.providerSwitcherUpdateToken == updateToken
+            self?.providerSwitcherUpdateToken == updateToken
         }
     }
 
@@ -360,8 +321,7 @@ extension StatusItemController {
                 self.openMenuRebuildsClosingHostedSubviewMenus.remove(key)
             }
         }
-        guard self.openMenus[key] != nil else { return }
-        guard request.beforeRebuild?() ?? true else { return }
+        guard self.openMenus[key] != nil, request.beforeRebuild?() ?? true else { return }
         if request.shouldCloseHostedSubviewMenus {
             self.closeHostedSubviewMenusForParentSwitch()
         }

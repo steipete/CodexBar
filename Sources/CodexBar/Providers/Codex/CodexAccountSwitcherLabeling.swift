@@ -16,8 +16,12 @@ enum CodexAccountSwitcherLabeling {
         return ordinals
     }
 
-    static func labels(for accounts: [CodexVisibleAccount], hidePersonalInfo: Bool) -> [String: String] {
-        let ordinals = self.ordinals(for: accounts)
+    static func labels(
+        for accounts: [CodexVisibleAccount],
+        ordinals: [String: Int]? = nil,
+        hidePersonalInfo: Bool) -> [String: String]
+    {
+        let ordinals = ordinals ?? (hidePersonalInfo ? self.ordinals(for: accounts) : [:])
         return accounts.reduce(into: [:]) { labels, account in
             labels[account.id] = self.label(
                 for: account, ordinal: ordinals[account.id], hidePersonalInfo: hidePersonalInfo)

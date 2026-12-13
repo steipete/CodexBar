@@ -22,9 +22,7 @@ extension UsageStore {
             source: self.settings.codexResolvedActiveSource,
             preferCurrentSnapshot: true,
             allowLastKnownLiveFallback: true)
-        let activeSourceEmail = self.codexAccountScopedRefreshEmail(
-            preferCurrentSnapshot: true,
-            allowLastKnownLiveFallback: true)
+        let activeSourceEmail = self.codexAccountScopedRefreshEmail()
         let normalizedEmail = CodexIdentityResolver.normalizeEmail(
             preferredEmail ??
                 activeSourceEmail ??
@@ -123,18 +121,18 @@ extension UsageStore {
     {
         let email = snapshot.runtimeEmail(for: account)
         let remoteIdentity = snapshot.managedRemoteIdentity(for: account)
-        var keys = [CodexIdentityMatcher.selectionKey(
+        var keys: Set<String> = [CodexIdentityMatcher.selectionKey(
             for: remoteIdentity,
             fallbackEmail: email)]
         let runtimeIdentity = snapshot.runtimeIdentity(for: account)
         if runtimeIdentity != .unresolved,
            !CodexIdentityMatcher.matches(runtimeIdentity, remoteIdentity)
         {
-            keys.append(CodexIdentityMatcher.selectionKey(
+            keys.insert(CodexIdentityMatcher.selectionKey(
                 for: runtimeIdentity,
                 fallbackEmail: email))
         }
-        return Set(keys)
+        return keys
     }
 
     private func codexVisibleAccountsHaveAdjacentMultiAccountVeto(normalizedEmail: String? = nil) -> Bool {

@@ -149,22 +149,16 @@ final class ManualRefreshViewportMovementTracker: NSObject {
             if let baselineGeometry = self.baselineGeometry {
                 let pendingMovement = self.pendingOriginRange?.exceeds(1) == true
                 switch StatusItemController.menuViewportGeometryTransition(from: baselineGeometry, to: current) {
-                case .unchanged:
-                    if pendingMovement {
-                        if self.consumePostLayoutTopCorrectionIfNeeded(current) {
-                            self.baselineGeometry = current
-                        } else {
-                            self.observedMovement = true
-                        }
-                    }
-                // Otherwise keep the original baseline so fractional scroll deltas accumulate.
+                case .unchanged where !pendingMovement:
+                    // Keep the original baseline so fractional scroll deltas accumulate.
+                    break
                 case .layout:
                     self.baselineGeometry = current
                     // AppKit can publish the new document frame one run-loop pass before its
                     // automatic reset to the menu's top. Only that no-op restore target is safe
                     // to absorb; an arbitrary next origin is newer user movement.
                     self.permitsPostLayoutTopCorrection = !pendingMovement
-                case .movement:
+                case .movement, .unchanged:
                     if self.consumePostLayoutTopCorrectionIfNeeded(current) {
                         self.baselineGeometry = current
                     } else {
