@@ -86,7 +86,7 @@ struct CodexSpendControlsMonthlyUsageTests {
     }
 
     private func decodeMonthlyUsage(_ json: String) throws -> CodexSpendControlsMonthlyUsageResponse {
-        try CodexOAuthUsageFetcher._decodeSpendControlsMonthlyUsageResponseForTesting(Data(json.utf8))
+        try JSONDecoder().decode(CodexSpendControlsMonthlyUsageResponse.self, from: Data(json.utf8))
     }
 
     private func decodeWorkspaceBalance(_ json: String) throws -> CodexWorkspaceRemainingBalanceResponse {
@@ -310,7 +310,7 @@ struct CodexSpendControlsMonthlyUsageTests {
             credentials: self.makeCredentials())
         let payload = try self.decodeMonthlyUsage(self.monthlyUsageJSON())
 
-        let enriched = try await CodexOAuthFetchStrategy._applySpendControlsMonthlyLimitForTesting(
+        let enriched = try await CodexOAuthFetchStrategy.applyingSpendControlsMonthlyLimit(
             original,
             usage: usage,
             credentials: self.makeCredentials(),
@@ -340,7 +340,7 @@ struct CodexSpendControlsMonthlyUsageTests {
             credentials: self.makeCredentials())
         let payload = try self.decodeMonthlyUsage(self.monthlyUsageJSON())
 
-        let enriched = try await CodexOAuthFetchStrategy._applySpendControlsMonthlyLimitForTesting(
+        let enriched = try await CodexOAuthFetchStrategy.applyingSpendControlsMonthlyLimit(
             original,
             usage: usage,
             credentials: self.makeCredentials(accountId: "credential-account"),
@@ -370,7 +370,7 @@ struct CodexSpendControlsMonthlyUsageTests {
             credentials: self.makeCredentials())
         let payload = try self.decodeWorkspaceBalance(#"{"balance":"1234"}"#)
 
-        let enriched = try await CodexOAuthFetchStrategy._applyWorkspaceRemainingBalanceForTesting(
+        let enriched = try await CodexOAuthFetchStrategy.applyingWorkspaceRemainingBalance(
             original,
             usage: usage,
             credentials: self.makeCredentials(accountId: "credential-account"),
@@ -393,7 +393,7 @@ struct CodexSpendControlsMonthlyUsageTests {
             Data(usageJSON.utf8),
             credentials: self.makeCredentials())
 
-        let result = try await CodexOAuthFetchStrategy._applySpendControlsMonthlyLimitForTesting(
+        let result = try await CodexOAuthFetchStrategy.applyingSpendControlsMonthlyLimit(
             original,
             usage: usage,
             credentials: self.makeCredentials(accountId: "credential-account"),
@@ -418,7 +418,7 @@ struct CodexSpendControlsMonthlyUsageTests {
             credentials: self.makeCredentials())
 
         let invocations = InvocationCounter()
-        let result = try await CodexOAuthFetchStrategy._applySpendControlsMonthlyLimitForTesting(
+        let result = try await CodexOAuthFetchStrategy.applyingSpendControlsMonthlyLimit(
             original,
             usage: usage,
             credentials: self.makeCredentials(),
@@ -442,7 +442,7 @@ struct CodexSpendControlsMonthlyUsageTests {
             credentials: self.makeCredentials())
         let payload = try self.decodeMonthlyUsage(self.malformedNestedLimitJSON())
 
-        let result = try await CodexOAuthFetchStrategy._applySpendControlsMonthlyLimitForTesting(
+        let result = try await CodexOAuthFetchStrategy.applyingSpendControlsMonthlyLimit(
             original,
             usage: usage,
             credentials: self.makeCredentials(accountId: "credential-account"),
@@ -463,7 +463,7 @@ struct CodexSpendControlsMonthlyUsageTests {
             credentials: self.makeCredentials())
         let payload = try self.decodeMonthlyUsage(self.malformedNestedLimitJSON(enforcementMode: "disabled"))
 
-        let result = try await CodexOAuthFetchStrategy._applySpendControlsMonthlyLimitForTesting(
+        let result = try await CodexOAuthFetchStrategy.applyingSpendControlsMonthlyLimit(
             original,
             usage: usage,
             credentials: self.makeCredentials(accountId: "credential-account"),
@@ -484,7 +484,7 @@ struct CodexSpendControlsMonthlyUsageTests {
             credentials: self.makeCredentials())
         let payload = try self.decodeMonthlyUsage(self.monthlyUsageJSON(usage: #"{"amount":12}"#))
 
-        let result = try await CodexOAuthFetchStrategy._applySpendControlsMonthlyLimitForTesting(
+        let result = try await CodexOAuthFetchStrategy.applyingSpendControlsMonthlyLimit(
             original,
             usage: usage,
             credentials: self.makeCredentials(accountId: "credential-account"),
@@ -504,7 +504,7 @@ struct CodexSpendControlsMonthlyUsageTests {
             credentials: self.makeCredentials())
         let payload = try self.decodeMonthlyUsage(#"{"current_month_usage":{"amount":12}}"#)
 
-        let result = try await CodexOAuthFetchStrategy._applySpendControlsMonthlyLimitForTesting(
+        let result = try await CodexOAuthFetchStrategy.applyingSpendControlsMonthlyLimit(
             original,
             usage: usage,
             credentials: self.makeCredentials(accountId: "credential-account"),
@@ -525,7 +525,7 @@ struct CodexSpendControlsMonthlyUsageTests {
             credentials: self.makeCredentials())
         let payload = try self.decodeMonthlyUsage(self.monthlyUsageJSON(enforcementMode: "disabled"))
 
-        let result = try await CodexOAuthFetchStrategy._applySpendControlsMonthlyLimitForTesting(
+        let result = try await CodexOAuthFetchStrategy.applyingSpendControlsMonthlyLimit(
             original,
             usage: usage,
             credentials: self.makeCredentials(accountId: "credential-account"),
@@ -546,7 +546,7 @@ struct CodexSpendControlsMonthlyUsageTests {
             credentials: self.makeCredentials())
 
         await #expect(throws: CancellationError.self) {
-            try await CodexOAuthFetchStrategy._applySpendControlsMonthlyLimitForTesting(
+            try await CodexOAuthFetchStrategy.applyingSpendControlsMonthlyLimit(
                 original,
                 usage: usage,
                 credentials: self.makeCredentials(accountId: "credential-account"),
@@ -571,13 +571,13 @@ struct CodexSpendControlsMonthlyUsageTests {
             return payload
         }
 
-        _ = try await CodexOAuthFetchStrategy._applySpendControlsMonthlyLimitForTesting(
+        _ = try await CodexOAuthFetchStrategy.applyingSpendControlsMonthlyLimit(
             original,
             usage: consumer,
             credentials: self.makeCredentials(accountId: "account"),
             context: self.makeContext(),
             fetcher: fetcher)
-        _ = try await CodexOAuthFetchStrategy._applySpendControlsMonthlyLimitForTesting(
+        _ = try await CodexOAuthFetchStrategy.applyingSpendControlsMonthlyLimit(
             original,
             usage: education,
             credentials: self.makeCredentials(accountId: "account"),
@@ -589,10 +589,10 @@ struct CodexSpendControlsMonthlyUsageTests {
 
     @Test
     func `O auth monthly endpoint URL requires backend api base`() {
-        let defaultURL = CodexOAuthUsageFetcher._resolveSpendControlsMonthlyUsageURLForTesting(
+        let defaultURL = CodexOAuthUsageFetcher.resolveSpendControlsMonthlyUsageURL(
             configContents: #"chatgpt_base_url = "https://chatgpt.com/backend-api""#,
             accountId: "acct-123")
-        let customURL = CodexOAuthUsageFetcher._resolveSpendControlsMonthlyUsageURLForTesting(
+        let customURL = CodexOAuthUsageFetcher.resolveSpendControlsMonthlyUsageURL(
             configContents: #"chatgpt_base_url = "https://example.com/api/codex""#,
             accountId: "acct-123")
 

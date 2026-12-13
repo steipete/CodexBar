@@ -161,7 +161,7 @@ struct CodexWorkspaceBalanceTests {
             hasCredits: scenario != "unavailable",
             unlimited: scenario == "unlimited",
             balance: scenario == "known balance" ? "14" : scenario == "known zero" ? "0" : "null")
-        let result = try await CodexOAuthFetchStrategy._applyWorkspaceRemainingBalanceForTesting(
+        let result = try await CodexOAuthFetchStrategy.applyingWorkspaceRemainingBalance(
             fixture.result,
             usage: fixture.usage,
             credentials: self.makeCredentials(),
@@ -180,7 +180,7 @@ struct CodexWorkspaceBalanceTests {
     {
         let fixture = try self.makeFixture(accountId: credentialAccount == "credential-account" ? nil : "usage-account")
         let payload = try self.decodeBalance(#"{"balance":1234}"#)
-        let result = try await CodexOAuthFetchStrategy._applyWorkspaceRemainingBalanceForTesting(
+        let result = try await CodexOAuthFetchStrategy.applyingWorkspaceRemainingBalance(
             fixture.result,
             usage: fixture.usage,
             credentials: self.makeCredentials(accountId: credentialAccount),
@@ -202,7 +202,7 @@ struct CodexWorkspaceBalanceTests {
     @Test
     func `workspace enrichment rejects conflicting credential and response accounts`() async throws {
         let fixture = try self.makeFixture(accountId: "response-workspace")
-        let result = try await CodexOAuthFetchStrategy._applyWorkspaceRemainingBalanceForTesting(
+        let result = try await CodexOAuthFetchStrategy.applyingWorkspaceRemainingBalance(
             fixture.result,
             usage: fixture.usage,
             credentials: self.makeCredentials(accountId: "different-workspace"),
@@ -227,7 +227,7 @@ struct CodexWorkspaceBalanceTests {
                 headerFields: nil))
             return (Data(#"{"error":"fixture failure"}"#.utf8), response)
         }
-        let result = try await CodexOAuthFetchStrategy._applyWorkspaceRemainingBalanceForTesting(
+        let result = try await CodexOAuthFetchStrategy.applyingWorkspaceRemainingBalance(
             fixture.result,
             usage: fixture.usage,
             credentials: self.makeCredentials(),
@@ -247,7 +247,7 @@ struct CodexWorkspaceBalanceTests {
     @Test
     func `workspace network failure retains the usable OAuth result`() async throws {
         let fixture = try self.makeFixture()
-        let result = try await CodexOAuthFetchStrategy._applyWorkspaceRemainingBalanceForTesting(
+        let result = try await CodexOAuthFetchStrategy.applyingWorkspaceRemainingBalance(
             fixture.result,
             usage: fixture.usage,
             credentials: self.makeCredentials(),
@@ -268,7 +268,7 @@ struct CodexWorkspaceBalanceTests {
     func `missing or invalid workspace balances retain the original result`(json: String) async throws {
         let fixture = try self.makeFixture()
         let payload = try self.decodeBalance(json)
-        let result = try await CodexOAuthFetchStrategy._applyWorkspaceRemainingBalanceForTesting(
+        let result = try await CodexOAuthFetchStrategy.applyingWorkspaceRemainingBalance(
             fixture.result,
             usage: fixture.usage,
             credentials: self.makeCredentials(),
@@ -283,7 +283,7 @@ struct CodexWorkspaceBalanceTests {
         let fixture = try self.makeFixture()
 
         await #expect(throws: CancellationError.self) {
-            try await CodexOAuthFetchStrategy._applyWorkspaceRemainingBalanceForTesting(
+            try await CodexOAuthFetchStrategy.applyingWorkspaceRemainingBalance(
                 fixture.result,
                 usage: fixture.usage,
                 credentials: self.makeCredentials(),
@@ -321,7 +321,7 @@ struct CodexWorkspaceBalanceTests {
             codexMonthlyLimitEnrichmentFailed: true,
             diagnostic: "fixture diagnostic")
         let payload = try self.decodeBalance(#"{"balance":0}"#)
-        let enriched = try await CodexOAuthFetchStrategy._applyWorkspaceRemainingBalanceForTesting(
+        let enriched = try await CodexOAuthFetchStrategy.applyingWorkspaceRemainingBalance(
             original,
             usage: fixture.usage,
             credentials: self.makeCredentials(),
@@ -350,7 +350,7 @@ struct CodexWorkspaceBalanceTests {
 
     @Test
     func `workspace URL encodes reserved account characters as one path component`() {
-        let url = CodexOAuthUsageFetcher._resolveWorkspaceRemainingBalanceURLForTesting(
+        let url = CodexOAuthUsageFetcher.resolveWorkspaceRemainingBalanceURL(
             configContents: #"chatgpt_base_url = "https://chatgpt.com/backend-api""#,
             accountId: "acct/a b?#%")
 
@@ -360,13 +360,13 @@ struct CodexWorkspaceBalanceTests {
 
     @Test
     func `workspace URL respects a custom backend and rejects unsupported bases or empty accounts`() {
-        let customURL = CodexOAuthUsageFetcher._resolveWorkspaceRemainingBalanceURLForTesting(
+        let customURL = CodexOAuthUsageFetcher.resolveWorkspaceRemainingBalanceURL(
             configContents: #"chatgpt_base_url = "https://example.com/backend-api/""#,
             accountId: "fixture-account")
-        let unsupportedURL = CodexOAuthUsageFetcher._resolveWorkspaceRemainingBalanceURLForTesting(
+        let unsupportedURL = CodexOAuthUsageFetcher.resolveWorkspaceRemainingBalanceURL(
             configContents: #"chatgpt_base_url = "https://example.com/api/codex""#,
             accountId: "fixture-account")
-        let emptyAccountURL = CodexOAuthUsageFetcher._resolveWorkspaceRemainingBalanceURLForTesting(
+        let emptyAccountURL = CodexOAuthUsageFetcher.resolveWorkspaceRemainingBalanceURL(
             configContents: #"chatgpt_base_url = "https://chatgpt.com""#,
             accountId: "")
 

@@ -95,12 +95,12 @@ struct CodexPATTests {
     @Test
     func `User-Agent uses the Settings Codex version without a hardcoded fallback`() {
         #expect(
-            CodexPATUsageFetcher._normalizedCLIVersionForTesting("codex-cli 0.148.0-alpha.9")
+            CodexCLIUserAgent.normalizedCLIVersion("codex-cli 0.148.0-alpha.9")
                 == "0.148.0-alpha.9")
-        #expect(CodexPATUsageFetcher._normalizedCLIVersionForTesting("1.2.3") == "1.2.3")
-        #expect(CodexPATUsageFetcher._normalizedCLIVersionForTesting("  ") == nil)
+        #expect(CodexCLIUserAgent.normalizedCLIVersion("1.2.3") == "1.2.3")
+        #expect(CodexCLIUserAgent.normalizedCLIVersion("  ") == nil)
 
-        let userAgent = CodexPATUsageFetcher._userAgentForTesting(
+        let userAgent = CodexCLIUserAgent.make(
             cliVersion: "codex-cli 0.148.0-alpha.9")
         #expect(userAgent.hasPrefix("codex_cli_rs/0.148.0-alpha.9 ("))
         #expect(userAgent.contains("; "))
@@ -124,7 +124,7 @@ struct CodexPATTests {
             browserDetection: browserDetection,
             resolvedCLIVersion: "codex-cli 9.9.9-settings")
         #expect(
-            CodexPATFetchStrategy._resolvedCLIVersionForTesting(context: context)
+            CodexPATFetchStrategy.resolvedCLIVersion(context: context)
                 == "codex-cli 9.9.9-settings")
     }
 
@@ -273,24 +273,24 @@ struct CodexPATTests {
             .write(to: profileWithPAT.appendingPathComponent("auth.json"))
 
         #expect(
-            CodexPATFetchStrategy._credentialEnvironmentForTesting([
+            CodexPATFetchStrategy.credentialEnvironment([
                 "CODEX_HOME": failClosed, "PATH": "/usr/bin",
             ])[
                 "CODEX_HOME",
             ] == nil)
         #expect(
-            CodexPATFetchStrategy._credentialEnvironmentForTesting(["CODEX_HOME": managedHome])[
+            CodexPATFetchStrategy.credentialEnvironment(["CODEX_HOME": managedHome])[
                 "CODEX_HOME",
             ] == nil)
         #expect(
-            CodexPATFetchStrategy._credentialEnvironmentForTesting(["CODEX_HOME": profileHome.path])[
+            CodexPATFetchStrategy.credentialEnvironment(["CODEX_HOME": profileHome.path])[
                 "CODEX_HOME",
             ] == nil)
         #expect(
-            CodexPATFetchStrategy._credentialEnvironmentForTesting(["CODEX_HOME": profileWithPAT.path])[
+            CodexPATFetchStrategy.credentialEnvironment(["CODEX_HOME": profileWithPAT.path])[
                 "CODEX_HOME",
             ] == profileWithPAT.path)
-        #expect(CodexPATFetchStrategy._credentialEnvironmentForTesting([:])["CODEX_HOME"] == nil)
+        #expect(CodexPATFetchStrategy.credentialEnvironment([:])["CODEX_HOME"] == nil)
     }
 
     @Test
@@ -313,7 +313,7 @@ struct CodexPATTests {
             "HOME": ambientRoot.path,
             "CODEX_HOME": managedHome.path,
         ]
-        let resolved = CodexPATFetchStrategy._credentialEnvironmentForTesting(env)
+        let resolved = CodexPATFetchStrategy.credentialEnvironment(env)
         #expect(resolved["CODEX_HOME"] == ambientCodexHome.standardizedFileURL.path)
         #expect(try CodexOAuthCredentialsStore.loadPATResolvingScopedHome(env: env).token == "at-from-home")
     }

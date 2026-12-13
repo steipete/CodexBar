@@ -61,7 +61,7 @@ enum CodexWorkspaceAuthorityProof {
             fetcher: UsageFetcher(environment: [:]),
             claudeFetcher: ClaudeUsageFetcher(browserDetection: browser),
             browserDetection: browser)
-        let result = try await CodexOAuthFetchStrategy._applyWorkspaceRemainingBalanceForTesting(
+        let result = try await CodexOAuthFetchStrategy.applyingWorkspaceRemainingBalance(
             original,
             usage: CodexOAuthUsageFetcher._decodeUsageResponseForTesting(data),
             credentials: credentials,
