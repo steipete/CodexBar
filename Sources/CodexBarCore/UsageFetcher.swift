@@ -99,20 +99,19 @@ public struct RateWindow: Codable, Equatable, Sendable {
     }
 
     public func backfillingResetTime(from cached: RateWindow?, now: Date = .init()) -> RateWindow {
-        if self.resetsAt != nil {
+        guard self.resetsAt == nil, let cached, let cachedReset = cached.resetsAt, cachedReset > now else {
             return self
         }
-        guard let cachedReset = cached?.resetsAt, cachedReset > now else { return self }
         let windowMinutes = if let windowMinutes = self.windowMinutes, windowMinutes > 0 {
             windowMinutes
         } else {
-            cached?.windowMinutes
+            cached.windowMinutes
         }
         return RateWindow(
             usedPercent: self.usedPercent,
             windowMinutes: windowMinutes,
             resetsAt: cachedReset,
-            resetDescription: self.resetDescription ?? cached?.resetDescription,
+            resetDescription: self.resetDescription ?? cached.resetDescription,
             quotaLimit: self.quotaLimit,
             quotaUnit: self.quotaUnit,
             nextRegenPercent: self.nextRegenPercent,
@@ -438,11 +437,8 @@ public struct UsageSnapshot: Codable, Sendable {
             Bool.self,
             forKey: .subscriptionExpiresAtIsDateOnly) ?? false
         self.updatedAt = try container.decode(Date.self, forKey: .updatedAt)
-        if let dataConfidence = try container.decodeIfPresent(String.self, forKey: .dataConfidence) {
-            self.dataConfidence = UsageDataConfidence(rawValue: dataConfidence) ?? .unknown
-        } else {
-            self.dataConfidence = .unknown
-        }
+        self.dataConfidence = try container.decodeIfPresent(String.self, forKey: .dataConfidence)
+            .flatMap(UsageDataConfidence.init(rawValue:)) ?? .unknown
         self.identity = decodedIdentity
         // Lenient decode: a newer source value must not discard an otherwise readable snapshot.
         self.planObservation = try? container.decodeIfPresent(
@@ -502,7 +498,7 @@ public struct UsageSnapshot: Codable, Sendable {
         guard let primary = self.primary else {
             return fallbackWindows
         }
-        if primary.remainingPercent > 0 || fallbackWindows.isEmpty {
+        if primary.remainingPercent > 0 {
             return [primary] + fallbackWindows
         }
         return fallbackWindows + [primary]
@@ -610,10 +606,7 @@ public struct UsageSnapshot: Codable, Sendable {
     }
 
     private static func identitiesMatch(_ lhs: ProviderIdentitySnapshot?, _ rhs: ProviderIdentitySnapshot?) -> Bool {
-        if lhs == nil, rhs == nil {
-            return true
-        }
-        guard let lhs, let rhs else { return false }
+        guard let lhs, let rhs else { return lhs == nil && rhs == nil }
         let lhsAccountID = lhs.accountID?.trimmingCharacters(in: .whitespacesAndNewlines)
         let rhsAccountID = rhs.accountID?.trimmingCharacters(in: .whitespacesAndNewlines)
         if let lhsAccountID, let rhsAccountID, !lhsAccountID.isEmpty, !rhsAccountID.isEmpty {
@@ -833,7 +826,7 @@ private enum RPCAccountDetails: Decodable {
     }
 }
 
-private struct RPCRateLimitsResponse: Decodable, Encodable {
+private struct RPCRateLimitsResponse: Codable {
     let rateLimits: RPCRateLimitSnapshot
     let rateLimitsByLimitId: [String: RPCRateLimitSnapshot]?
 
@@ -861,7 +854,7 @@ private struct RPCRateLimitsResponse: Decodable, Encodable {
     }
 }
 
-private struct RPCRateLimitSnapshot: Decodable, Encodable {
+private struct RPCRateLimitSnapshot: Codable {
     let limitId: String?
     let limitName: String?
     let primary: RPCRateLimitWindow?
@@ -919,19 +912,19 @@ private struct RPCRateLimitSnapshot: Decodable, Encodable {
     }
 }
 
-private struct RPCRateLimitWindow: Decodable, Encodable {
+private struct RPCRateLimitWindow: Codable {
     let usedPercent: Double
     let windowDurationMins: Int?
     let resetsAt: Int?
 }
 
-private struct RPCCreditsSnapshot: Decodable, Encodable {
+private struct RPCCreditsSnapshot: Codable {
     let hasCredits: Bool
     let unlimited: Bool
     let balance: String?
 }
 
-private struct RPCSpendControlLimitSnapshot: Decodable, Encodable {
+private struct RPCSpendControlLimitSnapshot: Codable {
     let limit: Double?
     let used: Double?
     let remainingPercent: Double?
@@ -1011,18 +1004,16 @@ private final class CodexRPCClient: @unchecked Sendable {
     private let requestTimeoutSeconds: TimeInterval
 
     init(
-        executable: String = "codex", // Provider-specific by design: this RPC client launches Codex app-server.
-        arguments: [String] = ["-s", "read-only", "-a", "never", "app-server"],
-        environment: [String: String] = ProcessInfo.processInfo.environment,
-        initializeTimeoutSeconds: TimeInterval = 8.0,
-        requestTimeoutSeconds: TimeInterval = 3.0,
-        resolveExecutable: CodexExecutableResolver = defaultCodexExecutableResolver) throws
+        arguments: [String],
+        environment: [String: String],
+        initializeTimeoutSeconds: TimeInterval,
+        requestTimeoutSeconds: TimeInterval,
+        resolveExecutable: CodexExecutableResolver) throws
     {
+        let executable = "codex" // Provider-specific by design: this RPC client launches Codex app-server.
         self.initializeTimeoutSeconds = initializeTimeoutSeconds
         self.requestTimeoutSeconds = requestTimeoutSeconds
-        let resolution = resolveExecutable(environment, executable)
-
-        guard let resolution else {
+        guard let resolution = resolveExecutable(environment, executable) else {
             Self.log.warning("Codex RPC binary not found", metadata: ["binary": executable])
             throw CodexStatusProbeError.codexNotInstalled
         }
@@ -1063,10 +1054,10 @@ private final class CodexRPCClient: @unchecked Sendable {
         }
     }
 
-    func initialize(clientName: String, clientVersion: String) async throws {
+    func initialize() async throws {
         _ = try await self.request(
             method: "initialize",
-            params: ["clientInfo": ["name": clientName, "version": clientVersion]],
+            params: ["clientInfo": ["name": "codexbar", "version": "0.5.4"]],
             timeout: self.initializeTimeoutSeconds)
         try self.sendPayload(["method": "initialized", "params": [:]])
     }
@@ -1151,10 +1142,7 @@ private final class CodexRPCClient: @unchecked Sendable {
     }
 
     private func readNextMessage() async throws -> [String: Any] {
-        for await lineData in self.output.lines {
-            if lineData.isEmpty {
-                continue
-            }
+        for await lineData in self.output.lines where !lineData.isEmpty {
             if let json = try? JSONSerialization.jsonObject(with: lineData) as? [String: Any] {
                 return json
             }
@@ -1167,8 +1155,7 @@ private final class CodexRPCClient: @unchecked Sendable {
             throw RPCWireError.malformed("missing result field")
         }
         let data = try JSONSerialization.data(withJSONObject: result)
-        let decoder = JSONDecoder()
-        return try decoder.decode(T.self, from: data)
+        return try JSONDecoder().decode(T.self, from: data)
     }
 
     private func jsonID(_ value: Any?) -> Int? {
@@ -1210,24 +1197,27 @@ public struct UsageFetcher: Sendable {
         self.codexArguments = codexArguments
     }
 
-    public func loadLatestUsage(keepCLISessionsAlive: Bool = false) async throws -> UsageSnapshot {
-        _ = keepCLISessionsAlive
+    public func loadLatestUsage(keepCLISessionsAlive _: Bool = false) async throws -> UsageSnapshot {
         guard let usage = try await self.loadLatestCLIAccountSnapshot().usage else {
             throw UsageError.noRateLimitsFound
         }
         return usage
     }
 
-    public func loadLatestCLIAccountSnapshot() async throws -> CodexCLIAccountSnapshot {
-        let rpc = try CodexRPCClient(
+    private func makeRPCClient() throws -> CodexRPCClient {
+        try CodexRPCClient(
             arguments: self.codexArguments,
             environment: self.environment,
             initializeTimeoutSeconds: self.initializeTimeoutSeconds,
             requestTimeoutSeconds: self.requestTimeoutSeconds,
             resolveExecutable: self.codexExecutableResolver)
+    }
+
+    public func loadLatestCLIAccountSnapshot() async throws -> CodexCLIAccountSnapshot {
+        let rpc = try self.makeRPCClient()
         defer { rpc.shutdown() }
         do {
-            try await rpc.initialize(clientName: "codexbar", clientVersion: "0.5.4")
+            try await rpc.initialize()
             // The app-server answers on a single stdout stream, so keep requests
             // serialized to avoid starving one reader when multiple awaiters race
             // for the same pipe.
@@ -1235,24 +1225,20 @@ public struct UsageFetcher: Sendable {
             let limits = limitsResponse.rateLimits
             let account = try? await rpc.fetchAccount()
             let rateLimitsPlan = Self.normalizedCodexAccountField(limits.planType)
-            let accountPlan = account?.account.flatMap { details in
-                if case let .chatgpt(_, plan) = details {
-                    plan
-                } else {
-                    nil
-                }
+            let accountEmail: String?
+            let accountPlan: String?
+            if case let .chatgpt(email, plan) = account?.account {
+                accountEmail = email
+                accountPlan = plan
+            } else {
+                accountEmail = nil
+                accountPlan = nil
             }
             let observedAt = Date()
             // Provider-specific by design: Codex app-server responses construct Codex reconciled identity.
             let identity = ProviderIdentitySnapshot(
                 providerID: .codex,
-                accountEmail: account?.account.flatMap { details in
-                    if case let .chatgpt(email, _) = details {
-                        email
-                    } else {
-                        nil
-                    }
-                },
+                accountEmail: accountEmail,
                 accountOrganization: nil,
                 loginMethod: rateLimitsPlan ?? accountPlan)
             let planObservation = ProviderPlanObservation(
@@ -1262,8 +1248,8 @@ public struct UsageFetcher: Sendable {
             let credits = Self.makeCredits(from: limits, rateLimitsByLimitId: limitsResponse.rateLimitsByLimitId)
             let shouldReturnUnavailableUsage = credits == nil || rateLimitsPlan != nil
             let usage = CodexReconciledState.fromCLI(
-                primary: Self.makeWindow(from: limits.primary),
-                secondary: Self.makeWindow(from: limits.secondary),
+                primary: limits.primary.map(Self.makeWindow),
+                secondary: limits.secondary.map(Self.makeWindow),
                 identity: identity,
                 planObservation: planObservation,
                 updatedAt: observedAt)?
@@ -1280,21 +1266,14 @@ public struct UsageFetcher: Sendable {
                 identity: identity,
                 planObservation: planObservation)
         } catch {
-            let usage = Self.recoverUsageFromRPCError(error)
-            let credits = Self.recoverCreditsFromRPCError(error)
-            if usage != nil || credits != nil {
-                return CodexCLIAccountSnapshot(
-                    usage: usage,
-                    credits: credits,
-                    identity: usage?.identity,
-                    planObservation: usage?.planObservation)
+            if let recovered = Self.recoverAccountSnapshot(from: error) {
+                return recovered
             }
             throw CodexCLIBackendRateLimitError.classify(error, environment: self.environment) ?? error
         }
     }
 
-    public func loadLatestCredits(keepCLISessionsAlive: Bool = false) async throws -> CreditsSnapshot {
-        _ = keepCLISessionsAlive
+    public func loadLatestCredits(keepCLISessionsAlive _: Bool = false) async throws -> CreditsSnapshot {
         guard let credits = try await self.loadLatestCLIAccountSnapshot().credits else {
             throw UsageError.noRateLimitsFound
         }
@@ -1303,14 +1282,9 @@ public struct UsageFetcher: Sendable {
 
     public func debugRawRateLimits() async -> String {
         do {
-            let rpc = try CodexRPCClient(
-                arguments: self.codexArguments,
-                environment: self.environment,
-                initializeTimeoutSeconds: self.initializeTimeoutSeconds,
-                requestTimeoutSeconds: self.requestTimeoutSeconds,
-                resolveExecutable: self.codexExecutableResolver)
+            let rpc = try self.makeRPCClient()
             defer { rpc.shutdown() }
-            try await rpc.initialize(clientName: "codexbar", clientVersion: "0.5.4")
+            try await rpc.initialize()
             let limits = try await rpc.fetchRateLimits()
             let data = try JSONEncoder().encode(limits)
             return String(data: data, encoding: .utf8) ?? "<unprintable>"
@@ -1348,8 +1322,7 @@ public struct UsageFetcher: Sendable {
 
     // MARK: - Helpers
 
-    private static func makeWindow(from rpc: RPCRateLimitWindow?) -> RateWindow? {
-        guard let rpc else { return nil }
+    private static func makeWindow(from rpc: RPCRateLimitWindow) -> RateWindow {
         let resetsAtDate = rpc.resetsAt.map { Date(timeIntervalSince1970: TimeInterval($0)) }
         let resetDescription = resetsAtDate.map { UsageFormatter.resetDescription(from: $0) }
         return RateWindow(
@@ -1359,42 +1332,24 @@ public struct UsageFetcher: Sendable {
             resetDescription: resetDescription)
     }
 
-    private static func makeWindow(from response: CodexUsageResponse.WindowSnapshot?) -> RateWindow? {
-        guard let response else { return nil }
-        let resetsAtDate = Date(timeIntervalSince1970: TimeInterval(response.resetAt))
-        return RateWindow(
-            usedPercent: Double(response.usedPercent),
-            windowMinutes: response.limitWindowSeconds / 60,
-            resetsAt: resetsAtDate,
-            resetDescription: UsageFormatter.resetDescription(from: resetsAtDate))
-    }
-
-    private static func parseCredits(_ balance: String?) -> Double {
-        guard let balance, let val = Double(balance) else { return 0 }
-        return val
-    }
-
     private static func makeCredits(
         from limits: RPCRateLimitSnapshot,
-        rateLimitsByLimitId: [String: RPCRateLimitSnapshot]? = nil) -> CreditsSnapshot?
+        rateLimitsByLimitId: [String: RPCRateLimitSnapshot]?) -> CreditsSnapshot?
     {
         let updatedAt = Date()
-        let balance = limits.credits.map { self.parseCredits($0.balance) }
-        // `parseCredits` substitutes 0 for a missing or unparseable string, so the raw field decides
-        // whether the balance was actually read.
-        let balanceWasRead = limits.credits.map { $0.balance.flatMap(Double.init) != nil } ?? false
+        let balance = limits.credits?.balance.flatMap(Double.init)
         let creditLimit = self.codexCreditLimit(
             from: limits,
             rateLimitsByLimitId: rateLimitsByLimitId,
             updatedAt: updatedAt)
-        guard balance != nil || creditLimit != nil else { return nil }
+        guard limits.credits != nil || creditLimit != nil else { return nil }
         return CreditsSnapshot(
             remaining: balance ?? 0,
             events: [],
             updatedAt: updatedAt,
             codexCreditLimit: creditLimit,
             // A cap-only response omits the balance entirely; that placeholder zero is unread, not spent.
-            balanceReadSucceeded: balanceWasRead)
+            balanceReadSucceeded: balance != nil)
     }
 
     private static func codexCreditLimit(
@@ -1432,20 +1387,12 @@ public struct UsageFetcher: Sendable {
             return Date(timeIntervalSince1970: TimeInterval(value))
         }
         return CodexCreditLimitSnapshot(
-            title: self.codexCreditLimitTitle(from: snapshot.limitName),
+            title: self.normalizedCodexAccountField(snapshot.limitName) ?? "Monthly credit limit",
             used: used,
             limit: limit,
             remainingPercent: remainingPercent,
             resetsAt: resetsAt,
             updatedAt: updatedAt)
-    }
-
-    private static func codexCreditLimitTitle(from limitName: String?) -> String {
-        let trimmed = limitName?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        if trimmed.isEmpty {
-            return "Monthly credit limit"
-        }
-        return trimmed
     }
 
     private static func emptyCodexUsageSnapshotIfIdentified(
@@ -1462,9 +1409,23 @@ public struct UsageFetcher: Sendable {
             planObservation: planObservation)
     }
 
-    private static func recoverUsageFromRPCError(_ error: Error) -> UsageSnapshot? {
+    private static func recoverAccountSnapshot(from error: Error) -> CodexCLIAccountSnapshot? {
+        guard case let RPCWireError.requestFailed(message) = error,
+              let json = self.extractJSONObject(in: message),
+              let body = try? JSONDecoder().decode(RPCRateLimitsErrorBody.self, from: Data(json.utf8))
+        else { return nil }
+        let usage = self.recoverUsage(from: body)
+        let credits = body.credits?.balance.map { CreditsSnapshot(remaining: $0, events: [], updatedAt: Date()) }
+        guard usage != nil || credits != nil else { return nil }
+        return CodexCLIAccountSnapshot(
+            usage: usage,
+            credits: credits,
+            identity: usage?.identity,
+            planObservation: usage?.planObservation)
+    }
+
+    private static func recoverUsage(from body: RPCRateLimitsErrorBody) -> UsageSnapshot? {
         // Provider-specific by design: Codex RPC error bodies can still carry authoritative rate-limit payloads.
-        guard let body = self.decodeRateLimitsErrorBody(from: error) else { return nil }
         let observedAt = Date()
         let rawPlan = self.normalizedCodexAccountField(body.planType)
         let identity = ProviderIdentitySnapshot(
@@ -1473,8 +1434,8 @@ public struct UsageFetcher: Sendable {
             accountOrganization: nil,
             loginMethod: rawPlan)
         guard let state = CodexReconciledState.fromCLI(
-            primary: self.makeWindow(from: body.rateLimit?.primaryWindow),
-            secondary: self.makeWindow(from: body.rateLimit?.secondaryWindow),
+            primary: CodexReconciledState.makeWindow(body.rateLimit?.primaryWindow),
+            secondary: CodexReconciledState.makeWindow(body.rateLimit?.secondaryWindow),
             identity: identity,
             planObservation: ProviderPlanObservation(
                 rawPlan: rawPlan,
@@ -1492,21 +1453,8 @@ public struct UsageFetcher: Sendable {
         return state.toUsageSnapshot()
     }
 
-    private static func recoverCreditsFromRPCError(_ error: Error) -> CreditsSnapshot? {
-        guard let credits = self.decodeRateLimitsErrorBody(from: error)?.credits,
-              let remaining = credits.balance else { return nil }
-        return CreditsSnapshot(remaining: remaining, events: [], updatedAt: Date())
-    }
-
-    private static func decodeRateLimitsErrorBody(from error: Error) -> RPCRateLimitsErrorBody? {
-        guard case let RPCWireError.requestFailed(message) = error, let json = self.extractJSONObject(
-            after: "body=",
-            in: message), let data = json.data(using: .utf8) else { return nil }
-        return try? JSONDecoder().decode(RPCRateLimitsErrorBody.self, from: data)
-    }
-
-    private static func extractJSONObject(after marker: String, in text: String) -> String? {
-        guard let markerRange = text.range(of: marker) else { return nil }
+    private static func extractJSONObject(in text: String) -> String? {
+        guard let markerRange = text.range(of: "body=") else { return nil }
         let suffix = text[markerRange.upperBound...]
         guard let start = suffix.firstIndex(of: "{") else { return nil }
 
@@ -1596,23 +1544,19 @@ extension UsageFetcher {
     }
 
     public static func _recoverCodexRPCUsageFromErrorForTesting(_ message: String) -> UsageSnapshot? {
-        self.recoverUsageFromRPCError(RPCWireError.requestFailed(message))
+        self.recoverAccountSnapshot(from: RPCWireError.requestFailed(message))?.usage
     }
 
     public static func _recoverCodexRPCCreditsFromErrorForTesting(_ message: String) -> CreditsSnapshot? {
-        self.recoverCreditsFromRPCError(RPCWireError.requestFailed(message))
+        self.recoverAccountSnapshot(from: RPCWireError.requestFailed(message))?.credits
     }
 
     private static func makeTestingWindow(
         _ value: (usedPercent: Double, windowMinutes: Int, resetsAt: Int?))
         -> RateWindow
     {
-        let resetsAt = value.resetsAt.map { Date(timeIntervalSince1970: TimeInterval($0)) }
-        return RateWindow(
-            usedPercent: value.usedPercent,
-            windowMinutes: value.windowMinutes,
-            resetsAt: resetsAt,
-            resetDescription: resetsAt.map { UsageFormatter.resetDescription(from: $0) })
+        self.makeWindow(from: RPCRateLimitWindow(
+            usedPercent: value.usedPercent, windowDurationMins: value.windowMinutes, resetsAt: value.resetsAt))
     }
 }
 #endif
