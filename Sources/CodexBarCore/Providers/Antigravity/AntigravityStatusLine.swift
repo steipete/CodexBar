@@ -183,7 +183,6 @@ package enum AntigravityStatusLine {
 struct AntigravityStatusLineFetchStrategy: ProviderFetchStrategy {
     let id = "antigravity.statusline"
     let kind: ProviderFetchKind = .localProbe
-    func isAvailable(_: ProviderFetchContext) async -> Bool { true }
 
     func fetch(_ context: ProviderFetchContext) async throws -> ProviderFetchResult {
         let home = AntigravityStatusLine.homeURL(environment: context.env)
