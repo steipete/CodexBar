@@ -94,7 +94,13 @@ extension CodexBarCLI {
     {
         var updated = config.normalized()
         var providerConfig = updated.providerConfig(for: provider.instanceID) ?? ProviderConfig(id: provider.instanceID)
-        providerConfig.cookieHeader = cookieHeader
+        if provider == .stepfun {
+            // Provider-specific by design: StepFun stores its manual Oasis-Token in `region`
+            // so `cookieHeader` remains dedicated to the Auto-mode password.
+            providerConfig.region = cookieHeader
+        } else {
+            providerConfig.cookieHeader = cookieHeader
+        }
         providerConfig.cookieSource = .manual
         if enableProvider {
             providerConfig.enabled = true

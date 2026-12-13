@@ -77,9 +77,18 @@ extension CodexBarCLI {
             }
             cleared.append(.apiKey)
         }
-        if fields.contains(.cookieHeader), providerConfig.cookieHeader != nil {
-            providerConfig.cookieHeader = nil
-            cleared.append(.cookieHeader)
+        if fields.contains(.cookieHeader) {
+            // Provider-specific by design: StepFun stores its manual Oasis-Token in `region`.
+            let clearedStepFunToken = provider == .stepfun && providerConfig.region != nil
+            if clearedStepFunToken {
+                providerConfig.region = nil
+            }
+            if providerConfig.cookieHeader != nil {
+                providerConfig.cookieHeader = nil
+                cleared.append(.cookieHeader)
+            } else if clearedStepFunToken {
+                cleared.append(.cookieHeader)
+            }
         }
         guard !cleared.isEmpty else { return (updated, []) }
         updated.setProviderConfig(providerConfig)

@@ -1143,4 +1143,41 @@ extension TokenAccountEnvironmentPrecedenceTests {
         #expect(stepfunSettings.username.isEmpty)
         #expect(stepfunSettings.password.isEmpty)
     }
+
+    @Test
+    func `stepfun CLI set-cookie routes token to region and preserves existing username and password`() throws {
+        let initial = CodexBarConfig(
+            providers: [
+                ProviderConfig(
+                    id: .stepfun,
+                    apiKey: "user@example.com",
+                    cookieHeader: "secret-password"),
+            ])
+        let updated = CodexBarCLI.configSettingCookie(
+            initial,
+            provider: .stepfun,
+            cookieHeader: "Oasis-Token=cli-explicit-token",
+            enableProvider: true)
+        let entry = try #require(updated.providerConfig(for: .stepfun))
+        #expect(entry.region == "Oasis-Token=cli-explicit-token")
+        #expect(entry.cookieHeader == "secret-password")
+
+        let selection = TokenAccountCLISelection(label: nil, index: nil, allAccounts: false)
+        let tokenContext = try TokenAccountCLIContext(selection: selection, config: updated, verbose: false)
+        let snapshot = try #require(tokenContext.settingsSnapshot(for: .stepfun, account: nil))
+        let stepfunSettings = try #require(snapshot.stepfun)
+
+        #expect(stepfunSettings.cookieSource == .manual)
+        #expect(stepfunSettings.manualToken == "Oasis-Token=cli-explicit-token")
+        #expect(stepfunSettings.username == "user@example.com")
+        #expect(stepfunSettings.password == "secret-password")
+
+        let (cleared, fields) = CodexBarCLI.configClearingCredential(
+            updated,
+            provider: .stepfun,
+            fields: [.cookieHeader])
+        #expect(fields == [.cookieHeader])
+        #expect(cleared.providerConfig(for: .stepfun)?.region == nil)
+        #expect(cleared.providerConfig(for: .stepfun)?.cookieHeader == nil)
+    }
 }
