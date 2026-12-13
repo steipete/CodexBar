@@ -117,6 +117,7 @@ struct MiniMaxLocalStorageImporterTests {
     @Test
     func `rejects GroupName and boolean flags when no numeric group ID is present`() {
         let token = Self.makeJWT(payload: [
+            "GroupID": false,
             "GroupName": "My Team",
             "isGroup": true,
             "groupType": "personal",
@@ -124,12 +125,13 @@ struct MiniMaxLocalStorageImporterTests {
         ])
 
         #expect(MiniMaxLocalStorageImporter.groupID(fromJWT: token) == nil)
+        #expect(MiniMaxLocalStorageImporter.extractGroupID(from: #"{"groups":[{"GroupName":"Team 12345"}]}"#) == nil)
     }
 
     @Test
     func `extracts PascalCase GroupID from JSON ignoring GroupName and booleans`() {
         let payload = """
-        {"groupName":"My Team","isGroup":false,"user":{"GroupID":1845678901234567890}}
+        {"orgId":"55555","groupName":"My Team","isGroup":false,"user":{"GroupID":1845678901234567890}}
         """
 
         let groupID = MiniMaxLocalStorageImporter.extractGroupID(from: payload)

@@ -438,11 +438,8 @@ enum MiniMaxLocalStorageImporter {
     }
 
     static func extractGroupID(from value: String) -> String? {
-        if let data = value.data(using: .utf8),
-           let json = try? JSONSerialization.jsonObject(with: data, options: []),
-           let match = self.extractGroupID(from: json)
-        {
-            return match
+        if let json = try? JSONSerialization.jsonObject(with: Data(value.utf8)) {
+            return self.extractGroupID(from: json)
         }
 
         let markers = [
@@ -460,38 +457,16 @@ enum MiniMaxLocalStorageImporter {
         return nil
     }
 
-    private static let directGroupIDKeys = [
-        "GroupID",
-        "group_id",
-        "groupId",
-        "groupID",
-        "gid",
-        "tenant_id",
-        "tenantId",
-        "org_id",
-        "orgId",
-    ]
-
-    private static let directGroupIDKeysLowercased = Set(directGroupIDKeys.map { $0.lowercased() })
+    private static let groupIDKeys = ["GroupID", "group_id", "groupId", "groupID"]
 
     private static func extractGroupID(from value: Any) -> String? {
         switch value {
         case let dict as [String: Any]:
-            if let direct = self.directGroupID(in: dict) {
-                return direct
+            for key in self.groupIDKeys {
+                if let match = self.stringID(from: dict[key]) { return match }
             }
-            let sortedKeys = dict.keys.sorted()
-            for key in sortedKeys {
-                if self.isFallbackGroupIDKey(key),
-                   let match = self.stringID(from: dict[key], requireDigits: true)
-                {
-                    return match
-                }
-            }
-            for key in sortedKeys {
-                if let nested = self.extractGroupID(from: dict[key] as Any) {
-                    return nested
-                }
+            for child in dict.values {
+                if let nested = self.extractGroupID(from: child) { return nested }
             }
         case let array as [Any]:
             for child in array {
@@ -508,44 +483,10 @@ enum MiniMaxLocalStorageImporter {
     static func groupID(fromJWT token: String) -> String? {
         guard token.contains("."), let claims = self.decodeJWTClaims(token) else { return nil }
 
-        if let direct = self.directGroupID(in: claims) {
-            return direct
-        }
-
-        for key in claims.keys.sorted() where self.isFallbackGroupIDKey(key) {
-            if let match = self.stringID(from: claims[key], requireDigits: true) {
-                return match
-            }
-        }
-
-        return nil
-    }
-
-    private static func directGroupID(in dictionary: [String: Any]) -> String? {
-        for key in self.directGroupIDKeys {
-            if let match = self.stringID(from: dictionary[key]) {
-                return match
-            }
-        }
-        for key in dictionary.keys.sorted() where self.directGroupIDKeysLowercased.contains(key.lowercased()) {
-            if let match = self.stringID(from: dictionary[key]) {
-                return match
-            }
+        for key in self.groupIDKeys + ["gid", "tenant_id", "tenantId", "org_id", "orgId"] {
+            if let match = self.stringID(from: claims[key]) { return match }
         }
         return nil
-    }
-
-    private static func isFallbackGroupIDKey(_ key: String) -> Bool {
-        let lowercased = key.lowercased()
-        guard lowercased.contains("group") else { return false }
-        let excludedSuffixes = ["name", "type", "role", "title", "label", "status", "flag", "enabled"]
-        if excludedSuffixes.contains(where: { lowercased.hasSuffix($0) }) {
-            return false
-        }
-        if lowercased.hasPrefix("is") || lowercased.hasPrefix("has") {
-            return false
-        }
-        return true
     }
 
     private static func decodeJWTClaims(_ token: String) -> [String: Any]? {
@@ -569,21 +510,12 @@ enum MiniMaxLocalStorageImporter {
         return Data(base64Encoded: base64)
     }
 
-    private static func stringID(from value: Any?, requireDigits: Bool = false) -> String? {
+    private static func stringID(from value: Any?) -> String? {
         switch value {
         case let number as NSNumber:
-            if CFGetTypeID(number) == CFBooleanGetTypeID() {
-                return nil
-            }
-            return String(number.int64Value)
+            return CFGetTypeID(number) == CFBooleanGetTypeID() ? nil : number.stringValue
         case let text as String:
             let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-            if let match = self.longestDigitSequence(in: trimmed) {
-                return match
-            }
-            if requireDigits {
-                return !trimmed.isEmpty && trimmed.allSatisfy(\.isNumber) ? trimmed : nil
-            }
             return trimmed.isEmpty ? nil : trimmed
         default:
             return nil
