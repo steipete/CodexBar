@@ -122,5 +122,6 @@ public enum ProviderManifest {
         TrustedRouterProviderDescriptor.descriptor,
         MorseProviderDescriptor.descriptor,
         MeshyProviderDescriptor.descriptor,
+        HiggsfieldProviderDescriptor.descriptor,
     ]
 }

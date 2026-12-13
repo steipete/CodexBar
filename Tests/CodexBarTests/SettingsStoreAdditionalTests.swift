@@ -263,6 +263,7 @@ struct SettingsStoreAdditionalTests {
             .parallel: [.automatic],
             .tripo: [.automatic],
             .meshy: [.automatic],
+            .higgsfield: [.automatic],
             .aixy: [.automatic],
             .typesafe: [.automatic],
             .hyper: [.automatic],

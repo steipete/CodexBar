@@ -34,6 +34,7 @@ struct BurnDownCapabilityTests {
                 .trustedrouter,
                 .morse,
                 .meshy,
+                .higgsfield,
             ]
                 .contains(provider) ? [] : [provider]
             for minutes in [90, 300, 1440, 10080, 43200] {

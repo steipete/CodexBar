@@ -120,6 +120,7 @@ extension ProviderInstanceID {
     public static let trustedrouter = UsageProvider.trustedrouter.instanceID
     public static let morse = UsageProvider.morse.instanceID
     public static let meshy = UsageProvider.meshy.instanceID
+    public static let higgsfield = UsageProvider.higgsfield.instanceID
 }
 
 // swiftformat:enable sortDeclarations
