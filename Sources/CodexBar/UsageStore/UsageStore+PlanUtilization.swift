@@ -66,11 +66,8 @@ extension UsageStore {
         // empty persistence snapshot — otherwise a startup refresh racing the
         // background load would record samples against an empty bucket and
         // overwrite real disk history.
-        if !self.planUtilizationHistoryLoaded {
-            let providerBuckets = self.planUtilizationHistory[provider.instanceID] ?? PlanUtilizationHistoryBuckets()
-            return providerBuckets.selection(for: nil)
-        }
         var providerBuckets = self.planUtilizationHistory[provider.instanceID] ?? PlanUtilizationHistoryBuckets()
+        guard self.planUtilizationHistoryLoaded else { return providerBuckets.selection(for: nil) }
         // Provider-specific by design: Claude OAuth provenance can outrank configured token-account selection.
         if provider == .claude,
            providerBuckets.preferredAccountKey == Self.planUtilizationUnscopedPreferredKey
@@ -97,12 +94,8 @@ extension UsageStore {
             providerBuckets: &providerBuckets)
         if !readOnly { self.planUtilizationHistory[provider.instanceID] = providerBuckets }
         if !readOnly, providerBuckets != originalProviderBuckets {
-            self.planUtilizationHistoryRevision &+= 1
             self.sessionEquivalentBurnCache.removeValue(forKey: provider.instanceID)
-            let snapshotToPersist = self.planUtilizationHistory
-            Task {
-                await self.planUtilizationPersistenceCoordinator.enqueue(snapshotToPersist)
-            }
+            self.persistPlanUtilizationSelection()
         }
         return providerBuckets.selection(for: accountKey)
     }
@@ -175,21 +168,25 @@ extension UsageStore {
             return providerBuckets.selection(for: canonicalKey)
         }
 
-        let accountKey = self.materializeCodexPlanUtilizationHistoryIfNeeded(
+        self.materializeCodexPlanUtilizationHistoryIfNeeded(
             into: canonicalKey,
             ownership: ownership,
             shouldAdoptUnscopedHistory: true,
             providerBuckets: &providerBuckets)
         self.planUtilizationHistory[.codex] = providerBuckets
         if providerBuckets != originalProviderBuckets {
-            self.planUtilizationHistoryRevision &+= 1
             self.sessionEquivalentBurnCache.removeValue(forKey: .codex)
-            let snapshotToPersist = self.planUtilizationHistory
-            Task {
-                await self.planUtilizationPersistenceCoordinator.enqueue(snapshotToPersist)
-            }
+            self.persistPlanUtilizationSelection()
         }
-        return providerBuckets.selection(for: accountKey)
+        return providerBuckets.selection(for: canonicalKey)
+    }
+
+    private func persistPlanUtilizationSelection() {
+        self.planUtilizationHistoryRevision &+= 1
+        let snapshotToPersist = self.planUtilizationHistory
+        Task {
+            await self.planUtilizationPersistenceCoordinator.enqueue(snapshotToPersist)
+        }
     }
 
     func shouldShowRefreshingMenuCard(for provider: UsageProvider) -> Bool {
@@ -426,7 +423,7 @@ extension UsageStore {
         entry: PlanUtilizationHistoryEntry,
         isQuotaObservation: Bool = false) -> Bool
     {
-        let insertionIndex = self.planUtilizationEntryInsertionIndex(
+        let insertionIndex = self.planUtilizationEntryUpperBound(
             entries: existingEntries,
             capturedAt: entry.capturedAt)
         let sampleHourBucket = self.planUtilizationHourBucket(for: entry.capturedAt)
@@ -459,24 +456,12 @@ extension UsageStore {
         #endif
     }
 
-    private nonisolated static func planUtilizationEntryInsertionIndex(
-        entries: [PlanUtilizationHistoryEntry],
-        capturedAt: Date) -> Int
-    {
-        guard let lastCapturedAt = entries.last?.capturedAt else {
-            return entries.endIndex
-        }
-        if lastCapturedAt <= capturedAt {
-            return entries.endIndex
-        }
-        return self.planUtilizationEntryUpperBound(entries: entries, capturedAt: capturedAt)
-    }
-
     /// First index i such that entries[i].capturedAt > capturedAt (endIndex if none).
     nonisolated static func planUtilizationEntryUpperBound(
         entries: [PlanUtilizationHistoryEntry],
         capturedAt: Date) -> Int
     {
+        if let last = entries.last, last.capturedAt <= capturedAt { return entries.endIndex }
         var low = entries.startIndex
         var high = entries.endIndex
         while low < high {
@@ -490,34 +475,34 @@ extension UsageStore {
         return low
     }
 
-    private nonisolated static func clampedPercent(_ value: Double?) -> Double? {
-        guard let value else { return nil }
-        return max(0, min(100, value))
+    private nonisolated static func clampedPercent(_ value: Double) -> Double {
+        max(0, min(100, value))
     }
 
     private func postLimitResetCelebrationsIfNeeded(
         context: LimitResetDetectionContext,
         samples: [PlanUtilizationSeriesSample])
     {
-        // Provider-specific by design: Codex reset celebration confirmation uses owner-scoped session observations.
-        let sessionObservation: LimitResetObservation? = if context.provider == .codex {
-            samples.last(where: { $0.name == .session }).map {
+        func observation(for name: PlanUtilizationSeriesName) -> LimitResetObservation? {
+            samples.last(where: { $0.name == name }).map {
                 LimitResetObservation(
                     usedPercent: $0.entry.usedPercent,
                     observedAt: $0.entry.capturedAt,
                     resetBoundary: $0.entry.resetsAt,
                     source: nil)
             }
+        }
+        // Provider-specific by design: Codex reset celebration confirmation uses owner-scoped session observations.
+        let sessionObservation: LimitResetObservation? = if context.provider == .codex {
+            observation(for: .session)
         } else {
             self.sessionQuotaWindow(provider: context.provider, snapshot: context.snapshot).flatMap { resolved in
                 guard Self.isSemanticSessionResetWindow(resolved) else { return nil }
-                return Self.clampedPercent(resolved.window.usedPercent).map {
-                    LimitResetObservation(
-                        usedPercent: $0,
-                        observedAt: context.capturedAt,
-                        resetBoundary: resolved.window.resetsAt,
-                        source: resolved.source)
-                }
+                return LimitResetObservation(
+                    usedPercent: Self.clampedPercent(resolved.window.usedPercent),
+                    observedAt: context.capturedAt,
+                    resetBoundary: resolved.window.resetsAt,
+                    source: resolved.source)
             }
         }
         self.postLimitResetCelebrationIfNeeded(
@@ -528,13 +513,6 @@ extension UsageStore {
                 defaultsKey: Self.sessionLimitResetDetectorDefaultsKey,
                 resetKind: "session"),
             observation: sessionObservation)
-        let weeklyObservation = samples.last(where: { $0.name == .weekly }).map {
-            LimitResetObservation(
-                usedPercent: $0.entry.usedPercent,
-                observedAt: $0.entry.capturedAt,
-                resetBoundary: $0.entry.resetsAt,
-                source: nil)
-        }
         self.postLimitResetCelebrationIfNeeded(
             states: &self.weeklyLimitResetDetectorStates,
             context: context,
@@ -542,7 +520,7 @@ extension UsageStore {
                 seriesName: .weekly,
                 defaultsKey: Self.weeklyLimitResetDetectorDefaultsKey,
                 resetKind: "weekly"),
-            observation: weeklyObservation)
+            observation: observation(for: .weekly))
     }
 
     static func isSemanticSessionResetWindow(
@@ -572,8 +550,7 @@ extension UsageStore {
                   let window,
                   !window.isSyntheticPlaceholder,
                   let windowMinutes = window.windowMinutes,
-                  windowMinutes > 0,
-                  let usedPercent = Self.clampedPercent(window.usedPercent)
+                  windowMinutes > 0
             else {
                 return
             }
@@ -585,7 +562,7 @@ extension UsageStore {
                 windowMinutes: canonicalWindowMinutes,
                 entry: PlanUtilizationHistoryEntry(
                     capturedAt: capturedAt,
-                    usedPercent: usedPercent,
+                    usedPercent: Self.clampedPercent(window.usedPercent),
                     resetsAt: window.resetsAt))
         }
 
@@ -728,14 +705,8 @@ extension UsageStore {
     }
 
     private nonisolated static func haveMeaningfullyDifferentResetBoundaries(_ lhs: Date?, _ rhs: Date?) -> Bool {
-        switch (lhs, rhs) {
-        case let (lhs?, rhs?):
-            abs(lhs.timeIntervalSince(rhs)) >= self.planUtilizationResetEquivalenceToleranceSeconds
-        case (.none, .none):
-            false
-        default:
-            false
-        }
+        guard let lhs, let rhs else { return false }
+        return abs(lhs.timeIntervalSince(rhs)) >= self.planUtilizationResetEquivalenceToleranceSeconds
     }
 
     private nonisolated static func preferredResetBoundary(
@@ -1123,43 +1094,30 @@ extension UsageStore {
         }
 
         let resolvedAccount = preferredAccount ?? self.settings.effectiveSelectedTokenAccount(for: provider)
+        let accountKey: String
         if let tokenAccountKey = Self.planUtilizationAccountKey(provider: provider, account: resolvedAccount) {
-            if shouldUpdatePreferredAccountKey, !readOnly { providerBuckets.preferredAccountKey = tokenAccountKey }
-            if canAdoptUnscopedHistory {
-                self.adoptPlanUtilizationUnscopedHistoryIfNeeded(
-                    into: tokenAccountKey,
-                    provider: provider,
-                    providerBuckets: &providerBuckets)
-            }
-            return tokenAccountKey
-        }
-
-        if let snapshot,
-           let identityAccountKey = Self.planUtilizationIdentityAccountKey(provider: provider, snapshot: snapshot)
+            accountKey = tokenAccountKey
+        } else if let snapshot,
+                  let identityKey = Self.planUtilizationIdentityAccountKey(provider: provider, snapshot: snapshot)
         {
-            if readOnly { return identityAccountKey }
-            let resolvedIdentityAccountKey = self.materializeLegacyClaudePlanUtilizationHistoryIfNeeded(
-                into: identityAccountKey,
+            accountKey = identityKey
+            if readOnly { return accountKey }
+            self.materializeLegacyClaudePlanUtilizationHistoryIfNeeded(
+                into: accountKey,
                 provider: provider,
                 snapshot: snapshot,
                 providerBuckets: &providerBuckets)
-            if shouldUpdatePreferredAccountKey {
-                providerBuckets.preferredAccountKey = resolvedIdentityAccountKey
-            }
-            if canAdoptUnscopedHistory {
-                self.adoptPlanUtilizationUnscopedHistoryIfNeeded(
-                    into: resolvedIdentityAccountKey,
-                    provider: provider,
-                    providerBuckets: &providerBuckets)
-            }
-            return resolvedIdentityAccountKey
+        } else {
+            return self.stickyPlanUtilizationAccountKey(providerBuckets: providerBuckets)
         }
-
-        if let stickyAccountKey = self.stickyPlanUtilizationAccountKey(providerBuckets: providerBuckets) {
-            return stickyAccountKey
+        if shouldUpdatePreferredAccountKey, !readOnly { providerBuckets.preferredAccountKey = accountKey }
+        if canAdoptUnscopedHistory {
+            self.adoptPlanUtilizationUnscopedHistoryIfNeeded(
+                into: accountKey,
+                provider: provider,
+                providerBuckets: &providerBuckets)
         }
-
-        return nil
+        return accountKey
     }
 
     private func resolveCodexPlanUtilizationAccountKey(
@@ -1172,36 +1130,29 @@ extension UsageStore {
         let ownership = self.codexOwnershipContext(snapshot: snapshot, includeDashboardFallback: true)
         if let canonicalKey = ownership.canonicalKey {
             if readOnly { return canonicalKey }
-            let resolvedAccountKey = self.materializeCodexPlanUtilizationHistoryIfNeeded(
+            self.materializeCodexPlanUtilizationHistoryIfNeeded(
                 into: canonicalKey,
                 ownership: ownership,
                 shouldAdoptUnscopedHistory: shouldAdoptUnscopedHistory,
                 providerBuckets: &providerBuckets)
             if shouldUpdatePreferredAccountKey {
-                providerBuckets.preferredAccountKey = resolvedAccountKey
+                providerBuckets.preferredAccountKey = canonicalKey
             }
-            return resolvedAccountKey
+            return canonicalKey
         }
-
-        if let stickyAccountKey = self.stickyPlanUtilizationAccountKey(providerBuckets: providerBuckets) {
-            return stickyAccountKey
-        }
-
-        return nil
+        return self.stickyPlanUtilizationAccountKey(providerBuckets: providerBuckets)
     }
 
     private func materializeCodexPlanUtilizationHistoryIfNeeded(
         into canonicalKey: String,
         ownership: CodexOwnershipContext,
         shouldAdoptUnscopedHistory: Bool,
-        providerBuckets: inout PlanUtilizationHistoryBuckets) -> String
+        providerBuckets: inout PlanUtilizationHistoryBuckets)
     {
         var historiesToMerge: [[PlanUtilizationSeriesHistory]] = []
-        let scopedRawKeys = Array(providerBuckets.accounts.keys)
         var legacyRawKeysToRemove: [String] = []
-        var hasForeignHistoryToMerge = false
 
-        for rawKey in scopedRawKeys {
+        for (rawKey, accountHistories) in providerBuckets.accounts {
             let owner = CodexHistoryOwnership.classifyPersistedKey(
                 rawKey,
                 legacyEmailHash: ownership.planUtilizationLegacyEmailHash)
@@ -1211,13 +1162,11 @@ extension UsageStore {
                 canonicalEmailHashKey: ownership.canonicalEmailHashKey)
             if matchesTargetContinuity,
                !Self.codexPlanHistoryOwnerIsAmbiguousEmailScope(owner, ownership: ownership),
-               let accountHistories = providerBuckets.accounts[rawKey],
                !accountHistories.isEmpty
             {
                 historiesToMerge.append(accountHistories)
                 if rawKey != canonicalKey {
                     legacyRawKeysToRemove.append(rawKey)
-                    hasForeignHistoryToMerge = true
                 }
             }
         }
@@ -1231,7 +1180,6 @@ extension UsageStore {
         {
             historiesToMerge.append(opaqueHistories)
             legacyRawKeysToRemove.append(recoverableOpaqueRawKey)
-            hasForeignHistoryToMerge = true
         }
 
         if shouldAdoptUnscopedHistory,
@@ -1245,21 +1193,18 @@ extension UsageStore {
         {
             historiesToMerge.append(providerBuckets.unscoped)
             providerBuckets.unscoped = []
-            hasForeignHistoryToMerge = true
+        } else if legacyRawKeysToRemove.isEmpty {
+            // Canonical-only contribution is not a migration; re-merging it with itself is quadratic.
+            // Repairing legacy data belongs at load time, not on every refresh and menu open.
+            return
         }
 
-        // Canonical-only contribution is not a migration; re-merging it with itself is quadratic.
-        // Skipping also skips incidental re-canonicalization of already-canonical series (duplicate
-        // (name, windowMinutes) collapse and per-hour peak replay). Repairing legacy data belongs
-        // at load time, not on every refresh and menu open.
-        guard hasForeignHistoryToMerge else { return canonicalKey }
         for rawKey in legacyRawKeysToRemove {
             providerBuckets.accounts.removeValue(forKey: rawKey)
         }
         // Provider-specific by design: legacy Codex email/workspace buckets merge only after ambiguity checks.
         let mergedHistory = Self.mergedPlanUtilizationHistories(histories: historiesToMerge)
         providerBuckets.setHistories(mergedHistory, for: canonicalKey)
-        return canonicalKey
     }
 
     private static func codexPlanHistoryOwnerIsAmbiguousEmailScope(
@@ -1281,16 +1226,14 @@ extension UsageStore {
         into accountKey: String,
         provider: UsageProvider,
         snapshot: UsageSnapshot,
-        providerBuckets: inout PlanUtilizationHistoryBuckets) -> String
+        providerBuckets: inout PlanUtilizationHistoryBuckets)
     {
         guard provider == .claude, // Provider-specific by design: only Claude has this legacy email-key history.
               let legacyAccountKey = Self.legacyClaudePlanUtilizationEmailAccountKey(snapshot: snapshot),
               legacyAccountKey != accountKey,
               let legacyHistories = providerBuckets.accounts[legacyAccountKey],
               !legacyHistories.isEmpty
-        else {
-            return accountKey
-        }
+        else { return }
 
         let existingHistories = providerBuckets.accounts[accountKey] ?? []
         let mergedHistory = Self.mergedPlanUtilizationHistories(histories: [
@@ -1302,7 +1245,6 @@ extension UsageStore {
         if providerBuckets.preferredAccountKey == legacyAccountKey {
             providerBuckets.preferredAccountKey = accountKey
         }
-        return accountKey
     }
 
     private func adoptPlanUtilizationUnscopedHistoryIfNeeded(
@@ -1336,21 +1278,15 @@ extension UsageStore {
         if providerBuckets.preferredAccountKey == Self.planUtilizationUnscopedPreferredKey {
             return nil
         }
-        let knownAccountKeys = providerBuckets.accounts.keys
-            .filter { !$0.hasPrefix(Self.claudeSwapPlanUtilizationAccountKeyPrefix) }
-            .sorted()
-        guard !knownAccountKeys.isEmpty else { return nil }
-
         if let preferredAccountKey = providerBuckets.preferredAccountKey,
-           knownAccountKeys.contains(preferredAccountKey)
+           !preferredAccountKey.hasPrefix(Self.claudeSwapPlanUtilizationAccountKeyPrefix),
+           providerBuckets.accounts[preferredAccountKey] != nil
         {
             return preferredAccountKey
         }
 
-        if knownAccountKeys.count == 1 {
-            return knownAccountKeys[0]
-        }
-
+        let knownAccountKeys = providerBuckets.accounts.keys.lazy
+            .filter { !$0.hasPrefix(Self.claudeSwapPlanUtilizationAccountKeyPrefix) }
         return knownAccountKeys.max { lhs, rhs in
             let lhsDate = providerBuckets.accounts[lhs]?.compactMap(\.latestCapturedAt).max() ?? .distantPast
             let rhsDate = providerBuckets.accounts[rhs]?.compactMap(\.latestCapturedAt).max() ?? .distantPast
@@ -1416,20 +1352,15 @@ extension UsageStore {
             return false
         }
 
-        let distinctWeeklyResets = Set(weekly.entries.compactMap(\.resetsAt))
-        guard distinctWeeklyResets.count >= 2 else { return false }
         guard weekly.entries.contains(where: { entry in
             Self.areEquivalentPlanUtilizationResetBoundaries(entry.resetsAt, targetWeeklyResetAt)
         }) else {
             return false
         }
-        guard weekly.entries.contains(where: { entry in
+        return weekly.entries.contains { entry in
             guard let reset = entry.resetsAt else { return false }
             return !Self.areEquivalentPlanUtilizationResetBoundaries(reset, targetWeeklyResetAt)
-        }) else {
-            return false
         }
-        return true
     }
 
     nonisolated static func areEquivalentPlanUtilizationResetBoundaries(_ lhs: Date?, _ rhs: Date?) -> Bool {
@@ -1496,15 +1427,13 @@ extension UsageStore {
                 rawKey,
                 legacyEmailHash: ownership.planUtilizationLegacyEmailHash)
             switch owner {
-            case .legacyOpaqueScoped:
+            case .legacyOpaqueScoped, .legacyUnscoped:
                 return false
             case .canonical, .legacyEmailHash:
                 return !CodexHistoryOwnership.belongsToTargetContinuity(
                     owner,
                     targetCanonicalKey: targetCanonicalKey,
                     canonicalEmailHashKey: ownership.canonicalEmailHashKey)
-            case .legacyUnscoped:
-                return false
             }
         }
     }
@@ -1572,16 +1501,11 @@ actor PlanUtilizationHistoryPersistenceCoordinator {
     private func persistLoop() async {
         while let nextSnapshot = self.pendingSnapshot {
             self.pendingSnapshot = nil
-            await self.saveAsync(nextSnapshot)
+            await Task.detached(priority: .utility) { [store] in
+                store.save(nextSnapshot)
+            }.value
         }
 
         self.isPersisting = false
-    }
-
-    private func saveAsync(_ snapshot: [ProviderInstanceID: PlanUtilizationHistoryBuckets]) async {
-        let store = self.store
-        await Task.detached(priority: .utility) {
-            store.save(snapshot)
-        }.value
     }
 }
