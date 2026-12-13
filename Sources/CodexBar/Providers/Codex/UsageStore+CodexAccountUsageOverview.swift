@@ -22,12 +22,13 @@ extension UsageStore {
         let projection = self.codexVisibleAccountProjectionWithCurrentManagedAuth()
         let accounts = projection.visibleAccounts
         guard accounts.count > 1 else { return nil }
-        let labels = CodexAccountSwitcherLabeling.labels(
-            for: accounts, hidePersonalInfo: self.settings.hidePersonalInfo)
         let ordinals = CodexAccountSwitcherLabeling.ordinals(for: accounts)
-        let records = Self.codexAccountSnapshots(self.codexAccountSnapshots, reconciledWith: projection)
+        let labels = CodexAccountSwitcherLabeling.labels(
+            for: accounts, ordinals: ordinals, hidePersonalInfo: self.settings.hidePersonalInfo)
+        let records = Dictionary(grouping: Self.codexAccountSnapshots(
+            self.codexAccountSnapshots, reconciledWith: projection), by: \.id)
         let rows = accounts.map { account in
-            let matches = records.filter { $0.id == account.id }
+            let matches = records[account.id] ?? []
             let record = matches.count == 1 ? matches.first : nil
             let sourceLabel = PersonalInfoRedactor.redactEmails(
                 in: record?.sourceLabel, isEnabled: self.settings.hidePersonalInfo)
