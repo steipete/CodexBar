@@ -32,7 +32,7 @@ struct MiMoFirefoxSessionCookieImporterTests {
         var tooSmallSize = UInt32(currentJSON.utf8.count - 1).littleEndian
         withUnsafeBytes(of: &tooSmallSize) { current.replaceSubrange(8..<12, with: $0) }
         try current.write(to: backups.appendingPathComponent("recovery.jsonlz4"))
-        let backupJSON = #"{"cookies":[{"host":".xiaomimimo.com","name":"userId","value":"backup-user"}]}"#
+        let backupJSON = #"{"cookies":[{"host":".mi.com","name":"userId","value":"backup-user"}]}"#
         try self.mozillaLZ4LiteralFile(backupJSON)
             .write(to: backups.appendingPathComponent("recovery.baklz4"))
 
@@ -58,7 +58,7 @@ struct MiMoFirefoxSessionCookieImporterTests {
 
     @Test
     func `reads only top level cookies`() throws {
-        let data = Data(#"{"nested":{"cookies":[{"host":".xiaomimimo.com","name":"userId","value":"stale"}]}}"#.utf8)
+        let data = Data(#"{"nested":{"cookies":[{"host":".mi.com","name":"userId","value":"stale"}]}}"#.utf8)
 
         let records = try MiMoFirefoxSessionCookieImporter.cookieRecords(fromJSONData: data)
 
@@ -69,21 +69,21 @@ struct MiMoFirefoxSessionCookieImporterTests {
     func `rejects isolated cookie contexts and wrong attribute types`() throws {
         let data = Data(#"""
         {"cookies":[
-          {"host":".platform.xiaomimimo.com","name":"api-platform_serviceToken",
+          {"host":".mimo.mi.com","name":"mimo-mi-st_serviceToken",
            "value":"clean-token","originAttributes":{
              "userContextId":0,"privateBrowsingId":0,
              "firstPartyDomain":"","geckoViewSessionContextId":"","partitionKey":""
            }},
-          {"host":".xiaomimimo.com","name":"userId","value":"clean-user","originAttributes":"","isPartitioned":false},
-          {"host":".xiaomimimo.com","name":"userId","value":"container-user","originAttributes":{"userContextId":2}},
-          {"host":".xiaomimimo.com","name":"userId","value":"private-user","originAttributes":{"privateBrowsingId":1}},
-          {"host":".platform.xiaomimimo.com","name":"api-platform_ph","value":"partitioned","isPartitioned":true},
-          {"host":".platform.xiaomimimo.com","name":"api-platform_ph","value":"numeric-partition","isPartitioned":0},
-          {"host":".platform.xiaomimimo.com","name":"api-platform_ph",
+          {"host":".mi.com","name":"userId","value":"clean-user","originAttributes":"","isPartitioned":false},
+          {"host":".mi.com","name":"userId","value":"container-user","originAttributes":{"userContextId":2}},
+          {"host":".mi.com","name":"userId","value":"private-user","originAttributes":{"privateBrowsingId":1}},
+          {"host":".mimo.mi.com","name":"mimo-mi-st_ph","value":"partitioned","isPartitioned":true},
+          {"host":".mimo.mi.com","name":"mimo-mi-st_ph","value":"numeric-partition","isPartitioned":0},
+          {"host":".mimo.mi.com","name":"mimo-mi-st_ph",
            "value":"boolean-context","originAttributes":{"userContextId":false}},
-          {"host":".platform.xiaomimimo.com","name":"api-platform_ph",
+          {"host":".mimo.mi.com","name":"mimo-mi-st_ph",
            "value":"floating-context","originAttributes":{"privateBrowsingId":0.0}},
-          {"host":".platform.xiaomimimo.com","name":"api-platform_ph",
+          {"host":".mimo.mi.com","name":"mimo-mi-st_ph",
            "value":"unknown-context","originAttributes":{"futureIsolationKey":"value"}}
         ]}
         """#.utf8)
@@ -91,6 +91,26 @@ struct MiMoFirefoxSessionCookieImporterTests {
         let records = try MiMoFirefoxSessionCookieImporter.cookieRecords(fromJSONData: data)
 
         #expect(Set(records.map(\.value)) == Set(["clean-token", "clean-user"]))
+    }
+
+    @Test
+    func `accepts mimo mi com and root mi com cookies while rejecting unrelated mi subdomains`() throws {
+        let data = Data(#"""
+        {"cookies":[
+          {"host":"mimo.mi.com","name":"mimo-mi-st_serviceToken","value":"mi-token"},
+          {"host":".mi.com","name":"userId","value":"mi-user"},
+          {"host":"mimo.mi.com","name":"mimo-mi-st_ph","value":"mi-ph"},
+          {"host":"mi.com","name":"userId","value":"host-only"},
+          {"host":"mimo.mi.com","name":"userId","value":"wrong-user"},
+          {"host":"mi.com","name":"mimo-mi-st_serviceToken","value":"wrong-token"},
+          {"host":"other.mimo.mi.com","name":"mimo-mi-st_ph","value":"wrong-ph"},
+          {"host":"store.mi.com","name":"userId","value":"store-user"}
+        ]}
+        """#.utf8)
+
+        let records = try MiMoFirefoxSessionCookieImporter.cookieRecords(fromJSONData: data)
+
+        #expect(Set(records.map(\.value)) == Set(["mi-token", "mi-user", "mi-ph"]))
     }
 
     @Test

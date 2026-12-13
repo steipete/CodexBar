@@ -12,13 +12,13 @@ public enum MiMoSettingsError: LocalizedError, Sendable, Equatable {
         switch self {
         case let .missingCookie(details):
             [
-                "No Xiaomi MiMo browser session found. Log in at platform.xiaomimimo.com first.",
+                "No Xiaomi MiMo browser session found. Log in at mimo.mi.com first.",
                 details,
             ]
                 .compactMap(\.self)
                 .joined(separator: " ")
         case .invalidCookie:
-            "Xiaomi MiMo requires the api-platform_serviceToken and userId cookies."
+            "Xiaomi MiMo requires the mimo-mi-st_serviceToken and userId cookies."
         case let .invalidEndpointOverride(key):
             "Xiaomi MiMo endpoint override \(key) must use HTTPS or a bare host."
         }
@@ -54,7 +54,7 @@ public enum MiMoSettingsReader {
         {
             return url
         }
-        return URL(string: "https://platform.xiaomimimo.com/api/v1")!
+        return URL(string: "https://mimo.mi.com/api/v1")!
     }
 
     public static func validateEndpointOverrides(
@@ -85,16 +85,11 @@ public enum MiMoUsageFetcher {
         }
         try MiMoSettingsReader.validateEndpointOverrides(environment: environment)
 
-        let balanceURL = MiMoSettingsReader.apiURL(environment: environment).appendingPathComponent("balance")
-        let tokenDetailURL = MiMoSettingsReader.apiURL(environment: environment)
-            .appendingPathComponent("tokenPlan/detail")
-        let tokenUsageURL = MiMoSettingsReader.apiURL(environment: environment)
-            .appendingPathComponent("tokenPlan/usage")
-
+        let base = MiMoSettingsReader.apiURL(environment: environment)
         let payloads = try await self.fetchPayloads(
-            balanceURL: balanceURL,
-            tokenDetailURL: tokenDetailURL,
-            tokenUsageURL: tokenUsageURL,
+            balanceURL: base.appendingPathComponent("balance"),
+            tokenDetailURL: base.appendingPathComponent("tokenPlan/detail"),
+            tokenUsageURL: base.appendingPathComponent("tokenPlan/usage"),
             cookie: normalizedCookie,
             transport: transport)
 
@@ -172,8 +167,8 @@ public enum MiMoUsageFetcher {
         request.setValue(cookie, forHTTPHeaderField: "Cookie")
         request.setValue("en-US,en;q=0.9", forHTTPHeaderField: "Accept-Language")
         request.setValue("UTC+01:00", forHTTPHeaderField: "x-timeZone")
-        request.setValue("https://platform.xiaomimimo.com", forHTTPHeaderField: "Origin")
-        request.setValue("https://platform.xiaomimimo.com/#/console/balance", forHTTPHeaderField: "Referer")
+        request.setValue("https://mimo.mi.com", forHTTPHeaderField: "Origin")
+        request.setValue("https://mimo.mi.com/platform/console/balance", forHTTPHeaderField: "Referer")
         request.setValue(
             "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) " +
                 "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36",
