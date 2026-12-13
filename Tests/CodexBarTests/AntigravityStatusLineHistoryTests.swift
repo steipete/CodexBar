@@ -1,4 +1,5 @@
 import Foundation
+import Observation
 import Testing
 @testable import CodexBar
 @testable import CodexBarCore
@@ -57,12 +58,47 @@ struct AntigravityStatusLineHistoryTests {
         #expect(restarted.planUtilizationHistoryRevision == revision)
     }
 
-    private func makeStore() -> UsageStore {
+    @Test
+    func `Auto refresh with four retired accounts avoids account updates`() async throws {
+        let accounts = (0..<4).map { index in
+            ProviderTokenAccount(
+                id: UUID(), label: "old-\(index)@example.test", token: "fixture-\(index)", addedAt: 0, lastUsed: nil)
+        }
+        let config = CodexBarConfig(providers: [ProviderConfig(
+            id: .antigravity,
+            source: .auto,
+            tokenAccounts: ProviderTokenAccountData(version: 1, accounts: accounts, activeIndex: 0))])
+        let store = self.makeStore(config: config)
+        try #require(store.settings.antigravityUsageDataSource == .auto)
+        try #require(store.tokenAccountRefreshPreparation(for: .antigravity).accounts.isEmpty)
+        let capturedAt = Date(timeIntervalSince1970: 1_800_000_000)
+        let outcome = try self.outcome(self.snapshot(capturedAt: capturedAt), fetchedAt: capturedAt)
+        var fetches = 0
+        store._test_providerFetchOutcomeOverride = { _ in
+            fetches += 1
+            return outcome
+        }
+        let revision = store.settings.backgroundWorkSettingsRevision
+        let configRevision = store.settings.configRevision
+        withObservationTracking {
+            _ = store.accountSnapshots
+        } onChange: {
+            Issue.record("Unchanged Antigravity refresh published account snapshots")
+        }
+        for _ in 0..<4 {
+            await store.refreshProvider(.antigravity, allowDisabled: true)
+        }
+        #expect(fetches == 4)
+        #expect(store.settings.configRevision == configRevision)
+        #expect(store.settings.backgroundWorkSettingsRevision == revision)
+    }
+
+    private func makeStore(config: CodexBarConfig? = nil) -> UsageStore {
         let suite = "AntigravityStatusLineHistoryTests-\(UUID().uuidString)"
-        let settings = testSettingsStore(suiteName: suite)
+        let settings = testSettingsStore(suiteName: suite, userDefaults: InMemoryUserDefaults(), config: config)
         settings.refreshFrequency = .manual
         settings.statusChecksEnabled = false
-        settings.antigravityUsageDataSource = .statusline
+        if config == nil { settings.antigravityUsageDataSource = .statusline }
         let store = UsageStore(
             fetcher: UsageFetcher(environment: [:]),
             browserDetection: BrowserDetection(cacheTTL: 0),
