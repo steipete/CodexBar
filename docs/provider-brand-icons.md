@@ -62,6 +62,7 @@ the property of their owners. Colors are not sampled from screenshots or chosen 
 | Google Developer Program (monochrome) | Original generic cloud glyph drawn for CodexBar, no third-party artwork | Four `currentColor` subpaths (three circles and a base rectangle) with matching winding form one filled cloud. Square viewBox `0.25 -0.25 24 24` centers it. The app, website, and generated CLI dashboard share the same SVG bytes. |
 | TrustedRouter (monochrome) | [Official site favicon](https://trustedrouter.com/static/favicon.svg), verified 2026-11-18 | Kept the route paths and node circle without changing their geometry in the `24×24` viewBox; dropped the rounded background tile and replaced the `#EDE8DB` and `#A9CDB9` strokes and fill with `currentColor`. The source accent is `#A9CDB9`; the app, website, and generated CLI dashboard share the same SVG bytes. |
 | Morse (monochrome) | [Official site logo](https://trymorse.ai/brand/mark.svg), verified 2026-11-30 | Kept both mark paths without changing their geometry in the `-12 -12 24 24` viewBox; replaced the two radial-gradient fills with `currentColor`. The source accent is `#44566B`; the app, website, and generated CLI dashboard share the same SVG bytes. |
+| Meshy (monochrome) | [Official API documentation logo](https://docs.meshy.ai/en/api/balance) | Kept the four symbol paths without changing their geometry; removed the wordmark and used `currentColor` with a square `24×24` viewBox. The app, website, and generated CLI dashboard share the same SVG bytes. |
 
 Pi uses its product mark through the adaptive template fallback, including brand requests. The upstream README links the colored [website logo](https://pi.dev/logo-auto.svg), but that hosted asset is outside the MIT-licensed source tree and its redistribution terms were not established. No curated colored Pi asset is bundled.
 
@@ -106,3 +107,4 @@ The contributor's [historical packaged application proof](https://github.com/Yux
 records the production settings window with synthetic inputs. The maintained regression path is the
 component rendering suite above; no temporary application-entrypoint overlay is shipped here.
 Menu and widget accent overrides continue to follow the existing palette policy.
+| Higgsfield (monochrome) | [Higgsfield homepage](https://higgsfield.ai/) header (`hf-logo__glyph`) | Retained the static symbol path and `currentColor` without the animated mask. The square viewBox adds one unit of padding. |

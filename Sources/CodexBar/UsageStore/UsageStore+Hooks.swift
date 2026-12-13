@@ -35,15 +35,25 @@ extension UsageStore {
             secondaryResetAt: secondaryResetAt,
             status: status,
             timestamp: Date())
-        self.dispatchHookEvent(event, config: self.settings.config.hooks, accountDiscriminator: accountDiscriminator)
+        self.dispatchHookEvent(event, accountDiscriminator: accountDiscriminator)
     }
 
-    private func dispatchHookEvent(_ event: HookEvent, config: HooksConfig?, accountDiscriminator: String? = nil) {
-        guard let config, config.enabled, config.events.count <= HooksConfig.maximumRuleCount else { return }
+    private var enabledHooks: HooksConfig? {
+        guard let hooks = self.settings.config.hooks,
+              hooks.enabled,
+              hooks.events.count <= HooksConfig.maximumRuleCount
+        else { return nil }
+        return hooks
+    }
+
+    private func dispatchHookEvent(
+        _ event: HookEvent, accountDiscriminator: String? = nil, config: HooksConfig? = nil)
+    {
+        guard let hooks = config ?? self.enabledHooks else { return }
         let dispatch: @Sendable () async -> Void = { [hookRateLimiter, environmentBase] in
             await HookRunner.dispatch(
                 event: event,
-                config: config,
+                config: hooks,
                 rateLimiter: hookRateLimiter,
                 rateLimitAccountDiscriminator: accountDiscriminator,
                 baseEnvironment: environmentBase)
@@ -70,11 +80,9 @@ extension UsageStore {
         let event = HookEvent.usageUpdated(
             provider: provider.rawValue,
             snapshot: snapshot,
-            account: self.settings.hidePersonalInfo ? nil
-                : self.hookAccountDisplayName(provider: provider, snapshot: snapshot))
+            account: self.hookAccountDisplayName(provider: provider, snapshot: snapshot))
         self.dispatchHookEvent(
             event,
-            config: self.settings.config.hooks,
             accountDiscriminator: rateKey
                 ?? Self.hookAccountDiscriminator(provider: provider, snapshot: snapshot))
     }
@@ -106,7 +114,7 @@ extension UsageStore {
             provider: provider,
             window: window.displayName,
             usagePercent: usedPercent / 100,
-            accountDisplayName: self.settings.hidePersonalInfo ? nil : accountLabel)
+            accountDisplayName: accountLabel)
     }
 
     /// Emits `provider_unavailable` / `provider_recovered` on genuine outage
@@ -153,10 +161,7 @@ extension UsageStore {
         accountDiscriminator: String?,
         accountDisplayName: String?)
     {
-        guard let hooks = self.settings.config.hooks,
-              hooks.enabled,
-              hooks.events.count <= HooksConfig.maximumRuleCount
-        else { return }
+        guard let hooks = self.enabledHooks else { return }
         let rules = hooks.events.filter { rule in
             rule.enabled
                 && rule.event == .quotaLow
@@ -174,11 +179,9 @@ extension UsageStore {
             return
         }
         let current = rateWindow.usedPercent / 100
-        let previous = self.quotaLowHookUsage[key]
-        self.quotaLowHookUsage[key] = current
         // No crossing can be established from the first sample; avoid firing on a
         // fresh launch when usage is already high.
-        guard let previous else { return }
+        guard let previous = self.quotaLowHookUsage.updateValue(current, forKey: key) else { return }
 
         let fallbackThresholds = self.settings
             .resolvedQuotaWarningThresholds(provider: provider, window: lane.window)

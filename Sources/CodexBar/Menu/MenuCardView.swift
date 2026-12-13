@@ -223,47 +223,21 @@ struct UsageMenuCardView: View {
     }
 
     var body: some View {
-        let liveModel = self.liveModel
+        let liveModel = self.model.liveModel(using: self.refreshMonitor)
+        let hasDetails = liveModel.hasUsageContent || liveModel.usesStackedDetailLayout
         VStack(alignment: .leading, spacing: 0) {
             UsageMenuCardHeaderView(
                 model: self.layoutModel ?? self.model,
                 planAction: self.planAction)
 
-            if Self.hasDetails(for: liveModel) {
+            if hasDetails {
                 Divider()
                     .padding(.top, UsageMenuCardLayout.headerContentSpacing)
                     .padding(.bottom, Self.dividerBottomPadding(for: liveModel))
             }
 
             if !liveModel.usesStackedDetailLayout {
-                if liveModel.showsChartSwitch, let throughput = liveModel.throughput,
-                   let dashboard = liveModel.inlineUsageDashboard
-                {
-                    ProviderMenuChartContent(
-                        provider: liveModel.provider.instanceID,
-                        throughput: throughput,
-                        dashboard: dashboard,
-                        color: liveModel.progressColor)
-                        .id(liveModel.provider.instanceID)
-                } else if let throughput = liveModel.throughput {
-                    ProviderThroughputContent(section: throughput, color: liveModel.progressColor)
-                }
-                if let dashboard = liveModel.inlineUsageDashboard {
-                    InlineUsageDashboardContent(model: dashboard, showsChart: !liveModel.showsChartSwitch)
-                } else if !liveModel.usageNotes.isEmpty {
-                    UsageNotesContent(notes: liveModel.usageNotes)
-                } else if let placeholder = liveModel.placeholder {
-                    // Non-stacked placeholders are standalone detail rows; stacked usage placeholders are gated below.
-                    Text(placeholder)
-                        .foregroundStyle(MenuHighlightStyle.secondary(self.isHighlighted))
-                        .font(.subheadline)
-                }
-                if !liveModel.providerDetails.isEmpty {
-                    ProviderDetailSectionsContent(
-                        sections: liveModel.providerDetails,
-                        chartColor: liveModel.progressColor,
-                        paceVisible: liveModel.detailPaceVisible)
-                }
+                liveModel.supplementalContent(stacked: false, highlighted: self.isHighlighted)
             } else {
                 let hasUsage = liveModel.hasUsageContent
                 let hasCredits = liveModel.creditsText != nil
@@ -281,14 +255,7 @@ struct UsageMenuCardView: View {
                         Divider()
                     }
                     if let credits = liveModel.creditsText {
-                        CreditsBarContent(
-                            creditsText: credits,
-                            showsProgress: liveModel.creditsShowProgress,
-                            progressPercent: liveModel.creditsProgressPercent,
-                            scaleText: liveModel.creditsScaleText,
-                            hintText: liveModel.creditsHintText,
-                            hintCopyText: liveModel.creditsHintCopyText,
-                            progressColor: liveModel.progressColor)
+                        CreditsBarContent(creditsText: credits, model: liveModel)
                     }
                     if liveModel.creditsOnlyInlineUsageDashboard, let dashboard = liveModel.inlineUsageDashboard {
                         InlineUsageDashboardContent(model: dashboard)
@@ -308,8 +275,7 @@ struct UsageMenuCardView: View {
                         TokenUsageSectionContent(
                             provider: liveModel.provider,
                             tokenUsage: tokenUsage,
-                            showsCodexHint: liveModel.inlineUsageDashboard == nil,
-                            lineFont: .footnote)
+                            showsCodexHint: liveModel.inlineUsageDashboard == nil)
                     }
                 }
             }
@@ -317,25 +283,16 @@ struct UsageMenuCardView: View {
         .padding(.horizontal, UsageMenuCardLayout.horizontalPadding)
         .padding(
             .top,
-            Self.hasDetails(for: liveModel)
+            hasDetails
                 ? UsageMenuCardLayout.sectionTopPadding
                 : UsageMenuCardLayout.headerOnlyVerticalPadding)
         // AppKit's following separator row adds visual bottom space, so detail cards keep this inset tight.
         .padding(
             .bottom,
-            Self.hasDetails(for: liveModel)
+            hasDetails
                 ? UsageMenuCardLayout.sectionBottomPadding
                 : UsageMenuCardLayout.headerOnlyVerticalPadding)
         .frame(width: self.width, alignment: .leading)
-    }
-
-    private var liveModel: Model {
-        guard self.model.usesLiveSubtitle else { return self.model }
-        return self.refreshMonitor?.model(for: self.model.provider, fallback: self.model) ?? self.model
-    }
-
-    private static func hasDetails(for model: Model) -> Bool {
-        model.hasUsageContent || model.usesStackedDetailLayout
     }
 
     static func dividerBottomPadding(for model: Model) -> CGFloat {
@@ -452,8 +409,7 @@ private struct UsageMenuCardHeaderView: View {
 
     private func subtitleColor(for style: UsageMenuCardView.Model.SubtitleStyle) -> Color {
         switch style {
-        case .info: MenuHighlightStyle.secondary(self.isHighlighted)
-        case .loading: MenuHighlightStyle.secondary(self.isHighlighted)
+        case .info, .loading: MenuHighlightStyle.secondary(self.isHighlighted)
         case .error: MenuHighlightStyle.error(self.isHighlighted)
         }
     }
@@ -509,14 +465,15 @@ private struct CopyIconButton: View {
     }
 }
 
-/// Shared token-cost block (header, Today/window/metered/comparison lines, hint, error) used by
-/// both the inline card body and the standalone cost section; only the value-line font differs.
 private struct TokenUsageSectionContent: View {
     let provider: UsageProvider
     let tokenUsage: UsageMenuCardView.Model.TokenUsageSection
     let showsCodexHint: Bool
-    let lineFont: Font
     @Environment(\.menuItemHighlighted) private var isHighlighted
+
+    private func usageLine(_ text: String) -> some View {
+        Text(text).monospacedDigit().font(.footnote).lineLimit(1)
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
@@ -530,21 +487,13 @@ private struct TokenUsageSectionContent: View {
                         .accessibilityLabel(L("Refreshing"))
                 }
             }
-            Text(self.tokenUsage.sessionLine).monospacedDigit()
-                .font(self.lineFont)
-                .lineLimit(1)
-            Text(self.tokenUsage.monthLine).monospacedDigit()
-                .font(self.lineFont)
-                .lineLimit(1)
+            self.usageLine(self.tokenUsage.sessionLine)
+            self.usageLine(self.tokenUsage.monthLine)
             if let metered = self.tokenUsage.meteredLine, !metered.isEmpty {
-                Text(metered).monospacedDigit()
-                    .font(self.lineFont)
-                    .lineLimit(1)
+                self.usageLine(metered)
             }
             ForEach(self.tokenUsage.comparisonLines, id: \.self) { line in
-                Text(line).monospacedDigit()
-                    .font(self.lineFont)
-                    .lineLimit(1)
+                self.usageLine(line)
             }
             if self.provider != .codex || self.showsCodexHint,
                let hint = self.tokenUsage.hintLine,
@@ -659,24 +608,24 @@ private struct UsageMenuCardUsageContentView: View {
     }
 
     var body: some View {
+        let showsSupplemental = self.model.showsOverviewSupplementalContent(compact: self.compactMetrics)
+        let quotaNotes = self.model.quotaSubscriptionNotes
         VStack(alignment: .leading, spacing: 12) {
             if let split = self.doubaoSplitMetrics {
                 if !split.coding.isEmpty {
                     self.groupHeader("Coding Plan")
                     self.metricRows(split.coding)
-                }
-                if !split.coding.isEmpty, self.showsSectionDividers {
-                    Divider()
+                    if self.showsSectionDividers {
+                        Divider()
+                    }
                 }
                 self.groupHeader("Agent Plan")
                 self.metricRows(split.agent)
             } else {
                 self.metricRows(self.model.metrics)
             }
-            if !self.model.quotaSubscriptionNotes.isEmpty,
-               self.model.showsOverviewSupplementalContent(compact: self.compactMetrics)
-            {
-                UsageNotesContent(notes: self.model.quotaSubscriptionNotes)
+            if showsSupplemental, !quotaNotes.isEmpty {
+                UsageNotesContent(notes: quotaNotes)
             }
             if let resetCredits = self.model.limitResetCredits {
                 if !self.model.metrics.isEmpty, self.showsSectionDividers {
@@ -684,56 +633,63 @@ private struct UsageMenuCardUsageContentView: View {
                 }
                 LimitResetCreditsContent(presentation: resetCredits)
             }
-            if self.model.showsOverviewSupplementalContent(compact: self.compactMetrics) {
-                self.supplementalContent
-            }
-            if let cloudCredits = self.model.cloudCredits,
-               self.model.showsOverviewSupplementalContent(compact: self.compactMetrics)
-            {
-                if self.model.hasUsageContentAboveCloudCredits, self.showsSectionDividers {
-                    Divider()
+            if showsSupplemental {
+                self.model.supplementalContent(stacked: true, highlighted: self.isHighlighted)
+                if let cloudCredits = self.model.cloudCredits {
+                    if self.model.hasUsageContentAboveCloudCredits, self.showsSectionDividers {
+                        Divider()
+                    }
+                    ProviderCostContent(section: cloudCredits, progressColor: self.model.progressColor)
                 }
-                ProviderCostContent(section: cloudCredits, progressColor: self.model.progressColor)
             }
             if self.showBottomDivider {
                 Divider()
             }
         }
     }
+}
+
+@MainActor
+extension UsageMenuCardView.Model {
+    fileprivate func liveModel(using monitor: MenuCardRefreshMonitor?) -> Self {
+        guard self.usesLiveSubtitle else { return self }
+        return monitor?.model(for: self.provider, fallback: self) ?? self
+    }
 
     @ViewBuilder
-    private var supplementalContent: some View {
-        if self.model.showsChartSwitch, let throughput = self.model.throughput,
-           let dashboard = self.model.inlineUsageDashboard
+    fileprivate func supplementalContent(stacked: Bool, highlighted: Bool) -> some View {
+        let notes = stacked ? self.supplementalUsageNotes : self.usageNotes
+        if self.showsChartSwitch, let throughput = self.throughput,
+           let dashboard = self.inlineUsageDashboard
         {
             ProviderMenuChartContent(
-                provider: self.model.provider.instanceID,
+                provider: self.provider.instanceID,
                 throughput: throughput,
                 dashboard: dashboard,
-                color: self.model.progressColor)
-                .id(self.model.provider.instanceID)
-        } else if let throughput = self.model.throughput {
-            ProviderThroughputContent(section: throughput, color: self.model.progressColor)
+                color: self.progressColor)
+                .id(self.provider.instanceID)
+        } else if let throughput = self.throughput {
+            ProviderThroughputContent(section: throughput, color: self.progressColor)
         }
-        if let dashboard = self.model.inlineUsageDashboard {
-            InlineUsageDashboardContent(model: dashboard, showsChart: !self.model.showsChartSwitch)
-            if self.model.quotaSubscriptionNotes.isEmpty, !self.model.subscriptionNotes.isEmpty {
-                UsageNotesContent(notes: self.model.subscriptionNotes)
+        if let dashboard = self.inlineUsageDashboard {
+            InlineUsageDashboardContent(model: dashboard, showsChart: !self.showsChartSwitch)
+            if stacked, self.quotaSubscriptionNotes.isEmpty, !self.subscriptionNotes.isEmpty {
+                UsageNotesContent(notes: self.subscriptionNotes)
             }
-        } else if !self.model.supplementalUsageNotes.isEmpty {
-            UsageNotesContent(notes: self.model.supplementalUsageNotes)
-        } else if let placeholder = self.model.placeholder, self.model.metrics.isEmpty,
-                  self.model.limitResetCredits == nil, self.model.cloudCredits == nil
+        } else if !notes.isEmpty {
+            UsageNotesContent(notes: notes)
+        } else if let placeholder = self.placeholder,
+                  !stacked || (self.metrics.isEmpty && self.limitResetCredits == nil && self.cloudCredits == nil)
         {
             Text(placeholder)
-                .foregroundStyle(MenuHighlightStyle.secondary(self.isHighlighted))
+                .foregroundStyle(MenuHighlightStyle.secondary(highlighted))
                 .font(.subheadline)
         }
-        if !self.model.providerDetails.isEmpty {
+        if !self.providerDetails.isEmpty {
             ProviderDetailSectionsContent(
-                sections: self.model.providerDetails,
-                chartColor: self.model.progressColor,
-                paceVisible: self.model.detailPaceVisible)
+                sections: self.providerDetails,
+                chartColor: self.progressColor,
+                paceVisible: self.detailPaceVisible)
         }
     }
 }
@@ -749,7 +705,7 @@ struct UsageMenuCardUsageSectionView: View {
     @Environment(\.menuCardRefreshMonitor) private var refreshMonitor
 
     var body: some View {
-        let liveModel = self.liveModel
+        let liveModel = self.model.liveModel(using: self.refreshMonitor)
         UsageMenuCardUsageContentView(
             model: liveModel,
             layoutModel: self.layoutModel,
@@ -760,11 +716,6 @@ struct UsageMenuCardUsageSectionView: View {
             .padding(.top, UsageMenuCardLayout.usageSectionTopPadding)
             .padding(.bottom, self.bottomPadding)
             .frame(width: self.width, alignment: .leading)
-    }
-
-    private var liveModel: UsageMenuCardView.Model {
-        guard self.model.usesLiveSubtitle else { return self.model }
-        return self.refreshMonitor?.model(for: self.model.provider, fallback: self.model) ?? self.model
     }
 }
 
@@ -777,17 +728,10 @@ struct UsageMenuCardCreditsSectionView: View {
     @Environment(\.menuCardRefreshMonitor) private var refreshMonitor
 
     var body: some View {
-        let liveModel = self.liveModel
+        let liveModel = self.model.liveModel(using: self.refreshMonitor)
         if let credits = liveModel.creditsText {
             VStack(alignment: .leading, spacing: 6) {
-                CreditsBarContent(
-                    creditsText: credits,
-                    showsProgress: liveModel.creditsShowProgress,
-                    progressPercent: liveModel.creditsProgressPercent,
-                    scaleText: liveModel.creditsScaleText,
-                    hintText: liveModel.creditsHintText,
-                    hintCopyText: liveModel.creditsHintCopyText,
-                    progressColor: liveModel.progressColor)
+                CreditsBarContent(creditsText: credits, model: liveModel)
                 if self.showBottomDivider {
                     Divider()
                 }
@@ -798,20 +742,11 @@ struct UsageMenuCardCreditsSectionView: View {
             .frame(width: self.width, alignment: .leading)
         }
     }
-
-    private var liveModel: UsageMenuCardView.Model {
-        guard self.model.usesLiveSubtitle else { return self.model }
-        return self.refreshMonitor?.model(for: self.model.provider, fallback: self.model) ?? self.model
-    }
 }
 
 private struct CreditsBarContent: View {
     let creditsText: String
-    let showsProgress: Bool
-    var progressPercent: Double?, scaleText: String?
-    let hintText: String?
-    let hintCopyText: String?
-    let progressColor: Color
+    let model: UsageMenuCardView.Model
     @Environment(\.menuItemHighlighted) private var isHighlighted
 
     var body: some View {
@@ -819,17 +754,17 @@ private struct CreditsBarContent: View {
             Text(L("Credits"))
                 .font(.body)
                 .fontWeight(.medium)
-            if self.showsProgress, let progressPercent {
+            if self.model.creditsShowProgress, let progressPercent = self.model.creditsProgressPercent {
                 UsageProgressBar(
                     percent: min(100, max(0, progressPercent)),
-                    tint: self.progressColor,
+                    tint: self.model.progressColor,
                     accessibilityLabel: L("Credits remaining"))
                 HStack(alignment: .firstTextBaseline) {
                     Text(self.creditsText).monospacedDigit()
                         .font(.caption)
                         .lineLimit(1)
                     Spacer()
-                    if let scaleText {
+                    if let scaleText = self.model.creditsScaleText {
                         Text(scaleText).monospacedDigit()
                             .font(.caption)
                             .foregroundStyle(MenuHighlightStyle.secondary(self.isHighlighted))
@@ -839,14 +774,14 @@ private struct CreditsBarContent: View {
                 Text(self.creditsText).monospacedDigit()
                     .font(.caption)
             }
-            if let hintText, !hintText.isEmpty {
+            if let hintText = self.model.creditsHintText, !hintText.isEmpty {
                 Text(hintText)
                     .font(.footnote)
                     .foregroundStyle(MenuHighlightStyle.secondary(self.isHighlighted))
                     .lineLimit(4)
                     .fixedSize(horizontal: false, vertical: true)
                     .overlay {
-                        ClickToCopyOverlay(copyText: self.hintCopyText ?? hintText)
+                        ClickToCopyOverlay(copyText: self.model.creditsHintCopyText ?? hintText)
                     }
             }
         }
@@ -861,7 +796,7 @@ struct UsageMenuCardExtraUsageSectionView: View {
     @Environment(\.menuCardRefreshMonitor) private var refreshMonitor
 
     var body: some View {
-        let liveModel = self.liveModel
+        let liveModel = self.model.liveModel(using: self.refreshMonitor)
         Group {
             if let providerCost = liveModel.providerCost {
                 ProviderCostContent(
@@ -873,11 +808,6 @@ struct UsageMenuCardExtraUsageSectionView: View {
                     .frame(width: self.width, alignment: .leading)
             }
         }
-    }
-
-    private var liveModel: UsageMenuCardView.Model {
-        guard self.model.usesLiveSubtitle else { return self.model }
-        return self.refreshMonitor?.model(for: self.model.provider, fallback: self.model) ?? self.model
     }
 }
 
@@ -891,7 +821,8 @@ extension UsageMenuCardView.Model {
             account: input.account,
             override: input.planOverride,
             metadata: input.metadata)
-        let paceVisible = input.paceVisible && ProviderDescriptorRegistry.descriptor(for: input.provider).pace
+        let descriptor = ProviderDescriptorRegistry.descriptor(for: input.provider)
+        let paceVisible = input.paceVisible && descriptor.pace
             .allowsPace(dataConfidence: input.snapshot?.dataConfidence ?? .unknown)
         let rawMetrics = Self.metrics(input: input)
         let metrics = Self.redactedMetrics(
@@ -903,7 +834,7 @@ extension UsageMenuCardView.Model {
         let openAIAPIUsage = input.snapshot?.openAIAPIUsage
         let inlineUsageDashboard = Self.inlineUsageDashboard(input: input)
         let usageNotes = Self.usageNotes(input: input)
-        let presentation = ProviderDescriptorRegistry.descriptor(for: input.provider).presentation
+        let presentation = descriptor.presentation
         let menuCard = presentation.menuCard
         let rawCreditsText: String? = if !menuCard.showsCreditsSection ||
             !input.showOptionalCreditsAndExtraUsage
@@ -972,7 +903,8 @@ extension UsageMenuCardView.Model {
                 lastError: Self.lastError(input: input),
                 hasLastKnownUsage: input.lastKnownUsageCapturedAt != nil,
                 now: input.now)
-        let redacted = Self.redactedText(input: input, subtitle: subtitle)
+        let accountLabel = Self.email(from: input)
+        let redacted = Self.redactedText(input: input, accountLabel: accountLabel, subtitle: subtitle)
         // Derived from the refresh outcome, not the subtitle, which account overrides can replace.
         let showsRetainedMeasurement = input.snapshot != nil && input.quotaRefreshFailed
         let placeholder = Self.placeholder(input: input)
@@ -984,7 +916,9 @@ extension UsageMenuCardView.Model {
             provider: input.provider,
             providerName: input.metadata.displayName,
             email: redacted.email,
-            accountIdentityFingerprint: Self.trackedAccountIdentityFingerprint(input: input),
+            accountIdentityFingerprint: Self.trackedAccountIdentityFingerprint(
+                input: input,
+                accountLabel: accountLabel),
             subtitleText: redacted.subtitleText,
             subtitleStyle: subtitle.style,
             lastKnownUsageText: input.lastKnownUsageCapturedAt.map {
@@ -1023,15 +957,10 @@ extension UsageMenuCardView.Model {
 
     private static func resolvedProviderCost(input: Input) -> ProviderCostSnapshot? {
         // Provider-specific by design: Codex extra credits come from member credit snapshots, not USD spend.
-        if input.provider == .codex {
-            if let projected = input.codexProjection?.extraUsageCost {
-                return projected
-            }
-            if let fromCredits = CodexExtraUsageCost.providerCost(from: input.credits) {
-                return fromCredits
-            }
-        }
-        return input.snapshot?.providerCost
+        guard input.provider == .codex else { return input.snapshot?.providerCost }
+        return input.codexProjection?.extraUsageCost
+            ?? CodexExtraUsageCost.providerCost(from: input.credits)
+            ?? input.snapshot?.providerCost
     }
 
     private static func email(from input: Input) -> String {
@@ -1079,7 +1008,7 @@ extension UsageMenuCardView.Model {
             return plan
         }
         if provider == .kilo {
-            guard let pass = self.kiloLoginPass(snapshot: snapshot) else {
+            guard let pass = self.kiloLoginParts(snapshot: snapshot).pass else {
                 return nil
             }
             return self.planDisplay(pass, for: provider)
@@ -1122,10 +1051,6 @@ extension UsageMenuCardView.Model {
         return trimmed
     }
 
-    private static func kiloLoginPass(snapshot: UsageSnapshot?) -> String? {
-        self.kiloLoginParts(snapshot: snapshot).pass
-    }
-
     static func kiloLoginDetails(snapshot: UsageSnapshot?) -> [String] {
         self.kiloLoginParts(snapshot: snapshot).details
     }
@@ -1138,19 +1063,10 @@ extension UsageMenuCardView.Model {
             .components(separatedBy: "·")
             .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
             .filter { !$0.isEmpty }
-        guard !parts.isEmpty else {
-            return (nil, [])
-        }
-        let first = parts[0]
-        if self.isKiloActivitySegment(first) {
+        guard let first = parts.first, !first.lowercased().hasPrefix("auto top-up:") else {
             return (nil, parts)
         }
         return (first, Array(parts.dropFirst()))
-    }
-
-    private static func isKiloActivitySegment(_ text: String) -> Bool {
-        let normalized = text.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        return normalized.hasPrefix("auto top-up:")
     }
 
     private static func subtitle(
@@ -1189,10 +1105,11 @@ extension UsageMenuCardView.Model {
 
     private static func redactedText(
         input: Input,
+        accountLabel: String,
         subtitle: (text: String, style: SubtitleStyle)) -> RedactedText
     {
         let email = PersonalInfoRedactor.redactAccountLabel(
-            Self.email(from: input),
+            accountLabel,
             isEnabled: input.hidePersonalInfo,
             ordinal: input.accountPrivacyOrdinal)
         let subtitleText = PersonalInfoRedactor.redactEmails(in: subtitle.text, isEnabled: input.hidePersonalInfo)
@@ -1297,12 +1214,9 @@ extension UsageMenuCardView.Model {
            metrics.contains(where: { $0.id == "primary" }),
            metrics.contains(where: { $0.id == "secondary" })
         {
+            let order = ["secondary": 0, "primary": 1]
             metrics.sort { lhs, rhs in
-                let primarySecondaryOrder: [String: Int] = [
-                    "secondary": 0,
-                    "primary": 1,
-                ]
-                return (primarySecondaryOrder[lhs.id] ?? Int.max) < (primarySecondaryOrder[rhs.id] ?? Int.max)
+                (order[lhs.id] ?? Int.max) < (order[rhs.id] ?? Int.max)
             }
         }
 
@@ -1519,10 +1433,10 @@ extension UsageMenuCardView.Model {
 }
 
 extension UsageMenuCardView.Model {
-    fileprivate static func trackedAccountIdentityFingerprint(input: Input) -> String? {
+    fileprivate static func trackedAccountIdentityFingerprint(input: Input, accountLabel: String) -> String? {
         let accountID = input.snapshot?.identity(for: input.provider.instanceID)?.accountID?
             .trimmingCharacters(in: .whitespacesAndNewlines)
-        let email = Self.email(from: input)
+        let email = accountLabel
             .trimmingCharacters(in: .whitespacesAndNewlines)
             .lowercased()
         let normalizedAccountID = accountID?.isEmpty == false ? accountID : nil

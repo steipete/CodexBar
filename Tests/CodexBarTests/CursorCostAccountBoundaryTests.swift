@@ -1,5 +1,6 @@
 import Foundation
 import Testing
+@testable import CodexBarCLI
 @testable import CodexBarCore
 
 #if os(macOS)
@@ -119,6 +120,7 @@ struct CursorCostAccountBoundaryTests {
         #expect(snapshot.historyCoverageIsEstablished == !partial)
         #expect(snapshot.credentialScopeFingerprint == nil)
         #expect(CursorCostManual401Protocol.requestCount == 1)
+        try Self.checkLocalCostOutput(snapshot.reporting(.monthToDate))
     }
 
     @Test(arguments: ["metadata", "malformed", "empty", "stale"])
@@ -160,6 +162,20 @@ struct CursorCostAccountBoundaryTests {
         let snapshot = try await Self.automaticSnapshot(in: cache)
         #expect(snapshot.last30DaysCostUSD == 42)
         #expect(snapshot.meteredCostUSD == nil)
+        try Self.checkLocalCostOutput(snapshot)
+    }
+
+    private static func checkLocalCostOutput(_ snapshot: CostUsageTokenSnapshot) throws {
+        let payload = CodexBarCLI.makeCostPayload(provider: .cursor, snapshot: snapshot, error: nil)
+        #expect(payload.source == "local")
+        let response = CodexBarCLI.serveJSON([payload])
+        let rows = try #require(JSONSerialization.jsonObject(with: response.body) as? [[String: Any]])
+        #expect(rows.first?["provider"] as? String == "cursor")
+        #expect(rows.first?["source"] as? String == "local")
+        let text = CodexBarCLI.renderCostText(provider: .cursor, snapshot: snapshot, useColor: false)
+        #expect(text.contains("local Tokscale cache"))
+        #expect(text.contains("may differ from your invoice"))
+        #expect(!text.contains("usage dashboard"))
     }
 
     private static func writeOwnedJSON(to cache: URL) throws {

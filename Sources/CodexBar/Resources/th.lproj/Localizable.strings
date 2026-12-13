@@ -161,6 +161,11 @@
 "Gateway region" = "ภูมิภาคเกตเวย์";
 "Gemini CLI not found" = "ไม่พบ Gemini CLI";
 "General" = "ทั่วไป";
+
+"Network proxy" = "พร็อกซีเครือข่าย";
+"Proxy (optional)" = "พร็อกซี (ไม่บังคับ)";
+"Leave empty to use the system proxy. Restart CodexBar to apply changes." = "เว้นว่างไว้เพื่อใช้พร็อกซีของระบบ เริ่ม CodexBar ใหม่เพื่อใช้การเปลี่ยนแปลง";
+"HTTP, HTTPS or SOCKS5 host:port. No proxy authentication. Remote requests fail if the proxy is unavailable. Localhost, loopback, link-local and .local destinations connect directly." = "HTTP, HTTPS หรือ SOCKS5 ในรูปแบบ host:port ไม่รองรับการยืนยันตัวตนพร็อกซี คำขอระยะไกลจะล้มเหลวหากพร็อกซีไม่พร้อมใช้งาน ปลายทาง localhost, loopback, link-local และ .local จะเชื่อมต่อโดยตรง";
 "GitHub" = "GitHub";
 "GitHub Copilot Login" = "เข้าสู่ระบบ GitHub Copilot";
 "GitHub Login" = "เข้าสู่ระบบ GitHub";
@@ -2581,6 +2586,11 @@
 "Tripo is rate limiting requests. Try again later." = "Tripo กำลังจำกัดความถี่ของคำขอ ลองอีกครั้งในภายหลัง";
 "Tripo request failed. Try refreshing later." = "คำขอ Tripo ล้มเหลว ลองรีเฟรชอีกครั้งในภายหลัง";
 "Tripo returned an unrecognized response. Update CodexBar and try again." = "Tripo ส่งการตอบกลับที่ไม่รู้จัก โปรดอัปเดต CodexBar แล้วลองอีกครั้ง";
+"Meshy" = "Meshy";
+"Show Meshy usage" = "แสดงการใช้งาน Meshy";
+"Meshy is rate limiting requests. Try again later." = "Meshy กำลังจำกัดความถี่ของคำขอ ลองอีกครั้งในภายหลัง";
+"Meshy request failed. Try refreshing later." = "คำขอ Meshy ล้มเหลว ลองรีเฟรชอีกครั้งในภายหลัง";
+"Meshy returned an unrecognized response. Update CodexBar and try again." = "Meshy ส่งการตอบกลับที่ไม่รู้จัก โปรดอัปเดต CodexBar แล้วลองอีกครั้ง";
 
 /* Provider setup guidance. */
 "Authorize GitHub's device code to save a Copilot token account." = "อนุญาตรหัสอุปกรณ์ของ GitHub เพื่อบันทึกบัญชีโทเค็น Copilot";
@@ -2646,6 +2656,12 @@
 "Morse is rate limiting requests. Try again later." = "Morse กำลังจำกัดความถี่ของคำขอ ลองอีกครั้งในภายหลัง";
 "Morse request failed. Try refreshing later." = "คำขอ Morse ล้มเหลว ลองรีเฟรชอีกครั้งในภายหลัง";
 "Morse returned an unrecognized response. Update CodexBar and try again." = "Morse ส่งการตอบกลับที่ไม่รู้จัก โปรดอัปเดต CodexBar แล้วลองอีกครั้ง";
+"Higgsfield" = "Higgsfield";
+"Show Higgsfield usage" = "แสดงการใช้งาน Higgsfield";
+"Run higgsfield auth login and select a workspace with higgsfield workspace set <id>." = "เรียกใช้ higgsfield auth login แล้วเลือกพื้นที่ทำงานด้วย higgsfield workspace set <id>";
+"Higgsfield is rate limiting requests. Try again later." = "Higgsfield กำลังจำกัดความถี่ของคำขอ ลองอีกครั้งในภายหลัง";
+"Higgsfield request failed. Try refreshing later." = "คำขอ Higgsfield ล้มเหลว ลองรีเฟรชอีกครั้งในภายหลัง";
+"Higgsfield returned an unrecognized response. Update CodexBar and try again." = "Higgsfield ส่งการตอบกลับที่ไม่รู้จัก โปรดอัปเดต CodexBar แล้วลองอีกครั้ง";
 "cache_savings_title" = "ยอดประหยัดจากแคชตามราคาปลีก API";
 "cache_savings_help" = "ค่าประมาณเมื่อคิดพรอมต์เดิมเป็นอินพุตปกติตามราคาปลีก API แยกจากค่าสมัครสมาชิก หากไม่ทราบระยะเวลาการเขียนแคช จะใช้อัตราหนึ่งชั่วโมง โดยไม่รวมคำขอที่ไม่มีราคาหรือไม่ได้คิดราคาตาม API";
 "cache_savings_ratio" = "ยอดประหยัด / ค่า API ของคำขอชุดเดียวกัน: %@ เท่า";

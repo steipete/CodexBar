@@ -39,9 +39,13 @@ extension UsageMenuCardView.Model {
                 return try? ProviderDetailSection(title: section.title, rows: rows, chart: section.chart)
             }
         }
-        // Provider-specific by design: Claude draws cloud credits as its own balance row beside prepaid credits.
+        // Provider-specific by design: Claude formats Duet deadlines and draws cloud credits in a separate row.
         if input.provider == .claude {
-            details.removeAll { $0.title == ClaudeCloudCreditsSnapshot.detailTitle }
+            details = details.compactMap { section in
+                guard section.title != ClaudeCloudCreditsSnapshot.detailTitle else { return nil }
+                guard section.title == ClaudeDuetCreditSnapshot.detailTitle else { return section }
+                return Self.visibleClaudeDuetCredit(section, now: input.now)
+            }
         }
         let pairs = details.flatMap { rawSection in
             let localized = input.provider == .sub2api
@@ -84,5 +88,30 @@ extension UsageMenuCardView.Model {
             return redacted.map { (section: $0, rawTitle: pair.rawTitle) }
         }
         return (visible.map(\.section), visible.map(\.rawTitle))
+    }
+
+    private static func visibleClaudeDuetCredit(
+        _ section: ProviderDetailSection,
+        now: Date) -> ProviderDetailSection?
+    {
+        guard let row = section.rows.first,
+              let timing = ClaudeDuetCreditSnapshot.detailTiming(in: row),
+              timing.deadline > now
+        else { return nil }
+
+        let date = UsageFormatter.resetDescription(from: timing.deadline, now: now)
+        guard let localizedRow = try? ProviderDetailSection.Row(
+            id: row.id,
+            label: row.label,
+            value: row.value,
+            secondaryValue: timing.expires ? L("Expires %@", date) : L("Resets %@", date),
+            progress: row.progress,
+            severity: row.severity,
+            usageValue: row.usageValue)
+        else { return nil }
+        return try? ProviderDetailSection(
+            title: section.title,
+            rows: [localizedRow] + section.rows.dropFirst(),
+            chart: section.chart)
     }
 }

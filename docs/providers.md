@@ -8,7 +8,7 @@ read_when:
 
 # Providers
 
-CodexBar currently registers 116 provider IDs. Some companies expose multiple surfaces, such as Codex vs OpenAI API or
+CodexBar currently registers 118 provider IDs. Some companies expose multiple surfaces, such as Codex vs OpenAI API or
 OpenCode vs OpenCode Go, because the auth source and quota shape differ.
 
 ## Fetch strategies (current)
@@ -82,7 +82,6 @@ complete when the available scan window covers fewer days.
 | Gemini | Gemini CLI OAuth quotas (`auto`/`api`, default), or opt-in Gemini app 5-hour/weekly limits via cookies (`web`). |
 | Antigravity | Documented `agy usage --json`, then configured statusLine snapshot, then offline count (`auto`). |
 | Cursor | Web API via cookies → legacy stored session → Cursor.app local auth (`web`). |
-| Antigravity | Local LSP/HTTP probe (`local`). |
 | Grok Build | macOS: Grok Build app local auth → cached cookie → browser cookies → legacy stored session (`web`). Linux: cached cookie → stored session → app token → `cursor-agent` token. |
 | OpenCode | Web dashboard via cookies (`web`). |
 | OpenCode Go | Unscoped Auto: local SQLite history with configured API, browser, then CLI quotas (`local+api`/`local+web`/`local+cli`). Without history: configured API key first; otherwise web → CLI. Scoped Auto (selected account/manual cookie/workspace): web → local → API. Explicit API/Web: selected source only. |
@@ -200,6 +199,8 @@ Additional providers, generated from each provider's documentation:
 | [Google Developer Program](googledeveloper.md) | Browser or manual me.developers.google.com session cookies for the current monthly Gen AI & Cloud credit of Google AI Pro and Ultra. |
 | [TrustedRouter](trustedrouter.md) | API key for the key's remaining limit and daily, weekly, monthly, and total spend. |
 | [Morse](morse.md) | API key for the account's credit balance, or a limited key's remaining spend and limit. |
+| [Meshy](meshy.md) | API key for available account or shared team credits from the official balance endpoint. |
+| [Higgsfield](higgsfield.md) | Higgsfield CLI session for the selected workspace’s remaining credits and plan. |
 
 <!-- End generated provider additions -->
 

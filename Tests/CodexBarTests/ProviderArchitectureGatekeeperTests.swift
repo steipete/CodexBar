@@ -156,9 +156,9 @@ struct ProviderArchitectureGatekeeperTests {
             Self.hash(descriptor.branding.burnDownWidgetColor, into: &burnDownFingerprint)
         }
 
-        // Morse extends the audited palette without changing existing provider colors.
-        #expect(widgetFingerprint == 13_058_425_145_569_973_681)
-        #expect(burnDownFingerprint == 7_212_788_088_786_106_237)
+        // Higgsfield extends the audited palette without changing existing provider colors.
+        #expect(widgetFingerprint == 14_146_744_489_085_393_379)
+        #expect(burnDownFingerprint == 4_629_965_790_757_782_061)
     }
 
     @Test
@@ -198,7 +198,7 @@ struct ProviderArchitectureGatekeeperTests {
         let descriptors = ProviderDescriptorRegistry.all
         #expect(Set(descriptors.filter(\.metadata.balanceOnly).map(\.id)) == [
             .deepseek, .deepinfra, .moonshot, .poe, .hyper, .atlascloud, .vercel, .lithosai, .xapi, .linkup, .tinyapi,
-            .sailresearch, .sofya, .fal, .flora, .parallel, .siliconflow, .tripo,
+            .sailresearch, .sofya, .fal, .flora, .parallel, .siliconflow, .tripo, .meshy, .higgsfield,
         ])
         #expect(Set(descriptors.filter(\.metadata.usesDetailBackedWindow).map(\.id)) == [
             .perplexity,
@@ -2129,10 +2129,10 @@ struct ProviderArchitectureGatekeeperTests {
         AllowedProviderConstruct(
             path: "Sources/CodexBar/SpendDashboard/SpendDashboardModel+ModelBreakdown.swift",
             anchor: "guard summary.input.provider == .codex else { return false }",
-            expectedProviderIDs: ["codex"],
-            expectedReferenceCount: 1,
-            expectedReferenceFingerprint: ["codex@0"],
-            reason: "This exact shared construct dispatches a provider-owned capability at the generic integration boundary."),
+            expectedProviderIDs: ["antigravity", "codex", "muse"],
+            expectedReferenceCount: 3,
+            expectedReferenceFingerprint: ["codex@0", "antigravity@11", "muse@11"],
+            reason: "Codex keeps request-priced subtotals; Antigravity and Muse retain named unpriced token rows."),
         AllowedProviderConstruct(
             path: "Sources/CodexBar/SpendDashboard/SpendDashboardModel.swift",
             anchor: "guard provider == .mistral || provider == .openrouter || provider == .xai else { return displayCalendar }",
@@ -3002,7 +3002,7 @@ struct ProviderArchitectureGatekeeperTests {
             reason: "Claude and OpenCode Go expose daily and per-model local history in the shared CLI renderer."),
         AllowedProviderConstruct(
             path: "Sources/CodexBarCLI/CLICostCommand.swift",
-            anchor: "provider == .codex",
+            anchor: "return provider == .codex",
             expectedProviderIDs: ["codex"],
             expectedReferenceCount: 1,
             expectedReferenceFingerprint: ["codex@0"],

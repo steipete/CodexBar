@@ -890,6 +890,55 @@ struct AntigravityLocalReaderTests {
 
 extension AntigravityLocalReaderTests {
     @Test
+    func `recorded Claude effort variants fall back to base prices without changing model names`() async throws {
+        let fixture = try Fixture()
+        try Self.saveCatalog(#"""
+        {"anthropic":{"id":"anthropic","name":"Anthropic","models":{
+            "claude-sonnet-5-5":{"id":"claude-sonnet-5-5","cost":{"input":2,"output":10,"cache_read":0.1}},
+            "claude-opus-5-5":{"id":"claude-opus-5-5","cost":{"input":4,"output":20,"cache_read":0.2}}
+        }}}
+        """#, in: fixture)
+        try fixture.database(blobs: [
+            Fixture.blob(model: "claude-sonnet-5-5-medium"),
+            Fixture.blob(model: "claude-sonnet-5-5-high"),
+            Fixture.blob(model: "claude-opus-5-5-high"),
+            Fixture.blob(model: "claude-opus-5-5-unknown"),
+        ])
+
+        let snapshot = try await fixture.snapshot()
+        let rows = try #require(snapshot.daily.first?.modelBreakdowns)
+        let sonnet = 100 * 2e-6 + 50 * 0.1e-6 + 37 * 10e-6
+        for (model, expected) in [
+            ("claude-sonnet-5-5-medium", sonnet),
+            ("claude-sonnet-5-5-high", sonnet),
+            ("claude-opus-5-5-high", 2 * sonnet),
+        ] {
+            let cost = rows.first { $0.modelName == model }?.costUSD
+            #expect(abs((cost ?? .nan) - expected) < 1e-9)
+        }
+        #expect(rows.filter { $0.costUSD == nil }.map(\.modelName) == ["claude-opus-5-5-unknown"])
+    }
+
+    @Test
+    func `exact Claude effort price wins over the base price`() async throws {
+        let fixture = try Fixture()
+        try Self.saveCatalog(#"""
+        {"anthropic":{"id":"anthropic","name":"Anthropic","models":{
+            "claude-opus-5-5":{"id":"claude-opus-5-5","cost":{"input":4,"output":20}},
+            "claude-opus-5-5-high":{"id":"claude-opus-5-5-high","cost":{"input":1,"output":2}}
+        }}}
+        """#, in: fixture)
+        try fixture.database(blobs: [Fixture.blob(model: "claude-opus-5-5-high", cacheRead: 0)])
+        let snapshot = try await fixture.snapshot()
+        #expect(abs((snapshot.last30DaysCostUSD ?? .nan) - 174e-6) < 1e-9)
+    }
+
+    @Test(arguments: ["gemini-fixture-a-tiered-high", "gemini-fixture-a-high", "gpt-oss-120b-high", "-medium"])
+    func `effort suffixes stay unpriced outside Claude`(model: String) {
+        #expect(AntigravityLocalReader.pricingBaseModelID(for: model) == nil)
+    }
+
+    @Test
     func `gemini pro product aliases price from the catalogued preview model`() async throws {
         let fixture = try Fixture()
         let catalog = try JSONDecoder().decode(ModelsDevCatalog.self, from: Data(#"""

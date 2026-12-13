@@ -210,22 +210,6 @@ struct MenuBarLayoutRenderKey: Hashable {
     let conditionalOutcomes: [UUID: Bool]
 }
 
-struct MenuBarLayoutResetText: Hashable {
-    let value: String?
-
-    init(window: MenuBarLayoutRenderWindow?, provider: ProviderInstanceID, now: Date, absolute: Bool) {
-        let metadata = provider.firstPartyProvider.map { ProviderDescriptorRegistry.descriptor(for: $0).metadata }
-        // Balance-only providers keep their documented legacy reset-token balance aliases.
-        let fallback = metadata?.usesDetailBackedWindow == true && metadata?.balanceOnly != true ? nil : window?
-            .resetDescription
-        self.value = window?.resetsAt.map { date in
-            absolute
-                ? UsageFormatter.resetDescription(from: date, now: now)
-                : UsageFormatter.resetCountdownDescription(from: date, now: now)
-        } ?? fallback
-    }
-}
-
 struct MenuBarLayoutRenderedTitle {
     let attributedTitle: NSAttributedString
     let accessibilityLabel: String
@@ -323,17 +307,17 @@ final class MenuBarLayoutRenderer {
         options: MenuBarLayoutRenderOptions)
         -> MenuBarLayoutRenderedTitle
     {
-        var seenResetWindows: [Bool: Set<PercentWindow>] = [:]
-        let resetText = layout.flattenedTokens(conditionals: options.conditionals).compactMap { token in
-            token.resetWindow.flatMap { window in
-                seenResetWindows[token.resetIsAbsolute, default: []].insert(window).inserted
-                    ? MenuBarLayoutResetText(
-                        window: Self.window(window, data: data),
-                        provider: data.provider,
-                        now: options.now,
-                        absolute: token.resetIsAbsolute) : nil
+        var seenResetTokens: Set<MenuBarLayoutToken> = []
+        let resetText = layout.flattenedTokens(conditionals: options.conditionals)
+            .compactMap { token -> MenuBarLayoutResetText? in
+                guard let window = Self.resetWindow(for: token, data: data),
+                      seenResetTokens.insert(token).inserted else { return nil }
+                return MenuBarLayoutResetText(
+                    window: window,
+                    provider: data.provider,
+                    now: options.now,
+                    absolute: token.resetIsAbsolute)
             }
-        }
         // Evaluate each conditional exactly once per render: the outcome is both a cache-key component
         // and what the token resolver needs, so re-testing per placement would only duplicate work.
         let outcomes = Dictionary(
@@ -437,17 +421,17 @@ final class MenuBarLayoutRenderer {
         // and announce a blank line to VoiceOver.
         var renderedLines = layout.lines
             .map { line in
-                line.compactMap {
+                line.map {
                     Self.resolvedDisplayToken(
                         $0,
                         data: data,
                         conditionals: conditionalsByID,
-                        outcomes: outcomes)
+                        outcomes: outcomes) ?? .hidden
                 }
             }
             .filter { !$0.isEmpty }
 
-        Self.removeDuplicateBalanceResets(from: &renderedLines, data: data)
+        Self.removeHiddenTokensAndDuplicateResets(from: &renderedLines, data: data)
 
         let isStacked = options.forceStackedStyle || renderedLines.count == 2
         let fontSize = Self.fontSize(size: options.size, isStacked: isStacked)
@@ -590,23 +574,25 @@ final class MenuBarLayoutRenderer {
             verticalAdjustment: options.verticalAdjustment)
     }
 
-    private static func removeDuplicateBalanceResets(
+    private static func removeHiddenTokensAndDuplicateResets(
         from lines: inout [[MenuBarLayoutToken]],
         data: MenuBarLayoutRenderData)
     {
         // A balance fallback is not a second reset value when automatic percent already shows it.
-        guard let balance = data.automaticText, data.automatic?.resetsAt == nil,
-              data.automatic?.resetDescription == balance,
-              lines.joined().contains(.percent(window: .automatic))
-              || lines.joined().contains(.progressBar(window: .automatic))
-        else { return }
+        let duplicateBalanceReset = data.automaticText != nil && data.automatic?.resetsAt == nil
+            && data.automatic?.resetDescription == data.automaticText
+            && (lines.joined().contains(.percent(window: .automatic))
+                || lines.joined().contains(.progressBar(window: .automatic)))
+        func shouldRemove(_ token: MenuBarLayoutToken) -> Bool {
+            token == .hidden || (duplicateBalanceReset && (token == .resetCountdown || token == .resetAbsolute))
+        }
         func isSpacing(_ token: MenuBarLayoutToken) -> Bool {
             token.isVisibleSeparator || token == .space
         }
         lines = lines.map { line in
-            guard line.contains(.resetCountdown) || line.contains(.resetAbsolute) else { return line }
+            guard line.contains(where: shouldRemove) else { return line }
             var tokens = line
-            while let index = tokens.firstIndex(where: { $0 == .resetCountdown || $0 == .resetAbsolute }) {
+            while let index = tokens.firstIndex(where: shouldRemove) {
                 tokens.remove(at: index)
                 if tokens.prefix(index).allSatisfy(isSpacing) {
                     while let first = tokens.first, isSpacing(first) {
@@ -723,6 +709,7 @@ final class MenuBarLayoutRenderer {
         }
         switch token {
         case .hidden: return nil
+        case .extraResetCountdown: return self.resetWindow(for: token, data: data) == nil ? nil : token
         case let .extraPercent(id), let .extraPace(id): return data.extraTitle(id) == nil ? nil : token
         case let .conditional(id):
             guard depth < MenuBarLayoutToken.maxConditionalDepth,
@@ -834,6 +821,16 @@ final class MenuBarLayoutRenderer {
                 accessibilityPrefix: item.editorLabel(provider: data.provider.firstPartyProvider),
                 style: style,
                 options: options)
+        case let .extraResetCountdown(id):
+            let value = MenuBarLayoutResetText(
+                window: Self.resetWindow(for: item, data: data),
+                provider: data.provider,
+                now: options.now,
+                absolute: false).value
+            return self.textToken(
+                value ?? "",
+                accessibilityText: value.map { L("%@: %@", data.extraTitle(id) ?? L("Usage"), $0) },
+                attributes: style.attributes)
         case .resetCountdown, .resetAbsolute, .windowResetCountdown, .windowResetAbsolute:
             let window = item.resetWindow ?? .automatic
             let qualified = item != .resetCountdown && item != .resetAbsolute
@@ -1350,20 +1347,6 @@ final class MenuBarLayoutRenderer {
         -> (value: NSAttributedString, accessibilityText: String?)
     {
         (NSAttributedString(string: value, attributes: attributes), accessibilityText)
-    }
-
-    static func window(
-        _ percentWindow: PercentWindow,
-        data: MenuBarLayoutRenderData)
-        -> MenuBarLayoutRenderWindow?
-    {
-        switch percentWindow {
-        case .session: data.session
-        case .weekly: data.weekly
-        case .scopedWeekly: data.scopedWeekly
-        case .automatic: data.automatic
-        case .spend: data.spend
-        }
     }
 
     private static func laneWindow(

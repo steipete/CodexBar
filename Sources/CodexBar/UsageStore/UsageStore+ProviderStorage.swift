@@ -73,14 +73,7 @@ extension UsageStore {
         }.value
 
         guard generation == self.storageRefreshGeneration else { return }
-        self.applyStorageFootprints(
-            footprints,
-            providers: request.providers,
-            signature: request.signature,
-            updatedAt: Date())
-        self.storageRefreshTask = nil
-        self.storageRefreshInFlightSignature = nil
-        self.storageRefreshInFlightRequestKey = nil
+        self.applyStorageFootprints(footprints, request: request, requestKey: request.signature)
     }
 
     func scheduleStorageFootprintRefresh(for providers: [UsageProvider], force: Bool = false) {
@@ -97,20 +90,17 @@ extension UsageStore {
             return
         }
 
-        let now = Date()
         if self.storageRefreshTask != nil,
            self.storageRefreshInFlightRequestKey == nil || self.storageRefreshInFlightRequestKey == requestKey
         {
             return
         }
-        if !force {
-            if self.lastStorageRefreshRequestKey == requestKey,
-               let lastStorageRefreshAt,
-               now.timeIntervalSince(lastStorageRefreshAt) < Self.automaticStorageRefreshInterval(
-                   lowPowerModeEnabled: self.settings.backgroundWorkLowPowerModeEnabled)
-            {
-                return
-            }
+        if !force, self.lastStorageRefreshRequestKey == requestKey,
+           let lastStorageRefreshAt,
+           Date().timeIntervalSince(lastStorageRefreshAt) < Self.automaticStorageRefreshInterval(
+               lowPowerModeEnabled: self.settings.backgroundWorkLowPowerModeEnabled)
+        {
+            return
         }
 
         self.storageRefreshTask?.cancel()
@@ -122,27 +112,13 @@ extension UsageStore {
 
         self.storageRefreshTask = Task.detached(priority: .utility) { [weak self] in
             let managedAccounts = Self.loadManagedCodexAccountsForStorage(override: managedAccountsOverride)
-            guard let request = Self.makeStorageRefreshRequest(
+            let request = Self.makeStorageRefreshRequest(
                 for: providers,
                 environment: environment,
                 managedAccounts: managedAccounts)
-            else {
-                await MainActor.run { [weak self] in
-                    guard let self,
-                          !Task.isCancelled,
-                          generation == self.storageRefreshGeneration
-                    else { return }
-                    self.providerStorageFootprints.removeAll()
-                    self.storageRefreshTask = nil
-                    self.storageRefreshInFlightSignature = nil
-                    self.storageRefreshInFlightRequestKey = nil
-                    self.lastStorageRefreshSignature = nil
-                    self.lastStorageRefreshRequestKey = requestKey
-                    self.lastStorageRefreshAt = Date()
-                }
-                return
+            let footprints = request.map {
+                Self.scanStorageFootprints(candidatePathsByProvider: $0.candidatePathsByProvider)
             }
-            let footprints = Self.scanStorageFootprints(candidatePathsByProvider: request.candidatePathsByProvider)
 
             await MainActor.run { [weak self] in
                 guard let self,
@@ -150,50 +126,46 @@ extension UsageStore {
                       generation == self.storageRefreshGeneration
                 else { return }
 
-                self.applyStorageFootprints(
-                    footprints,
-                    providers: request.providers,
-                    signature: request.signature,
-                    requestKey: requestKey,
-                    updatedAt: Date())
-                self.storageRefreshTask = nil
-                self.storageRefreshInFlightSignature = nil
-                self.storageRefreshInFlightRequestKey = nil
+                if let request, let footprints {
+                    self.applyStorageFootprints(footprints, request: request, requestKey: requestKey)
+                } else {
+                    self.clearStorageFootprints(requestKey: requestKey)
+                }
             }
         }
     }
 
-    private func clearStorageFootprints() {
-        self.storageRefreshTask?.cancel()
+    private func finishStorageRefresh(signature: String?, requestKey: String?) {
         self.storageRefreshTask = nil
         self.storageRefreshInFlightSignature = nil
         self.storageRefreshInFlightRequestKey = nil
-        self.lastStorageRefreshSignature = nil
-        self.lastStorageRefreshRequestKey = nil
-        self.lastStorageRefreshAt = nil
-        self.providerStorageFootprints.removeAll()
+        self.lastStorageRefreshSignature = signature
+        self.lastStorageRefreshRequestKey = requestKey
+        self.lastStorageRefreshAt = requestKey == nil ? nil : Date()
+    }
+
+    private func clearStorageFootprints(requestKey: String? = nil) {
+        if requestKey == nil { self.storageRefreshTask?.cancel() }
+        self.finishStorageRefresh(signature: nil, requestKey: requestKey)
+        if !self.providerStorageFootprints.isEmpty { self.providerStorageFootprints.removeAll() }
     }
 
     private func applyStorageFootprints(
         _ footprints: [UsageProvider: ProviderStorageFootprint],
-        providers: [UsageProvider],
-        signature: String,
-        requestKey: String? = nil,
-        updatedAt: Date)
+        request: StorageRefreshRequest,
+        requestKey: String)
     {
-        let providerSet = Set(providers.map(\.instanceID))
-        var updated = self.providerStorageFootprints.filter { !providerSet.contains($0.key) }
-        for provider in providers {
+        var updated = self.providerStorageFootprints
+        for provider in request.providers {
             // Reuse the existing footprint when only its scan timestamp would change, so the equality
             // guard below treats an unchanged scan as a no-op.
             if let incoming = footprints[provider],
                let existing = self.providerStorageFootprints[provider.instanceID],
                existing.hasSameContents(as: incoming)
             {
-                updated[provider.instanceID] = existing
-            } else {
-                updated[provider.instanceID] = footprints[provider]
+                continue
             }
+            updated[provider.instanceID] = footprints[provider]
         }
         // Only republish the observable footprints when a value actually changed. Storage scans run
         // on every menu open and roughly every 5 minutes; an unconditional re-assignment wakes
@@ -202,9 +174,7 @@ extension UsageStore {
         if updated != self.providerStorageFootprints {
             self.providerStorageFootprints = updated
         }
-        self.lastStorageRefreshSignature = signature
-        self.lastStorageRefreshRequestKey = requestKey ?? signature
-        self.lastStorageRefreshAt = updatedAt
+        self.finishStorageRefresh(signature: request.signature, requestKey: requestKey)
     }
 
     private nonisolated static func makeStorageRefreshRequest(

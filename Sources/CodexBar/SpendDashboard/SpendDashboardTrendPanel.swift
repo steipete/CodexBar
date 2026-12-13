@@ -13,11 +13,12 @@ struct SpendDashboardTrendPanel: View {
     @State private var focusedInterval: DateInterval?
 
     var body: some View {
-        let legendProviders = SpendTrendChartModel(
+        let overview = SpendTrendChartModel(
             group: self.group,
             section: self.activeSection,
             day: self.day,
-            overviewInterval: self.focusedInterval).legendProviders(in: self.group)
+            overviewInterval: self.focusedInterval)
+        let legendProviders = overview.legendProviders(in: self.group)
         let sourceID = self.selectedSourceID.flatMap { id in legendProviders.contains { $0.id == id } ? id : nil }
         return SpendDashboardPanel {
             VStack(alignment: .leading, spacing: 14) {
@@ -58,6 +59,7 @@ struct SpendDashboardTrendPanel: View {
                     day: self.day,
                     sourceID: sourceID,
                     overviewInterval: self.focusedInterval,
+                    overview: overview,
                     onSelectDay: { day in
                         self.focusedDay = self.group.calendar.startOfDay(for: day)
                         self.selection = .hourly
@@ -188,28 +190,35 @@ struct SpendDashboardTrendPanel: View {
 
 struct SpendTrendChart: View {
     let group: SpendDashboardModel.CurrencyGroup
-    let section: SpendDashboardTrendSection
-    let day: Date?
     let sourceID: String?
-    var overviewInterval: DateInterval?
-    var onSelectDay: ((Date) -> Void)?
-    var onSelectInterval: ((DateInterval) -> Void)?
+    let model: SpendTrendChartModel
+    let onSelectDay: ((Date) -> Void)?
+    let onSelectInterval: ((DateInterval) -> Void)?
     @State private var inspectedDate: Date?
     @State private var pinnedDate: Date?
 
-    private var model: SpendTrendChartModel {
-        SpendTrendChartModel(
-            group: self.group,
-            section: self.section,
-            day: self.day,
-            sourceID: self.sourceID,
-            overviewInterval: self.overviewInterval)
+    init(
+        group: SpendDashboardModel.CurrencyGroup,
+        section: SpendDashboardTrendSection,
+        day: Date?,
+        sourceID: String?,
+        overviewInterval: DateInterval? = nil,
+        overview: SpendTrendChartModel? = nil,
+        onSelectDay: ((Date) -> Void)? = nil,
+        onSelectInterval: ((DateInterval) -> Void)? = nil)
+    {
+        self.group = group
+        self.sourceID = sourceID
+        self.onSelectDay = onSelectDay
+        self.onSelectInterval = onSelectInterval
+        self.model = (sourceID == nil ? overview : nil) ?? SpendTrendChartModel(
+            group: group, section: section, day: day, sourceID: sourceID, overviewInterval: overviewInterval)
     }
 
     var body: some View {
         let model = self.model
         VStack(alignment: .leading, spacing: 10) {
-            if self.section == .hourly {
+            if self.model.section == .hourly {
                 Text(model.hourlyTimeZoneText)
                     .font(.caption).monospacedDigit().foregroundStyle(.secondary)
                     .help(self.group.timeZone.identifier)
@@ -300,7 +309,7 @@ struct SpendTrendChart: View {
         .chartXScale(domain: model.domain, range: .plotDimension(startPadding: 18, endPadding: 18))
         .chartYScale(domain: model.yDomain)
         .chartXAxis {
-            if self.section == .hourly {
+            if self.model.section == .hourly {
                 AxisMarks(preset: .aligned, values: model.hourlyTicks) { value in
                     AxisTick()
                     AxisValueLabel(
@@ -357,7 +366,7 @@ struct SpendTrendChart: View {
                         else { return }
                         self.pinnedDate = date
                         self.inspectedDate = nil
-                        guard self.section == .daily else { return }
+                        guard self.model.section == .daily else { return }
                         if model.unit != .day, let interval = model.interval(at: date) {
                             self.onSelectInterval?(interval)
                         } else if self.group.hourlyPoints.contains(where: {
@@ -371,8 +380,8 @@ struct SpendTrendChart: View {
         .frame(height: 210)
         .environment(\.calendar, self.group.calendar)
         .environment(\.timeZone, self.group.timeZone)
-        .accessibilityLabel(self.section.title)
-        .accessibilityValue(self.section == .hourly
+        .accessibilityLabel(self.model.section.title)
+        .accessibilityValue(self.model.section == .hourly
             ? spendDashboardHourlyChartAccessibilityValue(
                 hourCount: model.buckets.count,
                 serviceCount: Set(model.segments.map(\.sourceID)).count)
@@ -400,7 +409,7 @@ struct SpendTrendChart: View {
                 .labelsHidden().pickerStyle(.menu).controlSize(.small)
                 .frame(maxWidth: 240, alignment: .leading)
                 .accessibilityIdentifier("spend-trend-inspection-picker")
-                if let bucket, self.section == .daily,
+                if let bucket, self.model.section == .daily,
                    model.unit != .day || self.group.hourlyPoints.contains(where: {
                        self.group.calendar.isDate($0.hour, inSameDayAs: bucket.date)
                    })
@@ -500,7 +509,7 @@ struct SpendTrendChart: View {
             calendar: self.group.calendar,
             timeZone: self.group.timeZone).year().month(.abbreviated).day()
         let text = date.formatted(format)
-        return self.section == .hourly
+        return self.model.section == .hourly
             ? "\(text) · \(SpendTrendChartModel.hourText(date, calendar: self.group.calendar))" : text
     }
 

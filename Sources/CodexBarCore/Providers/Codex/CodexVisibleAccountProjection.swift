@@ -35,7 +35,7 @@ public struct CodexVisibleAccount: Equatable, Identifiable, Sendable {
     {
         self.id = id
         self.email = email
-        self.workspaceLabel = Self.normalizeWorkspaceLabel(workspaceLabel)
+        self.workspaceLabel = ManagedCodexAccount.normalizeWorkspaceLabel(workspaceLabel)
         self.workspaceAccountID = workspaceAccountID
         self.authFingerprint = CodexAuthFingerprint.normalize(authFingerprint)
         self.storedAccountID = storedAccountID
@@ -154,13 +154,6 @@ public struct CodexVisibleAccount: Equatable, Identifiable, Sendable {
         guard !self.isLive, self.storedAccountID != nil, self.authFingerprint == nil else { return nil }
         return "Missing auth"
     }
-
-    private static func normalizeWorkspaceLabel(_ workspaceLabel: String?) -> String? {
-        guard let trimmed = workspaceLabel?.trimmingCharacters(in: .whitespacesAndNewlines), !trimmed.isEmpty else {
-            return nil
-        }
-        return trimmed
-    }
 }
 
 public struct CodexVisibleAccountProjection: Equatable, Sendable {
@@ -218,68 +211,41 @@ extension CodexVisibleAccountProjection {
             }
             drafts.append(VisibleAccountDraft(
                 email: normalizedEmail,
-                workspaceLabel: Self.normalizeWorkspaceLabel(storedAccount.workspaceLabel),
+                workspaceLabel: storedAccount.workspaceLabel,
                 workspaceAccountID: remoteWorkspaceAccountID,
                 authFingerprint: storedAccount.authFingerprint,
                 storedAccountID: storedAccount.id,
                 selectionSource: .managedAccount(id: storedAccount.id),
-                isLive: false,
-                canReauthenticate: true,
-                canRemove: true,
                 identity: remoteIdentity))
         }
 
         if let liveSystemAccount = snapshot.liveSystemAccount {
-            let normalizedEmail = Self.normalizeVisibleEmail(liveSystemAccount.email)
+            let normalizedEmail = ManagedCodexAccount.normalizeEmail(liveSystemAccount.email)
             let liveIdentity = snapshot.runtimeIdentity(for: liveSystemAccount)
-            if let exactStoredAccountID = snapshot.matchingStoredAccountForLiveSystemAccount?.id,
-               let exactIndex = drafts.firstIndex(where: { $0.storedAccountID == exactStoredAccountID })
-            {
-                let existingDraft = drafts[exactIndex]
-                let liveWorkspaceLabel = Self.normalizeWorkspaceLabel(liveSystemAccount.workspaceLabel)
-                drafts[exactIndex] = VisibleAccountDraft(
-                    email: existingDraft.email,
-                    workspaceLabel: liveWorkspaceLabel ?? existingDraft.workspaceLabel,
-                    workspaceAccountID: liveSystemAccount.workspaceAccountID ?? existingDraft.workspaceAccountID,
-                    authFingerprint: liveSystemAccount.authFingerprint ?? existingDraft.authFingerprint,
-                    storedAccountID: existingDraft.storedAccountID,
-                    selectionSource: .liveSystem,
-                    isLive: true,
-                    canReauthenticate: existingDraft.canReauthenticate,
-                    canRemove: existingDraft.canRemove,
-                    identity: liveIdentity)
-            } else if let existingIndex = drafts.firstIndex(where: { draft in
+            let exactIndex = snapshot.matchingStoredAccountForLiveSystemAccount.flatMap { stored in
+                drafts.firstIndex { $0.storedAccountID == stored.id }
+            }
+            let match = exactIndex ?? drafts.firstIndex { draft in
                 CodexIdentityMatcher.matches(
                     draft.identity,
                     lhsEmail: draft.email,
                     liveIdentity,
                     rhsEmail: normalizedEmail)
-            }) {
-                let existingDraft = drafts[existingIndex]
-                let liveWorkspaceLabel = Self.normalizeWorkspaceLabel(liveSystemAccount.workspaceLabel)
-                drafts[existingIndex] = VisibleAccountDraft(
-                    email: existingDraft.email,
-                    workspaceLabel: liveWorkspaceLabel ?? existingDraft.workspaceLabel,
-                    workspaceAccountID: liveSystemAccount.workspaceAccountID ?? existingDraft.workspaceAccountID,
-                    authFingerprint: liveSystemAccount.authFingerprint ?? existingDraft.authFingerprint,
-                    storedAccountID: existingDraft.storedAccountID,
-                    selectionSource: .liveSystem,
-                    isLive: true,
-                    canReauthenticate: existingDraft.canReauthenticate,
-                    canRemove: existingDraft.canRemove,
-                    identity: liveIdentity)
+            }
+            let stored = match.map { drafts[$0] }
+            let live = VisibleAccountDraft(
+                email: stored?.email ?? normalizedEmail,
+                workspaceLabel: ManagedCodexAccount.normalizeWorkspaceLabel(liveSystemAccount.workspaceLabel)
+                    ?? stored?.workspaceLabel,
+                workspaceAccountID: liveSystemAccount.workspaceAccountID ?? stored?.workspaceAccountID,
+                authFingerprint: liveSystemAccount.authFingerprint ?? stored?.authFingerprint,
+                storedAccountID: stored?.storedAccountID,
+                selectionSource: .liveSystem,
+                identity: liveIdentity)
+            if let match {
+                drafts[match] = live
             } else {
-                drafts.append(VisibleAccountDraft(
-                    email: normalizedEmail,
-                    workspaceLabel: Self.normalizeWorkspaceLabel(liveSystemAccount.workspaceLabel),
-                    workspaceAccountID: liveSystemAccount.workspaceAccountID,
-                    authFingerprint: liveSystemAccount.authFingerprint,
-                    storedAccountID: nil,
-                    selectionSource: .liveSystem,
-                    isLive: true,
-                    canReauthenticate: true,
-                    canRemove: false,
-                    identity: liveIdentity))
+                drafts.append(live)
             }
         }
 
@@ -296,30 +262,18 @@ extension CodexVisibleAccountProjection {
                 continue
             }
             drafts.append(VisibleAccountDraft(
-                email: Self.normalizeVisibleEmail(profileAccount.email),
-                workspaceLabel: Self.normalizeWorkspaceLabel(profileAccount.workspaceLabel),
+                email: ManagedCodexAccount.normalizeEmail(profileAccount.email),
+                workspaceLabel: profileAccount.workspaceLabel,
                 workspaceAccountID: profileAccount.workspaceAccountID,
                 authFingerprint: profileAccount.authFingerprint,
                 storedAccountID: nil,
                 selectionSource: .profileHome(path: profilePath),
-                isLive: false,
-                canReauthenticate: false,
-                canRemove: false,
                 identity: snapshot.runtimeIdentity(for: profileAccount)))
         }
 
-        let groupedByEmail = Dictionary(grouping: drafts.indices, by: { drafts[$0].email })
+        let emailCounts = drafts.reduce(into: [String: Int]()) { $0[$1.email, default: 0] += 1 }
         let visibleAccounts = drafts.map { draft in
-            let id = Self.visibleAccountID(for: draft, emailGroupSize: groupedByEmail[draft.email]?.count ?? 0)
-            let isActive = switch resolvedActiveSource {
-            case .liveSystem:
-                draft.selectionSource == .liveSystem
-            case let .managedAccount(id):
-                draft.selectionSource == .managedAccount(id: id)
-            case let .profileHome(path):
-                draft.selectionSource == .profileHome(path: path)
-            }
-
+            let id = Self.visibleAccountID(for: draft, emailGroupSize: emailCounts[draft.email] ?? 0)
             return CodexVisibleAccount(
                 id: id,
                 email: draft.email,
@@ -328,10 +282,10 @@ extension CodexVisibleAccountProjection {
                 authFingerprint: draft.authFingerprint,
                 storedAccountID: draft.storedAccountID,
                 selectionSource: draft.selectionSource,
-                isActive: isActive,
-                isLive: draft.isLive,
-                canReauthenticate: draft.canReauthenticate,
-                canRemove: draft.canRemove)
+                isActive: draft.selectionSource == resolvedActiveSource,
+                isLive: draft.selectionSource == .liveSystem,
+                canReauthenticate: draft.selectionSource == .liveSystem || draft.storedAccountID != nil,
+                canRemove: draft.storedAccountID != nil)
         }.sorted { lhs, rhs in
             if lhs.email != rhs.email {
                 return lhs.email < rhs.email
@@ -350,17 +304,6 @@ extension CodexVisibleAccountProjection {
             activeVisibleAccountID: visibleAccounts.first { $0.isActive }?.id,
             liveVisibleAccountID: visibleAccounts.first { $0.isLive }?.id,
             hasUnreadableAddedAccountStore: snapshot.hasUnreadableAddedAccountStore)
-    }
-
-    private static func normalizeVisibleEmail(_ email: String) -> String {
-        email.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-    }
-
-    private static func normalizeWorkspaceLabel(_ workspaceLabel: String?) -> String? {
-        guard let trimmed = workspaceLabel?.trimmingCharacters(in: .whitespacesAndNewlines), !trimmed.isEmpty else {
-            return nil
-        }
-        return trimmed
     }
 
     private static func visibleAccountID(for draft: VisibleAccountDraft, emailGroupSize: Int) -> String {
@@ -384,8 +327,5 @@ private struct VisibleAccountDraft {
     let authFingerprint: String?
     let storedAccountID: UUID?
     let selectionSource: CodexActiveSource
-    let isLive: Bool
-    let canReauthenticate: Bool
-    let canRemove: Bool
     let identity: CodexIdentity
 }

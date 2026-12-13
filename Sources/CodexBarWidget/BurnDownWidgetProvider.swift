@@ -121,6 +121,8 @@ enum BurnProviderChoice: String, AppEnum {
     case googledeveloper
     case trustedrouter
     case morse
+    case meshy
+    case higgsfield
 
     static let typeDisplayRepresentation = TypeDisplayRepresentation(name: "Provider")
 
@@ -244,6 +246,8 @@ enum BurnProviderChoice: String, AppEnum {
         .googledeveloper: DisplayRepresentation(title: "Google Developer Program"),
         .trustedrouter: DisplayRepresentation(title: "TrustedRouter"),
         .morse: DisplayRepresentation(title: "Morse"),
+        .meshy: DisplayRepresentation(title: "Meshy"),
+        .higgsfield: DisplayRepresentation(title: "Higgsfield"),
     ]
 
     var provider: UsageProvider {

@@ -24,19 +24,7 @@ extension UsageStore {
             }
         }
 
-        func install(_ task: Task<Void, Never>) {
-            self.installCancellation {
-                task.cancel()
-            }
-        }
-
-        func install(_ workItem: DispatchWorkItem) {
-            self.installCancellation {
-                workItem.cancel()
-            }
-        }
-
-        private func installCancellation(_ cancellation: @escaping () -> Void) {
+        func installCancellation(_ cancellation: @escaping () -> Void) {
             let shouldCancel = self.lock.withLock {
                 guard self.result == nil else { return true }
                 self.cancellations.append(cancellation)
@@ -75,17 +63,18 @@ extension UsageStore {
             await withCheckedContinuation { continuation in
                 race.install(continuation)
 
-                race.install(Task {
+                let operationTask = Task {
                     let result = await operation()
                     race.complete(with: result)
-                })
+                }
+                race.installCancellation { operationTask.cancel() }
 
                 // A Swift task-based timer can be delayed when the cooperative pool is
                 // saturated by blocking probes. Dispatch keeps the timeout wall-clock bounded.
                 let timeoutWorkItem = DispatchWorkItem {
                     race.complete(with: timeoutMessage)
                 }
-                race.install(timeoutWorkItem)
+                race.installCancellation { timeoutWorkItem.cancel() }
                 Self.probeTimeoutQueue.asyncAfter(
                     deadline: .now() + max(seconds, 0),
                     execute: timeoutWorkItem)

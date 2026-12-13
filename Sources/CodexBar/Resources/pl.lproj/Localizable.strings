@@ -161,6 +161,11 @@
 "Gateway region" = "Region bramy";
 "Gemini CLI not found" = "Nie znaleziono Gemini CLI";
 "General" = "Ogólne";
+
+"Network proxy" = "Serwer proxy sieci";
+"Proxy (optional)" = "Proxy (opcjonalnie)";
+"Leave empty to use the system proxy. Restart CodexBar to apply changes." = "Pozostaw puste, aby używać systemowego proxy. Uruchom ponownie CodexBar, aby zastosować zmiany.";
+"HTTP, HTTPS or SOCKS5 host:port. No proxy authentication. Remote requests fail if the proxy is unavailable. Localhost, loopback, link-local and .local destinations connect directly." = "HTTP, HTTPS lub SOCKS5 host:port. Bez uwierzytelniania proxy. Żądania zdalne kończą się błędem, gdy proxy jest niedostępne. Adresy localhost, loopback, link-local i .local łączą się bezpośrednio.";
 "GitHub" = "GitHub";
 "GitHub Copilot Login" = "Logowanie GitHub Copilot";
 "GitHub Login" = "Logowanie GitHub";
@@ -2582,6 +2587,11 @@
 "Tripo is rate limiting requests. Try again later." = "Tripo ogranicza częstotliwość żądań. Spróbuj ponownie później.";
 "Tripo request failed. Try refreshing later." = "Żądanie Tripo nie powiodło się. Spróbuj odświeżyć później.";
 "Tripo returned an unrecognized response. Update CodexBar and try again." = "Tripo zwrócił nierozpoznaną odpowiedź. Zaktualizuj CodexBar i spróbuj ponownie.";
+"Meshy" = "Meshy";
+"Show Meshy usage" = "Pokaż użycie Meshy";
+"Meshy is rate limiting requests. Try again later." = "Meshy ogranicza częstotliwość żądań. Spróbuj ponownie później.";
+"Meshy request failed. Try refreshing later." = "Żądanie Meshy nie powiodło się. Spróbuj odświeżyć później.";
+"Meshy returned an unrecognized response. Update CodexBar and try again." = "Meshy zwrócił nierozpoznaną odpowiedź. Zaktualizuj CodexBar i spróbuj ponownie.";
 
 /* Provider setup guidance. */
 "Authorize GitHub's device code to save a Copilot token account." = "Zatwierdź kod urządzenia GitHub, aby zapisać konto z tokenem Copilot.";
@@ -2647,6 +2657,12 @@
 "Morse is rate limiting requests. Try again later." = "Morse ogranicza częstotliwość żądań. Spróbuj ponownie później.";
 "Morse request failed. Try refreshing later." = "Żądanie Morse nie powiodło się. Spróbuj odświeżyć później.";
 "Morse returned an unrecognized response. Update CodexBar and try again." = "Morse zwrócił nierozpoznaną odpowiedź. Zaktualizuj CodexBar i spróbuj ponownie.";
+"Higgsfield" = "Higgsfield";
+"Show Higgsfield usage" = "Pokaż użycie Higgsfield";
+"Run higgsfield auth login and select a workspace with higgsfield workspace set <id>." = "Uruchom higgsfield auth login i wybierz obszar roboczy za pomocą polecenia higgsfield workspace set <id>.";
+"Higgsfield is rate limiting requests. Try again later." = "Higgsfield ogranicza częstotliwość żądań. Spróbuj ponownie później.";
+"Higgsfield request failed. Try refreshing later." = "Żądanie Higgsfield nie powiodło się. Spróbuj odświeżyć później.";
+"Higgsfield returned an unrecognized response. Update CodexBar and try again." = "Higgsfield zwrócił nierozpoznaną odpowiedź. Zaktualizuj CodexBar i spróbuj ponownie.";
 "cache_savings_title" = "Oszczędność pamięci podręcznej według cennika API";
 "cache_savings_help" = "Szacunek dla tych samych promptów rozliczanych jako zwykłe wejście według cennika API, niezależnie od abonamentu. Nieznany czas zapisu oznacza stawkę godzinną. Żądania bez ceny lub bez ceny API są pomijane.";
 "cache_savings_ratio" = "Oszczędność / koszt API tych samych żądań: %@×.";

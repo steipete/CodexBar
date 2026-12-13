@@ -546,7 +546,7 @@ final class UserProviderPluginHTTPClient: ProviderHTTPTransport, Sendable {
 
     private final class Requests: @unchecked Sendable {
         let lock = NSLock()
-        var states: [Int: RequestState] = [:]
+        var states: [ObjectIdentifier: RequestState] = [:]
     }
 
     private static let requests = Requests()
@@ -575,6 +575,8 @@ final class UserProviderPluginHTTPClient: ProviderHTTPTransport, Sendable {
 
     func data(for request: URLRequest) async throws -> (Data, URLResponse) {
         try Task.checkCancellation()
+        let session = try ProviderNetworkProxy.session(for: request, copying: Self.session)
+        defer { if session !== Self.session { session.finishTasksAndInvalidate() } }
         let state = RequestState(maximumResponseBytes: self.maximumResponseBytes)
         return try await withTaskCancellationHandler {
             try await withCheckedThrowingContinuation { continuation in
@@ -589,11 +591,11 @@ final class UserProviderPluginHTTPClient: ProviderHTTPTransport, Sendable {
                 }
                 DispatchQueue.global().async {
                     guard Self.requests.lock.withLock({ !state.finished }) else { return }
-                    let task = Self.session.dataTask(with: request)
+                    let task = session.dataTask(with: request)
                     let registered = Self.requests.lock.withLock {
                         guard !state.finished else { return false }
                         state.task = task
-                        Self.requests.states[task.taskIdentifier] = state
+                        Self.requests.states[ObjectIdentifier(task)] = state
                         return true
                     }
                     if registered { task.resume() } else { task.cancel() }
@@ -605,7 +607,7 @@ final class UserProviderPluginHTTPClient: ProviderHTTPTransport, Sendable {
     }
 
     private static func state(for task: URLSessionTask) -> RequestState? {
-        self.requests.lock.withLock { self.requests.states[task.taskIdentifier] }
+        self.requests.lock.withLock { self.requests.states[ObjectIdentifier(task)] }
     }
 
     private static func finish(_ state: RequestState, error: Error?, cancelTask: Bool = false) {
@@ -614,7 +616,7 @@ final class UserProviderPluginHTTPClient: ProviderHTTPTransport, Sendable {
             guard !state.finished else { return nil }
             state.finished = true
             let task = state.task
-            if let task { self.requests.states.removeValue(forKey: task.taskIdentifier) }
+            if let task { self.requests.states.removeValue(forKey: ObjectIdentifier(task)) }
             let result: Result<(Data, URLResponse), Error> = if let error {
                 .failure(error)
             } else if let response = state.response {
@@ -654,14 +656,14 @@ final class UserProviderPluginHTTPClient: ProviderHTTPTransport, Sendable {
             completionHandler: @escaping @Sendable (URLSession.ResponseDisposition) -> Void)
         {
             UserProviderPluginHTTPClient.requests.lock.withLock {
-                UserProviderPluginHTTPClient.requests.states[dataTask.taskIdentifier]?.response = response
+                UserProviderPluginHTTPClient.requests.states[ObjectIdentifier(dataTask)]?.response = response
             }
             completionHandler(.allow)
         }
 
         func urlSession(_: URLSession, dataTask: URLSessionDataTask, didReceive data: Data) {
             let exceeded = UserProviderPluginHTTPClient.requests.lock.withLock { () -> RequestState? in
-                guard let state = UserProviderPluginHTTPClient.requests.states[dataTask.taskIdentifier] else {
+                guard let state = UserProviderPluginHTTPClient.requests.states[ObjectIdentifier(dataTask)] else {
                     return nil
                 }
                 guard state.data.count + data.count <= state.maximumResponseBytes else { return state }
@@ -678,7 +680,10 @@ final class UserProviderPluginHTTPClient: ProviderHTTPTransport, Sendable {
 
         func urlSession(_: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
             guard let state = UserProviderPluginHTTPClient.state(for: task) else { return }
-            UserProviderPluginHTTPClient.finish(state, error: error)
+            let failure = error.map { error in
+                task.originalRequest.map { ProviderNetworkProxy.connectionError(error, for: $0) } ?? error
+            }
+            UserProviderPluginHTTPClient.finish(state, error: failure)
         }
 
         func urlSession(
