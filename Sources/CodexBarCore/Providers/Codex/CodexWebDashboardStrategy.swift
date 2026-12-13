@@ -9,33 +9,20 @@ public struct CodexWebDashboardStrategy: ProviderFetchStrategy {
     public init() {}
 
     public func isAvailable(_ context: ProviderFetchContext) async -> Bool {
-        context.sourceMode.usesWeb &&
-            !Self.managedAccountStoreIsUnreadable(context) &&
-            !Self.managedAccountTargetIsUnavailable(context) &&
-            (!Self.profileAccountTargetIsUnavailable(context) || context.sourceMode == .web)
+        let settings = context.settings?.codex
+        return context.sourceMode.usesWeb && settings?.managedAccountStoreUnreadable != true &&
+            settings?.managedAccountTargetUnavailable != true &&
+            (settings?.profileAccountTargetUnavailable != true || context.sourceMode == .web)
     }
 
     public func fetch(_ context: ProviderFetchContext) async throws -> ProviderFetchResult {
-        guard !Self.managedAccountStoreIsUnreadable(context) else {
-            // A fail-closed placeholder CODEX_HOME does not identify a target account. If the managed store
-            // itself is unreadable, web import must not fall back to "any signed-in browser account".
-            throw OpenAIDashboardFetcher.FetchError.loginRequired
-        }
-        guard !Self.managedAccountTargetIsUnavailable(context) else {
-            // If the selected managed account no longer exists in a readable store, web import must not
-            // fall back to "any signed-in browser account" for that stale selection.
-            throw OpenAIDashboardFetcher.FetchError.loginRequired
-        }
-        guard !Self.profileAccountTargetIsUnavailable(context) else {
-            // A profile without an auth-backed email cannot safely target browser cookie import.
-            throw OpenAIDashboardFetcher.FetchError.loginRequired
-        }
+        // Never fall back to any browser account when a selected managed or profile target is unavailable.
+        let settings = context.settings?.codex
+        guard settings?.managedAccountStoreUnreadable != true, settings?.managedAccountTargetUnavailable != true,
+              settings?.profileAccountTargetUnavailable != true
+        else { throw OpenAIDashboardFetcher.FetchError.loginRequired }
 
-        let options = OpenAIWebOptions(
-            deadline: OpenAIDashboardFetcher.deadline(startingAt: Date(), timeout: context.webTimeout),
-            debugDumpHTML: context.webDebugDumpHTML,
-            verbose: context.verbose)
-
+        let deadline = OpenAIDashboardFetcher.deadline(startingAt: Date(), timeout: context.webTimeout)
         // Ensure AppKit is initialized before using WebKit in a CLI.
         await MainActor.run {
             _ = NSApplication.shared
@@ -43,10 +30,7 @@ public struct CodexWebDashboardStrategy: ProviderFetchStrategy {
 
         let result: OpenAIWebCodexResult
         do {
-            result = try await Self.fetchOpenAIWebCodex(
-                context: context,
-                options: options,
-                browserDetection: context.browserDetection)
+            result = try await Self.fetchOpenAIWebCodex(context: context, deadline: deadline)
         } catch let error as URLError where error.code == .timedOut {
             throw OpenAIWebCodexError.timedOut(seconds: context.webTimeout)
         }
@@ -57,21 +41,8 @@ public struct CodexWebDashboardStrategy: ProviderFetchStrategy {
             sourceLabel: "openai-web")
     }
 
-    public func shouldFallback(on error: Error, context: ProviderFetchContext) -> Bool {
-        _ = error
-        return context.sourceMode == .auto
-    }
-
-    private static func managedAccountStoreIsUnreadable(_ context: ProviderFetchContext) -> Bool {
-        context.settings?.codex?.managedAccountStoreUnreadable == true
-    }
-
-    private static func managedAccountTargetIsUnavailable(_ context: ProviderFetchContext) -> Bool {
-        context.settings?.codex?.managedAccountTargetUnavailable == true
-    }
-
-    private static func profileAccountTargetIsUnavailable(_ context: ProviderFetchContext) -> Bool {
-        context.settings?.codex?.profileAccountTargetUnavailable == true
+    public func shouldFallback(on _: Error, context: ProviderFetchContext) -> Bool {
+        context.sourceMode == .auto
     }
 }
 
@@ -124,81 +95,39 @@ enum OpenAIWebCodexError: LocalizedError, Equatable {
     }
 }
 
-private struct OpenAIWebOptions {
-    let deadline: Date
-    let debugDumpHTML: Bool
-    let verbose: Bool
-}
-
 extension CodexWebDashboardStrategy {
     @MainActor
-    fileprivate static func fetchOpenAIWebCodex(
-        context: ProviderFetchContext,
-        options: OpenAIWebOptions,
-        browserDetection: BrowserDetection) async throws -> OpenAIWebCodexResult
+    private static func fetchOpenAIWebCodex(
+        context: ProviderFetchContext, deadline: Date) async throws -> OpenAIWebCodexResult
     {
         // Provider-specific by design: The Codex dashboard strategy logs its OpenAI web integration separately.
         let logger = CodexBarLog.logger(LogCategories.provider(.openai, scope: "web"))
-        let log: @MainActor (String) -> Void = { line in
-            if options.verbose {
+        let log: @MainActor (String) -> Void = { [verbose = context.verbose] line in
+            if verbose {
                 logger.verbose(line)
             }
         }
         do {
-            let result = try await Self.fetchOpenAIWebDashboard(
-                context: context,
-                options: options,
-                browserDetection: browserDetection,
-                preferCachedCookieHeader: true,
-                logger: log)
-            return try Self.makeAuthorizedDashboardResult(
-                dashboard: result.dashboard,
-                context: context,
-                routingTargetEmail: result.routingTargetEmail)
+            return try await self.fetchOpenAIWebDashboard(
+                context: context, deadline: deadline, preferCachedCookieHeader: true, logger: log)
         } catch {
             guard Self.shouldRetryWithFreshBrowserImport(after: error) else {
                 throw error
             }
-            _ = try OpenAIDashboardBrowserCookieImporter.remainingTimeout(until: options.deadline)
+            _ = try OpenAIDashboardBrowserCookieImporter.remainingTimeout(until: deadline)
             log("Retrying OpenAI web dashboard with a fresh browser cookie import.")
-            let result = try await Self.fetchOpenAIWebDashboard(
-                context: context,
-                options: options,
-                browserDetection: browserDetection,
-                preferCachedCookieHeader: false,
-                logger: log)
-            return try Self.makeAuthorizedDashboardResult(
-                dashboard: result.dashboard,
-                context: context,
-                routingTargetEmail: result.routingTargetEmail)
+            return try await self.fetchOpenAIWebDashboard(
+                context: context, deadline: deadline, preferCachedCookieHeader: false, logger: log)
         }
     }
 
     nonisolated static func shouldRetryWithFreshBrowserImport(after error: Error) -> Bool {
-        if error is OpenAIWebCodexError {
-            return error as? OpenAIWebCodexError == .missingUsage
-        }
-        if case OpenAIDashboardFetcher.FetchError.noDashboardData = error {
-            return true
-        }
-        return false
+        if case OpenAIDashboardFetcher.FetchError.noDashboardData = error { return true }
+        return error as? OpenAIWebCodexError == .missingUsage
     }
 
     @MainActor
-    static func makeAuthorizedDashboardResultForTesting(
-        dashboard: OpenAIDashboardSnapshot,
-        context: ProviderFetchContext,
-        routingTargetEmail: String?)
-        throws -> OpenAIWebCodexResult
-    {
-        try self.makeAuthorizedDashboardResult(
-            dashboard: dashboard,
-            context: context,
-            routingTargetEmail: routingTargetEmail)
-    }
-
-    @MainActor
-    private static func makeAuthorizedDashboardResult(
+    static func makeAuthorizedDashboardResult(
         dashboard: OpenAIDashboardSnapshot,
         context: ProviderFetchContext,
         routingTargetEmail: String?) throws -> OpenAIWebCodexResult
@@ -209,6 +138,9 @@ extension CodexWebDashboardStrategy {
             routingTargetEmail: routingTargetEmail)
         let decision = CodexDashboardAuthority.evaluate(input)
 
+        if decision.cleanup.contains(.dashboardCache) {
+            OpenAIDashboardCacheStore.clear()
+        }
         switch decision.disposition {
         case .attach:
             let attachedAccountEmail = CodexCLIDashboardAuthorityContext.attachmentEmail(from: input)
@@ -231,14 +163,8 @@ extension CodexWebDashboardStrategy {
                 credits: credits,
                 dashboard: dashboard)
         case .displayOnly:
-            if decision.cleanup.contains(.dashboardCache) {
-                OpenAIDashboardCacheStore.clear()
-            }
             throw CodexDashboardPolicyError.displayOnly(decision)
         case .failClosed:
-            if decision.cleanup.contains(.dashboardCache) {
-                OpenAIDashboardCacheStore.clear()
-            }
             throw OpenAIWebCodexError.policyRejected(decision)
         }
     }
@@ -261,57 +187,52 @@ extension CodexWebDashboardStrategy {
                 loginMethod: dashboard.accountPlan))
     }
 
-    private struct OpenAIWebDashboardFetchResult {
-        let dashboard: OpenAIDashboardSnapshot
-        let routingTargetEmail: String?
-    }
-
     @MainActor
     private static func fetchOpenAIWebDashboard(
         context: ProviderFetchContext,
-        options: OpenAIWebOptions,
-        browserDetection: BrowserDetection,
+        deadline: Date,
         preferCachedCookieHeader: Bool,
-        logger: @MainActor @escaping (String) -> Void) async throws -> OpenAIWebDashboardFetchResult
+        logger: @MainActor @escaping (String) -> Void) async throws -> OpenAIWebCodexResult
     {
         let auth = context.fetcher.loadAuthBackedCodexAccount()
         let routingTargetEmail = auth.email?.trimmingCharacters(in: .whitespacesAndNewlines)
-        let allowAnyAccount = routingTargetEmail == nil
+        let cacheScope = context.settings?.codex?.openAIWebCacheScope
 
-        let importResult = try await OpenAIDashboardBrowserCookieImporter(browserDetection: browserDetection)
+        let importResult = try await OpenAIDashboardBrowserCookieImporter(browserDetection: context.browserDetection)
             .importBestCookies(
                 intoAccountEmail: routingTargetEmail,
-                allowAnyAccount: allowAnyAccount,
+                allowAnyAccount: routingTargetEmail == nil,
                 preferCachedCookieHeader: preferCachedCookieHeader,
-                cacheScope: context.settings?.codex?.openAIWebCacheScope,
-                deadline: options.deadline,
+                cacheScope: cacheScope,
+                deadline: deadline,
                 logger: logger)
         let effectiveEmail = routingTargetEmail ?? importResult.signedInEmail?
             .trimmingCharacters(in: .whitespacesAndNewlines)
 
         let dashboard = try await OpenAIDashboardFetcher().loadLatestDashboard(
             accountEmail: effectiveEmail,
-            cacheScope: context.settings?.codex?.openAIWebCacheScope,
+            cacheScope: cacheScope,
             logger: logger,
-            debugDumpHTML: options.debugDumpHTML,
-            timeout: OpenAIDashboardBrowserCookieImporter.remainingTimeout(until: options.deadline))
+            debugDumpHTML: context.webDebugDumpHTML,
+            timeout: OpenAIDashboardBrowserCookieImporter.remainingTimeout(until: deadline))
         try Task.checkCancellation()
-        let remainingTimeout = OpenAIDashboardFetcher.remainingTimeout(until: options.deadline)
+        let remainingTimeout = OpenAIDashboardFetcher.remainingTimeout(until: deadline)
         let subscriptionResult: OpenAISubscriptionFetchResult = if remainingTimeout > 0 {
             await OpenAIDashboardFetcher().fetchSubscriptionMetadata(
                 accountEmail: effectiveEmail,
                 accountID: dashboard.accountID,
-                cacheScope: context.settings?.codex?.openAIWebCacheScope,
+                cacheScope: cacheScope,
                 logger: logger,
                 timeout: min(8, remainingTimeout))
         } else {
             .unavailable
         }
         try Task.checkCancellation()
-        return OpenAIWebDashboardFetchResult(
+        return try self.makeAuthorizedDashboardResult(
             dashboard: Self.dashboardByMergingSubscriptionMetadata(
                 dashboard,
                 result: subscriptionResult),
+            context: context,
             routingTargetEmail: routingTargetEmail)
     }
 
