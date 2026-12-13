@@ -182,6 +182,7 @@ enum MuseLocalUsageReader {
         sinceDayKey: String? = nil,
         untilDayKey: String? = nil,
         cacheRoot: URL,
+        customPricing: CostUsageCustomPricing = .empty,
         forceRescan: Bool = false,
         limits: Limits = Limits(),
         clock: @escaping () -> TimeInterval = { ProcessInfo.processInfo.systemUptime },
@@ -215,6 +216,7 @@ enum MuseLocalUsageReader {
                 if !self.accumulate(
                     entry: entry,
                     range: range,
+                    customPricing: customPricing,
                     into: &days,
                     seenEvents: &seenEvents)
                 {
@@ -297,6 +299,7 @@ enum MuseLocalUsageReader {
     private static func accumulate(
         entry: MuseLocalUsageCache.FileEntry,
         range: DayRange,
+        customPricing: CostUsageCustomPricing,
         into days: inout [String: MuseLocalUsageCache.DayTotals],
         seenEvents: inout [String: MuseLocalUsageCache.Event]) -> Bool
     {
@@ -311,6 +314,7 @@ enum MuseLocalUsageReader {
             }
             seenEvents[event.id] = event
             var totals = days[event.day] ?? MuseLocalUsageCache.DayTotals()
+            var model = totals.models[event.model] ?? MuseLocalUsageCache.ModelTotals()
             guard let input = self.checkedAdd(totals.inputTokens, event.inputTokens),
                   let output = self.checkedAdd(totals.outputTokens, event.outputTokens),
                   let cacheRead = self.checkedAdd(totals.cacheReadTokens, event.cacheReadTokens),
@@ -318,7 +322,7 @@ enum MuseLocalUsageReader {
                   let reasoning = self.checkedAdd(totals.reasoningTokens, event.reasoningTokens),
                   let total = self.checkedAdd(totals.totalTokens, event.totalTokens),
                   let requests = self.checkedAdd(totals.requestCount, 1),
-                  let model = self.checkedAdd(totals.models[event.model, default: 0], event.totalTokens)
+                  let modelTokens = self.checkedAdd(model.totalTokens, event.totalTokens)
             else {
                 complete = false
                 continue
@@ -330,6 +334,16 @@ enum MuseLocalUsageReader {
             totals.reasoningTokens = reasoning
             totals.totalTokens = total
             totals.requestCount = requests
+            model.totalTokens = modelTokens
+            if let cost = MuseLocalPricing.estimate(event, customPricing: customPricing) {
+                let subtotal = (model.costUSD ?? 0) + cost
+                if subtotal.isFinite {
+                    model.costUSD = subtotal
+                    model.estimatedRequests += 1
+                } else {
+                    complete = false
+                }
+            }
             totals.models[event.model] = model
             days[event.day] = totals
         }
@@ -341,7 +355,9 @@ enum MuseLocalUsageReader {
         isComplete: Bool) -> DailyReportResult
     {
         let daily = days.map { date, totals in
-            CostUsageDailyReport.Entry(
+            let modelNames = totals.models.keys.sorted()
+            let estimated = totals.models.values.reduce(0) { $0 + $1.estimatedRequests }
+            return CostUsageDailyReport.Entry(
                 date: date,
                 inputTokens: totals.inputTokens,
                 outputTokens: totals.outputTokens,
@@ -350,11 +366,15 @@ enum MuseLocalUsageReader {
                 reasoningTokens: totals.reasoningTokens,
                 totalTokens: totals.totalTokens,
                 requestCount: totals.requestCount,
-                costUSD: nil,
+                costUSD: self.sumEstimatedCosts(modelNames.compactMap { totals.models[$0]?.costUSD }),
                 modelsUsed: nil,
-                modelBreakdowns: totals.models.keys.sorted().map { model in
-                    .init(modelName: model, costUSD: nil, totalTokens: totals.models[model], requestCount: nil)
-                })
+                modelBreakdowns: modelNames.compactMap { key in
+                    totals.models[key].map {
+                        .init(modelName: key, costUSD: $0.costUSD, totalTokens: $0.totalTokens)
+                    }
+                },
+                unpricedRequestCount: totals.requestCount - estimated,
+                estimatedRequestCount: estimated)
         }.sorted { $0.date < $1.date }
         let input = self.checkedSum(daily.compactMap(\.inputTokens))
         let output = self.checkedSum(daily.compactMap(\.outputTokens))
@@ -367,8 +387,15 @@ enum MuseLocalUsageReader {
                     totalInputTokens: input,
                     totalOutputTokens: output,
                     totalTokens: total,
-                    totalCostUSD: nil)),
+                    totalCostUSD: self.sumEstimatedCosts(daily.compactMap(\.costUSD)))),
             coverage: complete ? .complete : .partial)
+    }
+
+    /// Sums the priced rows while preserving a missing amount for an entirely unpriced period.
+    private static func sumEstimatedCosts(_ amounts: [Double]) -> Double? {
+        guard !amounts.isEmpty else { return nil }
+        let sum = amounts.reduce(0, +)
+        return sum.isFinite ? sum : nil
     }
 
     // MARK: - Discovery
