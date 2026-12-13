@@ -238,8 +238,9 @@ struct MenuDescriptor {
             if let override = implementation.loginMenuAction(context: loginContext) {
                 entries.append(.action(override.label, override.action))
             } else {
+                let loginAction = self.switchAccountTarget(for: provider, store: store)
                 let accountLabel = hasAccount ? L("Switch Account...") : L("Add Account...")
-                entries.append(.action(accountLabel, .switchAccount(target)))
+                entries.append(.action(accountLabel, loginAction))
             }
         }
 
@@ -310,7 +311,18 @@ struct MenuDescriptor {
         return label
     }
 
-    private static func hasAccount(for target: UsageProvider, store: UsageStore, account: AccountInfo) -> Bool {
+    private static func switchAccountTarget(for provider: UsageProvider?, store: UsageStore) -> MenuAction {
+        if let provider {
+            return .switchAccount(provider)
+        }
+        if let enabled = store.enabledFirstPartyProviders().first {
+            return .switchAccount(enabled)
+        }
+        return .switchAccount(.codex)
+    }
+
+    private static func hasAccount(for provider: UsageProvider?, store: UsageStore, account: AccountInfo) -> Bool {
+        let target = provider ?? store.enabledFirstPartyProviders().first ?? .codex
         let snapshot = store.snapshot(for: target.instanceID)
         if let email = snapshot?.accountEmail(for: target),
            !email.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty

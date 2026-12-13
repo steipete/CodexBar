@@ -1330,13 +1330,19 @@ extension UsageMenuCardView.Model {
         let presentation = ProviderDescriptorRegistry.descriptor(for: input.provider).presentation
         var weeklyResetText = Self.resetText(for: weekly, style: input.resetTimeDisplayStyle, now: input.now)
         var weeklyDetailText: String?
-        let trimmedDetail = weekly.resetDescription?.trimmingCharacters(in: .whitespacesAndNewlines)
-        let showsBalance = presentation.menuCard.showsSecondaryBalanceDescription
-        if trimmedDetail?.isEmpty == false,
-           showsBalance || [.warp, .alibaba, .alibabatokenplan].contains(input.provider)
+        if input.provider == .warp,
+           let detail = weekly.resetDescription,
+           !detail.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         {
-            weeklyDetailText = weekly.resetDescription
-            if input.provider == .warp || (showsBalance && weekly.resetsAt == nil) {
+            weeklyResetText = nil
+            weeklyDetailText = detail
+        }
+        if presentation.menuCard.showsSecondaryBalanceDescription,
+           let detail = weekly.resetDescription,
+           !detail.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        {
+            weeklyDetailText = detail
+            if weekly.resetsAt == nil {
                 weeklyResetText = nil
             }
         }
@@ -1358,7 +1364,16 @@ extension UsageMenuCardView.Model {
                 pacePercent: nil,
                 paceOnTop: true)
         }
-        if [.copilot, .zenmux].contains(input.provider), let detail = trimmedDetail, !detail.isEmpty {
+        if input.provider == .alibaba || input.provider == .alibabatokenplan,
+           let detail = weekly.resetDescription,
+           !detail.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        {
+            weeklyDetailText = detail
+        }
+        if [.copilot, .zenmux].contains(input.provider),
+           let detail = weekly.resetDescription?.trimmingCharacters(in: .whitespacesAndNewlines),
+           !detail.isEmpty
+        {
             paceDetail = PaceDetail(leftLabel: detail, rightLabel: nil, pacePercent: nil, paceOnTop: true)
         }
         if input.provider == .zenmux, weekly.resetsAt == nil {
@@ -1372,7 +1387,10 @@ extension UsageMenuCardView.Model {
             paceDetail = cursorPaceDetail
         }
         // Perplexity bonus credits don't reset; show balance without "Resets" prefix.
-        if input.provider == .perplexity, let detail = trimmedDetail, !detail.isEmpty {
+        if input.provider == .perplexity,
+           let detail = weekly.resetDescription?.trimmingCharacters(in: .whitespacesAndNewlines),
+           !detail.isEmpty
+        {
             weeklyResetText = detail
         }
         if input.provider == .synthetic,
