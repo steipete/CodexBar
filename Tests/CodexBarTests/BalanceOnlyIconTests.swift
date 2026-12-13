@@ -20,12 +20,16 @@ struct BalanceOnlyIconTests {
                 secondary: nil,
                 updatedAt: Date())
             #expect(!IconRemainingResolver.usesNeutralGlyph(provider: .deepseek, snapshot: quota))
+            #expect(StatusItemController.switcherWeeklyMetricPercent(
+                for: .deepseek, snapshot: quota, showUsed: false) == 100 - used)
             let allowance = UsageSnapshot(
                 primary: RateWindow(
                     usedPercent: used, windowMinutes: nil, resetsAt: nil, resetDescription: nil, quotaLimit: 10),
                 secondary: nil,
                 updatedAt: Date())
             #expect(!IconRemainingResolver.usesNeutralGlyph(provider: .deepseek, snapshot: allowance))
+            #expect(StatusItemController.switcherWeeklyMetricPercent(
+                for: .deepseek, snapshot: allowance, showUsed: true) == used)
         }
         #expect(!IconRemainingResolver.usesNeutralGlyph(provider: .deepseek, snapshot: nil))
     }
@@ -46,6 +50,8 @@ struct BalanceOnlyIconTests {
                         snapshot: snapshot, style: style, showUsed: showUsed)
                     #expect(percents.primary == nil)
                     #expect(percents.secondary == nil)
+                    #expect(StatusItemController.switcherWeeklyMetricPercent(
+                        for: provider, snapshot: snapshot, showUsed: showUsed) == nil)
                 }
                 #expect(snapshot.primary?.usedPercent == used)
                 #expect(snapshot.primary?.resetDescription == "$12.00")

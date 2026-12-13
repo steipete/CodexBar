@@ -147,6 +147,9 @@ Usage source picker:
   without changing the followed account or promoting credentials to System. The provider header keeps its existing
   account-scoped refresh, including credits and OpenAI web extras. Zero or one account, and ambient PAT mode, keep
   the single-account presentation. Local token/cost usage appears once, with its current-profile or **This Mac** scope.
+- When Overview is available and includes Codex with all accounts, its **Refresh** action and the **Refresh when the menu
+  opens** setting visit every visible Codex account in the same batches, independently of the account-tab layout.
+  The followed account stays unchanged. Periodic refresh, ordinary retries, and provider-header refresh keep their scope.
 - Reusing OpenCode OAuth enables remote account quota, not OpenCode session token/cost ingestion. See
   [OpenCode with Codex or OpenAI](opencode.md#using-opencode-with-codex-or-openai) for the current history boundary.
 
