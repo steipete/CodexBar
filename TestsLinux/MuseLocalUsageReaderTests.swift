@@ -77,7 +77,8 @@ struct MuseLocalUsageReaderTests {
     private static func read(
         root: URL,
         sinceDayKey: String? = nil,
-        cacheRoot: URL? = nil) throws -> MuseLocalUsageReader.DailyReportResult
+        cacheRoot: URL? = nil,
+        customPricing: CostUsageCustomPricing = .empty) throws -> MuseLocalUsageReader.DailyReportResult
     {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = TimeZone(identifier: "UTC")!
@@ -86,10 +87,111 @@ struct MuseLocalUsageReaderTests {
             calendar: calendar,
             sinceDayKey: sinceDayKey,
             cacheRoot: cacheRoot ?? URL(fileURLWithPath: NSTemporaryDirectory())
-                .appendingPathComponent("muse-cache-\(UUID().uuidString)", isDirectory: true))
+                .appendingPathComponent("muse-cache-\(UUID().uuidString)", isDirectory: true),
+            customPricing: customPricing)
     }
 
     // MARK: - Token semantics
+
+    @Test
+    func `Muse spend uses cached rates and preserves unpriced requests`() throws {
+        let root = try Self.makeTree([
+            Self.record(id: "wonder", usage: Self.cachedTurnUsage, model: "\"muse-wonder-1.0\""),
+            Self.record(id: "full", usage: Self.cachedTurnUsage, model: "\"muse-custom-model\""),
+            Self.record(id: "unknown"),
+        ])
+        defer { try? FileManager.default.removeItem(at: root) }
+        let cache = root.appendingPathComponent("cache")
+        let withoutOverride = try #require(Self.read(root: root, cacheRoot: cache).report.data.first)
+        #expect(withoutOverride.unpricedRequestCount == 2)
+        #expect(abs((withoutOverride.costUSD ?? -1) - 0.0103602) < 0.0000001)
+
+        let customPricing = CostUsageCustomPricing.parse(Data("""
+        {"muse/muse-custom-model":{"input":8,"cacheRead":0.20,"output":40}}
+        """.utf8))
+        let report = try Self.read(root: root, cacheRoot: cache, customPricing: customPricing).report
+        let entry = try #require(report.data.first)
+        #expect(entry.unpricedRequestCount == 1)
+        #expect(entry.estimatedRequestCount == 2)
+        #expect(abs((report.summary?.totalCostUSD ?? -1) - 0.0228404) < 0.0000001)
+        let full = try #require(entry.modelBreakdowns?.first { $0.modelName == "muse-custom-model" })
+        #expect(abs((full.costUSD ?? -1) - 0.0124802) < 0.0000001)
+    }
+
+    @Test
+    func `Muse overrides price cache writes once at the explicit rate`() throws {
+        let event = MuseLocalUsageCache.Event(
+            id: "written-cache",
+            day: "2026-08-31",
+            model: "muse-custom-model",
+            inputTokens: 1000,
+            outputTokens: 100,
+            cacheReadTokens: 200,
+            cacheWriteTokens: 300,
+            reasoningTokens: 0,
+            totalTokens: 1100)
+        let pricing = CostUsageCustomPricing.parse(Data("""
+        {"muse/muse-custom-model":{"input":1,"output":10,"cacheRead":0.1,"cacheWrite":2}}
+        """.utf8))
+        let actual = try #require(MuseLocalPricing.estimate(event, customPricing: pricing))
+        #expect(abs(actual - 0.00212) < 0.0000001)
+        let ordinary = CostUsageCustomPricing.parse(Data("""
+        {"muse/muse-custom-model":{"input":1,"output":10,"cacheRead":0.1}}
+        """.utf8))
+        let inputRateCost = try #require(MuseLocalPricing.estimate(event, customPricing: ordinary))
+        #expect(abs(inputRateCost - 0.00182) < 0.0000001)
+        var overlapping = event
+        overlapping.cacheWriteTokens = 900
+        #expect(MuseLocalPricing.estimate(overlapping, customPricing: pricing) == nil)
+    }
+
+    @Test(arguments: [
+        ("muse-wonder-1.0", 24.20),
+        ("muse-spark-1.1", 5.65),
+        ("muse-spark-1.2", 5.65),
+        ("muse-spark-1.3", 5.65),
+        ("muse-spark-1.2-contributor", 0.302),
+        ("muse-spark-1.3-contributor", 0.302),
+        ("muse-ember-1.0", 1.812),
+        ("muse-ember-1.1", 0.422),
+    ])
+    func `published Muse rates charge each token once`(modelAndPrice: (String, Double)) throws {
+        let (model, expected) = modelAndPrice
+        let event = MuseLocalUsageCache.Event(
+            id: "rate",
+            day: "2026-08-31",
+            model: model,
+            inputTokens: 2_000_000,
+            outputTokens: 1_000_000,
+            cacheReadTokens: 1_000_000,
+            cacheWriteTokens: 0,
+            reasoningTokens: 100,
+            totalTokens: 3_000_000)
+        let actual = try #require(MuseLocalPricing.estimate(event, customPricing: .empty))
+        #expect(abs(actual - expected) < 0.0000001)
+    }
+
+    @Test(arguments: [
+        (200_000, 0.00085),
+        (200_001, 0.0025503),
+    ])
+    func `Muse Ember switches the entire request to long-context rates above 200k input tokens`(
+        inputAndCost: (Int, Double)) throws
+    {
+        let (input, expectedCost) = inputAndCost
+        let event = MuseLocalUsageCache.Event(
+            id: "ember",
+            day: "2026-08-31",
+            model: "muse-ember-1.0",
+            inputTokens: input,
+            outputTokens: 100,
+            cacheReadTokens: 200_000,
+            cacheWriteTokens: 0,
+            reasoningTokens: 0,
+            totalTokens: input + 100)
+        let actual = try #require(MuseLocalPricing.estimate(event, customPricing: .empty))
+        #expect(abs(actual - expectedCost) < 0.0000001)
+    }
 
     /// Verified across 1,431 recorded events: reasoning is a subset of output and the cache counters
     /// are subsets of input, so a turn totals input + output.
@@ -409,8 +511,8 @@ struct MuseLocalUsageReaderTests {
         }
         payload["event"] = shape == "event" ? [event] : event
         object["payload"] = shape == "payload" ? [payload] : payload
-        let malformed = try shape == "text" ? "not JSON" : String(
-            decoding: JSONSerialization.data(withJSONObject: object), as: UTF8.self)
+        let malformed = try shape == "text" ? "not JSON" : #require(String(
+            bytes: JSONSerialization.data(withJSONObject: object), encoding: .utf8))
         for knownUsage in [false, true] {
             let root = try Self.makeTree((knownUsage ? [valid] : []) + [malformed], session: "fixture")
             defer { try? FileManager.default.removeItem(at: root) }
@@ -576,12 +678,14 @@ struct MuseLocalUsageReaderTests {
         #expect(try Data(contentsOf: url) == original)
     }
 
-    @Test(arguments: ["valid", "empty", "missing"])
-    func `local fetch and CLI preserve tokens and unavailable dollars without pricing requests`(
+    @Test(arguments: ["priced", "unpriced", "empty", "missing"])
+    func `local fetch and CLI render estimates only when rates are available`(
         source: String) async throws
     {
-        let root = try Self.makeTree(source == "valid" ? [Self.record(
-            id: "usage")] : [], session: "fixture")
+        let priced = source == "priced"
+        let hasUsage = priced || source == "unpriced"
+        let root = try Self.makeTree(hasUsage ? [Self.record(
+            id: "usage", model: priced ? #""muse-wonder-1.0""# : #""muse-example-model""#)] : [], session: "fixture")
         defer { try? FileManager.default.removeItem(at: root) }
         let sessions = source == "missing" ? root.appendingPathComponent("absent") : root
         let cache = root.appendingPathComponent("cache")
@@ -594,22 +698,27 @@ struct MuseLocalUsageReaderTests {
             historyDays: 1,
             scannerOptions: .init(cacheRoot: cache, calendar: calendar),
             modelsDevClient: ModelsDevClient(transport: RejectMusePricingTransport()))
-        let expected: Int? = source == "valid" ? 35122 : source == "empty" ? 0 : nil
+        let expected: Int? = hasUsage ? 35122 : source == "empty" ? 0 : nil
         #expect(snapshot.sessionTokens == expected)
         #expect(snapshot.last30DaysTokens == expected)
-        #expect(snapshot.sessionCostUSD == nil)
-        #expect(snapshot.last30DaysCostUSD == nil)
+        if priced {
+            #expect(abs((snapshot.sessionCostUSD ?? -1) - 0.144152) < 0.0000001)
+            #expect(snapshot.costProvenance == .listPriceEstimate)
+        } else {
+            #expect(snapshot.sessionCostUSD == nil)
+        }
+        #expect(snapshot.last30DaysCostUSD == snapshot.sessionCostUSD)
         #expect(snapshot.meteredCostUSD == nil)
         #expect(snapshot.historyCoverageIsEstablished == (source != "missing"))
         let payload = CodexBarCLI.makeCostPayload(provider: .muse, snapshot: snapshot, error: nil, calendar: calendar)
         #expect(payload.provider == "muse")
         #expect(payload.source == "local")
         #expect(payload.last30DaysTokens == expected)
-        #expect(payload.last30DaysCostUSD == nil)
+        #expect(payload.last30DaysCostUSD == snapshot.last30DaysCostUSD)
         let text = CodexBarCLI.renderCostText(provider: .muse, snapshot: snapshot, useColor: false)
-        #expect(text.contains("Muse Code Token History"))
-        #expect(!text.contains("$"))
-        #expect(!text.contains("API-rate estimate"))
+        #expect(text.contains("Muse Code Token History") == !priced)
+        #expect(text.contains("$") == priced)
+        #expect(text.contains("API-rate estimate") == priced)
         #expect(CodexBarCLI.costProviders(from: .single(.muse)) == [.muse])
     }
 
@@ -640,7 +749,7 @@ struct MuseLocalUsageReaderTests {
 
 private struct RejectMusePricingTransport: ModelsDevHTTPTransport {
     func data(for _: URLRequest) async throws -> (Data, URLResponse) {
-        Issue.record("Token-only Muse history must not fetch pricing or call a provider service")
+        Issue.record("Muse history must not fetch pricing or call a provider service")
         throw URLError(.unsupportedURL)
     }
 }

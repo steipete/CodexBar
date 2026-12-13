@@ -9,7 +9,10 @@ enum ConfigChangeOrigin: Equatable {
 
 extension SettingsStore {
     func startConfigFileWatcher() {
-        let watcher = ConfigFileWatcher(fileURL: self.configStore.fileURL) { [weak self] in
+        let watcher = ConfigFileWatcher(
+            fileURL: self.configStore.fileURL,
+            initialData: self.configPersistenceCoordinator.baselineData)
+        { [weak self] in
             Task { @MainActor [weak self] in
                 self?.reloadConfig(reason: "file-watch", origin: .localFile)
             }
@@ -109,9 +112,9 @@ extension SettingsStore {
     {
         guard !self.configLoading else { return }
         do {
-            guard let loaded = try self.configPersistenceCoordinator.load(self.configStore, reload: true)
-            else { return }
+            let loaded = try self.configPersistenceCoordinator.load(self.configStore, reload: true)
             self.configNeedsReload = false
+            guard let loaded else { return }
             self.applyExternalConfig(
                 loaded,
                 reason: "reload-\(reason)",
@@ -320,6 +323,7 @@ extension SettingsStore {
                 try permit.beginPublication(validating: store)
                 publicationLocked = true
             }
+            permit.didPublish(data)
         }
     }
 }
@@ -338,12 +342,19 @@ final class SettingsConfigPersistenceCoordinator: @unchecked Sendable {
                 throw CancellationError()
             }
             do {
-                _ = try store.load()
+                let current = try store.loadSnapshot().data
+                guard current == self.coordinator.baseline else {
+                    throw CodexBarConfigStoreError.configChanged
+                }
             } catch {
                 self.coordinator.readFailed = true
                 self.coordinator.lock.unlock()
                 throw error
             }
+        }
+
+        func didPublish(_ data: Data) {
+            self.coordinator.baseline = data
         }
 
         func endPublication() {
@@ -354,6 +365,15 @@ final class SettingsConfigPersistenceCoordinator: @unchecked Sendable {
     private let lock = NSLock()
     private var generation: UInt64 = 0
     private var readFailed = false
+    private var baseline: Data?
+
+    init(data: Data? = nil) {
+        self.baseline = data
+    }
+
+    var baselineData: Data? {
+        self.lock.withLock { self.baseline }
+    }
 
     func makeWritePermit() -> WritePermit {
         self.lock.withLock { WritePermit(coordinator: self, generation: self.generation) }
@@ -362,9 +382,14 @@ final class SettingsConfigPersistenceCoordinator: @unchecked Sendable {
     func load(_ store: CodexBarConfigStore, reload: Bool = false) throws -> CodexBarConfig? {
         try self.lock.withLock {
             self.generation &+= 1
-            let config = try store.load()
-            if reload, config != nil { self.readFailed = false }
-            return config
+            let snapshot = try store.loadSnapshot()
+            if reload {
+                self.baseline = snapshot.data
+                self.readFailed = false
+            } else if snapshot.data != self.baseline {
+                self.readFailed = true
+            }
+            return snapshot.config
         }
     }
 }

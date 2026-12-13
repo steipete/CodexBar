@@ -26,7 +26,6 @@ extension UsageStore {
         configuration: ClaudeDebugLogConfiguration) async -> String
     {
         struct OAuthDebugProbe: Sendable {
-            let hasCredentials: Bool
             let ownerRawValue: String
             let sourceRawValue: String
             let isExpired: Bool
@@ -53,13 +52,11 @@ extension UsageStore {
                         respectKeychainPromptCooldown: true,
                         allowClaudeKeychainRepairWithoutPrompt: false)
                     return OAuthDebugProbe(
-                        hasCredentials: oauthRecord?.credentials.scopes.contains("user:profile") == true,
                         ownerRawValue: oauthRecord?.owner.rawValue ?? "none",
                         sourceRawValue: oauthRecord?.source.rawValue ?? "none",
                         isExpired: oauthRecord?.credentials.isExpired ?? false)
                 }
                 return await group.next() ?? OAuthDebugProbe(
-                    hasCredentials: false,
                     ownerRawValue: "none",
                     sourceRawValue: "none",
                     isExpired: false)

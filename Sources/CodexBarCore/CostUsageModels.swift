@@ -198,6 +198,8 @@ public struct CostUsageTokenSnapshot: Sendable, Equatable {
     public let meteredCostUSD: Double?
     /// Cursor only: the Grok Bot slice of `meteredCostUSD` (already included in it), from the same events.
     public let cursorGrokBot: CursorGrokBotSpend?
+    /// Records where the history was read, independently of how its costs were priced.
+    package internal(set) var isFromTokscaleCache = false
     /// How this snapshot's costs were produced. Never infer this solely from whether a
     /// cost figure exists — Bedrock and OpenAI Admin costs are vendor-reported.
     public let costProvenance: CostProvenance
