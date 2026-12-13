@@ -1,5 +1,23 @@
 import Foundation
 
+extension CodexUsageResponse {
+    func creditsSnapshot(updatedAt: Date, includeCredits: Bool) -> CreditsSnapshot? {
+        let balance = self.credits?.balance
+        let creditLimit = self.resolvedIndividualLimit?.codexCreditLimitSnapshot(updatedAt: updatedAt)
+        let creditsAvailable = self.credits.map { $0.hasCredits && !$0.unlimited }
+        guard balance != nil || creditLimit != nil || creditsAvailable == true else { return nil }
+        return CreditsSnapshot(
+            remaining: balance ?? 0,
+            events: [],
+            updatedAt: updatedAt,
+            codexCreditLimit: creditLimit,
+            // A cap-only response omits the balance entirely; that placeholder zero is unread, not spent.
+            balanceReadSucceeded: balance != nil,
+            // Usage-only refreshes skip the workspace lookup, so a missing amount is not a failed balance read.
+            creditsAvailable: includeCredits || balance != nil ? creditsAvailable : nil)
+    }
+}
+
 public struct CodexReconciledState: Sendable {
     public let session: RateWindow?
     public let weekly: RateWindow?
@@ -132,7 +150,7 @@ public struct CodexReconciledState: Sendable {
             providerID: .codex,
             accountEmail: self.resolveAccountEmail(from: credentials),
             accountOrganization: nil,
-            loginMethod: self.resolvePlan(response: response, credentials: credentials))
+            loginMethod: self.usageResponsePlan(response) ?? self.oauthClaimPlan(credentials))
     }
 
     public static func patIdentity(
@@ -143,7 +161,7 @@ public struct CodexReconciledState: Sendable {
             providerID: .codex,
             accountEmail: whoami?.email,
             accountOrganization: nil,
-            loginMethod: self.resolvePATPlan(response: response, whoami: whoami))
+            loginMethod: self.usageResponsePlan(response) ?? whoami?.planType)
     }
 
     /// The raw plan source chosen by OAuth resolution: the usage response first, then ID-token claims.
@@ -238,13 +256,5 @@ public struct CodexReconciledState: Sendable {
         let authDict = payload["https://api.openai.com/auth"] as? [String: Any]
         let plan = (authDict?["chatgpt_plan_type"] as? String) ?? (payload["chatgpt_plan_type"] as? String)
         return plan?.trimmingCharacters(in: .whitespacesAndNewlines)
-    }
-
-    private static func resolvePATPlan(response: CodexUsageResponse, whoami: CodexPATWhoami?) -> String? {
-        self.usageResponsePlan(response) ?? whoami?.planType
-    }
-
-    private static func resolvePlan(response: CodexUsageResponse, credentials: CodexOAuthCredentials) -> String? {
-        self.usageResponsePlan(response) ?? self.oauthClaimPlan(credentials)
     }
 }

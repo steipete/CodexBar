@@ -222,6 +222,11 @@ Caching: automatic cost refreshes follow the app's token-cost cadence, with a mi
 
 An HTTP 403 from the cost endpoint records a failed cost source with an in-memory retry time at least six hours later, even when no cost snapshot is available. It does not invalidate the working quota session. Automatic mode retains the local cache fallback; Manual mode surfaces the selected credential failure because local cache metadata cannot establish the selected credential identity. Manual and menu-open refreshes bypass the cooldown, and a changed account, credential source, history window, timezone, or provider configuration permits a new attempt. Timed-out cost scans keep their normal cooldown without a snapshot; transient failures retain their normal retry behavior. Restarting the app clears this in-memory cooldown.
 
+For successful Grok Build results, `codexbar cost --format json` and `/cost` report `source: "web"` when the dashboard
+responds successfully, even with no events. If Auto mode falls back to Tokscale, they report `source: "local"` and
+the CLI text identifies the cache. Local history can include usage from other machines and does not establish the
+active account's identity.
+
 The local fallback first reads Tokscale's canonical `usage.json` on macOS. It supports object and positional event rows,
 Unix-millisecond and ISO-8601 timestamps, and numeric strings. Repeated snapshots of the same `usageEventId` count once,
 keeping the largest token total and then the largest reported cost, with the earliest row retained on an exact tie.

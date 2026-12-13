@@ -95,7 +95,7 @@ extension UsageStore {
             }
             : []
         // Every model family owns its own threshold history; do not also warn on the aggregate minimum.
-        let windows: [(QuotaWarningWindow, RateWindow?, String?, String?)] = usesFamilyWindows
+        let windows: [WarningLane] = usesFamilyWindows
             ? familyWindows.compactMap { named in
                 let lane: QuotaWarningWindow
                 switch named.window.windowMinutes {
@@ -120,15 +120,12 @@ extension UsageStore {
             accountContext.changedAntigravitySource = priorSource.map { $0.source != source } == true
         }
         if notificationsEnabled {
-            for (window, rateWindow, windowID, label) in windows {
+            for lane in windows {
                 self.handleQuotaWarningTransition(
                     provider: provider,
-                    window: window,
-                    rateWindow: rateWindow,
+                    lane: lane,
                     source: source,
-                    accountContext: accountContext,
-                    windowID: windowID,
-                    windowDisplayLabel: label)
+                    accountContext: accountContext)
             }
             // A missing extras payload is not authoritative; prune only when another extra window remains.
             if !extraWindows.isEmpty, self.settings.quotaWarningEnabled(provider: provider, window: .weekly) {
@@ -163,15 +160,15 @@ extension UsageStore {
         return named.id.hasPrefix("claude-weekly-scoped-") || named.id == "claude-routines"
     }
 
+    private typealias WarningLane = (QuotaWarningWindow, RateWindow?, String?, String?)
+
     private func handleQuotaWarningTransition(
         provider: UsageProvider,
-        window: QuotaWarningWindow,
-        rateWindow: RateWindow?,
+        lane: WarningLane,
         source: SessionQuotaWindowSource?,
-        accountContext: QuotaWarningAccountContext,
-        windowID: String? = nil,
-        windowDisplayLabel: String? = nil)
+        accountContext: QuotaWarningAccountContext)
     {
+        let (window, rateWindow, windowID, windowDisplayLabel) = lane
         var key = QuotaWarningStateKey(
             provider: provider.instanceID,
             window: window,
@@ -258,10 +255,6 @@ extension UsageStore {
     }
 
     func warningAccountDisplayName(provider: UsageProvider, snapshot: UsageSnapshot) -> String? {
-        guard !self.settings.hidePersonalInfo else { return nil }
-        let account = snapshot.accountEmail(for: provider)?
-            .trimmingCharacters(in: .whitespacesAndNewlines)
-        guard let account, !account.isEmpty else { return nil }
-        return account
+        self.hookAccountDisplayName(provider: provider.instanceID, snapshot: snapshot)
     }
 }

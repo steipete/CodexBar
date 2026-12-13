@@ -25,6 +25,12 @@ public enum ProviderTokenCostHintPlacement: Sendable, Equatable {
 public enum ProviderTokenHistoryPresentation: Sendable, Equatable {
     case costAndTokens
     case tokensOnly
+    case costWhenAvailable
+
+    /// Keeps the token history visible when the provider has no price for any recorded turn.
+    public func showsTokensOnly(hasEstimates: Bool) -> Bool {
+        self == .tokensOnly || (self == .costWhenAvailable && !hasEstimates)
+    }
 }
 
 public struct ProviderTokenCostConfig: Sendable {

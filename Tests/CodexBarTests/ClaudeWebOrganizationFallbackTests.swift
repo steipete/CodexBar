@@ -119,6 +119,23 @@ struct ClaudeWebOrganizationFallbackTests {
         }
     }
 
+    @Test(arguments: [true, false], [true, false])
+    func `organization selection preserves unexpired Duet independently of visibility`(
+        active: Bool, showOptional: Bool) async throws
+    {
+        let reset = active ? "2099-12-12T14:00:00Z" : "2000-12-12T14:00:00Z"
+        let primary = #"""
+        {"maple_sundial":{"started":true,"limit_dollars":500,"remaining_dollars":375.25,
+          "resets_at":"\#(reset)","ends_at":"2100-01-09T07:59:59Z"}}
+        """#
+        let (usage, paths) = try await Self.load(primaryUsage: primary, includeOptionalUsage: showOptional)
+        #expect(usage.identity?.accountOrganization == (active ? "Personal" : "Example Team"))
+        #expect(paths.contains("/api/organizations/org-team/usage") == !active)
+        #expect(usage.details.first { $0.title == "Claude Duet credit" }?.rows.first?.usageValue
+            == (active && showOptional ? 375.25 : nil))
+        #expect(usage.primary?.usedPercent == (active ? nil : 28))
+    }
+
     static func load(
         target: String? = nil,
         primaryUsage: String = ClaudeWebOrganizationFallbackTests.empty,
@@ -129,7 +146,8 @@ struct ClaudeWebOrganizationFallbackTests {
         terminalEndpoint: String? = nil,
         terminalStatus: Int = 200,
         terminalOrganization: String = "org-team",
-        extraOrganizations: Int = 0) async throws -> (UsageSnapshot, [String])
+        extraOrganizations: Int = 0,
+        includeOptionalUsage: Bool = true) async throws -> (UsageSnapshot, [String])
     {
         let paths = Requests()
         let transport = ProviderHTTPTransportHandler { request in
@@ -188,12 +206,12 @@ struct ClaudeWebOrganizationFallbackTests {
             dataSource: .web,
             manualCookieHeader: "sessionKey=sk-ant-fixture-session",
             webOrganizationID: target,
-            includePrepaidBalance: true)
+            includePrepaidBalance: includeOptionalUsage)
         let context = ProviderFetchContext(
             runtime: .cli,
             sourceMode: .web,
             includeCredits: false,
-            includeOptionalUsage: true,
+            includeOptionalUsage: includeOptionalUsage,
             webTimeout: timeout,
             webDebugDumpHTML: false,
             verbose: false,

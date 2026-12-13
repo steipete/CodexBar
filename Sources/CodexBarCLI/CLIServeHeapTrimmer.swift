@@ -1,5 +1,6 @@
 import Foundation
 #if canImport(Glibc)
+import CodexBarCore
 import Glibc
 
 /// Swift's Glibc module does not import <malloc.h>.
@@ -14,7 +15,10 @@ enum CLIServeHeapTrimmer {
         let queue = DispatchQueue(label: "com.steipete.codexbar.serve.heap-trimmer", qos: .utility)
         let timer = DispatchSource.makeTimerSource(queue: queue)
         timer.schedule(deadline: .now() + 30, repeating: 30, leeway: .seconds(5))
-        timer.setEventHandler { _ = glibcMallocTrim(0) }
+        timer.setEventHandler {
+            CostUsageStoreAccess.releaseIdleScanState()
+            _ = glibcMallocTrim(0)
+        }
         timer.resume()
         return timer
         #else

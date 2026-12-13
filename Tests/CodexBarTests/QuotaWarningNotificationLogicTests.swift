@@ -97,59 +97,24 @@ struct QuotaWarningNotificationLogicTests {
         }
     }
 
-    @Test
-    func `does nothing without crossing`() {
+    private static let crossingCases: [(Double?, Double, Set<Int>, Int?)] = [
+        (60, 55, [], nil),
+        (55, 45, [], 50),
+        (55, 45, [50], nil),
+        (80, 10, [], 20),
+        (nil, 10, [], 20),
+    ]
+
+    @Test(arguments: Self.crossingCases)
+    func `threshold crossings honor startup severity and already fired warnings`(
+        previous: Double?, current: Double, fired: Set<Int>, expected: Int?)
+    {
         let crossed = QuotaWarningNotificationLogic.crossedThreshold(
-            previousRemaining: 60,
-            currentRemaining: 55,
+            previousRemaining: previous,
+            currentRemaining: current,
             thresholds: [50, 20],
-            alreadyFired: [])
-
-        #expect(crossed == nil)
-    }
-
-    @Test
-    func `detects downward crossing`() {
-        let crossed = QuotaWarningNotificationLogic.crossedThreshold(
-            previousRemaining: 55,
-            currentRemaining: 45,
-            thresholds: [50, 20],
-            alreadyFired: [])
-
-        #expect(crossed == 50)
-    }
-
-    @Test
-    func `skips already fired thresholds`() {
-        let crossed = QuotaWarningNotificationLogic.crossedThreshold(
-            previousRemaining: 55,
-            currentRemaining: 45,
-            thresholds: [50, 20],
-            alreadyFired: [50])
-
-        #expect(crossed == nil)
-    }
-
-    @Test
-    func `chooses most severe threshold when crossing several at once`() {
-        let crossed = QuotaWarningNotificationLogic.crossedThreshold(
-            previousRemaining: 80,
-            currentRemaining: 10,
-            thresholds: [50, 20],
-            alreadyFired: [])
-
-        #expect(crossed == 20)
-    }
-
-    @Test
-    func `startup below threshold warns once at most severe threshold`() {
-        let crossed = QuotaWarningNotificationLogic.crossedThreshold(
-            previousRemaining: nil,
-            currentRemaining: 10,
-            thresholds: [50, 20],
-            alreadyFired: [])
-
-        #expect(crossed == 20)
+            alreadyFired: fired)
+        #expect(crossed == expected)
     }
 
     @Test
