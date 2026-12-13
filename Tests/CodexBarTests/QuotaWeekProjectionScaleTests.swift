@@ -25,6 +25,7 @@ struct QuotaWeekProjectionScaleTests {
         let start = ContinuousClock.now
         snapshot.warmQuotaProjection(calendar: calendar)
         let cold = ContinuousClock.now - start
+        #expect(snapshot.quotaProjectionMemo.materializedSliceCount == 0)
         let copy = snapshot
         let warmStart = ContinuousClock.now
         for _ in 0..<10 {
@@ -34,6 +35,31 @@ struct QuotaWeekProjectionScaleTests {
         print("[quota-projection-proof] slices=50000 cold=\(cold) warm=\(warm)")
         // Relative work, with ample margin for a loaded shared test host.
         #expect(warm * 8 < cold)
+    }
+
+    @Test
+    func `only days with out of order events or hourly residuals need copies`() throws {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = try #require(TimeZone(secondsFromGMT: 0))
+        let today = calendar.startOfDay(for: Date(timeIntervalSince1970: 1_762_340_400))
+        let reset = today.addingTimeInterval(7 * 86400 - 30)
+        let slices = [-10, -60, -86410, 10, 20].map {
+            CostUsageTimedEntry(timestamp: today.addingTimeInterval(Double($0)), totalTokens: 10, costUSD: 1)
+        }
+        let snapshot = CostUsageTokenSnapshot(
+            sessionTokens: nil,
+            sessionCostUSD: nil,
+            last30DaysTokens: nil,
+            last30DaysCostUSD: nil,
+            daily: [],
+            hourly: [CostUsageHourlyEntry(hour: today, totalTokens: 25, costUSD: 2.5)],
+            quotaSlices: slices,
+            updatedAt: today.addingTimeInterval(3600))
+        let weeks = snapshot.quotaWeekSummaries(resetAt: reset, weekCount: 2, calendar: calendar)
+        #expect(weeks.map(\.totalTokens) == [35, 20])
+        #expect(weeks.map(\.totalCostUSD) == [3.5, 2])
+        #expect(weeks.map(\.entryCount) == [4, 2])
+        #expect(snapshot.quotaProjectionMemo.materializedSliceCount == 5)
     }
 
     @Test

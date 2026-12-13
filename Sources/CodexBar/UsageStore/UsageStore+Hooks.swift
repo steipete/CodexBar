@@ -38,21 +38,34 @@ extension UsageStore {
         self.dispatchHookEvent(event, accountDiscriminator: accountDiscriminator)
     }
 
-    private func dispatchHookEvent(_ event: HookEvent, accountDiscriminator: String?) {
+    private var enabledHooks: HooksConfig? {
         guard let hooks = self.settings.config.hooks,
               hooks.enabled,
               hooks.events.count <= HooksConfig.maximumRuleCount
-        else { return }
-        let limiter = self.hookRateLimiter
-        let environment = self.environmentBase
-        Task.detached(priority: .utility) {
+        else { return nil }
+        return hooks
+    }
+
+    private func dispatchHookEvent(
+        _ event: HookEvent, accountDiscriminator: String? = nil, config: HooksConfig? = nil)
+    {
+        guard let hooks = config ?? self.enabledHooks else { return }
+        let dispatch: @Sendable () async -> Void = { [hookRateLimiter, environmentBase] in
             await HookRunner.dispatch(
                 event: event,
                 config: hooks,
-                rateLimiter: limiter,
+                rateLimiter: hookRateLimiter,
                 rateLimitAccountDiscriminator: accountDiscriminator,
-                baseEnvironment: environment)
+                baseEnvironment: environmentBase)
         }
+        #if DEBUG
+        // Hook matching consults the test's task-local plugin registry.
+        if TestProcessSafety.isRunning {
+            Task(priority: .utility, operation: dispatch)
+            return
+        }
+        #endif
+        Task.detached(priority: .utility, operation: dispatch)
     }
 
     /// Offers the quota snapshot after every successful provider refresh; hook
@@ -67,8 +80,7 @@ extension UsageStore {
         let event = HookEvent.usageUpdated(
             provider: provider.rawValue,
             snapshot: snapshot,
-            account: self.settings.hidePersonalInfo ? nil
-                : self.hookAccountDisplayName(provider: provider, snapshot: snapshot))
+            account: self.hookAccountDisplayName(provider: provider, snapshot: snapshot))
         self.dispatchHookEvent(
             event,
             accountDiscriminator: rateKey
@@ -102,7 +114,7 @@ extension UsageStore {
             provider: provider,
             window: window.displayName,
             usagePercent: usedPercent / 100,
-            accountDisplayName: self.settings.hidePersonalInfo ? nil : accountLabel)
+            accountDisplayName: accountLabel)
     }
 
     /// Emits `provider_unavailable` / `provider_recovered` on genuine outage
@@ -149,10 +161,7 @@ extension UsageStore {
         accountDiscriminator: String?,
         accountDisplayName: String?)
     {
-        guard let hooks = self.settings.config.hooks,
-              hooks.enabled,
-              hooks.events.count <= HooksConfig.maximumRuleCount
-        else { return }
+        guard let hooks = self.enabledHooks else { return }
         let rules = hooks.events.filter { rule in
             rule.enabled
                 && rule.event == .quotaLow
@@ -170,11 +179,9 @@ extension UsageStore {
             return
         }
         let current = rateWindow.usedPercent / 100
-        let previous = self.quotaLowHookUsage[key]
-        self.quotaLowHookUsage[key] = current
         // No crossing can be established from the first sample; avoid firing on a
         // fresh launch when usage is already high.
-        guard let previous else { return }
+        guard let previous = self.quotaLowHookUsage.updateValue(current, forKey: key) else { return }
 
         let fallbackThresholds = self.settings
             .resolvedQuotaWarningThresholds(provider: provider, window: lane.window)
@@ -194,16 +201,7 @@ extension UsageStore {
             usagePercent: current,
             resetAt: rateWindow.resetsAt,
             timestamp: Date())
-        let config = HooksConfig(enabled: true, events: crossed)
-        let limiter = self.hookRateLimiter
-        let environment = self.environmentBase
-        Task.detached(priority: .utility) {
-            await HookRunner.dispatch(
-                event: event,
-                config: config,
-                rateLimiter: limiter,
-                baseEnvironment: environment)
-        }
+        self.dispatchHookEvent(event, config: HooksConfig(enabled: true, events: crossed))
     }
 
     /// Drops baselines while no quota-low rule is active. A later re-enable must

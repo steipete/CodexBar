@@ -311,11 +311,44 @@ extension CostUsageTokenSnapshot {
         }
     }
 
+    fileprivate enum QuotaProjectionSlices: RandomAccessCollection {
+        case exact(ArraySlice<CostUsageTimedEntry>)
+        case materialized([QuotaProjectionSlice])
+
+        var startIndex: Int {
+            0
+        }
+
+        var endIndex: Int {
+            switch self {
+            case let .exact(entries): entries.count
+            case let .materialized(slices): slices.count
+            }
+        }
+
+        subscript(index: Int) -> QuotaProjectionSlice {
+            switch self {
+            case let .exact(entries): Self.slice(entries[entries.startIndex + index])
+            case let .materialized(slices): slices[index]
+            }
+        }
+
+        static func slice(_ entry: CostUsageTimedEntry) -> QuotaProjectionSlice {
+            QuotaProjectionSlice(
+                start: entry.timestamp,
+                end: nil,
+                totalTokens: entry.totalTokens,
+                costUSD: entry.costUSD,
+                tokensAreComplete: entry.tokensAreComplete,
+                costIsComplete: entry.costIsComplete)
+        }
+    }
+
     fileprivate struct QuotaProjectionDay {
         let start: Date
         let end: Date
         let daily: CostUsageDailyReport.Entry?
-        let slices: [QuotaProjectionSlice]
+        let slices: QuotaProjectionSlices
 
         func overlaps(start windowStart: Date, end windowEnd: Date) -> Bool {
             self.start < windowEnd && self.end > windowStart
@@ -353,18 +386,27 @@ extension CostUsageTokenSnapshot {
         hourly: [CostUsageHourlyEntry],
         calendar: Calendar) -> [QuotaProjectionDay]
     {
+        var exactByDay: [String: ArraySlice<CostUsageTimedEntry>] = [:]
         var slicesByDay: [String: [QuotaProjectionSlice]] = [:]
         var dayMemo = CostUsageLocalDayKeyMemo()
         if !quotaSlices.isEmpty {
-            for entry in quotaSlices {
-                let dayKey = dayMemo.key(for: entry.timestamp, calendar: calendar)
-                slicesByDay[dayKey, default: []].append(QuotaProjectionSlice(
-                    start: entry.timestamp,
-                    end: nil,
-                    totalTokens: entry.totalTokens,
-                    costUSD: entry.costUSD,
-                    tokensAreComplete: entry.tokensAreComplete,
-                    costIsComplete: entry.costIsComplete))
+            // Native reports are chronological. Keep each day's run in the snapshot's own storage.
+            var start = 0
+            while start < quotaSlices.count {
+                let dayKey = dayMemo.key(for: quotaSlices[start].timestamp, calendar: calendar)
+                var end = start + 1
+                while end < quotaSlices.count, quotaSlices[end].timestamp < dayMemo.end,
+                      quotaSlices[end].timestamp >= quotaSlices[end - 1].timestamp
+                {
+                    end += 1
+                }
+                let run = quotaSlices[start..<end]
+                if exactByDay[dayKey] == nil {
+                    exactByDay[dayKey] = run
+                } else {
+                    slicesByDay[dayKey, default: []].append(contentsOf: run.lazy.map(QuotaProjectionSlices.slice))
+                }
+                start = end
             }
             for slice in self.quotaHourlyResidualSlices(
                 exact: quotaSlices,
@@ -395,16 +437,25 @@ extension CostUsageTokenSnapshot {
             dailyByDay[dayKey] = entry
         }
 
-        return Set(dailyByDay.keys).union(slicesByDay.keys)
+        return Set(dailyByDay.keys).union(exactByDay.keys).union(slicesByDay.keys)
             .compactMap { dayKey -> QuotaProjectionDay? in
                 guard let dayStart = CostUsageLocalDay.date(fromKey: dayKey, calendar: calendar),
                       let dayEnd = calendar.dateInterval(of: .day, for: dayStart)?.end
                 else { return nil }
+                let exact = exactByDay[dayKey] ?? []
+                let slices: QuotaProjectionSlices
+                if let additional = slicesByDay[dayKey] {
+                    // Preserve stable ordering of equal timestamps, with exact events before residuals.
+                    let combined = exact.map(QuotaProjectionSlices.slice) + additional
+                    slices = .materialized(combined.sorted { $0.start < $1.start })
+                } else {
+                    slices = .exact(exact)
+                }
                 return QuotaProjectionDay(
                     start: dayStart,
                     end: dayEnd,
                     daily: dailyByDay[dayKey],
-                    slices: (slicesByDay[dayKey] ?? []).sorted { $0.start < $1.start })
+                    slices: slices)
             }
             .sorted { $0.start < $1.start }
     }
@@ -431,17 +482,16 @@ extension CostUsageTokenSnapshot {
         hourly: [CostUsageHourlyEntry],
         calendar: Calendar) -> [QuotaProjectionSlice]
     {
+        guard !hourly.isEmpty else { return [] }
         var exactByHour: [Date: CostUsageTemporalTotals] = [:]
         var hourMemo = CostUsageHourStartMemo()
         for entry in exact {
             let hourStart = hourMemo.start(for: entry.timestamp, calendar: calendar)
-            var accumulator = exactByHour[hourStart] ?? CostUsageTemporalTotals()
-            accumulator.add(
+            exactByHour[hourStart, default: CostUsageTemporalTotals()].add(
                 totalTokens: entry.totalTokens,
                 costUSD: entry.costUSD,
                 tokensAreComplete: entry.tokensAreComplete,
                 costIsComplete: entry.costIsComplete)
-            exactByHour[hourStart] = accumulator
         }
 
         return hourly.compactMap { entry -> QuotaProjectionSlice? in
@@ -647,7 +697,7 @@ extension CostUsageTokenSnapshot {
     }
 
     private static func tokenReconciliation(
-        _ slices: [QuotaProjectionSlice],
+        _ slices: QuotaProjectionSlices,
         daily: Int) -> QuotaReconciliation
     {
         var totals = CostUsageTemporalTotals()
@@ -659,7 +709,7 @@ extension CostUsageTokenSnapshot {
     }
 
     private static func costReconciliation(
-        _ slices: [QuotaProjectionSlice],
+        _ slices: QuotaProjectionSlices,
         daily: Double) -> QuotaReconciliation
     {
         if slices.isEmpty { return daily == 0 ? .exact : .residual }
@@ -674,7 +724,7 @@ extension CostUsageTokenSnapshot {
     }
 
     private static func projectTokenSlices(
-        _ slices: [QuotaProjectionSlice],
+        _ slices: QuotaProjectionSlices,
         start: Date,
         end: Date) -> QuotaContribution<Int>
     {
@@ -691,7 +741,7 @@ extension CostUsageTokenSnapshot {
     }
 
     private static func projectCostSlices(
-        _ slices: [QuotaProjectionSlice],
+        _ slices: QuotaProjectionSlices,
         start: Date,
         end: Date) -> QuotaContribution<Double>
     {
@@ -713,6 +763,15 @@ extension CostUsageTokenSnapshot {
 final class CostUsageQuotaProjectionMemo: @unchecked Sendable, Equatable {
     private let lock = NSLock()
     private var cached: (timeZone: TimeZone, days: [CostUsageTokenSnapshot.QuotaProjectionDay])?
+
+    var materializedSliceCount: Int? {
+        self.lock.withLock {
+            self.cached?.days.reduce(0) { count, day in
+                guard case let .materialized(slices) = day.slices else { return count }
+                return count + slices.count
+            }
+        }
+    }
 
     static func == (_: CostUsageQuotaProjectionMemo, _: CostUsageQuotaProjectionMemo) -> Bool {
         true

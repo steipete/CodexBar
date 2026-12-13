@@ -78,26 +78,13 @@ struct LimitResetCreditsPresentation: Equatable {
         guard let expiresAt else {
             return LimitResetCreditPresentationItem(expiryText: L("No expiry"), compactExpiryText: L("No expiry"))
         }
-        let formattedTime = Self.formattedTime(expiresAt, resetStyle: resetStyle, now: now)
+        let formattedTime = MenuBarDisplayText.formattedTime(expiresAt, style: resetStyle, now: now)
         let compactExpiryText = resetStyle == .countdown
             ? L(UsageFormatter.resetCountdownDuration(from: expiresAt, now: now))
             : formattedTime
         return LimitResetCreditPresentationItem(
             expiryText: String(format: L("Expires %@"), formattedTime),
             compactExpiryText: compactExpiryText)
-    }
-
-    private static func formattedTime(
-        _ expiresAt: Date,
-        resetStyle: ResetTimeDisplayStyle,
-        now: Date) -> String
-    {
-        switch resetStyle {
-        case .absolute:
-            UsageFormatter.resetDescription(from: expiresAt, now: now)
-        case .countdown:
-            UsageFormatter.resetCountdownDescription(from: expiresAt, now: now)
-        }
     }
 }
 
@@ -148,8 +135,8 @@ extension UsageMenuCardView.Model {
                 resetStyle: input.resetTimeDisplayStyle,
                 now: input.now)
         case .grok:
-            guard input.showOptionalCreditsAndExtraUsage else { return nil }
-            guard let resetCredits = input.snapshot?.grokResetCredits else { return nil }
+            guard input.showOptionalCreditsAndExtraUsage,
+                  let resetCredits = input.snapshot?.grokResetCredits else { return nil }
             return LimitResetCreditsPresentation.make(
                 snapshot: resetCredits,
                 resetStyle: input.resetTimeDisplayStyle,

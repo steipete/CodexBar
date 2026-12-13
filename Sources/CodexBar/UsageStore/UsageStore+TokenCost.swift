@@ -73,8 +73,8 @@ extension UsageStore {
     }
 
     func tokenAccountingScopeIsCurrent(_ accounting: PiSnapshotAccounting?, for provider: UsageProvider) -> Bool {
-        guard self.usesPiHistoryScope(provider), let scope = accounting?.scope else { return true }
-        guard let current = self.piHistoryScopeFingerprint else { return true }
+        guard self.usesPiHistoryScope(provider), let scope = accounting?.scope,
+              let current = self.piHistoryScopeFingerprint else { return true }
         return scope == current
     }
 
@@ -277,14 +277,14 @@ extension UsageStore {
 
     func retainsEstablishedTokenHistory(_ snapshot: CostUsageTokenSnapshot, for provider: UsageProvider) -> Bool {
         // Provider-specific by design: bounded Codex and partial Antigravity scans retain complete same-scope history.
-        if (provider == .codex && !snapshot.historyCoverageIsEstablished)
-            || (provider == .antigravity && snapshot.historyScanIsPartial),
-            self.tokenSnapshotPublicationForCurrentProviderConfig(for: provider)?
-                .snapshot?.historyCoverageIsEstablished == true
-        {
-            return true
+        // A settled fork gap is final, so retaining older history would freeze the totals.
+        guard let published = self.tokenSnapshotPublicationForCurrentProviderConfig(for: provider)?.snapshot
+        else { return false }
+        if provider == .codex, !snapshot.historyCoverageIsEstablished, !snapshot.hasSettledMissingParentGap {
+            // A published settled gap is final too: a pending or stale-report refresh must not replace it.
+            return published.historyCoverageIsEstablished || published.hasSettledMissingParentGap
         }
-        return false
+        return provider == .antigravity && snapshot.historyScanIsPartial && published.historyCoverageIsEstablished
     }
 
     func publishTokenSnapshot(
@@ -392,14 +392,14 @@ extension UsageStore {
     @discardableResult
     func hydrateCachedTokenSnapshots(now: Date = Date()) -> Task<Void, Never>? {
         // Provider-specific by design: only the Codex local ledger hydrates a cached snapshot before the first scan.
-        guard self.settings.isCostUsageEffectivelyEnabled(for: .codex) else { return nil }
-        guard self.settings.enabledProvidersOrdered(metadataByProvider: self.providerMetadata).contains(.codex) else {
+        guard self.settings.isCostUsageEffectivelyEnabled(for: .codex),
+              self.settings.enabledProvidersOrdered(metadataByProvider: self.providerMetadata).contains(.codex)
+        else {
             return nil
         }
 
         return Task { @MainActor [weak self] in
-            guard let self else { return }
-            guard await self.refreshPiHistoryScope(for: .codex) else { return }
+            guard let self, await self.refreshPiHistoryScope(for: .codex) else { return }
             let scope = self.tokenCostScope(for: .codex)
             let historyDays = self.settings.costReportingPeriod.days(
                 now: now,
@@ -622,11 +622,8 @@ extension UsageStore {
     {
         guard self.tokenSnapshotPublicationForCurrentProviderConfig(for: provider) != nil,
               let last = self.lastTokenFetchAt[provider.instanceID],
-              self.lastTokenFetchScope[provider.instanceID] == costScopeSignature
-        else {
-            return false
-        }
-        guard let tokenFetchTTL = self.tokenFetchTTL else { return false }
+              self.lastTokenFetchScope[provider.instanceID] == costScopeSignature,
+              let tokenFetchTTL = self.tokenFetchTTL else { return false }
         return now.timeIntervalSince(last) < tokenFetchTTL
     }
 
@@ -822,6 +819,8 @@ extension UsageStore {
         guard snapshot.daily.isEmpty, snapshot.meteredCostUSD == nil, snapshot.cursorGrokBot == nil else {
             return false
         }
+        // A settled missing-parent gap with no rows is a zero lower bound, not "no data": publish it.
+        if snapshot.hasSettledMissingParentGap { return false }
         if snapshot.historyCoverageIsEstablished { return true }
         guard self.retainsEstablishedTokenHistory(snapshot, for: provider) else {
             throw TokenSnapshotError.historyUnavailable

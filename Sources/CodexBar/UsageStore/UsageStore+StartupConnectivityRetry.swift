@@ -32,13 +32,10 @@ extension UsageStore {
     }
 
     func completeStartupConnectivityRetryPass(currentAttempt: Int) {
-        guard self.startupConnectivityRetryNeeded else {
-            self.cancelStartupConnectivityRetry()
-            return
-        }
-
         let nextAttempt = currentAttempt + 1
-        guard let delay = Self.startupConnectivityRetryDelay(forAttempt: nextAttempt) else {
+        guard self.startupConnectivityRetryNeeded,
+              let delay = Self.startupConnectivityRetryDelay(forAttempt: nextAttempt)
+        else {
             self.cancelStartupConnectivityRetry()
             return
         }

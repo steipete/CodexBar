@@ -5,7 +5,14 @@ import SweetCookieKit
 #endif
 
 public enum AbacusProviderDescriptor {
-    public static let descriptor: ProviderDescriptor = Self.makeDescriptor()
+    public static let descriptor = Self.spec.makeDescriptor(
+        credentials: Self.credentials,
+        fetchPlan: ProviderFetchPlan(
+            sourceModes: [.auto, .web],
+            pipeline: ProviderFetchPipeline(resolveStrategies: { context in
+                [Self.scriptStrategy(timeout: context.webTimeout)]
+            })))
+
     static let maximumCookieCandidates = 5
     private static let credentials = ProviderCredentialAdapter(tokenAccountSupport: TokenAccountSupport(
         title: "Session tokens",
@@ -15,62 +22,30 @@ public enum AbacusProviderDescriptor {
         requiresManualCookieSource: true,
         cookieName: nil))
 
-    static func makeDescriptor() -> ProviderDescriptor {
-        ProviderDescriptor(
-            id: .abacus,
-            settingsSection: .init(AbacusProviderSettingsKey.self, cookieSettings: AbacusProviderSettings.self),
-            credentials: self.credentials,
-            metadata: ProviderMetadata(
-                id: .abacus,
-                displayName: "Abacus AI",
-                shortDisplayName: "Abacus",
-                sessionLabel: "Credits",
-                weeklyLabel: "Weekly",
-                opusLabel: nil,
-                supportsOpus: false,
-                supportsCredits: false,
-                creditsHint: "",
-                toggleTitle: "Show Abacus AI usage",
-                cliName: "abacusai",
-                defaultEnabled: false,
-                widgetSelectable: false,
-                isPrimaryProvider: false,
-                usesAccountFallback: false,
-                sharePlanLabels: ["basic": "Basic", "pro": "Pro", "team": "Team", "enterprise": "Enterprise"],
-                usesDetailBackedWindow: true,
-                browserCookieOrder: ProviderBrowserCookieDefaults.defaultImportOrder,
-                dashboardURL: "https://apps.abacus.ai/chatllm/admin/compute-points-usage",
-                statusPageURL: nil,
-                statusLinkURL: nil),
-            branding: ProviderBranding(
-                iconStyle: .init(provider: .abacus),
-                iconResourceName: "ProviderIcon-abacus",
-                color: ProviderColor(hex: 0x814EE8),
-                confettiPalette: [
-                    ProviderColor(hex: 0x814EE8),
-                    ProviderColor(hex: 0xC64AF9),
-                    ProviderColor(hex: 0xFFFFFF),
-                ]),
-            tokenCost: ProviderTokenCostConfig(
-                supportsTokenCost: false,
-                noDataMessage: { "Abacus AI cost summary is not supported." }),
-            presentation: ProviderUsagePresentation(
-                semanticWindowResolver: { .init(session: $0.primary, weekly: nil) },
-                menuBarLayoutPrimaryLabel: "Credits",
-                menuCard: ProviderMenuCardPresentation(usesAbacusPace: true),
-                menu: ProviderMenuDescriptorPresentation(
-                    primaryDescriptionIsDetail: { _ in true },
-                    showsPrimaryWeeklyPace: true)),
-            fetchPlan: ProviderFetchPlan(
-                sourceModes: [.auto, .web],
-                pipeline: ProviderFetchPipeline(resolveStrategies: { context in
-                    [Self.scriptStrategy(timeout: context.webTimeout)]
-                })),
-            cli: ProviderCLIConfig(
-                name: "abacusai",
-                aliases: ["abacus-ai"],
-                versionDetector: nil))
-    }
+    private static let displayName = "Abacus AI"
+    private static let spec = PluginProviderSpec(
+        id: .abacus,
+        displayName: Self.displayName,
+        shortDisplayName: "Abacus",
+        sessionLabel: "Credits",
+        weeklyLabel: "Weekly",
+        sharePlanLabels: ["basic": "Basic", "pro": "Pro", "team": "Team", "enterprise": "Enterprise"],
+        cliName: "abacusai",
+        usesDetailBackedWindow: true,
+        browserCookieOrder: ProviderBrowserCookieDefaults.defaultImportOrder,
+        dashboardURL: "https://apps.abacus.ai/chatllm/admin/compute-points-usage",
+        color: ProviderColor(hex: 0x814EE8),
+        confetti: [0x814EE8, 0xC64AF9, 0xFFFFFF],
+        noDataMessage: "\(Self.displayName) cost summary is not supported.",
+        settingsSection: .init(AbacusProviderSettingsKey.self, cookieSettings: AbacusProviderSettings.self),
+        presentation: ProviderUsagePresentation(
+            semanticWindowResolver: { .init(session: $0.primary, weekly: nil) },
+            menuBarLayoutPrimaryLabel: "Credits",
+            menuCard: ProviderMenuCardPresentation(usesAbacusPace: true),
+            menu: ProviderMenuDescriptorPresentation(
+                primaryDescriptionIsDetail: { _ in true },
+                showsPrimaryWeeklyPace: true)),
+        aliases: ["abacus-ai"])
 
     static func refreshTimeout(for requestTimeout: TimeInterval) -> TimeInterval {
         min(90, requestTimeout * Double(self.maximumCookieCandidates) + min(requestTimeout, 5))

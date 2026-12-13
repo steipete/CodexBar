@@ -56,10 +56,10 @@ struct SpendTrendChartModel {
             self.domain = interval.start...interval.end
             self.scope = self.domain
             self.unit = .hour
-            points = group.hourlyPoints.filter {
-                $0.hour >= interval.start && $0.hour < interval.end
-            }.map {
-                (($0.sourceID, $0.provider, $0.providerName), $0.hour, $0.cost)
+            points = group.hourlyPoints.compactMap { point in
+                guard point.hour >= interval.start, point.hour < interval.end,
+                      sourceID == nil || point.sourceID == sourceID else { return nil }
+                return ((point.sourceID, point.provider, point.providerName), point.hour, point.cost)
             }
         } else {
             self.scope = overviewInterval.map { $0.start...$0.end } ?? group.chartDomain
@@ -70,15 +70,14 @@ struct SpendTrendChartModel {
                 of: self.unit, for: self.scope.upperBound.addingTimeInterval(-1))?.end ?? self.scope.upperBound
             self.domain = start...end
             let scope = self.scope
-            points = group.dailyPoints.filter {
-                $0.day >= scope.lowerBound && $0.day < scope.upperBound
-            }.map {
-                (($0.sourceID, $0.provider, $0.providerName), $0.day, $0.cost)
+            points = group.dailyPoints.compactMap { point in
+                guard point.day >= scope.lowerBound, point.day < scope.upperBound,
+                      sourceID == nil || point.sourceID == sourceID else { return nil }
+                return ((point.sourceID, point.provider, point.providerName), point.day, point.cost)
             }
         }
-        let filtered = points.filter { sourceID == nil || $0.source.id == sourceID }
         let unit = self.unit
-        let grouped = Dictionary(grouping: filtered) {
+        let grouped = Dictionary(grouping: points) {
             group.calendar.dateInterval(of: unit, for: $0.date)?.start ?? $0.date
         }
         self.buckets = grouped.keys.sorted().compactMap { date in
@@ -234,7 +233,7 @@ struct SpendTrendChartModel {
     }
 
     func legendProviders(in group: SpendDashboardModel.CurrencyGroup) -> [SpendDashboardModel.ProviderRow] {
-        let sourceIDs = Set(self.segments.map(\.sourceID))
+        let sourceIDs = Set(self.segments.lazy.map(\.sourceID))
         return group.providers.filter { sourceIDs.contains($0.id) }
     }
 

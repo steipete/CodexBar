@@ -66,7 +66,6 @@ private struct AntigravityModelVersion: Comparable {
 private struct AntigravityNormalizedModel {
     let quota: AntigravityModelQuota
     let family: AntigravityModelFamily
-    let selectionPriority: Int?
     let isImage: Bool
     let isLite: Bool
     let isAutocomplete: Bool
@@ -525,34 +524,12 @@ public struct AntigravityStatusSnapshot: Sendable {
         let isAutocomplete = modelId.contains("autocomplete") || label.contains("autocomplete") || modelId
             .hasPrefix("tab_")
         let isImage = modelId.contains("image") || label.contains("image")
-        let isSelectableTextModel = !isLite && !isAutocomplete && !isImage
-        let isLowPriorityGeminiPro = modelId.contains("pro-low")
-            || (label.contains("pro") && label.contains("low"))
-
-        let selectionPriority: Int? = switch family {
-        case .claudeModels, .gpt:
-            0
-        case .geminiPro:
-            if isLowPriorityGeminiPro, isSelectableTextModel {
-                0
-            } else if isSelectableTextModel {
-                1
-            } else {
-                nil
-            }
-        case .geminiFlash:
-            isSelectableTextModel ? 0 : nil
-        case .unknown:
-            nil
-        }
-
         let version = Self.parseVersion(from: label)
         let tier = Self.parseTier(from: label, modelId: modelId)
 
         return AntigravityNormalizedModel(
             quota: canonicalQuota,
             family: family,
-            selectionPriority: selectionPriority,
             isImage: isImage,
             isLite: isLite,
             isAutocomplete: isAutocomplete,
