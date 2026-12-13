@@ -111,7 +111,7 @@ public enum OneConsoleCookieHeaderBuilder {
         }.joined(separator: "; ")
     }
 
-    private static func matchesRequestURL(cookie: HTTPCookie, url: URL) -> Bool {
+    static func matchesRequestURL(cookie: HTTPCookie, url: URL) -> Bool {
         guard let host = url.host?.lowercased() else { return false }
         let normalizedDomain = cookie.domain.lowercased().trimmingCharacters(in: CharacterSet(charactersIn: "."))
         guard !normalizedDomain.isEmpty else { return false }

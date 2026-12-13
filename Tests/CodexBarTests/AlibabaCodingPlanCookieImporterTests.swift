@@ -6,7 +6,7 @@ import Testing
 @testable import CodexBarCore
 
 #if os(macOS)
-import SweetCookieKit
+@testable import SweetCookieKit
 
 @Suite(.serialized)
 struct AlibabaCodingPlanCookieImporterTests {
@@ -189,6 +189,11 @@ struct AlibabaCodingPlanCookieImporterTests {
 
     @Test
     func `domain matching requires exact or label bounded suffix`() {
+        let query = AliyunOneConsoleCookieImporter.cookieQuery(domains: ["aliyun.com", "alibabacloud.com"])
+        for domain in ["evilaliyun.com", "notalibabacloud.com", "aliyun.com.example"] {
+            #expect(!BrowserCookieDomainMatcher.matches(
+                domain: domain, patterns: query.domains, match: query.domainMatch))
+        }
         #expect(AlibabaCodingPlanCookieImporter.matchesCookieDomain("console.aliyun.com"))
         #expect(AlibabaCodingPlanCookieImporter.matchesCookieDomain(".modelstudio.console.alibabacloud.com"))
         #expect(AlibabaCodingPlanCookieImporter.matchesCookieDomain("foo.aliyun.com"))
@@ -257,50 +262,6 @@ struct AlibabaCodingPlanCookieImporterTests {
 
         #expect(candidates.first == .safari)
         #expect(candidates.contains(.chrome) == false)
-    }
-
-    @Test
-    func `filteredRecords rejects lookalike domains from primary cookie queries`() {
-        let records = [
-            BrowserCookieRecord(
-                domain: ".aliyun.com",
-                name: "login_aliyunid_ticket",
-                path: "/",
-                value: "cn-ticket",
-                expires: nil,
-                isSecure: true,
-                isHTTPOnly: true),
-            BrowserCookieRecord(
-                domain: "evilaliyun.com",
-                name: "login_aliyunid_ticket",
-                path: "/",
-                value: "evil-ticket",
-                expires: nil,
-                isSecure: true,
-                isHTTPOnly: true),
-            BrowserCookieRecord(
-                domain: "notalibabacloud.com",
-                name: "login_aliyunid_pk",
-                path: "/",
-                value: "evil-pk",
-                expires: nil,
-                isSecure: true,
-                isHTTPOnly: false),
-            BrowserCookieRecord(
-                domain: ".alibabacloud.com",
-                name: "login_aliyunid_pk",
-                path: "/",
-                value: "intl-pk",
-                expires: nil,
-                isSecure: true,
-                isHTTPOnly: false),
-        ]
-
-        let filtered = AliyunOneConsoleCookieImporter.filteredRecords(
-            records,
-            domains: ["aliyun.com", "alibabacloud.com"])
-
-        #expect(filtered.map(\.value) == ["cn-ticket", "intl-pk"])
     }
 }
 
