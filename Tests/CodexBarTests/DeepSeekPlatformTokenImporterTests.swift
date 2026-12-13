@@ -9,32 +9,32 @@ struct DeepSeekPlatformTokenImporterTests {
     @Test
     func `extracts plain user token`() {
         let token = "browser-user-token-1234567890"
-        #expect(DeepSeekPlatformTokenImporter._extractUserTokenForTesting(token) == token)
+        #expect(DeepSeekPlatformTokenImporter.extractUserToken(from: token) == token)
     }
 
     @Test
     func `extracts JSON encoded user token`() {
         let token = "browser-user-token-abcdefghij"
         let value = "{\"userToken\":\"\(token)\"}"
-        #expect(DeepSeekPlatformTokenImporter._extractUserTokenForTesting(value) == token)
+        #expect(DeepSeekPlatformTokenImporter.extractUserToken(from: value) == token)
     }
 
     @Test
     func `extracts DeepSeek value wrapped user token`() {
         let token = "browser-user-token-value-wrapped"
         let value = "{\"value\":\"\(token)\",\"expiresAt\":1234567890}"
-        #expect(DeepSeekPlatformTokenImporter._extractUserTokenForTesting(value) == token)
+        #expect(DeepSeekPlatformTokenImporter.extractUserToken(from: value) == token)
     }
 
     @Test
     func `does not treat an unrecognized JSON object as a token`() {
-        #expect(DeepSeekPlatformTokenImporter._extractUserTokenForTesting("{\"expiresAt\":1234567890}") == nil)
+        #expect(DeepSeekPlatformTokenImporter.extractUserToken(from: "{\"expiresAt\":1234567890}") == nil)
     }
 
     @Test
     func `rejects short or whitespace values`() {
-        #expect(DeepSeekPlatformTokenImporter._extractUserTokenForTesting("short") == nil)
-        #expect(DeepSeekPlatformTokenImporter._extractUserTokenForTesting("token with embedded spaces 12345") == nil)
+        #expect(DeepSeekPlatformTokenImporter.extractUserToken(from: "short") == nil)
+        #expect(DeepSeekPlatformTokenImporter.extractUserToken(from: "token with embedded spaces 12345") == nil)
     }
 
     #if os(macOS)
