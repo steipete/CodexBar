@@ -102,6 +102,42 @@ struct MiniMaxLocalStorageImporterTests {
     }
 
     @Test
+    func `resolves PascalCase GroupID from JWT without returning GroupName or booleans`() {
+        let token = Self.makeJWT(payload: [
+            "GroupName": "My Engineering Team",
+            "isGroup": false,
+            "GroupID": "1845678901234567890",
+            "pad": String(repeating: "x", count: 80),
+        ])
+
+        #expect(MiniMaxLocalStorageImporter.isMiniMaxJWT(token))
+        #expect(MiniMaxLocalStorageImporter.groupID(fromJWT: token) == "1845678901234567890")
+    }
+
+    @Test
+    func `rejects GroupName and boolean flags when no numeric group ID is present`() {
+        let token = Self.makeJWT(payload: [
+            "GroupName": "My Team",
+            "isGroup": true,
+            "groupType": "personal",
+            "pad": String(repeating: "z", count: 80),
+        ])
+
+        #expect(MiniMaxLocalStorageImporter.groupID(fromJWT: token) == nil)
+    }
+
+    @Test
+    func `extracts PascalCase GroupID from JSON ignoring GroupName and booleans`() {
+        let payload = """
+        {"groupName":"My Team","isGroup":false,"user":{"GroupID":1845678901234567890}}
+        """
+
+        let groupID = MiniMaxLocalStorageImporter.extractGroupID(from: payload)
+
+        #expect(groupID == "1845678901234567890")
+    }
+
+    @Test
     func `rejects non mini max JW ts without signal`() {
         let token = Self.makeJWT(payload: [
             "iss": "other",
