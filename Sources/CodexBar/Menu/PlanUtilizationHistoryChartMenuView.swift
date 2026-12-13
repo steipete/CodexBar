@@ -9,6 +9,7 @@ struct PlanUtilizationHistoryChartMenuView: View {
         static let detailHeight: CGFloat = 16
         static let emptyStateHeight: CGFloat = chartHeight + detailHeight
         static let maxPoints = 30
+        static let xDomain = -0.5...(Double(maxPoints) - 0.5)
         static let maxAxisLabels = 4
         static let barWidth: CGFloat = 6
     }
@@ -56,14 +57,10 @@ struct PlanUtilizationHistoryChartMenuView: View {
     private struct Model {
         let points: [Point]
         let axisIndexes: [Double]
-        let xDomain: ClosedRange<Double>?
-        let pointsByID: [Date: Point]
-        let pointsByIndex: [Int: Point]
         let barColor: Color
         let trackColor: Color
     }
 
-    private let provider: UsageProvider
     let visibleSeries: [VisibleSeries]
     private let modelsBySeriesID: [String: Model]
     private let emptyModel: Model
@@ -79,7 +76,6 @@ struct PlanUtilizationHistoryChartMenuView: View {
         width: CGFloat,
         referenceDate: Date = Date())
     {
-        self.provider = provider
         let visibleSeries = Self.visibleSeries(
             histories: histories,
             provider: provider,
@@ -130,7 +126,11 @@ struct PlanUtilizationHistoryChartMenuView: View {
                 .frame(maxWidth: .infinity)
                 .frame(height: Layout.emptyStateHeight)
             } else {
-                self.utilizationChart(model: model)
+                let selected = self.selectedPointID.flatMap { id in model.points.first { $0.id == id } }
+                Chart { self.utilizationChartContent(model: model, selected: selected) }
+                    .chartXScale(
+                        domain: Layout.xDomain,
+                        range: .plotDimension(padding: ChartAxisLabelLayout.dateLabelEdgePadding))
                     .chartYAxis(.hidden)
                     .chartYScale(domain: 0...100)
                     .chartXAxis {
@@ -140,10 +140,10 @@ struct PlanUtilizationHistoryChartMenuView: View {
                             AxisValueLabel(anchor: ChartAxisLabelLayout.barCenteredAnchor) {
                                 if let raw = value.as(Double.self) {
                                     let index = Int(raw.rounded())
-                                    if let point = model.pointsByIndex[index] {
-                                        Self.axisLabel(
-                                            for: point,
-                                            windowMinutes: effectiveSelectedSeries?.history.windowMinutes ?? 0)
+                                    if model.points.indices.contains(index) {
+                                        let label = model.points[index].date
+                                            .formatted(.dateTime.month(.abbreviated).day())
+                                        ChartAxisLabelLayout.dateLabel(Text(label))
                                     }
                                 }
                             }
@@ -152,10 +152,7 @@ struct PlanUtilizationHistoryChartMenuView: View {
                     .chartLegend(.hidden)
                     .frame(height: Layout.chartHeight)
                     .accessibilityLabel(L("Plan utilization chart"))
-                    .accessibilityValue(
-                        model.points.isEmpty
-                            ? L("No data")
-                            : String(format: L("%d utilization samples"), model.points.count))
+                    .accessibilityValue(String(format: L("%d utilization samples"), model.points.count))
                     .chartOverlay { proxy in
                         GeometryReader { geo in
                             MouseLocationReader { location in
@@ -166,7 +163,7 @@ struct PlanUtilizationHistoryChartMenuView: View {
                         }
                     }
 
-                Text(self.detailLine(model: model, windowMinutes: effectiveSelectedSeries?.history.windowMinutes ?? 0))
+                Text(Self.detailLine(point: selected ?? model.points.last))
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
@@ -178,8 +175,8 @@ struct PlanUtilizationHistoryChartMenuView: View {
         .padding(.vertical, 10)
         .frame(minWidth: self.width, maxWidth: .infinity, alignment: .topLeading)
         .task(id: self.visibleSeries.map(\.id).joined(separator: ",")) {
-            guard let firstVisibleSeries = self.visibleSeries.first else { return }
-            guard !self.visibleSeries.contains(where: { $0.id == self.selectedSeriesID }) else { return }
+            guard let firstVisibleSeries = self.visibleSeries.first,
+                  !self.visibleSeries.contains(where: { $0.id == self.selectedSeriesID }) else { return }
             self.selectedSeriesID = firstVisibleSeries.id
             self.selectedPointID = nil
         }
@@ -198,24 +195,20 @@ struct PlanUtilizationHistoryChartMenuView: View {
         let allowedNames = usesObservations ? nil : self.visibleSeriesNames(provider: provider, snapshot: snapshot)
         var historiesBySelection: [SeriesSelection: PlanUtilizationSeriesHistory] = [:]
         for history in histories {
-            guard !history.entries.isEmpty else { continue }
-            guard history.hasSupportedCadence, history.name.isQuotaObservation == usesObservations else { continue }
+            guard !history.entries.isEmpty, history.hasSupportedCadence,
+                  history.name.isQuotaObservation == usesObservations else { continue }
             let effectiveName = Self.effectiveSeriesName(provider: provider, history: history)
             guard allowedNames?.contains(effectiveName) ?? true else { continue }
 
             let canonicalWindowMinutes = effectiveName.canonicalWindowMinutes(history.windowMinutes)
             let selection = SeriesSelection(name: effectiveName, windowMinutes: canonicalWindowMinutes)
-            if let existingHistory = historiesBySelection[selection] {
-                historiesBySelection[selection] = PlanUtilizationSeriesHistory(
-                    name: effectiveName,
-                    windowMinutes: canonicalWindowMinutes,
-                    entries: Self.mergedEntries(existingHistory.entries + history.entries))
-            } else {
-                historiesBySelection[selection] = PlanUtilizationSeriesHistory(
-                    name: effectiveName,
-                    windowMinutes: canonicalWindowMinutes,
-                    entries: history.entries)
-            }
+            let entries = historiesBySelection[selection].map {
+                Self.mergedEntries($0.entries + history.entries)
+            } ?? history.entries
+            historiesBySelection[selection] = PlanUtilizationSeriesHistory(
+                name: effectiveName,
+                windowMinutes: canonicalWindowMinutes,
+                entries: entries)
         }
 
         return historiesBySelection.values
@@ -315,12 +308,8 @@ struct PlanUtilizationHistoryChartMenuView: View {
         provider: UsageProvider,
         referenceDate: Date) -> Model
     {
-        var points = history.map { self.seriesPoints(history: $0, referenceDate: referenceDate) } ?? []
-        if points.count > Layout.maxPoints {
-            points = Array(points.suffix(Layout.maxPoints))
-        }
-
-        points = points.enumerated().map { offset, point in
+        let series = history.map { self.seriesPoints(history: $0, referenceDate: referenceDate) } ?? []
+        let points = series.suffix(Layout.maxPoints).enumerated().map { offset, point in
             Point(
                 id: point.id,
                 index: offset,
@@ -328,9 +317,6 @@ struct PlanUtilizationHistoryChartMenuView: View {
                 usedPercent: point.usedPercent,
                 isObserved: point.isObserved)
         }
-
-        let pointsByID = Dictionary(uniqueKeysWithValues: points.map { ($0.id, $0) })
-        let pointsByIndex = Dictionary(uniqueKeysWithValues: points.map { ($0.index, $0) })
         let color = ProviderAccentPalette.color(for: provider)
         let barColor = Color(red: color.red, green: color.green, blue: color.blue)
         let trackColor = MenuHighlightStyle.progressTrack(false)
@@ -338,9 +324,6 @@ struct PlanUtilizationHistoryChartMenuView: View {
         return Model(
             points: points,
             axisIndexes: self.axisIndexes(points: points, windowMinutes: history?.windowMinutes ?? 0),
-            xDomain: self.xDomain(points: points),
-            pointsByID: pointsByID,
-            pointsByIndex: pointsByIndex,
             barColor: barColor,
             trackColor: trackColor)
     }
@@ -351,10 +334,11 @@ struct PlanUtilizationHistoryChartMenuView: View {
     {
         if history.windowMinutes == 0, history.name.isQuotaObservation {
             // These are actual capture times, not inferred reset cycles. Never manufacture gaps.
-            let entries = Dictionary(grouping: history.entries, by: \.capturedAt)
-            return entries.keys.sorted().compactMap { date in
-                guard let entry = entries[date]?.last else { return nil }
-                return Point(id: date, index: 0, date: date, usedPercent: entry.usedPercent, isObserved: true)
+            let observations = Dictionary(
+                history.entries.lazy.map { ($0.capturedAt, $0.usedPercent) },
+                uniquingKeysWith: { _, latest in latest })
+            return observations.sorted { $0.key < $1.key }.map { date, percent in
+                Point(id: date, index: 0, date: date, usedPercent: percent, isObserved: true)
             }
         }
         guard history.windowMinutes > 0 else { return [] }
@@ -378,57 +362,28 @@ struct PlanUtilizationHistoryChartMenuView: View {
             strongestObservedPointByPeriod[candidate.effectiveBoundaryDate] = candidate
         }
 
-        guard !strongestObservedPointByPeriod.isEmpty else { return [] }
-
-        let sortedPeriodBoundaryDates = strongestObservedPointByPeriod.keys.sorted()
+        let buckets = strongestObservedPointByPeriod.values
+            .sorted { $0.effectiveBoundaryDate < $1.effectiveBoundaryDate }
+        let currentBoundary = self.currentPeriodBoundaryDate(
+            for: referenceDate,
+            windowMinutes: history.windowMinutes,
+            resetBoundaryLattice: resetBoundaryLattice)
         var points: [Point] = []
-        var previousPeriodBoundaryDate: Date?
+        for (index, bucket) in buckets.enumerated() {
+            points.append(Point(
+                id: bucket.effectiveBoundaryDate,
+                index: 0,
+                date: bucket.displayBoundaryDate,
+                usedPercent: bucket.usedPercent,
+                isObserved: true))
 
-        for periodBoundaryDate in sortedPeriodBoundaryDates {
-            if let previousPeriodBoundaryDate {
-                var cursor = previousPeriodBoundaryDate.addingTimeInterval(windowInterval)
-                while cursor < periodBoundaryDate {
-                    points.append(Point(
-                        id: cursor,
-                        index: 0,
-                        date: cursor,
-                        usedPercent: 0,
-                        isObserved: false))
-                    cursor = cursor.addingTimeInterval(windowInterval)
-                }
-            }
-
-            if let bucket = strongestObservedPointByPeriod[periodBoundaryDate] {
-                points.append(Point(
-                    id: bucket.effectiveBoundaryDate,
-                    index: 0,
-                    date: bucket.displayBoundaryDate,
-                    usedPercent: bucket.usedPercent,
-                    isObserved: true))
-            }
-            previousPeriodBoundaryDate = periodBoundaryDate
-        }
-
-        if let lastObservedPeriodBoundaryDate = sortedPeriodBoundaryDates.last {
-            let currentPeriodBoundaryDate = self.currentPeriodBoundaryDate(
-                for: referenceDate,
-                windowMinutes: history.windowMinutes,
-                resetBoundaryLattice: resetBoundaryLattice)
-
-            if currentPeriodBoundaryDate > lastObservedPeriodBoundaryDate {
-                var cursor = lastObservedPeriodBoundaryDate.addingTimeInterval(windowInterval)
-                while cursor <= currentPeriodBoundaryDate {
-                    points.append(Point(
-                        id: cursor,
-                        index: 0,
-                        date: cursor,
-                        usedPercent: 0,
-                        isObserved: false))
-                    cursor = cursor.addingTimeInterval(windowInterval)
-                }
+            let next = buckets.dropFirst(index + 1).first?.effectiveBoundaryDate
+            var cursor = bucket.effectiveBoundaryDate.addingTimeInterval(windowInterval)
+            while next.map({ cursor < $0 }) ?? (cursor <= currentBoundary) {
+                points.append(Point(id: cursor, index: 0, date: cursor, usedPercent: 0, isObserved: false))
+                cursor = cursor.addingTimeInterval(windowInterval)
             }
         }
-
         return points
     }
 
@@ -438,11 +393,16 @@ struct PlanUtilizationHistoryChartMenuView: View {
         resetBoundaryLattice: ResetBoundaryLattice?) -> EntryPointAccumulator
     {
         let rawResetBoundaryDate = entry.resetsAt.map(self.normalizedBoundaryDate)
-        let effectiveBoundaryDate = self.effectivePeriodBoundaryDate(
-            for: entry,
-            windowMinutes: windowMinutes,
-            rawResetBoundaryDate: rawResetBoundaryDate,
-            resetBoundaryLattice: resetBoundaryLattice)
+        let effectiveBoundaryDate: Date = if let rawResetBoundaryDate, let resetBoundaryLattice {
+            self.closestPeriodBoundaryDate(
+                to: rawResetBoundaryDate,
+                resetBoundaryLattice: resetBoundaryLattice)
+        } else {
+            self.currentPeriodBoundaryDate(
+                for: entry.capturedAt,
+                windowMinutes: windowMinutes,
+                resetBoundaryLattice: resetBoundaryLattice)
+        }
         return EntryPointAccumulator(
             effectiveBoundaryDate: effectiveBoundaryDate,
             displayBoundaryDate: rawResetBoundaryDate ?? effectiveBoundaryDate,
@@ -455,7 +415,7 @@ struct PlanUtilizationHistoryChartMenuView: View {
         entries: [PlanUtilizationHistoryEntry],
         windowMinutes: Int) -> ResetBoundaryLattice?
     {
-        guard let latestObservedResetBoundaryDate = entries
+        guard let latestObservedResetBoundaryDate = entries.lazy
             .compactMap(\.resetsAt)
             .map(self.normalizedBoundaryDate)
             .max()
@@ -469,28 +429,6 @@ struct PlanUtilizationHistoryChartMenuView: View {
 
     private nonisolated static func normalizedBoundaryDate(_ date: Date) -> Date {
         Date(timeIntervalSince1970: floor(date.timeIntervalSince1970))
-    }
-
-    private nonisolated static func effectivePeriodBoundaryDate(
-        for entry: PlanUtilizationHistoryEntry,
-        windowMinutes: Int,
-        rawResetBoundaryDate: Date?,
-        resetBoundaryLattice: ResetBoundaryLattice?) -> Date
-    {
-        if let rawResetBoundaryDate {
-            if let resetBoundaryLattice {
-                return self.closestPeriodBoundaryDate(
-                    to: rawResetBoundaryDate,
-                    resetBoundaryLattice: resetBoundaryLattice)
-            }
-            return rawResetBoundaryDate
-        }
-        if let resetBoundaryLattice {
-            return self.periodBoundaryDate(
-                containing: entry.capturedAt,
-                resetBoundaryLattice: resetBoundaryLattice)
-        }
-        return self.syntheticBoundaryDate(for: entry.capturedAt, windowMinutes: windowMinutes)
     }
 
     private nonisolated static func shouldPreferObservedPoint(
@@ -548,41 +486,14 @@ struct PlanUtilizationHistoryChartMenuView: View {
         return Date(timeIntervalSince1970: (bucketIndex + 1) * bucketSeconds)
     }
 
-    private nonisolated static func xDomain(points: [Point]) -> ClosedRange<Double>? {
-        guard !points.isEmpty else { return nil }
-        return -0.5...(Double(Layout.maxPoints) - 0.5)
-    }
-
     private nonisolated static func axisIndexes(points: [Point], windowMinutes: Int) -> [Double] {
-        let candidateIndexes = self.axisCandidateIndexes(points: points, windowMinutes: windowMinutes)
-        return self.proportionalAxisIndexes(points: points, candidateIndexes: candidateIndexes)
-    }
-
-    private nonisolated static func axisCandidateIndexes(points: [Point], windowMinutes: Int) -> [Int] {
-        if windowMinutes <= 300 {
-            return self.sessionAxisCandidateIndexes(points: points)
-        }
-        return points.map(\.index)
-    }
-
-    private nonisolated static func sessionAxisCandidateIndexes(points: [Point]) -> [Int] {
-        guard let firstPoint = points.first else { return [] }
+        guard !points.isEmpty else { return [] }
         let calendar = Calendar.current
-        var previousPoint = firstPoint
-        var rawIndexes: [Int] = [firstPoint.index]
-
-        for point in points.dropFirst() {
-            if !calendar.isDate(point.date, inSameDayAs: previousPoint.date) {
-                rawIndexes.append(point.index)
-            }
-            previousPoint = point
+        let candidateIndexes = points.indices.filter { index in
+            windowMinutes > 300 || index == 0 || !calendar.isDate(
+                points[index].date,
+                inSameDayAs: points[index - 1].date)
         }
-
-        return rawIndexes
-    }
-
-    private nonisolated static func proportionalAxisIndexes(points: [Point], candidateIndexes: [Int]) -> [Double] {
-        guard !points.isEmpty, !candidateIndexes.isEmpty else { return [] }
 
         let occupiedFraction = Double(points.count) / Double(Layout.maxPoints)
         let proportionalBudget = Int(ceil(Double(Layout.maxAxisLabels) * occupiedFraction))
@@ -597,39 +508,16 @@ struct PlanUtilizationHistoryChartMenuView: View {
             let candidateOffset = Int((Double(position) * step).rounded())
             return candidateIndexes[candidateOffset]
         }
-        selectedIndexes = Array(NSOrderedSet(array: selectedIndexes)) as? [Int] ?? selectedIndexes
-
-        let trailingLabelCutoff = points.first!.index + Int(floor(Double(points.count) * 0.8))
-        if selectedIndexes.count > 1,
-           let lastSelectedIndex = selectedIndexes.last,
-           lastSelectedIndex >= trailingLabelCutoff
-        {
+        let trailingLabelCutoff = Int(floor(Double(points.count) * 0.8))
+        if let last = selectedIndexes.last, last >= trailingLabelCutoff {
             selectedIndexes.removeLast()
         }
 
-        if points.count == Layout.maxPoints,
-           let lastVisibleIndex = points.last?.index,
-           !selectedIndexes.contains(lastVisibleIndex)
-        {
+        if points.count == Layout.maxPoints, let lastVisibleIndex = points.indices.last {
             selectedIndexes.append(lastVisibleIndex)
         }
 
-        let deduplicated = Array(NSOrderedSet(array: selectedIndexes)) as? [Int] ?? selectedIndexes
-        return deduplicated.map(Double.init)
-    }
-
-    private static func axisLabel(
-        for point: Point,
-        windowMinutes: Int) -> some View
-    {
-        ChartAxisLabelLayout.dateLabel(Text(point.date.formatted(self.axisFormat(windowMinutes: windowMinutes))))
-    }
-
-    private nonisolated static func axisFormat(windowMinutes: Int) -> Date.FormatStyle {
-        if windowMinutes <= 300 {
-            return .dateTime.month(.abbreviated).day()
-        }
-        return .dateTime.month(.abbreviated).day()
+        return selectedIndexes.map(Double.init)
     }
 
     private nonisolated static func seriesTitle(
@@ -682,14 +570,10 @@ struct PlanUtilizationHistoryChartMenuView: View {
             0
         case .weekly, .antigravityClaudeGPT:
             1
-        case .antigravityClaudeGPTSession:
+        case .antigravityClaudeGPTSession, .monthly, .opus:
             2
         case .antigravityClaudeGPTWeekly:
             3
-        case .monthly:
-            2
-        case .opus:
-            2
         default:
             100
         }
@@ -727,21 +611,19 @@ struct PlanUtilizationHistoryChartMenuView: View {
             history: selectedSeries?.history,
             provider: provider,
             referenceDate: referenceDate ?? histories.flatMap(\.entries).map(\.capturedAt).max() ?? Date())
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.timeZone = TimeZone.current
+        formatter.dateFormat = "yyyy-MM-dd HH:mm"
         return ModelSnapshot(
             pointCount: model.points.count,
             axisIndexes: model.axisIndexes,
-            xDomain: model.xDomain,
+            xDomain: model.points.isEmpty ? nil : Layout.xDomain,
             selectedSeries: selectedSeries?.id,
             visibleSeries: visibleSeries.map(\.id),
             visibleSeriesTitles: visibleSeries.map(\.title),
             usedPercents: model.points.map(\.usedPercent),
-            pointDates: model.points.map { point in
-                let formatter = DateFormatter()
-                formatter.locale = Locale(identifier: "en_US_POSIX")
-                formatter.timeZone = TimeZone.current
-                formatter.dateFormat = "yyyy-MM-dd HH:mm"
-                return formatter.string(from: point.date)
-            })
+            pointDates: model.points.map { formatter.string(from: $0.date) })
     }
 
     nonisolated static func _detailLineForTesting(
@@ -757,7 +639,7 @@ struct PlanUtilizationHistoryChartMenuView: View {
             history: selectedSeries?.history,
             provider: provider,
             referenceDate: referenceDate ?? histories.flatMap(\.entries).map(\.capturedAt).max() ?? Date())
-        return self.detailLine(point: model.points.last, windowMinutes: selectedSeries?.history.windowMinutes ?? 0)
+        return self.detailLine(point: model.points.last)
     }
 
     #endif
@@ -766,23 +648,8 @@ struct PlanUtilizationHistoryChartMenuView: View {
         .value(L("Series"), Double(index))
     }
 
-    @ViewBuilder
-    private func utilizationChart(model: Model) -> some View {
-        if let xDomain = model.xDomain {
-            Chart {
-                self.utilizationChartContent(model: model)
-            }
-            .chartXScale(domain: xDomain, range: .plotDimension(padding: ChartAxisLabelLayout.dateLabelEdgePadding))
-        } else {
-            Chart {
-                self.utilizationChartContent(model: model)
-            }
-            .chartXScale(range: .plotDimension(padding: ChartAxisLabelLayout.dateLabelEdgePadding))
-        }
-    }
-
     @ChartContentBuilder
-    private func utilizationChartContent(model: Model) -> some ChartContent {
+    private func utilizationChartContent(model: Model, selected: Point?) -> some ChartContent {
         ForEach(model.points) { point in
             BarMark(
                 x: self.xValue(for: point.index),
@@ -797,21 +664,11 @@ struct PlanUtilizationHistoryChartMenuView: View {
                 width: .fixed(Layout.barWidth))
                 .foregroundStyle(model.barColor)
         }
-        if let selected = self.selectedPoint(model: model) {
+        if let selected {
             RuleMark(x: self.xValue(for: selected.index))
                 .foregroundStyle(Color(nsColor: .tertiaryLabelColor))
                 .lineStyle(StrokeStyle(lineWidth: 1, dash: [3, 3]))
         }
-    }
-
-    private func selectedPoint(model: Model) -> Point? {
-        guard let selectedPointID else { return nil }
-        return model.pointsByID[selectedPointID]
-    }
-
-    private func detailLine(model: Model, windowMinutes: Int) -> String {
-        let activePoint = self.selectedPoint(model: model) ?? model.points.last
-        return Self.detailLine(point: activePoint, windowMinutes: windowMinutes)
     }
 
     private func updateSelection(
@@ -839,23 +696,11 @@ struct PlanUtilizationHistoryChartMenuView: View {
         let xInPlot = location.x - plotFrame.origin.x
         guard let xValue: Double = proxy.value(atX: xInPlot) else { return }
 
-        var best: (id: Date, distance: Double)?
-        for point in model.points {
-            let distance = abs(Double(point.index) - xValue)
-            if let current = best {
-                if distance < current.distance {
-                    best = (point.id, distance)
-                }
-            } else {
-                best = (point.id, distance)
-            }
-        }
+        let best = model.points.min { abs(Double($0.index) - xValue) < abs(Double($1.index) - xValue) }
 
         // Stay on the last selected bar when cursor is in the gap between bars; only switch
         // selection when the cursor is over the bar's own visual body.
-        if let best, let bestPoint = model.pointsByID[best.id],
-           let barX = proxy.position(forX: Double(bestPoint.index))
-        {
+        if let best, let barX = proxy.position(forX: Double(best.index)) {
             guard ChartBarHoverSelection.accepts(
                 distanceFromBarCenter: abs(location.x - (plotFrame.origin.x + barX)),
                 barHalfWidth: Layout.barWidth / 2,
@@ -870,12 +715,12 @@ struct PlanUtilizationHistoryChartMenuView: View {
 }
 
 extension PlanUtilizationHistoryChartMenuView {
-    private nonisolated static func detailLine(point: Point?, windowMinutes: Int) -> String {
+    private nonisolated static func detailLine(point: Point?) -> String {
         guard let point else {
             return "-"
         }
 
-        let dateLabel = self.detailDateLabel(for: point.date, windowMinutes: windowMinutes)
+        let dateLabel = self.detailDateLabel(for: point.date)
 
         let used = max(0, min(100, point.usedPercent))
         if !point.isObserved {
@@ -885,7 +730,7 @@ extension PlanUtilizationHistoryChartMenuView {
         return L("%@: %@%% used", dateLabel, usedText)
     }
 
-    private nonisolated static func detailDateLabel(for date: Date, windowMinutes: Int) -> String {
+    private nonisolated static func detailDateLabel(for date: Date) -> String {
         let formatter = DateFormatter()
         formatter.locale = codexBarLocalizedLocale()
         formatter.timeZone = TimeZone.current

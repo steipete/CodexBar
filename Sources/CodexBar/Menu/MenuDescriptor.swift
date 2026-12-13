@@ -91,7 +91,7 @@ struct MenuDescriptor {
     static func build(
         provider: UsageProvider?,
         store: UsageStore,
-        account: AccountInfo,
+        account _: AccountInfo,
         managedCodexAccountCoordinator: ManagedCodexAccountCoordinator? = nil,
         codexAccountPromotionCoordinator: CodexAccountPromotionCoordinator? = nil,
         updateReady: Bool,
@@ -120,7 +120,6 @@ struct MenuDescriptor {
             let actions = Self.actionsSection(
                 for: provider,
                 store: store,
-                account: account,
                 codexActionContext: codexActionContext)
             if !actions.entries.isEmpty {
                 sections.append(actions)
@@ -221,31 +220,22 @@ struct MenuDescriptor {
     private static func actionsSection(
         for provider: UsageProvider?,
         store: UsageStore,
-        account: AccountInfo,
         codexActionContext: CodexActionContext) -> Section
     {
+        guard let target = provider ?? store.enabledFirstPartyProviders().first else { return Section(entries: []) }
         var entries: [Entry] = []
-        let targetProvider = provider ?? store.enabledFirstPartyProviders().first
-        let metadata = targetProvider.map { store.metadata(for: $0) }
-        let fallbackAccount = targetProvider.map { store.accountInfo(for: $0) } ?? account
-        let hasAccount = self.hasAccount(for: targetProvider, store: store, account: fallbackAccount)
-        let loginContext = targetProvider.map {
-            ProviderMenuLoginContext(
-                provider: $0,
+        let metadata = store.metadata(for: target)
+        let account = store.accountInfo(for: target)
+        let implementation = ProviderCatalog.implementation(for: target)
+        if let implementation, implementation.supportsLoginFlow {
+            let hasAccount = self.hasAccount(for: target, store: store, account: account)
+            let loginContext = ProviderMenuLoginContext(
+                provider: target,
                 store: store,
                 settings: store.settings,
-                account: fallbackAccount,
+                account: account,
                 hasAccount: hasAccount)
-        }
-
-        // Show "Add Account" if no account, "Switch Account" if logged in
-        if let targetProvider,
-           let implementation = ProviderCatalog.implementation(for: targetProvider),
-           implementation.supportsLoginFlow
-        {
-            if let loginContext,
-               let override = implementation.loginMenuAction(context: loginContext)
-            {
+            if let override = implementation.loginMenuAction(context: loginContext) {
                 entries.append(.action(override.label, override.action))
             } else {
                 let loginAction = self.switchAccountTarget(for: provider, store: store)
@@ -254,30 +244,27 @@ struct MenuDescriptor {
             }
         }
 
-        if let targetProvider {
-            let actionContext = ProviderMenuActionContext(
-                provider: targetProvider,
-                store: store,
-                settings: store.settings,
-                account: fallbackAccount,
-                managedCodexAccountCoordinator: codexActionContext.managedAccountCoordinator,
-                codexAccountPromotionCoordinator: codexActionContext.accountPromotionCoordinator,
-                codexWorkspacesMenuEnabled: codexActionContext.workspacesMenuEnabled)
-            ProviderCatalog.implementation(for: targetProvider)?
-                .appendActionMenuEntries(context: actionContext, entries: &entries)
-        }
+        let actionContext = ProviderMenuActionContext(
+            provider: target,
+            store: store,
+            settings: store.settings,
+            account: account,
+            managedCodexAccountCoordinator: codexActionContext.managedAccountCoordinator,
+            codexAccountPromotionCoordinator: codexActionContext.accountPromotionCoordinator,
+            codexWorkspacesMenuEnabled: codexActionContext.workspacesMenuEnabled)
+        implementation?.appendActionMenuEntries(context: actionContext, entries: &entries)
 
-        if metadata?.dashboardURL != nil {
+        if metadata.dashboardURL != nil {
             entries.append(.action(L("Usage Dashboard"), .dashboard))
         }
-        if metadata?.statusPageURL != nil || metadata?.statusLinkURL != nil {
+        if metadata.statusPageURL != nil || metadata.statusLinkURL != nil {
             entries.append(.action(L("Status Page"), .statusPage))
         }
-        if store.settings.providerChangelogLinksEnabled, metadata?.changelogURL != nil {
+        if store.settings.providerChangelogLinksEnabled, metadata.changelogURL != nil {
             entries.append(.action(L("Changelog"), .changelog))
         }
 
-        if let statusLine = self.statusLine(for: provider, store: store) {
+        if let statusLine = self.statusLine(for: target, store: store) {
             entries.append(.text(statusLine, .secondary))
         }
 
@@ -311,10 +298,8 @@ struct MenuDescriptor {
         return Section(entries: entries)
     }
 
-    private static func statusLine(for provider: UsageProvider?, store: UsageStore) -> String? {
-        let target = provider ?? store.enabledFirstPartyProviders().first
-        guard let target,
-              let status = store.status(for: target),
+    private static func statusLine(for target: UsageProvider, store: UsageStore) -> String? {
+        guard let status = store.status(for: target),
               status.indicator != .none else { return nil }
 
         let description = status.description?.trimmingCharacters(in: .whitespacesAndNewlines)
