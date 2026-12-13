@@ -1079,3 +1079,68 @@ private func fixtureTokenAccount(
         organizationID: organizationID,
         workspaceID: workspaceID)
 }
+
+extension TokenAccountEnvironmentPrecedenceTests {
+    @Test
+    func `stepfun CLI snapshot keeps username and password in auto mode without reusing password as manual token`()
+        throws
+    {
+        let config = CodexBarConfig(
+            providers: [
+                ProviderConfig(
+                    id: .stepfun,
+                    apiKey: "user@example.com",
+                    cookieHeader: "secret-password"),
+            ])
+        let selection = TokenAccountCLISelection(label: nil, index: nil, allAccounts: false)
+        let tokenContext = try TokenAccountCLIContext(selection: selection, config: config, verbose: false)
+        let snapshot = try #require(tokenContext.settingsSnapshot(for: .stepfun, account: nil))
+        let stepfunSettings = try #require(snapshot.stepfun)
+
+        #expect(stepfunSettings.cookieSource == .auto)
+        #expect(stepfunSettings.manualToken.isEmpty)
+        #expect(stepfunSettings.username == "user@example.com")
+        #expect(stepfunSettings.password == "secret-password")
+    }
+
+    @Test
+    func `stepfun CLI manual mode without region token never falls back to stored password`() throws {
+        let config = CodexBarConfig(
+            providers: [
+                ProviderConfig(
+                    id: .stepfun,
+                    cookieSource: .manual,
+                    apiKey: "user@example.com",
+                    cookieHeader: "secret-password"),
+            ])
+        let selection = TokenAccountCLISelection(label: nil, index: nil, allAccounts: false)
+        let tokenContext = try TokenAccountCLIContext(selection: selection, config: config, verbose: false)
+        let snapshot = try #require(tokenContext.settingsSnapshot(for: .stepfun, account: nil))
+        let stepfunSettings = try #require(snapshot.stepfun)
+
+        #expect(stepfunSettings.cookieSource == .manual)
+        #expect(stepfunSettings.manualToken.isEmpty)
+        #expect(stepfunSettings.username == "user@example.com")
+        #expect(stepfunSettings.password == "secret-password")
+    }
+
+    @Test
+    func `stepfun CLI cookieHeader without username still resolves as manual token`() throws {
+        let config = CodexBarConfig(
+            providers: [
+                ProviderConfig(
+                    id: .stepfun,
+                    cookieSource: .manual,
+                    cookieHeader: "Oasis-Token=cli-set-cookie-token"),
+            ])
+        let selection = TokenAccountCLISelection(label: nil, index: nil, allAccounts: false)
+        let tokenContext = try TokenAccountCLIContext(selection: selection, config: config, verbose: false)
+        let snapshot = try #require(tokenContext.settingsSnapshot(for: .stepfun, account: nil))
+        let stepfunSettings = try #require(snapshot.stepfun)
+
+        #expect(stepfunSettings.cookieSource == .manual)
+        #expect(stepfunSettings.manualToken == "Oasis-Token=cli-set-cookie-token")
+        #expect(stepfunSettings.username.isEmpty)
+        #expect(stepfunSettings.password.isEmpty)
+    }
+}

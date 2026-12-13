@@ -58,13 +58,16 @@ public enum StepFunProviderDescriptor {
                         manualCookieHeader: settings.manualToken)
                 },
                 credentialSettings: { context in
-                    let header = context.config?.sanitizedRegion ?? context.config?.sanitizedCookieHeader
-                    let settings = context.cookieSettings(for: .stepfun, configuredHeader: header)
+                    let username = context.config?.sanitizedAPIKey ?? ""
+                    let password = username.isEmpty ? "" : (context.config?.sanitizedCookieHeader ?? "")
+                    let configuredHeader = context.config?.sanitizedRegion
+                        ?? (username.isEmpty ? context.config?.sanitizedCookieHeader : nil)
+                    let settings = context.cookieSettings(for: .stepfun, configuredHeader: configuredHeader)
                     return StepFunProviderSettings(
                         cookieSource: settings.cookieSource,
                         manualToken: settings.manualCookieHeader ?? "",
-                        username: context.config?.sanitizedAPIKey ?? "",
-                        password: "")
+                        username: username,
+                        password: password)
                 }),
             credentials: self.credentials,
             metadata: ProviderMetadata(

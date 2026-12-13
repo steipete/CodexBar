@@ -51,11 +51,13 @@ public struct ProviderCredentialSettingsContext: Sendable {
         for provider: UsageProvider,
         configuredHeader: String? = nil) -> CookieProviderSettings
     {
+        let stepfunCookieHeaderIsPassword = provider == .stepfun && self.config?.sanitizedAPIKey != nil
+        let fallbackHeader = stepfunCookieHeaderIsPassword ? nil : self.config?.sanitizedCookieHeader
         let configuredSource: ProviderCookieSource = if let override = self.config?.cookieSource {
             override
         } else if provider == .stepfun, self.config?.sanitizedRegion != nil {
             .manual
-        } else if self.config?.sanitizedCookieHeader != nil {
+        } else if fallbackHeader != nil {
             .manual
         } else {
             .auto
@@ -63,7 +65,7 @@ public struct ProviderCredentialSettingsContext: Sendable {
         return ProviderCookieSettingsResolver.resolve(
             provider: provider,
             configuredSource: configuredSource,
-            configuredHeader: configuredHeader ?? self.config?.sanitizedCookieHeader,
+            configuredHeader: configuredHeader ?? fallbackHeader,
             selectedAccount: self.account)
     }
 }
