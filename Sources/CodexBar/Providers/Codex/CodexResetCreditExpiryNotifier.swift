@@ -1,5 +1,4 @@
 import CodexBarCore
-import CryptoKit
 import Foundation
 
 @MainActor
@@ -81,8 +80,6 @@ struct CodexResetCreditExpiryNotifier {
         let material = credits.map { credit in
             "\(credit.id)\u{1f}\(credit.expiresAt?.timeIntervalSince1970 ?? 0)"
         }.joined(separator: "\u{1e}") + (threshold.map { "\u{1f}\($0)" } ?? "")
-        return SHA256.hash(data: Data(material.utf8))
-            .map { String(format: "%02x", $0) }
-            .joined()
+        return UsageStore.sha256Hex(material)
     }
 }

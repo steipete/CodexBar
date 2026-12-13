@@ -342,8 +342,7 @@ struct CodexBackgroundRefreshCoalescingTests {
 
         let importTask = Task { @MainActor in
             await store.importOpenAIDashboardCookiesIfNeeded(
-                targetEmail: managedAccount.email,
-                force: true)
+                targetEmail: managedAccount.email)
         }
         let didStartImport = await importBlocker.waitUntilStarted()
         #expect(didStartImport)

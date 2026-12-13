@@ -264,7 +264,6 @@ struct OpenAISubscriptionEnrichmentTests {
             targetEmail: "managed@example.com",
             context: .init(
                 targetEmail: "managed@example.com",
-                allowCurrentSnapshotFallback: false,
                 expectedGuard: store.currentCodexOpenAIWebRefreshGuard(),
                 refreshTaskToken: refreshToken,
                 allowCodexUsageBackfill: true,

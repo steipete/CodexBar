@@ -74,7 +74,7 @@ public enum CodexProviderDescriptor {
                 burnDownWidgetColor: ProviderColor(red: 0.120, green: 0.780, blue: 0.598)),
             tokenCost: ProviderTokenCostConfig(
                 supportsTokenCost: true,
-                noDataMessage: self.noDataMessage,
+                noDataMessage: { self.noDataMessage(env: ProcessInfo.processInfo.environment) },
                 menuHintLines: [.localized("codex_api_estimate_hint")],
                 supportsTokenSnapshot: true,
                 settingsStatusOrder: 1,
@@ -122,7 +122,7 @@ public enum CodexProviderDescriptor {
                 iconWindowResolver: self.iconWindows,
                 iconDecorations: [.face],
                 automaticSelectionPrioritizesExhaustedWindow: false,
-                planUtilizationSeriesResolver: self.planUtilizationSeries,
+                planUtilizationSeriesResolver: { Set(self.slottedWindows($0).map(\.lane)) },
                 planUtilizationSeriesNormalizer: { series, windowMinutes in
                     guard windowMinutes == 30 * 24 * 60,
                           series == .session || series == .weekly
@@ -150,69 +150,27 @@ public enum CodexProviderDescriptor {
     }
 
     private static func resolveStrategies(context: ProviderFetchContext) async -> [any ProviderFetchStrategy] {
-        let pat = CodexPATFetchStrategy()
-        let cli = CodexCLIUsageStrategy()
-        let oauth = CodexOAuthFetchStrategy()
-        let web = CodexWebDashboardStrategy()
-        let oauthWithNativeRefresh: [any ProviderFetchStrategy] = [oauth, CodexOAuthNativeRefreshCLIStrategy()]
-        let autoStrategies: [any ProviderFetchStrategy] = context.codexWorkspaceID == nil
-            ? [pat, oauth, cli]
-            : [pat, oauth]
-
         switch context.sourceMode {
-        case .oauth:
-            return oauthWithNativeRefresh
-        case .web:
-            return [web]
-        case .cli:
-            return [cli]
-        case .api:
-            return [pat]
+        case .oauth: [CodexOAuthFetchStrategy(), CodexOAuthNativeRefreshCLIStrategy()]
+        case .web: [CodexWebDashboardStrategy()]
+        case .cli: [CodexCLIUsageStrategy()]
+        case .api: [CodexPATFetchStrategy()]
         case .auto:
-            return autoStrategies
-        case .statusline:
-            return []
+            if context.codexWorkspaceID == nil {
+                [CodexPATFetchStrategy(), CodexOAuthFetchStrategy(), CodexCLIUsageStrategy()]
+            } else {
+                [CodexPATFetchStrategy(), CodexOAuthFetchStrategy()]
+            }
+        case .statusline: []
         }
     }
 
-    private static func noDataMessage() -> String {
-        self.noDataMessage(env: ProcessInfo.processInfo.environment)
-    }
-
-    private enum UsageLane: Hashable {
-        case session
-        case weekly
-        case monthly
-    }
-
     private static func iconWindows(context: ProviderIconWindowContext) -> ProviderUsageWindowPair {
-        let windows = self.visibleWindows(snapshot: context.snapshot, now: context.now)
-        return ProviderUsageWindowPair(primary: windows.first, secondary: windows.dropFirst().first)
-    }
-
-    private static func planUtilizationSeries(
-        snapshot: UsageSnapshot) -> Set<ProviderPlanUtilizationSeries>?
-    {
-        let lanes = Set(self.windowsByLane(snapshot: snapshot).keys)
-        return Set(lanes.map { lane in
-            switch lane {
-            case .session: .session
-            case .weekly: .weekly
-            case .monthly: .monthly
-            }
-        })
-    }
-
-    private static func visibleWindows(snapshot: UsageSnapshot, now: Date) -> [RateWindow] {
-        let slotted = [
-            self.classified(snapshot.primary, fallback: .session),
-            self.classified(snapshot.secondary, fallback: .weekly),
-        ].compactMap(\.self)
-        let windowsByLane = self.windowsByLane(snapshot: snapshot)
-        let weekly = windowsByLane[.weekly]
-        var seen: Set<UsageLane> = []
-        return slotted.compactMap { lane, _ in
-            guard seen.insert(lane).inserted, var window = windowsByLane[lane] else { return nil }
+        let now = context.now
+        let slots = self.slottedWindows(context.snapshot)
+        let weekly = slots.first { $0.lane == .weekly }?.window
+        let windows = slots.compactMap { lane, original -> RateWindow? in
+            var window = original
             if lane == .session, self.weeklyCapsSession(weekly, now: now) {
                 window = RateWindow(
                     usedPercent: 100,
@@ -225,23 +183,23 @@ public enum CodexProviderDescriptor {
             guard window.remainingPercent > 0 || window.resetsAt.map({ $0 > now }) != false else { return nil }
             return window
         }
+        return ProviderUsageWindowPair(primary: windows.first, secondary: windows.dropFirst().first)
     }
 
-    private static func windowsByLane(snapshot: UsageSnapshot) -> [UsageLane: RateWindow] {
-        let slotted = [
-            self.classified(snapshot.primary, fallback: .session),
-            self.classified(snapshot.secondary, fallback: .weekly),
-        ].compactMap(\.self)
-        var result: [UsageLane: RateWindow] = [:]
-        for (lane, window) in slotted {
-            result[lane] = window
-        }
-        return result
+    private static func slottedWindows(_ snapshot: UsageSnapshot)
+        -> [(lane: ProviderPlanUtilizationSeries, window: RateWindow)]
+    {
+        let primary = self.classified(snapshot.primary, fallback: .session)
+        let secondary = self.classified(snapshot.secondary, fallback: .weekly)
+        // The secondary slot wins when both windows describe the same lane.
+        return [primary?.lane == secondary?.lane ? nil : primary, secondary].compactMap(\.self)
     }
 
-    private static func classified(_ window: RateWindow?, fallback: UsageLane) -> (UsageLane, RateWindow)? {
+    private static func classified(_ window: RateWindow?, fallback: ProviderPlanUtilizationSeries)
+        -> (lane: ProviderPlanUtilizationSeries, window: RateWindow)?
+    {
         guard let window else { return nil }
-        let lane: UsageLane = switch window.windowMinutes {
+        let lane: ProviderPlanUtilizationSeries = switch window.windowMinutes {
         case 5 * 60: .session
         case 7 * 24 * 60: .weekly
         case 30 * 24 * 60: .monthly
@@ -255,8 +213,8 @@ public enum CodexProviderDescriptor {
         return weekly.resetsAt.map { $0 > now } ?? true
     }
 
-    private static func noDataMessage(env: [String: String], fileManager: FileManager = .default) -> String {
-        let base = CodexHomeScope.ambientHomeURL(env: env, fileManager: fileManager).path
+    private static func noDataMessage(env: [String: String]) -> String {
+        let base = CodexHomeScope.ambientHomeURL(env: env).path
         let sessions = "\(base)/sessions"
         let archived = "\(base)/archived_sessions"
         return "No Codex sessions found in \(sessions) or \(archived)."
@@ -267,16 +225,9 @@ public enum CodexProviderDescriptor {
         hasOAuthCredentials: Bool,
         hasPATCredentials: Bool = false) -> CodexUsageStrategy
     {
-        if selectedDataSource == .auto {
-            if hasPATCredentials {
-                return CodexUsageStrategy(dataSource: .pat)
-            }
-            if hasOAuthCredentials {
-                return CodexUsageStrategy(dataSource: .oauth)
-            }
-            return CodexUsageStrategy(dataSource: .cli)
-        }
-        return CodexUsageStrategy(dataSource: selectedDataSource)
+        guard selectedDataSource == .auto else { return CodexUsageStrategy(dataSource: selectedDataSource) }
+        if hasPATCredentials { return CodexUsageStrategy(dataSource: .pat) }
+        return CodexUsageStrategy(dataSource: hasOAuthCredentials ? .oauth : .cli)
     }
 }
 
@@ -289,51 +240,30 @@ struct CodexCLIUsageStrategy: ProviderFetchStrategy {
     let kind: ProviderFetchKind = .cli
 
     func isAvailable(_ context: ProviderFetchContext) async -> Bool {
-        Self.resolvedBinary(env: context.env) != nil
+        BinaryLocator.resolveCodexBinary(env: context.env) != nil
     }
 
     func fetch(_ context: ProviderFetchContext) async throws -> ProviderFetchResult {
         let snapshot = try await context.fetcher.loadLatestCLIAccountSnapshot()
-        guard let usage = snapshot.usage else {
-            guard context.includeCredits, let credits = snapshot.credits else {
-                throw UsageError.noRateLimitsFound
-            }
-            // Credits refresh can succeed even when RPC omits rate-limit windows.
-            return self.makeResult(
-                usage: CodexExtraUsageCost.attaching(
-                    to: UsageSnapshot(
-                        primary: nil,
-                        secondary: nil,
-                        updatedAt: credits.updatedAt,
-                        identity: snapshot.identity,
-                        planObservation: snapshot.planObservation),
-                    credits: credits),
-                credits: credits,
-                sourceLabel: "codex-cli")
-        }
         let credits = context.includeCredits ? snapshot.credits : nil
+        let usage: UsageSnapshot
+        if let snapshotUsage = snapshot.usage {
+            usage = snapshotUsage
+        } else if let credits {
+            // RPC may return credits without rate-limit windows.
+            usage = UsageSnapshot(
+                primary: nil,
+                secondary: nil,
+                updatedAt: credits.updatedAt,
+                identity: snapshot.identity,
+                planObservation: snapshot.planObservation)
+        } else {
+            throw UsageError.noRateLimitsFound
+        }
         return self.makeResult(
             usage: CodexExtraUsageCost.attaching(to: usage, credits: credits),
             credits: credits,
             sourceLabel: "codex-cli")
-    }
-
-    static func resolvedBinary(
-        env: [String: String],
-        loginPATH: [String]? = LoginShellPathCache.shared.current,
-        commandV: (String, String?, TimeInterval, FileManager) -> String? = ShellCommandLocator.commandV,
-        aliasResolver: (String, String?, TimeInterval, FileManager, String) -> String? = ShellCommandLocator
-            .resolveAlias,
-        fileManager: FileManager = .default,
-        home: String = NSHomeDirectory()) -> String?
-    {
-        BinaryLocator.resolveCodexBinary(
-            env: env,
-            loginPATH: loginPATH,
-            commandV: commandV,
-            aliasResolver: aliasResolver,
-            fileManager: fileManager,
-            home: home)
     }
 }
 
@@ -342,14 +272,8 @@ struct CodexCLIUsageStrategy: ProviderFetchStrategy {
 struct CodexOAuthNativeRefreshCLIStrategy: ProviderFetchStrategy {
     let id: String = "codex.oauth-native-refresh-cli"
     let kind: ProviderFetchKind = .cli
-    private let binaryResolver: @Sendable (ProviderFetchContext) -> String?
-
-    init(
-        binaryResolver: @escaping @Sendable (ProviderFetchContext) -> String? = {
-            CodexCLIUsageStrategy.resolvedBinary(env: $0.env)
-        })
-    {
-        self.binaryResolver = binaryResolver
+    var binaryResolver: @Sendable (ProviderFetchContext) -> String? = {
+        BinaryLocator.resolveCodexBinary(env: $0.env)
     }
 
     func isAvailable(_ context: ProviderFetchContext) async -> Bool {
@@ -410,7 +334,7 @@ struct CodexOAuthFetchStrategy: ProviderFetchStrategy {
         }
     }
 
-    private static func fetch(
+    static func fetch(
         context: ProviderFetchContext,
         credentials initialCredentials: CodexOAuthCredentials) async throws -> ProviderFetchResult
     {
@@ -456,10 +380,12 @@ struct CodexOAuthFetchStrategy: ProviderFetchStrategy {
             usage: usage,
             credentials: credentials,
             context: context)
-        return try await Self.replacingWithCLIMonthlyLimitIfAvailable(spendControlsResult, context: context)
+        return try await Self.replacingWithCLIMonthlyLimitIfAvailable(
+            oauthResult: spendControlsResult,
+            context: context)
     }
 
-    private static func prepareCredentialsForUsage(
+    static func prepareCredentialsForUsage(
         _ credentials: CodexOAuthCredentials) throws -> CodexOAuthCredentials
     {
         guard credentials.needsRefresh else { return credentials }
@@ -471,16 +397,9 @@ struct CodexOAuthFetchStrategy: ProviderFetchStrategy {
             : CodexOAuthCredentialsError.readOnlySource
     }
 
-    private static func shouldFetchResetCredits(_ context: ProviderFetchContext) -> Bool {
-        switch context.runtime {
-        case .app:
-            // Fetch with the winning in-memory OAuth credentials before UsageStore's generic
-            // enrichment hook runs. Reloading auth.json there can still observe the stale source
-            // snapshot after an in-memory refresh and would silently drop reset-credit inventory.
-            true
-        case .cli:
-            context.includeCredits
-        }
+    static func shouldFetchResetCredits(_ context: ProviderFetchContext) -> Bool {
+        // The app uses the winning credentials before generic enrichment could reload a different account.
+        context.runtime == .app || context.includeCredits
     }
 
     func shouldFallback(on error: Error, context: ProviderFetchContext) -> Bool {
@@ -524,7 +443,7 @@ struct CodexOAuthFetchStrategy: ProviderFetchStrategy {
             claudeOAuthKeychainCredentialUnavailable: result.claudeOAuthKeychainCredentialUnavailable)
     }
 
-    private static func applyingWorkspaceRemainingBalance(
+    static func applyingWorkspaceRemainingBalance(
         _ result: ProviderFetchResult,
         usage: CodexUsageResponse,
         credentials: CodexOAuthCredentials,
@@ -536,10 +455,12 @@ struct CodexOAuthFetchStrategy: ProviderFetchStrategy {
               usage.credits?.hasCredits == true,
               usage.credits?.unlimited != true,
               usage.credits?.balance == nil,
-              let accountId = self.firstNonEmptyAccountId(usage.accountId)
+              let accountId = CodexIdentityResolver.normalizeAccountID(usage.accountId)
         else { return result }
 
-        if let credentialAccount = self.firstNonEmptyAccountId(credentials.accountId), credentialAccount != accountId {
+        if let credentialAccount = CodexIdentityResolver.normalizeAccountID(credentials.accountId),
+           credentialAccount != accountId
+        {
             return result
         }
 
@@ -623,8 +544,8 @@ struct CodexOAuthFetchStrategy: ProviderFetchStrategy {
             codexResetCreditsAttempted: codexResetCreditsAttempted)
     }
 
-    private static func replacingWithCLIMonthlyLimitIfAvailable(
-        _ oauthResult: ProviderFetchResult,
+    static func replacingWithCLIMonthlyLimitIfAvailable(
+        oauthResult: ProviderFetchResult,
         context: ProviderFetchContext,
         cliStrategy: any ProviderFetchStrategy = CodexCLIUsageStrategy()) async throws -> ProviderFetchResult
     {
@@ -647,52 +568,32 @@ struct CodexOAuthFetchStrategy: ProviderFetchStrategy {
               self.identitiesAreCompatible(oauth: oauthResult.usage.identity, cli: cliResult.usage.identity),
               let oauthCredits = oauthResult.credits
         else { return oauthResult }
-        return Self.replacingCredits(
-            in: oauthResult,
-            with: CreditsSnapshot(
-                remaining: oauthCredits.remaining,
-                events: oauthCredits.events,
-                updatedAt: oauthCredits.updatedAt,
-                codexCreditLimit: cliLimit,
-                balanceReadSucceeded: oauthCredits.balanceReadSucceeded,
-                creditsAvailable: oauthCredits.creditsAvailable,
-                balanceIsWorkspace: oauthCredits.balanceIsWorkspace))
+        return self.replacingCredits(in: oauthResult, with: oauthCredits.withMonthlyLimit(cliLimit))
     }
 
-    private static func applyingSpendControlsMonthlyLimit(
-        _ result: ProviderFetchResult,
-        usage: CodexUsageResponse,
-        credentials: CodexOAuthCredentials,
-        context: ProviderFetchContext) async throws -> ProviderFetchResult
-    {
-        try await self.applyingSpendControlsMonthlyLimit(
-            result,
-            usage: usage,
-            credentials: credentials,
-            context: context,
-            fetcher: { accountId in
-                try await CodexOAuthUsageFetcher.fetchSpendControlsMonthlyUsage(
-                    accessToken: credentials.accessToken,
-                    accountId: accountId,
-                    env: context.env)
-            })
-    }
-
-    private static func applyingSpendControlsMonthlyLimit(
+    static func applyingSpendControlsMonthlyLimit(
         _ result: ProviderFetchResult,
         usage: CodexUsageResponse,
         credentials: CodexOAuthCredentials,
         context: ProviderFetchContext,
-        fetcher: @escaping @Sendable (String) async throws -> CodexSpendControlsMonthlyUsageResponse) async throws
+        fetcher: (@Sendable (String) async throws -> CodexSpendControlsMonthlyUsageResponse)? = nil) async throws
         -> ProviderFetchResult
     {
         guard context.includeCredits,
               CodexSpendControlsMonthlyUsageGate.shouldFetch(response: usage)
         else { return result }
-        guard let accountId = self.firstNonEmptyAccountId(credentials.accountId, usage.accountId) else {
+        guard let accountId = CodexIdentityResolver.normalizeAccountID(credentials.accountId)
+            ?? CodexIdentityResolver.normalizeAccountID(usage.accountId)
+        else {
             return result.markingMonthlyLimitEnrichmentFailed()
         }
 
+        let fetcher = fetcher ?? { accountId in
+            try await CodexOAuthUsageFetcher.fetchSpendControlsMonthlyUsage(
+                accessToken: credentials.accessToken,
+                accountId: accountId,
+                env: context.env)
+        }
         do {
             let response = try await fetcher(accountId)
             if response.monthlyLimitMappingFailed {
@@ -700,16 +601,7 @@ struct CodexOAuthFetchStrategy: ProviderFetchStrategy {
             }
             let updatedAt = result.credits?.updatedAt ?? result.usage.updatedAt
             guard let limit = response.codexCreditLimitSnapshot(updatedAt: updatedAt) else { return result }
-            let credits = result.credits.map {
-                CreditsSnapshot(
-                    remaining: $0.remaining,
-                    events: $0.events,
-                    updatedAt: $0.updatedAt,
-                    codexCreditLimit: limit,
-                    balanceReadSucceeded: $0.balanceReadSucceeded,
-                    creditsAvailable: $0.creditsAvailable,
-                    balanceIsWorkspace: $0.balanceIsWorkspace)
-            } ?? CreditsSnapshot(
+            let credits = result.credits?.withMonthlyLimit(limit) ?? CreditsSnapshot(
                 remaining: 0,
                 events: [],
                 updatedAt: updatedAt,
@@ -725,39 +617,19 @@ struct CodexOAuthFetchStrategy: ProviderFetchStrategy {
         }
     }
 
-    private static func firstNonEmptyAccountId(_ candidates: String?...) -> String? {
-        for candidate in candidates {
-            if let candidate = candidate?.trimmingCharacters(in: .whitespacesAndNewlines), !candidate.isEmpty {
-                return candidate
-            }
-        }
-        return nil
-    }
-
-    private static func fetchResetCreditsIfRequested(
-        context: ProviderFetchContext,
-        credentials: CodexOAuthCredentials) async throws -> CodexRateLimitResetCreditsSnapshot?
-    {
-        try await self.fetchResetCreditsIfRequested(
-            context: context,
-            credentials: credentials,
-            fetcher: { credentials in
-                try await CodexOAuthUsageFetcher.fetchRateLimitResetCredits(
-                    accessToken: credentials.accessToken,
-                    accountId: credentials.accountId,
-                    env: context.env)
-            })
-    }
-
-    private static func fetchResetCreditsIfRequested(
+    static func fetchResetCreditsIfRequested(
         context: ProviderFetchContext,
         credentials: CodexOAuthCredentials,
-        fetcher: @escaping @Sendable (CodexOAuthCredentials) async throws
-            -> CodexRateLimitResetCreditsSnapshot) async throws -> CodexRateLimitResetCreditsSnapshot?
+        fetcher: (@Sendable (CodexOAuthCredentials) async throws -> CodexRateLimitResetCreditsSnapshot)? = nil)
+        async throws -> CodexRateLimitResetCreditsSnapshot?
     {
         guard self.shouldFetchResetCredits(context) else { return nil }
-        // The app enriches the winning outcome once in UsageStore. One-shot CLI callers do not
-        // pass through that app layer, so only their explicit credits flag reaches this request.
+        let fetcher = fetcher ?? { credentials in
+            try await CodexOAuthUsageFetcher.fetchRateLimitResetCredits(
+                accessToken: credentials.accessToken,
+                accountId: credentials.accountId,
+                env: context.env)
+        }
         do {
             return try await fetcher(credentials)
         } catch {
@@ -778,7 +650,7 @@ struct CodexOAuthFetchStrategy: ProviderFetchStrategy {
         return cliEmail == oauthEmail
     }
 
-    private static func shouldTryCLIForMonthlyLimit(_ result: ProviderFetchResult) -> Bool {
+    static func shouldTryCLIForMonthlyLimit(_ result: ProviderFetchResult) -> Bool {
         guard let credits = result.credits else { return false }
         return credits.remaining == 0
             && credits.codexCreditLimit == nil
@@ -786,70 +658,18 @@ struct CodexOAuthFetchStrategy: ProviderFetchStrategy {
     }
 }
 
-#if DEBUG
-extension CodexOAuthFetchStrategy {
-    static func _fetchForTesting(
-        context: ProviderFetchContext,
-        credentials: CodexOAuthCredentials) async throws -> ProviderFetchResult
-    {
-        try await self.fetch(context: context, credentials: credentials)
-    }
-
-    static func _prepareCredentialsForTesting(
-        _ credentials: CodexOAuthCredentials) async throws -> CodexOAuthCredentials
-    {
-        try self.prepareCredentialsForUsage(credentials)
-    }
-
-    static func _applySpendControlsMonthlyLimitForTesting(
-        _ result: ProviderFetchResult,
-        usage: CodexUsageResponse,
-        credentials: CodexOAuthCredentials,
-        context: ProviderFetchContext,
-        fetcher: @escaping @Sendable (String) async throws -> CodexSpendControlsMonthlyUsageResponse) async throws
-        -> ProviderFetchResult
-    {
-        try await self.applyingSpendControlsMonthlyLimit(
-            result,
-            usage: usage,
-            credentials: credentials,
-            context: context,
-            fetcher: fetcher)
-    }
-
-    static func _applyWorkspaceRemainingBalanceForTesting(
-        _ result: ProviderFetchResult,
-        usage: CodexUsageResponse,
-        credentials: CodexOAuthCredentials,
-        context: ProviderFetchContext,
-        fetcher: @escaping @Sendable (String) async throws -> CodexWorkspaceRemainingBalanceResponse) async throws
-        -> ProviderFetchResult
-    {
-        try await self.applyingWorkspaceRemainingBalance(
-            result,
-            usage: usage,
-            credentials: credentials,
-            context: context,
-            fetcher: fetcher)
-    }
-
-    static func _fetchResetCreditsForTesting(
-        context: ProviderFetchContext,
-        credentials: CodexOAuthCredentials,
-        fetcher: @escaping @Sendable (CodexOAuthCredentials) async throws
-            -> CodexRateLimitResetCreditsSnapshot) async throws -> CodexRateLimitResetCreditsSnapshot?
-    {
-        try await self.fetchResetCreditsIfRequested(
-            context: context,
-            credentials: credentials,
-            fetcher: fetcher)
-    }
-
-    static func _shouldFetchResetCreditsForTesting(_ context: ProviderFetchContext) -> Bool {
-        self.shouldFetchResetCredits(context)
+extension CreditsSnapshot {
+    fileprivate func withMonthlyLimit(_ limit: CodexCreditLimitSnapshot) -> Self {
+        Self(
+            remaining: self.remaining,
+            events: self.events,
+            updatedAt: self.updatedAt,
+            codexCreditLimit: limit,
+            balanceReadSucceeded: self.balanceReadSucceeded,
+            creditsAvailable: self.creditsAvailable,
+            balanceIsWorkspace: self.balanceIsWorkspace)
     }
 }
-#endif
 
 #if DEBUG
 extension CodexOAuthFetchStrategy {
@@ -873,21 +693,6 @@ extension CodexOAuthFetchStrategy {
             updatedAt: Date(),
             includeCredits: includeCredits,
             allowEmptyUsageForResetCreditEnrichment: allowEmptyUsageForResetCreditEnrichment)
-    }
-
-    static func _replaceWithCLIMonthlyLimitForTesting(
-        oauthResult: ProviderFetchResult,
-        context: ProviderFetchContext,
-        cliStrategy: any ProviderFetchStrategy) async throws -> ProviderFetchResult
-    {
-        try await self.replacingWithCLIMonthlyLimitIfAvailable(
-            oauthResult,
-            context: context,
-            cliStrategy: cliStrategy)
-    }
-
-    static func _shouldTryCLIForMonthlyLimitForTesting(_ result: ProviderFetchResult) -> Bool {
-        self.shouldTryCLIForMonthlyLimit(result)
     }
 }
 

@@ -1,5 +1,4 @@
 import CodexBarCore
-import CryptoKit
 import Foundation
 
 enum CodexHistoryPersistedOwner: Equatable {
@@ -32,7 +31,7 @@ enum CodexHistoryOwnership {
 
     static func legacyEmailHash(normalizedEmail: String) -> String {
         guard let normalized = CodexIdentityResolver.normalizeEmail(normalizedEmail) else { return "" }
-        return self.sha256Hex(normalized)
+        return UsageStore.sha256Hex(normalized)
     }
 
     static func classifyPersistedKey(
@@ -107,10 +106,7 @@ enum CodexHistoryOwnership {
             }
         })
 
-        guard normalizedCandidates.count == 1, normalizedCandidates.first == targetCanonicalKey else {
-            return false
-        }
-        return true
+        return normalizedCandidates == [targetCanonicalKey]
     }
 
     private static func normalizedCanonicalKey(_ rawKey: String) -> String? {
@@ -137,10 +133,5 @@ enum CodexHistoryOwnership {
             return nil
         }
         return trimmed
-    }
-
-    private static func sha256Hex(_ input: String) -> String {
-        let digest = SHA256.hash(data: Data(input.utf8))
-        return digest.map { String(format: "%02x", $0) }.joined()
     }
 }

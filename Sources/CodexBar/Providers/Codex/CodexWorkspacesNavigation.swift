@@ -111,21 +111,9 @@ extension CodexWorkspacesWindowController: NSWindowDelegate {
 
 private struct CodexWorkspacesWindowShell: View {
     let minimumSize: NSSize
-    @State private var model: CodexWorkspacesInspectorModel
+    let model: CodexWorkspacesInspectorModel
     let store: UsageStore
-    @Bindable var settings: SettingsStore
-
-    init(
-        minimumSize: NSSize,
-        model: CodexWorkspacesInspectorModel,
-        store: UsageStore,
-        settings: SettingsStore)
-    {
-        self.minimumSize = minimumSize
-        self._model = State(initialValue: model)
-        self.store = store
-        self.settings = settings
-    }
+    let settings: SettingsStore
 
     var body: some View {
         let configuration = CodexWorkspacesWindowController.inspectorConfiguration(

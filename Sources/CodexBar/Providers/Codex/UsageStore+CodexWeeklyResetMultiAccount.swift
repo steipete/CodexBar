@@ -28,14 +28,9 @@ extension UsageStore {
         _ prior: CodexAccountUsageSnapshot?,
         candidate: CodexWeeklyResetPublicationCandidate?) -> [CodexAccountUsageSnapshot]
     {
-        guard let prior else { return [] }
-        return [CodexAccountUsageSnapshot(
-            account: prior.account,
-            snapshot: prior.snapshot,
-            error: prior.error,
-            sourceLabel: prior.sourceLabel,
-            credits: prior.credits,
-            weeklyResetCandidate: candidate)]
+        guard var prior else { return [] }
+        prior.weeklyResetCandidate = candidate
+        return [prior]
     }
 
     static func codexAccountSnapshots(

@@ -56,7 +56,7 @@ struct DeepSeekProviderDescriptorTests {
         let startedAt = ContinuousClock.now
 
         await #expect {
-            _ = try await DeepSeekProviderDescriptor._loadUsageForTesting(
+            _ = try await DeepSeekProviderDescriptor.loadUsage(
                 apiKey: "invalid",
                 context: Self.makeContext(),
                 optionalResolutionJoinGrace: .seconds(5),
@@ -88,7 +88,7 @@ struct DeepSeekProviderDescriptorTests {
             })
         let startedAt = ContinuousClock.now
 
-        let snapshot = try await DeepSeekProviderDescriptor._loadUsageForTesting(
+        let snapshot = try await DeepSeekProviderDescriptor.loadUsage(
             apiKey: "valid",
             context: Self.makeContext(),
             optionalResolutionJoinGrace: .milliseconds(20),
@@ -128,7 +128,7 @@ struct DeepSeekProviderDescriptorTests {
                     detailedUsageState: .available)
             })
 
-        let snapshot = try await DeepSeekProviderDescriptor._loadUsageForTesting(
+        let snapshot = try await DeepSeekProviderDescriptor.loadUsage(
             apiKey: "valid",
             context: Self.makeContext(),
             optionalResolutionJoinGrace: .seconds(1),
@@ -153,7 +153,7 @@ struct DeepSeekProviderDescriptorTests {
             })
         let startedAt = ContinuousClock.now
 
-        let snapshot = try await DeepSeekProviderDescriptor._loadUsageForTesting(
+        let snapshot = try await DeepSeekProviderDescriptor.loadUsage(
             apiKey: "valid",
             context: Self.makeContext(),
             optionalResolutionJoinGrace: .milliseconds(20),
@@ -184,7 +184,7 @@ struct DeepSeekProviderDescriptorTests {
             DeepSeekSettingsReader.profileScopeEnvironmentKey: otherAccountScope,
         ]
 
-        _ = try await DeepSeekProviderDescriptor._loadUsageForTesting(
+        _ = try await DeepSeekProviderDescriptor.loadUsage(
             apiKey: "valid",
             context: Self.makeContext(environment: environment, selectedTokenAccountID: selectedAccountID),
             optionalResolutionJoinGrace: .seconds(1),
@@ -212,7 +212,7 @@ struct DeepSeekProviderDescriptorTests {
             DeepSeekSettingsReader.profileScopeEnvironmentKey: oldScope,
         ]
 
-        _ = try await DeepSeekProviderDescriptor._loadUsageForTesting(
+        _ = try await DeepSeekProviderDescriptor.loadUsage(
             apiKey: "new-key",
             context: Self.makeContext(environment: environment, selectedTokenAccountID: selectedAccountID),
             optionalResolutionJoinGrace: .seconds(1),
@@ -239,7 +239,7 @@ struct DeepSeekProviderDescriptorTests {
             DeepSeekSettingsReader.profileScopeEnvironmentKey: oldScope,
         ]
 
-        _ = try await DeepSeekProviderDescriptor._loadUsageForTesting(
+        _ = try await DeepSeekProviderDescriptor.loadUsage(
             apiKey: "new-key",
             context: Self.makeContext(environment: environment),
             optionalResolutionJoinGrace: .seconds(1),
@@ -268,7 +268,7 @@ struct DeepSeekProviderDescriptorTests {
             },
             resolveAutomaticSession: { _, _, _, _, _, _ in Self.unavailableResolution })
 
-        _ = try await DeepSeekProviderDescriptor._loadUsageForTesting(
+        _ = try await DeepSeekProviderDescriptor.loadUsage(
             apiKey: credential,
             context: Self.makeContext(
                 environment: environment,
@@ -311,7 +311,7 @@ struct DeepSeekProviderDescriptorTests {
                     detailedUsageState: .available)
             })
 
-        let snapshot = try await DeepSeekProviderDescriptor._loadPlatformUsageForTesting(
+        let snapshot = try await DeepSeekProviderDescriptor.loadPlatformUsage(
             context: Self.makeContext(sourceMode: .auto),
             operations: operations)
 
@@ -355,7 +355,7 @@ struct DeepSeekProviderDescriptorTests {
                     detailedUsageState: .available)
             })
 
-        _ = try await DeepSeekProviderDescriptor._loadPlatformUsageForTesting(
+        _ = try await DeepSeekProviderDescriptor.loadPlatformUsage(
             context: Self.makeContext(
                 environment: environment,
                 selectedTokenAccountID: selectedAccountID,
@@ -387,7 +387,7 @@ struct DeepSeekProviderDescriptorTests {
                     detailedUsageState: .notRequested)
             })
 
-        let snapshot = try await DeepSeekProviderDescriptor._loadPlatformUsageForTesting(
+        let snapshot = try await DeepSeekProviderDescriptor.loadPlatformUsage(
             context: Self.makeContext(sourceMode: .auto, includeOptionalUsage: false),
             operations: operations)
 
@@ -399,7 +399,7 @@ struct DeepSeekProviderDescriptorTests {
     }
 
     @Test
-    func `browser only resolution timeout is hard when Chrome ignores cancellation`() async throws {
+    func `browser only resolution timeout is hard when Chrome ignores cancellation`() async {
         let operations = DeepSeekProviderDescriptor.FetchOperations(
             fetchUsage: { _, _, _ in Self.balance },
             resolveAutomaticSession: { _, _, _, _, _, _ in
@@ -412,7 +412,7 @@ struct DeepSeekProviderDescriptorTests {
         let startedAt = ContinuousClock.now
 
         await #expect {
-            _ = try await DeepSeekProviderDescriptor._loadPlatformUsageForTesting(
+            _ = try await DeepSeekProviderDescriptor.loadPlatformUsage(
                 context: Self.makeContext(sourceMode: .auto),
                 resolutionJoinGrace: .milliseconds(20),
                 operations: operations)
@@ -437,7 +437,7 @@ struct DeepSeekProviderDescriptorTests {
                     detailedUsageState: .webSessionRequired)
             })
 
-        let snapshot = try await DeepSeekProviderDescriptor._loadPlatformUsageForTesting(
+        let snapshot = try await DeepSeekProviderDescriptor.loadPlatformUsage(
             context: Self.makeContext(sourceMode: .auto),
             operations: operations)
 

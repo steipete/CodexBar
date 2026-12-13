@@ -348,7 +348,7 @@ struct CodexManagedRoutingTests {
             provider: .codex,
             settings: settings,
             tokenOverride: nil)
-        let snapshot = settings.codexSettingsSnapshot(tokenOverride: nil)
+        let snapshot = settings.codexSettingsSnapshot()
 
         #expect(env["CODEX_HOME"] == ambientHome)
         #expect(settings.providerConfig(for: .codex)?.codexActiveSource == nil)
@@ -415,7 +415,7 @@ struct CodexManagedRoutingTests {
             try? FileManager.default.removeItem(at: storeURL)
         }
 
-        let snapshot = settings.codexSettingsSnapshot(tokenOverride: nil)
+        let snapshot = settings.codexSettingsSnapshot()
 
         #expect(snapshot.managedAccountStoreUnreadable == false)
         #expect(snapshot.managedAccountTargetUnavailable == true)
@@ -428,7 +428,7 @@ struct CodexManagedRoutingTests {
         settings.codexActiveSource = .liveSystem
         defer { settings._test_unreadableManagedCodexAccountStore = false }
 
-        let snapshot = settings.codexSettingsSnapshot(tokenOverride: nil)
+        let snapshot = settings.codexSettingsSnapshot()
 
         #expect(snapshot.managedAccountStoreUnreadable == false)
         #expect(snapshot.managedAccountTargetUnavailable == false)
@@ -448,7 +448,7 @@ struct CodexManagedRoutingTests {
             settings._test_liveSystemCodexAccount = nil
         }
 
-        let snapshot = settings.codexSettingsSnapshot(tokenOverride: nil)
+        let snapshot = settings.codexSettingsSnapshot()
 
         #expect(snapshot.managedAccountStoreUnreadable == true)
         #expect(snapshot.managedAccountTargetUnavailable == false)
@@ -480,7 +480,7 @@ struct CodexManagedRoutingTests {
             try? FileManager.default.removeItem(at: storeURL)
         }
 
-        let snapshot = settings.codexSettingsSnapshot(tokenOverride: nil)
+        let snapshot = settings.codexSettingsSnapshot()
 
         #expect(snapshot.managedAccountStoreUnreadable == false)
         #expect(snapshot.managedAccountTargetUnavailable == true)
@@ -627,7 +627,8 @@ struct CodexManagedRoutingTests {
             browserDetection: BrowserDetection(cacheTTL: 0),
             settings: settings,
             startupBehavior: .testing)
-        let account = store.codexCreditsFetcher().loadAccountInfo()
+        let account = store.makeFetchContext(provider: .codex, override: nil, includeCredits: true).fetcher
+            .loadAccountInfo()
 
         #expect(account.email == "credits@example.com")
         #expect(account.plan == "enterprise")

@@ -107,24 +107,16 @@ struct WidgetProviderPagerTests {
     // MARK: - Titles
 
     @Test
-    func `small tiles retain the full provider name`() {
-        #expect(ProviderTitle.text(for: .alibabatokenplan, size: .medium) == "Alibaba Token Plan")
-        #expect(ProviderTitle.text(for: .alibabatokenplan, size: .small) == "Alibaba Token Plan")
+    func `provider titles retain the full display name`() {
+        #expect(ProviderTitle.text(for: .alibabatokenplan) == "Alibaba Token Plan")
+        #expect(ProviderTitle.text(for: .claude) == "Claude")
+        #expect(ProviderTitle.text(for: .antigravity) == "Antigravity")
     }
 
     @Test
-    func `names that already fit are never shortened`() {
-        for size in [WidgetTileSize.small, .medium, .large] {
-            #expect(ProviderTitle.text(for: .claude, size: size) == "Claude")
-            #expect(ProviderTitle.text(for: .antigravity, size: size) == "Antigravity")
-        }
-    }
-
-    @Test
-    func `small tiles preserve the provider name`() {
+    func `provider instances and switcher titles agree for selectable providers`() {
         for provider in UsageProvider.allCases where ProviderChoice(provider: provider) != nil {
-            let title = ProviderTitle.text(for: provider, size: .small)
-            #expect(title == ProviderTitle.text(for: provider, size: .large))
+            #expect(ProviderTitle.text(forInstance: provider.instanceID) == ProviderTitle.text(for: provider))
         }
     }
 
@@ -173,18 +165,16 @@ struct WidgetProviderPagerTests {
         // Desktop widgets in tinted/clear render through a luminance mask. A brand fill carrying a
         // dark label collapses to an empty white square, which is what shipped first.
         for mode in [WidgetRenderingMode.vibrant, .accented] {
-            let selected = ProviderMarkStyle.resolve(renderingMode: mode, provider: .claude, isSelected: true)
-            let unselected = ProviderMarkStyle.resolve(renderingMode: mode, provider: .claude, isSelected: false)
+            let selected = ProviderMarkStyle.resolve(renderingMode: mode, provider: .claude)
 
             #expect(selected.foreground == Color.primary)
             #expect(selected.background != Color.primary)
-            #expect(unselected.foreground != unselected.background)
         }
     }
 
     @Test
     func `full colour washes the plate with the brand tint and keeps the glyph in ink`() {
-        let style = ProviderMarkStyle.resolve(renderingMode: .fullColor, provider: .claude, isSelected: true)
+        let style = ProviderMarkStyle.resolve(renderingMode: .fullColor, provider: .claude)
 
         // The brand tint identifies the provider without replacing the plate, so the real mark keeps its own
         // colours and contrast instead of sitting on an opaque brand fill with a picked label.

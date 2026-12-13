@@ -70,12 +70,11 @@ enum CodexAccountPresentationOrdering {
                     activeVisibleAccountID: activeVisibleAccountID,
                     originalIndex: index))
         }
-        let grouped = Dictionary(grouping: rankedAccounts, by: { Self.workspaceSortKey(for: $0.account) })
-        return grouped.values.sorted { lhs, rhs in
-            (lhs.map(\.rank).min() ?? .last) < (rhs.map(\.rank).min() ?? .last)
-        }.flatMap { group in
-            group.sorted { lhs, rhs in lhs.rank < rhs.rank }.map(\.account)
-        }
+        // Groups are nonempty. Their first member after sorting determines workspace order.
+        return Dictionary(grouping: rankedAccounts, by: { Self.workspaceSortKey(for: $0.account) })
+            .values.map { $0.sorted { $0.rank < $1.rank } }
+            .sorted { $0[0].rank < $1[0].rank }
+            .flatMap { $0.map(\.account) }
     }
 
     private struct RankedAccount {
@@ -84,19 +83,10 @@ enum CodexAccountPresentationOrdering {
     }
 
     private struct Rank: Comparable {
-        static let last = Rank(bucket: Int.max, availabilityScore: -.greatestFiniteMagnitude, originalIndex: Int.max)
-
         let bucket: Int
         let availabilityScore: Double
         let displaySort: String
         let originalIndex: Int
-
-        private init(bucket: Int, availabilityScore: Double, originalIndex: Int) {
-            self.bucket = bucket
-            self.availabilityScore = availabilityScore
-            self.displaySort = ""
-            self.originalIndex = originalIndex
-        }
 
         init(
             account: CodexVisibleAccount,
@@ -107,19 +97,21 @@ enum CodexAccountPresentationOrdering {
             self.originalIndex = originalIndex
             self.displaySort = account.menuDisplayName.lowercased()
 
+            let availability = [snapshot?.snapshot?.primary, snapshot?.snapshot?.secondary]
+                .compactMap { $0?.remainingPercent }.min()
+            self.availabilityScore = availability ?? -1
             if account.id == activeVisibleAccountID {
                 self.bucket = 0
             } else {
                 let health = CodexAccountHealth.status(for: account, error: snapshot?.error)
                 if health != .ok {
                     self.bucket = health == .missingAuth ? 4 : 3
-                } else if let availability = Self.availability(snapshot?.snapshot), availability <= 0 {
+                } else if let availability, availability <= 0 {
                     self.bucket = 2
                 } else {
                     self.bucket = 1
                 }
             }
-            self.availabilityScore = Self.availability(snapshot?.snapshot) ?? -1
         }
 
         static func < (lhs: Rank, rhs: Rank) -> Bool {
@@ -129,22 +121,6 @@ enum CodexAccountPresentationOrdering {
             }
             if lhs.displaySort != rhs.displaySort { return lhs.displaySort < rhs.displaySort }
             return lhs.originalIndex < rhs.originalIndex
-        }
-
-        private static func availability(_ snapshot: UsageSnapshot?) -> Double? {
-            guard let snapshot else { return nil }
-            let session = snapshot.primary?.remainingPercent
-            let weekly = snapshot.secondary?.remainingPercent
-            return switch (session, weekly) {
-            case let (.some(session), .some(weekly)):
-                min(session, weekly)
-            case let (.some(session), .none):
-                session
-            case let (.none, .some(weekly)):
-                weekly
-            case (.none, .none):
-                nil
-            }
         }
     }
 
@@ -158,19 +134,16 @@ enum CodexAccountPresentationOrdering {
 
 struct CodexAccountWorkspaceSection: Equatable {
     let title: String
-    let accounts: [CodexVisibleAccount]
+    var accounts: [CodexVisibleAccount]
 }
 
 extension [CodexVisibleAccount] {
     func codexWorkspaceSections() -> [CodexAccountWorkspaceSection] {
-        guard !self.isEmpty else { return [] }
         var sections: [CodexAccountWorkspaceSection] = []
         for account in self {
             let title = account.menuWorkspaceLabel ?? "Personal"
             if let index = sections.firstIndex(where: { $0.title == title }) {
-                var accounts = sections[index].accounts
-                accounts.append(account)
-                sections[index] = CodexAccountWorkspaceSection(title: title, accounts: accounts)
+                sections[index].accounts.append(account)
             } else {
                 sections.append(CodexAccountWorkspaceSection(title: title, accounts: [account]))
             }

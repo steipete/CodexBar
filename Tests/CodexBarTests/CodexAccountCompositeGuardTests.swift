@@ -63,7 +63,7 @@ extension CodexAccountScopedRefreshTests {
 
         let usage = self.codexSnapshot(email: "member@example.com", usedPercent: 25)
         #expect(store.shouldApplyCodexUsageResult(expectedGuard: expectedGuard, usage: usage))
-        #expect(store.shouldApplyCodexScopedNonUsageResult(expectedGuard: expectedGuard))
+        #expect(store.codexScopedNonUsageSuccessApplyGuard(expectedGuard: expectedGuard) != nil)
         #expect(store.shouldApplyOpenAIDashboardRefreshGuard(
             expectedGuard: expectedGuard,
             routingTargetEmail: "member@example.com"))
@@ -115,7 +115,7 @@ extension CodexAccountScopedRefreshTests {
         let usage = self.codexSnapshot(email: staleEmail ?? "", usedPercent: 25)
         #expect(!store.shouldApplyCodexUsageResult(expectedGuard: expectedGuard, usage: usage))
         #expect(!store.shouldApplyCodexScopedFailure(expectedGuard: expectedGuard))
-        #expect(!store.shouldApplyCodexScopedNonUsageResult(expectedGuard: expectedGuard))
+        #expect(store.codexScopedNonUsageSuccessApplyGuard(expectedGuard: expectedGuard) == nil)
         #expect(!store.shouldApplyCodexScopedNonUsageFailure(expectedGuard: expectedGuard))
         #expect(!store.shouldApplyOpenAIDashboardRefreshGuard(
             expectedGuard: expectedGuard,

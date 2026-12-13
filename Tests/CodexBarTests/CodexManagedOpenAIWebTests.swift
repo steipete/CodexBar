@@ -182,7 +182,6 @@ struct CodexManagedOpenAIWebTests {
             usageBreakdown: [],
             creditsPurchaseURL: nil,
             updatedAt: Date())
-        store.lastOpenAIDashboardCookieImportEmail = "managed-import@example.com"
 
         var observedTargetEmail: String?
         var observedAllowAnyAccount: Bool?
@@ -198,7 +197,7 @@ struct CodexManagedOpenAIWebTests {
         defer { store._test_openAIDashboardCookieImportOverride = nil }
 
         let targetEmail = store.codexAccountEmailForOpenAIDashboard()
-        let imported = await store.importOpenAIDashboardCookiesIfNeeded(targetEmail: targetEmail, force: true)
+        let imported = await store.importOpenAIDashboardCookiesIfNeeded(targetEmail: targetEmail)
 
         #expect(targetEmail == liveAccount.email)
         #expect(targetEmail != "managed@example.com")
@@ -446,7 +445,7 @@ struct CodexManagedOpenAIWebTests {
         defer { store._test_openAIDashboardCookieImportOverride = nil }
 
         let importerTarget = store.codexAccountEmailForOpenAIDashboard()
-        let imported = await store.importOpenAIDashboardCookiesIfNeeded(targetEmail: importerTarget, force: true)
+        let imported = await store.importOpenAIDashboardCookiesIfNeeded(targetEmail: importerTarget)
 
         #expect(importerTarget == expectedEmail)
         #expect(importerTarget != liveAccount.email)
@@ -516,7 +515,7 @@ struct CodexManagedOpenAIWebTests {
         #expect(store.codexCookieCacheScopeForOpenAIWeb() == .managedStoreUnreadable)
         #expect(store.codexAccountEmailForOpenAIDashboard() == nil)
 
-        let imported = await store.importOpenAIDashboardCookiesIfNeeded(targetEmail: nil, force: true)
+        let imported = await store.importOpenAIDashboardCookiesIfNeeded(targetEmail: nil)
 
         #expect(imported == nil)
         #expect(store.openAIDashboard == nil)
@@ -574,13 +573,12 @@ struct CodexManagedOpenAIWebTests {
             usageBreakdown: [],
             creditsPurchaseURL: nil,
             updatedAt: Date())
-        store.lastOpenAIDashboardCookieImportEmail = "stale-import@example.com"
 
         #expect(store.codexAccountEmailForOpenAIDashboard() == nil)
         #expect(store.codexCookieCacheScopeForOpenAIWeb() != nil)
         #expect(store.codexCookieCacheScopeForOpenAIWeb() != .managedStoreUnreadable)
 
-        let imported = await store.importOpenAIDashboardCookiesIfNeeded(targetEmail: nil, force: true)
+        let imported = await store.importOpenAIDashboardCookiesIfNeeded(targetEmail: nil)
         #expect(imported == nil)
         #expect(importWasCalled == false)
         #expect(store.openAIDashboard == nil)
@@ -679,8 +677,7 @@ struct CodexManagedOpenAIWebTests {
         await store.applyOpenAIDashboard(staleSnapshot, targetEmail: managedAccount.email)
 
         let imported = await store.importOpenAIDashboardCookiesIfNeeded(
-            targetEmail: managedAccount.email,
-            force: true)
+            targetEmail: managedAccount.email)
 
         #expect(imported == nil)
         #expect(store.openAIDashboard == nil)
