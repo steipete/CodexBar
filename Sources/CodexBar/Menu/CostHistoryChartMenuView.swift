@@ -21,29 +21,21 @@ struct CostHistoryChartMenuView: View {
     }
 
     private struct Point: Identifiable {
-        let id: String
+        let entry: DailyEntry
         let date: Date
         let value: Double
-        let costUSD: Double?
-        let totalTokens: Int?
-        let requestCount: Int?
         let incompleteRequestCount: Int
 
-        init(
-            date: Date,
-            value: Double,
-            costUSD: Double?,
-            totalTokens: Int?,
-            requestCount: Int?,
-            incompleteRequestCount: Int)
-        {
-            self.date = date
-            self.value = value
-            self.costUSD = costUSD
-            self.totalTokens = totalTokens
-            self.requestCount = requestCount
-            self.incompleteRequestCount = incompleteRequestCount
-            self.id = "\(Int(date.timeIntervalSince1970))"
+        var id: String {
+            "\(Int(self.date.timeIntervalSince1970))"
+        }
+
+        var costUSD: Double? {
+            self.entry.costUSD.flatMap { $0 >= 0 ? $0 : nil }
+        }
+
+        var totalTokens: Int? {
+            self.entry.totalTokens.flatMap { $0 >= 0 ? $0 : nil }
         }
     }
 
@@ -60,14 +52,9 @@ struct CostHistoryChartMenuView: View {
         let rows: [DetailRow]
     }
 
-    private struct DetailLayout {
-        let viewportRowCount: Int
-        let hasOverflow: Bool
-        let rowHeight: CGFloat
-    }
-
     private let provider: UsageProvider
     private let daily: [DailyEntry]
+    private let incompleteCount: Int
     private let totalCostUSD: Double?
     private let currencyCode: String
     /// Multiplier applied to source-currency amounts at display time so labels can render
@@ -102,6 +89,7 @@ struct CostHistoryChartMenuView: View {
     {
         self.provider = provider
         self.daily = daily
+        self.incompleteCount = CostUsageIncompleteRequests.sum(daily.lazy.map(\.incompleteRequestCount))
         self.totalCostUSD = totalCostUSD
         self.currencyCode = currencyCode
         self.costMultiplier = costMultiplier
@@ -126,9 +114,8 @@ struct CostHistoryChartMenuView: View {
             provider: self.provider,
             metric: activeMetric,
             historyCoverageIsEstablished: self.historyCoverageIsEstablished)
-        let selectedDateKey = self.selectedDateKey.flatMap { model.pointsByDateKey[$0] == nil ? nil : $0 }
-            ?? Self.defaultSelectedDateKey(model: model)
-        let incompleteCount = CostUsageIncompleteRequests.sum(self.daily.map(\.incompleteRequestCount))
+        let selected = self.selectedDateKey.flatMap { key in model.points.last { $0.entry.date == key } }
+            ?? model.points.last
         let tokenValues = model.points.compactMap(\.totalTokens)
         let accessibilityTokens = tokenValues.isEmpty ? nil : CheckedSum.integers(tokenValues)
         VStack(alignment: .leading, spacing: Self.outerSpacing) {
@@ -166,8 +153,8 @@ struct CostHistoryChartMenuView: View {
                                     .yAxisString(point.value, metric: activeMetric) : "—")
                         }
                     }
-                    if let peak = Self.peakPoint(model: model) {
-                        let capStart = max(peak.value - Self.capHeight(maxValue: model.maxValue), 0)
+                    if let peak = model.peak {
+                        let capStart = max(peak.value - model.maxValue * 0.05, 0)
                         BarMark(
                             x: .value(L("Day"), peak.date, unit: .day),
                             yStart: .value(L("Cap start"), capStart),
@@ -246,7 +233,7 @@ struct CostHistoryChartMenuView: View {
                     .frame(height: Self.metricPickerHeight)
                 }
 
-                let detail = self.detailContent(selectedDateKey: selectedDateKey, model: model)
+                let detail = self.detailContent(point: selected, barColor: model.barColor)
                 VStack(alignment: .leading, spacing: Self.detailSpacing) {
                     Text(detail.primary)
                         .font(.caption)
@@ -275,26 +262,8 @@ struct CostHistoryChartMenuView: View {
                                                 .lineLimit(1)
                                                 .truncationMode(.tail)
                                                 .frame(height: Self.detailTitleLineHeight, alignment: .leading)
-                                            if let subtitle = row.subtitle {
-                                                Text(subtitle)
-                                                    .font(.caption2)
-                                                    .foregroundStyle(Color(nsColor: .tertiaryLabelColor))
-                                                    .lineLimit(1)
-                                                    .truncationMode(.tail)
-                                                    .frame(
-                                                        height: Self.detailSubtitleLineHeight,
-                                                        alignment: .leading)
-                                            }
-                                            if let modeSubtitle = row.modeSubtitle {
-                                                Text(modeSubtitle)
-                                                    .font(.caption2)
-                                                    .foregroundStyle(Color(nsColor: .tertiaryLabelColor))
-                                                    .lineLimit(1)
-                                                    .truncationMode(.tail)
-                                                    .frame(
-                                                        height: Self.detailSubtitleLineHeight,
-                                                        alignment: .leading)
-                                            }
+                                            self.detailSubtitle(row.subtitle)
+                                            self.detailSubtitle(row.modeSubtitle)
                                         }
                                     }
                                     .frame(height: model.detailRowHeight, alignment: .leading)
@@ -309,7 +278,7 @@ struct CostHistoryChartMenuView: View {
                                 rowCount: model.detailViewportRowCount,
                                 rowHeight: model.detailRowHeight),
                             alignment: .topLeading)
-                        .id(selectedDateKey)
+                        .id(selected?.entry.date)
 
                         if model.hasDetailOverflow {
                             Text(Self.detailOverflowHint(itemCount: detail.rows.count) ?? " ")
@@ -328,7 +297,7 @@ struct CostHistoryChartMenuView: View {
                     alignment: .topLeading)
             }
 
-            if self.totalCostUSD != nil || incompleteCount > 0 {
+            if self.totalCostUSD != nil || self.incompleteCount > 0 {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(self.totalCostText)
                         .font(.caption)
@@ -336,7 +305,7 @@ struct CostHistoryChartMenuView: View {
                         .lineLimit(1)
                         .truncationMode(.head)
                         .frame(height: Self.detailPrimaryLineHeight, alignment: .leading)
-                    if let disclaimer = UsageFormatter.incompleteUsageNote(incompleteCount)
+                    if let disclaimer = UsageFormatter.incompleteUsageNote(self.incompleteCount)
                         ?? (self.historyCoverageIsEstablished
                             ? Self
                             .estimateDisclaimer(provider: self.provider, daily: self.daily) : L("Partial estimate"))
@@ -364,13 +333,25 @@ struct CostHistoryChartMenuView: View {
                     { index, project in
                         let visibleSources = Self.visibleProjectSources(project)
                         VStack(alignment: .leading, spacing: Self.projectSourceSpacing) {
-                            self.projectParentRow(project, ordinal: index + 1)
+                            self.projectRow(
+                                Self.projectIdentity(
+                                    project,
+                                    ordinal: index + 1,
+                                    hidePersonalInfo: self.hidePersonalInfo),
+                                costUSD: project.totalCostUSD,
+                                tokens: project.totalTokens,
+                                isSource: false)
                             if !visibleSources.isEmpty {
                                 ForEach(
                                     Array(visibleSources.prefix(Self.maxVisibleProjectSourceRows).enumerated()),
                                     id: \.element.sourceRowID)
                                 { sourceIndex, source in
-                                    self.projectSourceRow(source, ordinal: sourceIndex + 1)
+                                    self.projectRow(
+                                        Self.sourceIdentity(
+                                            source, ordinal: sourceIndex + 1, hidePersonalInfo: self.hidePersonalInfo),
+                                        costUSD: source.totalCostUSD,
+                                        tokens: source.totalTokens,
+                                        isSource: true)
                                 }
                                 let hiddenSourceCount = visibleSources.count - Self.maxVisibleProjectSourceRows
                                 if hiddenSourceCount > 0 {
@@ -401,18 +382,28 @@ struct CostHistoryChartMenuView: View {
         }
     }
 
+    @ViewBuilder
+    private func detailSubtitle(_ text: String?) -> some View {
+        if let text {
+            Text(text)
+                .font(.caption2)
+                .foregroundStyle(Color(nsColor: .tertiaryLabelColor))
+                .lineLimit(1)
+                .truncationMode(.tail)
+                .frame(height: Self.detailSubtitleLineHeight, alignment: .leading)
+        }
+    }
+
     var totalCostText: String {
-        let incomplete = CostUsageIncompleteRequests.sum(self.daily.map(\.incompleteRequestCount))
         let unpriced = self.daily.contains { ($0.unpricedRequestCount ?? 0) > 0 }
-        let isSubtotal = incomplete > 0 || unpriced || !self.historyCoverageIsEstablished
+        let isSubtotal = self.incompleteCount > 0 || unpriced || !self.historyCoverageIsEstablished
         return String(
             format: isSubtotal ? L("Est. subtotal (%@): %@") : L("Est. total (%@): %@"),
             self.windowLabel,
-            self.totalCostUSD.map(self.costString) ?? "—") + UsageFormatter.incompleteUsageSuffix(incomplete)
+            self.totalCostUSD.map(self.costString) ?? "—") + UsageFormatter.incompleteUsageSuffix(self.incompleteCount)
     }
 
     func accessibilitySuffix(for metric: ChartMetric) -> String {
-        let incomplete = CostUsageIncompleteRequests.sum(self.daily.map(\.incompleteRequestCount))
         let unpriced = self.daily.reduce(0) { $0 + max(0, $1.unpricedRequestCount ?? 0) }
         let pricingNote: String? = if metric == .cost {
             UsageFormatter.unpricedUsageNote(unpriced)
@@ -420,7 +411,7 @@ struct CostHistoryChartMenuView: View {
         } else {
             nil
         }
-        return UsageFormatter.incompleteUsageSuffix(incomplete) + (pricingNote.map { " · " + $0 } ?? "")
+        return UsageFormatter.incompleteUsageSuffix(self.incompleteCount) + (pricingNote.map { " · " + $0 } ?? "")
     }
 
     static func estimateDisclaimer(provider: UsageProvider, daily: [DailyEntry] = []) -> String? {
@@ -440,12 +431,10 @@ struct CostHistoryChartMenuView: View {
 
     private struct Model {
         let points: [Point]
-        let pointsByDateKey: [String: Point]
-        let entriesByDateKey: [String: DailyEntry]
         let dateKeys: [(key: String, date: Date)]
         let axisDates: [Date]
         let barColor: Color
-        let peakKey: String?
+        let peak: Point?
         let maxValue: Double
         let detailViewportRowCount: Int
         let hasDetailOverflow: Bool
@@ -479,6 +468,8 @@ struct CostHistoryChartMenuView: View {
 
     private var sessionsBlock: some View {
         let visibleCount = min(self.sessions.count, Self.maxVisibleSessionRows)
+        let rowsHeight = CGFloat(visibleCount) * Self.sessionRowHeight
+            + CGFloat(max(visibleCount - 1, 0)) * Self.sessionRowSpacing
         return VStack(alignment: .leading, spacing: Self.sessionRowSpacing) {
             HStack {
                 Text(L("Conversations (%@)", self.windowLabel))
@@ -511,16 +502,9 @@ struct CostHistoryChartMenuView: View {
                 }
             }
             .scrollIndicators(self.sessions.count > visibleCount ? .visible : .hidden)
-            .frame(
-                height: CGFloat(visibleCount) * Self.sessionRowHeight
-                    + CGFloat(max(visibleCount - 1, 0)) * Self.sessionRowSpacing,
-                alignment: .topLeading)
+            .frame(height: rowsHeight, alignment: .topLeading)
         }
-        .frame(
-            height: Self.detailPrimaryLineHeight + Self.sessionRowSpacing
-                + CGFloat(visibleCount) * Self.sessionRowHeight
-                + CGFloat(max(visibleCount - 1, 0)) * Self.sessionRowSpacing,
-            alignment: .topLeading)
+        .frame(height: Self.detailPrimaryLineHeight + Self.sessionRowSpacing + rowsHeight, alignment: .topLeading)
     }
 
     private func sessionRow(_ session: CostUsageSessionBreakdown) -> some View {
@@ -582,14 +566,9 @@ struct CostHistoryChartMenuView: View {
     }
 
     static func sessionModelLabel(_ models: [String]) -> String {
-        let labels = models.map(UsageFormatter.modelDisplayName)
-        return if labels.isEmpty {
-            "Unknown model"
-        } else if labels.count == 1 {
-            labels[0]
-        } else {
-            "\(labels[0]) +\(labels.count - 1)"
-        }
+        guard let first = models.first else { return "Unknown model" }
+        let label = UsageFormatter.modelDisplayName(first)
+        return models.count == 1 ? label : "\(label) +\(models.count - 1)"
     }
 
     static func windowLabel(days: Int) -> String {
@@ -603,29 +582,16 @@ struct CostHistoryChartMenuView: View {
         row.subtitle == nil && row.modeSubtitle == nil ? 14 : rowHeight
     }
 
-    private static func capHeight(maxValue: Double) -> Double {
-        maxValue * 0.05
-    }
-
     /// Y-axis tick values for the cost chart: 0, mid, max when the range is at
     /// $1 or more; 0 and max for smaller ranges; empty for flat/no data so the
     /// axis renders no labels.
     static func yAxisTickValues(maxCostUSD: Double) -> [Double] {
-        guard maxCostUSD > 0 else { return [] }
-        if maxCostUSD < 1.0 {
-            return [0, maxCostUSD]
-        }
-        return [0, maxCostUSD / 2, maxCostUSD]
+        self.yAxisTickValues(maxValue: maxCostUSD, metric: .cost)
     }
 
     static func yAxisTickValues(maxValue: Double, metric: ChartMetric) -> [Double] {
-        switch metric {
-        case .tokens:
-            guard maxValue > 0 else { return [] }
-            return maxValue < 2 ? [0, maxValue] : [0, maxValue / 2, maxValue]
-        case .cost:
-            return self.yAxisTickValues(maxCostUSD: maxValue)
-        }
+        guard maxValue > 0 else { return [] }
+        return maxValue < (metric == .tokens ? 2 : 1) ? [0, maxValue] : [0, maxValue / 2, maxValue]
     }
 
     private static func makeModel(
@@ -633,68 +599,51 @@ struct CostHistoryChartMenuView: View {
         daily: [DailyEntry],
         metric: ChartMetric) -> Model
     {
-        let sorted = daily.sorted { lhs, rhs in lhs.date < rhs.date }
-        let detailLayout = self.detailLayout(provider: provider, daily: sorted)
+        let presentation = ProviderDescriptorRegistry.descriptor(for: provider).tokenCost.presentation
         var points: [Point] = []
-        points.reserveCapacity(sorted.count)
-
-        var pointsByKey: [String: Point] = [:]
-        pointsByKey.reserveCapacity(sorted.count)
-
-        var entriesByKey: [String: DailyEntry] = [:]
-        entriesByKey.reserveCapacity(sorted.count)
-
-        var dateKeys: [(key: String, date: Date)] = []
-        dateKeys.reserveCapacity(sorted.count)
-
-        var peak: (key: String, value: Double)?
+        points.reserveCapacity(daily.count)
+        var peakKey: String?
         var maxValue: Double = 0
-        for entry in sorted {
-            guard let (value, date) = self.chartPointInput(for: entry, provider: provider, metric: metric) else {
-                continue
-            }
-            let point = Point(
-                date: date,
-                value: value,
-                costUSD: entry.costUSD.flatMap { $0 >= 0 ? $0 : nil },
-                totalTokens: entry.totalTokens.flatMap { $0 >= 0 ? $0 : nil },
-                requestCount: entry.requestCount,
-                incompleteRequestCount: entry.incompleteRequestCount)
-            points.append(point)
-            pointsByKey[entry.date] = point
-            entriesByKey[entry.date] = entry
-            dateKeys.append((entry.date, date))
-            if let cur = peak {
-                if value > cur.value {
-                    peak = (entry.date, value)
-                }
+        var maxRows = 0
+        var hasModeDetails = false
+
+        for entry in daily.sorted(by: { $0.date < $1.date }) {
+            guard let date = self.dateFromDayKey(entry.date, provider: provider) else { continue }
+            let incomplete = entry.incompleteRequestCount
+            let tokens = self.chartValue(entry, metric: .tokens, presentation: presentation, incomplete: incomplete)
+            let cost = self.chartValue(entry, metric: .cost, presentation: presentation, incomplete: incomplete)
+            // Both modes reserve the same space. Only the selected day's rows need sorting.
+            guard tokens != nil || cost != nil else { continue }
+            if let breakdown = entry.modelBreakdowns, !breakdown.isEmpty {
+                maxRows = max(maxRows, breakdown.count)
+                hasModeDetails = hasModeDetails || breakdown.contains(where: self.hasModeSubtitle)
             } else {
-                peak = (entry.date, value)
+                maxRows = max(maxRows, self.modelNames(entry).count)
             }
-            maxValue = max(maxValue, value)
+            guard let value = metric == .tokens ? tokens : cost else { continue }
+            points.append(Point(entry: entry, date: date, value: value, incompleteRequestCount: incomplete))
+            if value > maxValue {
+                peakKey = entry.date
+                maxValue = value
+            }
         }
 
-        let axisDates: [Date] = {
-            guard let first = dateKeys.first?.date, let last = dateKeys.last?.date else { return [] }
-            if Calendar.current.isDate(first, inSameDayAs: last) {
-                return [first]
-            }
-            return [first, last]
-        }()
+        let axisDates: [Date] = if let first = points.first?.date, let last = points.last?.date {
+            Calendar.current.isDate(first, inSameDayAs: last) ? [first] : [first, last]
+        } else {
+            []
+        }
 
-        let barColor = Self.barColor(for: provider)
         return Model(
             points: points,
-            pointsByDateKey: pointsByKey,
-            entriesByDateKey: entriesByKey,
-            dateKeys: dateKeys,
+            dateKeys: points.map { ($0.entry.date, $0.date) },
             axisDates: axisDates,
-            barColor: barColor,
-            peakKey: maxValue > 0 ? peak?.key : nil,
+            barColor: Self.barColor(for: provider),
+            peak: peakKey.flatMap { key in points.last { $0.entry.date == key } },
             maxValue: maxValue,
-            detailViewportRowCount: detailLayout.viewportRowCount,
-            hasDetailOverflow: detailLayout.hasOverflow,
-            detailRowHeight: detailLayout.rowHeight)
+            detailViewportRowCount: self.detailViewportRowCount(itemCount: maxRows),
+            hasDetailOverflow: self.detailRowsNeedScrolling(itemCount: maxRows),
+            detailRowHeight: hasModeDetails ? self.expandedDetailRowHeight : self.compactDetailRowHeight)
     }
 
     private static func barColor(for provider: UsageProvider) -> Color {
@@ -723,23 +672,19 @@ struct CostHistoryChartMenuView: View {
 
         let displayCalendar = self.gregorianCalendar(timeZone: sourceCalendar.timeZone)
         let bucketCalendar = self.bucketCalendar(provider: provider, displayCalendar: displayCalendar)
-        guard let date = bucketCalendar.date(from: DateComponents(year: year, month: month, day: day)),
-              bucketCalendar.dateComponents(
-                  [.year, .month, .day],
-                  from: date) == DateComponents(
-                  year: year,
-                  month: month,
-                  day: day)
+        let components = DateComponents(year: year, month: month, day: day)
+        guard let date = bucketCalendar.date(from: components),
+              bucketCalendar.dateComponents([.year, .month, .day], from: date) == components
         else { return nil }
         return displayCalendar.startOfDay(for: date)
     }
 
-    private static func chartPointInput(
-        for entry: DailyEntry,
-        provider: UsageProvider,
-        metric: ChartMetric) -> (value: Double, date: Date)?
+    private static func chartValue(
+        _ entry: DailyEntry,
+        metric: ChartMetric,
+        presentation: ProviderTokenHistoryPresentation,
+        incomplete: Int) -> Double?
     {
-        let presentation = ProviderDescriptorRegistry.descriptor(for: provider).tokenCost.presentation
         if metric == .cost, presentation.showsTokensOnly(hasEstimates: entry.costUSD != nil) {
             return nil
         }
@@ -750,31 +695,18 @@ struct CostHistoryChartMenuView: View {
             entry.costUSD.flatMap { $0 >= 0 ? $0 : nil }
         }
         // An incomplete-only day keeps a selectable marker, not a fabricated zero total.
-        guard let value = value ?? (entry.incompleteRequestCount > 0 ? 0 : nil), let date = self.dateFromDayKey(
-            entry.date,
-            provider: provider) else { return nil }
-        return (value, date)
+        return value ?? (incomplete > 0 ? 0 : nil)
     }
 
     static func availableMetrics(provider: UsageProvider, daily: [DailyEntry]) -> [ChartMetric] {
-        ChartMetric.allCases.filter { metric in
-            daily.contains { self.chartPointInput(for: $0, provider: provider, metric: metric) != nil }
-        }
-    }
-
-    private static func detailLayout(provider: UsageProvider, daily: [DailyEntry]) -> DetailLayout {
-        let visibleEntries = daily.filter { entry in
-            ChartMetric.allCases.contains {
-                self.chartPointInput(for: entry, provider: provider, metric: $0) != nil
+        let presentation = ProviderDescriptorRegistry.descriptor(for: provider).tokenCost.presentation
+        return ChartMetric.allCases.filter { metric in
+            daily.contains { entry in
+                self.chartValue(
+                    entry, metric: metric, presentation: presentation, incomplete: entry.incompleteRequestCount) != nil
+                    && self.dateFromDayKey(entry.date, provider: provider) != nil
             }
         }
-        let breakdowns = visibleEntries.map(self.displayBreakdownItems)
-        let maxRows = breakdowns.map(\.count).max() ?? 0
-        let hasModeDetails = breakdowns.joined().contains(where: self.hasModeSubtitle)
-        return DetailLayout(
-            viewportRowCount: min(maxRows, self.maxVisibleDetailLines),
-            hasOverflow: maxRows > self.maxVisibleDetailLines,
-            rowHeight: hasModeDetails ? self.expandedDetailRowHeight : self.compactDetailRowHeight)
     }
 
     private static func gregorianCalendar(timeZone: TimeZone) -> Calendar {
@@ -815,11 +747,6 @@ struct CostHistoryChartMenuView: View {
         provider == .codex && metric == .tokens && !historyCoverageIsEstablished
     }
 
-    private static func peakPoint(model: Model) -> Point? {
-        guard let key = model.peakKey else { return nil }
-        return model.pointsByDateKey[key]
-    }
-
     private static func hasModeSubtitle(_ item: CostUsageDailyReport.ModelBreakdown) -> Bool {
         item.sourceRecorded == true || item.standardCostUSD != nil || item.priorityCostUSD != nil
     }
@@ -840,12 +767,11 @@ struct CostHistoryChartMenuView: View {
     }
 
     private static func projectBlockHeight(projects: [CostUsageProjectBreakdown]) -> CGFloat {
-        let visibleProjects = Array(projects.prefix(self.maxVisibleProjectRows))
+        let visibleProjects = projects.prefix(self.maxVisibleProjectRows)
         guard !visibleProjects.isEmpty else { return 0 }
         return self.detailPrimaryLineHeight
-            + self.projectRowSpacing
             + visibleProjects.reduce(CGFloat(0)) { $0 + self.projectEntryHeight($1) }
-            + CGFloat(max(visibleProjects.count - 1, 0)) * self.projectRowSpacing
+            + CGFloat(visibleProjects.count) * self.projectRowSpacing
     }
 
     private static func projectEntryHeight(_ project: CostUsageProjectBreakdown) -> CGFloat {
@@ -861,33 +787,29 @@ struct CostHistoryChartMenuView: View {
     static func visibleProjectSources(
         _ project: CostUsageProjectBreakdown) -> [CostUsageProjectSourceBreakdown]
     {
-        guard project.sources.count == 1 else { return project.sources }
-        guard let source = project.sources.first, source.path != project.path else { return [] }
-        return [source]
+        project.sources.count == 1 && project.sources[0].path == project.path ? [] : project.sources
     }
 
-    private static func defaultSelectedDateKey(model: Model) -> String? {
-        model.dateKeys.last?.key
-    }
-
-    private func projectSummary(_ project: CostUsageProjectBreakdown) -> String {
-        let cost = project.totalCostUSD
-            .map { self.costString($0) } ?? "—"
-        guard let totalTokens = project.totalTokens else { return cost }
-        return "\(cost) · \(L("%@ tokens", UsageFormatter.tokenCountString(totalTokens)))"
-    }
-
-    private func projectParentRow(_ project: CostUsageProjectBreakdown, ordinal: Int) -> some View {
-        let identity = Self.projectIdentity(project, ordinal: ordinal, hidePersonalInfo: self.hidePersonalInfo)
+    private func projectRow(
+        _ identity: CostHistoryIdentity,
+        costUSD: Double?,
+        tokens: Int?,
+        isSource: Bool) -> some View
+    {
+        let cost = costUSD.map(self.costString) ?? "—"
+        let summary = tokens.map { "\(cost) · \(L("%@ tokens", UsageFormatter.tokenCountString($0)))" } ?? cost
+        let spacing: CGFloat = isSource ? 6 : 8
         return VStack(alignment: .leading, spacing: 1) {
-            HStack(spacing: 8) {
-                Text(identity.name)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-                    .truncationMode(.tail)
-                Spacer(minLength: 8)
-                Text(self.projectSummary(project))
+            HStack(spacing: spacing) {
+                let name = Text(identity.name)
+                if isSource {
+                    name.font(.caption2).foregroundStyle(Color(nsColor: .tertiaryLabelColor))
+                        .lineLimit(1).truncationMode(.tail)
+                } else {
+                    name.font(.caption).foregroundStyle(.secondary).lineLimit(1).truncationMode(.tail)
+                }
+                Spacer(minLength: spacing)
+                Text(summary)
                     .font(.caption2)
                     .foregroundStyle(Color(nsColor: .tertiaryLabelColor))
                     .lineLimit(1)
@@ -896,53 +818,17 @@ struct CostHistoryChartMenuView: View {
             if let path = identity.path {
                 Text(path)
                     .font(.caption2)
-                    .foregroundStyle(Color(nsColor: .tertiaryLabelColor))
+                    .foregroundStyle(Color(nsColor: isSource ? .quaternaryLabelColor : .tertiaryLabelColor))
                     .lineLimit(1)
                     .truncationMode(.middle)
             }
         }
-        .frame(height: Self.projectRowHeight, alignment: .leading)
+        .padding(.leading, isSource ? Self.projectSourceIndent : 0)
+        .frame(height: isSource ? Self.projectSourceRowHeight : Self.projectRowHeight, alignment: .leading)
     }
 
-    private func projectSourceRow(_ source: CostUsageProjectSourceBreakdown, ordinal: Int) -> some View {
-        let identity = Self.sourceIdentity(source, ordinal: ordinal, hidePersonalInfo: self.hidePersonalInfo)
-        return VStack(alignment: .leading, spacing: 1) {
-            HStack(spacing: 6) {
-                Text(identity.name)
-                    .font(.caption2)
-                    .foregroundStyle(Color(nsColor: .tertiaryLabelColor))
-                    .lineLimit(1)
-                    .truncationMode(.tail)
-                Spacer(minLength: 6)
-                Text(self.projectSourceSummary(source))
-                    .font(.caption2)
-                    .foregroundStyle(Color(nsColor: .tertiaryLabelColor))
-                    .lineLimit(1)
-                    .truncationMode(.head)
-            }
-            if let path = identity.path {
-                Text(path)
-                    .font(.caption2)
-                    .foregroundStyle(Color(nsColor: .quaternaryLabelColor))
-                    .lineLimit(1)
-                    .truncationMode(.middle)
-            }
-        }
-        .padding(.leading, Self.projectSourceIndent)
-        .frame(height: Self.projectSourceRowHeight, alignment: .leading)
-    }
-
-    private func projectSourceSummary(_ source: CostUsageProjectSourceBreakdown) -> String {
-        let cost = source.totalCostUSD
-            .map { self.costString($0) } ?? "—"
-        guard let totalTokens = source.totalTokens else { return cost }
-        return "\(cost) · \(L("%@ tokens", UsageFormatter.tokenCountString(totalTokens)))"
-    }
-
-    private func detailContent(selectedDateKey: String?, model: Model) -> DetailContent {
-        guard let key = selectedDateKey,
-              let point = model.pointsByDateKey[key]
-        else {
+    private func detailContent(point: Point?, barColor: Color) -> DetailContent {
+        guard let point else {
             return DetailContent(primary: L("Hover a bar for details"), rows: [])
         }
 
@@ -954,14 +840,14 @@ struct CostHistoryChartMenuView: View {
         if let tokens = point.totalTokens {
             parts.append("\(UsageFormatter.tokenCountString(tokens)) tokens")
         }
-        if let requests = point.requestCount {
+        if let requests = point.entry.requestCount {
             parts.append("\(UsageFormatter.tokenCountString(requests)) requests")
         }
         if parts.isEmpty { parts.append("—") }
         let primary = "\(dayLabel): \(parts.joined(separator: " · "))"
             + UsageFormatter.incompleteUsageSuffix(point.incompleteRequestCount)
         return DetailContent(
-            primary: primary, rows: self.breakdownRows(entry: model.entriesByDateKey[key], barColor: model.barColor))
+            primary: primary, rows: self.breakdownRows(entry: point.entry, barColor: barColor))
     }
 
     func breakdownRows(entry: DailyEntry?, barColor: Color) -> [DetailRow] {
@@ -978,11 +864,14 @@ struct CostHistoryChartMenuView: View {
             }
     }
 
+    private static func modelNames(_ entry: DailyEntry) -> Set<String> {
+        Set((entry.modelsUsed ?? []).map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }).subtracting([""])
+    }
+
     private static func displayBreakdownItems(_ entry: DailyEntry) -> [CostUsageDailyReport.ModelBreakdown] {
         if let breakdown = entry.modelBreakdowns, !breakdown.isEmpty { return self.orderedBreakdownItems(breakdown) }
         // Names are display-only; the source has not supplied per-model token or cost totals.
-        let names = Set((entry.modelsUsed ?? []).map { $0.trimmingCharacters(in: .whitespacesAndNewlines) })
-        return names.filter { !$0.isEmpty }.sorted().map {
+        return self.modelNames(entry).sorted().map {
             CostUsageDailyReport.ModelBreakdown(modelName: $0, costUSD: nil, totalTokens: nil)
         }
     }
@@ -1044,11 +933,7 @@ struct CostHistoryChartMenuView: View {
     }
 
     private func costString(_ value: Double) -> String {
-        Self.costString(value * self.costMultiplier, currencyCode: self.currencyCode)
-    }
-
-    private static func costString(_ value: Double, currencyCode: String) -> String {
-        UsageFormatter.currencyString(value, currencyCode: currencyCode)
+        UsageFormatter.currencyString(value * self.costMultiplier, currencyCode: self.currencyCode)
     }
 
     static func yAxisCostString(_ value: Double, currencyCode: String) -> String {
@@ -1199,7 +1084,7 @@ extension CostHistoryChartMenuView {
             windowLabel: snapshot.historyLabel,
             totalCostBitPattern: snapshot.last30DaysCostUSD.map(\.bitPattern),
             unpricedHint: UsageFormatter.unpricedUsageNote(
-                CostUsageIncompleteRequests.sum(snapshot.daily.compactMap(\.unpricedRequestCount))),
+                CostUsageIncompleteRequests.sum(snapshot.daily.lazy.compactMap(\.unpricedRequestCount))),
             hasDailyEntries: !snapshot.daily.isEmpty,
             daily: snapshot.daily
                 .filter { entry in
@@ -1207,7 +1092,7 @@ extension CostHistoryChartMenuView {
                 }
                 .sorted { $0.date < $1.date }
                 .map(self.visibleDailyFingerprint),
-            projects: Array(projects.prefix(self.maxVisibleProjectRows).enumerated()).map { index, project in
+            projects: projects.prefix(self.maxVisibleProjectRows).enumerated().map { index, project in
                 let identity = self.projectIdentity(project, ordinal: index + 1, hidePersonalInfo: hidePersonalInfo)
                 let visibleSources = self.visibleProjectSources(project)
                 return VisibleProjectFingerprint(
@@ -1216,7 +1101,7 @@ extension CostHistoryChartMenuView {
                     totalTokens: project.totalTokens,
                     totalCostBitPattern: project.totalCostUSD.map(\.bitPattern),
                     visibleSourceCount: visibleSources.count,
-                    sources: Array(visibleSources.prefix(self.maxVisibleProjectSourceRows).enumerated())
+                    sources: visibleSources.prefix(self.maxVisibleProjectSourceRows).enumerated()
                         .map { sourceIndex, source in
                             let identity = self.sourceIdentity(
                                 source,
@@ -1254,10 +1139,10 @@ extension CostHistoryChartMenuView {
     }
 
     static func _defaultSelectedDateKeyForTesting(provider: UsageProvider, daily: [DailyEntry]) -> String? {
-        self.defaultSelectedDateKey(model: self.makeModel(
+        self.makeModel(
             provider: provider,
             daily: daily,
-            metric: self.defaultMetric(provider: provider, daily: daily)))
+            metric: self.defaultMetric(provider: provider, daily: daily)).points.last?.entry.date
     }
 
     static func _axisDatesForTesting(provider: UsageProvider, daily: [DailyEntry]) -> [Date] {

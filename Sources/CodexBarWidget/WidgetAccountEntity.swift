@@ -22,9 +22,7 @@ struct WidgetAccountQuery: EntityQuery {
     var intent
 
     func entities(for identifiers: [String]) async throws -> [WidgetAccountEntity] {
-        identifiers.map { id in
-            WidgetAccountEntity(id: id)
-        }
+        identifiers.map(WidgetAccountEntity.init(id:))
     }
 
     func suggestedEntities() async throws -> [WidgetAccountEntity] {
@@ -35,8 +33,10 @@ struct WidgetAccountQuery: EntityQuery {
         in snapshot: WidgetSnapshot?,
         provider: ProviderInstanceID?) -> [WidgetAccountEntity]
     {
-        (snapshot?.accounts ?? [])
-            .filter { snapshot?.account(id: $0.id, provider: provider) != nil }
-            .map { WidgetAccountEntity(id: $0.id) }
+        guard let snapshot else { return [] }
+        return snapshot.accounts.compactMap { account in
+            guard snapshot.account(id: account.id, provider: provider) != nil else { return nil }
+            return WidgetAccountEntity(id: account.id)
+        }
     }
 }

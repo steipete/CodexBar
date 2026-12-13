@@ -99,26 +99,15 @@ struct CodexCostCatchUpPolicy: Sendable {
     static let constrainedRetryDelay: TimeInterval = 60
 
     func decision(for input: Input) -> Decision {
-        if input.thermalState == .critical {
-            return Decision(
-                action: .pause(Self.constrainedRetryDelay, .thermal),
-                targetDutyCycle: nil)
-        }
-        if input.mode == .automatic {
-            // Report the stronger constraint when both pauses apply.
-            if input.thermalState == .serious {
-                return Decision(
-                    action: .pause(Self.constrainedRetryDelay, .thermal),
-                    targetDutyCycle: nil)
-            }
-            if input.lowPowerModeEnabled {
-                return Decision(
-                    action: .pause(Self.constrainedRetryDelay, .lowPower),
-                    targetDutyCycle: nil)
-            }
+        // Report the stronger constraint when both pauses apply.
+        if input.thermalState == .critical || (input.mode == .automatic && input.thermalState == .serious) {
+            return Decision(action: .pause(Self.constrainedRetryDelay, .thermal), targetDutyCycle: nil)
         }
         if input.mode == .accelerated {
             return Decision(action: .runAfter(0), targetDutyCycle: 1)
+        }
+        if input.lowPowerModeEnabled {
+            return Decision(action: .pause(Self.constrainedRetryDelay, .lowPower), targetDutyCycle: nil)
         }
 
         let dutyCycle = switch input.powerSource {

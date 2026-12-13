@@ -1,5 +1,4 @@
 import CodexBarCore
-import CryptoKit
 import Foundation
 
 struct CodexLimitResetOwnerKey: Equatable, Hashable, Sendable {
@@ -13,8 +12,7 @@ struct CodexLimitResetOwnerKey: Equatable, Hashable, Sendable {
             return nil
         }
         let input = "codex-limit-reset-owner:v2\0\(normalizedID)\0\(normalizedEmail)"
-        let digest = SHA256.hash(data: Data(input.utf8))
-        self.rawValue = digest.map { String(format: "%02x", $0) }.joined()
+        self.rawValue = UsageStore.sha256Hex(input)
     }
 }
 
@@ -44,8 +42,7 @@ struct CodexSessionQuotaOwnerKey: Equatable, Sendable {
         case .unresolved:
             return nil
         }
-        let digest = SHA256.hash(data: Data(input.utf8))
-        self.rawValue = digest.map { String(format: "%02x", $0) }.joined()
+        self.rawValue = UsageStore.sha256Hex(input)
     }
 
     private static func sourceKey(_ source: CodexActiveSource) -> String? {

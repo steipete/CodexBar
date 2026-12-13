@@ -37,8 +37,8 @@ final class CloudSyncState {
 
     func recordNames(removing deviceID: String, currentDeviceID: String) -> [String] {
         guard deviceID != currentDeviceID else { return [] }
-        return self.fleetDevices.filter { $0.value.deviceID == deviceID }.map(\.key) +
-            self.fleetSnapshots.filter { $0.value.deviceID == deviceID }.map(\.key)
+        return self.fleetDevices.compactMap { $0.value.deviceID == deviceID ? $0.key : nil } +
+            self.fleetSnapshots.compactMap { $0.value.deviceID == deviceID ? $0.key : nil }
     }
 
     func removeRecords(_ names: [String]) {
@@ -54,12 +54,11 @@ struct CloudSyncQuotaRetryState: Equatable, Sendable {
     private(set) var failureCount = 0
 
     mutating func nextDelay(serverRetryAfter: TimeInterval?) -> TimeInterval {
-        if self.baseDelay == nil {
-            self.baseDelay = max(serverRetryAfter ?? 60, 0)
-        }
+        let base = self.baseDelay ?? max(serverRetryAfter ?? 60, 0)
+        self.baseDelay = base
         let multiplier = pow(2, Double(self.failureCount))
         self.failureCount += 1
-        return min((self.baseDelay ?? 60) * multiplier, 60 * 60)
+        return min(base * multiplier, 60 * 60)
     }
 
     mutating func reset() {
@@ -252,24 +251,16 @@ enum CloudSyncSnapshotMigration {
     static func takeDeletes(
         forSavedRecordNames savedNames: [String],
         pending: inout [String: Set<String>],
-        afterLiveSnapshotReconciliation hasReconciledLiveSnapshots: Bool) -> Set<String>
+        afterLiveSnapshotReconciliation hasReconciledLiveSnapshots: Bool = true) -> Set<String>
     {
         guard hasReconciledLiveSnapshots else { return [] }
-        return self.takeDeletes(forSavedRecordNames: savedNames, pending: &pending)
-    }
-
-    static func takeDeletes(
-        forSavedRecordNames savedNames: [String],
-        pending: inout [String: Set<String>]) -> Set<String>
-    {
         var toDrop: Set<String> = []
         for name in savedNames {
             if let obsolete = pending.removeValue(forKey: name) {
                 toDrop.formUnion(obsolete)
             }
         }
-        let stillReferenced = Set(pending.values.joined())
-        return toDrop.subtracting(stillReferenced)
+        return toDrop.subtracting(pending.values.joined())
     }
 
     static func retainingObsoletePredecessors(
@@ -287,11 +278,7 @@ enum CloudSyncSnapshotMigration {
         to replacement: String,
         pending: inout [String: Set<String>])
     {
-        if predecessors.isEmpty {
-            pending.removeValue(forKey: replacement)
-        } else {
-            pending[replacement] = predecessors
-        }
+        pending[replacement] = predecessors.isEmpty ? nil : predecessors
     }
 
     static func cancelledPersistedDeletes(
@@ -320,8 +307,7 @@ enum CloudSyncSnapshotMigration {
         liveNames: Set<String> = []) -> [CKRecord.ID]
     {
         failures.compactMap { recordID, error in
-            guard self.retryDelay(for: error) != nil else { return nil }
-            guard !liveNames.contains(recordID.recordName) else { return nil }
+            guard self.retryDelay(for: error) != nil, !liveNames.contains(recordID.recordName) else { return nil }
             return recordID
         }
     }
@@ -379,8 +365,8 @@ enum CloudSyncSnapshotMigration {
         pendingSaveHashes: inout [String: String],
         skippedTerminalReplacementHashes: inout [String: String])
     {
-        guard self.retryDelay(for: error) == nil else { return }
-        guard let hash = pendingSaveHashes.removeValue(forKey: recordName) else { return }
+        guard self.retryDelay(for: error) == nil,
+              let hash = pendingSaveHashes.removeValue(forKey: recordName) else { return }
         skippedTerminalReplacementHashes[recordName] = hash
     }
 
@@ -388,16 +374,9 @@ enum CloudSyncSnapshotMigration {
         _ pending: [AccountSnapshotSyncPayload],
         with extras: [AccountSnapshotSyncPayload]) -> [AccountSnapshotSyncPayload]
     {
-        var byName: [String: Int] = [:]
-        var result = pending
-        for (index, payload) in pending.enumerated() {
-            byName[payload.recordName] = index
-        }
-        for payload in extras where byName[payload.recordName] == nil {
-            byName[payload.recordName] = result.count
-            result.append(payload)
-        }
-        return result
+        guard !extras.isEmpty else { return pending }
+        var names = Set(pending.lazy.map(\.recordName))
+        return pending + extras.filter { names.insert($0.recordName).inserted }
     }
 
     static func unpublishedFleetSnapshots(
@@ -545,7 +524,7 @@ final class CloudSyncEngine: CKSyncEngineDelegate {
             self.persistEnvelope()
             try self.queueCurrentConfigurationAndPreferences()
             guard !self.state.status.needsAppUpdate else { return }
-            try self.queueDeviceRecord()
+            self.queueDeviceRecord()
             self.startPeriodicFetchTimer()
             self.scheduleFetchChanges(scopedToSyncZone: !initialized)
         } catch {
@@ -565,28 +544,24 @@ final class CloudSyncEngine: CKSyncEngineDelegate {
     func localUserConfigurationDidChange(_ config: CodexBarConfig) {
         let previousSuppressedEnableIntents = self.persistenceEnvelope.suppressedEnableIntents
         for providerConfig in config.providers {
-            if let previous = self.lastKnownProviderConfigs[providerConfig.id],
-               previous.enabled != providerConfig.enabled
-            {
-                self.persistenceEnvelope.suppressedEnableIntents.remove(providerConfig.id.rawValue)
-            }
             guard let previous = self.lastKnownProviderConfigs[providerConfig.id] else {
                 self.persistenceEnvelope.dirtyProviders.insert(providerConfig.id.rawValue)
                 continue
             }
+            if previous.enabled != providerConfig.enabled {
+                self.persistenceEnvelope.suppressedEnableIntents.remove(providerConfig.id.rawValue)
+            }
             do {
-                if try CloudSyncDirtyState.providerSyncContentChanged(
+                guard try CloudSyncDirtyState.providerSyncContentChanged(
                     from: previous,
                     previousSuppressedEnableIntents: previousSuppressedEnableIntents,
                     to: providerConfig,
                     currentSuppressedEnableIntents: self.persistenceEnvelope.suppressedEnableIntents)
-                {
-                    self.persistenceEnvelope.dirtyProviders.insert(providerConfig.id.rawValue)
-                }
+                else { continue }
             } catch {
-                self.persistenceEnvelope.dirtyProviders.insert(providerConfig.id.rawValue)
                 self.logger.error("Failed to compare provider sync content: \(error)")
             }
+            self.persistenceEnvelope.dirtyProviders.insert(providerConfig.id.rawValue)
         }
         self.lastKnownProviderConfigs = Dictionary(uniqueKeysWithValues: config.providers.map { ($0.id, $0) })
         self.persistEnvelope()
@@ -597,13 +572,11 @@ final class CloudSyncEngine: CKSyncEngineDelegate {
         guard let previous = self.lastKnownPreferences else { return }
         do {
             guard try CanonicalSyncJSON.encode(previous) != CanonicalSyncJSON.encode(preferences) else { return }
-            self.persistenceEnvelope.preferencesDirty = true
-            self.persistEnvelope()
         } catch {
-            self.persistenceEnvelope.preferencesDirty = true
-            self.persistEnvelope()
             self.logger.error("Failed to compare synced preferences: \(error)")
         }
+        self.persistenceEnvelope.preferencesDirty = true
+        self.persistEnvelope()
     }
 
     func localIncludeSecretsDidChange(_ includeSecrets: Bool, config: CodexBarConfig) {
@@ -665,8 +638,7 @@ final class CloudSyncEngine: CKSyncEngineDelegate {
     }
 
     func stop() async {
-        self.enabled = false
-        await self.stopEngine(clearPersistence: false)
+        await self.setEnabled(false)
     }
 
     private func initializeEngineIfNeeded() async throws -> Bool {
@@ -794,7 +766,7 @@ final class CloudSyncEngine: CKSyncEngineDelegate {
         engine.state.add(pendingRecordZoneChanges: [.saveRecord(recordID)])
     }
 
-    private func queueDeviceRecord() throws {
+    private func queueDeviceRecord() {
         guard let engine = self.engine else { return }
         let deviceID = self.settings.iCloudSyncDeviceID
         let payload = DeviceSyncPayload(
@@ -851,7 +823,7 @@ final class CloudSyncEngine: CKSyncEngineDelegate {
             if !changes.savedRecords.isEmpty || !changes.deletedRecordIDs.isEmpty {
                 self.quotaRetryState.reset()
             }
-            let savedRecords = changes.savedRecords.filter { record in
+            let savedNames = changes.savedRecords.compactMap { record -> String? in
                 guard CloudSyncBatchRecordProvider.shouldApplySaveResult(
                     record,
                     pendingSaveHashes: self.pendingSaveHashes)
@@ -860,20 +832,16 @@ final class CloudSyncEngine: CKSyncEngineDelegate {
                         self.cacheSystemFields(record)
                         self.desiredRecords[record.recordID] = Self.copyUserFields(from: desired, onto: record)
                     }
-                    return false
+                    return nil
                 }
                 self.cacheSystemFields(record)
                 self.desiredRecords.removeValue(forKey: record.recordID)
-                return true
+                return record.recordID.recordName
             }
-            CloudSyncDirtyState.clearSavedRecords(
-                savedRecords.map(\.recordID.recordName),
-                envelope: &self.persistenceEnvelope)
+            CloudSyncDirtyState.clearSavedRecords(savedNames, envelope: &self.persistenceEnvelope)
             // Evaluate confirmed saves before abandoning terminal failures so a mixed batch
             // still counts a failed sibling's shared predecessor as referenced.
-            self.finishConfirmedSnapshotMigrations(
-                savedRecordNames: savedRecords.map(\.recordID.recordName),
-                syncEngine: syncEngine)
+            self.finishConfirmedSnapshotMigrations(savedRecordNames: savedNames, syncEngine: syncEngine)
             for failure in changes.failedRecordSaves where CloudSyncBatchRecordProvider.shouldApplySaveResult(
                 failure.record, pendingSaveHashes: self.pendingSaveHashes)
             {
@@ -914,8 +882,7 @@ final class CloudSyncEngine: CKSyncEngineDelegate {
         guard self.enabled, self.engine === syncEngine else { return nil }
         let changes = syncEngine.state.pendingRecordZoneChanges.filter(context.options.scope.contains)
         let batch = await CKSyncEngine.RecordZoneChangeBatch(pendingChanges: changes) { [weak self] recordID in
-            guard let self else { return nil }
-            return await self.recordForPendingSave(recordID, syncEngine: syncEngine)
+            await self?.recordForPendingSave(recordID, syncEngine: syncEngine)
         }
         return self.enabled && self.engine === syncEngine ? batch : nil
     }
@@ -1138,11 +1105,15 @@ final class CloudSyncEngine: CKSyncEngineDelegate {
         }
     }
 
+    private func discardPendingSave(_ id: CKRecord.ID, syncEngine: CKSyncEngine) {
+        syncEngine.state.remove(pendingRecordZoneChanges: [.saveRecord(id)])
+        self.desiredRecords.removeValue(forKey: id)
+        self.pendingSaveHashes.removeValue(forKey: id.recordName)
+    }
+
     private func resolveConflict(with server: CKRecord, syncEngine: CKSyncEngine) async {
         guard self.schemaVersion(server) <= CodexBarSyncSchema.currentVersion else {
-            syncEngine.state.remove(pendingRecordZoneChanges: [.saveRecord(server.recordID)])
-            self.desiredRecords.removeValue(forKey: server.recordID)
-            self.pendingSaveHashes.removeValue(forKey: server.recordID.recordName)
+            self.discardPendingSave(server.recordID, syncEngine: syncEngine)
             self.cacheSystemFields(server)
             self.persistEnvelope()
             self.state.status.needsAppUpdate = true
@@ -1154,9 +1125,7 @@ final class CloudSyncEngine: CKSyncEngineDelegate {
             self.desiredRecords[server.recordID] = Self.copyUserFields(from: local, onto: server)
             self.scheduleRetry(recordID: server.recordID, after: 0)
         } else {
-            syncEngine.state.remove(pendingRecordZoneChanges: [.saveRecord(server.recordID)])
-            self.desiredRecords.removeValue(forKey: server.recordID)
-            self.pendingSaveHashes.removeValue(forKey: server.recordID.recordName)
+            self.discardPendingSave(server.recordID, syncEngine: syncEngine)
             await self.applyFetchedRecords([server])
         }
     }
@@ -1352,6 +1321,7 @@ extension CloudSyncEngine {
         savedRecordNames: [String],
         syncEngine: CKSyncEngine)
     {
+        guard !savedRecordNames.isEmpty else { return }
         let toDrop = CloudSyncSnapshotMigration.takeDeletes(
             forSavedRecordNames: savedRecordNames,
             pending: &self.persistenceEnvelope.pendingPredecessorDeletes,
@@ -1380,18 +1350,25 @@ extension CloudSyncEngine {
         toDrop.forEach { self.state.fleetSnapshots.removeValue(forKey: $0) }
     }
 
+    private var liveSnapshotRecordNames: Set<String> {
+        CloudSyncSnapshotMigration.liveSnapshotRecordNames(
+            pendingRecordNames: self.pendingSnapshots.map(\.recordName) +
+                self.desiredRecords.keys.map(\.recordName),
+            storedRecordNames: self.lastSnapshotHashes.keys)
+    }
+
     private func handleSentRecordDeletes(deletedIDs: [CKRecord.ID], failures: [CKRecord.ID: CKError]) {
+        guard !deletedIDs.isEmpty || !failures.isEmpty else { return }
         var finished = Set(deletedIDs.map(\.recordName))
         finished.formUnion(CloudSyncSnapshotMigration.finishedFailedDeleteNames(failures))
         self.forgetPendingSnapshotDeletes(finished)
         for error in CloudSyncSnapshotMigration.reportableFailedDeletes(failures) {
             self.record(error: error)
         }
-        let liveNames = CloudSyncSnapshotMigration.liveSnapshotRecordNames(
-            pendingRecordNames: self.pendingSnapshots.map(\.recordName) +
-                self.desiredRecords.keys.map(\.recordName),
-            storedRecordNames: self.lastSnapshotHashes.keys)
-        for recordID in CloudSyncSnapshotMigration.retryableFailedDeletes(failures, liveNames: liveNames) {
+        guard !failures.isEmpty else { return }
+        let retryable = CloudSyncSnapshotMigration.retryableFailedDeletes(
+            failures, liveNames: self.liveSnapshotRecordNames)
+        for recordID in retryable {
             self.rememberPendingSnapshotDeletes([recordID.recordName])
             let delay = failures[recordID].flatMap(CloudSyncSnapshotMigration.retryDelay(for:)) ?? 1
             self.scheduleRetry(recordID: recordID, after: delay, deleting: true)
@@ -1399,7 +1376,6 @@ extension CloudSyncEngine {
     }
 
     private func rememberPendingSnapshotDeletes(_ names: Set<String>) {
-        guard !names.isEmpty else { return }
         self.persistenceEnvelope.pendingSnapshotDeletes.formUnion(names)
         self.persistEnvelope()
     }
@@ -1421,14 +1397,10 @@ extension CloudSyncEngine {
     }
 
     private func requeuePendingSnapshotDeletes() {
-        guard let engine = self.engine else { return }
-        let liveNames = CloudSyncSnapshotMigration.liveSnapshotRecordNames(
-            pendingRecordNames: self.pendingSnapshots.map(\.recordName) +
-                self.desiredRecords.keys.map(\.recordName),
-            storedRecordNames: self.lastSnapshotHashes.keys)
+        let pending = self.persistenceEnvelope.pendingSnapshotDeletes
+        guard !pending.isEmpty, let engine = self.engine else { return }
         let names = CloudSyncSnapshotMigration.pendingDeletesToRequeue(
-            pendingDeletes: self.persistenceEnvelope.pendingSnapshotDeletes,
-            liveNames: liveNames)
+            pendingDeletes: pending, liveNames: self.liveSnapshotRecordNames)
         for name in names {
             engine.state.add(pendingRecordZoneChanges: [.deleteRecord(self.recordID(named: name))])
         }
@@ -1449,11 +1421,9 @@ extension CloudSyncEngine {
     }
 
     private func pushPendingSnapshots() {
-        guard let engine = self.engine else { return }
-        guard !self.pendingSnapshots.isEmpty || !self.persistenceEnvelope.pendingSnapshotDeletes.isEmpty else {
-            return
-        }
-        guard !self.state.status.needsAppUpdate else { return }
+        guard let engine = self.engine,
+              !self.pendingSnapshots.isEmpty || !self.persistenceEnvelope.pendingSnapshotDeletes.isEmpty,
+              !self.state.status.needsAppUpdate else { return }
         do {
             let obsoleteNames = CloudSyncSnapshotMigration.obsoleteRecordNames(
                 liveSnapshots: self.pendingSnapshots,
@@ -1486,8 +1456,7 @@ extension CloudSyncEngine {
                     to: payload.recordName,
                     pending: &self.persistenceEnvelope.pendingPredecessorDeletes)
                 // Hashes are recorded only after CloudKit confirms a save.
-                let alreadyPublished = self.lastSnapshotHashes[payload.recordName] == hash
-                if alreadyPublished {
+                if self.lastSnapshotHashes[payload.recordName] == hash {
                     if !predecessors.isEmpty {
                         self.finishConfirmedSnapshotMigrations(
                             savedRecordNames: [payload.recordName],

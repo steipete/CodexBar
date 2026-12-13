@@ -434,7 +434,7 @@ struct CodexProfileHomeAccountTests {
                 matchesCodexEmail: false)
         }
 
-        let imported = await store.importOpenAIDashboardCookiesIfNeeded(targetEmail: nil, force: true)
+        let imported = await store.importOpenAIDashboardCookiesIfNeeded(targetEmail: nil)
 
         #expect(imported == nil)
         #expect(importAttempts == 0)
