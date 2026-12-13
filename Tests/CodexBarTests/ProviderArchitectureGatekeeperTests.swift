@@ -156,9 +156,9 @@ struct ProviderArchitectureGatekeeperTests {
             Self.hash(descriptor.branding.burnDownWidgetColor, into: &burnDownFingerprint)
         }
 
-        // Meshy extends the audited palette without changing existing provider colors.
-        #expect(widgetFingerprint == 3_015_333_211_811_149_249)
-        #expect(burnDownFingerprint == 11_857_969_415_791_079_803)
+        // Higgsfield extends the audited palette without changing existing provider colors.
+        #expect(widgetFingerprint == 14_146_744_489_085_393_379)
+        #expect(burnDownFingerprint == 4_629_965_790_757_782_061)
     }
 
     @Test
@@ -198,7 +198,7 @@ struct ProviderArchitectureGatekeeperTests {
         let descriptors = ProviderDescriptorRegistry.all
         #expect(Set(descriptors.filter(\.metadata.balanceOnly).map(\.id)) == [
             .deepseek, .deepinfra, .moonshot, .poe, .hyper, .atlascloud, .vercel, .lithosai, .xapi, .linkup, .tinyapi,
-            .sailresearch, .sofya, .fal, .flora, .parallel, .siliconflow, .tripo, .meshy,
+            .sailresearch, .sofya, .fal, .flora, .parallel, .siliconflow, .tripo, .meshy, .higgsfield,
         ])
         #expect(Set(descriptors.filter(\.metadata.usesDetailBackedWindow).map(\.id)) == [
             .perplexity,
@@ -3002,7 +3002,7 @@ struct ProviderArchitectureGatekeeperTests {
             reason: "Claude and OpenCode Go expose daily and per-model local history in the shared CLI renderer."),
         AllowedProviderConstruct(
             path: "Sources/CodexBarCLI/CLICostCommand.swift",
-            anchor: "provider == .codex",
+            anchor: "return provider == .codex",
             expectedProviderIDs: ["codex"],
             expectedReferenceCount: 1,
             expectedReferenceFingerprint: ["codex@0"],

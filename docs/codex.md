@@ -387,6 +387,9 @@ Managed and profile homes retain their separate history scopes; a home already r
 is not added again as a local source. This does not read the CLI's keyring credentials.
 
 Each Codex home keeps its scan progress, discovery, coverage, and daily totals in the existing shared SQLite store.
+Catch-up passes reuse validated decoded rows after saves, avoiding repeated full-history reads. External writes
+invalidate this state. The Linux server releases idle decoded rows during heap maintenance while preserving active
+scan receipts; the next scan reloads from SQLite.
 If the cache directory is deleted during a scan, the failed save is rolled back and the next access recreates the store without restarting CodexBar.
 Switching homes does not reset another home's completed history or pending work, and retention only prunes the
 selected home's rows. Existing singleton state is migrated in place to its recorded home (or the default home when
@@ -546,7 +549,7 @@ Every participating CLI must support schema 2. This opt-in mode does not change 
   - Home-scoped SQLite ledger reads use indexed row order and retry-existence probes without temporary sorts.
     Existing stores upgrade the home/path index in place, retaining saved rows and scan checkpoints.
   - Changed native scans update only affected day/model buckets within the existing save transaction, leaving untouched buckets alone. Cache formats and checkpoint policy stay unchanged.
-  - Scan loads retain decoded baselines for up to four recently used cache roots. Transaction-validated freshness and priority-cursor updates share one metadata write and keep the decoded history warm. Content changes, external commits, failed operations, schema changes, and database replacement invalidate reuse. Each load still issues a fresh save receipt and rechecks transcript identity.
+  - Scan loads retain decoded baselines for up to four recently used cache roots. Transaction-validated freshness and priority-cursor updates share one metadata write and keep the decoded history warm. Successful native content saves update that baseline without decoding the full ledger again, and unchanged discovery/lookback state is not rewritten. Changed saves with custom SQL triggers or imported OpenCode history, and saves that evict rows, require a fresh read. External commits, failed operations, schema changes, and database replacement invalidate reuse. Each load still issues a fresh save receipt and rechecks transcript identity; deferred raw token histories are not retained by changed saves.
   - Unchanged native cost scans commit their freshness and priority cursor updates without forcing a WAL checkpoint each cycle. Changed native history saves and page reclamation retain their forced checkpoints; cache byte budgets include pages still held in WAL and keep counting the physical database size while a reader blocks truncation. Readers and reopened stores see the committed updates. The WAL is shared with imported history, so this also defers incidental synchronization of other committed frames to SQLite's normal checkpoint policy. Power-loss synchronization timing can therefore differ when SQLite uses `synchronous=NORMAL`.
   - Up to four recently used cache roots retain validated reader connections and decoded status/activity data.
     External writes invalidate cached data; database replacement or incompatible metadata reopens the reader through

@@ -64,11 +64,9 @@ struct ProviderThroughputContent: View {
         self.injectedSelection ?? self.$selectedPointID
     }
 
-    var points: [MenuUsageBarPoint] {
-        self.section.points
-    }
-
     var body: some View {
+        let points = self.section.points
+        let selectedID = self.selection.wrappedValue
         VStack(alignment: .leading, spacing: 5) {
             HStack {
                 Text(L("Tokens / min · last hour")).font(.subheadline).fontWeight(.medium)
@@ -82,7 +80,7 @@ struct ProviderThroughputContent: View {
                 }
             }
             MenuUsageBarStrip(
-                points: self.points,
+                points: points,
                 baseColor: self.color,
                 roundedHeadroom: true,
                 selection: self.selection)
@@ -93,7 +91,7 @@ struct ProviderThroughputContent: View {
                 .menuCardInteractiveControl(isEnabled: self.section.presentation?.action != nil)
                 .accessibilityLabel(L("Tokens per minute"))
             // One line in both states so hovering never changes the hosted menu row height.
-            Text(self.points.first { $0.id == self.selection.wrappedValue }?.hoverSummary ?? self.section.summaryLine)
+            Text(points.first { $0.id == selectedID }?.hoverSummary ?? self.section.summaryLine)
                 .font(.caption)
                 .foregroundStyle(MenuHighlightStyle.secondary(self.isHighlighted))
                 .monospacedDigit()

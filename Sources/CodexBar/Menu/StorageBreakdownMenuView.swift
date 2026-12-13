@@ -63,33 +63,24 @@ struct StorageBreakdownMenuView: View {
     /// single "Other" entry so the bar and legend never exceed the row budget.
     private var segments: [Segment] {
         let components = self.footprint.components
-        guard !components.isEmpty else { return [] }
-
-        func color(_ index: Int) -> Color {
-            Self.segmentPalette[index % Self.segmentPalette.count]
-        }
-
-        func segment(_ component: ProviderStorageFootprint.Component, _ index: Int) -> Segment {
+        let overflow = self.overflowComponents
+        let visible = components.dropLast(overflow.count)
+        let segments = visible.enumerated().map { index, component in
             Segment(
                 id: component.id,
                 name: component.name,
                 bytes: max(component.totalBytes, 0),
-                color: color(index),
+                color: Self.segmentPalette[index % Self.segmentPalette.count],
                 path: component.path)
         }
+        guard !overflow.isEmpty else { return segments }
 
-        if components.count <= Self.maxRows {
-            return components.enumerated().map { segment($1, $0) }
-        }
-
-        let visible = components.prefix(Self.maxRows - 1)
-        let overflow = components.dropFirst(Self.maxRows - 1)
         let otherBytes = overflow.reduce(Int64(0)) { partial, component in
             let bytes = max(component.totalBytes, 0)
             let (sum, overflowed) = partial.addingReportingOverflow(bytes)
             return overflowed ? .max : sum
         }
-        return visible.enumerated().map { segment($1, $0) } + [
+        return segments + [
             Segment(
                 id: "__other__",
                 name: String(format: L("Other (%d items)"), overflow.count),
@@ -99,15 +90,11 @@ struct StorageBreakdownMenuView: View {
         ]
     }
 
-    private var segmentTotalBytes: Double {
-        self.segments.reduce(0) { $0 + Double($1.bytes) }
-    }
-
     /// The components folded into the trailing "Other" segment, revealed when it is expanded.
-    private var overflowComponents: [ProviderStorageFootprint.Component] {
+    private var overflowComponents: ArraySlice<ProviderStorageFootprint.Component> {
         let components = self.footprint.components
         guard components.count > Self.maxRows else { return [] }
-        return Array(components.dropFirst(Self.maxRows - 1))
+        return components.dropFirst(Self.maxRows - 1)
     }
 
     private var overflowExpansionHeight: CGFloat {
@@ -132,7 +119,8 @@ struct StorageBreakdownMenuView: View {
     }
 
     private var content: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        let segments = self.segments
+        return VStack(alignment: .leading, spacing: 10) {
             VStack(alignment: .leading, spacing: 3) {
                 Text(L("Storage"))
                     .font(.body)
@@ -142,14 +130,14 @@ struct StorageBreakdownMenuView: View {
                     .foregroundStyle(.secondary)
             }
 
-            if self.segments.isEmpty {
+            if segments.isEmpty {
                 Text(L("No local data found"))
                     .font(.footnote)
                     .foregroundStyle(.secondary)
             } else {
-                self.segmentedBar
+                self.segmentedBar(segments)
                 VStack(alignment: .leading, spacing: 6) {
-                    ForEach(self.segments) { segment in
+                    ForEach(segments) { segment in
                         self.legendRow(segment)
                     }
                 }
@@ -179,16 +167,18 @@ struct StorageBreakdownMenuView: View {
         .codexBarLocalized()
     }
 
-    private var segmentedBar: some View {
-        GeometryReader { proxy in
+    private func segmentedBar(_ segments: [Segment]) -> some View {
+        let total = segments.reduce(0.0) { $0 + Double($1.bytes) }
+        return GeometryReader { proxy in
             ZStack(alignment: .leading) {
                 Capsule()
                     .fill(Color(nsColor: .quaternaryLabelColor))
                 HStack(spacing: 0) {
-                    ForEach(self.segments) { segment in
+                    ForEach(segments) { segment in
                         Rectangle()
                             .fill(segment.color)
-                            .frame(width: self.segmentWidth(segment, barWidth: proxy.size.width))
+                            .frame(width: Self.segmentWidth(
+                                segment, count: segments.count, total: total, barWidth: proxy.size.width))
                     }
                 }
             }
@@ -200,15 +190,18 @@ struct StorageBreakdownMenuView: View {
     /// Each segment gets at least `minWidth` so tiny components stay visible, with the remaining width
     /// shared by byte proportion. Reserving the minimums (rather than flooring each width with `max`)
     /// keeps the segments summing to exactly `barWidth`, so none get clipped off the capsule's end.
-    private func segmentWidth(_ segment: Segment, barWidth: CGFloat) -> CGFloat {
+    private static func segmentWidth(_ segment: Segment, count: Int, total: Double, barWidth: CGFloat) -> CGFloat {
         let minWidth: CGFloat = 2
-        let count = CGFloat(self.segments.count)
-        guard self.segmentTotalBytes > 0 else { return barWidth / max(count, 1) }
-        let reserved = minWidth * count
-        guard barWidth > reserved else { return barWidth / max(count, 1) }
-        let remainder = barWidth - reserved
-        let proportion = CGFloat(Double(segment.bytes) / self.segmentTotalBytes)
-        return minWidth + remainder * proportion
+        let reserved = minWidth * CGFloat(count)
+        guard total > 0, barWidth > reserved else { return barWidth / CGFloat(count) }
+        return minWidth + (barWidth - reserved) * CGFloat(Double(segment.bytes) / total)
+    }
+
+    private func byteCount(_ bytes: Int64) -> some View {
+        Text(UsageFormatter.byteCountString(bytes))
+            .font(.caption)
+            .foregroundStyle(.secondary)
+            .lineLimit(1)
     }
 
     private func legendRow(_ segment: Segment) -> some View {
@@ -231,10 +224,7 @@ struct StorageBreakdownMenuView: View {
                 } else {
                     self.otherExpandButton
                 }
-                Text(UsageFormatter.byteCountString(segment.bytes))
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
+                self.byteCount(segment.bytes)
             }
             if isOther, self.otherExpanded {
                 self.overflowList
@@ -271,10 +261,7 @@ struct StorageBreakdownMenuView: View {
                         .help(component.path)
                     Spacer()
                     StoragePathCopyButton(path: component.path)
-                    Text(UsageFormatter.byteCountString(component.totalBytes))
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
+                    self.byteCount(component.totalBytes)
                 }
             }
         }
@@ -289,10 +276,7 @@ struct StorageBreakdownMenuView: View {
                     .fontWeight(.medium)
                     .lineLimit(1)
                 Spacer()
-                Text(UsageFormatter.byteCountString(recommendation.bytes))
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
+                self.byteCount(recommendation.bytes)
             }
             HStack(spacing: 4) {
                 Text(recommendation.path)
@@ -333,7 +317,9 @@ extension StorageBreakdownMenuView {
     }
 
     func _segmentWidthsForTesting(barWidth: CGFloat) -> [CGFloat] {
-        self.segments.map { self.segmentWidth($0, barWidth: barWidth) }
+        let segments = self.segments
+        let total = segments.reduce(0.0) { $0 + Double($1.bytes) }
+        return segments.map { Self.segmentWidth($0, count: segments.count, total: total, barWidth: barWidth) }
     }
 }
 #endif

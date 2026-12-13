@@ -1825,7 +1825,7 @@ public struct CostUsageFetcher: Sendable {
             guard !report.daily.data.isEmpty || report.meteredCostUSD != nil || report.grokBot != nil else {
                 return nil
             }
-            return Self.tokenSnapshot(
+            var snapshot = Self.tokenSnapshot(
                 from: report.daily,
                 now: now,
                 historyDays: historyDays,
@@ -1838,6 +1838,8 @@ public struct CostUsageFetcher: Sendable {
                     meteredCostUSD: report.meteredCostUSD,
                     cursorGrokBot: report.grokBot,
                     daily: report.daily.data))
+            snapshot.isFromTokscaleCache = true
+            return snapshot
         }
         #endif
         let allRows = CursorLocalCSVReader.cachedCSVPaths().flatMap { CursorLocalCSVReader.parseFile(at: $0) }
@@ -1845,13 +1847,15 @@ public struct CostUsageFetcher: Sendable {
         let full = CursorLocalCSVReader.makeDailyReport(from: allRows, calendar: calendar)
         let daily = Self.windowedDailyReport(full, historyDays: historyDays, now: now, calendar: calendar)
         guard !daily.data.isEmpty else { return nil }
-        return Self.tokenSnapshot(
+        var snapshot = Self.tokenSnapshot(
             from: daily,
             now: now,
             historyDays: historyDays,
             useCurrentLocalDayForSession: true,
             calendar: calendar,
             costProvenance: .listPriceEstimate)
+        snapshot.isFromTokscaleCache = true
+        return snapshot
     }
 
     private static func loadAntigravityLocalSnapshot(

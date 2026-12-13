@@ -40,15 +40,21 @@ public struct DefaultCodexSystemAccountObserver: CodexSystemAccountObserving {
     }
 
     public func loadSystemAccount(environment: [String: String]) throws -> ObservedSystemCodexAccount? {
-        let homeURL = CodexHomeScope.ambientHomeURL(env: environment)
-        let fetcher = UsageFetcher(environment: environment)
-        let account = fetcher.loadAuthBackedCodexAccount()
+        ObservedSystemCodexAccount.load(
+            environment: environment,
+            homePath: CodexHomeScope.ambientHomeURL(env: environment).path,
+            workspaceCache: self.workspaceCache)
+    }
+}
 
-        guard let rawEmail = account.email?.trimmingCharacters(in: .whitespacesAndNewlines),
-              !rawEmail.isEmpty
-        else {
-            return nil
-        }
+extension ObservedSystemCodexAccount {
+    static func load(
+        environment: [String: String],
+        homePath: String,
+        workspaceCache: CodexOpenAIWorkspaceIdentityCache?) -> Self?
+    {
+        let account = UsageFetcher(environment: environment).loadAuthBackedCodexAccount()
+        guard let email = CodexIdentityResolver.normalizeEmail(account.email) else { return nil }
 
         let providerAccountID: String? = switch account.identity {
         case let .providerAccount(id):
@@ -58,11 +64,11 @@ public struct DefaultCodexSystemAccountObserver: CodexSystemAccountObserving {
         }
 
         return ObservedSystemCodexAccount(
-            email: rawEmail.lowercased(),
-            workspaceLabel: self.workspaceCache.workspaceLabel(for: providerAccountID),
+            email: email,
+            workspaceLabel: workspaceCache?.workspaceLabel(for: providerAccountID),
             workspaceAccountID: providerAccountID,
-            authFingerprint: CodexAuthFingerprint.fingerprint(homePath: homeURL.path),
-            codexHomePath: homeURL.path,
+            authFingerprint: CodexAuthFingerprint.fingerprint(homePath: homePath),
+            codexHomePath: homePath,
             observedAt: Date(),
             identity: account.identity)
     }

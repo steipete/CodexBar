@@ -154,6 +154,13 @@ protocol ProviderPluginValue {
     func dateValue() -> Date?
 }
 
+extension ProviderPluginValue {
+    func optionalProperty(_ name: String) -> (any ProviderPluginValue)? {
+        guard let value = self.property(name), !value.isUndefined, !value.isNull else { return nil }
+        return value
+    }
+}
+
 final class JSONProviderPluginValue: ProviderPluginValue {
     private let value: Any
 
@@ -337,6 +344,13 @@ final class ProviderPluginRedactionValues: @unchecked Sendable {
     func insert(_ value: String) {
         guard !value.isEmpty else { return }
         _ = self.lock.withLock { self.values.insert(value) }
+    }
+
+    func failure(for value: any ProviderPluginValue, message: @autoclosure () -> String) -> Error {
+        if let error = self.transportErrors.error(for: value) { return error }
+        let redacted = self.redact(message())
+        if let classified = ProviderPluginClassifiedFailureParser.error(from: redacted) { return classified }
+        return ProviderPluginError.script(redacted)
     }
 
     func redact(_ message: String) -> String {

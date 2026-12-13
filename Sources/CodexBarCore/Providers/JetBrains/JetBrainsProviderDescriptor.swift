@@ -1,53 +1,27 @@
 import Foundation
 
 public enum JetBrainsProviderDescriptor {
-    public static let descriptor: ProviderDescriptor = Self.makeDescriptor()
+    public static let descriptor = Self.spec.makeDescriptor(
+        fetchPlan: ProviderFetchPlan(
+            sourceModes: [.auto, .cli],
+            pipeline: ProviderFetchPipeline(resolveStrategies: { _ in [JetBrainsStatusFetchStrategy()] })))
 
-    static func makeDescriptor() -> ProviderDescriptor {
-        ProviderDescriptor(
-            id: .jetbrains,
-            settingsSection: .init(JetBrainsProviderSettingsKey.self, credentialSettings: { _ in
-                JetBrainsProviderSettings(ideBasePath: nil)
-            }),
-            metadata: ProviderMetadata(
-                id: .jetbrains,
-                displayName: "JetBrains AI",
-                shortDisplayName: "JetBrains",
-                sessionLabel: "Current",
-                weeklyLabel: "Refill",
-                opusLabel: nil,
-                supportsOpus: false,
-                supportsCredits: false,
-                creditsHint: "",
-                toggleTitle: "Show JetBrains AI usage",
-                cliName: "jetbrains",
-                defaultEnabled: false,
-                widgetSelectable: false,
-                isPrimaryProvider: false,
-                usesAccountFallback: false,
-                debugLogUnavailableMessage: "JetBrains AI debug log not yet implemented",
-                dashboardURL: nil,
-                statusPageURL: nil),
-            branding: ProviderBranding(
-                iconStyle: .init(provider: .jetbrains),
-                iconResourceName: "ProviderIcon-jetbrains",
-                color: ProviderColor(hex: 0xFF3399),
-                confettiPalette: [
-                    ProviderColor(hex: 0x6B57FF),
-                    ProviderColor(hex: 0x21D789),
-                    ProviderColor(hex: 0x000000),
-                ]),
-            tokenCost: ProviderTokenCostConfig(
-                supportsTokenCost: false,
-                noDataMessage: { "JetBrains AI cost summary is not supported." }),
-            presentation: ProviderUsagePresentation(menuBarBalanceDetailLabels: ["Remaining"]),
-            fetchPlan: ProviderFetchPlan(
-                sourceModes: [.auto, .cli],
-                pipeline: ProviderFetchPipeline(resolveStrategies: { _ in [JetBrainsStatusFetchStrategy()] })),
-            cli: ProviderCLIConfig(
-                name: "jetbrains",
-                versionDetector: nil))
-    }
+    private static let displayName = "JetBrains AI"
+    private static let spec = PluginProviderSpec(
+        id: .jetbrains,
+        displayName: Self.displayName,
+        shortDisplayName: "JetBrains",
+        sessionLabel: "Current",
+        weeklyLabel: "Refill",
+        debugLogUnavailableMessage: "\(Self.displayName) debug log not yet implemented",
+        dashboardURL: nil,
+        color: ProviderColor(hex: 0xFF3399),
+        confetti: [0x6B57FF, 0x21D789, 0x000000],
+        noDataMessage: "\(Self.displayName) cost summary is not supported.",
+        settingsSection: .init(JetBrainsProviderSettingsKey.self, credentialSettings: { _ in
+            JetBrainsProviderSettings(ideBasePath: nil)
+        }),
+        presentation: ProviderUsagePresentation(menuBarBalanceDetailLabels: ["Remaining"]))
 }
 
 struct JetBrainsStatusFetchStrategy: ProviderFetchStrategy {

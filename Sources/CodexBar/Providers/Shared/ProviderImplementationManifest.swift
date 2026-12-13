@@ -122,5 +122,6 @@ enum ProviderImplementationManifest {
         PluginAPIKeyProviderImplementation(spec: TrustedRouterProviderDescriptor.spec),
         PluginAPIKeyProviderImplementation(spec: MorseProviderDescriptor.spec),
         PluginAPIKeyProviderImplementation(spec: MeshyProviderDescriptor.spec),
+        HiggsfieldProviderImplementation(),
     ]
 }

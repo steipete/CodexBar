@@ -67,23 +67,6 @@ extension UsageStore {
             self.grokWeeklyBoundaryConfirmed = grokWeeklyBoundaryConfirmed
         }
 
-        private enum CodingKeys: String, CodingKey {
-            case wasAboveThreshold
-            case wasAboveCodexWeeklyCandidateThreshold
-            case lastObservedAt
-            case sourceRawValue
-            case resetBoundary
-            case recoveryAboveThresholdCount
-            case pendingLowConfirmation
-            case pendingLowObservedAt
-            case lastPostedResetBoundary
-            case notificationReceipt
-            case lastNotifiedResetBoundary
-            case planRawValue
-            case codexWeeklyEvidenceVersion
-            case grokWeeklyBoundaryConfirmed
-        }
-
         init(from decoder: Decoder) throws {
             let container = try decoder.container(keyedBy: CodingKeys.self)
             self.wasAboveThreshold = try container.decode(Bool.self, forKey: .wasAboveThreshold)
@@ -154,15 +137,6 @@ extension UsageStore {
         let shouldPost: Bool
         let claudeWeeklyRecoveryPending: Bool
         let nextRecoveryCount: Int
-    }
-
-    private struct CodexWeeklyResetDecisionInput {
-        let previousState: LimitResetDetectorState?
-        let observation: LimitResetObservation
-        let planChanged: Bool
-        let planMatchesPrevious: Bool
-        let sourceChanged: Bool
-        let resetBoundaryAllowsPost: Bool
     }
 
     private struct CodexWeeklyResetDecision {
@@ -332,13 +306,10 @@ extension UsageStore {
             && !wasAboveThreshold
         let codexDecision = isCodexWeekly
             ? self.codexWeeklyResetDecision(
-                input: CodexWeeklyResetDecisionInput(
-                    previousState: previousState,
-                    observation: observation,
-                    planChanged: planChanged,
-                    planMatchesPrevious: planMatchesPrevious,
-                    sourceChanged: sourceChanged,
-                    resetBoundaryAllowsPost: resetBoundaryAllowsPost))
+                input: input,
+                planChanged: planChanged,
+                planMatchesPrevious: planMatchesPrevious,
+                resetBoundaryAllowsPost: resetBoundaryAllowsPost)
             : .inactive
         let shouldPost = if input.requiresLowConfirmation {
             confirmingLowSample && !claudeWeeklyRecoveryPending
@@ -369,7 +340,6 @@ extension UsageStore {
         }
         let preserveGrokWeeklyBoundary = isGrokWeekly
             && !shouldPost
-            && !grokWeeklyBoundaryRebaselines
             && previousState?.resetBoundary != nil
         let shouldPreserveBoundary = !sourceChanged
             && !grokWeeklyBoundaryRebaselines
@@ -380,11 +350,7 @@ extension UsageStore {
             && !planChanged
             && !codexDecision.expiredCandidate
         let previousRecoveryCount = previousState?.recoveryAboveThresholdCount ?? 0
-        let nextRecoveryCount = if claudeWeeklyRecoveryPending {
-            wasAboveThreshold ? previousRecoveryCount + 1 : 0
-        } else {
-            0
-        }
+        let nextRecoveryCount = claudeWeeklyRecoveryPending && wasAboveThreshold ? previousRecoveryCount + 1 : 0
         let claudeWeeklyRecoveryConfirmed = claudeWeeklyRecoveryPending
             && nextRecoveryCount >= self.claudeWeeklyRecoveryObservationCount
         let nextWasAboveThreshold = if shouldPost {
@@ -392,25 +358,16 @@ extension UsageStore {
         } else if claudeWeeklyRecoveryPending {
             claudeWeeklyRecoveryConfirmed
         } else if codexDecision.expiredCandidate || planChanged {
-            isCodexWeekly
-                ? currentUsed > self.codexWeeklyResetCandidateBaselineThreshold
-                : wasAboveThreshold
+            wasAboveCodexWeeklyCandidateThreshold
         } else if shouldPreserveBaseline || shouldAwaitLowConfirmation {
             true
         } else {
             wasAboveThreshold
         }
-        let nextWasAboveCodexWeeklyCandidateThreshold = if isCodexWeekly {
-            if shouldPost {
-                false
-            } else if shouldPreserveBaseline {
-                previousState?.wasAboveCodexWeeklyCandidateThreshold == true
-            } else {
-                wasAboveCodexWeeklyCandidateThreshold
-            }
-        } else {
-            false
-        }
+        let nextWasAboveCodexWeeklyCandidateThreshold = isCodexWeekly && !shouldPost
+            && (shouldPreserveBaseline
+                ? previousState?.wasAboveCodexWeeklyCandidateThreshold == true
+                : wasAboveCodexWeeklyCandidateThreshold)
         let persistedRecoveryCount: Int? = if shouldPost {
             0
         } else if claudeWeeklyRecoveryPending, !claudeWeeklyRecoveryConfirmed {
@@ -459,7 +416,10 @@ extension UsageStore {
     }
 
     private nonisolated static func codexWeeklyResetDecision(
-        input: CodexWeeklyResetDecisionInput) -> CodexWeeklyResetDecision
+        input: LimitResetDetectorTransitionInput,
+        planChanged: Bool,
+        planMatchesPrevious: Bool,
+        resetBoundaryAllowsPost: Bool) -> CodexWeeklyResetDecision
     {
         let previousState = input.previousState
         let observation = input.observation
@@ -474,37 +434,26 @@ extension UsageStore {
         let pendingCandidateAge = previousState?.pendingLowObservedAt.map {
             currentObservedAt.timeIntervalSince($0)
         }
-        let pendingCandidateCompatible = previousState?.pendingLowConfirmation == true
-            && input.planMatchesPrevious
+        let candidateEligible = planMatchesPrevious
             && boundaryMatchesPrevious
             && !boundaryAlreadyPosted
             && currentUsed <= self.codexWeeklyResetCandidateConfirmationThreshold
             && observation.resetBoundary.map { currentObservedAt < $0 } == true
+        let pendingCandidate = previousState?.pendingLowConfirmation == true
+        let pendingCandidateCompatible = pendingCandidate && candidateEligible
             && pendingCandidateAge.map {
                 $0 >= 0 && $0 <= self.codexWeeklyResetCandidateMaximumAge
             } == true
         let confirmingCandidate = pendingCandidateCompatible
             && pendingCandidateAge.map { $0 >= self.codexWeeklyResetCandidateMinimumAge } == true
         let retainingCandidate = pendingCandidateCompatible && !confirmingCandidate
-        let expiredCandidate = previousState?.pendingLowConfirmation == true
-            && !confirmingCandidate
-            && !retainingCandidate
-            && !input.resetBoundaryAllowsPost
-        let crossedIntoCandidateResetRange = !input.sourceChanged
+        let expiredCandidate = pendingCandidate && !pendingCandidateCompatible && !resetBoundaryAllowsPost
+        let shouldStartCandidate = !pendingCandidate && candidateEligible && !resetBoundaryAllowsPost
             && previousState?.wasAboveCodexWeeklyCandidateThreshold == true
-            && currentUsed <= self.codexWeeklyResetCandidateConfirmationThreshold
-        let shouldStartCandidate = previousState?.pendingLowConfirmation != true
-            && input.planMatchesPrevious
-            && crossedIntoCandidateResetRange
-            && !input.resetBoundaryAllowsPost
-            && boundaryMatchesPrevious
-            && !boundaryAlreadyPosted
-            && observation.resetBoundary.map { currentObservedAt < $0 } == true
-        let crossedIntoAdvancedBoundaryResetRange = !input.sourceChanged
-            && previousState?.wasAboveThreshold == true
+        let crossedIntoAdvancedBoundaryResetRange = previousState?.wasAboveThreshold == true
             && currentUsed <= self.codexWeeklyAdvancedBoundaryResetThreshold
-        let shouldPost = !input.planChanged
-            && ((crossedIntoAdvancedBoundaryResetRange && input.resetBoundaryAllowsPost) || confirmingCandidate)
+        let shouldPost = !planChanged
+            && ((crossedIntoAdvancedBoundaryResetRange && resetBoundaryAllowsPost) || confirmingCandidate)
         return CodexWeeklyResetDecision(
             shouldStartCandidate: shouldStartCandidate,
             retainingCandidate: retainingCandidate,

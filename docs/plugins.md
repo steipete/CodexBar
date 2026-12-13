@@ -626,6 +626,17 @@ After successfully compiling a new revision, CodexBar removes that file's supers
 runtimes keep their own source in memory and continue running. Transpile failures preserve the previous cache output
 and appear as that plugin's Settings error.
 
+## Rotate saved secrets
+
+Use `codexbar plugin secret set <plugin> <key> < secret-file` to rotate a declared `secure` setting, or
+`codexbar plugin secret unset <plugin> <key>` to remove it. Values are accepted only from piped stdin,
+never command arguments or interactive terminal input. Empty input is rejected; trailing line endings are removed.
+Both commands support `--json` without exposing the value and refuse unsupported config schema versions or ambiguous target-plugin records.
+They replace only a losslessly decoded plugin record, preserving every unrelated byte, including future fields and duplicate unrelated provider records. They use the app's private `config.json` store and
+reject concurrent config changes with `config changed, retry`. The app reloads on its next config-file event and
+rejects stale pending saves, including termination saves. Retry local edits after reloading a conflict.
+CLI environment overrides continue to take precedence over saved secrets.
+
 ## Install, approve, run, and delete
 
 1. Open **Settings → Plugins** and choose **Install…**, or copy one `.js`/`.ts` file into the providers directory.
@@ -862,3 +873,6 @@ because they lack read permission. Unavailable spend keeps its documented reason
 [Parallel](parallel.md) reads the prepaid credit balance through the shared cookie host with a session-cookie POST
 to the platform dashboard's internal balance endpoint. Parallel API keys cannot read the balance, and its Account API
 needs OAuth, so the provider is web-only. A changed response shape fails parsing instead of reporting zero.
+
+[Higgsfield](higgsfield.md) reads the selected workspace’s plan credits with one bearer GET. Its native adapter
+reads the existing Higgsfield CLI session and leaves sign-in, workspace selection and renewal to the CLI.

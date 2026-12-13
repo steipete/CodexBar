@@ -84,15 +84,8 @@ enum QuickJSTypeScriptTranspiler {
 
         func evaluate(_ script: String, filename: String) throws -> JSValue {
             JS_UpdateStackTop(runtime)
-            let value = script.utf8CString.withUnsafeBufferPointer { scriptBuffer in
-                filename.withCString { filenamePointer in
-                    JS_Eval(
-                        context,
-                        scriptBuffer.baseAddress,
-                        scriptBuffer.count - 1,
-                        filenamePointer,
-                        JS_EVAL_TYPE_GLOBAL)
-                }
+            let value = script.withCString { buffer in
+                JS_Eval(context, buffer, script.utf8.count, filename, JS_EVAL_TYPE_GLOBAL)
             }
             guard !cqjs_is_exception(value) else {
                 throw ProviderPluginError.load("TypeScript transpilation failed: \(exceptionMessage())")
@@ -104,9 +97,7 @@ enum QuickJSTypeScriptTranspiler {
         cqjs_free_value(context, sucrase)
         let global = JS_GetGlobalObject(context)
         defer { cqjs_free_value(context, global) }
-        let sourceValue = source.utf8CString.withUnsafeBufferPointer { buffer in
-            JS_NewStringLen(context, buffer.baseAddress, buffer.count - 1)
-        }
+        let sourceValue = source.withCString { JS_NewStringLen(context, $0, source.utf8.count) }
         _ = JS_SetPropertyStr(context, global, "__codexbarTypeScriptSource", sourceValue)
         let result = try evaluate(
             "sucrase.transform(__codexbarTypeScriptSource, {transforms:['typescript']}).code",

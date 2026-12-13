@@ -25,7 +25,6 @@ enum MenuBarDisplayText {
         guard
             let rawValue = snapshot?.primary?.resetDescription?
                 .trimmingCharacters(in: .whitespacesAndNewlines),
-                !rawValue.isEmpty,
                 rawValue.hasPrefix("$") || rawValue.hasPrefix("¥")
         else {
             return nil
@@ -62,46 +61,24 @@ enum MenuBarDisplayText {
         now: Date = .init())
         -> String?
     {
+        func lane(_ window: RateWindow?) -> String? {
+            self.displayText(
+                mode: .percent,
+                percentWindow: window,
+                showUsed: showUsed,
+                resetTimeDisplayStyle: resetTimeDisplayStyle,
+                showsResetTimeWhenExhausted: showsResetTimeWhenExhausted,
+                now: now)
+        }
+
         var parts: [String] = []
-        if let sessionWindow,
-           let session = self.laneValueText(
-               window: sessionWindow,
-               showUsed: showUsed,
-               resetTimeDisplayStyle: resetTimeDisplayStyle,
-               showsResetTimeWhenExhausted: showsResetTimeWhenExhausted,
-               now: now)
-        {
+        if let sessionWindow, let session = lane(sessionWindow) {
             parts.append("\(self.sessionWindowLabel(window: sessionWindow)) \(session)")
         }
-        if let weeklyWindow,
-           let weekly = self.laneValueText(
-               window: weeklyWindow,
-               showUsed: showUsed,
-               resetTimeDisplayStyle: resetTimeDisplayStyle,
-               showsResetTimeWhenExhausted: showsResetTimeWhenExhausted,
-               now: now)
-        {
+        if let weekly = lane(weeklyWindow) {
             parts.append("W \(weekly)")
         }
         return parts.isEmpty ? nil : parts.joined(separator: " · ")
-    }
-
-    private static func laneValueText(
-        window: RateWindow,
-        showUsed: Bool,
-        resetTimeDisplayStyle: ResetTimeDisplayStyle,
-        showsResetTimeWhenExhausted: Bool,
-        now: Date) -> String?
-    {
-        if let resetText = self.exhaustedResetText(
-            window: window,
-            enabled: showsResetTimeWhenExhausted,
-            style: resetTimeDisplayStyle,
-            now: now)
-        {
-            return resetText
-        }
-        return self.percentText(window: window, showUsed: showUsed)
     }
 
     private static func sessionWindowLabel(window: RateWindow) -> String {
@@ -126,13 +103,8 @@ enum MenuBarDisplayText {
            let percentWindow,
            percentWindow.remainingPercent <= 0
         {
-            if let resetText = self.exhaustedResetText(
-                window: percentWindow,
-                enabled: true,
-                style: resetTimeDisplayStyle,
-                now: now)
-            {
-                return resetText
+            if let resetsAt = percentWindow.resetsAt, resetsAt > now {
+                return self.resetTimeText(window: percentWindow, style: resetTimeDisplayStyle, now: now)
             }
             // Smart mode cannot replace an exhausted percentage unless the reset is concrete, future,
             // and schedulable. Preserve the quota signal in pace/both modes too; a pace from another
@@ -167,13 +139,7 @@ enum MenuBarDisplayText {
         now: Date) -> String?
     {
         if let resetsAt = window.resetsAt {
-            let description = switch style {
-            case .countdown:
-                UsageFormatter.resetCountdownDescription(from: resetsAt, now: now)
-            case .absolute:
-                UsageFormatter.resetDescription(from: resetsAt, now: now)
-            }
-            return "↻ \(description)"
+            return "↻ \(self.formattedTime(resetsAt, style: style, now: now))"
         }
         if let resetDescription = self.resetMetadataText(window.resetDescription) {
             return "↻ \(resetDescription)"
@@ -181,23 +147,13 @@ enum MenuBarDisplayText {
         return nil
     }
 
-    /// Smart-mode replacement: when enabled and the quota is exhausted (0% remaining, regardless of
-    /// whether the display shows used or remaining), surface the reset time instead of a dead percent.
-    ///
-    /// Requires a concrete, still-future `resetsAt`. The smart option only replaces the percent when it
-    /// has a reset time it can both render as a live countdown/clock AND hand to the refresh scheduler,
-    /// so the lane keeps ticking and flips back to the percentage once the reset passes. Windows with
-    /// only textual reset metadata (`resetDescription`, no `resetsAt`) or an already-elapsed reset can't
-    /// be scheduled, so they keep showing the percent instead of freezing on stale reset text.
-    private static func exhaustedResetText(
-        window: RateWindow?,
-        enabled: Bool,
-        style: ResetTimeDisplayStyle,
-        now: Date) -> String?
-    {
-        guard enabled, let window, window.remainingPercent <= 0 else { return nil }
-        guard let resetsAt = window.resetsAt, resetsAt > now else { return nil }
-        return self.resetTimeText(window: window, style: style, now: now)
+    static func formattedTime(_ date: Date, style: ResetTimeDisplayStyle, now: Date) -> String {
+        switch style {
+        case .countdown:
+            UsageFormatter.resetCountdownDescription(from: date, now: now)
+        case .absolute:
+            UsageFormatter.resetDescription(from: date, now: now)
+        }
     }
 
     private static func resetMetadataText(_ description: String?) -> String? {

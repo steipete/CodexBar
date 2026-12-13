@@ -687,6 +687,7 @@ extension CLICostTests {
         let json = try #require(CodexBarCLI.encodeJSON([payload], pretty: false))
 
         #expect(CodexBarCLI.mapError(error) == .failure)
+        #expect(payload.source == "web")
         #expect(json.contains("\"provider\":\"cursor\""))
         #expect(json.contains("\"code\":1"))
         #expect(json.contains("cookie source is set to Off"))

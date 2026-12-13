@@ -180,7 +180,7 @@ public enum ClaudeOAuthDelegatedRefreshCoordinator {
         #endif
         let task = Task.detached(priority: .utility) {
             #if DEBUG
-            return await ClaudeOAuthKeychainPromptPreference.withTaskOverrideForTesting(configuration.promptMode) {
+            await ClaudeOAuthKeychainPromptPreference.withTaskOverrideForTesting(configuration.promptMode) {
                 await ClaudeOAuthCredentialsStore.withSecurityCLIReadOverrideForTesting(securityCLIReadOverride) {
                     await self.performAttempt(
                         now: now,
@@ -220,18 +220,11 @@ public enum ClaudeOAuthDelegatedRefreshCoordinator {
                 return AttemptResult(.cliUnavailable)
             }
 
-            // Atomically reserve an attempt under the lock so concurrent callers don't race past isInCooldown() and
-            // start
-            // multiple touches/poll loops.
-            guard self.reserveAttemptIfNotInCooldown(
+            self.recordAttempt(
                 now: now,
-                bypassCooldown: true,
+                cooldown: self.shortCooldownInterval,
                 profileIdentifier: profileIdentifier,
                 state: state)
-            else {
-                self.log.debug("Claude OAuth delegated refresh skipped by cooldown")
-                return AttemptResult(.skippedByCooldown)
-            }
 
             let baseline = self.currentKeychainChangeObservationBaseline(
                 readStrategy: configuration.readStrategy,
@@ -410,8 +403,7 @@ public enum ClaudeOAuthDelegatedRefreshCoordinator {
                 // /usr/bin/security output only.
                 // If baseline capture failed (nil), treat observation as inconclusive and do not infer a change from
                 // a later successful read.
-                guard let dataBefore else { return false }
-                guard let current = self.currentClaudeKeychainDataViaSecurityCLIForObservation(
+                guard let dataBefore, let current = self.currentClaudeKeychainDataViaSecurityCLIForObservation(
                     readStrategy: readStrategy,
                     keychainAccessDisabled: keychainAccessDisabled,
                     interaction: .background)
@@ -452,12 +444,6 @@ public enum ClaudeOAuthDelegatedRefreshCoordinator {
         return ClaudeOAuthCredentialsStore.currentClaudeKeychainFingerprintWithoutPromptForAuthGate()
     }
 
-    private static func currentClaudeKeychainFingerprintForObservation() -> ClaudeOAuthCredentialsStore
-        .ClaudeKeychainFingerprint?
-    {
-        self.currentClaudeKeychainFingerprintForObservation(configuration: nil)
-    }
-
     private static func currentClaudeKeychainFingerprintForObservation(
         configuration: AttemptConfiguration?) -> ClaudeOAuthCredentialsStore.ClaudeKeychainFingerprint?
     {
@@ -489,8 +475,8 @@ public enum ClaudeOAuthDelegatedRefreshCoordinator {
     }
 
     private static func isRefreshResultUnreadable(configuration: AttemptConfiguration) -> Bool {
-        guard !configuration.keychainReadAllowed else { return false }
-        guard !configuration.hasSelectedProfileOAuthCredentialsFile else { return false }
+        guard !configuration.keychainReadAllowed,
+              !configuration.hasSelectedProfileOAuthCredentialsFile else { return false }
         // Ask again: the captured value predates the touch, which on older Claude Code writes the file itself.
         return !ClaudeOAuthCredentialsStore.hasSelectedProfileOAuthCredentialsFile(
             environment: configuration.environment)
@@ -525,41 +511,6 @@ public enum ClaudeOAuthDelegatedRefreshCoordinator {
             cooldown,
             forKey: self.profileKey(self.cooldownIntervalDefaultsKey, profileIdentifier: profileIdentifier))
         self.removeLegacyCooldownIfDefaultProfile(profileIdentifier, defaults: defaults)
-    }
-
-    private static func reserveAttemptIfNotInCooldown(
-        now: Date,
-        bypassCooldown: Bool,
-        profileIdentifier: String,
-        state: AttemptStateStorage) -> Bool
-    {
-        state.lock.lock()
-        defer { state.lock.unlock() }
-        self.loadCooldownIfNeededLocked(profileIdentifier: profileIdentifier, state: state)
-
-        let profileState = state.cooldownByProfile[profileIdentifier]
-        let cooldown = profileState?.interval ?? self.defaultCooldownInterval
-        if !bypassCooldown,
-           let lastAttemptAt = profileState?.lastAttemptAt,
-           now.timeIntervalSince(lastAttemptAt) < cooldown
-        {
-            return false
-        }
-
-        // Reserve with a short cooldown; the final outcome will extend or keep it short.
-        state.cooldownByProfile[profileIdentifier] = CooldownState(
-            lastAttemptAt: now,
-            interval: self.shortCooldownInterval)
-        guard state.persistsCooldown else { return true }
-        let defaults = state.defaults ?? .standard
-        defaults.set(
-            now.timeIntervalSince1970,
-            forKey: self.profileKey(self.cooldownDefaultsKey, profileIdentifier: profileIdentifier))
-        defaults.set(
-            self.shortCooldownInterval,
-            forKey: self.profileKey(self.cooldownIntervalDefaultsKey, profileIdentifier: profileIdentifier))
-        self.removeLegacyCooldownIfDefaultProfile(profileIdentifier, defaults: defaults)
-        return true
     }
 
     private static func loadCooldownIfNeededLocked(

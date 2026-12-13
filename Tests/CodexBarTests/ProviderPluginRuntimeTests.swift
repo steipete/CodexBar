@@ -6,6 +6,50 @@ import FoundationNetworking
 #endif
 
 extension ProviderPluginRuntimeTests {
+    @Test
+    func `cost usage combines repeated models before rolling up each day`() async throws {
+        let runtime = try ProviderPluginRuntime(source: Self.plugin(fetchBody: """
+        return {costUsage: {currency: "USD", historyDays: 7, windowEnd: "2026-11-14", entries: [
+          {date: "2026-11-14", model: "beta", inputTokens: 9, outputTokens: 1, requests: 2, cost: 1},
+          {date: "2026-11-14", model: "alpha", inputTokens: 7, outputTokens: 2, requests: 1, cost: 2,
+           cacheReadTokens: 3, reasoningTokens: 0, estimatedCost: 1},
+          {date: "2026-11-14", model: "alpha", inputTokens: 5, outputTokens: 3, requests: 3, cost: 4,
+           cacheWriteTokens: 2}
+        ]}};
+        """))
+        let snapshot = try await runtime.fetchUsage(secrets: ["TEST_KEY": "fixture"])
+        let day = try #require(snapshot.costUsage?.daily.first)
+        #expect(day.modelsUsed == ["alpha", "beta"])
+        #expect(day.modelBreakdowns?.first?.inputTokens == 7)
+        #expect(day.modelBreakdowns?.last?.reasoningTokens == nil)
+        #expect(day.reasoningTokens == 0)
+        #expect(day.inputTokens == 16)
+        #expect(day.totalTokens == 27)
+        #expect(day.requestCount == 6)
+        #expect(day.estimatedRequestCount == 1)
+        #expect(day.costUSD == 7)
+        #expect(snapshot.costUsage?.meteredCostUSD == 6)
+    }
+
+    @Test
+    func `writing a new key releases expired runtime values but keeps live entries`() {
+        var cache = ProviderPluginRuntimeCache<NSObject>()
+        let start = Date(timeIntervalSince1970: 1000)
+        let later = start.addingTimeInterval(10)
+        let live = NSObject()
+        cache.set(live, for: "live", ttl: 20, now: start)
+        weak var expired: NSObject?
+        do {
+            let value = NSObject()
+            expired = value
+            cache.set(value, for: "expired", ttl: 10, now: start)
+        }
+        #expect(expired != nil)
+        cache.set(NSObject(), for: "new", ttl: 30, now: later)
+        #expect(expired == nil)
+        #expect(cache.get("live", now: later) === live)
+    }
+
     @Test(arguments: Self.labelValidationEngines)
     func `standard plugin windows retain validated titles and reset metadata`(
         engine: ProviderPluginEngineKind) async throws
