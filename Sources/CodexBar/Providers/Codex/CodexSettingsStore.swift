@@ -111,18 +111,16 @@ extension SettingsStore {
 
     var codexUsageDataSource: CodexUsageDataSource {
         get {
-            let source = self.configSnapshot.providerConfig(for: .codex)?.source
-            return Self.codexUsageDataSource(from: source)
+            switch self.configSnapshot.providerConfig(for: .codex)?.source {
+            case .auto, .web, .statusline, nil: .auto
+            case .api: .pat
+            case .cli: .cli
+            case .oauth: .oauth
+            }
         }
         set {
-            let source: ProviderSourceMode? = switch newValue {
-            case .auto: .auto
-            case .pat: .api
-            case .oauth: .oauth
-            case .cli: .cli
-            }
             self.updateProviderConfig(provider: .codex) { entry in
-                entry.source = source
+                entry.source = newValue.providerSourceMode
             }
             self.logProviderModeChange(provider: .codex, field: "usageSource", value: newValue.rawValue)
         }
@@ -310,7 +308,7 @@ extension SettingsStore {
 
     @discardableResult
     func selectCodexVisibleAccount(id: String) -> Bool {
-        guard let source = self.codexSource(forVisibleAccountID: id) else { return false }
+        guard let source = self.codexVisibleAccountProjection.source(forVisibleAccountID: id) else { return false }
         self.invalidateCodexAccountReconciliationSnapshotCache()
         self.codexActiveSource = source
         return true
@@ -336,10 +334,6 @@ extension SettingsStore {
         _ = self.persistResolvedCodexActiveSourceCorrectionIfNeeded()
     }
 
-    func codexSource(forVisibleAccountID id: String) -> CodexActiveSource? {
-        self.codexVisibleAccountProjection.source(forVisibleAccountID: id)
-    }
-
     private func codexAccountSnapshotLoader(
         activeSource: CodexActiveSource) -> @Sendable () -> CodexAccountReconciliationSnapshot
     {
@@ -353,15 +347,10 @@ extension SettingsStore {
     }
 
     private func codexAccountReconciler(activeSource: CodexActiveSource) -> DefaultCodexAccountReconciler {
-        let baseEnvironment = self.codexReconciliationEnvironment()
         #if DEBUG
-        let liveSystemAccountOverride = CodexManagedRemoteHomeTestingOverride.value(for: self).liveSystemAccount
-        let reconciliationEnvironmentOverride = CodexManagedRemoteHomeTestingOverride.value(for: self)
-            .reconciliationEnvironment
-        let managedAccountOverride = CodexManagedRemoteHomeTestingOverride.value(for: self).account
-        let managedStoreURLOverride = CodexManagedRemoteHomeTestingOverride.value(for: self).managedStoreURL
-        let unreadableStoreOverride = CodexManagedRemoteHomeTestingOverride.value(for: self).unreadableStore
-        guard !CodexManagedRemoteHomeTestingOverride.value(for: self).isEmpty else {
+        let overrides = CodexManagedRemoteHomeTestingOverride.value(for: self)
+        let baseEnvironment = overrides.reconciliationEnvironment ?? ProcessInfo.processInfo.environment
+        guard !overrides.isEmpty else {
             return DefaultCodexAccountReconciler(
                 activeSource: activeSource,
                 baseEnvironment: baseEnvironment,
@@ -369,15 +358,15 @@ extension SettingsStore {
         }
 
         let storeLoader: @Sendable () throws -> ManagedCodexAccountSet
-        if unreadableStoreOverride {
+        if overrides.unreadableStore {
             storeLoader = { throw CodexManagedRemoteHomeTestingOverrideError.unreadableManagedStore }
-        } else if let managedAccountOverride {
+        } else if let account = overrides.account {
             let accounts = ManagedCodexAccountSet(
                 version: FileManagedCodexAccountStore.currentVersion,
-                accounts: [managedAccountOverride])
+                accounts: [account])
             storeLoader = { accounts }
-        } else if let managedStoreURLOverride {
-            let store = FileManagedCodexAccountStore(fileURL: managedStoreURLOverride)
+        } else if let storeURL = overrides.managedStoreURL {
+            let store = FileManagedCodexAccountStore(fileURL: storeURL)
             storeLoader = { try store.loadAccounts() }
         } else {
             let accounts = ManagedCodexAccountSet(
@@ -389,26 +378,17 @@ extension SettingsStore {
         return DefaultCodexAccountReconciler(
             storeLoader: storeLoader,
             systemObserver: CodexManagedRemoteHomeTestingSystemObserver(
-                overrideAccount: liveSystemAccountOverride,
-                usesInjectedEnvironment: reconciliationEnvironmentOverride != nil),
+                overrideAccount: overrides.liveSystemAccount,
+                usesInjectedEnvironment: overrides.reconciliationEnvironment != nil),
             activeSource: activeSource,
             baseEnvironment: baseEnvironment,
             profileHomePaths: self.codexProfileHomePaths)
         #else
         return DefaultCodexAccountReconciler(
             activeSource: activeSource,
-            baseEnvironment: baseEnvironment,
+            baseEnvironment: ProcessInfo.processInfo.environment,
             profileHomePaths: self.codexProfileHomePaths)
         #endif
-    }
-
-    private func codexReconciliationEnvironment() -> [String: String] {
-        #if DEBUG
-        if let override = CodexManagedRemoteHomeTestingOverride.value(for: self).reconciliationEnvironment {
-            return override
-        }
-        #endif
-        return ProcessInfo.processInfo.environment
     }
 }
 
@@ -548,7 +528,6 @@ extension SettingsStore {
 
 extension SettingsStore {
     func codexSettingsSnapshot(
-        tokenOverride: TokenAccountOverride?,
         activeSourceOverride: CodexActiveSource? = nil) -> ProviderSettingsSnapshot.CodexProviderSettings
     {
         let reconciliationSnapshot = self.codexAccountReconciliationSnapshot(
@@ -556,52 +535,21 @@ extension SettingsStore {
         let resolvedActiveSource = CodexActiveSourceResolver.resolve(from: reconciliationSnapshot)
         return CodexProviderSettingsBuilder.make(input: CodexProviderSettingsBuilderInput(
             usageDataSource: self.codexUsageDataSource,
-            cookieSource: self.codexSnapshotCookieSource(tokenOverride: tokenOverride),
-            manualCookieHeader: self.codexSnapshotCookieHeader(tokenOverride: tokenOverride),
+            cookieSource: self.codexCookieSource,
+            manualCookieHeader: self.codexCookieHeader,
             reconciliationSnapshot: reconciliationSnapshot,
             resolvedActiveSource: resolvedActiveSource,
             allowExternalOAuthSources: self.codexExternalOAuthSourcesAllowed))
     }
+}
 
-    private static func codexUsageDataSource(from source: ProviderSourceMode?) -> CodexUsageDataSource {
-        guard let source else { return .auto }
-        switch source {
-        case .auto, .web, .statusline:
-            return .auto
-        case .api:
-            return .pat
-        case .cli:
-            return .cli
-        case .oauth:
-            return .oauth
+extension CodexUsageDataSource {
+    var providerSourceMode: ProviderSourceMode {
+        switch self {
+        case .auto: .auto
+        case .pat: .api
+        case .oauth: .oauth
+        case .cli: .cli
         }
-    }
-
-    private func codexSnapshotCookieHeader(tokenOverride: TokenAccountOverride?) -> String {
-        let fallback = self.codexCookieHeader
-        guard let support = TokenAccountSupportCatalog.support(for: .codex),
-              case .cookieHeader = support.injection
-        else {
-            return fallback
-        }
-        guard let account = ProviderTokenAccountSelection.selectedAccount(
-            provider: .codex,
-            settings: self,
-            override: tokenOverride)
-        else {
-            return fallback
-        }
-        return TokenAccountSupportCatalog.normalizedCookieHeader(account.token, support: support)
-    }
-
-    private func codexSnapshotCookieSource(tokenOverride: TokenAccountOverride?) -> ProviderCookieSource {
-        let fallback = self.codexCookieSource
-        guard let support = TokenAccountSupportCatalog.support(for: .codex),
-              support.requiresManualCookieSource
-        else {
-            return fallback
-        }
-        if self.tokenAccounts(for: .codex).isEmpty { return fallback }
-        return .manual
     }
 }

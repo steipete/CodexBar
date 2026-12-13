@@ -12,10 +12,6 @@ public enum CodexOAuthCredentialSource: String, Equatable, Sendable {
     case codexHome
     case legacyCodexHome
     case openCode
-
-    var canPersistRefresh: Bool {
-        self == .codexHome
-    }
 }
 
 public struct CodexOAuthCredentials: Equatable, Sendable {
@@ -94,28 +90,22 @@ public enum CodexOAuthCredentialsStore {
     private static let codexJWTExpirationRange: ClosedRange<Int64> =
         -8_334_601_228_800...8_210_266_876_799
 
-    private static func authFilePath(
-        env: [String: String] = ProcessInfo.processInfo.environment,
-        fileManager: FileManager = .default,
-        homeDirectory: URL? = nil) -> URL
-    {
+    private static func authFilePath(env: [String: String], homeDirectory: URL? = nil) -> URL {
         let home =
             if self.nonEmpty(env["CODEX_HOME"]) != nil {
-                CodexHomeScope.ambientHomeURL(env: env, fileManager: fileManager)
+                CodexHomeScope.ambientHomeURL(env: env)
             } else {
-                (homeDirectory ?? fileManager.homeDirectoryForCurrentUser)
+                (homeDirectory ?? FileManager.default.homeDirectoryForCurrentUser)
                     .appendingPathComponent(".codex", isDirectory: true)
             }
-        return
-            home
-                .appendingPathComponent("auth.json")
+        return home.appendingPathComponent("auth.json")
     }
 
     public static func load(
         env: [String: String] = ProcessInfo.processInfo
             .environment) throws -> CodexOAuthCredentials
     {
-        try self.loadNative(env: env, homeDirectory: nil)
+        try self.parse(data: self.readAuthData(env: env))
     }
 
     public static func loadOAuthTokens(
@@ -126,13 +116,16 @@ public enum CodexOAuthCredentialsStore {
     }
 
     public static func parse(data: Data) throws -> CodexOAuthCredentials {
-        try self.parse(data: data, source: .codexHome)
+        let json = try self.decodeObject(data: data)
+        guard let credentials = self.apiKeyCredentials(in: json) ?? self.tokenCredentials(in: json, source: .codexHome)
+        else { throw CodexOAuthCredentialsError.missingTokens }
+        return credentials
     }
 
     public static func loadPAT(
         env: [String: String] = ProcessInfo.processInfo.environment) throws -> CodexPATCredentials
     {
-        try self.parsePAT(data: self.readAuthData(env: env), source: .codexHome)
+        try self.parsePAT(data: self.readAuthData(env: env))
     }
 
     /// Load a PAT from the scoped `CODEX_HOME` when that home has one, otherwise from ambient
@@ -144,7 +137,11 @@ public enum CodexOAuthCredentialsStore {
     }
 
     public static func parsePAT(data: Data) throws -> CodexPATCredentials {
-        try self.parsePAT(data: data, source: .codexHome)
+        let json = try self.decodeObject(data: data)
+        guard let token = self.nonEmpty(json["personal_access_token"] as? String)
+            ?? self.nonEmpty(json["personalAccessToken"] as? String)
+        else { throw CodexOAuthCredentialsError.missingTokens }
+        return CodexPATCredentials(token: token)
     }
 
     /// Resolve a credential for a usage probe without changing any source file.
@@ -167,10 +164,10 @@ public enum CodexOAuthCredentialsStore {
             throw CodexOAuthCredentialsError.notFound
         }
         do {
-            return try self.loadNative(env: env, homeDirectory: homeDirectory)
+            return try self.parse(data: self.readAuthData(env: env, homeDirectory: homeDirectory))
         } catch let nativeError as CodexOAuthCredentialsError {
-            guard allowExternalSources,
-                  self.shouldTryExternalFallback(nativeError, env: env)
+            // A present but invalid native file must never switch to another application's identity.
+            guard allowExternalSources, case .notFound = nativeError, self.nonEmpty(env["CODEX_HOME"]) == nil
             else { throw nativeError }
             if let legacy = try? self.loadLegacyCodexCredentials(homeDirectory: homeDirectory) {
                 return legacy
@@ -182,60 +179,8 @@ public enum CodexOAuthCredentialsStore {
         }
     }
 
-    private static func loadNative(
-        env: [String: String],
-        homeDirectory: URL?) throws -> CodexOAuthCredentials
-    {
-        let data = try self.readAuthData(env: env, homeDirectory: homeDirectory)
-        return try self.parse(data: data, source: .codexHome)
-    }
-
-    private static func parse(
-        data: Data,
-        source: CodexOAuthCredentialSource) throws -> CodexOAuthCredentials
-    {
-        let json = try self.decodeObject(data: data)
-
-        if let apiKeyCredentials = Self.apiKeyCredentials(in: json, source: source) {
-            return apiKeyCredentials
-        }
-
-        if let tokenCredentials = Self.tokenCredentials(in: json, source: source) {
-            return tokenCredentials
-        }
-
-        throw CodexOAuthCredentialsError.missingTokens
-    }
-
-    private static func parsePAT(
-        data: Data,
-        source: CodexOAuthCredentialSource) throws -> CodexPATCredentials
-    {
-        let json = try self.decodeObject(data: data)
-        guard let credentials = self.patCredentials(in: json, source: source) else {
-            throw CodexOAuthCredentialsError.missingTokens
-        }
-        return credentials
-    }
-
-    private static func patCredentials(
-        in json: [String: Any],
-        source: CodexOAuthCredentialSource) -> CodexPATCredentials?
-    {
-        let token =
-            self.nonEmpty(json["personal_access_token"] as? String)
-            ?? self.nonEmpty(json["personalAccessToken"] as? String)
-        guard let token else { return nil }
-        return CodexPATCredentials(token: token, source: source)
-    }
-
-    private static func readAuthData(
-        env: [String: String],
-        fileManager: FileManager = .default,
-        homeDirectory: URL? = nil) throws -> Data
-    {
-        let url = self.authFilePath(env: env, fileManager: fileManager, homeDirectory: homeDirectory)
-        return try self.readAuthData(at: url)
+    private static func readAuthData(env: [String: String], homeDirectory: URL? = nil) throws -> Data {
+        try self.readAuthData(at: self.authFilePath(env: env, homeDirectory: homeDirectory))
     }
 
     private static func readAuthData(at url: URL) throws -> Data {
@@ -254,16 +199,10 @@ public enum CodexOAuthCredentialsStore {
     }
 
     private static func decodeObject(data: Data) throws -> [String: Any] {
-        do {
-            guard let json = try JSONSerialization.jsonObject(with: data) as? [String: Any] else {
-                throw CodexOAuthCredentialsError.decodeFailed("Invalid JSON")
-            }
-            return json
-        } catch let error as CodexOAuthCredentialsError {
-            throw error
-        } catch {
+        guard let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
             throw CodexOAuthCredentialsError.decodeFailed("Invalid JSON")
         }
+        return json
     }
 
     private static func tokenCredentials(
@@ -271,15 +210,11 @@ public enum CodexOAuthCredentialsStore {
         source: CodexOAuthCredentialSource) -> CodexOAuthCredentials?
     {
         guard let tokens = json["tokens"] as? [String: Any],
-              let accessToken = stringValue(
-                  in: tokens,
-                  snakeCaseKey: "access_token",
-                  camelCaseKey: "accessToken"),
-              let refreshToken = stringValue(
+              let accessToken = self.stringValue(in: tokens, snakeCaseKey: "access_token", camelCaseKey: "accessToken"),
+              let refreshToken = self.stringValue(
                   in: tokens,
                   snakeCaseKey: "refresh_token",
-                  camelCaseKey: "refreshToken"),
-              !accessToken.isEmpty
+                  camelCaseKey: "refreshToken")
         else {
             return nil
         }
@@ -302,10 +237,7 @@ public enum CodexOAuthCredentialsStore {
             source: source)
     }
 
-    private static func apiKeyCredentials(
-        in json: [String: Any],
-        source: CodexOAuthCredentialSource) -> CodexOAuthCredentials?
-    {
+    private static func apiKeyCredentials(in json: [String: Any]) -> CodexOAuthCredentials? {
         guard let apiKey = json["OPENAI_API_KEY"] as? String,
               !apiKey.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         else {
@@ -317,7 +249,6 @@ public enum CodexOAuthCredentialsStore {
             idToken: nil,
             accountId: nil,
             lastRefresh: nil,
-            source: source,
             isAPIKey: true)
     }
 
@@ -325,7 +256,7 @@ public enum CodexOAuthCredentialsStore {
         _ credentials: CodexOAuthCredentials,
         env: [String: String] = ProcessInfo.processInfo.environment) throws
     {
-        guard credentials.source.canPersistRefresh else {
+        guard credentials.source == .codexHome else {
             throw CodexOAuthCredentialsError.readOnlySource
         }
         let url = self.authFilePath(env: env)
@@ -363,26 +294,10 @@ public enum CodexOAuthCredentialsStore {
         try CredentialFileWriter.writePrivate(data, to: url)
     }
 
-    private static func shouldTryExternalFallback(
-        _ error: CodexOAuthCredentialsError,
-        env: [String: String]) -> Bool
-    {
-        guard self.nonEmpty(env["CODEX_HOME"]) == nil else { return false }
-        switch error {
-        // A present-but-unreadable or malformed native file is an identity boundary, not an
-        // invitation to silently substitute another application's session.
-        case .notFound:
-            return true
-        case .unreadable, .decodeFailed, .missingTokens, .nativeRefreshRequired, .readOnlySource:
-            return false
-        }
-    }
-
     private static func loadLegacyCodexCredentials(
-        fileManager: FileManager = .default,
-        homeDirectory: URL? = nil) throws -> CodexOAuthCredentials
+        homeDirectory: URL?) throws -> CodexOAuthCredentials
     {
-        let home = homeDirectory ?? fileManager.homeDirectoryForCurrentUser
+        let home = homeDirectory ?? FileManager.default.homeDirectoryForCurrentUser
         let url =
             home
                 .appendingPathComponent(".config", isDirectory: true)
@@ -406,15 +321,14 @@ public enum CodexOAuthCredentialsStore {
 
     private static func loadOpenCodeCredentials(
         env: [String: String],
-        fileManager: FileManager = .default,
-        homeDirectory: URL? = nil) throws -> CodexOAuthCredentials
+        homeDirectory: URL?) throws -> CodexOAuthCredentials
     {
         let root: URL =
             if let configured = self.nonEmpty(env["XDG_DATA_HOME"]),
-            let normalized = CodexHomeScope.normalizedHomePath(configured, fileManager: fileManager) {
+            let normalized = CodexHomeScope.normalizedHomePath(configured) {
                 URL(fileURLWithPath: normalized, isDirectory: true)
             } else {
-                (homeDirectory ?? fileManager.homeDirectoryForCurrentUser)
+                (homeDirectory ?? FileManager.default.homeDirectoryForCurrentUser)
                     .appendingPathComponent(".local", isDirectory: true)
                     .appendingPathComponent("share", isDirectory: true)
             }
@@ -426,7 +340,7 @@ public enum CodexOAuthCredentialsStore {
         return try self.parseOpenCode(data: self.readAuthData(at: url))
     }
 
-    private static func parseOpenCode(data: Data) throws -> CodexOAuthCredentials {
+    static func parseOpenCode(data: Data) throws -> CodexOAuthCredentials {
         let json = try self.decodeObject(data: data)
         guard let auth = json["openai"] as? [String: Any],
               let type = self.nonEmpty(auth["type"] as? String),
@@ -482,13 +396,7 @@ public enum CodexOAuthCredentialsStore {
     /// treating a malformed or opaque token as a credential-read failure.
     private static func accountIDFromJWT(idToken: String?, accessToken: String?) -> String? {
         for token in [idToken, accessToken].compactMap(\.self) {
-            let parts = token.split(separator: ".", omittingEmptySubsequences: false)
-            guard parts.count == 3 else { continue }
-            var encoded = String(parts[1])
-                .replacingOccurrences(of: "-", with: "+")
-                .replacingOccurrences(of: "_", with: "/")
-            encoded += String(repeating: "=", count: (4 - encoded.count % 4) % 4)
-            guard let payloadData = Data(base64Encoded: encoded),
+            guard let payloadData = self.jwtPayload(token, requireNonemptySegments: false),
                   let payload = try? JSONSerialization.jsonObject(with: payloadData) as? [String: Any]
             else { continue }
 
@@ -512,25 +420,32 @@ public enum CodexOAuthCredentialsStore {
         return nil
     }
 
-    /// Best-effort scheduling hint only: the service still authenticates the unchanged bearer token.
-    private static func expirationFromJWT(accessToken: String) -> Date? {
-        let parts = accessToken.split(separator: ".", omittingEmptySubsequences: false)
-        guard parts.count == 3, parts.allSatisfy({ !$0.isEmpty }) else { return nil }
+    private static func jwtPayload(_ token: String, requireNonemptySegments: Bool) -> Data? {
+        let parts = token.split(separator: ".", omittingEmptySubsequences: false)
+        guard parts.count == 3, !requireNonemptySegments || parts.allSatisfy({ !$0.isEmpty }) else { return nil }
         var encoded = String(parts[1])
             .replacingOccurrences(of: "-", with: "+")
             .replacingOccurrences(of: "_", with: "/")
         encoded += String(repeating: "=", count: (4 - encoded.count % 4) % 4)
-        guard let payloadData = Data(base64Encoded: encoded),
-              let expiration = Self.integerExpirationClaim(in: payloadData),
-              Self.codexJWTExpirationRange.contains(expiration)
+        return Data(base64Encoded: encoded)
+    }
+
+    /// Best-effort scheduling hint only: the service still authenticates the unchanged bearer token.
+    private static func expirationFromJWT(accessToken: String) -> Date? {
+        guard let payloadData = self.jwtPayload(accessToken, requireNonemptySegments: true),
+              let expiration = integerExpirationClaim(in: payloadData),
+              codexJWTExpirationRange.contains(expiration)
         else { return nil }
         return Date(timeIntervalSince1970: TimeInterval(expiration))
     }
 
+    private static let expirationLexer =
+        try? NSRegularExpression(pattern: #""(?:[^"\\]|\\.)*"|[{}\[\]:,]|[^\s{}\[\]:,]+"#)
+
     private static func integerExpirationClaim(in data: Data) -> Int64? {
         guard let payload = String(data: data, encoding: .utf8),
               (try? JSONSerialization.jsonObject(with: data)) is [String: Any],
-              let lexer = try? NSRegularExpression(pattern: #""(?:[^"\\]|\\.)*"|[{}\[\]:,]|[^\s{}\[\]:,]+"#)
+              let lexer = self.expirationLexer
         else { return nil }
 
         // Foundation validates JSON above. Inspect raw tokens only to retain integer spelling:
@@ -574,10 +489,6 @@ extension CodexOAuthCredentialsStore {
                 homeDirectory: homeDirectory,
                 allowExternalSources: allowExternalSources)
         }
-    }
-
-    static func _parseOpenCodeForTesting(data: Data) throws -> CodexOAuthCredentials {
-        try self.parseOpenCode(data: data)
     }
 
     static func _writePrivateFileForTesting(

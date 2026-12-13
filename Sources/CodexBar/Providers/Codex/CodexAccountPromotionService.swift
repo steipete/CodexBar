@@ -73,8 +73,7 @@ final class CodexAccountPromotionService {
     {
         self.init(
             store: FileManagedCodexAccountStore(fileManager: fileManager),
-            homeFactory: ManagedCodexHomeFactory(fileManager: fileManager),
-            workspaceResolver: DefaultManagedCodexWorkspaceResolver(),
+            homeFactory: ManagedCodexHomeFactory(),
             snapshotLoader: settingsStore,
             authMaterialReader: DefaultCodexAuthMaterialReader(),
             liveAuthSwapper: DefaultCodexLiveAuthSwapper(),

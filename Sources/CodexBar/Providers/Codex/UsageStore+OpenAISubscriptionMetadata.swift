@@ -4,7 +4,6 @@ import Foundation
 extension UsageStore {
     struct OpenAIDashboardRefreshContext {
         let targetEmail: String?
-        let allowCurrentSnapshotFallback: Bool
         let expectedGuard: CodexAccountScopedRefreshGuard?
         let refreshTaskToken: UUID
         let allowCodexUsageBackfill: Bool

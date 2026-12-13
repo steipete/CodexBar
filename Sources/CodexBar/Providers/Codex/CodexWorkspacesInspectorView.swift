@@ -16,7 +16,7 @@ struct CodexWorkspacesInspectorView: View {
         case .initialFailure:
             self.initialFailureContent
         case .completeEmpty:
-            self.emptyContent
+            self.emptyContent(isPartial: false)
         case let .partial(snapshot):
             self.content(for: snapshot, isPartial: true)
         case let .content(snapshot):
@@ -52,9 +52,11 @@ struct CodexWorkspacesInspectorView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
-    private var emptyContent: some View {
+    private func emptyContent(isPartial: Bool) -> some View {
         ContentUnavailableView {
-            Label(L("codex_workspaces_no_local_usage"), systemImage: "folder.badge.questionmark")
+            Label(
+                L(isPartial ? "codex_workspaces_partial_data" : "codex_workspaces_no_local_usage"),
+                systemImage: isPartial ? "exclamationmark.triangle" : "folder.badge.questionmark")
         } description: {
             Text(L("codex_workspaces_estimated_local_logs"))
         } actions: {
@@ -71,16 +73,7 @@ struct CodexWorkspacesInspectorView: View {
             projection: CodexWorkspacesInspectorPresentation.projection)
 
         if presentation.rankedProjects.isEmpty {
-            ContentUnavailableView {
-                Label(
-                    L(isPartial ? "codex_workspaces_partial_data" : "codex_workspaces_no_local_usage"),
-                    systemImage: isPartial ? "exclamationmark.triangle" : "folder.badge.questionmark")
-            } description: {
-                Text(L("codex_workspaces_estimated_local_logs"))
-            } actions: {
-                self.refreshButton
-            }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            self.emptyContent(isPartial: isPartial)
         } else {
             NavigationSplitView {
                 self.projectSidebar(presentation)
@@ -248,7 +241,7 @@ struct CodexWorkspacesInspectorView: View {
                     .width(min: 220, ideal: 340)
 
                     TableColumn(L("codex_workspaces_started")) { row in
-                        Text(self.startedText(row.startedAt))
+                        Text(row.startedAt?.formatted(.dateTime.month(.abbreviated).day().hour().minute()) ?? "—")
                             .monospacedDigit()
                     }
                     .width(min: 120, ideal: 140, max: 160)
@@ -333,10 +326,6 @@ struct CodexWorkspacesInspectorView: View {
             return nil
         }
         return min(1, max(0, Double(processed) / Double(total)))
-    }
-
-    private func startedText(_ date: Date?) -> String {
-        date?.formatted(.dateTime.month(.abbreviated).day().hour().minute()) ?? "—"
     }
 
     private func costText(_ cost: CodexWorkspacesCost) -> String {

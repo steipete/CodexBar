@@ -11,7 +11,7 @@ struct CodexCLIWindowNormalizationTests {
             resetsAt: nil,
             resetDescription: nil)
 
-        let normalized = CodexRateWindowNormalizer._normalizeForTesting(primary: weekly, secondary: nil)
+        let normalized = CodexRateWindowNormalizer.normalize(primary: weekly, secondary: nil)
         #expect(normalized.primary == nil)
         #expect(normalized.secondary?.usedPercent == 5)
         #expect(normalized.secondary?.windowMinutes == 10080)
@@ -25,7 +25,7 @@ struct CodexCLIWindowNormalizationTests {
             resetsAt: nil,
             resetDescription: nil)
 
-        let normalized = CodexRateWindowNormalizer._normalizeForTesting(primary: session, secondary: nil)
+        let normalized = CodexRateWindowNormalizer.normalize(primary: session, secondary: nil)
         #expect(normalized.primary?.usedPercent == 31)
         #expect(normalized.primary?.windowMinutes == 300)
         #expect(normalized.secondary == nil)
@@ -44,7 +44,7 @@ struct CodexCLIWindowNormalizationTests {
             resetsAt: nil,
             resetDescription: nil)
 
-        let normalized = CodexRateWindowNormalizer._normalizeForTesting(primary: session, secondary: weekly)
+        let normalized = CodexRateWindowNormalizer.normalize(primary: session, secondary: weekly)
         #expect(normalized.primary?.usedPercent == 31)
         #expect(normalized.primary?.windowMinutes == 300)
         #expect(normalized.secondary?.usedPercent == 26)
@@ -64,7 +64,7 @@ struct CodexCLIWindowNormalizationTests {
             resetsAt: nil,
             resetDescription: nil)
 
-        let normalized = CodexRateWindowNormalizer._normalizeForTesting(primary: weekly, secondary: unknown)
+        let normalized = CodexRateWindowNormalizer.normalize(primary: weekly, secondary: unknown)
         #expect(normalized.primary?.usedPercent == 17)
         #expect(normalized.primary?.windowMinutes == 540)
         #expect(normalized.secondary?.usedPercent == 43)

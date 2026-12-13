@@ -244,28 +244,13 @@ struct WidgetTileLayoutTests {
     }
 
     @Test
-    func `reset text rounds to the nearest whole unit`() {
-        let now = Date(timeIntervalSince1970: 1_800_000_000)
-        func text(_ seconds: TimeInterval) -> String? {
-            WidgetLaneCopy.resetText(resetsAt: now.addingTimeInterval(seconds), resetDescription: nil, now: now)
-        }
-
-        #expect(text(45 * 60) == "Resets in 45m")
-        #expect(text(3 * 3600) == "Resets in 3h")
-        // 47h59m is two days to a reader; flooring used to render it as "1d".
-        #expect(text(48 * 3600 - 60) == "Resets in 2d")
-        #expect(text(9 * 86400) == "Resets in 9d")
-    }
-
-    @Test
     func `a known reset date wins over provider wording`() {
         let now = Date(timeIntervalSince1970: 1_800_000_000)
 
-        // The compact countdown is predictable in width; provider wording is not.
-        #expect(WidgetLaneCopy.resetText(
+        #expect(WidgetLaneCopy.reset(
             resetsAt: now.addingTimeInterval(3600),
             resetDescription: "Resets Monday",
-            now: now) == "Resets in 1h")
+            now: now) == .date(now.addingTimeInterval(3600)))
     }
 
     @Test
@@ -273,15 +258,15 @@ struct WidgetTileLayoutTests {
         let now = Date(timeIntervalSince1970: 1_800_000_000)
 
         // Codex emits "tomorrow, 12:28 PM", which says nothing on its own.
-        #expect(WidgetLaneCopy.resetText(
+        #expect(WidgetLaneCopy.reset(
             resetsAt: nil,
             resetDescription: "tomorrow, 12:28 PM",
-            now: now) == "Resets tomorrow, 12:28 PM")
+            now: now) == .text("Resets tomorrow, 12:28 PM"))
         // Wording that already says "Resets" is passed through untouched.
-        #expect(WidgetLaneCopy.resetText(
+        #expect(WidgetLaneCopy.reset(
             resetsAt: nil,
             resetDescription: "Resets Monday",
-            now: now) == "Resets Monday")
+            now: now) == .text("Resets Monday"))
     }
 
     @Test
@@ -289,7 +274,7 @@ struct WidgetTileLayoutTests {
         let now = Date(timeIntervalSince1970: 1_800_000_000)
 
         // A stale snapshot would otherwise keep showing "Resets in 4h" after the reset happened.
-        #expect(WidgetLaneCopy.resetText(
+        #expect(WidgetLaneCopy.reset(
             resetsAt: now.addingTimeInterval(-60),
             resetDescription: "Resets in 4h",
             now: now) == nil)
@@ -299,11 +284,11 @@ struct WidgetTileLayoutTests {
     func `expired and unknown resets render nothing`() {
         let now = Date(timeIntervalSince1970: 1_800_000_000)
 
-        #expect(WidgetLaneCopy.resetText(
+        #expect(WidgetLaneCopy.reset(
             resetsAt: now.addingTimeInterval(-60),
             resetDescription: nil,
             now: now) == nil)
-        #expect(WidgetLaneCopy.resetText(resetsAt: nil, resetDescription: "   ", now: now) == nil)
+        #expect(WidgetLaneCopy.reset(resetsAt: nil, resetDescription: "   ", now: now) == nil)
     }
 
     // MARK: - Freshness

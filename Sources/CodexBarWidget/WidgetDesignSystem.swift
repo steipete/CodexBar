@@ -8,9 +8,9 @@ import WidgetKit
 enum WidgetLocalization {
     static let resourceBundle: Bundle = {
         #if SWIFT_PACKAGE
-        return .module
+        .module
         #else
-        return .main
+        .main
         #endif
     }()
 
@@ -53,11 +53,12 @@ func W(_ key: String, _ arguments: CVarArg...) -> String {
     {
         value = english.localizedString(forKey: key, value: nil, table: nil)
     }
+    guard !arguments.isEmpty else { return value }
     let language = bundle.bundleURL.deletingPathExtension().lastPathComponent
     let locale = bundle.bundleURL.pathExtension == "lproj"
         ? Locale(identifier: language == "ar" ? "ar@numbers=arab" : language)
         : Locale.current
-    return arguments.isEmpty ? value : String(format: value, locale: locale, arguments: arguments)
+    return String(format: value, locale: locale, arguments: arguments)
 }
 
 extension EnvironmentValues {
@@ -96,11 +97,7 @@ enum WidgetLayout {
 
 // MARK: - Provider monograms
 
-/// Two-character provider marks.
-///
-/// Widget tiles are far too narrow for provider display names — the previous chips wrapped
-/// mid-word on large and truncated to a single ambiguous glyph on small — so the switcher renders
-/// a fixed-width monogram that can never wrap or truncate.
+/// Two-character fallback for providers without a bundled mark.
 enum ProviderMonogram {
     /// Provider-specific by design: the widget-selectable providers get curated marks because a
     /// mechanical abbreviation collides (Codex/Copilot/Claude all start with "C"; Grok Build is GB).
@@ -136,8 +133,7 @@ enum ProviderMonogram {
         if words.count >= 2, let first = words[0].first, let second = words[1].first {
             return String([first, second]).uppercased()
         }
-        let letters = Array(words.first ?? "")
-        guard let first = letters.first else { return "?" }
+        guard let letters = words.first, let first = letters.first else { return "?" }
         return String([first, letters.dropFirst().first ?? first]).uppercased()
     }
 }
@@ -146,19 +142,15 @@ enum ProviderMonogram {
 
 struct ProviderMark: View {
     let provider: UsageProvider
-    let isSelected: Bool
-    var size: CGFloat = WidgetLayout.markSizeRegular
+    let size: CGFloat
 
     @Environment(\.widgetRenderingMode) private var renderingMode
     @Environment(\.widgetRenderingModeOverride) private var renderingModeOverride
 
     var body: some View {
         let mode = self.renderingModeOverride ?? self.renderingMode
-        let style = ProviderMarkStyle.resolve(
-            renderingMode: mode,
-            provider: self.provider,
-            isSelected: self.isSelected)
-        let image = WidgetProviderMarkAsset.image(for: self.provider, fullColor: mode == .fullColor && self.isSelected)
+        let style = ProviderMarkStyle.resolve(renderingMode: mode, provider: self.provider)
+        let image = WidgetProviderMarkAsset.image(for: self.provider, fullColor: mode == .fullColor)
         ZStack {
             RoundedRectangle(cornerRadius: self.size * 0.28, style: .continuous)
                 .fill(style.background)
@@ -183,7 +175,7 @@ struct ProviderMark: View {
         }
         .frame(width: self.size, height: self.size)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(Text(ProviderMarkLabel.text(for: self.provider, isSelected: self.isSelected)))
+        .accessibilityLabel(Text(ProviderMarkLabel.text(for: self.provider)))
     }
 }
 
@@ -237,37 +229,28 @@ struct ProviderMarkStyle {
     /// In full colour the brand tint only washes the plate; it never carries the glyph's contrast. The
     /// glyph is the curated full-colour mark or the template mark in ink, so a pale tint (Gemini) or a
     /// mid tone (Codex) cannot leave a low-contrast logo.
-    static func resolve(
-        renderingMode: WidgetRenderingMode,
-        provider: UsageProvider,
-        isSelected: Bool) -> ProviderMarkStyle
-    {
-        guard renderingMode == .fullColor else {
-            return ProviderMarkStyle(
-                foreground: isSelected ? .primary : .primary.opacity(0.7),
-                background: .primary.opacity(isSelected ? 0.22 : 0.1))
-        }
-        guard isSelected else {
-            return ProviderMarkStyle(
-                foreground: .primary.opacity(0.62),
-                background: .primary.opacity(0.08))
-        }
-        return ProviderMarkStyle(
+    static func resolve(renderingMode: WidgetRenderingMode, provider: UsageProvider) -> ProviderMarkStyle {
+        ProviderMarkStyle(
             foreground: .primary,
-            background: WidgetColors.color(for: provider.instanceID).opacity(0.16))
+            background: renderingMode == .fullColor
+                ? WidgetColors.color(for: provider.instanceID).opacity(0.16)
+                : .primary.opacity(0.22))
     }
 }
 
 enum ProviderTitle {
-    static func text(for provider: UsageProvider, size _: WidgetTileSize) -> String {
+    static func text(for provider: UsageProvider) -> String {
         ProviderDefaults.metadata[provider]?.displayName ?? provider.rawValue.capitalized
+    }
+
+    static func text(forInstance instance: ProviderInstanceID) -> String {
+        instance.firstPartyProvider.map(self.text(for:)) ?? instance.rawValue.capitalized
     }
 }
 
 enum ProviderMarkLabel {
-    static func text(for provider: UsageProvider, isSelected: Bool) -> String {
-        let name = ProviderDefaults.metadata[provider]?.displayName ?? provider.rawValue.capitalized
-        return isSelected ? W("%@, selected", name) : name
+    static func text(for provider: UsageProvider) -> String {
+        W("%@, selected", ProviderTitle.text(for: provider))
     }
 }
 
@@ -351,11 +334,7 @@ enum QuotaSeverity {
     }
 }
 
-/// The tile's headline: one large figure, what it measures, and when it frees up.
-///
-/// Tiles lead with the *binding* quota — the lane with the least left — because that is the number
-/// that decides whether the user can keep working. The old tiles gave every lane identical weight,
-/// so a lane at 3% and a lane at 97% looked equally routine.
+/// The tile headline can show a quota, a balance, or a cost.
 struct HeroBlock: View {
     let value: String
     var caption: Text?
@@ -511,9 +490,9 @@ struct TileHeader: View {
         VStack(alignment: .leading, spacing: 3) {
             HStack(spacing: 7) {
                 if let provider = self.provider.firstPartyProvider {
-                    ProviderMark(provider: provider, isSelected: true, size: WidgetLayout.markSizeSmall)
+                    ProviderMark(provider: provider, size: WidgetLayout.markSizeSmall)
                 }
-                Text(self.displayName)
+                Text(ProviderTitle.text(forInstance: self.provider))
                     .font(.subheadline.weight(.semibold))
                     .lineLimit(2)
                     .minimumScaleFactor(0.85)
@@ -527,13 +506,6 @@ struct TileHeader: View {
                 FreshnessLabel(updatedAt: self.updatedAt)
             }
         }
-    }
-
-    private var displayName: String {
-        guard let provider = self.provider.firstPartyProvider else {
-            return self.provider.rawValue.capitalized
-        }
-        return ProviderTitle.text(for: provider, size: self.size)
     }
 }
 
