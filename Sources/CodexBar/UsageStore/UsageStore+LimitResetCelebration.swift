@@ -464,28 +464,26 @@ extension UsageStore {
     private nonisolated static func limitResetBoundaryAllowsPost(
         input: LimitResetDetectorTransitionInput) -> Bool
     {
+        let previous = input.previousState?.resetBoundary
+        let current = input.observation.resetBoundary
         if input.seriesName == .session {
-            return self.limitResetBoundaryAdvanced(
-                previous: input.previousState?.resetBoundary,
-                current: input.observation.resetBoundary)
+            return self.limitResetBoundaryAdvanced(previous: previous, current: current)
         }
-        if input.provider == .codex, input.seriesName == .weekly {
-            return self.limitResetBoundaryAdvanced(
-                previous: input.previousState?.resetBoundary,
-                current: input.observation.resetBoundary,
-                requiresPreviousBoundary: true)
+        guard input.seriesName == .weekly else { return true }
+        if input.provider == .codex {
+            return self.limitResetBoundaryAdvanced(previous: previous, current: current, requiresPreviousBoundary: true)
         }
-        if input.provider == .grok, input.seriesName == .weekly {
-            guard let previousBoundary = input.previousState?.resetBoundary,
-                  let currentBoundary = input.observation.resetBoundary,
-                  input.observation.observedAt >= previousBoundary,
-                  currentBoundary > previousBoundary
-            else { return false }
-            return !self.codexWeeklyResetCandidateBoundaryMatches(
-                input.previousState?.lastPostedResetBoundary,
-                currentBoundary)
+        // Antigravity can omit reset times entirely. Once known, a missing or early sample cannot prove a rollover.
+        if input.provider == .antigravity {
+            if previous == nil, current == nil { return true }
+            guard let current, current > input.observation.observedAt else { return false }
+        } else if input.provider != .grok {
+            return true
         }
-        return true
+        guard let previous, let current, input.observation.observedAt >= previous, current > previous else {
+            return false
+        }
+        return !self.codexWeeklyResetCandidateBoundaryMatches(input.previousState?.lastPostedResetBoundary, current)
     }
 
     private nonisolated static func limitResetPlanIdentifier(_ snapshot: UsageSnapshot) -> String? {
