@@ -109,6 +109,10 @@ as credits, without inferred quota windows or dollar conversions.
 [Meshy](meshy.md) reads spendable account or shared team credits with one fixed-origin bearer request.
 It displays the total balance without inferring a quota or reset.
 
+[Google AI Ultra](googleaiultra.md) reads the monthly allowance that coding agents share on a Google AI plan with one
+fixed-origin bearer request. The host supplies the access token Hermes Agent stored; renewing it stays with Hermes
+Agent.
+
 [TrustedRouter](trustedrouter.md) reads the current API key's microdollar limit and spend with one fixed-origin
 bearer request. Remaining is the API's reservation-aware amount, without inferred reset dates.
 

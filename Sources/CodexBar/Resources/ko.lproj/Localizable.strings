@@ -2628,6 +2628,14 @@
 "Higgsfield is rate limiting requests. Try again later." = "Higgsfield가 요청 빈도를 제한하고 있습니다. 나중에 다시 시도하세요.";
 "Higgsfield request failed. Try refreshing later." = "Higgsfield 요청에 실패했습니다. 나중에 다시 새로 고침하세요.";
 "Higgsfield returned an unrecognized response. Update CodexBar and try again." = "Higgsfield가 알 수 없는 응답을 반환했습니다. CodexBar를 업데이트하고 다시 시도하세요.";
+"Google AI Ultra" = "Google AI Ultra";
+"Show Google AI Ultra usage" = "Google AI Ultra 사용량 표시";
+"Monthly allowance" = "월간 한도";
+"Google AI Ultra cost summary is not available." = "Google AI Ultra 비용 요약을 사용할 수 없습니다.";
+"Sign in with Hermes Agent" = "Hermes Agent로 로그인";
+"Open Google's guide" = "Google 가이드 열기";
+"Sign in with Hermes Agent…" = "Hermes Agent로 로그인…";
+"Sign in again with Hermes Agent…" = "Hermes Agent로 다시 로그인…";
 "cache_savings_title" = "API 정가 기준 캐시 절감액";
 "cache_savings_help" = "동일한 프롬프트를 일반 입력으로 API 정가에 따라 청구했을 때의 추정치이며 구독 요금과는 별개입니다. 캐시 쓰기 기간을 모르면 1시간 요금을 적용합니다. 가격이 없거나 API 가격 대상이 아닌 요청은 제외합니다.";
 "cache_savings_ratio" = "절감액 / 동일 요청의 API 추정 비용: %@배.";

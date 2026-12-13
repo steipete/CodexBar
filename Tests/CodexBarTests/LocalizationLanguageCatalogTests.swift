@@ -748,6 +748,7 @@ struct LocalizationLanguageCatalogTests {
             "Gemini app",
             "GitHub",
             "GitHub cookies",
+            "Google AI Ultra",
             "Google Developer Program",
             "Google OAuth",
             "Grok Build",

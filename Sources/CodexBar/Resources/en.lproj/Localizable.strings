@@ -2669,6 +2669,14 @@
 "Higgsfield is rate limiting requests. Try again later." = "Higgsfield is rate limiting requests. Try again later.";
 "Higgsfield request failed. Try refreshing later." = "Higgsfield request failed. Try refreshing later.";
 "Higgsfield returned an unrecognized response. Update CodexBar and try again." = "Higgsfield returned an unrecognized response. Update CodexBar and try again.";
+"Google AI Ultra" = "Google AI Ultra";
+"Show Google AI Ultra usage" = "Show Google AI Ultra usage";
+"Monthly allowance" = "Monthly allowance";
+"Google AI Ultra cost summary is not available." = "Google AI Ultra cost summary is not available.";
+"Sign in with Hermes Agent" = "Sign in with Hermes Agent";
+"Open Google's guide" = "Open Google's guide";
+"Sign in with Hermes Agent…" = "Sign in with Hermes Agent…";
+"Sign in again with Hermes Agent…" = "Sign in again with Hermes Agent…";
 "cache_savings_title" = "Cache savings at API list prices";
 "cache_savings_help" = "Estimate for the same prompts billed as plain input at API list prices, separate from subscription charges. Unknown cache-write durations use the one-hour rate. Unpriced and non-API-priced requests are excluded.";
 "cache_savings_ratio" = "Savings / matching API-priced cost: %@×.";

@@ -2663,6 +2663,14 @@
 "Higgsfield is rate limiting requests. Try again later." = "Higgsfield ogranicza częstotliwość żądań. Spróbuj ponownie później.";
 "Higgsfield request failed. Try refreshing later." = "Żądanie Higgsfield nie powiodło się. Spróbuj odświeżyć później.";
 "Higgsfield returned an unrecognized response. Update CodexBar and try again." = "Higgsfield zwrócił nierozpoznaną odpowiedź. Zaktualizuj CodexBar i spróbuj ponownie.";
+"Google AI Ultra" = "Google AI Ultra";
+"Show Google AI Ultra usage" = "Pokaż użycie Google AI Ultra";
+"Monthly allowance" = "Limit miesięczny";
+"Google AI Ultra cost summary is not available." = "Podsumowanie kosztów Google AI Ultra jest niedostępne.";
+"Sign in with Hermes Agent" = "Zaloguj się przez Hermes Agent";
+"Open Google's guide" = "Otwórz przewodnik Google";
+"Sign in with Hermes Agent…" = "Zaloguj się przez Hermes Agent…";
+"Sign in again with Hermes Agent…" = "Zaloguj się ponownie przez Hermes Agent…";
 "cache_savings_title" = "Oszczędność pamięci podręcznej według cennika API";
 "cache_savings_help" = "Szacunek dla tych samych promptów rozliczanych jako zwykłe wejście według cennika API, niezależnie od abonamentu. Nieznany czas zapisu oznacza stawkę godzinną. Żądania bez ceny lub bez ceny API są pomijane.";
 "cache_savings_ratio" = "Oszczędność / koszt API tych samych żądań: %@×.";

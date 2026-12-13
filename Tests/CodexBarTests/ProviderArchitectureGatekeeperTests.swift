@@ -136,6 +136,7 @@ struct ProviderArchitectureGatekeeperTests {
             .jetbrains: "JetBrains",
             .moonshot: "Moonshot",
             .nous: "Nous",
+            .googleaiultra: "AI Ultra",
         ]
         for descriptor in ProviderDescriptorRegistry.all {
             let expected = overrides[descriptor.id] ?? descriptor.metadata.displayName
@@ -156,9 +157,9 @@ struct ProviderArchitectureGatekeeperTests {
             Self.hash(descriptor.branding.burnDownWidgetColor, into: &burnDownFingerprint)
         }
 
-        // Higgsfield extends the audited palette without changing existing provider colors.
-        #expect(widgetFingerprint == 14_146_744_489_085_393_379)
-        #expect(burnDownFingerprint == 4_629_965_790_757_782_061)
+        // Higgsfield and Google AI Ultra extend the audited palette without changing existing provider colors.
+        #expect(widgetFingerprint == 10_699_652_111_102_531_234)
+        #expect(burnDownFingerprint == 17_470_765_375_180_903_474)
     }
 
     @Test
