@@ -16,6 +16,8 @@
 - Performance: refresh weekly quota totals for large local histories with about 25% less CPU by reusing ordered usage events instead of copying and re-sorting them (#5500).
 - Performance: skip idle store updates when account lists, storage tracking or usage history have nothing to change, and simplify refresh decisions (#5494).
 - Spend dashboard: reuse the overview trend projection and group model rows once per provider when viewing provider details (#5492).
+- Performance: reuse decoded plugin approvals while the approvals file is unchanged, cutting approval-check CPU during plugin refreshes (#5518).
+- Performance: resolve each running process's executable name once when scanning for agent sessions and Pi history (#5519).
 
 ### Fixed
 
@@ -29,6 +31,16 @@
 - Menu bar: stop drawing a percentage meter under balance-only providers in the switcher (#5471, #5451). Thanks @WiFi1226!
 - Plugins: show correctly directed pace markers on plugin usage bars from their window and reset metadata (#5471, #5452). Thanks @bdamokos!
 - Plugins: release expired cached values when a plugin writes new keys, so plugins that rotate cache keys no longer keep old values alive for the life of their runtime (#5495).
+- Antigravity: celebrate a weekly reset only once per reset time, so repeated usage dips no longer replay confetti and notifications (#5507, #5497). Thanks @alexph-dev!
+- Antigravity: keep enabled Gemini allowances visible at 100% remaining while the statusLine source keeps its idle-family filtering (#5469, #5414). Thanks @zhulijin1991!
+- Costs: keep shorter rolling totals and charts on their selected billing days, preserving partial data and signed adjustments (#5469, #5419). Thanks @AmrMohamad!
+- Widgets: keep dense cost-history bars visible with adaptive spacing and peak-preserving grouping (#5469, #5419). Thanks @AmrMohamad!
+- Xiaomi MiMo: follow the console's move to mimo.mi.com for balance and Token Plan requests and scope imported session cookies to it; replace any manual cookie header with one from the new console (#5501, #5502). Thanks @LeoLin990405!
+- Doubao: show login guidance when an arkcli SSO session expires instead of a truncated error (#5504, #5503). Thanks @LeoLin990405!
+- MiniMax: read `GroupID` from browser storage and JWTs and ignore group names and flags (#5511, #5510). Thanks @LeoLin990405!
+- StepFun: the CLI now uses the saved password for login and keeps manual Oasis-Tokens separate (#5509, #5508). Thanks @LeoLin990405!
+- Alibaba Token Plan: show the regional Bailian login command when a Personal/Solo CLI session expires (#5506, #5505). Thanks @LeoLin990405!
+- Alibaba Coding Plan: keep mainland China and International browser sessions separate and ignore lookalike cookie domains (#5513, #5512). Thanks @LeoLin990405!
 
 ## 0.87.0 — 2026-12-12
 
