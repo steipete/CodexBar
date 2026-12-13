@@ -279,10 +279,8 @@ extension StatusItemController {
                 MenuBarLayoutRenderer.resolvedDisplayToken(
                     $0, data: data, conditionals: conditionals, outcomes: outcomes)
             }
-        let selections = Set(tokens.filter { absolute == nil || $0.resetIsAbsolute == absolute }
-            .compactMap(\.resetWindow))
-        return PercentWindow.allCases.filter(selections.contains).compactMap {
-            MenuBarLayoutRenderer.window($0, data: data)?.resetsAt
+        return tokens.filter { absolute == nil || $0.resetIsAbsolute == absolute }.compactMap {
+            MenuBarLayoutRenderer.resetWindow(for: $0, data: data)?.resetsAt
         }
     }
 
