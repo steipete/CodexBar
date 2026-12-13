@@ -3,7 +3,7 @@ import Foundation
 
 enum AlibabaTokenPlanCLIUsageError: LocalizedError, Sendable, Equatable {
     case unavailable
-    case authenticationRequired(consoleSite: String, supportsOAuth: Bool)
+    case authenticationRequired(AlibabaTokenPlanAPIRegion, oauth: Bool)
     case commandFailed
     case timedOut
     case invalidOutput
@@ -12,10 +12,9 @@ enum AlibabaTokenPlanCLIUsageError: LocalizedError, Sendable, Equatable {
         switch self {
         case .unavailable:
             "Bailian CLI 'bl' is not installed or not on PATH."
-        case let .authenticationRequired(consoleSite, supportsOAuth):
-            "Bailian CLI session is not logged in or has expired. " +
-                "Run 'bl auth login \(supportsOAuth ? "--oauth" : "--console")" +
-                "\(consoleSite == "international" ? " --console-site international" : "")' and try again."
+        case let .authenticationRequired(region, oauth):
+            "Sign in to Bailian with 'bl auth login \(oauth ? "--oauth" : "--console")" +
+                "\(region == .internationalPersonal ? " --console-site international" : "")' and try again."
         case .commandFailed:
             "Bailian CLI could not load Token Plan usage. Sign in with 'bl' and try again."
         case .timedOut:
@@ -250,16 +249,14 @@ enum AlibabaTokenPlanCLIUsageFetcher {
                 throw AlibabaTokenPlanCLIUsageError.timedOut
             case .binaryNotFound:
                 throw AlibabaTokenPlanCLIUsageError.unavailable
-            case let .nonZeroExit(code, stderr):
-                if region.usesPersonalTokenPlanAPI,
-                   let match = Self.personalConsoleAuthenticationMatch(exitCode: code, stderr: stderr)
-                {
-                    throw AlibabaTokenPlanCLIUsageError.authenticationRequired(
-                        consoleSite: region.cliConsoleSite,
-                        supportsOAuth: match.supportsOAuth)
-                }
-                throw AlibabaTokenPlanCLIUsageError.commandFailed
-            case .launchFailed, .outputTooLarge:
+            case let .nonZeroExit(3, stderr) where region.usesPersonalTokenPlanAPI:
+                guard let json = try? JSONSerialization.jsonObject(with: Data(stderr.utf8)) as? [String: Any],
+                      let detail = json["error"] as? [String: Any], detail["code"] as? Int == 3,
+                      let hint = detail["hint"] as? String,
+                      hint.contains("bl auth login --oauth") || hint.contains("bl auth login --console")
+                else { throw AlibabaTokenPlanCLIUsageError.commandFailed }
+                throw AlibabaTokenPlanCLIUsageError.authenticationRequired(region, oauth: hint.contains("--oauth"))
+            case .launchFailed, .outputTooLarge, .nonZeroExit:
                 throw AlibabaTokenPlanCLIUsageError.commandFailed
             }
         } catch let error as CancellationError {
@@ -267,51 +264,6 @@ enum AlibabaTokenPlanCLIUsageFetcher {
         } catch {
             throw AlibabaTokenPlanCLIUsageError.commandFailed
         }
-    }
-
-    private struct CLIErrorEnvelope: Decodable {
-        struct Detail: Decodable {
-            let code: Int?
-            let message: String?
-            let hint: String?
-        }
-
-        let error: Detail?
-    }
-
-    struct PersonalConsoleAuthMatch: Equatable, Sendable {
-        let supportsOAuth: Bool
-    }
-
-    static func personalConsoleAuthenticationMatch(exitCode: Int32, stderr: String) -> PersonalConsoleAuthMatch? {
-        let trimmed = stderr.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { return nil }
-
-        if let data = trimmed.data(using: .utf8),
-           let envelope = try? JSONDecoder().decode(CLIErrorEnvelope.self, from: data),
-           let detail = envelope.error
-        {
-            // Respect structured error codes: only code 3 represents CLI authentication failure.
-            // Do not let generic wording in non-auth errors (e.g. code 1 subscription expiry)
-            // misclassify as a console login error.
-            guard detail.code == 3 else { return nil }
-            let hint = (detail.hint ?? "").lowercased()
-            return PersonalConsoleAuthMatch(supportsOAuth: hint.contains("--oauth"))
-        }
-
-        let normalized = trimmed.lowercased()
-        let consoleAuthMarkers = [
-            "console session is not logged in",
-            "no console access token",
-            "bl auth login --oauth",
-            "bl auth login --console",
-        ]
-        guard consoleAuthMarkers.contains(where: normalized.contains)
-            || (exitCode == 3 && normalized.contains("bl auth login"))
-        else {
-            return nil
-        }
-        return PersonalConsoleAuthMatch(supportsOAuth: normalized.contains("--oauth"))
     }
 
     private static func fetchTeam(
