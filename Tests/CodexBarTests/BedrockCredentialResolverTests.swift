@@ -22,7 +22,7 @@ struct BedrockCredentialResolverTests {
 
     /// Fake AWS CLI runner: returns exported credentials and a profile region.
     private func profileProvider(region: String = "ap-southeast-2") -> BedrockProfileCredentialProvider {
-        BedrockProfileCredentialProvider(awsBinaryPath: "/usr/bin/aws") { arguments, _ in
+        BedrockProfileCredentialProvider { arguments, _ in
             if arguments.contains("export-credentials") {
                 return SubprocessResult(stdout: Self.credentialsJSON, stderr: "")
             }
@@ -108,7 +108,7 @@ struct BedrockCredentialResolverTests {
             environment: env,
             resolveAWSBinary: { _ in "/usr/bin/aws" },
             makeProvider: { _ in
-                BedrockProfileCredentialProvider(awsBinaryPath: "/usr/bin/aws") { arguments, environment in
+                BedrockProfileCredentialProvider { arguments, environment in
                     captured.record(environment)
                     if arguments.contains("export-credentials") {
                         return SubprocessResult(stdout: Self.credentialsJSON, stderr: "")
