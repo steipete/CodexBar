@@ -103,27 +103,21 @@ enum AntigravityLocalReader {
     static func pricingBaseModelID(for model: String) -> String? {
         let lowered = model.lowercased()
         if let alias = self.pricingModelAliases[lowered] { return alias }
-        let suffixes = lowered.hasPrefix("claude-")
-            ? self.routingVariantSuffixes + self.claudeEffortSuffixes
-            : self.routingVariantSuffixes
-        guard let suffix = suffixes.first(where: lowered.hasSuffix) else { return nil }
+        guard let suffix = self.routingVariantSuffixes.first(where: lowered.hasSuffix) else { return nil }
         let base = String(model.dropLast(suffix.count))
         return base.isEmpty ? nil : self.pricingModelAliases[base.lowercased()] ?? base
     }
 
     private static let routingVariantSuffixes = ["-tiered", "-low", "-thinking"]
 
-    /// Antigravity records Claude turns with the effort level appended (`claude-opus-5-5-high`).
-    /// Anthropic publishes one price per Claude model; effort changes how many tokens a turn
-    /// spends, not the per-token rate. Other vendors' effort tiers stay unpriced until a public
-    /// price source covers them.
-    private static let claudeEffortSuffixes = ["-medium", "-high", "-xhigh", "-max"]
-
     /// Gemini 3.1 Pro is catalogued only as `gemini-3.1-pro-preview`. Antigravity records it under
     /// its product aliases and effort tiers; ccusage's Antigravity adapter maps the same IDs.
     /// Antigravity also records safety-routed Gemini 3.7 Flash turns under `gemini-3.7-flash-safety-le`
     /// while the usage record's model enum ID matches ordinary `gemini-3.7-flash` turns.
     private static let pricingModelAliases = [
+        "claude-sonnet-5-5-medium": "claude-sonnet-5-5",
+        "claude-sonnet-5-5-high": "claude-sonnet-5-5",
+        "claude-opus-5-5-high": "claude-opus-5-5",
         "gemini-pro-default": "gemini-3.1-pro-preview",
         "gemini-pro-agent": "gemini-3.1-pro-preview",
         "gemini-3.1-pro": "gemini-3.1-pro-preview",
