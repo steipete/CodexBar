@@ -202,25 +202,56 @@ extension ClaudeStatusProbe {
     // MARK: - Parsing helpers
 
     private static func cleanCapture(_ text: String) -> String {
-        // Keep the heading to classify insights-only reports, but exclude tool names and usage-share percentages.
-        let rendered = ClaudeCLIScreen.render(text, preservePlainReports: true)
+        self.withoutInsights(ClaudeCLIScreen.render(text, preservePlainReports: true))
+    }
+
+    /// Keep the heading to classify insights-only reports, but exclude tool names and usage-share percentages.
+    private static func withoutInsights(_ rendered: String) -> String {
         guard let insights = rendered.range(of: self.usageInsightsMarker, options: .caseInsensitive)
         else { return rendered }
         return String(rendered[..<insights.upperBound])
     }
 
-    private struct LabelSearchContext {
-        let lines: [String]
-        let normalizedLines: [String]
+    private struct LabelLine {
+        private static let weekly = try? NSRegularExpression(
+            pattern: #"current\s*week\s*\(([^)]+)\)"#,
+            options: [.caseInsensitive])
 
-        init(text: String) {
-            self.lines = text.components(separatedBy: .newlines)
-            self.normalizedLines = self.lines.map { ClaudeStatusProbe.normalizedForLabelSearch($0) }
+        let text: String
+        let normalized: String
+        let model: String?
+        let normalizedModel: String?
+
+        init(_ text: String) {
+            self.text = text
+            self.normalized = ClaudeStatusProbe.normalizedForLabelSearch(text)
+            if let match = Self.weekly?.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)),
+               let range = Range(match.range(at: 1), in: text)
+            {
+                self.model = String(text[range]).trimmingCharacters(in: .whitespacesAndNewlines)
+            } else {
+                self.model = nil
+            }
+            self.normalizedModel = self.model.map(ClaudeStatusProbe.normalizedForLabelSearch)
+        }
+
+        func matches(_ label: Self, fuzzy: Bool = false) -> Bool {
+            guard let expected = label.normalizedModel else { return self.normalized.contains(label.normalized) }
+            guard let actual = self.normalizedModel else { return false }
+            if fuzzy {
+                return ClaudeStatusProbe.isAllModelsWeeklyModel(actual)
+            }
+            return actual == expected
+        }
+
+        func startsAnotherWindow(than label: Self, fuzzy: Bool = false) -> Bool {
+            self.normalized.hasPrefix("current") && !self.matches(label, fuzzy: fuzzy)
         }
     }
 
     public static func parse(text: String, statusText: String? = nil) throws -> ClaudeStatusSnapshot {
-        let clean = Self.cleanCapture(text)
+        let rendered = ClaudeCLIScreen.render(text, preservePlainReports: true)
+        let clean = Self.withoutInsights(rendered)
         let statusClean = statusText.map(Self.cleanCapture)
         guard !clean.isEmpty else { throw ClaudeStatusProbeError.timedOut }
 
@@ -247,48 +278,40 @@ extension ClaudeStatusProbe {
 
         // Ignore startup fragments, including the status line's context meter, before the latest usage panel.
         let usagePanelText = latestUsagePanel ?? clean
-        let labelContext = LabelSearchContext(text: usagePanelText)
+        let labelContext = usagePanelText.components(separatedBy: .newlines).map(LabelLine.init)
 
-        var sessionPct = self.extractPercent(labelSubstring: "Current session", context: labelContext)
-        let weeklyPct = self.extractPercent(labelSubstring: "Current week (all models)", context: labelContext)
-        let opusLabels = [
-            "Current week (Opus)",
-            "Current week (Sonnet only)",
-            "Current week (Sonnet)",
-        ]
-        let opusPct = self.extractPercent(labelSubstrings: opusLabels, context: labelContext)
+        let session = LabelLine("Current session")
+        let weekly = LabelLine("Current week (all models)")
+        let opusLabels = ["Current week (Opus)", "Current week (Sonnet only)", "Current week (Sonnet)"]
+            .map(LabelLine.init)
 
-        // Fallback: order-based percent scraping when labels are present but the surrounding layout moved.
-        // Only apply the fallback when the corresponding label exists in the rendered panel; enterprise accounts
-        // may omit the weekly panel entirely, and we should treat that as "unavailable" rather than guessing.
-        let weeklyModels = Set(labelContext.lines.compactMap(self.weeklyModelName).map(self.normalizedForLabelSearch))
-        let hasAllModelsWeeklyLabel = weeklyModels.contains(where: self.isAllModelsWeeklyModel)
-        let opusModels = Set(opusLabels.compactMap(self.weeklyModelName).map(self.normalizedForLabelSearch))
-        let hasOpusLabel = !weeklyModels.isDisjoint(with: opusModels)
+        func percent(_ label: LabelLine) -> Int? {
+            Self.extractValue(label, context: labelContext, lineLimit: 12, extract: Self.percentFromLine)
+        }
+        func reset(_ label: LabelLine) -> String? {
+            Self.extractValue(label, context: labelContext, lineLimit: 14, extract: Self.resetFromLine)
+        }
+        var sessionPct = percent(session)
+        let weeklyPct = percent(weekly)
+        let opusPct = opusLabels.lazy.compactMap(percent).first
 
         // Without a session row, the first percentage belongs to a weekly window. A near-complete
         // Current session label still allows recovery from a garbled TUI row ("Curretsession").
-        let hasSessionLabel = labelContext.normalizedLines.contains { self.editDistance($0, "currentsession") <= 1 }
-        if sessionPct == nil, hasSessionLabel {
-            sessionPct = self.allPercents(usagePanelText).first
+        if sessionPct == nil,
+           labelContext.contains(where: { self.editDistance($0.normalized, "currentsession") <= 1 })
+        {
+            sessionPct = self.firstPercent(usagePanelText)
         }
 
         let identity = Self.extractIdentity(usageText: clean, statusText: statusClean)
 
-        let sessionReset = self.extractReset(labelSubstring: "Current session", context: labelContext)
-        let weeklyReset = hasAllModelsWeeklyLabel
-            ? self.extractReset(labelSubstring: "Current week (all models)", context: labelContext)
-            : nil
-        let opusReset = hasOpusLabel
-            ? self.extractReset(labelSubstrings: opusLabels, context: labelContext)
-            : nil
-        let scopedWeeklyUsages = self.extractScopedWeeklyUsages(context: labelContext)
-        let extraRateWindows = self.extraRateWindows(
-            fromScopedWeeklyUsages: scopedWeeklyUsages,
-            fallbackResetDescription: weeklyReset)
+        let sessionReset = reset(session)
+        let weeklyReset = reset(weekly)
+        let opusReset = opusLabels.lazy.compactMap(reset).first
+        let extraRateWindows = self.extraRateWindows(context: labelContext, fallbackResetDescription: weeklyReset)
 
-        let rendered = ClaudeCLIScreen.render(text, preservePlainReports: true)
-        let providerCost = ClaudeCLISpendCapParser.parse(Self.trimToLatestUsagePanel(rendered) ?? rendered)
+        let spendPanel = clean == rendered ? usagePanelText : Self.trimToLatestUsagePanel(rendered) ?? rendered
+        let providerCost = ClaudeCLISpendCapParser.parse(spendPanel)
         guard sessionPct != nil || weeklyPct != nil || opusPct != nil || !extraRateWindows.isEmpty
             || providerCost != nil
         else {
@@ -380,41 +403,20 @@ extension ClaudeStatusProbe {
         return self.isBinaryAvailable(resolved)
     }
 
-    private static func extractPercent(labelSubstring: String, context: LabelSearchContext) -> Int? {
-        self.extractValue(
-            labelSubstring: labelSubstring,
-            context: context,
-            lineLimit: 12,
-            extract: self.percentFromLine)
-    }
-
     /// Prefer exact labels to garbled duplicates, and never scan past another quota's heading.
     private static func extractValue<Value>(
-        labelSubstring: String,
-        context: LabelSearchContext,
+        _ label: LabelLine,
+        context: [LabelLine],
         lineLimit: Int,
         extract: (String) -> Value?) -> Value?
     {
-        let label = self.normalizedForLabelSearch(labelSubstring)
-        for allowFuzzy in [false, true] {
-            for (index, line) in context.lines.enumerated() {
-                guard self.matchesLabel(
-                    line: line,
-                    normalizedLine: context.normalizedLines[index],
-                    labelSubstring: labelSubstring,
-                    normalizedLabel: label,
-                    allowFuzzy: allowFuzzy)
-                else { continue }
-                for candidate in context.lines.dropFirst(index).prefix(lineLimit) {
-                    if self.crossesLabelBoundary(
-                        line: candidate,
-                        labelSubstring: labelSubstring,
-                        normalizedLabel: label,
-                        allowFuzzy: allowFuzzy)
-                    {
-                        break
-                    }
-                    if let value = extract(candidate) { return value }
+        // Prefer an exact all-models heading before tolerating a garbled one such as "all modls".
+        let allowFuzzy = label.normalizedModel == "allmodels"
+        for fuzzy in allowFuzzy ? [false, true] : [false] {
+            for (index, line) in context.enumerated() where line.matches(label, fuzzy: fuzzy) {
+                for candidate in context.dropFirst(index).prefix(lineLimit) {
+                    if candidate.startsAnotherWindow(than: label, fuzzy: fuzzy) { break }
+                    if let value = extract(candidate.text) { return value }
                 }
             }
         }
@@ -432,41 +434,27 @@ extension ClaudeStatusProbe {
             || self.usageCaptureHasSubscriptionNotice(normalized)
     }
 
-    private static func extractPercent(labelSubstrings: [String], context: LabelSearchContext) -> Int? {
-        labelSubstrings.lazy.compactMap { self.extractPercent(labelSubstring: $0, context: context) }.first
-    }
-
     private struct ScopedWeeklyUsage {
         let modelName: String
         let percentLeft: Int
         let resetDescription: String?
     }
 
-    private static func extractScopedWeeklyUsages(context: LabelSearchContext) -> [ScopedWeeklyUsage] {
+    private static func extraRateWindows(context: [LabelLine], fallbackResetDescription: String?) -> [NamedRateWindow] {
         var usageIndexByModel: [String: Int] = [:]
         var usages: [ScopedWeeklyUsage] = []
-        for (index, line) in context.lines.enumerated() {
-            guard let modelName = self.weeklyModelName(from: line) else { continue }
-            let normalizedModel = self.normalizedForLabelSearch(modelName)
-            guard !normalizedModel.isEmpty, !self.isAllModelsWeeklyModel(normalizedModel) else { continue }
+        for (index, line) in context.enumerated() {
+            guard let modelName = line.model, let normalizedModel = line.normalizedModel,
+                  !normalizedModel.isEmpty, !self.isAllModelsWeeklyModel(normalizedModel),
+                  !["opus", "sonnet", "sonnetonly"].contains(normalizedModel) else { continue }
 
-            let window = context.lines.dropFirst(index).prefix(14)
             var percentLeft: Int?
             var resetDescription: String?
-            for candidate in window {
-                if self.crossesLabelBoundary(
-                    line: candidate,
-                    labelSubstring: line,
-                    normalizedLabel: self.normalizedForLabelSearch(line))
-                {
-                    break
-                }
-                if percentLeft == nil {
-                    percentLeft = self.percentFromLine(candidate)
-                }
-                if resetDescription == nil {
-                    resetDescription = self.resetFromLine(candidate)
-                }
+            for candidate in context.dropFirst(index).prefix(14) {
+                if candidate.startsAnotherWindow(than: line) { break }
+                percentLeft = percentLeft ?? self.percentFromLine(candidate.text)
+                resetDescription = resetDescription ?? self.resetFromLine(candidate.text)
+                if percentLeft != nil, resetDescription != nil { break }
             }
             guard let percentLeft else { continue }
             let usage = ScopedWeeklyUsage(
@@ -480,21 +468,9 @@ extension ClaudeStatusProbe {
                 usages.append(usage)
             }
         }
-        return usages
-    }
-
-    private static func extraRateWindows(
-        fromScopedWeeklyUsages usages: [ScopedWeeklyUsage],
-        fallbackResetDescription: String?) -> [NamedRateWindow]
-    {
-        usages.compactMap { usage in
+        return usages.map { usage in
             let normalizedModel = self.normalizedForLabelSearch(usage.modelName)
-            guard normalizedModel != "opus",
-                  normalizedModel != "sonnet",
-                  normalizedModel != "sonnetonly"
-            else { return nil }
-
-            let usedPercent = max(0, min(100, 100 - Double(usage.percentLeft)))
+            let usedPercent = 100 - Double(usage.percentLeft)
             let modelTitle = normalizedModel.hasSuffix("only")
                 ? usage.modelName
                 : "\(usage.modelName) only"
@@ -512,26 +488,19 @@ extension ClaudeStatusProbe {
         }
     }
 
-    private static func percentFromLine(_ line: String) -> Int? {
-        if self.isLikelyStatusContextLine(line) {
-            return nil
-        }
+    /// Allow optional Unicode whitespace before % to handle CLI formatting changes.
+    private static let percentPattern = try? NSRegularExpression(pattern: #"([0-9]{1,3}(?:\.[0-9]+)?)\p{Zs}*%"#)
 
-        // Allow optional Unicode whitespace before % to handle CLI formatting changes.
-        let pattern = #"([0-9]{1,3}(?:\.[0-9]+)?)\p{Zs}*%"#
-        guard let regex = try? NSRegularExpression(pattern: pattern, options: [.caseInsensitive]) else { return nil }
-        let range = NSRange(line.startIndex..<line.endIndex, in: line)
-        guard let match = regex.firstMatch(in: line, options: [], range: range),
-              match.numberOfRanges >= 2,
-              let valRange = Range(match.range(at: 1), in: line)
-        else { return nil }
-        let rawVal = Double(line[valRange]) ?? 0
-        let clamped = max(0, min(100, rawVal))
+    private static func percentFromLine(_ line: String) -> Int? {
+        guard !self.isLikelyStatusContextLine(line),
+              let match = self.percentPattern?.firstMatch(in: line, range: NSRange(line.startIndex..., in: line)),
+              let range = Range(match.range(at: 1), in: line) else { return nil }
+        let clamped = min(100, Double(line[range]) ?? 0)
         let lower = line.lowercased()
         let usedKeywords = ["used", "spent", "consumed"]
         let remainingKeywords = ["left", "remaining", "available"]
         if usedKeywords.contains(where: lower.contains) {
-            return Int(max(0, min(100, 100 - clamped)).rounded())
+            return Int((100 - clamped).rounded())
         }
         if remainingKeywords.contains(where: lower.contains) {
             return Int(clamped.rounded())
@@ -560,34 +529,20 @@ extension ClaudeStatusProbe {
             #"(?i)Account:\s+(\S+)"#,
             #"(?i)Email:\s+(\S+)"#,
         ]
-        let email = emailPatterns
-            .compactMap { self.extractFirst(pattern: $0, text: usageText) }
-            .first
-            ?? emailPatterns
-            .compactMap { self.extractFirst(pattern: $0, text: statusText ?? "") }
-            .first
-            ?? looseEmailPatterns
-            .compactMap { self.extractFirst(pattern: $0, text: usageText) }
-            .first
-            ?? looseEmailPatterns
-            .compactMap { self.extractFirst(pattern: $0, text: statusText ?? "") }
-            .first
-            ?? self.extractFirst(
-                pattern: #"(?i)[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}"#,
-                text: usageText)
-            ?? self.extractFirst(
-                pattern: #"(?i)[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}"#,
-                text: statusText ?? "")
+        func first(_ patterns: [String]) -> String? {
+            for text in [usageText, statusText ?? ""] {
+                for pattern in patterns {
+                    if let value = self.extractFirst(pattern: pattern, text: text) { return value }
+                }
+            }
+            return nil
+        }
+        let email = first(emailPatterns) ?? first(looseEmailPatterns)
         let orgPatterns = [
             #"(?i)Org:\s*(.+)"#,
             #"(?i)Organization:\s*(.+)"#,
         ]
-        let orgRaw = orgPatterns
-            .compactMap { self.extractFirst(pattern: $0, text: usageText) }
-            .first
-            ?? orgPatterns
-            .compactMap { self.extractFirst(pattern: $0, text: statusText ?? "") }
-            .first
+        let orgRaw = first(orgPatterns)
         let org: String? = {
             guard let orgText = orgRaw?.trimmingCharacters(in: .whitespacesAndNewlines), !orgText.isEmpty else {
                 return nil
@@ -638,18 +593,14 @@ extension ClaudeStatusProbe {
         }
         let compactFailureLine = failureLine.filter { !$0.isWhitespace }
         if failureLine.contains("rate_limit_error")
-            || failureLine.contains("rate limited")
             || compactFailureLine.contains("ratelimited")
         {
-            return "Claude CLI usage endpoint is rate limited right now. Please try again later."
+            return ClaudeCLIRateLimitGate.message
         }
         if self.isSubscriptionNoticeOnly(text: text) {
             return text.localizedCaseInsensitiveContains(self.usageInsightsMarker)
                 ? "Claude CLI /usage returned usage insights without quota data."
                 : self.subscriptionQuotaUnavailableDescription
-        }
-        if lower.contains("failed to load usage data") {
-            return "Claude CLI could not load usage data. Open the CLI and retry `/usage`."
         }
         if compact.contains("failedtoloadusagedata") {
             return "Claude CLI could not load usage data. Open the CLI and retry `/usage`."
@@ -700,7 +651,7 @@ extension ClaudeStatusProbe {
     private static func isUsageStillLoading(text: String) -> Bool {
         let normalized = Self.cleanCapture(text).lowercased().filter { !$0.isWhitespace }
         guard normalized.contains("loadingusage") else { return false }
-        return !self.usageCaptureHasQuotaValue(normalized) && self.allPercents(text).isEmpty
+        return !self.usageCaptureHasQuotaValue(normalized) && self.firstPercent(text) == nil
     }
 
     /// Returns true when the text contains only a subscription notice with no session/weekly quota data.
@@ -726,17 +677,17 @@ extension ClaudeStatusProbe {
     }
 
     /// Collect remaining percentages in the order they appear; used as a backup when labels move/rename.
-    private static func allPercents(_ text: String) -> [Int] {
+    private static func firstPercent(_ text: String) -> Int? {
         let lines = text.components(separatedBy: .newlines)
         let normalized = text.lowercased().filter { !$0.isWhitespace }
         let hasUsageWindows = normalized.contains("currentsession") || normalized.contains("currentweek")
         let hasUsagePercentKeywords = normalized.contains("used") || normalized.contains("left")
             || normalized.contains("remaining") || normalized.contains("available")
-        guard hasUsageWindows, hasUsagePercentKeywords else { return [] }
+        guard hasUsageWindows, hasUsagePercentKeywords else { return nil }
 
         // Keep this strict to avoid matching Claude's status-line context meter (e.g. "0%") as session usage when the
         // /usage panel is still rendering.
-        return lines.compactMap(self.percentFromLine)
+        return lines.lazy.compactMap(self.percentFromLine).first
     }
 
     /// Ignore earlier screen fragments when a Settings/Usage navigation header is present.
@@ -760,56 +711,6 @@ extension ClaudeStatusProbe {
             if isUsagePanel { return panel }
         }
         return nil
-    }
-
-    private static func extractReset(labelSubstring: String, context: LabelSearchContext) -> String? {
-        self.extractValue(labelSubstring: labelSubstring, context: context, lineLimit: 14, extract: self.resetFromLine)
-    }
-
-    private static func matchesLabel(
-        line: String,
-        normalizedLine: String,
-        labelSubstring: String,
-        normalizedLabel: String,
-        allowFuzzy: Bool = false) -> Bool
-    {
-        guard let expectedModel = self.weeklyModelName(from: labelSubstring) else {
-            return normalizedLine.contains(normalizedLabel)
-        }
-        guard let actualModel = self.weeklyModelName(from: line) else { return false }
-        let expectedNormalized = self.normalizedForLabelSearch(expectedModel)
-        let actualNormalized = self.normalizedForLabelSearch(actualModel)
-        // When looking up the all-models weekly bucket, tolerate garbled TUI captures ("all modls")
-        // so the Weekly percent/reset are still recovered even if the clean copy never survived. The
-        // fuzzy match is opt-in so callers can prefer an exact copy before accepting a corrupted one.
-        if allowFuzzy, self.isAllModelsWeeklyModel(expectedNormalized) {
-            return self.isAllModelsWeeklyModel(actualNormalized)
-        }
-        return actualNormalized == expectedNormalized
-    }
-
-    private static func crossesLabelBoundary(
-        line: String,
-        labelSubstring: String,
-        normalizedLabel: String,
-        allowFuzzy: Bool = false) -> Bool
-    {
-        let normalizedLine = self.normalizedForLabelSearch(line)
-        guard normalizedLine.hasPrefix("current") else { return false }
-        guard let expectedModel = self.weeklyModelName(from: labelSubstring) else {
-            return !normalizedLine.contains(normalizedLabel)
-        }
-        guard let actualModel = self.weeklyModelName(from: line) else { return true }
-        let expectedNormalized = self.normalizedForLabelSearch(expectedModel)
-        let actualNormalized = self.normalizedForLabelSearch(actualModel)
-        if allowFuzzy, self.isAllModelsWeeklyModel(expectedNormalized) {
-            return !self.isAllModelsWeeklyModel(actualNormalized)
-        }
-        return actualNormalized != expectedNormalized
-    }
-
-    private static func weeklyModelName(from line: String) -> String? {
-        self.extractFirst(pattern: #"current\s*week\s*\(([^)]+)\)"#, text: line)
     }
 
     /// Stable `usage.details` row ID carrying the CLI's unavailable per-model breakdown notice.
@@ -857,15 +758,6 @@ extension ClaudeStatusProbe {
             }
         }
         return row[b.count]
-    }
-
-    private static func extractReset(labelSubstrings: [String], context: LabelSearchContext) -> String? {
-        for label in labelSubstrings {
-            if let value = self.extractReset(labelSubstring: label, context: context) {
-                return value
-            }
-        }
-        return nil
     }
 
     private static func resetFromLine(_ line: String) -> String? {
@@ -1183,22 +1075,12 @@ extension ClaudeStatusProbe {
         // \s spans newlines, which let "…use Claude" bridge into the /usage panel's "d → today" hint and
         // produced a bogus "Dtoday" plan label after ANSI stripping glued the lines together.
         let planPattern = #"(?i)(claude[ \t]+[a-z0-9][a-z0-9 \t._-]{0,24})"#
-        var candidates: [String] = []
-        if let regex = try? NSRegularExpression(pattern: planPattern, options: []) {
-            let nsrange = NSRange(text.startIndex..<text.endIndex, in: text)
-            regex.enumerateMatches(in: text, options: [], range: nsrange) { match, _, _ in
-                guard let match,
-                      match.numberOfRanges >= 2,
-                      let r = Range(match.range(at: 1), in: text) else { return }
-                let cleaned = UsageFormatter.cleanPlanName(String(text[r]))
-                candidates.append(ClaudePlan.cliCompatibilityLoginMethod(cleaned) ?? cleaned)
-            }
-        }
-        if let plan = candidates.first(where: { cand in
-            let lower = cand.lowercased()
-            return !lower.contains("code v") && !lower.contains("code version") && !lower.contains("code")
-        }) {
-            return plan
+        guard let regex = try? NSRegularExpression(pattern: planPattern) else { return nil }
+        for match in regex.matches(in: text, range: NSRange(text.startIndex..., in: text)) {
+            guard let range = Range(match.range, in: text) else { continue }
+            let cleaned = UsageFormatter.cleanPlanName(String(text[range]))
+            let plan = ClaudePlan.cliCompatibilityLoginMethod(cleaned) ?? cleaned
+            if !plan.lowercased().contains("code") { return plan }
         }
         return nil
     }
@@ -1253,22 +1135,13 @@ extension ClaudeStatusProbe {
 
     private static func extractUsageErrorJSON(text: String) -> String? {
         let pattern = #"Failed\s*to\s*load\s*usage\s*data:\s*(\{.*\})"#
-        guard let regex = try? NSRegularExpression(pattern: pattern, options: [.dotMatchesLineSeparators]) else {
-            return nil
-        }
-        let range = NSRange(text.startIndex..<text.endIndex, in: text)
-        guard let match = regex.firstMatch(in: text, options: [], range: range),
-              match.numberOfRanges >= 2,
-              let jsonRange = Range(match.range(at: 1), in: text)
-        else {
-            return nil
-        }
-
-        let jsonString = String(text[jsonRange])
+        guard let jsonString = TextParsing.firstCapture(
+            pattern: pattern,
+            text: text,
+            options: [.dotMatchesLineSeparators])
+        else { return nil }
         let compactJSON = jsonString.replacingOccurrences(of: "\r", with: "").replacingOccurrences(of: "\n", with: "")
-        let data = (compactJSON.isEmpty ? jsonString : compactJSON).data(using: .utf8)
-        guard let data,
-              let payload = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+        guard let payload = try? JSONSerialization.jsonObject(with: Data(compactJSON.utf8)) as? [String: Any],
               let error = payload["error"] as? [String: Any]
         else {
             return nil
@@ -1280,7 +1153,7 @@ extension ClaudeStatusProbe {
         let type = (error["type"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
 
         if type == "rate_limit_error" {
-            return "Claude CLI usage endpoint is rate limited right now. Please try again later."
+            return ClaudeCLIRateLimitGate.message
         }
 
         var parts: [String] = []

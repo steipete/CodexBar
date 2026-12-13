@@ -146,18 +146,15 @@ public struct ClaudeAdminAPIUsageSnapshot: Codable, Equatable, Sendable {
                 startTime: bucket.startTime,
                 endTime: bucket.endTime)
         }
-        return Summary(
-            costUSD: selected.reduce(0) { $0 + $1.costUSD },
-            inputTokens: selected.reduce(0) { $0 + $1.inputTokens },
-            cacheCreationInputTokens: selected.reduce(0) { $0 + $1.cacheCreationInputTokens },
-            cacheReadInputTokens: selected.reduce(0) { $0 + $1.cacheReadInputTokens },
-            outputTokens: selected.reduce(0) { $0 + $1.outputTokens },
-            totalTokens: selected.reduce(0) { $0 + $1.totalTokens })
+        return Self.summary(selected[...])
     }
 
     public func summary(days: Int) -> Summary {
-        let selected = self.daily.suffix(max(1, days))
-        return Summary(
+        Self.summary(self.daily.suffix(max(1, days)))
+    }
+
+    private static func summary(_ selected: ArraySlice<DailyBucket>) -> Summary {
+        Summary(
             costUSD: selected.reduce(0) { $0 + $1.costUSD },
             inputTokens: selected.reduce(0) { $0 + $1.inputTokens },
             cacheCreationInputTokens: selected.reduce(0) { $0 + $1.cacheCreationInputTokens },
@@ -173,7 +170,11 @@ public struct ClaudeAdminAPIUsageSnapshot: Codable, Equatable, Sendable {
                 totals[model.name, default: ModelAccumulator()].add(model)
             }
         }
-        return totals
+        return Self.sortedModels(totals)
+    }
+
+    static func sortedModels(_ totals: [String: ModelAccumulator]) -> [ModelBreakdown] {
+        totals
             .map { name, total in total.makeModel(name: name) }
             .sorted {
                 if $0.totalTokens == $1.totalTokens { return $0.name < $1.name }
@@ -188,7 +189,11 @@ public struct ClaudeAdminAPIUsageSnapshot: Codable, Equatable, Sendable {
                 totals[item.name, default: 0] += item.costUSD
             }
         }
-        return totals
+        return Self.sortedCosts(totals)
+    }
+
+    static func sortedCosts(_ totals: [String: Double]) -> [CostBreakdown] {
+        totals
             .map { CostBreakdown(name: $0.key, costUSD: $0.value) }
             .sorted {
                 if $0.costUSD == $1.costUSD { return $0.name < $1.name }
@@ -218,15 +223,17 @@ public struct ClaudeAdminAPIUsageSnapshot: Codable, Equatable, Sendable {
                 title: "Daily spend",
                 unit: "USD",
                 points: self.daily.map { ($0.day, $0.costUSD) }))]
-        if !self.topCostItems.isEmpty {
-            details.append(.makeSection(title: "Cost items", rows: self.topCostItems.prefix(20).map {
+        func costSection(_ title: String, _ costs: [CostBreakdown]) -> ProviderDetailSection {
+            .makeSection(title: title, rows: costs.prefix(20).map {
                 .makeRow(label: $0.name, value: UsageFormatter.usdString($0.costUSD))
-            }))
+            })
+        }
+        let items = self.topCostItems
+        if !items.isEmpty {
+            details.append(costSection("Cost items", items))
         }
         if let workspaces = self.workspaceCosts, workspaces.count > 1 {
-            details.append(.makeSection(title: "Workspace spend · 30d", rows: workspaces.prefix(20).map {
-                .makeRow(label: $0.name, value: UsageFormatter.usdString($0.costUSD))
-            }))
+            details.append(costSection("Workspace spend · 30d", workspaces))
         }
         return UsageSnapshot(
             primary: nil,
@@ -250,7 +257,7 @@ public struct ClaudeAdminAPIUsageSnapshot: Codable, Equatable, Sendable {
         value.formatted(.number.grouping(.automatic).locale(Locale(identifier: "en_US")))
     }
 
-    private struct ModelAccumulator {
+    struct ModelAccumulator {
         var inputTokens = 0
         var cacheCreationInputTokens = 0
         var cacheReadInputTokens = 0

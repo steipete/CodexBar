@@ -1,11 +1,5 @@
 import Foundation
 
-#if canImport(CryptoKit)
-import CryptoKit
-#else
-import Crypto
-#endif
-
 #if os(macOS)
 import Security
 #endif
@@ -50,9 +44,8 @@ public struct ClaudeOAuthCredentials: Sendable {
     /// supplies only an access token, rotating that token intentionally starts a new history bucket rather than
     /// risking that two identityless accounts share one. The source secret never leaves this computation.
     var historyOwnerIdentifier: String? {
-        let normalizedRefreshToken = self.refreshToken?.trimmingCharacters(in: .whitespacesAndNewlines)
-        if let normalizedRefreshToken, !normalizedRefreshToken.isEmpty {
-            return Self.makeHistoryOwnerIdentifier(secretKind: "refresh", secret: normalizedRefreshToken)
+        if let owner = self.refreshToken.flatMap(Self.historyOwnerIdentifier(forRefreshToken:)) {
+            return owner
         }
 
         let normalizedAccessToken = self.accessToken.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -66,23 +59,16 @@ public struct ClaudeOAuthCredentials: Sendable {
         return Self.makeHistoryOwnerIdentifier(secretKind: "refresh", secret: normalized)
     }
 
-    private static func makeHistoryOwnerIdentifier(secretKind: String, secret: String) -> String? {
+    private static func makeHistoryOwnerIdentifier(secretKind: String, secret: String) -> String {
         let material = Data("codexbar:claude-oauth-history-owner:v1\0\(secretKind)\0\(secret)".utf8)
-        return SHA256.hash(data: material).map { String(format: "%02x", $0) }.joined()
+        return ClaudeOAuthCredentialsStore.sha256Hex(material)
     }
 
     static func normalizedHistoryOwnerIdentifier(_ identifier: String?) -> String? {
         guard let identifier else { return nil }
         let normalized = identifier.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        guard normalized.count == 64,
-              normalized.unicodeScalars.allSatisfy({ scalar in
-                  switch scalar.value {
-                  case 48...57, 97...102:
-                      true
-                  default:
-                      false
-                  }
-              })
+        guard normalized.utf8.count == 64,
+              normalized.utf8.allSatisfy({ (48...57).contains($0) || (97...102).contains($0) })
         else { return nil }
         return normalized
     }
