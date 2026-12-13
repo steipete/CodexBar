@@ -134,11 +134,21 @@ struct AlibabaCodingPlanWebFetchStrategy: ProviderFetchStrategy {
     func fetch(_ context: ProviderFetchContext) async throws -> ProviderFetchResult {
         let cookieSource = context.settings?.alibaba?.cookieSource ?? .auto
         let region = context.settings?.alibaba?.apiRegion ?? .international
-        let cookieHeader = try Self.resolveCookieHeader(context: context, allowCached: true)
+        let usesBrowserCookies = cookieSource != .manual
+            && AlibabaCodingPlanSettingsReader.cookieHeader(environment: context.env) == nil
+        let cookieHeader = try Self.resolveCookieHeader(context: context, allowCached: true, region: region)
+        let fallbackCookieHeader: String? = if usesBrowserCookies, region == .international {
+            try? Self.resolveCookieHeader(context: context, allowCached: true, region: .chinaMainland)
+        } else {
+            nil
+        }
+        let allowAlternateFallback = !usesBrowserCookies || fallbackCookieHeader != nil
         do {
             let usage = try await AlibabaCodingPlanUsageFetcher.fetchUsage(
                 cookieHeader: cookieHeader,
                 region: region,
+                fallbackCookieHeader: fallbackCookieHeader,
+                allowAlternateRegionFallback: allowAlternateFallback,
                 environment: context.env)
             return self.makeResult(usage: usage.toUsageSnapshot(), sourceLabel: "web")
         } catch let error as AlibabaCodingPlanUsageError
@@ -146,10 +156,22 @@ struct AlibabaCodingPlanWebFetchStrategy: ProviderFetchStrategy {
         {
             #if os(macOS)
             CookieHeaderCache.clear(provider: .alibaba, scope: region.cookieCacheScope)
-            let refreshedHeader = try Self.resolveCookieHeader(context: context, allowCached: false)
+            if region == .international {
+                CookieHeaderCache.clear(
+                    provider: .alibaba,
+                    scope: AlibabaCodingPlanAPIRegion.chinaMainland.cookieCacheScope)
+            }
+            let refreshedHeader = try Self.resolveCookieHeader(context: context, allowCached: false, region: region)
+            let refreshedFallback: String? = if usesBrowserCookies, region == .international {
+                try? Self.resolveCookieHeader(context: context, allowCached: false, region: .chinaMainland)
+            } else {
+                nil
+            }
             let usage = try await AlibabaCodingPlanUsageFetcher.fetchUsage(
                 cookieHeader: refreshedHeader,
                 region: region,
+                fallbackCookieHeader: refreshedFallback,
+                allowAlternateRegionFallback: !usesBrowserCookies || refreshedFallback != nil,
                 environment: context.env)
             return self.makeResult(usage: usage.toUsageSnapshot(), sourceLabel: "web")
             #else
@@ -214,7 +236,11 @@ struct AlibabaCodingPlanWebFetchStrategy: ProviderFetchStrategy {
         }
     }
 
-    static func resolveCookieHeader(context: ProviderFetchContext, allowCached: Bool) throws -> String {
+    static func resolveCookieHeader(
+        context: ProviderFetchContext,
+        allowCached: Bool,
+        region overrideRegion: AlibabaCodingPlanAPIRegion? = nil) throws -> String
+    {
         if let settings = context.settings?.alibaba,
            settings.cookieSource == .manual
         {
@@ -231,7 +257,7 @@ struct AlibabaCodingPlanWebFetchStrategy: ProviderFetchStrategy {
         }
 
         #if os(macOS)
-        let region = context.settings?.alibaba?.apiRegion ?? .international
+        let region = overrideRegion ?? context.settings?.alibaba?.apiRegion ?? .international
         if allowCached,
            let cached = CookieHeaderCache.load(provider: .alibaba, scope: region.cookieCacheScope),
            !cached.cookieHeader.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
@@ -240,7 +266,7 @@ struct AlibabaCodingPlanWebFetchStrategy: ProviderFetchStrategy {
         }
 
         let session = try AlibabaCodingPlanCookieImporter.importSession(browserDetection: context.browserDetection)
-        let targetURL = AlibabaCodingPlanUsageFetcher.resolveQuotaURL(region: region, environment: context.env)
+        let targetURL = AlibabaCodingPlanUsageFetcher.resolveConsoleQuotaURL(region: region, environment: context.env)
         guard let scopedHeader = OneConsoleCookieHeaderBuilder.header(
             from: session.cookies,
             targetURL: targetURL)

@@ -63,6 +63,8 @@ public struct AlibabaCodingPlanUsageFetcher: Sendable {
     public static func fetchUsage(
         cookieHeader: String,
         region: AlibabaCodingPlanAPIRegion = .international,
+        fallbackCookieHeader: String? = nil,
+        allowAlternateRegionFallback: Bool = true,
         environment: [String: String] = ProcessInfo.processInfo.environment,
         now: Date = Date(),
         transport: any ProviderHTTPTransport = ProviderHTTPClient.shared) async throws -> AlibabaCodingPlanUsageSnapshot
@@ -91,10 +93,11 @@ public struct AlibabaCodingPlanUsageFetcher: Sendable {
                 now: now,
                 transport: transport)
         } catch let error as AlibabaCodingPlanUsageError {
-            guard error.shouldRetryOnAlternateRegion else { throw error }
+            guard allowAlternateRegionFallback, error.shouldRetryOnAlternateRegion else { throw error }
+            let retryCookie = fallbackCookieHeader.flatMap(CookieHeaderNormalizer.normalize) ?? normalizedCookie
             Self.log.debug("Alibaba Coding Plan cookie request failed on intl host; retrying cn host")
             return try await self.fetchUsageOnce(
-                cookieHeader: normalizedCookie,
+                cookieHeader: retryCookie,
                 region: .chinaMainland,
                 environment: environment,
                 now: now,

@@ -736,6 +736,50 @@ extension AlibabaCodingPlanProviderTests {
             #expect(cachedIntl.contains("login_aliyunid_ticket=intl-ticket"))
         }
     }
+
+    @Test
+    func `international fallback uses China cookie header instead of reusing international cookies`() async throws {
+        let lock = NSLock()
+        var seenCookiesByHost: [String: String] = [:]
+        let transport = ProviderHTTPTransportStub { request in
+            let url = try #require(request.url)
+            let host = try #require(url.host)
+            let cookie = request.value(forHTTPHeaderField: "Cookie") ?? ""
+            lock.withLock { seenCookiesByHost[host] = cookie }
+            if host.contains("alibabacloud.com") {
+                let response = try #require(HTTPURLResponse(
+                    url: url,
+                    statusCode: 401,
+                    httpVersion: nil,
+                    headerFields: nil))
+                return (Data(), response)
+            }
+            let body = """
+            {"code":"200","data":{"codingPlanInstanceInfos":[{"instanceName":"Coding Plan",\
+            "codingPlanQuotaInfo":{"per5HourUsedQuota":10,"per5HourTotalQuota":100,\
+            "perWeekUsedQuota":20,"perWeekTotalQuota":200}}]}}
+            """
+            let response = try #require(HTTPURLResponse(
+                url: url,
+                statusCode: 200,
+                httpVersion: nil,
+                headerFields: nil))
+            return (Data(body.utf8), response)
+        }
+
+        _ = try await AlibabaCodingPlanUsageFetcher.fetchUsage(
+            cookieHeader: "login_aliyunid_ticket=intl-ticket; sec_token=intl-sec",
+            region: .international,
+            fallbackCookieHeader: "login_aliyunid_ticket=cn-ticket; sec_token=cn-sec",
+            allowAlternateRegionFallback: true,
+            environment: [:],
+            transport: transport)
+
+        let recorded = lock.withLock { seenCookiesByHost }
+        #expect(recorded["bailian-singapore-cs.alibabacloud.com"]?.contains("intl-ticket") == true)
+        #expect(recorded["bailian-cs.console.aliyun.com"]?.contains("cn-ticket") == true)
+        #expect(recorded["bailian-cs.console.aliyun.com"]?.contains("intl-ticket") == false)
+    }
 }
 
 struct AlibabaCodingPlanRegionTests {

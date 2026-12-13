@@ -83,7 +83,7 @@ public enum AliyunOneConsoleCookieImporter {
         for browserSource in installedBrowsers {
             do {
                 log("Checking \(browserSource.displayName)")
-                let query = BrowserCookieQuery(domains: domains)
+                let query = BrowserCookieQuery(domains: domains, domainMatch: .exact)
                 let sources = try Self.cookieClient.codexBarRecords(
                     matching: query,
                     in: browserSource,
