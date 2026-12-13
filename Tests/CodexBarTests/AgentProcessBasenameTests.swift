@@ -1,4 +1,5 @@
 import Foundation
+import os
 import Testing
 @testable import CodexBarCore
 
@@ -63,6 +64,22 @@ struct AgentProcessBasenameTests {
             }
         }
     }
+
+    #if DEBUG
+    @Test
+    func `agent selection resolves each unrelated executable only once`() {
+        let records = (1...2500).map { pid in
+            AgentProcessRecord(pid: Int32(pid), ppid: 0, startedAt: nil, command: "/synthetic/worker-\(pid)/node task")
+        }
+        let reads = OSAllocatedUnfairLock(initialState: 0)
+        let observe: @Sendable () -> Void = { reads.withLock { $0 += 1 } }
+        AgentProcessRecord.$observeBasenameForTesting.withValue(observe) {
+            #expect(AgentPSOutputParser.agentProcesses(from: records).isEmpty)
+        }
+        #expect(reads.withLock { $0 } == records.count)
+    }
+
+    #endif
 
     @Test
     func `non bun dialect checks do not materialize arguments`() {
