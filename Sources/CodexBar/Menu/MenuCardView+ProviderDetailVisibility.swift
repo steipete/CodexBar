@@ -6,46 +6,32 @@ extension UsageMenuCardView.Model {
         input: Input,
         replacedRows: [String: Set<String>]) -> (sections: [ProviderDetailSection], rawTitles: [String?])
     {
-        var details = input.snapshot?.details ?? []
-        if !replacedRows.isEmpty {
-            details = details.compactMap { section in
-                guard let title = section.title, let labels = replacedRows[title] else { return section }
-                let rows = section.rows.filter { !labels.contains($0.label) }
-                guard !rows.isEmpty || section.chart != nil else { return nil }
-                return try? ProviderDetailSection(title: section.title, rows: rows, chart: section.chart)
-            }
-        }
         let policy = ProviderDescriptorRegistry.descriptor(for: input.provider).presentation.optionalDetails
-        if !input.costSummaryInlineEnabled, !policy.costSummaryTitles.isEmpty {
-            details.removeAll { section in
-                section.title.map(policy.costSummaryTitles.contains) == true
+        let hideOptional = !input.showOptionalCreditsAndExtraUsage
+        if hideOptional, policy.hidesAllWithoutOptionalUsage { return ([], []) }
+
+        // Provider-specific by design: Grok and Claude replace reset rows with the live section.
+        let replacesReset = input.provider == .grok || input.provider == .claude
+        let details = (input.snapshot?.details ?? []).compactMap { section -> ProviderDetailSection? in
+            if let title = section.title {
+                if !input.costSummaryInlineEnabled, policy.costSummaryTitles.contains(title) { return nil }
+                if hideOptional, policy.hiddenTitlesWithoutOptionalUsage.contains(title) { return nil }
             }
-        }
-        if !input.showOptionalCreditsAndExtraUsage {
-            if policy.hidesAllWithoutOptionalUsage {
-                details = []
-            } else if !policy.hiddenTitlesWithoutOptionalUsage.isEmpty {
-                details.removeAll { section in
-                    section.title.map(policy.hiddenTitlesWithoutOptionalUsage.contains) == true
-                }
+            let labels = section.title.flatMap { replacedRows[$0] }
+            guard replacesReset || labels != nil else { return section }
+            let rows = section.rows.filter { row in
+                labels?.contains(row.label) != true && !(replacesReset && row.label == "Limit Reset Credits")
             }
-        }
-        // Provider-specific by design: Grok and Claude replace reset rows with the live section; Sub2API
-        // localizes its usage details.
-        if input.provider == .grok || input.provider == .claude {
-            details = details.compactMap { section in
-                let rows = section.rows.filter { $0.label != "Limit Reset Credits" }
-                guard !rows.isEmpty || section.chart != nil else { return nil }
-                return try? ProviderDetailSection(title: section.title, rows: rows, chart: section.chart)
+            guard !rows.isEmpty || section.chart != nil,
+                  let filtered = try? ProviderDetailSection(title: section.title, rows: rows, chart: section.chart)
+            else { return nil }
+            // Provider-specific by design: Claude draws cloud credits separately and formats Duet deadlines.
+            guard input.provider == .claude else { return filtered }
+            if filtered.title == ClaudeCloudCreditsSnapshot.detailTitle { return nil }
+            if filtered.title == ClaudeDuetCreditSnapshot.detailTitle {
+                return Self.visibleClaudeDuetCredit(filtered, now: input.now)
             }
-        }
-        // Provider-specific by design: Claude formats Duet deadlines and draws cloud credits in a separate row.
-        if input.provider == .claude {
-            details = details.compactMap { section in
-                guard section.title != ClaudeCloudCreditsSnapshot.detailTitle else { return nil }
-                guard section.title == ClaudeDuetCreditSnapshot.detailTitle else { return section }
-                return Self.visibleClaudeDuetCredit(section, now: input.now)
-            }
+            return filtered
         }
         let pairs = details.flatMap { rawSection in
             let localized = input.provider == .sub2api
