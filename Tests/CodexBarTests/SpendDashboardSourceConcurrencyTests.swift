@@ -1086,7 +1086,7 @@ final class SpendDashboardStateWait {
     }
 
     static func until(
-        timeout: Duration = .seconds(5),
+        timeout: Duration? = .seconds(5),
         _ condition: @escaping @MainActor () -> Bool) async throws
     {
         let wait = Self(condition)
@@ -1144,7 +1144,7 @@ final class SpendDashboardPendingLoads<Value: Sendable> {
         }
     }
 
-    func waitForPendingCount(_ count: Int, timeout: Duration = .seconds(5)) async throws {
+    func waitForPendingCount(_ count: Int, timeout: Duration? = .seconds(5)) async throws {
         self.readinessWaiterCount += 1
         defer { self.readinessWaiterCount -= 1 }
         do {

@@ -47,12 +47,13 @@ extension UsageStore {
         let openAIWebRefreshPhase: ProviderRefreshPhase
     }
 
-    func refresh(enrichmentMode: RefreshEnrichmentMode) async {
+    func refresh(enrichmentMode: RefreshEnrichmentMode, includeOverviewAccounts: Bool = false) async {
         if enrichmentMode == .forcedForeground {
             await self.cancelForcedRefreshEnrichmentAndWait()
         }
         await self.runRefresh(
             enrichmentMode: enrichmentMode,
+            includeOverviewAccounts: includeOverviewAccounts,
             startupConnectivityRetryAttempt: nil)
     }
 
