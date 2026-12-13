@@ -178,6 +178,11 @@
 "Gateway region" = "Região do gateway";
 "Gemini CLI not found" = "CLI do Gemini não encontrada";
 "General" = "Geral";
+
+"Network proxy" = "Proxy de rede";
+"Proxy (optional)" = "Proxy (opcional)";
+"Leave empty to use the system proxy. Restart CodexBar to apply changes." = "Deixe vazio para usar o proxy do sistema. Reinicie o CodexBar para aplicar as alterações.";
+"HTTP, HTTPS or SOCKS5 host:port. No proxy authentication. Remote requests fail if the proxy is unavailable. Localhost, loopback, link-local and .local destinations connect directly." = "HTTP, HTTPS ou SOCKS5 host:port. Sem autenticação de proxy. As solicitações remotas falham se o proxy estiver indisponível. Os destinos localhost, loopback, link-local e .local se conectam diretamente.";
 "GitHub" = "GitHub";
 "GitHub Copilot Login" = "Login do GitHub Copilot";
 "GitHub Login" = "Login do GitHub";
@@ -2579,6 +2584,11 @@
 "Tripo is rate limiting requests. Try again later." = "O Tripo está limitando a frequência das solicitações. Tente novamente mais tarde.";
 "Tripo request failed. Try refreshing later." = "A solicitação ao Tripo falhou. Tente atualizar mais tarde.";
 "Tripo returned an unrecognized response. Update CodexBar and try again." = "O Tripo retornou uma resposta desconhecida. Atualize o CodexBar e tente novamente.";
+"Meshy" = "Meshy";
+"Show Meshy usage" = "Mostrar uso do Meshy";
+"Meshy is rate limiting requests. Try again later." = "O Meshy está limitando a frequência das solicitações. Tente novamente mais tarde.";
+"Meshy request failed. Try refreshing later." = "A solicitação ao Meshy falhou. Tente atualizar mais tarde.";
+"Meshy returned an unrecognized response. Update CodexBar and try again." = "O Meshy retornou uma resposta desconhecida. Atualize o CodexBar e tente novamente.";
 
 /* Provider setup guidance. */
 "Authorize GitHub's device code to save a Copilot token account." = "Autorize o código de dispositivo do GitHub para salvar uma conta com token do Copilot.";

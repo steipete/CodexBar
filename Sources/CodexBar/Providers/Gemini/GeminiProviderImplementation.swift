@@ -11,7 +11,7 @@ struct GeminiProviderImplementation: ProviderImplementation {
     func presentation(context: ProviderPresentationContext) -> ProviderPresentation {
         let isWeb = context.settings.providerConfig(for: .gemini)?.source == .web
         return ProviderPresentation(showsVersionInSettings: !isWeb) { context in
-            isWeb ? "Gemini app" : ProviderPresentation.standardDetailLine(context: context)
+            isWeb ? GeminiProviderDescriptor.webSourceLabel : ProviderPresentation.standardDetailLine(context: context)
         }
     }
 
@@ -23,7 +23,11 @@ struct GeminiProviderImplementation: ProviderImplementation {
     @MainActor
     func settingsSnapshot(context: ProviderSettingsSnapshotContext) -> ProviderSettingsSnapshotContribution? {
         .init(
-            context.settings.resolvedCookieSettings(provider: .gemini, tokenOverride: context.tokenOverride),
+            .init(
+                cookies: context.settings.resolvedCookieSettings(
+                    provider: .gemini,
+                    tokenOverride: context.tokenOverride),
+                accountIndex: context.settings.providerConfig(for: .gemini)?.geminiAccountIndex),
             for: GeminiProviderSettingsKey.self)
     }
 
@@ -66,7 +70,30 @@ struct GeminiProviderImplementation: ProviderImplementation {
                         provider: .gemini, cookieSource: context.settings.geminiCookieSource, context: context)
                 },
                 trailingActions: [ProviderCookieRefreshAction.descriptor(
-                    provider: .gemini, cookieSource: { context.settings.geminiCookieSource }, context: context)]),
+                    provider: .gemini,
+                    cookieSource: { context.settings.geminiCookieSource },
+                    expectedSourceLabel: GeminiProviderDescriptor.webSourceLabel,
+                    context: context)]),
+            ProviderSettingsPickerDescriptor(
+                id: "gemini-account-index",
+                title: "Account",
+                subtitle: "",
+                binding: Binding(
+                    get: { context.settings.providerConfig(for: .gemini)?.geminiAccountIndex ?? "" },
+                    set: { value in
+                        let index = value.isEmpty ? nil : value
+                        guard index != context.settings.providerConfig(for: .gemini)?.geminiAccountIndex else { return }
+                        context.store.clearProviderState(.gemini)
+                        context.settings.updateProviderConfig(provider: .gemini) { $0.geminiAccountIndex = index }
+                    }),
+                options: [.init(id: "", title: "Automatic")] + (0...9).map {
+                    .init(id: String($0), title: "/u/\($0)", localizesTitle: false)
+                },
+                isVisible: {
+                    context.settings.providerConfig(for: .gemini)?.source == .web
+                        && context.settings.geminiCookieSource != .off
+                },
+                onChange: nil),
         ]
     }
 
