@@ -35,24 +35,27 @@ extension UsageStore {
             secondaryResetAt: secondaryResetAt,
             status: status,
             timestamp: Date())
-        self.dispatchHookEvent(event, accountDiscriminator: accountDiscriminator)
+        self.dispatchHookEvent(event, config: self.settings.config.hooks, accountDiscriminator: accountDiscriminator)
     }
 
-    private func dispatchHookEvent(_ event: HookEvent, accountDiscriminator: String?) {
-        guard let hooks = self.settings.config.hooks,
-              hooks.enabled,
-              hooks.events.count <= HooksConfig.maximumRuleCount
-        else { return }
-        let limiter = self.hookRateLimiter
-        let environment = self.environmentBase
-        Task.detached(priority: .utility) {
+    private func dispatchHookEvent(_ event: HookEvent, config: HooksConfig?, accountDiscriminator: String? = nil) {
+        guard let config, config.enabled, config.events.count <= HooksConfig.maximumRuleCount else { return }
+        let dispatch: @Sendable () async -> Void = { [hookRateLimiter, environmentBase] in
             await HookRunner.dispatch(
                 event: event,
-                config: hooks,
-                rateLimiter: limiter,
+                config: config,
+                rateLimiter: hookRateLimiter,
                 rateLimitAccountDiscriminator: accountDiscriminator,
-                baseEnvironment: environment)
+                baseEnvironment: environmentBase)
         }
+        #if DEBUG
+        // Hook matching consults the test's task-local plugin registry.
+        if TestProcessSafety.isRunning {
+            Task(priority: .utility, operation: dispatch)
+            return
+        }
+        #endif
+        Task.detached(priority: .utility, operation: dispatch)
     }
 
     /// Offers the quota snapshot after every successful provider refresh; hook
@@ -71,6 +74,7 @@ extension UsageStore {
                 : self.hookAccountDisplayName(provider: provider, snapshot: snapshot))
         self.dispatchHookEvent(
             event,
+            config: self.settings.config.hooks,
             accountDiscriminator: rateKey
                 ?? Self.hookAccountDiscriminator(provider: provider, snapshot: snapshot))
     }
@@ -194,16 +198,7 @@ extension UsageStore {
             usagePercent: current,
             resetAt: rateWindow.resetsAt,
             timestamp: Date())
-        let config = HooksConfig(enabled: true, events: crossed)
-        let limiter = self.hookRateLimiter
-        let environment = self.environmentBase
-        Task.detached(priority: .utility) {
-            await HookRunner.dispatch(
-                event: event,
-                config: config,
-                rateLimiter: limiter,
-                baseEnvironment: environment)
-        }
+        self.dispatchHookEvent(event, config: HooksConfig(enabled: true, events: crossed))
     }
 
     /// Drops baselines while no quota-low rule is active. A later re-enable must

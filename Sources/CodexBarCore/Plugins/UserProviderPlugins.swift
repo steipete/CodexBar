@@ -464,13 +464,17 @@ public final class UserProviderPluginLoader: @unchecked Sendable {
 }
 
 public enum UserProviderPluginRegistry {
-    private final class Store: @unchecked Sendable {
-        var results: [UserProviderPluginLoadResult] = []
-        var byID: [ProviderInstanceID: UserProviderPlugin] = [:]
+    final class Store: @unchecked Sendable {
+        fileprivate var results: [UserProviderPluginLoadResult] = []
+        fileprivate var byID: [ProviderInstanceID: UserProviderPlugin] = [:]
     }
 
     private static let lock = NSLock()
+    #if DEBUG
+    @TaskLocal static var store = Store()
+    #else
     private static let store = Store()
+    #endif
 
     @discardableResult
     public static func refresh(loader: UserProviderPluginLoader = UserProviderPluginLoader())
