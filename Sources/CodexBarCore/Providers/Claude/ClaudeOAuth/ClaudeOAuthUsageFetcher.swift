@@ -238,11 +238,8 @@ struct OAuthProfileResponse: Decodable, Sendable {
         keys: [String]) -> String?
     {
         for keyName in keys {
-            guard let key = DynamicCodingKey(stringValue: keyName),
-                  let value = try? container.decodeIfPresent(String.self, forKey: key)
-            else {
-                continue
-            }
+            let key = DynamicCodingKey(stringValue: keyName)
+            guard let value = try? container.decodeIfPresent(String.self, forKey: key) else { continue }
             let normalized = value.trimmingCharacters(in: .whitespacesAndNewlines)
             if !normalized.isEmpty {
                 return normalized
@@ -255,12 +252,8 @@ struct OAuthProfileResponse: Decodable, Sendable {
         in container: KeyedDecodingContainer<DynamicCodingKey>,
         key keyName: String) throws -> KeyedDecodingContainer<DynamicCodingKey>?
     {
-        guard let key = DynamicCodingKey(stringValue: keyName),
-              container.contains(key),
-              !((try? container.decodeNil(forKey: key)) ?? true)
-        else {
-            return nil
-        }
+        let key = DynamicCodingKey(stringValue: keyName)
+        guard container.contains(key), !((try? container.decodeNil(forKey: key)) ?? true) else { return nil }
         return try container.nestedContainer(keyedBy: DynamicCodingKey.self, forKey: key)
     }
 }
@@ -285,34 +278,25 @@ struct OAuthUsageResponse: Decodable {
 
     init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: DynamicCodingKey.self)
-        self.fiveHour = Self.decodeValue(in: container, keys: ["five_hour"])
-        self.sevenDay = Self.decodeValue(in: container, keys: ["seven_day"])
-        self.sevenDayOAuthApps = Self.decodeValue(in: container, keys: ["seven_day_oauth_apps"])
-        self.sevenDayOpus = Self.decodeValue(in: container, keys: ["seven_day_opus"])
-        self.sevenDaySonnet = Self.decodeValue(in: container, keys: ["seven_day_sonnet"])
-        let routines = Self.decodeWindowWithSource(in: container, keys: [
-            "seven_day_routines",
-            "seven_day_claude_routines",
-            "claude_routines",
-            "routines",
-            "routine",
-            "seven_day_cowork",
-            "cowork",
-        ])
+        self.fiveHour = Self.decodeValue(in: container, key: "five_hour")
+        self.sevenDay = Self.decodeValue(in: container, key: "seven_day")
+        self.sevenDayOAuthApps = Self.decodeValue(in: container, key: "seven_day_oauth_apps")
+        self.sevenDayOpus = Self.decodeValue(in: container, key: "seven_day_opus")
+        self.sevenDaySonnet = Self.decodeValue(in: container, key: "seven_day_sonnet")
+        let routines = Self.decodeWindowWithSource(in: container)
         self.sevenDayRoutines = routines.window
         self.sevenDayRoutinesSourceKey = routines.sourceKey
-        self.cloudCredits = Self.decodeValue(in: container, keys: ["iguana_necktie"])
-        self.weeklyProductBreakdown = Self.decodeValue(in: container, keys: ["seven_day_breakdown"])
-        self.extraUsage = Self.decodeValue(in: container, keys: ["extra_usage"])
-        self.resetStatus = Self.decodeValue(in: container, keys: ["cedar_ember"])
+        self.cloudCredits = Self.decodeValue(in: container, key: "iguana_necktie")
+        self.weeklyProductBreakdown = Self.decodeValue(in: container, key: "seven_day_breakdown")
+        self.extraUsage = Self.decodeValue(in: container, key: "extra_usage")
+        self.resetStatus = Self.decodeValue(in: container, key: "cedar_ember")
     }
 
     private static func decodeWindowWithSource(
-        in container: KeyedDecodingContainer<DynamicCodingKey>,
-        keys: [String]) -> (window: OAuthUsageWindow?, sourceKey: String?)
+        in container: KeyedDecodingContainer<DynamicCodingKey>) -> (window: OAuthUsageWindow?, sourceKey: String?)
     {
-        for keyName in keys {
-            guard let key = DynamicCodingKey(stringValue: keyName), container.contains(key) else { continue }
+        for keyName in ClaudeWebExtraRateWindowParser.routineKeys {
+            let key = DynamicCodingKey(stringValue: keyName)
             if let value = try? container.decodeIfPresent(OAuthUsageWindow.self, forKey: key) {
                 return (value, keyName)
             }
@@ -322,25 +306,18 @@ struct OAuthUsageResponse: Decodable {
 
     private static func decodeValue<T: Decodable>(
         in container: KeyedDecodingContainer<DynamicCodingKey>,
-        keys: [String]) -> T?
+        key: String) -> T?
     {
-        for keyName in keys {
-            guard let key = DynamicCodingKey(stringValue: keyName) else { continue }
-            if let value = try? container.decodeIfPresent(T.self, forKey: key) {
-                return value
-            }
-        }
-        return nil
+        try? container.decodeIfPresent(T.self, forKey: DynamicCodingKey(stringValue: key))
     }
 }
 
 private struct DynamicCodingKey: CodingKey {
     let stringValue: String
-    let intValue: Int?
+    let intValue: Int? = nil
 
-    init?(stringValue: String) {
+    init(stringValue: String) {
         self.stringValue = stringValue
-        self.intValue = nil
     }
 
     init?(intValue: Int) {
