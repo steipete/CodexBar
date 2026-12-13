@@ -302,9 +302,49 @@ extension CostUsageStoreReadWorkTests {
         #expect(try #require(breakdown.costUSD) > 0.006)
     }
 
-    @Test
-    func `missing parent forks retain unmetered coverage in project and session reports`() async throws {
-        let fixture = try ReadWorkFixture(fileCount: 2, rowsPerFile: 4, incomplete: true)
+    @Test(arguments: [false, true])
+    func `settled fork only cache retains unmetered rows and session details`(startsBeforeWindow: Bool) async throws {
+        let fixture = try ReadWorkFixture(fileCount: 1, rowsPerFile: 4)
+        defer { fixture.remove() }
+        var cache = fixture.canonical
+        cache.codexPreviousReport = CostUsageCodexPreviousReport(
+            report: fixture.fullReport(cache),
+            cache: cache,
+            reportSinceKey: fixture.range.sinceKey,
+            reportUntilKey: fixture.range.untilKey)
+        let path = try #require(cache.files.keys.first)
+        cache.files[path]?.days = [:]
+        cache.files[path]?.codexRows = []
+        cache.files[path]?.forkedFromId = "missing-fixture-parent"
+        cache.files[path]?.forkBaselineDependencyKey = "missing|fixture-parent"
+        cache.files[path]?.codexSession?.startedAtUnixMs = cache.lastScanUnixMs
+            - (startsBeforeWindow ? 86_400_000 : 0)
+        cache.days = [:]
+        #expect(!fixture.save(cache).catchUpRequired)
+        let baseline = fixture.store.syncLoadCodexCache(calendar: fixture.calendar)
+        let report = fixture.fullReport(baseline)
+        #expect(report.data.first?.unmeteredRequestCount == (startsBeforeWindow ? nil : 1))
+        let cached = try #require(await CostUsageFetcher.loadCachedCodexTokenSnapshotResult(
+            now: fixture.now,
+            historyDays: 1,
+            includePiSessions: false,
+            requireCompleteHistory: true,
+            scannerOptions: fixture.options,
+            environment: [:]))
+        #expect(cached.snapshot.daily.first?.coverageCounts == report.data.first?.coverageCounts)
+        #expect(cached.snapshot.summary(forLastDays: 1, calendar: fixture.calendar).coverage.unmetered
+            == (startsBeforeWindow ? 0 : 1))
+        #expect(cached.snapshot.sessions.count == 1)
+        #expect(cached.snapshot.detailsAreComplete)
+        #expect(cached.snapshot.hasSettledMissingParentGap)
+        #expect(!cached.snapshot.historyCoverageIsEstablished)
+    }
+
+    @Test(arguments: [false, true])
+    func `missing parent forks retain unmetered coverage in project and session reports`(
+        pending: Bool) async throws
+    {
+        let fixture = try ReadWorkFixture(fileCount: 2, rowsPerFile: 4, incomplete: pending)
         defer { fixture.remove() }
         var cache = fixture.canonical
         let path = try #require(cache.files.keys.min())
@@ -325,6 +365,17 @@ extension CostUsageStoreReadWorkTests {
         let cached = try #require(await fixture.cachedSnapshot(details: true))
         #expect(cached.snapshot.daily.first?.coverageCounts == report.data.first?.coverageCounts)
         #expect(cached.snapshot.summary(forLastDays: 1, calendar: fixture.calendar).coverage.unmetered == 1)
+        #expect(!cached.snapshot.historyCoverageIsEstablished)
+        #expect(cached.snapshot.historyScanIsPartial == !pending)
+        #expect(cached.snapshot.hasSettledMissingParentGap == !pending)
+        // Settled details carry the fork as unmetered coverage, so they replace older retained details.
+        #expect(cached.snapshot.detailsAreComplete == !pending)
+        let previous = try #require(CostUsageCodexPreviousReport(
+            report: report,
+            cache: cache,
+            reportSinceKey: fixture.range.sinceKey,
+            reportUntilKey: fixture.range.untilKey))
+        #expect(previous.hasMissingParentGap(sinceKey: fixture.range.sinceKey, untilKey: fixture.range.untilKey))
         #expect(report.summary?.totalTokens == 52)
         let view = fixture.store.syncLoadCodexReadView(calendar: fixture.calendar, purpose: .report)
         let sessions = view.sessions(

@@ -107,6 +107,8 @@ struct ProviderDetailChartContent: View {
     }
 
     var body: some View {
+        let points = self.barPoints
+        let titlePrefix = self.chart.title.map { "\($0): " } ?? ""
         VStack(alignment: .leading, spacing: 3) {
             if self.chart.title != nil || self.chart.unit != nil {
                 HStack(spacing: 6) {
@@ -127,17 +129,17 @@ struct ProviderDetailChartContent: View {
             Group {
                 switch self.chart.kind {
                 case .bars:
-                    self.bars
+                    MenuUsageBarStrip(points: points, baseColor: self.color, selection: self.selection)
                 case .line:
                     self.line
                 }
             }
             .frame(height: 58)
             .accessibilityElement(children: .combine)
-            .accessibilityLabel(self.accessibilityLabel)
-            if self.chart.kind == .bars, !self.chart.points.isEmpty {
-                Text(self.barPoints.first { $0.id == self.selection.wrappedValue }?.hoverSummary
-                    ?? L("Hover a bar for details"))
+            .accessibilityLabel(titlePrefix + points.map(\.accessibilityValue).joined(separator: ", "))
+            if self.chart.kind == .bars, !points.isEmpty {
+                let selectedID = self.selection.wrappedValue
+                Text(points.first { $0.id == selectedID }?.hoverSummary ?? L("Hover a bar for details"))
                     .font(.caption2)
                     .foregroundStyle(MenuHighlightStyle.secondary(self.isHighlighted))
                     .monospacedDigit()
@@ -145,13 +147,6 @@ struct ProviderDetailChartContent: View {
                     .frame(height: 16, alignment: .leading)
             }
         }
-    }
-
-    private var bars: some View {
-        MenuUsageBarStrip(
-            points: self.barPoints,
-            baseColor: self.color,
-            selection: self.selection)
     }
 
     static func hoverSummary(point: ProviderDetailSection.Chart.Point, unit: String?) -> String {
@@ -200,12 +195,5 @@ struct ProviderDetailChartContent: View {
                     .frame(height: 1)
             }
         }
-    }
-
-    private var accessibilityLabel: String {
-        let title = self.chart.title.map { "\($0): " } ?? ""
-        let points = self.chart.points.map { Self.hoverSummary(point: $0, unit: self.chart.unit) }
-            .joined(separator: ", ")
-        return title + points
     }
 }

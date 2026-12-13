@@ -12,25 +12,9 @@ struct UsageProgressBar: View {
         let kind: MarkerKind
     }
 
-    private static let paceStripeCount = 3
     private static let stripePunchOpacity = 0.9
-
-    private nonisolated static var warningMarkerPunchWidth: CGFloat {
-        5
-    }
-
-    private nonisolated static var warningMarkerStripeWidth: CGFloat {
-        1
-    }
-
-    private static func paceStripeWidth(for scale: CGFloat) -> CGFloat {
-        2
-    }
-
-    private static func paceStripeSpan(for scale: CGFloat) -> CGFloat {
-        let stripeCount = max(1, Self.paceStripeCount)
-        return Self.paceStripeWidth(for: scale) * CGFloat(stripeCount)
-    }
+    private static let paceStripeWidth: CGFloat = 2
+    private static let paceStripeSpan = Self.paceStripeWidth * 3
 
     let percent: Double
     let tint: Color
@@ -63,29 +47,18 @@ struct UsageProgressBar: View {
         self.workdayTickAppearance = workdayTickAppearance
     }
 
-    private var clamped: Double {
-        min(100, max(0, self.percent))
-    }
-
     var body: some View {
         // Draw the entire progress bar — track, fill, and pace-tip punch-out — in a single Canvas.
         // A single Canvas uses Core Graphics internally and avoids the SwiftUI compositing modifiers
         // (.compositingGroup, .blendMode) that trigger Metal/RenderBox shader compilation on macOS 26.x,
         // which caused the status item icon to disappear (issue #805).
+        let markers = Self.resolvedMarkers(
+            warningPercents: self.warningMarkerPercents,
+            workdayPercents: self.workdayMarkerPercents,
+            workdayAppearance: self.workdayTickAppearance)
         Canvas { context, size in
             let scale = max(self.displayScale, 1)
-            let fillPercent = Self.renderedFillPercent(self.clamped)
-            let fillWidth = size.width * fillPercent / 100
-            let paceWidth = size.width * Self.clampedPercent(self.pacePercent) / 100
-            let tipWidth = max(25, size.height * 6.5)
-            let stripeInset = 1 / scale
-            let tipOffset = paceWidth - tipWidth + (Self.paceStripeSpan(for: scale) / 2) + stripeInset
-            let showTip = self.pacePercent != nil && tipWidth > 0.5
-            let markers = Self.resolvedMarkers(
-                warningPercents: self.warningMarkerPercents,
-                workdayPercents: self.workdayMarkerPercents,
-                workdayAppearance: self.workdayTickAppearance)
-
+            let fillWidth = size.width * Self.renderedFillPercent(self.percent) / 100
             let cornerRadius = size.height / 2
             let cornerSize = CGSize(width: cornerRadius, height: cornerRadius)
             let rect = CGRect(origin: .zero, size: size)
@@ -111,12 +84,8 @@ struct UsageProgressBar: View {
                 case .quotaWarning:
                     let markerRect = Self.warningMarkerRect(x: x, size: size, scale: scale)
                     let markerStripeRect = Self.warningMarkerStripeRect(markerRect, scale: scale)
-                    let markerPunchPath = Path { p in
-                        p.addRect(Self.extendedMarkerRect(markerRect, size: size))
-                    }
-                    let markerStripePath = Path { p in
-                        p.addRect(Self.extendedMarkerRect(markerStripeRect, size: size))
-                    }
+                    let markerPunchPath = Path(Self.extendedMarkerRect(markerRect, size: size))
+                    let markerStripePath = Path(Self.extendedMarkerRect(markerStripeRect, size: size))
 
                     // Match the pace stripe treatment: punch through the bar, then draw a slimmer neutral stripe.
                     context.blendMode = .destinationOut
@@ -141,17 +110,11 @@ struct UsageProgressBar: View {
 
             // Pace tip: punch-out + center stripe drawn within the canvas context using Core Graphics
             // blend modes so no SwiftUI compositing modifier (.blendMode, .compositingGroup) is needed.
-            if showTip {
-                let isDeficit = self.paceOnTop == false
-                let useDeficitRed = isDeficit && self.isHighlighted == false
-                let stripeColor: Color = if self.isHighlighted {
-                    .white
-                } else if useDeficitRed {
-                    .red
-                } else {
-                    .green
-                }
-
+            if let pacePercent = self.pacePercent {
+                let paceWidth = size.width * Self.clampedPercent(pacePercent) / 100
+                let tipWidth = max(25, size.height * 6.5)
+                let tipOffset = paceWidth - tipWidth + Self.paceStripeSpan / 2 + 1 / scale
+                let stripeColor: Color = self.isHighlighted ? .white : (self.paceOnTop ? .green : .red)
                 let tipSize = CGSize(width: tipWidth, height: size.height)
                 let stripes = Self.paceStripePaths(size: tipSize, scale: scale)
                 let shift = CGAffineTransform(translationX: tipOffset, y: 0)
@@ -166,15 +129,11 @@ struct UsageProgressBar: View {
         }
         .frame(height: 6)
         .accessibilityLabel(self.accessibilityLabel)
-        .accessibilityValue(self.markerAccessibilityValue)
+        .accessibilityValue(self.markerAccessibilityValue(markers))
     }
 
-    private var markerAccessibilityValue: String {
-        var parts = [L("%d percent", Self.displayPercent(self.clamped))]
-        let markers = Self.resolvedMarkers(
-            warningPercents: self.warningMarkerPercents,
-            workdayPercents: self.workdayMarkerPercents,
-            workdayAppearance: self.workdayTickAppearance)
+    private func markerAccessibilityValue(_ markers: [Marker]) -> String {
+        var parts = [L("%d percent", Int(Self.clampedPercent(self.percent).rounded()))]
         let warnings = markers.filter { $0.kind == .quotaWarning }.map(Self.markerPercentText)
         let workdays = markers.filter { $0.kind == .workdayBoundary }.map(Self.markerPercentText)
         if !warnings.isEmpty {
@@ -218,63 +177,30 @@ struct UsageProgressBar: View {
     /// Aligns edge rendering with the rounded percent label: sub-0.5% is empty and 99.5%+ is full.
     nonisolated static func renderedFillPercent(_ percent: Double) -> Double {
         let clamped = Self.clampedPercent(percent)
-        let displayPercent = Self.displayPercent(clamped)
+        let displayPercent = Int(clamped.rounded())
         if displayPercent <= 0 { return 0 }
         if displayPercent >= 100 { return 100 }
         return clamped
     }
 
     private static func paceStripePaths(size: CGSize, scale: CGFloat) -> (punched: Path, center: Path) {
-        let rect = CGRect(origin: .zero, size: size)
-        let extend = size.height * 2
-        let stripeTopY: CGFloat = -extend
-        let stripeBottomY: CGFloat = size.height + extend
-        let align: (CGFloat) -> CGFloat = { value in
+        func align(_ value: CGFloat) -> CGFloat {
             (value * scale).rounded() / scale
         }
 
-        let stripeWidth = Self.paceStripeWidth(for: scale)
-        let punchWidth = stripeWidth * 3
-        let stripeInset = 1 / scale
-        let stripeAnchorX = align(rect.maxX - stripeInset)
-        let stripeMinY = align(stripeTopY)
-        let stripeMaxY = align(stripeBottomY)
-        let anchorTopX = stripeAnchorX
-        var punchedStripe = Path()
-        var centerStripe = Path()
-        let availableWidth = (anchorTopX - punchWidth) - rect.minX
-        guard availableWidth >= 0 else { return (punchedStripe, centerStripe) }
-
-        let punchRightTopX = align(anchorTopX)
-        let punchLeftTopX = punchRightTopX - punchWidth
-        let punchRightBottomX = punchRightTopX
-        let punchLeftBottomX = punchLeftTopX
-        punchedStripe.addPath(Path { path in
-            path.move(to: CGPoint(x: punchLeftTopX, y: stripeMinY))
-            path.addLine(to: CGPoint(x: punchRightTopX, y: stripeMinY))
-            path.addLine(to: CGPoint(x: punchRightBottomX, y: stripeMaxY))
-            path.addLine(to: CGPoint(x: punchLeftBottomX, y: stripeMaxY))
-            path.closeSubpath()
-        })
-
-        let centerLeftTopX = align(punchLeftTopX + (punchWidth - stripeWidth) / 2)
-        let centerRightTopX = centerLeftTopX + stripeWidth
-        let centerRightBottomX = centerRightTopX
-        let centerLeftBottomX = centerLeftTopX
-        centerStripe.addPath(Path { path in
-            path.move(to: CGPoint(x: centerLeftTopX, y: stripeMinY))
-            path.addLine(to: CGPoint(x: centerRightTopX, y: stripeMinY))
-            path.addLine(to: CGPoint(x: centerRightBottomX, y: stripeMaxY))
-            path.addLine(to: CGPoint(x: centerLeftBottomX, y: stripeMaxY))
-            path.closeSubpath()
-        })
-
-        return (punchedStripe, centerStripe)
+        let extend = size.height * 2
+        let top = align(-extend)
+        let height = align(size.height + extend) - top
+        let left = align(size.width - 1 / scale) - Self.paceStripeSpan
+        let center = align(left + Self.paceStripeWidth)
+        return (
+            Path(CGRect(x: left, y: top, width: Self.paceStripeSpan, height: height)),
+            Path(CGRect(x: center, y: top, width: Self.paceStripeWidth, height: height)))
     }
 
     nonisolated static func warningMarkerRect(x: CGFloat, size: CGSize, scale rawScale: CGFloat) -> CGRect {
         let scale = max(rawScale, 1)
-        let width = Self.warningMarkerPunchWidth
+        let width: CGFloat = 5
         let align: (CGFloat) -> CGFloat = { value in
             (value * scale).rounded() / scale
         }
@@ -288,7 +214,7 @@ struct UsageProgressBar: View {
 
     nonisolated static func warningMarkerStripeRect(_ markerRect: CGRect, scale rawScale: CGFloat) -> CGRect {
         let scale = max(rawScale, 1)
-        let width = min(markerRect.width, max(1 / scale, Self.warningMarkerStripeWidth))
+        let width = min(markerRect.width, 1)
         let align: (CGFloat) -> CGFloat = { value in
             (value * scale).rounded() / scale
         }
@@ -316,7 +242,7 @@ struct UsageProgressBar: View {
             width = 1 / scale
             height = max(1 / scale, size.height * 0.5)
         case .highContrast:
-            width = max(1 / scale, 1.96)
+            width = 1.96
             height = size.height
         }
         let align: (CGFloat) -> CGFloat = { value in
@@ -342,30 +268,18 @@ struct UsageProgressBar: View {
         isHighlighted: Bool,
         appearance: WorkdayTickAppearance = .subtle) -> Color
     {
-        switch appearance {
+        let color: Color = isHighlighted ? .white : .primary
+        return switch appearance {
         case .hidden:
             .clear
         case .subtle:
-            if isHighlighted {
-                .white.opacity(0.55)
-            } else {
-                .primary.opacity(0.30)
-            }
+            color.opacity(isHighlighted ? 0.55 : 0.30)
         case .highContrast:
-            if isHighlighted {
-                .white.opacity(0.96)
-            } else {
-                .primary.opacity(0.85)
-            }
+            color.opacity(isHighlighted ? 0.96 : 0.85)
         }
     }
 
-    private nonisolated static func displayPercent(_ percent: Double) -> Int {
-        Int(self.clampedPercent(percent).rounded())
-    }
-
-    private nonisolated static func clampedPercent(_ value: Double?) -> Double {
-        guard let value else { return 0 }
-        return min(100, max(0, value))
+    private nonisolated static func clampedPercent(_ value: Double) -> Double {
+        min(100, max(0, value))
     }
 }

@@ -2,6 +2,22 @@
 
 ## 0.87.1 — Unreleased
 
+### Added
+
+- Network: add an opt-in HTTP/HTTPS/SOCKS5 proxy for CodexBar's own requests (Settings → General, applied after restart). Local destinations stay direct, and the CLI honors the standard proxy environment variables (#5472, #5248). Thanks @placenameday!
+- CLI: set, rotate, and remove user-plugin secrets with `codexbar plugin secret set|unset <plugin> <key>`, reading values from stdin and never overwriting concurrent config edits (#5464, #5245). Thanks @KLIEBHAN!
+- Claude: show weekly Duet credit and expiry from Web usage as its own allowance, kept with its owning organization (#5470, #5199). Thanks @davisonio!
+- Meshy: new opt-in provider for account and team credit balances through the bundled plugin runtime (#5473, #5445). Thanks @ericli-meshy!
+- Muse Code: estimate local token spend at Meta's published API rates, honor shared custom-pricing overrides, and mark partial histories (#5477). Thanks @zichenzheng!
+
+### Fixed
+
+- Codex: stop repeatedly decoding large cost histories during catch-up scans, which kept a CPU core busy, while preserving recovery behavior; the Linux server also releases idle scan memory (#5476). Thanks @oldcai!
+- Antigravity: add family-pinned menu bar countdowns for Gemini and Claude/GPT five-hour and weekly quotas, hiding a timer when no reset is reported (#5485, #5196).
+- Antigravity: price Claude Sonnet 5.5 medium/high and Opus 5.5 high usage at base rates when no exact price exists (#5491, #5490). Thanks @metaxylen!
+- Gemini: choose the Google account slot for Gemini app usage, and stop showing a failed refresh after a successful update (#5488). Thanks @ker2xu!
+- Grok Build: identify local Tokscale history instead of dashboard data in `codexbar cost` and `/cost` (#5486). Thanks @vincent-peng!
+
 ## 0.87.0 — 2026-12-12
 
 **Highlights:** Antigravity quota now comes from Google's documented `agy usage --json` CLI instead of CodexBar signing in on its own. Track four providers in one menu bar icon, see GPT-6.3 Astra costs, and read Mistral allowances without browser cookies. Plugins, Codex cost history, and Agent Sessions use far less memory, CPU, and disk, and standalone macOS CLI downloads are now signed and notarized.

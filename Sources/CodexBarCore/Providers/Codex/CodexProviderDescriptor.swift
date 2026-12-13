@@ -484,62 +484,22 @@ struct CodexOAuthFetchStrategy: ProviderFetchStrategy {
     }
 
     func shouldFallback(on error: Error, context: ProviderFetchContext) -> Bool {
-        let isExplicitNativeRefresh = if let credentialsError = error as? CodexOAuthCredentialsError,
-                                         case .nativeRefreshRequired = credentialsError
-        {
-            true
-        } else {
-            false
+        if case .nativeRefreshRequired = error as? CodexOAuthCredentialsError {
+            return context.sourceMode == .auto || context.sourceMode == .oauth
         }
-        guard context.sourceMode == .auto || (context.sourceMode == .oauth && isExplicitNativeRefresh) else {
-            return false
-        }
+        guard context.sourceMode == .auto else { return false }
         // Auto mode may launch the CLI as the next strategy. Keep that fallback
         // limited to OAuth states the CLI can actually repair, otherwise
         // transient API or decode failures can spawn `codex app-server`
         // repeatedly instead of surfacing the original OAuth failure.
-        if let fetchError = error as? CodexOAuthFetchError {
-            switch fetchError {
-            case .unauthorized:
-                return true
-            case .invalidResponse, .serverError, .networkError:
-                return false
-            }
-        }
-        if let credentialsError = error as? CodexOAuthCredentialsError {
-            switch credentialsError {
-            case .notFound, .unreadable, .missingTokens, .nativeRefreshRequired:
-                return true
-            case .decodeFailed, .readOnlySource:
-                return false
-            }
-        }
         switch error as? CodexTokenRefresher.RefreshError {
         case .expired, .revoked, .reused:
             return true
-        case .networkError, .invalidResponse, .none:
+        case .networkError, .invalidResponse:
             return false
+        case .none:
+            return CodexOAuthFetchError.allowsCredentialFallback(error)
         }
-    }
-
-    private static func mapCredits(
-        response: CodexUsageResponse,
-        updatedAt: Date,
-        includeCredits: Bool) -> CreditsSnapshot?
-    {
-        let balance = response.credits?.balance
-        let creditLimit = response.resolvedIndividualLimit?.codexCreditLimitSnapshot(updatedAt: updatedAt)
-        let creditsAvailable = response.credits.map { $0.hasCredits && !$0.unlimited }
-        guard balance != nil || creditLimit != nil || creditsAvailable == true else { return nil }
-        return CreditsSnapshot(
-            remaining: balance ?? 0,
-            events: [],
-            updatedAt: updatedAt,
-            codexCreditLimit: creditLimit,
-            // A cap-only response omits the balance entirely; that placeholder zero is unread, not spent.
-            balanceReadSucceeded: balance != nil,
-            // Usage-only refreshes skip the workspace lookup, so a missing amount is not a failed balance read.
-            creditsAvailable: includeCredits || balance != nil ? creditsAvailable : nil)
     }
 
     private static func replacingCredits(
@@ -619,10 +579,7 @@ struct CodexOAuthFetchStrategy: ProviderFetchStrategy {
         allowEmptyUsageForResetCreditEnrichment: Bool = false,
         codexResetCreditsAttempted: Bool = false) throws -> ProviderFetchResult
     {
-        let credits = Self.mapCredits(
-            response: usageResponse,
-            updatedAt: updatedAt,
-            includeCredits: includeCredits)
+        let credits = usageResponse.creditsSnapshot(updatedAt: updatedAt, includeCredits: includeCredits)
         let reconciled = CodexReconciledState.fromOAuth(
             response: usageResponse,
             credentials: credentials,
@@ -630,13 +587,9 @@ struct CodexOAuthFetchStrategy: ProviderFetchStrategy {
 
         let usage: UsageSnapshot
         if let reconciled {
-            let dataConfidence: UsageDataConfidence = usageResponse.rateLimit?.hasWindowDecodeFailure == true
-                || usageResponse.additionalRateLimitsDecodeFailed
-                ? .unknown
-                : .exact
             usage = reconciled.toUsageSnapshot()
                 .withCodexResetCredits(resetCredits)
-                .withDataConfidence(dataConfidence)
+                .withDataConfidence(usageResponse.dataConfidence)
         } else {
             guard credits != nil
                 || (resetCredits?.availableInventory(at: updatedAt).count ?? 0) > 0
@@ -819,17 +772,10 @@ struct CodexOAuthFetchStrategy: ProviderFetchStrategy {
         oauth: ProviderIdentitySnapshot?,
         cli: ProviderIdentitySnapshot?) -> Bool
     {
-        guard let cliEmail = self.normalizedEmail(cli?.accountEmail),
-              let oauthEmail = self.normalizedEmail(oauth?.accountEmail)
+        guard let cliEmail = CodexIdentityResolver.normalizeEmail(cli?.accountEmail),
+              let oauthEmail = CodexIdentityResolver.normalizeEmail(oauth?.accountEmail)
         else { return false }
         return cliEmail == oauthEmail
-    }
-
-    private static func normalizedEmail(_ email: String?) -> String? {
-        guard let normalized = email?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased(),
-              !normalized.isEmpty
-        else { return nil }
-        return normalized
     }
 
     private static func shouldTryCLIForMonthlyLimit(_ result: ProviderFetchResult) -> Bool {

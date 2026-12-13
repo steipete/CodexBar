@@ -77,7 +77,7 @@ struct UsageBreakdownChartMenuView: View {
                             .foregroundStyle(by: .value(L("Service"), point.service))
                     }
                     if let peak = model.peakPoint {
-                        let capStart = max(peak.creditsUsed - model.maxCreditsUsed * 0.05, 0)
+                        let capStart = max(peak.creditsUsed - peak.creditsUsed * 0.05, 0)
                         BarMark(
                             x: .value(L("Day"), peak.date, unit: .day),
                             yStart: .value(L("Cap start"), capStart),
@@ -103,13 +103,10 @@ struct UsageBreakdownChartMenuView: View {
                 .chartLegend(.hidden)
                 .frame(height: 130)
                 .accessibilityLabel(L("Usage breakdown chart"))
-                .accessibilityValue(
-                    model.points.isEmpty
-                        ? L("No data")
-                        : String(
-                            format: L("%d days of usage data across %d services"),
-                            model.points.count,
-                            model.services.count))
+                .accessibilityValue(String(
+                    format: L("%d days of usage data across %d services"),
+                    model.points.count,
+                    model.services.count))
                 .chartOverlay { proxy in
                     DailyBarChartOverlay(
                         proxy: proxy,
@@ -127,10 +124,10 @@ struct UsageBreakdownChartMenuView: View {
                     alignment: .leading,
                     spacing: 6)
                 {
-                    ForEach(model.services, id: \.self) { service in
+                    ForEach(Array(model.services.enumerated()), id: \.element) { index, service in
                         HStack(spacing: 6) {
                             Circle()
-                                .fill(model.color(for: service))
+                                .fill(model.serviceColors[index])
                                 .frame(width: 7, height: 7)
                             Text(service)
                                 .font(.caption2)
@@ -164,14 +161,6 @@ struct UsageBreakdownChartMenuView: View {
         let services: [String]
         let serviceColors: [Color]
         let axisDates: [Date]
-        let maxCreditsUsed: Double
-
-        func color(for service: String) -> Color {
-            guard let idx = self.services.firstIndex(of: service), idx < self.serviceColors.count else {
-                return .secondary
-            }
-            return self.serviceColors[idx]
-        }
     }
 
     private func summaryMetric(title: String, credits: Double?) -> some View {
@@ -207,28 +196,19 @@ struct UsageBreakdownChartMenuView: View {
         selectableDayDates.reserveCapacity(sorted.count)
 
         var peak: (date: Date, creditsUsed: Double)?
-        var maxCreditsUsed: Double = 0
 
         for day in sorted {
             guard let date = DailyBarChartDetailLines.dateFromDayKey(day.day) else { continue }
             breakdownByDayKey[day.day] = day
-            if day.totalCreditsUsed > 0 {
-                if let cur = peak {
-                    if day.totalCreditsUsed > cur.creditsUsed {
-                        peak = (date, day.totalCreditsUsed)
-                    }
-                } else {
-                    peak = (date, day.totalCreditsUsed)
-                }
-                maxCreditsUsed = max(maxCreditsUsed, day.totalCreditsUsed)
+            if day.totalCreditsUsed > (peak?.creditsUsed ?? 0) {
+                peak = (date, day.totalCreditsUsed)
             }
-            var addedSelectable = false
+            let previousCount = points.count
             for service in day.services where service.creditsUsed > 0 {
                 points.append(Point(date: date, service: service.service, creditsUsed: service.creditsUsed))
-                if !addedSelectable {
-                    selectableDayDates.append((key: day.day, date: date))
-                    addedSelectable = true
-                }
+            }
+            if points.count > previousCount {
+                selectableDayDates.append((key: day.day, date: date))
             }
         }
 
@@ -243,8 +223,7 @@ struct UsageBreakdownChartMenuView: View {
             peakPoint: peak,
             services: services,
             serviceColors: colors,
-            axisDates: axisDates,
-            maxCreditsUsed: maxCreditsUsed)
+            axisDates: axisDates)
     }
 
     private static func serviceOrder(from breakdown: [OpenAIDashboardDailyBreakdown]) -> [String] {
@@ -284,8 +263,8 @@ struct UsageBreakdownChartMenuView: View {
     }
 
     private static func axisDates(fromSortedDays sortedDays: [OpenAIDashboardDailyBreakdown]) -> [Date] {
-        guard let first = sortedDays.first, let last = sortedDays.last else { return [] }
-        guard let firstDate = DailyBarChartDetailLines.dateFromDayKey(first.day),
+        guard let first = sortedDays.first, let last = sortedDays.last,
+              let firstDate = DailyBarChartDetailLines.dateFromDayKey(first.day),
               let lastDate = DailyBarChartDetailLines.dateFromDayKey(last.day)
         else {
             return []

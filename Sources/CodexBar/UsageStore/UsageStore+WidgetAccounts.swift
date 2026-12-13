@@ -86,7 +86,7 @@ extension UsageStore {
                     now: now)
             }
         }
-        guard self.settings.effectiveSelectedTokenAccount(for: provider) != nil else {
+        guard let selected = self.settings.effectiveSelectedTokenAccount(for: provider) else {
             self.widgetVerifiedTokenSnapshots[provider] = nil
             return []
         }
@@ -95,8 +95,7 @@ extension UsageStore {
         let snapshots = self.validTokenAccountSnapshots(provider: provider, accounts: accounts)
         let previous = self.widgetVerifiedTokenSnapshots[provider] ?? [:]
         var verified: [UUID: WidgetVerifiedTokenSnapshot] = [:]
-        let entries = self.limitedTokenAccounts(
-            accounts, selected: self.settings.effectiveSelectedTokenAccount(for: provider))
+        let entries = self.limitedTokenAccounts(accounts, selected: selected)
             .enumerated().compactMap { index, account -> WidgetSnapshot.AccountEntry? in
                 guard uniqueIDs.contains(account.id) else { return nil }
                 let scope = self.widgetTokenCredentialScope(provider: provider, account: account)
@@ -188,25 +187,21 @@ extension UsageStore {
     }
 
     static func widgetOpaqueAccountID(_ identity: String) -> String {
-        SHA256.hash(data: Data(identity.utf8)).map { String(format: "%02x", $0) }.joined()
+        sha256Hex(identity)
     }
 
     static func widgetCodexAccountID(_ account: CodexVisibleAccount) -> String? {
+        guard let owner = widgetCodexOwnerIdentity(account) else { return nil }
         let identity: String
         if case let .profileHome(path) = account.selectionSource {
-            guard let owner = Self.widgetCodexOwnerIdentity(account),
-                  let path = CodexHomeScope.normalizedHomePath(path)
-            else { return nil }
+            guard let path = CodexHomeScope.normalizedHomePath(path) else { return nil }
             identity = "profile\0\(path)\0\(owner)"
         } else if let storedID = account.storedAccountID {
             // A managed account keeps its identity when promoted to the live system account.
-            guard let owner = Self.widgetCodexOwnerIdentity(account) else { return nil }
             identity = "managed\0\(storedID.uuidString.lowercased())\0\(owner)"
         } else if case let .managedAccount(id) = account.selectionSource {
-            guard let owner = Self.widgetCodexOwnerIdentity(account) else { return nil }
             identity = "managed\0\(id.uuidString.lowercased())\0\(owner)"
         } else {
-            guard let owner = Self.widgetCodexOwnerIdentity(account) else { return nil }
             identity = "system\0\(owner)"
         }
         // The menu's account.id changes when same-email siblings appear. Neither it nor rotating

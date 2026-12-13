@@ -1,7 +1,16 @@
 import Foundation
 
 public enum IBMBobProviderDescriptor {
-    public static let descriptor: ProviderDescriptor = Self.makeDescriptor()
+    public static let descriptor = Self.spec.makeDescriptor(
+        credentials: Self.credentials,
+        fetchPlan: .apiToken(
+            strategyID: "ibmbob.api",
+            resolveToken: { IBMBobSettingsReader.apiKey(environment: $0) },
+            missingCredentialsError: { IBMBobUsageError.missingCredentials },
+            loadUsage: { apiKey, _ in
+                try await IBMBobUsageFetcher.fetchUsage(apiKey: apiKey).toUsageSnapshot()
+            }))
+
     private static let credentials = ProviderCredentialAdapter.apiKey(
         environmentKey: IBMBobSettingsReader.apiKeyEnvironmentKey,
         resolve: IBMBobSettingsReader.apiKey,
@@ -14,51 +23,20 @@ public enum IBMBobProviderDescriptor {
             cookieName: nil),
         missingCredentialMessage: { _ in IBMBobUsageError.missingCredentials.errorDescription })
 
-    static func makeDescriptor() -> ProviderDescriptor {
-        ProviderDescriptor(
-            id: .ibmbob,
-            credentials: self.credentials,
-            metadata: ProviderMetadata(
-                id: .ibmbob,
-                displayName: "IBM Bob",
-                shortDisplayName: "IBM Bob",
-                sessionLabel: "Monthly Bobcoins",
-                weeklyLabel: "Monthly Bobcoins",
-                opusLabel: nil,
-                supportsOpus: false,
-                supportsCredits: false,
-                creditsHint: "Bobcoin usage from the IBM Bob API.",
-                toggleTitle: "Show IBM Bob usage",
-                cliName: "ibmbob",
-                defaultEnabled: false,
-                widgetSelectable: false,
-                dashboardURL: "https://bob.ibm.com",
-                subscriptionDashboardURL: "https://bob.ibm.com",
-                changelogURL: "https://bob.ibm.com/docs/ide/changelog",
-                statusPageURL: nil,
-                statusLinkURL: "https://status.bob.ibm.com"),
-            branding: ProviderBranding(
-                iconStyle: .init(provider: .ibmbob),
-                iconResourceName: "ProviderIcon-ibmbob",
-                color: ProviderColor(red: 14 / 255, green: 97 / 255, blue: 250 / 255),
-                confettiPalette: [
-                    ProviderColor(hex: 0x0E61FA),
-                    ProviderColor(hex: 0xA16EFB),
-                    ProviderColor(hex: 0x001D6C),
-                ]),
-            tokenCost: ProviderTokenCostConfig(
-                supportsTokenCost: false,
-                noDataMessage: { "IBM Bob usage is reported in Bobcoins." }),
-            fetchPlan: .apiToken(
-                strategyID: "ibmbob.api",
-                resolveToken: { IBMBobSettingsReader.apiKey(environment: $0) },
-                missingCredentialsError: { IBMBobUsageError.missingCredentials },
-                loadUsage: { apiKey, _ in
-                    try await IBMBobUsageFetcher.fetchUsage(apiKey: apiKey).toUsageSnapshot()
-                }),
-            cli: ProviderCLIConfig(
-                name: "ibmbob",
-                aliases: ["ibm-bob", "bob", "bobshell"],
-                versionDetector: nil))
-    }
+    private static let displayName = "IBM Bob"
+    private static let spec = PluginProviderSpec(
+        id: .ibmbob,
+        displayName: Self.displayName,
+        shortDisplayName: "IBM Bob",
+        sessionLabel: "Monthly Bobcoins",
+        weeklyLabel: "Monthly Bobcoins",
+        creditsHint: "Bobcoin usage from the IBM Bob API.",
+        dashboardURL: "https://bob.ibm.com",
+        subscriptionDashboardURL: "https://bob.ibm.com",
+        changelogURL: "https://bob.ibm.com/docs/ide/changelog",
+        statusLinkURL: "https://status.bob.ibm.com",
+        color: ProviderColor(hex: 0x0E61FA),
+        confetti: [0x0E61FA, 0xA16EFB, 0x001D6C],
+        noDataMessage: "\(Self.displayName) usage is reported in Bobcoins.",
+        aliases: ["ibm-bob", "bob", "bobshell"])
 }
