@@ -907,7 +907,8 @@ extension UsageMenuCardView.Model {
                 snapshot: snapshot,
                 input: input,
                 percentStyle: percentStyle)
-            guard !input.showsAllUsageLanes else { return metrics }
+            // The documented CLI reports enabled allowances; passive statusLine keeps compact idle filtering.
+            guard !input.showsAllUsageLanes, input.sourceLabel != "cli" else { return metrics }
             let idleIDs = AntigravityQuotaFamilyVisibility.idleWindowIDs(in: snapshot)
             return idleIDs.isEmpty ? metrics : metrics.filter { !idleIDs.contains($0.id) }
         }

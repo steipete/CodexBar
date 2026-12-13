@@ -2660,6 +2660,10 @@
 "Higgsfield is rate limiting requests. Try again later." = "Higgsfield обмежує частоту запитів. Спробуйте пізніше.";
 "Higgsfield request failed. Try refreshing later." = "Запит до Higgsfield не виконано. Спробуйте оновити пізніше.";
 "Higgsfield returned an unrecognized response. Update CodexBar and try again." = "Higgsfield повернув невідому відповідь. Оновіть CodexBar і спробуйте знову.";
+"Google AI Ultra" = "Google AI Ultra";
+"Show Google AI Ultra usage" = "Показувати використання Google AI Ultra";
+"Monthly allowance" = "Місячний ліміт";
+"Google AI Ultra cost summary is not available." = "Зведення витрат Google AI Ultra недоступне.";
 "cache_savings_title" = "Економія кешу за прайс-листом API";
 "cache_savings_help" = "Оцінка тих самих запитів як звичайного вводу за прайс-листом API, окремо від передплати. Для невідомого строку запису кешу застосовується годинний тариф. Запити без ціни або без тарифу API виключено.";
 "cache_savings_ratio" = "Економія / вартість API тих самих запитів: %@×.";

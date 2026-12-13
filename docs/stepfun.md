@@ -23,6 +23,10 @@ authenticated via an Oasis-Token obtained through a username + password login fl
    - **Manual mode**: Paste an Oasis-Token directly in Settings → Providers → StepFun.
    - **Environment variables**: `STEPFUN_USERNAME` + `STEPFUN_PASSWORD`, or `STEPFUN_TOKEN`.
 
+   The CLI reads the same saved username and password as the app. `codexbar config set-cookie --provider stepfun`
+   switches to Manual without overwriting the password. If you used an older CLI to set a token alongside a
+   username, set the token again. The old shared field cannot safely distinguish that token from a password.
+
 2. **Rate limit endpoint**
    - `POST https://platform.stepfun.com/api/step.openapi.devcenter.Dashboard/QueryStepPlanRateLimit`
    - Request headers: `Cookie: Oasis-Token=<token>`, `Content-Type: application/json`

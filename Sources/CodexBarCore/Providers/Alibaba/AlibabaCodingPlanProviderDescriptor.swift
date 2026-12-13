@@ -115,47 +115,32 @@ struct AlibabaCodingPlanWebFetchStrategy: ProviderFetchStrategy {
             return CookieHeaderNormalizer.normalize(settings.manualCookieHeader) != nil
         }
 
-        #if os(macOS)
-        if let cached = CookieHeaderCache.load(provider: .alibaba),
-           !cached.cookieHeader.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-        {
-            return true
-        }
-        if AlibabaCodingPlanCookieImporter.hasSession(browserDetection: context.browserDetection) {
-            return true
-        }
-        return false
-        #else
-        return false
-        #endif
+        let region = context.settings?.alibaba?.apiRegion ?? .international
+        if (try? Self.resolveCookies(context: context, region: region, allowCached: true)) != nil { return true }
+        return region == .international &&
+            (try? Self.resolveCookies(context: context, region: .chinaMainland, allowCached: true)) != nil
     }
 
     func fetch(_ context: ProviderFetchContext) async throws -> ProviderFetchResult {
-        let cookieSource = context.settings?.alibaba?.cookieSource ?? .auto
-        let cookieHeader = try Self.resolveCookieHeader(context: context, allowCached: true)
-        do {
-            let region = context.settings?.alibaba?.apiRegion ?? .international
-            let usage = try await AlibabaCodingPlanUsageFetcher.fetchUsage(
-                cookieHeader: cookieHeader,
-                region: region,
-                environment: context.env)
-            return self.makeResult(usage: usage.toUsageSnapshot(), sourceLabel: "web")
-        } catch let error as AlibabaCodingPlanUsageError
-            where (error == .invalidCredentials || error == .loginRequired) && cookieSource != .manual
-        {
-            #if os(macOS)
-            CookieHeaderCache.clear(provider: .alibaba)
-            let refreshedHeader = try Self.resolveCookieHeader(context: context, allowCached: false)
-            let region = context.settings?.alibaba?.apiRegion ?? .international
-            let usage = try await AlibabaCodingPlanUsageFetcher.fetchUsage(
-                cookieHeader: refreshedHeader,
-                region: region,
-                environment: context.env)
-            return self.makeResult(usage: usage.toUsageSnapshot(), sourceLabel: "web")
-            #else
-            throw AlibabaCodingPlanUsageError.invalidCredentials
-            #endif
+        let region = context.settings?.alibaba?.apiRegion ?? .international
+        func load(_ target: AlibabaCodingPlanAPIRegion) async throws -> AlibabaCodingPlanUsageSnapshot {
+            let headers = try Self.resolveCookies(context: context, region: target, allowCached: true)
+            do {
+                return try await AlibabaCodingPlanUsageFetcher.fetchUsageOnce(
+                    cookies: headers, region: target, environment: context.env)
+            } catch let error as AlibabaCodingPlanUsageError
+                where (error == .invalidCredentials || error == .loginRequired) &&
+                context.settings?.alibaba?.cookieSource != .manual &&
+                AlibabaCodingPlanSettingsReader.cookieHeader(environment: context.env) == nil
+            {
+                CookieHeaderCache.clear(provider: .alibaba, scope: target.cookieCacheScope)
+                let refreshed = try Self.resolveCookies(context: context, region: target, allowCached: false)
+                return try await AlibabaCodingPlanUsageFetcher.fetchUsageOnce(
+                    cookies: refreshed, region: target, environment: context.env)
+            }
         }
+        let usage = try await AlibabaCodingPlanUsageFetcher.fetchUsage(region: region, load: load)
+        return self.makeResult(usage: usage.toUsageSnapshot(), sourceLabel: "web")
     }
 
     func shouldFallback(on error: Error, context: ProviderFetchContext) -> Bool {
@@ -214,40 +199,42 @@ struct AlibabaCodingPlanWebFetchStrategy: ProviderFetchStrategy {
         }
     }
 
-    static func resolveCookieHeader(context: ProviderFetchContext, allowCached: Bool) throws -> String {
-        if let settings = context.settings?.alibaba,
-           settings.cookieSource == .manual
-        {
+    static func resolveCookies(
+        context: ProviderFetchContext,
+        region: AlibabaCodingPlanAPIRegion,
+        allowCached: Bool) throws -> AlibabaCodingPlanCookies
+    {
+        if let settings = context.settings?.alibaba, settings.cookieSource == .manual {
             guard let header = CookieHeaderNormalizer.normalize(settings.manualCookieHeader) else {
                 throw AlibabaCodingPlanSettingsError.invalidCookie
             }
-            return header
+            return AlibabaCodingPlanCookies(header: header)
         }
-
-        if let envCookie = AlibabaCodingPlanSettingsReader.cookieHeader(environment: context.env),
-           let normalized = CookieHeaderNormalizer.normalize(envCookie)
+        if let header = CookieHeaderNormalizer.normalize(
+            AlibabaCodingPlanSettingsReader.cookieHeader(environment: context.env))
         {
-            return normalized
+            return AlibabaCodingPlanCookies(header: header)
         }
 
         #if os(macOS)
-        if allowCached,
-           let cached = CookieHeaderCache.load(provider: .alibaba),
-           !cached.cookieHeader.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        if allowCached, let cached = CookieHeaderCache.load(provider: .alibaba, scope: region.cookieCacheScope),
+           let headers = AlibabaCodingPlanCookies(cached: cached.cookieHeader)
         {
-            return cached.cookieHeader
+            return headers
         }
-
-        do {
-            let session = try AlibabaCodingPlanCookieImporter.importSession(browserDetection: context.browserDetection)
+        let session = try AlibabaCodingPlanCookieImporter.importSession(
+            browserDetection: context.browserDetection, region: region)
+        guard let headers = AlibabaCodingPlanCookies(cookies: session.cookies, region: region) else {
+            throw AlibabaCodingPlanSettingsError.missingCookie()
+        }
+        if let encoded = try? JSONEncoder().encode(headers) {
             CookieHeaderCache.store(
                 provider: .alibaba,
-                cookieHeader: session.cookieHeader,
+                scope: region.cookieCacheScope,
+                cookieHeader: encoded.base64EncodedString(),
                 sourceLabel: session.sourceLabel)
-            return session.cookieHeader
-        } catch {
-            throw error
         }
+        return headers
         #else
         throw AlibabaCodingPlanSettingsError.missingCookie()
         #endif

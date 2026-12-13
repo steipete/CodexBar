@@ -14,13 +14,16 @@ struct ClaudeCLIScreen {
     private var row = 0
     private var column = 0
 
+    /// Consume complete OSC strings before interpreting text, including BEL and ST terminators.
+    private static let tokens = try? NSRegularExpression(
+        pattern: #"\u001B(?:\[[0-?]*[ -/]*[@-~]?|\][\s\S]*?(?:\u0007|\u001B\\|$)|.)|[^\u001B]+"#)
+
     static func render(_ text: String, preservePlainReports: Bool = false) -> String {
+        if preservePlainReports, !text.utf8.contains(0x1B), !text.utf8.contains(0x08) { return text }
+        guard let regex = tokens else { return "" }
         var screen = Self()
         var replay = !preservePlainReports
         var plain = ""
-        // Consume complete OSC strings before interpreting text, including BEL and ST terminators.
-        let pattern = #"\u001B(?:\[[0-?]*[ -/]*[@-~]?|\][\s\S]*?(?:\u0007|\u001B\\|$)|.)|[^\u001B]+"#
-        guard let regex = try? NSRegularExpression(pattern: pattern) else { return "" }
         regex.enumerateMatches(in: text, range: NSRange(text.startIndex..., in: text)) { match, _, _ in
             guard let match, let range = Range(match.range, in: text) else { return }
             let token = text[range]

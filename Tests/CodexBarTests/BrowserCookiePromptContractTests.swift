@@ -161,6 +161,8 @@ struct BrowserCookiePromptContractTests {
                 "('kimi.com', 'session', '/', 0, 1, 1, '', X'763130'), " +
                 "('store.mi.com', 'session', '/', 0, 1, 1, '', X'763130'), " +
                 "('platform.xiaomimimo.com', 'session', '/', 0, 1, 1, '', X'763130'), " +
+                "('evilaliyun.com', 'session', '/', 0, 1, 1, '', X'763130'), " +
+                "('notalibabacloud.com', 'session', '/', 0, 1, 1, '', X'763130'), " +
                 "('notminimax.cn', 'session', '/', 0, 1, 1, '', X'763130'), " +
                 "('cloud.siliconflow.cn.evil.example', 'session', '/', 0, 1, 1, '', X'763130'), " +
                 "('notsiliconflow.cn', 'session', '/', 0, 1, 1, '', X'763130')",
@@ -180,6 +182,7 @@ struct BrowserCookiePromptContractTests {
             try KeychainAccessPreflight.withCheckGenericPasswordOverrideForTesting { _, _ in .allowed } operation: {
                 try ProviderInteractionContext.$current.withValue(.background) {
                     for query in [
+                        AliyunOneConsoleCookieImporter.cookieQuery(domains: ["aliyun.com", "alibabacloud.com"]),
                         MiMoCookieImporter.cookieQuery,
                         MiniMaxCookieImporter.cookieQuery,
                         BrowserCookieQuery(domains: ["cloud.siliconflow.cn", "siliconflow.cn"], domainMatch: .exact),

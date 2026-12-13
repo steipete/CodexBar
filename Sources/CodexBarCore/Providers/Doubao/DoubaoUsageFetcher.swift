@@ -523,8 +523,7 @@ public struct DoubaoUsageFetcher: Sendable {
             case "coding-plan-team": "coding_team_"
             default: nil
             }
-            guard let levelPrefix else { continue }
-            guard item.subscribed != false else { continue }
+            guard let levelPrefix, item.subscribed != false else { continue }
             let periods = item.periods ?? []
             if !periods.isEmpty, let updatedAt = item.updatedAt, updatedAt > 0 {
                 // arkcli has shipped `updated_at` as both epoch milliseconds and
@@ -573,6 +572,7 @@ public struct DoubaoUsageFetcher: Sendable {
         }
 
         var commandEnvironment = environment
+        commandEnvironment["ARKCLI_NO_UPDATE_NOTIFIER"] = "1"
         commandEnvironment["PATH"] = PathBuilder.effectivePATH(
             purposes: [.tty, .nodeTooling],
             env: environment,
@@ -596,10 +596,12 @@ public struct DoubaoUsageFetcher: Sendable {
         } catch SubprocessRunnerError.outputTooLarge {
             throw DoubaoUsageError.arkcliOutputTooLarge
         } catch let SubprocessRunnerError.nonZeroExit(code, stderr) {
-            let message = Self.compactText(stderr)
-            if Self.isArkcliAuthenticationError(message) {
+            let json = try? JSONSerialization.jsonObject(with: Data(stderr.utf8)) as? [String: Any]
+            let fullMessage = json.flatMap(Self.errorMessage) ?? stderr
+            if Self.isArkcliAuthenticationError(fullMessage) {
                 throw DoubaoUsageError.arkcliAuthenticationRequired
             }
+            let message = Self.compactText(fullMessage)
             throw DoubaoUsageError.arkcliFailed(code, message.isEmpty ? "unknown error" : message)
         } catch is CancellationError {
             throw CancellationError()
@@ -619,6 +621,9 @@ public struct DoubaoUsageFetcher: Sendable {
             "login required",
             "please login",
             "please log in",
+            "arkcli auth login",
+            "credentialinvalid",
+            "requires volcengine ark sso sts",
         ].contains(where: normalized.contains)
     }
 
@@ -847,23 +852,16 @@ public struct DoubaoUsageFetcher: Sendable {
             }
         }
 
-        if let error = json["error"] as? [String: Any],
-           let message = error["message"] as? String
-        {
-            let trimmed = message.trimmingCharacters(in: .whitespacesAndNewlines)
-            if !trimmed.isEmpty {
-                return Self.compactText(trimmed)
-            }
-        }
+        return self.errorMessage(json).map { self.compactText($0) } ?? "HTTP \(statusCode) (\(data.count) bytes)."
+    }
 
-        if let message = json["message"] as? String {
+    private static func errorMessage(_ json: [String: Any]) -> String? {
+        let error = json["error"] as? [String: Any]
+        for case let message as String in [error?["message"], json["message"]] {
             let trimmed = message.trimmingCharacters(in: .whitespacesAndNewlines)
-            if !trimmed.isEmpty {
-                return Self.compactText(trimmed)
-            }
+            if !trimmed.isEmpty { return trimmed }
         }
-
-        return "HTTP \(statusCode) (\(data.count) bytes)."
+        return nil
     }
 
     private static func compactText(_ text: String, maxLength: Int = 200) -> String {

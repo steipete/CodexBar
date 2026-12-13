@@ -246,6 +246,7 @@ struct SettingsStoreAdditionalTests {
             .abliteration: [.automatic, .primary],
             .trustedrouter: [.automatic, .primary],
             .morse: [.automatic, .primary],
+            .googleaiultra: [.automatic, .primary],
             .coderabbit: [.automatic],
             .replicate: [.automatic],
             .lithosai: [.automatic],

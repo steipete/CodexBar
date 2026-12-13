@@ -69,7 +69,10 @@ extension CodexBarCLI {
         var updated = config.normalized()
         guard var providerConfig = updated.providerConfig(for: provider.instanceID) else { return (updated, []) }
         var cleared: [ConfigCredentialField] = []
+        let tokenField = providerConfig.manualTokenField
         if fields.contains(.apiKey), providerConfig.apiKey != nil {
+            // The paired password must never become a legacy manual token after clearing its username.
+            if tokenField != nil { providerConfig.cookieHeader = nil }
             providerConfig.apiKey = nil
             // Provider-specific by design: Settings drops Moonshot's key-bound region together with the key.
             if provider == .moonshot {
@@ -77,9 +80,15 @@ extension CodexBarCLI {
             }
             cleared.append(.apiKey)
         }
-        if fields.contains(.cookieHeader), providerConfig.cookieHeader != nil {
-            providerConfig.cookieHeader = nil
-            cleared.append(.cookieHeader)
+        if fields.contains(.cookieHeader) {
+            if let tokenField, providerConfig[keyPath: tokenField] != nil {
+                providerConfig[keyPath: tokenField] = nil
+                cleared.append(.cookieHeader)
+            }
+            if tokenField == nil || providerConfig.apiKey == nil, providerConfig.cookieHeader != nil {
+                providerConfig.cookieHeader = nil
+                if !cleared.contains(.cookieHeader) { cleared.append(.cookieHeader) }
+            }
         }
         guard !cleared.isEmpty else { return (updated, []) }
         updated.setProviderConfig(providerConfig)
