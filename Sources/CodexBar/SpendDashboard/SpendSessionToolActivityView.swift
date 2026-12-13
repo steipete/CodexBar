@@ -113,28 +113,24 @@ struct SpendToolActivityContent: View {
     @State var filter: SpendToolActivityFilter = .all
     @State private var rowLimit = 8
 
-    private var operations: [SessionToolOperation] {
-        self.snapshot.operations(in: self.range, turnID: self.turnID)
-    }
-
     var body: some View {
-        let operations = self.operations
+        let operations = self.snapshot.operations(in: self.range, turnID: self.turnID)
         let visible = operations.filter(self.filter.includes)
         VStack(alignment: .leading, spacing: 12) {
             HStack(alignment: .top, spacing: 16) {
                 self.metric("spend_tools_operations", value: codexBarLocalizedInteger(operations.count))
                 self.metric("spend_tools_attention", value: codexBarLocalizedInteger(
-                    operations.filter(\.needsAttention).count))
+                    operations.count(where: \.needsAttention)))
                 self.metric("spend_tools_timed", value: L(
                     "spend_tools_coverage",
-                    codexBarLocalizedInteger(operations.filter { $0.durationMilliseconds != nil }.count),
+                    codexBarLocalizedInteger(operations.count { $0.durationMilliseconds != nil }),
                     codexBarLocalizedInteger(operations.count)))
             }
             if self.snapshot.isPartial {
                 Label(L("spend_tools_partial"), systemImage: "info.circle")
                     .font(.caption2).foregroundStyle(.secondary)
             }
-            if let longest = operations.filter({ $0.timing == .native }).max(by: {
+            if let longest = operations.lazy.filter({ $0.timing == .native }).max(by: {
                 ($0.durationMilliseconds ?? -1) < ($1.durationMilliseconds ?? -1)
             }), longest.durationMilliseconds != nil {
                 HStack(spacing: 6) {
@@ -330,7 +326,5 @@ func spendToolDuration(_ operation: SessionToolOperation) -> String {
         return L("spend_tools_milliseconds", duration.formatted(
             .number.locale(codexBarLocalizedLocale()).precision(.fractionLength(0...1))))
     }
-    return L(
-        "spend_performance_seconds",
-        (duration / 1000).formatted(.number.locale(codexBarLocalizedLocale()).precision(.fractionLength(1))))
+    return spendPerformanceSeconds(duration)
 }
