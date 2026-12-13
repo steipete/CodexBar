@@ -231,6 +231,7 @@ public enum ClaudeWebAPIFetcher {
         public fileprivate(set) var extraUsageCost: ProviderCostSnapshot?
         public let resetCredits: ClaudeRateLimitResetCreditsSnapshot?
         public let cloudCredits: ClaudeCloudCreditsSnapshot?
+        public let duetCredit: ClaudeDuetCreditSnapshot?
         public let weeklyProductBreakdown: ClaudeWeeklyProductBreakdown?
         public fileprivate(set) var accountOrganization: String?
         public fileprivate(set) var accountOrganizationID: String?
@@ -250,6 +251,7 @@ public enum ClaudeWebAPIFetcher {
             loginMethod: String?,
             resetCredits: ClaudeRateLimitResetCreditsSnapshot? = nil,
             cloudCredits: ClaudeCloudCreditsSnapshot? = nil,
+            duetCredit: ClaudeDuetCreditSnapshot? = nil,
             weeklyProductBreakdown: ClaudeWeeklyProductBreakdown? = nil)
         {
             self.sessionPercentUsed = sessionPercentUsed
@@ -265,6 +267,7 @@ public enum ClaudeWebAPIFetcher {
             self.loginMethod = loginMethod
             self.resetCredits = resetCredits
             self.cloudCredits = cloudCredits
+            self.duetCredit = duetCredit
             self.weeklyProductBreakdown = weeklyProductBreakdown
         }
 
@@ -276,6 +279,7 @@ public enum ClaudeWebAPIFetcher {
                 || self.extraUsageCost != nil
                 || self.resetCredits != nil
                 || self.cloudCredits != nil
+                || (self.duetCredit.map { $0.deadline > Date() } ?? false)
                 || self.weeklyProductBreakdown != nil
         }
     }
@@ -847,6 +851,7 @@ extension ClaudeWebAPIFetcher {
             loginMethod: nil,
             resetCredits: resetCredits,
             cloudCredits: ClaudeCloudCreditsSnapshot.parse(json["iguana_necktie"]),
+            duetCredit: ClaudeDuetCreditSnapshot.parse(json["maple_sundial"]),
             weeklyProductBreakdown: ClaudeWeeklyProductBreakdown.parse(json["seven_day_breakdown"]))
     }
 

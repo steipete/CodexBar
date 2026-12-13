@@ -170,6 +170,7 @@ struct StepFunUsageFetcherParsingTests {
         """
         let data = Data(json.utf8)
         let snapshot = try StepFunUsageFetcher._parseSnapshotForTesting(data)
+        #expect(snapshot.isCreditPlan == false)
         let usage = snapshot.toUsageSnapshot()
 
         // Five-hour window: 20% used (1.0 - 0.8)
@@ -276,27 +277,6 @@ struct StepFunUsageFetcherParsingTests {
         #expect(usage.primary?.resetsAt == nil)
         #expect(usage.primary?.resetDescription == nil)
         #expect(Self.primaryLabel(for: usage) == "Credit")
-    }
-
-    @Test
-    func `does not treat rate-window plan as credit plan`() throws {
-        // plan_family absent → classic rate-window plan, unchanged behavior.
-        let json = """
-        {
-            "status": 1,
-            "five_hour_usage_left_rate": 0.8,
-            "weekly_usage_left_rate": 0.6,
-            "five_hour_usage_reset_time": "1746000000",
-            "weekly_usage_reset_time": "1746500000"
-        }
-        """
-        let data = Data(json.utf8)
-        let snapshot = try StepFunUsageFetcher._parseSnapshotForTesting(data)
-
-        #expect(snapshot.isCreditPlan == false)
-        let usage = snapshot.toUsageSnapshot()
-        #expect(usage.primary?.usedPercent ?? 0 > 19.9 && usage.primary?.usedPercent ?? 0 < 20.1)
-        #expect(usage.secondary?.usedPercent ?? 0 > 39.9 && usage.secondary?.usedPercent ?? 0 < 40.1)
     }
 
     @Test
@@ -653,20 +633,6 @@ struct StepFunTokenNormalizerTests {
 
 @Suite(.serialized)
 struct StepFunTokenRefreshTests {
-    private struct StubClaudeFetcher: ClaudeUsageFetching {
-        func loadLatestUsage(model _: String) async throws -> ClaudeUsageSnapshot {
-            throw ClaudeUsageError.parseFailed("stub")
-        }
-
-        func debugRawProbe(model _: String) async -> String {
-            "stub"
-        }
-
-        func detectVersion() -> String? {
-            nil
-        }
-    }
-
     @Test
     func `refresh token returns combined token pair`() async throws {
         try await self.withStubProtocol { recorder in
@@ -1137,18 +1103,12 @@ struct StepFunTokenRefreshTests {
         tokenUpdater: ProviderFetchContext.TokenAccountTokenUpdater? = nil,
         manualTokenUpdater: ProviderFetchContext.ProviderManualTokenUpdater? = nil) -> ProviderFetchContext
     {
-        ProviderFetchContext(
+        ProviderFetchTestFixture.make(
             runtime: .app,
             sourceMode: .auto,
-            includeCredits: false,
-            webTimeout: 1,
-            webDebugDumpHTML: false,
-            verbose: false,
             env: env,
             settings: settings,
             fetcher: UsageFetcher(environment: [:]),
-            claudeFetcher: StubClaudeFetcher(),
-            browserDetection: BrowserDetection(cacheTTL: 0),
             selectedTokenAccountID: selectedTokenAccountID,
             tokenAccountTokenUpdater: tokenUpdater,
             providerManualTokenUpdater: manualTokenUpdater)

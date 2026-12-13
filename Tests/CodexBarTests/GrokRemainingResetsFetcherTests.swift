@@ -215,7 +215,6 @@ struct GrokRemainingResetsFetcherTests {
                 resetsAt: Date(timeIntervalSince1970: 1_788_113_219)),
             credentials: Self.credentials,
             localSummary: nil,
-            cliVersion: nil,
             updatedAt: Date(timeIntervalSince1970: 1_787_647_576))
         let usage = snapshot.toUsageSnapshot().replacing(
             details: .value(GrokRemainingResetsFetcher.detailSections(tokens: [], now: snapshot.updatedAt)))
@@ -422,7 +421,6 @@ struct GrokRemainingResetsFetcherTests {
             webBilling: GrokWebBillingSnapshot(usedPercent: 29, resetsAt: nil),
             credentials: Self.credentials,
             localSummary: nil,
-            cliVersion: nil,
             updatedAt: now)
         let capturedToken = LockIsolated<String?>(nil)
 
@@ -444,7 +442,6 @@ struct GrokRemainingResetsFetcherTests {
             webBilling: GrokWebBillingSnapshot(usedPercent: 29, resetsAt: nil),
             credentials: Self.credentials,
             localSummary: nil,
-            cliVersion: nil,
             updatedAt: Date(timeIntervalSince1970: 1_787_647_576))
         let lookupCalled = LockIsolated(false)
 
@@ -468,33 +465,17 @@ struct GrokRemainingResetsFetcherTests {
 
     private static let credentials = GrokCredentials(
         accessToken: "token-123",
-        refreshToken: "refresh-123",
-        scope: "https://auth.x.ai::client",
         authMode: "oidc",
-        userId: "user-123",
         email: "grok@example.com",
-        firstName: "G",
-        lastName: "Rok",
         teamId: "team-123",
-        oidcIssuer: "https://auth.x.ai",
-        oidcClientId: "client",
-        expiresAt: Date(timeIntervalSince1970: 1_900_000_000),
-        createTime: Date(timeIntervalSince1970: 1_799_000_000))
+        expiresAt: Date(timeIntervalSince1970: 1_900_000_000))
 
     private static let expiredCredentials = GrokCredentials(
         accessToken: "expired-token",
-        refreshToken: nil,
-        scope: "https://auth.x.ai::client",
         authMode: "oidc",
-        userId: nil,
         email: nil,
-        firstName: nil,
-        lastName: nil,
         teamId: nil,
-        oidcIssuer: nil,
-        oidcClientId: nil,
-        expiresAt: Date(timeIntervalSince1970: 1_700_000_000),
-        createTime: Date(timeIntervalSince1970: 1_699_000_000))
+        expiresAt: Date(timeIntervalSince1970: 1_700_000_000))
 
     private static func makeSession() -> URLSession {
         let configuration = URLSessionConfiguration.ephemeral

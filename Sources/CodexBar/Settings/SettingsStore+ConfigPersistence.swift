@@ -9,7 +9,10 @@ enum ConfigChangeOrigin: Equatable {
 
 extension SettingsStore {
     func startConfigFileWatcher() {
-        let watcher = ConfigFileWatcher(fileURL: self.configStore.fileURL) { [weak self] in
+        let watcher = ConfigFileWatcher(
+            fileURL: self.configStore.fileURL,
+            initialData: self.configPersistenceCoordinator.baselineData)
+        { [weak self] in
             Task { @MainActor [weak self] in
                 self?.reloadConfig(reason: "file-watch", origin: .localFile)
             }
@@ -77,31 +80,6 @@ extension SettingsStore {
         self.providerDetailSettingsRevision &+= 1
     }
 
-    func updateProviderTokenAccounts(_ accounts: [UsageProvider: ProviderTokenAccountData]) {
-        let summary = accounts
-            .sorted { $0.key.rawValue < $1.key.rawValue }
-            .map { "\($0.key.rawValue)=\($0.value.accounts.count)" }
-            .joined(separator: ",")
-        CodexBarLog.logger(LogCategories.tokenAccounts).info(
-            "Token accounts updated",
-            metadata: [
-                "providers": "\(accounts.count)",
-                "summary": summary,
-            ])
-        self.updateConfig(reason: "token-accounts", affectsBackgroundWork: true) { config in
-            var seen: Set<ProviderInstanceID> = []
-            for index in config.providers.indices {
-                let instanceID = config.providers[index].id
-                let provider = instanceID.firstPartyProvider
-                config.providers[index].tokenAccounts = provider.flatMap { accounts[$0] }
-                seen.insert(instanceID)
-            }
-            for (provider, data) in accounts where !seen.contains(provider.instanceID) {
-                config.providers.append(ProviderConfig(id: provider.instanceID, tokenAccounts: data))
-            }
-        }
-    }
-
     func setProviderOrder(_ order: [ProviderInstanceID]) {
         self.updateConfig(reason: "order", affectsBackgroundWork: false) { config in
             let configsByID = Dictionary(uniqueKeysWithValues: config.providers.map { ($0.id, $0) })
@@ -134,9 +112,9 @@ extension SettingsStore {
     {
         guard !self.configLoading else { return }
         do {
-            guard let loaded = try self.configPersistenceCoordinator.load(self.configStore, reload: true)
-            else { return }
+            let loaded = try self.configPersistenceCoordinator.load(self.configStore, reload: true)
             self.configNeedsReload = false
+            guard let loaded else { return }
             self.applyExternalConfig(
                 loaded,
                 reason: "reload-\(reason)",
@@ -345,6 +323,7 @@ extension SettingsStore {
                 try permit.beginPublication(validating: store)
                 publicationLocked = true
             }
+            permit.didPublish(data)
         }
     }
 }
@@ -363,12 +342,19 @@ final class SettingsConfigPersistenceCoordinator: @unchecked Sendable {
                 throw CancellationError()
             }
             do {
-                _ = try store.load()
+                let current = try store.loadSnapshot().data
+                guard current == self.coordinator.baseline else {
+                    throw CodexBarConfigStoreError.configChanged
+                }
             } catch {
                 self.coordinator.readFailed = true
                 self.coordinator.lock.unlock()
                 throw error
             }
+        }
+
+        func didPublish(_ data: Data) {
+            self.coordinator.baseline = data
         }
 
         func endPublication() {
@@ -379,6 +365,15 @@ final class SettingsConfigPersistenceCoordinator: @unchecked Sendable {
     private let lock = NSLock()
     private var generation: UInt64 = 0
     private var readFailed = false
+    private var baseline: Data?
+
+    init(data: Data? = nil) {
+        self.baseline = data
+    }
+
+    var baselineData: Data? {
+        self.lock.withLock { self.baseline }
+    }
 
     func makeWritePermit() -> WritePermit {
         self.lock.withLock { WritePermit(coordinator: self, generation: self.generation) }
@@ -387,9 +382,14 @@ final class SettingsConfigPersistenceCoordinator: @unchecked Sendable {
     func load(_ store: CodexBarConfigStore, reload: Bool = false) throws -> CodexBarConfig? {
         try self.lock.withLock {
             self.generation &+= 1
-            let config = try store.load()
-            if reload, config != nil { self.readFailed = false }
-            return config
+            let snapshot = try store.loadSnapshot()
+            if reload {
+                self.baseline = snapshot.data
+                self.readFailed = false
+            } else if snapshot.data != self.baseline {
+                self.readFailed = true
+            }
+            return snapshot.config
         }
     }
 }

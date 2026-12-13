@@ -73,6 +73,8 @@ extension CodexBarCLI {
             print(Self.diagnoseHelp(version: version))
         case "guard":
             print(Self.guardHelp(version: version))
+        case "plugin":
+            print(Self.pluginSecretHelp(version: version))
         case "plugins":
             print(Self.pluginsHelp(version: version))
         default:

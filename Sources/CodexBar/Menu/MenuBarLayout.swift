@@ -918,6 +918,47 @@ enum MenuBarLayoutBalanceResolver {
 }
 
 enum MenuBarLayoutCostResolver {
+    static func values(
+        snapshot: CostUsageTokenSnapshot?,
+        preferredCurrencyCode: String,
+        now: Date,
+        calendar: Calendar = .current) -> MenuBarLayoutCostValues
+    {
+        let sourceCurrencyCode = snapshot?.currencyCode ?? "USD"
+        let todayAmount = Self.todayCostUSD(snapshot: snapshot, now: now, calendar: calendar)
+        let last30DaysAmount = snapshot?.last30DaysCostUSD
+        let todayUnpriced = snapshot.flatMap {
+            CostUsageTokenSnapshot.entry(in: $0.daily, forLocalDayContaining: now, calendar: calendar)
+        }?.unpricedRequestCount ?? 0
+        let partialScan = snapshot?.historyScanIsPartial == true
+        let todayIsPartial = partialScan || todayUnpriced > 0
+        let historyIsPartial = partialScan || snapshot?.daily.contains { ($0.unpricedRequestCount ?? 0) > 0 } == true
+        let display = { (value: Double, partial: Bool) in
+            let formatted = UsageFormatter.convertedCostString(
+                value,
+                preferredCurrency: preferredCurrencyCode,
+                providerCurrency: sourceCurrencyCode)
+            guard snapshot?.costProvenance == .listPriceEstimate else { return formatted }
+            return L("Estimated: %@", partial ? "≥" + formatted : formatted)
+        }
+        // Thresholds are USD. `convertedCost` hands back the source amount unchanged when no rate exists,
+        // so trusting its value alone would compare €6 against a $5 threshold. Keep the datum only when
+        // the conversion actually landed in USD; otherwise the predicate sees no value and evaluates
+        // false, which is the same contract as a metric the provider does not report.
+        let toUSD = { (value: Double) -> Double? in
+            let converted = UsageFormatter.convertedCost(
+                value,
+                preferredCurrency: "USD",
+                providerCurrency: sourceCurrencyCode)
+            return converted.currencyCode == "USD" ? converted.value : nil
+        }
+        return MenuBarLayoutCostValues(
+            today: todayAmount.map { display($0, todayIsPartial) },
+            last30Days: last30DaysAmount.map { display($0, historyIsPartial) },
+            todayUSD: todayAmount.flatMap(toUSD),
+            last30DaysUSD: last30DaysAmount.flatMap(toUSD))
+    }
+
     static func todayCostUSD(
         snapshot: CostUsageTokenSnapshot?,
         now: Date,
