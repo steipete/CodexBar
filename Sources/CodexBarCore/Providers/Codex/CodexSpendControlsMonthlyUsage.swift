@@ -23,16 +23,10 @@ public struct CodexSpendControlsMonthlyUsageResponse: Decodable, Sendable {
     }
 
     public var monthlyLimitMappingFailed: Bool {
-        let mappedLimit = self.effectiveMonthlyLimit?.limit
-        let limitWasUnmappable = self.effectiveMonthlyLimit?.limitWasUnmappable == true
-        if !limitWasUnmappable, (mappedLimit ?? 0) <= 0 {
-            return false
-        }
-        if self.effectiveMonthlyLimit?.enforcementModeWasUnmappable == true { return true }
-        if self.hasInactiveEnforcement { return false }
-        if limitWasUnmappable { return true }
-        guard mappedLimit ?? 0 > 0 else { return false }
-        return self.currentMonthUsageWasUnmappable
+        guard let monthly = self.effectiveMonthlyLimit,
+              monthly.limitWasUnmappable || (monthly.limit ?? 0) > 0 else { return false }
+        if monthly.enforcementModeWasUnmappable { return true }
+        return !self.hasInactiveEnforcement && (monthly.limitWasUnmappable || self.currentMonthUsageWasUnmappable)
     }
 
     private var hasInactiveEnforcement: Bool {
@@ -76,11 +70,9 @@ public struct CodexSpendControlsMonthlyUsageResponse: Decodable, Sendable {
                 forKey: .limit)
             self.limit = decodedLimit.value
             self.limitWasUnmappable = decodedLimit.unmappable
-            let decodedMode = CodexSpendControlsMonthlyUsageResponse.decodeOptionalStringResult(
-                container,
-                forKey: .enforcementMode)
-            self.enforcementMode = decodedMode.value
-            self.enforcementModeWasUnmappable = decodedMode.unmappable
+            self.enforcementMode = try? container.decodeIfPresent(String.self, forKey: .enforcementMode)
+            self.enforcementModeWasUnmappable = self.enforcementMode == nil && container
+                .hasNonNilValue(.enforcementMode)
             self.limitMode = try? container.decodeIfPresent(String.self, forKey: .limitMode)
         }
     }
@@ -89,43 +81,11 @@ public struct CodexSpendControlsMonthlyUsageResponse: Decodable, Sendable {
         _ container: KeyedDecodingContainer<Key>,
         forKey key: Key) -> (value: Double?, unmappable: Bool)
     {
-        guard container.contains(key) else { return (nil, false) }
-        if (try? container.decodeNil(forKey: key)) == true {
-            return (nil, false)
-        }
-        if let value = try? container.decode(Double.self, forKey: key) {
-            return self.mappedFiniteDouble(value)
-        }
-        if let value = try? container.decode(Int.self, forKey: key) {
-            return Self.mappedFiniteDouble(Double(value))
-        }
-        if let value = try? container.decode(String.self, forKey: key) {
-            let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
-            if let parsed = Double(trimmed) {
-                return Self.mappedFiniteDouble(parsed)
-            }
+        guard container.hasNonNilValue(key) else { return (nil, false) }
+        guard let value = CodexSpendControlNumber.double(container, forKey: key), value.isFinite else {
             return (nil, true)
         }
-        return (nil, true)
-    }
-
-    private static func mappedFiniteDouble(_ value: Double) -> (value: Double?, unmappable: Bool) {
-        guard value.isFinite else { return (nil, true) }
         return (value, false)
-    }
-
-    fileprivate static func decodeOptionalStringResult<Key: CodingKey>(
-        _ container: KeyedDecodingContainer<Key>,
-        forKey key: Key) -> (value: String?, unmappable: Bool)
-    {
-        guard container.contains(key) else { return (nil, false) }
-        if (try? container.decodeNil(forKey: key)) == true {
-            return (nil, false)
-        }
-        if let value = try? container.decode(String.self, forKey: key) {
-            return (value, false)
-        }
-        return (nil, true)
     }
 }
 

@@ -28,29 +28,14 @@ public enum GrokCreditsProxyFetcher {
         request.setValue("application/json", forHTTPHeaderField: "Accept")
         request.setValue("CodexBar", forHTTPHeaderField: "User-Agent")
 
-        let response: ProviderHTTPResponse
-        do {
-            response = try await transport.response(for: request)
-        } catch let error as URLError where error.code == .badServerResponse {
-            throw GrokWebBillingError.invalidResponse
-        } catch {
-            throw error
-        }
-        guard response.statusCode == 200 else {
-            let body = String(data: response.data.prefix(400), encoding: .utf8) ?? ""
-            throw GrokWebBillingError.requestFailed(response.statusCode, body)
-        }
+        let response = try await GrokWebBillingFetcher.billingResponse(for: request, transport: transport)
         return try Self.parseSnapshot(response.data)
     }
 
     static func parseSnapshot(_ data: Data, now: Date = .now) throws -> GrokWebBillingSnapshot {
-        let response: CreditsResponse
-        do {
-            response = try JSONDecoder().decode(CreditsResponse.self, from: data)
-        } catch {
-            throw GrokWebBillingError.parseFailed
-        }
-        guard let config = response.config else {
+        guard let response = try? JSONDecoder().decode(CreditsResponse.self, from: data),
+              let config = response.config
+        else {
             throw GrokWebBillingError.parseFailed
         }
 

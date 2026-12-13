@@ -12,28 +12,36 @@ extension WidgetTileSize {
     }
 }
 
+private struct PinnedProviderTile<Content: View>: View {
+    let provider: UsageProvider
+    let snapshot: WidgetSnapshot
+    @ViewBuilder let content: (WidgetSnapshot.ProviderEntry) -> Content
+
+    var body: some View {
+        Group {
+            if let entry = self.snapshot.entries.first(where: { $0.provider == self.provider.instanceID }) {
+                self.content(entry)
+            } else {
+                WidgetEmptyState(message: WidgetEmptyStateCopy.message(
+                    provider: self.provider, snapshot: self.snapshot))
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .containerBackground(.fill.tertiary, for: .widget)
+    }
+}
+
 struct CodexBarUsageWidgetView: View {
     @Environment(\.widgetFamily) private var family
     let entry: CodexBarWidgetEntry
 
     var body: some View {
-        let providerEntry = self.entry.snapshot.entries.first { $0.provider == self.entry.provider.instanceID }
-        Group {
-            if let providerEntry {
-                UsageTile(entry: providerEntry, size: WidgetTileSize(family: self.family)) {
-                    TileHeader(
-                        provider: providerEntry.provider,
-                        updatedAt: providerEntry.updatedAt,
-                        size: WidgetTileSize(family: self.family))
-                }
-            } else {
-                WidgetEmptyState(message: WidgetEmptyStateCopy.message(
-                    provider: self.entry.provider,
-                    snapshot: self.entry.snapshot))
+        let size = WidgetTileSize(family: self.family)
+        PinnedProviderTile(provider: self.entry.provider, snapshot: self.entry.snapshot) { entry in
+            UsageTile(entry: entry, size: size) {
+                TileHeader(provider: entry.provider, updatedAt: entry.updatedAt, size: size)
             }
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .containerBackground(.fill.tertiary, for: .widget)
         .environment(\.widgetUsageShowsUsed, self.entry.snapshot.usageBarsShowUsed)
     }
 }
@@ -43,18 +51,9 @@ struct CodexBarHistoryWidgetView: View {
     let entry: CodexBarWidgetEntry
 
     var body: some View {
-        let providerEntry = self.entry.snapshot.entries.first { $0.provider == self.entry.provider.instanceID }
-        Group {
-            if let providerEntry {
-                HistoryView(entry: providerEntry, isLarge: self.family == .systemLarge)
-            } else {
-                WidgetEmptyState(message: WidgetEmptyStateCopy.message(
-                    provider: self.entry.provider,
-                    snapshot: self.entry.snapshot))
-            }
+        PinnedProviderTile(provider: self.entry.provider, snapshot: self.entry.snapshot) { entry in
+            HistoryView(entry: entry, isLarge: self.family == .systemLarge)
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .containerBackground(.fill.tertiary, for: .widget)
     }
 }
 
@@ -62,18 +61,9 @@ struct CodexBarCompactWidgetView: View {
     let entry: CodexBarCompactEntry
 
     var body: some View {
-        let providerEntry = self.entry.snapshot.entries.first { $0.provider == self.entry.provider.instanceID }
-        Group {
-            if let providerEntry {
-                CompactMetricView(entry: providerEntry, metric: self.entry.metric)
-            } else {
-                WidgetEmptyState(message: WidgetEmptyStateCopy.message(
-                    provider: self.entry.provider,
-                    snapshot: self.entry.snapshot))
-            }
+        PinnedProviderTile(provider: self.entry.provider, snapshot: self.entry.snapshot) { entry in
+            CompactMetricView(entry: entry, metric: self.entry.metric)
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .containerBackground(.fill.tertiary, for: .widget)
     }
 }
 
@@ -87,19 +77,11 @@ struct CodexBarSwitcherWidgetView: View {
         Group {
             if let providerEntry {
                 UsageTile(entry: providerEntry, size: size) {
-                    ProviderPagerHeader(
-                        providers: self.entry.availableProviders,
-                        selected: self.entry.provider,
-                        updatedAt: providerEntry.updatedAt,
-                        size: size)
+                    self.header(updatedAt: providerEntry.updatedAt, size: size)
                 }
             } else {
                 VStack(alignment: .leading, spacing: WidgetLayout.sectionSpacing) {
-                    ProviderPagerHeader(
-                        providers: self.entry.availableProviders,
-                        selected: self.entry.provider,
-                        updatedAt: Date(),
-                        size: size)
+                    self.header(updatedAt: Date(), size: size)
                     WidgetEmptyState(message: WidgetEmptyStateCopy.switcherMessage(
                         provider: self.entry.provider,
                         snapshot: self.entry.snapshot))
@@ -109,6 +91,14 @@ struct CodexBarSwitcherWidgetView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .containerBackground(.fill.tertiary, for: .widget)
         .environment(\.widgetUsageShowsUsed, self.entry.snapshot.usageBarsShowUsed)
+    }
+
+    private func header(updatedAt: Date, size: WidgetTileSize) -> some View {
+        ProviderPagerHeader(
+            providers: self.entry.availableProviders,
+            selected: self.entry.provider,
+            updatedAt: updatedAt,
+            size: size)
     }
 }
 
@@ -121,8 +111,6 @@ private struct CompactMetricView: View {
         VStack(alignment: .leading, spacing: WidgetLayout.sectionSpacing) {
             TileHeader(provider: self.entry.provider, updatedAt: self.entry.updatedAt, size: .small)
             Spacer(minLength: 0)
-            // This tile carries a single figure, so it gets the full width and sits centred rather
-            // than clinging to the header with dead space underneath.
             HeroBlock(
                 value: display.value,
                 caption: WidgetFormat.tokenRowTitle(
@@ -150,35 +138,24 @@ enum CompactMetricFormatter {
     static func display(for entry: WidgetSnapshot.ProviderEntry, metric: CompactMetric) -> CompactMetricDisplay {
         switch metric {
         case .credits:
-            if let cost = WidgetBalanceFormatter.extraUsageCost(for: entry) {
+            let balance = WidgetFallbackHero.balance(for: entry)
+            return CompactMetricDisplay(
+                value: balance?.value ?? WidgetFormat.unavailable,
+                label: balance?.caption ?? W("Credits left"),
+                detail: nil)
+        case .todayCost, .last30DaysCost:
+            let today = metric == .todayCost
+            guard let token = entry.tokenUsage else {
                 return CompactMetricDisplay(
-                    value: WidgetFormat.currency(cost.used, code: cost.currencyCode),
-                    label: W("Extra usage balance"),
-                    detail: nil)
+                    value: WidgetFormat.unavailable, label: today ? W("Today cost") : W("30d cost"), detail: nil)
             }
-            if let balance = WidgetBalanceFormatter.providerBalance(for: entry) {
-                return CompactMetricDisplay(value: balance.value, label: balance.title, detail: nil)
-            }
-            let value = entry.creditsRemaining.map(WidgetFormat.credits) ?? "—"
-            return CompactMetricDisplay(value: value, label: W("Credits left"), detail: nil)
-        case .todayCost:
-            let value = entry.tokenUsage.map { token in
-                token.sessionCostUSD.map { WidgetFormat.currency($0, code: token.currencyCode) } ?? "—"
-            } ?? "—"
-            let detail = entry.tokenUsage?.sessionTokens.map(WidgetFormat.tokenCount)
-            let label = entry.tokenUsage.map {
-                Self.costMetricLabel($0.sessionLabel, provider: entry.provider)
-            } ?? W("Today cost")
-            return CompactMetricDisplay(value: value, label: label, detail: detail)
-        case .last30DaysCost:
-            let value = entry.tokenUsage.map { token in
-                token.last30DaysCostUSD.map { WidgetFormat.currency($0, code: token.currencyCode) } ?? "—"
-            } ?? "—"
-            let detail = entry.tokenUsage?.last30DaysTokens.map(WidgetFormat.tokenCount)
-            let label = entry.tokenUsage.map {
-                Self.costMetricLabel($0.last30DaysLabel, provider: entry.provider)
-            } ?? W("30d cost")
-            return CompactMetricDisplay(value: value, label: label, detail: detail)
+            let cost = today ? token.sessionCostUSD : token.last30DaysCostUSD
+            let tokens = today ? token.sessionTokens : token.last30DaysTokens
+            let label = today ? token.sessionLabel : token.last30DaysLabel
+            return CompactMetricDisplay(
+                value: cost.map { WidgetFormat.currency($0, code: token.currencyCode) } ?? WidgetFormat.unavailable,
+                label: self.costMetricLabel(label, provider: entry.provider),
+                detail: tokens.map(WidgetFormat.tokenCount))
         }
     }
 
@@ -186,10 +163,7 @@ enum CompactMetricFormatter {
     /// the provider so the reason is obvious and the widget can be reconfigured.
     static func unavailableDetail(value: String, entry: WidgetSnapshot.ProviderEntry) -> String? {
         guard value == WidgetFormat.unavailable else { return nil }
-        let name = entry.provider.firstPartyProvider
-            .flatMap { ProviderDefaults.metadata[$0]?.displayName }
-            ?? entry.provider.rawValue.capitalized
-        return W("Not reported by %@", String(describing: name))
+        return W("Not reported by %@", ProviderTitle.text(forInstance: entry.provider))
     }
 
     static func costMetricLabel(_ label: String, provider: ProviderInstanceID) -> String {
@@ -223,7 +197,7 @@ enum WidgetEmptyStateCopy {
             return W("Enable a provider in CodexBar → Settings → Providers.")
         }
         guard !snapshot.enabledProviders.contains(provider.instanceID) else { return W("No data") }
-        let name = ProviderDefaults.metadata[provider]?.displayName ?? provider.rawValue.capitalized
+        let name = ProviderTitle.text(for: provider)
         return W("%@ is unavailable. Edit the widget to choose a provider.", name)
     }
 
@@ -233,11 +207,6 @@ enum WidgetEmptyStateCopy {
     }
 }
 
-/// Header for the switcher widget: the selected provider spelled out in full, plus a pager to
-/// move through the others.
-///
-/// A widget cannot open a menu or a picker, so paging is the control that fits: it costs one line
-/// instead of a whole chip row, and the provider whose numbers are on screen is always named.
 struct ProviderPagerHeader: View {
     let providers: [UsageProvider]
     let selected: UsageProvider
@@ -248,8 +217,8 @@ struct ProviderPagerHeader: View {
         let pager = ProviderPager.make(providers: self.providers, selected: self.selected)
         VStack(alignment: .leading, spacing: 3) {
             HStack(spacing: 7) {
-                ProviderMark(provider: self.selected, isSelected: true, size: self.size.markSize)
-                Text(ProviderTitle.text(for: self.selected, size: self.size))
+                ProviderMark(provider: self.selected, size: self.size.markSize)
+                Text(ProviderTitle.text(for: self.selected))
                     .font(.subheadline.weight(.semibold))
                     .lineLimit(2)
                     .minimumScaleFactor(0.85)
@@ -289,7 +258,7 @@ private struct ProviderPagerControls: View {
             ProviderPageButton(provider: self.pager.next, symbol: "chevron.right", size: self.size)
         }
         .accessibilityElement(children: .contain)
-        .accessibilityLabel(Text(W("Provider %@", String(describing: self.pager.positionText))))
+        .accessibilityLabel(Text(W("Provider %@", self.pager.positionText)))
     }
 }
 
@@ -329,8 +298,7 @@ private struct ProviderPageButton: View {
 
 enum ProviderPageButtonLabel {
     static func text(for provider: UsageProvider) -> String {
-        let name = ProviderDefaults.metadata[provider]?.displayName ?? provider.rawValue.capitalized
-        return W("Switch to %@", String(describing: name))
+        W("Switch to %@", ProviderTitle.text(for: provider))
     }
 }
 
@@ -338,8 +306,6 @@ struct WidgetUsageRow: Identifiable, Equatable {
     let id: String
     let title: String
     let percentLeft: Double?
-    /// Carried through from the row's rate window so tiles can show when the lane frees up; the
-    /// snapshot has always had it and the widgets used to drop it.
     var resetsAt: Date?
     var resetDescription: String?
 
@@ -371,61 +337,37 @@ struct WidgetUsageRow: Identifiable, Equatable {
         guard entry.provider != .deepseek else { return [] }
         var rows: [WidgetUsageRow]
         if let usageRows = entry.usageRows {
-            let resolvedSnapshots = usageRows.map { row in
-                guard row.window == nil,
-                      let window = self.legacyCodexRateWindow(for: row.id, entry: entry)
-                else {
-                    return row
-                }
-                return WidgetSnapshot.WidgetUsageRowSnapshot(
-                    id: row.id,
-                    title: row.title,
-                    percentLeft: row.percentLeft,
-                    window: window)
-            }
-            let sourceRows = resolvedSnapshots.map { row in
-                // The generic snapshot writer stores only a percentage for the primary/secondary/
-                // tertiary slots and leaves their reset on the entry's own windows, so recover it
-                // here. Without this the reset caption is present for Codex and absent for every
-                // other provider. Resolved reset only — the row keeps its own percentage.
-                let reset = row.window ?? self.slotWindow(for: row.id, entry: entry)
+            let cap = applyBindingCap ? self.weeklyCap(for: entry, rows: usageRows, now: now) : nil
+            rows = usageRows.map { row in
+                let window = row.window ?? self.legacyCodexRateWindow(for: row.id, entry: entry)
+                let blocker = row.id == "session" ? cap : nil
+                // Generic slots supply reset metadata only. The row owns its percentage.
+                let reset = blocker ?? window ?? self.slotWindow(for: row.id, entry: entry)
                 return WidgetUsageRow(
                     id: row.id,
                     title: row.title,
-                    percentLeft: row.window?.remainingPercent ?? row.percentLeft,
+                    percentLeft: blocker?.remainingPercent ?? window?.remainingPercent ?? row.percentLeft,
                     resetsAt: reset?.resetsAt,
                     resetDescription: reset?.resetDescription)
             }
-            rows = applyBindingCap ? self.applyingCodexWeeklyCap(
-                sourceRows,
-                snapshots: resolvedSnapshots,
-                provider: entry.provider,
-                now: now) : sourceRows
         } else {
             let metadata = entry.provider.firstPartyProvider.flatMap { ProviderDefaults.metadata[$0] }
-            var defaultRows = [
-                WidgetUsageRow(
-                    id: "primary",
-                    title: metadata?.sessionLabel ?? "Session",
-                    percentLeft: entry.primary?.remainingPercent,
-                    resetsAt: entry.primary?.resetsAt,
-                    resetDescription: entry.primary?.resetDescription),
-                WidgetUsageRow(
-                    id: "secondary",
-                    title: metadata?.weeklyLabel ?? "Weekly",
-                    percentLeft: entry.secondary?.remainingPercent,
-                    resetsAt: entry.secondary?.resetsAt,
-                    resetDescription: entry.secondary?.resetDescription),
+            var slots = [
+                ("primary", metadata?.sessionLabel ?? "Session"),
+                ("secondary", metadata?.weeklyLabel ?? "Weekly"),
             ]
             if metadata?.supportsOpus == true {
-                defaultRows.append(WidgetUsageRow(
-                    id: "tertiary",
-                    title: metadata?.opusLabel ?? "Opus",
-                    percentLeft: entry.tertiary?.remainingPercent,
-                    resetsAt: entry.tertiary?.resetsAt,
-                    resetDescription: entry.tertiary?.resetDescription))
+                slots.append(("tertiary", metadata?.opusLabel ?? "Opus"))
             }
-            rows = defaultRows.filter { $0.percentLeft != nil }
+            rows = slots.compactMap { id, title in
+                guard let window = self.slotWindow(for: id, entry: entry) else { return nil }
+                return WidgetUsageRow(
+                    id: id,
+                    title: title,
+                    percentLeft: window.remainingPercent,
+                    resetsAt: window.resetsAt,
+                    resetDescription: window.resetDescription)
+            }
         }
         if let provider = entry.provider.firstPartyProvider {
             let presentation = ProviderDescriptorRegistry.descriptor(for: provider).presentation.menuCard
@@ -448,50 +390,25 @@ struct WidgetUsageRow: Identifiable, Equatable {
                 }.min(by: self.isMoreConstrained)
             }
             let selectedIDs = Set(selected.map(\.id))
-            let fallbackRows = rows.enumerated()
-                .filter { !selectedIDs.contains($0.element.id) }
-                .sorted { lhs, rhs in
-                    switch (lhs.element.percentLeft, rhs.element.percentLeft) {
-                    case let (.some(left), .some(right)):
-                        left == right ? lhs.offset < rhs.offset : left < right
-                    case (.some, .none):
-                        true
-                    case (.none, .some):
-                        false
-                    case (.none, .none):
-                        lhs.offset < rhs.offset
-                    }
-                }
-                .map(\.element)
+            let fallbackRows = rows.filter { !selectedIDs.contains($0.id) }.sorted(by: self.isMoreConstrained)
             selected.append(contentsOf: fallbackRows.prefix(max(0, limit - selected.count)))
             return selected
         }
         return Array(rows.prefix(max(0, limit)))
     }
 
-    private static func applyingCodexWeeklyCap(
-        _ rows: [WidgetUsageRow],
-        snapshots: [WidgetSnapshot.WidgetUsageRowSnapshot],
-        provider: ProviderInstanceID,
-        now: Date) -> [WidgetUsageRow]
+    private static func weeklyCap(
+        for entry: WidgetSnapshot.ProviderEntry,
+        rows: [WidgetSnapshot.WidgetUsageRowSnapshot],
+        now: Date) -> RateWindow?
     {
         // Provider-specific by design: Codex weekly exhaustion suppresses its paired legacy session widget row.
-        guard provider == .codex,
-              let weekly = snapshots.first(where: { $0.id == "weekly" })?.window,
+        guard entry.provider == .codex,
+              let row = rows.first(where: { $0.id == "weekly" }),
+              let weekly = row.window ?? self.legacyCodexRateWindow(for: row.id, entry: entry),
               weekly.remainingPercent <= 0,
-              weekly.resetsAt.map({ $0 > now }) ?? true
-        else {
-            return rows
-        }
-        return rows.map { row in
-            guard row.id == "session" else { return row }
-            return WidgetUsageRow(
-                id: row.id,
-                title: row.title,
-                percentLeft: 0,
-                resetsAt: weekly.resetsAt,
-                resetDescription: weekly.resetDescription)
-        }
+              weekly.resetsAt.map({ $0 > now }) ?? true else { return nil }
+        return weekly
     }
 
     /// Reset metadata for the slot IDs the generic snapshot writer emits. Deliberately narrow:
@@ -526,32 +443,18 @@ struct WidgetUsageRow: Identifiable, Equatable {
         return nil
     }
 
-    static func compactTokenUsage(
-        for entry: WidgetSnapshot.ProviderEntry) -> WidgetSnapshot.TokenUsageSummary?
-    {
-        guard self.rows(for: entry).isEmpty,
-              entry.codeReviewRemainingPercent == nil
-        else {
-            return nil
-        }
-        return entry.tokenUsage
-    }
-
     private static func isMoreConstrained(_ lhs: WidgetUsageRow, than rhs: WidgetUsageRow) -> Bool {
-        switch (lhs.percentLeft, rhs.percentLeft) {
-        case let (.some(left), .some(right)):
-            left < right
-        case (.some, .none):
-            true
-        case (.none, .some):
-            false
-        case (.none, .none):
-            false
-        }
+        WidgetUsageDisplay.isMoreConstrained(lhs.percentLeft, than: rhs.percentLeft)
     }
 }
 
 enum WidgetUsageDisplay {
+    static func isMoreConstrained(_ lhs: Double?, than rhs: Double?) -> Bool {
+        guard let lhs else { return false }
+        guard let rhs else { return true }
+        return lhs < rhs
+    }
+
     static func percent(fromRemaining remaining: Double?, showUsed: Bool) -> Double? {
         guard let remaining else { return nil }
         let clamped = max(0, min(100, remaining))
@@ -577,25 +480,8 @@ private struct HistoryView: View {
             if let token = entry.tokenUsage {
                 VStack(alignment: .leading, spacing: 4) {
                     WidgetSeparator().padding(.bottom, 2)
-                    MetricLine(
-                        title: WidgetFormat.tokenRowTitle(
-                            token.sessionLabel,
-                            summary: token,
-                            entryUpdatedAt: self.entry.updatedAt),
-                        value: WidgetFormat.costAndTokens(
-                            cost: token.sessionCostUSD,
-                            tokens: token.sessionTokens,
-                            currencyCode: token.currencyCode),
-                        isProminent: true)
-                    MetricLine(
-                        title: WidgetFormat.tokenRowTitle(
-                            token.last30DaysLabel,
-                            summary: token,
-                            entryUpdatedAt: self.entry.updatedAt),
-                        value: WidgetFormat.costAndTokens(
-                            cost: token.last30DaysCostUSD,
-                            tokens: token.last30DaysTokens,
-                            currencyCode: token.currencyCode))
+                    WidgetMetricRow.session(token, compact: false).line(for: self.entry)
+                    WidgetMetricRow.history(token).line(for: self.entry)
                 }
             }
         }
@@ -654,9 +540,7 @@ struct UsageHistoryChart: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
             }
             .frame(maxHeight: .infinity)
-            Rectangle()
-                .fill(Color.primary.opacity(WidgetLayout.separatorOpacity))
-                .frame(height: 1)
+            WidgetSeparator()
             if let range = UsageHistoryChartCopy.range(points: self.points) {
                 HStack(spacing: 4) {
                     Text(range.start)
@@ -689,13 +573,13 @@ enum UsageHistoryChartCopy {
 
     static func peak(maximum: Double, isCostMode: Bool, currencyCode: String?) -> String? {
         guard maximum > 0 else { return nil }
-        if isCostMode, let currencyCode {
+        if isCostMode {
+            guard let currencyCode else { return nil }
             return W(
                 "Peak %@",
-                String(describing: UsageFormatter.compactCurrencyString(maximum, currencyCode: currencyCode)))
+                UsageFormatter.compactCurrencyString(maximum, currencyCode: currencyCode))
         }
-        guard !isCostMode else { return nil }
-        return W("Peak %@", String(describing: UsageFormatter.tokenCountString(Int(maximum))))
+        return W("Peak %@", UsageFormatter.tokenCountString(Int(maximum)))
     }
 
     static func range(points: [WidgetSnapshot.DailyUsagePoint]) -> (start: String, end: String)? {
@@ -775,7 +659,7 @@ enum WidgetFormat {
         return formatter.string(from: NSNumber(value: value)) ?? String(format: "%.2f", value)
     }
 
-    static func costAndTokens(cost: Double?, tokens: Int?, currencyCode: String = "USD") -> String {
+    static func costAndTokens(cost: Double?, tokens: Int?, currencyCode: String) -> String {
         let costText = cost.map { self.currency($0, code: currencyCode) } ?? self.unavailable
         if let tokens {
             return "\(costText) · \(self.tokenCount(tokens))"

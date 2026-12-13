@@ -34,11 +34,13 @@ extension AntigravityLocalReader {
         let budget: Budget
         var failure: Error?
         var databaseBytes = 0
-        var databaseRows = 0
+        // The per-database row cap applies to generations only. Both passes share all byte and job limits.
+        var generationRows = 0
+        var readingSteps = false
 
         var payloadLimit: Int {
             guard self.budget.statistics.rows < self.budget.limits.rows,
-                  self.databaseRows < self.budget.limits.rowsPerDatabase else { return 0 }
+                  self.readingSteps || self.generationRows < self.budget.limits.rowsPerDatabase else { return 0 }
             return min(
                 self.budget.limits.blobBytes,
                 self.budget.limits.databaseBytes - self.databaseBytes,
@@ -47,6 +49,26 @@ extension AntigravityLocalReader {
 
         init(budget: Budget) {
             self.budget = budget
+        }
+
+        func readPayload(_ statement: OpaquePointer) throws -> (row: Int64, bytes: [UInt8])? {
+            let payload = SQLitePayload(statement: statement)
+            self.budget.statistics.materializedPayloadBytes += payload.byteCount
+            if !self.readingSteps { self.generationRows += 1 }
+            try self.budget.chargeRow()
+            // Count every row, even NULL/empty records, and charge rejected bytes before another attempt.
+            let count = Int(sqlite3_column_int64(statement, 1))
+            let attemptedBytes = max(count, payload.byteCount)
+            try self.budget.chargeBytes(attemptedBytes)
+            guard self.generationRows <= self.budget.limits.rowsPerDatabase,
+                  attemptedBytes <= self.budget.limits.databaseBytes - self.databaseBytes
+            else { throw ScanFailure.exhausted }
+            self.databaseBytes += attemptedBytes
+            guard sqlite3_column_type(statement, 0) == SQLITE_INTEGER else { return nil }
+            let row = sqlite3_column_int64(statement, 0)
+            guard row >= 0, let bytes = payload.copy(declaredCount: count, limit: self.budget.limits.blobBytes)
+            else { return nil }
+            return (row, bytes)
         }
 
         func advance() -> Int32 {
@@ -293,30 +315,10 @@ extension AntigravityLocalReader {
     }
 
     private struct StepTimestampScan {
-        let timestamps: [String: [Int64]]
+        let timestamps: [String: [Int64: Int64]]
         let byBotID: [String: ExactStepTimestamp]
         let ambiguousBotIDs: Set<String>
         let isComplete: Bool
-    }
-
-    private final class StepScanProgress {
-        let progress: SQLProgress
-
-        var payloadLimit: Int {
-            let budget = self.progress.budget
-            guard budget.statistics.rows < budget.limits.rows,
-                  self.progress.databaseBytes < budget.limits.databaseBytes,
-                  budget.statistics.attemptedBytes < budget.limits.bytes
-            else { return 0 }
-            return min(
-                budget.limits.blobBytes,
-                budget.limits.databaseBytes - self.progress.databaseBytes,
-                budget.limits.bytes - budget.statistics.attemptedBytes)
-        }
-
-        init(progress: SQLProgress) {
-            self.progress = progress
-        }
     }
 
     private static func readStepTimestamps(
@@ -324,47 +326,13 @@ extension AntigravityLocalReader {
         neededStepOccurrences: [String: [StepOccurrence]],
         progress: SQLProgress) throws -> StepTimestampScan
     {
-        guard !neededStepOccurrences.isEmpty else {
-            return StepTimestampScan(timestamps: [:], byBotID: [:], ambiguousBotIDs: [], isComplete: true)
-        }
-        let stepProgress = StepScanProgress(progress: progress)
-        let registered = sqlite3_create_function_v2(
-            database,
-            "antigravity_step_payload_limit",
-            0,
-            SQLITE_UTF8,
-            Unmanaged.passUnretained(stepProgress).toOpaque(),
-            { context, _, _ in
-                guard let context, let pointer = sqlite3_user_data(context) else { return }
-                let progress = Unmanaged<StepScanProgress>.fromOpaque(pointer).takeUnretainedValue()
-                sqlite3_result_int64(context, Int64(progress.payloadLimit))
-            },
-            nil,
-            nil,
-            nil)
-        guard registered == SQLITE_OK else {
-            return StepTimestampScan(timestamps: [:], byBotID: [:], ambiguousBotIDs: [], isComplete: false)
-        }
+        progress.readingSteps = true
         var statement: OpaquePointer?
-        defer {
-            withExtendedLifetime(stepProgress) {
-                sqlite3_finalize(statement)
-                sqlite3_create_function_v2(
-                    database,
-                    "antigravity_step_payload_limit",
-                    0,
-                    SQLITE_UTF8,
-                    nil,
-                    nil,
-                    nil,
-                    nil,
-                    nil)
-            }
-        }
+        defer { sqlite3_finalize(statement) }
         let query = """
         SELECT idx, CASE WHEN typeof(metadata) = 'blob' THEN length(metadata) END,
             CASE WHEN typeof(metadata) = 'blob'
-                AND length(metadata) <= antigravity_step_payload_limit() THEN metadata END
+                AND length(metadata) <= antigravity_payload_limit() THEN metadata END
         FROM main.steps NOT INDEXED
         """
         let prepared = sqlite3_prepare_v2(database, query, -1, &statement, nil)
@@ -391,21 +359,7 @@ extension AntigravityLocalReader {
                 break
             }
             guard step == SQLITE_ROW else { break }
-            let payload = SQLitePayload(statement: statement)
-            progress.budget.statistics.materializedPayloadBytes += payload.byteCount
-            // Every secondary row belongs to the job-wide budget; the separate byte ceiling only
-            // prevents one database's step metadata from consuming the whole job allocation.
-            try progress.budget.chargeRow()
-            let count = Int(sqlite3_column_int64(statement, 1))
-            let attemptedBytes = max(count, payload.byteCount)
-            try progress.budget.chargeBytes(attemptedBytes)
-            guard attemptedBytes <= progress.budget.limits.databaseBytes - progress.databaseBytes
-            else { throw ScanFailure.exhausted }
-            progress.databaseBytes += attemptedBytes
-            guard count > 0, count <= progress.budget.limits.blobBytes,
-                  sqlite3_column_type(statement, 0) == SQLITE_INTEGER,
-                  sqlite3_column_int64(statement, 0) >= 0,
-                  let bytes = payload.copy(declaredCount: count, limit: progress.budget.limits.blobBytes),
+            guard let (row, bytes) = try progress.readPayload(statement),
                   let parsed = try AntigravityProtoReader.parseStepMetadata(
                       bytes, checkCancellation: progress.budget.check)
             else {
@@ -427,7 +381,7 @@ extension AntigravityLocalReader {
             }
             if neededStepOccurrences[stepUUID] != nil {
                 stepTimestamps[stepUUID, default: []].append(StepOccurrence(
-                    row: sqlite3_column_int64(statement, 0),
+                    row: row,
                     timestampMs: parsed.timestampMs,
                     botID: parsed.botID))
             }
@@ -490,13 +444,14 @@ extension AntigravityLocalReader {
         _ stepTimestamps: [String: [StepOccurrence]],
         neededStepOccurrences: [String: [StepOccurrence]],
         ambiguousBotIDs: Set<String>,
-        unidentifiedRowsPresent: Bool) -> [String: [Int64]]
+        unidentifiedRowsPresent: Bool) -> [String: [Int64: Int64]]
     {
-        var resolved: [String: [Int64]] = [:]
+        var resolved: [String: [Int64: Int64]] = [:]
         for (stepUUID, timestamps) in stepTimestamps {
             guard let occurrences = neededStepOccurrences[stepUUID] else { continue }
             let sortedOccurrences = occurrences.sorted { $0.row < $1.row }
-            guard Set(sortedOccurrences.map(\.row)).count == sortedOccurrences.count else { continue }
+            let rows = sortedOccurrences.map(\.row)
+            guard Set(rows).count == rows.count else { continue }
             let neededCount = sortedOccurrences.count
             let sorted = timestamps.sorted { $0.row < $1.row }
             // The defensive schema does not require idx to be a key. Conflicting duplicate indices
@@ -523,7 +478,7 @@ extension AntigravityLocalReader {
             guard zip(sortedOccurrences, selected).allSatisfy({ pair in
                 pair.0.timestampMs == nil || pair.0.timestampMs == pair.1
             }) else { continue }
-            resolved[stepUUID] = selected
+            resolved[stepUUID] = Dictionary(uniqueKeysWithValues: zip(rows, selected))
         }
         return resolved
     }
@@ -551,28 +506,7 @@ extension AntigravityLocalReader {
                 result.isComplete = false
                 break
             }
-            let payload = SQLitePayload(statement: statement)
-            budget.statistics.materializedPayloadBytes += payload.byteCount
-            progress.databaseRows += 1
-            try budget.chargeRow()
-            // Count every row, even NULL/empty records, and charge rejected bytes before another attempt.
-            let count = Int(sqlite3_column_int64(statement, 1))
-            let attemptedBytes = max(count, payload.byteCount)
-            try budget.chargeBytes(attemptedBytes)
-            guard progress.databaseRows <= budget.limits.rowsPerDatabase,
-                  attemptedBytes <= budget.limits.databaseBytes - progress.databaseBytes
-            else {
-                throw ScanFailure.exhausted
-            }
-            progress.databaseBytes += attemptedBytes
-            guard count > 0, count <= budget.limits.blobBytes,
-                  sqlite3_column_type(statement, 0) == SQLITE_INTEGER
-            else {
-                result.isComplete = false
-                continue
-            }
-            let row = sqlite3_column_int64(statement, 0)
-            guard row >= 0, let bytes = payload.copy(declaredCount: count, limit: budget.limits.blobBytes) else {
+            guard let (row, bytes) = try progress.readPayload(statement) else {
                 result.isComplete = false
                 continue
             }
@@ -613,39 +547,18 @@ extension AntigravityLocalReader {
         session: String,
         stepScan: StepTimestampScan) -> Int
     {
-        var occurrenceOffsets: [String: [Int64: Int]] = [:]
-        for (stepUUID, occurrences) in rows.stepOccurrences {
-            let sorted = occurrences.map(\.row).sorted()
-            guard Set(sorted).count == sorted.count else { continue }
-            occurrenceOffsets[stepUUID] = Dictionary(
-                uniqueKeysWithValues: sorted.enumerated().map { ($0.element, $0.offset) })
-        }
         var recoveredCount = 0
-        for pending in rows.pendingTimestampRows.sorted(by: { $0.row < $1.row }) {
-            if let botID = pending.turn.usage?.botID {
-                if stepScan.ambiguousBotIDs.contains(botID) {
-                    // Conflicting step timestamps for one bot ID: withhold rather than guess.
-                    continue
-                }
+        for pending in rows.pendingTimestampRows {
+            var turn = pending.turn
+            turn.timestampMs = stepScan.timestamps[pending.stepUUID]?[pending.row]
+            if let botID = turn.usage?.botID {
+                guard !stepScan.ambiguousBotIDs.contains(botID) else { continue }
                 if let exact = stepScan.byBotID[botID] {
                     guard exact.stepUUID == pending.stepUUID else { continue }
-                }
-                // All generations participate, including rows with an embedded timestamp.
-                if rows.botIDUses[botID] == 1, let exact = stepScan.byBotID[botID] {
-                    var turn = pending.turn
-                    turn.timestampMs = exact.timestampMs
-                    if let event = Event(session: session, row: pending.row, turn: turn, cacheWrite: 0) {
-                        rows.source.events.append(event)
-                        recoveredCount += 1
-                    }
-                    continue
+                    // All generations participate, including rows with an embedded timestamp.
+                    if rows.botIDUses[botID] == 1 { turn.timestampMs = exact.timestampMs }
                 }
             }
-            guard let timestamps = stepScan.timestamps[pending.stepUUID],
-                  let offset = occurrenceOffsets[pending.stepUUID]?[pending.row],
-                  timestamps.indices.contains(offset) else { continue }
-            var turn = pending.turn
-            turn.timestampMs = timestamps[offset]
             if let event = Event(session: session, row: pending.row, turn: turn, cacheWrite: 0) {
                 rows.source.events.append(event)
                 recoveredCount += 1

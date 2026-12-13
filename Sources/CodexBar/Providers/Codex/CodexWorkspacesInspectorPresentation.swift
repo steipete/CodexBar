@@ -111,9 +111,7 @@ struct CodexWorkspacesInspectorPresentation: Equatable {
         includesCachedInput: true,
         showsEstimatedCost: true)
 
-    let snapshot: CodexLocalProjectUsageSnapshot
     let selectedProjectID: String?
-    let selectedProject: CodexLocalProjectUsage?
     let rankedProjects: [CodexWorkspacesProjectRow]
     let sessions: [CodexWorkspacesSessionRow]
     let displayedTokens: Int?
@@ -125,12 +123,10 @@ struct CodexWorkspacesInspectorPresentation: Equatable {
         selectedProjectID: String?,
         projection: CodexLocalProjectUsageProjection)
     {
-        self.snapshot = snapshot
         let rankedProjects = projection.rankedProjects(snapshot.projects)
         let selectedProject = selectedProjectID.flatMap { requestedID in
             rankedProjects.first(where: { $0.id == requestedID })
         } ?? rankedProjects.first
-        self.selectedProject = selectedProject
         self.selectedProjectID = selectedProject?.id
         self.rankedProjects = rankedProjects.map { project in
             CodexWorkspacesProjectRow(project: project, projection: projection)

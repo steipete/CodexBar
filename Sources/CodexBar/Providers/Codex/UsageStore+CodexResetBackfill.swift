@@ -40,10 +40,7 @@ extension UsageStore {
         cached: UsageSnapshot) -> RateWindow?
     {
         if let slotWindow, slotWindow.windowMinutes == CodexConsumerProjection.monthlyWindowMinutes {
-            let cachedMonthly = [cached.primary, cached.secondary, cached.tertiary]
-                .compactMap(\.self)
-                .first { $0.windowMinutes == CodexConsumerProjection.monthlyWindowMinutes }
-            return self.codexBackfillingResetWindow(slotWindow, from: cachedMonthly)
+            return self.codexBackfillingResetWindow(slotWindow, from: self.monthlyRateWindow(in: cached))
         }
         return self.codexBackfillingResetWindow(
             CodexConsumerProjection.sourceRateWindow(for: lane, snapshot: snapshot),
@@ -54,24 +51,25 @@ extension UsageStore {
         _ snapshots: [UsageSnapshot],
         now: Date = Date()) -> UsageSnapshot?
     {
-        var primary = self.codexPreferredResetBackfillWindow(
-            snapshots.enumerated().compactMap { index, snapshot in
-                CodexConsumerProjection.sourceRateWindow(for: .session, snapshot: snapshot)
-                    .map { (window: $0, updatedAt: snapshot.updatedAt, priority: index) }
-            },
-            now: now)
-        var secondary = self.codexPreferredResetBackfillWindow(
-            snapshots.enumerated().compactMap { index, snapshot in
-                CodexConsumerProjection.sourceRateWindow(for: .weekly, snapshot: snapshot)
-                    .map { (window: $0, updatedAt: snapshot.updatedAt, priority: index) }
-            },
-            now: now)
-        let monthly = self.codexPreferredResetBackfillWindow(
-            snapshots.enumerated().compactMap { index, snapshot in
-                Self.monthlyRateWindow(in: snapshot)
-                    .map { (window: $0, updatedAt: snapshot.updatedAt, priority: index) }
-            },
-            now: now)
+        func preferred(_ lane: CodexConsumerProjection.RateLane) -> RateWindow? {
+            // Equal observation times favor the later input. Monthly can also occupy the tertiary slot.
+            var best: (window: RateWindow, updatedAt: Date)?
+            for snapshot in snapshots {
+                let window = lane == .monthly
+                    ? Self.monthlyRateWindow(in: snapshot)
+                    : CodexConsumerProjection.sourceRateWindow(for: lane, snapshot: snapshot)
+                guard let window, (window.resetsAt ?? .distantPast) > now else { continue }
+                if let best, best.updatedAt != snapshot.updatedAt, !(best.updatedAt < snapshot.updatedAt) {
+                    continue
+                }
+                best = (window, snapshot.updatedAt)
+            }
+            return best?.window
+        }
+
+        var primary = preferred(.session)
+        var secondary = preferred(.weekly)
+        let monthly = preferred(.monthly)
         if let monthly, let monthlyReset = monthly.resetsAt {
             if primary == nil {
                 primary = monthly
@@ -94,29 +92,6 @@ extension UsageStore {
         [snapshot.primary, snapshot.secondary, snapshot.tertiary]
             .compactMap(\.self)
             .first { $0.windowMinutes == CodexConsumerProjection.monthlyWindowMinutes }
-    }
-
-    private nonisolated static func codexPreferredResetBackfillWindow(
-        _ windows: [(window: RateWindow, updatedAt: Date, priority: Int)],
-        now: Date) -> RateWindow?
-    {
-        windows
-            .filter { ($0.window.resetsAt ?? .distantPast) > now }
-            .max { lhs, rhs in
-                if lhs.updatedAt != rhs.updatedAt {
-                    return lhs.updatedAt < rhs.updatedAt
-                }
-                if lhs.priority != rhs.priority {
-                    return lhs.priority < rhs.priority
-                }
-                let lhsReset = lhs.window.resetsAt ?? .distantPast
-                let rhsReset = rhs.window.resetsAt ?? .distantPast
-                if lhsReset != rhsReset {
-                    return lhsReset < rhsReset
-                }
-                return (lhs.window.windowMinutes ?? 0) < (rhs.window.windowMinutes ?? 0)
-            }
-            .map(\.window)
     }
 
     private nonisolated static func codexBackfillingResetWindow(

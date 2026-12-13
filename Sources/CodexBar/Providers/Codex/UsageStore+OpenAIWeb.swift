@@ -26,17 +26,11 @@ extension UsageStore {
         let allowAnyAccount: Bool
         let cookieSource: ProviderCookieSource
         let cacheScope: CookieHeaderCache.Scope?
-        let preferCachedCookieHeader: Bool?
-        let force: Bool
+        let preferCachedCookieHeader: Bool
     }
 
     private static let openAIWebRefreshMultiplier: TimeInterval = 5
     static let openAIWebDashboardFetchTimeout: TimeInterval = 25
-    private static let openAIWebRetryFetchTimeout: TimeInterval = 8
-
-    static func openAIWebRetryDashboardFetchTimeout(afterCookieImport: Bool) -> TimeInterval {
-        afterCookieImport ? self.openAIWebDashboardFetchTimeout : self.openAIWebRetryFetchTimeout
-    }
 
     nonisolated static func refreshPhase(
         hasCompletedInitialRefresh: Bool) -> ProviderRefreshPhase
@@ -135,7 +129,6 @@ extension UsageStore {
         await self.applyOpenAIDashboardAuthorityDecision(
             authority.decision,
             dashboard: dash,
-            authorityInput: authority.input,
             attachedAccountEmail: attachedAccountEmail,
             allowCodexUsageBackfill: allowCodexUsageBackfill)
         return authority.decision.disposition == .attach
@@ -210,21 +203,24 @@ extension UsageStore {
         self.openAIDashboardRequiresLogin = true
     }
 
+    private func publishOpenAIDashboard(_ dashboard: OpenAIDashboardSnapshot, authorized: Bool) {
+        self.openAIDashboard = dashboard
+        self.openAIDashboardAttachmentAuthorized = authorized
+        self.lastOpenAIDashboardSnapshot = dashboard
+        self.lastOpenAIDashboardAttachmentAuthorized = authorized
+        self.lastOpenAIDashboardError = nil
+        self.openAIDashboardRequiresLogin = false
+    }
+
     private func applyOpenAIDashboardAuthorityDecision(
         _ decision: CodexDashboardAuthorityDecision,
         dashboard: OpenAIDashboardSnapshot,
-        authorityInput: CodexDashboardAuthorityInput,
         attachedAccountEmail: String?,
         allowCodexUsageBackfill: Bool) async
     {
         switch decision.disposition {
         case .attach:
-            self.openAIDashboard = dashboard
-            self.openAIDashboardAttachmentAuthorized = true
-            self.lastOpenAIDashboardSnapshot = dashboard
-            self.lastOpenAIDashboardAttachmentAuthorized = true
-            self.lastOpenAIDashboardError = nil
-            self.openAIDashboardRequiresLogin = false
+            self.publishOpenAIDashboard(dashboard, authorized: true)
 
             // Provider-specific by design: an authorized OpenAI dashboard attaches credits to Codex usage.
             let dashboardCredits = decision.allowedEffects.contains(.creditsAttachment)
@@ -296,19 +292,12 @@ extension UsageStore {
                 "subscription metadata skipped: authority=display-only "
                     + "reason=same-email-ambiguity persistence=not-attempted")
             self.applyOpenAIDashboardCleanup(decision.cleanup, preserveVisibleDashboard: true)
-            self.openAIDashboard = dashboard
-            self.openAIDashboardAttachmentAuthorized = false
-            self.lastOpenAIDashboardSnapshot = dashboard
-            self.lastOpenAIDashboardAttachmentAuthorized = false
-            self.lastOpenAIDashboardError = nil
-            self.openAIDashboardRequiresLogin = false
+            self.publishOpenAIDashboard(dashboard, authorized: false)
 
         case .failClosed:
             self.logOpenAIWeb("subscription metadata skipped: authority=fail-closed")
             self.applyOpenAIDashboardCleanup(decision.cleanup, preserveVisibleDashboard: false)
-            self.lastOpenAIDashboardError = self.openAIDashboardPolicyFailureMessage(
-                for: decision,
-                authorityInput: authorityInput)
+            self.lastOpenAIDashboardError = self.openAIDashboardPolicyFailureMessage(for: decision)
             self.openAIDashboardRequiresLogin = true
         }
     }
@@ -317,11 +306,11 @@ extension UsageStore {
         _ cleanup: Set<CodexDashboardCleanup>,
         preserveVisibleDashboard: Bool)
     {
-        if cleanup.contains(.dashboardDerivedUsage) {
-            self.clearDashboardDerivedCodexUsageIfNeeded()
+        if cleanup.contains(.dashboardDerivedUsage), self.lastSourceLabels[.codex] == "openai-web" {
+            self.clearCodexPublishedUsageState()
         }
-        if cleanup.contains(.dashboardDerivedCredits) {
-            self.clearDashboardDerivedCreditsIfNeeded()
+        if cleanup.contains(.dashboardDerivedCredits), self.lastCreditsSource == .dashboardWeb {
+            self.clearCodexPublishedCredits()
         }
         if cleanup.contains(.dashboardRefreshGuardSeed) {
             self.clearDashboardRefreshGuardSeedIfNeeded()
@@ -330,27 +319,8 @@ extension UsageStore {
             OpenAIDashboardCacheStore.clear()
         }
         if cleanup.contains(.dashboardSnapshot), !preserveVisibleDashboard {
-            self.openAIDashboard = nil
-            self.openAIDashboardAttachmentAuthorized = false
-            self.lastOpenAIDashboardSnapshot = nil
-            self.lastOpenAIDashboardAttachmentAuthorized = false
+            self.clearOpenAIDashboardSnapshots()
         }
-    }
-
-    private func clearDashboardDerivedCodexUsageIfNeeded() {
-        guard self.lastSourceLabels[.codex] == "openai-web" else { return }
-        self.clearCodexPublishedUsageState()
-    }
-
-    private func clearDashboardDerivedCreditsIfNeeded() {
-        guard self.lastCreditsSource == .dashboardWeb else { return }
-        self.credits = nil
-        self.lastCreditsError = nil
-        self.lastCreditsSnapshot = nil
-        self.lastCreditsSnapshotAccountKey = nil
-        self.lastCreditsSnapshotOwnerGuard = nil
-        self.lastCreditsSource = .none
-        self.creditsFailureStreak = 0
     }
 
     private func clearDashboardRefreshGuardSeedIfNeeded() {
@@ -367,10 +337,7 @@ extension UsageStore {
         self.lastCodexAccountScopedRefreshGuard = currentGuard
     }
 
-    private func openAIDashboardPolicyFailureMessage(
-        for decision: CodexDashboardAuthorityDecision,
-        authorityInput: CodexDashboardAuthorityInput) -> String
-    {
+    private func openAIDashboardPolicyFailureMessage(for decision: CodexDashboardAuthorityDecision) -> String {
         switch decision.reason {
         case let .wrongEmail(expected, actual):
             [
@@ -412,11 +379,7 @@ extension UsageStore {
             return
         }
 
-        let allowCurrentSnapshotFallback = expectedGuard?.source == .liveSystem && expectedGuard?
-            .identity == .unresolved
-        let targetEmail = self.currentCodexOpenAIWebTargetEmail(
-            allowCurrentSnapshotFallback: allowCurrentSnapshotFallback,
-            allowLastKnownLiveFallback: expectedGuard?.identity != .unresolved)
+        let targetEmail = self.openAIDashboardTargetEmail(for: expectedGuard)
         let refreshKey = self.openAIDashboardRefreshKey(targetEmail: targetEmail, expectedGuard: expectedGuard)
         if !bypassCoalescing,
            let task = self.openAIDashboardRefreshTask,
@@ -451,7 +414,6 @@ extension UsageStore {
         let taskToken = UUID()
         let context = OpenAIDashboardRefreshContext(
             targetEmail: targetEmail,
-            allowCurrentSnapshotFallback: allowCurrentSnapshotFallback,
             expectedGuard: expectedGuard,
             refreshTaskToken: taskToken,
             allowCodexUsageBackfill: allowCodexUsageBackfill,
@@ -473,11 +435,7 @@ extension UsageStore {
 
     func scheduleOpenAIDashboardRefreshIfNeeded(expectedGuard: CodexAccountScopedRefreshGuard? = nil) {
         self.syncOpenAIWebState()
-        let allowCurrentSnapshotFallback = expectedGuard?.source == .liveSystem && expectedGuard?
-            .identity == .unresolved
-        let targetEmail = self.currentCodexOpenAIWebTargetEmail(
-            allowCurrentSnapshotFallback: allowCurrentSnapshotFallback,
-            allowLastKnownLiveFallback: expectedGuard?.identity != .unresolved)
+        let targetEmail = self.openAIDashboardTargetEmail(for: expectedGuard)
         let refreshKey = self.openAIDashboardRefreshKey(targetEmail: targetEmail, expectedGuard: expectedGuard)
         if let task = self.openAIDashboardBackgroundRefreshTask,
            !task.isCancelled,
@@ -519,10 +477,7 @@ extension UsageStore {
             let stamp = Date().formatted(date: .abbreviated, time: .shortened)
             self.logOpenAIWeb("[\(stamp)] OpenAI web refresh start")
         }
-        let log: (String) -> Void = { [weak self] line in
-            guard let self else { return }
-            self.logOpenAIWeb(line)
-        }
+        let log: (String) -> Void = { [weak self] in self?.logOpenAIWeb($0) }
 
         do {
             let normalized = context.targetEmail?
@@ -538,38 +493,31 @@ extension UsageStore {
                 // On account switches, proactively re-import cookies so we don't show stale data from the previous
                 // user.
                 let imported = await self.importOpenAIDashboardCookiesIfNeeded(
-                    targetEmail: targetEmail,
-                    force: true)
+                    targetEmail: targetEmail)
                 guard self.shouldContinueOpenAIDashboardRefresh(token: context.refreshTaskToken) else { return }
                 latestCookieImportStatus = self.openAIDashboardCookieImportStatus
                 if await self.abortOpenAIDashboardRetryAfterImportFailure(
                     importedEmail: imported,
                     targetEmail: targetEmail,
-                    expectedGuard: context.expectedGuard,
                     cookieImportStatus: latestCookieImportStatus,
-                    refreshTaskToken: context.refreshTaskToken)
+                    context: context)
                 {
                     self.openAIWebAccountDidChange = false
                     return
                 }
-                if let imported {
-                    effectiveEmail = imported
-                }
+                effectiveEmail = imported ?? targetEmail
                 self.openAIWebAccountDidChange = false
             }
 
             var dash = try await self.loadLatestOpenAIDashboard(
                 accountEmail: effectiveEmail,
                 logger: log,
-                allowNavigationTimeoutRetry: context.force,
-                timeout: Self.openAIWebDashboardFetchTimeout,
                 force: context.force)
             guard self.shouldContinueOpenAIDashboardRefresh(token: context.refreshTaskToken) else { return }
 
             if self.dashboardEmailMismatch(expected: normalized, actual: dash.signedInEmail) {
                 if let imported = await self.importOpenAIDashboardCookiesIfNeeded(
-                    targetEmail: context.targetEmail,
-                    force: true)
+                    targetEmail: context.targetEmail)
                 {
                     guard self.shouldContinueOpenAIDashboardRefresh(token: context.refreshTaskToken) else { return }
                     effectiveEmail = imported
@@ -578,8 +526,6 @@ extension UsageStore {
                 dash = try await self.loadLatestOpenAIDashboard(
                     accountEmail: effectiveEmail,
                     logger: log,
-                    allowNavigationTimeoutRetry: context.force,
-                    timeout: Self.openAIWebRetryDashboardFetchTimeout(afterCookieImport: true),
                     force: context.force)
                 guard self.shouldContinueOpenAIDashboardRefresh(token: context.refreshTaskToken) else { return }
             }
@@ -588,25 +534,13 @@ extension UsageStore {
                 dash,
                 targetEmail: effectiveEmail,
                 context: context)
-        } catch let OpenAIDashboardFetcher.FetchError.noDashboardData(body) {
+        } catch let error as OpenAIDashboardFetcher.FetchError {
             guard self.shouldContinueOpenAIDashboardRefresh(token: context.refreshTaskToken) else { return }
-            await self.retryOpenAIDashboard(
-                after: OpenAIDashboardFetcher.FetchError.noDashboardData(body: body),
-                context: context,
-                logger: log)
-        } catch OpenAIDashboardFetcher.FetchError.loginRequired {
-            guard self.shouldContinueOpenAIDashboardRefresh(token: context.refreshTaskToken) else { return }
-            await self.retryOpenAIDashboard(
-                after: OpenAIDashboardFetcher.FetchError.loginRequired,
-                context: context,
-                logger: log)
+            await self.retryOpenAIDashboard(after: error, context: context, logger: log)
         } catch {
             guard self.shouldContinueOpenAIDashboardRefresh(token: context.refreshTaskToken) else { return }
             if Self.isOpenAIDashboardTimeout(error) {
-                await self.retryOpenAIDashboard(
-                    after: error,
-                    context: context,
-                    logger: log)
+                await self.retryOpenAIDashboard(after: error, context: context, logger: log)
                 return
             }
             let message = self.preferredOpenAIDashboardFailureMessage(
@@ -641,34 +575,25 @@ extension UsageStore {
             return
         }
 
-        let targetEmail = self.currentCodexOpenAIWebTargetEmail(
-            allowCurrentSnapshotFallback: context.allowCurrentSnapshotFallback,
-            allowLastKnownLiveFallback: context.expectedGuard?.identity != .unresolved)
-        var effectiveEmail = targetEmail
+        let targetEmail = self.openAIDashboardTargetEmail(for: context.expectedGuard)
         let imported = await self.importOpenAIDashboardCookiesIfNeeded(
             targetEmail: targetEmail,
-            force: true,
-            preferCachedCookieHeader: isTimeout ? true : nil)
+            preferCachedCookieHeader: isTimeout)
         guard self.shouldContinueOpenAIDashboardRefresh(token: context.refreshTaskToken) else { return }
         let latestCookieImportStatus = self.openAIDashboardCookieImportStatus
         if await self.abortOpenAIDashboardRetryAfterImportFailure(
             importedEmail: imported,
             targetEmail: targetEmail,
-            expectedGuard: context.expectedGuard,
             cookieImportStatus: latestCookieImportStatus,
-            refreshTaskToken: context.refreshTaskToken)
+            context: context)
         {
             return
         }
-        if let imported {
-            effectiveEmail = imported
-        }
+        let effectiveEmail = imported ?? targetEmail
         do {
             let dash = try await self.loadLatestOpenAIDashboard(
                 accountEmail: effectiveEmail,
                 logger: logger,
-                allowNavigationTimeoutRetry: context.force,
-                timeout: Self.openAIWebRetryDashboardFetchTimeout(afterCookieImport: true),
                 force: context.force)
             guard self.shouldContinueOpenAIDashboardRefresh(token: context.refreshTaskToken) else { return }
             await self.applyOpenAIDashboardAndScheduleSubscriptionEnrichment(
@@ -717,11 +642,7 @@ extension UsageStore {
         targetEmail: String?,
         targetScope: CookieHeaderCache.Scope? = nil)
     {
-        let normalized = targetEmail?
-            .trimmingCharacters(in: .whitespacesAndNewlines)
-            .lowercased()
-
-        guard let normalized, !normalized.isEmpty else { return }
+        guard let normalized = CodexIdentityResolver.normalizeEmail(targetEmail) else { return }
 
         let isolationKey = Self.openAIWebTargetIsolationKey(email: normalized, scope: targetScope)
         let previousIsolationKey = self.lastOpenAIDashboardTargetIsolationKey
@@ -735,17 +656,12 @@ extension UsageStore {
             self.logOpenAIWeb(
                 "[\(stamp)] Codex account source changed; clearing OpenAI web snapshot")
             self.openAIWebAccountDidChange = true
-            self.openAIDashboard = nil
-            self.openAIDashboardAttachmentAuthorized = false
-            self.lastOpenAIDashboardSnapshot = nil
-            self.lastOpenAIDashboardAttachmentAuthorized = false
+            self.clearOpenAIDashboardSnapshots()
             self.lastOpenAIDashboardError = nil
             self.lastOpenAIDashboardAttemptAt = nil
             self.lastOpenAIDashboardPageScrapeAt = nil
             self.openAIDashboardRequiresLogin = true
             self.openAIDashboardCookieImportStatus = L("Codex account changed; importing browser cookies…")
-            self.lastOpenAIDashboardCookieImportAttemptAt = nil
-            self.lastOpenAIDashboardCookieImportEmail = nil
         }
     }
 
@@ -758,10 +674,8 @@ extension UsageStore {
 
     func importOpenAIDashboardBrowserCookiesNow() async {
         self.resetOpenAIWebDebugLog(context: "manual import")
-        let targetEmail = self.currentCodexOpenAIWebTargetEmail(
-            allowCurrentSnapshotFallback: true,
-            allowLastKnownLiveFallback: false)
-        _ = await self.importOpenAIDashboardCookiesIfNeeded(targetEmail: targetEmail, force: true)
+        let targetEmail = self.codexAccountScopedRefreshEmail(allowLastKnownLiveFallback: false)
+        _ = await self.importOpenAIDashboardCookiesIfNeeded(targetEmail: targetEmail)
         let expectedGuard = self.freshCodexOpenAIWebRefreshGuard()
         await self.refreshOpenAIDashboardIfNeeded(
             force: true,
@@ -769,20 +683,11 @@ extension UsageStore {
             bypassCoalescing: true)
     }
 
-    func currentCodexOpenAIWebTargetEmail(
-        allowCurrentSnapshotFallback: Bool,
-        allowLastKnownLiveFallback: Bool) -> String?
-    {
-        switch self.settings.codexResolvedActiveSource {
-        case .liveSystem:
-            self.liveOpenAIDashboardEmail(
-                allowCurrentSnapshotFallback: allowCurrentSnapshotFallback,
-                allowLastKnownLiveFallback: allowLastKnownLiveFallback)
-        case .managedAccount:
-            self.codexAccountEmailForOpenAIDashboard()
-        case let .profileHome(path):
-            self.currentProfileCodexRuntimeEmail(path: path)
-        }
+    private func openAIDashboardTargetEmail(for expectedGuard: CodexAccountScopedRefreshGuard?) -> String? {
+        let unresolved = expectedGuard?.identity == .unresolved
+        return self.codexAccountScopedRefreshEmail(
+            preferCurrentSnapshot: expectedGuard?.source == .liveSystem && unresolved,
+            allowLastKnownLiveFallback: !unresolved)
     }
 
     private func openAIDashboardRefreshKey(
@@ -791,7 +696,7 @@ extension UsageStore {
     {
         let source = String(describing: expectedGuard?.source ?? self.settings.codexResolvedActiveSource)
         let identityKey = Self.codexIdentityGuardKey(expectedGuard?.identity ?? .unresolved) ?? "unresolved"
-        let accountKey = Self.normalizeCodexAccountScopedKey(targetEmail) ?? "unknown"
+        let accountKey = CodexIdentityResolver.normalizeEmail(targetEmail) ?? "unknown"
         let authFingerprint = CodexAuthFingerprint.normalize(expectedGuard?.authFingerprint) ?? "nil"
         return "\(source)|\(identityKey)|\(accountKey)|auth:\(authFingerprint)"
     }
@@ -809,8 +714,7 @@ extension UsageStore {
         if status.localizedCaseInsensitiveContains("no signed-in openai web session found")
             || status.localizedCaseInsensitiveContains("no matching openai web session found")
         {
-            let targetLabel = targetEmail?.trimmingCharacters(in: .whitespacesAndNewlines)
-            let accountLabel = (targetLabel?.isEmpty == false) ? targetLabel! : "your OpenAI account"
+            let accountLabel = Self.normalizeCodexAccountScopedEmail(targetEmail) ?? "your OpenAI account"
             return "\(status) Sign in to chatgpt.com as \(accountLabel), then refresh OpenAI cookies."
         }
         if status.localizedCaseInsensitiveContains("openai cookie import failed")
@@ -826,13 +730,8 @@ extension UsageStore {
         targetEmail: String?,
         cookieImportStatus: String?) -> String
     {
-        if let actionable = self.actionableOpenAIDashboardImportFailure(
-            targetEmail: targetEmail,
-            cookieImportStatus: cookieImportStatus)
-        {
-            return actionable
-        }
-        return error.localizedDescription
+        self.actionableOpenAIDashboardImportFailure(targetEmail: targetEmail, cookieImportStatus: cookieImportStatus)
+            ?? error.localizedDescription
     }
 
     private static func isOpenAIDashboardTimeout(_ error: Error) -> Bool {
@@ -843,21 +742,18 @@ extension UsageStore {
     private func abortOpenAIDashboardRetryAfterImportFailure(
         importedEmail: String?,
         targetEmail: String?,
-        expectedGuard: CodexAccountScopedRefreshGuard?,
         cookieImportStatus: String?,
-        refreshTaskToken: UUID) async -> Bool
+        context: OpenAIDashboardRefreshContext) async -> Bool
     {
         guard importedEmail == nil,
               let message = self.actionableOpenAIDashboardImportFailure(
                   targetEmail: targetEmail,
                   cookieImportStatus: cookieImportStatus)
-        else {
-            return false
-        }
+        else { return false }
         await self.applyOpenAIDashboardFailure(
             message: message,
-            expectedGuard: expectedGuard,
-            refreshTaskToken: refreshTaskToken,
+            expectedGuard: context.expectedGuard,
+            refreshTaskToken: context.refreshTaskToken,
             routingTargetEmail: targetEmail)
         return true
     }
@@ -887,12 +783,10 @@ extension UsageStore {
     private func loadLatestOpenAIDashboard(
         accountEmail: String?,
         logger: @escaping (String) -> Void,
-        allowNavigationTimeoutRetry: Bool,
-        timeout: TimeInterval,
         force: Bool) async throws -> OpenAIDashboardSnapshot
     {
         if let override = self._test_openAIDashboardLoaderOverride {
-            return try await override(accountEmail, logger, allowNavigationTimeoutRetry, timeout)
+            return try await override(accountEmail, logger, force, Self.openAIWebDashboardFetchTimeout)
         }
         let previousSnapshot = self.openAIDashboard ?? self.lastOpenAIDashboardSnapshot
         let allowPageScrape = Self.shouldAllowOpenAIDashboardPageScrape(.init(
@@ -908,9 +802,9 @@ extension UsageStore {
             accountEmail: accountEmail,
             cacheScope: self.codexCookieCacheScopeForOpenAIWeb(),
             logger: logger,
-            debugDumpHTML: timeout != Self.openAIWebDashboardFetchTimeout,
-            allowNavigationTimeoutRetry: allowNavigationTimeoutRetry,
-            timeout: timeout,
+            debugDumpHTML: false,
+            allowNavigationTimeoutRetry: force,
+            timeout: Self.openAIWebDashboardFetchTimeout,
             previousSnapshot: previousSnapshot,
             allowPageScrape: allowPageScrape)
         if allowPageScrape, Self.dashboardHasPageHistory(snapshot) {
@@ -922,7 +816,6 @@ extension UsageStore {
     private func failClosedOpenAIWebTargetIfNeeded(importingCookies: Bool) -> Bool {
         let messages: [String]
         if self.openAIWebManagedTargetStoreIsUnreadable() {
-            self.failClosedOpenAIDashboardSnapshot()
             messages = [
                 L("Managed Codex account data is unavailable."),
                 importingCookies
@@ -930,7 +823,6 @@ extension UsageStore {
                     : L("Fix the managed account store before refreshing OpenAI web data."),
             ]
         } else if self.openAIWebManagedTargetIsMissing() {
-            self.failClosedOpenAIDashboardSnapshot()
             messages = [
                 L("The selected managed Codex account is unavailable."),
                 importingCookies
@@ -938,7 +830,6 @@ extension UsageStore {
                     : L("Pick another Codex account before refreshing OpenAI web data."),
             ]
         } else if self.openAIWebProfileTargetEmailIsMissing() {
-            self.failClosedOpenAIDashboardSnapshot()
             messages = [
                 L("The selected Codex profile has no verified account email."),
                 importingCookies
@@ -948,6 +839,7 @@ extension UsageStore {
         } else {
             return false
         }
+        self.failClosedOpenAIDashboardSnapshot()
         if importingCookies {
             self.openAIDashboardCookieImportStatus = messages.joined(separator: " ")
         } else {
@@ -989,7 +881,7 @@ extension UsageStore {
             return try await importer.importBestCookies(
                 intoAccountEmail: request.normalizedTarget,
                 allowAnyAccount: request.allowAnyAccount,
-                preferCachedCookieHeader: request.preferCachedCookieHeader ?? !request.force,
+                preferCachedCookieHeader: request.preferCachedCookieHeader,
                 cacheScope: request.cacheScope,
                 logger: logger)
         case .off:
@@ -1003,8 +895,7 @@ extension UsageStore {
 
     func importOpenAIDashboardCookiesIfNeeded(
         targetEmail: String?,
-        force: Bool,
-        preferCachedCookieHeader: Bool? = nil) async -> String?
+        preferCachedCookieHeader: Bool = false) async -> String?
     {
         guard !Task.isCancelled else { return nil }
         if self.failClosedOpenAIWebTargetIfNeeded(importingCookies: true) {
@@ -1018,56 +909,25 @@ extension UsageStore {
         let cacheScope = self.codexCookieCacheScopeForOpenAIWeb()
 
         let now = Date()
-        let lastEmail = self.lastOpenAIDashboardCookieImportEmail
-        let lastAttempt = self.lastOpenAIDashboardCookieImportAttemptAt ?? .distantPast
-
-        let shouldAttempt: Bool = if force {
-            true
-        } else {
-            if allowAnyAccount {
-                now.timeIntervalSince(lastAttempt) > 300
-            } else {
-                self.openAIDashboardRequiresLogin &&
-                    (
-                        lastEmail?.lowercased() != normalizedTarget?.lowercased() || now
-                            .timeIntervalSince(lastAttempt) > 300)
-            }
-        }
-
-        guard shouldAttempt else { return normalizedTarget }
-        self.lastOpenAIDashboardCookieImportEmail = normalizedTarget
-        self.lastOpenAIDashboardCookieImportAttemptAt = now
-
         let stamp = now.formatted(date: .abbreviated, time: .shortened)
         let targetLabel = normalizedTarget ?? "unknown"
         self.logOpenAIWeb("[\(stamp)] import start (target=\(targetLabel))")
 
         do {
-            let log: (String) -> Void = { [weak self] message in
-                guard let self else { return }
-                self.logOpenAIWeb(message)
-            }
+            let log: (String) -> Void = { [weak self] in self?.logOpenAIWeb($0) }
 
             let request = OpenAIDashboardCookieImportRequest(
                 normalizedTarget: normalizedTarget,
                 allowAnyAccount: allowAnyAccount,
                 cookieSource: cookieSource,
                 cacheScope: cacheScope,
-                preferCachedCookieHeader: preferCachedCookieHeader,
-                force: force)
+                preferCachedCookieHeader: preferCachedCookieHeader)
             let result = try await self.openAIDashboardCookieImportResult(
                 request: request,
                 logger: log)
             guard !Task.isCancelled else { return nil }
-            let effectiveEmail = result.signedInEmail?
-                .trimmingCharacters(in: .whitespacesAndNewlines)
-                .isEmpty == false
-                ? result.signedInEmail?.trimmingCharacters(in: .whitespacesAndNewlines)
-                : normalizedTarget
-            self.lastOpenAIDashboardCookieImportEmail = effectiveEmail ?? normalizedTarget
+            let signed = Self.normalizeCodexAccountScopedEmail(result.signedInEmail)
             await MainActor.run {
-                let signed = result.signedInEmail?.trimmingCharacters(in: .whitespacesAndNewlines)
-                let matchText = result.matchesCodexEmail ? "matches Codex" : "does not match Codex"
                 let sourceLabel = switch cookieSource {
                 case .manual:
                     "Manual cookie header"
@@ -1076,23 +936,14 @@ extension UsageStore {
                 case .off:
                     "OpenAI cookies disabled"
                 }
-                if let signed, !signed.isEmpty {
-                    self.openAIDashboardCookieImportStatus =
-                        allowAnyAccount
-                            ? [
-                                "Using \(sourceLabel) (\(result.cookieCount)).",
-                                "Signed in as \(signed).",
-                            ].joined(separator: " ")
-                            : [
-                                "Using \(sourceLabel) (\(result.cookieCount)).",
-                                "Signed in as \(signed) (\(matchText)).",
-                            ].joined(separator: " ")
-                } else {
-                    self.openAIDashboardCookieImportStatus =
-                        "Using \(sourceLabel) (\(result.cookieCount))."
+                var status = "Using \(sourceLabel) (\(result.cookieCount))."
+                if let signed {
+                    let match = result.matchesCodexEmail ? "matches Codex" : "does not match Codex"
+                    status += " Signed in as \(signed)" + (allowAnyAccount ? "." : " (\(match)).")
                 }
+                self.openAIDashboardCookieImportStatus = status
             }
-            return effectiveEmail
+            return signed ?? normalizedTarget
         } catch let err as OpenAIDashboardBrowserCookieImporter.ImportError {
             guard !Task.isCancelled else { return nil }
             switch err {
@@ -1162,14 +1013,18 @@ extension UsageStore {
         self.openAIDashboardCookieImportDebugLog = self.openAIWebDebugLines.joined(separator: "\n")
     }
 
+    func clearOpenAIDashboardSnapshots() {
+        self.openAIDashboard = nil
+        self.openAIDashboardAttachmentAuthorized = false
+        self.lastOpenAIDashboardSnapshot = nil
+        self.lastOpenAIDashboardAttachmentAuthorized = false
+    }
+
     func resetOpenAIWebState() {
         self.invalidateOpenAIDashboardRefreshTask()
         OpenAIDashboardFetcher.evictAllCachedWebViews()
-        self.openAIDashboard = nil
-        self.openAIDashboardAttachmentAuthorized = false
+        self.clearOpenAIDashboardSnapshots()
         self.lastOpenAIDashboardError = nil
-        self.lastOpenAIDashboardSnapshot = nil
-        self.lastOpenAIDashboardAttachmentAuthorized = false
         self.lastOpenAIDashboardTargetEmail = nil
         self.lastOpenAIDashboardTargetIsolationKey = nil
         self.lastOpenAIDashboardAttemptAt = nil
@@ -1177,8 +1032,6 @@ extension UsageStore {
         self.openAIDashboardRequiresLogin = false
         self.openAIDashboardCookieImportStatus = nil
         self.openAIDashboardCookieImportDebugLog = nil
-        self.lastOpenAIDashboardCookieImportAttemptAt = nil
-        self.lastOpenAIDashboardCookieImportEmail = nil
         self.lastKnownLiveSystemCodexEmail = nil
     }
 
@@ -1195,14 +1048,12 @@ extension UsageStore {
         guard case .managedAccount = self.settings.codexResolvedActiveSource else {
             return false
         }
-        return self.settings.codexSettingsSnapshot(tokenOverride: nil).managedAccountStoreUnreadable
+        return self.settings.codexSettingsSnapshot().managedAccountStoreUnreadable
     }
 
     private func openAIWebManagedTargetIsMissing() -> Bool {
-        guard case .managedAccount = self.settings.codexResolvedActiveSource else {
-            return false
-        }
-        return self.selectedManagedCodexAccountForOpenAIWeb() == nil
+        guard case let .managedAccount(id) = self.settings.codexResolvedActiveSource else { return false }
+        return !self.settings.codexAccountReconciliationSnapshot.storedAccounts.contains { $0.id == id }
     }
 
     private func openAIWebProfileTargetEmailIsMissing() -> Bool {
@@ -1212,51 +1063,8 @@ extension UsageStore {
         return self.currentProfileCodexRuntimeEmail(path: path) == nil
     }
 
-    private func selectedManagedCodexAccountForOpenAIWeb() -> ManagedCodexAccount? {
-        guard case let .managedAccount(id) = self.settings.codexResolvedActiveSource else {
-            return nil
-        }
-
-        let snapshot = self.settings.codexAccountReconciliationSnapshot
-        return snapshot.storedAccounts.first { $0.id == id }
-    }
-
-    private static func trimmedDashboardEmail(_ email: String?) -> String? {
-        guard let trimmed = email?.trimmingCharacters(in: .whitespacesAndNewlines), !trimmed.isEmpty else { return nil }
-        return trimmed
-    }
-
-    private func liveOpenAIDashboardEmail(
-        allowCurrentSnapshotFallback: Bool,
-        allowLastKnownLiveFallback: Bool) -> String?
-    {
-        let liveEmail = self.settings.codexAccountReconciliationSnapshot.liveSystemAccount?.email
-        if let email = Self.trimmedDashboardEmail(liveEmail) {
-            self.lastKnownLiveSystemCodexEmail = email
-            return email
-        }
-        if allowCurrentSnapshotFallback,
-           // Provider-specific by design: OpenAI web attachment falls back to the current Codex owner email.
-           let email = Self.trimmedDashboardEmail(self.snapshots[.codex]?.accountEmail(for: .codex))
-        {
-            self.lastKnownLiveSystemCodexEmail = email
-            return email
-        }
-        return allowLastKnownLiveFallback ? Self.trimmedDashboardEmail(self.lastKnownLiveSystemCodexEmail) : nil
-    }
-
-    func codexAccountEmailForOpenAIDashboard(allowLastKnownLiveFallback: Bool = true) -> String? {
-        switch self.settings.codexResolvedActiveSource {
-        case .liveSystem:
-            return self.liveOpenAIDashboardEmail(
-                allowCurrentSnapshotFallback: false,
-                allowLastKnownLiveFallback: allowLastKnownLiveFallback)
-        case .managedAccount:
-            guard !self.openAIWebManagedTargetStoreIsUnreadable() else { return nil }
-            return Self.trimmedDashboardEmail(self.currentManagedCodexRuntimeEmail())
-        case let .profileHome(path):
-            return Self.trimmedDashboardEmail(self.currentProfileCodexRuntimeEmail(path: path))
-        }
+    func codexAccountEmailForOpenAIDashboard() -> String? {
+        self.codexAccountScopedRefreshEmail(preferCurrentSnapshot: false)
     }
 
     func codexCookieCacheScopeForOpenAIWeb() -> CookieHeaderCache.Scope? {
@@ -1351,9 +1159,7 @@ extension UsageStore {
             return
         }
 
-        let targetEmail = self.currentCodexOpenAIWebTargetEmail(
-            allowCurrentSnapshotFallback: true,
-            allowLastKnownLiveFallback: true)
+        let targetEmail = self.codexAccountScopedRefreshEmail()
         self.handleOpenAIWebTargetEmailChangeIfNeeded(
             targetEmail: targetEmail,
             targetScope: self.codexCookieCacheScopeForOpenAIWeb())
@@ -1384,8 +1190,7 @@ extension UsageStore {
             || lower.contains("continue with microsoft")
 
         guard looksLikePublicLanding || looksLoggedOut else { return nil }
-        let emailLabel = targetEmail?.trimmingCharacters(in: .whitespacesAndNewlines)
-        let targetLabel = (emailLabel?.isEmpty == false) ? emailLabel! : "your OpenAI account"
+        let targetLabel = Self.normalizeCodexAccountScopedEmail(targetEmail) ?? "your OpenAI account"
         if let status, !status.isEmpty {
             if status.contains("cookies do not match Codex account")
                 || status.localizedCaseInsensitiveContains("openai cookies are for")

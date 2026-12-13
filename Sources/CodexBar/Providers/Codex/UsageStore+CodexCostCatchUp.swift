@@ -59,8 +59,6 @@ extension UsageStore {
         self.codexCostCatchUpToken = token
         self.codexCostCatchUpScopeSignature = scopeSignature
         self.codexCostCatchUpMode = mode
-        self.codexCostCatchUpStopRequested = false
-        self.codexCostCatchUpPassIsRunning = false
         let priority: TaskPriority = mode == .accelerated ? .utility : .background
         self.codexCostCatchUpTask = Task(priority: priority) { @MainActor [weak self] in
             guard let self else { return }
@@ -210,8 +208,7 @@ extension UsageStore {
                         .warning("Codex cost catch-up final snapshot failed: \(message)")
                     return
                 }
-                status = publishedStatus
-                guard status.pending else { return }
+                guard publishedStatus.pending else { return }
             } catch is CancellationError {
                 return
             } catch {

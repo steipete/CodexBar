@@ -390,7 +390,7 @@ public struct CostUsageTokenSnapshot: Sendable, Equatable {
         let trimmed = rawDate.trimmingCharacters(in: .whitespacesAndNewlines)
         if trimmed.count >= 10 {
             let prefix = String(trimmed.prefix(10))
-            if prefix.count == 10, prefix[prefix.index(prefix.startIndex, offsetBy: 4)] == "-",
+            if prefix[prefix.index(prefix.startIndex, offsetBy: 4)] == "-",
                prefix[prefix.index(prefix.startIndex, offsetBy: 7)] == "-"
             {
                 return prefix
@@ -782,15 +782,11 @@ public struct CostUsageDailyReport: Sendable, Codable {
         }
 
         private static func decodeModelsUsed(from container: KeyedDecodingContainer<CodingKeys>) -> [String]? {
-            func decodeStringList(_ key: CodingKeys) -> [String]? {
-                (try? container.decodeIfPresent([String].self, forKey: key)).flatMap(\.self)
+            if let names = try? container.decode([String].self, forKey: .modelsUsed) {
+                return names
             }
-
-            if let modelsUsed = decodeStringList(.modelsUsed) {
-                return modelsUsed
-            }
-            if let models = decodeStringList(.models) {
-                return models
+            if let names = try? container.decode([String].self, forKey: .models) {
+                return names
             }
 
             guard container.contains(.models), let modelMap = try? container.nestedContainer(
@@ -970,13 +966,9 @@ extension CostUsageDailyReport {
         var requestCount = OptionalCountAccumulator()
         var totalTokens = OptionalCountAccumulator()
         var totalTokensAreComplete = true
-        var costUSD: Double = 0
-        var sawCost = false
-        var costIsValid = true
-        var standardCostUSD: Double = 0
-        var sawStandardCost = false
-        var priorityCostUSD: Double = 0
-        var sawPriorityCost = false
+        var cost = CostUsageTemporalTotals()
+        var standardCostUSD: Double?
+        var priorityCostUSD: Double?
         var standardTokens = OptionalCountAccumulator()
         var priorityTokens = OptionalCountAccumulator()
         var incompleteRequestCount = 0
@@ -1000,35 +992,21 @@ extension CostUsageDailyReport {
             } else if (breakdown.requestCount ?? 0) > 0 || (breakdown.costUSD ?? 0) > 0 {
                 self.totalTokensAreComplete = false
             }
-            if let costUSD = breakdown.costUSD {
-                if !costUSD.isFinite || costUSD < 0 {
-                    self.costIsValid = false
-                } else {
-                    let sum = self.costUSD + costUSD
-                    if sum.isFinite {
-                        self.costUSD = sum
-                        self.sawCost = true
-                    } else {
-                        self.costIsValid = false
-                    }
-                }
+            self.cost.addCost(breakdown.costUSD)
+            if let standard = breakdown.standardCostUSD {
+                self.standardCostUSD = (self.standardCostUSD ?? 0) + standard
             }
-            if let standardCostUSD = breakdown.standardCostUSD {
-                self.standardCostUSD += standardCostUSD
-                self.sawStandardCost = true
-            }
-            if let priorityCostUSD = breakdown.priorityCostUSD {
-                self.priorityCostUSD += priorityCostUSD
-                self.sawPriorityCost = true
+            if let priority = breakdown.priorityCostUSD {
+                self.priorityCostUSD = (self.priorityCostUSD ?? 0) + priority
             }
             self.standardTokens.add(breakdown.standardTokens)
             self.priorityTokens.add(breakdown.priorityTokens)
         }
 
-        func build(modelName: String? = nil, includeActivity: Bool = true) -> ModelBreakdown {
+        func build(includeActivity: Bool = true) -> ModelBreakdown {
             ModelBreakdown(
-                modelName: modelName ?? self.modelName,
-                costUSD: self.sawCost && self.costIsValid ? self.costUSD : nil,
+                modelName: self.modelName,
+                costUSD: self.cost.costUSD,
                 totalTokens: self.totalTokensAreComplete ? self.totalTokens.value : nil,
                 requestCount: includeActivity ? self.requestCount.value : nil,
                 inputTokens: includeActivity ? self.tokenMix.inputTokens : nil,
@@ -1036,8 +1014,8 @@ extension CostUsageDailyReport {
                 cacheReadTokens: includeActivity ? self.tokenMix.cacheReadTokens : nil,
                 cacheCreationTokens: includeActivity ? self.tokenMix.cacheCreationTokens : nil,
                 reasoningTokens: includeActivity ? self.tokenMix.reasoningTokens : nil,
-                standardCostUSD: self.sawStandardCost ? self.standardCostUSD : nil,
-                priorityCostUSD: self.sawPriorityCost ? self.priorityCostUSD : nil,
+                standardCostUSD: self.standardCostUSD,
+                priorityCostUSD: self.priorityCostUSD,
                 standardTokens: self.standardTokens.value,
                 priorityTokens: self.priorityTokens.value,
                 incompleteRequestCount: self.incompleteRequestCount > 0 ? self.incompleteRequestCount : nil,
@@ -1058,16 +1036,30 @@ extension CostUsageDailyReport {
         var totalTokens = OptionalCountAccumulator()
         var sawExplicitTotalTokens = false
         var totalTokensAreComplete = true
-        var costUSD: Double = 0
-        var sawCost = false
-        var costIsComplete = true
+        var cost = CostUsageTemporalTotals()
         var modelsUsed: Set<String> = []
         var breakdowns: [String: BreakdownAccumulator] = [:]
 
-        mutating func add(_ entry: Entry) {
+        /// Summaries need only the source totals. Avoid retaining rows and rebuilding every model and account.
+        mutating func addTotals(_ entry: Entry) {
             #if DEBUG
             CostUsageDailyReport.entryAccumulationObserverForTesting?()
             #endif
+            self.tokenMix.merge(.from(entry: entry))
+            self.cost.addCost(entry.costUSD)
+            if let total = entry.totalTokens {
+                self.totalTokens.add(total)
+                self.sawExplicitTotalTokens = true
+            } else {
+                self.totalTokens.add(entry.inputTokens)
+                self.totalTokens.add(entry.cacheReadTokens)
+                self.totalTokens.add(entry.cacheCreationTokens)
+                self.totalTokens.add(entry.outputTokens)
+            }
+        }
+
+        mutating func add(_ entry: Entry) {
+            self.addTotals(entry)
             if let savings = entry.cacheSavings {
                 self.sawCacheSavings = true
                 self.cacheSavings.merge(savings)
@@ -1081,7 +1073,6 @@ extension CostUsageDailyReport {
             } else {
                 self.unattributedEntries.append(entry)
             }
-            self.tokenMix.merge(.from(entry: entry))
             self.requestCount.add(entry.requestCount)
             // Classify each source before combining costs: a priced source cannot price another source's missing rows.
             self.coverage.add(entry)
@@ -1090,69 +1081,32 @@ extension CostUsageDailyReport {
                 || entry.pricedRequestCount != nil || entry.unpricedRequestCount != nil
                 || entry.unmeteredRequestCount != nil || entry.estimatedRequestCount != nil
             let components = [entry.inputTokens, entry.cacheReadTokens, entry.cacheCreationTokens, entry.outputTokens]
-            let hasActiveBreakdown = entry.modelBreakdowns?.contains { breakdown in
-                (breakdown.totalTokens ?? 0) > 0
-                    || (breakdown.requestCount ?? 0) > 0
-                    || (breakdown.costUSD ?? 0) > 0
-            } == true
-            let hasActivity = (entry.totalTokens ?? 0) > 0
-                || components.contains { ($0 ?? 0) > 0 }
-                || (entry.requestCount ?? 0) > 0
-                || (entry.costUSD ?? 0) > 0
-                || hasActiveBreakdown
-                || entry.modelsUsed?.isEmpty == false
             if components.contains(where: { ($0 ?? 0) < 0 }) || (entry.totalTokens ?? 0) < 0 {
                 self.totalTokensAreComplete = false
-            } else if entry.totalTokens == nil, !components.contains(where: { $0 != nil }), hasActivity {
-                self.totalTokensAreComplete = false
-            }
-            if let totalTokens = entry.totalTokens {
-                self.totalTokens.add(totalTokens)
-                self.sawExplicitTotalTokens = true
-            } else {
-                for value in [entry.inputTokens, entry.cacheReadTokens, entry.cacheCreationTokens, entry.outputTokens] {
-                    self.totalTokens.add(value)
-                }
-            }
-            if let costUSD = entry.costUSD {
-                if !costUSD.isFinite || costUSD < 0 {
-                    self.costIsComplete = false
-                } else {
-                    let sum = self.costUSD + costUSD
-                    if sum.isFinite {
-                        self.costUSD = sum
-                        self.sawCost = true
-                    } else {
-                        self.costIsComplete = false
-                    }
-                }
+            } else if entry.totalTokens == nil, components.allSatisfy({ $0 == nil }) {
+                let hasActivity = (entry.requestCount ?? 0) > 0 || (entry.costUSD ?? 0) > 0
+                    || entry.modelsUsed?.isEmpty == false
+                    || entry.modelBreakdowns?.contains {
+                        ($0.totalTokens ?? 0) > 0 || ($0.requestCount ?? 0) > 0 || ($0.costUSD ?? 0) > 0
+                    } == true
+                if hasActivity { self.totalTokensAreComplete = false }
             }
             if let modelsUsed = entry.modelsUsed {
                 self.modelsUsed.formUnion(modelsUsed)
             }
-            if let modelBreakdowns = entry.modelBreakdowns {
-                for breakdown in modelBreakdowns {
-                    var accumulator = self.breakdowns[breakdown.provenanceKey] ?? BreakdownAccumulator()
-                    accumulator.add(breakdown)
-                    self.breakdowns[breakdown.provenanceKey] = accumulator
-                    self.modelsUsed.insert(breakdown.modelName)
-                }
+            for breakdown in entry.modelBreakdowns ?? [] {
+                self.breakdowns[breakdown.provenanceKey, default: BreakdownAccumulator()].add(breakdown)
+                self.modelsUsed.insert(breakdown.modelName)
             }
         }
 
-        var resolvedTotalTokens: OptionalCountAccumulator {
-            self.sawExplicitTotalTokens || self.totalTokens.value != 0 ? self.totalTokens : .init()
+        var resolvedTotalTokens: Int? {
+            self.sawExplicitTotalTokens || self.totalTokens.value != 0 ? self.totalTokens.value : nil
         }
 
         func build(date: String) -> Entry {
-            let modelBreakdowns: [ModelBreakdown]? = {
-                guard !self.breakdowns.isEmpty else { return nil }
-                return CostUsageDailyReport.sortedModelBreakdowns(
-                    self.breakdowns
-                        .map { _, accumulator in
-                            accumulator.build()
-                        })
-            }()
+            let modelBreakdowns = self.breakdowns.isEmpty ? nil
+                : CostUsageDailyReport.sortedModelBreakdowns(self.breakdowns.values.map { $0.build() })
             let modelsUsed = self.modelsUsed.isEmpty ? nil : self.modelsUsed.sorted()
             let includeCoverage = self.entryCount > 1 || self.hasExplicitCoverage
             var entry = Entry(
@@ -1162,9 +1116,9 @@ extension CostUsageDailyReport {
                 cacheReadTokens: self.tokenMix.cacheReadTokens,
                 cacheCreationTokens: self.tokenMix.cacheCreationTokens,
                 reasoningTokens: self.tokenMix.reasoningTokens,
-                totalTokens: self.totalTokensAreComplete ? self.resolvedTotalTokens.value : nil,
+                totalTokens: self.totalTokensAreComplete ? self.resolvedTotalTokens : nil,
                 requestCount: self.requestCount.value,
-                costUSD: self.resolvedCostUSD(),
+                costUSD: self.cost.costUSD,
                 modelsUsed: modelsUsed,
                 modelBreakdowns: modelBreakdowns,
                 unpricedRequestCount: includeCoverage ? self.coverage.exact?.unpriced : nil,
@@ -1185,10 +1139,6 @@ extension CostUsageDailyReport {
             }
             return entry
         }
-
-        func resolvedCostUSD() -> Double? {
-            self.sawCost && self.costIsComplete ? self.costUSD : nil
-        }
     }
 
     public func merged(with other: CostUsageDailyReport, calendar: Calendar = .current) -> CostUsageDailyReport {
@@ -1202,9 +1152,6 @@ extension CostUsageDailyReport {
         let entries = self.mergedEntries(from: reports.lazy.flatMap(\.data), calendar: calendar)
         let mergedHourly = self.mergedHourly(from: reports, calendar: calendar)
         let mergedQuotaSlices = self.mergedQuotaSlices(from: reports)
-        guard !entries.isEmpty || !mergedHourly.isEmpty || !mergedQuotaSlices.isEmpty else {
-            return CostUsageDailyReport(data: [], summary: nil)
-        }
         return CostUsageDailyReport(
             data: entries,
             summary: entries.isEmpty ? nil : self.summary(for: reports.lazy.flatMap(\.data)),
@@ -1316,7 +1263,7 @@ extension CostUsageDailyReport {
         // missing metric does not erase useful subtotals from the rest of the history.
         var totals = EntryAccumulator()
         for entry in entries {
-            totals.add(entry)
+            totals.addTotals(entry)
         }
         return Summary(
             totalInputTokens: totals.tokenMix.inputTokens,
@@ -1324,24 +1271,15 @@ extension CostUsageDailyReport {
             cacheReadTokens: totals.tokenMix.cacheReadTokens,
             cacheCreationTokens: totals.tokenMix.cacheCreationTokens,
             reasoningTokens: totals.tokenMix.reasoningTokens,
-            totalTokens: totals.resolvedTotalTokens.value,
-            totalCostUSD: totals.resolvedCostUSD())
+            totalTokens: totals.resolvedTotalTokens,
+            totalCostUSD: totals.cost.costUSD)
     }
 
     static func sortedModelBreakdowns(_ breakdowns: [ModelBreakdown]) -> [ModelBreakdown] {
         breakdowns.sorted { lhs, rhs in
-            let lhsCost = lhs.costUSD ?? -1
-            let rhsCost = rhs.costUSD ?? -1
-            if lhsCost != rhsCost {
-                return lhsCost > rhsCost
-            }
-
-            let lhsTokens = lhs.totalTokens ?? -1
-            let rhsTokens = rhs.totalTokens ?? -1
-            if lhsTokens != rhsTokens {
-                return lhsTokens > rhsTokens
-            }
-
+            let lhsRank = (lhs.costUSD ?? -1, lhs.totalTokens ?? -1)
+            let rhsRank = (rhs.costUSD ?? -1, rhs.totalTokens ?? -1)
+            if lhsRank != rhsRank { return lhsRank > rhsRank }
             return lhs.modelName > rhs.modelName
         }
     }
@@ -1372,28 +1310,16 @@ enum CostUsageDateParser {
         guard let text, !text.isEmpty else { return nil }
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
 
-        if let d = self.isoFormatter(
-            key: self.isoWithFractionalSecondsKey,
-            options: [.withInternetDateTime, .withFractionalSeconds])
-            .date(from: trimmed)
-        {
-            return d
-        }
-        if let d = self.isoFormatter(key: self.isoInternetDateTimeKey, options: [.withInternetDateTime])
-            .date(from: trimmed)
-        {
-            return d
-        }
-        if let d = self.dateFormatter(key: self.dayFormatterKey, format: "yyyy-MM-dd").date(from: trimmed) {
-            return d
-        }
-        if let d = self.dateFormatter(key: self.monthDayYearFormatterKey, format: "MMM d, yyyy")
-            .date(from: trimmed)
-        {
-            return d
-        }
+        return self.parseISO(trimmed)
+            ?? self.dateFormatter(key: self.dayFormatterKey, format: "yyyy-MM-dd").date(from: trimmed)
+            ?? self.dateFormatter(key: self.monthDayYearFormatterKey, format: "MMM d, yyyy").date(from: trimmed)
+    }
 
-        return nil
+    static func parseISO(_ text: String) -> Date? {
+        self.isoFormatter(
+            key: self.isoWithFractionalSecondsKey,
+            options: [.withInternetDateTime, .withFractionalSeconds]).date(from: text)
+            ?? self.isoFormatter(key: self.isoInternetDateTimeKey, options: [.withInternetDateTime]).date(from: text)
     }
 
     private static func isoFormatter(
@@ -1433,8 +1359,7 @@ enum CostUsageBucketInterval {
         startTime: Date,
         endTime: Date) -> Bool
     {
-        guard startTime < endTime else { return false }
-        return startTime <= date && date < endTime
+        startTime <= date && date < endTime
     }
 }
 
