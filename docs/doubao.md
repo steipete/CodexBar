@@ -34,6 +34,7 @@ windows; valid keys without reliable request-limit headers still show limits as 
 
 ## Behavior
 - Auto mode honors configured API credentials first so an ambient arkcli SSO session cannot silently switch accounts. Without configured credentials, it uses `arkcli usage plan --format json`.
+- Expired Ark SSO sessions show login guidance. Run `arkcli auth login volc-sso` for Volcengine SSO, then refresh. Usage polls set `ARKCLI_NO_UPDATE_NOTIFIER=1`.
 - CLI mode uses only `arkcli`; API mode uses only configured AK/SK or Ark API-key credentials.
 - `arkcli` output provides distinct personal and team Coding Plan and Agent Plan 5-hour, weekly, and monthly windows when those subscriptions are present.
 - The menu bar icon uses personal Agent Plan 5-hour and weekly quotas when the corresponding Coding Plan lanes are absent. Coding Plan lanes keep priority; named Agent Plan windows remain separate in the card.

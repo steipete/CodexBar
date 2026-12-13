@@ -1428,11 +1428,10 @@ public enum ClaudeOAuthCredentialsStore {
             let response = try await ProviderHTTPClient.shared.response(for: request)
             let data = response.data
             guard response.statusCode == 200 else {
-                if let disposition = ClaudeOAuthCredentialsStore.refreshFailureDisposition(
+                if let (disposition, oauthError) = ClaudeOAuthCredentialsStore.refreshFailureDisposition(
                     statusCode: response.statusCode,
                     data: data)
                 {
-                    let oauthError = ClaudeOAuthCredentialsStore.extractOAuthErrorCode(from: data)
                     ClaudeOAuthCredentialsStore.log.info(
                         "Claude OAuth refresh rejected",
                         metadata: [
@@ -3329,12 +3328,13 @@ extension ClaudeOAuthCredentialsStore {
         return json["error"] as? String
     }
 
-    private static func refreshFailureDisposition(statusCode: Int, data: Data) -> RefreshFailureDisposition? {
+    private static func refreshFailureDisposition(
+        statusCode: Int,
+        data: Data) -> (disposition: RefreshFailureDisposition, oauthError: String?)?
+    {
         guard statusCode == 400 || statusCode == 401 else { return nil }
-        if let error = self.extractOAuthErrorCode(from: data)?.lowercased(), error == "invalid_grant" {
-            return .terminalInvalidGrant
-        }
-        return .transientBackoff
+        let code = self.extractOAuthErrorCode(from: data)
+        return (code?.lowercased() == "invalid_grant" ? .terminalInvalidGrant : .transientBackoff, code)
     }
 
     #if DEBUG
@@ -3343,7 +3343,7 @@ extension ClaudeOAuthCredentialsStore {
     }
 
     static func refreshFailureDispositionForTesting(statusCode: Int, data: Data) -> String? {
-        self.refreshFailureDisposition(statusCode: statusCode, data: data)?.rawValue
+        self.refreshFailureDisposition(statusCode: statusCode, data: data)?.disposition.rawValue
     }
     #endif
 }

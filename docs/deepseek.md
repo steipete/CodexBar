@@ -102,6 +102,8 @@ Full Disk Access grants broad access to files on your Mac. It is not necessarily
   **Usage & Spend**. Amounts retain their reported billing currency; the monthly fallback keeps its **This month**
   label and Gregorian UTC reporting dates. A balance-only refresh does not establish zero spend. Missing detailed
   usage and browser-profile changes clear the spend projection, while the remaining balance stays independent.
+- Shorter cost windows retain each feed's billing calendar and signed daily adjustments. The UTC monthly fallback does not shift to the local-log bucket time zone, and credits are not turned into zero-dollar days.
+- Signed adjustments contribute to net totals. Existing cost charts plot non-negative spend; they do not draw negative adjustment bars.
 - Per-model spend uses the same reporting period and currency as detailed usage: **Last 30 days** for the preferred
   endpoints, or **This month** for monthly fallback. These are Platform-account totals across API keys. Missing or
   invalid model costs are omitted; a reported zero is retained.
