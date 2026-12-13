@@ -889,6 +889,25 @@ struct AntigravityLocalReaderTests {
 }
 
 extension AntigravityLocalReaderTests {
+    @Test(arguments: [
+        ("claude-sonnet-5-5-medium", "claude-sonnet-5-5"),
+        ("claude-sonnet-5-5-high", "claude-sonnet-5-5"),
+        ("claude-opus-5-5-high", "claude-opus-5-5"),
+        ("claude-opus-5-5-xhigh", "claude-opus-5-5"),
+        ("claude-opus-5-5-max", "claude-opus-5-5"),
+        ("Claude-Opus-5-5-High", "Claude-Opus-5-5"),
+    ])
+    func `Claude effort levels price at the base model`(model: String, base: String) {
+        // Anthropic prices Claude per model; the effort level changes how many tokens are spent,
+        // not the per-token rate.
+        #expect(AntigravityLocalReader.pricingBaseModelID(for: model) == base)
+    }
+
+    @Test(arguments: ["gemini-fixture-a-tiered-high", "gemini-fixture-a-high", "gpt-oss-120b-high", "-medium"])
+    func `effort suffixes stay unpriced outside Claude`(model: String) {
+        #expect(AntigravityLocalReader.pricingBaseModelID(for: model) == nil)
+    }
+
     @Test
     func `gemini pro product aliases price from the catalogued preview model`() async throws {
         let fixture = try Fixture()

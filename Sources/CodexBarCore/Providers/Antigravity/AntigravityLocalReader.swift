@@ -103,12 +103,21 @@ enum AntigravityLocalReader {
     static func pricingBaseModelID(for model: String) -> String? {
         let lowered = model.lowercased()
         if let alias = self.pricingModelAliases[lowered] { return alias }
-        guard let suffix = self.routingVariantSuffixes.first(where: lowered.hasSuffix) else { return nil }
+        let suffixes = lowered.hasPrefix("claude-")
+            ? self.routingVariantSuffixes + self.claudeEffortSuffixes
+            : self.routingVariantSuffixes
+        guard let suffix = suffixes.first(where: lowered.hasSuffix) else { return nil }
         let base = String(model.dropLast(suffix.count))
         return base.isEmpty ? nil : self.pricingModelAliases[base.lowercased()] ?? base
     }
 
     private static let routingVariantSuffixes = ["-tiered", "-low", "-thinking"]
+
+    /// Antigravity records Claude turns with the effort level appended (`claude-opus-5-5-high`).
+    /// Anthropic publishes one price per Claude model; effort changes how many tokens a turn
+    /// spends, not the per-token rate. Other vendors' effort tiers stay unpriced until a public
+    /// price source covers them.
+    private static let claudeEffortSuffixes = ["-medium", "-high", "-xhigh", "-max"]
 
     /// Gemini 3.1 Pro is catalogued only as `gemini-3.1-pro-preview`. Antigravity records it under
     /// its product aliases and effort tiers; ccusage's Antigravity adapter maps the same IDs.
