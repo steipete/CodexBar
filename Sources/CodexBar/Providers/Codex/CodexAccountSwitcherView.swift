@@ -148,18 +148,18 @@ final class CodexAccountSwitcherView: NSView {
         }
 
         if account.customName != nil {
-            return self.truncateMiddle(account.menuDisplayName, toFit: availableTextWidth)
+            return self.truncate(account.menuDisplayName, toFit: availableTextWidth, middle: true)
         }
 
         if let discriminator = account.displayDiscriminator {
             let suffix = "|\(discriminator)"
             let emailWidth = max(0, availableTextWidth - self.textWidth(suffix))
             guard emailWidth > self.textWidth("…") else { return discriminator }
-            return "\(self.truncateMiddle(account.email, toFit: emailWidth))\(suffix)"
+            return "\(self.truncate(account.email, toFit: emailWidth, middle: true))\(suffix)"
         }
 
         guard let workspace = account.menuWorkspaceLabel else {
-            return self.truncateMiddle(account.email, toFit: availableTextWidth)
+            return self.truncate(account.email, toFit: availableTextWidth, middle: true)
         }
 
         let separator = "|"
@@ -170,62 +170,26 @@ final class CodexAccountSwitcherView: NSView {
         var emailWidth = max(minimumEmailWidth, contentWidth * 0.58)
         var workspaceWidth = max(minimumWorkspaceWidth, contentWidth - emailWidth)
 
-        func makeTitle() -> String {
-            let email = self.truncateMiddle(account.email, toFit: emailWidth)
-            let workspace = self.truncateTail(workspace, toFit: workspaceWidth)
-            return "\(email)\(separator)\(workspace)"
-        }
+        var title = ""
+        for attempt in 0...16 {
+            let emailText = self.truncate(account.email, toFit: emailWidth, middle: true)
+            let workspaceText = self.truncate(workspace, toFit: workspaceWidth, middle: false)
+            title = "\(emailText)\(separator)\(workspaceText)"
+            guard self.textWidth(title) > availableTextWidth, attempt < 16 else { break }
 
-        var title = makeTitle()
-        var attempts = 0
-        while self.textWidth(title) > availableTextWidth, attempts < 16 {
-            let emailText = self.truncateMiddle(account.email, toFit: emailWidth)
-            let workspaceText = self.truncateTail(workspace, toFit: workspaceWidth)
-            let emailRenderedWidth = self.textWidth(emailText)
-            let workspaceRenderedWidth = self.textWidth(workspaceText)
-
-            if emailRenderedWidth >= workspaceRenderedWidth, emailWidth > minimumEmailWidth {
+            if self.textWidth(emailText) >= self.textWidth(workspaceText), emailWidth > minimumEmailWidth {
                 emailWidth = max(minimumEmailWidth, emailWidth - 6)
             } else if workspaceWidth > minimumWorkspaceWidth {
                 workspaceWidth = max(minimumWorkspaceWidth, workspaceWidth - 6)
             } else {
                 break
             }
-
-            title = makeTitle()
-            attempts += 1
         }
 
         return title
     }
 
-    private func truncateTail(_ text: String, toFit width: CGFloat) -> String {
-        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { return text }
-        if self.textWidth(trimmed) <= width {
-            return trimmed
-        }
-
-        let ellipsis = "…"
-        let ellipsisWidth = self.textWidth(ellipsis)
-        guard ellipsisWidth < width else { return ellipsis }
-
-        var candidate = ""
-        for character in trimmed {
-            let next = candidate + String(character)
-            if self.textWidth(next + ellipsis) > width {
-                break
-            }
-            candidate = next
-        }
-
-        if candidate.isEmpty {
-            return ellipsis
-        }
-        return candidate + ellipsis
-    }
-
-    private func truncateMiddle(_ text: String, toFit width: CGFloat) -> String {
+    private func truncate(_ text: String, toFit width: CGFloat, middle: Bool) -> String {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return text }
         if self.textWidth(trimmed) <= width {
@@ -238,34 +202,21 @@ final class CodexAccountSwitcherView: NSView {
 
         var prefix = ""
         var suffix = ""
-        var prefixIndex = trimmed.startIndex
-        var suffixIndex = trimmed.endIndex
+        var remaining = trimmed[...]
         var best = ellipsis
-        var takeSuffixNext = true
+        var takeSuffixNext = middle
 
-        while prefixIndex < suffixIndex {
-            let nextPrefix: String
-            let nextSuffix: String
+        while !remaining.isEmpty {
             if takeSuffixNext {
-                let previousIndex = trimmed.index(before: suffixIndex)
-                nextPrefix = prefix
-                nextSuffix = String(trimmed[previousIndex]) + suffix
-                suffixIndex = previousIndex
+                suffix = String(remaining.removeLast()) + suffix
             } else {
-                nextPrefix = prefix + String(trimmed[prefixIndex])
-                nextSuffix = suffix
-                prefixIndex = trimmed.index(after: prefixIndex)
+                prefix.append(remaining.removeFirst())
             }
 
-            let candidate = nextPrefix + ellipsis + nextSuffix
-            if self.textWidth(candidate) > width {
-                break
-            }
-
-            prefix = nextPrefix
-            suffix = nextSuffix
+            let candidate = prefix + ellipsis + suffix
+            if self.textWidth(candidate) > width { break }
             best = candidate
-            takeSuffixNext.toggle()
+            if middle { takeSuffixNext.toggle() }
         }
 
         return best

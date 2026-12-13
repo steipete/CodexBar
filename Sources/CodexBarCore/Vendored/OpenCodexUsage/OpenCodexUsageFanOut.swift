@@ -72,6 +72,8 @@ public enum OpenCodexUsageFanOut {
             calendar: calendar,
             historyCoverageIsEstablished: base.historyCoverageIsEstablished
                 && supplement.historyCoverageIsEstablished,
+            historyScanIsPartial: base.historyScanIsPartial || supplement.historyScanIsPartial,
+            hasSettledMissingParentGap: base.hasSettledMissingParentGap && supplement.historyIsFullyScanned,
             projects: projects,
             sessions: sessions,
             updatedAt: max(base.updatedAt, supplement.updatedAt))

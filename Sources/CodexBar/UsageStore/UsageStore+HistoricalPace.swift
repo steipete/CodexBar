@@ -20,9 +20,10 @@ extension UsageStore {
         let workDays = self.settings.weeklyProgressWorkDays
         // Provider-specific by design: only Codex's dashboard yields an account-scoped daily curve for learned pace;
         // other providers use the generic linear window calculation.
-        if provider == .codex, self.settings.historicalTrackingEnabled, workDays == nil {
-            let codexAccountKey = self.codexOwnershipContext().canonicalKey
-            if self.codexHistoricalDatasetAccountKey == codexAccountKey,
+        if provider == .codex, self.settings.historicalTrackingEnabled {
+            // An explicit work-day schedule takes precedence over learned history.
+            if workDays == nil,
+               self.codexHistoricalDatasetAccountKey == self.codexOwnershipContext().canonicalKey,
                let historical = CodexHistoricalPaceEvaluator.evaluate(
                    window: window,
                    now: now,
@@ -32,12 +33,6 @@ extension UsageStore {
             } else {
                 resolved = UsagePace.weekly(window: window, now: now, defaultWindowMinutes: 10080, workDays: workDays)
             }
-            // Provider-specific by design: explicit Codex work-day scheduling keeps this branch on the
-            // shared pace calculation while learned history remains disabled by the user's declared plan.
-        } else if provider == .codex, self.settings.historicalTrackingEnabled {
-            // An explicit work-day schedule is the user's declared plan and takes precedence over learned history.
-            // Keep collecting history in the background so Automatic can resume historical pacing immediately.
-            resolved = UsagePace.weekly(window: window, now: now, defaultWindowMinutes: 10080, workDays: workDays)
         } else {
             // Expand a monthly sentinel to the real calendar cycle before scoring. The menu card and the
             // CLI both resolve first, so skipping it here would score a billing period as a flat 30 days
@@ -255,6 +250,9 @@ extension UsageStore {
     }
 
     private func setCodexHistoricalDataset(_ dataset: CodexHistoricalDataset?, accountKey: String?) {
+        guard dataset != nil || self.codexHistoricalDataset != nil ||
+            self.codexHistoricalDatasetAccountKey != accountKey
+        else { return }
         self.codexHistoricalDataset = dataset
         self.codexHistoricalDatasetAccountKey = accountKey
         self.historicalPaceRevision += 1

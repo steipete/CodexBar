@@ -54,50 +54,20 @@ struct CodexUIErrorMapper {
     }
 
     private static func cachedMessage(raw: String, lower: String) -> String? {
-        let cachedMarker = " Cached values from "
-        guard let suffixRange = raw.range(of: cachedMarker) else { return nil }
+        guard let marker = raw.range(of: " Cached values from ") else { return nil }
+        let prefixes = ["last codex credits refresh failed:", "last openai dashboard refresh failed:"]
+        guard let prefix = prefixes.first(where: { lower.hasPrefix($0) }) else { return nil }
 
-        let rawPrefix = String(raw[..<suffixRange.lowerBound])
-        let stamp = self.cachedStamp(raw: raw, suffixRange: suffixRange, marker: cachedMarker)
-        if lower.hasPrefix("last codex credits refresh failed:"),
-           let base = self.userFacingMessage(self.failureMessage(
-               rawPrefix: rawPrefix,
-               prefix: "Last Codex credits refresh failed:"))
-        {
-            return "\(base) \(L("Cached values from %@.", stamp))"
+        func clean(_ part: Substring) -> String {
+            var text = part.trimmingCharacters(in: .whitespacesAndNewlines)
+            if text.hasSuffix(".") { text.removeLast() }
+            return text
         }
 
-        if lower.hasPrefix("last openai dashboard refresh failed:"),
-           let base = self.userFacingMessage(self.failureMessage(
-               rawPrefix: rawPrefix,
-               prefix: "Last OpenAI dashboard refresh failed:"))
-        {
-            return "\(base) \(L("Cached values from %@.", stamp))"
-        }
-
-        return nil
-    }
-
-    private static func failureMessage(rawPrefix: String, prefix: String) -> String {
-        let droppedPrefix = if rawPrefix.lowercased().hasPrefix(prefix.lowercased()) {
-            String(rawPrefix.dropFirst(prefix.count))
-        } else {
-            rawPrefix
-        }
-        var message = droppedPrefix.trimmingCharacters(in: .whitespacesAndNewlines)
-        if message.hasSuffix(".") {
-            message.removeLast()
-        }
-        return message
-    }
-
-    private static func cachedStamp(raw: String, suffixRange: Range<String.Index>, marker: String) -> String {
-        let start = raw.index(suffixRange.lowerBound, offsetBy: marker.count)
-        var stamp = String(raw[start...]).trimmingCharacters(in: .whitespacesAndNewlines)
-        if stamp.hasSuffix(".") {
-            stamp.removeLast()
-        }
-        return stamp
+        let message = clean(raw[..<marker.lowerBound].dropFirst(prefix.count))
+        guard let base = self.userFacingMessage(message) else { return nil }
+        let stamp = clean(raw[marker.upperBound...])
+        return "\(base) \(L("Cached values from %@.", stamp))"
     }
 
     private static func isAlreadyUserFacing(lower: String) -> Bool {

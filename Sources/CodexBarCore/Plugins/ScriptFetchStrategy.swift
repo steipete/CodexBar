@@ -47,7 +47,7 @@ public final class ScriptFetchStrategy: ProviderFetchStrategy, @unchecked Sendab
     private(set) var runtime: ProviderPluginRuntime?
     private var runtimeInUse = false
 
-    public init(
+    public convenience init(
         id: String,
         provider: UsageProvider,
         bundledPlugin: String,
@@ -60,23 +60,18 @@ public final class ScriptFetchStrategy: ProviderFetchStrategy, @unchecked Sendab
         resolveSecret: @escaping SecretResolver,
         isEnabled: @escaping EnabledResolver = { ProviderPluginPrototype.isEnabled(environment: $0) })
     {
-        self.id = id
-        self.provider = provider
-        self.bundledPlugin = bundledPlugin
-        self.sourceLabel = sourceLabel
-        self.kind = kind
-        self.secretKey = secretKey
-        self.cookieImport = nil
-        self.cookieSettings = nil
-        self.transport = transport
-        self.timeout = timeout
-        self.legacyCookieCacheDomain = nil
-        self.validateContext = validateContext
-        self.resolveValues = { context in
-            guard let secret = resolveSecret(context.env) else { return nil }
-            return Values(secrets: [secretKey: secret])
-        }
-        self.isEnabled = isEnabled
+        self.init(
+            id: id,
+            provider: provider,
+            bundledPlugin: bundledPlugin,
+            secretKey: secretKey,
+            sourceLabel: sourceLabel,
+            kind: kind,
+            transport: transport,
+            timeout: timeout,
+            validateContext: validateContext,
+            resolveValues: { context in resolveSecret(context.env).map { Values(secrets: [secretKey: $0]) } },
+            isEnabled: isEnabled)
     }
 
     public init(
@@ -112,9 +107,13 @@ public final class ScriptFetchStrategy: ProviderFetchStrategy, @unchecked Sendab
     }
 
     public func isAvailable(_ context: ProviderFetchContext) async -> Bool {
-        guard self.isEnabled(context.env), let values = self.resolveValues(context) else { return false }
-        guard let secretKey else { return true }
-        return values.secrets[secretKey]?.isEmpty == false
+        self.isEnabled(context.env) && self.availableValues(context) != nil
+    }
+
+    private func availableValues(_ context: ProviderFetchContext) -> Values? {
+        guard let values = self.resolveValues(context) else { return nil }
+        if let secretKey, values.secrets[secretKey]?.isEmpty != false { return nil }
+        return values
     }
 
     public func fetch(_ context: ProviderFetchContext) async throws -> ProviderFetchResult {
@@ -122,10 +121,7 @@ public final class ScriptFetchStrategy: ProviderFetchStrategy, @unchecked Sendab
             throw ProviderPluginError.load("JavaScript provider prototype is disabled")
         }
         try self.validateContext(context)
-        guard let values = self.resolveValues(context) else {
-            throw ProviderPluginError.secretAccess("required provider secret is unavailable")
-        }
-        if let secretKey, values.secrets[secretKey]?.isEmpty != false {
+        guard let values = self.availableValues(context) else {
             throw ProviderPluginError.secretAccess("required provider secret is unavailable")
         }
         let runtime = try self.acquireRuntime()

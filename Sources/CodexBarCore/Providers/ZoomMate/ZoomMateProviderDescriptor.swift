@@ -1,67 +1,42 @@
 import Foundation
 
 public enum ZoomMateProviderDescriptor {
-    public static let descriptor: ProviderDescriptor = Self.makeDescriptor()
+    public static let descriptor = Self.spec.makeDescriptor(
+        fetchPlan: ProviderFetchPlan(
+            sourceModes: [.auto, .web],
+            pipeline: ProviderFetchPipeline(resolveStrategies: { context in
+                [Self.webStrategy(timeout: context.webTimeout)]
+            })))
 
-    static func makeDescriptor() -> ProviderDescriptor {
-        ProviderDescriptor(
-            id: .zoommate,
-            settingsSection: .init(ZoomMateProviderSettingsKey.self, cookieSettings: ZoomMateProviderSettings.self),
-            metadata: ProviderMetadata(
-                id: .zoommate,
-                displayName: "ZoomMate",
-                sessionLabel: "Credits",
-                weeklyLabel: "Credits",
-                opusLabel: nil,
-                supportsOpus: false,
-                supportsCredits: true,
-                creditsHint: "Shows used/remaining credits against your ZoomMate budget cap.",
-                toggleTitle: "Show ZoomMate usage",
-                cliName: "zoommate",
-                defaultEnabled: false,
-                widgetSelectable: false,
-                isPrimaryProvider: false,
-                usesAccountFallback: false,
-                debugLogUnavailableMessage: "ZoomMate debug log not yet implemented",
-                debugPane: ProviderDebugPaneCapabilities(errorSimulationOrder: 7),
-                browserCookieOrder: ProviderBrowserCookieDefaults.defaultImportOrder,
-                dashboardURL: "https://zoommate.zoom.us/#/?settings=credit-usage",
-                subscriptionDashboardURL: nil,
-                statusPageURL: "https://www.zoomstatus.com/",
-                statusComponentAllowlist: [
-                    "Zoom Meetings",
-                    "ZoomMate",
-                    "My Notes",
-                    "Zoom Workflows",
-                    "Zoom Developer Platform",
-                    "Zoom Support",
-                    "Zoom Website",
-                ]),
-            branding: ProviderBranding(
-                iconStyle: .init(provider: .zoommate),
-                iconResourceName: "ProviderIcon-zoommate",
-                // Zoom Brand Center "Visual identity > Color", retrieved 2026-07-18:
-                // https://brand.zoom.com/document/1#/visual-identity/color
-                // Bloom is primary; Dawn and Midnight are supporting core colors.
-                color: ProviderColor(red: 11 / 255, green: 92 / 255, blue: 255 / 255),
-                confettiPalette: [
-                    ProviderColor(hex: 0x0B5CFF),
-                    ProviderColor(hex: 0xB4D0F8),
-                    ProviderColor(hex: 0x00053D),
-                ]),
-            tokenCost: ProviderTokenCostConfig(
-                supportsTokenCost: false,
-                noDataMessage: { "ZoomMate cost summary is not supported." }),
-            fetchPlan: ProviderFetchPlan(
-                sourceModes: [.auto, .web],
-                pipeline: ProviderFetchPipeline(resolveStrategies: { context in
-                    [Self.webStrategy(timeout: context.webTimeout)]
-                })),
-            cli: ProviderCLIConfig(
-                name: "zoommate",
-                aliases: [],
-                versionDetector: nil))
-    }
+    private static let displayName = "ZoomMate"
+    private static let spec = PluginProviderSpec(
+        id: .zoommate,
+        displayName: Self.displayName,
+        sessionLabel: "Credits",
+        weeklyLabel: "Credits",
+        supportsCredits: true,
+        creditsHint: "Shows used/remaining credits against your ZoomMate budget cap.",
+        debugLogUnavailableMessage: "\(Self.displayName) debug log not yet implemented",
+        debugPane: ProviderDebugPaneCapabilities(errorSimulationOrder: 7),
+        browserCookieOrder: ProviderBrowserCookieDefaults.defaultImportOrder,
+        dashboardURL: "https://zoommate.zoom.us/#/?settings=credit-usage",
+        statusPageURL: "https://www.zoomstatus.com/",
+        statusComponentAllowlist: [
+            "Zoom Meetings",
+            "ZoomMate",
+            "My Notes",
+            "Zoom Workflows",
+            "Zoom Developer Platform",
+            "Zoom Support",
+            "Zoom Website",
+        ],
+        // Zoom Brand Center "Visual identity > Color", retrieved 2026-07-18:
+        // https://brand.zoom.com/document/1#/visual-identity/color
+        // Bloom is primary; Dawn and Midnight are supporting core colors.
+        color: ProviderColor(hex: 0x0B5CFF),
+        confetti: [0x0B5CFF, 0xB4D0F8, 0x00053D],
+        noDataMessage: "\(Self.displayName) cost summary is not supported.",
+        settingsSection: .init(ZoomMateProviderSettingsKey.self, cookieSettings: ZoomMateProviderSettings.self))
 }
 
 extension ZoomMateProviderDescriptor {

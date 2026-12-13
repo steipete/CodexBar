@@ -7,8 +7,8 @@ enum SessionEquivalentWindowPairResolution {
         weekly: RateWindow,
         weeklyWindowID: String?,
         historyIdentity: String)
-    case incomplete
-    case ambiguous
+    case incomplete(weeklyIdentity: String?)
+    case ambiguous(weeklyIdentity: String?)
 }
 
 struct SessionEquivalentWindowComponent {
@@ -47,11 +47,9 @@ extension UsageStore {
         let standardWeeklyWindow = [snapshot.primary, snapshot.secondary, snapshot.tertiary]
             .compactMap(\.self)
             .first { $0.windowMinutes == Self.weeklyWindowMinutes }
-        let extraWeeklyWindow = snapshot.extraRateWindows?
-            .lazy
+        return standardWeeklyWindow ?? snapshot.extraRateWindows?
             .first { $0.usageKnown && $0.window.windowMinutes == Self.weeklyWindowMinutes }?
             .window
-        return standardWeeklyWindow ?? extraWeeklyWindow
     }
 
     func sessionEquivalentWindows(provider: UsageProvider, snapshot: UsageSnapshot)
@@ -92,18 +90,18 @@ extension UsageStore {
             snapshot: snapshot,
             windowMinutes: Self.weeklyWindowMinutes)
         if session.isAmbiguous || weekly.isAmbiguous {
-            return .ambiguous
+            return .ambiguous(weeklyIdentity: weekly.component?.historyIdentity)
         }
         guard case let .resolved(sessionWindow, _, sessionIdentity) = session,
               case let .resolved(weeklyWindow, weeklyNamedID, weeklyIdentity) = weekly
         else {
-            return .incomplete
+            return .incomplete(weeklyIdentity: weekly.component?.historyIdentity)
         }
         guard Self.hasCanonicalSessionEquivalentRelationship(
             sessionIdentity: sessionIdentity,
             weeklyIdentity: weeklyIdentity)
         else {
-            return .ambiguous
+            return .ambiguous(weeklyIdentity: weeklyIdentity)
         }
         return .resolved(
             session: sessionWindow,
@@ -117,18 +115,13 @@ extension UsageStore {
     nonisolated static func genericSessionEquivalentWindowComponents(snapshot: UsageSnapshot)
         -> (session: SessionEquivalentWindowComponent?, weekly: SessionEquivalentWindowComponent?)
     {
-        func component(_ resolution: SessionEquivalentWindowResolution) -> SessionEquivalentWindowComponent? {
-            guard case let .resolved(window, _, identity) = resolution else { return nil }
-            return SessionEquivalentWindowComponent(window: window, historyIdentity: identity)
-        }
-
-        return (
-            session: component(Self.sessionEquivalentWindowResolution(
+        (
+            session: self.sessionEquivalentWindowResolution(
                 snapshot: snapshot,
-                windowMinutes: Self.sessionWindowMinutes)),
-            weekly: component(Self.sessionEquivalentWindowResolution(
+                windowMinutes: sessionWindowMinutes).component,
+            weekly: self.sessionEquivalentWindowResolution(
                 snapshot: snapshot,
-                windowMinutes: Self.weeklyWindowMinutes)))
+                windowMinutes: weeklyWindowMinutes).component)
     }
 
     nonisolated static func sessionEquivalentPairComponents(from identity: String)
@@ -225,7 +218,8 @@ extension UsageStore {
             provider: scope.provider,
             accountKey: scope.accountKey,
             providerBuckets: &providerBuckets)
-        switch Self.genericSessionEquivalentWindowPairResolution(snapshot: snapshot) {
+        let resolution = Self.genericSessionEquivalentWindowPairResolution(snapshot: snapshot)
+        switch resolution {
         case let .resolved(_, _, _, resolvedIdentity):
             Self.reconcileResolvedGenericSessionEquivalentIdentity(
                 previousIdentity: previousIdentity,
@@ -233,9 +227,7 @@ extension UsageStore {
                 accountKey: scope.accountKey,
                 providerBuckets: &providerBuckets,
                 histories: &histories)
-        case .incomplete:
-            let currentWeeklyIdentity = Self.genericSessionEquivalentWindowComponents(snapshot: snapshot)
-                .weekly?.historyIdentity
+        case let .incomplete(currentWeeklyIdentity), let .ambiguous(currentWeeklyIdentity):
             if previousIdentity == nil, let currentWeeklyIdentity {
                 previousIdentity = Self.sessionEquivalentPairIdentity(
                     session: Self.unresolvedSessionEquivalentComponentIdentity,
@@ -243,26 +235,17 @@ extension UsageStore {
                 providerBuckets.setSessionEquivalentWindowPairIdentity(previousIdentity, for: scope.accountKey)
             }
             let previousComponents = previousIdentity.flatMap(Self.sessionEquivalentPairComponents(from:))
-            if previousComponents?.session == Self.unresolvedSessionEquivalentComponentIdentity,
-               previousComponents?.weekly == currentWeeklyIdentity
+            if case .ambiguous = resolution {
+                let discardWeekly = previousIdentity != nil &&
+                    (previousComponents?.weekly == nil || previousComponents?.weekly != currentWeeklyIdentity)
+                samples.removeAll { $0.name == .session || (discardWeekly && $0.name == .weekly) }
+            } else if previousComponents?.session == Self.unresolvedSessionEquivalentComponentIdentity,
+                      previousComponents?.weekly == currentWeeklyIdentity
             {
                 samples.removeAll { $0.name == .session }
             } else if previousIdentity != nil {
                 samples.removeAll { $0.name == .session || $0.name == .weekly }
             }
-        case .ambiguous:
-            let currentWeeklyIdentity = Self.genericSessionEquivalentWindowComponents(snapshot: snapshot)
-                .weekly?.historyIdentity
-            if previousIdentity == nil, let currentWeeklyIdentity {
-                previousIdentity = Self.sessionEquivalentPairIdentity(
-                    session: Self.unresolvedSessionEquivalentComponentIdentity,
-                    weekly: currentWeeklyIdentity)
-                providerBuckets.setSessionEquivalentWindowPairIdentity(previousIdentity, for: scope.accountKey)
-            }
-            Self.reconcileAmbiguousGenericSessionEquivalentSamples(
-                previousIdentity: previousIdentity,
-                snapshot: snapshot,
-                samples: &samples)
         }
     }
 
@@ -305,27 +288,6 @@ extension UsageStore {
         providerBuckets.setSessionEquivalentWindowPairIdentity(resolvedIdentity, for: accountKey)
     }
 
-    private nonisolated static func reconcileAmbiguousGenericSessionEquivalentSamples(
-        previousIdentity: String?,
-        snapshot: UsageSnapshot,
-        samples: inout [PlanUtilizationSeriesSample])
-    {
-        let currentWeeklyIdentity = Self.genericSessionEquivalentWindowComponents(snapshot: snapshot)
-            .weekly?.historyIdentity
-        let previousWeeklyIdentity = previousIdentity.flatMap {
-            Self.sessionEquivalentPairComponents(from: $0)?.weekly
-        }
-        samples.removeAll { sample in
-            if sample.name == .session {
-                return true
-            }
-            if sample.name == .weekly, previousIdentity != nil {
-                return previousWeeklyIdentity == nil || previousWeeklyIdentity != currentWeeklyIdentity
-            }
-            return false
-        }
-    }
-
     private nonisolated static func antigravitySessionEquivalentWindows(snapshot: UsageSnapshot)
         -> (session: RateWindow, weekly: RateWindow, weeklyWindowID: String?, historyIdentity: String?)?
     {
@@ -343,6 +305,11 @@ extension UsageStore {
         case resolved(window: RateWindow, namedID: String?, identity: String)
         case incomplete
         case ambiguous
+
+        var component: SessionEquivalentWindowComponent? {
+            guard case let .resolved(window, _, identity) = self else { return nil }
+            return SessionEquivalentWindowComponent(window: window, historyIdentity: identity)
+        }
 
         var isAmbiguous: Bool {
             if case .ambiguous = self {

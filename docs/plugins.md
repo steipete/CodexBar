@@ -520,6 +520,12 @@ Plugin cards show `resetsAt` using the app's countdown or absolute-time preferen
 available, `resetDescription` supplies the reset text through the same formatter as built-in providers. A refresh
 failure appears alongside the last successful usage until a subsequent refresh succeeds.
 
+Primary, secondary, and tertiary bars derive a pace marker from an explicit `windowMinutes` and an active `resetsAt`.
+The existing **Show pace** preference controls it. The marker follows the used/remaining display direction, while
+its colour compares consumed usage with expected consumption: green when at or below pace, red when ahead.
+On-track or exhausted usage and windows without usable timing metadata have no marker. No additional plugin field is
+needed; detail rows retain their separate consumed `progress`/`pace` contract below.
+
 Rate windows may include `quotaLimit` (a positive finite number) and `quotaUnit` (`credits`, `requests`, or an
 ISO currency code) alongside `usedPercent`. Built-in provider cards use these units for monthly daily targets;
 without an absolute allowance it retains percentage units. Do not invent an allowance or reset date.
@@ -873,3 +879,6 @@ because they lack read permission. Unavailable spend keeps its documented reason
 [Parallel](parallel.md) reads the prepaid credit balance through the shared cookie host with a session-cookie POST
 to the platform dashboard's internal balance endpoint. Parallel API keys cannot read the balance, and its Account API
 needs OAuth, so the provider is web-only. A changed response shape fails parsing instead of reporting zero.
+
+[Higgsfield](higgsfield.md) reads the selected workspace’s plan credits with one bearer GET. Its native adapter
+reads the existing Higgsfield CLI session and leaves sign-in, workspace selection and renewal to the CLI.
