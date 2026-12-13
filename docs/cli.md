@@ -343,6 +343,9 @@ Provider subprocesses retain the caller's environment on both platforms.
 - `codexbar config validate` checks the resolved config file for invalid fields.
   - `--format text|json`, `--pretty`, and `--json-only` are supported.
   - Warnings keep exit code 0; errors exit non-zero.
+- `codexbar plugin secret set <plugin> <key>` reads a non-empty UTF-8 secret from piped stdin only (for example, `codexbar plugin secret set acme-usage API_KEY < secret-file`). It refuses interactive terminal input and never prints the value. Trailing line endings are removed. `codexbar plugin secret unset <plugin> <key>` removes the saved value; both commands accept `--json` for a secret-free result.
+- Secret commands require an installed user plugin and a manifest setting declared `secure`. They replace only that plugin's losslessly decoded record in the app's private config file; every unrelated byte stays intact. Unsupported config versions, duplicate target records, and unreadable target schemas are refused. The store compares the original file bytes again under its write lock immediately before publishing; an intervening edit fails with `config changed, retry`.
+- The app also rejects a pending save when its disk baseline has changed, including during quit. The config watcher reloads the rotated value; retry any rejected local edits after reload. Concurrent changes to the same secret never silently overwrite the earlier published change. Environment secret overrides still take precedence for CLI fetches.
 - `codexbar config dump` prints normalized config JSON with secrets redacted by default. `--show-secrets` explicitly includes raw credentials; `--pretty` formats the output.
 - `codexbar hooks list` shows the local hook configuration; `--format json` and `--pretty` are supported.
 - `codexbar hooks enable|disable` changes the explicit top-level opt-in switch in the local config file.
