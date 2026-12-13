@@ -67,40 +67,20 @@ private struct BurnDownLayout: View {
         let dark = self.colorScheme == .dark
         let isMonochrome = self.renderingMode != .fullColor
         let geom = BurnGeom(window: self.window)
-        let theme = BurnTheme(provider: self.provider, geom: geom, dark: dark, isMonochrome: isMonochrome)
+        let theme = BurnTheme(provider: self.provider, status: geom.status, dark: dark, isMonochrome: isMonochrome)
         let windowMins = self.window.windowMinutes ?? 300
         let isDailyWindow = windowMins >= 1440
         let now = Date()
-        let estimatedResetMinutes = self.blankChart || geom.tNow >= 1
-            ? nil
-            : (1 - geom.tNow) * Double(windowMins)
-        let explicitReset = self.blankChart
-            ? self.resetsAtOverride
-            : self.resetsAtOverride ?? self.window.resetsAt
-        let effectiveResetAt = burnEffectiveResetDate(
-            explicitResetAt: explicitReset,
-            estimatedResetMinutes: estimatedResetMinutes,
-            now: now)
+        let effectiveResetAt = geom.resetDate(
+            window: self.window, blankChart: self.blankChart, override: self.resetsAtOverride, now: now)
         let resetsIn = effectiveResetAt.map { max(0, $0.timeIntervalSince(now) / 60) } ?? 0
         let outInMins = geom.slope < -0.01 ? (geom.vNow / -geom.slope) * Double(windowMins) : Double.infinity
-        // Very early in the window a single sample can't forecast a credible run-out: a
-        // tiny burst right after reset extrapolates to "runs dry in minutes" even at ~99%
-        // remaining. Match the design's fresh-window behaviour ("Runs out: after reset")
-        // and only surface the estimate once enough of the window has elapsed to trust the
-        // average burn rate.
-        let windowEstablished = geom.tNow >= 0.08
-        let runsDryBefore = geom.runsOut && outInMins < resetsIn && windowEstablished
+        // A burst just after reset cannot yet predict a credible run-out.
+        let runsDryBefore = geom.runsOut && outInMins < resetsIn && geom.tNow >= 0.08
 
         let sign = geom.margin >= 0 ? "+" : "−"
         let badgeNum = "\(sign)\(abs(Int(geom.margin.rounded())))%"
-        // Per the design's edge states, "fresh" and "spent" show only the glyph + word
-        // (◆ full / ■ spent) with no pace number — the margin is meaningless once the
-        // budget is full or gone.
         let showBadgeNumber = !geom.depleted && !geom.fresh
-        let statusWord: String = geom.depleted ? W("spent") : geom.fresh ? W("full")
-            : geom.status == .ahead ? W("conserving") : geom.status == .behind ? W("over pace") : W("on pace")
-        let arrow: String = geom.depleted ? "■" : geom.fresh ? "◆"
-            : geom.status == .ahead ? "▲" : geom.status == .behind ? "▼" : "●"
 
         let axisDates = burnAxisDateRange(
             effectiveResetAt: effectiveResetAt,
@@ -118,7 +98,7 @@ private struct BurnDownLayout: View {
                             .fill(theme.brandDot)
                             .frame(width: 7, height: 7)
                             .shadow(color: theme.brandDot.opacity(0.7), radius: 3.5)
-                        Text(burnProviderName(self.provider))
+                        Text(ProviderTitle.text(for: self.provider))
                             .font(.system(size: 14.5, weight: .semibold))
                             .foregroundStyle(theme.text)
                             .lineLimit(1)
@@ -139,10 +119,10 @@ private struct BurnDownLayout: View {
                             .monospacedDigit()
                     }
                     HStack(spacing: 3) {
-                        Text(arrow)
+                        Text(geom.arrow)
                             .font(.system(size: 8))
                             .foregroundStyle(theme.statusColor)
-                        Text(statusWord)
+                        Text(geom.paceWord(ahead: "conserving"))
                             .font(.system(size: 10.5))
                             .foregroundStyle(theme.sub)
                     }
@@ -442,8 +422,8 @@ struct BurnChartCanvas: View {
                 p.closeSubpath()
 
                 let gradient = Gradient(stops: [
-                    .init(color: self.theme.chartFillTop.opacity(self.theme.chartFillTopOpacity), location: 0),
-                    .init(color: self.theme.chartFillTop.opacity(0), location: 0.92),
+                    .init(color: self.theme.chartLine.opacity(self.theme.chartFillTopOpacity), location: 0),
+                    .init(color: self.theme.chartLine.opacity(0), location: 0.92),
                 ])
                 context.fill(
                     p,
@@ -534,12 +514,10 @@ struct BurnTheme {
     let text: Color
     let sub: Color
     let hair: Color
-    let accent: Color
     let statusColor: Color
     let danger: Color
     let brandDot: Color
     let chartLine: Color
-    let chartFillTop: Color
     let chartFillTopOpacity: Double
     let chartIdeal: Color
     let chartProj: Color
@@ -547,18 +525,16 @@ struct BurnTheme {
     let chartNowDot: Color
     let chartNowRing: Color
 
-    init(provider: UsageProvider, geom: BurnGeom, dark: Bool, isMonochrome: Bool) {
+    init(provider: UsageProvider, status: BurnGeom.Status, dark: Bool, isMonochrome: Bool) {
         if isMonochrome {
             let fg = dark ? Color.white : Color.black
             self.text = fg.opacity(dark ? 0.95 : 0.90)
             self.sub = fg.opacity(dark ? 0.50 : 0.46)
             self.hair = fg.opacity(dark ? 0.13 : 0.11)
-            self.accent = fg.opacity(dark ? 0.95 : 0.85)
             self.statusColor = fg.opacity(dark ? 0.90 : 0.80)
             self.danger = fg.opacity(dark ? 0.95 : 0.85)
             self.brandDot = fg.opacity(dark ? 0.85 : 0.72)
             self.chartLine = fg.opacity(dark ? 0.95 : 0.85)
-            self.chartFillTop = fg.opacity(dark ? 0.95 : 0.85)
             self.chartFillTopOpacity = dark ? 0.20 : 0.16
             self.chartIdeal = fg.opacity(dark ? 0.36 : 0.30)
             self.chartProj = fg.opacity(dark ? 0.60 : 0.48)
@@ -568,8 +544,7 @@ struct BurnTheme {
                 ? Color(red: 0.10, green: 0.10, blue: 0.12).opacity(0.92)
                 : Color(red: 0.96, green: 0.96, blue: 0.97).opacity(0.95)
         } else {
-            let accentColor = Self.accentColor(geom.status, dark: dark)
-            self.accent = accentColor
+            let accentColor = Self.accentColor(status, dark: dark)
             self.statusColor = accentColor
             self.text = dark ? Color.white.opacity(0.98) : Color(white: 0.20)
             self.sub = dark ? Color(white: 0.60) : Color(white: 0.45)
@@ -577,11 +552,10 @@ struct BurnTheme {
             self.danger = BurnPalette.behindDark
             self.brandDot = Self.brandDotColor(provider)
             self.chartLine = accentColor
-            self.chartFillTop = accentColor
             self.chartFillTopOpacity = dark ? 0.30 : 0.22
             self.chartIdeal = dark ? Color.white.opacity(0.45) : Color.black.opacity(0.50)
             // Projection goes red when behind (the one allowed color cue in full-color mode)
-            self.chartProj = geom.status == .behind ? BurnPalette.behindDark : accentColor
+            self.chartProj = status == .behind ? BurnPalette.behindDark : accentColor
             self.chartGrid = dark ? Color.white.opacity(0.10) : Color.black.opacity(0.09)
             self.chartNowDot = accentColor
             self.chartNowRing = dark ? BurnPalette.darkBgBottom : BurnPalette.lightBgBottom
@@ -630,8 +604,7 @@ struct BurnGeom {
 
     let vNow: Double // % remaining (0..100)
     let tNow: Double // position in window (0..1)
-    let idealNow: Double // what you should have left = 100 * (1 - tNow)
-    let margin: Double // vNow - idealNow; + = conserving, − = over pace
+    let margin: Double // Remaining percentage above or below the ideal pace.
     let slope: Double // %/unit-t (negative = burning)
     let projT: Double // t where projection ends
     let projV: Double // v where projection ends
@@ -649,6 +622,26 @@ struct BurnGeom {
         self.vNow >= 99.5
     }
 
+    var arrow: String {
+        if self.depleted { return "■" }
+        if self.fresh { return "◆" }
+        return self.status == .ahead ? "▲" : self.status == .behind ? "▼" : "●"
+    }
+
+    func paceWord(ahead: String) -> String {
+        if self.depleted { return W("spent") }
+        if self.fresh { return W("full") }
+        return self.status == .ahead ? W(ahead) : self.status == .behind ? W("over pace") : W("on pace")
+    }
+
+    func resetDate(window: RateWindow, blankChart: Bool, override: Date?, now: Date) -> Date? {
+        // When weekly usage blocks the session, only the weekly reset can restore it.
+        burnEffectiveResetDate(
+            explicitResetAt: blankChart ? override : override ?? window.resetsAt,
+            estimatedResetMinutes: blankChart ? nil : (1 - self.tNow) * Double(window.windowMinutes ?? 300),
+            now: now)
+    }
+
     init(window: RateWindow) {
         let remaining = max(0, min(100, window.remainingPercent))
         self.vNow = remaining
@@ -662,27 +655,19 @@ struct BurnGeom {
             t = max(0.001, min(0.999, window.usedPercent / 100.0))
         }
         self.tNow = t
-        self.idealNow = 100.0 * (1.0 - t)
-        self.margin = remaining - self.idealNow
+        self.margin = remaining - 100.0 * (1.0 - t)
 
         let slope = t > 0.001 ? (remaining - 100.0) / t : -remaining
         self.slope = slope
 
-        if slope < -0.01 {
-            let tOut = t + remaining / -slope
-            if tOut <= 1.0 {
-                self.projT = tOut
-                self.projV = 0
-                self.runsOut = true
-            } else {
-                self.projT = 1.0
-                self.projV = max(0, remaining + slope * (1.0 - t))
-                self.runsOut = false
-            }
+        let burning = slope < -0.01
+        let tOut = burning ? t + remaining / -slope : Double.infinity
+        self.runsOut = tOut <= 1
+        self.projT = self.runsOut ? tOut : 1
+        if self.runsOut {
+            self.projV = 0
         } else {
-            self.projT = 1.0
-            self.projV = remaining
-            self.runsOut = false
+            self.projV = burning ? max(0, remaining + slope * (1 - t)) : remaining
         }
     }
 }
@@ -739,7 +724,7 @@ func burnFmtDuration(_ minutes: Double) -> String {
     if h <= 0 {
         return W("%@m", String(describing: max(1, m)))
     }
-    return W("%@h %@m", String(describing: h), String(describing: String(format: "%02d", m)))
+    return W("%@h %@m", String(describing: h), String(format: "%02d", m))
 }
 
 func burnAxisLabel(_ date: Date, isDailyWindow: Bool) -> String {
@@ -754,8 +739,4 @@ func burnAxisLabel(_ date: Date, isDailyWindow: Bool) -> String {
         f.timeStyle = .short
     }
     return f.string(from: date)
-}
-
-func burnProviderName(_ provider: UsageProvider) -> String {
-    ProviderDefaults.metadata[provider]?.displayName ?? provider.rawValue.capitalized
 }

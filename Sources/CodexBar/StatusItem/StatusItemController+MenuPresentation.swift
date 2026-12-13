@@ -184,9 +184,14 @@ final class MenuRowContainerView: NSView, MenuCardHighlighting, MenuCardMeasurin
     private var measuredSize: NSSize?
     private var selectionView: NSVisualEffectView?
     private var tintFilter: CIFilter?
-    private(set) var allowsMenuHighlight: Bool
-    private var onClick: (() -> Void)?
-    private var containsInteractiveControls: Bool
+    var allowsMenuHighlight: Bool {
+        self.rowPayload.allowsMenuHighlight
+    }
+
+    private var onClick: (() -> Void)? {
+        self.rowPayload.onClick
+    }
+
     private var isRowHighlighted = false
     private var isPressed = false
     private var isForwardingHostedControlPress = false
@@ -236,9 +241,6 @@ final class MenuRowContainerView: NSView, MenuCardHighlighting, MenuCardMeasurin
         self.highlightState = highlightState
         self.interactiveRegionStore = interactiveRegionStore
         self.rowPayload = payload
-        self.allowsMenuHighlight = payload.allowsMenuHighlight
-        self.containsInteractiveControls = payload.containsInteractiveControls
-        self.onClick = payload.onClick
         self.hosting = NSHostingView(rootView: Self.makeRootView(
             payload: payload,
             highlightState: highlightState,
@@ -249,7 +251,7 @@ final class MenuRowContainerView: NSView, MenuCardHighlighting, MenuCardMeasurin
         self.hosting.wantsLayer = true
         self.hosting.autoresizingMask = [.width, .height]
         self.addSubview(self.hosting)
-        self.configureSelectionMode(animated: false)
+        self.configureSelectionMode()
     }
 
     @available(*, unavailable)
@@ -262,9 +264,6 @@ final class MenuRowContainerView: NSView, MenuCardHighlighting, MenuCardMeasurin
     func replant(_ payload: MenuCardRowPayload, refreshMonitor: MenuCardRefreshMonitor?) {
         self.measuredSize = nil
         self.rowPayload = payload
-        self.allowsMenuHighlight = payload.allowsMenuHighlight
-        self.containsInteractiveControls = payload.containsInteractiveControls
-        self.onClick = payload.onClick
         self.isPressed = false
         self.isForwardingHostedControlPress = false
         self.highlightState.isHighlighted = !payload.usesGPUSelection && self.isRowHighlighted
@@ -273,7 +272,7 @@ final class MenuRowContainerView: NSView, MenuCardHighlighting, MenuCardMeasurin
             highlightState: self.highlightState,
             refreshMonitor: refreshMonitor,
             interactiveRegionStore: self.interactiveRegionStore)
-        self.configureSelectionMode(animated: false)
+        self.configureSelectionMode()
         self.invalidateIntrinsicContentSize()
     }
 
@@ -316,7 +315,7 @@ final class MenuRowContainerView: NSView, MenuCardHighlighting, MenuCardMeasurin
         if let descendant {
             var current: NSView? = descendant
             while let view = current, view !== self {
-                if view is NSButton || view is NSControl {
+                if view is NSControl {
                     return descendant
                 }
                 current = view.superview
@@ -423,7 +422,7 @@ final class MenuRowContainerView: NSView, MenuCardHighlighting, MenuCardMeasurin
     }
 
     private func hitsHostedInteractiveControl(at point: NSPoint) -> Bool {
-        guard self.containsInteractiveControls else { return false }
+        guard self.rowPayload.containsInteractiveControls else { return false }
         let hostedPoint = self.hosting.convert(point, from: self)
         return self.interactiveRegionStore.contains(
             hostedPoint,
@@ -443,7 +442,7 @@ final class MenuRowContainerView: NSView, MenuCardHighlighting, MenuCardMeasurin
         self.applyHighlight(animated: true)
     }
 
-    private func configureSelectionMode(animated: Bool) {
+    private func configureSelectionMode() {
         if self.rowPayload.usesGPUSelection {
             _ = self.ensureSelectionView()
             self.refreshTintFilter()
@@ -453,7 +452,7 @@ final class MenuRowContainerView: NSView, MenuCardHighlighting, MenuCardMeasurin
             self.selectionView = nil
             self.tintFilter = nil
         }
-        self.applyHighlight(animated: animated)
+        self.applyHighlight(animated: false)
         self.needsLayout = true
     }
 
@@ -554,7 +553,7 @@ typealias ErasedMenuCardHostingView = MenuRowContainerView
 final class PersistentRefreshMenuView: NSView, MenuCardHighlighting {
     private static let minimumShortcutColumnWidth: CGFloat = 44
     private static let titleShortcutGap: CGFloat = 8
-    private static let shortcutReferenceText = "⌘ R"
+    static let shortcutText = "⌘ R"
 
     private let selectionView = NSVisualEffectView()
     private let iconView = NSImageView()
@@ -563,7 +562,7 @@ final class PersistentRefreshMenuView: NSView, MenuCardHighlighting {
     private var isRowHighlighted = false
     private var isRowEnabled = true
     private var rowHeight = PersistentRefreshRowMetrics.defaults.rowHeight
-    private var onClick: (() -> Void)?
+    private let onClick: (() -> Void)?
 
     override var allowsVibrancy: Bool {
         true
@@ -755,23 +754,16 @@ final class PersistentRefreshMenuView: NSView, MenuCardHighlighting {
     }
 
     private func updateColors() {
-        guard self.isRowEnabled else {
-            self.titleField.textColor = .disabledControlTextColor
-            self.shortcutField?.textColor = .disabledControlTextColor
-            self.iconView.contentTintColor = .disabledControlTextColor
-            return
+        let color: NSColor = if !self.isRowEnabled {
+            .disabledControlTextColor
+        } else if self.isRowHighlighted {
+            .selectedMenuItemTextColor
+        } else {
+            .labelColor
         }
-
-        if self.isRowHighlighted {
-            self.titleField.textColor = .selectedMenuItemTextColor
-            self.shortcutField?.textColor = .selectedMenuItemTextColor
-            self.iconView.contentTintColor = .selectedMenuItemTextColor
-            return
-        }
-
-        self.titleField.textColor = .labelColor
-        self.shortcutField?.textColor = .tertiaryLabelColor
-        self.iconView.contentTintColor = .labelColor
+        self.titleField.textColor = color
+        self.shortcutField?.textColor = self.isRowEnabled && !self.isRowHighlighted ? .tertiaryLabelColor : color
+        self.iconView.contentTintColor = color
     }
 
     private static func iconConfiguration(for metrics: PersistentRefreshRowMetrics) -> NSImage.SymbolConfiguration {
@@ -783,14 +775,13 @@ final class PersistentRefreshMenuView: NSView, MenuCardHighlighting {
     }
 
     private static func shortcutReferenceWidth(for metrics: PersistentRefreshRowMetrics) -> CGFloat {
-        (self.shortcutReferenceText as NSString).size(withAttributes: [
+        (self.shortcutText as NSString).size(withAttributes: [
             .font: self.shortcutFont(for: metrics),
         ]).width
     }
 
     @objc private func handlePrimaryClick(_ recognizer: NSClickGestureRecognizer) {
-        guard recognizer.state == .ended else { return }
-        guard self.isRowEnabled else { return }
+        guard recognizer.state == .ended, self.isRowEnabled else { return }
         self.onClick?()
     }
 }

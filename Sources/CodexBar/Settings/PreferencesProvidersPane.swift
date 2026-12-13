@@ -25,7 +25,7 @@ struct ProvidersPane: View {
     @State private var expandedErrors: Set<UsageProvider> = []
     @State private var settingsStatusTextByID: [String: String] = [:]
     @State private var settingsLastAppActiveRunAtByID: [String: Date] = [:]
-    @State private var activeConfirmation: ProviderSettingsConfirmationState?
+    @State private var activeConfirmation: ProviderSettingsConfirmation?
     @State private var codexAccountsNotice: CodexAccountsSectionNotice?
     @State private var isAuthenticatingLiveCodexAccount = false
 
@@ -65,22 +65,23 @@ struct ProvidersPane: View {
                 }
             }
         } : nil
+        let hiddenItems = self.settings.hiddenUsageItemIDs(for: self.provider)
         let visibilityModel = UsageMenuCardView.Model.make(self.store.menuCardInput(
             for: self.provider, context: .settings, optionalUsageOverride: true))
         let usageItems = ((overview?.usageItems ?? []) + visibilityModel.usageItemDescriptors(
-            includingHidden: self.settings.hiddenUsageItemIDs(for: self.provider),
+            includingHidden: hiddenItems,
             hidePersonalInfo: self.settings.hidePersonalInfo))
             .reduce(into: [ProviderUsageItemDescriptor]()) { items, item in
                 if !items.contains(where: { $0.id == item.id }) { items.append(item) }
             }
+        let accounts = self.codexAccountsSectionState(for: self.provider)
         ProviderDetailView(
             provider: self.provider,
             store: self.store,
             isEnabled: self.binding(for: self.provider),
             subtitle: overview.map { L("%@ accounts", String($0.rows.count)) }
                 ?? self.providerSubtitle(self.provider),
-            model: unfilteredModel.applyingUsageItemVisibility(
-                hiddenItemIDs: self.settings.hiddenUsageItemIDs(for: self.provider)),
+            model: unfilteredModel.applyingUsageItemVisibility(hiddenItemIDs: hiddenItems),
             accountUsageOverview: overview,
             usageItems: usageItems,
             openAIWebDiagnostic: self.openAIWebDiagnostic(for: self.provider),
@@ -97,13 +98,13 @@ struct ProvidersPane: View {
             settingsOrganizations: implementation?.settingsOrganizations(context: context),
             errorDisplay: self.providerErrorDisplay(self.provider),
             isErrorExpanded: self.expandedBinding(for: self.provider),
-            onCopyError: { text in self.copyToPasteboard(text) },
+            onCopyError: copySettingsText,
             onRefresh: {
                 self.triggerRefresh(for: self.provider)
             },
-            showsSupplementarySettingsContent: self.codexAccountsSectionState(for: self.provider) != nil,
+            showsSupplementarySettingsContent: accounts != nil,
             supplementarySettingsContent: {
-                if let state = self.codexAccountsSectionState(for: self.provider) {
+                if let state = accounts {
                     CodexAccountsSectionView(
                         state: state,
                         setActiveVisibleAccount: { visibleAccountID in
@@ -195,12 +196,7 @@ struct ProvidersPane: View {
     }
 
     func binding(for provider: UsageProvider) -> Binding<Bool> {
-        let meta = self.store.metadata(for: provider)
-        return Binding(
-            get: { self.settings.isProviderEnabled(provider: provider, metadata: meta) },
-            set: { newValue in
-                self.settings.setProviderEnabled(provider: provider, metadata: meta, enabled: newValue)
-            })
+        self.settings.enabledBinding(for: provider, metadata: self.store.metadata(for: provider))
     }
 
     private func providerUsageText(_ provider: UsageProvider) -> String {
@@ -344,7 +340,7 @@ struct ProvidersPane: View {
 
     func requestManagedCodexAccountRemoval(_ account: CodexVisibleAccount) {
         guard let accountID = account.storedAccountID else { return }
-        self.activeConfirmation = ProviderSettingsConfirmationState(
+        self.activeConfirmation = ProviderSettingsConfirmation(
             title: L("remove_codex_account_title"),
             message: String(format: L("remove_account_message"), account.email),
             confirmTitle: L("remove"),
@@ -488,7 +484,11 @@ struct ProvidersPane: View {
                 self.settingsLastAppActiveRunAtByID[id] = date
             },
             requestConfirmation: { confirmation in
-                self.activeConfirmation = ProviderSettingsConfirmationState(confirmation: confirmation)
+                self.activeConfirmation = ProviderSettingsConfirmation(
+                    title: L(confirmation.title),
+                    message: L(confirmation.message),
+                    confirmTitle: L(confirmation.confirmTitle),
+                    onConfirm: confirmation.onConfirm)
             },
             runLoginFlow: {
                 await self.runProviderLoginFlow(provider)
@@ -547,7 +547,8 @@ struct ProvidersPane: View {
         }
     }
 
-    private func truncated(_ text: String, maxLength: Int = 160) -> String {
+    private func truncated(_ text: String) -> String {
+        let maxLength = 160
         var message = text.trimmingCharacters(in: .whitespacesAndNewlines)
         if message.count > maxLength {
             let idx = message.index(message.startIndex, offsetBy: maxLength)
@@ -566,39 +567,5 @@ struct ProvidersPane: View {
                     self.expandedErrors.remove(provider)
                 }
             })
-    }
-
-    private func copyToPasteboard(_ text: String) {
-        let pb = NSPasteboard.general
-        pb.clearContents()
-        pb.setString(text, forType: .string)
-    }
-}
-
-@MainActor
-struct ProviderSettingsConfirmationState: Identifiable {
-    let id = UUID()
-    let title: String
-    let message: String
-    let confirmTitle: String
-    let onConfirm: () -> Void
-
-    init(
-        title: String,
-        message: String,
-        confirmTitle: String,
-        onConfirm: @escaping () -> Void)
-    {
-        self.title = title
-        self.message = message
-        self.confirmTitle = confirmTitle
-        self.onConfirm = onConfirm
-    }
-
-    init(confirmation: ProviderSettingsConfirmation) {
-        self.title = L(confirmation.title)
-        self.message = L(confirmation.message)
-        self.confirmTitle = L(confirmation.confirmTitle)
-        self.onConfirm = confirmation.onConfirm
     }
 }

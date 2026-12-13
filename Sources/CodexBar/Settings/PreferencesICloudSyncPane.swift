@@ -28,14 +28,14 @@ struct ICloudSyncPane: View {
             Section {
                 Toggle(
                     L("Sync settings and providers across your Macs via iCloud"),
-                    isOn: self.primarySyncBinding)
+                    isOn: self.$settings.iCloudSyncEnabled)
                     .toggleStyle(.checkbox)
                     .disabled(!self.syncCanBeEnabled)
 
                 VStack(alignment: .leading, spacing: 8) {
-                    Toggle(L("Include API keys, cookies, and tokens"), isOn: self.includeSecretsBinding)
-                    Toggle(L("Sync usage snapshots"), isOn: self.snapshotsBinding)
-                    Toggle(L("Show accounts from other Macs"), isOn: self.showFleetAccountsBinding)
+                    Toggle(L("Include API keys, cookies, and tokens"), isOn: self.$settings.iCloudSyncIncludeSecrets)
+                    Toggle(L("Sync usage snapshots"), isOn: self.$settings.iCloudSyncSnapshotsEnabled)
+                    Toggle(L("Show accounts from other Macs"), isOn: self.$settings.iCloudSyncShowFleetAccounts)
                 }
                 .toggleStyle(.checkbox)
                 .padding(.leading, 20)
@@ -60,12 +60,13 @@ struct ICloudSyncPane: View {
             }
 
             Section {
-                if self.devices.isEmpty {
+                let devices = self.devices
+                if devices.isEmpty {
                     Text(L("No synced Macs yet."))
                         .font(.callout)
                         .foregroundStyle(.secondary)
                 } else {
-                    ForEach(self.devices, id: \.deviceID) { device in
+                    ForEach(devices, id: \.deviceID) { device in
                         HStack {
                             ICloudSyncDeviceRow(
                                 device: device,
@@ -121,30 +122,6 @@ struct ICloudSyncPane: View {
             }
             return lhs.hostName.localizedCaseInsensitiveCompare(rhs.hostName) == .orderedAscending
         }
-    }
-
-    private var primarySyncBinding: Binding<Bool> {
-        Binding(
-            get: { self.settings.iCloudSyncEnabled },
-            set: { self.settings.iCloudSyncEnabled = $0 })
-    }
-
-    private var includeSecretsBinding: Binding<Bool> {
-        Binding(
-            get: { self.settings.iCloudSyncIncludeSecrets },
-            set: { self.settings.iCloudSyncIncludeSecrets = $0 })
-    }
-
-    private var snapshotsBinding: Binding<Bool> {
-        Binding(
-            get: { self.settings.iCloudSyncSnapshotsEnabled },
-            set: { self.settings.iCloudSyncSnapshotsEnabled = $0 })
-    }
-
-    private var showFleetAccountsBinding: Binding<Bool> {
-        Binding(
-            get: { self.settings.iCloudSyncShowFleetAccounts },
-            set: { self.settings.iCloudSyncShowFleetAccounts = $0 })
     }
 
     private func relativeTime(_ date: Date?) -> String {

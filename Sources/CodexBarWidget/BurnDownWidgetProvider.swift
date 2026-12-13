@@ -123,6 +123,7 @@ enum BurnProviderChoice: String, AppEnum {
     case morse
     case meshy
     case higgsfield
+    case googleaiultra
 
     static let typeDisplayRepresentation = TypeDisplayRepresentation(name: "Provider")
 
@@ -248,6 +249,7 @@ enum BurnProviderChoice: String, AppEnum {
         .morse: DisplayRepresentation(title: "Morse"),
         .meshy: DisplayRepresentation(title: "Meshy"),
         .higgsfield: DisplayRepresentation(title: "Higgsfield"),
+        .googleaiultra: DisplayRepresentation(title: "Google AI Ultra"),
     ]
 
     var provider: UsageProvider {

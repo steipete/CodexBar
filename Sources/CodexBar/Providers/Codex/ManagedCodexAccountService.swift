@@ -46,14 +46,9 @@ extension ManagedCodexAccountServiceError {
 struct ManagedCodexHomeFactory: ManagedCodexHomeProducing {
     let root: URL
 
-    init(root: URL = Self.defaultRootURL(), fileManager: FileManager = .default) {
+    init(root: URL = Self.defaultRootURL()) {
         let standardizedRoot = root.standardizedFileURL
-        if standardizedRoot.path != root.path {
-            self.root = standardizedRoot
-        } else {
-            self.root = root
-        }
-        _ = fileManager
+        self.root = standardizedRoot.path == root.path ? root : standardizedRoot
     }
 
     func makeHomeURL() -> URL {
@@ -217,11 +212,9 @@ final class ManagedCodexAccountService {
     convenience init(fileManager: FileManager = .default) {
         self.init(
             store: FileManagedCodexAccountStore(fileManager: fileManager),
-            homeFactory: ManagedCodexHomeFactory(fileManager: fileManager),
+            homeFactory: ManagedCodexHomeFactory(),
             loginRunner: DefaultManagedCodexLoginRunner(),
             identityReader: DefaultManagedCodexIdentityReader(),
-            workspaceResolver: DefaultManagedCodexWorkspaceResolver(),
-            workspaceSelector: CodexWorkspaceAlertSelector(),
             fileManager: fileManager,
             removeWebsiteData: OpenAIDashboardWebsiteDataStore.removeStore(forRemovedAccount:isStillRemoved:))
     }
@@ -246,6 +239,7 @@ final class ManagedCodexAccountService {
             else {
                 throw ManagedCodexAccountServiceError.missingEmail
             }
+            let normalizedEmail = rawEmail.lowercased()
             let authenticatedProviderAccountID: String? = switch identity.identity {
             case let .providerAccount(id):
                 ManagedCodexAccount.normalizeWorkspaceAccountID(id)
@@ -257,12 +251,10 @@ final class ManagedCodexAccountService {
                 homePath: homeURL.path,
                 authenticatedProviderAccountID: authenticatedProviderAccountID)
             let providerAccountID = selectedWorkspace?.workspaceAccountID ?? authenticatedProviderAccountID
-            let workspaceIdentity: CodexOpenAIWorkspaceIdentity? = if let selectedWorkspace {
-                selectedWorkspace
-            } else {
-                await self.resolvedWorkspaceIdentity(
-                    homePath: homeURL.path,
-                    providerAccountID: providerAccountID)
+            var workspaceIdentity = selectedWorkspace
+            if workspaceIdentity == nil, let providerAccountID {
+                workspaceIdentity = await self.workspaceResolver.resolveWorkspaceIdentity(
+                    homePath: homeURL.path, providerAccountID: providerAccountID)
             }
 
             let now = Date().timeIntervalSince1970
@@ -271,7 +263,7 @@ final class ManagedCodexAccountService {
                 let replacementSnapshot = try ManagedCodexAccountSet(
                     version: snapshot.version,
                     accounts: snapshot.accounts.filter {
-                        guard $0.email == Self.normalizeEmail(rawEmail), $0.effectiveWorkspaceAccountID == nil
+                        guard $0.email == normalizedEmail, $0.effectiveWorkspaceAccountID == nil
                         else { return true }
                         let canReplace = self.canReplaceLegacyAccount($0, providerAccountID: providerAccountID)
                         guard canReplace || providerAccountID != nil else {
@@ -280,7 +272,7 @@ final class ManagedCodexAccountService {
                         return canReplace
                     })
                 let existing = self.reconciledExistingAccount(
-                    authenticatedEmail: rawEmail,
+                    authenticatedEmail: normalizedEmail,
                     providerAccountID: providerAccountID,
                     existingAccountID: existingAccountID,
                     snapshot: replacementSnapshot)
@@ -303,7 +295,7 @@ final class ManagedCodexAccountService {
                     updatedAt: now,
                     lastAuthenticatedAt: now)
                 let replacedAccountIDs = self.replacedAccountIDs(
-                    authenticatedEmail: rawEmail,
+                    authenticatedEmail: normalizedEmail,
                     providerAccountID: providerAccountID,
                     matchedAccountID: existing?.id,
                     snapshot: replacementSnapshot)
@@ -392,16 +384,6 @@ final class ManagedCodexAccountService {
         return selected
     }
 
-    private func resolvedWorkspaceIdentity(
-        homePath: String,
-        providerAccountID: String?) async -> CodexOpenAIWorkspaceIdentity?
-    {
-        guard let providerAccountID else { return nil }
-        return await self.workspaceResolver.resolveWorkspaceIdentity(
-            homePath: homePath,
-            providerAccountID: providerAccountID)
-    }
-
     private func reconciledExistingAccount(
         authenticatedEmail: String,
         providerAccountID: String?,
@@ -418,7 +400,7 @@ final class ManagedCodexAccountService {
         }
         if let existingAccountID,
            let existingByID = snapshot.account(id: existingAccountID),
-           existingByID.email == Self.normalizeEmail(authenticatedEmail),
+           existingByID.email == authenticatedEmail,
            providerAccountID == nil || existingByID.effectiveWorkspaceAccountID == nil
         {
             return existingByID
@@ -438,22 +420,14 @@ final class ManagedCodexAccountService {
         snapshot: ManagedCodexAccountSet) -> Set<UUID>
     {
         var ids: Set<UUID> = []
-        let normalizedEmail = Self.normalizeEmail(authenticatedEmail)
-        if let matchedAccountID {
-            ids.insert(matchedAccountID)
-        }
-
+        if let matchedAccountID { ids.insert(matchedAccountID) }
         if providerAccountID != nil {
-            let legacySameEmailIDs = snapshot.accounts
-                .filter {
-                    $0.id != matchedAccountID &&
-                        $0.effectiveWorkspaceAccountID == nil &&
-                        $0.email == normalizedEmail
-                }
-                .map(\.id)
-            ids.formUnion(legacySameEmailIDs)
+            for account in snapshot.accounts where account.effectiveWorkspaceAccountID == nil &&
+                account.email == authenticatedEmail
+            {
+                ids.insert(account.id)
+            }
         }
-
         return ids
     }
 
@@ -477,10 +451,6 @@ final class ManagedCodexAccountService {
         } catch {
             return false
         }
-    }
-
-    private static func normalizeEmail(_ email: String) -> String {
-        email.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
     }
 
     private func persistedProviderMetadata(
