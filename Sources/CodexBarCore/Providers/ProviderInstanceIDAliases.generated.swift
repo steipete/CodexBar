@@ -119,6 +119,7 @@ extension ProviderInstanceID {
     public static let googledeveloper = UsageProvider.googledeveloper.instanceID
     public static let trustedrouter = UsageProvider.trustedrouter.instanceID
     public static let morse = UsageProvider.morse.instanceID
+    public static let meshy = UsageProvider.meshy.instanceID
 }
 
 // swiftformat:enable sortDeclarations

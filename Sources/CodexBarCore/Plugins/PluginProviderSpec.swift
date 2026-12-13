@@ -29,17 +29,23 @@ public struct PluginProviderSpec: Sendable {
     public let sessionLabel: String
     public let weeklyLabel: String
     public var opusLabel: String?
+    public var supportsCredits = false
     public var creditsHint = ""
     public var sharePlanLabels: [String: String] = [:]
     public var toggleTitle: String?
+    public var cliName: String?
     public var debugLogUnavailableMessage: String?
     public var debugPane = ProviderDebugPaneCapabilities()
     public var balanceOnly = false
     public var usesDetailBackedWindow = false
+    public var browserCookieOrder: BrowserCookieImportOrder?
     public let dashboardURL: String?
     public var subscriptionDashboardURL: String?
+    public var changelogURL: String?
     public var statusPageURL: String?
     public var statusLinkURL: String?
+    public var statusComponentAllowlist: Set<String>?
+    public var icon: (style: IconStyle, resourceName: String)?
     public let color: ProviderColor
     public let confetti: [UInt32]
     public var widgetColor: ProviderColor?
@@ -102,10 +108,10 @@ public struct PluginProviderSpec: Sendable {
             weeklyLabel: self.weeklyLabel,
             opusLabel: self.opusLabel,
             supportsOpus: self.opusLabel != nil,
-            supportsCredits: false,
+            supportsCredits: self.supportsCredits,
             creditsHint: self.creditsHint,
             toggleTitle: self.toggleTitle ?? "Show \(self.displayName) usage",
-            cliName: self.id.rawValue,
+            cliName: self.cliName ?? self.id.rawValue,
             defaultEnabled: false,
             widgetSelectable: self.widgetSelectable,
             burnDownWidgetSelectable: self.burnDownWidgetSelectable,
@@ -115,11 +121,13 @@ public struct PluginProviderSpec: Sendable {
             balanceOnly: self.balanceOnly,
             usesDetailBackedWindow: self.usesDetailBackedWindow,
             browserCookieOrder: (self.settingsSection ?? self.webSource?.settingsSection)?.selectedProfileCookieOrder
-                ?? self.webSource?.browserCookieOrder,
+                ?? self.webSource?.browserCookieOrder ?? self.browserCookieOrder,
             dashboardURL: self.dashboardURL,
             subscriptionDashboardURL: self.subscriptionDashboardURL,
+            changelogURL: self.changelogURL,
             statusPageURL: self.statusPageURL,
-            statusLinkURL: self.statusLinkURL)
+            statusLinkURL: self.statusLinkURL,
+            statusComponentAllowlist: self.statusComponentAllowlist)
         let fetchPlan: ProviderFetchPlan = fetchPlan ?? {
             // Strategies own their runtimes; retain the finite API timeout variants across refreshes.
             let timeouts = self.webSource == nil ? Set([self.timeout] + self.toggles.compactMap(\.enabledTimeout)) : []
@@ -133,7 +141,7 @@ public struct PluginProviderSpec: Sendable {
                 }))
         }()
         let cli = ProviderCLIConfig(
-            name: self.id.rawValue,
+            name: metadata.cliName,
             aliases: self.aliases,
             versionDetector: nil,
             browserSupportExemption: { source, environment, settings in
@@ -150,8 +158,8 @@ public struct PluginProviderSpec: Sendable {
                 supportsEnterpriseHost: self.endpoint != nil || self.config.supportsEnterpriseHost),
             metadata: metadata,
             branding: ProviderBranding(
-                iconStyle: .init(provider: self.id),
-                iconResourceName: "ProviderIcon-\(self.id.rawValue)",
+                iconStyle: self.icon?.style ?? .init(provider: self.id),
+                iconResourceName: self.icon?.resourceName ?? "ProviderIcon-\(self.id.rawValue)",
                 color: self.color,
                 confettiPalette: self.confetti.map { ProviderColor(hex: $0) },
                 widgetColor: self.widgetColor,

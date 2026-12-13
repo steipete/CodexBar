@@ -1,7 +1,12 @@
 import Foundation
 
 public enum CodebuffProviderDescriptor {
-    public static let descriptor: ProviderDescriptor = Self.makeDescriptor()
+    public static let descriptor = Self.spec.makeDescriptor(
+        credentials: Self.credentials,
+        fetchPlan: ProviderFetchPlan(
+            sourceModes: [.auto, .api],
+            pipeline: ProviderFetchPipeline(resolveStrategies: { _ in [CodebuffAPIFetchStrategy()] })))
+
     private static let credentials = ProviderCredentialAdapter(
         supportsAPIKeyOverride: true,
         environmentProjections: [
@@ -22,49 +27,19 @@ public enum CodebuffProviderDescriptor {
             CodebuffSettingsReader.apiKey(environment: environment) == nil ? [] : ["api"]
         })
 
-    static func makeDescriptor() -> ProviderDescriptor {
-        ProviderDescriptor(
-            id: .codebuff,
-            credentials: self.credentials,
-            metadata: ProviderMetadata(
-                id: .codebuff,
-                displayName: "Codebuff",
-                sessionLabel: "Credits",
-                weeklyLabel: "Weekly",
-                opusLabel: nil,
-                supportsOpus: false,
-                supportsCredits: true,
-                creditsHint: "Credit balance from the Codebuff API",
-                toggleTitle: "Show Codebuff usage",
-                cliName: "codebuff",
-                defaultEnabled: false,
-                widgetSelectable: false,
-                isPrimaryProvider: false,
-                usesAccountFallback: false,
-                browserCookieOrder: nil,
-                dashboardURL: "https://www.codebuff.com/usage",
-                statusPageURL: nil,
-                statusLinkURL: nil),
-            branding: ProviderBranding(
-                iconStyle: .init(provider: .codebuff),
-                iconResourceName: "ProviderIcon-codebuff",
-                color: ProviderColor(hex: 0x00FF95),
-                confettiPalette: [
-                    ProviderColor(hex: 0x00FF95),
-                    ProviderColor(hex: 0xFFFFFF),
-                    ProviderColor(hex: 0x000000),
-                ]),
-            tokenCost: ProviderTokenCostConfig(
-                supportsTokenCost: false,
-                noDataMessage: { "Codebuff cost summary is not yet supported." }),
-            fetchPlan: ProviderFetchPlan(
-                sourceModes: [.auto, .api],
-                pipeline: ProviderFetchPipeline(resolveStrategies: { _ in [CodebuffAPIFetchStrategy()] })),
-            cli: ProviderCLIConfig(
-                name: "codebuff",
-                aliases: ["manicode"],
-                versionDetector: nil))
-    }
+    private static let displayName = "Codebuff"
+    private static let spec = PluginProviderSpec(
+        id: .codebuff,
+        displayName: Self.displayName,
+        sessionLabel: "Credits",
+        weeklyLabel: "Weekly",
+        supportsCredits: true,
+        creditsHint: "Credit balance from the Codebuff API",
+        dashboardURL: "https://www.codebuff.com/usage",
+        color: ProviderColor(hex: 0x00FF95),
+        confetti: [0x00FF95, 0xFFFFFF, 0x000000],
+        noDataMessage: "\(Self.displayName) cost summary is not yet supported.",
+        aliases: ["manicode"])
 }
 
 struct CodebuffAPIFetchStrategy: ProviderFetchStrategy {

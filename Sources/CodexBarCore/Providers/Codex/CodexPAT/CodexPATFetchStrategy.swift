@@ -22,24 +22,7 @@ struct CodexPATFetchStrategy: ProviderFetchStrategy {
     }
 
     func shouldFallback(on error: Error, context: ProviderFetchContext) -> Bool {
-        guard context.sourceMode == .auto else { return false }
-        if let fetchError = error as? CodexOAuthFetchError {
-            switch fetchError {
-            case .unauthorized:
-                return true
-            case .invalidResponse, .serverError, .networkError:
-                return false
-            }
-        }
-        if let credentialsError = error as? CodexOAuthCredentialsError {
-            switch credentialsError {
-            case .notFound, .unreadable, .missingTokens:
-                return true
-            case .decodeFailed, .readOnlySource, .nativeRefreshRequired:
-                return false
-            }
-        }
-        return false
+        context.sourceMode == .auto && CodexOAuthFetchError.allowsCredentialFallback(error)
     }
 
     /// PAT lives in the Codex CLI auth file. Managed-account `CODEX_HOME` isolation is for OAuth
@@ -47,8 +30,8 @@ struct CodexPATFetchStrategy: ProviderFetchStrategy {
     /// persisted managed account no longer exists. Profile homes keep a local PAT when present and
     /// otherwise fall through to ambient `~/.codex`.
     static func credentialEnvironment(_ env: [String: String]) -> [String: String] {
-        guard env["CODEX_HOME"] != nil else { return env }
-        if let home = env["CODEX_HOME"], self.isManagedOrFailClosedCodexHome(home) {
+        guard let home = env["CODEX_HOME"] else { return env }
+        if self.isManagedOrFailClosedCodexHome(home) {
             return self.ambientCredentialEnvironment(env)
         }
         if (try? CodexOAuthCredentialsStore.loadPAT(env: env)) != nil {
@@ -94,73 +77,35 @@ struct CodexPATFetchStrategy: ProviderFetchStrategy {
         whoami: CodexPATWhoami?,
         updatedAt: Date) throws -> ProviderFetchResult
     {
-        let credits = Self.mapCredits(response: usageResponse, updatedAt: updatedAt)
-        let reconciled = CodexReconciledState.fromPAT(
+        let credits = usageResponse.creditsSnapshot(updatedAt: updatedAt, includeCredits: true)
+        let usage: UsageSnapshot
+        if let reconciled = CodexReconciledState.fromPAT(
             response: usageResponse,
             whoami: whoami,
             updatedAt: updatedAt)
-
-        if let reconciled {
-            let dataConfidence: UsageDataConfidence =
-                usageResponse.rateLimit?.hasWindowDecodeFailure == true
-                    || usageResponse.additionalRateLimitsDecodeFailed
-                    ? .unknown
-                    : .exact
-            return Self.patResult(
-                usage: CodexExtraUsageCost.attaching(
-                    to: reconciled.toUsageSnapshot().withDataConfidence(dataConfidence),
-                    credits: credits),
-                credits: credits)
+        {
+            usage = reconciled.toUsageSnapshot().withDataConfidence(usageResponse.dataConfidence)
+        } else {
+            guard credits != nil else { throw UsageError.noRateLimitsFound }
+            usage = UsageSnapshot(
+                primary: nil,
+                secondary: nil,
+                updatedAt: updatedAt,
+                identity: CodexReconciledState.patIdentity(response: usageResponse, whoami: whoami),
+                planObservation: CodexReconciledState.patPlanObservation(
+                    response: usageResponse,
+                    whoami: whoami,
+                    observedAt: updatedAt))
         }
 
-        guard credits != nil else {
-            throw UsageError.noRateLimitsFound
-        }
-
-        return Self.patResult(
-            usage: CodexExtraUsageCost.attaching(
-                to: UsageSnapshot(
-                    primary: nil,
-                    secondary: nil,
-                    tertiary: nil,
-                    updatedAt: updatedAt,
-                    identity: CodexReconciledState.patIdentity(response: usageResponse, whoami: whoami),
-                    planObservation: CodexReconciledState.patPlanObservation(
-                        response: usageResponse,
-                        whoami: whoami,
-                        observedAt: updatedAt)),
-                credits: credits),
-            credits: credits)
-    }
-
-    private static func mapCredits(
-        response: CodexUsageResponse,
-        updatedAt: Date) -> CreditsSnapshot?
-    {
-        let balance = response.credits?.balance
-        let creditLimit = response.resolvedIndividualLimit?.codexCreditLimitSnapshot(updatedAt: updatedAt)
-        let creditsAvailable = response.credits.map { $0.hasCredits && !$0.unlimited }
-        guard balance != nil || creditLimit != nil || creditsAvailable == true else { return nil }
-        return CreditsSnapshot(
-            remaining: balance ?? 0,
-            events: [],
-            updatedAt: updatedAt,
-            codexCreditLimit: creditLimit,
-            // A cap-only response omits the balance entirely; that placeholder zero is unread, not spent.
-            balanceReadSucceeded: balance != nil,
-            creditsAvailable: creditsAvailable)
-    }
-
-    private static func patResult(usage: UsageSnapshot, credits: CreditsSnapshot?)
-        -> ProviderFetchResult
-    {
-        ProviderFetchResult(
-            usage: usage,
+        let strategy = Self()
+        return ProviderFetchResult(
+            usage: CodexExtraUsageCost.attaching(to: usage, credits: credits),
             credits: credits,
             dashboard: nil,
             sourceLabel: CodexUsageDataSource.pat.sourceLabel,
-            strategyID: "codex.pat",
-            strategyKind: .apiToken,
+            strategyID: strategy.id,
+            strategyKind: strategy.kind,
             codexResetCreditsAttempted: true)
     }
 }

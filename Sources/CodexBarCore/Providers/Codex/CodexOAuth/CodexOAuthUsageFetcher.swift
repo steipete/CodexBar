@@ -3,6 +3,12 @@ import Foundation
 import FoundationNetworking
 #endif
 
+extension KeyedDecodingContainer {
+    fileprivate func hasNonNilValue(_ key: Key) -> Bool {
+        self.contains(key) && (try? self.decodeNil(forKey: key)) == false
+    }
+}
+
 public struct CodexUsageResponse: Decodable, Sendable {
     public let accountId: String?
     public let planType: PlanType?
@@ -47,26 +53,14 @@ public struct CodexUsageResponse: Decodable, Sendable {
         // Optional and additive: missing/malformed extra limits must never disturb primary/weekly mapping.
         // Decode per element so a single malformed entry cannot discard its valid siblings; a non-array
         // value (or absent field) leaves `additionalRateLimits` nil and primary/weekly mapping untouched.
-        let additionalRateLimitsHadValue = Self.hasNonNilValue(container: container, key: .additionalRateLimits)
-        do {
-            let decoded = try container.decodeIfPresent(
-                [LossyAdditionalRateLimit].self,
-                forKey: .additionalRateLimits)
-            self.additionalRateLimits = decoded?.compactMap(\.value)
-            self.additionalRateLimitsDecodeFailed = decoded?.contains(where: \.decodeFailed) == true
-                || self.additionalRateLimits?.contains(where: \.hasWindowDecodeFailure) == true
-        } catch {
-            self.additionalRateLimits = nil
-            self.additionalRateLimitsDecodeFailed = additionalRateLimitsHadValue
-        }
+        let decoded = try? container.decodeIfPresent([LossyAdditionalRateLimit].self, forKey: .additionalRateLimits)
+        self.additionalRateLimits = decoded?.compactMap(\.value)
+        self.additionalRateLimitsDecodeFailed = decoded?.contains(where: \.decodeFailed)
+            ?? container.hasNonNilValue(.additionalRateLimits)
     }
 
-    private static func hasNonNilValue(
-        container: KeyedDecodingContainer<CodingKeys>,
-        key: CodingKeys) -> Bool
-    {
-        guard container.contains(key) else { return false }
-        return (try? container.decodeNil(forKey: key)) == false
+    var dataConfidence: UsageDataConfidence {
+        self.rateLimit?.hasWindowDecodeFailure == true || self.additionalRateLimitsDecodeFailed ? .unknown : .exact
     }
 
     /// Credit-limit source precedence: response root, then `rate_limit`, then `spend_control`.
@@ -162,8 +156,7 @@ public struct CodexUsageResponse: Decodable, Sendable {
         public let primaryWindow: WindowSnapshot?
         public let secondaryWindow: WindowSnapshot?
         public let individualLimit: SpendControlLimitSnapshot?
-        let primaryWindowDecodeFailed: Bool
-        let secondaryWindowDecodeFailed: Bool
+        let hasWindowDecodeFailure: Bool
 
         enum CodingKeys: String, CodingKey {
             case primaryWindow = "primary_window"
@@ -174,39 +167,15 @@ public struct CodexUsageResponse: Decodable, Sendable {
 
         public init(from decoder: Decoder) throws {
             let container = try decoder.container(keyedBy: CodingKeys.self)
-            let primaryHadValue = Self.hasNonNilValue(container: container, key: .primaryWindow)
-            do {
-                self.primaryWindow = try container.decodeIfPresent(WindowSnapshot.self, forKey: .primaryWindow)
-                self.primaryWindowDecodeFailed = false
-            } catch {
-                self.primaryWindow = nil
-                self.primaryWindowDecodeFailed = primaryHadValue
-            }
-
-            let secondaryHadValue = Self.hasNonNilValue(container: container, key: .secondaryWindow)
-            do {
-                self.secondaryWindow = try container.decodeIfPresent(WindowSnapshot.self, forKey: .secondaryWindow)
-                self.secondaryWindowDecodeFailed = false
-            } catch {
-                self.secondaryWindow = nil
-                self.secondaryWindowDecodeFailed = secondaryHadValue
-            }
+            self.primaryWindow = try? container.decodeIfPresent(WindowSnapshot.self, forKey: .primaryWindow)
+            self.secondaryWindow = try? container.decodeIfPresent(WindowSnapshot.self, forKey: .secondaryWindow)
+            let primaryFailed = self.primaryWindow == nil && container.hasNonNilValue(.primaryWindow)
+            let secondaryFailed = self.secondaryWindow == nil && container.hasNonNilValue(.secondaryWindow)
+            self.hasWindowDecodeFailure = primaryFailed || secondaryFailed
             self.individualLimit = (try? container.decodeIfPresent(
                 SpendControlLimitSnapshot.self,
                 forKey: .individualLimit))
                 ?? (try? container.decodeIfPresent(SpendControlLimitSnapshot.self, forKey: .individualLimitCamel))
-        }
-
-        private static func hasNonNilValue(
-            container: KeyedDecodingContainer<CodingKeys>,
-            key: CodingKeys) -> Bool
-        {
-            guard container.contains(key) else { return false }
-            return (try? container.decodeNil(forKey: key)) == false
-        }
-
-        var hasWindowDecodeFailure: Bool {
-            self.primaryWindowDecodeFailed || self.secondaryWindowDecodeFailed
         }
     }
 
@@ -228,7 +197,7 @@ public struct CodexUsageResponse: Decodable, Sendable {
         public let limitName: String?
         public let meteredFeature: String?
         public let rateLimit: RateLimitDetails?
-        let rateLimitDecodeFailed: Bool
+        let hasWindowDecodeFailure: Bool
 
         enum CodingKeys: String, CodingKey {
             case limitName = "limit_name"
@@ -240,26 +209,8 @@ public struct CodexUsageResponse: Decodable, Sendable {
             let container = try decoder.container(keyedBy: CodingKeys.self)
             self.limitName = try? container.decodeIfPresent(String.self, forKey: .limitName)
             self.meteredFeature = try? container.decodeIfPresent(String.self, forKey: .meteredFeature)
-            let rateLimitHadValue = Self.hasNonNilValue(container: container, key: .rateLimit)
-            do {
-                self.rateLimit = try container.decodeIfPresent(RateLimitDetails.self, forKey: .rateLimit)
-                self.rateLimitDecodeFailed = false
-            } catch {
-                self.rateLimit = nil
-                self.rateLimitDecodeFailed = rateLimitHadValue
-            }
-        }
-
-        private static func hasNonNilValue(
-            container: KeyedDecodingContainer<CodingKeys>,
-            key: CodingKeys) -> Bool
-        {
-            guard container.contains(key) else { return false }
-            return (try? container.decodeNil(forKey: key)) == false
-        }
-
-        var hasWindowDecodeFailure: Bool {
-            self.rateLimitDecodeFailed || self.rateLimit?.hasWindowDecodeFailure == true
+            self.rateLimit = try? container.decodeIfPresent(RateLimitDetails.self, forKey: .rateLimit)
+            self.hasWindowDecodeFailure = self.rateLimit?.hasWindowDecodeFailure ?? container.hasNonNilValue(.rateLimit)
         }
     }
 
@@ -267,12 +218,13 @@ public struct CodexUsageResponse: Decodable, Sendable {
     /// entry cannot discard its valid siblings during array decoding.
     private struct LossyAdditionalRateLimit: Decodable {
         let value: AdditionalRateLimit?
-        let decodeFailed: Bool
+        var decodeFailed: Bool {
+            self.value?.hasWindowDecodeFailure ?? true
+        }
 
         init(from decoder: Decoder) throws {
             let container = try decoder.singleValueContainer()
             self.value = try? container.decode(AdditionalRateLimit.self)
-            self.decodeFailed = self.value == nil
         }
     }
 
@@ -338,6 +290,14 @@ public enum CodexOAuthFetchError: LocalizedError, Sendable {
     case invalidResponse
     case serverError(Int, String?)
     case networkError(Error)
+
+    static func allowsCredentialFallback(_ error: Error) -> Bool {
+        if case .unauthorized = error as? Self { return true }
+        switch error as? CodexOAuthCredentialsError {
+        case .notFound, .unreadable, .missingTokens: return true
+        case .decodeFailed, .readOnlySource, .nativeRefreshRequired, .none: return false
+        }
+    }
 
     public var errorDescription: String? {
         switch self {
