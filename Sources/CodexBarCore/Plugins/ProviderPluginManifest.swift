@@ -147,7 +147,7 @@ public struct ProviderPluginManifest: Sendable {
         self.id = id
         self.name = try Self.boundedString(definition, property: "name", maximumLength: 80)
         self.icon = try Self.parseIcon(definition.property("icon"), fallbackName: self.name)
-        if let topLevel = definition.property("topLevel"), !topLevel.isUndefined, !topLevel.isNull {
+        if let topLevel = definition.optionalProperty("topLevel") {
             guard topLevel.isBoolean else {
                 throw ProviderPluginError.invalidManifest("'topLevel' must be a boolean when present")
             }
@@ -231,7 +231,7 @@ public struct ProviderPluginManifest: Sendable {
             }
         }
         self.settings = settings
-        if let dashboard = definition.property("dashboardURL"), !dashboard.isUndefined, !dashboard.isNull {
+        if let dashboard = definition.optionalProperty("dashboardURL") {
             if dashboard.isString {
                 let raw = try Self.optionalBoundedString(definition, property: "dashboardURL", maximumLength: 2048)
                 if let raw { _ = try Self.validatedDashboardURL(raw) }
@@ -248,7 +248,7 @@ public struct ProviderPluginManifest: Sendable {
             self.dashboardLink = nil
         }
 
-        if let authValue = definition.property("auth"), !authValue.isUndefined, !authValue.isNull {
+        if let authValue = definition.optionalProperty("auth") {
             guard authValue.isObject else {
                 throw ProviderPluginError.invalidManifest("'auth' must be an object when present")
             }
@@ -285,9 +285,8 @@ public struct ProviderPluginManifest: Sendable {
             self.auth = nil
         }
 
-        let capabilitiesValue = definition.property("capabilities")
         var capabilities: Set<ProviderPluginCapability> = []
-        if let capabilitiesValue, !capabilitiesValue.isUndefined, !capabilitiesValue.isNull {
+        if let capabilitiesValue = definition.optionalProperty("capabilities") {
             guard capabilitiesValue.isArray else {
                 throw ProviderPluginError.invalidManifest("'capabilities' must be an array when present")
             }
@@ -303,9 +302,8 @@ public struct ProviderPluginManifest: Sendable {
         }
         self.capabilities = capabilities
 
-        let cookieDomainsValue = definition.property("cookieDomains")
         var cookieDomains: Set<String> = []
-        if let cookieDomainsValue, !cookieDomainsValue.isUndefined, !cookieDomainsValue.isNull {
+        if let cookieDomainsValue = definition.optionalProperty("cookieDomains") {
             guard capabilities.contains(.browserCookies), cookieDomainsValue.isArray else {
                 throw ProviderPluginError.invalidManifest(
                     "'cookieDomains' requires the browser-cookies capability and must be an array")
@@ -368,7 +366,7 @@ public struct ProviderPluginManifest: Sendable {
     }
 
     private static func optionalString(_ object: any ProviderPluginValue, property: String) throws -> String? {
-        guard let value = object.property(property), !value.isUndefined, !value.isNull else { return nil }
+        guard let value = object.optionalProperty(property) else { return nil }
         guard value.isString else {
             throw ProviderPluginError.invalidManifest("'\(property)' must be a string when present")
         }
@@ -551,22 +549,16 @@ enum ProviderPluginClassifiedFailureParser {
     fileprivate static let markerV2 = "__CODEXBAR_FAILURE_V2__:"
 
     static func error(from message: String) -> ProviderFetchClassifiedError? {
-        if message.hasPrefix(self.markerV2) {
-            return self.parseV2(String(message.dropFirst(self.markerV2.count)))
-        }
-        guard message.hasPrefix(self.markerV1) else { return nil }
-        let payload = message.dropFirst(self.markerV1.count)
-        guard let separator = payload.firstIndex(of: ":"),
-              let kind = ProviderFetchClassifiedError.Kind(rawValue: String(payload[..<separator]))
-        else { return nil }
-        return ProviderFetchClassifiedError(kind: kind, message: String(payload[payload.index(after: separator)...]))
-    }
-
-    private static func parseV2(_ payload: String) -> ProviderFetchClassifiedError? {
+        let hasRetry = message.hasPrefix(self.markerV2)
+        guard hasRetry || message.hasPrefix(self.markerV1) else { return nil }
+        let payload = message.dropFirst(hasRetry ? self.markerV2.count : self.markerV1.count)
         guard let kindSeparator = payload.firstIndex(of: ":"),
               let kind = ProviderFetchClassifiedError.Kind(rawValue: String(payload[..<kindSeparator]))
         else { return nil }
         let retryAndMessage = payload[payload.index(after: kindSeparator)...]
+        if !hasRetry {
+            return ProviderFetchClassifiedError(kind: kind, message: String(retryAndMessage))
+        }
         guard let retrySeparator = retryAndMessage.firstIndex(of: ":") else { return nil }
         let retryText = String(retryAndMessage[..<retrySeparator])
         let retryAfterSeconds = retryText.isEmpty ? nil : TimeInterval(retryText)
