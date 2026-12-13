@@ -156,9 +156,9 @@ struct ProviderArchitectureGatekeeperTests {
             Self.hash(descriptor.branding.burnDownWidgetColor, into: &burnDownFingerprint)
         }
 
-        // Morse extends the audited palette without changing existing provider colors.
-        #expect(widgetFingerprint == 13_058_425_145_569_973_681)
-        #expect(burnDownFingerprint == 7_212_788_088_786_106_237)
+        // Meshy extends the audited palette without changing existing provider colors.
+        #expect(widgetFingerprint == 3_015_333_211_811_149_249)
+        #expect(burnDownFingerprint == 11_857_969_415_791_079_803)
     }
 
     @Test
@@ -198,7 +198,7 @@ struct ProviderArchitectureGatekeeperTests {
         let descriptors = ProviderDescriptorRegistry.all
         #expect(Set(descriptors.filter(\.metadata.balanceOnly).map(\.id)) == [
             .deepseek, .deepinfra, .moonshot, .poe, .hyper, .atlascloud, .vercel, .lithosai, .xapi, .linkup, .tinyapi,
-            .sailresearch, .sofya, .fal, .flora, .parallel, .siliconflow, .tripo,
+            .sailresearch, .sofya, .fal, .flora, .parallel, .siliconflow, .tripo, .meshy,
         ])
         #expect(Set(descriptors.filter(\.metadata.usesDetailBackedWindow).map(\.id)) == [
             .perplexity,

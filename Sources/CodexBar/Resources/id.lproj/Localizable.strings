@@ -2581,6 +2581,11 @@
 "Tripo is rate limiting requests. Try again later." = "Tripo membatasi frekuensi permintaan. Coba lagi nanti.";
 "Tripo request failed. Try refreshing later." = "Permintaan Tripo gagal. Coba segarkan lagi nanti.";
 "Tripo returned an unrecognized response. Update CodexBar and try again." = "Tripo mengembalikan respons yang tidak dikenali. Perbarui CodexBar dan coba lagi.";
+"Meshy" = "Meshy";
+"Show Meshy usage" = "Tampilkan penggunaan Meshy";
+"Meshy is rate limiting requests. Try again later." = "Meshy membatasi frekuensi permintaan. Coba lagi nanti.";
+"Meshy request failed. Try refreshing later." = "Permintaan Meshy gagal. Coba segarkan lagi nanti.";
+"Meshy returned an unrecognized response. Update CodexBar and try again." = "Meshy mengembalikan respons yang tidak dikenali. Perbarui CodexBar dan coba lagi.";
 
 /* Provider setup guidance. */
 "Authorize GitHub's device code to save a Copilot token account." = "Otorisasi kode perangkat GitHub untuk menyimpan akun token Copilot.";
