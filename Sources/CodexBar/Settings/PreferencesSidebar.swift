@@ -80,13 +80,10 @@ struct SettingsSidebarView: View {
         SettingsSidebarAppPane(pane: .debug, systemImage: "ladybug.fill", color: .red),
     ]
 
-    private var availableAppPanes: [SettingsSidebarAppPane] {
-        Self.appPanes.filter { $0.pane != .debug || self.settings.debugMenuEnabled }
-    }
-
     private var filteredAppPanes: [SettingsSidebarAppPane] {
-        let matching = Set(SettingsSearch.filteredPanes(self.availableAppPanes.map(\.pane), query: self.searchText))
-        return self.availableAppPanes.filter { matching.contains($0.pane) }
+        let available = Self.appPanes.filter { $0.pane != .debug || self.settings.debugMenuEnabled }
+        let matching = Set(SettingsSearch.filteredPanes(available.map(\.pane), query: self.searchText))
+        return available.filter { matching.contains($0.pane) }
     }
 
     private var appPanesSection: some View {
@@ -102,7 +99,9 @@ struct SettingsSidebarView: View {
     }
 
     private var providersSection: some View {
-        let visibleProviders = self.filteredProviders
+        let ordered = self.orderedProviders
+        let visibleProviders = self.filteredProviders(ordered)
+        let enabledCount = ordered.count { self.isEnabled($0) }
         return Section {
             ForEach(visibleProviders, id: \.self) { provider in
                 self.providerRow(provider)
@@ -130,7 +129,7 @@ struct SettingsSidebarView: View {
             HStack(spacing: 4) {
                 Text(L("tab_providers"))
                 Spacer()
-                Text(String(format: L("providers_on_count"), self.enabledProviderCount))
+                Text(String(format: L("providers_on_count"), enabledCount))
                     .foregroundStyle(.tertiary)
                     .monospacedDigit()
                     .padding(.trailing, 10)
@@ -142,7 +141,7 @@ struct SettingsSidebarView: View {
         SettingsSidebarProviderRow(
             provider: provider,
             store: self.store,
-            isEnabled: self.enabledBinding(for: provider))
+            isEnabled: self.settings.enabledBinding(for: provider, metadata: self.store.metadata(for: provider)))
             .tag(SettingsPane.provider(provider.instanceID))
             .moveDisabled(!self.canReorderProviders)
     }
@@ -162,26 +161,19 @@ struct SettingsSidebarView: View {
         guard self.settings.providersSortedAlphabetically else {
             return self.settings.orderedFirstPartyProviders()
         }
-        return CodexBarConfig.alphabeticalProviderOrder(enablement: { provider in
-            self.settings.isProviderEnabled(provider: provider, metadata: self.store.metadata(for: provider))
-        })
+        return CodexBarConfig.alphabeticalProviderOrder(enablement: self.isEnabled)
     }
 
-    private var filteredProviders: [UsageProvider] {
-        let providers = self.orderedProviders.filter { provider in
-            !self.settings.providersEnabledOnly
-                || self.settings.isProviderEnabled(provider: provider, metadata: self.store.metadata(for: provider))
-        }
+    private func isEnabled(_ provider: UsageProvider) -> Bool {
+        self.settings.isProviderEnabled(provider: provider, metadata: self.store.metadata(for: provider))
+    }
+
+    private func filteredProviders(_ ordered: [UsageProvider]) -> [UsageProvider] {
+        let providers = self.settings.providersEnabledOnly ? ordered.filter { self.isEnabled($0) } : ordered
         return ProvidersPane.filteredProviders(
             providers,
             query: self.searchText,
             displayName: { self.store.metadata(for: $0).displayName })
-    }
-
-    private var enabledProviderCount: Int {
-        self.orderedProviders.count(where: { provider in
-            self.settings.isProviderEnabled(provider: provider, metadata: self.store.metadata(for: provider))
-        })
     }
 
     private var hasSearchQuery: Bool {
@@ -211,14 +203,13 @@ struct SettingsSidebarView: View {
             ? L("Sorted alphabetically (enabled first) — click to use your custom order")
             : L("Sort providers alphabetically (enabled first)")
     }
+}
 
-    private func enabledBinding(for provider: UsageProvider) -> Binding<Bool> {
-        let meta = self.store.metadata(for: provider)
-        return Binding(
-            get: { self.settings.isProviderEnabled(provider: provider, metadata: meta) },
-            set: { newValue in
-                self.settings.setProviderEnabled(provider: provider, metadata: meta, enabled: newValue)
-            })
+extension SettingsStore {
+    func enabledBinding(for provider: UsageProvider, metadata: ProviderMetadata) -> Binding<Bool> {
+        Binding(
+            get: { self.isProviderEnabled(provider: provider, metadata: metadata) },
+            set: { self.setProviderEnabled(provider: provider, metadata: metadata, enabled: $0) })
     }
 }
 
@@ -275,6 +266,8 @@ struct SettingsSidebarProviderRow: View {
     @Binding var isEnabled: Bool
 
     var body: some View {
+        let name = self.store.metadata(for: self.provider).displayName
+        let indicator = self.store.status(for: self.provider)?.indicator
         HStack(spacing: 8) {
             Group {
                 if let brand = ProviderBrandIcon.image(for: self.provider) {
@@ -291,7 +284,7 @@ struct SettingsSidebarProviderRow: View {
             .foregroundStyle(self.isEnabled ? .primary : .secondary)
             .accessibilityHidden(true)
 
-            Text(self.store.metadata(for: self.provider).displayName)
+            Text(name)
                 .foregroundStyle(self.isEnabled ? .primary : .secondary)
 
             Spacer(minLength: 4)
@@ -303,9 +296,9 @@ struct SettingsSidebarProviderRow: View {
 
             if self.isEnabled, self.store.statusChecksEnabled {
                 Circle()
-                    .fill(Self.statusColor(for: self.store.status(for: self.provider)?.indicator))
+                    .fill(Self.statusColor(for: indicator))
                     .frame(width: 6, height: 6)
-                    .help(Self.statusDescription(for: self.store.status(for: self.provider)?.indicator))
+                    .help(Self.statusDescription(for: indicator))
                     .accessibilityHidden(true)
             }
         }
@@ -315,15 +308,11 @@ struct SettingsSidebarProviderRow: View {
                 self.isEnabled.toggle()
             }
         }
-        .accessibilityLabel(self.accessibilityLabel)
-    }
-
-    private var accessibilityLabel: String {
-        Self.accessibilityLabel(
-            name: self.store.metadata(for: self.provider).displayName,
+        .accessibilityLabel(Self.accessibilityLabel(
+            name: name,
             isEnabled: self.isEnabled,
             statusChecksEnabled: self.store.statusChecksEnabled,
-            indicator: self.store.status(for: self.provider)?.indicator)
+            indicator: indicator))
     }
 
     nonisolated static func accessibilityLabel(

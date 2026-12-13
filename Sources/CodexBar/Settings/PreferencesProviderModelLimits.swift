@@ -18,9 +18,10 @@ struct ProviderModelLimitDraft: Identifiable, Equatable {
     var value: ProviderModelRateLimit? {
         let name = self.model.trimmingCharacters(in: .whitespacesAndNewlines)
         let rpm = self.rpm.trimmingCharacters(in: .whitespacesAndNewlines)
+        let requests = ProviderRateLimitNumber.parse(rpm)
         guard !name.isEmpty, let tpm = ProviderRateLimitNumber.parse(self.tpm),
-              rpm.isEmpty || ProviderRateLimitNumber.parse(rpm) != nil else { return nil }
-        return .init(model: name, tokensPerMinute: tpm, requestsPerMinute: ProviderRateLimitNumber.parse(rpm))
+              rpm.isEmpty || requests != nil else { return nil }
+        return .init(model: name, tokensPerMinute: tpm, requestsPerMinute: requests)
     }
 }
 

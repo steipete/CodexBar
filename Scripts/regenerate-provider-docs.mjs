@@ -37,7 +37,7 @@ const entries = fs
       auth: field("provider_auth"),
       scope: field("plugin_scope"),
     };
-    assert(entry.name && entry.source && entry.scope);
+    assert(entry.name && entry.source && (entry.scope || entry.auth === "cli"));
     return [entry];
   })
   .sort((a, b) => ids.indexOf(a.id) - ids.indexOf(b.id));
@@ -46,7 +46,7 @@ const descriptors = fs
   .readdirSync(path.join(root, providerRoot), { recursive: true })
   .filter((file) => file.endsWith("ProviderDescriptor.swift"))
   .map((file) => read(`${providerRoot}/${file}`));
-const authLabels = { cookies: "Cookies", apiKey: "API key", oauth: "OAuth" };
+const authLabels = { cookies: "Cookies", apiKey: "API key", oauth: "OAuth", cli: "CLI" };
 for (const entry of entries) {
   const descriptor = descriptors.find((source) => source.includes(`id: .${entry.id},`));
   entry.color = descriptor?.match(/color: (?:ProviderColor|\.init)\(hex: 0x([A-Fa-f0-9]{6})\)/u)?.[1];
@@ -102,7 +102,9 @@ update("docs/plugin-conversion-matrix.md", (text) => {
     "",
     "| Provider | Status | Engines | Scope |",
     "|---|---|---|---|",
-    ...entries.map((entry) => `| ${entry.id} | \`cut-over\` | QuickJS + JavaScriptCore | ${entry.scope} |`),
+    ...entries
+      .filter((entry) => entry.scope)
+      .map((entry) => `| ${entry.id} | \`cut-over\` | QuickJS + JavaScriptCore | ${entry.scope} |`),
     "",
   ]);
   const additions = [...text.split("## Additional plugin-first providers")[1].matchAll(/^\| [a-z0-9]+ \|/gm)].length;

@@ -37,7 +37,9 @@ struct AlibabaCodingPlanProviderImplementation: ProviderImplementation {
                         off: L("%@ cookies are disabled.", "Alibaba"))
                 },
                 trailingText: {
-                    ProviderCookieSourceUI.cachedTrailingText(provider: .alibaba)
+                    ProviderCookieSourceUI.cachedTrailingText(
+                        provider: .alibaba,
+                        scope: context.settings.alibabaCodingPlanAPIRegion.cookieCacheScope)
                 }),
             ProviderSettingsPickerDescriptor(
                 id: "alibaba-coding-plan-region",

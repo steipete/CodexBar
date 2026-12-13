@@ -266,68 +266,29 @@ struct AntigravityCLIUsageFetchStrategy: ProviderFetchStrategy {
     func fetchUsage(
         binary: String,
         environment: [String: String],
-        timeout: TimeInterval = 90) async throws -> ProviderFetchResult
+        timeout: TimeInterval = CLIUsageCommand.timeout) async throws -> ProviderFetchResult
     {
         let environment = Self.childEnvironment(environment)
-        let directory = FileManager.default.temporaryDirectory
-            .appendingPathComponent("codexbar-agy-usage-" + UUID().uuidString, isDirectory: true)
-        try FileManager.default.createDirectory(
-            at: directory, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
-        defer { try? FileManager.default.removeItem(at: directory) }
-        let snapshot = try await Self.runUsage(
-            binary: binary,
-            environment: environment,
-            directory: directory,
-            timeout: timeout)
-        return try self.makeResult(usage: snapshot.toUsageSnapshot(), sourceLabel: "cli")
-    }
-
-    static func runUsage(
-        binary: String,
-        environment: [String: String],
-        directory: URL,
-        timeout: TimeInterval) async throws -> AntigravityStatusSnapshot
-    {
-        try Task.checkCancellation()
-        let result: SubprocessResult
         do {
-            let version = try await Self.agyVersion(
-                binary: binary,
-                environment: environment,
-                directory: directory,
-                timeout: min(timeout, 3))
-            guard let version, version >= (1, 5, 22)
-            else { throw AntigravityStatusProbeError.requiresUpdate }
-            // A signed-out refresh must not start an interactive browser login.
-            // Reuse the private probe directory; its owner removes the stubs after descendant cleanup.
-            var environment = environment
-            for command in ["open", "xdg-open"] {
-                guard FileManager.default.createFile(
-                    atPath: directory.appendingPathComponent(command).path,
-                    contents: Data("#!/bin/sh\nexit 1\n".utf8),
-                    attributes: [.posixPermissions: 0o700])
-                else { throw AntigravityStatusProbeError.cliReportFailed(.launchFailed) }
-            }
-            environment["PATH"] = directory.path + ":" + (environment["PATH"] ?? "/usr/bin:/bin")
-            environment["BROWSER"] = directory.appendingPathComponent("open").path
-            result = try await SubprocessRunner.run(
+            let data = try await CLIUsageCommand.run(
                 binary: binary,
                 arguments: ["usage", "--json"],
                 environment: environment,
-                timeout: timeout,
-                maxOutputBytes: 1_048_576,
-                standardInput: FileHandle.nullDevice,
-                currentDirectoryURL: directory,
-                reapDescendants: true,
-                label: "antigravity-cli-usage")
+                label: "agy-usage",
+                timeout: timeout)
+            { directory in
+                let version = try await Self.agyVersion(
+                    binary: binary,
+                    environment: environment,
+                    directory: directory,
+                    timeout: min(timeout, 3))
+                guard let version, version >= (1, 5, 22) else { throw AntigravityStatusProbeError.requiresUpdate }
+            }
+            let snapshot = try AntigravityStatusProbe.parseCLIUsageReport(data)
+            return try self.makeResult(usage: snapshot.toUsageSnapshot(), sourceLabel: "cli")
         } catch let error as SubprocessRunnerError {
-            try Task.checkCancellation()
-            // Subprocess errors may contain raw stderr; classify them into safe,
-            // fixed diagnostics instead of surfacing the process output.
             throw AntigravityCLIPrintFailure.error(for: error)
         }
-        try Task.checkCancellation()
-        return try AntigravityStatusProbe.parseCLIUsageReport(Data(result.stdout.utf8))
     }
 
     /// Parses `agy --version`; anything but a plain `major.minor.patch` is unknown.

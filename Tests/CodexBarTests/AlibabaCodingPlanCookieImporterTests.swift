@@ -6,7 +6,7 @@ import Testing
 @testable import CodexBarCore
 
 #if os(macOS)
-import SweetCookieKit
+@testable import SweetCookieKit
 
 @Suite(.serialized)
 struct AlibabaCodingPlanCookieImporterTests {
@@ -189,6 +189,11 @@ struct AlibabaCodingPlanCookieImporterTests {
 
     @Test
     func `domain matching requires exact or label bounded suffix`() {
+        let query = AliyunOneConsoleCookieImporter.cookieQuery(domains: ["aliyun.com", "alibabacloud.com"])
+        for domain in ["evilaliyun.com", "notalibabacloud.com", "aliyun.com.example"] {
+            #expect(!BrowserCookieDomainMatcher.matches(
+                domain: domain, patterns: query.domains, match: query.domainMatch))
+        }
         #expect(AlibabaCodingPlanCookieImporter.matchesCookieDomain("console.aliyun.com"))
         #expect(AlibabaCodingPlanCookieImporter.matchesCookieDomain(".modelstudio.console.alibabacloud.com"))
         #expect(AlibabaCodingPlanCookieImporter.matchesCookieDomain("foo.aliyun.com"))

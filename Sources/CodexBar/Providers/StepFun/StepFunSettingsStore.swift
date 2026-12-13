@@ -39,22 +39,17 @@ extension SettingsStore {
     }
 
     var stepfunCookieSource: ProviderCookieSource {
-        get { self.resolvedCookieSource(provider: .stepfun, fallback: .auto) }
+        get { self.resolvedCookieSource(provider: .stepfun, fallback: self.stepfunToken.isEmpty ? .auto : .manual) }
         set { self.setCookieSource(newValue, provider: .stepfun) }
     }
 
     func stepfunSettingsSnapshot(tokenOverride: TokenAccountOverride?) -> ProviderSettingsSnapshot
         .StepFunProviderSettings
     {
-        let cookieSettings: ProviderSettingsSnapshot.CookieProviderSettings = self.resolvedCookieSettings(
-            provider: .stepfun,
-            configuredSource: self.stepfunCookieSource,
-            configuredHeader: self.stepfunToken,
-            tokenOverride: tokenOverride)
-        return ProviderSettingsSnapshot.StepFunProviderSettings(
-            cookieSource: cookieSettings.cookieSource,
-            manualToken: cookieSettings.manualCookieHeader ?? "",
-            username: self.stepfunUsername,
-            password: self.stepfunPassword)
+        var config = self.configSnapshot.providerConfig(for: .stepfun)
+        config?.cookieSource = self.stepfunCookieSource
+        let account = ProviderTokenAccountSelection.selectedAccount(
+            provider: .stepfun, settings: self, override: tokenOverride)
+        return StepFunProviderDescriptor.settings(.init(config: config, account: account))
     }
 }
