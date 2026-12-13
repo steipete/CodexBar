@@ -4,6 +4,16 @@ import Testing
 
 struct UserProviderPluginPortableTests {
     @Test(arguments: ProviderPluginTransportTests.engines)
+    func `user plugins still require a declared endpoint`(engine: ProviderPluginEngineKind) {
+        #expect(throws: ProviderPluginError.self) {
+            try ProviderPluginRuntime(source: """
+            defineProvider({id: 'local-test', name: 'Fixture', endpoints: [], settings: [],
+              fetchUsage() { return {primary: {usedPercent: 25}}; }});
+            """, allowsDynamicID: true, engine: engine)
+        }
+    }
+
+    @Test(arguments: ProviderPluginTransportTests.engines)
     func `plugin tab placement defaults and boolean validation agree across engines`(
         engine: ProviderPluginEngineKind) throws
     {

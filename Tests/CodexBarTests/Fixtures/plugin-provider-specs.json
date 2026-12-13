@@ -784,20 +784,20 @@
     "workspaceOrder": null
   },
   {
-    "availability": [false, false, false],
+    "availability": [true, true, true],
     "cliResolution": {
       "GOOGLEAIULTRA": ["googleaiultra"],
       "GOOGLE-AI-ULTRA": ["googleaiultra"],
       "AI-ULTRA": ["googleaiultra"]
     },
     "enterpriseHost": false,
-    "environmentAvailability": [[false, false], [false, false], [false, false], [false, false]],
+    "environmentAvailability": [[true, true], [true, true], [true, true], [true, true]],
     "fields": [],
     "id": "googleaiultra",
     "projectToken": "",
     "projections": {},
-    "sourceModes": ["api", "auto"],
-    "strategies": ["googleaiultra.api"],
+    "sourceModes": ["auto", "cli"],
+    "strategies": ["googleaiultra.cli"],
     "supportsTokenCost": false,
     "workspaceOrder": null
   }

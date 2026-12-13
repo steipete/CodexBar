@@ -158,11 +158,13 @@ public struct ProviderPluginManifest: Sendable {
 
         let endpointValue = definition.property("endpoints")
         guard let endpointValue, endpointValue.isArray else {
-            throw ProviderPluginError.invalidManifest("'endpoints' must be a non-empty array of HTTPS origins")
+            throw ProviderPluginError.invalidManifest("'endpoints' must be an array of HTTPS origins")
         }
         let endpointCount = Int(endpointValue.property("length")?.int32Value() ?? 0)
-        guard (1...16).contains(endpointCount) else {
-            throw ProviderPluginError.invalidManifest("'endpoints' must not be empty")
+        // A bundled parser can decline all network access. Keep the installed-plugin contract unchanged.
+        let minimum = allowsDynamicID ? 1 : 0
+        guard (minimum...16).contains(endpointCount) else {
+            throw ProviderPluginError.invalidManifest("'endpoints' must contain \(minimum) to 16 origins")
         }
         var endpoints: Set<ProviderPluginEndpoint> = []
         for index in 0..<endpointCount {

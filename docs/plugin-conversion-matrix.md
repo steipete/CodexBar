@@ -183,6 +183,6 @@ Abacus, Muse, LongCat, Replicate, and TypeSafe unchanged.
 | morse | `cut-over` | QuickJS + JavaScriptCore | Fixed-origin bearer GET of the current key's micro-dollar balance or spend limit, without inferred quotas, on both engines. |
 | meshy | `cut-over` | QuickJS + JavaScriptCore | Fixed-origin bearer GET for spendable credits, without inferred quotas or dollar conversions, on both engines. |
 | higgsfield | `cut-over` | QuickJS + JavaScriptCore | One bearer GET for the selected workspace on both engines. Swift reads the existing CLI session and leaves renewal to Higgsfield. |
-| googleaiultra | `cut-over` | QuickJS + JavaScriptCore | Fixed-origin bearer GET for the remaining monthly allowance, its reset, and per-model usage shares on both engines. |
+| googleaiultra | `cut-over` | QuickJS + JavaScriptCore | Both engines read the monthly window from a user-exported Hermes CLI report with no network access. |
 
 <!-- End generated provider additions -->

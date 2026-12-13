@@ -2668,10 +2668,8 @@
 "Show Google AI Ultra usage" = "نمایش مصرف Google AI Ultra";
 "Monthly allowance" = "سهمیه ماهانه";
 "Google AI Ultra cost summary is not available." = "خلاصه هزینه Google AI Ultra در دسترس نیست.";
-"Sign in with Hermes Agent" = "ورود با Hermes Agent";
+"Run the command in Terminal to update the monthly allowance from Hermes Agent." = "برای به‌روزرسانی سهمیهٔ ماهانه از Hermes Agent، فرمان را در ترمینال اجرا کنید.";
 "Open Google's guide" = "باز کردن راهنمای Google";
-"Sign in with Hermes Agent…" = "ورود با Hermes Agent…";
-"Sign in again with Hermes Agent…" = "ورود دوباره با Hermes Agent…";
 "cache_savings_title" = "صرفه‌جویی حافظهٔ نهان با قیمت فهرست API";
 "cache_savings_help" = "برآورد همان پرامپت‌ها به‌صورت ورودی عادی با قیمت فهرست API، جدا از هزینهٔ اشتراک. برای مدت نامشخص نوشتن حافظهٔ نهان از نرخ یک‌ساعته استفاده می‌شود. درخواست‌های بدون قیمت یا خارج از قیمت‌گذاری API لحاظ نمی‌شوند.";
 "cache_savings_ratio" = "صرفه‌جویی / هزینهٔ API همان درخواست‌ها: %@ برابر.";

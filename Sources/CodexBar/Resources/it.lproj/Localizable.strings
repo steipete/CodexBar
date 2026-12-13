@@ -2668,10 +2668,8 @@
 "Show Google AI Ultra usage" = "Mostra l’utilizzo di Google AI Ultra";
 "Monthly allowance" = "Quota mensile";
 "Google AI Ultra cost summary is not available." = "Il riepilogo dei costi di Google AI Ultra non è disponibile.";
-"Sign in with Hermes Agent" = "Accedi con Hermes Agent";
+"Run the command in Terminal to update the monthly allowance from Hermes Agent." = "Esegui il comando in Terminale per aggiornare la quota mensile da Hermes Agent.";
 "Open Google's guide" = "Apri la guida di Google";
-"Sign in with Hermes Agent…" = "Accedi con Hermes Agent…";
-"Sign in again with Hermes Agent…" = "Accedi di nuovo con Hermes Agent…";
 "cache_savings_title" = "Risparmio cache ai prezzi di listino API";
 "cache_savings_help" = "Stima degli stessi prompt fatturati come input normale ai prezzi di listino API, separata dall’abbonamento. Se la durata di scrittura è sconosciuta, si applica la tariffa di un’ora. Sono escluse le richieste senza prezzo o senza tariffazione API.";
 "cache_savings_ratio" = "Risparmio / costo API delle stesse richieste: %@×.";

@@ -7,36 +7,20 @@ import Testing
 @MainActor
 struct GoogleAIUltraScreenshotRenderTests {
     @Test
-    func `Google AI Ultra allowance renders as one monthly window with model shares`() async throws {
+    func `Google AI Ultra allowance renders as one monthly window`() async throws {
         let now = Date(timeIntervalSince1970: 1_797_000_000) // 2026-12-11T14:40:00Z
-        let body = #"""
-        {
-          "remainingPercentage": 62.4,
-          "resetTime": "2027-01-01T08:00:00Z",
-          "modelUsages": [
-            {"modelId": "gemini-3.1-pro", "usedPercentage": 87.5},
-            {"modelId": "gemini-3-flash", "usedPercentage": 12.5}
-          ]
-        }
+        let report = #"""
+        {"provider":"google-ai-ultra","source":"google","unavailable_reason":null,
+         "windows":[{"label":"Monthly allowance","used_percent":37.6,"resets_at":"2027-01-01T08:00:00+00:00"}]}
         """#
-        let transport = ProviderHTTPTransportHandler { request in
-            let url = try #require(request.url)
-            let response = try #require(HTTPURLResponse(
-                url: url, statusCode: 200, httpVersion: nil, headerFields: nil))
-            return (Data(body.utf8), response)
-        }
-        // The plugin hides a reset that has passed, so the script sees the same fixed clock as the card.
+        // The plugin rejects an expired report, so the script sees the same fixed clock as the card.
         let bundle = try #require(CodexBarCoreResources.bundle)
         let url = try #require(bundle.url(forResource: "googleaiultra", withExtension: "js"))
         let source = try String(contentsOf: url, encoding: .utf8)
         let runtime = try ProviderPluginRuntime(
             source: "Date.now = () => \(now.timeIntervalSince1970 * 1000);\n" + source,
-            transport: transport,
             engine: .quickJS)
-        let snapshot = try await runtime.fetchUsage(
-            settings: ["ACCOUNT_EMAIL": "private@example.invalid"],
-            secrets: ["GOOGLE_AI_ULTRA_ACCESS_TOKEN": "fixture-token"],
-            now: now)
+        let snapshot = try await runtime.fetchUsage(settings: ["REPORT": report], now: now)
         let model = try UsageMenuCardView.Model.make(.init(
             provider: .googleaiultra,
             metadata: #require(ProviderDefaults.metadata[.googleaiultra]),
@@ -60,8 +44,7 @@ struct GoogleAIUltraScreenshotRenderTests {
         #expect(snapshot.primary?.usedPercent == 37.6)
         #expect(snapshot.secondary == nil)
         #expect(model.providerCost == nil)
-        let modelLabels = model.providerDetails.flatMap(\.rows).map(\.label)
-        #expect(modelLabels == ["gemini-3.1-pro", "gemini-3-flash"])
+        #expect(model.providerDetails.isEmpty)
         #expect(snapshot.primary?.resetsAt == Date(timeIntervalSince1970: 1_798_790_400))
         guard let path = ProcessInfo.processInfo.environment["CODEXBAR_GOOGLEAIULTRA_SCREENSHOT_DIR"] else { return }
         // The card draws no background of its own; without one its dark-mode text is unreadable in the PNG.

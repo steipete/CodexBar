@@ -109,9 +109,9 @@ as credits, without inferred quota windows or dollar conversions.
 [Meshy](meshy.md) reads spendable account or shared team credits with one fixed-origin bearer request.
 It displays the total balance without inferring a quota or reset.
 
-[Google AI Ultra](googleaiultra.md) reads the monthly allowance that coding agents share on a Google AI plan with one
-fixed-origin bearer request. The host supplies the access token Hermes Agent stored; renewing it stays with Hermes
-Agent.
+[Google AI Ultra](googleaiultra.md) reads a user-exported Hermes Agent usage report. The bundled plugin
+declares `endpoints: []` so it cannot make network requests. It receives only the local report and maps
+the monthly allowance and reset on both engines.
 
 [TrustedRouter](trustedrouter.md) reads the current API key's microdollar limit and spend with one fixed-origin
 bearer request. Remaining is the API's reservation-aware amount, without inferred reset dates.
@@ -214,7 +214,8 @@ defineProvider({
   Enabled plugins can also be selected in **Settings → Menu Bar → Overview**; they share the
   six-provider limit and render their existing usage card. Overview selections retain the same string-array format,
   so older builds can still read the built-in providers while ignoring unknown plugin IDs.
-- `endpoints`: 1–16 declared network origins. A fixed endpoint is a normalized HTTPS origin such as
+- `endpoints`: 1–16 declared network origins for installed plugins. Bundled parsers can use an empty array to
+  deny all network requests. A fixed endpoint is a normalized HTTPS origin such as
   `https://api.example.com` (no path, query, fragment, or user info). A settings-derived endpoint is
   `{setting: "BASE_URL", policy: "https"}`, `{setting: "BASE_URL", policy: "https-or-loopback-http"}`, or
   `{setting: "BASE_URL", policy: "https-or-private-network-http"}`. Its setting must be declared as `plain`.

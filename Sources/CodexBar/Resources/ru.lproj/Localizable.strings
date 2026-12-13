@@ -2665,10 +2665,8 @@
 "Show Google AI Ultra usage" = "Показывать использование Google AI Ultra";
 "Monthly allowance" = "Месячный лимит";
 "Google AI Ultra cost summary is not available." = "Сводка расходов Google AI Ultra недоступна.";
-"Sign in with Hermes Agent" = "Войти через Hermes Agent";
+"Run the command in Terminal to update the monthly allowance from Hermes Agent." = "Выполните команду в Терминале, чтобы обновить данные о месячном лимите из Hermes Agent.";
 "Open Google's guide" = "Открыть руководство Google";
-"Sign in with Hermes Agent…" = "Войти через Hermes Agent…";
-"Sign in again with Hermes Agent…" = "Войти снова через Hermes Agent…";
 "cache_savings_title" = "Экономия кеша по прайс-листу API";
 "cache_savings_help" = "Оценка тех же запросов как обычного ввода по прайс-листу API, отдельно от подписки. Для неизвестного срока записи кеша применяется часовой тариф. Запросы без цены или без тарифа API исключены.";
 "cache_savings_ratio" = "Экономия / стоимость API тех же запросов: %@×.";

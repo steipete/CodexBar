@@ -1,51 +1,24 @@
+#if canImport(Darwin)
+import Darwin
+#elseif canImport(Glibc)
+import Glibc
+#elseif canImport(Musl)
+import Musl
+#endif
 import Foundation
 
 public enum GoogleAIUltraProviderDescriptor {
     public static let guideURL = "https://aistudio.google.com/docs/google-ai-plan-in-other-apps"
-    static let accountEmailSettingKey = "ACCOUNT_EMAIL"
-    static let tokenSourceSettingKey = "TOKEN_SOURCE"
+    public static let exportCommand = """
+    (umask 077 && mkdir -p "$HOME/.codexbar" && cd "$HOME/.codexbar" && \
+    tmp=$(mktemp googleaiultra.XXXXXXXX) && trap 'rm -f "$tmp"' EXIT && \
+    hermes usage --provider google-ai-ultra --json > "$tmp" && mv -f "$tmp" googleaiultra.json)
+    """
 
     public static let descriptor = Self.spec.makeDescriptor(
-        credentials: Self.credentials,
         fetchPlan: ProviderFetchPlan(
-            sourceModes: [.auto, .api],
-            pipeline: ProviderFetchPipeline(resolveStrategies: { context in
-                // The app shows the adapter's setup hint. The CLI needs a classified error when no sign-in exists.
-                context.runtime == .cli
-                    ? [GoogleAIUltraAPIFetchStrategy(), MissingSignIn()]
-                    : [GoogleAIUltraAPIFetchStrategy()]
-            })))
-
-    private struct MissingSignIn: ProviderFetchStrategy {
-        let id = "googleaiultra.login"
-        let kind = ProviderFetchKind.apiToken
-
-        func fetch(_: ProviderFetchContext) async throws -> ProviderFetchResult {
-            throw ProviderFetchClassifiedError(
-                kind: .missingCredential,
-                message: GoogleAIUltraUsageError.missingCredentials.errorDescription ?? "")
-        }
-    }
-
-    private static let credentials = ProviderCredentialAdapter(
-        supportsAPIKeyOverride: false,
-        requiresAPIKeyForAPISource: false,
-        tokenResolver: { kind, environment, _ in
-            guard kind == .primary,
-                  let credential = GoogleAIUltraSettingsReader.credential(environment: environment)
-            else {
-                return nil
-            }
-            let source: ProviderTokenSource = credential.source == .environment ? .environment : .authFile
-            return ProviderTokenResolution(token: credential.token, source: source)
-        },
-        authDetector: { environment, _ in
-            // An expired access token still counts, so the card can say how to renew it.
-            GoogleAIUltraSettingsReader.isSignedIn(environment: environment) ? ["api"] : []
-        },
-        missingCredentialMessage: { environment in
-            GoogleAIUltraSettingsReader.unavailableMessage(environment: environment)
-        })
+            sourceModes: [.auto, .cli],
+            pipeline: ProviderFetchPipeline(resolveStrategies: { _ in [HermesReport()] })))
 
     public static let spec = PluginProviderSpec(
         id: .googleaiultra,
@@ -57,65 +30,56 @@ public enum GoogleAIUltraProviderDescriptor {
         color: ProviderColor(hex: 0x4285F4),
         confetti: [0x4285F4, 0xEA4335, 0xFBBC04],
         noDataMessage: "Google AI Ultra cost summary is not available.",
+        history: .unavailable,
+        burnDownWidgetSelectable: false,
         menuBarMetrics: ProviderMenuBarMetricCapabilities(supported: [.automatic, .primary]),
         aliases: ["google-ai-ultra", "ai-ultra"])
-}
 
-struct GoogleAIUltraAPIFetchStrategy: ProviderFetchStrategy {
-    let id = "googleaiultra.api"
-    let kind: ProviderFetchKind = .apiToken
-    private let transport: any ProviderHTTPTransport
+    /// Even a usage query can open Hermes's credential vault. Only consume the user's explicit export.
+    private struct HermesReport: ProviderFetchStrategy {
+        let id = "googleaiultra.cli"
+        let kind = ProviderFetchKind.cli
 
-    init(transport: any ProviderHTTPTransport = ProviderHTTPClient.shared) {
-        self.transport = transport
-    }
-
-    /// Available whenever some sign-in exists, even an expired one, so the fetch surfaces the specific expiry
-    /// error instead of a bare "unavailable".
-    func isAvailable(_ context: ProviderFetchContext) async -> Bool {
-        do {
-            _ = try GoogleAIUltraSettingsReader.resolveCredential(environment: context.env)
-            return true
-        } catch GoogleAIUltraUsageError.missingCredentials {
-            return false
-        } catch {
-            return true
+        func fetch(_ context: ProviderFetchContext) async throws -> ProviderFetchResult {
+            let home = SettingsValue.cleaned(context.env["HOME"]).map { URL(fileURLWithPath: $0) }
+                ?? FileManager.default.homeDirectoryForCurrentUser
+            let url = home.appendingPathComponent(".codexbar/googleaiultra.json")
+            let isolated = ProcessInfo.processInfo.environment[ProviderSessionStoreFile.isolationEnvironmentKey] == "1"
+            guard !(isolated || TestProcessSafety.isRunning) ||
+                home.standardizedFileURL.path != FileManager.default.homeDirectoryForCurrentUser.path,
+                let data = Self.read(url)
+            else {
+                throw ProviderFetchClassifiedError(
+                    kind: .providerUnavailable,
+                    message: "Save the output of `hermes usage --provider google-ai-ultra --json` "
+                        + "to ~/.codexbar/googleaiultra.json.")
+            }
+            // Re-reading an export must never advance the observation time.
+            guard let json = String(bytes: data, encoding: .utf8),
+                  let report = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+                  let capturedAt = ISO8601DateParser.parse(report["fetched_at"] as? String),
+                  capturedAt <= Date()
+            else {
+                throw ProviderFetchClassifiedError(kind: .parseFailure, message: "Invalid Hermes usage report.")
+            }
+            let runtime = try ProviderPluginRuntime(bundledPlugin: "googleaiultra")
+            guard runtime.manifest.id == UsageProvider.googleaiultra.instanceID else {
+                throw ProviderPluginError.invalidManifest("Unexpected Google AI Ultra plugin identifier")
+            }
+            let usage = try await runtime.fetchUsage(
+                settings: ["REPORT": json], now: capturedAt)
+            return self.makeResult(usage: usage, sourceLabel: "Hermes CLI", observedAt: capturedAt)
         }
-    }
 
-    func fetch(_ context: ProviderFetchContext) async throws -> ProviderFetchResult {
-        // Hermes owns sign-in and renewal, and CodexBar never starts it. The plugin owns the one usage request
-        // and its projection.
-        let credential = try GoogleAIUltraSettingsReader.resolveCredential(environment: context.env)
-        let strategy = ScriptFetchStrategy(
-            id: "googleaiultra.js",
-            provider: .googleaiultra,
-            bundledPlugin: "googleaiultra",
-            secretKey: GoogleAIUltraSettingsReader.accessTokenEnvironmentKey,
-            sourceLabel: "api",
-            transport: self.transport,
-            resolveValues: { _ in
-                ScriptFetchStrategy.Values(
-                    settings: [
-                        GoogleAIUltraProviderDescriptor.accountEmailSettingKey: credential.email ?? "",
-                        GoogleAIUltraProviderDescriptor.tokenSourceSettingKey: credential.source.label,
-                    ],
-                    secrets: [GoogleAIUltraSettingsReader.accessTokenEnvironmentKey: credential.token])
-            },
-            isEnabled: { _ in true })
-        let result = try await strategy.fetch(context)
-        let trace = "credential=\(credential.source.label)"
-        if context.verbose, context.runtime != .cli {
-            // The app presents diagnostics as warnings. Successful connection traces belong in the log.
-            CodexBarLog.logger(LogCategories.provider(.googleaiultra)).verbose(trace)
+        private static func read(_ url: URL) -> Data? {
+            let fd = open(url.path, O_RDONLY | O_NOFOLLOW | O_CLOEXEC | O_NONBLOCK)
+            guard fd >= 0 else { return nil }
+            let file = FileHandle(fileDescriptor: fd, closeOnDealloc: true)
+            var info = stat()
+            let limit = 65536
+            guard fstat(fd, &info) == 0, info.st_mode & S_IFMT == S_IFREG, info.st_uid == geteuid(),
+                  let data = try? file.read(upToCount: limit + 1), data.count <= limit else { return nil }
+            return data
         }
-        return self.makeResult(
-            usage: result.usage,
-            sourceLabel: "api",
-            diagnostic: context.runtime == .cli && context.verbose ? trace : nil)
-    }
-
-    func shouldFallback(on _: Error, context _: ProviderFetchContext) -> Bool {
-        false
     }
 }

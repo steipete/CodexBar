@@ -46,7 +46,7 @@ const descriptors = fs
   .readdirSync(path.join(root, providerRoot), { recursive: true })
   .filter((file) => file.endsWith("ProviderDescriptor.swift"))
   .map((file) => read(`${providerRoot}/${file}`));
-const authLabels = { cookies: "Cookies", apiKey: "API key", oauth: "OAuth" };
+const authLabels = { cookies: "Cookies", apiKey: "API key", oauth: "OAuth", local: "Local" };
 for (const entry of entries) {
   const descriptor = descriptors.find((source) => source.includes(`id: .${entry.id},`));
   entry.color = descriptor?.match(/color: (?:ProviderColor|\.init)\(hex: 0x([A-Fa-f0-9]{6})\)/u)?.[1];
