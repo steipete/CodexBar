@@ -35,6 +35,6 @@ struct MenuBarLayoutRenderExtra: Hashable {
         guard !ids.isEmpty else { return nil }
         return MenuBarLayoutNamedExtra.windows(
             provider: provider, snapshot: snapshot, includeUnavailable: true, includeDynamic: true)
-            .filter { ids.contains($0.id) }.map(Self.init).hashValue
+            .compactMap { ids.contains($0.id) ? Self($0) : nil }.hashValue
     }
 }
