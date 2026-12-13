@@ -10,10 +10,6 @@ defineProvider({
     const domain = "gemini.google.com";
     if (ctx.browser.availability(domain) === "off")
       throw ctx.fail.missingCredential("Gemini app cookies are disabled.");
-    const rawAccountIndex = (ctx.settings.get("ACCOUNT_INDEX") || "").trim();
-    const prefixes = /^\d+$/.test(rawAccountIndex)
-      ? [rawAccountIndex === "0" ? "" : `/u/${rawAccountIndex}`]
-      : ["", "/u/1", "/u/2", "/u/3", "/u/4", "/u/5", "/u/6", "/u/7", "/u/8", "/u/9"];
     // UsagePageQuery from the public UsagePageSurface bundle; separate from Gemini CLI quotas.
     const signature = "2/5lDNmBrHIZkSoin7wYb4bP/STTnKMgWgTsrorauoKeg=";
     const variables = JSON.stringify({
@@ -25,8 +21,7 @@ defineProvider({
       throw ctx.fail.parseFailure("Gemini app usage response changed. Update CodexBar or report this.");
     };
     // Normalize object reads; required fields are validated where they are consumed.
-    const object = (value) =>
-      value !== null && typeof value === "object" && !Array.isArray(value) ? (value ) : {};
+    const object = (value) => (value !== null && typeof value === "object" && !Array.isArray(value) ? value : {});
     // Later @defer chunks can carry the usage field, so locate quota before choosing the response entry.
     const locatedUsage = (viewer) => {
       const fields = object(viewer);
@@ -54,24 +49,12 @@ defineProvider({
         denied.every((error) => [7, 16].some((code) => code === object(object(error.extensions).status).code))
       );
     };
-    const paidTier = (raw) => {
-      if (typeof raw !== "string") return { isPaid: false, label: undefined };
-      const tier = raw.trim().toUpperCase();
-      if (
-        !tier ||
-        ["UNRECOGNIZED", "FREE", "NONE", "TIER0", "SUBSCRIPTION_TIER_UNSPECIFIED", "UNSPECIFIED"].includes(tier)
-      ) {
-        return { isPaid: false, label: undefined };
-      }
-      if (tier === "TIER1") return { isPaid: true, label: "Pro" };
-      if (tier === "TIER2") return { isPaid: true, label: "Ultra" };
-      return { isPaid: true, label: undefined };
-    };
+    const index = (ctx.settings.get("ACCOUNT_INDEX") || "").trim();
+    if (index && !/^\d$/.test(index)) throw ctx.fail.missingCredential("Choose a Gemini account from /u/0 to /u/9.");
+    const prefixes = index ? [`/u/${index}`] : ["", "/u/1", "/u/2", "/u/3"];
     let attempted = false;
-    let fallback;
     for await (const session of ctx.browser.sessions(domain)) {
       attempted = true;
-      let sessionHadValidUsage = false;
       // A denied default account and a dead cookie have the same 7/16 response. Try this profile first.
       for (const prefix of prefixes) {
         const url =
@@ -156,27 +139,17 @@ defineProvider({
         const primary = window("GXU_FIVE_HOURLY", 300);
         const secondary = window("GXU_WEEKLY", 10080);
         if (!primary && !secondary) {
-          if (fallback) {
-            sessionHadValidUsage = true;
-            break;
-          }
           throw ctx.fail.providerUnavailable("This Google account reports no Gemini app usage windows.");
         }
-        const tier = paidTier(usage.subscriptionTier);
-        const result = {
+        return {
           primary,
           secondary,
-          identity: { loginMethod: tier.label },
+          identity: { loginMethod: usage.subscriptionTier === "TIER1" ? "Pro" : undefined },
           dataConfidence: "exact",
         };
-        if (tier.isPaid) return result;
-        if (!fallback) fallback = result;
-        sessionHadValidUsage = true;
-        break;
       }
-      if (!sessionHadValidUsage) ctx.browser.rejectCookie(domain, session);
+      ctx.browser.rejectCookie(domain, session);
     }
-    if (fallback) return fallback;
     if (attempted) throw ctx.fail.authenticationExpired("Sign in again at gemini.google.com/usage.");
     throw ctx.fail.missingCredential(
       `Sign in at gemini.google.com/usage. Supported browsers: ${ctx.browser.supportedBrowsers}. Or paste its Cookie header.`,

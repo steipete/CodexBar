@@ -1,7 +1,6 @@
 import AppKit
 import CodexBarCore
 import Foundation
-import SweetCookieKit
 import SwiftUI
 
 struct GeminiProviderImplementation: ProviderImplementation {
@@ -12,7 +11,7 @@ struct GeminiProviderImplementation: ProviderImplementation {
     func presentation(context: ProviderPresentationContext) -> ProviderPresentation {
         let isWeb = context.settings.providerConfig(for: .gemini)?.source == .web
         return ProviderPresentation(showsVersionInSettings: !isWeb) { context in
-            isWeb ? "Gemini app" : ProviderPresentation.standardDetailLine(context: context)
+            isWeb ? GeminiProviderDescriptor.webSourceLabel : ProviderPresentation.standardDetailLine(context: context)
         }
     }
 
@@ -23,28 +22,18 @@ struct GeminiProviderImplementation: ProviderImplementation {
 
     @MainActor
     func settingsSnapshot(context: ProviderSettingsSnapshotContext) -> ProviderSettingsSnapshotContribution? {
-        var settings: CookieProviderSettings = context.settings.resolvedCookieSettings(
-            provider: .gemini, tokenOverride: context.tokenOverride)
-        let config = context.settings.providerConfig(for: .gemini)
-        settings.preferredBrowserID = config?.browserID
-        settings.accountIndex = config?.geminiAccountIndex
-        return .init(settings, for: GeminiProviderSettingsKey.self)
+        .init(
+            .init(
+                cookies: context.settings.resolvedCookieSettings(
+                    provider: .gemini,
+                    tokenOverride: context.tokenOverride),
+                accountIndex: context.settings.providerConfig(for: .gemini)?.geminiAccountIndex),
+            for: GeminiProviderSettingsKey.self)
     }
 
     @MainActor
     func settingsPickers(context: ProviderSettingsContext) -> [ProviderSettingsPickerDescriptor] {
-        var browserOptions = [ProviderSettingsPickerOption(id: "", title: L("Automatic (all browsers)"))]
-        let supportedBrowsers = BrowserCookieImportSupport.importOrder(for: .gemini)
-        browserOptions += supportedBrowsers.map {
-            ProviderSettingsPickerOption(id: $0.rawValue, title: $0.displayName, localizesTitle: false)
-        }
-        if let savedBrowser = context.settings.providerConfig(for: .gemini)?.browserID,
-           !savedBrowser.isEmpty,
-           !supportedBrowsers.contains(where: { $0.rawValue == savedBrowser })
-        {
-            browserOptions.append(.init(id: savedBrowser, title: savedBrowser, localizesTitle: false))
-        }
-        return [
+        [
             ProviderSettingsPickerDescriptor(
                 id: "gemini-usage-source",
                 title: "Usage source",
@@ -83,26 +72,26 @@ struct GeminiProviderImplementation: ProviderImplementation {
                 trailingActions: [ProviderCookieRefreshAction.descriptor(
                     provider: .gemini,
                     cookieSource: { context.settings.geminiCookieSource },
-                    expectedSourceLabel: "Gemini app",
+                    expectedSourceLabel: GeminiProviderDescriptor.webSourceLabel,
                     context: context)]),
             ProviderSettingsPickerDescriptor(
-                id: "gemini-browser",
-                title: "Browser",
-                subtitle: "Pin a specific browser (such as Firefox) or leave on Automatic.",
+                id: "gemini-account-index",
+                title: "Account",
+                subtitle: "",
                 binding: Binding(
-                    get: { context.settings.providerConfig(for: .gemini)?.browserID ?? "" },
+                    get: { context.settings.providerConfig(for: .gemini)?.geminiAccountIndex ?? "" },
                     set: { value in
-                        let normalized = value.isEmpty ? nil : value
-                        guard normalized != context.settings.providerConfig(for: .gemini)?.browserID else { return }
+                        let index = value.isEmpty ? nil : value
+                        guard index != context.settings.providerConfig(for: .gemini)?.geminiAccountIndex else { return }
                         context.store.clearProviderState(.gemini)
-                        context.settings.updateProviderConfig(provider: .gemini) {
-                            $0.browserID = normalized
-                        }
+                        context.settings.updateProviderConfig(provider: .gemini) { $0.geminiAccountIndex = index }
                     }),
-                options: browserOptions,
+                options: [.init(id: "", title: "Automatic")] + (0...9).map {
+                    .init(id: String($0), title: "/u/\($0)", localizesTitle: false)
+                },
                 isVisible: {
                     context.settings.providerConfig(for: .gemini)?.source == .web
-                        && context.settings.geminiCookieSource == .auto
+                        && context.settings.geminiCookieSource != .off
                 },
                 onChange: nil),
         ]
@@ -110,32 +99,7 @@ struct GeminiProviderImplementation: ProviderImplementation {
 
     @MainActor
     func settingsFields(context: ProviderSettingsContext) -> [ProviderSettingsFieldDescriptor] {
-        [
-            .init(
-                id: "gemini-account-index",
-                title: "Google account index",
-                subtitle: "Optional /u/N index from your Gemini usage URL. Leave blank for Automatic.",
-                kind: .plain,
-                placeholder: "Auto (e.g. 6)",
-                binding: Binding(
-                    get: { context.settings.providerConfig(for: .gemini)?.geminiAccountIndex ?? "" },
-                    set: { value in
-                        let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
-                        let normalized = trimmed.isEmpty ? nil : trimmed
-                        guard normalized != context.settings.providerConfig(for: .gemini)?.geminiAccountIndex else {
-                            return
-                        }
-                        context.store.clearProviderState(.gemini)
-                        context.settings.updateProviderConfig(provider: .gemini) {
-                            $0.geminiAccountIndex = normalized
-                        }
-                    }),
-                actions: [],
-                isVisible: {
-                    context.settings.providerConfig(for: .gemini)?.source == .web
-                        && context.settings.geminiCookieSource != .off
-                }),
-            .init(
+        [.init(
             id: "gemini-cookie",
             title: "Cookie header",
             subtitle: "",

@@ -1,6 +1,7 @@
 import Foundation
 
 public enum GeminiProviderDescriptor {
+    public static let webSourceLabel = "Gemini app"
     public static let descriptor: ProviderDescriptor = Self.makeDescriptor()
 
     static func makeDescriptor() -> ProviderDescriptor {
@@ -8,7 +9,9 @@ public enum GeminiProviderDescriptor {
             id: .gemini,
             menuBarMetrics: ProviderMenuBarMetricCapabilities(
                 supported: [.automatic, .primary, .secondary, .average]),
-            settingsSection: .init(GeminiProviderSettingsKey.self, cookieSettings: CookieProviderSettings.self),
+            settingsSection: .init(GeminiProviderSettingsKey.self, cookieSettings: { $0.cookies }, credentialSettings: {
+                .init(cookies: $0.cookieSettings(for: .gemini), accountIndex: $0.config?.geminiAccountIndex)
+            }),
             metadata: ProviderMetadata(
                 id: .gemini,
                 displayName: "Gemini",
@@ -81,16 +84,14 @@ public enum GeminiProviderDescriptor {
                         id: "gemini.web",
                         provider: .gemini,
                         bundledPlugin: "gemini-web",
-                        sourceLabel: "Gemini app",
+                        sourceLabel: Self.webSourceLabel,
                         kind: .web,
                         timeout: context.webTimeout,
                         resolveValues: { context in
-                            let accountIndex = context.settings?[GeminiProviderSettingsKey.self]?.accountIndex
-                                ?? context.env["GEMINI_ACCOUNT_INDEX"]
-                            if let accountIndex, !accountIndex.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                                return .init(settings: ["ACCOUNT_INDEX": accountIndex])
+                            guard let index = context.settings?[GeminiProviderSettingsKey.self]?.accountIndex else {
+                                return .init()
                             }
-                            return .init()
+                            return .init(settings: ["ACCOUNT_INDEX": index])
                         },
                         isEnabled: { _ in true })]
                 })),
@@ -99,14 +100,22 @@ public enum GeminiProviderDescriptor {
                 binaryLocator: { BinaryLocator.resolveGeminiBinary(env: $0) },
                 versionDetector: { _ in ProviderVersionDetector.geminiVersion() },
                 browserSupportExemption: { source, _, settings in
-                    source == .web && settings?[GeminiProviderSettingsKey.self]?.cookieSource == .manual
+                    source == .web && settings?[GeminiProviderSettingsKey.self]?.cookies.cookieSource == .manual
                 }))
     }
 }
 
 public enum GeminiProviderSettingsKey: ProviderSettingsSectionKey {
     public static let providerID = ProviderInstanceID.gemini
-    public typealias Section = CookieProviderSettings
+    public struct Section: Sendable {
+        public let cookies: CookieProviderSettings
+        public let accountIndex: String?
+
+        public init(cookies: CookieProviderSettings, accountIndex: String?) {
+            self.cookies = cookies
+            self.accountIndex = accountIndex
+        }
+    }
 }
 
 extension ProviderConfig {

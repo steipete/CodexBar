@@ -158,32 +158,21 @@ public struct ProviderSettingsSectionRegistration: Sendable {
         self.init(
             key,
             cookieSettings: { settings in
-                if let concrete = settings as? CookieProviderSettings {
-                    return concrete
-                }
-                return CookieProviderSettings(
+                CookieProviderSettings(
                     cookieSource: settings.cookieSource,
                     manualCookieHeader: settings.manualCookieHeader,
                     manualCookieOrigin: settings.manualCookieOrigin)
             },
             credentialSettings: { context in
                 guard let provider = key.providerID.firstPartyProvider else { return nil }
-                var settings = context.cookieSettings(for: provider)
-                if Key.Section.self == CookieProviderSettings.self {
-                    settings.preferredBrowserID = context.config?.browserID
-                    settings.accountIndex = context.config?.geminiAccountIndex
-                    return settings as? Key.Section
-                }
+                let settings = context.cookieSettings(for: provider)
                 return Key.Section(
                     cookieSource: settings.cookieSource,
                     manualCookieHeader: settings.manualCookieHeader,
                     manualCookieOrigin: settings.manualCookieOrigin)
             })
         self.cookieContribution = { settings in
-            if Key.Section.self == CookieProviderSettings.self, let concrete = settings as? Key.Section {
-                return ProviderSettingsSnapshotContribution(concrete, for: key)
-            }
-            return ProviderSettingsSnapshotContribution(
+            ProviderSettingsSnapshotContribution(
                 Key.Section(
                     cookieSource: settings.cookieSource,
                     manualCookieHeader: settings.manualCookieHeader,

@@ -35,8 +35,6 @@ public struct CookieProviderSettings: ProviderCookieSettings {
     public let manualCookieHeader: String?
     public let manualCookieOrigin: String?
     public var selectedBrowserProfile: ProviderBrowserProfile?
-    public var preferredBrowserID: String?
-    public var accountIndex: String?
 
     public init(cookieSource: ProviderCookieSource = .auto, manualCookieHeader: String? = nil) {
         self.init(cookieSource: cookieSource, manualCookieHeader: manualCookieHeader, manualCookieOrigin: nil)

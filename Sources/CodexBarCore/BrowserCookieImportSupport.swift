@@ -28,7 +28,7 @@ public enum BrowserCookieImportSupport {
         }
     }
 
-    public static func importOrder(for provider: UsageProvider?) -> [Browser] {
+    static func importOrder(for provider: UsageProvider?) -> [Browser] {
         let order = provider.map { ProviderDefaults.metadata[$0]?.browserCookieOrder ?? Browser.defaultImportOrder }
             ?? Browser.defaultImportOrder
         // Desktop app cookies require an explicit source choice in the owning provider.
