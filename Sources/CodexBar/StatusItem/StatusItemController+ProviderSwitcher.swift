@@ -1,4 +1,5 @@
 import AppKit
+import Carbon.HIToolbox
 import CodexBarCore
 
 struct PendingProviderSwitcherRebuild {
@@ -6,32 +7,25 @@ struct PendingProviderSwitcherRebuild {
     let provider: UsageProvider?
 }
 
-/// Skips the event-queue peek on run-loop passes where no event of the monitored kinds
-/// can possibly be pending. The menu-tracking run loop spins on every mouse move, and the
-/// session-wide event counters for keys and clicks are far cheaper to read than
-/// `NSApp.nextEvent` is to call, so gating on them removes the per-pass peek cost from
-/// hover-heavy menu interaction (mouse moves never advance these counters).
+/// Avoid running AppKit's event loop on every mouse move during menu tracking.
 @MainActor
 final class ProviderSwitcherEventPeekGate {
-    private let eventTypes: [CGEventType]
     private let counterProvider: (CGEventType) -> UInt32
-    private var lastCounters: [UInt32]?
+    private var lastCounters: (UInt32, UInt32, UInt32)?
     private var heldKeyCodes: Set<UInt16> = []
     private var emptyPeekBudget = 0
 
-    init(
-        eventTypes: [CGEventType],
-        counterProvider: @escaping (CGEventType) -> UInt32 = { type in
-            CGEventSource.counterForEventType(.combinedSessionState, eventType: type)
-        })
-    {
-        self.eventTypes = eventTypes
+    init(counterProvider: @escaping (CGEventType) -> UInt32 = {
+        CGEventSource.counterForEventType(.combinedSessionState, eventType: $0)
+    }) {
         self.counterProvider = counterProvider
     }
 
-    /// True when an event of a monitored kind may have been posted since the last check.
     func shouldPeek() -> Bool {
-        let counters = self.eventTypes.map(self.counterProvider)
+        let counters = (
+            self.counterProvider(.keyDown),
+            self.counterProvider(.keyUp),
+            self.counterProvider(.scrollWheel))
         let countersChanged = self.lastCounters.map { counters != $0 } ?? true
         self.lastCounters = counters
         if countersChanged {
@@ -42,10 +36,23 @@ final class ProviderSwitcherEventPeekGate {
         }
         // CoreGraphics does not count key autorepeat events. Keep peeking while a key is
         // held so repeated provider-navigation events are still handled.
-        if !self.heldKeyCodes.isEmpty {
-            return true
+        return !self.heldKeyCodes.isEmpty || self.emptyPeekBudget > 0
+    }
+
+    func processEvents(
+        hasQueuedKey: () -> Bool,
+        nextEvent: (_ dequeue: Bool) -> NSEvent?,
+        callback: (NSEvent) -> Bool)
+    {
+        guard self.shouldPeek() || hasQueuedKey() else { return }
+        var foundEvent = false
+        while let event = nextEvent(false) {
+            foundEvent = true
+            self.observe(event)
+            guard callback(event) else { return }
+            _ = nextEvent(true)
         }
-        return self.emptyPeekBudget > 0
+        self.observeQueueEmpty(afterFindingEvent: foundEvent)
     }
 
     func observe(_ event: NSEvent) {
@@ -91,7 +98,6 @@ final class ProviderSwitcherEventPeekGate {
 /// overrides), so the monitor never dequeues a click meant for AppKit.
 @MainActor
 final class ProviderSwitcherShortcutEventMonitor {
-    private let callback: @MainActor (NSEvent) -> Bool
     private let observer: CFRunLoopObserver
     private let trackingState = ProviderSwitcherMenuTrackingState()
     private var isActive = false
@@ -100,13 +106,23 @@ final class ProviderSwitcherShortcutEventMonitor {
     /// this mode while polling the event queue cannot dispatch menu-session work re-entrantly.
     private static let peekMode = RunLoop.Mode("com.steipete.codexbar.switcher-peek")
 
-    init(
-        events: NSEvent.EventTypeMask,
-        peekGate: ProviderSwitcherEventPeekGate = ProviderSwitcherEventPeekGate(
-            eventTypes: [.keyDown, .keyUp, .scrollWheel]),
-        callback: @escaping @MainActor (NSEvent) -> Bool)
-    {
-        self.callback = callback
+    /// A physical key can already be queued while the session counters still look idle (#5219).
+    /// Search without pumping the run loop or taking the event away from AppKit.
+    private static func hasQueuedKey() -> Bool {
+        FindSpecificEventInQueue(
+            GetMainEventQueue(),
+            { event, _ in
+                guard GetEventClass(event) == kEventClassKeyboard else { return false }
+                switch Int(GetEventKind(event)) {
+                case kEventRawKeyDown, kEventRawKeyRepeat, kEventRawKeyUp: return true
+                default: return false
+                }
+            },
+            nil) != nil
+    }
+
+    init(events: NSEvent.EventTypeMask, callback: @escaping @MainActor (NSEvent) -> Bool) {
+        let peekGate = ProviderSwitcherEventPeekGate()
         let trackingState = self.trackingState
 
         self.observer = CFRunLoopObserverCreateWithHandler(
@@ -117,30 +133,12 @@ final class ProviderSwitcherShortcutEventMonitor {
         { [events, peekGate, callback, trackingState] _, _ in
             MainActor.assumeIsolated {
                 guard trackingState.isTrackingActive else { return }
-                guard peekGate.shouldPeek() else { return }
-                var foundEvent = false
-                var blockedByUnhandledEvent = false
-                while let event = NSApp.nextEvent(
-                    matching: events,
-                    until: .distantPast,
-                    inMode: Self.peekMode,
-                    dequeue: false)
-                {
-                    foundEvent = true
-                    peekGate.observe(event)
-                    guard callback(event) else {
-                        blockedByUnhandledEvent = true
-                        break
-                    }
-                    _ = NSApp.nextEvent(
-                        matching: events,
-                        until: .distantPast,
-                        inMode: Self.peekMode,
-                        dequeue: true)
-                }
-                if !blockedByUnhandledEvent {
-                    peekGate.observeQueueEmpty(afterFindingEvent: foundEvent)
-                }
+                peekGate.processEvents(
+                    hasQueuedKey: Self.hasQueuedKey,
+                    nextEvent: { dequeue in
+                        NSApp.nextEvent(matching: events, until: .distantPast, inMode: Self.peekMode, dequeue: dequeue)
+                    },
+                    callback: callback)
             }
         }
     }
