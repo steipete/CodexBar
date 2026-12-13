@@ -93,6 +93,7 @@ public final class ProviderPluginApprovalStore: @unchecked Sendable {
 
     private let fileURL: URL
     private let lock = NSLock()
+    private var cached: (data: Data, payload: Payload)?
 
     public init(fileURL: URL = ProviderPluginApprovalStore.defaultURL) {
         self.fileURL = fileURL
@@ -118,10 +119,26 @@ public final class ProviderPluginApprovalStore: @unchecked Sendable {
         }
     }
 
+    #if DEBUG
+    private var decodeCount = 0
+    var decodeCountForTesting: Int {
+        self.lock.withLock { self.decodeCount }
+    }
+    #endif
+
     private func load() -> [String: ProviderPluginApprovalBinding] {
-        guard let data = try? Data(contentsOf: self.fileURL),
-              let payload = try? JSONDecoder().decode(Payload.self, from: data)
-        else { return [:] }
+        // Revocations can come from another process. Always read the file and compare exact bytes.
+        guard let data = try? Data(contentsOf: self.fileURL) else {
+            self.cached = nil
+            return [:]
+        }
+        if let cached, cached.data == data { return cached.payload.approvals }
+        self.cached = nil
+        #if DEBUG
+        self.decodeCount += 1
+        #endif
+        guard let payload = try? JSONDecoder().decode(Payload.self, from: data) else { return [:] }
+        if data.count <= 1024 * 1024 { self.cached = (data, payload) }
         return payload.approvals
     }
 
