@@ -70,11 +70,8 @@ extension UsageStore {
             return true
         }
         if error is ProviderBrowserSessionFailure { return false }
-        let message = transportError.localizedDescription
-            .trimmingCharacters(in: .whitespacesAndNewlines)
-            .lowercased()
-        return message == "cancelled" || message.contains("cancellationerror")
-            || message.contains("cancelled")
+        let message = transportError.localizedDescription.lowercased()
+        return message.contains("cancellationerror") || message.contains("cancelled")
     }
 
     nonisolated static func hasMatchingDeepSeekBalanceOwner(
@@ -192,9 +189,8 @@ extension UsageStore {
         -> (windowMinutes: Int, entry: PlanUtilizationHistoryEntry)?
     {
         let named = histories.filter { $0.name == name && !$0.entries.isEmpty }
-        let candidates = named.filter { $0.windowMinutes == preferredWindowMinutes }.isEmpty
-            ? named
-            : named.filter { $0.windowMinutes == preferredWindowMinutes }
+        let preferred = named.filter { $0.windowMinutes == preferredWindowMinutes }
+        let candidates = preferred.isEmpty ? named : preferred
         return candidates.compactMap { history in
             history.entries.last.map { (history.windowMinutes, $0) }
         }.max { lhs, rhs in

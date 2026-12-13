@@ -40,10 +40,10 @@ public enum ClaudeCredentialRouting: Sendable, Equatable {
     }
 
     private static func resolvePrimaryCredential(_ raw: String) -> Self? {
-        if let adminKey = self.normalizedAdminAPIKey(raw) {
+        if let adminKey = self.normalizedToken(raw, prefix: "sk-ant-admin") {
             return .adminAPIKey(adminKey)
         }
-        if let accessToken = self.normalizedOAuthToken(raw) {
+        if let accessToken = self.normalizedToken(raw, prefix: "sk-ant-oat") {
             return .oauth(accessToken: accessToken)
         }
         if let cookieHeader = self.normalizedWebCookie(raw) {
@@ -52,35 +52,15 @@ public enum ClaudeCredentialRouting: Sendable, Equatable {
         return nil
     }
 
-    private static func normalizedOAuthToken(_ raw: String?) -> String? {
-        guard let trimmed = self.cleaned(raw) else { return nil }
+    private static func normalizedToken(_ raw: String?, prefix: String) -> String? {
+        guard let trimmed = raw?.trimmingCharacters(in: .whitespacesAndNewlines), !trimmed.isEmpty else { return nil }
         let lower = trimmed.lowercased()
-        if lower.contains("cookie:") || trimmed.contains("=") {
-            return nil
-        }
+        guard !lower.contains("cookie:"), !trimmed.contains("=") else { return nil }
         if lower.hasPrefix("bearer ") {
-            let bearerTrimmed = trimmed.dropFirst("bearer ".count)
-                .trimmingCharacters(in: .whitespacesAndNewlines)
-            guard !bearerTrimmed.isEmpty else { return nil }
-            let lowerBearerTrimmed = bearerTrimmed.lowercased()
-            return lowerBearerTrimmed.hasPrefix("sk-ant-oat") ? bearerTrimmed : nil
+            let token = trimmed.dropFirst("bearer ".count).trimmingCharacters(in: .whitespacesAndNewlines)
+            return token.lowercased().hasPrefix(prefix) ? token : nil
         }
-        return lower.hasPrefix("sk-ant-oat") ? trimmed : nil
-    }
-
-    private static func normalizedAdminAPIKey(_ raw: String?) -> String? {
-        guard let trimmed = self.cleaned(raw) else { return nil }
-        let lower = trimmed.lowercased()
-        if lower.contains("cookie:") || trimmed.contains("=") {
-            return nil
-        }
-        if lower.hasPrefix("bearer ") {
-            let bearerTrimmed = trimmed.dropFirst("bearer ".count)
-                .trimmingCharacters(in: .whitespacesAndNewlines)
-            guard !bearerTrimmed.isEmpty else { return nil }
-            return bearerTrimmed.lowercased().hasPrefix("sk-ant-admin") ? bearerTrimmed : nil
-        }
-        return lower.hasPrefix("sk-ant-admin") ? trimmed : nil
+        return lower.hasPrefix(prefix) ? trimmed : nil
     }
 
     private static func normalizedWebCookie(_ raw: String?) -> String? {
@@ -89,14 +69,5 @@ public enum ClaudeCredentialRouting: Sendable, Equatable {
             return normalized
         }
         return "sessionKey=\(normalized)"
-    }
-
-    private static func cleaned(_ raw: String?) -> String? {
-        guard let trimmed = raw?.trimmingCharacters(in: .whitespacesAndNewlines),
-              !trimmed.isEmpty
-        else {
-            return nil
-        }
-        return trimmed
     }
 }

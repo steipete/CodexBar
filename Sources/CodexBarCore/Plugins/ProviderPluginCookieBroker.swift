@@ -249,7 +249,7 @@ final class ProviderPluginCookieBroker: @unchecked Sendable {
 
     private func importCandidates<Candidate>(_ operation: () throws -> [Candidate]?) throws -> [Candidate]? {
         #if os(macOS)
-        return try BrowserCookieAccessGate.withAccessFailureObserver {
+        try BrowserCookieAccessGate.withAccessFailureObserver {
             self.recordAccessFailure(for: $0, profileDenied: $1)
         } operation: {
             do {
@@ -261,7 +261,7 @@ final class ProviderPluginCookieBroker: @unchecked Sendable {
             }
         }
         #else
-        return try operation()
+        try operation()
         #endif
     }
 
@@ -380,10 +380,8 @@ final class ProviderPluginCookieBroker: @unchecked Sendable {
                 self.imported[domain] = candidates
                 if candidates.isEmpty { continue }
             }
-            var candidates = self.imported[domain] ?? []
-            let candidate = candidates.removeFirst()
-            self.imported[domain] = candidates
-            guard let header = CookieHeaderNormalizer.normalize(candidate.header),
+            guard let candidate = self.imported[domain]?.removeFirst(),
+                  let header = CookieHeaderNormalizer.normalize(candidate.header),
                   self.seen[domain, default: []].insert(header).inserted else { continue }
             // Cache dates round to whole seconds. Keep the issued identity even if persistence fails.
             let entry = CookieHeaderCache.Entry(

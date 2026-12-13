@@ -17,12 +17,8 @@ extension UsageStore {
 
     func scheduleTokenRefresh() {
         guard self.tokenRefreshSequenceTask == nil, !self.hasForcedRefreshEnrichmentInFlight else { return }
-        if self.startPendingForcedTokenRefreshIfPossible() {
-            return
-        }
-        if self.startPendingTokenRefreshRetryIfPossible() {
-            return
-        }
+        guard !self.startPendingForcedTokenRefreshIfPossible(), !self.startPendingTokenRefreshRetryIfPossible()
+        else { return }
         self.startTokenRefreshSequence(force: false, scope: .all)
     }
 
@@ -143,9 +139,7 @@ extension UsageStore {
         self.tokenRefreshSequenceToken = nil
         self.tokenRefreshSequenceProvider = nil
         self.tokenRefreshSequenceIsForcedAllPass = false
-        if self.startPendingForcedTokenRefreshIfPossible() {
-            return
-        }
+        guard !self.startPendingForcedTokenRefreshIfPossible() else { return }
         self.startPendingTokenRefreshRetryIfPossible()
     }
 
@@ -189,7 +183,6 @@ extension UsageStore {
     }
 
     private func refreshTokenUsageSequence(providers: [ProviderInstanceID], force: Bool) async {
-        defer { self.tokenRefreshSequenceProvider = nil }
         for instanceID in providers {
             if Task.isCancelled {
                 break

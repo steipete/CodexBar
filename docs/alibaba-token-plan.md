@@ -84,7 +84,7 @@ replace the pasted header with one from a fresh quota request.
   console and parses the credit pool without probing Personal endpoints.
 - Personal/Solo variants fetch `usage`, `subscription`, and `quota-config` from the rolling-window API. International
   uses `bailian-singapore-cs.alibabacloud.com`; mainland uses `bailian-cs.console.aliyun.com`.
-- Refreshes reuse one HTTP connection pool, keeping dashboard and quota cookie routing and redirect diagnostics separate for each fetch.
+- Refreshes reuse one base HTTP session; an explicit network proxy uses routed sessions. Dashboard and quota cookie routing and redirect diagnostics stay separate for each fetch.
 - Browser cookies are rebuilt independently for the dashboard and quota hosts. Personal/Solo requests use the
   quota-host cookie header. The dashboard `sec_token` is resolved best-effort and appended when available
   (some accounts get `BailianGateway.Workspace.NotAuthorised` without it); requests still proceed without it.
