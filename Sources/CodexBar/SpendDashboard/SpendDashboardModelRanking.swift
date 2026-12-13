@@ -53,11 +53,11 @@ struct SpendModelRanking: Equatable {
     }
 
     static func make(_ models: [SpendDashboardModel.ModelRow]) -> SpendModelRanking? {
-        guard !models.isEmpty else { return nil }
+        guard let first = models.first else { return nil }
         if let ranking = rank(models, basis: .cost, value: { $0.totalCost }) {
             return ranking
         }
-        if Set(models.map(\.provider)).count == 1,
+        if models.allSatisfy({ $0.provider == first.provider }),
            let ranking = Self.rank(models, basis: .tokens, value: { $0.totalTokens.map(Double.init) })
         {
             return ranking
@@ -70,18 +70,13 @@ struct SpendModelRanking: Equatable {
         basis: Basis,
         value: (SpendDashboardModel.ModelRow) -> Double?) -> SpendModelRanking?
     {
-        let values = models.map { value($0).flatMap { $0.isFinite && $0 >= 0 ? $0 : nil } }
-        guard !values.contains(where: { $0 == nil }) else { return nil }
-        let total = values.reduce(0) { $0 + ($1 ?? 0) }
+        let values = models.compactMap(value)
+        guard values.count == models.count, values.allSatisfy({ $0.isFinite && $0 >= 0 }) else { return nil }
+        let total = values.reduce(0, +)
         guard total > 0, total.isFinite else { return nil }
         let rows = zip(models, values).map { model, value in
-            Row(model: model, value: value ?? 0, share: (value ?? 0) / total)
-        }
-        .enumerated()
-        .sorted { lhs, rhs in
-            lhs.element.value == rhs.element.value ? lhs.offset < rhs.offset : lhs.element.value > rhs.element.value
-        }
-        .map(\.element)
+            Row(model: model, value: value, share: value / total)
+        }.sorted { $0.value > $1.value }
         return SpendModelRanking(basis: basis, rows: rows)
     }
 }
