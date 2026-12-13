@@ -32,7 +32,7 @@ final class CodexAccountPromotionTestContainer {
         self.widgetSnapshotURL = self.rootURL.appendingPathComponent("widget-snapshot.json", isDirectory: false)
         self.baseEnvironment = ["CODEX_HOME": self.liveHomeURL.path]
         self.fileStore = FileManagedCodexAccountStore(fileURL: self.managedStoreURL, fileManager: .default)
-        self.homeFactory = ManagedCodexHomeFactory(root: self.managedHomesURL, fileManager: .default)
+        self.homeFactory = ManagedCodexHomeFactory(root: self.managedHomesURL)
         self.identityReader = DefaultManagedCodexIdentityReader()
         self.workspaceResolver = StubManagedCodexWorkspaceResolver(identities: workspaceIdentities)
 

@@ -224,8 +224,6 @@ extension UsageStore {
                     } else {
                         stalledCacheIdentities.insert(account.cacheIdentity)
                     }
-                } else {
-                    stalledCacheIdentities.remove(account.cacheIdentity)
                 }
 
                 guard self.spendDashboardCodexCostCatchUpContextIsCurrent(context) else { return }

@@ -27,14 +27,14 @@ struct CodexOAuthResetCreditFetchTests {
             throw CodexOAuthFetchError.serverError(500, nil)
         }
 
-        let appResult = try await CodexOAuthFetchStrategy._fetchResetCreditsForTesting(
+        let appResult = try await CodexOAuthFetchStrategy.fetchResetCreditsIfRequested(
             context: Self.context(runtime: .app),
             credentials: credentials,
             fetcher: fetcher)
         #expect(appResult == nil)
         #expect(await recorder.requestCount() == 1)
 
-        let cliResult = try await CodexOAuthFetchStrategy._fetchResetCreditsForTesting(
+        let cliResult = try await CodexOAuthFetchStrategy.fetchResetCreditsIfRequested(
             context: Self.context(runtime: .cli),
             credentials: credentials,
             fetcher: fetcher)
@@ -47,7 +47,7 @@ struct CodexOAuthResetCreditFetchTests {
         let recorder = CodexOAuthResetCreditFetchRecorder()
 
         await #expect(throws: CancellationError.self) {
-            _ = try await CodexOAuthFetchStrategy._fetchResetCreditsForTesting(
+            _ = try await CodexOAuthFetchStrategy.fetchResetCreditsIfRequested(
                 context: Self.context(runtime: .cli),
                 credentials: Self.credentials(),
                 fetcher: { _ in
@@ -112,9 +112,9 @@ struct CodexOAuthResetCreditFetchTests {
         let cliNoCreditsContext = Self.context(runtime: .cli, includeCredits: false, includeOptionalUsage: true)
         let cliCreditsContext = Self.context(runtime: .cli, includeCredits: true, includeOptionalUsage: false)
 
-        #expect(CodexOAuthFetchStrategy._shouldFetchResetCreditsForTesting(appContext))
-        #expect(CodexOAuthFetchStrategy._shouldFetchResetCreditsForTesting(cliNoCreditsContext) == false)
-        #expect(CodexOAuthFetchStrategy._shouldFetchResetCreditsForTesting(cliCreditsContext))
+        #expect(CodexOAuthFetchStrategy.shouldFetchResetCredits(appContext))
+        #expect(CodexOAuthFetchStrategy.shouldFetchResetCredits(cliNoCreditsContext) == false)
+        #expect(CodexOAuthFetchStrategy.shouldFetchResetCredits(cliCreditsContext))
     }
 
     private static func context(

@@ -17,10 +17,7 @@ extension UsageStore {
     }
 
     func handleCodexResetCreditNotifications(snapshot: UsageSnapshot) {
-        guard let resetCredits = snapshot.codexResetCredits
-        else {
-            return
-        }
+        guard let resetCredits = snapshot.codexResetCredits else { return }
         CodexResetCreditExpiryNotifier(userDefaults: self.settings.userDefaults) { [weak self] prefix, title, body in
             AppNotifications.shared.post(
                 idPrefix: prefix,
@@ -84,10 +81,7 @@ extension UsageStore {
         !result.codexMonthlyLimitEnrichmentFailed
             && result.strategyID == "codex.oauth"
             && result.credits == nil
-            && result.usage.primary == nil
-            && result.usage.secondary == nil
-            && result.usage.tertiary == nil
-            && (result.usage.extraRateWindows?.isEmpty ?? true)
+            && !result.usage.hasRateLimitWindows
     }
 
     nonisolated static func fetchCodexResetCredits(
@@ -108,11 +102,11 @@ extension UsageStore {
             })
     }
 
-    private nonisolated static func fetchCodexResetCredits(
+    nonisolated static func fetchCodexResetCredits(
         credentials: CodexOAuthCredentials,
-        env: [String: String],
+        env: [String: String] = [:],
         workspaceAccountID: String? = nil,
-        request: @escaping @Sendable (String, String?, [String: String]) async throws
+        request: @Sendable (String, String?, [String: String]) async throws
             -> CodexRateLimitResetCreditsSnapshot?) async throws -> CodexRateLimitResetCreditsSnapshot?
     {
         try Task.checkCancellation()
@@ -120,20 +114,6 @@ extension UsageStore {
         // CLI/web winners with stale credentials simply skip this best-effort GET.
         guard !credentials.needsRefresh else { return nil }
         return try await request(credentials.accessToken, workspaceAccountID ?? credentials.accountId, env)
-    }
-
-    nonisolated static func _fetchCodexResetCreditsForTesting(
-        credentials: CodexOAuthCredentials,
-        env: [String: String] = [:],
-        workspaceAccountID: String? = nil,
-        request: @escaping @Sendable (String, String?, [String: String]) async throws
-            -> CodexRateLimitResetCreditsSnapshot?) async throws -> CodexRateLimitResetCreditsSnapshot?
-    {
-        try await self.fetchCodexResetCredits(
-            credentials: credentials,
-            env: env,
-            workspaceAccountID: workspaceAccountID,
-            request: request)
     }
 }
 

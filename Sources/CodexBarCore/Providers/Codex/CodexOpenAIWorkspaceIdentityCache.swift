@@ -6,14 +6,6 @@ public struct CodexOpenAIWorkspaceIdentityCache: @unchecked Sendable {
     private struct Payload: Codable {
         let version: Int
         var labelsByWorkspaceAccountID: [String: String]
-
-        init(
-            version: Int = CodexOpenAIWorkspaceIdentityCache.currentVersion,
-            labelsByWorkspaceAccountID: [String: String])
-        {
-            self.version = version
-            self.labelsByWorkspaceAccountID = labelsByWorkspaceAccountID
-        }
     }
 
     #if DEBUG
@@ -39,10 +31,7 @@ public struct CodexOpenAIWorkspaceIdentityCache: @unchecked Sendable {
     }
 
     public func store(_ identity: CodexOpenAIWorkspaceIdentity) throws {
-        guard let workspaceLabel = CodexOpenAIWorkspaceIdentity.normalizeWorkspaceLabel(identity.workspaceLabel) else {
-            return
-        }
-
+        guard let workspaceLabel = identity.workspaceLabel else { return }
         var payload = self.loadPayload()
         payload.labelsByWorkspaceAccountID[identity.workspaceAccountID] = workspaceLabel
 
@@ -63,7 +52,7 @@ public struct CodexOpenAIWorkspaceIdentityCache: @unchecked Sendable {
               let payload = try? JSONDecoder().decode(Payload.self, from: data),
               payload.version == Self.currentVersion
         else {
-            return Payload(labelsByWorkspaceAccountID: [:])
+            return Payload(version: Self.currentVersion, labelsByWorkspaceAccountID: [:])
         }
 
         return payload

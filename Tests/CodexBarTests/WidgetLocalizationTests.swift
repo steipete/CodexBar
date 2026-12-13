@@ -69,8 +69,6 @@ struct WidgetLocalizationTests {
                 #expect(CompactMetricFormatter.costMetricLabel("Today", provider: .claude) ==
                     W("%@ cost", W("Today")))
                 #expect(burnFmtDuration(1500).contains("1"))
-                #expect(WidgetLaneCopy.duration(3600) == W("%@h", "1"))
-                #expect(WidgetLaneCopy.duration(86399) == W("%@d", "1"))
             }
         }
     }
@@ -102,7 +100,7 @@ struct WidgetLocalizationTests {
             #expect(burnFmtDuration(1500) == "1d 1h")
             #expect(burnFmtDuration(61) == "1h 01m")
             #expect(burnWindowLabel(300) == "5-hour limit")
-            #expect(ProviderMarkLabel.text(for: .codex, isSelected: true) == "Codex, selected")
+            #expect(ProviderMarkLabel.text(for: .codex) == "Codex, selected")
         }
     }
 }

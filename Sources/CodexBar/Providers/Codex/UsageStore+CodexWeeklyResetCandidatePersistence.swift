@@ -39,23 +39,13 @@ extension UsageStore {
             guard existing.weeklyResetCandidate != nil || candidate != nil else {
                 return Self.recordCodexWeeklyResetPersistenceDecision(.noCandidateChange)
             }
-            records[index] = CodexAccountUsageSnapshot(
-                account: existing.account,
-                snapshot: existing.snapshot,
-                error: existing.error,
-                sourceLabel: existing.sourceLabel,
-                credits: existing.credits,
-                weeklyResetCandidate: candidate)
+            records[index].weeklyResetCandidate = candidate
         } else {
             guard let candidate, let previousSnapshot else {
                 return Self.recordCodexWeeklyResetPersistenceDecision(.missingCandidateOrBaseline)
             }
-            let identity = previousSnapshot.identity(for: .codex)
-            let relabeled = previousSnapshot.withIdentity(ProviderIdentitySnapshot(
-                providerID: .codex,
-                accountEmail: account.email,
-                accountOrganization: identity?.accountOrganization,
-                loginMethod: identity?.loginMethod ?? account.workspaceLabel))
+            let relabeled = Self.codexVisibleAccountSnapshotRelabeledForCurrentProjection(
+                previousSnapshot, account: account)
             records.append(CodexAccountUsageSnapshot(
                 account: account,
                 snapshot: relabeled,

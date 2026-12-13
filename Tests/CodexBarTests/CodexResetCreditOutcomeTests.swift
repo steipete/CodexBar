@@ -7,7 +7,7 @@ struct CodexResetCreditOutcomeTests {
     @Test
     func `supplemental inventory skips stale credentials without issuing a request`() async throws {
         let recorder = ResetCreditRequestRecorder()
-        let result = try await UsageStore._fetchCodexResetCreditsForTesting(
+        let result = try await UsageStore.fetchCodexResetCredits(
             credentials: Self.credentials(lastRefresh: .distantPast),
             request: { accessToken, accountID, environment in
                 await recorder.record(accessToken: accessToken, accountID: accountID, environment: environment)
@@ -23,7 +23,7 @@ struct CodexResetCreditOutcomeTests {
         let recorder = ResetCreditRequestRecorder()
         let now = Date()
         let expected = Self.resetSnapshot(id: "fresh", now: now)
-        let result = try await UsageStore._fetchCodexResetCreditsForTesting(
+        let result = try await UsageStore.fetchCodexResetCredits(
             credentials: Self.credentials(lastRefresh: now),
             env: ["CODEX_HOME": "/tmp/account-a"],
             request: { accessToken, accountID, environment in
@@ -41,7 +41,7 @@ struct CodexResetCreditOutcomeTests {
     @Test
     func `supplemental inventory uses the selected managed workspace identity`() async throws {
         let recorder = ResetCreditRequestRecorder()
-        let result = try await UsageStore._fetchCodexResetCreditsForTesting(
+        let result = try await UsageStore.fetchCodexResetCredits(
             credentials: Self.credentials(lastRefresh: Date()),
             env: ["CODEX_HOME": "/tmp/account-a"],
             workspaceAccountID: "workspace-team",
