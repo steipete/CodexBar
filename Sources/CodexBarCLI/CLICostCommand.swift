@@ -274,9 +274,7 @@ extension CodexBarCLI {
                 calendar: calendar,
                 useColor: useColor))
         }
-        lines.append(snapshot.isFromTokscaleCache
-            ? "From the local Tokscale cache. API-rate estimates may differ from your invoice."
-            : Self.costEstimateHint(provider: provider))
+        lines.append(Self.costEstimateHint(provider: provider, snapshot: snapshot))
         return lines.compactMap(\.self).joined(separator: "\n")
     }
 
@@ -499,7 +497,7 @@ extension CodexBarCLI {
         var lines = [header, "Projects (\(historyLabel)):"]
         guard !snapshot.projects.isEmpty else {
             lines.append("—")
-            lines.append(Self.costEstimateHint(provider: provider))
+            lines.append(Self.costEstimateHint(provider: provider, snapshot: snapshot))
             return lines.joined(separator: "\n")
         }
         for project in snapshot.projects {
@@ -525,7 +523,7 @@ extension CodexBarCLI {
                 }
             }
         }
-        lines.append(Self.costEstimateHint(provider: provider))
+        lines.append(Self.costEstimateHint(provider: provider, snapshot: snapshot))
         return lines.joined(separator: "\n")
     }
 
@@ -544,7 +542,7 @@ extension CodexBarCLI {
             if !historyIncomplete {
                 lines.append("—")
             }
-            lines.append(Self.costEstimateHint(provider: provider))
+            lines.append(Self.costEstimateHint(provider: provider, snapshot: snapshot))
             return lines.joined(separator: "\n")
         }
         for session in snapshot.sessions {
@@ -561,7 +559,7 @@ extension CodexBarCLI {
             let modelLabel = Self.sessionModelLabel(session.modelBreakdowns.map(\.modelName))
             lines.append("\(modelLabel) · \(Self.sessionTimestampString(session.lastActivity))")
         }
-        lines.append(Self.costEstimateHint(provider: provider))
+        lines.append(Self.costEstimateHint(provider: provider, snapshot: snapshot))
         return lines.joined(separator: "\n")
     }
 
@@ -591,8 +589,11 @@ extension CodexBarCLI {
         return formatter.string(from: date)
     }
 
-    private static func costEstimateHint(provider: UsageProvider) -> String {
-        provider == .codex
+    private static func costEstimateHint(provider: UsageProvider, snapshot: CostUsageTokenSnapshot) -> String {
+        if snapshot.isFromTokscaleCache {
+            return "From the local Tokscale cache. API-rate estimates may differ from your invoice."
+        }
+        return provider == .codex
             ? "Not a subscription bill or plan value · local usage × public API prices"
             : UsageFormatter.costEstimateHint(provider: provider)
     }
