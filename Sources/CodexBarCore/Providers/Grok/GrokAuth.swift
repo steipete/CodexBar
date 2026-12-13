@@ -158,7 +158,7 @@ public enum GrokCredentialsStore {
             guard let key = entry["key"] as? String, !key.isEmpty else { continue }
             if scope.hasPrefix(self.oidcScopePrefix) {
                 oidcCandidate = entry
-            } else if scope == self.legacySessionScope || scope.contains("/sign-in") {
+            } else if scope.contains("/sign-in") {
                 legacyCandidate = entry
             }
         }

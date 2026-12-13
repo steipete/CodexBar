@@ -63,23 +63,20 @@ extension AntigravityStatusProbe {
     }
 
     private static func quotaSummaryGroup(from payload: QuotaSummaryGroupPayload) -> AntigravityQuotaSummaryGroup? {
-        let displayName = (payload.displayName ?? payload.name)?.trimmingCharacters(in: .whitespacesAndNewlines)
         let buckets = (payload.buckets ?? []).compactMap(self.quotaSummaryBucket(from:))
         guard !buckets.isEmpty else { return nil }
         return AntigravityQuotaSummaryGroup(
-            displayName: self.nonEmpty(displayName) ?? "Quota",
+            displayName: self.nonEmpty(payload.displayName ?? payload.name) ?? "Quota",
             description: payload.description,
             buckets: buckets)
     }
 
     private static func quotaSummaryBucket(from payload: QuotaSummaryBucketPayload) -> AntigravityQuotaSummaryBucket? {
-        let bucketId = (payload.bucketId ?? payload.id)?.trimmingCharacters(in: .whitespacesAndNewlines)
-        let displayName = (payload.displayName ?? payload.name)?.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard let resolvedBucketId = bucketId, !resolvedBucketId.isEmpty else { return nil }
+        guard let bucketId = self.nonEmpty(payload.bucketId ?? payload.id) else { return nil }
         let resetTime = payload.resetTime.flatMap { Self.parseDate($0) }
         return AntigravityQuotaSummaryBucket(
-            bucketId: resolvedBucketId,
-            displayName: self.nonEmpty(displayName) ?? resolvedBucketId,
+            bucketId: bucketId,
+            displayName: self.nonEmpty(payload.displayName ?? payload.name) ?? bucketId,
             remainingFraction: payload.remainingFraction ?? payload.remaining?.remainingFraction,
             resetTime: resetTime,
             resetDescription: payload.description,
@@ -88,8 +85,8 @@ extension AntigravityStatusProbe {
     }
 
     private static func nonEmpty(_ value: String?) -> String? {
-        guard let value, !value.isEmpty else { return nil }
-        return value
+        guard let value = value?.trimmingCharacters(in: .whitespacesAndNewlines) else { return nil }
+        return value.isEmpty ? nil : value
     }
 }
 
@@ -111,7 +108,7 @@ struct AntigravityQuotaSummaryResponse: Decodable {
     private let groups: [QuotaSummaryGroupPayload]?
 
     func snapshot() throws -> AntigravityStatusSnapshot {
-        if let invalid = AntigravityStatusProbe.invalidCode(self.code) {
+        if let invalid = self.code?.failure {
             throw AntigravityStatusProbeError.apiError(invalid)
         }
         let root = self.groups.map { QuotaSummaryPayload(description: self.description, groups: $0) }
