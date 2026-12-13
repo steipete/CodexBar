@@ -121,29 +121,26 @@ public enum AntigravityProviderDescriptor {
     private static let compactFallbackPrefix = "antigravity-compact-fallback-"
 
     private static func semanticWindows(snapshot: UsageSnapshot) -> ProviderSemanticWindows {
-        let rows = (snapshot.extraRateWindows ?? []).filter { $0.id.hasPrefix(self.quotaSummaryPrefix) }
-        guard !rows.isEmpty else {
-            return ProviderUsagePresentation.standardSemanticWindows(snapshot: snapshot)
-        }
-        // Family representatives can use different cadences; unavailable summary lanes must stay unavailable.
-        let known = rows.filter(\.usageKnown)
-        return ProviderSemanticWindows(
-            session: self.mostConstrained(windows: known, minutes: 300),
-            weekly: self.mostConstrained(windows: known, minutes: 7 * 24 * 60))
+        self.summaryWindows(snapshot: snapshot) ?? ProviderUsagePresentation.standardSemanticWindows(snapshot: snapshot)
     }
 
     private static func iconWindows(context: ProviderIconWindowContext) -> ProviderUsageWindowPair {
-        let windows = (context.snapshot.extraRateWindows ?? [])
-            .filter { $0.usageKnown && $0.id.hasPrefix(self.quotaSummaryPrefix) }
-        guard !windows.isEmpty else { return ProviderUsageWindowPair(primary: nil, secondary: nil) }
-        return ProviderUsageWindowPair(
-            primary: self.mostConstrained(windows: windows, minutes: 300),
-            secondary: self.mostConstrained(windows: windows, minutes: 7 * 24 * 60))
+        let windows = self.summaryWindows(snapshot: context.snapshot)
+        return ProviderUsageWindowPair(primary: windows?.session, secondary: windows?.weekly)
+    }
+
+    private static func summaryWindows(snapshot: UsageSnapshot) -> ProviderSemanticWindows? {
+        let rows = (snapshot.extraRateWindows ?? []).filter { $0.id.hasPrefix(self.quotaSummaryPrefix) }
+        guard !rows.isEmpty else { return nil }
+        // Family representatives can use different cadences; unavailable summary lanes must stay unavailable.
+        return ProviderSemanticWindows(
+            session: self.mostConstrained(windows: rows, minutes: 300),
+            weekly: self.mostConstrained(windows: rows, minutes: 7 * 24 * 60))
     }
 
     private static func mostConstrained(windows: [NamedRateWindow], minutes: Int) -> RateWindow? {
-        windows
-            .filter { $0.window.windowMinutes == minutes }
+        windows.lazy
+            .filter { $0.usageKnown && $0.window.windowMinutes == minutes }
             .max { lhs, rhs in
                 if lhs.window.usedPercent != rhs.window.usedPercent {
                     return lhs.window.usedPercent < rhs.window.usedPercent
@@ -338,7 +335,6 @@ struct AntigravityCLIUsageFetchStrategy: ProviderFetchStrategy {
         environment: [String: String],
         directory: URL? = nil,
         timeout: TimeInterval = 3,
-        maxOutputBytes: Int = 4096,
         versionCache: AgyVersionCache = .shared) async throws -> (UInt, UInt, UInt)?
     {
         try await versionCache.resolve(binary: binary) {
@@ -347,7 +343,7 @@ struct AntigravityCLIUsageFetchStrategy: ProviderFetchStrategy {
                 arguments: ["--version"],
                 environment: Self.childEnvironment(environment),
                 timeout: timeout,
-                maxOutputBytes: maxOutputBytes,
+                maxOutputBytes: 4096,
                 standardInput: FileHandle.nullDevice,
                 currentDirectoryURL: directory,
                 reapDescendants: true,
@@ -381,18 +377,18 @@ struct AntigravityOfflineFetchStrategy: ProviderFetchStrategy {
     let kind: ProviderFetchKind = .localProbe
 
     func isAvailable(_ context: ProviderFetchContext) async -> Bool {
-        // Cheap file existence check; no SQLite open.
+        self.conversationCount(context) > 0
+    }
+
+    private func conversationCount(_ context: ProviderFetchContext) -> Int {
         let homeURL = context.env["HOME"]
             .flatMap { $0.isEmpty ? nil : URL(fileURLWithPath: $0, isDirectory: true) }
             ?? FileManager.default.homeDirectoryForCurrentUser
-        return AntigravityOfflineStore.hasOfflineData(home: homeURL, env: context.env)
+        return AntigravityOfflineStore.countConversations(home: homeURL, env: context.env)
     }
 
     func fetch(_ context: ProviderFetchContext) async throws -> ProviderFetchResult {
-        let homeURL = context.env["HOME"]
-            .flatMap { $0.isEmpty ? nil : URL(fileURLWithPath: $0, isDirectory: true) }
-            ?? FileManager.default.homeDirectoryForCurrentUser
-        let count = AntigravityOfflineStore.countConversations(home: homeURL, env: context.env)
+        let count = self.conversationCount(context)
         guard count > 0 else {
             throw AntigravityStatusProbeError.notRunning
         }
@@ -456,10 +452,5 @@ struct AntigravityOfflineFetchStrategy: ProviderFetchStrategy {
         default:
             return "check Diagnostics for per-source details"
         }
-    }
-
-    func shouldFallback(on _: Error, context _: ProviderFetchContext) -> Bool {
-        // Offline is terminal; no further fallback.
-        false
     }
 }
