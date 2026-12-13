@@ -18,12 +18,12 @@ extension StatusItemController {
                 view.applySize(width: width, height: PersistentRefreshRowMetrics.defaults.rowHeight)
                 continue
             }
-            guard let view = item.view, let measuring = view as? any MenuCardMeasuring else { continue }
-            guard abs(view.frame.width - width) > 0.5 else { continue }
+            guard let view = item.view, let measuring = view as? any MenuCardMeasuring,
+                  abs(view.frame.width - width) > 0.5 else { continue }
             let id = item.representedObject as? String ?? "menuCard"
             let scope = self.menuProvider(for: menu)?.rawValue ?? id
             let height = self.cachedMenuCardHeight(for: id, scope: scope, width: width) {
-                self.menuCardHeight(for: view, width: width)
+                self.menuCardHeight(for: measuring, width: width)
             }
             measuring.applyMeasuredSize(width: width, height: height)
         }
@@ -100,49 +100,28 @@ extension StatusItemController {
             self.menuCardHeight(for: hosting, width: width)
         }
         hosting.applyMeasuredSize(width: width, height: height)
-        let item = self.makeMenuCardNSMenuItem(
-            hosting: hosting,
-            id: id,
-            submenu: submenu,
-            isEnabled: allowsMenuHighlight || containsInteractiveControls)
-        actionTarget.item = item
-        return item
-    }
-
-    /// Wraps a measured hosting view in the `NSMenuItem` the menu installs, wiring submenu routing.
-    private func makeMenuCardNSMenuItem(
-        hosting: NSView,
-        id: String,
-        submenu: NSMenu?,
-        isEnabled: Bool) -> NSMenuItem
-    {
         let item = MenuCardMenuItem()
         // NSMenuItem()'s default title is the literal string "NSMenuItem"; Tahoe's
         // NSMenu paints that fallback title for frames where a row's view is
         // detached mid-mutation. Keep the fallback render blank instead.
         item.title = ""
         item.view = hosting
-        item.isEnabled = isEnabled
+        item.isEnabled = allowsMenuHighlight || containsInteractiveControls
         item.representedObject = id
         item.submenu = submenu
         if submenu != nil {
             item.target = self
             item.action = #selector(self.menuCardNoOp(_:))
         }
+        actionTarget.item = item
         return item
     }
 
-    private func menuCardHeight(for view: NSView, width: CGFloat) -> CGFloat {
+    private func menuCardHeight(for view: any MenuCardMeasuring, width: CGFloat) -> CGFloat {
         let basePadding: CGFloat = 6
         let descenderSafety: CGFloat = 1
 
-        if let measured = view as? MenuCardMeasuring {
-            return max(1, ceil(measured.measuredHeight(width: width) + basePadding + descenderSafety))
-        }
-
-        view.frame = NSRect(origin: .zero, size: NSSize(width: width, height: 1))
-        let fitted = view.fittingSize
-        return max(1, ceil(fitted.height + basePadding + descenderSafety))
+        return max(1, ceil(view.measuredHeight(width: width) + basePadding + descenderSafety))
     }
 }
 
