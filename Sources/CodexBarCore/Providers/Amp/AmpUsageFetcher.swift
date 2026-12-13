@@ -355,6 +355,10 @@ public struct AmpUsageFetcher: Sendable {
                 return
             }
 
+            guard ProviderNetworkProxy.allowsRedirect(from: response.url, to: request.url) else {
+                completionHandler(nil)
+                return
+            }
             var updated = request
             if AmpUsageFetcher.shouldAttachCookie(to: request.url), !self.cookieHeader.isEmpty {
                 updated.setValue(self.cookieHeader, forHTTPHeaderField: "Cookie")

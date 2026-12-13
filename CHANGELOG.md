@@ -1,5 +1,7 @@
 # Changelog
 
+## 0.87.1 — Unreleased
+
 ## 0.87.0 — 2026-12-12
 
 **Highlights:** Antigravity quota now comes from Google's documented `agy usage --json` CLI instead of CodexBar signing in on its own. Track four providers in one menu bar icon, see GPT-6.3 Astra costs, and read Mistral allowances without browser cookies. Plugins, Codex cost history, and Agent Sessions use far less memory, CPU, and disk, and standalone macOS CLI downloads are now signed and notarized.

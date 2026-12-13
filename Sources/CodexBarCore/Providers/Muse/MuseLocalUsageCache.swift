@@ -12,35 +12,21 @@ import Musl
 /// Completed files retain their events with device/inode identity and precise modification/change
 /// timestamps. Root and timezone changes require a fresh scan; numeric totals never imply pricing.
 struct MuseLocalUsageCache: Codable {
-    struct DayTotals: Codable, Equatable {
-        var inputTokens: Int
-        var outputTokens: Int
-        var cacheReadTokens: Int
-        var cacheWriteTokens: Int
-        var reasoningTokens: Int
-        var totalTokens: Int
-        var requestCount: Int
-        var models: [String: Int]
+    struct DayTotals {
+        var inputTokens = 0
+        var outputTokens = 0
+        var cacheReadTokens = 0
+        var cacheWriteTokens = 0
+        var reasoningTokens = 0
+        var totalTokens = 0
+        var requestCount = 0
+        var models: [String: ModelTotals] = [:]
+    }
 
-        init(
-            inputTokens: Int = 0,
-            outputTokens: Int = 0,
-            cacheReadTokens: Int = 0,
-            cacheWriteTokens: Int = 0,
-            reasoningTokens: Int = 0,
-            totalTokens: Int = 0,
-            requestCount: Int = 0,
-            models: [String: Int] = [:])
-        {
-            self.inputTokens = inputTokens
-            self.outputTokens = outputTokens
-            self.cacheReadTokens = cacheReadTokens
-            self.cacheWriteTokens = cacheWriteTokens
-            self.reasoningTokens = reasoningTokens
-            self.totalTokens = totalTokens
-            self.requestCount = requestCount
-            self.models = models
-        }
+    struct ModelTotals {
+        var totalTokens = 0
+        var estimatedRequests = 0
+        var costUSD: Double?
     }
 
     /// One recorded turn, kept per event rather than pre-aggregated per file.

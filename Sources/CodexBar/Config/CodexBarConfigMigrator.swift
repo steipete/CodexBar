@@ -32,10 +32,12 @@ struct CodexBarConfigMigrator {
         configStore: CodexBarConfigStore,
         userDefaults: UserDefaults,
         keychainAccessDisabled: Bool,
-        stores: LegacyStores) throws -> CodexBarConfig
+        stores: LegacyStores) throws -> (config: CodexBarConfig, data: Data?)
     {
         let log = CodexBarLog.logger(LogCategories.configMigration)
-        let existing = try configStore.load()
+        let snapshot = try configStore.loadSnapshot()
+        let existing = snapshot.config
+        var baseline = snapshot.data
         var config = (existing ?? CodexBarConfig.makeDefault()).normalized()
         let retirementKey = "codexbar.antigravitySupportedCLIMigrated." + configStore.fileURL.standardizedFileURL.path
         var state = MigrationState()
@@ -68,10 +70,13 @@ struct CodexBarConfigMigrator {
 
         if state.didUpdate {
             do {
-                try configStore.save(config)
+                baseline = try configStore.save(config, ifUnchanged: baseline)
+            } catch CodexBarConfigStoreError.configChanged {
+                let current = try configStore.loadSnapshot()
+                return (current.config ?? CodexBarConfig.makeDefault().normalized(), current.data)
             } catch {
                 log.error("Failed to persist config: \(error)")
-                return config.normalized()
+                return (config.normalized(), baseline)
             }
         }
 
@@ -80,14 +85,14 @@ struct CodexBarConfigMigrator {
         // A disabled Keychain read looks empty to legacy stores, not successfully migrated.
         // Keep permitted file/default imports, but preserve cleanup and completion for a later retry.
         guard !keychainAccessDisabled else {
-            return config.normalized()
+            return (config.normalized(), baseline)
         }
 
         guard state.legacyLoadFailures.isEmpty else {
             log.error(
                 "Legacy migration deferred because one or more sources were unreadable",
                 metadata: ["stores": state.legacyLoadFailures.joined(separator: ",")])
-            return config.normalized()
+            return (config.normalized(), baseline)
         }
 
         if state.sawLegacySecrets || state.sawLegacyAccounts {
@@ -99,7 +104,7 @@ struct CodexBarConfigMigrator {
             userDefaults.set(true, forKey: Self.legacyMigrationCompletedKey)
         }
 
-        return config.normalized()
+        return (config.normalized(), baseline)
     }
 
     private static func preserveClaudeResetCreditVisibility(
