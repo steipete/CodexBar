@@ -52,7 +52,7 @@ enum OpenCodeZenBillingParser {
     }
 
     private static func parsePayload(text: String) -> OpenCodeZenBillingInfo? {
-        guard self.containsMatch(pattern: self.fieldPattern(for: "customerID", value: #"\"[^\"]+\""#), text: text),
+        guard self.hasCustomer(text: text),
               let rawUsage = self.number(field: "monthlyUsage", text: text)
         else {
             return nil
@@ -94,12 +94,16 @@ enum OpenCodeZenBillingParser {
         return nil
     }
 
+    static func hasCustomer(text: String) -> Bool {
+        self.containsMatch(pattern: self.fieldPattern(for: "customerID", value: #"\"[^\"]+\""#), text: text)
+    }
+
     /// Matches both JSON (`"balance": 1`) and the `$R[...]` payload (`balance:$R[3]=1`).
     private static func fieldPattern(for field: String, value: String) -> String {
         #"(?:\""# + field + #"\"|"# + field + #")\s*:\s*(?:\$R\[\d+\]\s*=\s*)?"# + value
     }
 
-    private static func number(field: String, text: String) -> Double? {
+    static func number(field: String, text: String) -> Double? {
         TextParsing.firstCapture(
             pattern: self.fieldPattern(for: field, value: #"(-?[0-9]+(?:\.[0-9]+)?)"#),
             text: text)
