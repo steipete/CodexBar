@@ -138,6 +138,14 @@ struct MiniMaxLocalStorageImporterTests {
     }
 
     @Test
+    func `preserves numeric 0 and 1 GroupID values while rejecting JSON booleans`() {
+        #expect(MiniMaxLocalStorageImporter.extractGroupID(from: #"{"GroupID":0}"#) == "0")
+        #expect(MiniMaxLocalStorageImporter.extractGroupID(from: #"{"GroupID":1}"#) == "1")
+        #expect(MiniMaxLocalStorageImporter.extractGroupID(from: #"{"GroupID":false}"#) == nil)
+        #expect(MiniMaxLocalStorageImporter.extractGroupID(from: #"{"GroupID":true}"#) == nil)
+    }
+
+    @Test
     func `rejects non mini max JW ts without signal`() {
         let token = Self.makeJWT(payload: [
             "iss": "other",

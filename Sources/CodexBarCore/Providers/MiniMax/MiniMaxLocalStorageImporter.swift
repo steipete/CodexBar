@@ -570,9 +570,6 @@ enum MiniMaxLocalStorageImporter {
     }
 
     private static func stringID(from value: Any?, requireDigits: Bool = false) -> String? {
-        if value is Bool {
-            return nil
-        }
         switch value {
         case let number as NSNumber:
             if CFGetTypeID(number) == CFBooleanGetTypeID() {
