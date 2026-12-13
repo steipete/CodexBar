@@ -32,7 +32,7 @@ final class CodexAccountSwitcherView: NSView {
         self.hidePersonalInfo = hidePersonalInfo
         self.accountOrdinals = CodexAccountSwitcherLabeling.ordinals(for: accounts)
         self.switcherLabels = CodexAccountSwitcherLabeling.labels(
-            for: accounts, hidePersonalInfo: hidePersonalInfo)
+            for: accounts, ordinals: self.accountOrdinals, hidePersonalInfo: hidePersonalInfo)
         self.onSelect = onSelect
         self.selectedAccountID = selectedAccountID ?? accounts.first?.id ?? ""
         var columns = max(1, accounts.count > 3 ? Int(ceil(Double(accounts.count) / 2)) : accounts.count)
@@ -143,12 +143,11 @@ final class CodexAccountSwitcherView: NSView {
             let short = CodexAccountSwitcherLabeling.accountLabel(ordinal: ordinal)
             return self.textWidth(short) <= availableTextWidth ? short : String(ordinal)
         }
-        if self.textWidth(account.menuDisplayName) <= availableTextWidth {
-            return account.menuDisplayName
-        }
+        let displayName = account.menuDisplayName
+        if self.textWidth(displayName) <= availableTextWidth { return displayName }
 
         if account.customName != nil {
-            return self.truncate(account.menuDisplayName, toFit: availableTextWidth, middle: true)
+            return self.truncate(displayName, toFit: availableTextWidth, middle: true)
         }
 
         if let discriminator = account.displayDiscriminator {
@@ -298,52 +297,41 @@ final class CodexAccountSwitcherView: NSView {
         self.applySelection(account)
     }
 
-    func _test_simulateRuntimeClick(id: String) -> Bool {
-        guard let button = self.buttons.first(where: { $0.identifier?.rawValue == id }) else { return false }
+    private func buttonCenter(id: String) -> NSPoint? {
+        guard let button = self.buttons.first(where: { $0.identifier?.rawValue == id }) else { return nil }
         self.updateConstraintsForSubtreeIfNeeded()
         self.layoutSubtreeIfNeeded()
-        let point = self.convert(NSPoint(x: button.bounds.midX, y: button.bounds.midY), from: button)
-        guard let mouseDownEvent = NSEvent.mouseEvent(
-            with: .leftMouseDown,
-            location: point,
-            modifierFlags: [],
-            timestamp: 0,
-            windowNumber: 0,
-            context: nil,
-            eventNumber: 1,
-            clickCount: 1,
-            pressure: 1),
-            let mouseUpEvent = NSEvent.mouseEvent(
-                with: .leftMouseUp,
+        return self.convert(NSPoint(x: button.bounds.midX, y: button.bounds.midY), from: button)
+    }
+
+    func _test_simulateRuntimeClick(id: String) -> Bool {
+        guard let point = self.buttonCenter(id: id) else { return false }
+        func event(_ type: NSEvent.EventType, number: Int, pressure: Float) -> NSEvent? {
+            NSEvent.mouseEvent(
+                with: type,
                 location: point,
                 modifierFlags: [],
                 timestamp: 0,
                 windowNumber: 0,
                 context: nil,
-                eventNumber: 2,
+                eventNumber: number,
                 clickCount: 1,
-                pressure: 0)
-        else {
-            return false
+                pressure: pressure)
         }
+        guard let mouseDownEvent = event(.leftMouseDown, number: 1, pressure: 1),
+              let mouseUpEvent = event(.leftMouseUp, number: 2, pressure: 0) else { return false }
         self.mouseDown(with: mouseDownEvent)
         self.mouseUp(with: mouseUpEvent)
         return self.selectedAccountID == id
     }
 
     func _test_hitTestSwallowsChildButton(id: String) -> Bool {
-        guard let button = self.buttons.first(where: { $0.identifier?.rawValue == id }) else { return false }
-        self.updateConstraintsForSubtreeIfNeeded()
-        self.layoutSubtreeIfNeeded()
-        let point = self.convert(NSPoint(x: button.bounds.midX, y: button.bounds.midY), from: button)
+        guard let point = self.buttonCenter(id: id) else { return false }
         return self.hitTest(point) === self
     }
 
     func _test_toolTipAfterHitTest(id: String) -> String? {
-        guard let button = self.buttons.first(where: { $0.identifier?.rawValue == id }) else { return nil }
-        self.updateConstraintsForSubtreeIfNeeded()
-        self.layoutSubtreeIfNeeded()
-        let point = self.convert(NSPoint(x: button.bounds.midX, y: button.bounds.midY), from: button)
+        guard let point = self.buttonCenter(id: id) else { return nil }
         _ = self.hitTest(point)
         return self.toolTip
     }
