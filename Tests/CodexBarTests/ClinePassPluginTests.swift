@@ -1,9 +1,9 @@
 import Foundation
+import Testing
+@testable import CodexBarCore
 #if canImport(FoundationNetworking)
 import FoundationNetworking
 #endif
-import Testing
-@testable import CodexBarCore
 
 struct ClinePassPluginTests {
     @Test(arguments: BundledPluginTestSupport.engines)
@@ -211,31 +211,10 @@ struct ClinePassPluginTests {
     }
 
     private static func context(environment: [String: String]) -> ProviderFetchContext {
-        ProviderFetchContext(
+        ProviderFetchTestFixture.make(
             runtime: .app,
             sourceMode: .api,
-            includeCredits: false,
-            webTimeout: 1,
-            webDebugDumpHTML: false,
-            verbose: false,
             env: environment,
-            settings: nil,
-            fetcher: UsageFetcher(environment: environment),
-            claudeFetcher: ClinePassPluginClaudeFetcher(),
-            browserDetection: BrowserDetection(cacheTTL: 0))
-    }
-}
-
-private struct ClinePassPluginClaudeFetcher: ClaudeUsageFetching {
-    func detectVersion() -> String? {
-        nil
-    }
-
-    func loadLatestUsage(model _: String) async throws -> ClaudeUsageSnapshot {
-        throw ProviderPluginError.script("unused")
-    }
-
-    func debugRawProbe(model _: String) async -> String {
-        "unused"
+            claudeFetcher: ProviderTestClaudeFetcher(error: ProviderPluginError.script("unused"), debug: "unused"))
     }
 }

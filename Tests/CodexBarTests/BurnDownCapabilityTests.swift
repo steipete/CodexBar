@@ -33,6 +33,7 @@ struct BurnDownCapabilityTests {
                 .tripo,
                 .trustedrouter,
                 .morse,
+                .meshy,
             ]
                 .contains(provider) ? [] : [provider]
             for minutes in [90, 300, 1440, 10080, 43200] {

@@ -174,7 +174,7 @@ struct ProviderPluginCookieTransport: ProviderHTTPTransport {
         try self.jar.apply(to: &request, id: self.id)
         // Synthetic/injected transports remain under the caller's control; the production default is isolated here.
         if let client = self.base as? ProviderHTTPClient, client === ProviderHTTPClient.shared {
-            return try await Self.session.data(
+            return try await Self.session.proxyData(
                 for: request,
                 delegate: CookieRedirectDelegate(jar: self.jar, id: self.id))
         }

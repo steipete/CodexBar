@@ -109,10 +109,7 @@ struct ClaudeSwapSwitchErrorTimingTests {
         #expect(fixture.store.claudeSwapTransientState.switchPhase == .activating)
         #expect(progress.phases == [.activating])
         let startedRevision = fixture.store.claudeSwapRevision
-        let deadline = Date().addingTimeInterval(30)
-        while !gate.entered, Date() < deadline {
-            try await Task.sleep(for: .milliseconds(10))
-        }
+        await gate.waitUntilEntered(unlessFinished: task)
         #expect(gate.entered)
         #expect(fixture.store.claudeSwapRevision > startedRevision)
         #expect(fixture.store.claudeSwapTransientState.lastError?.contains("credentials missing") == true)
@@ -228,10 +225,7 @@ struct ClaudeSwapSwitchErrorTimingTests {
                 "--switch-to\n2\n--json\n")
             return
         }
-        let deadline = Date().addingTimeInterval(30)
-        while !gate.entered, Date() < deadline {
-            try await Task.sleep(for: .milliseconds(10))
-        }
+        await gate.waitUntilEntered(unlessFinished: task)
         #expect(gate.entered)
         #expect(progress.phases == [.activating, .reconciling])
         #expect(fixture.store.claudeSwapTransientState.task != nil)
@@ -284,9 +278,25 @@ struct ClaudeSwapSwitchErrorTimingTests {
         var entered = false
         private var released = false
         private var continuation: CheckedContinuation<Void, Never>?
+        private var entryWaiter: CheckedContinuation<Void, Never>?
+
+        func waitUntilEntered(unlessFinished task: Task<Void, Never>) async {
+            guard !self.entered else { return }
+            Task {
+                await task.value
+                self.resumeEntryWaiter()
+            }
+            await withCheckedContinuation { self.entryWaiter = $0 }
+        }
+
+        private func resumeEntryWaiter() {
+            self.entryWaiter?.resume()
+            self.entryWaiter = nil
+        }
 
         func wait() async {
             self.entered = true
+            self.resumeEntryWaiter()
             guard !self.released else { return }
             await withCheckedContinuation { self.continuation = $0 }
         }

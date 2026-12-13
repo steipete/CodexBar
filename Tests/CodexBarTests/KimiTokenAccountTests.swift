@@ -238,27 +238,11 @@ struct KimiTokenAccountTests {
         settings: ProviderSettingsSnapshot,
         source: ProviderSourceMode = .web) -> ProviderFetchContext
     {
-        ProviderFetchContext(
+        ProviderFetchTestFixture.make(
             runtime: .cli,
             sourceMode: source,
-            includeCredits: false,
-            webTimeout: 1,
-            webDebugDumpHTML: false,
-            verbose: false,
             env: environment,
             settings: settings,
-            fetcher: UsageFetcher(environment: environment),
-            claudeFetcher: KimiAccountClaudeStub(),
-            browserDetection: BrowserDetection(cacheTTL: 0))
+            claudeFetcher: ProviderTestClaudeFetcher(error: ClaudeUsageError.parseFailed("fixture"), debug: "fixture"))
     }
-}
-
-private struct KimiAccountClaudeStub: ClaudeUsageFetching {
-    func loadLatestUsage(model _: String) async throws -> ClaudeUsageSnapshot {
-        throw ClaudeUsageError.parseFailed("fixture")
-    }
-
-    func debugRawProbe(model _: String) async -> String { "fixture" }
-
-    func detectVersion() -> String? { nil }
 }
