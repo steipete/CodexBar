@@ -5,6 +5,72 @@ import Testing
 
 struct DeepSeekCostProjectionTests {
     @Test
+    func `each native feed keeps its billing calendar when the viewer differs`() throws {
+        let now = try #require(ISO8601DateFormatter().date(from: "2026-06-15T02:00:00Z"))
+        let utc = CostUsageBucketTimeZone.calendar(identifier: "UTC")
+        let local = CostUsageBucketTimeZone.calendar(identifier: "America/Los_Angeles")
+        let cases: [(DeepSeekUsagePeriod, String, Double, Double)] = [
+            (.currentMonth, "2026-06-15", 4, 4),
+            (.last30Days, "2026-06-14", 3, 103),
+        ]
+        for (period, day, todayCost, selectedCost) in cases {
+            let summary = DeepSeekUsageSummary(
+                todayTokens: 200,
+                currentMonthTokens: 300,
+                todayCost: todayCost,
+                currentMonthCost: 100 + todayCost,
+                requestCount: 1,
+                currentMonthRequestCount: 2,
+                topModel: nil,
+                categoryBreakdown: [],
+                daily: [
+                    .init(date: "2026-06-08", totalTokens: 100, cost: 100, requestCount: 1),
+                    .init(date: day, totalTokens: 200, cost: todayCost, requestCount: 1),
+                ],
+                currency: "USD",
+                period: period,
+                updatedAt: now)
+            let viewer = period == .currentMonth ? local : utc
+            let selected = summary.toCostUsageTokenSnapshot(calendar: local)
+                .selecting(.rolling(days: 7), now: now, calendar: viewer)
+            let days = UsageMenuCardView.Model.inlineCostHistoryDays(
+                snapshot: selected,
+                historyDays: selected.historyDays,
+                calendar: viewer)
+            #expect(selected.last30DaysCostUSD == selectedCost)
+            #expect(days.last?.date == day)
+            #expect(selected.summary(forLastDays: 1, calendar: viewer).totalCostUSD == todayCost)
+            #expect(selected.currentDayEntry(calendar: viewer)?.date == day)
+        }
+    }
+
+    @Test
+    func `shorter rolling spend preserves signed daily adjustments`() throws {
+        let now = try #require(ISO8601DateFormatter().date(from: "2026-02-02T12:00:00Z"))
+        let calendar = CostUsageBucketTimeZone.calendar(identifier: "UTC")
+        let summary = DeepSeekUsageSummary(
+            todayTokens: 0,
+            currentMonthTokens: 100,
+            todayCost: -3,
+            currentMonthCost: 7,
+            requestCount: 0,
+            currentMonthRequestCount: 1,
+            topModel: nil,
+            categoryBreakdown: [],
+            daily: [
+                .init(date: "2026-02-01", totalTokens: 100, cost: 10, requestCount: 1),
+                .init(date: "2026-02-02", totalTokens: 0, cost: -3, requestCount: 0),
+            ],
+            currency: "USD",
+            period: .last30Days,
+            updatedAt: now)
+        let selected = summary.toCostUsageTokenSnapshot(calendar: calendar)
+            .selecting(.rolling(days: 7), now: now, calendar: calendar)
+        #expect(selected.daily.map(\.costUSD) == [10, -3])
+        #expect(selected.last30DaysCostUSD == 7)
+    }
+
+    @Test
     func `reported Platform spend reaches the shared cost snapshot`() throws {
         let now = Date(timeIntervalSince1970: 1_794_398_400)
         let summary = DeepSeekUsageSummary(

@@ -251,7 +251,14 @@ public struct AgentProcessRecord: Equatable, Sendable {
         return record
     }
 
+    #if DEBUG
+    @TaskLocal static var observeBasenameForTesting: (@Sendable () -> Void)?
+    #endif
+
     public var executableBasename: String {
+        #if DEBUG
+        Self.observeBasenameForTesting?()
+        #endif
         let firstToken = self.arguments?.first ?? self.command.split(whereSeparator: \ .isWhitespace).first
             .map(String.init) ?? ""
         let firstBasename = AgentProcessPath.basename(firstToken)
@@ -288,10 +295,11 @@ public enum AgentPSOutputParser {
         // Prefer argv[0] for bundle checks; prompts may contain app paths. Keep the full command fallback
         // because an unquoted executable path can contain spaces, such as "Codex Computer Use.app".
         let candidates = records.filter { record in
-            let basename = record.executableBasename.lowercased()
-            if self.piDialect(for: record) != nil {
+            let name = record.executableBasename
+            if self.piDialect(executableBasename: name, arguments: self.arguments(record)) != nil {
                 return !self.isObviousPiFamilyHelper(record.command)
             }
+            let basename = name.lowercased()
             let executable = record.arguments?.first ?? record.command
             if basename == AgentSession.Provider.codex.rawValue {
                 let arguments = self.arguments(record)

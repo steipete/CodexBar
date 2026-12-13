@@ -112,17 +112,18 @@ public struct KiroUsageSnapshot: Sendable {
             let expiry = self.bonusExpiryDays.flatMap {
                 Calendar.current.date(byAdding: .day, value: $0, to: self.updatedAt)
             }
+            let expiryDescription = self.bonusExpiryDays.map { "expires in \($0)d" }
             let window = total > 0 ? RateWindow(
                 usedPercent: (used / total) * 100,
                 windowMinutes: nil,
                 resetsAt: expiry,
-                resetDescription: self.bonusExpiryDays.map { "expires in \($0)d" }) : nil
+                resetDescription: expiryDescription) : nil
             return (window, [.makeRow(
                 label: "Bonus credits left",
                 value: UsageFormatter.kiroCreditNumber(max(0, total - used)),
                 secondaryValue: [
                     "of \(UsageFormatter.kiroCreditNumber(total))",
-                    self.bonusExpiryDays.map { "expires in \($0)d" },
+                    expiryDescription,
                 ].compactMap(\.self).joined(separator: " · "))])
         }
         let activeIndex = grants.firstIndex { $0.expiresAt.map { $0 > self.updatedAt } ?? true }
@@ -205,11 +206,11 @@ public struct KiroUsageSnapshot: Sendable {
                 label: "Overage usage",
                 value: "\(UsageFormatter.kiroCreditNumber(overageCreditsUsed)) credits",
                 secondaryValue: overageCap.map { "of \(UsageFormatter.kiroCreditNumber($0))" }))
-        }
-        if overagesEnabled, let overageCap, let overageCreditsUsed = self.overageCreditsUsed {
-            detailRows.append(.makeRow(
-                label: "Overage credits left",
-                value: UsageFormatter.kiroCreditNumber(max(0, overageCap - overageCreditsUsed))))
+            if let overageCap {
+                detailRows.append(.makeRow(
+                    label: "Overage credits left",
+                    value: UsageFormatter.kiroCreditNumber(max(0, overageCap - overageCreditsUsed))))
+            }
         }
         if overagesEnabled, let estimatedOverageCostUSD = self.estimatedOverageCostUSD {
             let currencyCode = self.usageLimits?.currencyCode ?? "USD"
@@ -220,10 +221,8 @@ public struct KiroUsageSnapshot: Sendable {
                     .map { "of \(UsageFormatter.currencyString($0, currencyCode: currencyCode))" }))
         }
         if let contextUsage = self.contextUsage {
-            detailRows.append(.makeRow(
-                label: "Context used",
-                value: String(format: "%.1f%%", contextUsage.totalPercentUsed)))
             let contextParts: [(String, Double?)] = [
+                ("Context used", contextUsage.totalPercentUsed),
                 ("Context files", contextUsage.contextFilesPercent),
                 ("Tools", contextUsage.toolsPercent),
                 ("Kiro responses", contextUsage.kiroResponsesPercent),
@@ -596,8 +595,11 @@ public struct KiroStatusProbe: Sendable {
     }
 
     private static func isLoginRequired(_ output: String) -> Bool {
-        let lowered = Self.stripANSI(output).lowercased()
-        return lowered.contains("not logged in")
+        self.isLoginRequired(lowered: self.stripANSI(output).lowercased())
+    }
+
+    private static func isLoginRequired(lowered: String) -> Bool {
+        lowered.contains("not logged in")
             || lowered.contains("login required")
             || lowered.contains("failed to initialize auth portal")
             || lowered.contains("kiro-cli login")
@@ -742,21 +744,20 @@ public struct KiroStatusProbe: Sendable {
 
         let clock = ContinuousClock()
         let deadline = clock.now.advanced(by: .seconds(max(0, timeout)))
-        var didHitDeadline = false
-        var didTerminateForIdle = false
+        var stoppedAfterOutput = false
 
         do {
             while process.isRunning {
                 try Task.checkCancellation()
                 let now = clock.now
                 if now >= deadline {
-                    didHitDeadline = true
+                    stoppedAfterOutput = true
                     break
                 }
                 if state.hasReceivedOutput,
                    state.lastActivityAt.duration(to: now) >= .seconds(max(0, idleTimeout))
                 {
-                    didTerminateForIdle = true
+                    stoppedAfterOutput = true
                     break
                 }
                 try await Task.sleep(for: .milliseconds(100))
@@ -771,12 +772,7 @@ public struct KiroStatusProbe: Sendable {
 
         if process.isRunning {
             await process.terminate()
-            guard !process.isRunning else {
-                stdoutCapture.stop()
-                stderrCapture.stop()
-                throw KiroStatusProbeError.timeout
-            }
-            if !state.hasReceivedOutput {
+            guard !process.isRunning, state.hasReceivedOutput else {
                 stdoutCapture.stop()
                 stderrCapture.stop()
                 throw KiroStatusProbeError.timeout
@@ -798,7 +794,7 @@ public struct KiroStatusProbe: Sendable {
             stdout: ProcessPipeCapture.decodeUTF8(stdoutData),
             stderr: ProcessPipeCapture.decodeUTF8(stderrData),
             terminationStatus: terminationStatus,
-            stoppedAfterOutput: didTerminateForIdle || didHitDeadline)
+            stoppedAfterOutput: stoppedAfterOutput)
     }
 
     private static func terminateCancelledPipeProcess(
@@ -918,41 +914,20 @@ public struct KiroStatusProbe: Sendable {
             throw KiroStatusProbeError.parseError("Kiro CLI could not retrieve usage information.")
         }
 
-        // Check for not logged in
-        if lowered.contains("not logged in")
-            || lowered.contains("login required")
-            || lowered.contains("failed to initialize auth portal")
-            || lowered.contains("kiro-cli login")
-            || lowered.contains("oauth error")
-        {
+        if Self.isLoginRequired(lowered: lowered) {
             throw KiroStatusProbeError.notLoggedIn
         }
 
-        // Track which key patterns matched to detect format changes
-        var matchedPercent = false
-        var matchedCredits = false
-        var matchedNewFormat = false
-
         let parsedPlan = Self.parsePlanName(from: stripped)
-        let planName = parsedPlan.name
-        matchedNewFormat = parsedPlan.matchedNewFormat
-
         // Check if this is a managed plan with no usage data
         let isManagedPlan = lowered.contains("managed by admin")
             || lowered.contains("managed by organization")
 
         let resetsAt = Self.parseResetDate(in: stripped)
 
-        // Parse credits percentage from "████...█ X%"
-        var creditsPercent: Double = 0
-        if let percentMatch = stripped.range(of: #"█+\s*(\d+)%"#, options: .regularExpression) {
-            let percentStr = String(stripped[percentMatch])
-            if let numMatch = percentStr.range(of: #"\d+"#, options: .regularExpression) {
-                creditsPercent = Double(String(percentStr[numMatch])) ?? 0
-                matchedPercent = true
-            }
-        }
-
+        let percentage = Self.firstCapture(in: stripped, pattern: #"█+\s*(\d+)%"#)
+        var creditsPercent = percentage.flatMap(Double.init) ?? 0
+        var matchedCredits = false
         // Parse credits used/total from "(X.XX of Y covered in plan)"
         var creditsUsed: Double = 0
         var creditsTotal: Double = 50 // default free tier
@@ -966,7 +941,7 @@ public struct KiroStatusProbe: Sendable {
                 matchedCredits = true
             }
         }
-        if !matchedPercent, matchedCredits, creditsTotal > 0 {
+        if percentage == nil, matchedCredits, creditsTotal > 0 {
             creditsPercent = (creditsUsed / creditsTotal) * 100.0
         }
 
@@ -989,16 +964,15 @@ public struct KiroStatusProbe: Sendable {
             in: stripped,
             pattern: #"https://app\.kiro\.dev/account/usage"#)
 
-        let hasUsageMetrics = matchedPercent || matchedCredits
+        let hasUsageMetrics = percentage != nil || matchedCredits
         // A managed report or explicit breakdown summary can withhold metrics without being a format error.
-        guard hasUsageMetrics || (matchedNewFormat && (isManagedPlan || parsedPlan.isSummary)) else {
+        guard hasUsageMetrics || (parsedPlan.matchedNewFormat && (isManagedPlan || parsedPlan.isSummary)) else {
             throw KiroStatusProbeError.parseError(
                 "No recognizable usage patterns found. Kiro CLI output format may have changed.")
         }
 
         return KiroUsageSnapshot(
-            planName: planName,
-            displayPlanName: Self.displayPlanName(planName),
+            planName: parsedPlan.name,
             accountEmail: accountEmail?.nilIfEmpty,
             authMethod: authMethod?.nilIfEmpty,
             creditsUsed: creditsUsed,
@@ -1089,18 +1063,8 @@ public struct KiroStatusProbe: Sendable {
     }
 
     private static func parseResetDate(in text: String) -> Date? {
-        guard let resetMatch = text.range(
-            of: #"resets on (\d{4}-\d{2}-\d{2}|\d{2}/\d{2})"#,
-            options: .regularExpression)
-        else { return nil }
-
-        let resetStr = String(text[resetMatch])
-        guard let dateRange = resetStr.range(
-            of: #"\d{4}-\d{2}-\d{2}|\d{2}/\d{2}"#,
-            options: .regularExpression)
-        else { return nil }
-
-        return Self.parseResetDate(String(resetStr[dateRange]))
+        self.firstCapture(in: text, pattern: #"resets on (\d{4}-\d{2}-\d{2}|\d{2}/\d{2})"#)
+            .flatMap { Self.parseResetDate($0) }
     }
 
     private static func parseBonusCredits(in text: String) -> (used: Double?, total: Double?, expiryDays: Int?) {
@@ -1248,11 +1212,13 @@ extension KiroStatusProbe {
                 group.cancelAll()
             }
             group.addTask {
-                await .pipe(self.pipeOutcome(
-                    arguments: arguments,
-                    timeout: timeout,
-                    idleTimeout: idleTimeout,
-                    activityState: pipeActivity))
+                await .pipe(Self.transportOutcome {
+                    try await self.runViaPipe(
+                        arguments: arguments,
+                        timeout: timeout,
+                        idleTimeout: idleTimeout,
+                        activityState: pipeActivity)
+                })
             }
             group.addTask {
                 try? await Task.sleep(for: .seconds(fallbackDelay))
@@ -1261,123 +1227,71 @@ extension KiroStatusProbe {
 
             var ptyStarted = false
             var pipeFinishedWithoutAcceptedResult = false
-            var pendingPTYResult: KiroCLIResult?
-            var pendingPTYFailure: KiroStatusProbeError?
+            var pendingPTY: Result<KiroCLIResult, KiroStatusProbeError>?
             while let event = try await group.next() {
                 try Task.checkCancellation()
                 switch event {
                 case .fallbackReady:
                     guard !ptyStarted, !pipeActivity.hasReceivedOutput else { continue }
-                    let remaining = Self.timeInterval(from: clock.now.duration(to: deadline))
-                    guard remaining > 0 else { continue }
-                    ptyStarted = true
-                    group.addTask {
-                        await .pty(self.ptyOutcome(
-                            arguments: arguments,
-                            timeout: remaining,
-                            idleTimeout: min(idleTimeout, remaining),
-                            cancellationState: cancellationState))
-                    }
-
                 case let .pipe(.result(result)):
-                    if try self.shouldReturnPipeResult(
-                        result,
-                        for: kind,
-                        before: deadline,
-                        now: clock.now)
-                    {
-                        cancellationState.cancel()
-                        group.cancelAll()
+                    let now = clock.now
+                    if self.shouldAcceptPipeResult(result, for: kind) {
+                        try Self.ensureAcceptedResultBeforeDeadline(output: result.output, deadline: deadline, now: now)
                         return result
                     }
                     pipeFinishedWithoutAcceptedResult = true
                     Self.logger.debug("Kiro pipe \(kind.rawValue) output was incomplete; awaiting PTY fallback")
-                    if let pending = try Self.resolvePendingPTY(
-                        result: pendingPTYResult,
-                        failure: pendingPTYFailure,
-                        before: deadline,
-                        now: clock.now)
-                    {
-                        return pending
-                    }
-                    if !ptyStarted {
-                        let remaining = Self.timeInterval(from: clock.now.duration(to: deadline))
-                        guard remaining > 0 else { throw KiroStatusProbeError.timeout }
-                        ptyStarted = true
-                        group.addTask {
-                            await .pty(self.ptyOutcome(
-                                arguments: arguments,
-                                timeout: remaining,
-                                idleTimeout: min(idleTimeout, remaining),
-                                cancellationState: cancellationState))
-                        }
-                    }
-
                 case .pipe(.failure(.timeout)):
                     pipeFinishedWithoutAcceptedResult = true
                     Self.logger.debug("Kiro pipe \(kind.rawValue) probe timed out; awaiting PTY fallback")
-                    if let pending = try Self.resolvePendingPTY(
-                        result: pendingPTYResult,
-                        failure: pendingPTYFailure,
-                        before: deadline,
-                        now: clock.now)
-                    {
-                        return pending
-                    }
-
+                    // Only incomplete output can trigger an early PTY launch. A timeout waits for the timer.
+                    if !ptyStarted { continue }
                 case let .pipe(.failure(error)):
-                    cancellationState.cancel()
-                    group.cancelAll()
                     throw error
-
                 case .pipe(.cancelled), .pty(.cancelled):
                     throw CancellationError()
-
                 case let .pty(.result(result)):
-                    guard self.shouldAcceptPTYResult(result, for: kind) else {
-                        if pipeFinishedWithoutAcceptedResult {
-                            try Self.ensureBeforeDeadline(clock.now, deadline: deadline)
-                            return result
-                        }
-                        pendingPTYResult = result
-                        continue
+                    if self.shouldAcceptPTYResult(result, for: kind) || pipeFinishedWithoutAcceptedResult {
+                        guard clock.now <= deadline else { throw KiroStatusProbeError.timeout }
+                        return result
                     }
-                    guard clock.now <= deadline else { throw KiroStatusProbeError.timeout }
-                    cancellationState.cancel()
-                    group.cancelAll()
-                    return result
-
+                    pendingPTY = .success(result)
+                    continue
                 case let .pty(.failure(error)):
-                    if pipeFinishedWithoutAcceptedResult {
-                        throw error
-                    }
-                    pendingPTYFailure = error
+                    if pipeFinishedWithoutAcceptedResult { throw error }
+                    pendingPTY = .failure(error)
+                    continue
                 }
-            }
-            if let pending = try Self.resolvePendingPTY(
-                result: pendingPTYResult,
-                failure: pendingPTYFailure,
-                before: deadline,
-                now: clock.now)
-            {
-                return pending
+
+                // A failed or incomplete PTY cannot preempt a still-running pipe.
+                if let pendingPTY {
+                    guard clock.now <= deadline else { throw KiroStatusProbeError.timeout }
+                    return try pendingPTY.get()
+                }
+                guard !ptyStarted else { continue }
+                let remaining = Self.timeInterval(from: clock.now.duration(to: deadline))
+                guard remaining > 0 else {
+                    if pipeFinishedWithoutAcceptedResult { throw KiroStatusProbeError.timeout }
+                    continue
+                }
+                ptyStarted = true
+                group.addTask {
+                    await .pty(Self.transportOutcome {
+                        try await self.runViaPTYAsync(
+                            arguments: arguments,
+                            timeout: remaining,
+                            idleTimeout: min(idleTimeout, remaining),
+                            cancellationState: cancellationState)
+                    })
+                }
             }
             throw KiroStatusProbeError.timeout
         }
     }
 
-    private func pipeOutcome(
-        arguments: [String],
-        timeout: TimeInterval,
-        idleTimeout: TimeInterval,
-        activityState: KiroPipeActivityState) async -> KiroTransportOutcome
-    {
+    private static func transportOutcome(_ run: () async throws -> KiroCLIResult) async -> KiroTransportOutcome {
         do {
-            return try await .result(self.runViaPipe(
-                arguments: arguments,
-                timeout: timeout,
-                idleTimeout: idleTimeout,
-                activityState: activityState))
+            return try await .result(run())
         } catch is CancellationError {
             return .cancelled
         } catch let error as KiroStatusProbeError {
@@ -1385,52 +1299,6 @@ extension KiroStatusProbe {
         } catch {
             return .failure(.cliFailed(error.localizedDescription))
         }
-    }
-
-    private func ptyOutcome(
-        arguments: [String],
-        timeout: TimeInterval,
-        idleTimeout: TimeInterval,
-        cancellationState: KiroTransportCancellationState) async -> KiroTransportOutcome
-    {
-        do {
-            return try await .result(self.runViaPTYAsync(
-                arguments: arguments,
-                timeout: timeout,
-                idleTimeout: idleTimeout,
-                cancellationState: cancellationState))
-        } catch is CancellationError {
-            return .cancelled
-        } catch let error as KiroStatusProbeError {
-            return .failure(error)
-        } catch {
-            return .failure(.cliFailed(error.localizedDescription))
-        }
-    }
-
-    fileprivate static func resolvePendingPTY(
-        result: KiroCLIResult?,
-        failure: KiroStatusProbeError?,
-        before deadline: ContinuousClock.Instant,
-        now: ContinuousClock.Instant) throws -> KiroCLIResult?
-    {
-        if result != nil || failure != nil {
-            guard now <= deadline else { throw KiroStatusProbeError.timeout }
-        }
-        if let result {
-            return result
-        }
-        if let failure {
-            throw failure
-        }
-        return nil
-    }
-
-    private static func ensureBeforeDeadline(
-        _ now: ContinuousClock.Instant,
-        deadline: ContinuousClock.Instant) throws
-    {
-        guard now <= deadline else { throw KiroStatusProbeError.timeout }
     }
 
     private func shouldAcceptPipeResult(_ result: KiroCLIResult, for kind: KiroCommandKind) -> Bool {
@@ -1453,21 +1321,6 @@ extension KiroStatusProbe {
                 && !result.stoppedAfterOutput
                 && output.isEmpty
         }
-    }
-
-    private func shouldReturnPipeResult(
-        _ result: KiroCLIResult,
-        for kind: KiroCommandKind,
-        before deadline: ContinuousClock.Instant,
-        now: ContinuousClock.Instant) throws -> Bool
-    {
-        let accepted = self.shouldAcceptPipeResult(result, for: kind)
-        guard accepted else { return false }
-        try Self.ensureAcceptedResultBeforeDeadline(
-            output: result.output,
-            deadline: deadline,
-            now: now)
-        return true
     }
 
     static func ensureAcceptedResultBeforeDeadline(

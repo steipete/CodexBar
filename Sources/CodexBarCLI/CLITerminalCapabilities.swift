@@ -15,10 +15,7 @@ enum CLITerminalCapabilities {
         if environment["KITTY_WINDOW_ID"] != nil { return true }
         if environment["GHOSTTY_RESOURCES_DIR"] != nil { return true }
         let term = environment["TERM"]?.lowercased() ?? ""
-        if term.contains("kitty") || term.contains("ghostty") || term.contains("wezterm") {
-            return true
-        }
-        return false
+        return term.contains("kitty") || term.contains("ghostty") || term.contains("wezterm")
     }
 
     static func supportsTruecolor(environment: [String: String]) -> Bool {
