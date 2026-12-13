@@ -105,6 +105,29 @@ fail before the command runs. For example, `codex-accounts promote` accepts one 
 a second identifier is an error. For an option value beginning with a dash, use the equals form
 (for example, `--output=-snapshot.json`).
 
+## HTTP proxies
+
+The CLI uses standard proxy environment variables independently of the macOS app setting.
+`https_proxy`/`HTTPS_PROXY` selects the HTTPS proxy; `http_proxy` selects the HTTP proxy;
+`all_proxy`/`ALL_PROXY` supplies the fallback. Lowercase forms take precedence.
+`no_proxy`/`NO_PROXY` accepts comma-separated hosts, domain suffixes, IP addresses, CIDR ranges, or `*`.
+
+On macOS, `HTTP_PROXY` also works outside CGI environments (`REQUEST_METHOD` unset). HTTP, HTTPS and
+SOCKS5 endpoints are supported without authentication. Configured proxies fail closed for remote requests.
+Localhost, loopback, link-local, and `.local` destinations connect directly. URLSession redirects that would change the
+selected proxy or direct route are refused. See [network proxy settings](configuration.md#network-proxy).
+
+The optional macOS WebKit dashboard source requires matching HTTP and HTTPS proxy routes. Use `ALL_PROXY`
+or matching scheme-specific variables. Host exclusions also require an explicit matching proxy route; `NO_PROXY`
+alone is rejected because WebKit cannot apply it over system proxy settings. Unset it to use system defaults.
+Incompatible routes and `NO_PROXY=*` are rejected before any dashboard request because WebKit has no supported
+match-all direct override. The URLSession path still honors `NO_PROXY=*`.
+
+On Linux, FoundationNetworking delegates to the installed libcurl without modifying the environment.
+In particular, libcurl ignores uppercase `HTTP_PROXY`; use lowercase `http_proxy`. Its native proxy
+protocols, redirects, and `NO_PROXY` grammar apply; CIDR exclusions require libcurl 7.86 or newer.
+Provider subprocesses retain the caller's environment on both platforms.
+
 ## Command
 - `codexbar` defaults to the `usage` command.
   - Multi-provider usage fetches run up to three providers concurrently. Text, JSON, and diagnostics retain selection order; a failed provider does not prevent the others from finishing. Refreshed credentials share a command-scoped writer, while externally changed credentials remain protected.
@@ -143,7 +166,7 @@ a second identifier is an error. For an option value beginning with a dash, use 
 - `codexbar cost` prints token cost usage for Claude, Codex, Grok Build, Antigravity, Muse Code, and Pi.
   - Claude and Codex are scanned from local session logs without web/CLI access.
   - [Pi](pi.md) reads supported Pi/OMP local assistant history. Selecting Pi alongside Claude/Codex keeps those providers native-only so combined totals count each source once.
-  - Muse Code reads bounded local session logs and reports recorded token history without credentials, provider requests, or invented dollar costs. Partial and unavailable history remain distinct from measured zero (see [Muse Code](muse.md)).
+  - Muse Code reads bounded local session logs and reports token history with standard API list-price estimates for known models, without credentials or provider requests. Unknown models retain tokens without an invented price; the shared custom-pricing overlay can provide a rate. Partial and unavailable history remain distinct from measured zero (see [Muse Code](muse.md)).
   - Antigravity reads supported local token history without provider CLI or credential access. Known models receive API-price estimates from the pricing catalog, which may be refreshed from public models.dev data over the network; unknown models remain unpriced. These estimates are not Antigravity charges or credit deductions. Unsupported timestamps leave history unavailable. An incomplete scan still reports the rows it decoded, with every total marked a lower bound (see `docs/antigravity.md`). The same provider selection applies to `serve /cost` and dashboard cost collection.
     Text output labels priced results as local estimates and token-only results as token history, and distinguishes unavailable or lower-bound history from a complete period with no recorded usage.
   - Grok Build is fetched from the cookie-authenticated cursor.com dashboard API (macOS only; see `docs/cursor.md`) and honors the configured cookie source: a non-empty Manual header is required and forwarded, while Off fails explicitly instead of silently omitting Grok Build.
