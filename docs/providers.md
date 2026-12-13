@@ -530,7 +530,7 @@ provider-specific cookie validation, endpoints, login detection, and error trans
 
 ## Xiaomi MiMo
 - Dedicated Token Plan API keys read quota from the selected mainland China or Singapore endpoint on macOS and Linux.
-- Browser cookies from automatic import or manual `Cookie:` header for `platform.xiaomimimo.com` balance and token-plan endpoints.
+- Browser cookies from automatic import or manual `Cookie:` header for `mimo.mi.com` balance and token-plan endpoints.
 - Optional testing override via `MIMO_API_URL`; overrides must be HTTPS or bare hosts normalized to HTTPS, and invalid
   overrides fail closed instead of falling back to local MiMo usage accounting.
 - Local MiMo token accounting is available only when the opt-in cache file exists.

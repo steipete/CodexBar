@@ -177,49 +177,33 @@ enum CLIRenderer {
     }
 
     static func gradientRemainingTrackBar(remainingPercent: Double, width: Int) -> String {
-        let clamped = max(0, min(100, remainingPercent))
-        let barWidth = max(4, width)
-        let rawFilled = Int((clamped / 100) * Double(barWidth))
-        let filled = max(0, min(barWidth, rawFilled))
-        let empty = max(0, barWidth - filled)
-        let colors = self.remainingGradientRGB(remainingPercent: clamped)
-        var bar = ""
-        if filled > 0 {
-            for index in 0..<filled {
-                let t = filled == 1 ? 1.0 : Double(index) / Double(filled - 1)
-                let red = Int(Double(colors.dark.0) * (1 - t) + Double(colors.light.0) * t)
-                let green = Int(Double(colors.dark.1) * (1 - t) + Double(colors.light.1) * t)
-                let blue = Int(Double(colors.dark.2) * (1 - t) + Double(colors.light.2) * t)
-                bar += self.ansiTrueColorBackground(red: red, green: green, blue: blue, " ")
-            }
-        }
-        if empty > 0 {
-            let emptyCell = self.ansiTrueColorBackground(red: 17, green: 30, blue: 50, " ")
-            bar += String(repeating: emptyCell, count: empty)
-        }
-        return bar
+        self.gradientBar(percent: remainingPercent, width: width, showUsed: false)
     }
 
     static func gradientUsedBar(usedPercent: Double, width: Int) -> String {
-        let clamped = max(0, min(100, usedPercent))
+        self.gradientBar(percent: usedPercent, width: width, showUsed: true)
+    }
+
+    private static func gradientBar(percent: Double, width: Int, showUsed: Bool) -> String {
+        let clamped = max(0, min(100, percent))
         let barWidth = max(4, width)
-        let rawFilled = Int((clamped / 100) * Double(barWidth))
-        let filled = max(0, min(barWidth, rawFilled))
-        let empty = max(0, barWidth - filled)
-        let colors = self.remainingGradientRGB(remainingPercent: 100 - clamped)
+        let filled = min(barWidth, Int((clamped / 100) * Double(barWidth)))
+        let colors = self.remainingGradientRGB(remainingPercent: showUsed ? 100 - clamped : clamped)
         var bar = ""
-        if filled > 0 {
-            for index in 0..<filled {
-                let t = filled == 1 ? 1.0 : Double(index) / Double(filled - 1)
-                let red = Int(Double(colors.dark.0) * (1 - t) + Double(colors.light.0) * t)
-                let green = Int(Double(colors.dark.1) * (1 - t) + Double(colors.light.1) * t)
-                let blue = Int(Double(colors.dark.2) * (1 - t) + Double(colors.light.2) * t)
-                bar += self.ansiTrueColor(red: red, green: green, blue: blue, "█")
-            }
+        for index in 0..<filled {
+            let t = filled == 1 ? 1.0 : Double(index) / Double(filled - 1)
+            let red = Int(Double(colors.dark.0) * (1 - t) + Double(colors.light.0) * t)
+            let green = Int(Double(colors.dark.1) * (1 - t) + Double(colors.light.1) * t)
+            let blue = Int(Double(colors.dark.2) * (1 - t) + Double(colors.light.2) * t)
+            bar += showUsed
+                ? self.ansiTrueColor(red: red, green: green, blue: blue, "█")
+                : self.ansiTrueColorBackground(red: red, green: green, blue: blue, " ")
         }
-        if empty > 0 {
-            let emptyCell = self.ansiTrueColor(red: 48, green: 50, blue: 62, "░")
-            bar += String(repeating: emptyCell, count: empty)
+        if filled < barWidth {
+            let emptyCell = showUsed
+                ? self.ansiTrueColor(red: 48, green: 50, blue: 62, "░")
+                : self.ansiTrueColorBackground(red: 17, green: 30, blue: 50, " ")
+            bar += String(repeating: emptyCell, count: barWidth - filled)
         }
         return bar
     }
@@ -331,7 +315,7 @@ enum CLIRenderer {
         // Provider-specific by design: codexResetCredits is a behavioral Codex payload, not presentation metadata.
         if provider == .codex, let resetCredits = snapshot.codexResetCredits {
             let inventory = resetCredits.availableInventory(at: now)
-            let value = inventory.count == 1 ? "1 available" : "\(inventory.count) available"
+            let value = "\(inventory.count) available"
             lines.append(self.labelValueLine("Limit Reset Credits", value: value, useColor: useColor))
         }
         self.appendCreditsLine(provider: provider, credits: credits, useColor: useColor, lines: &lines)
@@ -413,30 +397,14 @@ enum CLIRenderer {
     {
         guard ProviderDescriptorRegistry.descriptor(for: provider).pace
             .allowsPace(dataConfidence: snapshot.dataConfidence) else { return nil }
-        let primary = snapshot.primary.flatMap {
-            self.pacePayload(
-                provider: provider,
-                window: $0,
-                slot: .primary,
-                weeklyWorkDays: weeklyWorkDays,
-                now: now)
+        func payload(_ window: RateWindow?, _ slot: ProviderPaceSlot) -> PacePayload? {
+            guard let window else { return nil }
+            return self.pacePayload(
+                provider: provider, window: window, slot: slot, weeklyWorkDays: weeklyWorkDays, now: now)
         }
-        let secondary = snapshot.secondary.flatMap {
-            self.pacePayload(
-                provider: provider,
-                window: $0,
-                slot: .secondary,
-                weeklyWorkDays: weeklyWorkDays,
-                now: now)
-        }
-        let tertiary = snapshot.tertiary.flatMap {
-            self.pacePayload(
-                provider: provider,
-                window: $0,
-                slot: .tertiary,
-                weeklyWorkDays: weeklyWorkDays,
-                now: now)
-        }
+        let primary = payload(snapshot.primary, .primary)
+        let secondary = payload(snapshot.secondary, .secondary)
+        let tertiary = payload(snapshot.tertiary, .tertiary)
         guard primary != nil || secondary != nil || tertiary != nil else { return nil }
         return ProviderPacePayload(primary: primary, secondary: secondary, tertiary: tertiary)
     }
@@ -596,11 +564,7 @@ enum CLIRenderer {
         // Provider-specific by design: codexResetCredits is a behavioral Codex payload, not presentation metadata.
         guard provider == .codex, let resetCredits = snapshot.codexResetCredits else { return }
         let inventory = resetCredits.availableInventory(at: now)
-        let value = if inventory.count == 1 {
-            "1 available"
-        } else {
-            "\(inventory.count) available"
-        }
+        let value = "\(inventory.count) available"
         lines.append(self.labelValueLine("Limit Reset Credits", value: value, useColor: useColor))
         guard let expiresAt = inventory.nextExpiringCredit?.expiresAt
         else {
@@ -918,9 +882,6 @@ enum CLIRenderer {
     private static func paceDurationText(seconds: TimeInterval, now: Date) -> String {
         let date = now.addingTimeInterval(seconds)
         let countdown = UsageFormatter.resetCountdownDescription(from: date, now: now)
-        if countdown == "now" {
-            return "now"
-        }
         if countdown.hasPrefix("in ") {
             return String(countdown.dropFirst(3))
         }
