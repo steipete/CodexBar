@@ -46,7 +46,7 @@ struct CodexBarAccountWidgetEntry: TimelineEntry {
 
     var accountLabel: String? {
         let provider = self.usageEntry.provider.instanceID
-        guard let accountID, self.usageEntry.snapshot.enabledProviders.contains(provider) else { return nil }
+        guard let accountID else { return nil }
         // Saved intent labels may predate privacy changes; only the current snapshot may supply identity.
         return self.usageEntry.snapshot.account(id: accountID, provider: provider)?.label
     }
@@ -84,29 +84,28 @@ struct CodexBarAccountTimelineProvider: AppIntentTimelineProvider {
         if context.isPreview, configuration.account == nil {
             return self.placeholder(in: context)
         }
-        return Self.makeEntry(
-            snapshot: WidgetSnapshotStore.load(provider: configuration.provider.provider) ?? WidgetPreviewData
-                .emptySnapshot(),
-            provider: configuration.provider.provider,
-            accountID: configuration.account?.id,
-            now: Date())
+        return self.entry(for: configuration)
     }
 
     func timeline(
         for configuration: AccountUsageSelectionIntent,
         in context: Context) async -> Timeline<CodexBarAccountWidgetEntry>
     {
-        let entry = Self.makeEntry(
-            snapshot: WidgetSnapshotStore.load(provider: configuration.provider.provider) ?? WidgetPreviewData
-                .emptySnapshot(),
-            provider: configuration.provider.provider,
-            accountID: configuration.account?.id,
-            now: Date())
+        let entry = self.entry(for: configuration)
         let refresh = BurnDownRefreshSchedule.nextRefresh(
             snapshot: entry.usageEntry.snapshot,
             provider: entry.usageEntry.provider,
             now: entry.date)
         return Timeline(entries: [entry], policy: .after(refresh))
+    }
+
+    private func entry(for configuration: AccountUsageSelectionIntent) -> CodexBarAccountWidgetEntry {
+        let provider = configuration.provider.provider
+        return Self.makeEntry(
+            snapshot: WidgetSnapshotStore.load(provider: provider) ?? WidgetPreviewData.emptySnapshot(),
+            provider: provider,
+            accountID: configuration.account?.id,
+            now: Date())
     }
 
     static func makeEntry(
@@ -142,12 +141,10 @@ struct CodexBarAccountUsageWidgetView: View {
         } else if let usage = self.entry.usageEntry.snapshot.entries.first(where: {
             $0.provider == self.entry.usageEntry.provider.instanceID
         }) {
-            UsageTile(entry: usage, size: WidgetTileSize(family: self.family)) {
+            let size = WidgetTileSize(family: self.family)
+            UsageTile(entry: usage, size: size) {
                 VStack(alignment: .leading, spacing: 3) {
-                    TileHeader(
-                        provider: usage.provider,
-                        updatedAt: usage.updatedAt,
-                        size: WidgetTileSize(family: self.family))
+                    TileHeader(provider: usage.provider, updatedAt: usage.updatedAt, size: size)
                     if let label = self.entry.accountLabel {
                         Text(label)
                             .font(.caption2)
@@ -167,8 +164,7 @@ struct CodexBarAccountUsageWidgetView: View {
     }
 
     private func notice(title: String, message: String) -> some View {
-        let provider = self.entry.usageEntry.provider
-        let providerName = ProviderDefaults.metadata[provider]?.displayName ?? provider.rawValue.capitalized
+        let providerName = ProviderTitle.text(for: self.entry.usageEntry.provider)
         return VStack(alignment: .leading, spacing: 6) {
             Text(self.entry.accountLabel.map { "\(providerName) · \($0)" } ?? providerName)
                 .font(.body)
@@ -219,14 +215,11 @@ struct WidgetAccountsOverview {
         let snapshot = entry.snapshot
         let provider = entry.provider.instanceID
         guard snapshot.enabledProviders.contains(provider) else { return Self(rows: [], overflowCount: 0) }
-        let accounts = snapshot.accounts.filter {
-            snapshot.account(id: $0.id, provider: provider) != nil
-                && ($0.usage == nil || $0.usage?.provider == provider)
-        }
-        let candidates: [Row] = accounts.map { account in
+        let candidates = snapshot.accounts.compactMap { account -> Row? in
+            guard snapshot.account(id: account.id, provider: provider) != nil,
+                  account.usage == nil || account.usage?.provider == provider else { return nil }
             let lanes = account.usage.map { WidgetTileLane.lanes(for: $0) } ?? []
-            let quota = WidgetTilePlan.make(
-                lanes: lanes.filter { $0.remainingPercent?.isFinite != false }, maxSecondaryLanes: 0).hero
+            let quota = WidgetTilePlan.bindingLane(in: lanes.filter { $0.remainingPercent?.isFinite != false })
             return Row(account: account, quota: quota)
         }
         let ordered = candidates.sorted {
