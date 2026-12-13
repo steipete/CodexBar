@@ -178,7 +178,7 @@ struct PreferencesView: View {
                 onSelectAbout: { self.selection.requestAboutRoot() })
                 .frame(width: self.clampedSidebarWidth)
                 .background {
-                    SettingsSidebarMaterial()
+                    SettingsMaterial(.sidebar)
                         .ignoresSafeArea()
                 }
 
@@ -197,7 +197,7 @@ struct PreferencesView: View {
                 // detail-side titlebar region has a stable backing in every pane and appearance. The
                 // zero-sized reader reports the window's titlebar height so the cover below matches it.
                 .background {
-                    SettingsDetailMaterial()
+                    SettingsMaterial(.windowBackground)
                         .ignoresSafeArea()
                         .overlay {
                             SettingsTitlebarInsetReader(inset: self.$detailTitlebarInset)
@@ -208,7 +208,7 @@ struct PreferencesView: View {
                 // below it — matching the sidebar's clean top edge instead of riding up over the window
                 // title. The window draws its title above this cover.
                 .overlay(alignment: .top) {
-                    SettingsDetailTitlebarCoverMaterial()
+                    SettingsMaterial(.headerView, blendingMode: .withinWindow)
                         .frame(height: self.detailTitlebarInset)
                         .frame(maxWidth: .infinity)
                         .ignoresSafeArea(edges: .top)
@@ -351,11 +351,10 @@ enum SettingsWindowAppearance {
         // dropping inherited accessibility attributes, then restore KVO inheritance.
         window.appearance = application.effectiveAppearance
         scheduleReset { [weak window] in
-            if let window {
-                SettingsWindowSizing.enforceMinimumSize(window)
-            }
-            window?.appearance = nil
-            window?.viewsNeedDisplay = true
+            guard let window else { return }
+            SettingsWindowSizing.enforceMinimumSize(window)
+            window.appearance = nil
+            window.viewsNeedDisplay = true
         }
     }
 
@@ -411,7 +410,6 @@ final class SettingsWindowAppearanceView: NSView {
                 name: NSWindow.didUpdateNotification,
                 object: window)
         }
-        self.configureWindowStyle()
         self.refreshWindowAppearance()
     }
 
@@ -520,42 +518,24 @@ struct SettingsHistoryButtons: View {
 }
 
 @MainActor
-private struct SettingsSidebarMaterial: NSViewRepresentable {
+private struct SettingsMaterial: NSViewRepresentable {
+    let material: NSVisualEffectView.Material
+    let blendingMode: NSVisualEffectView.BlendingMode
+
+    init(_ material: NSVisualEffectView.Material, blendingMode: NSVisualEffectView.BlendingMode = .behindWindow) {
+        self.material = material
+        self.blendingMode = blendingMode
+    }
+
     func makeNSView(context: Context) -> NSVisualEffectView {
         let view = NSVisualEffectView()
-        self.configure(view)
+        self.updateNSView(view, context: context)
         return view
     }
 
-    func updateNSView(_ nsView: NSVisualEffectView, context: Context) {
-        self.configure(nsView)
-    }
-
-    private func configure(_ view: NSVisualEffectView) {
-        view.material = .sidebar
-        view.blendingMode = .behindWindow
-        view.state = .followsWindowActiveState
-    }
-}
-
-/// Opaque window-background backing for the detail column. Because the detail panes hide their
-/// grouped-Form scroll background and the window uses a transparent full-size titlebar, the detail
-/// needs its own backing so scrolling content cannot render through the titlebar region.
-@MainActor
-private struct SettingsDetailMaterial: NSViewRepresentable {
-    func makeNSView(context: Context) -> NSVisualEffectView {
-        let view = NSVisualEffectView()
-        self.configure(view)
-        return view
-    }
-
-    func updateNSView(_ nsView: NSVisualEffectView, context: Context) {
-        self.configure(nsView)
-    }
-
-    private func configure(_ view: NSVisualEffectView) {
-        view.material = .windowBackground
-        view.blendingMode = .behindWindow
+    func updateNSView(_ view: NSVisualEffectView, context: Context) {
+        view.material = self.material
+        view.blendingMode = self.blendingMode
         view.state = .followsWindowActiveState
     }
 }
@@ -604,27 +584,5 @@ private struct SettingsTitlebarInsetReader: NSViewRepresentable {
                 self.inset = value
             }
         }
-    }
-}
-
-/// The titlebar strip over the detail column. Blends *within* the window so scrolled Form content frosts
-/// as it passes underneath, the way a standard macOS toolbar treats content scrolling under it, instead of
-/// being cut off against a flat fill.
-@MainActor
-private struct SettingsDetailTitlebarCoverMaterial: NSViewRepresentable {
-    func makeNSView(context: Context) -> NSVisualEffectView {
-        let view = NSVisualEffectView()
-        self.configure(view)
-        return view
-    }
-
-    func updateNSView(_ nsView: NSVisualEffectView, context: Context) {
-        self.configure(nsView)
-    }
-
-    private func configure(_ view: NSVisualEffectView) {
-        view.material = .headerView
-        view.blendingMode = .withinWindow
-        view.state = .followsWindowActiveState
     }
 }

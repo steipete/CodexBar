@@ -33,16 +33,7 @@ enum AppLanguage: String, CaseIterable, Identifiable {
     }
 
     var label: String {
-        L(self.labelKey, language: self.labelLanguage)
-    }
-
-    private var labelLanguage: String {
-        switch self {
-        case .system, .english:
-            "en"
-        default:
-            self.rawValue
-        }
+        L(self.labelKey, language: self == .system ? "en" : self.rawValue)
     }
 
     private var labelKey: String {

@@ -52,8 +52,7 @@ struct ProviderSettingsToggleRowView: View {
             }
         }
         .task(id: self.toggle.binding.wrappedValue) {
-            guard self.toggle.binding.wrappedValue else { return }
-            guard let onAppear = self.toggle.onAppearWhenEnabled else { return }
+            guard self.toggle.binding.wrappedValue, let onAppear = self.toggle.onAppearWhenEnabled else { return }
             await onAppear()
         }
     }
@@ -163,7 +162,7 @@ struct ProviderSettingsFieldRowView: View {
     }
 
     private var fieldView: some View {
-        let prompt = (self.field.placeholder?.isEmpty == false) ? Text(L(self.field.placeholder ?? "")) : nil
+        let prompt = self.field.placeholder.flatMap { $0.isEmpty ? nil : Text(L($0)) }
         return Group {
             switch self.field.kind {
             case .plain:
@@ -257,6 +256,7 @@ struct ProviderSettingsTokenAccountsRowView: View {
                     .font(.footnote)
                     .foregroundStyle(.secondary)
             } else {
+                let activeIndex = min(self.descriptor.activeIndex(), accounts.count - 1)
                 ForEach(Array(accounts.enumerated()), id: \.element.id) { index, account in
                     VStack(alignment: .leading, spacing: 8) {
                         HStack(alignment: .center, spacing: 10) {
@@ -264,16 +264,12 @@ struct ProviderSettingsTokenAccountsRowView: View {
                                 self.descriptor.setActiveIndex(index)
                             } label: {
                                 HStack(alignment: .center, spacing: 8) {
-                                    Image(systemName: self.isActive(index: index, accountCount: accounts.count) ?
-                                        "checkmark.circle.fill" : "circle")
+                                    let active = index == activeIndex
+                                    Image(systemName: active ? "checkmark.circle.fill" : "circle")
                                         .font(.system(size: 13, weight: .medium))
-                                        .foregroundStyle(self.isActive(index: index, accountCount: accounts.count) ?
-                                            Color.accentColor : Color.secondary)
+                                        .foregroundStyle(active ? Color.accentColor : Color.secondary)
                                     Text(account.displayName)
-                                        .font(
-                                            .footnote.weight(
-                                                self.isActive(index: index, accountCount: accounts.count) ?
-                                                    .semibold : .regular))
+                                        .font(.footnote.weight(active ? .semibold : .regular))
                                         .foregroundStyle(.primary)
                                     Spacer(minLength: 0)
                                 }
@@ -330,13 +326,8 @@ struct ProviderSettingsTokenAccountsRowView: View {
             if self.descriptor.primaryAddAction == nil {
                 VStack(alignment: .leading, spacing: 8) {
                     HStack(spacing: 8) {
-                        TextField(text: self.$newLabel, prompt: Text(L("Label"))) {
-                            EmptyView()
-                        }
-                        .labelsHidden()
-                        .textFieldStyle(.roundedBorder)
-                        .font(.footnote)
-                        .frame(maxWidth: 160)
+                        self.accountField(L("Label"), text: self.$newLabel)
+                            .frame(maxWidth: 160)
                         SecureField(text: self.$newToken, prompt: Text(L(self.descriptor.placeholder))) {
                             EmptyView()
                         }
@@ -347,26 +338,19 @@ struct ProviderSettingsTokenAccountsRowView: View {
                             let label = self.newLabel.trimmingCharacters(in: .whitespacesAndNewlines)
                             let token = self.newToken.trimmingCharacters(in: .whitespacesAndNewlines)
                             guard !label.isEmpty, !token.isEmpty else { return }
-                            let orgID = self.descriptor.showsOrganizationField
-                                ? self.newOrgID.trimmingCharacters(in: .whitespacesAndNewlines)
-                                : ""
-                            let teamOrgID = self.newOrgID.trimmingCharacters(in: .whitespacesAndNewlines)
-                            let projectID = self.newProjectID.trimmingCharacters(in: .whitespacesAndNewlines)
+                            let orgID = self.newTeamMode || self.descriptor.showsOrganizationField
+                                ? SettingsStore.normalizedConfigField(self.newOrgID) : nil
+                            let projectID = self.newTeamMode ? SettingsStore
+                                .normalizedConfigField(self.newProjectID) : nil
                             let usageScope = self.descriptor.showsTeamModeControls
                                 ? (self.newTeamMode ? "team" : "personal")
                                 : nil
-                            let accountOrganizationID = if self.newTeamMode {
-                                teamOrgID.isEmpty ? nil : teamOrgID
-                            } else {
-                                orgID.isEmpty ? nil : orgID
-                            }
-                            let accountWorkspaceID = self.newTeamMode && !projectID.isEmpty ? projectID : nil
                             self.descriptor.addAccount(
                                 label,
                                 token,
                                 usageScope,
-                                accountOrganizationID,
-                                accountWorkspaceID,
+                                orgID,
+                                projectID,
                                 self.descriptor.claudeConfigDirectory == nil ? nil : self.newClaudeConfigDirectory)
                             self.newLabel = ""
                             self.newToken = ""
@@ -388,35 +372,15 @@ struct ProviderSettingsTokenAccountsRowView: View {
                         TokenAccountDirectoryPicker(path: self.$newClaudeConfigDirectory)
                     }
                     if self.descriptor.showsOrganizationField {
-                        TextField(text: self.$newOrgID, prompt: Text(L("Org ID (optional)"))) {
-                            EmptyView()
-                        }
-                        .labelsHidden()
-                        .textFieldStyle(.roundedBorder)
-                        .font(.footnote)
-                        .help(
-                            L("Optional organization ID for accounts linked to multiple Anthropic organizations."))
+                        self.accountField(L("Org ID (optional)"), text: self.$newOrgID)
+                            .help(
+                                L("Optional organization ID for accounts linked to multiple Anthropic organizations."))
                     }
                     if self.descriptor.showsTeamModeControls {
-                        Toggle(L("Team mode"), isOn: self.$newTeamMode)
-                            .toggleStyle(.checkbox)
-                            .font(.footnote)
-                        if self.newTeamMode {
-                            HStack(spacing: 8) {
-                                TextField(text: self.$newOrgID, prompt: Text(L("Organization ID"))) {
-                                    EmptyView()
-                                }
-                                .labelsHidden()
-                                .textFieldStyle(.roundedBorder)
-                                .font(.footnote)
-                                TextField(text: self.$newProjectID, prompt: Text(L("Project ID"))) {
-                                    EmptyView()
-                                }
-                                .labelsHidden()
-                                .textFieldStyle(.roundedBorder)
-                                .font(.footnote)
-                            }
-                        }
+                        self.teamFields(
+                            enabled: self.$newTeamMode,
+                            organizationID: self.$newOrgID,
+                            projectID: self.$newProjectID)
                     }
                 }
             }
@@ -481,105 +445,56 @@ struct ProviderSettingsTokenAccountsRowView: View {
         .padding(.leading, 24)
     }
 
-    private func isActive(index: Int, accountCount: Int) -> Bool {
-        guard accountCount > 0 else { return false }
-        let selectedIndex = min(self.descriptor.activeIndex(), max(0, accountCount - 1))
-        return selectedIndex == index
+    private func accountField(_ prompt: String, text: Binding<String>) -> some View {
+        TextField(text: text, prompt: Text(prompt)) { EmptyView() }
+            .labelsHidden()
+            .textFieldStyle(.roundedBorder)
+            .font(.footnote)
+    }
+
+    @ViewBuilder
+    private func teamFields(
+        enabled: Binding<Bool>,
+        organizationID: Binding<String>,
+        projectID: Binding<String>) -> some View
+    {
+        Toggle(L("Team mode"), isOn: enabled)
+            .toggleStyle(.checkbox)
+            .font(.footnote)
+        if enabled.wrappedValue {
+            HStack(spacing: 8) {
+                self.accountField(L("Organization ID"), text: organizationID)
+                self.accountField(L("Project ID"), text: projectID)
+            }
+        }
     }
 
     private func teamModeEditor(account: ProviderTokenAccount) -> some View {
-        let draft = self.teamDraft(for: account)
         let original = Self.teamAccountDraft(for: account)
+        let draft = Binding(
+            get: { self.teamDrafts[account.id] ?? original },
+            set: { self.teamDrafts[account.id] = $0 })
         return VStack(alignment: .leading, spacing: 6) {
-            Toggle(L("Team mode"), isOn: self.teamModeDraftBinding(account: account))
-                .toggleStyle(.checkbox)
-                .font(.footnote)
-            if draft.teamMode {
-                HStack(spacing: 8) {
-                    TextField(
-                        text: self.organizationIDDraftBinding(account: account),
-                        prompt: Text(L("Organization ID")))
-                    {
-                        EmptyView()
-                    }
-                    .labelsHidden()
-                    .textFieldStyle(.roundedBorder)
-                    .font(.footnote)
-                    TextField(
-                        text: self.projectIDDraftBinding(account: account),
-                        prompt: Text(L("Project ID")))
-                    {
-                        EmptyView()
-                    }
-                    .labelsHidden()
-                    .textFieldStyle(.roundedBorder)
-                    .font(.footnote)
-                }
-            }
+            self.teamFields(enabled: draft.teamMode, organizationID: draft.organizationID, projectID: draft.projectID)
             Button(L("apply")) {
-                self.applyTeamDraft(account: account)
+                self.applyTeamDraft(draft.wrappedValue, original: original, accountID: account.id)
             }
             .buttonStyle(.bordered)
             .controlSize(.small)
-            .disabled(Self.isTeamDraftApplyDisabled(draft: draft, original: original))
+            .disabled(Self.isTeamDraftApplyDisabled(draft: draft.wrappedValue, original: original))
         }
         .padding(.leading, 24)
     }
 
-    private func teamModeDraftBinding(account: ProviderTokenAccount) -> Binding<Bool> {
-        Binding(
-            get: { self.teamDraft(for: account).teamMode },
-            set: { enabled in
-                self.updateTeamDraft(account: account) { draft in
-                    draft.teamMode = enabled
-                }
-            })
-    }
-
-    private func organizationIDDraftBinding(account: ProviderTokenAccount) -> Binding<String> {
-        Binding(
-            get: { self.teamDraft(for: account).organizationID },
-            set: { value in
-                self.updateTeamDraft(account: account) { draft in
-                    draft.organizationID = value
-                }
-            })
-    }
-
-    private func projectIDDraftBinding(account: ProviderTokenAccount) -> Binding<String> {
-        Binding(
-            get: { self.teamDraft(for: account).projectID },
-            set: { value in
-                self.updateTeamDraft(account: account) { draft in
-                    draft.projectID = value
-                }
-            })
-    }
-
-    private func teamDraft(for account: ProviderTokenAccount) -> TeamAccountDraft {
-        self.teamDrafts[account.id] ?? Self.teamAccountDraft(for: account)
-    }
-
-    private func updateTeamDraft(
-        account: ProviderTokenAccount,
-        mutate: (inout TeamAccountDraft) -> Void)
-    {
-        var draft = self.teamDraft(for: account)
-        mutate(&draft)
-        self.teamDrafts[account.id] = draft
-    }
-
-    private func applyTeamDraft(account: ProviderTokenAccount) {
-        let draft = self.teamDraft(for: account)
-        let original = Self.teamAccountDraft(for: account)
+    private func applyTeamDraft(_ draft: TeamAccountDraft, original: TeamAccountDraft, accountID: UUID) {
         guard !Self.isTeamDraftApplyDisabled(draft: draft, original: original) else { return }
         let normalized = draft.normalizedForPersistence()
         self.descriptor.updateAccount(
-            account.id,
+            accountID,
             normalized.teamMode ? "team" : "personal",
             normalized.teamMode ? normalized.organizationID : nil,
             normalized.teamMode ? normalized.projectID : nil)
-        self.teamDrafts[account.id] = nil
+        self.teamDrafts[accountID] = nil
     }
 
     static func teamAccountDraft(for account: ProviderTokenAccount) -> TeamAccountDraft {
