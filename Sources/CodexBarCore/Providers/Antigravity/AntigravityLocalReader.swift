@@ -115,6 +115,9 @@ enum AntigravityLocalReader {
     /// Antigravity also records safety-routed Gemini 3.7 Flash turns under `gemini-3.7-flash-safety-le`
     /// while the usage record's model enum ID matches ordinary `gemini-3.7-flash` turns.
     private static let pricingModelAliases = [
+        "claude-sonnet-5-5-medium": "claude-sonnet-5-5",
+        "claude-sonnet-5-5-high": "claude-sonnet-5-5",
+        "claude-opus-5-5-high": "claude-opus-5-5",
         "gemini-pro-default": "gemini-3.1-pro-preview",
         "gemini-pro-agent": "gemini-3.1-pro-preview",
         "gemini-3.1-pro": "gemini-3.1-pro-preview",

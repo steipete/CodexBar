@@ -202,7 +202,9 @@ extension CodexBarCLI {
         // Other providers keep the cost shape and render their unknown values as dashes.
         let costIsEntirelyUnknown = provider == .antigravity
             && (snapshot.last30DaysCostUSD == nil || (snapshot.daily.isEmpty && snapshot.last30DaysCostUSD == 0))
-        if descriptor.tokenCost.presentation == .tokensOnly || costIsEntirelyUnknown {
+        let tokensOnly = descriptor.tokenCost.presentation
+            .showsTokensOnly(hasEstimates: snapshot.last30DaysCostUSD != nil)
+        if tokensOnly || costIsEntirelyUnknown {
             return Self.renderLocalTokenHistoryText(name: name, snapshot: snapshot, useColor: useColor)
         }
         // Provider-specific by design: Codex cost is explicitly an API-equivalent local-session estimate.

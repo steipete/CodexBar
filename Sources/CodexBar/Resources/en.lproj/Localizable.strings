@@ -143,6 +143,15 @@
 "Gateway region" = "Gateway region";
 "Gemini CLI not found" = "Gemini CLI not found";
 "General" = "General";
+
+"Network proxy" = "Network proxy";
+
+"Proxy (optional)" = "Proxy (optional)";
+
+"Leave empty to use the system proxy. Restart CodexBar to apply changes." = "Leave empty to use the system proxy. Restart CodexBar to apply changes.";
+
+"HTTP, HTTPS or SOCKS5 host:port. No proxy authentication. Remote requests fail if the proxy is unavailable. Localhost, loopback, link-local and .local destinations connect directly." = "HTTP, HTTPS or SOCKS5 host:port. No proxy authentication. Remote requests fail if the proxy is unavailable. Localhost, loopback, link-local and .local destinations connect directly.";
+
 "GitHub" = "GitHub";
 "GitHub Copilot Login" = "GitHub Copilot Login";
 "GitHub Login" = "GitHub Login";
@@ -2584,6 +2593,11 @@
 "Tripo is rate limiting requests. Try again later." = "Tripo is rate limiting requests. Try again later.";
 "Tripo request failed. Try refreshing later." = "Tripo request failed. Try refreshing later.";
 "Tripo returned an unrecognized response. Update CodexBar and try again." = "Tripo returned an unrecognized response. Update CodexBar and try again.";
+"Meshy" = "Meshy";
+"Show Meshy usage" = "Show Meshy usage";
+"Meshy is rate limiting requests. Try again later." = "Meshy is rate limiting requests. Try again later.";
+"Meshy request failed. Try refreshing later." = "Meshy request failed. Try refreshing later.";
+"Meshy returned an unrecognized response. Update CodexBar and try again." = "Meshy returned an unrecognized response. Update CodexBar and try again.";
 
 /* Provider setup guidance. */
 "Authorize GitHub's device code to save a Copilot token account." = "Authorize GitHub's device code to save a Copilot token account.";

@@ -120,10 +120,10 @@ public struct AlibabaTokenPlanUsageFetcher: Sendable {
         let dashboardRedirectDiagnostics = RedirectDiagnostics(cookieHeader: normalizedDashboardHeader)
         let session = overrideSession ?? Self.usageSession
         let apiSession = ProviderHTTPTransportHandler { request in
-            try await session.data(for: request, delegate: apiRedirectDiagnostics)
+            try await session.proxyData(for: request, delegate: apiRedirectDiagnostics)
         }
         let dashboardSession = ProviderHTTPTransportHandler { request in
-            try await session.data(for: request, delegate: dashboardRedirectDiagnostics)
+            try await session.proxyData(for: request, delegate: dashboardRedirectDiagnostics)
         }
 
         if region.usesPersonalTokenPlanAPI {
@@ -703,7 +703,9 @@ public struct AlibabaTokenPlanUsageFetcher: Sendable {
         request: URLRequest,
         cookieHeader: String) -> URLRequest?
     {
-        guard request.url?.scheme?.lowercased() == "https" else {
+        guard request.url?.scheme?.lowercased() == "https",
+              ProviderNetworkProxy.allowsRedirect(from: response.url, to: request.url)
+        else {
             return nil
         }
 
