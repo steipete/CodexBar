@@ -2,48 +2,33 @@ import CoreFoundation
 import Foundation
 
 enum ClaudeWebExtraRateWindowParser {
-    private static let definitions: [(id: String, title: String, keys: [String])] = [
-        (
-            id: "claude-routines",
-            title: "Daily Routines",
-            keys: [
-                "seven_day_routines",
-                "seven_day_claude_routines",
-                "claude_routines",
-                "routines",
-                "routine",
-                "seven_day_cowork",
-                "cowork",
-            ]),
+    static let routineKeys = [
+        "seven_day_routines",
+        "seven_day_claude_routines",
+        "claude_routines",
+        "routines",
+        "routine",
+        "seven_day_cowork",
+        "cowork",
     ]
 
-    static func parse(from json: [String: Any]) -> (windows: [NamedRateWindow], sourceKeys: [String: String]) {
-        var windows: [NamedRateWindow] = []
-        var sourceKeys: [String: String] = [:]
-        windows.reserveCapacity(Self.definitions.count)
-
-        // Model-scoped weekly limits come first: they track the model budget users spend
-        // day to day, while Daily Routines stays at 0% for accounts that never use
-        // Routines/Cowork and would otherwise push the meaningful row down the card.
-        windows.append(contentsOf: Self.scopedWeeklyLimitWindows(from: json))
-
-        for definition in Self.definitions {
-            guard let foundWindow = Self.firstUsageWindow(in: json, keys: definition.keys) else { continue }
-            let rawWindow = foundWindow.window
-            guard let utilization = Self.percentValue(from: rawWindow["utilization"]) else { continue }
-            let resetsAt = ISO8601DateParser.parse(rawWindow["resets_at"] as? String)
-            windows.append(Self.namedWindow(
-                id: definition.id,
-                title: definition.title,
-                usedPercent: utilization,
-                resetsAt: resetsAt))
-            sourceKeys[definition.id] = foundWindow.sourceKey
+    static func parse(from json: [String: Any]) -> (windows: [NamedRateWindow], routineKey: String?) {
+        // Scoped limits stay ahead of Daily Routines. Web uses the first object even if its utilization is missing.
+        var windows = ClaudeScopedWeeklyLimitMapper.extraRateWindows(from: self.scopedWeeklyLimits(from: json))
+        for key in self.routineKeys {
+            guard let window = json[key] as? [String: Any] else { continue }
+            guard let percent = self.percentValue(from: window["utilization"]) else { break }
+            windows.append(NamedRateWindow(
+                id: "claude-routines",
+                title: "Daily Routines",
+                window: RateWindow(
+                    usedPercent: percent,
+                    windowMinutes: 7 * 24 * 60,
+                    resetsAt: ISO8601DateParser.parse(window["resets_at"] as? String),
+                    resetDescription: nil)))
+            return (windows, key)
         }
-        return (windows, sourceKeys)
-    }
-
-    private static func scopedWeeklyLimitWindows(from json: [String: Any]) -> [NamedRateWindow] {
-        ClaudeScopedWeeklyLimitMapper.extraRateWindows(from: self.scopedWeeklyLimits(from: json))
+        return (windows, nil)
     }
 
     /// Entry-by-entry parse of the `limits` array, shared with the OAuth path: a field of an
@@ -61,34 +46,6 @@ enum ClaudeWebExtraRateWindowParser {
                 modelID: model?["id"] as? String,
                 modelName: model?["display_name"] as? String)
         }
-    }
-
-    private static func namedWindow(
-        id: String,
-        title: String,
-        usedPercent: Double,
-        resetsAt: Date?) -> NamedRateWindow
-    {
-        NamedRateWindow(
-            id: id,
-            title: title,
-            window: RateWindow(
-                usedPercent: usedPercent,
-                windowMinutes: 7 * 24 * 60,
-                resetsAt: resetsAt,
-                resetDescription: nil))
-    }
-
-    private static func firstUsageWindow(
-        in json: [String: Any],
-        keys: [String]) -> (window: [String: Any], sourceKey: String)?
-    {
-        for key in keys {
-            if let window = json[key] as? [String: Any] {
-                return (window, key)
-            }
-        }
-        return nil
     }
 
     private static func percentValue(from value: Any?) -> Double? {

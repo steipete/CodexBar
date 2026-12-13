@@ -115,17 +115,6 @@ private struct ServeErrorPayload: Encodable {
 private struct ServeHealthPayload: Encodable {
     let status: String
     let version: String?
-
-    private enum CodingKeys: String, CodingKey {
-        case status
-        case version
-    }
-
-    func encode(to encoder: any Encoder) throws {
-        var container = encoder.container(keyedBy: CodingKeys.self)
-        try container.encode(self.status, forKey: .status)
-        try container.encodeIfPresent(self.version, forKey: .version)
-    }
 }
 
 struct CLIServeConfigSnapshot {
@@ -206,31 +195,9 @@ struct ServeUsageContext: Sendable {
     let providerTimeout: TimeInterval?
     let providerDeadline: ContinuousClock.Instant?
     let providerOperations: CLIServeOperationCoordinator<UsageCommandOutput>
-    let includeAllCodexAccounts: Bool
-    let includeAllAccounts: Bool
-    let forceRefresh: Bool
-
-    init(
-        config: CodexBarConfig,
-        configFingerprint: String,
-        refreshInterval: TimeInterval,
-        providerTimeout: TimeInterval?,
-        providerDeadline: ContinuousClock.Instant?,
-        providerOperations: CLIServeOperationCoordinator<UsageCommandOutput>,
-        includeAllCodexAccounts: Bool = true,
-        includeAllAccounts: Bool = false,
-        forceRefresh: Bool = false)
-    {
-        self.config = config
-        self.configFingerprint = configFingerprint
-        self.refreshInterval = refreshInterval
-        self.providerTimeout = providerTimeout
-        self.providerDeadline = providerDeadline
-        self.providerOperations = providerOperations
-        self.includeAllCodexAccounts = includeAllCodexAccounts
-        self.includeAllAccounts = includeAllAccounts
-        self.forceRefresh = forceRefresh
-    }
+    var includeAllCodexAccounts = true
+    var includeAllAccounts = false
+    var forceRefresh = false
 }
 
 struct DashboardSnapshotContext: Sendable {
@@ -239,11 +206,6 @@ struct DashboardSnapshotContext: Sendable {
     let costCollection: ServeCostCollectionContext
     let costRefreshesPricingInBackground: Bool
     let codexBarVersion: String?
-}
-
-private struct ServeCostContext: Sendable {
-    let config: CodexBarConfig
-    let collection: ServeCostCollectionContext
 }
 
 struct ServeCostCollectionContext: Sendable {
@@ -295,6 +257,10 @@ actor CLIServeResponseCache {
     private struct LastGoodItem {
         let recordedAt: Date
         let data: Data
+
+        var item: [String: Any]? {
+            try? JSONSerialization.jsonObject(with: self.data) as? [String: Any]
+        }
     }
 
     private var entries: [String: Entry] = [:]
@@ -357,7 +323,6 @@ actor CLIServeResponseCache {
         shouldCache: Bool) -> CLILocalHTTPResponse
     {
         self.pruneExpiredEntries(now: now)
-        let staleResponse = self.staleResponse(for: key, staleTTL: policy.staleTTL, now: now)
         let usageMerge = self.mergeLastGoodUsageItems(
             into: response,
             for: key,
@@ -377,7 +342,7 @@ actor CLIServeResponseCache {
             self.lastGood[key] = LastGoodEntry(recordedAt: now, response: response)
             return response
         }
-        return usageMerge ?? costMerge ?? staleResponse ?? response
+        return usageMerge ?? costMerge ?? self.staleResponse(for: key, staleTTL: policy.staleTTL, now: now) ?? response
     }
 
     private func staleResponse(
@@ -398,9 +363,7 @@ actor CLIServeResponseCache {
         {
             return entry.response
         }
-        if self.lastGood[key] != nil {
-            self.lastGood[key] = nil
-        }
+        self.lastGood[key] = nil
         return nil
     }
 
@@ -423,13 +386,13 @@ actor CLIServeResponseCache {
         if !replaceCachedItems {
             cachedItems = cachedItems.filter { now.timeIntervalSince($0.value.recordedAt) <= staleTTL }
         }
-        let itemKeys = items.indices.compactMap { index in
+        let itemKeys = items.indices.map { index in
             Self.usageItemKey(
                 items[index],
                 accountID: Self.cacheAccountKey(at: index, in: response.usageCacheKeys))
         }
         let duplicateKeys = Set(
-            Dictionary(grouping: itemKeys, by: { $0 })
+            Dictionary(grouping: itemKeys.compactMap(\.self), by: { $0 })
                 .filter { $0.value.count > 1 }
                 .map(\.key))
         for duplicateKey in duplicateKeys {
@@ -439,18 +402,10 @@ actor CLIServeResponseCache {
 
         for index in items.indices {
             let item = items[index]
-            guard let itemKey = Self.usageItemKey(
-                item,
-                accountID: Self.cacheAccountKey(at: index, in: response.usageCacheKeys)),
-                !duplicateKeys.contains(itemKey)
-            else {
-                continue
-            }
+            guard let itemKey = itemKeys[index], !duplicateKeys.contains(itemKey) else { continue }
 
             if Self.hasError(item) {
-                if let cached = cachedItems[itemKey],
-                   let cachedItem = try? JSONSerialization.jsonObject(with: cached.data) as? [String: Any]
-                {
+                if let cachedItem = cachedItems[itemKey]?.item {
                     items[index] = cachedItem
                     replacedError = true
                 }
@@ -488,7 +443,7 @@ actor CLIServeResponseCache {
         return keys[index]
     }
 
-    private static func hasError(_ item: [String: Any]) -> Bool {
+    fileprivate static func hasError(_ item: [String: Any]) -> Bool {
         guard let error = item["error"] else { return false }
         return !(error is NSNull)
     }
@@ -523,9 +478,7 @@ actor CLIServeResponseCache {
         for index in items.indices {
             let provider = providers[index]
             if Self.hasError(items[index]) {
-                if let cached = cachedItems[provider],
-                   let cachedItem = try? JSONSerialization.jsonObject(with: cached.data) as? [String: Any]
-                {
+                if let cachedItem = cachedItems[provider]?.item {
                     items[index] = cachedItem
                 }
             } else if let data = try? JSONSerialization.data(withJSONObject: items[index], options: [.sortedKeys]) {
@@ -534,6 +487,7 @@ actor CLIServeResponseCache {
         }
         self.lastGoodCostItems[key] = cachedItems
         self.lastGoodCostOrder[key] = providers
+        guard !replaceCachedItems else { return response }
 
         guard let body = try? JSONSerialization.data(withJSONObject: items, options: [.sortedKeys]) else {
             return response
@@ -561,7 +515,7 @@ actor CLIServeResponseCache {
             else {
                 return nil
             }
-            return try? JSONSerialization.jsonObject(with: cached.data)
+            return cached.item
         }
         guard rows.count == order.count,
               let body = try? JSONSerialization.data(withJSONObject: rows, options: [.sortedKeys])
@@ -643,68 +597,37 @@ extension CodexBarCLI {
 
     static func runServe(_ values: ParsedValues) async {
         let output = CLIOutputPreferences(format: .json, jsonOnly: true, pretty: false)
-        let port = Self.decodeServePort(from: values)
-        let host = Self.decodeServeHost(from: values)
-        let refreshInterval = Self.decodeServeRefreshInterval(from: values)
-        let requestTimeout = Self.decodeServeRequestTimeout(from: values)
-        let tokenResolution = Self.resolveDashboardToken(
-            from: values,
-            environment: ProcessInfo.processInfo.environment)
-
-        guard let port else {
-            Self.exit(
-                code: .failure,
-                message: CLIServeArgumentError.invalidPort.localizedDescription,
-                output: output,
-                kind: .args)
+        func fail(_ message: String) -> Never {
+            Self.exit(code: .failure, message: message, output: output, kind: .args)
         }
 
-        guard let host else {
-            Self.exit(
-                code: .failure,
-                message: CLIServeArgumentError.invalidHost.localizedDescription,
-                output: output,
-                kind: .args)
+        guard let port = Self.decodeServePort(from: values) else {
+            fail(CLIServeArgumentError.invalidPort.localizedDescription)
         }
-
-        guard let refreshInterval else {
-            Self.exit(
-                code: .failure,
-                message: CLIServeArgumentError.invalidRefreshInterval.localizedDescription,
-                output: output,
-                kind: .args)
+        guard let host = Self.decodeServeHost(from: values) else {
+            fail(CLIServeArgumentError.invalidHost.localizedDescription)
         }
-
-        guard let requestTimeout else {
-            Self.exit(
-                code: .failure,
-                message: CLIServeArgumentError.invalidRequestTimeout.localizedDescription,
-                output: output,
-                kind: .args)
+        guard let refreshInterval = Self.decodeServeRefreshInterval(from: values) else {
+            fail(CLIServeArgumentError.invalidRefreshInterval.localizedDescription)
+        }
+        guard let requestTimeout = Self.decodeServeRequestTimeout(from: values) else {
+            fail(CLIServeArgumentError.invalidRequestTimeout.localizedDescription)
         }
 
         let dashboardBearer: String?
-        switch tokenResolution {
+        switch Self.resolveDashboardToken(from: values, environment: ProcessInfo.processInfo.environment) {
         case .absent:
             dashboardBearer = nil
         case let .token(bearer):
             dashboardBearer = bearer
         case let .empty(source):
-            Self.exit(
-                code: .failure,
-                message: CLIServeArgumentError.emptyDashboardToken(source: source).localizedDescription,
-                output: output,
-                kind: .args)
+            fail(CLIServeArgumentError.emptyDashboardToken(source: source).localizedDescription)
         }
 
         let bindHost = CLIServeSecurity.bindHost(host)
         let allowPlainHTTP = Self.decodeServeAllowPlainHTTP(from: values)
         guard let decodedIdentityMode = Self.decodeDashboardIdentityMode(from: values) else {
-            Self.exit(
-                code: .failure,
-                message: "--identity must be redacted or full.",
-                output: output,
-                kind: .args)
+            fail("--identity must be redacted or full.")
         }
         // An absent flag stays unresolved so each request can read the app's privacy
         // setting; an explicit flag is captured once and never second-guessed.
@@ -713,22 +636,14 @@ extension CodexBarCLI {
             : nil
         let pluginIdentity = values.options["userPluginIdentity"]?.last.flatMap(DashboardIdentityMode.init(rawValue:))
         if values.options["userPluginIdentity"] != nil, pluginIdentity != .redacted, pluginIdentity != .full {
-            Self.exit(
-                code: .failure,
-                message: "--user-plugins must be redacted or full.",
-                output: output,
-                kind: .args)
+            fail("--user-plugins must be redacted or full.")
         }
         if let startupError = Self.validateServeStartup(
             host: bindHost,
             hasConfiguredBearer: dashboardBearer != nil,
             allowPlainHTTP: allowPlainHTTP)
         {
-            Self.exit(
-                code: .failure,
-                message: startupError.localizedDescription,
-                output: output,
-                kind: .args)
+            fail(startupError.localizedDescription)
         }
 
         let heapTrimmer = CLIServeHeapTrimmer.start()
@@ -831,42 +746,23 @@ extension CodexBarCLI {
     }
 
     static func decodeServePort(from values: ParsedValues) -> UInt16? {
-        let raw = values.options["port"]?.last
-        let parsed: Int
-        if let raw {
-            guard let value = Int(raw) else { return nil }
-            parsed = value
-        } else {
-            parsed = 8080
-        }
-        guard parsed > 0, parsed <= Int(UInt16.max) else { return nil }
-        return UInt16(parsed)
+        guard let raw = values.options["port"]?.last else { return 8080 }
+        guard let port = Int(raw), port > 0 else { return nil }
+        return UInt16(exactly: port)
     }
 
     static func decodeServeRefreshInterval(from values: ParsedValues) -> TimeInterval? {
-        let raw = values.options["refreshInterval"]?.last
-        let parsed: Double
-        if let raw {
-            guard let value = Double(raw) else { return nil }
-            parsed = value
-        } else {
-            parsed = 60
-        }
-        guard parsed.isFinite, parsed >= 0 else { return nil }
-        return parsed
+        self.serveInterval(values.options["refreshInterval"]?.last, default: 60)
     }
 
     static func decodeServeRequestTimeout(from values: ParsedValues) -> TimeInterval? {
-        let raw = values.options["requestTimeout"]?.last
-        let parsed: Double
-        if let raw {
-            guard let value = Double(raw) else { return nil }
-            parsed = value
-        } else {
-            parsed = Self.defaultServeRequestTimeout
-        }
-        guard parsed.isFinite, parsed >= 0 else { return nil }
-        return parsed
+        self.serveInterval(values.options["requestTimeout"]?.last, default: self.defaultServeRequestTimeout)
+    }
+
+    private static func serveInterval(_ raw: String?, default fallback: TimeInterval) -> TimeInterval? {
+        guard let raw else { return fallback }
+        guard let interval = Double(raw), interval.isFinite, interval >= 0 else { return nil }
+        return interval
     }
 
     static func handleServeRequest(
@@ -975,17 +871,16 @@ extension CodexBarCLI {
                 makeResponse: {
                     await Self.serveCost(
                         provider: provider,
-                        context: ServeCostContext(
-                            config: snapshot.config,
-                            collection: ServeCostCollectionContext(
-                                configFingerprint: snapshot.cacheToken,
-                                providerTimeout: providerTimeout,
-                                requestDeadline: requestDeadline,
-                                now: { ContinuousClock().now },
-                                providerOperations: runtime.costOperations,
-                                period: period,
-                                snapshotDate: now,
-                                calendar: calendar)))
+                        config: snapshot.config,
+                        context: ServeCostCollectionContext(
+                            configFingerprint: snapshot.cacheToken,
+                            providerTimeout: providerTimeout,
+                            requestDeadline: requestDeadline,
+                            now: { ContinuousClock().now },
+                            providerOperations: runtime.costOperations,
+                            period: period,
+                            snapshotDate: now,
+                            calendar: calendar))
                 }))
         case let .dashboardSnapshot(provider, rawDetail):
             return await Self.serveDashboardSnapshotRoute(
@@ -1045,7 +940,7 @@ extension CodexBarCLI {
                 allAccounts: runtime.dashboardAllAccounts,
                 userPluginID: selectedPlugin?.id)
             detail = try Self.dashboardSnapshotDetail(rawDetail)
-            providers = selectedPlugin == nil ? try Self.dashboardSnapshotProviders(provider) : []
+            providers = selectedPlugin == nil ? try Self.explicitServeProviders(provider) : []
         } catch {
             let status: CLIHTTPStatus = error is CLIServeArgumentError ? .badRequest : .internalServerError
             return Self.addingNoStore(Self.serveError(status: status, message: error.localizedDescription))
@@ -1105,13 +1000,8 @@ extension CodexBarCLI {
         return detail
     }
 
-    private static func dashboardSnapshotProviders(_ rawProvider: String?) throws -> [UsageProvider]? {
-        try rawProvider.map { provider in
-            guard let selection = ProviderSelection(argument: provider) else {
-                throw CLIServeArgumentError.invalidProvider(provider)
-            }
-            return selection.asList
-        }
+    private static func explicitServeProviders(_ rawProvider: String?) throws -> [UsageProvider]? {
+        try rawProvider.map { try Self.parseServeProvider($0).asList }
     }
 
     private static func serveDashboardShell(
@@ -1154,11 +1044,8 @@ extension CodexBarCLI {
     }
 
     static func serveOperationKey(kind: String, provider: String?) throws -> String {
-        guard let provider else { return "\(kind):default" }
-        guard let selection = ProviderSelection(argument: provider) else {
-            throw CLIServeArgumentError.invalidProvider(provider)
-        }
-        return "\(kind):\(selection.asList.map(\.rawValue).joined(separator: ","))"
+        guard let providers = try explicitServeProviders(provider) else { return "\(kind):default" }
+        return "\(kind):\(providers.map(\.rawValue).joined(separator: ","))"
     }
 
     static func serveCacheKey(operationKey: String, configToken: String) -> String {
@@ -1319,10 +1206,7 @@ extension CodexBarCLI {
         guard let payload = try? JSONSerialization.jsonObject(with: response.body) as? [[String: Any]] else {
             return true
         }
-        return !payload.contains { item in
-            guard let error = item["error"] else { return false }
-            return !(error is NSNull)
-        }
+        return !payload.contains(where: CLIServeResponseCache.hasError)
     }
 
     private static func serveUsage(
@@ -1466,11 +1350,12 @@ extension CodexBarCLI {
 
     private static func serveCost(
         provider rawProvider: String?,
-        context: ServeCostContext) async -> CLILocalHTTPResponse
+        config: CodexBarConfig,
+        context: ServeCostCollectionContext) async -> CLILocalHTTPResponse
     {
         let selection: ProviderSelection
         do {
-            selection = try Self.serveProviderSelection(rawProvider: rawProvider, config: context.config)
+            selection = try Self.serveProviderSelection(rawProvider: rawProvider, config: config)
         } catch {
             return Self.serveError(status: .badRequest, message: error.localizedDescription)
         }
@@ -1482,44 +1367,56 @@ extension CodexBarCLI {
                 message: "cost is only supported for \(Self.costSupportedProviderNames())")
         }
 
-        let fetcher = CostUsageFetcher(calendar: context.collection.calendar)
+        let payload = await Self.collectCostPayloads(
+            providers: providers,
+            config: config,
+            context: context,
+            refreshPricingInBackground: Self.serveCostRefreshesPricingInBackground)
+        return Self.serveJSON(payload)
+    }
+
+    static func collectCostPayloads(
+        providers: [UsageProvider],
+        config: CodexBarConfig,
+        context: ServeCostCollectionContext,
+        refreshPricingInBackground: Bool) async -> [CostPayload]
+    {
+        let fetcher = CostUsageFetcher(calendar: context.calendar)
         let piSessionProcessContexts = await Self.piSessionProcessContextsForCost(
             providers: providers,
             includePiSessions: true)
-        let payload = await Self.collectConfiguredCostPayloads(
+        return await Self.collectConfiguredCostPayloads(
             providers: providers,
-            config: context.config,
-            context: context.collection)
+            config: config,
+            context: context)
         { provider, cursorCookieHeaderOverride in
             do {
                 let snapshot = try await fetcher.loadTokenSnapshot(
                     provider: provider,
                     antigravityAdditionalProfileHomes:
-                    context.config.providerConfig(for: provider.instanceID)?.antigravityAdditionalProfileHomes ?? [],
-                    now: context.collection.snapshotDate,
+                    config.providerConfig(for: provider.instanceID)?.antigravityAdditionalProfileHomes ?? [],
+                    now: context.snapshotDate,
                     forceRefresh: false,
-                    historyDays: context.collection.period.days(
-                        now: context.collection.snapshotDate, calendar: context.collection.calendar),
+                    historyDays: context.period.days(
+                        now: context.snapshotDate, calendar: context.calendar),
                     cursorCookieHeaderOverride: cursorCookieHeaderOverride,
-                    refreshPricingInBackground: Self.serveCostRefreshesPricingInBackground,
+                    refreshPricingInBackground: refreshPricingInBackground,
                     includePiSessions: Self.costIncludePiSessions(
                         provider: provider,
                         selectedProviders: providers,
                         groupBy: .none,
                         format: .json,
                         includePiSessions: true),
-                    piSessionProcessContexts: piSessionProcessContexts).reporting(context.collection.period)
+                    piSessionProcessContexts: piSessionProcessContexts).reporting(context.period)
                 return Self.makeCostPayload(
                     provider: provider,
                     snapshot: snapshot,
                     error: nil,
-                    calendar: context.collection.calendar)
+                    calendar: context.calendar)
             } catch {
                 return Self.makeCostPayload(provider: provider, snapshot: nil, error: error)
             }
         }
-
-        return Self.serveJSON(payload)
     }
 
     static func collectConfiguredCostPayloads(
@@ -1621,6 +1518,10 @@ extension CodexBarCLI {
             return defaultProviderSelection(
                 enabled: config.enabledProviders().compactMap(\.firstPartyProvider))
         }
+        return try Self.parseServeProvider(rawProvider)
+    }
+
+    private static func parseServeProvider(_ rawProvider: String) throws -> ProviderSelection {
         guard let selection = ProviderSelection(argument: rawProvider) else {
             throw CLIServeArgumentError.invalidProvider(rawProvider)
         }

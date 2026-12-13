@@ -42,36 +42,15 @@ public struct GeminiStatusSnapshot: Sendable {
     /// Flash Lite (24h window) as tertiary.
     public func toUsageSnapshot() -> UsageSnapshot {
         let lower = self.modelQuotas.map { ($0.modelId.lowercased(), $0) }
-        let flashLiteQuotas = lower.filter { Self.isFlashLiteModel(id: $0.0) }.map(\.1)
-        let flashQuotas = lower.filter { Self.isFlashModel(id: $0.0) }.map(\.1)
-        let proQuotas = lower.filter { Self.isProModel(id: $0.0) }.map(\.1)
-
-        let flashLiteMin = flashLiteQuotas.min(by: { $0.percentLeft < $1.percentLeft })
-        let flashMin = flashQuotas.min(by: { $0.percentLeft < $1.percentLeft })
-        let proMin = proQuotas.min(by: { $0.percentLeft < $1.percentLeft })
-
-        // Keep missing tiers nil so downstream selectors can fall back to a quota the account actually reports.
-        let primary: RateWindow? = proMin.map {
-            RateWindow(
-                usedPercent: 100 - $0.percentLeft,
+        /// A missing tier stays nil. Keep the first quota on ties, including its reset.
+        func window(matching matches: @escaping (String) -> Bool) -> RateWindow? {
+            guard let (_, quota) = lower.lazy.filter({ matches($0.0) })
+                .min(by: { $0.1.percentLeft < $1.1.percentLeft }) else { return nil }
+            return RateWindow(
+                usedPercent: 100 - quota.percentLeft,
                 windowMinutes: 1440,
-                resetsAt: $0.resetTime,
-                resetDescription: $0.resetDescription)
-        }
-
-        let secondary: RateWindow? = flashMin.map {
-            RateWindow(
-                usedPercent: 100 - $0.percentLeft,
-                windowMinutes: 1440,
-                resetsAt: $0.resetTime,
-                resetDescription: $0.resetDescription)
-        }
-        let tertiary: RateWindow? = flashLiteMin.map {
-            RateWindow(
-                usedPercent: 100 - $0.percentLeft,
-                windowMinutes: 1440,
-                resetsAt: $0.resetTime,
-                resetDescription: $0.resetDescription)
+                resetsAt: quota.resetTime,
+                resetDescription: quota.resetDescription)
         }
 
         let identity = ProviderIdentitySnapshot(
@@ -80,23 +59,11 @@ public struct GeminiStatusSnapshot: Sendable {
             accountOrganization: nil,
             loginMethod: self.accountPlan)
         return UsageSnapshot(
-            primary: primary,
-            secondary: secondary,
-            tertiary: tertiary,
+            primary: window { $0.contains("pro") },
+            secondary: window { $0.contains("flash") && !$0.contains("flash-lite") },
+            tertiary: window { $0.contains("flash-lite") },
             updatedAt: Date(),
             identity: identity)
-    }
-
-    private static func isFlashLiteModel(id: String) -> Bool {
-        id.contains("flash-lite")
-    }
-
-    private static func isFlashModel(id: String) -> Bool {
-        id.contains("flash") && !self.isFlashLiteModel(id: id)
-    }
-
-    private static func isProModel(id: String) -> Bool {
-        id.contains("pro")
     }
 }
 
@@ -175,11 +142,6 @@ public enum GeminiUserTierId: String, Sendable {
 }
 
 public struct GeminiStatusProbe: Sendable {
-    private struct OAuthRecoveryContext: Sendable {
-        let oauthClientResolver: @Sendable () -> GeminiOAuthConfig.ClientCredentials?
-        let antigravityAvailability: @Sendable () -> Bool
-    }
-
     public var timeout: TimeInterval = 10.0
     public var homeDirectory: String
     public var dataLoader: @Sendable (URLRequest) async throws -> (Data, URLResponse)
@@ -198,11 +160,12 @@ public struct GeminiStatusProbe: Sendable {
         homeDirectory: String = NSHomeDirectory(),
         dataLoader: @escaping @Sendable (URLRequest) async throws -> (Data, URLResponse) = Self.defaultDataLoader)
     {
-        self.timeout = timeout
-        self.homeDirectory = homeDirectory
-        self.dataLoader = dataLoader
-        self.oauthClientResolver = { Self.extractOAuthCredentials() }
-        self.antigravityAvailability = { GeminiConsumerTierMigration.isAntigravityAvailable() }
+        self.init(
+            timeout: timeout,
+            homeDirectory: homeDirectory,
+            dataLoader: dataLoader,
+            oauthClientResolver: { Self.extractOAuthCredentials() },
+            antigravityAvailability: { GeminiConsumerTierMigration.isAntigravityAvailable() })
     }
 
     init(
@@ -250,13 +213,7 @@ public struct GeminiStatusProbe: Sendable {
             break
         }
 
-        let snap = try await Self.fetchViaAPI(
-            timeout: self.timeout,
-            homeDirectory: self.homeDirectory,
-            dataLoader: self.dataLoader,
-            oauthClientResolver: self.oauthClientResolver,
-            antigravityAvailability: self.antigravityAvailability)
-
+        let snap = try await self.fetchViaAPI()
         Self.log.info("Gemini API fetch ok", metadata: [
             "dailyPercentLeft": "\(snap.dailyPercentLeft ?? -1)",
         ])
@@ -265,15 +222,8 @@ public struct GeminiStatusProbe: Sendable {
 
     // MARK: - Direct API approach
 
-    private static func fetchViaAPI(
-        timeout: TimeInterval,
-        homeDirectory: String,
-        dataLoader: @escaping @Sendable (URLRequest) async throws -> (Data, URLResponse),
-        oauthClientResolver: @escaping @Sendable () -> GeminiOAuthConfig.ClientCredentials?,
-        antigravityAvailability: @escaping @Sendable () -> Bool) async throws
-        -> GeminiStatusSnapshot
-    {
-        let creds = try Self.loadCredentials(homeDirectory: homeDirectory)
+    private func fetchViaAPI() async throws -> GeminiStatusSnapshot {
+        let creds = try Self.loadCredentials(homeDirectory: self.homeDirectory)
 
         let expiryStr = creds.expiryDate.map { "\($0)" } ?? "nil"
         let hasRefresh = creds.refreshToken != nil
@@ -299,15 +249,8 @@ public struct GeminiStatusProbe: Sendable {
                 Self.log.error("No refresh token available")
                 throw GeminiStatusProbeError.notLoggedIn
             }
-            accessToken = try await Self.refreshAccessToken(
-                refreshToken: refreshToken,
-                timeout: timeout,
-                homeDirectory: homeDirectory,
-                dataLoader: dataLoader,
-                recoveryContext: OAuthRecoveryContext(
-                    oauthClientResolver: oauthClientResolver,
-                    antigravityAvailability: antigravityAvailability))
-            idToken = (try? Self.loadCredentials(homeDirectory: homeDirectory).idToken) ?? idToken
+            accessToken = try await self.refreshAccessToken(refreshToken: refreshToken)
+            idToken = (try? Self.loadCredentials(homeDirectory: self.homeDirectory).idToken) ?? idToken
         }
         guard let accessToken else {
             Self.log.error("No access token found")
@@ -318,22 +261,10 @@ public struct GeminiStatusProbe: Sendable {
         let claims = Self.extractClaimsFromToken(idToken)
 
         // Load Code Assist status to get project ID and tier (aligned with CLI setupUser logic)
-        let caStatus = try await Self.loadCodeAssistStatus(
-            accessToken: accessToken,
-            timeout: timeout,
-            hostedDomain: claims.hostedDomain,
-            dataLoader: dataLoader)
-
-        // Determine the project ID to use for quota fetching.
-        // Priority:
-        // 1. Project ID returned by loadCodeAssist (e.g. managed project for free tier)
-        // 2. Discovered project ID from cloud resource manager (e.g. user's own project)
+        let caStatus = try await self.loadCodeAssistStatus(accessToken: accessToken, hostedDomain: claims.hostedDomain)
         var projectId = caStatus.projectId
         if projectId == nil {
-            projectId = try? await Self.discoverGeminiProjectId(
-                accessToken: accessToken,
-                timeout: timeout,
-                dataLoader: dataLoader)
+            projectId = try? await self.discoverGeminiProjectId(accessToken: accessToken)
         }
 
         guard let url = URL(string: Self.quotaEndpoint) else {
@@ -351,21 +282,17 @@ public struct GeminiStatusProbe: Sendable {
         } else {
             request.httpBody = Data("{}".utf8)
         }
-        request.timeoutInterval = timeout
+        request.timeoutInterval = self.timeout
 
-        let (data, response) = try await dataLoader(request)
+        let (data, response) = try await self.dataLoader(request)
 
         guard let httpResponse = response as? HTTPURLResponse else {
             throw GeminiStatusProbeError.apiError("Invalid response")
         }
 
-        if httpResponse.statusCode == 401 {
-            try GeminiStatusProbeError.throwIfConsumerTierDeprecated(data: data)
-            throw GeminiStatusProbeError.notLoggedIn
-        }
-
         guard httpResponse.statusCode == 200 else {
             try GeminiStatusProbeError.throwIfConsumerTierDeprecated(data: data)
+            if httpResponse.statusCode == 401 { throw GeminiStatusProbeError.notLoggedIn }
             // The quota 403 (`SUBSCRIPTION_REQUIRED`) carries no migration wording; only treat it as the
             // consumer shutdown when loadCodeAssist flagged this client as unsupported AND the account is
             // not on a licensed tier. Standard/Enterprise subscriptions are outside the shutdown, so their
@@ -393,25 +320,17 @@ public struct GeminiStatusProbe: Sendable {
             accountPlan: plan)
     }
 
-    private static func discoverGeminiProjectId(
-        accessToken: String,
-        timeout: TimeInterval,
-        dataLoader: @escaping @Sendable (URLRequest) async throws -> (Data, URLResponse)) async throws
-        -> String?
-    {
-        guard let url = URL(string: projectsEndpoint) else { return nil }
+    private func discoverGeminiProjectId(accessToken: String) async throws -> String? {
+        guard let url = URL(string: Self.projectsEndpoint) else { return nil }
 
         var request = URLRequest(url: url)
         request.setValue("Bearer \(accessToken)", forHTTPHeaderField: "Authorization")
-        request.timeoutInterval = timeout
+        request.timeoutInterval = self.timeout
 
-        let (data, response) = try await dataLoader(request)
+        let (data, response) = try await self.dataLoader(request)
 
-        guard let httpResponse = response as? HTTPURLResponse, httpResponse.statusCode == 200 else {
-            return nil
-        }
-
-        guard let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+        guard let httpResponse = response as? HTTPURLResponse, httpResponse.statusCode == 200,
+              let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
               let projects = json["projects"] as? [[String: Any]]
         else {
             return nil
@@ -451,15 +370,9 @@ public struct GeminiStatusProbe: Sendable {
             isConsumerClientUnsupported: false)
     }
 
-    private static func loadCodeAssistStatus(
-        accessToken: String,
-        timeout: TimeInterval,
-        hostedDomain: String?,
-        dataLoader: @escaping @Sendable (URLRequest) async throws -> (Data, URLResponse)) async throws
-        -> CodeAssistStatus
-    {
-        guard let url = URL(string: loadCodeAssistEndpoint) else {
-            self.log.warning("loadCodeAssist: invalid endpoint URL")
+    private func loadCodeAssistStatus(accessToken: String, hostedDomain: String?) async throws -> CodeAssistStatus {
+        guard let url = URL(string: Self.loadCodeAssistEndpoint) else {
+            Self.log.warning("loadCodeAssist: invalid endpoint URL")
             return .empty
         }
 
@@ -468,12 +381,12 @@ public struct GeminiStatusProbe: Sendable {
         request.setValue("Bearer \(accessToken)", forHTTPHeaderField: "Authorization")
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.httpBody = Data("{\"metadata\":{\"ideType\":\"GEMINI_CLI\",\"pluginType\":\"GEMINI\"}}".utf8)
-        request.timeoutInterval = timeout
+        request.timeoutInterval = self.timeout
 
         let data: Data
         let response: URLResponse
         do {
-            (data, response) = try await dataLoader(request)
+            (data, response) = try await self.dataLoader(request)
         } catch {
             Self.log.warning("loadCodeAssist: request failed", metadata: ["error": "\(error)"])
             return .empty
@@ -596,43 +509,19 @@ public struct GeminiStatusProbe: Sendable {
         // contaminate discovery started from the actual binary path.
         let maxAscents = 8
         for _ in 0...maxAscents {
-            let packageJSONURL = currentURL.appendingPathComponent("package.json")
-            if let data = try? Data(contentsOf: packageJSONURL),
-               let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-               json["name"] as? String == "@google/gemini-cli"
-            {
-                return currentURL.path
-            }
-
-            // Also check for a global Node installation layout:
-            // <current>/lib/node_modules/@google/gemini-cli/package.json
-            let globalPackageJSONURL = currentURL
-                .appendingPathComponent("lib")
-                .appendingPathComponent("node_modules")
-                .appendingPathComponent("@google")
-                .appendingPathComponent("gemini-cli")
-                .appendingPathComponent("package.json")
-            if let data = try? Data(contentsOf: globalPackageJSONURL),
-               let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-               json["name"] as? String == "@google/gemini-cli"
-            {
-                return globalPackageJSONURL.deletingLastPathComponent().path
-            }
-
-            // Homebrew layout:
-            // <cellar-version>/libexec/lib/node_modules/@google/gemini-cli/package.json
-            let homebrewPackageJSONURL = currentURL
-                .appendingPathComponent("libexec")
-                .appendingPathComponent("lib")
-                .appendingPathComponent("node_modules")
-                .appendingPathComponent("@google")
-                .appendingPathComponent("gemini-cli")
-                .appendingPathComponent("package.json")
-            if let data = try? Data(contentsOf: homebrewPackageJSONURL),
-               let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-               json["name"] as? String == "@google/gemini-cli"
-            {
-                return homebrewPackageJSONURL.deletingLastPathComponent().path
+            // Check the package itself, then global Node and Homebrew layouts in that order.
+            for relativePath in [
+                "package.json",
+                "lib/node_modules/@google/gemini-cli/package.json",
+                "libexec/lib/node_modules/@google/gemini-cli/package.json",
+            ] {
+                let manifest = currentURL.appendingPathComponent(relativePath)
+                if let data = try? Data(contentsOf: manifest),
+                   let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+                   json["name"] as? String == "@google/gemini-cli"
+                {
+                    return manifest.deletingLastPathComponent().path
+                }
             }
 
             let parentURL = currentURL.deletingLastPathComponent()
@@ -655,9 +544,7 @@ public struct GeminiStatusProbe: Sendable {
         ]
 
         for path in candidatePaths {
-            if let content = try? String(contentsOfFile: path, encoding: .utf8),
-               let credentials = Self.parseOAuthCredentials(from: content)
-            {
+            if let credentials = Self.parseOAuthCredentials(fromFile: path) {
                 return credentials
             }
         }
@@ -763,9 +650,7 @@ public struct GeminiStatusProbe: Sendable {
         ]
 
         for path in possiblePaths {
-            if let content = try? String(contentsOfFile: path, encoding: .utf8),
-               let credentials = Self.parseOAuthCredentials(from: content)
-            {
+            if let credentials = Self.parseOAuthCredentials(fromFile: path) {
                 return credentials
             }
         }
@@ -800,26 +685,19 @@ public struct GeminiStatusProbe: Sendable {
         return GeminiOAuthConfig.ClientCredentials(clientID: clientId, clientSecret: clientSecret)
     }
 
-    private static func refreshAccessToken(
-        refreshToken: String,
-        timeout: TimeInterval,
-        homeDirectory: String,
-        dataLoader: @escaping @Sendable (URLRequest) async throws -> (Data, URLResponse),
-        recoveryContext: OAuthRecoveryContext) async throws
-        -> String
-    {
-        guard let url = URL(string: tokenRefreshEndpoint) else {
+    private func refreshAccessToken(refreshToken: String) async throws -> String {
+        guard let url = URL(string: Self.tokenRefreshEndpoint) else {
             throw GeminiStatusProbeError.apiError("Invalid token refresh URL")
         }
 
         var request = URLRequest(url: url)
         request.httpMethod = "POST"
         request.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
-        request.timeoutInterval = timeout
+        request.timeoutInterval = self.timeout
 
-        guard let oauthCreds = recoveryContext.oauthClientResolver() else {
+        guard let oauthCreds = self.oauthClientResolver() else {
             Self.log.error("Could not extract OAuth credentials from Gemini CLI")
-            if recoveryContext.antigravityAvailability() {
+            if self.antigravityAvailability() {
                 throw GeminiStatusProbeError.oauthCredentialsUnavailableWithAntigravity
             }
             throw GeminiStatusProbeError.apiError(GeminiConsumerTierMigration.oauthRecoveryError)
@@ -832,7 +710,7 @@ public struct GeminiStatusProbe: Sendable {
             ("grant_type", "refresh_token"),
         ])
 
-        let (data, response) = try await dataLoader(request)
+        let (data, response) = try await self.dataLoader(request)
 
         guard let httpResponse = response as? HTTPURLResponse else {
             throw GeminiStatusProbeError.apiError("Invalid refresh response")
@@ -853,7 +731,7 @@ public struct GeminiStatusProbe: Sendable {
         }
 
         // Update stored credentials with new token
-        try Self.updateStoredCredentials(json, homeDirectory: homeDirectory)
+        try Self.updateStoredCredentials(json, homeDirectory: self.homeDirectory)
 
         Self.log.info("Token refreshed successfully")
         return newAccessToken
@@ -967,13 +845,8 @@ public struct GeminiStatusProbe: Sendable {
         for bucket in buckets {
             guard let modelId = bucket.modelId, let fraction = bucket.remainingFraction else { continue }
 
-            if let existing = modelQuotaMap[modelId] {
-                if fraction < existing.fraction {
-                    modelQuotaMap[modelId] = (fraction, bucket.resetTime)
-                }
-            } else {
-                modelQuotaMap[modelId] = (fraction, bucket.resetTime)
-            }
+            if let existing = modelQuotaMap[modelId], fraction >= existing.fraction { continue }
+            modelQuotaMap[modelId] = (fraction, bucket.resetTime)
         }
 
         // Convert to sorted array (by model name for consistent ordering)
@@ -985,7 +858,7 @@ public struct GeminiStatusProbe: Sendable {
                     modelId: modelId,
                     percentLeft: info.fraction * 100,
                     resetTime: resetDate,
-                    resetDescription: info.resetString.flatMap { Self.formatResetTime($0) })
+                    resetDescription: info.resetString.map { _ in Self.formatResetTime(resetDate) })
             }
 
         let rawText = String(data: data, encoding: .utf8) ?? ""
@@ -997,8 +870,8 @@ public struct GeminiStatusProbe: Sendable {
             accountPlan: nil)
     }
 
-    private static func formatResetTime(_ isoString: String) -> String {
-        guard let resetDate = ISO8601DateParser.parse(isoString) else {
+    private static func formatResetTime(_ resetDate: Date?) -> String {
+        guard let resetDate else {
             return "Resets soon"
         }
 
@@ -1057,9 +930,8 @@ public struct GeminiStatusProbe: Sendable {
             let cleanLine = line.replacingOccurrences(of: "│", with: " ")
             let range = NSRange(cleanLine.startIndex..<cleanLine.endIndex, in: cleanLine)
             guard let match = regex.firstMatch(in: cleanLine, options: [], range: range),
-                  match.numberOfRanges >= 4 else { continue }
-
-            guard let modelRange = Range(match.range(at: 1), in: cleanLine),
+                  match.numberOfRanges >= 4,
+                  let modelRange = Range(match.range(at: 1), in: cleanLine),
                   let pctRange = Range(match.range(at: 2), in: cleanLine),
                   let pct = Double(cleanLine[pctRange])
             else { continue }
@@ -1141,9 +1013,8 @@ extension GeminiStatusProbe {
         return ["/opt/homebrew", "/usr/local"]
     }
 
-    fileprivate static func knownHomebrewGeminiPackageRoots(
-        fileManager: FileManager = .default) -> [String]
-    {
+    fileprivate static func knownHomebrewGeminiPackageRoots() -> [String] {
+        let fileManager = FileManager.default
         var roots: [String] = []
         var seen = Set<String>()
 
@@ -1272,20 +1143,9 @@ extension GeminiStatusProbe {
         from json: [String: Any],
         hostedDomain: String?) throws -> CodeAssistStatus
     {
-        let rawProjectId: String? = {
-            if let project = json["cloudaicompanionProject"] as? String {
-                return project
-            }
-            if let project = json["cloudaicompanionProject"] as? [String: Any] {
-                if let projectId = project["id"] as? String {
-                    return projectId
-                }
-                if let projectId = project["projectId"] as? String {
-                    return projectId
-                }
-            }
-            return nil
-        }()
+        let project = json["cloudaicompanionProject"]
+        let fields = project as? [String: Any]
+        let rawProjectId = project as? String ?? fields?["id"] as? String ?? fields?["projectId"] as? String
         let trimmedProjectId = rawProjectId?.trimmingCharacters(in: .whitespacesAndNewlines)
         let projectId = trimmedProjectId?.isEmpty == true ? nil : trimmedProjectId
         if let projectId {
@@ -1299,7 +1159,18 @@ extension GeminiStatusProbe {
             paidTierName: paidTierName,
             hostedDomain: hostedDomain)
 
-        guard let tierId else {
+        let tier = tierId.flatMap(GeminiUserTierId.init(rawValue:))
+        if let tierId {
+            if tier != nil {
+                Self.log.info("loadCodeAssist: success", metadata: [
+                    "tier": tierId,
+                    "projectId": projectId ?? "nil",
+                    "paidTierName": paidTierName ?? "nil",
+                ])
+            } else {
+                Self.log.warning("loadCodeAssist: unknown tier ID", metadata: ["tierId": tierId])
+            }
+        } else {
             // Google answers the consumer shutdown with HTTP 200: no `currentTier`, and the consumer tier
             // listed under `ineligibleTiers` with `UNSUPPORTED_CLIENT`.
             if isConsumerClientUnsupported {
@@ -1309,27 +1180,7 @@ extension GeminiStatusProbe {
             Self.log.warning("loadCodeAssist: no currentTier.id in response", metadata: [
                 "json": "\(json)",
             ])
-            return CodeAssistStatus(
-                tier: nil,
-                projectId: projectId,
-                paidTierName: paidTierName,
-                isConsumerClientUnsupported: false)
         }
-
-        guard let tier = GeminiUserTierId(rawValue: tierId) else {
-            Self.log.warning("loadCodeAssist: unknown tier ID", metadata: ["tierId": tierId])
-            return CodeAssistStatus(
-                tier: nil,
-                projectId: projectId,
-                paidTierName: paidTierName,
-                isConsumerClientUnsupported: isConsumerClientUnsupported)
-        }
-
-        Self.log.info("loadCodeAssist: success", metadata: [
-            "tier": tierId,
-            "projectId": projectId ?? "nil",
-            "paidTierName": paidTierName ?? "nil",
-        ])
         return CodeAssistStatus(
             tier: tier,
             projectId: projectId,
@@ -1466,14 +1317,10 @@ private final class GeminiProcessTimeoutState: @unchecked Sendable {
     private var timedOut = false
 
     var didTimeOut: Bool {
-        self.lock.lock()
-        defer { self.lock.unlock() }
-        return self.timedOut
+        self.lock.withLock { self.timedOut }
     }
 
     func markTimedOut() {
-        self.lock.lock()
-        self.timedOut = true
-        self.lock.unlock()
+        self.lock.withLock { self.timedOut = true }
     }
 }

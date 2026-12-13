@@ -9,9 +9,6 @@ import FoundationNetworking
 #if os(macOS)
 private let cursorCookieImportOrder: BrowserCookieImportOrder =
     ProviderDefaults.metadata[.cursor]?.browserCookieOrder ?? Browser.defaultImportOrder
-#endif
-
-#if os(macOS)
 
 // MARK: - Cursor Cookie Importer
 
@@ -150,36 +147,25 @@ public enum CursorCookieImporter {
         logger: ((String) -> Void)? = nil) throws -> SessionInfo
     {
         let installedBrowsers = cursorCookieImportOrder.cookieImportCandidates(using: browserDetection)
-        for browserSource in installedBrowsers {
-            if let session = Self.importSessionsIfPresent(
-                browser: browserSource,
-                browserDetection: browserDetection,
-                logger: logger).first
-            {
-                return session
+        for requireKnownSessionName in [true, false] {
+            for browser in installedBrowsers {
+                if let session = Self.importCookiesFromBrowser(
+                    browser: browser,
+                    applicationURL: nil,
+                    browserDetection: browserDetection,
+                    requireKnownSessionName: requireKnownSessionName,
+                    logger: logger).first
+                {
+                    return session
+                }
             }
         }
-        for browserSource in installedBrowsers {
-            if let session = Self.importDomainCookieSessionsIfPresent(
-                browser: browserSource,
-                browserDetection: browserDetection,
-                logger: logger).first
-            {
-                return session
-            }
-        }
-
         throw CursorStatusProbeError.noSessionCookie
     }
 
     /// Check if Cursor session cookies are available
     public static func hasSession(browserDetection: BrowserDetection, logger: ((String) -> Void)? = nil) -> Bool {
-        do {
-            let session = try self.importSession(browserDetection: browserDetection, logger: logger)
-            return !session.cookies.isEmpty
-        } catch {
-            return false
-        }
+        (try? self.importSession(browserDetection: browserDetection, logger: logger))?.cookies.isEmpty == false
     }
 }
 #endif
@@ -507,7 +493,7 @@ public struct CursorStatusSnapshot: Sendable {
             providerID: .cursor,
             accountEmail: self.accountEmail,
             accountOrganization: nil,
-            loginMethod: self.membershipType.map { Self.formatMembershipType($0) },
+            loginMethod: self.membershipType.map(Self.formatMembershipType),
             accountID: self.accountID)
         return UsageSnapshot(
             primary: primary,
@@ -638,9 +624,7 @@ public actor CursorSessionStore {
     }
 
     public func hasValidSession() -> Bool {
-        self.loadFromDiskIfNeeded()
-        self.pruneExpiredCookies()
-        return !self.sessionCookies.isEmpty
+        !self.getCookies().isEmpty
     }
 
     private func loadFromDiskIfNeeded() {
@@ -648,7 +632,11 @@ public actor CursorSessionStore {
         self.hasLoadedFromDisk = true
         // Remediate a session file created 0644 by an earlier build before reading it.
         CredentialFileWriter.repairPermissions(at: self.fileURL)
-        self.loadFromDisk()
+        guard let data = try? Data(contentsOf: self.fileURL),
+              let cookieArray = try? JSONSerialization.jsonObject(with: data) as? [[String: Any]]
+        else { return }
+
+        self.sessionCookies = CookiePropertyJSON.decode(cookieArray)
     }
 
     private func saveToDisk() {
@@ -666,14 +654,6 @@ public actor CursorSessionStore {
         // established before any bytes land, matching the codex/kimi/antigravity credential stores;
         // a plain Data.write leaves them world-readable (0644).
         try? CredentialFileWriter.writePrivate(data, to: self.fileURL)
-    }
-
-    private func loadFromDisk() {
-        guard let data = try? Data(contentsOf: self.fileURL),
-              let cookieArray = try? JSONSerialization.jsonObject(with: data) as? [[String: Any]]
-        else { return }
-
-        self.sessionCookies = CookiePropertyJSON.decode(cookieArray)
     }
 
     private func pruneExpiredCookies(now: Date = Date()) {
@@ -739,29 +719,13 @@ public struct CursorStatusProbe: Sendable {
         urlSession: (any ProviderHTTPTransport)? = nil,
         sessionStore: CursorSessionStore = .shared)
     {
-        #if os(macOS)
         self.init(
             baseURL: baseURL,
             timeout: timeout,
             browserDetection: browserDetection,
-            browserCookieImportOrder: Self.defaultBrowserCookieImportOrder,
-            urlSession: urlSession,
-            appAuthStore: CursorAppAuthStore(),
-            sessionStore: sessionStore,
-            persistAppAuthSession: { session in
-                await sessionStore.persistAppSession(session)
-            },
-            conditionalMutationCoordinator: .shared)
-        #elseif os(Linux)
-        self.init(
-            baseURL: baseURL,
-            timeout: timeout,
-            browserDetection: browserDetection,
-            browserCookieImportOrder: Self.defaultBrowserCookieImportOrder,
             urlSession: urlSession,
             sessionStore: sessionStore,
             conditionalMutationCoordinator: .shared)
-        #endif
     }
 
     package init(
@@ -953,12 +917,15 @@ public struct CursorStatusProbe: Sendable {
                 sourceLabel: importedSession.sourceLabel)
             guard seenCookieHeaders.insert(session.cookieHeader).inserted else { continue }
 
-            let outcome = await self.fetchIfSessionAccepted(
-                importedSession,
-                log: { _ in },
-                fetchSnapshot: fetchSnapshot,
-                // Candidate discovery must not decide which credential owns the cache.
-                cacheAcceptedSession: { _ in })
+            // Discovery only validates candidates. The caller commits the chosen session.
+            let outcome: Result<CursorStatusSnapshot, CursorStatusProbeError>
+            do {
+                outcome = try await .success(fetchSnapshot(session.cookieHeader))
+            } catch let error as CursorStatusProbeError {
+                outcome = .failure(error)
+            } catch {
+                outcome = .failure(.networkError(error.localizedDescription))
+            }
             do {
                 try Self.checkBrowserLoginDeadline(deadline)
             } catch {
@@ -967,16 +934,16 @@ public struct CursorStatusProbe: Sendable {
             }
 
             switch outcome {
-            case let .succeeded(snapshot):
+            case let .success(snapshot):
                 guard Self.hasAccountIdentity(snapshot) else {
                     firstRecoverableError = firstRecoverableError ?? .parseFailed(
                         "Grok Build session from \(session.sourceLabel) did not include an account identity")
                     continue
                 }
                 results.append(BrowserLoginResult(snapshot: snapshot, session: session))
-            case .tryNextBrowser:
+            case .failure(.notLoggedIn):
                 continue
-            case let .failed(error):
+            case let .failure(error):
                 firstRecoverableError = firstRecoverableError ?? error
             }
         }
@@ -994,45 +961,6 @@ public struct CursorStatusProbe: Sendable {
         [snapshot.accountID, snapshot.accountEmail].contains {
             $0?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false
         }
-    }
-    #endif
-
-    #if os(macOS)
-    enum ImportedSessionFetchOutcome {
-        case succeeded(CursorStatusSnapshot)
-        case tryNextBrowser
-        case failed(CursorStatusProbeError)
-    }
-
-    enum ImportedSessionScanResult {
-        case succeeded(CursorStatusSnapshot)
-        case exhausted(CursorStatusProbeError?)
-    }
-
-    func scanBrowsers(
-        _ browsers: [Browser],
-        importSessions: (Browser) -> [CursorCookieImporter.SessionInfo],
-        attemptFetch: (CursorCookieImporter.SessionInfo) async -> ImportedSessionFetchOutcome) async
-        -> ImportedSessionScanResult
-    {
-        var firstFailure: CursorStatusProbeError?
-
-        for browser in browsers {
-            let sessions = importSessions(browser)
-            guard !sessions.isEmpty else { continue }
-            for session in sessions {
-                switch await attemptFetch(session) {
-                case let .succeeded(snapshot):
-                    return .succeeded(snapshot)
-                case .tryNextBrowser:
-                    continue
-                case let .failed(error):
-                    firstFailure = firstFailure ?? error
-                }
-            }
-        }
-
-        return .exhausted(firstFailure)
     }
 
     enum ResolvedSessionFetchOutcome<Value> {
@@ -1061,9 +989,7 @@ public struct CursorStatusProbe: Sendable {
         -> ResolvedSessionScanResult<Value>
     {
         for browser in browsers {
-            let sessions = importSessions(browser)
-            guard !sessions.isEmpty else { continue }
-            for session in sessions {
+            for session in importSessions(browser) {
                 switch try await attemptFetch(session) {
                 case let .succeeded(value):
                     return .succeeded(value)
@@ -1086,13 +1012,9 @@ public struct CursorStatusProbe: Sendable {
         let value: Value
         do {
             value = try await perform(session.cookieHeader, nil)
-        } catch let error as CursorStatusProbeError {
-            if case .notLoggedIn = error {
-                log("Cursor API rejected cookies from \(session.sourceLabel); trying next browser if any")
-                return .tryNextBrowser
-            }
-            log("Cursor fetch failed using \(session.sourceLabel): \(error.localizedDescription)")
-            throw error
+        } catch CursorStatusProbeError.notLoggedIn {
+            log("Cursor API rejected cookies from \(session.sourceLabel); trying next browser if any")
+            return .tryNextBrowser
         } catch {
             log("Cursor fetch failed using \(session.sourceLabel): \(error.localizedDescription)")
             throw error
@@ -1141,57 +1063,6 @@ public struct CursorStatusProbe: Sendable {
         return try await context.perform(replacement.cookieHeader, nil)
     }
 
-    func fetchIfSessionAccepted(
-        _ session: CursorCookieImporter.SessionInfo,
-        log: @escaping (String) -> Void,
-        acceptSnapshot: (@Sendable (CursorStatusSnapshot) -> Bool)? = nil,
-        fetchSnapshot: (@Sendable (String) async throws -> CursorStatusSnapshot)? = nil,
-        cacheObservation: CookieHeaderCache.ConditionalMutationObservation? = nil,
-        cacheAcceptedSession: (@Sendable (CursorCookieImporter.SessionInfo) -> Void)? = nil) async
-        -> ImportedSessionFetchOutcome
-    {
-        log("Trying Cursor session from \(session.sourceLabel)")
-        do {
-            let snapshot: CursorStatusSnapshot = if let fetchSnapshot {
-                try await fetchSnapshot(session.cookieHeader)
-            } else {
-                try await self.fetchWithCookieHeader(session.cookieHeader)
-            }
-            guard acceptSnapshot?(snapshot) != false else {
-                log("Cursor session from \(session.sourceLabel) did not match the requested account; trying next")
-                return .tryNextBrowser
-            }
-            if let cacheAcceptedSession {
-                cacheAcceptedSession(session)
-            } else if let cacheObservation {
-                let stored = CookieHeaderCache.storeIfObservationCurrent(
-                    provider: .cursor,
-                    expected: cacheObservation,
-                    cookieHeader: session.cookieHeader,
-                    sourceLabel: session.sourceLabel)
-                guard stored else {
-                    log("Cursor session from \(session.sourceLabel) lost cache ownership; discarding snapshot")
-                    return .tryNextBrowser
-                }
-            } else {
-                CookieHeaderCache.store(
-                    provider: .cursor,
-                    cookieHeader: session.cookieHeader,
-                    sourceLabel: session.sourceLabel)
-            }
-            return .succeeded(snapshot)
-        } catch let error as CursorStatusProbeError {
-            if case .notLoggedIn = error {
-                log("Cursor API rejected cookies from \(session.sourceLabel); trying next browser if any")
-                return .tryNextBrowser
-            }
-            log("Cursor fetch failed using \(session.sourceLabel): \(error.localizedDescription)")
-            return .failed(error)
-        } catch {
-            log("Cursor fetch failed using \(session.sourceLabel): \(error.localizedDescription)")
-            return .failed(.networkError(error.localizedDescription))
-        }
-    }
     #endif
 
     func fetchWithCookieHeader(
@@ -1209,8 +1080,7 @@ public struct CursorStatusProbe: Sendable {
 
         var usageSummaryResult: (CursorUsageSummary, String)?
         var userInfo: CursorUserInfo?
-        var sandUsage: CursorSandUsageStatus?
-        var sandUsageRawJSON: String?
+        var sandUsage: (CursorSandUsageStatus, String)?
 
         try await withThrowingTaskGroup(of: FetchPart.self) { group in
             group.addTask {
@@ -1239,10 +1109,7 @@ public struct CursorStatusProbe: Sendable {
                 case let .userInfo(value):
                     userInfo = value
                 case let .sandUsage(value):
-                    if let (status, rawJSON) = value {
-                        sandUsage = status
-                        sandUsageRawJSON = rawJSON
-                    }
+                    sandUsage = value
                 }
                 // Required usage-summary is enough to finish login. Cancel leftover optional
                 // work if the interactive deadline has already elapsed.
@@ -1281,33 +1148,22 @@ public struct CursorStatusProbe: Sendable {
             unifiedUsage = response?.0
         }
 
-        // Fetch legacy request usage only if user has a sub ID.
-        // Uses try? to avoid breaking the flow for users where this endpoint fails or returns unexpected data.
-        var requestUsage: CursorUsageResponse?
-        var requestUsageRawJSON: String?
+        var requestUsage: (CursorUsageResponse, String)?
         if !isUnified, teamBudget == nil, let userId = userInfo?.sub ?? identityFallback?.requestUsageUserID {
-            do {
-                let (usage, usageRawJSON): (CursorUsageResponse, String) = try await self.fetchJSON(
-                    path: "/api/usage",
-                    query: [URLQueryItem(name: "user", value: userId)],
-                    cookieHeader: cookieHeader,
-                    timeout: self.requestTimeout(deadline: deadline),
-                    failureMessage: "Failed to fetch request usage")
-                requestUsage = usage
-                requestUsageRawJSON = usageRawJSON
-            } catch {
-                // Silently ignore - not all plans have this endpoint
-            }
+            requestUsage = try? await self.fetchJSON(
+                path: "/api/usage",
+                query: [URLQueryItem(name: "user", value: userId)],
+                cookieHeader: cookieHeader,
+                timeout: self.requestTimeout(deadline: deadline),
+                failureMessage: "Failed to fetch request usage")
         }
 
-        // Combine raw JSON for debugging
-        var combinedRawJSON: String? = rawJSON
-        if let usageJSON = requestUsageRawJSON {
-            combinedRawJSON = (combinedRawJSON ?? "") + "\n\n--- /api/usage response ---\n" + usageJSON
+        var combinedRawJSON = rawJSON
+        if let usageJSON = requestUsage?.1 {
+            combinedRawJSON += "\n\n--- /api/usage response ---\n" + usageJSON
         }
-        if let sandJSON = sandUsageRawJSON {
-            combinedRawJSON = (combinedRawJSON ?? "") + "\n\n--- /api/dashboard/get-sand-usage-status ---\n"
-                + sandJSON
+        if let sandJSON = sandUsage?.1 {
+            combinedRawJSON += "\n\n--- /api/dashboard/get-sand-usage-status ---\n" + sandJSON
         }
 
         try Task.checkCancellation()
@@ -1315,8 +1171,8 @@ public struct CursorStatusProbe: Sendable {
             usageSummary,
             userInfo: userInfo,
             rawJSON: combinedRawJSON,
-            requestUsage: requestUsage,
-            sandUsage: sandUsage,
+            requestUsage: requestUsage?.0,
+            sandUsage: sandUsage?.0,
             unifiedUsage: unifiedUsage,
             identityFallback: identityFallback,
             teamBudget: teamBudget)
