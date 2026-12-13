@@ -30,7 +30,6 @@ struct GrokWebBillingProductUsageTests {
             webBilling: parsed,
             credentials: nil,
             localSummary: nil,
-            cliVersion: nil,
             updatedAt: Self.now).toUsageSnapshot()
         let section = try #require(usage.details.first)
         #expect(usage.primary?.usedPercent == 6)
@@ -180,20 +179,16 @@ struct GrokWebBillingProductUsageTests {
         var strategy = GrokWebFetchStrategy()
         strategy.loadCredentials = { _ in .failure(GrokWebBillingError.missingCredentials) }
         strategy.localSummary = { _ in nil }
-        strategy.cliVersion = { _ in nil }
+
         let home = FileManager.default.temporaryDirectory
             .appendingPathComponent("CodexBar-GrokProductUsage-\(UUID().uuidString)", isDirectory: true)
         let browserDetection = BrowserDetection(cacheTTL: 0)
-        let context = ProviderFetchContext(
+        let context = ProviderFetchTestFixture.make(
             runtime: .cli,
             sourceMode: .web,
             includeCredits: true,
             includeOptionalUsage: false,
-            webTimeout: 1,
-            webDebugDumpHTML: false,
-            verbose: false,
             env: ["GROK_HOME": home.path],
-            settings: nil,
             fetcher: UsageFetcher(),
             claudeFetcher: ClaudeUsageFetcher(browserDetection: browserDetection),
             browserDetection: browserDetection)

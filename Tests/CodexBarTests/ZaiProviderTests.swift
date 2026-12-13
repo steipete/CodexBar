@@ -358,18 +358,12 @@ struct ZaiProviderTests {
         environment: [String: String],
         settings: ProviderSettingsSnapshot? = nil) -> ProviderFetchContext
     {
-        ProviderFetchContext(
+        ProviderFetchTestFixture.make(
             runtime: .app,
             sourceMode: .api,
-            includeCredits: false,
-            webTimeout: 1,
-            webDebugDumpHTML: false,
-            verbose: false,
             env: environment,
             settings: settings,
-            fetcher: UsageFetcher(environment: environment),
-            claudeFetcher: ZaiTestClaudeFetcher(),
-            browserDetection: BrowserDetection(cacheTTL: 0))
+            claudeFetcher: ProviderTestClaudeFetcher(error: ProviderPluginError.script("unused"), debug: "unused"))
     }
 
     private static func response(request: URLRequest, body: String) throws -> (Data, URLResponse) {
@@ -448,19 +442,5 @@ private actor RequestRecorder {
     var requests: [URLRequest] = []
     func append(_ request: URLRequest) {
         self.requests.append(request)
-    }
-}
-
-private struct ZaiTestClaudeFetcher: ClaudeUsageFetching {
-    func loadLatestUsage(model _: String) async throws -> ClaudeUsageSnapshot {
-        throw ProviderPluginError.script("unused")
-    }
-
-    func debugRawProbe(model _: String) async -> String {
-        "unused"
-    }
-
-    func detectVersion() -> String? {
-        nil
     }
 }

@@ -138,18 +138,12 @@ struct KimiWebFallbackTests {
         manual: String? = nil,
         environment: [String: String] = [:]) -> ProviderFetchContext
     {
-        ProviderFetchContext(
+        ProviderFetchTestFixture.make(
             runtime: .app,
             sourceMode: .web,
-            includeCredits: false,
-            webTimeout: 1,
-            webDebugDumpHTML: false,
-            verbose: false,
             env: environment,
             settings: .make(kimi: .init(cookieSource: source, manualCookieHeader: manual, region: region)),
-            fetcher: UsageFetcher(environment: environment),
-            claudeFetcher: KimiFallbackClaudeStub(),
-            browserDetection: BrowserDetection(cacheTTL: 0))
+            claudeFetcher: ProviderTestClaudeFetcher(error: ClaudeUsageError.parseFailed("fixture"), debug: "fixture"))
     }
 }
 
@@ -163,19 +157,5 @@ private final class KimiFallbackCalls: @unchecked Sendable {
 
     var snapshot: [String] {
         self.lock.withLock { self.calls }
-    }
-}
-
-private struct KimiFallbackClaudeStub: ClaudeUsageFetching {
-    func loadLatestUsage(model _: String) async throws -> ClaudeUsageSnapshot {
-        throw ClaudeUsageError.parseFailed("fixture")
-    }
-
-    func debugRawProbe(model _: String) async -> String {
-        "fixture"
-    }
-
-    func detectVersion() -> String? {
-        nil
     }
 }

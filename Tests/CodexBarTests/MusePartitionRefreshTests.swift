@@ -13,15 +13,10 @@ struct MusePartitionRefreshTests {
         defer { try? FileManager.default.removeItem(at: home) }
         let file = home.appendingPathComponent("auth.json")
         try Data(#"{"providers":{"meta":{"mechanism":"oauth","storage":"keychain"}}}"#.utf8).write(to: file)
-        let context = ProviderFetchContext(
+        let context = ProviderFetchTestFixture.make(
             runtime: .app,
             sourceMode: .oauth,
-            includeCredits: false,
-            webTimeout: 1,
-            webDebugDumpHTML: false,
-            verbose: false,
             env: ["MUSE_AUTH_PATH": file.path],
-            settings: nil,
             fetcher: UsageFetcher(),
             claudeFetcher: ClaudeUsageFetcher(
                 browserDetection: BrowserDetection(homeDirectory: home.path),
