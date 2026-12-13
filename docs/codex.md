@@ -147,6 +147,9 @@ Usage source picker:
   without changing the followed account or promoting credentials to System. The provider header keeps its existing
   account-scoped refresh, including credits and OpenAI web extras. Zero or one account, and ambient PAT mode, keep
   the single-account presentation. Local token/cost usage appears once, with its current-profile or **This Mac** scope.
+- When Overview is available and includes Codex with all accounts, its **Refresh** action and the **Refresh when the menu
+  opens** setting visit every visible Codex account in the same batches, independently of the account-tab layout.
+  The followed account stays unchanged. Periodic refresh, ordinary retries, and provider-header refresh keep their scope.
 - Reusing OpenCode OAuth enables remote account quota, not OpenCode session token/cost ingestion. See
   [OpenCode with Codex or OpenAI](opencode.md#using-opencode-with-codex-or-openai) for the current history boundary.
 
@@ -680,8 +683,14 @@ Every participating CLI must support schema 2. This opt-in mode does not change 
   Stale pending path associations are reconciled in the existing cache. Once bounded discovery confirms a parent is
   missing, fully read forks stop keeping catch-up pending, including descendants of an orphaned fork. Their unresolved
   usage remains buffered and unmetered; a changed parent dependency retries accounting when the parent returns.
-  Reporting windows overlapping the fork's observed event span remain incomplete, while independent dates can publish
-  normally. A session's start date alone cannot establish that independence. Existing caches retain stored rows,
+  Reporting windows overlapping the fork's observed event span remain incomplete, but measured spend and tokens stay
+  visible as lower bounds once discovery finishes, including project subtotals. Explicit unmetered-only rows stay
+  unknown; dates without measured rows retain zero as a lower bound, not a claim of zero actual activity. Cached hydration and bounded refreshes preserve the
+  unmetered fork markers and lower-bound status, including when optional source history is merged. The daily ledger
+  keeps reported request counts as lower bounds only after the native scan has settled; truncated scans keep daily
+  request counts unknown. Supplemental source history must cover the same window before a retained report is treated
+  as settled. Independent dates can publish normally. A session's start date alone cannot establish
+  that independence. Existing caches retain stored rows,
   replay buffers, and scan checkpoints during this update, including the 0.70.0 parser fingerprint
   `04a6361469a4ff77`. The change settles scheduling and checks coverage from existing metadata; it does not change
   parsed token rows or replay checkpoints, so compatible predecessor caches do not need a rebuild.
