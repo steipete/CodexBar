@@ -31,7 +31,6 @@ struct GrokZeroUsageTests {
             webBilling: enriched,
             credentials: Self.credentials,
             localSummary: nil,
-            cliVersion: nil,
             updatedAt: Self.now)
         #expect(usage.toUsageSnapshot().primary?.usedPercent == 0)
     }
@@ -162,18 +161,10 @@ struct GrokZeroUsageTests {
     private static let proxyReset = Date(timeIntervalSince1970: 1_900_000_000)
     private static let credentials = GrokCredentials(
         accessToken: "synthetic-token",
-        refreshToken: nil,
-        scope: "https://auth.x.ai::test",
         authMode: "oidc",
-        userId: nil,
         email: nil,
-        firstName: nil,
-        lastName: nil,
         teamId: nil,
-        oidcIssuer: nil,
-        oidcClientId: nil,
-        expiresAt: .distantFuture,
-        createTime: nil)
+        expiresAt: .distantFuture)
 
     private static func resolve(_ snapshot: GrokWebBillingSnapshot) async throws -> GrokWebBillingResult {
         try await GrokOAuthFetchStrategy.resolvingUnknownUsage(
