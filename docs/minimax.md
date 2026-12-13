@@ -32,7 +32,8 @@ falls back across the provider's supported web requests when needed.
    - Chromium browser storage can supplement imported cookies with access-token context when available. Discovery
      follows the shared Chromium catalog, including Comet and Yandex, and only visits browsers with profile data.
      It tries localStorage first, then sessionStorage, then MiniMax-origin IndexedDB when earlier stores yield no
-     tokens. These raw-storage reads do not decrypt cookies or request Keychain access.
+     tokens. Group IDs come from explicit ID fields, including `GroupID` in local storage and JWT claims.
+     Group names and boolean flags are ignored. These raw-storage reads do not decrypt cookies or request Keychain access.
 
 4) **Manual session cookie header** (optional web-path override)
    - Stored in `~/.codexbar/config.json` via Preferences → Providers → MiniMax (Cookie source → Manual).
