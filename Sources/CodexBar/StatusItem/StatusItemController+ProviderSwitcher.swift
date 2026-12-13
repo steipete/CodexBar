@@ -42,10 +42,7 @@ final class ProviderSwitcherEventPeekGate {
         }
         // CoreGraphics does not count key autorepeat events. Keep peeking while a key is
         // held so repeated provider-navigation events are still handled.
-        if !self.heldKeyCodes.isEmpty {
-            return true
-        }
-        return self.emptyPeekBudget > 0
+        return !self.heldKeyCodes.isEmpty || self.emptyPeekBudget > 0
     }
 
     func observe(_ event: NSEvent) {
@@ -91,7 +88,6 @@ final class ProviderSwitcherEventPeekGate {
 /// overrides), so the monitor never dequeues a click meant for AppKit.
 @MainActor
 final class ProviderSwitcherShortcutEventMonitor {
-    private let callback: @MainActor (NSEvent) -> Bool
     private let observer: CFRunLoopObserver
     private let trackingState = ProviderSwitcherMenuTrackingState()
     private var isActive = false
@@ -106,7 +102,6 @@ final class ProviderSwitcherShortcutEventMonitor {
             eventTypes: [.keyDown, .keyUp, .scrollWheel]),
         callback: @escaping @MainActor (NSEvent) -> Bool)
     {
-        self.callback = callback
         let trackingState = self.trackingState
 
         self.observer = CFRunLoopObserverCreateWithHandler(
@@ -116,8 +111,7 @@ final class ProviderSwitcherShortcutEventMonitor {
             0)
         { [events, peekGate, callback, trackingState] _, _ in
             MainActor.assumeIsolated {
-                guard trackingState.isTrackingActive else { return }
-                guard peekGate.shouldPeek() else { return }
+                guard trackingState.isTrackingActive, peekGate.shouldPeek() else { return }
                 var foundEvent = false
                 var blockedByUnhandledEvent = false
                 while let event = NSApp.nextEvent(
@@ -383,11 +377,6 @@ extension StatusItemController {
 
     @discardableResult
     private func selectProviderSwitcherSegment(at index: Int, menu: NSMenu) -> Bool {
-        guard let switcherView = menu.items.first?.view as? ProviderSwitcherView,
-              switcherView.handleKeyboardSelection(at: index)
-        else {
-            return false
-        }
-        return true
+        (menu.items.first?.view as? ProviderSwitcherView)?.handleKeyboardSelection(at: index) ?? false
     }
 }
