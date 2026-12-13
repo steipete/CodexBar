@@ -18,13 +18,22 @@ public enum KiloUsageDataSource: String, CaseIterable, Identifiable, Sendable {
     }
 
     public var sourceLabel: String {
+        self.rawValue
+    }
+
+    package init(source: ProviderSourceMode?) {
+        switch source {
+        case .api: self = .api
+        case .cli: self = .cli
+        case .auto, .web, .oauth, .statusline, nil: self = .auto
+        }
+    }
+
+    package var sourceMode: ProviderSourceMode {
         switch self {
-        case .auto:
-            "auto"
-        case .api:
-            "api"
-        case .cli:
-            "cli"
+        case .auto: .auto
+        case .api: .api
+        case .cli: .cli
         }
     }
 }
