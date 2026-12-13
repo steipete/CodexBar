@@ -56,15 +56,15 @@ Contract: [Xiaomi Query Token Plan Credits](https://mimo.mi.com/docs/en-US/api/a
 
 ### Manual cookie import (optional)
 
-1. Open `https://platform.xiaomimimo.com/#/console/balance`
+1. Open `https://mimo.mi.com/platform/console/balance`
 2. Copy a `Cookie:` header from your browser’s Network tab
 3. Paste it into **Xiaomi MiMo → Cookie source → Manual**
 
 ## How it works
 
-- Fetches balance and token-plan detail/usage endpoints under `https://platform.xiaomimimo.com/api/v1`
-- Requires the `api-platform_serviceToken` and `userId` cookies
-- Accepts optional MiMo cookies like `api-platform_ph` and `api-platform_slh` when present
+- Fetches balance and token-plan detail/usage endpoints under `https://mimo.mi.com/api/v1`
+- Requires the `mimo-mi-st_serviceToken` (or legacy `api-platform_serviceToken`) and `userId` cookies
+- Accepts optional MiMo cookies like `mimo-mi-st_ph` and `mimo-mi-st_slh` (and legacy `api-platform_ph` / `api-platform_slh`) when present
 - Supports `MIMO_API_URL` to override the base API URL for testing. Override values must be explicit HTTPS URLs or
   bare hosts/paths that CodexBar normalizes to HTTPS. Explicit `http://` values fail closed before MiMo cookies are
   attached to a request, and invalid endpoint overrides do not fall back to local MiMo usage accounting.
@@ -79,9 +79,9 @@ Contract: [Xiaomi Query Token Plan Credits](https://mimo.mi.com/docs/en-US/api/a
 
 ### “No Xiaomi MiMo browser session found”
 
-Log in at `https://platform.xiaomimimo.com/#/console/balance` in a supported browser, then refresh CodexBar. If browser access is unavailable, switch the MiMo provider to **Cookie source → Manual** and paste the `Cookie:` header instead.
+Log in at `https://mimo.mi.com/platform/console/balance` in a supported browser, then refresh CodexBar. If browser access is unavailable, switch the MiMo provider to **Cookie source → Manual** and paste the `Cookie:` header instead.
 
-### “Xiaomi MiMo requires the api-platform_serviceToken and userId cookies”
+### “Xiaomi MiMo requires the mimo-mi-st_serviceToken (or legacy api-platform_serviceToken) and userId cookies”
 
 The pasted header or imported browser session is missing required cookies. Re-copy the request from the balance page after logging in again.
 

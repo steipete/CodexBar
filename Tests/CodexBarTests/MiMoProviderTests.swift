@@ -10,6 +10,88 @@ import SweetCookieKit
 @Suite(.serialized)
 struct MiMoProviderTests {
     @Test
+    func `cookie header normalizer keeps mimo mi com cookies and prefers current over legacy`() {
+        let cookieValue = [
+            "userId=456",
+            "mimo-mi-st_serviceToken=new-token",
+            "api-platform_serviceToken=old-token",
+            "mimo-mi-st_ph=new-ph",
+            "ignored=value",
+        ].joined(separator: "; ")
+        let raw = """
+        curl 'https://mimo.mi.com/api/v1/balance' \
+          -H 'Cookie: \(cookieValue)'
+        """
+
+        let normalized = MiMoCookieHeader.normalizedHeader(from: raw)
+
+        #expect(normalized == "mimo-mi-st_ph=new-ph; mimo-mi-st_serviceToken=new-token; userId=456")
+    }
+
+    @Test
+    func `cookie header builder prefers mimo mi com session and keeps mi com userId isolated`() throws {
+        let cookies = try [
+            self.makeCookie(
+                name: "userId",
+                value: "legacy-user",
+                domain: "xiaomimimo.com",
+                expiresAt: Date(timeIntervalSince1970: 1_900_000_000)),
+            self.makeCookie(
+                name: "api-platform_serviceToken",
+                value: "legacy-token",
+                domain: "platform.xiaomimimo.com",
+                expiresAt: Date(timeIntervalSince1970: 1_900_000_000)),
+            self.makeCookie(
+                name: "userId",
+                value: "store-user",
+                domain: "store.mi.com",
+                expiresAt: Date(timeIntervalSince1970: 1_950_000_000)),
+            self.makeCookie(
+                name: "userId",
+                value: "mi-user",
+                domain: "mi.com",
+                expiresAt: Date(timeIntervalSince1970: 1_900_000_000)),
+            self.makeCookie(
+                name: "mimo-mi-st_serviceToken",
+                value: "mi-token",
+                domain: "mimo.mi.com",
+                expiresAt: Date(timeIntervalSince1970: 1_900_000_000)),
+            self.makeCookie(
+                name: "mimo-mi-st_ph",
+                value: "mi-ph",
+                domain: "mimo.mi.com",
+                expiresAt: Date(timeIntervalSince1970: 1_900_000_000)),
+        ]
+
+        let header = MiMoCookieHeader.header(from: cookies)
+
+        #expect(header == "mimo-mi-st_ph=mi-ph; mimo-mi-st_serviceToken=mi-token; userId=mi-user")
+    }
+
+    @Test
+    func `cookie header builder does not mix legacy userId with mimo mi com serviceToken`() throws {
+        let cookies = try [
+            self.makeCookie(
+                name: "userId",
+                value: "legacy-user",
+                domain: "xiaomimimo.com",
+                expiresAt: Date(timeIntervalSince1970: 1_900_000_000)),
+            self.makeCookie(
+                name: "mimo-mi-st_serviceToken",
+                value: "mi-token",
+                domain: "mimo.mi.com",
+                expiresAt: Date(timeIntervalSince1970: 1_900_000_000)),
+        ]
+
+        #expect(MiMoCookieHeader.header(from: cookies) == nil)
+    }
+
+    @Test
+    func `settings reader defaults api url to mimo mi com`() {
+        #expect(MiMoSettingsReader.apiURL(environment: [:]).absoluteString == "https://mimo.mi.com/api/v1")
+    }
+
+    @Test
     func `cookie header normalizer keeps required mimo cookies`() {
         let raw = """
         curl 'https://platform.xiaomimimo.com/api/v1/balance' \
@@ -509,10 +591,11 @@ struct MiMoProviderTests {
             lock.withLock {
                 requestedPaths.append(url.path)
             }
-            #expect(request.value(forHTTPHeaderField: "Cookie") == "api-platform_serviceToken=svc-token; userId=123")
+            #expect(request.value(forHTTPHeaderField: "Cookie") == "mimo-mi-st_serviceToken=svc-token; userId=123")
             #expect(request.value(forHTTPHeaderField: "Accept-Language") == "en-US,en;q=0.9")
             #expect(request.value(forHTTPHeaderField: "x-timeZone") == "UTC+01:00")
-            #expect(request.value(forHTTPHeaderField: "Referer") == "https://platform.xiaomimimo.com/#/console/balance")
+            #expect(request.value(forHTTPHeaderField: "Origin") == "https://mimo.mi.com")
+            #expect(request.value(forHTTPHeaderField: "Referer") == "https://mimo.mi.com/platform/console/balance")
             let body = """
             {
               "code": 0,
@@ -527,7 +610,7 @@ struct MiMoProviderTests {
         }
 
         let snapshot = try await MiMoUsageFetcher.fetchUsage(
-            cookieHeader: "Cookie: userId=123; api-platform_serviceToken=svc-token",
+            cookieHeader: "Cookie: userId=123; mimo-mi-st_serviceToken=svc-token",
             environment: ["MIMO_API_URL": "https://mimo.test/api/v1"],
             now: Date(timeIntervalSince1970: 1_742_771_200))
 

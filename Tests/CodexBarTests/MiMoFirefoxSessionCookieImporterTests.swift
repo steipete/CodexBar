@@ -94,6 +94,22 @@ struct MiMoFirefoxSessionCookieImporterTests {
     }
 
     @Test
+    func `accepts mimo mi com and root mi com cookies while rejecting unrelated mi subdomains`() throws {
+        let data = Data(#"""
+        {"cookies":[
+          {"host":"mimo.mi.com","name":"mimo-mi-st_serviceToken","value":"mi-token"},
+          {"host":".mi.com","name":"userId","value":"mi-user"},
+          {"host":"mimo.mi.com","name":"mimo-mi-st_ph","value":"mi-ph"},
+          {"host":"store.mi.com","name":"userId","value":"store-user"}
+        ]}
+        """#.utf8)
+
+        let records = try MiMoFirefoxSessionCookieImporter.cookieRecords(fromJSONData: data)
+
+        #expect(Set(records.map(\.value)) == Set(["mi-token", "mi-user", "mi-ph"]))
+    }
+
+    @Test
     func `cookie count is bounded before filtering`() throws {
         let data = Data(#"""
         {"cookies":[

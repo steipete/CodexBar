@@ -5,43 +5,85 @@ import FoundationNetworking
 #endif
 
 enum MiMoCookieHeader {
-    static let requiredCookieNames: Set<String> = [
-        "api-platform_serviceToken",
-        "userId",
+    private struct CookieScope {
+        let requestURL: URL
+        let requiredCookieNames: Set<String>
+        let knownCookieNames: Set<String>
+    }
+
+    private static let currentScope = CookieScope(
+        requestURL: URL(string: "https://mimo.mi.com/api/v1/balance")!,
+        requiredCookieNames: [
+            "mimo-mi-st_serviceToken",
+            "userId",
+        ],
+        knownCookieNames: [
+            "mimo-mi-st_serviceToken",
+            "mimo-mi-st_ph",
+            "mimo-mi-st_slh",
+            "userId",
+        ])
+
+    private static let legacyScope = CookieScope(
+        requestURL: URL(string: "https://platform.xiaomimimo.com/api/v1/balance")!,
+        requiredCookieNames: [
+            "api-platform_serviceToken",
+            "userId",
+        ],
+        knownCookieNames: [
+            "api-platform_serviceToken",
+            "api-platform_ph",
+            "api-platform_slh",
+            "userId",
+        ])
+
+    private static let scopes: [CookieScope] = [
+        currentScope,
+        legacyScope,
     ]
-    static let knownCookieNames: Set<String> = requiredCookieNames.union([
-        "api-platform_ph",
-        "api-platform_slh",
-    ])
+
+    static let knownCookieNames: Set<String> = currentScope.knownCookieNames.union(legacyScope.knownCookieNames)
 
     static func normalizedHeader(from raw: String?) -> String? {
         guard let normalized = CookieHeaderNormalizer.normalize(raw) else { return nil }
         let pairs = CookieHeaderNormalizer.pairs(from: normalized)
         guard !pairs.isEmpty else { return nil }
 
-        var byName: [String: String] = [:]
-        for pair in pairs {
-            let name = pair.name.trimmingCharacters(in: .whitespacesAndNewlines)
-            let value = pair.value.trimmingCharacters(in: .whitespacesAndNewlines)
-            guard self.knownCookieNames.contains(name), !value.isEmpty else { continue }
-            byName[name] = value
+        for scope in self.scopes {
+            var byName: [String: String] = [:]
+            for pair in pairs {
+                let name = pair.name.trimmingCharacters(in: .whitespacesAndNewlines)
+                let value = pair.value.trimmingCharacters(in: .whitespacesAndNewlines)
+                guard scope.knownCookieNames.contains(name), !value.isEmpty else { continue }
+                byName[name] = value
+            }
+
+            guard scope.requiredCookieNames.isSubset(of: Set(byName.keys)) else { continue }
+            return byName.keys.sorted().compactMap { name in
+                guard let value = byName[name] else { return nil }
+                return "\(name)=\(value)"
+            }.joined(separator: "; ")
         }
 
-        guard self.requiredCookieNames.isSubset(of: Set(byName.keys)) else { return nil }
-        return byName.keys.sorted().compactMap { name in
-            guard let value = byName[name] else { return nil }
-            return "\(name)=\(value)"
-        }.joined(separator: "; ")
+        return nil
     }
 
     static func header(from cookies: [HTTPCookie]) -> String? {
-        let requestURL = URL(string: "https://platform.xiaomimimo.com/api/v1/balance")!
+        for scope in self.scopes {
+            if let header = self.header(from: cookies, scope: scope) {
+                return header
+            }
+        }
+        return nil
+    }
+
+    private static func header(from cookies: [HTTPCookie], scope: CookieScope) -> String? {
         var byName: [String: HTTPCookie] = [:]
         for cookie in cookies {
-            guard self.knownCookieNames.contains(cookie.name) else { continue }
+            guard scope.knownCookieNames.contains(cookie.name) else { continue }
             guard !cookie.value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { continue }
             if let expiry = cookie.expiresDate, expiry < Date() { continue }
-            guard Self.matchesRequestURL(cookie: cookie, url: requestURL) else { continue }
+            guard Self.matchesRequestURL(cookie: cookie, url: scope.requestURL) else { continue }
 
             if let existing = byName[cookie.name] {
                 if Self.cookieSortKey(for: cookie) >= Self.cookieSortKey(for: existing) {
@@ -52,7 +94,7 @@ enum MiMoCookieHeader {
             }
         }
 
-        guard self.requiredCookieNames.isSubset(of: Set(byName.keys)) else { return nil }
+        guard scope.requiredCookieNames.isSubset(of: Set(byName.keys)) else { return nil }
         return byName.keys.sorted().compactMap { name in
             guard let cookie = byName[name] else { return nil }
             return "\(cookie.name)=\(cookie.value)"
@@ -106,6 +148,8 @@ public enum MiMoCookieImporter {
     private static let log = CodexBarLog.logger(LogCategories.provider(.mimo, scope: "cookie"))
     private static let cookieClient = BrowserCookieClient()
     private static let cookieDomains = [
+        "mimo.mi.com",
+        "mi.com",
         "platform.xiaomimimo.com",
         "xiaomimimo.com",
     ]
@@ -185,7 +229,7 @@ public enum MiMoCookieImporter {
             Self.log.debug("\(msg)")
         }
         var accessDeniedHints: [String] = []
-        let query = BrowserCookieQuery(domains: self.cookieDomains)
+        let query = BrowserCookieQuery(domains: self.cookieDomains, domainMatch: .exact)
         let installed = miMoCookieImportOrder.lazyCookieImportCandidates(using: browserDetection)
         log("Cookie import order: \(miMoCookieImportOrder.map(\.displayName).joined(separator: ", "))")
         return try BrowserCookieImportSupport.collectSessions(
@@ -285,7 +329,8 @@ public enum MiMoCookieImporter {
             guard let cookieHeader = MiMoCookieHeader.header(from: cookies) else {
                 let cookieNames = mergedRecords.map(\.name).joined(separator: ", ")
                 let message = "\(label): \(mergedRecords.count) cookie(s) (\(cookieNames))"
-                Self.log.debug("\(message) - missing required [api-platform_serviceToken, userId]")
+                Self.log.debug(
+                    "\(message) - missing required [mimo-mi-st_serviceToken or api-platform_serviceToken, userId]")
                 continue
             }
             sessions.append(SessionInfo(cookieHeader: cookieHeader, sourceLabel: label))
@@ -560,7 +605,10 @@ enum MiMoFirefoxSessionCookieImporter {
 
     private static func domainMatchesMiMo(_ domain: String) -> Bool {
         let lowercased = domain.lowercased()
-        return lowercased == "xiaomimimo.com"
+        return lowercased == "mimo.mi.com"
+            || lowercased == "mi.com"
+            || lowercased.hasSuffix(".mimo.mi.com")
+            || lowercased == "xiaomimimo.com"
             || lowercased == "platform.xiaomimimo.com"
             || lowercased.hasSuffix(".xiaomimimo.com")
     }
