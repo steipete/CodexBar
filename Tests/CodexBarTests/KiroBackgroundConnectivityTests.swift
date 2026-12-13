@@ -106,16 +106,9 @@ struct KiroBackgroundConnectivityTests {
 
     private static func context() -> ProviderFetchContext {
         let browserDetection = BrowserDetection(cacheTTL: 0)
-        return ProviderFetchContext(
+        return ProviderFetchTestFixture.make(
             runtime: .app,
             sourceMode: .auto,
-            includeCredits: false,
-            webTimeout: 1,
-            webDebugDumpHTML: false,
-            verbose: false,
-            env: [:],
-            settings: nil,
-            fetcher: UsageFetcher(environment: [:]),
             claudeFetcher: ClaudeUsageFetcher(browserDetection: browserDetection),
             browserDetection: browserDetection)
     }

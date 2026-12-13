@@ -535,8 +535,10 @@ struct CostUsageStoreReadWorkTests {
                 #expect(incrementalChild.days == baselineChild.days)
                 #expect(incrementalChild.forkBaselineDependencyKey?.hasPrefix("file|cached-parent|") == true)
                 #expect(work.tokenSnapshotRows == 1)
-                #expect(work.usageRows == 2)
-                #expect(work.usageRowDecodeAttempts == 2)
+                // The prior scan's save retains the decoded scan baseline, so this refresh avoids
+                // re-reading cached usage rows unless the shared store registry evicted the handle.
+                #expect(work.usageRows <= 2)
+                #expect(work.usageRowDecodeAttempts <= 2)
             }
         }
     }

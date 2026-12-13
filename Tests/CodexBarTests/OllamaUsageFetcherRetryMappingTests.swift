@@ -19,13 +19,9 @@ struct OllamaUsageFetcherRetryMappingTests {
         settings: ProviderSettingsSnapshot? = nil) -> ProviderFetchContext
     {
         let browserDetection = BrowserDetection(cacheTTL: 0)
-        return ProviderFetchContext(
+        return ProviderFetchTestFixture.make(
             runtime: .cli,
             sourceMode: sourceMode,
-            includeCredits: false,
-            webTimeout: 1,
-            webDebugDumpHTML: false,
-            verbose: false,
             env: env,
             settings: settings,
             fetcher: UsageFetcher(),

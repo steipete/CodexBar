@@ -502,9 +502,42 @@ struct GeminiWebPluginTests {
         } throws: { ($0 as? ProviderFetchClassifiedError)?.kind == .missingCredential }
     }
 
-    private static func fetch(_ engine: ProviderPluginEngineKind, fixture: Fixture) async throws -> UsageSnapshot {
+    @Test(arguments: BundledPluginTestSupport.engines)
+    func `explicit account index queries only the selected slot`(engine: ProviderPluginEngineKind) async throws {
+        let fixture = Fixture([(200, Self.usage)], expectedPaths: ["/u/6" + Fixture.defaultPath])
+        let usage = try await Self.fetch(engine, fixture: fixture, settings: ["ACCOUNT_INDEX": "6"])
+        #expect(usage.primary?.usedPercent == 24)
+        #expect(await fixture.requests == 1)
+        #expect(await fixture.sessions == 1)
+    }
+
+    @Test(arguments: BundledPluginTestSupport.engines)
+    func `a denied explicit account never falls back to another slot`(engine: ProviderPluginEngineKind) async {
+        let fixture = Fixture([(200, Self.permissionAnswer)], expectedPaths: ["/u/6" + Fixture.defaultPath])
+        await #expect {
+            try await Self.fetch(engine, fixture: fixture, settings: ["ACCOUNT_INDEX": "6"])
+        } throws: { ($0 as? ProviderFetchClassifiedError)?.kind == .authenticationExpired }
+        #expect(await fixture.requests == 1)
+    }
+
+    @Test(arguments: BundledPluginTestSupport.engines)
+    func `invalid account selection does not silently query the default`(engine: ProviderPluginEngineKind) async {
+        let fixture = Fixture([(200, Self.usage)])
+        await #expect {
+            try await Self.fetch(engine, fixture: fixture, settings: ["ACCOUNT_INDEX": "bad"])
+        } throws: { ($0 as? ProviderFetchClassifiedError)?.kind == .missingCredential }
+        #expect(await fixture.sessions == 0)
+    }
+
+    private static func fetch(
+        _ engine: ProviderPluginEngineKind,
+        fixture: Fixture,
+        settings: [String: String] = [:]) async throws -> UsageSnapshot
+    {
         let runtime = try BundledPluginTestSupport.runtime("gemini-web", engine: engine, transport: fixture)
-        return try await runtime.fetchUsage(cookieSessionResolver: { _, _ in await fixture.nextSession() })
+        return try await runtime.fetchUsage(
+            settings: settings,
+            cookieSessionResolver: { _, _ in await fixture.nextSession() })
     }
 
     private actor Fixture: ProviderHTTPTransport {

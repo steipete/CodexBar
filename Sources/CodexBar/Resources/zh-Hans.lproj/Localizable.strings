@@ -181,6 +181,11 @@
 "Gateway region" = "网关区域";
 "Gemini CLI not found" = "未找到 Gemini CLI";
 "General" = "通用";
+
+"Network proxy" = "网络代理";
+"Proxy (optional)" = "代理（可选）";
+"Leave empty to use the system proxy. Restart CodexBar to apply changes." = "留空以使用系统代理。重新启动 CodexBar 以应用更改。";
+"HTTP, HTTPS or SOCKS5 host:port. No proxy authentication. Remote requests fail if the proxy is unavailable. Localhost, loopback, link-local and .local destinations connect directly." = "HTTP、HTTPS 或 SOCKS5 host:port。不支持代理身份验证。代理不可用时，远程请求将失败。localhost、回环地址、链路本地地址和 .local 目标直接连接。";
 "GitHub" = "GitHub";
 "GitHub Copilot Login" = "GitHub Copilot 登录";
 "GitHub Login" = "GitHub 登录";
@@ -2569,6 +2574,11 @@
 "Tripo is rate limiting requests. Try again later." = "Tripo 正在限制请求频率。请稍后重试。";
 "Tripo request failed. Try refreshing later." = "Tripo 请求失败。请稍后尝试刷新。";
 "Tripo returned an unrecognized response. Update CodexBar and try again." = "Tripo 返回了无法识别的响应。请更新 CodexBar 后重试。";
+"Meshy" = "Meshy";
+"Show Meshy usage" = "显示 Meshy 用量";
+"Meshy is rate limiting requests. Try again later." = "Meshy 正在限制请求频率。请稍后重试。";
+"Meshy request failed. Try refreshing later." = "Meshy 请求失败。请稍后尝试刷新。";
+"Meshy returned an unrecognized response. Update CodexBar and try again." = "Meshy 返回了无法识别的响应。请更新 CodexBar 后重试。";
 
 /* Provider setup guidance. */
 "Authorize GitHub's device code to save a Copilot token account." = "授权 GitHub 设备代码以保存 Copilot 令牌账户。";

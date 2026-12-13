@@ -65,39 +65,21 @@ struct AntigravityLocalBotIDJoinTests {
         #expect(report.report.data.map(\.date) == ["2026-08-27", "2026-08-28"])
     }
 
-    @Test
-    func `conflicting duplicate bot IDs fail closed`() throws {
+    @Test(arguments: [false, true])
+    func `duplicate bot IDs recover only when timestamps agree`(conflicting: Bool) throws {
         let fixture = try Fixture()
         let stepUUID = "shared-session-uuid"
-        let turn = Fixture.blobWithRootEnvelope(stepUUID: stepUUID, botID: "bot-dup", seconds: nil)
-        let first = Fixture.stepMetadataBlob(
-            stepUUID: stepUUID, botID: "bot-dup", seconds: 1_787_875_140)
-        let second = Fixture.stepMetadataBlob(
-            stepUUID: stepUUID, botID: "bot-dup", seconds: 1_787_875_260)
-        try fixture.database(blobs: [turn], stepBlobs: [first, second])
+        let botID = conflicting ? "bot-dup" : "bot-retry"
+        let turn = Fixture.blobWithRootEnvelope(stepUUID: stepUUID, botID: botID, seconds: nil)
+        let steps = [UInt64(1_787_875_140), conflicting ? 1_787_875_260 : 1_787_875_140].map {
+            Fixture.stepMetadataBlob(stepUUID: stepUUID, botID: botID, seconds: $0)
+        }
+        try fixture.database(blobs: [turn], stepBlobs: steps)
 
         let report = try fixture.report()
 
-        #expect(report.coverage == .partial)
-        #expect(report.report.data.isEmpty)
-    }
-
-    @Test
-    func `duplicate bot IDs with identical timestamps still recover`() throws {
-        let fixture = try Fixture()
-        let stepUUID = "shared-session-uuid"
-        let turn = Fixture.blobWithRootEnvelope(stepUUID: stepUUID, botID: "bot-retry", seconds: nil)
-        // Retried step writes agree on the timestamp: idempotent, not ambiguous.
-        let first = Fixture.stepMetadataBlob(
-            stepUUID: stepUUID, botID: "bot-retry", seconds: 1_787_875_140)
-        let second = Fixture.stepMetadataBlob(
-            stepUUID: stepUUID, botID: "bot-retry", seconds: 1_787_875_140)
-        try fixture.database(blobs: [turn], stepBlobs: [first, second])
-
-        let report = try fixture.report()
-
-        #expect(report.coverage == .complete)
-        #expect(report.report.data.map(\.date) == ["2026-08-27"])
+        #expect(report.coverage == (conflicting ? .partial : .complete))
+        #expect(report.report.data.map(\.date) == (conflicting ? [] : ["2026-08-27"]))
     }
 
     @Test
@@ -116,12 +98,10 @@ struct AntigravityLocalBotIDJoinTests {
         #expect(report.report.data.map(\.date) == ["2026-08-27"])
     }
 
-    @Test
-    func `bot ID without matching step falls back to positional recovery`() throws {
+    @Test(arguments: [("mixed-write-step-uuid", "bot-new"), ("fallback-step-uuid", nil)])
+    func `absent or unmatched bot IDs retain positional recovery`(stepUUID: String, botID: String?) throws {
         let fixture = try Fixture()
-        let stepUUID = "mixed-write-step-uuid"
-        let turn = Fixture.blobWithRootEnvelope(stepUUID: stepUUID, botID: "bot-new", seconds: nil)
-        // Step rows predate bot ID writes: no exact key, positional still applies.
+        let turn = Fixture.blobWithRootEnvelope(stepUUID: stepUUID, botID: botID, seconds: nil)
         let step = Fixture.stepMetadataBlob(stepUUID: stepUUID, seconds: 1_787_875_140)
         try fixture.database(blobs: [turn], stepBlobs: [step])
 
@@ -131,14 +111,13 @@ struct AntigravityLocalBotIDJoinTests {
         #expect(report.report.data.map(\.date) == ["2026-08-27"])
     }
 
-    @Test
-    func `malformed step bot ID falls back without failing the scan`() throws {
+    @Test(arguments: [false, true])
+    func `malformed step bot IDs keep their positional slot`(wrongWire: Bool) throws {
         let fixture = try Fixture()
-        let stepUUID = "mixed-bot-step-uuid"
+        let stepUUID = wrongWire ? "mixed-shape-step-uuid" : "mixed-bot-step-uuid"
         let turn = Fixture.blobWithRootEnvelope(stepUUID: stepUUID, botID: "bot-aaa", seconds: nil)
-        // Non-UTF8 bot ID bytes: the step stays positionally usable, exact join uses the valid row.
         let malformed = Fixture.message(1, Fixture.varint(1, 1_787_875_140) + Fixture.varint(2, 0))
-            + Fixture.message(9, Fixture.message(7, [0xFF, 0xFE]))
+            + (wrongWire ? Fixture.varint(9, 1) : Fixture.message(9, Fixture.message(7, [0xFF, 0xFE])))
             + Fixture.message(12, Array(stepUUID.utf8))
         let step = Fixture.stepMetadataBlob(stepUUID: stepUUID, botID: "bot-aaa", seconds: 1_787_875_260)
         try fixture.database(blobs: [turn], stepBlobs: [malformed, step])
@@ -147,20 +126,6 @@ struct AntigravityLocalBotIDJoinTests {
 
         #expect(report.coverage == .complete)
         #expect(report.report.data.map(\.date) == ["2026-08-28"])
-    }
-
-    @Test
-    func `missing bot ID falls back to positional recovery`() throws {
-        let fixture = try Fixture()
-        let stepUUID = "fallback-step-uuid"
-        let turn = Fixture.blobWithRootEnvelope(stepUUID: stepUUID, seconds: nil)
-        let step = Fixture.stepMetadataBlob(stepUUID: stepUUID, seconds: 1_787_875_140)
-        try fixture.database(blobs: [turn], stepBlobs: [step])
-
-        let report = try fixture.report()
-
-        #expect(report.coverage == .complete)
-        #expect(report.report.data.map(\.date) == ["2026-08-27"])
     }
 
     @Test
@@ -190,24 +155,6 @@ struct AntigravityLocalBotIDJoinTests {
         let step = Fixture.stepMetadataBlob(
             stepUUID: stepUUID, botID: botID, seconds: 1_787_875_260)
         try fixture.database(blobs: [root], stepBlobs: [otherStep, step])
-
-        let report = try fixture.report()
-
-        #expect(report.coverage == .complete)
-        #expect(report.report.data.map(\.date) == ["2026-08-28"])
-    }
-
-    @Test
-    func `structurally malformed step bot ID keeps row positionally usable`() throws {
-        let fixture = try Fixture()
-        let stepUUID = "mixed-shape-step-uuid"
-        let turn = Fixture.blobWithRootEnvelope(stepUUID: stepUUID, botID: "bot-aaa", seconds: nil)
-        // Field 9 with the wrong wire type: no exact key, but the row still counts positionally.
-        let malformed = Fixture.message(1, Fixture.varint(1, 1_787_875_140) + Fixture.varint(2, 0))
-            + Fixture.varint(9, 1)
-            + Fixture.message(12, Array(stepUUID.utf8))
-        let step = Fixture.stepMetadataBlob(stepUUID: stepUUID, botID: "bot-aaa", seconds: 1_787_875_260)
-        try fixture.database(blobs: [turn], stepBlobs: [malformed, step])
 
         let report = try fixture.report()
 
