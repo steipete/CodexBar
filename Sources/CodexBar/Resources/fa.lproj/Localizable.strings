@@ -161,6 +161,11 @@
 "Gateway region" = "منطقه گیت وی";
 "Gemini CLI not found" = "Gemini CLI پیدا نشد";
 "General" = "عمومی";
+
+"Network proxy" = "پراکسی شبکه";
+"Proxy (optional)" = "پراکسی (اختیاری)";
+"Leave empty to use the system proxy. Restart CodexBar to apply changes." = "برای استفاده از پراکسی سیستم خالی بگذارید. برای اعمال تغییرات، CodexBar را دوباره اجرا کنید.";
+"HTTP, HTTPS or SOCKS5 host:port. No proxy authentication. Remote requests fail if the proxy is unavailable. Localhost, loopback, link-local and .local destinations connect directly." = "HTTP، HTTPS یا SOCKS5 با قالب host:port. احراز هویت پراکسی پشتیبانی نمی‌شود. اگر پراکسی در دسترس نباشد، درخواست‌های راه دور ناموفق می‌شوند. مقصدهای localhost، loopback، link-local و .local مستقیماً متصل می‌شوند.";
 "GitHub" = "GitHub";
 "GitHub Copilot Login" = "GitHub Copilot ورود";
 "GitHub Login" = "GitHub ورود";

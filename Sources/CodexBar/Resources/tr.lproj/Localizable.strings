@@ -161,6 +161,11 @@
 "Gateway region" = "Ağ geçidi bölgesi";
 "Gemini CLI not found" = "Gemini CLI bulunamadı";
 "General" = "Genel";
+
+"Network proxy" = "Ağ proxy’si";
+"Proxy (optional)" = "Proxy (isteğe bağlı)";
+"Leave empty to use the system proxy. Restart CodexBar to apply changes." = "Sistem proxy’sini kullanmak için boş bırakın. Değişiklikleri uygulamak için CodexBar’ı yeniden başlatın.";
+"HTTP, HTTPS or SOCKS5 host:port. No proxy authentication. Remote requests fail if the proxy is unavailable. Localhost, loopback, link-local and .local destinations connect directly." = "HTTP, HTTPS veya SOCKS5 host:port. Proxy kimlik doğrulaması desteklenmez. Proxy kullanılamıyorsa uzak istekler başarısız olur. Localhost, loopback, link-local ve .local hedeflerine doğrudan bağlanılır.";
 "GitHub" = "GitHub";
 "GitHub Copilot Login" = "GitHub Copilot girişi";
 "GitHub Login" = "GitHub girişi";

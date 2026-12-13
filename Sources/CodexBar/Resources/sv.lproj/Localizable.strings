@@ -178,6 +178,11 @@
 "Gateway region" = "Gateway-region";
 "Gemini CLI not found" = "Gemini CLI hittades inte";
 "General" = "Allmänt";
+
+"Network proxy" = "Nätverksproxy";
+"Proxy (optional)" = "Proxy (valfritt)";
+"Leave empty to use the system proxy. Restart CodexBar to apply changes." = "Lämna tomt för att använda systemets proxy. Starta om CodexBar för att tillämpa ändringarna.";
+"HTTP, HTTPS or SOCKS5 host:port. No proxy authentication. Remote requests fail if the proxy is unavailable. Localhost, loopback, link-local and .local destinations connect directly." = "HTTP, HTTPS eller SOCKS5 host:port. Ingen proxyautentisering. Fjärrförfrågningar misslyckas om proxyn inte är tillgänglig. Destinationer för localhost, loopback, link-local och .local ansluts direkt.";
 "GitHub" = "GitHub";
 "GitHub Copilot Login" = "GitHub Copilot-inloggning";
 "GitHub Login" = "GitHub-inloggning";

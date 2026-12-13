@@ -181,6 +181,11 @@
 "Gateway region" = "閘道區域";
 "Gemini CLI not found" = "找不到 Gemini CLI";
 "General" = "一般";
+
+"Network proxy" = "網路代理";
+"Proxy (optional)" = "代理（選填）";
+"Leave empty to use the system proxy. Restart CodexBar to apply changes." = "留空以使用系統代理。重新啟動 CodexBar 以套用變更。";
+"HTTP, HTTPS or SOCKS5 host:port. No proxy authentication. Remote requests fail if the proxy is unavailable. Localhost, loopback, link-local and .local destinations connect directly." = "HTTP、HTTPS 或 SOCKS5 host:port。不支援代理驗證。代理無法使用時，遠端請求將失敗。localhost、迴路位址、鏈路本地位址與 .local 目的地會直接連線。";
 "GitHub" = "GitHub";
 "GitHub Copilot Login" = "GitHub Copilot 登入";
 "GitHub Login" = "GitHub 登入";
