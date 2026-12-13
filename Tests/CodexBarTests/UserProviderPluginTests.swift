@@ -7,7 +7,7 @@ import Testing
 @testable import CodexBarCore
 @testable import CodexBarWidget
 
-@Suite(.serialized)
+@Suite(.serialized, UserPluginRegistryFixtures())
 struct UserProviderPluginTests {
     @Test
     func `JavaScript plugin discovers approves fetches and produces a generic snapshot`() async throws {
@@ -1312,6 +1312,21 @@ extension UserProviderPluginTests {
 }
 
 extension UserProviderPluginTests {
+    @Test
+    func `plugin discovery stays in the fixture and its child tasks`() async throws {
+        let fixture = try Fixture()
+        defer { fixture.remove() }
+        _ = try fixture.write(name: "local.js", source: Self.javaScriptPlugin(id: "local-fixture"))
+        let loader = fixture.loader(transport: RecordingTransport(responseJSON: "{}"))
+        let plugin = try #require(UserProviderPluginRegistry.refresh(loader: loader).first?.plugin)
+        let id = plugin.manifest.id
+
+        let inherited = await Task { UserProviderPluginRegistry.plugin(for: id) }.value
+        let detached = await Task.detached { UserProviderPluginRegistry.plugin(for: id) }.value
+        #expect(inherited?.runtime === plugin.runtime)
+        #expect(detached == nil)
+    }
+
     @Test(arguments: [false, true])
     func `recovered plugin settings retain secrets without duplicating the opaque record`(opaqueNumber: Bool) throws {
         let fixture = try Fixture()
@@ -1323,15 +1338,11 @@ extension UserProviderPluginTests {
         """#
         let input = opaqueNumber ? raw.replacingOccurrences(
             of: "\"enabled\":true", with: "\"enabled\":true,\"future\":1.0000000000000000000000000001") : raw
-        // Use a distinct ID for each argument so registry state cannot pre-load the next fixture.
-        let fixtureID = opaqueNumber ? "recovered-numeric-fixture" : id.rawValue
-        var config = try CodexBarConfig.decode(from: Data(input.replacingOccurrences(
-            of: id.rawValue, with: fixtureID).utf8))
+        var config = try CodexBarConfig.decode(from: Data(input.utf8))
         #expect(config.unavailableProviders.count == 1)
-        _ = try fixture.write(name: "recover.js", source: Self.javaScriptPlugin(id: fixtureID))
+        _ = try fixture.write(name: "recover.js", source: Self.javaScriptPlugin(id: id.rawValue))
         UserProviderPluginRegistry.refresh(loader: fixture.loader(transport: RecordingTransport(responseJSON: "{}")))
-        let recoveredID = try #require(ProviderInstanceID(rawValue: fixtureID))
-        var provider = try #require(config.providerConfig(for: recoveredID))
+        var provider = try #require(config.providerConfig(for: id))
         provider.enabled = false
         config.setProviderConfig(provider)
         let saved = try config.encodedData()
@@ -1341,9 +1352,9 @@ extension UserProviderPluginTests {
         }
         let reloaded = try CodexBarConfig.decode(from: saved)
         #expect(reloaded.providers.count == (opaqueNumber ? 0 : 1))
-        #expect(reloaded.providerConfig(for: recoveredID)?.enabled == opaqueNumber)
-        #expect(reloaded.providerConfig(for: recoveredID)?.pluginSecrets == ["TOKEN": "fixture-secret"])
-        #expect(reloaded.providerConfig(for: recoveredID)?.pluginSettings == ["REGION": "west"])
+        #expect(reloaded.providerConfig(for: id)?.enabled == opaqueNumber)
+        #expect(reloaded.providerConfig(for: id)?.pluginSecrets == ["TOKEN": "fixture-secret"])
+        #expect(reloaded.providerConfig(for: id)?.pluginSettings == ["REGION": "west"])
     }
 }
 
