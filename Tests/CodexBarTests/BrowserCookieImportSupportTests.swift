@@ -25,9 +25,9 @@ struct BrowserCookieImportSupportTests {
                     kind: .primary,
                     label: browser.displayName,
                     databaseURL: nil)
-                let records = ["api-platform_serviceToken", "userId"].map { name in
+                let records = ["mimo-mi-st_serviceToken", "userId"].map { name in
                     BrowserCookieRecord(
-                        domain: "platform.xiaomimimo.com",
+                        domain: name == "userId" ? ".mi.com" : "mimo.mi.com",
                         name: name,
                         path: "/",
                         value: "fixture",
