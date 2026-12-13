@@ -62,37 +62,19 @@ public enum CodexActiveSourceResolver {
         for storedAccount: ManagedCodexAccount,
         snapshot: CodexAccountReconciliationSnapshot) -> CodexActiveSource
     {
-        self.matchesLiveSystemAccount(
-            storedAccount: storedAccount,
-            snapshot: snapshot,
-            liveSystemAccount: snapshot.liveSystemAccount) ? .liveSystem : .managedAccount(id: storedAccount.id)
-    }
-
-    private static func matchesLiveSystemAccount(
-        storedAccount: ManagedCodexAccount,
-        snapshot: CodexAccountReconciliationSnapshot,
-        liveSystemAccount: ObservedSystemCodexAccount?) -> Bool
-    {
-        guard let liveSystemAccount else { return false }
-        let liveIdentity = snapshot.runtimeIdentity(for: liveSystemAccount)
-        if storedAccount.effectiveWorkspaceAccountID != nil {
-            return CodexIdentityMatcher.matches(
-                snapshot.managedRemoteIdentity(for: storedAccount),
-                lhsEmail: snapshot.runtimeEmail(for: storedAccount),
-                liveIdentity,
-                rhsEmail: liveSystemAccount.email)
-        }
-        if let storedFingerprint = storedAccount.authFingerprint,
-           let liveFingerprint = liveSystemAccount.authFingerprint,
-           storedFingerprint == liveFingerprint
+        let managed = CodexActiveSource.managedAccount(id: storedAccount.id)
+        guard let live = snapshot.liveSystemAccount else { return managed }
+        // A matching auth file cannot override an explicit workspace selection.
+        if storedAccount.effectiveWorkspaceAccountID == nil,
+           let fingerprint = storedAccount.authFingerprint, fingerprint == live.authFingerprint
         {
-            return true
+            return .liveSystem
         }
         return CodexIdentityMatcher.matches(
-            snapshot.runtimeIdentity(for: storedAccount),
+            snapshot.managedRemoteIdentity(for: storedAccount),
             lhsEmail: snapshot.runtimeEmail(for: storedAccount),
-            liveIdentity,
-            rhsEmail: liveSystemAccount.email)
+            snapshot.runtimeIdentity(for: live),
+            rhsEmail: live.email) ? .liveSystem : managed
     }
 }
 
@@ -209,13 +191,10 @@ public struct CodexAccountReconciliationSnapshot: Equatable, Sendable {
         _ accounts: [ObservedSystemCodexAccount]) -> [ObservedSystemCodexAccount]
     {
         var seenPaths: Set<String> = []
-        var result: [ObservedSystemCodexAccount] = []
-        for account in accounts {
+        return accounts.filter { account in
             let path = CodexHomeScope.normalizedHomePath(account.codexHomePath) ?? account.codexHomePath
-            guard seenPaths.insert(path).inserted else { continue }
-            result.append(account)
+            return seenPaths.insert(path).inserted
         }
-        return result
     }
 
     static func uniqueNormalizedPaths(_ paths: [String]) -> [String] {
@@ -266,9 +245,8 @@ public struct DefaultCodexAccountReconciler: Sendable {
 
         do {
             let accounts = try self.storeLoader()
-            let runtimeAccounts = Dictionary(uniqueKeysWithValues: accounts.accounts.map { account in
-                let runtimeAccount = self.loadRuntimeAccount(for: account)
-                return (account.id, runtimeAccount)
+            let runtimeAccounts = Dictionary(uniqueKeysWithValues: accounts.accounts.map {
+                ($0.id, self.loadRuntimeAccount(for: $0))
             })
             let activeStoredAccount: ManagedCodexAccount? = switch self.activeSource {
             case let .managedAccount(id):
@@ -277,34 +255,24 @@ public struct DefaultCodexAccountReconciler: Sendable {
                 nil
             }
             let matchingStoredAccountForLiveSystemAccount = liveSystemAccount.flatMap { liveAccount in
-                if let liveFingerprint = liveAccount.authFingerprint {
-                    let fingerprintMatches = accounts.accounts.filter { $0.authFingerprint == liveFingerprint }
-                    if let selectedWorkspaceMatch = fingerprintMatches.first(where: {
-                        guard $0.effectiveWorkspaceAccountID != nil,
-                              let runtimeAccount = runtimeAccounts[$0.id]
-                        else {
-                            return false
-                        }
-                        return self.managedAccount(
-                            $0,
-                            runtimeAccount: runtimeAccount,
-                            matchesLiveAccount: liveAccount)
-                    }) {
-                        return selectedWorkspaceMatch
-                    }
-                    if let legacyMatch = fingerprintMatches.first(where: {
-                        $0.effectiveWorkspaceAccountID == nil
-                    }) {
-                        return legacyMatch
+                let liveIdentity = CodexIdentityMatcher.normalized(liveAccount)
+                func matchesLive(_ account: ManagedCodexAccount) -> Bool {
+                    guard let runtime = runtimeAccounts[account.id] else { return false }
+                    let identity = account.effectiveWorkspaceAccountID.map { CodexIdentity.providerAccount(id: $0) }
+                        ?? runtime.identity
+                    return CodexIdentityMatcher.matches(
+                        identity, lhsEmail: runtime.email, liveIdentity, rhsEmail: liveAccount.email)
+                }
+
+                if let fingerprint = liveAccount.authFingerprint {
+                    let sameAuth = accounts.accounts.filter { $0.authFingerprint == fingerprint }
+                    if let match = sameAuth.first(where: { $0.effectiveWorkspaceAccountID != nil && matchesLive($0) })
+                        ?? sameAuth.first(where: { $0.effectiveWorkspaceAccountID == nil })
+                    {
+                        return match
                     }
                 }
-                return accounts.accounts.first { account in
-                    guard let runtimeAccount = runtimeAccounts[account.id] else { return false }
-                    return self.managedAccount(
-                        account,
-                        runtimeAccount: runtimeAccount,
-                        matchesLiveAccount: liveAccount)
-                }
+                return accounts.accounts.first(where: matchesLive)
             }
 
             return CodexAccountReconciliationSnapshot(
@@ -347,25 +315,16 @@ public struct DefaultCodexAccountReconciler: Sendable {
     }
 
     private func loadLiveSystemAccount() -> ObservedSystemCodexAccount? {
-        do {
-            guard let account = try self.systemObserver.loadSystemAccount(environment: self.baseEnvironment) else {
-                return nil
-            }
-            let normalizedEmail = ManagedCodexAccount.normalizeEmail(account.email)
-            guard !normalizedEmail.isEmpty else {
-                return nil
-            }
-            return ObservedSystemCodexAccount(
-                email: normalizedEmail,
-                workspaceLabel: account.workspaceLabel,
-                workspaceAccountID: account.workspaceAccountID,
-                authFingerprint: account.authFingerprint,
-                codexHomePath: account.codexHomePath,
-                observedAt: account.observedAt,
-                identity: self.runtimeIdentity(for: account))
-        } catch {
-            return nil
-        }
+        guard let account = try? self.systemObserver.loadSystemAccount(environment: self.baseEnvironment),
+              let email = CodexIdentityResolver.normalizeEmail(account.email) else { return nil }
+        return ObservedSystemCodexAccount(
+            email: email,
+            workspaceLabel: account.workspaceLabel,
+            workspaceAccountID: account.workspaceAccountID,
+            authFingerprint: account.authFingerprint,
+            codexHomePath: account.codexHomePath,
+            observedAt: account.observedAt,
+            identity: CodexIdentityMatcher.normalized(account))
     }
 
     private func loadRuntimeAccount(for account: ManagedCodexAccount) -> RuntimeManagedCodexAccount {
@@ -379,23 +338,6 @@ public struct DefaultCodexAccountReconciler: Sendable {
             identity: identity)
     }
 
-    private func managedAccount(
-        _ account: ManagedCodexAccount,
-        runtimeAccount: RuntimeManagedCodexAccount,
-        matchesLiveAccount liveAccount: ObservedSystemCodexAccount) -> Bool
-    {
-        let managedIdentity: CodexIdentity = if let workspaceAccountID = account.effectiveWorkspaceAccountID {
-            .providerAccount(id: workspaceAccountID)
-        } else {
-            runtimeAccount.identity
-        }
-        return CodexIdentityMatcher.matches(
-            managedIdentity,
-            lhsEmail: runtimeAccount.email,
-            self.runtimeIdentity(for: liveAccount),
-            rhsEmail: liveAccount.email)
-    }
-
     private func profileHomeAccounts(
         _ profileHomeAccounts: [ObservedSystemCodexAccount],
         excludingManagedAccounts managedAccounts: [ManagedCodexAccount]) -> [ObservedSystemCodexAccount]
@@ -406,9 +348,12 @@ public struct DefaultCodexAccountReconciler: Sendable {
             return !managedPaths.contains(path)
         }
     }
+}
 
-    private func runtimeIdentity(for liveSystemAccount: ObservedSystemCodexAccount) -> CodexIdentity {
-        CodexIdentityMatcher.normalized(liveSystemAccount)
+extension CodexIdentity {
+    var normalizedWorkspaceID: String? {
+        guard case let .providerAccount(id) = self else { return nil }
+        return ManagedCodexAccount.normalizeWorkspaceAccountID(id)
     }
 }
 
@@ -430,13 +375,9 @@ public enum CodexIdentityMatcher {
 
     public static func matches(_ lhs: CodexIdentity, _ rhs: CodexIdentity) -> Bool {
         switch (lhs, rhs) {
-        case let (.providerAccount(leftID), .providerAccount(rightID)):
-            guard let normalizedLeftID = ManagedCodexAccount.normalizeWorkspaceAccountID(leftID),
-                  let normalizedRightID = ManagedCodexAccount.normalizeWorkspaceAccountID(rightID)
-            else {
-                return false
-            }
-            return normalizedLeftID == normalizedRightID
+        case (.providerAccount, .providerAccount):
+            guard let id = lhs.normalizedWorkspaceID else { return false }
+            return id == rhs.normalizedWorkspaceID
         case let (.emailOnly(leftEmail), .emailOnly(rightEmail)):
             return leftEmail == rightEmail
         default:

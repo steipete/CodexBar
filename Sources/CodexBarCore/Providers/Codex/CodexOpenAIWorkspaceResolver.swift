@@ -17,10 +17,7 @@ public struct CodexOpenAIWorkspaceIdentity: Equatable, Sendable {
     }
 
     public static func normalizeWorkspaceLabel(_ value: String?) -> String? {
-        guard let trimmed = value?.trimmingCharacters(in: .whitespacesAndNewlines), !trimmed.isEmpty else {
-            return nil
-        }
-        return trimmed
+        ManagedCodexAccount.normalizeWorkspaceLabel(value)
     }
 }
 
@@ -49,13 +46,8 @@ public enum CodexOpenAIWorkspaceResolver {
         }
 
         let identities = try await self.listWorkspaces(credentials: credentials, session: transport)
-        if let identity = identities.first(where: { $0.workspaceAccountID == workspaceAccountID }) {
-            return identity
-        }
-
-        return CodexOpenAIWorkspaceIdentity(
-            workspaceAccountID: workspaceAccountID,
-            workspaceLabel: nil)
+        return identities.first { $0.workspaceAccountID == workspaceAccountID }
+            ?? CodexOpenAIWorkspaceIdentity(workspaceAccountID: workspaceAccountID, workspaceLabel: nil)
     }
 
     public static func listWorkspaces(
@@ -91,23 +83,12 @@ public enum CodexOpenAIWorkspaceResolver {
             guard let workspaceAccountID = self.normalizeWorkspaceAccountID(account.id) else { return nil }
             return CodexOpenAIWorkspaceIdentity(
                 workspaceAccountID: workspaceAccountID,
-                workspaceLabel: self.resolveWorkspaceLabel(from: account))
+                workspaceLabel: ManagedCodexAccount.normalizeWorkspaceLabel(account.name) ?? "Personal")
         }
     }
 
     public static func normalizeWorkspaceAccountID(_ value: String?) -> String? {
-        guard let trimmed = value?.trimmingCharacters(in: .whitespacesAndNewlines), !trimmed.isEmpty else {
-            return nil
-        }
-        return trimmed.lowercased()
-    }
-
-    private static func resolveWorkspaceLabel(from account: AccountItem) -> String? {
-        let name = account.name?.trimmingCharacters(in: .whitespacesAndNewlines)
-        if let name, !name.isEmpty {
-            return name
-        }
-        return "Personal"
+        ManagedCodexAccount.normalizeWorkspaceAccountID(value)
     }
 }
 
