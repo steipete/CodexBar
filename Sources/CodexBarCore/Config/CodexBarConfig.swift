@@ -410,6 +410,11 @@ public struct ProviderConfig: Codable, Sendable, Identifiable {
         SettingsValue.cleaned(self.enterpriseHost)
     }
 
+    package var manualTokenField: ProviderCredentialAdapter.ManualTokenField? {
+        guard let provider = self.id.firstPartyProvider else { return nil }
+        return ProviderDescriptorRegistry.descriptor(for: provider).credentials?.manualTokenField
+    }
+
     public func sanitizedForDump() -> ProviderConfig {
         var copy = self
         if copy.apiKey != nil {
@@ -420,6 +425,9 @@ public struct ProviderConfig: Codable, Sendable, Identifiable {
         }
         if copy.cookieHeader != nil {
             copy.cookieHeader = "[REDACTED]"
+        }
+        if let field = self.manualTokenField, copy[keyPath: field] != nil {
+            copy[keyPath: field] = "[REDACTED]"
         }
         if copy.pluginSecrets != nil {
             copy.pluginSecrets = copy.pluginSecrets?.mapValues { _ in "[REDACTED]" }
