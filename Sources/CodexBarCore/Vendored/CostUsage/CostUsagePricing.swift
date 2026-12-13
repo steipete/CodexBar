@@ -166,6 +166,8 @@ enum CostUsagePricing {
         "gpt-6-luna": Self.longContextPricing(input: 1e-7, cached: 1e-8, write: 1.25e-7, output: (5e-7, 7.5e-7)),
         "gpt-6.2-astra": Self.longContextPricing(
             input: 8e-6, cached: 4e-7, write: 1e-5, output: (4e-5, 6e-5)),
+        "gpt-6.3-astra": Self.longContextPricing(
+            input: 8e-6, cached: 4e-7, write: 1e-5, output: (4e-5, 6e-5)),
         "gpt-6.2-sol": Self.longContextPricing(
             input: 2e-6, cached: 1e-7, write: 2.5e-6, output: (1e-5, 1.5e-5)),
         // GPT-5.6 Sol/Terra/Luna (OpenAI pricing page + model cards).
@@ -699,7 +701,8 @@ enum CostUsagePricing {
     static func codexAPIFastMultiplier(model: String) -> Double? {
         switch self.normalizeCodexModel(model) {
         case "gpt-5.4", "gpt-5.4-mini", "gpt-5.6-sol", "gpt-5.6-terra", "gpt-5.6-luna": 2
-        case "gpt-6-astra", "gpt-6.1-sol", "gpt-6.1-terra", "gpt-6-luna", "gpt-6.2-astra", "gpt-6.2-sol": 2
+        case "gpt-6-astra", "gpt-6.1-sol", "gpt-6.1-terra", "gpt-6-luna", "gpt-6.2-astra", "gpt-6.2-sol",
+             "gpt-6.3-astra": 2
         case "gpt-5.5": 2.5
         default: nil
         }
@@ -717,7 +720,8 @@ enum CostUsagePricing {
 
     private static func codexAPIFastAllowsLongContext(model: String) -> Bool {
         switch self.normalizeCodexModel(model) {
-        case "gpt-6-astra", "gpt-6.1-sol", "gpt-6.1-terra", "gpt-6-luna", "gpt-6.2-astra", "gpt-6.2-sol": true
+        case "gpt-6-astra", "gpt-6.1-sol", "gpt-6.1-terra", "gpt-6-luna", "gpt-6.2-astra", "gpt-6.2-sol",
+             "gpt-6.3-astra": true
         default: false
         }
     }

@@ -20,6 +20,8 @@ struct CostUsageUltrafastPricingTests {
             #expect(try abs(#require(Self.cost(model: model, mode: "ultrafast", date: before)) - standard * 6) < 1e-9)
         }
         #expect(Self.cost(model: "gpt-5.4", mode: "ultrafast", date: before) == nil)
+        #expect(Self.cost(model: "gpt-6.3-astra", mode: "ultrafast", date: before) == nil)
+        #expect(Self.cost(model: "gpt-6.3-astra", mode: "ultrafast", date: after) == nil)
         // 300K input exceeds the 272K threshold: uncached and cached rates double, output is 1.5x.
         #expect(try abs(#require(Self.cost(model: "gpt-6.2-sol", mode: "ultrafast", date: before)) - 3.48) < 1e-9)
     }

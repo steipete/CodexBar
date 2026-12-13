@@ -204,26 +204,10 @@ struct DoubaoTokenAccountTests {
     }
 
     private func context(environment: [String: String], source: ProviderSourceMode) -> ProviderFetchContext {
-        ProviderFetchContext(
+        ProviderFetchTestFixture.make(
             runtime: .cli,
             sourceMode: source,
-            includeCredits: false,
-            webTimeout: 1,
-            webDebugDumpHTML: false,
-            verbose: false,
             env: environment,
-            settings: nil,
-            fetcher: UsageFetcher(environment: environment),
-            claudeFetcher: DoubaoAccountClaudeStub(),
-            browserDetection: BrowserDetection(cacheTTL: 0))
+            claudeFetcher: ProviderTestClaudeFetcher(error: DoubaoUsageError.missingCredentials, debug: "fixture"))
     }
-}
-
-private struct DoubaoAccountClaudeStub: ClaudeUsageFetching {
-    func loadLatestUsage(model _: String) async throws -> ClaudeUsageSnapshot {
-        throw DoubaoUsageError.missingCredentials
-    }
-
-    func debugRawProbe(model _: String) async -> String { "fixture" }
-    func detectVersion() -> String? { nil }
 }

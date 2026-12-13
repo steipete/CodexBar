@@ -48,7 +48,7 @@ struct GeminiWebSourceTests {
         let contribution = try #require(implementation.settingsSnapshot(context: .init(
             settings: fixture.settings, tokenOverride: nil)))
         let snapshot = ProviderSettingsSnapshot(contributions: [contribution])
-        #expect(snapshot[GeminiProviderSettingsKey.self]?.manualCookieHeader == "SID=fixture-session")
+        #expect(snapshot[GeminiProviderSettingsKey.self]?.cookies.manualCookieHeader == "SID=fixture-session")
         #expect(fixture.settings.providerConfig(for: .claude)?.cookieHeader == nil)
 
         let presentation = ProviderPresentationContext(
@@ -61,6 +61,34 @@ struct GeminiWebSourceTests {
         picker.binding.wrappedValue = "api"
         #expect(field.isVisible?() == false)
         #expect(implementation.presentation(context: presentation).showsVersionInSettings)
+    }
+
+    @Test
+    func `web account selection clears stale quotas and reaches both settings snapshots`() throws {
+        let fixture = try ProviderSettingsDescriptorTests().makeSettingsFixture(suite: #function)
+        let implementation = GeminiProviderImplementation()
+        let pickers = implementation.settingsPickers(context: fixture.settingsContext(provider: .gemini))
+        let account = try #require(pickers.first { $0.id == "gemini-account-index" })
+        #expect(account.isVisible?() == false)
+        fixture.settings.updateProviderConfig(provider: .gemini) { $0.source = .web }
+        #expect(account.isVisible?() == true)
+        #expect(account.binding.wrappedValue.isEmpty)
+        fixture.store.snapshots[.gemini] = UsageSnapshot(primary: nil, secondary: nil, updatedAt: Date())
+        account.binding.wrappedValue = "6"
+        #expect(fixture.store.snapshots[.gemini] == nil)
+        let config = try #require(fixture.settings.providerConfig(for: .gemini))
+        let app = try #require(implementation.settingsSnapshot(context: .init(
+            settings: fixture.settings, tokenOverride: nil)))
+        let cli = try #require(GeminiProviderDescriptor.descriptor.settingsSection
+            .credentialContribution(context: .init(config: config, account: nil)))
+        for contribution in [app, cli] {
+            let snapshot = ProviderSettingsSnapshot(contributions: [contribution])
+            #expect(snapshot[GeminiProviderSettingsKey.self]?.accountIndex == "6")
+        }
+        account.binding.wrappedValue = ""
+        #expect(fixture.settings.providerConfig(for: .gemini)?.geminiAccountIndex == nil)
+        fixture.settings.geminiCookieSource = .off
+        #expect(account.isVisible?() == false)
     }
 
     @Test
@@ -97,15 +125,10 @@ struct GeminiWebSourceTests {
 
     private func context(source: ProviderSourceMode) -> ProviderFetchContext {
         let base = ProviderCutoverTestSupport.context()
-        return ProviderFetchContext(
+        return ProviderFetchTestFixture.make(
             runtime: .app,
             sourceMode: source,
-            includeCredits: false,
             webTimeout: 15,
-            webDebugDumpHTML: false,
-            verbose: false,
-            env: [:],
-            settings: nil,
             fetcher: base.fetcher,
             claudeFetcher: base.claudeFetcher,
             browserDetection: base.browserDetection)

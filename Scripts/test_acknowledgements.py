@@ -56,9 +56,12 @@ class AcknowledgementsTests(unittest.TestCase):
             notices.check(notices.ROOT, entries)
 
     def test_release_archives_export_the_common_resource(self):
-        workflow = (notices.ROOT / '.github/workflows/release-cli.yml').read_text()
-        self.assertIn('Scripts/acknowledgements.py --text-output "$OUT_DIR/THIRD_PARTY_NOTICES"', workflow)
-        self.assertIn('CodexBarCLI codexbar VERSION THIRD_PARTY_NOTICES CodexBar_CodexBarCore.bundle', workflow)
+        for path, folder in [('.github/workflows/release-cli.yml', 'OUT_DIR'),
+                             ('.github/scripts/package-macos-cli.sh', 'stage')]:
+            with self.subTest(path=path):
+                workflow = (notices.ROOT / path).read_text()
+                self.assertIn(f'Scripts/acknowledgements.py --text-output "${folder}/THIRD_PARTY_NOTICES"', workflow)
+                self.assertIn('CodexBarCLI codexbar VERSION THIRD_PARTY_NOTICES CodexBar_CodexBarCore.bundle', workflow)
 
 
 if __name__ == '__main__':

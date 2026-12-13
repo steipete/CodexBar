@@ -1,37 +1,74 @@
 # Changelog
 
-## 0.86.1 — Unreleased
+## 0.87.1 — Unreleased
 
 ### Added
 
-- Nous Portal: show daily, weekly, monthly, and large-model allowances while preserving legacy credits (#5241). Thanks @FaisalPixels!
+- Network: add an opt-in HTTP/HTTPS/SOCKS5 proxy for CodexBar's own requests (Settings → General, applied after restart). Local destinations stay direct, and the CLI honors the standard proxy environment variables (#5472, #5248). Thanks @placenameday!
+- CLI: set, rotate, and remove user-plugin secrets with `codexbar plugin secret set|unset <plugin> <key>`, reading values from stdin and never overwriting concurrent config edits (#5464, #5245). Thanks @KLIEBHAN!
+- Claude: show weekly Duet credit and expiry from Web usage as its own allowance, kept with its owning organization (#5470, #5199). Thanks @davisonio!
+- Meshy: new opt-in provider for account and team credit balances through the bundled plugin runtime (#5473, #5445). Thanks @ericli-meshy!
+- Muse Code: estimate local token spend at Meta's published API rates, honor shared custom-pricing overrides, and mark partial histories (#5477). Thanks @zichenzheng!
+
+### Fixed
+
+- Codex: stop repeatedly decoding large cost histories during catch-up scans, which kept a CPU core busy, while preserving recovery behavior; the Linux server also releases idle scan memory (#5476). Thanks @oldcai!
+- Antigravity: add family-pinned menu bar countdowns for Gemini and Claude/GPT five-hour and weekly quotas, hiding a timer when no reset is reported (#5485, #5196).
+- Antigravity: price Claude Sonnet 5.5 medium/high and Opus 5.5 high usage at base rates when no exact price exists (#5491, #5490). Thanks @metaxylen!
+- Gemini: choose the Google account slot for Gemini app usage, and stop showing a failed refresh after a successful update (#5488). Thanks @ker2xu!
+- Grok Build: identify local Tokscale history instead of dashboard data in `codexbar cost` and `/cost` (#5486). Thanks @vincent-peng!
+
+## 0.87.0 — 2026-12-12
+
+**Highlights:** Antigravity quota now comes from Google's documented `agy usage --json` CLI instead of CodexBar signing in on its own. Track four providers in one menu bar icon, see GPT-6.3 Astra costs, and read Mistral allowances without browser cookies. Plugins, Codex cost history, and Agent Sessions use far less memory, CPU, and disk, and standalone macOS CLI downloads are now signed and notarized.
+
+### Added
+
+- Menu bar: fit up to four providers in a single 2×2 grid icon, preserving saved stacked choices (#5456). Thanks @psufka!
 - Mistral: `codexbar usage --provider mistral --source api` reads API and Vibe allowances with an API key on macOS and Linux, without browser cookies. Detailed billing still uses the web source (#5304). Thanks @huaxel!
 - Antigravity can display quota from the official CLI status line. The opt-in source reads the last local snapshot and shows its capture time (#5298). Thanks @primerch!
 - Antigravity: offer independent five-hour family layout choices and clarify the generic Session/Weekly metric labels (#5174, #5196). Thanks @ViaxCo!
 - Antigravity: add separate Claude/GPT quota history and burndown lanes for explicit five-hour and weekly windows (#5290). Thanks @Volutionn!
+- Nous Portal: show daily, weekly, monthly, and large-model allowances while preserving legacy credits (#5241). Thanks @FaisalPixels!
+- Grok Build: show Grok Bot charged spend and request counts in the cost summary and CLI, including zero-cost requests (#5423). Thanks @udiram!
 - Menu bar: show each named allowance's own pace (#5177). Thanks @ViaxCo!
 - Cursor: estimate omitted Grok and Composer usage costs from published list prices (#5240). Thanks @Chipagosfinest!
 
 ### Changed
 
+- Antigravity: read quota through the documented `agy usage --json` (v1.5.22+), then a configured CLI statusLine snapshot, then offline conversation counts. CodexBar's own OAuth login, credential copies, saved-account live switching, and app/IDE probes are retired; local cost history, quota history, and burndown charts stay (#5463, #5420). Thanks @raulgg!
+- Grok Build: show the former Cursor provider under its new name, including in diagnostics and docs. Existing sessions, cookies, and `--provider cursor` keep working, and `--provider grok-build` or `grokbuild` select the same provider.
+- Plugins: free unreachable QuickJS memory after each fetch, cutting idle memory while preserving live plugin state and cached values (#5441).
 - Codex: eliminate temporary SQLite sort writes when reading local cost history, without rebuilding existing caches (#5410, #5407). Thanks @dennech!
 - Codex: reduce local cost report CPU use by reusing reads and skipping unused request-ledger decoding (#5409, #5407). Thanks @dennech!
+- Agent Sessions: resolve Codex title databases once per project per scan, cutting background file reads (#5440).
+- Claude: reduce CPU and temporary allocations during local cost refreshes (#5466).
+- Grok: skip redundant CLI version probes during usage refreshes (#5359).
 - Docs: update the community integration listing to Sterna, formerly omp-codexbar (#5293). Thanks @materemias!
-- Grok Build: show the former Cursor provider under its new name, including in diagnostics and docs. Existing sessions, cookies, and `--provider cursor` keep working, and `--provider grok-build` or `grokbuild` select the same provider.
 
 ### Fixed
 
-- Antigravity: make saved accounts selectable in account widgets when Google verifies the quota request's account (#5303). Thanks @ArmantG!
-- Google Developer Program: combine applied, unexpired monthly credit grants so renewals keep showing the spendable balance and its next expiry (#5404, #5310). Thanks @trendelkamp!
+- Codex: show GPT-6.3 Astra costs for Standard and Fast sessions, including cached tokens and long requests.
+- macOS: ship Developer ID–signed, notarized standalone CLI downloads for Apple Silicon and Intel.
+- Keychain: stop legacy access-control checks from leaking memory on macOS 15 through 26.3 by running them in a short-lived helper process; macOS 26.4 and later are unaffected (#5246, #5239). Thanks @ogiorgil!
 - Claude: stop re-encoding unchanged local cost reports on progress-only refreshes, which caused long CPU spikes with large histories (#5403, #5108). Thanks @tkafka and @gg3971!
+- Codex: stop missing logs from repeatedly forcing cost-cache recovery while preserving history and the last complete report (#5425, #5407). Thanks @Valexander7 and @dennech!
+- Local usage: correct Codex cached-input totals and day attribution, count large Claude records, and safely refresh affected caches (#5455). Thanks @chenchihcu!
+- Claude: recover Team usage when an earlier Free organization is empty, with bounded retries and matching account details (#5444, #5435). Thanks @LeoLin990405!
+- Claude: restore reset countdowns when Claude Code appends window-progress text (#5447). Thanks @giuseppebisemi!
+- Google Developer Program: combine applied, unexpired monthly credit grants so renewals keep showing the spendable balance and its next expiry (#5404, #5310). Thanks @trendelkamp!
 - Qoder: show Teams organization balances when member credits are empty, preserve plan refresh dates, and select available credits automatically (#5140, #5103). Thanks @gushan1wood!
-- Antigravity: fix 2.38 OAuth sign-in discovery on Apple Silicon while preserving older ARM64 and Intel client matching (#5438, #5405, #5415). Thanks @Lellansin!
 - Antigravity: split local usage correctly across midday quota resets and preserve hourly history (#5299). Thanks @chadneal!
+- Antigravity: preserve quota burndown history across small same-reset corrections (#5461, #5408). Thanks @dennech!
 - Perplexity: show separate API Console organization balances for API-only accounts that failed with `no_ubb_customer`, while preserving consumer sessions (#5436, #5167). Thanks @LeoLin990405!
 - Kiro: include named CLI bonus grants and their earliest expiry while keeping monthly plan credits separate (#5296, #5295). Thanks @MadanChaollaPark!
-- Codex: stop missing logs from repeatedly forcing cost-cache recovery while preserving history and the last complete report (#5425, #5407). Thanks @Valexander7 and @dennech!
 - Grok: recover weekly usage when ACP billing is unavailable, preserving existing sources and Team-account ownership (#5427, #5426). Thanks @fun0120!
 - DeepSeek: include server-side tool calls in Platform request totals without changing token or cost totals (#5418). Thanks @AmrMohamad!
+- Droid: keep the switcher bar on the standard Weekly quota when the separate Core pool is exhausted (#5416). Thanks @zicojiao!
+- CLI: skip directories and directory symlinks during program lookup so they cannot mask installed executables (#5457). Thanks @youqad!
+- Linux: show both reported Antigravity weekly pools in Quick View Overview (#5448). Thanks @WizLiang!
+- Linux: continue incomplete Codex Spending scans after a manual refresh with bounded one-minute retries (#5449). Thanks @WizLiang!
+- Linux: stop provider CLI probes from waiting out their full timeout when a background child keeps an inherited descriptor open (#5465).
 
 ## 0.86.0 — 2026-12-08
 
