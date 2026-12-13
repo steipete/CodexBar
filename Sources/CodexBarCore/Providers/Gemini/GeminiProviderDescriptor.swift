@@ -84,7 +84,14 @@ public enum GeminiProviderDescriptor {
                         sourceLabel: "Gemini app",
                         kind: .web,
                         timeout: context.webTimeout,
-                        resolveValues: { _ in .init() },
+                        resolveValues: { context in
+                            let accountIndex = context.settings?[GeminiProviderSettingsKey.self]?.accountIndex
+                                ?? context.env["GEMINI_ACCOUNT_INDEX"]
+                            if let accountIndex, !accountIndex.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                                return .init(settings: ["ACCOUNT_INDEX": accountIndex])
+                            }
+                            return .init()
+                        },
                         isEnabled: { _ in true })]
                 })),
             cli: ProviderCLIConfig(
@@ -100,6 +107,13 @@ public enum GeminiProviderDescriptor {
 public enum GeminiProviderSettingsKey: ProviderSettingsSectionKey {
     public static let providerID = ProviderInstanceID.gemini
     public typealias Section = CookieProviderSettings
+}
+
+extension ProviderConfig {
+    public var geminiAccountIndex: String? {
+        get { self.extensionValue(forKey: "accountIndex") }
+        set { self.setExtensionValue(newValue, forKey: "accountIndex") }
+    }
 }
 
 struct GeminiStatusFetchStrategy: ProviderFetchStrategy {

@@ -105,11 +105,19 @@ final class ProviderPluginCookieBroker: @unchecked Sendable {
         let interaction = ProviderInteractionContext.current
         let canImport = policy?.allowsImportAttempt(runtime: context.runtime, interaction: interaction)
             ?? (context.runtime == .app && interaction == .userInitiated)
+        let resolvedSettings = settingsOverride ?? context.settings.flatMap {
+            ProviderDescriptorRegistry.descriptor(for: provider).settingsSection.cookieSettings(from: $0)
+        } ?? .init(cookieSource: .auto, manualCookieHeader: nil)
+        let preferredBrowserID = resolvedSettings.preferredBrowserID
         let jarImporter: JarImporter? = if policy != nil {
             { batch in
                 guard canImport else { return nil }
                 return try Self.importCookieJars(
-                    provider: provider, domains: domains, browserDetection: context.browserDetection, batch: batch)
+                    provider: provider,
+                    domains: domains,
+                    browserDetection: context.browserDetection,
+                    batch: batch,
+                    preferredBrowserID: preferredBrowserID)
             }
         } else {
             nil
@@ -117,16 +125,15 @@ final class ProviderPluginCookieBroker: @unchecked Sendable {
         self.init(
             provider: provider,
             domains: domains,
-            settings: settingsOverride ?? context.settings.flatMap {
-                ProviderDescriptorRegistry.descriptor(for: provider).settingsSection.cookieSettings(from: $0)
-            } ?? .init(cookieSource: .auto, manualCookieHeader: nil),
+            settings: resolvedSettings,
             batches: importer ?? { domain, batch in
                 try Self.importCookieHeaders(
                     provider: provider,
                     domain: domain,
                     browserDetection: context.browserDetection,
                     batch: batch,
-                    declaredDomains: domains)
+                    declaredDomains: domains,
+                    preferredBrowserID: preferredBrowserID)
             },
             jarImporter: jarImporter,
             policy: policy,
@@ -454,13 +461,18 @@ final class ProviderPluginCookieBroker: @unchecked Sendable {
         domain: String,
         browserDetection: BrowserDetection,
         batch: Int = 0,
-        declaredDomains: Set<String> = []) throws
+        declaredDomains: Set<String> = [],
+        preferredBrowserID: String? = nil) throws
         -> [(header: String, source: String)]?
     {
         #if os(macOS)
         let query = Self.cookieQuery(domain: domain, declaredDomains: declaredDomains)
         return try Self.importRecords(
-            provider: provider, query: query, browserDetection: browserDetection, batch: batch)?.compactMap { source in
+            provider: provider,
+            query: query,
+            browserDetection: browserDetection,
+            batch: batch,
+            preferredBrowserID: preferredBrowserID)?.compactMap { source in
             let cookies = Self.cookiesForRequest(
                 Self.httpCookies(from: source.records), domain: domain)
             let rawHeader = cookies.map { "\($0.name)=\($0.value)" }.joined(separator: "; ")
@@ -472,13 +484,21 @@ final class ProviderPluginCookieBroker: @unchecked Sendable {
     }
 
     static func importCookieJars(
-        provider: UsageProvider, domains: Set<String>, browserDetection: BrowserDetection, batch: Int = 0) throws
+        provider: UsageProvider,
+        domains: Set<String>,
+        browserDetection: BrowserDetection,
+        batch: Int = 0,
+        preferredBrowserID: String? = nil) throws
         -> [ProviderPluginCookieSession]?
     {
         #if os(macOS)
         let query = BrowserCookieQuery(domains: domains.sorted(), domainMatch: .exact)
         let records = try Self.importRecords(
-            provider: provider, query: query, browserDetection: browserDetection, batch: batch)
+            provider: provider,
+            query: query,
+            browserDetection: browserDetection,
+            batch: batch,
+            preferredBrowserID: preferredBrowserID)
         return records.map { sources in
             BrowserCookieProfiles.merge(sources).map { profile in
                 ProviderPluginCookieSession(
@@ -494,10 +514,22 @@ final class ProviderPluginCookieBroker: @unchecked Sendable {
 
     #if os(macOS)
     private static func importRecords(
-        provider: UsageProvider?, query: BrowserCookieQuery, browserDetection: BrowserDetection, batch: Int) throws
+        provider: UsageProvider?,
+        query: BrowserCookieQuery,
+        browserDetection: BrowserDetection,
+        batch: Int,
+        preferredBrowserID: String? = nil) throws
         -> [BrowserCookieStoreRecords]?
     {
-        let browsers = BrowserCookieImportSupport.importOrder(for: provider)
+        let allBrowsers = BrowserCookieImportSupport.importOrder(for: provider)
+        let browsers: [Browser]
+        if let preferredBrowserID, !preferredBrowserID.isEmpty,
+           let preferred = Browser(rawValue: preferredBrowserID)
+        {
+            browsers = [preferred]
+        } else {
+            browsers = allBrowsers
+        }
         guard browsers.indices.contains(batch) else { return nil }
         return try Array(BrowserCookieImportSupport.collectSessions(
             from: [browsers[batch]].lazyCookieImportCandidates(using: browserDetection),

@@ -12,6 +12,12 @@ struct GeminiWebPluginTests {
         "/u/1/_/BardChatUi/graphql/schemas/GEMINI_WEB_GRAPHQL/executeQuery",
         "/u/2/_/BardChatUi/graphql/schemas/GEMINI_WEB_GRAPHQL/executeQuery",
         "/u/3/_/BardChatUi/graphql/schemas/GEMINI_WEB_GRAPHQL/executeQuery",
+        "/u/4/_/BardChatUi/graphql/schemas/GEMINI_WEB_GRAPHQL/executeQuery",
+        "/u/5/_/BardChatUi/graphql/schemas/GEMINI_WEB_GRAPHQL/executeQuery",
+        "/u/6/_/BardChatUi/graphql/schemas/GEMINI_WEB_GRAPHQL/executeQuery",
+        "/u/7/_/BardChatUi/graphql/schemas/GEMINI_WEB_GRAPHQL/executeQuery",
+        "/u/8/_/BardChatUi/graphql/schemas/GEMINI_WEB_GRAPHQL/executeQuery",
+        "/u/9/_/BardChatUi/graphql/schemas/GEMINI_WEB_GRAPHQL/executeQuery",
     ]
 
     private static let usage = #"""
@@ -298,11 +304,11 @@ struct GeminiWebPluginTests {
         // A profile whose every index answers "no quota" is indistinguishable from a dead cookie, so
         // the next profile gets its turn instead of the fetch claiming a limit.
         let fixture = Fixture(
-            [(200, emptyAccount), (200, emptyAccount), (200, emptyAccount), (200, emptyAccount), (200, Self.usage)],
+            Array(repeating: (200, emptyAccount), count: Self.accountPaths.count) + [(200, Self.usage)],
             expectedPaths: Self.accountPaths + [Fixture.defaultPath])
         let usage = try await Self.fetch(engine, fixture: fixture)
         #expect(usage.primary?.usedPercent == 24)
-        #expect(await fixture.requests == 5)
+        #expect(await fixture.requests == Self.accountPaths.count + 1)
         #expect(await fixture.sessions == 2)
     }
 
@@ -349,7 +355,7 @@ struct GeminiWebPluginTests {
         await #expect {
             try await Self.fetch(engine, fixture: fixture)
         } throws: { ($0 as? ProviderFetchClassifiedError)?.kind == .authenticationExpired }
-        #expect(await fixture.requests == 4)
+        #expect(await fixture.requests == Self.accountPaths.count)
     }
 
     @Test(arguments: BundledPluginTestSupport.engines)
@@ -502,9 +508,46 @@ struct GeminiWebPluginTests {
         } throws: { ($0 as? ProviderFetchClassifiedError)?.kind == .missingCredential }
     }
 
-    private static func fetch(_ engine: ProviderPluginEngineKind, fixture: Fixture) async throws -> UsageSnapshot {
+    @Test(arguments: BundledPluginTestSupport.engines)
+    func `explicit account index queries only that /u/N slot`(
+        engine: ProviderPluginEngineKind) async throws
+    {
+        let fixture = Fixture(
+            [(200, Self.usage)],
+            expectedPaths: ["/u/2/_/BardChatUi/graphql/schemas/GEMINI_WEB_GRAPHQL/executeQuery"])
+        let usage = try await Self.fetch(engine, fixture: fixture, settings: ["ACCOUNT_INDEX": "2"])
+        #expect(usage.primary?.usedPercent == 24)
+        #expect(await fixture.requests == 1)
+        #expect(await fixture.sessions == 1)
+    }
+
+    @Test(arguments: BundledPluginTestSupport.engines)
+    func `unpaid browser session defers to a later browser with a paid subscription`(
+        engine: ProviderPluginEngineKind) async throws
+    {
+        let freeBody = #"""
+        [{"data":{"viewer":{"rpcs":{"getUsageInfo":{"subscriptionTier":"UNRECOGNIZED","pools":[
+          {"poolType":"GXU_FIVE_HOURLY","percentageUsed":0},
+          {"poolType":"GXU_WEEKLY","percentageUsed":0}
+        ]}}}}}]
+        """#
+        let fixture = Fixture([(200, freeBody), (200, Self.usage)])
+        let usage = try await Self.fetch(engine, fixture: fixture)
+        #expect(usage.primary?.usedPercent == 24)
+        #expect(usage.identity?.loginMethod == "Pro")
+        #expect(await fixture.requests == 2)
+        #expect(await fixture.sessions == 2)
+    }
+
+    private static func fetch(
+        _ engine: ProviderPluginEngineKind,
+        fixture: Fixture,
+        settings: [String: String] = [:]) async throws -> UsageSnapshot
+    {
         let runtime = try BundledPluginTestSupport.runtime("gemini-web", engine: engine, transport: fixture)
-        return try await runtime.fetchUsage(cookieSessionResolver: { _, _ in await fixture.nextSession() })
+        return try await runtime.fetchUsage(
+            settings: settings,
+            cookieSessionResolver: { _, _ in await fixture.nextSession() })
     }
 
     private actor Fixture: ProviderHTTPTransport {

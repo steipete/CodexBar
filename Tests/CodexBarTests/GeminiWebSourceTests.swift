@@ -40,7 +40,21 @@ struct GeminiWebSourceTests {
         #expect(fixture.settings.providerConfig(for: .gemini)?.source == .web)
         #expect(implementation.sourceMode(context: .init(provider: .gemini, settings: fixture.settings)) == .web)
 
-        let field = try #require(implementation.settingsFields(context: context).first)
+        let browserPicker = try #require(implementation.settingsPickers(context: context).first {
+            $0.id == "gemini-browser"
+        })
+        #expect(browserPicker.options.contains { $0.id == "firefox" })
+        browserPicker.binding.wrappedValue = "firefox"
+
+        let accountField = try #require(implementation.settingsFields(context: context).first {
+            $0.id == "gemini-account-index"
+        })
+        #expect(accountField.isVisible?() == true)
+        accountField.binding.wrappedValue = " 6 "
+
+        let field = try #require(implementation.settingsFields(context: context).first {
+            $0.id == "gemini-cookie"
+        })
         #expect(field.isVisible?() == false)
         fixture.settings.geminiCookieSource = .manual
         field.binding.wrappedValue = "SID=fixture-session"
@@ -49,6 +63,8 @@ struct GeminiWebSourceTests {
             settings: fixture.settings, tokenOverride: nil)))
         let snapshot = ProviderSettingsSnapshot(contributions: [contribution])
         #expect(snapshot[GeminiProviderSettingsKey.self]?.manualCookieHeader == "SID=fixture-session")
+        #expect(snapshot[GeminiProviderSettingsKey.self]?.preferredBrowserID == "firefox")
+        #expect(snapshot[GeminiProviderSettingsKey.self]?.accountIndex == "6")
         #expect(fixture.settings.providerConfig(for: .claude)?.cookieHeader == nil)
 
         let presentation = ProviderPresentationContext(

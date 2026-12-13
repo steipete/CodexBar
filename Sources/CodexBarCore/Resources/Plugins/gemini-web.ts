@@ -2,7 +2,7 @@ defineProvider({
   id: "gemini",
   name: "Gemini app",
   endpoints: ["https://gemini.google.com"],
-  settings: [],
+  settings: [{ key: "ACCOUNT_INDEX", title: "Google account", type: "plain" }],
   capabilities: ["browser-cookies", "http-status"],
   cookieDomains: ["gemini.google.com", "google.com"],
   cookiePolicy: { selection: "request-url", cache: "nonpersistent", imports: "access-gated" },
@@ -10,6 +10,10 @@ defineProvider({
     const domain = "gemini.google.com";
     if (ctx.browser.availability(domain) === "off")
       throw ctx.fail.missingCredential("Gemini app cookies are disabled.");
+    const rawAccountIndex = (ctx.settings.get("ACCOUNT_INDEX") || "").trim();
+    const prefixes = /^\d+$/.test(rawAccountIndex)
+      ? [rawAccountIndex === "0" ? "" : `/u/${rawAccountIndex}`]
+      : ["", "/u/1", "/u/2", "/u/3", "/u/4", "/u/5", "/u/6", "/u/7", "/u/8", "/u/9"];
     // UsagePageQuery from the public UsagePageSurface bundle; separate from Gemini CLI quotas.
     const signature = "2/5lDNmBrHIZkSoin7wYb4bP/STTnKMgWgTsrorauoKeg=";
     const variables = JSON.stringify({
@@ -50,11 +54,33 @@ defineProvider({
         denied.every((error) => [7, 16].some((code) => code === object(object(error.extensions).status).code))
       );
     };
+    const paidTier = (raw: unknown): { isPaid: boolean; label: string | undefined } => {
+      if (typeof raw !== "string") return { isPaid: false, label: undefined };
+      const tier = raw.trim().toUpperCase();
+      if (
+        !tier ||
+        ["UNRECOGNIZED", "FREE", "NONE", "TIER0", "SUBSCRIPTION_TIER_UNSPECIFIED", "UNSPECIFIED"].includes(tier)
+      ) {
+        return { isPaid: false, label: undefined };
+      }
+      if (tier === "TIER1") return { isPaid: true, label: "Pro" };
+      if (tier === "TIER2") return { isPaid: true, label: "Ultra" };
+      return { isPaid: true, label: undefined };
+    };
     let attempted = false;
+    let fallback:
+      | {
+          primary: { usedPercent: number; windowMinutes: number; resetsAt?: Date } | undefined;
+          secondary: { usedPercent: number; windowMinutes: number; resetsAt?: Date } | undefined;
+          identity: { loginMethod: string | undefined };
+          dataConfidence: "exact";
+        }
+      | undefined;
     for await (const session of ctx.browser.sessions(domain)) {
       attempted = true;
+      let sessionHadValidUsage = false;
       // A denied default account and a dead cookie have the same 7/16 response. Try this profile first.
-      for (const prefix of ["", "/u/1", "/u/2", "/u/3"]) {
+      for (const prefix of prefixes) {
         const url =
           `https://${domain}${prefix}/_/BardChatUi/graphql/schemas/GEMINI_WEB_GRAPHQL/executeQuery` +
           `?query_signature=${encodeURIComponent(signature)}&variables=${encodeURIComponent(variables)}`;
@@ -137,17 +163,27 @@ defineProvider({
         const primary = window("GXU_FIVE_HOURLY", 300);
         const secondary = window("GXU_WEEKLY", 10080);
         if (!primary && !secondary) {
+          if (fallback) {
+            sessionHadValidUsage = true;
+            break;
+          }
           throw ctx.fail.providerUnavailable("This Google account reports no Gemini app usage windows.");
         }
-        return {
+        const tier = paidTier(usage.subscriptionTier);
+        const result = {
           primary,
           secondary,
-          identity: { loginMethod: usage.subscriptionTier === "TIER1" ? "Pro" : undefined },
-          dataConfidence: "exact",
+          identity: { loginMethod: tier.label },
+          dataConfidence: "exact" as const,
         };
+        if (tier.isPaid) return result;
+        if (!fallback) fallback = result;
+        sessionHadValidUsage = true;
+        break;
       }
-      ctx.browser.rejectCookie(domain, session);
+      if (!sessionHadValidUsage) ctx.browser.rejectCookie(domain, session);
     }
+    if (fallback) return fallback;
     if (attempted) throw ctx.fail.authenticationExpired("Sign in again at gemini.google.com/usage.");
     throw ctx.fail.missingCredential(
       `Sign in at gemini.google.com/usage. Supported browsers: ${ctx.browser.supportedBrowsers}. Or paste its Cookie header.`,
