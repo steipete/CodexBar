@@ -523,8 +523,7 @@ public struct DoubaoUsageFetcher: Sendable {
             case "coding-plan-team": "coding_team_"
             default: nil
             }
-            guard let levelPrefix else { continue }
-            guard item.subscribed != false else { continue }
+            guard let levelPrefix, item.subscribed != false else { continue }
             let periods = item.periods ?? []
             if !periods.isEmpty, let updatedAt = item.updatedAt, updatedAt > 0 {
                 // arkcli has shipped `updated_at` as both epoch milliseconds and
@@ -597,7 +596,8 @@ public struct DoubaoUsageFetcher: Sendable {
         } catch SubprocessRunnerError.outputTooLarge {
             throw DoubaoUsageError.arkcliOutputTooLarge
         } catch let SubprocessRunnerError.nonZeroExit(code, stderr) {
-            let fullMessage = Self.extractArkcliErrorMessage(from: stderr)
+            let json = try? JSONSerialization.jsonObject(with: Data(stderr.utf8)) as? [String: Any]
+            let fullMessage = json.flatMap(Self.errorMessage) ?? stderr
             if Self.isArkcliAuthenticationError(fullMessage) {
                 throw DoubaoUsageError.arkcliAuthenticationRequired
             }
@@ -610,31 +610,6 @@ public struct DoubaoUsageFetcher: Sendable {
         } catch {
             throw DoubaoUsageError.networkError("Failed to launch arkcli: \(error.localizedDescription)")
         }
-    }
-
-    private static func extractArkcliErrorMessage(from stderr: String) -> String {
-        let trimmed = stderr.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty,
-              let data = trimmed.data(using: .utf8),
-              let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
-        else {
-            return trimmed
-        }
-        if let error = root["error"] as? [String: Any],
-           let message = error["message"] as? String
-        {
-            let cleaned = message.trimmingCharacters(in: .whitespacesAndNewlines)
-            if !cleaned.isEmpty {
-                return cleaned
-            }
-        }
-        if let message = root["message"] as? String {
-            let cleaned = message.trimmingCharacters(in: .whitespacesAndNewlines)
-            if !cleaned.isEmpty {
-                return cleaned
-            }
-        }
-        return trimmed
     }
 
     private static func isArkcliAuthenticationError(_ message: String) -> Bool {
@@ -877,23 +852,16 @@ public struct DoubaoUsageFetcher: Sendable {
             }
         }
 
-        if let error = json["error"] as? [String: Any],
-           let message = error["message"] as? String
-        {
-            let trimmed = message.trimmingCharacters(in: .whitespacesAndNewlines)
-            if !trimmed.isEmpty {
-                return Self.compactText(trimmed)
-            }
-        }
+        return self.errorMessage(json).map { self.compactText($0) } ?? "HTTP \(statusCode) (\(data.count) bytes)."
+    }
 
-        if let message = json["message"] as? String {
+    private static func errorMessage(_ json: [String: Any]) -> String? {
+        let error = json["error"] as? [String: Any]
+        for case let message as String in [error?["message"], json["message"]] {
             let trimmed = message.trimmingCharacters(in: .whitespacesAndNewlines)
-            if !trimmed.isEmpty {
-                return Self.compactText(trimmed)
-            }
+            if !trimmed.isEmpty { return trimmed }
         }
-
-        return "HTTP \(statusCode) (\(data.count) bytes)."
+        return nil
     }
 
     private static func compactText(_ text: String, maxLength: Int = 200) -> String {
