@@ -244,7 +244,7 @@ extension UsageMenuCardView.Model {
             })
         }
         if let coverage = Self.tokenHistoryCoverageHint(snapshot) { details.append(coverage) }
-        if unpricedCount > 0 { details.append("\(L("Partial estimate")) · \(L("Unpriced")) \(unpricedCount)") }
+        if let note = UsageFormatter.unpricedUsageNote(unpricedCount) { details.append(note) }
         if let note = UsageFormatter.incompleteUsageNote(incompleteCount) { details.append(note) }
         if let topModel = Self.topCostModel(from: snapshot.daily) {
             details.append("\(L("Top model")): \(Self.shortModelName(topModel))")
@@ -281,7 +281,8 @@ extension UsageMenuCardView.Model {
         input: Input,
         snapshot: CostUsageTokenSnapshot) -> InlineUsageDashboardModel
     {
-        if ProviderDescriptorRegistry.descriptor(for: input.provider).tokenCost.presentation == .tokensOnly {
+        let tokenCost = ProviderDescriptorRegistry.descriptor(for: input.provider).tokenCost
+        if tokenCost.presentation.showsTokensOnly(hasEstimates: snapshot.last30DaysCostUSD != nil) {
             return self.tokenHistoryInlineDashboard(
                 provider: input.provider,
                 snapshot: snapshot,
@@ -305,7 +306,6 @@ extension UsageMenuCardView.Model {
                 providerCurrency: snapshot.currencyCode)
         }
 
-        let tokenCost = ProviderDescriptorRegistry.descriptor(for: input.provider).tokenCost
         let calendar = tokenCost.chartCalendar ?? input.costUsageBucketCalendar
         let historyDays = snapshot.displayHistoryDays(calendar: calendar)
         let explicitLabel = snapshot.historyLabel.map { L($0) }
@@ -507,7 +507,7 @@ extension UsageMenuCardView.Model {
                 value: L("%@ tokens", snapshot.last30DaysTokens.map(UsageFormatter.tokenCountString) ?? "—"),
                 emphasis: false))
         }
-        var details = Self.tokenUsageHintLines(provider: provider)
+        var details = Self.tokenUsageHintLines(provider: provider, tokensOnly: true)
         if details.isEmpty { details.append(L("Local token history · dollar costs unavailable")) }
         if let coverage = Self.tokenHistoryCoverageHint(snapshot) { details.append(coverage) }
         if comparisonPeriodsEnabled {
