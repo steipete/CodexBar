@@ -96,4 +96,67 @@ struct AlibabaTokenPlanCLISubprocessTests {
             try await task.value
         }
     }
+
+    @Test
+    func `expired Bailian CLI OAuth session surfaces regional login guidance`() async throws {
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("alibaba-token-plan-cli-auth-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let binary = directory.appendingPathComponent("bl")
+        let errorJSON = #"{"error":{"code":3,"message":"Console session is not logged in or has expired.","#
+            + #""hint":"Run 'bl auth login --oauth' to sign in or refresh your console session."}}"#
+        let script = """
+        #!/bin/sh
+        printf '%s\\n' "\(errorJSON.replacingOccurrences(of: "\"", with: "\\\""))" >&2
+        exit 3
+        """
+        try Data(script.utf8).write(to: binary)
+        try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: binary.path)
+
+        await #expect {
+            _ = try await AlibabaTokenPlanCLIUsageFetcher.fetch(
+                region: .chinaMainlandPersonal,
+                environment: ["PATH": directory.path])
+        } throws: { error in
+            guard case AlibabaTokenPlanCLIUsageError.authenticationRequired(consoleSite: "domestic") = error else {
+                return false
+            }
+            return error.localizedDescription.contains("bl auth login --oauth")
+                && !error.localizedDescription.contains("--console-site international")
+        }
+
+        await #expect {
+            _ = try await AlibabaTokenPlanCLIUsageFetcher.fetch(
+                region: .internationalPersonal,
+                environment: ["PATH": directory.path])
+        } throws: { error in
+            guard case AlibabaTokenPlanCLIUsageError.authenticationRequired(consoleSite: "international") = error else {
+                return false
+            }
+            return error.localizedDescription.contains("bl auth login --oauth --console-site international")
+        }
+    }
+
+    @Test
+    func `non-auth Bailian CLI JSON error remains commandFailed`() async throws {
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("alibaba-token-plan-cli-nonauth-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let binary = directory.appendingPathComponent("bl")
+        let script = """
+        #!/bin/sh
+        printf '%s\\n' '{"error":{"code":2,"message":"Invalid config name."}}' >&2
+        exit 2
+        """
+        try Data(script.utf8).write(to: binary)
+        try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: binary.path)
+
+        await #expect(throws: AlibabaTokenPlanCLIUsageError.commandFailed) {
+            _ = try await AlibabaTokenPlanCLIUsageFetcher.fetch(
+                region: .chinaMainlandPersonal,
+                environment: ["PATH": directory.path])
+        }
+    }
 }

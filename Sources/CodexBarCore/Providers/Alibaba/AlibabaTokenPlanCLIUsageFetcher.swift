@@ -3,6 +3,7 @@ import Foundation
 
 enum AlibabaTokenPlanCLIUsageError: LocalizedError, Sendable, Equatable {
     case unavailable
+    case authenticationRequired(consoleSite: String)
     case commandFailed
     case timedOut
     case invalidOutput
@@ -11,6 +12,14 @@ enum AlibabaTokenPlanCLIUsageError: LocalizedError, Sendable, Equatable {
         switch self {
         case .unavailable:
             "Bailian CLI 'bl' is not installed or not on PATH."
+        case let .authenticationRequired(consoleSite):
+            if consoleSite == "international" {
+                "Bailian CLI session is not logged in or has expired. " +
+                    "Run 'bl auth login --oauth --console-site international' and try again."
+            } else {
+                "Bailian CLI session is not logged in or has expired. " +
+                    "Run 'bl auth login --oauth' and try again."
+            }
         case .commandFailed:
             "Bailian CLI could not load Token Plan usage. Sign in with 'bl' and try again."
         case .timedOut:
@@ -245,7 +254,12 @@ enum AlibabaTokenPlanCLIUsageFetcher {
                 throw AlibabaTokenPlanCLIUsageError.timedOut
             case .binaryNotFound:
                 throw AlibabaTokenPlanCLIUsageError.unavailable
-            case .launchFailed, .outputTooLarge, .nonZeroExit:
+            case let .nonZeroExit(code, stderr):
+                if Self.isAuthenticationError(exitCode: code, stderr: stderr) {
+                    throw AlibabaTokenPlanCLIUsageError.authenticationRequired(consoleSite: region.cliConsoleSite)
+                }
+                throw AlibabaTokenPlanCLIUsageError.commandFailed
+            case .launchFailed, .outputTooLarge:
                 throw AlibabaTokenPlanCLIUsageError.commandFailed
             }
         } catch let error as CancellationError {
@@ -253,6 +267,49 @@ enum AlibabaTokenPlanCLIUsageFetcher {
         } catch {
             throw AlibabaTokenPlanCLIUsageError.commandFailed
         }
+    }
+
+    private struct CLIErrorEnvelope: Decodable {
+        struct Detail: Decodable {
+            let code: Int?
+            let message: String?
+            let hint: String?
+        }
+
+        let error: Detail?
+    }
+
+    static func isAuthenticationError(exitCode: Int32, stderr: String) -> Bool {
+        let trimmed = stderr.trimmingCharacters(in: .whitespacesAndNewlines)
+        var candidates: [String] = []
+        if let data = trimmed.data(using: .utf8),
+           let envelope = try? JSONDecoder().decode(CLIErrorEnvelope.self, from: data),
+           let detail = envelope.error
+        {
+            if detail.code == 3 {
+                return true
+            }
+            if let message = detail.message { candidates.append(message) }
+            if let hint = detail.hint { candidates.append(hint) }
+        } else if !trimmed.isEmpty {
+            candidates.append(trimmed)
+        }
+
+        let normalized = candidates.joined(separator: " ").lowercased()
+        guard !normalized.isEmpty else { return false }
+        let markers = [
+            "not logged in",
+            "not authenticated",
+            "authentication required",
+            "no console access token",
+            "bl auth login",
+            "session has expired",
+            "has expired",
+        ]
+        if markers.contains(where: normalized.contains) {
+            return true
+        }
+        return exitCode == 3 && normalized.contains("login")
     }
 
     private static func fetchTeam(
