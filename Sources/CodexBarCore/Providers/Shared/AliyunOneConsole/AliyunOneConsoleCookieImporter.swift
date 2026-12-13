@@ -60,6 +60,10 @@ public enum AliyunOneConsoleCookieImporter {
         }
     }
 
+    static func cookieQuery(domains: [String]) -> BrowserCookieQuery {
+        BrowserCookieQuery(domains: domains, domainMatch: .exact)
+    }
+
     /// Generic browser-cookie import for Aliyun OneConsole-based providers.
     /// The domain list, session-validation rules, and browser-import order are
     /// provider-specific; everything else is shared.
@@ -80,28 +84,20 @@ public enum AliyunOneConsoleCookieImporter {
             importOrder: importOrder)
         log("Cookie import candidates: \(installedBrowsers.map(\.displayName).joined(separator: ", "))")
 
+        let query = self.cookieQuery(domains: domains)
         for browserSource in installedBrowsers {
             do {
                 log("Checking \(browserSource.displayName)")
-                let query = BrowserCookieQuery(domains: domains)
                 let sources = try Self.cookieClient.codexBarRecords(
                     matching: query,
                     in: browserSource,
                     logger: log)
                 if sources.isEmpty {
                     log("No matching cookie records in \(browserSource.displayName)")
-                    if let fallbackSession = try Self.importChromiumFallbackSession(
-                        browser: browserSource,
-                        domains: domains,
-                        isAuthenticatedSession: isAuthenticatedSession,
-                        sessionLabel: sessionLabel,
-                        logger: log)
-                    {
-                        return fallbackSession
-                    }
                 }
                 for source in sources where !source.records.isEmpty {
-                    let httpCookies = BrowserCookieClient.makeHTTPCookies(source.records, origin: query.origin)
+                    let matching = source.records.filter { self.matchesCookieDomain($0.domain, patterns: domains) }
+                    let httpCookies = BrowserCookieClient.makeHTTPCookies(matching, origin: query.origin)
                     if isAuthenticatedSession(httpCookies) {
                         log("Found \(httpCookies.count) \(sessionLabel) cookies in \(source.label)")
                         return SessionInfo(cookies: httpCookies, sourceLabel: source.label)

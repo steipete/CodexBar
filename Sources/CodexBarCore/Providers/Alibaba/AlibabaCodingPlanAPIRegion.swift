@@ -130,4 +130,8 @@ public enum AlibabaCodingPlanAPIRegion: String, CaseIterable, Sendable {
             "cn-beijing"
         }
     }
+
+    public var cookieCacheScope: CookieHeaderCache.Scope {
+        .providerVariant("alibaba.\(self.rawValue)")
+    }
 }
