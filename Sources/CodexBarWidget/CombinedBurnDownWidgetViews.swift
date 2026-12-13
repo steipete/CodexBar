@@ -41,24 +41,8 @@ private struct CombinedBurnDownLayout: View {
         let isMonochrome = self.renderingMode != .fullColor
 
         let selections = self.state.combinedSelections
-        let sessionWindow = self.state.window(for: selections[0])
-        let weeklyWindow = self.state.window(for: selections[1])
-
-        let sessionGeom = sessionWindow.map { BurnGeom(window: $0) }
-        let weeklyGeom = weeklyWindow.map { BurnGeom(window: $0) }
-
-        // Use a neutral baseline theme for the header/hairline colors
-        let baseGeom = sessionGeom ?? weeklyGeom ?? BurnGeom(
-            window: RateWindow(
-                usedPercent: 50,
-                windowMinutes: 300,
-                resetsAt: Date().addingTimeInterval(2.5 * 3600),
-                resetDescription: nil))
-        let baseTheme = BurnTheme(
-            provider: self.provider,
-            geom: baseGeom,
-            dark: dark,
-            isMonochrome: isMonochrome)
+        // Header, divider and empty rows use only the theme's neutral colors.
+        let baseTheme = BurnTheme(provider: self.provider, status: .onpace, dark: dark, isMonochrome: isMonochrome)
 
         VStack(spacing: 0) {
             // Header
@@ -68,7 +52,7 @@ private struct CombinedBurnDownLayout: View {
                         .fill(baseTheme.brandDot)
                         .frame(width: 7, height: 7)
                         .shadow(color: baseTheme.brandDot.opacity(0.7), radius: 3.5)
-                    Text(burnProviderName(self.provider))
+                    Text(ProviderTitle.text(for: self.provider))
                         .font(.system(size: 14, weight: .semibold))
                         .foregroundStyle(baseTheme.text)
                         .lineLimit(1)
@@ -91,18 +75,18 @@ private struct CombinedBurnDownLayout: View {
                     let title = self.state.title(for: selection)
                     if let window = self.state.window(for: selection) {
                         let geom = BurnGeom(window: window)
+                        let blankChart = self.state.blanksChart(for: selection)
                         CombinedBurnRow(
                             window: window,
                             geom: geom,
                             theme: BurnTheme(
-                                provider: self.provider, geom: geom, dark: dark, isMonochrome: isMonochrome),
+                                provider: self.provider, status: geom.status, dark: dark, isMonochrome: isMonochrome),
                             tag: title + " · " + burnCompactWindowLabel(window.windowMinutes, fallback: ""),
                             periods: window.windowMinutes == 300 ? 5 : 7,
-                            metric: index == 0 ? .remaining : .pace,
+                            showsPace: index != 0,
                             dark: dark,
-                            blankChart: self.state.blanksChart(for: selection),
-                            resetsAtOverride: self.state.blanksChart(for: selection)
-                                ? self.state.secondaryWindow?.resetsAt : nil)
+                            blankChart: blankChart,
+                            resetsAtOverride: blankChart ? self.state.secondaryWindow?.resetsAt : nil)
                     } else {
                         CombinedEmptyRow(tag: title, theme: baseTheme)
                     }
@@ -117,14 +101,6 @@ private struct CombinedBurnDownLayout: View {
     }
 }
 
-// MARK: - Metric
-
-private enum CombinedMetric {
-    case remaining // % left (default for 5H)
-    case pace // % off ideal pace (default for 7D)
-    case used // % consumed
-}
-
 // MARK: - Row
 
 private struct CombinedBurnRow: View {
@@ -133,7 +109,7 @@ private struct CombinedBurnRow: View {
     let theme: BurnTheme
     let tag: String
     let periods: Int
-    let metric: CombinedMetric
+    let showsPace: Bool
     let dark: Bool
     var blankChart = false
     var resetsAtOverride: Date?
@@ -142,36 +118,14 @@ private struct CombinedBurnRow: View {
         let windowMins = self.window.windowMinutes ?? 300
         let isDailyWindow = windowMins >= 1440
 
-        let heroNum = self.metric == .pace ? abs(Int(self.geom.margin.rounded()))
-            : self.metric == .used ? Int((100 - self.geom.vNow).rounded())
-            : Int(self.geom.vNow.rounded())
-        let suffix = self.metric == .remaining ? W("left") : self.metric == .used ? W("used") : ""
-        let prefixArrow = self.metric == .pace
-
-        let paceWord: String = self.geom.depleted ? W("spent") : self.geom.fresh ? W("full")
-            : self.geom.status == .ahead ? W("under pace")
-            : self.geom.status == .behind ? W("over pace") : W("on pace")
-        let arrow: String = self.geom.depleted ? "■" : self.geom.fresh ? "◆"
-            : self.geom.status == .ahead ? "▲" : self.geom.status == .behind ? "▼" : "●"
-
-        let explicitReset = self.blankChart
-            ? self.resetsAtOverride
-            : self.resetsAtOverride ?? self.window.resetsAt
-        let now = Date()
-        let estimatedResetMinutes = self.blankChart || self.geom.tNow >= 1
-            ? nil
-            : (1 - self.geom.tNow) * Double(windowMins)
-        let effectiveResetDate = burnEffectiveResetDate(
-            explicitResetAt: explicitReset,
-            estimatedResetMinutes: estimatedResetMinutes,
-            now: now)
+        let heroNum = self.showsPace ? abs(Int(self.geom.margin.rounded())) : Int(self.geom.vNow.rounded())
+        let effectiveResetDate = self.geom.resetDate(
+            window: self.window, blankChart: self.blankChart, override: self.resetsAtOverride, now: Date())
         let heroColor = self.geom.depleted ? self.theme.danger : self.theme.statusColor
 
         HStack(alignment: .center, spacing: 12) {
             // Label column
             VStack(alignment: .leading, spacing: 0) {
-                // Line 1: tag + (arrow for non-pace metrics) + pace word
-                // For remaining/used: "5H ▼ over pace". For pace: "7D on pace" (arrow is on hero line).
                 HStack(alignment: .firstTextBaseline, spacing: 5) {
                     Text(self.tag)
                         .font(.system(size: 9.5, weight: .heavy))
@@ -179,12 +133,12 @@ private struct CombinedBurnRow: View {
                         .lineLimit(1)
                         .minimumScaleFactor(0.6)
                     HStack(alignment: .firstTextBaseline, spacing: 2) {
-                        if !prefixArrow {
-                            Text(arrow)
+                        if !self.showsPace {
+                            Text(self.geom.arrow)
                                 .font(.system(size: 8))
                                 .foregroundStyle(self.theme.statusColor)
                         }
-                        Text(paceWord)
+                        Text(self.geom.paceWord(ahead: "under pace"))
                             .font(.system(size: 10, weight: .semibold))
                             .foregroundStyle(self.theme.statusColor)
                     }
@@ -193,8 +147,8 @@ private struct CombinedBurnRow: View {
 
                 // Line 2: hero number. Pace metric prefixes an arrow glyph.
                 HStack(alignment: .lastTextBaseline, spacing: 2) {
-                    if prefixArrow {
-                        Text(arrow)
+                    if self.showsPace {
+                        Text(self.geom.arrow)
                             .font(.system(size: 13, weight: .bold))
                             .foregroundStyle(heroColor)
                     }
@@ -207,8 +161,8 @@ private struct CombinedBurnRow: View {
                     Text("%")
                         .font(.system(size: 13, weight: .medium))
                         .foregroundStyle(self.theme.sub)
-                    if !suffix.isEmpty {
-                        Text(suffix)
+                    if !self.showsPace {
+                        Text(W("left"))
                             .font(.system(size: 10))
                             .foregroundStyle(self.theme.sub)
                     }

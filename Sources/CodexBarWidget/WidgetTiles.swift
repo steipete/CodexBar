@@ -28,14 +28,11 @@ enum WidgetTileSize {
     func secondaryLaneCapacity(hasMetrics: Bool, hasChart: Bool) -> Int {
         switch self {
         case .small:
-            return 2
+            2
         case .medium:
-            return hasMetrics ? 2 : 3
+            hasMetrics ? 2 : 3
         case .large:
-            var capacity = 6
-            if hasChart { capacity -= 2 }
-            if hasMetrics { capacity -= 2 }
-            return max(1, capacity)
+            6 - (hasChart ? 2 : 0) - (hasMetrics ? 2 : 0)
         }
     }
 
@@ -50,10 +47,6 @@ enum WidgetTileSize {
     /// providers with more lanes than that.
     func showsChart(laneCount: Int, hasHistory: Bool) -> Bool {
         self == .large && hasHistory && laneCount <= 3
-    }
-
-    var laneSpacing: CGFloat {
-        self == .small ? 5 : WidgetLayout.laneSpacing
     }
 }
 
@@ -74,9 +67,7 @@ struct UsageTile<Header: View>: View {
         // The provider's compact row cap curates what a tile may LIST; it must not decide which
         // lane is binding. Headline and overflow are computed against the full set.
         let allLanes = WidgetTileLane.lanes(for: self.entry)
-        let displayLanes = self.laneLimit == nil
-            ? allLanes
-            : WidgetTileLane.lanes(for: self.entry, limit: self.laneLimit)
+        let displayLanes = self.laneLimit.map { WidgetTileLane.lanes(for: self.entry, limit: $0) } ?? allLanes
         let hasChart = self.size.showsChart(
             laneCount: allLanes.count,
             hasHistory: !self.entry.dailyUsage.isEmpty)
@@ -86,14 +77,6 @@ struct UsageTile<Header: View>: View {
             size: self.size,
             secondaryLaneCount: max(0, allLanes.count - 1),
             excluding: fallback?.consumedMetricID)
-        let plan = WidgetTilePlan.make(
-            lanes: allLanes,
-            displayCandidates: displayLanes,
-            maxSecondaryLanes: self.size.secondaryLaneCapacity(
-                hasMetrics: !metrics.isEmpty,
-                hasChart: hasChart),
-            reservesOverflowRow: self.size != .large)
-
         if self.size == .small {
             ViewThatFits(in: .vertical) {
                 ForEach([2, 1, 0], id: \.self) { capacity in
@@ -121,6 +104,13 @@ struct UsageTile<Header: View>: View {
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         } else {
+            let plan = WidgetTilePlan.make(
+                lanes: allLanes,
+                displayCandidates: displayLanes,
+                maxSecondaryLanes: self.size.secondaryLaneCapacity(
+                    hasMetrics: !metrics.isEmpty,
+                    hasChart: hasChart),
+                reservesOverflowRow: self.size != .large)
             VStack(alignment: .leading, spacing: WidgetLayout.sectionSpacing) {
                 self.header()
                 // Medium splits into columns only when there are lanes to fill the right one. A
@@ -142,7 +132,7 @@ struct UsageTile<Header: View>: View {
                     .frame(maxHeight: .infinity)
                 } else {
                     self.hero(plan: plan, fallback: fallback, color: color, spreads: false)
-                    VStack(alignment: .leading, spacing: self.size.laneSpacing) {
+                    VStack(alignment: .leading, spacing: WidgetLayout.laneSpacing) {
                         self.lanes(plan: plan, color: color)
                     }
                     self.metrics(metrics)
@@ -200,12 +190,12 @@ struct UsageTile<Header: View>: View {
             let displayed = WidgetUsageDisplay.percent(
                 fromRemaining: lane.remainingPercent,
                 showUsed: self.showsUsed)
+            let value = WidgetFormat.percent(displayed)
             let title = WidgetLaneCopy.caption(
-                title: W("%@ %@", W(lane.title), WidgetFormat.percent(displayed)),
+                title: W("%@ %@", W(lane.title), value),
                 showUsed: self.showsUsed)
             HeroBlock(
-                value: WidgetFormat.percent(displayed),
-                caption: Text(WidgetLaneCopy.caption(title: lane.title, showUsed: self.showsUsed)),
+                value: value,
                 detail: self.resetText(lane),
                 barPercent: displayed ?? 0,
                 isLow: QuotaSeverity.isLow(remaining: lane.remainingPercent),
@@ -265,14 +255,8 @@ struct UsageTile<Header: View>: View {
                 if self.size != .small {
                     WidgetSeparator().padding(.bottom, 2)
                 }
-                ForEach(lines) { line in
-                    MetricLine(
-                        title: WidgetFormat.tokenRowTitle(
-                            line.title,
-                            summary: ["session-cost", "last30"].contains(line.id) ? self.entry.tokenUsage : nil,
-                            entryUpdatedAt: self.entry.updatedAt),
-                        value: line.value,
-                        isProminent: line.isProminent)
+                ForEach(lines) { row in
+                    row.line(for: self.entry)
                 }
             }
         }
@@ -286,99 +270,65 @@ struct WidgetMetricRow: Identifiable, Equatable {
     let title: String
     let value: String
     var isProminent: Bool = false
+
+    @MainActor
+    func line(for entry: WidgetSnapshot.ProviderEntry) -> MetricLine {
+        let token = self.id == "session-cost" || self.id == "last30" ? entry.tokenUsage : nil
+        return MetricLine(
+            title: WidgetFormat.tokenRowTitle(self.title, summary: token, entryUpdatedAt: entry.updatedAt),
+            value: self.value,
+            isProminent: self.isProminent)
+    }
+
+    static func session(_ token: WidgetSnapshot.TokenUsageSummary, compact: Bool) -> Self {
+        // Small tiles fit one figure. Prefer money, retaining tokens for unpriced history.
+        let value = compact
+            ? (token.sessionCostUSD.map { WidgetFormat.currency($0, code: token.currencyCode) }
+                ?? token.sessionTokens.map(WidgetFormat.tokenCount)
+                ?? WidgetFormat.unavailable)
+            : WidgetFormat.costAndTokens(
+                cost: token.sessionCostUSD, tokens: token.sessionTokens, currencyCode: token.currencyCode)
+        return Self(id: "session-cost", title: token.sessionLabel, value: value, isProminent: true)
+    }
+
+    static func history(_ token: WidgetSnapshot.TokenUsageSummary) -> Self {
+        Self(
+            id: "last30",
+            title: token.last30DaysLabel,
+            value: WidgetFormat.costAndTokens(
+                cost: token.last30DaysCostUSD, tokens: token.last30DaysTokens, currencyCode: token.currencyCode))
+    }
 }
 
 enum WidgetMetricRows {
-    /// Cost, credit and balance lines, trimmed to what each tile can show without clipping.
     static func rows(
         for entry: WidgetSnapshot.ProviderEntry,
         size: WidgetTileSize,
         secondaryLaneCount: Int = 0,
         excluding excludedID: String? = nil) -> [WidgetMetricRow]
     {
-        let rows = self.allRows(for: entry, size: size, secondaryLaneCount: secondaryLaneCount)
-            .filter { $0.id != excludedID }
-        return Array(rows.prefix(self.rowCapacity(for: size)))
-    }
-
-    /// Hard ceiling per tile so an unusual provider (credits *and* costs *and* a balance) cannot
-    /// push the lanes off the tile.
-    private static func rowCapacity(for size: WidgetTileSize) -> Int {
-        switch size {
-        case .small: 1
-        case .medium: 2
-        case .large: 3
-        }
-    }
-
-    private static func allRows(
-        for entry: WidgetSnapshot.ProviderEntry,
-        size: WidgetTileSize,
-        secondaryLaneCount: Int) -> [WidgetMetricRow]
-    {
         var rows: [WidgetMetricRow] = []
-        if size == .small {
-            // A small tile spends its height on quota lanes. With none below the headline the room
-            // is there, so a single-lane provider gets its cost line instead of empty space.
-            guard secondaryLaneCount == 0,
-                  let token = entry.tokenUsage ?? WidgetUsageRow.compactTokenUsage(for: entry)
-            else {
-                return self.balanceRows(for: entry)
-            }
-            rows.append(self.sessionRow(token: token, entry: entry, isProminent: true, compact: true))
-            return rows + self.balanceRows(for: entry)
-        }
-
-        if let credits = entry.creditsRemaining {
+        if size != .small, let credits = entry.creditsRemaining {
             rows.append(WidgetMetricRow(id: "credits", title: "Credits", value: WidgetFormat.credits(credits)))
         }
-        if let token = entry.tokenUsage {
-            rows.append(self.sessionRow(token: token, entry: entry, isProminent: true))
+        if let token = entry.tokenUsage, size != .small || secondaryLaneCount == 0 {
+            rows.append(.session(token, compact: size == .small))
             if size == .large {
-                rows.append(WidgetMetricRow(
-                    id: "last30",
-                    title: token.last30DaysLabel,
-                    value: WidgetFormat.costAndTokens(
-                        cost: token.last30DaysCostUSD,
-                        tokens: token.last30DaysTokens,
-                        currencyCode: token.currencyCode)))
+                rows.append(.history(token))
             }
         }
-        return rows + self.balanceRows(for: entry)
-    }
-
-    private static func sessionRow(
-        token: WidgetSnapshot.TokenUsageSummary,
-        entry: WidgetSnapshot.ProviderEntry,
-        isProminent: Bool,
-        compact: Bool = false) -> WidgetMetricRow
-    {
-        // "$1.56 · 1.1M tokens" does not fit beside its label on a 127pt tile — the label loses and
-        // renders as "T…". Prefer money when known, retaining tokens for unpriced history.
-        let value = compact
-            ? (token.sessionCostUSD.map { WidgetFormat.currency($0, code: token.currencyCode) }
-                ?? token.sessionTokens.map(WidgetFormat.tokenCount)
-                ?? WidgetFormat.unavailable)
-            : WidgetFormat.costAndTokens(
-                cost: token.sessionCostUSD,
-                tokens: token.sessionTokens,
-                currencyCode: token.currencyCode)
-        return WidgetMetricRow(
-            id: "session-cost",
-            title: token.sessionLabel,
-            value: value,
-            isProminent: isProminent)
-    }
-
-    private static func balanceRows(for entry: WidgetSnapshot.ProviderEntry) -> [WidgetMetricRow] {
-        var rows: [WidgetMetricRow] = []
         if let balance = WidgetBalanceFormatter.providerBalance(for: entry) {
             rows.append(WidgetMetricRow(id: "provider-balance", title: balance.title, value: balance.value))
         }
         if let balance = WidgetBalanceFormatter.extraUsageBalance(for: entry) {
             rows.append(WidgetMetricRow(id: "extra-usage", title: balance.title, value: balance.value))
         }
-        return rows
+        let capacity = switch size {
+        case .small: 1
+        case .medium: 2
+        case .large: 3
+        }
+        return Array(rows.lazy.filter { $0.id != excludedID }.prefix(capacity))
     }
 }
 
@@ -396,7 +346,7 @@ struct WidgetFallbackHeroContent: Equatable {
 enum WidgetFallbackHero {
     /// Balance-only and credit-only providers report no quota lanes, so the headline falls back to
     /// the figure those tiles do have instead of leaving the tile blank.
-    static func make(for entry: WidgetSnapshot.ProviderEntry) -> WidgetFallbackHeroContent? {
+    static func balance(for entry: WidgetSnapshot.ProviderEntry) -> WidgetFallbackHeroContent? {
         if let balance = WidgetBalanceFormatter.providerBalance(for: entry) {
             return WidgetFallbackHeroContent(
                 value: balance.value,
@@ -418,6 +368,11 @@ enum WidgetFallbackHero {
                 detail: nil,
                 consumedMetricID: "credits")
         }
+        return nil
+    }
+
+    static func make(for entry: WidgetSnapshot.ProviderEntry) -> WidgetFallbackHeroContent? {
+        if let balance = self.balance(for: entry) { return balance }
         guard let token = entry.tokenUsage else { return nil }
         guard let cost = token.sessionCostUSD else {
             return token.sessionTokens.map { tokens in
