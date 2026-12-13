@@ -276,6 +276,9 @@ struct ClaudeCLITimeoutRetryTests {
         ClaudeCLIRateLimitGate.resetForTesting()
         defer { ClaudeCLIRateLimitGate.resetForTesting() }
         ClaudeCLIRateLimitGate.recordRateLimit()
+        ClaudeOAuthKeychainPromptPreference.withApplicationUserDefaultsOverrideForTesting(InMemoryUserDefaults()) {
+            ClaudeCLIRateLimitGate.recordSuccess()
+        }
 
         let attempts = AttemptRecorder()
         let fetcher = ClaudeUsageFetcher(
