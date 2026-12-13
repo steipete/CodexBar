@@ -8,6 +8,7 @@ extension CodexAccountScopedRefreshTests {
     @Test(arguments: [false, true])
     func `selected account refresh preserves sibling usage on disk`(sameEmail: Bool) async throws {
         try await self.withSelectedAccountRetentionFixture(sameEmail: sameEmail) { store, snapshotStore, accounts in
+            store.settings.mergedOverviewAllAccounts = true
             let sibling = try #require(store.codexAccountSnapshots.first { $0.id == accounts[1].id })
             #expect(!store.shouldFetchAllCodexVisibleAccounts())
             let selection = store.settings.codexActiveSource

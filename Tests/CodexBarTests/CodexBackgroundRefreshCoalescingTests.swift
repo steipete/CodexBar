@@ -11,6 +11,7 @@ struct CodexBackgroundRefreshCoalescingTests {
         let settings = try self.makeSettingsStore(
             suite: "CodexBackgroundRefreshCoalescingTests-credits-coalescing")
         settings.statusChecksEnabled = false
+        settings.costUsageEnabled = false
         settings.openAIWebAccessEnabled = false
         let managedAccount = try Self.installManagedAccount(
             email: "managed@example.com",
@@ -19,8 +20,6 @@ struct CodexBackgroundRefreshCoalescingTests {
 
         let store = self.makeStore(settings: settings)
         let blocker = BlockingCreditsLoader()
-        let firstCompletion = RefreshCompletionProbe()
-        let secondCompletion = RefreshCompletionProbe()
         store._test_providerRefreshOverride = { _ in }
         defer { store._test_providerRefreshOverride = nil }
         store._test_codexCreditsLoaderOverride = {
@@ -28,43 +27,15 @@ struct CodexBackgroundRefreshCoalescingTests {
         }
         defer { store._test_codexCreditsLoaderOverride = nil }
 
-        let firstRefreshTask = Task {
-            await store.refresh(forceTokenUsage: false)
-            await firstCompletion.markCompleted()
-        }
-        let didStartFirstCreditsRefresh = await blocker.waitUntilStartedWithin(count: 1)
-        #expect(didStartFirstCreditsRefresh)
-        guard didStartFirstCreditsRefresh else {
-            await self.cancelCreditsWork(store: store, blocker: blocker, tasks: [firstRefreshTask])
-            return
-        }
-        let didCompleteFirstRefresh = await firstCompletion.waitUntilCompleted()
-        #expect(didCompleteFirstRefresh)
-        guard didCompleteFirstRefresh else {
-            await self.cancelCreditsWork(store: store, blocker: blocker, tasks: [firstRefreshTask])
-            return
-        }
+        try await self.refreshWithBlockedCredits(store, blocker: blocker, expectedStarts: 1)
+        let creditsTask = try #require(store.creditsRefreshTask)
 
-        let secondRefreshTask = Task {
-            await store.refresh(forceTokenUsage: false)
-            await secondCompletion.markCompleted()
-        }
-
-        let didCompleteSecondRefresh = await secondCompletion.waitUntilCompleted()
-        #expect(didCompleteSecondRefresh)
-        guard didCompleteSecondRefresh else {
-            await self.cancelCreditsWork(
-                store: store,
-                blocker: blocker,
-                tasks: [firstRefreshTask, secondRefreshTask])
-            return
-        }
+        try await self.refreshWithBlockedCredits(store, blocker: blocker, expectedStarts: 1)
+        #expect(store.creditsRefreshTask == creditsTask)
+        #expect(!creditsTask.isCancelled)
         #expect(await blocker.startedCount() == 1)
 
-        await blocker.resumeNext(with: .success(CreditsSnapshot(remaining: 25, events: [], updatedAt: Date())))
-
-        await firstRefreshTask.value
-        await secondRefreshTask.value
+        await self.cancelCreditsWork(store: store, blocker: blocker, tasks: [creditsTask])
     }
 
     @Test
@@ -72,6 +43,7 @@ struct CodexBackgroundRefreshCoalescingTests {
         let settings = try self.makeSettingsStore(
             suite: "CodexBackgroundRefreshCoalescingTests-credits-account-switch")
         settings.statusChecksEnabled = false
+        settings.costUsageEnabled = false
         settings.openAIWebAccessEnabled = false
         let alphaAccount = try Self.makeManagedAccount(email: "alpha@example.com")
         let betaAccount = try Self.makeManagedAccount(email: "beta@example.com")
@@ -92,52 +64,51 @@ struct CodexBackgroundRefreshCoalescingTests {
         }
         defer { store._test_codexCreditsLoaderOverride = nil }
 
-        let alphaRefreshTask = Task {
-            await store.refresh(forceTokenUsage: false)
-        }
-        let didStartAlphaRefresh = await blocker.waitUntilStartedWithin(count: 1)
-        #expect(didStartAlphaRefresh)
-        guard didStartAlphaRefresh else {
-            await self.cancelCreditsWork(store: store, blocker: blocker, tasks: [alphaRefreshTask])
-            return
-        }
+        try await self.refreshWithBlockedCredits(store, blocker: blocker, expectedStarts: 1)
         let staleCreditsTask = try #require(store.creditsRefreshTask)
 
         settings._test_activeManagedCodexAccount = betaAccount
         settings.codexActiveSource = .managedAccount(id: betaAccount.id)
-        let betaRefreshTask = Task {
-            await store.refresh(forceTokenUsage: false)
-        }
-        let didStartBetaRefresh = await blocker.waitUntilStartedWithin(count: 2)
-        #expect(didStartBetaRefresh)
-        guard didStartBetaRefresh else {
-            await self.cancelCreditsWork(
-                store: store,
-                blocker: blocker,
-                tasks: [alphaRefreshTask, betaRefreshTask])
+        try await self.refreshWithBlockedCredits(store, blocker: blocker, expectedStarts: 2)
+        guard let replacement = store.creditsRefreshTask, replacement != staleCreditsTask else {
+            Issue.record("Switching accounts must replace the in-flight credits task")
+            await self.cancelCreditsWork(store: store, blocker: blocker, tasks: [staleCreditsTask])
             return
         }
-
-        let didCancelAlphaRefresh = await blocker.waitUntilCancellationCount(1)
-        #expect(didCancelAlphaRefresh)
-        guard didCancelAlphaRefresh else {
-            await self.cancelCreditsWork(
-                store: store,
-                blocker: blocker,
-                tasks: [alphaRefreshTask, betaRefreshTask])
-            return
-        }
+        #expect(staleCreditsTask.isCancelled)
         await blocker.resumeLast(with: .success(CreditsSnapshot(remaining: 25, events: [], updatedAt: Date())))
         await blocker.resumeNext(with: .success(CreditsSnapshot(remaining: 10, events: [], updatedAt: Date())))
 
-        await alphaRefreshTask.value
-        await betaRefreshTask.value
         await staleCreditsTask.value
-        await store.creditsRefreshTask?.value
+        await replacement.value
 
         #expect(await blocker.startedCount() == 2)
         #expect(store.lastCreditsSnapshotAccountKey == "beta@example.com")
         #expect(store.credits?.remaining == 25)
+    }
+
+    private func refreshWithBlockedCredits(
+        _ store: UsageStore,
+        blocker: BlockingCreditsLoader,
+        expectedStarts: Int) async throws
+    {
+        let completion = RefreshCompletionProbe()
+        let refresh = Task {
+            await store.refresh(forceTokenUsage: false)
+            await completion.markCompleted()
+        }
+        // Give the main actor a bounded number of opportunities to finish while credits stay blocked.
+        do {
+            for _ in 0..<100 {
+                if await completion.isCompleted, await blocker.startedCount() >= expectedStarts { return }
+                try await Task.sleep(for: .milliseconds(50))
+            }
+            try #require(await completion.isCompleted, "Regular refresh waited for blocked credits")
+            try #require(await blocker.startedCount() >= expectedStarts, "Credits loader did not start")
+        } catch {
+            await self.cancelCreditsWork(store: store, blocker: blocker, tasks: [refresh])
+            throw error
+        }
     }
 
     @Test
