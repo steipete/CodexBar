@@ -38,18 +38,13 @@ struct OpenRouterCredentialStrategyTests {
                 pluginSecrets: [OpenRouterSettingsReader.managementAPIKeyEnvironmentKey: "fixture-configured-key"])
             let contribution = try #require(OpenRouterProviderDescriptor.descriptor.settingsSection
                 .credentialContribution(context: ProviderCredentialSettingsContext(config: config, account: nil)))
-            let context = ProviderFetchContext(
+            let context = ProviderFetchTestFixture.make(
                 runtime: runtime,
                 sourceMode: source,
-                includeCredits: false,
-                webTimeout: 1,
-                webDebugDumpHTML: false,
-                verbose: false,
                 env: environment,
                 settings: ProviderSettingsSnapshot(contributions: [contribution]),
                 fetcher: UsageFetcher(environment: [:]),
-                claudeFetcher: UnusedClaudeFetcher(),
-                browserDetection: BrowserDetection(cacheTTL: 0))
+                claudeFetcher: UnusedClaudeFetcher())
             let outcome = await OpenRouterProviderDescriptor.descriptor.fetchPlan.fetchOutcome(
                 context: context, provider: .openrouter)
             let error: Error

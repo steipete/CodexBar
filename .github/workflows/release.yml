@@ -136,6 +136,9 @@ jobs:
           export SPARKLE_SIGN_UPDATE="$RUNNER_TEMP/sparkle-bin/bin/sign_update"
           test -x "$SPARKLE_SIGN_UPDATE"
           python3 .github/scripts/release.py appcast
+      - name: Package signed CLI slices from the notarized app
+        timeout-minutes: 5
+        run: bash .github/scripts/package-macos-cli.sh "$RUNNER_TEMP/extracted/CodexBar.app" release-assets
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: payload-macos

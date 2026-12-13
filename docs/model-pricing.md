@@ -98,7 +98,7 @@ arbitrary multi-tier pricing. Older catalogs without that metadata use the bundl
 or 200,000 tokens when no provider-specific contract is known. Other providers never inherit OpenAI thresholds.
 
 OpenAI's [pricing table](https://developers.openai.com/api/docs/pricing) defines short context as **at most 272,000
-input tokens**, and long context as **more than 272,000**, including cached input. This applies to GPT-6 Astra,
+input tokens**, and long context as **more than 272,000**, including cached input. This applies to GPT-6, 6.2 and 6.3 Astra,
 GPT-6.1 Sol/Terra, GPT-6 Sol, GPT-6 Luna, GPT-5.6 Sol/Terra/Luna, GPT-5.4/5.5, and their Pro variants where listed.
 The bundled table preserves that boundary for old catalogs, including the GPT-5.6 and Daybreak Blue aliases.
 GPT-6.1 Terra and GPT-6 Luna also use their published Fast rates on both sides of that boundary.

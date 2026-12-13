@@ -54,14 +54,13 @@ public enum ClaudeOAuthCredentialsStore {
     private static let legacyFileFingerprintKey = "ClaudeOAuthCredentialsFileFingerprintV2"
     private static let fileFingerprintProfileSeparator = ".profile."
     private static let credentialsFileQuarantineKeyPrefix = "ClaudeOAuthCredentialsFileQuarantineV1.profile."
-    private static let claudeKeychainPromptLock = NSLock()
-    private enum PromptAttemptResult {
+    enum PromptAttemptResult: Sendable {
         case record(ClaudeOAuthCredentialRecord)
         case noRecord
         case failure(Error)
     }
 
-    private struct PromptAttemptPolicy: Equatable {
+    struct PromptAttemptPolicy: Equatable, Sendable {
         let promptMode: String
         let readStrategy: String
 
@@ -72,29 +71,47 @@ public enum ClaudeOAuthCredentialsStore {
         }
     }
 
-    private struct PromptAttemptOutcome {
-        let generation: UInt64
+    struct PromptAttemptOutcome: Sendable {
         let requestID: UUID?
         let profileIdentifier: String
         let policy: PromptAttemptPolicy
         let result: PromptAttemptResult
     }
 
-    private static let promptAttemptOutcomeLock = NSLock()
-    private nonisolated(unsafe) static var lastPromptAttemptOutcome: PromptAttemptOutcome?
-
-    private static func readPromptAttemptOutcome() -> PromptAttemptOutcome? {
-        self.promptAttemptOutcomeLock.withLock { self.lastPromptAttemptOutcome }
+    struct PromptAttemptSnapshot: Sendable {
+        var generation: UInt64 = 0
+        var outcome: PromptAttemptOutcome?
     }
 
-    private static func writePromptAttemptOutcome(_ outcome: PromptAttemptOutcome?) {
-        self.promptAttemptOutcomeLock.withLock { self.lastPromptAttemptOutcome = outcome }
+    final class PromptAttemptState: @unchecked Sendable {
+        let lock = NSLock()
+        private let outcomeLock = NSLock()
+        private var snapshot = PromptAttemptSnapshot()
+
+        func read() -> PromptAttemptSnapshot {
+            self.outcomeLock.withLock { self.snapshot }
+        }
+
+        func complete(_ outcome: PromptAttemptOutcome?) {
+            self.outcomeLock.withLock {
+                self.snapshot.generation &+= 1
+                self.snapshot.outcome = outcome
+            }
+        }
+    }
+
+    private static let sharedPromptAttemptState = PromptAttemptState()
+    static var promptAttemptState: PromptAttemptState {
+        #if DEBUG
+        if let store = self.taskMemoryCacheStoreOverride { return store.promptAttemptState }
+        #endif
+        return self.sharedPromptAttemptState
     }
 
     private static func invalidatePromptAttemptOutcome() {
-        self.claudeKeychainPromptLock.withLock {
-            _ = ClaudeOAuthKeychainAccessGate.recordPromptAttemptCompleted()
-            self.writePromptAttemptOutcome(nil)
+        let state = self.promptAttemptState
+        state.lock.withLock {
+            state.complete(nil)
         }
     }
 
@@ -551,10 +568,9 @@ public enum ClaudeOAuthCredentialsStore {
                 environment: environment)
             _ = self.invalidateCacheIfCredentialsFileChanged(environment: environment)
             guard let requestID = ProviderRefreshRequestContext.id,
-                  let outcome = ClaudeOAuthCredentialsStore.readPromptAttemptOutcome(),
+                  let outcome = ClaudeOAuthCredentialsStore.promptAttemptState.read().outcome,
                   outcome.requestID == requestID,
                   outcome.profileIdentifier == profileIdentifier,
-                  outcome.generation == ClaudeOAuthKeychainAccessGate.promptAttemptGeneration(),
                   outcome.policy == PromptAttemptPolicy.current
             else {
                 return nil
@@ -579,27 +595,27 @@ public enum ClaudeOAuthCredentialsStore {
             #endif
             let profileIdentifier = ClaudeOAuthCredentialsStore.credentialsProfileIdentifier(
                 environment: environment)
-            let promptGeneration = ClaudeOAuthKeychainAccessGate.promptAttemptGeneration()
+            let state = ClaudeOAuthCredentialsStore.promptAttemptState
+            let promptGeneration = state.read().generation
             let refreshRequestID = ProviderRefreshRequestContext.id
             #if DEBUG
             ClaudeOAuthCredentialsStore.taskBeforeClaudeKeychainPromptLockOverride?()
             #endif
 
             do {
-                ClaudeOAuthCredentialsStore.claudeKeychainPromptLock.lock()
-                defer { ClaudeOAuthCredentialsStore.claudeKeychainPromptLock.unlock() }
+                state.lock.lock()
+                defer { state.lock.unlock() }
 
                 // Another caller may have completed the one interactive read while this caller waited on the lock.
                 // Reuse its result so an expired Keychain record cannot fan out into a queue of native dialogs.
-                let currentPromptGeneration = ClaudeOAuthKeychainAccessGate.promptAttemptGeneration()
-                let outcome = ClaudeOAuthCredentialsStore.readPromptAttemptOutcome()
+                let current = state.read()
+                let outcome = current.outcome
                 let policy = PromptAttemptPolicy.current
-                if currentPromptGeneration != promptGeneration ||
+                if current.generation != promptGeneration ||
                     (refreshRequestID != nil && outcome?.requestID == refreshRequestID),
                     outcome?.profileIdentifier == profileIdentifier,
                     outcome?.policy == policy
                 {
-                    guard outcome?.generation == currentPromptGeneration else { return nil }
                     switch outcome?.result {
                     case let .record(record): return record
                     case let .failure(error):
@@ -627,9 +643,7 @@ public enum ClaudeOAuthCredentialsStore {
                 }
                 var promptAttemptResult = PromptAttemptResult.noRecord
                 defer {
-                    let generation = ClaudeOAuthKeychainAccessGate.recordPromptAttemptCompleted()
-                    ClaudeOAuthCredentialsStore.writePromptAttemptOutcome(PromptAttemptOutcome(
-                        generation: generation,
+                    state.complete(PromptAttemptOutcome(
                         requestID: refreshRequestID,
                         profileIdentifier: profileIdentifier,
                         policy: policy,
