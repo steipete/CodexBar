@@ -77,31 +77,6 @@ extension SettingsStore {
         self.providerDetailSettingsRevision &+= 1
     }
 
-    func updateProviderTokenAccounts(_ accounts: [UsageProvider: ProviderTokenAccountData]) {
-        let summary = accounts
-            .sorted { $0.key.rawValue < $1.key.rawValue }
-            .map { "\($0.key.rawValue)=\($0.value.accounts.count)" }
-            .joined(separator: ",")
-        CodexBarLog.logger(LogCategories.tokenAccounts).info(
-            "Token accounts updated",
-            metadata: [
-                "providers": "\(accounts.count)",
-                "summary": summary,
-            ])
-        self.updateConfig(reason: "token-accounts", affectsBackgroundWork: true) { config in
-            var seen: Set<ProviderInstanceID> = []
-            for index in config.providers.indices {
-                let instanceID = config.providers[index].id
-                let provider = instanceID.firstPartyProvider
-                config.providers[index].tokenAccounts = provider.flatMap { accounts[$0] }
-                seen.insert(instanceID)
-            }
-            for (provider, data) in accounts where !seen.contains(provider.instanceID) {
-                config.providers.append(ProviderConfig(id: provider.instanceID, tokenAccounts: data))
-            }
-        }
-    }
-
     func setProviderOrder(_ order: [ProviderInstanceID]) {
         self.updateConfig(reason: "order", affectsBackgroundWork: false) { config in
             let configsByID = Dictionary(uniqueKeysWithValues: config.providers.map { ($0.id, $0) })

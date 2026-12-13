@@ -16,7 +16,6 @@ struct GrokProductUsageTests {
             webBilling: billing,
             credentials: nil,
             localSummary: nil,
-            cliVersion: nil,
             updatedAt: Date()).toUsageSnapshot()
 
         #expect(usage.primary?.usedPercent == 6)

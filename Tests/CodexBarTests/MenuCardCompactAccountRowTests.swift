@@ -1,8 +1,6 @@
-import AppKit
 import CodexBarCore
-import SwiftUI
+import Foundation
 import Testing
-import XCTest
 @testable import CodexBar
 
 @MainActor
@@ -273,60 +271,6 @@ struct MenuCardCompactAccountRowTests {
             #expect(line.hasPrefix("Wöchentlich "))
             #expect(!model.accessibilityText.contains("@example.com"))
             #expect(model.label.isEmpty)
-        }
-    }
-}
-
-@MainActor
-final class CompactAccountResetRenderTests: XCTestCase {
-    func test_renderResetRows() throws {
-        guard let path = ProcessInfo.processInfo.environment["CODEXBAR_ACCOUNT_RESET_SCREENSHOT_DIR"] else {
-            throw XCTSkip("Set CODEXBAR_ACCOUNT_RESET_SCREENSHOT_DIR to render compact reset rows.")
-        }
-        let directory = URL(fileURLWithPath: path, isDirectory: true)
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        typealias Fixture = CompactAccountResetFixtures
-        let rows = try [
-            Fixture.row(weekly: Fixture.window(99, after: 604_800)),
-            Fixture.row(primary: Fixture.window(64, after: 9000), weekly: Fixture.window(89, after: 187_200)),
-            Fixture.row(weekly: Fixture.window(1, after: 172_800)),
-            Fixture.row(weekly: Fixture.window(99)),
-        ]
-        for language in ["en", "de"] {
-            try CodexBarLocalizationOverride.$appLanguage.withValue(language) {
-                UsageFormatter.setLocalizationProvider { L($0, language: language) }
-                UsageFormatter.setLocaleProvider { Locale(identifier: language == "de" ? "de_DE" : "en_US") }
-                defer {
-                    UsageFormatter.clearLocalizationProvider()
-                    UsageFormatter.clearLocaleProvider()
-                }
-                for style in [ResetTimeDisplayStyle.countdown, .absolute] {
-                    for width in [CGFloat(280), CGFloat(360)] {
-                        let view = VStack(alignment: .leading, spacing: 4) {
-                            ForEach(Array(rows.enumerated()), id: \.offset) { _, row in
-                                MenuCardCompactAccountRowView(
-                                    model: Fixture.model(row, style: style),
-                                    progressColor: .cyan,
-                                    width: width)
-                            }
-                        }.background(Color(nsColor: .windowBackgroundColor))
-                        let hosting = NSHostingView(rootView: view)
-                        hosting.appearance = NSAppearance(named: .darkAqua)
-                        let size = hosting.fittingSize
-                        XCTAssertEqual(size.width, width, accuracy: 1)
-                        XCTAssertGreaterThan(size.height, 100)
-                        hosting.frame = CGRect(origin: .zero, size: size)
-                        hosting.layoutSubtreeIfNeeded()
-                        let bitmap = try XCTUnwrap(hosting.bitmapImageRepForCachingDisplay(in: hosting.bounds))
-                        hosting.cacheDisplay(in: hosting.bounds, to: bitmap)
-                        let data = try XCTUnwrap(bitmap.representation(using: .png, properties: [:]))
-                        let file = directory
-                            .appendingPathComponent("compact-resets-\(language)-\(style)-\(Int(width)).png")
-                        try data.write(to: file)
-                        print("Rendered \(file.path), \(size)")
-                    }
-                }
-            }
         }
     }
 }

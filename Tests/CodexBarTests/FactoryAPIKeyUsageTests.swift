@@ -73,36 +73,14 @@ struct FactorySettingsReaderTests {
 }
 
 struct FactoryAPIFetchStrategyTests {
-    private struct StubClaudeFetcher: ClaudeUsageFetching {
-        func loadLatestUsage(model _: String) async throws -> ClaudeUsageSnapshot {
-            throw ClaudeUsageError.parseFailed("stub")
-        }
-
-        func debugRawProbe(model _: String) async -> String {
-            "stub"
-        }
-
-        func detectVersion() -> String? {
-            nil
-        }
-    }
-
     private func makeContext(
         env: [String: String] = [:],
         sourceMode: ProviderSourceMode = .api) -> ProviderFetchContext
     {
-        ProviderFetchContext(
+        ProviderFetchTestFixture.make(
             runtime: .cli,
             sourceMode: sourceMode,
-            includeCredits: false,
-            webTimeout: 1,
-            webDebugDumpHTML: false,
-            verbose: false,
-            env: env,
-            settings: nil,
-            fetcher: UsageFetcher(environment: env),
-            claudeFetcher: StubClaudeFetcher(),
-            browserDetection: BrowserDetection(cacheTTL: 0))
+            env: env)
     }
 
     @Test
@@ -355,30 +333,12 @@ struct FactoryAPIKeyProbeFetchTests {
     @Test
     func `api strategy falls back on recoverable api failures in auto mode`() {
         let strategy = FactoryAPIFetchStrategy()
-        let autoContext = ProviderFetchContext(
+        let autoContext = ProviderFetchTestFixture.make(
             runtime: .cli,
-            sourceMode: .auto,
-            includeCredits: false,
-            webTimeout: 1,
-            webDebugDumpHTML: false,
-            verbose: false,
-            env: [:],
-            settings: nil,
-            fetcher: UsageFetcher(environment: [:]),
-            claudeFetcher: StubClaudeFetcher(),
-            browserDetection: BrowserDetection(cacheTTL: 0))
-        let apiContext = ProviderFetchContext(
+            sourceMode: .auto)
+        let apiContext = ProviderFetchTestFixture.make(
             runtime: .cli,
-            sourceMode: .api,
-            includeCredits: false,
-            webTimeout: 1,
-            webDebugDumpHTML: false,
-            verbose: false,
-            env: [:],
-            settings: nil,
-            fetcher: UsageFetcher(environment: [:]),
-            claudeFetcher: StubClaudeFetcher(),
-            browserDetection: BrowserDetection(cacheTTL: 0))
+            sourceMode: .api)
 
         #expect(strategy.shouldFallback(
             on: FactoryStatusProbeError.networkError("HTTP 500"),
@@ -415,20 +375,6 @@ struct FactoryAPIKeyProbeFetchTests {
             #expect(error == .missingAPIKey)
         } catch {
             Issue.record("Unexpected error: \(error)")
-        }
-    }
-
-    private struct StubClaudeFetcher: ClaudeUsageFetching {
-        func loadLatestUsage(model _: String) async throws -> ClaudeUsageSnapshot {
-            throw ClaudeUsageError.parseFailed("stub")
-        }
-
-        func debugRawProbe(model _: String) async -> String {
-            "stub"
-        }
-
-        func detectVersion() -> String? {
-            nil
         }
     }
 
