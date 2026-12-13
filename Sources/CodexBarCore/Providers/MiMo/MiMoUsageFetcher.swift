@@ -18,7 +18,7 @@ public enum MiMoSettingsError: LocalizedError, Sendable, Equatable {
                 .compactMap(\.self)
                 .joined(separator: " ")
         case .invalidCookie:
-            "Xiaomi MiMo requires the mimo-mi-st_serviceToken (or legacy api-platform_serviceToken) and userId cookies."
+            "Xiaomi MiMo requires the mimo-mi-st_serviceToken and userId cookies."
         case let .invalidEndpointOverride(key):
             "Xiaomi MiMo endpoint override \(key) must use HTTPS or a bare host."
         }
@@ -85,16 +85,11 @@ public enum MiMoUsageFetcher {
         }
         try MiMoSettingsReader.validateEndpointOverrides(environment: environment)
 
-        let balanceURL = MiMoSettingsReader.apiURL(environment: environment).appendingPathComponent("balance")
-        let tokenDetailURL = MiMoSettingsReader.apiURL(environment: environment)
-            .appendingPathComponent("tokenPlan/detail")
-        let tokenUsageURL = MiMoSettingsReader.apiURL(environment: environment)
-            .appendingPathComponent("tokenPlan/usage")
-
+        let base = MiMoSettingsReader.apiURL(environment: environment)
         let payloads = try await self.fetchPayloads(
-            balanceURL: balanceURL,
-            tokenDetailURL: tokenDetailURL,
-            tokenUsageURL: tokenUsageURL,
+            balanceURL: base.appendingPathComponent("balance"),
+            tokenDetailURL: base.appendingPathComponent("tokenPlan/detail"),
+            tokenUsageURL: base.appendingPathComponent("tokenPlan/usage"),
             cookie: normalizedCookie,
             transport: transport)
 
