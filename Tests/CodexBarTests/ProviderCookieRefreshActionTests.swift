@@ -84,18 +84,19 @@ struct ProviderCookieRefreshActionTests {
         }
     }
 
-    @Test
-    func `validated nonpersistent plugin refresh succeeds without saving cookies`() async throws {
+    @Test(arguments: [UsageProvider.lithosai, .gemini])
+    func `validated plugin refresh succeeds without saving cookies`(provider: UsageProvider) async throws {
         let fixture = try ProviderSettingsDescriptorTests().makeSettingsFixture(suite: #function)
-        let implementation = try #require(ProviderCatalog.implementation(for: .lithosai))
+        let implementation = try #require(ProviderCatalog.implementation(for: provider))
         let picker = try #require(implementation.settingsPickers(
-            context: fixture.settingsContext(provider: .lithosai)).first)
+            context: fixture.settingsContext(provider: provider))
+            .first { $0.id == "\(provider.rawValue)-cookie-source" })
         let action = try #require(picker.trailingActions.first)
         fixture.store._test_providerRefreshOverride = { provider in
             CookieHeaderCache.markNonpersistentRefreshValidated(provider: provider)
             fixture.store.snapshots[provider.instanceID] = UsageSnapshot(
                 primary: nil, secondary: nil, updatedAt: Date())
-            fixture.store.lastSourceLabels[provider.instanceID] = "web"
+            fixture.store.lastSourceLabels[provider.instanceID] = provider == .gemini ? "Gemini app" : "web"
         }
         defer { fixture.store._test_providerRefreshOverride = nil }
         let storage = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
@@ -103,7 +104,7 @@ struct ProviderCookieRefreshActionTests {
         await CookieHeaderCache.withLegacyBaseURLOverrideForTesting(storage) {
             await action.perform()
             #expect(picker.trailingText?() != L("Failed"))
-            #expect(CookieHeaderCache.load(provider: .lithosai) == nil)
+            #expect(CookieHeaderCache.load(provider: provider) == nil)
         }
     }
 }

@@ -16,7 +16,6 @@ extension StatusItemController {
         self.settings.mergedMenuLastSelectedWasOverview = false
         self.selectedMenuProvider = provider
         self.lastMenuProvider = provider
-        self.lastMergedSwitcherSelection = .provider(provider)
         self.refreshProviderSelectionDependentUI()
     }
 
@@ -96,7 +95,6 @@ extension StatusItemController {
                 self.selectedMenuProvider = provider
                 self.lastMenuProvider = provider
             }
-            self.lastMergedSwitcherSelection = selection
             self.refreshProviderSelectionDependentUI(deferRendering: true)
         }
         if let trackedMenu {

@@ -142,6 +142,7 @@ struct CursorGrokBotSpendTests {
         #expect(resolved.meteredCostUSD == nil)
         #expect(resolved.cursorGrokBot == CursorGrokBotSpend(chargedUSD: 0.25, requests: 1))
         #expect(resolved.costProvenance == .vendorMetered)
+        #expect(CodexBarCLI.makeCostPayload(provider: .cursor, snapshot: resolved, error: nil).source == "local")
     }
 
     @Test
@@ -307,12 +308,14 @@ struct CursorGrokBotSpendTests {
             snapshot: snapshot,
             useColor: false)
         #expect(text.contains("Grok Bot: $0.00 charged · 3 requests (last 30 days)"))
+        #expect(text.contains("usage dashboard"))
 
         let payload = CodexBarCLI.makeCostPayload(
             provider: .cursor,
             snapshot: snapshot,
             error: nil)
         #expect(payload.cursorGrokBot == CursorGrokBotSpend(chargedUSD: 0, requests: 3))
+        #expect(payload.source == "web")
     }
 
     @MainActor

@@ -86,18 +86,10 @@ struct GrokPrepaidBalanceTests {
             .applying(subscriptionTier: "SuperGrok")
         let credentials = GrokCredentials(
             accessToken: "synthetic",
-            refreshToken: nil,
-            scope: "",
             authMode: nil,
-            userId: nil,
             email: nil,
-            firstName: nil,
-            lastName: nil,
             teamId: nil,
-            oidcIssuer: nil,
-            oidcClientId: nil,
-            expiresAt: nil,
-            createTime: nil)
+            expiresAt: nil)
         let enriched = try await GrokOAuthFetchStrategy.resolvingUnknownUsage(
             proxy, credentials: credentials, grpcBilling: { _ in
                 GrokWebBillingSnapshot(usedPercent: 70, resetsAt: nil)
@@ -113,7 +105,6 @@ struct GrokPrepaidBalanceTests {
             webBilling: billing,
             credentials: nil,
             localSummary: nil,
-            cliVersion: nil,
             updatedAt: Date(timeIntervalSince1970: 1_800_000_000)).toUsageSnapshot()
     }
 }

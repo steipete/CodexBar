@@ -6,15 +6,6 @@ import Testing
 @testable import CodexBarCore
 
 struct OpenCodeGoAutoScanBudgetTests {
-    private struct StubClaudeFetcher: ClaudeUsageFetching {
-        func loadLatestUsage(model _: String) async throws -> ClaudeUsageSnapshot { throw ClaudeUsageError
-            .parseFailed("stub")
-        }
-
-        func debugRawProbe(model _: String) async -> String { "stub" }
-        func detectVersion() -> String? { nil }
-    }
-
     private final class Counter: @unchecked Sendable {
         private let lock = NSLock()
         private var count = 0
@@ -227,18 +218,10 @@ struct OpenCodeGoAutoScanBudgetTests {
             cookieSource: .off,
             manualCookieHeader: nil,
             workspaceID: nil))
-        return ProviderFetchContext(
+        return ProviderFetchTestFixture.make(
             runtime: .cli,
             sourceMode: .auto,
-            includeCredits: false,
-            webTimeout: 1,
-            webDebugDumpHTML: false,
-            verbose: false,
-            env: [:],
-            settings: settings,
-            fetcher: UsageFetcher(environment: [:]),
-            claudeFetcher: StubClaudeFetcher(),
-            browserDetection: BrowserDetection(cacheTTL: 0))
+            settings: settings)
     }
 
     private static func makeDatabase() throws -> (root: URL, authURL: URL, databaseURL: URL) {

@@ -2,7 +2,7 @@ defineProvider({
   id: "gemini",
   name: "Gemini app",
   endpoints: ["https://gemini.google.com"],
-  settings: [],
+  settings: [{ key: "ACCOUNT_INDEX", title: "Google account", type: "plain" }],
   capabilities: ["browser-cookies", "http-status"],
   cookieDomains: ["gemini.google.com", "google.com"],
   cookiePolicy: { selection: "request-url", cache: "nonpersistent", imports: "access-gated" },
@@ -50,11 +50,14 @@ defineProvider({
         denied.every((error) => [7, 16].some((code) => code === object(object(error.extensions).status).code))
       );
     };
+    const index = (ctx.settings.get("ACCOUNT_INDEX") || "").trim();
+    if (index && !/^\d$/.test(index)) throw ctx.fail.missingCredential("Choose a Gemini account from /u/0 to /u/9.");
+    const prefixes = index ? [`/u/${index}`] : ["", "/u/1", "/u/2", "/u/3"];
     let attempted = false;
     for await (const session of ctx.browser.sessions(domain)) {
       attempted = true;
       // A denied default account and a dead cookie have the same 7/16 response. Try this profile first.
-      for (const prefix of ["", "/u/1", "/u/2", "/u/3"]) {
+      for (const prefix of prefixes) {
         const url =
           `https://${domain}${prefix}/_/BardChatUi/graphql/schemas/GEMINI_WEB_GRAPHQL/executeQuery` +
           `?query_signature=${encodeURIComponent(signature)}&variables=${encodeURIComponent(variables)}`;
