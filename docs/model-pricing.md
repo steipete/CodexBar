@@ -98,7 +98,7 @@ arbitrary multi-tier pricing. Older catalogs without that metadata use the bundl
 or 200,000 tokens when no provider-specific contract is known. Other providers never inherit OpenAI thresholds.
 
 OpenAI's [pricing table](https://developers.openai.com/api/docs/pricing) defines short context as **at most 272,000
-input tokens**, and long context as **more than 272,000**, including cached input. This applies to GPT-6 Astra,
+input tokens**, and long context as **more than 272,000**, including cached input. This applies to GPT-6, 6.2 and 6.3 Astra,
 GPT-6.1 Sol/Terra, GPT-6 Sol, GPT-6 Luna, GPT-5.6 Sol/Terra/Luna, GPT-5.4/5.5, and their Pro variants where listed.
 The bundled table preserves that boundary for old catalogs, including the GPT-5.6 and Daybreak Blue aliases.
 GPT-6.1 Terra and GPT-6 Luna also use their published Fast rates on both sides of that boundary.
@@ -123,7 +123,7 @@ Values are USD per million tokens. For native Codex session scans, resolution or
 
 [Free Codex Auto-review requests](codex.md#cost-usage-local-log-scan) use **overlay > Auto-review waiver ($0) > models.dev > builtin**. A `codex-auto-review` or `openai/codex-auto-review` entry prices them at that rate. Without one, they cost $0, and models.dev and bundled rates never apply.
 
-The overlay applies to native Codex/OpenAI-compatible pricing and OpenCodex estimates. OpenCodex checks
+The overlay applies to native Codex/OpenAI-compatible pricing, [Muse Code](muse.md), and OpenCodex estimates. OpenCodex checks
 the recorded provider/model identity before its provider catalog; its caller-supplied snapshot overlay
 takes precedence over the app-level overlay. Bare model keys remain global overrides with the documented
 bare-key precedence below. Use full keys such as `openrouter/openai/gpt-5.4` to scope routed prices.

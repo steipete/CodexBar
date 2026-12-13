@@ -161,6 +161,11 @@
 "Gateway region" = "Wilayah gateway";
 "Gemini CLI not found" = "Gemini CLI tidak ditemukan";
 "General" = "Umum";
+
+"Network proxy" = "Proksi jaringan";
+"Proxy (optional)" = "Proksi (opsional)";
+"Leave empty to use the system proxy. Restart CodexBar to apply changes." = "Biarkan kosong untuk menggunakan proksi sistem. Mulai ulang CodexBar untuk menerapkan perubahan.";
+"HTTP, HTTPS or SOCKS5 host:port. No proxy authentication. Remote requests fail if the proxy is unavailable. Localhost, loopback, link-local and .local destinations connect directly." = "HTTP, HTTPS, atau SOCKS5 host:port. Tanpa autentikasi proksi. Permintaan jarak jauh gagal jika proksi tidak tersedia. Tujuan localhost, loopback, link-local, dan .local terhubung langsung.";
 "GitHub" = "GitHub";
 "GitHub Copilot Login" = "Login GitHub Copilot";
 "GitHub Login" = "Login GitHub";
@@ -2581,6 +2586,11 @@
 "Tripo is rate limiting requests. Try again later." = "Tripo membatasi frekuensi permintaan. Coba lagi nanti.";
 "Tripo request failed. Try refreshing later." = "Permintaan Tripo gagal. Coba segarkan lagi nanti.";
 "Tripo returned an unrecognized response. Update CodexBar and try again." = "Tripo mengembalikan respons yang tidak dikenali. Perbarui CodexBar dan coba lagi.";
+"Meshy" = "Meshy";
+"Show Meshy usage" = "Tampilkan penggunaan Meshy";
+"Meshy is rate limiting requests. Try again later." = "Meshy membatasi frekuensi permintaan. Coba lagi nanti.";
+"Meshy request failed. Try refreshing later." = "Permintaan Meshy gagal. Coba segarkan lagi nanti.";
+"Meshy returned an unrecognized response. Update CodexBar and try again." = "Meshy mengembalikan respons yang tidak dikenali. Perbarui CodexBar dan coba lagi.";
 
 /* Provider setup guidance. */
 "Authorize GitHub's device code to save a Copilot token account." = "Otorisasi kode perangkat GitHub untuk menyimpan akun token Copilot.";

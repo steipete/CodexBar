@@ -185,20 +185,6 @@ struct MiniMaxEndpointOverrideSettingsTests {
 }
 
 struct MiniMaxProviderStrategyTests {
-    private struct StubClaudeFetcher: ClaudeUsageFetching {
-        func loadLatestUsage(model _: String) async throws -> ClaudeUsageSnapshot {
-            throw ClaudeUsageError.parseFailed("stub")
-        }
-
-        func debugRawProbe(model _: String) async -> String {
-            "stub"
-        }
-
-        func detectVersion() -> String? {
-            nil
-        }
-    }
-
     @Test
     func `app can reimport browser cookies in background while CLI remains explicit`() {
         let appContext = self.makeContext(runtime: .app)
@@ -227,18 +213,11 @@ struct MiniMaxProviderStrategyTests {
         cookieSource: ProviderCookieSource = .auto) -> ProviderFetchContext
     {
         let env: [String: String] = [:]
-        return ProviderFetchContext(
+        return ProviderFetchTestFixture.make(
             runtime: runtime,
             sourceMode: .web,
-            includeCredits: false,
-            webTimeout: 1,
-            webDebugDumpHTML: false,
-            verbose: false,
             env: env,
-            settings: .make(minimax: .init(cookieSource: cookieSource, manualCookieHeader: nil)),
-            fetcher: UsageFetcher(environment: env),
-            claudeFetcher: StubClaudeFetcher(),
-            browserDetection: BrowserDetection(cacheTTL: 0))
+            settings: .make(minimax: .init(cookieSource: cookieSource, manualCookieHeader: nil)))
     }
 }
 
@@ -416,64 +395,20 @@ struct MiniMaxUsageParserTests {
         #expect(MiniMaxUsageFetcher.looksSignedOut(html: html))
     }
 
-    @Test
-    func `parses planName from concrete fields in remains response`() throws {
-        let now = Date(timeIntervalSince1970: 1_700_000_000)
-
-        // 1. plan_name
-        let jsonPlanName = """
-        {
-          "base_resp": { "status_code": 0 },
-          "plan_name": "MiniMax Star",
-          "model_remains": [{"model_name": "abab6.5"}]
-        }
+    @Test(arguments: [
+        (#""plan_name": "MiniMax Star""#, "MiniMax Star"),
+        (#""current_plan_title": "Coding Plan Pro""#, "Coding Plan Pro"),
+        (#""current_subscribe_title": "Max""#, "Max"),
+        (#""combo_title": "Combo Star""#, "Combo Star"),
+        (#""current_combo_card": {"title": "Card Title"}"#, "Card Title"),
+    ])
+    func `parses planName from concrete fields in remains response`(field: String, expected: String) throws {
+        let json = """
+        {"base_resp":{"status_code":0},\(field),"model_remains":[{"model_name":"abab6.5"}]}
         """
-        let snapshot1 = try MiniMaxUsageParser.parseCodingPlanRemains(data: Data(jsonPlanName.utf8), now: now)
-        #expect(snapshot1.planName == "MiniMax Star")
-
-        // 2. current_plan_title
-        let jsonCurrentPlan = """
-        {
-          "base_resp": { "status_code": 0 },
-          "current_plan_title": "Coding Plan Pro",
-          "model_remains": [{"model_name": "abab6.5"}]
-        }
-        """
-        let snapshot2 = try MiniMaxUsageParser.parseCodingPlanRemains(data: Data(jsonCurrentPlan.utf8), now: now)
-        #expect(snapshot2.planName == "Coding Plan Pro")
-
-        // 3. current_subscribe_title
-        let jsonSubscribe = """
-        {
-          "base_resp": { "status_code": 0 },
-          "current_subscribe_title": "Max",
-          "model_remains": [{"model_name": "abab6.5"}]
-        }
-        """
-        let snapshot3 = try MiniMaxUsageParser.parseCodingPlanRemains(data: Data(jsonSubscribe.utf8), now: now)
-        #expect(snapshot3.planName == "Max")
-
-        // 4. combo_title
-        let jsonCombo = """
-        {
-          "base_resp": { "status_code": 0 },
-          "combo_title": "Combo Star",
-          "model_remains": [{"model_name": "abab6.5"}]
-        }
-        """
-        let snapshot4 = try MiniMaxUsageParser.parseCodingPlanRemains(data: Data(jsonCombo.utf8), now: now)
-        #expect(snapshot4.planName == "Combo Star")
-
-        // 5. current_combo_card.title
-        let jsonComboCard = """
-        {
-          "base_resp": { "status_code": 0 },
-          "current_combo_card": { "title": "Card Title" },
-          "model_remains": [{"model_name": "abab6.5"}]
-        }
-        """
-        let snapshot5 = try MiniMaxUsageParser.parseCodingPlanRemains(data: Data(jsonComboCard.utf8), now: now)
-        #expect(snapshot5.planName == "Card Title")
+        let snapshot = try MiniMaxUsageParser.parseCodingPlanRemains(
+            data: Data(json.utf8), now: Date(timeIntervalSince1970: 1_700_000_000))
+        #expect(snapshot.planName == expected)
     }
 
     @Test
@@ -528,8 +463,8 @@ struct MiniMaxUsageParserTests {
         #expect(usage.primary?.resetDescription == "1000 prompts / 5 hours")
     }
 
-    @Test
-    func `parses coding plan remains response`() throws {
+    @Test(arguments: [false, true])
+    func `parses coding plan remains directly or from next data`(nextData: Bool) throws {
         let now = Date(timeIntervalSince1970: 1_700_000_000)
         let start = 1_700_000_000_000
         let end = start + 5 * 60 * 60 * 1000
@@ -549,7 +484,17 @@ struct MiniMaxUsageParserTests {
         }
         """
 
-        let snapshot = try MiniMaxUsageParser.parseCodingPlanRemains(data: Data(json.utf8), now: now)
+        let snapshot: MiniMaxUsageSnapshot
+        if nextData {
+            let html = """
+            <html>
+              <script id="__NEXT_DATA__" type="application/json">{"props":{"pageProps":{"data":\(json)}}}</script>
+            </html>
+            """
+            snapshot = try MiniMaxUsageParser.parse(html: html, now: now)
+        } else {
+            snapshot = try MiniMaxUsageParser.parseCodingPlanRemains(data: Data(json.utf8), now: now)
+        }
         let expectedReset = Date(timeIntervalSince1970: TimeInterval(end) / 1000)
 
         #expect(snapshot.planName == "Max")
@@ -746,50 +691,6 @@ struct MiniMaxUsageParserTests {
         #expect(snapshot.remainingPrompts == 14989)
         #expect(snapshot.windowMinutes == 300)
         #expect(abs((snapshot.usedPercent ?? 0) - expectedUsed) < 0.01)
-        #expect(snapshot.resetsAt == expectedReset)
-    }
-
-    @Test
-    func `parses coding plan from next data`() throws {
-        let now = Date(timeIntervalSince1970: 1_700_000_000)
-        let start = 1_700_000_000_000
-        let end = start + 5 * 60 * 60 * 1000
-        let json = """
-        {
-          "props": {
-            "pageProps": {
-              "data": {
-                "base_resp": { "status_code": 0 },
-                "current_subscribe_title": "Max",
-                "model_remains": [
-                  {
-                    "current_interval_total_count": 1000,
-                    "current_interval_usage_count": 250,
-                    "start_time": \(start),
-                    "end_time": \(end),
-                    "remains_time": 240000
-                  }
-                ]
-              }
-            }
-          }
-        }
-        """
-        let html = """
-        <html>
-          <script id="__NEXT_DATA__" type="application/json">\(json)</script>
-        </html>
-        """
-
-        let snapshot = try MiniMaxUsageParser.parse(html: html, now: now)
-        let expectedReset = Date(timeIntervalSince1970: TimeInterval(end) / 1000)
-
-        #expect(snapshot.planName == "Max")
-        #expect(snapshot.availablePrompts == 1000)
-        #expect(snapshot.currentPrompts == 750)
-        #expect(snapshot.remainingPrompts == 250)
-        #expect(snapshot.windowMinutes == 300)
-        #expect(snapshot.usedPercent == 75)
         #expect(snapshot.resetsAt == expectedReset)
     }
 

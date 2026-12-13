@@ -483,16 +483,12 @@ struct DeepSeekProviderDescriptorTests {
         includeOptionalUsage: Bool = true) -> ProviderFetchContext
     {
         let browserDetection = BrowserDetection(cacheTTL: 0)
-        return ProviderFetchContext(
+        return ProviderFetchTestFixture.make(
             runtime: .app,
             sourceMode: sourceMode,
-            includeCredits: false,
             includeOptionalUsage: includeOptionalUsage,
             webTimeout: 60,
-            webDebugDumpHTML: false,
-            verbose: false,
             env: environment,
-            settings: nil,
             fetcher: UsageFetcher(environment: [:]),
             claudeFetcher: ClaudeUsageFetcher(browserDetection: browserDetection),
             browserDetection: browserDetection,

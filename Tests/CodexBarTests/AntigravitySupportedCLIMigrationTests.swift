@@ -4,6 +4,19 @@ import Testing
 
 struct AntigravitySupportedCLIMigrationTests {
     @Test
+    func `documented agy subprocess inherits caller proxy settings`() {
+        let proxies = [
+            "HTTP_PROXY": "http://proxy.fixture:8080",
+            "HTTPS_PROXY": "http://proxy.fixture:8080",
+            "NO_PROXY": "localhost,127.0.0.1",
+        ]
+        let environment = AntigravityCLIUsageFetchStrategy.childEnvironment(proxies)
+        for (key, value) in proxies {
+            #expect(environment[key] == value)
+        }
+    }
+
+    @Test
     func `retirement never recursively removes a directory at the credential path`() throws {
         let home = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: home) }
