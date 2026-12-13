@@ -123,5 +123,6 @@ public enum ProviderManifest {
         MorseProviderDescriptor.descriptor,
         MeshyProviderDescriptor.descriptor,
         HiggsfieldProviderDescriptor.descriptor,
+        GoogleAIUltraProviderDescriptor.descriptor,
     ]
 }

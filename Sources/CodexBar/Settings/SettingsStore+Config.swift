@@ -222,9 +222,7 @@ extension SettingsStore {
 
     func setQuotaWarningThresholds(provider: UsageProvider, window: QuotaWarningWindow, thresholds: [Int]?) {
         let sanitizedThresholds = thresholds.map(QuotaWarningThresholds.sanitized)
-        let currentThresholds = self.quotaWarningWindowConfig(provider: provider, window: window)?
-            .thresholds
-            .map(QuotaWarningThresholds.sanitized)
+        let currentThresholds = self.explicitQuotaWarningThresholds(provider: provider, window: window)
         guard currentThresholds != sanitizedThresholds else { return }
 
         self.updateQuotaWarningWindow(provider: provider, window: window) { $0.thresholds = sanitizedThresholds }
@@ -236,16 +234,12 @@ extension SettingsStore {
         thresholds: [Int]?)
     {
         guard let windowConfig = self.quotaWarningWindowConfig(provider: provider, window: window),
-              windowConfig.hasOverride
-        else { return }
-
-        let sanitizedThresholds = thresholds.map(QuotaWarningThresholds.sanitized)
-        let currentThresholds = windowConfig.thresholds.map(QuotaWarningThresholds.sanitized)
-        let inheritedThresholds = QuotaWarningThresholds.sanitized(self.quotaWarningThresholds(window))
-        if currentThresholds == nil, sanitizedThresholds == inheritedThresholds {
+              windowConfig.hasOverride else { return }
+        if windowConfig.thresholds == nil,
+           thresholds.map(QuotaWarningThresholds.sanitized) == self.quotaWarningThresholds(window)
+        {
             return
         }
-
         self.setQuotaWarningThresholds(provider: provider, window: window, thresholds: thresholds)
     }
 

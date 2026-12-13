@@ -9,29 +9,28 @@ struct ProviderSwitcherEventPeekGateTests {
     func `queued shortcut reaches the callback before session counters advance without polling on hover`() throws {
         var keyCount: UInt32 = 0
         let gate = ProviderSwitcherEventPeekGate(
+            eventTypes: [.keyDown, .keyUp, .scrollWheel],
             counterProvider: { $0 == .scrollWheel ? 0 : keyCount })
         var queued: NSEvent?
         var peeks = 0
         var dequeues = 0
         var selections: [Int] = []
+        func peek() -> NSEvent? {
+            peeks += 1
+            return queued
+        }
+
         func pass() {
-            gate.processEvents(
-                hasQueuedKey: { queued != nil },
-                nextEvent: { dequeue in
-                    let event = queued
-                    if dequeue {
-                        dequeues += 1
-                        queued = nil
-                    } else {
-                        peeks += 1
-                    }
-                    return event
-                },
-                callback: { event in
-                    guard let index = StatusItemMenu.providerSelectionIndex(for: event) else { return false }
-                    selections.append(index)
-                    return true
-                })
+            guard gate.shouldPeek(hasQueuedKey: { queued != nil }) else { return }
+            let foundEvent = queued != nil
+            while let event = peek() {
+                gate.observe(event)
+                guard let index = StatusItemMenu.providerSelectionIndex(for: event) else { return }
+                selections.append(index)
+                queued = nil
+                dequeues += 1
+            }
+            gate.observeQueueEmpty(afterFindingEvent: foundEvent)
         }
 
         for _ in 1...120 {
@@ -60,13 +59,13 @@ struct ProviderSwitcherEventPeekGateTests {
 
     @Test
     func `first check always peeks`() {
-        let gate = ProviderSwitcherEventPeekGate(counterProvider: { _ in 7 })
+        let gate = ProviderSwitcherEventPeekGate(eventTypes: [.keyDown], counterProvider: { _ in 7 })
         #expect(gate.shouldPeek())
     }
 
     @Test
     func `unchanged counters skip the peek`() {
-        let gate = ProviderSwitcherEventPeekGate(counterProvider: { _ in 7 })
+        let gate = ProviderSwitcherEventPeekGate(eventTypes: [.keyDown, .leftMouseDown], counterProvider: { _ in 7 })
         #expect(gate.shouldPeek())
         gate.observeQueueEmpty(afterFindingEvent: false)
         #expect(gate.shouldPeek())
@@ -79,6 +78,7 @@ struct ProviderSwitcherEventPeekGateTests {
     func `any advanced counter re-enables the peek`() {
         var keyDownCount: UInt32 = 1
         let gate = ProviderSwitcherEventPeekGate(
+            eventTypes: [.keyDown, .leftMouseDown],
             counterProvider: { type in type == .keyDown ? keyDownCount : 3 })
         #expect(gate.shouldPeek())
         gate.observeQueueEmpty(afterFindingEvent: false)
@@ -97,6 +97,7 @@ struct ProviderSwitcherEventPeekGateTests {
     func `counter change keeps one follow up peek for AppKit queue delivery`() {
         var keyDownCount: UInt32 = 1
         let gate = ProviderSwitcherEventPeekGate(
+            eventTypes: [.keyDown],
             counterProvider: { _ in keyDownCount })
         #expect(gate.shouldPeek())
         gate.observeQueueEmpty(afterFindingEvent: false)
@@ -116,6 +117,7 @@ struct ProviderSwitcherEventPeekGateTests {
     func `queued unhandled event burst keeps peeking until the queue is empty`() throws {
         var eventCount: UInt32 = 1
         let gate = ProviderSwitcherEventPeekGate(
+            eventTypes: [.keyUp],
             counterProvider: { _ in eventCount })
         #expect(gate.shouldPeek())
         gate.observeQueueEmpty(afterFindingEvent: false)
@@ -142,6 +144,7 @@ struct ProviderSwitcherEventPeekGateTests {
     func `handled event keeps peeking for delayed sibling from same counter snapshot`() throws {
         var eventCount: UInt32 = 1
         let gate = ProviderSwitcherEventPeekGate(
+            eventTypes: [.keyUp],
             counterProvider: { _ in eventCount })
         #expect(gate.shouldPeek())
         gate.observeQueueEmpty(afterFindingEvent: false)
@@ -165,7 +168,7 @@ struct ProviderSwitcherEventPeekGateTests {
 
     @Test
     func `held key keeps peeking for uncounted autorepeat events`() throws {
-        let gate = ProviderSwitcherEventPeekGate(counterProvider: { _ in 7 })
+        let gate = ProviderSwitcherEventPeekGate(eventTypes: [.keyDown, .keyUp], counterProvider: { _ in 7 })
         #expect(gate.shouldPeek())
         gate.observeQueueEmpty(afterFindingEvent: false)
         #expect(gate.shouldPeek())

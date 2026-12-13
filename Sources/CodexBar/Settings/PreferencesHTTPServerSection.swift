@@ -1,4 +1,3 @@
-import AppKit
 import SwiftUI
 
 @MainActor
@@ -22,7 +21,7 @@ struct HTTPServerSection: View {
                     self.showToken.toggle()
                 }
                 Button(L("http_server_generate")) { self.draft.token = HTTPServerConfiguration.generateToken() }
-                Button(L("copy")) { self.copy(self.draft.token) }.disabled(self.draft.token.isEmpty)
+                Button(L("copy")) { copySettingsText(self.draft.token) }.disabled(self.draft.token.isEmpty)
             }
             TextField(L("http_server_cache"), value: self.$draft.refreshInterval, format: .number)
             TextField(L("http_server_timeout"), value: self.$draft.requestTimeout, format: .number)
@@ -41,7 +40,7 @@ struct HTTPServerSection: View {
             if let url = self.controller.runningURL {
                 LabeledContent(L("http_server_dashboard")) {
                     Text(url).textSelection(.enabled)
-                    Button(L("copy")) { self.copy(url) }
+                    Button(L("copy")) { copySettingsText(url) }
                 }
                 if self.controller.configuration.bindHost == "0.0.0.0" {
                     Text(L("http_server_wildcard"))
@@ -58,10 +57,5 @@ struct HTTPServerSection: View {
             Text(L("http_server_footer"))
         }
         .onAppear { self.draft = self.controller.configuration }
-    }
-
-    private func copy(_ value: String) {
-        NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(value, forType: .string)
     }
 }
