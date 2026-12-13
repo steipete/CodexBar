@@ -19,19 +19,24 @@ public enum StepFunProviderDescriptor {
         authDetector: { environment, _ in
             StepFunSettingsReader.token(environment: environment) == nil ? [] : ["api"]
         },
-        manualTokenPersister: { try Self.persistManualToken($0) })
+        manualTokenField: \ProviderConfig.region)
 
-    private static func persistManualToken(_ token: String) throws {
-        let trimmed = token.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { return }
-
-        let store = CodexBarConfigStore()
-        var config = try store.load() ?? .makeDefault()
-        var providerConfig = config.providerConfig(for: UsageProvider.stepfun.instanceID)
-            ?? ProviderConfig(id: UsageProvider.stepfun.instanceID)
-        providerConfig.region = trimmed
-        config.setProviderConfig(providerConfig)
-        try store.save(config)
+    public static func settings(_ context: ProviderCredentialSettingsContext) -> StepFunProviderSettings {
+        let config = context.config
+        let username = config?.sanitizedAPIKey
+        // Older CLI set-cookie wrote the manual token to cookieHeader. With a username this field is a password.
+        let legacyToken = username == nil && config?.cookieSource == .manual ? config?.sanitizedCookieHeader : nil
+        let token = config?.sanitizedRegion ?? legacyToken
+        let cookies = ProviderCookieSettingsResolver.resolve(
+            provider: .stepfun,
+            configuredSource: config?.cookieSource ?? (token == nil ? .auto : .manual),
+            configuredHeader: token,
+            selectedAccount: context.account)
+        return StepFunProviderSettings(
+            cookieSource: cookies.cookieSource,
+            manualToken: cookies.manualCookieHeader ?? "",
+            username: username ?? "",
+            password: username == nil ? "" : config?.sanitizedCookieHeader ?? "")
     }
 
     /// Credit plans populate only the primary lane, including balances without a reset timestamp.
@@ -57,18 +62,7 @@ public enum StepFunProviderDescriptor {
                         cookieSource: settings.cookieSource,
                         manualCookieHeader: settings.manualToken)
                 },
-                credentialSettings: { context in
-                    let username = context.config?.sanitizedAPIKey ?? ""
-                    let password = username.isEmpty ? "" : (context.config?.sanitizedCookieHeader ?? "")
-                    let configuredHeader = context.config?.sanitizedRegion
-                        ?? (username.isEmpty ? context.config?.sanitizedCookieHeader : nil)
-                    let settings = context.cookieSettings(for: .stepfun, configuredHeader: configuredHeader)
-                    return StepFunProviderSettings(
-                        cookieSource: settings.cookieSource,
-                        manualToken: settings.manualCookieHeader ?? "",
-                        username: username,
-                        password: password)
-                }),
+                credentialSettings: self.settings),
             credentials: self.credentials,
             metadata: ProviderMetadata(
                 id: .stepfun,
