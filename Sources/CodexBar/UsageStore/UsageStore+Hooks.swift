@@ -50,16 +50,22 @@ extension UsageStore {
         _ event: HookEvent, accountDiscriminator: String? = nil, config: HooksConfig? = nil)
     {
         guard let hooks = config ?? self.enabledHooks else { return }
-        let limiter = self.hookRateLimiter
-        let environment = self.environmentBase
-        Task.detached(priority: .utility) {
+        let dispatch: @Sendable () async -> Void = { [hookRateLimiter, environmentBase] in
             await HookRunner.dispatch(
                 event: event,
                 config: hooks,
-                rateLimiter: limiter,
+                rateLimiter: hookRateLimiter,
                 rateLimitAccountDiscriminator: accountDiscriminator,
-                baseEnvironment: environment)
+                baseEnvironment: environmentBase)
         }
+        #if DEBUG
+        // Hook matching consults the test's task-local plugin registry.
+        if TestProcessSafety.isRunning {
+            Task(priority: .utility, operation: dispatch)
+            return
+        }
+        #endif
+        Task.detached(priority: .utility, operation: dispatch)
     }
 
     /// Offers the quota snapshot after every successful provider refresh; hook

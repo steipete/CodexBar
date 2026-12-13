@@ -56,15 +56,18 @@ Contract: [Xiaomi Query Token Plan Credits](https://mimo.mi.com/docs/en-US/api/a
 
 ### Manual cookie import (optional)
 
-1. Open `https://platform.xiaomimimo.com/#/console/balance`
+1. Open `https://mimo.mi.com/platform/console/balance`
 2. Copy a `Cookie:` header from your browser’s Network tab
 3. Paste it into **Xiaomi MiMo → Cookie source → Manual**
 
+If you saved a header from `platform.xiaomimimo.com`, replace it with one from the new console.
+CodexBar does not send old `api-platform_*` credentials to `mimo.mi.com`.
+
 ## How it works
 
-- Fetches balance and token-plan detail/usage endpoints under `https://platform.xiaomimimo.com/api/v1`
-- Requires the `api-platform_serviceToken` and `userId` cookies
-- Accepts optional MiMo cookies like `api-platform_ph` and `api-platform_slh` when present
+- Fetches balance and token-plan detail/usage endpoints under `https://mimo.mi.com/api/v1`
+- Browser import reads `mimo-mi-st_serviceToken` from `mimo.mi.com` and a domain-wide `userId` from `.mi.com` in the same browser profile
+- Accepts optional MiMo cookies like `mimo-mi-st_ph` and `mimo-mi-st_slh` when present
 - Supports `MIMO_API_URL` to override the base API URL for testing. Override values must be explicit HTTPS URLs or
   bare hosts/paths that CodexBar normalizes to HTTPS. Explicit `http://` values fail closed before MiMo cookies are
   attached to a request, and invalid endpoint overrides do not fall back to local MiMo usage accounting.
@@ -79,9 +82,9 @@ Contract: [Xiaomi Query Token Plan Credits](https://mimo.mi.com/docs/en-US/api/a
 
 ### “No Xiaomi MiMo browser session found”
 
-Log in at `https://platform.xiaomimimo.com/#/console/balance` in a supported browser, then refresh CodexBar. If browser access is unavailable, switch the MiMo provider to **Cookie source → Manual** and paste the `Cookie:` header instead.
+Log in at `https://mimo.mi.com/platform/console/balance` in a supported browser, then refresh CodexBar. If browser access is unavailable, switch the MiMo provider to **Cookie source → Manual** and paste the `Cookie:` header instead.
 
-### “Xiaomi MiMo requires the api-platform_serviceToken and userId cookies”
+### “Xiaomi MiMo requires the mimo-mi-st_serviceToken and userId cookies”
 
 The pasted header or imported browser session is missing required cookies. Re-copy the request from the balance page after logging in again.
 
@@ -91,7 +94,7 @@ Your MiMo login is stale. Sign out and back in on the MiMo site, then refresh Co
 
 ## Local fallback (opt-in)
 
-When the platform.xiaomimimo.com cookie path is unavailable — Chrome session cookies expire on Chrome relaunch, Chrome Safe Storage keychain access blocked, no SSO login from this machine, etc. — and you drive MiMo inference through a local wrapper such as `cc-mimo` (Claude Code CLI with `ANTHROPIC_BASE_URL=https://token-plan-sgp.xiaomimimo.com/anthropic`), CodexBar can surface **local token accounting** from that wrapper’s session jsonl as graceful degradation — the MiMo card shows lifetime/weekly token sums instead of `login required`.
+When the mimo.mi.com cookie path is unavailable — Chrome session cookies expire on Chrome relaunch, Chrome Safe Storage keychain access blocked, no SSO login from this machine, etc. — and you drive MiMo inference through a local wrapper such as `cc-mimo` (Claude Code CLI with `ANTHROPIC_BASE_URL=https://token-plan-sgp.xiaomimimo.com/anthropic`), CodexBar can surface **local token accounting** from that wrapper’s session jsonl as graceful degradation — the MiMo card shows lifetime/weekly token sums instead of `login required`.
 
 This fallback is **implicit opt-in**: it only activates when `~/.codexbar/mimo-local-usage.json` exists. Users who do not run a local wrapper see no change.
 

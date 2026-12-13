@@ -53,7 +53,7 @@ struct BrowserCookiePromptContractTests {
             #expect(sqlite3_open(directory.appendingPathComponent("Cookies").path, &db) == SQLITE_OK)
             #expect(sqlite3_exec(
                 db,
-                "CREATE TABLE cookies (host_key TEXT); INSERT INTO cookies VALUES ('.xiaomimimo.com')",
+                "CREATE TABLE cookies (host_key TEXT); INSERT INTO cookies VALUES ('.mimo.mi.com')",
                 nil,
                 nil,
                 nil) == SQLITE_OK)
@@ -92,9 +92,9 @@ struct BrowserCookiePromptContractTests {
                                         kind: .network,
                                         label: browser.displayName,
                                         databaseURL: nil)
-                                    let records = ["api-platform_serviceToken", "userId"].map { name in
+                                    let records = ["mimo-mi-st_serviceToken", "userId"].map { name in
                                         BrowserCookieRecord(
-                                            domain: "xiaomimimo.com",
+                                            domain: name == "userId" ? ".mi.com" : "mimo.mi.com",
                                             name: name,
                                             path: "/",
                                             value: "synthetic-session",
@@ -158,6 +158,9 @@ struct BrowserCookiePromptContractTests {
                 "is_secure INTEGER, is_httponly INTEGER, value TEXT, encrypted_value BLOB); " +
                 "INSERT INTO cookies VALUES ('unrelated.example', 'session', '/', 0, 1, 1, '', X'763130'), " +
                 "('platform.minimax.cn.evil.example', 'session', '/', 0, 1, 1, '', X'763130'), " +
+                "('kimi.com', 'session', '/', 0, 1, 1, '', X'763130'), " +
+                "('store.mi.com', 'session', '/', 0, 1, 1, '', X'763130'), " +
+                "('platform.xiaomimimo.com', 'session', '/', 0, 1, 1, '', X'763130'), " +
                 "('notminimax.cn', 'session', '/', 0, 1, 1, '', X'763130'), " +
                 "('cloud.siliconflow.cn.evil.example', 'session', '/', 0, 1, 1, '', X'763130'), " +
                 "('notsiliconflow.cn', 'session', '/', 0, 1, 1, '', X'763130')",
@@ -177,7 +180,7 @@ struct BrowserCookiePromptContractTests {
             try KeychainAccessPreflight.withCheckGenericPasswordOverrideForTesting { _, _ in .allowed } operation: {
                 try ProviderInteractionContext.$current.withValue(.background) {
                     for query in [
-                        BrowserCookieQuery(domains: ["xiaomimimo.com"], domainMatch: .exact),
+                        MiMoCookieImporter.cookieQuery,
                         MiniMaxCookieImporter.cookieQuery,
                         BrowserCookieQuery(domains: ["cloud.siliconflow.cn", "siliconflow.cn"], domainMatch: .exact),
                     ] {
