@@ -291,6 +291,61 @@ struct TokenAccountEnvironmentPrecedenceTests {
     }
 
     @Test
+    func `StepFun app and CLI keep the password out of manual credentials`() throws {
+        let settings = Self.makeSettingsStore(suite: "TokenAccountEnvironmentPrecedenceTests-stepfun")
+        settings.stepfunUsername = "user@example.invalid"
+        settings.stepfunPassword = "fixture-password"
+        let config = settings.configSnapshot
+        let auto = try self.stepfunSnapshot(config)
+        #expect(auto.cookieSource == .auto)
+        #expect(auto.manualToken.isEmpty)
+        #expect(auto.username == settings.stepfunUsername)
+        #expect(auto.password == settings.stepfunPassword)
+        let app = settings.stepfunSettingsSnapshot(tokenOverride: nil)
+        #expect(app.password == auto.password)
+        #expect(app.manualToken == auto.manualToken)
+
+        settings.stepfunCookieSource = .manual
+        let manual = try self.stepfunSnapshot(settings.configSnapshot)
+        #expect(manual.cookieSource == .manual)
+        #expect(manual.manualToken.isEmpty)
+        #expect(manual.password == settings.stepfunPassword)
+
+        let updated = CodexBarCLI.configSettingCookie(
+            config, provider: .stepfun, cookieHeader: "Oasis-Token=fixture", enableProvider: true)
+        let entry = try #require(updated.providerConfig(for: .stepfun))
+        #expect(entry.cookieHeader == settings.stepfunPassword)
+        #expect(entry.region == "Oasis-Token=fixture")
+        #expect(entry.sanitizedForDump().region == "[REDACTED]")
+        #expect(try self.stepfunSnapshot(updated).manualToken == "Oasis-Token=fixture")
+        let (cleared, fields) = CodexBarCLI.configClearingCredential(
+            updated,
+            provider: .stepfun,
+            fields: [.cookieHeader])
+        #expect(fields == [.cookieHeader])
+        #expect(try self.stepfunSnapshot(cleared).manualToken.isEmpty)
+        #expect(try self.stepfunSnapshot(cleared).password == settings.stepfunPassword)
+        let (noLogin, _) = CodexBarCLI.configClearingCredential(cleared, provider: .stepfun, fields: [.apiKey])
+        #expect(try self.stepfunSnapshot(noLogin).manualToken.isEmpty)
+    }
+
+    @Test
+    func `StepFun retains legacy CLI manual cookies without a username`() throws {
+        let config = CodexBarConfig(providers: [
+            ProviderConfig(id: .stepfun, cookieHeader: "Oasis-Token=legacy", cookieSource: .manual),
+        ])
+        let snapshot = try self.stepfunSnapshot(config)
+        #expect(snapshot.manualToken == "Oasis-Token=legacy")
+        #expect(snapshot.password.isEmpty)
+    }
+
+    private func stepfunSnapshot(_ config: CodexBarConfig) throws -> StepFunProviderSettings {
+        let selection = TokenAccountCLISelection(label: nil, index: nil, allAccounts: false)
+        let context = try TokenAccountCLIContext(selection: selection, config: config, verbose: false)
+        return try #require(context.settingsSnapshot(for: .stepfun, account: nil)?.stepfun)
+    }
+
+    @Test
     func `stepfun CLI snapshot reads manual token from region field`() throws {
         let config = CodexBarConfig(
             providers: [

@@ -3,6 +3,7 @@ import Foundation
 
 enum AlibabaTokenPlanCLIUsageError: LocalizedError, Sendable, Equatable {
     case unavailable
+    case authenticationRequired(AlibabaTokenPlanAPIRegion, oauth: Bool)
     case commandFailed
     case timedOut
     case invalidOutput
@@ -11,6 +12,9 @@ enum AlibabaTokenPlanCLIUsageError: LocalizedError, Sendable, Equatable {
         switch self {
         case .unavailable:
             "Bailian CLI 'bl' is not installed or not on PATH."
+        case let .authenticationRequired(region, oauth):
+            "Sign in to Bailian with 'bl auth login \(oauth ? "--oauth" : "--console")" +
+                "\(region == .internationalPersonal ? " --console-site international" : "")' and try again."
         case .commandFailed:
             "Bailian CLI could not load Token Plan usage. Sign in with 'bl' and try again."
         case .timedOut:
@@ -245,6 +249,13 @@ enum AlibabaTokenPlanCLIUsageFetcher {
                 throw AlibabaTokenPlanCLIUsageError.timedOut
             case .binaryNotFound:
                 throw AlibabaTokenPlanCLIUsageError.unavailable
+            case let .nonZeroExit(3, stderr) where region.usesPersonalTokenPlanAPI:
+                guard let json = try? JSONSerialization.jsonObject(with: Data(stderr.utf8)) as? [String: Any],
+                      let detail = json["error"] as? [String: Any], detail["code"] as? Int == 3,
+                      let hint = detail["hint"] as? String,
+                      hint.contains("bl auth login --oauth") || hint.contains("bl auth login --console")
+                else { throw AlibabaTokenPlanCLIUsageError.commandFailed }
+                throw AlibabaTokenPlanCLIUsageError.authenticationRequired(region, oauth: hint.contains("--oauth"))
             case .launchFailed, .outputTooLarge, .nonZeroExit:
                 throw AlibabaTokenPlanCLIUsageError.commandFailed
             }

@@ -94,7 +94,8 @@ extension CodexBarCLI {
     {
         var updated = config.normalized()
         var providerConfig = updated.providerConfig(for: provider.instanceID) ?? ProviderConfig(id: provider.instanceID)
-        providerConfig.cookieHeader = cookieHeader
+        let field = providerConfig.manualTokenField ?? \ProviderConfig.cookieHeader
+        providerConfig[keyPath: field] = cookieHeader
         providerConfig.cookieSource = .manual
         if enableProvider {
             providerConfig.enabled = true

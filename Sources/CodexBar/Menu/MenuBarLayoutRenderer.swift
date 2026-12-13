@@ -307,8 +307,11 @@ final class MenuBarLayoutRenderer {
         options: MenuBarLayoutRenderOptions)
         -> MenuBarLayoutRenderedTitle
     {
+        let conditionals = Dictionary(
+            options.conditionals.lazy.map { ($0.id, $0) },
+            uniquingKeysWith: { first, _ in first })
         var seenResetTokens: Set<MenuBarLayoutToken> = []
-        let resetText = layout.flattenedTokens(conditionals: options.conditionals)
+        let resetText = layout.flattenedTokens(byID: conditionals)
             .compactMap { token -> MenuBarLayoutResetText? in
                 guard let window = Self.resetWindow(for: token, data: data),
                       seenResetTokens.insert(token).inserted else { return nil }
@@ -320,9 +323,7 @@ final class MenuBarLayoutRenderer {
             }
         // Evaluate each conditional exactly once per render: the outcome is both a cache-key component
         // and what the token resolver needs, so re-testing per placement would only duplicate work.
-        let outcomes = Dictionary(
-            options.conditionals.map { ($0.id, $0.evaluatesTrue(data: data, now: options.now)) },
-            uniquingKeysWith: { first, _ in first })
+        let outcomes = conditionals.mapValues { $0.evaluatesTrue(data: data, now: options.now) }
         let accentColor = options.colorByProvider
             ? data.provider.firstPartyProvider.map { ProviderAccentPalette.color(for: $0).hexString } : nil
         let key = MenuBarLayoutRenderKey(
@@ -345,12 +346,7 @@ final class MenuBarLayoutRenderer {
             resetText: resetText,
             conditionalOutcomes: outcomes)
         return self.cache.value(for: key) {
-            Self.renderUncached(
-                layout: layout,
-                data: data,
-                icon: icon,
-                options: options,
-                outcomes: outcomes)
+            Self.renderUncached(key: key, icon: icon, options: options, conditionals: conditionals)
         }
     }
 
@@ -404,33 +400,23 @@ final class MenuBarLayoutRenderer {
     }
 
     private static func renderUncached(
-        layout: MenuBarLayout,
-        data: MenuBarLayoutRenderData,
+        key: MenuBarLayoutRenderKey,
         icon: NSImage?,
         options: MenuBarLayoutRenderOptions,
-        outcomes: [UUID: Bool])
+        conditionals: [UUID: MenuBarLayoutConditional])
         -> MenuBarLayoutRenderedTitle
     {
-        let conditionalsByID = Dictionary(
-            options.conditionals.map { ($0.id, $0) },
-            uniquingKeysWith: { first, _ in first })
-
+        let data = key.data
+        let outcomes = key.conditionalOutcomes
         // Pre-resolve conditionals so .hidden branches vanish and adjacent-space checks see
         // only the tokens that will actually render. A line left with nothing to render is dropped
         // entirely: keeping it would emit a stray newline, hold the title in stacked typography,
         // and announce a blank line to VoiceOver.
-        var renderedLines = layout.lines
-            .map { line in
-                line.map {
-                    Self.resolvedDisplayToken(
-                        $0,
-                        data: data,
-                        conditionals: conditionalsByID,
-                        outcomes: outcomes) ?? .hidden
-                }
+        var renderedLines = key.layout.lines.map { line in
+            line.map {
+                Self.resolvedDisplayToken($0, data: data, conditionals: conditionals, outcomes: outcomes) ?? .hidden
             }
-            .filter { !$0.isEmpty }
-
+        }
         Self.removeHiddenTokensAndDuplicateResets(from: &renderedLines, data: data)
 
         let isStacked = options.forceStackedStyle || renderedLines.count == 2
@@ -491,6 +477,11 @@ final class MenuBarLayoutRenderer {
             attributes[.baselineOffset] = Self.stackedBaselineOffset + 2 + CGFloat(options.verticalAdjustment)
         }
 
+        let style = TokenStyle(
+            font: font,
+            foregroundColor: foregroundColor,
+            iconHeight: Self.iconHeight(size: options.size, isStacked: isStacked),
+            attributes: attributes)
         let automaticLabel = Self.automaticWindowLabel(data: data)
         for (lineIndex, renderedLine) in renderedLines.enumerated() {
             if lineIndex > 0 {
@@ -512,11 +503,7 @@ final class MenuBarLayoutRenderer {
                     token,
                     data: data,
                     icon: renderedIcon,
-                    style: TokenStyle(
-                        font: font,
-                        foregroundColor: foregroundColor,
-                        iconHeight: Self.iconHeight(size: options.size, isStacked: isStacked),
-                        attributes: attributes),
+                    style: style,
                     options: options)
                 switch token {
                 case .percent(window: .automatic), .pace(window: .automatic), .resetCountdown, .resetAbsolute,
@@ -590,7 +577,6 @@ final class MenuBarLayoutRenderer {
             token.isVisibleSeparator || token == .space
         }
         lines = lines.map { line in
-            guard line.contains(where: shouldRemove) else { return line }
             var tokens = line
             while let index = tokens.firstIndex(where: shouldRemove) {
                 tokens.remove(at: index)
@@ -730,7 +716,7 @@ final class MenuBarLayoutRenderer {
     private static func automaticWindowLabel(data: MenuBarLayoutRenderData) -> (short: String, full: String)? {
         guard let automatic = data.automatic, data.automaticText == nil else { return nil }
         let semantic: [PercentWindow] = [.session, .weekly, .scopedWeekly]
-        let lanes: [MenuBarLayoutLane] = [.primary, .secondary, .tertiary]
+        let lanes = MenuBarLayoutLane.allCases
         let extras = data.extraRateWindows.filter { data.extraTitle($0.id) != nil }
         let windows = semantic.compactMap { self.window($0, data: data) }
             + lanes.compactMap { self.laneWindow($0, data: data) } + extras.compactMap(\.window)
@@ -766,23 +752,6 @@ final class MenuBarLayoutRenderer {
         options: MenuBarLayoutRenderOptions)
         -> (value: NSAttributedString, accessibilityText: String?)
     {
-        if let rendered = self.renderProviderTextItem(
-            item,
-            data: data,
-            style: style,
-            options: options)
-        {
-            return rendered
-        }
-        if let rendered = self.renderUsageMeterItem(
-            item,
-            data: data,
-            style: style,
-            options: options)
-        {
-            return rendered
-        }
-
         switch item {
         case .icon:
             guard let icon else {
@@ -886,22 +855,7 @@ final class MenuBarLayoutRenderer {
                 attributes: style.attributes)
         case .providerName, .accountLabel, .lanePercent, .extraPercent, .tokensPerMinute, .tokensSparkline,
              .spendAmount, .spendBudget:
-            preconditionFailure("Provider text, throughput, and spend tokens should render before the main switch")
-        case .usageBar, .progressBar:
-            preconditionFailure("Usage meter tokens should render before the main switch")
-        }
-    }
-
-    /// Character `usageBar` and graphical `progressBar` meters. Split out of
-    /// `renderItem` so that switch keeps a manageable branch count.
-    private static func renderUsageMeterItem(
-        _ item: MenuBarLayoutToken,
-        data: MenuBarLayoutRenderData,
-        style: TokenStyle,
-        options: MenuBarLayoutRenderOptions)
-        -> (value: NSAttributedString, accessibilityText: String?)?
-    {
-        switch item {
+            return self.renderProviderTextItem(item, data: data, style: style, options: options)
         case .usageBar:
             guard let window = data.automatic else {
                 return self.textToken(
@@ -917,13 +871,7 @@ final class MenuBarLayoutRenderer {
                 accessibilityText: L("Usage bar, %d of 3 filled", filled),
                 attributes: style.attributes)
         case let .progressBar(window):
-            return self.progressBarToken(
-                window,
-                data: data,
-                style: style,
-                options: options)
-        default:
-            return nil
+            return self.progressBarToken(window, data: data, style: style, options: options)
         }
     }
 
@@ -1043,67 +991,58 @@ final class MenuBarLayoutRenderer {
         data: MenuBarLayoutRenderData,
         style: TokenStyle,
         options: MenuBarLayoutRenderOptions)
-        -> (value: NSAttributedString, accessibilityText: String?)?
+        -> (value: NSAttributedString, accessibilityText: String?)
     {
         let attributes = style.attributes
-        return switch item {
+        func percent(_ window: MenuBarLayoutRenderWindow?, title: String) -> (text: String, accessibility: String) {
+            let value = Self.percentValue(
+                window: .automatic,
+                rateWindow: window,
+                automaticText: nil,
+                estimated: data.quotaIsEstimated,
+                showUsed: options.showUsed)
+            return (value.text, value.isAvailable ? L("%@ %@", title, value.text) : L("%@ unavailable", title))
+        }
+
+        switch item {
         case .providerName:
-            self.optionalTextToken(
+            return self.optionalTextToken(
                 data.providerName,
                 unavailableLabel: L("Provider name unavailable"),
                 attributes: attributes)
         case .accountLabel:
-            self.optionalTextToken(
+            return self.optionalTextToken(
                 data.accountLabel,
                 unavailableLabel: L("Account unavailable"),
                 attributes: attributes)
         case let .lanePercent(lane):
-            self.lanePercentToken(
-                lane,
-                data: data,
-                showUsed: options.showUsed,
-                attributes: attributes)
+            let value = percent(self.laneWindow(lane, data: data), title: data.laneLabels.label(for: lane))
+            let text = self.laneShortLabel(lane, data: data).map { "\($0) \(value.text)" } ?? value.text
+            return self.textToken(text, accessibilityText: value.accessibility, attributes: attributes)
         case let .extraPercent(id):
-            self.extraPercentToken(id, data: data, showUsed: options.showUsed, attributes: attributes)
+            let title = data.extraTitle(id) ?? L("Usage")
+            let value = percent(data.extraWindow(id)?.window, title: title)
+            let short = data.descriptor?.menuBarMetrics.namedExtraShortLabels[id].map(L)
+            return self.textToken(
+                L("%@ %@", short ?? title, value.text),
+                accessibilityText: value.accessibility,
+                attributes: attributes)
         case .spendAmount, .spendBudget:
-            self.optionalTextToken(
+            return self.optionalTextToken(
                 item == .spendBudget ? data.spendBudget : data.spendAmount,
                 unavailableLabel: L("%@ unavailable", item.editorLabel(provider: data.provider.firstPartyProvider)),
                 accessibilityPrefix: L("Spend"),
                 attributes: attributes)
         case .tokensPerMinute:
-            self.optionalTextToken(
+            return self.optionalTextToken(
                 data.tokensPerMinute.map { ProviderThroughputSection.count($0) + "/min" },
                 unavailableLabel: L("%@ unavailable", L("Tokens / min")),
                 attributes: attributes)
         case .tokensSparkline:
-            self.sparklineToken(data: data, style: style, options: options)
+            return self.sparklineToken(data: data, style: style, options: options)
         default:
-            nil
+            preconditionFailure("Expected a provider text, throughput, or spend token")
         }
-    }
-
-    private static func lanePercentToken(
-        _ lane: MenuBarLayoutLane,
-        data: MenuBarLayoutRenderData,
-        showUsed: Bool,
-        attributes: [NSAttributedString.Key: Any])
-        -> (value: NSAttributedString, accessibilityText: String?)
-    {
-        let rateWindow = Self.laneWindow(lane, data: data)
-        let resolvedValue = Self.percentValue(
-            window: .automatic,
-            rateWindow: rateWindow,
-            automaticText: nil,
-            estimated: data.quotaIsEstimated,
-            showUsed: showUsed)
-        let label = data.laneLabels.label(for: lane)
-        let accessibility = resolvedValue.isAvailable
-            ? L("%@ %@", label, resolvedValue.text)
-            : L("%@ unavailable", label)
-        let display = Self.laneShortLabel(lane, data: data)
-            .map { "\($0) \(resolvedValue.text)" } ?? resolvedValue.text
-        return self.textToken(display, accessibilityText: accessibility, attributes: attributes)
     }
 
     private static func paceToken(
@@ -1138,30 +1077,6 @@ final class MenuBarLayoutRenderer {
         result.append(NSAttributedString(string: "\u{2009}", attributes: attributes))
         result.append(rendered.value)
         return (result, rendered.accessibilityText)
-    }
-
-    private static func extraPercentToken(
-        _ id: String,
-        data: MenuBarLayoutRenderData,
-        showUsed: Bool,
-        attributes: [NSAttributedString.Key: Any])
-        -> (value: NSAttributedString, accessibilityText: String?)
-    {
-        let title = data.extraTitle(id) ?? L("Usage")
-        let resolvedValue = self.percentValue(
-            window: .automatic,
-            rateWindow: data.extraWindow(id)?.window,
-            automaticText: nil,
-            estimated: data.quotaIsEstimated,
-            showUsed: showUsed)
-        let accessibility = resolvedValue.isAvailable
-            ? L("%@ %@", title, resolvedValue.text)
-            : L("%@ unavailable", title)
-        let shortLabel = data.descriptor?.menuBarMetrics.namedExtraShortLabels[id].map(L)
-        return self.textToken(
-            L("%@ %@", shortLabel ?? title, resolvedValue.text),
-            accessibilityText: accessibility,
-            attributes: attributes)
     }
 
     private static func percentValue(

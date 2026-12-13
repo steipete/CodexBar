@@ -55,6 +55,7 @@ struct CLIProviderSelectionTests {
             "|morse|",
             "|meshy|",
             "|higgsfield|",
+            "|googleaiultra|",
             "|both|",
             "|all]",
         ]

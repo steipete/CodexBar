@@ -6,12 +6,11 @@ extension StatusItemController {
     }
 
     func makePersistentRefreshItem(title: String, menu: NSMenu, width: CGFloat) -> NSMenuItem {
-        let shortcutText = self.shortcut(for: .refresh).map(Self.shortcutDisplayLabel)
         let metrics = PersistentRefreshRowMetrics.defaults
         let view = PersistentRefreshMenuView(
             title: title,
             systemImageName: nil,
-            shortcutText: shortcutText,
+            shortcutText: PersistentRefreshMenuView.shortcutText,
             onClick: { [weak self, weak menu] in
                 guard let self, let menu else { return }
                 if let menu = menu as? StatusItemMenu {
@@ -34,27 +33,5 @@ extension StatusItemController {
         // during tab switches the churn under a stationary cursor makes AppKit pop
         // the tooltip instantly — a stray floating "Refresh" box beside the menu.
         return item
-    }
-
-    private static func shortcutDisplayLabel(
-        for shortcut: (key: String, modifiers: NSEvent.ModifierFlags)) -> String
-    {
-        var label = ""
-        if shortcut.modifiers.contains(.control) {
-            label += "^"
-        }
-        if shortcut.modifiers.contains(.option) {
-            label += "⌥"
-        }
-        if shortcut.modifiers.contains(.shift) {
-            label += "⇧"
-        }
-        if shortcut.modifiers.contains(.command) {
-            label += "⌘"
-        }
-        if !label.isEmpty {
-            label += " "
-        }
-        return label + shortcut.key.uppercased()
     }
 }

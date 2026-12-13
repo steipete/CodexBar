@@ -96,28 +96,16 @@ final class StatusItemController: NSObject, NSMenuDelegate, StatusItemControllin
             ManagedCodexAccountCoordinator,
             CodexAccountPromotionCoordinator)
         -> StatusItemControlling
-    // swiftlint:disable:next function_parameter_count
-    static func makeDefaultController(
-        store: UsageStore,
-        settings: SettingsStore,
-        account: AccountInfo,
-        updater: UpdaterProviding,
-        selection: PreferencesSelection,
-        managedCodexAccountCoordinator: ManagedCodexAccountCoordinator,
-        codexAccountPromotionCoordinator: CodexAccountPromotionCoordinator)
-        -> StatusItemControlling
-    {
+    static let defaultFactory: Factory = { store, settings, account, updater, selection, managed, promotion in
         StatusItemController(
             store: store,
             settings: settings,
             account: account,
             updater: updater,
             preferencesSelection: selection,
-            managedCodexAccountCoordinator: managedCodexAccountCoordinator,
-            codexAccountPromotionCoordinator: codexAccountPromotionCoordinator)
+            managedCodexAccountCoordinator: managed,
+            codexAccountPromotionCoordinator: promotion)
     }
-
-    static let defaultFactory: Factory = StatusItemController.makeDefaultController
 
     static var factory: Factory = StatusItemController.defaultFactory
 
@@ -155,7 +143,6 @@ final class StatusItemController: NSObject, NSMenuDelegate, StatusItemControllin
     var menuCardHeightCache: [MenuCardHeightCacheKey: CGFloat] = [:]
     var measuredStandardMenuWidthCache: [String: CGFloat] = [:]
     var lastMenuAdjunctReadinessSignature = ""
-    var lastMenuAdjunctReadinessBaselineVersion = 0
     var rootOpenHandledMenuObservationSignature: String?
     var mergedMenu: NSMenu?
     var providerMenus: [ProviderInstanceID: NSMenu] = [:]
@@ -263,11 +250,24 @@ final class StatusItemController: NSObject, NSMenuDelegate, StatusItemControllin
     var animationPhase: Double = 0
     var animationPattern: LoadingPattern = .knightRider
     var animationStartedAt: Date?
-    private var lastConfigRevision: Int
-    private var lastProviderOrder: [ProviderInstanceID]
-    private var lastMergeIcons: Bool
-    private var lastSwitcherShowsIcons: Bool
-    private var lastObservedUsageBarsShowUsed: Bool
+    private struct SwitcherSettings: Equatable {
+        let revision: Int
+        let order: [ProviderInstanceID]
+        let mergeIcons: Bool
+        let showsIcons: Bool
+        let showUsed: Bool
+
+        @MainActor
+        init(_ settings: SettingsStore) {
+            self.revision = settings.configRevision
+            self.order = settings.providerOrder
+            self.mergeIcons = settings.mergeIcons
+            self.showsIcons = settings.switcherShowsIcons
+            self.showUsed = settings.usageBarsShowUsed
+        }
+    }
+
+    private var lastSwitcherSettings: SwitcherSettings
     var lastWidgetDisplaySettingsSignature = ""
     var lastAgentSessionsVisibility: (local: Bool, remote: Bool)
     var lastAgentSessionsManualHosts: String
@@ -345,7 +345,7 @@ final class StatusItemController: NSObject, NSMenuDelegate, StatusItemControllin
 
     func menuBarMetricWindow(for provider: UsageProvider, snapshot: UsageSnapshot?, now: Date = Date()) -> RateWindow? {
         if provider == .codex, !self.menuBarUsageSource(for: provider).isFleet {
-            return self.codexMenuBarMetricWindow(snapshot: snapshot, now: now)
+            return snapshot.flatMap { self.store.codexMenuBarMetricWindow(snapshot: $0, now: now) }
         }
         return MenuBarMetricWindowResolver.rateWindow(
             preference: self.settings.menuBarMetricPreference(for: provider, snapshot: snapshot),
@@ -354,11 +354,6 @@ final class StatusItemController: NSObject, NSMenuDelegate, StatusItemControllin
             supportsAverage: self.settings.menuBarMetricSupportsAverage(for: provider),
             antigravityPrioritizeExhaustedQuotas: self.settings.antigravityPrioritizeExhaustedQuotas,
             now: now)
-    }
-
-    private func codexMenuBarMetricWindow(snapshot: UsageSnapshot?, now: Date) -> RateWindow? {
-        guard let snapshot else { return nil }
-        return self.store.codexMenuBarMetricWindow(snapshot: snapshot, now: now)
     }
 
     init(
@@ -394,11 +389,7 @@ final class StatusItemController: NSObject, NSMenuDelegate, StatusItemControllin
                     settingsStore: settings,
                     usageStore: store,
                     managedAccountCoordinator: managedCodexAccountCoordinator)
-        self.lastConfigRevision = settings.configRevision
-        self.lastProviderOrder = settings.providerOrder
-        self.lastMergeIcons = settings.mergeIcons
-        self.lastSwitcherShowsIcons = settings.switcherShowsIcons
-        self.lastObservedUsageBarsShowUsed = settings.usageBarsShowUsed
+        self.lastSwitcherSettings = SwitcherSettings(settings)
         self.lastAgentSessionsVisibility = (settings.agentSessionsEnabled, settings.agentSessionsRemoteEnabled)
         self.lastAgentSessionsManualHosts = settings.agentSessionsManualHosts
         self.lastAgentSessionsRefreshFrequency = settings.refreshFrequency
@@ -423,7 +414,6 @@ final class StatusItemController: NSObject, NSMenuDelegate, StatusItemControllin
                 metadata: ["keys": repairedStatusItemVisibilityKeys.joined(separator: ",")])
         }
         self.lastMenuAdjunctReadinessSignature = self.menuAdjunctReadinessSignature()
-        self.lastMenuAdjunctReadinessBaselineVersion = self.menuSession.contentVersion
         self.lastWidgetDisplaySettingsSignature = self.widgetDisplaySettingsSignature()
         self.wireBindings()
         self.wireAgentSessionUpdates()
@@ -469,31 +459,6 @@ final class StatusItemController: NSObject, NSMenuDelegate, StatusItemControllin
             name: NSWorkspace.accessibilityDisplayOptionsDidChangeNotification,
             object: nil)
         self.observeMenuBarTimeEnvironmentChanges()
-    }
-
-    convenience init(
-        store: UsageStore,
-        settings: SettingsStore,
-        account: AccountInfo,
-        updater: UpdaterProviding,
-        preferencesSelection: PreferencesSelection,
-        statusBar: NSStatusBar = .system,
-        menuCardRenderingEnabled: Bool = StatusItemController.menuCardRenderingEnabled,
-        menuRefreshEnabled: Bool = StatusItemController.menuRefreshEnabled,
-        observeProviderConfigNotifications: Bool = !SettingsStore.isRunningTests)
-    {
-        self.init(
-            store: store,
-            settings: settings,
-            account: account,
-            updater: updater,
-            preferencesSelection: preferencesSelection,
-            managedCodexAccountCoordinator: ManagedCodexAccountCoordinator(),
-            codexAccountPromotionCoordinator: nil,
-            statusBar: statusBar,
-            menuCardRenderingEnabled: menuCardRenderingEnabled,
-            menuRefreshEnabled: menuRefreshEnabled,
-            observeProviderConfigNotifications: observeProviderConfigNotifications)
     }
 
     private func wireBindings() {
@@ -572,13 +537,13 @@ final class StatusItemController: NSObject, NSMenuDelegate, StatusItemControllin
             Task { @MainActor [weak self] in
                 guard let self else { return }
                 self.observeSettingsChanges()
-                self.handleSettingsChange(reason: "observation")
+                self.handleSettingsChange()
             }
         }
     }
 
-    func handleProviderConfigChange(reason: String) {
-        self.handleSettingsChange(reason: "config:\(reason)")
+    func handleProviderConfigChange(reason _: String) {
+        self.handleSettingsChange()
     }
 
     @objc private func handleProviderConfigDidChange(_ notification: Notification) {
@@ -640,57 +605,24 @@ final class StatusItemController: NSObject, NSMenuDelegate, StatusItemControllin
         }
     }
 
-    private func shouldRefreshOpenMenusForProviderSwitcher() -> Bool {
-        var shouldRefresh = false
-        let revision = self.settings.configRevision
-        if revision != self.lastConfigRevision {
-            self.lastConfigRevision = revision
-            shouldRefresh = true
-        }
-        let order = self.settings.providerOrder
-        if order != self.lastProviderOrder {
-            self.lastProviderOrder = order
-            shouldRefresh = true
-        }
-        let mergeIcons = self.settings.mergeIcons
-        if mergeIcons != self.lastMergeIcons {
-            self.lastMergeIcons = mergeIcons
-            shouldRefresh = true
-        }
-        let showsIcons = self.settings.switcherShowsIcons
-        if showsIcons != self.lastSwitcherShowsIcons {
-            self.lastSwitcherShowsIcons = showsIcons
-            shouldRefresh = true
-        }
-        let usageBarsShowUsed = self.settings.usageBarsShowUsed
-        if usageBarsShowUsed != self.lastObservedUsageBarsShowUsed {
-            self.lastObservedUsageBarsShowUsed = usageBarsShowUsed
-            shouldRefresh = true
-        }
-        if self.menuLocalizationSignature() != self.lastMenuLocalizationSignature {
-            shouldRefresh = true
-        }
-        return shouldRefresh
-    }
-
-    private func handleSettingsChange(reason: String) {
+    private func handleSettingsChange() {
         #if DEBUG
         guard !self.isReleasedForTesting else { return }
         #endif
         self.synchronizeAgentSessionsForSettingsChange()
-        let previousOrder = self.lastProviderOrder
-        let orderChanged = self.settings.providerOrder != previousOrder
+        let previous = self.lastSwitcherSettings
+        let current = SwitcherSettings(self.settings)
         let localizationChanged = self.menuLocalizationSignature() != self.lastMenuLocalizationSignature
-        let shouldRefreshOpenMenus = self.shouldRefreshOpenMenusForProviderSwitcher()
+        self.lastSwitcherSettings = current
         self.invalidateMenus()
-        if orderChanged {
-            self.reorderProviderStatusItems(previousOrder: previousOrder)
+        if current.order != previous.order {
+            self.reorderProviderStatusItems(previousOrder: previous.order)
         }
         self.updateVisibility()
         self.synchronizeFrontmostProviderMonitor()
         self.updateIcons()
         self.persistWidgetSnapshotIfWidgetDisplaySettingsChanged()
-        if shouldRefreshOpenMenus {
+        if localizationChanged || current != previous {
             self.refreshOpenMenusAllowingParentRebuild(
                 deferParentRebuildDuringTracking: !localizationChanged)
         }
@@ -725,12 +657,9 @@ final class StatusItemController: NSObject, NSMenuDelegate, StatusItemControllin
             {
                 return
             }
-            guard !self.isMergedMenuOpen else {
-                self.updateAnimationState()
-                self.updateBlinkingState()
-                return
+            if !self.isMergedMenuOpen {
+                self.attachMenus()
             }
-            self.attachMenus()
         } else {
             UsageProvider.allCases.forEach { self.applyIcon(for: $0, phase: phase) }
             self.attachMenus(fallback: self.fallbackProvider)
@@ -793,7 +722,7 @@ final class StatusItemController: NSObject, NSMenuDelegate, StatusItemControllin
                     self.setStatusItemVisiblePreservingPlacement(item, true)
                     expectedVisibleAutosaveNames.insert(item.autosaveName)
                 } else {
-                    self.removeProviderStatusItem(for: provider)
+                    self.removeProviderStatusItem(for: provider.instanceID)
                 }
             }
             self.attachMenus(fallback: fallback)
@@ -826,7 +755,7 @@ final class StatusItemController: NSObject, NSMenuDelegate, StatusItemControllin
         self.prepareAttachedClosedMenusIfNeeded()
     }
 
-    private func attachMenus(fallback: UsageProvider? = nil) {
+    private func attachMenus(fallback: UsageProvider?) {
         for provider in UsageProvider.allCases {
             // Only access/create the status item if it's actually needed
             let shouldHaveItem = self.isEnabled(provider) || fallback == provider
@@ -885,10 +814,6 @@ final class StatusItemController: NSObject, NSMenuDelegate, StatusItemControllin
             }
         }
         // updateVisibility recreates the ordered items through the stable-identity vending path.
-    }
-
-    private func removeProviderStatusItem(for provider: UsageProvider) {
-        self.removeProviderStatusItem(for: provider.instanceID)
     }
 
     private func removeProviderStatusItem(for instanceID: ProviderInstanceID) {

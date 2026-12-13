@@ -96,4 +96,48 @@ struct AlibabaTokenPlanCLISubprocessTests {
             try await task.value
         }
     }
+
+    @Test
+    func `Bailian session errors give only Personal users the matching regional login command`() async throws {
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("alibaba-token-plan-auth-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let binary = directory.appendingPathComponent("bl")
+        func failure(_ region: AlibabaTokenPlanAPIRegion, _ stderr: String) async throws -> String {
+            let script = """
+            #!/bin/sh
+            /bin/cat <<'EOF' >&2
+            \(stderr)
+            EOF
+            exit 3
+            """
+            try Data(script.utf8).write(to: binary)
+            try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: binary.path)
+            do {
+                _ = try await AlibabaTokenPlanCLIUsageFetcher.fetch(
+                    region: region,
+                    environment: ["PATH": directory.path])
+                Issue.record("Expected the fake Bailian command to fail")
+                return ""
+            } catch let error as AlibabaTokenPlanCLIUsageError {
+                return error.localizedDescription
+            }
+        }
+
+        let expired = #"{"error":{"code":3,"message":"Console session is not logged in or has expired.","#
+            + #""hint":"Run 'bl auth login --oauth' to sign in or refresh your console session."}}"#
+        let legacy = #"{"error":{"code":3,"message":"No console access token found.","#
+            + #""hint":"Run `bl auth login --console`."}}"#
+        let unrelated = #"{"error":{"code":1,"message":"Token Plan subscription has expired."}}"#
+        let generic = AlibabaTokenPlanCLIUsageError.commandFailed.localizedDescription
+        #expect(try await failure(.chinaMainlandPersonal, expired).contains("'bl auth login --oauth'"))
+        #expect(try await failure(.internationalPersonal, expired)
+            .contains("'bl auth login --oauth --console-site international'"))
+        #expect(try await failure(.internationalPersonal, legacy)
+            .contains("'bl auth login --console --console-site international'"))
+        #expect(try await failure(.chinaMainland, expired) == generic)
+        #expect(try await failure(.international, expired) == generic)
+        #expect(try await failure(.chinaMainlandPersonal, unrelated) == generic)
+    }
 }

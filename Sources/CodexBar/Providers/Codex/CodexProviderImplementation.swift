@@ -16,7 +16,6 @@ struct CodexProviderImplementation: ProviderImplementation {
     @MainActor
     func settingsSnapshot(context: ProviderSettingsSnapshotContext) -> ProviderSettingsSnapshotContribution? {
         .codex(context.settings.codexSettingsSnapshot(
-            tokenOverride: context.tokenOverride,
             activeSourceOverride: context.codexActiveSourceOverride))
     }
 
@@ -39,12 +38,7 @@ struct CodexProviderImplementation: ProviderImplementation {
 
     @MainActor
     func sourceMode(context: ProviderSourceModeContext) -> ProviderSourceMode {
-        switch context.settings.codexUsageDataSource {
-        case .auto: .auto
-        case .pat: .api
-        case .oauth: .oauth
-        case .cli: .cli
-        }
+        context.settings.codexUsageDataSource.providerSourceMode
     }
 
     func makeRuntime() -> (any ProviderRuntime)? {
@@ -265,7 +259,7 @@ struct CodexProviderImplementation: ProviderImplementation {
         hidePersonalInfo: Bool,
         isInteractionBlocked: Bool) -> [MenuDescriptor.SubmenuItem]
     {
-        let ordinals = CodexAccountSwitcherLabeling.ordinals(for: projection.visibleAccounts)
+        let ordinals = hidePersonalInfo ? CodexAccountSwitcherLabeling.ordinals(for: projection.visibleAccounts) : [:]
         let submenuItems = projection.visibleAccounts.map { account in
             let isChecked = account.id == projection.liveVisibleAccountID
             let isEnabled = !isInteractionBlocked &&
@@ -279,7 +273,7 @@ struct CodexProviderImplementation: ProviderImplementation {
                 isEnabled: isEnabled,
                 isChecked: isChecked)
         }
-        guard submenuItems.count > 1 || submenuItems.contains(where: { $0.isEnabled && $0.action != nil }) else {
+        guard submenuItems.count > 1 || submenuItems.contains(where: \.isEnabled) else {
             return []
         }
         return submenuItems

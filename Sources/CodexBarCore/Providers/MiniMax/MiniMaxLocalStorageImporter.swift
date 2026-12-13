@@ -1,5 +1,6 @@
 import Foundation
 #if os(macOS)
+import CoreFoundation
 import SweetCookieKit
 #endif
 
@@ -437,11 +438,8 @@ enum MiniMaxLocalStorageImporter {
     }
 
     static func extractGroupID(from value: String) -> String? {
-        if let data = value.data(using: .utf8),
-           let json = try? JSONSerialization.jsonObject(with: data, options: []),
-           let match = self.extractGroupID(from: json)
-        {
-            return match
+        if let json = try? JSONSerialization.jsonObject(with: Data(value.utf8)) {
+            return self.extractGroupID(from: json)
         }
 
         let markers = [
@@ -459,18 +457,16 @@ enum MiniMaxLocalStorageImporter {
         return nil
     }
 
+    private static let groupIDKeys = ["GroupID", "group_id", "groupId", "groupID"]
+
     private static func extractGroupID(from value: Any) -> String? {
         switch value {
         case let dict as [String: Any]:
-            for (key, child) in dict {
-                if key.lowercased().contains("group"),
-                   let match = self.stringID(from: child)
-                {
-                    return match
-                }
-                if let nested = self.extractGroupID(from: child) {
-                    return nested
-                }
+            for key in self.groupIDKeys {
+                if let match = self.stringID(from: dict[key]) { return match }
+            }
+            for child in dict.values {
+                if let nested = self.extractGroupID(from: child) { return nested }
             }
         case let array as [Any]:
             for child in array {
@@ -487,28 +483,9 @@ enum MiniMaxLocalStorageImporter {
     static func groupID(fromJWT token: String) -> String? {
         guard token.contains("."), let claims = self.decodeJWTClaims(token) else { return nil }
 
-        let directKeys = [
-            "group_id",
-            "groupId",
-            "groupID",
-            "gid",
-            "tenant_id",
-            "tenantId",
-            "org_id",
-            "orgId",
-        ]
-        for key in directKeys {
-            if let match = self.stringID(from: claims[key]) {
-                return match
-            }
+        for key in self.groupIDKeys + ["gid", "tenant_id", "tenantId", "org_id", "orgId"] {
+            if let match = self.stringID(from: claims[key]) { return match }
         }
-
-        for (key, value) in claims where key.lowercased().contains("group") {
-            if let match = self.stringID(from: value) {
-                return match
-            }
-        }
-
         return nil
     }
 
@@ -535,17 +512,10 @@ enum MiniMaxLocalStorageImporter {
 
     private static func stringID(from value: Any?) -> String? {
         switch value {
-        case let number as Int:
-            return String(number)
-        case let number as Int64:
-            return String(number)
         case let number as NSNumber:
-            return String(number.intValue)
+            return CFGetTypeID(number) == CFBooleanGetTypeID() ? nil : number.stringValue
         case let text as String:
             let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-            if let match = self.longestDigitSequence(in: trimmed) {
-                return match
-            }
             return trimmed.isEmpty ? nil : trimmed
         default:
             return nil

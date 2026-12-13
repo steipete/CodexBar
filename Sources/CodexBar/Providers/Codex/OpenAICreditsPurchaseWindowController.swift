@@ -389,7 +389,7 @@ final class OpenAICreditsPurchaseWindowController: NSWindowController, WKNavigat
             self.logger.error("Buy credits blocked: scoped account email unavailable")
             return
         }
-        let normalizedEmail = Self.normalizeEmail(accountEmail)
+        let normalizedEmail = CodexIdentityResolver.normalizeEmail(accountEmail)
         if self.window == nil || normalizedEmail != self.accountEmail || cacheScope != self.cacheScope {
             self.accountEmail = normalizedEmail
             self.cacheScope = cacheScope
@@ -511,13 +511,8 @@ final class OpenAICreditsPurchaseWindowController: NSWindowController, WKNavigat
         self.logger.debug("Auto-buy log", metadata: ["payload": payload])
     }
 
-    private static func normalizeEmail(_ email: String?) -> String? {
-        guard let raw = email?.trimmingCharacters(in: .whitespacesAndNewlines), !raw.isEmpty else { return nil }
-        return raw.lowercased()
-    }
-
     static func canOpenPurchaseWindow(accountEmail: String?, cacheScope: CookieHeaderCache.Scope?) -> Bool {
-        cacheScope == nil || self.normalizeEmail(accountEmail) != nil
+        cacheScope == nil || CodexIdentityResolver.normalizeEmail(accountEmail) != nil
     }
 
     private static func defaultFrame() -> NSRect {

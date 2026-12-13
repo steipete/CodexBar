@@ -123,5 +123,6 @@ enum ProviderImplementationManifest {
         PluginAPIKeyProviderImplementation(spec: MorseProviderDescriptor.spec),
         PluginAPIKeyProviderImplementation(spec: MeshyProviderDescriptor.spec),
         HiggsfieldProviderImplementation(),
+        GoogleAIUltraProviderImplementation(),
     ]
 }

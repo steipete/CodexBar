@@ -10,9 +10,7 @@ struct MenuBarLayoutResetText: Hashable {
         let fallback = metadata?.usesDetailBackedWindow == true && metadata?.balanceOnly != true ? nil : window?
             .resetDescription
         self.value = window?.resetsAt.map { date in
-            absolute
-                ? UsageFormatter.resetDescription(from: date, now: now)
-                : UsageFormatter.resetCountdownDescription(from: date, now: now)
+            MenuBarDisplayText.formattedTime(date, style: absolute ? .absolute : .countdown, now: now)
         } ?? fallback
     }
 }
