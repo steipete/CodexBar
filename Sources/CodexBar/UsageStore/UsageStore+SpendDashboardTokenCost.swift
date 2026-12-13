@@ -70,12 +70,7 @@ extension UsageStore {
 
     func refreshSpendDashboardTokenUsageNow(for provider: UsageProvider, force: Bool) async {
         guard Self.usesSpendDashboardIndependentTokenSnapshot(provider) else { return }
-        guard self.settings.isCostUsageEffectivelyEnabled(for: provider) else {
-            self.clearSpendDashboardTokenSnapshot(for: provider)
-            return
-        }
-
-        guard self.isEnabled(provider) else {
+        guard self.settings.isCostUsageEffectivelyEnabled(for: provider), self.isEnabled(provider) else {
             self.clearSpendDashboardTokenSnapshot(for: provider)
             return
         }
@@ -86,9 +81,8 @@ extension UsageStore {
             return
         }
 
-        guard await self.refreshPiHistoryScope(for: provider) else { return }
-
-        guard !self.spendDashboardTokenRefreshInFlight.contains(provider.instanceID) else { return }
+        guard await self.refreshPiHistoryScope(for: provider),
+              !self.spendDashboardTokenRefreshInFlight.contains(provider.instanceID) else { return }
 
         let now = Date()
         let historyDays = SpendDashboardSource.scanDays
@@ -155,7 +149,7 @@ extension UsageStore {
                 return
             }
             let hasUsage = !snapshot.daily.isEmpty || snapshot.meteredCostUSD != nil || snapshot.cursorGrokBot != nil
-            guard hasUsage || snapshot.historyCoverageIsEstablished else {
+            guard hasUsage || snapshot.historyCoverageIsEstablished || snapshot.hasSettledMissingParentGap else {
                 throw TokenSnapshotError.historyUnavailable
             }
             // Provider-specific by design: partial Antigravity scans cannot replace this scope's complete history.
