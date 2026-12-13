@@ -17,30 +17,6 @@ extension OpenCodeGoUsageFetcher {
         return url
     }
 
-    static func fetchOptionalZenBalance(
-        workspaceID: String,
-        cookieHeader: String,
-        timeout: TimeInterval,
-        session: URLSession) async throws -> Double?
-    {
-        do {
-            let balance = try await self.fetchZenBalance(
-                workspaceID: workspaceID,
-                cookieHeader: cookieHeader,
-                timeout: timeout,
-                session: session)
-            try Task.checkCancellation()
-            return balance
-        } catch is CancellationError {
-            throw CancellationError()
-        } catch {
-            if Task.isCancelled {
-                throw CancellationError()
-            }
-            return nil
-        }
-    }
-
     static func completedOptionalZenBalance(
         from task: Task<Double?, Error>,
         timeout: Duration? = Self.optionalZenBalanceJoinGrace) async throws -> Double?
@@ -68,11 +44,7 @@ extension OpenCodeGoUsageFetcher {
         return max(Duration.zero, remaining)
     }
 
-    static func completedRequiredZenBalance(from task: Task<Double?, Error>) async throws -> Double? {
-        try await self.completedZenBalance(from: task, timeout: nil)
-    }
-
-    private static func completedZenBalance(
+    static func completedZenBalance(
         from task: Task<Double?, Error>,
         timeout: Duration?) async throws -> Double?
     {
@@ -83,63 +55,30 @@ extension OpenCodeGoUsageFetcher {
         }
     }
 
-    static func parseZenBalance(text: String) -> Double? {
-        OpenCodeGoZenBalanceParser.parse(text: text)
-    }
-
-    static func fetchZenBalance(
-        workspaceID: String,
-        cookieHeader: String,
-        timeout: TimeInterval,
-        session: URLSession) async throws -> Double?
-    {
+    static func fetchZenBalance(_ request: ZenBalanceRequest) async throws -> Double? {
         try await OpenCodeLegacyFallback.fetch(
-            cookieHeader: cookieHeader,
+            cookieHeader: request.cookieHeader,
             isUsableLegacyValue: { $0 != nil },
             console: {
                 let text = try await self.fetchConsoleText(
                     url: self.consoleBillingStatusURL,
-                    workspaceID: workspaceID,
-                    cookieHeader: cookieHeader,
-                    timeout: timeout,
-                    session: session)
+                    workspaceID: request.workspaceID,
+                    cookieHeader: request.cookieHeader,
+                    timeout: request.timeout,
+                    session: request.session)
                 return try OpenCodeGoZenBalanceParser.parseConsoleBillingStatus(text: text)
             },
             legacy: {
-                try await self.fetchLegacyZenBalance(
-                    workspaceID: workspaceID,
-                    cookieHeader: cookieHeader,
-                    timeout: timeout,
-                    session: session)
+                let text = try await self.fetchPageText(
+                    url: self.zenDashboardURL(workspaceID: request.workspaceID),
+                    cookieHeader: request.cookieHeader,
+                    timeout: request.timeout,
+                    session: request.session)
+                if let balance = OpenCodeGoZenBalanceParser.parse(text: text) {
+                    return balance
+                }
+                let billingText = try await self.fetchZenBillingText(request)
+                return OpenCodeGoZenBalanceParser.parseBillingServerResponse(text: billingText)
             })
-    }
-
-    private static func fetchLegacyZenBalance(
-        workspaceID: String,
-        cookieHeader: String,
-        timeout: TimeInterval,
-        session: URLSession) async throws -> Double?
-    {
-        let text = try await self.fetchPageText(
-            url: self.zenDashboardURL(workspaceID: workspaceID),
-            cookieHeader: cookieHeader,
-            timeout: timeout,
-            session: session)
-        if self.looksSignedOut(text: text) {
-            throw OpenCodeGoUsageError.invalidCredentials
-        }
-        if let balance = self.parseZenBalance(text: text) {
-            return balance
-        }
-
-        let billingText = try await self.fetchZenBillingText(
-            workspaceID: workspaceID,
-            cookieHeader: cookieHeader,
-            timeout: timeout,
-            session: session)
-        if self.looksSignedOut(text: billingText) {
-            throw OpenCodeGoUsageError.invalidCredentials
-        }
-        return OpenCodeGoZenBalanceParser.parseBillingServerResponse(text: billingText)
     }
 }
