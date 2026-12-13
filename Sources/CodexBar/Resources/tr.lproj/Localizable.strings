@@ -2667,8 +2667,6 @@
 "Show Google AI Ultra usage" = "Google AI Ultra kullanımını göster";
 "Monthly allowance" = "Aylık kota";
 "Google AI Ultra cost summary is not available." = "Google AI Ultra maliyet özeti kullanılamıyor.";
-"Run the command in Terminal to update the monthly allowance from Hermes Agent." = "Hermes Agent üzerinden aylık kotayı güncellemek için komutu Terminal’de çalıştırın.";
-"Open Google's guide" = "Google kılavuzunu aç";
 "cache_savings_title" = "API liste fiyatlarıyla önbellek tasarrufu";
 "cache_savings_help" = "Aynı istemlerin API liste fiyatlarıyla normal girdi olarak ücretlendirilme tahmini; abonelik ücretlerinden ayrıdır. Bilinmeyen önbellek yazma süreleri için bir saatlik tarife kullanılır. Fiyatı veya API fiyatı olmayan istekler hariç tutulur.";
 "cache_savings_ratio" = "Tasarruf / aynı isteklerin API maliyeti: %@×.";

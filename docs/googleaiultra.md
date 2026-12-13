@@ -1,12 +1,11 @@
 ---
-summary: "Show the shared monthly Google AI Ultra allowance from a Hermes Agent CLI export."
+summary: "Show the shared monthly Google AI Ultra coding-agent allowance using the Hermes Agent CLI."
 provider_id: googleaiultra
 provider_name: Google AI Ultra
-provider_auth: local
-provider_source: Shared monthly coding-agent allowance and reset from a local Hermes Agent usage report.
-plugin_scope: Both engines read the monthly window from a user-exported Hermes CLI report with no network access.
+provider_auth: cli
+provider_source: Shared monthly coding-agent allowance and reset from the signed-in Hermes Agent CLI.
 read_when:
-  - Setting up or updating the Google AI Ultra allowance
+  - Setting up or troubleshooting Google AI Ultra
   - Distinguishing the shared coding-agent allowance from Gemini or Antigravity limits
 ---
 
@@ -17,34 +16,35 @@ subscribers a monthly allowance shared across participating coding agents and mo
 through January 9, 2027. [Gemini](gemini.md), [Antigravity](antigravity.md) and
 [Google Developer Program](googledeveloper.md) measure separate limits.
 
-## Export usage from Hermes Agent
+## Setup
 
-1. Sign in to Google AI Ultra in [Hermes Agent](https://hermesagent.com/docs/guides/google-gemini).
-   Use a Hermes version with account usage support and the
+1. Install [Hermes Agent](https://hermesagent.com/docs/guides/google-gemini) with the
    [official Google plugin](https://github.com/NousResearch/hermes-official-plugins/blob/b39209a8450d8c67adcc25a6f988574574681da1/google/usage.py)
-   (version 1.1.0 includes this support).
-2. Enable **Google AI Ultra** in CodexBar. Under **Settings → Providers → Google AI Ultra**, choose
-   **Copy update command** and run it in your terminal. You can also run the following in Bash or Zsh.
+   and sign in to Google AI Ultra in Hermes. Plugin version 1.1.0 supports account usage.
+2. On macOS, check the command below in Terminal before enabling the provider. The
+   [Hermes Google plugin](https://github.com/NousResearch/hermes-official-plugins/blob/b39209a8450d8c67adcc25a6f988574574681da1/google/account_store.py#L426-L440)
+   can request Keychain access, including during a background refresh. Resolve any access prompts in Hermes.
+3. Enable **Google AI Ultra** in CodexBar under **Settings → Providers**.
+
+On refresh CodexBar runs the [Hermes usage command](https://hermesagent.com/docs/reference/cli-commands#hermes-usage)
+with the active Hermes profile:
 
 ```sh
-(umask 077 && mkdir -p "$HOME/.codexbar" && cd "$HOME/.codexbar" &&
-  tmp=$(mktemp googleaiultra.XXXXXXXX) && trap 'rm -f "$tmp"' EXIT &&
-  hermes usage --provider google-ai-ultra --json > "$tmp" && mv -f "$tmp" googleaiultra.json)
+hermes usage --provider google-ai-ultra --json
 ```
 
-3. Refresh CodexBar or run `codexbar usage --provider googleaiultra --json`. The aliases `google-ai-ultra` and
-   `ai-ultra` also work. Repeat the export for each new reading.
+Hermes handles authorization, token renewal and the quota request. CodexBar never reads Hermes credentials,
+runs authentication commands or connects to Google for usage. It runs the CLI with closed stdin, a private
+working directory, a 90-second timeout and a 1 MiB output limit. Overlapping refreshes share one run.
+Background requests follow the normal CodexBar refresh interval. A manual refresh can request a new reading sooner.
 
-The [Hermes usage command](https://hermesagent.com/docs/reference/cli-commands#hermes-usage)
-runs under your selected Hermes profile. If it reports no usage endpoint, update Hermes and its official
-Google plugin. If the report says usage is unavailable, check the sign-in and plan in Hermes and export again.
+## What the card shows
 
-## What CodexBar reads
+CodexBar displays the **Monthly allowance** window and optional reset. It uses Hermes's `used_percent`
+and `fetched_at` timestamp. The JSON report supplies no verified account identity or per-model breakdown.
+Missing, expired or malformed reports never count as zero usage.
 
-CodexBar reads only `~/.codexbar/googleaiultra.json` under `HOME`. Refreshing rereads the last export and
-keeps its `fetched_at` timestamp. CodexBar never starts Hermes, reads its credentials, or sends a quota request.
-Remove the export when switching accounts. The report contains no verified account identity or model shares.
-
-The bundled plugin accepts the Google provider's **Monthly allowance** window. Hermes already reports
-`used_percent`. An absent `resets_at` leaves the reset unknown. Once a reported reset passes, export a new
-reading. An unavailable or invalid report never counts as zero usage.
+If usage is unavailable, run the command above in a terminal to check the active profile. If Hermes reports
+no usage endpoint, update Hermes and its Google plugin. If signed out, sign back in through Hermes.
+To check what CodexBar sees, run `codexbar usage --provider googleaiultra --json`. The aliases
+`google-ai-ultra` and `ai-ultra` also work.

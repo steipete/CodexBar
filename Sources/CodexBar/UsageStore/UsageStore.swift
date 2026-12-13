@@ -360,6 +360,7 @@ final class UsageStore {
     @ObservationIgnored var providerSpecs: [UsageProvider: ProviderSpec] = [:]
     @ObservationIgnored let providerMetadata: [UsageProvider: ProviderMetadata]
     @ObservationIgnored var providerRuntimes: [ProviderInstanceID: any ProviderRuntime] = [:]
+    @ObservationIgnored var hermesUsageStartedAt: ContinuousClock.Instant?
     @ObservationIgnored var providerRefreshCoordinator = ProviderRefreshCoordinator<ProviderInstanceID>()
     @ObservationIgnored var providerRefreshPublicationContexts:
         [ProviderInstanceID: ProviderRefreshPublicationContext] = [:]

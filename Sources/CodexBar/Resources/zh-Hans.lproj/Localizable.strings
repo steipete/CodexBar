@@ -2654,8 +2654,6 @@
 "Show Google AI Ultra usage" = "显示 Google AI Ultra 用量";
 "Monthly allowance" = "每月额度";
 "Google AI Ultra cost summary is not available." = "Google AI Ultra 成本摘要不可用。";
-"Run the command in Terminal to update the monthly allowance from Hermes Agent." = "在终端中运行命令，从 Hermes Agent 更新每月额度。";
-"Open Google's guide" = "打开 Google 的指南";
 "cache_savings_title" = "按 API 标价估算的缓存节省";
 "cache_savings_help" = "估算相同提示词作为普通输入按 API 标价计费的差额，与订阅费用分开。缓存写入时长未知时使用一小时费率。未定价或不适用 API 价格的请求不计入。";
 "cache_savings_ratio" = "节省额 / 同批请求的 API 估算费用：%@ 倍。";

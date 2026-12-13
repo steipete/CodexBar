@@ -1,85 +1,150 @@
-#if canImport(Darwin)
-import Darwin
-#elseif canImport(Glibc)
-import Glibc
-#elseif canImport(Musl)
-import Musl
-#endif
 import Foundation
 
 public enum GoogleAIUltraProviderDescriptor {
-    public static let guideURL = "https://aistudio.google.com/docs/google-ai-plan-in-other-apps"
-    public static let exportCommand = """
-    (umask 077 && mkdir -p "$HOME/.codexbar" && cd "$HOME/.codexbar" && \
-    tmp=$(mktemp googleaiultra.XXXXXXXX) && trap 'rm -f "$tmp"' EXIT && \
-    hermes usage --provider google-ai-ultra --json > "$tmp" && mv -f "$tmp" googleaiultra.json)
-    """
-
-    public static let descriptor = Self.spec.makeDescriptor(
+    public static let descriptor = ProviderDescriptor(
+        id: .googleaiultra,
+        menuBarMetrics: ProviderMenuBarMetricCapabilities(supported: [.automatic, .primary]),
+        metadata: ProviderMetadata(
+            id: .googleaiultra,
+            displayName: "Google AI Ultra",
+            shortDisplayName: "AI Ultra",
+            sessionLabel: "Monthly allowance",
+            weeklyLabel: "Monthly allowance",
+            opusLabel: nil,
+            supportsOpus: false,
+            supportsCredits: false,
+            creditsHint: "",
+            toggleTitle: "Show Google AI Ultra usage",
+            cliName: "googleaiultra",
+            defaultEnabled: false,
+            widgetSelectable: false,
+            burnDownWidgetSelectable: false,
+            dashboardURL: "https://aistudio.google.com/docs/google-ai-plan-in-other-apps",
+            statusPageURL: nil,
+            statusLinkURL: nil),
+        branding: ProviderBranding(
+            iconStyle: .init(provider: .googleaiultra),
+            iconResourceName: "ProviderIcon-googleaiultra",
+            color: ProviderColor(hex: 0x4285F4),
+            confettiPalette: [.init(hex: 0x4285F4), .init(hex: 0xEA4335), .init(hex: 0xFBBC04)]),
+        tokenCost: ProviderTokenCostConfig(
+            supportsTokenCost: false,
+            noDataMessage: { "Google AI Ultra cost summary is not available." }),
+        history: .unavailable,
         fetchPlan: ProviderFetchPlan(
             sourceModes: [.auto, .cli],
-            pipeline: ProviderFetchPipeline(resolveStrategies: { _ in [HermesReport()] })))
+            pipeline: ProviderFetchPipeline(resolveStrategies: { _ in [GoogleAIUltraCLIFetchStrategy()] })),
+        cli: ProviderCLIConfig(name: "googleaiultra", aliases: ["google-ai-ultra", "ai-ultra"], versionDetector: nil))
+}
 
-    public static let spec = PluginProviderSpec(
-        id: .googleaiultra,
-        displayName: "Google AI Ultra",
-        shortDisplayName: "AI Ultra",
-        sessionLabel: "Monthly allowance",
-        weeklyLabel: "Monthly allowance",
-        dashboardURL: Self.guideURL,
-        color: ProviderColor(hex: 0x4285F4),
-        confetti: [0x4285F4, 0xEA4335, 0xFBBC04],
-        noDataMessage: "Google AI Ultra cost summary is not available.",
-        history: .unavailable,
-        burnDownWidgetSelectable: false,
-        menuBarMetrics: ProviderMenuBarMetricCapabilities(supported: [.automatic, .primary]),
-        aliases: ["google-ai-ultra", "ai-ultra"])
+struct GoogleAIUltraCLIFetchStrategy: ProviderFetchStrategy {
+    let id = "googleaiultra.cli"
+    let kind = ProviderFetchKind.cli
 
-    /// Even a usage query can open Hermes's credential vault. Only consume the user's explicit export.
-    private struct HermesReport: ProviderFetchStrategy {
-        let id = "googleaiultra.cli"
-        let kind = ProviderFetchKind.cli
-
-        func fetch(_ context: ProviderFetchContext) async throws -> ProviderFetchResult {
-            let home = SettingsValue.cleaned(context.env["HOME"]).map { URL(fileURLWithPath: $0) }
-                ?? FileManager.default.homeDirectoryForCurrentUser
-            let url = home.appendingPathComponent(".codexbar/googleaiultra.json")
-            let isolated = ProcessInfo.processInfo.environment[ProviderSessionStoreFile.isolationEnvironmentKey] == "1"
-            guard !(isolated || TestProcessSafety.isRunning) ||
-                home.standardizedFileURL.path != FileManager.default.homeDirectoryForCurrentUser.path,
-                let data = Self.read(url)
-            else {
+    func fetch(_ context: ProviderFetchContext) async throws -> ProviderFetchResult {
+        let data: Data
+        do {
+            data = try await CLIUsageCommand.run(
+                binary: Self.hermes(in: context.env),
+                arguments: ["usage", "--provider", "google-ai-ultra", "--json"],
+                environment: context.env,
+                label: "hermes-usage")
+        } catch let error as SubprocessRunnerError {
+            switch error {
+            case .binaryNotFound:
                 throw ProviderFetchClassifiedError(
-                    kind: .providerUnavailable,
-                    message: "Save the output of `hermes usage --provider google-ai-ultra --json` "
-                        + "to ~/.codexbar/googleaiultra.json.")
+                    kind: .providerUnavailable, message: "Hermes CLI not found. Install Hermes Agent and sign in.")
+            case let .nonZeroExit(_, stderr) where CLIUsageCommand.requiresSignIn(stderr):
+                throw Self.signedOut
+            case .timedOut:
+                throw ProviderFetchClassifiedError(kind: .providerUnavailable, message: "Hermes usage timed out.")
+            case .outputTooLarge:
+                throw Self.invalid
+            case .launchFailed, .nonZeroExit:
+                throw Self.unavailable
             }
-            // Re-reading an export must never advance the observation time.
-            guard let json = String(bytes: data, encoding: .utf8),
-                  let report = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-                  let capturedAt = ISO8601DateParser.parse(report["fetched_at"] as? String),
-                  capturedAt <= Date()
-            else {
-                throw ProviderFetchClassifiedError(kind: .parseFailure, message: "Invalid Hermes usage report.")
-            }
-            let runtime = try ProviderPluginRuntime(bundledPlugin: "googleaiultra")
-            guard runtime.manifest.id == UsageProvider.googleaiultra.instanceID else {
-                throw ProviderPluginError.invalidManifest("Unexpected Google AI Ultra plugin identifier")
-            }
-            let usage = try await runtime.fetchUsage(
-                settings: ["REPORT": json], now: capturedAt)
-            return self.makeResult(usage: usage, sourceLabel: "Hermes CLI", observedAt: capturedAt)
+        }
+        let usage = try Self.parse(data)
+        return self.makeResult(usage: usage, sourceLabel: "Hermes CLI", observedAt: usage.updatedAt)
+    }
+
+    private static func hermes(in environment: [String: String]) -> String? {
+        let home = environment["HOME"] ?? NSHomeDirectory()
+        if TestProcessSafety.isRunning || environment[ProviderSessionStoreFile.isolationEnvironmentKey] == "1" {
+            // Tests must never discover an installed Hermes through the ambient login shell.
+            guard home != NSHomeDirectory(), home.hasPrefix("/"), home != "/" else { return nil }
+            let paths = (environment["PATH"] ?? "").split(separator: ":").map(String.init)
+            return BinaryLocator.find(
+                "hermes",
+                in: paths.filter { $0 == home || $0.hasPrefix(home + "/") },
+                fileManager: .default)
+        }
+        return BinaryLocator.resolveBinary(
+            name: "hermes",
+            overrideKey: "HERMES_CLI_PATH",
+            env: environment,
+            loginPATH: LoginShellPathCache.shared.current,
+            commandV: ShellCommandLocator.commandV,
+            aliasResolver: ShellCommandLocator.resolveAlias,
+            wellKnownPaths: ["\(home)/.local/bin/hermes", "/opt/homebrew/bin/hermes", "/usr/local/bin/hermes"],
+            fileManager: .default,
+            home: home)
+    }
+
+    private static let signedOut = ProviderFetchClassifiedError(
+        kind: .authenticationExpired, message: "Sign in to Google AI Ultra in Hermes Agent, then refresh.")
+    private static let unavailable = ProviderFetchClassifiedError(
+        kind: .providerUnavailable,
+        message: "Hermes usage unavailable. Check your Google AI Ultra sign-in and update the Hermes Google plugin.")
+    private static let invalid = ProviderFetchClassifiedError(
+        kind: .parseFailure, message: "Invalid Hermes usage report.")
+
+    private struct Report: Decodable {
+        struct Window: Decodable {
+            let label: String
+            let usedPercent: Double?
+            let resetsAt: String?
         }
 
-        private static func read(_ url: URL) -> Data? {
-            let fd = open(url.path, O_RDONLY | O_NOFOLLOW | O_CLOEXEC | O_NONBLOCK)
-            guard fd >= 0 else { return nil }
-            let file = FileHandle(fileDescriptor: fd, closeOnDealloc: true)
-            var info = stat()
-            let limit = 65536
-            guard fstat(fd, &info) == 0, info.st_mode & S_IFMT == S_IFREG, info.st_uid == geteuid(),
-                  let data = try? file.read(upToCount: limit + 1), data.count <= limit else { return nil }
-            return data
+        let provider: String?
+        let source: String?
+        let fetchedAt: String?
+        let windows: [Window]?
+        let unavailableReason: String?
+        let error: String?
+    }
+
+    static func parse(_ data: Data, now: Date = Date()) throws -> UsageSnapshot {
+        let decoder = JSONDecoder()
+        decoder.keyDecodingStrategy = .convertFromSnakeCase
+        guard let report = try? decoder.decode(Report.self, from: data) else { throw Self.invalid }
+        if let reason = report.error ?? report.unavailableReason {
+            throw CLIUsageCommand.requiresSignIn(reason) ? Self.signedOut : Self.unavailable
         }
+        guard report.provider == "google-ai-ultra", report.source == "google",
+              let capturedAt = ISO8601DateParser.parse(report.fetchedAt), capturedAt <= now,
+              let monthly = report.windows?.filter({ $0.label == "Monthly allowance" }), monthly.count == 1,
+              let used = monthly[0].usedPercent, (0...100).contains(used)
+        else { throw Self.invalid }
+
+        var reset: Date?
+        var minutes: Int?
+        if let raw = monthly[0].resetsAt {
+            guard let date = ISO8601DateParser.parse(raw) else { throw Self.invalid }
+            guard date > now else { throw Self.unavailable }
+            reset = date
+            var calendar = Calendar(identifier: .gregorian)
+            calendar.timeZone = .gmt
+            if let start = calendar.date(byAdding: .month, value: -1, to: date) {
+                minutes = Int(date.timeIntervalSince(start) / 60)
+            }
+        }
+        let primary = RateWindow(
+            usedPercent: used,
+            windowMinutes: minutes,
+            resetsAt: reset,
+            resetDescription: nil,
+            title: "Monthly allowance")
+        return UsageSnapshot(primary: primary, secondary: nil, updatedAt: capturedAt, dataConfidence: .exact)
     }
 }

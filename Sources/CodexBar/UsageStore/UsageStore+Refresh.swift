@@ -104,7 +104,9 @@ extension UsageStore {
         // Codex source reconciliation can persist a settings correction. Perform it before
         // capturing the publication revision so the request cannot invalidate itself.
         self.prepareRefreshState(for: provider, allowDisabled: allowDisabled)
-        while coalesceIfRefreshing,
+        // Provider-specific by design: join an active Hermes command before checking its launch interval.
+        let usesHermes = provider == .googleaiultra
+        while coalesceIfRefreshing || usesHermes,
               let existingState = self.providerRefreshCoordinator.coalescingState(for: provider.instanceID)
         {
             switch await self.providerRefreshCoordinator.wait(for: provider.instanceID, state: existingState) {
@@ -118,6 +120,7 @@ extension UsageStore {
             }
         }
 
+        if usesHermes, !self.beginHermesUsageIfDue() { return }
         let request = self.providerRefreshCoordinator.beginReplacingRequest(for: provider.instanceID)
         codexAccountBatch?.generation = request.generation
         self.providerRefreshPublicationContexts[provider.instanceID] = ProviderRefreshPublicationContext(

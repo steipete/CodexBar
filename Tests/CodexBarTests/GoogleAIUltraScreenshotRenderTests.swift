@@ -7,20 +7,13 @@ import Testing
 @MainActor
 struct GoogleAIUltraScreenshotRenderTests {
     @Test
-    func `Google AI Ultra allowance renders as one monthly window`() async throws {
+    func `Google AI Ultra allowance renders as one monthly window`() throws {
         let now = Date(timeIntervalSince1970: 1_797_000_000) // 2026-12-11T14:40:00Z
         let report = #"""
-        {"provider":"google-ai-ultra","source":"google","unavailable_reason":null,
+        {"provider":"google-ai-ultra","source":"google","fetched_at":"2026-12-11T14:40:00+00:00",
          "windows":[{"label":"Monthly allowance","used_percent":37.6,"resets_at":"2027-01-01T08:00:00+00:00"}]}
         """#
-        // The plugin rejects an expired report, so the script sees the same fixed clock as the card.
-        let bundle = try #require(CodexBarCoreResources.bundle)
-        let url = try #require(bundle.url(forResource: "googleaiultra", withExtension: "js"))
-        let source = try String(contentsOf: url, encoding: .utf8)
-        let runtime = try ProviderPluginRuntime(
-            source: "Date.now = () => \(now.timeIntervalSince1970 * 1000);\n" + source,
-            engine: .quickJS)
-        let snapshot = try await runtime.fetchUsage(settings: ["REPORT": report], now: now)
+        let snapshot = try GoogleAIUltraCLIFetchStrategy.parse(Data(report.utf8), now: now)
         let model = try UsageMenuCardView.Model.make(.init(
             provider: .googleaiultra,
             metadata: #require(ProviderDefaults.metadata[.googleaiultra]),
@@ -58,6 +51,6 @@ struct GoogleAIUltraScreenshotRenderTests {
         let png = try #require(MenuLayoutScreenshotRenderTests.pngDataWithWindow(hosting: hosting))
         let directory = URL(fileURLWithPath: path, isDirectory: true)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        try png.write(to: directory.appendingPathComponent("googleaiultra-menu-after.png"))
+        try png.write(to: directory.appendingPathComponent("googleaiultra-menu-cli.png"))
     }
 }

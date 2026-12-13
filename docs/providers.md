@@ -201,7 +201,7 @@ Additional providers, generated from each provider's documentation:
 | [Morse](morse.md) | API key for the account's credit balance, or a limited key's remaining spend and limit. |
 | [Meshy](meshy.md) | API key for available account or shared team credits from the official balance endpoint. |
 | [Higgsfield](higgsfield.md) | Higgsfield CLI session for the selected workspace’s remaining credits and plan. |
-| [Google AI Ultra](googleaiultra.md) | Shared monthly coding-agent allowance and reset from a local Hermes Agent usage report. |
+| [Google AI Ultra](googleaiultra.md) | Shared monthly coding-agent allowance and reset from the signed-in Hermes Agent CLI. |
 
 <!-- End generated provider additions -->
 

@@ -2664,8 +2664,6 @@
 "Show Google AI Ultra usage" = "Google AI Ultra の使用状況を表示";
 "Monthly allowance" = "月間利用枠";
 "Google AI Ultra cost summary is not available." = "Google AI Ultra のコスト概要は利用できません。";
-"Run the command in Terminal to update the monthly allowance from Hermes Agent." = "ターミナルでコマンドを実行して、Hermes Agent から月間利用枠を更新します。";
-"Open Google's guide" = "Google のガイドを開く";
 "cache_savings_title" = "API定価でのキャッシュ節約額";
 "cache_savings_help" = "同じプロンプトを通常入力としてAPI定価で課金した場合の推定で、サブスクリプション料金とは別です。保存期間が不明なキャッシュ書き込みには1時間の料金を適用します。価格不明またはAPI価格の対象外のリクエストは除外します。";
 "cache_savings_ratio" = "節約額 / 同じリクエストのAPI推定費用：%@倍。";
