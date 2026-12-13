@@ -6,7 +6,7 @@ import Testing
 @testable import CodexBar
 @testable import CodexBarCore
 
-@Suite(.serialized)
+@Suite(.serialized, UserPluginRegistryFixtures())
 @MainActor
 struct UserPluginRefreshTests {
     @Test
@@ -510,7 +510,6 @@ struct UserPluginRefreshTests {
 
         func remove() {
             try? FileManager.default.removeItem(at: self.root)
-            UserProviderPluginRegistry.refresh(loader: self.loader)
         }
     }
 

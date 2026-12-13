@@ -64,7 +64,7 @@ public enum MiMoProviderDescriptor {
                 debugLogUnavailableMessage: "Xiaomi MiMo debug log not yet implemented",
                 usesDetailBackedWindow: true,
                 browserCookieOrder: ProviderBrowserCookieDefaults.defaultImportOrder,
-                dashboardURL: "https://platform.xiaomimimo.com/#/console/balance",
+                dashboardURL: "https://mimo.mi.com/platform/console/balance",
                 statusPageURL: nil),
             branding: ProviderBranding(
                 iconStyle: .init(provider: .mimo),

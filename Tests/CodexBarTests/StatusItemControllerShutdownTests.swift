@@ -4,6 +4,49 @@ import Testing
 @testable import CodexBar
 
 @MainActor
+@Suite(.serialized, CodexCredentialFixtures())
+struct CodexOverviewRefreshScopeTests {
+    @Test
+    func `overview refresh scope follows displayed providers even without credentials`() {
+        let fixture = CodexAccountScopedRefreshTests()
+        let settings = fixture.makeSettingsStore(suite: "CodexOverviewRefreshScopeTests")
+        settings.statusChecksEnabled = false
+        settings.costUsageEnabled = false
+        settings.openAIWebAccessEnabled = false
+        settings.mergeIcons = true
+        settings.mergedOverviewAllAccounts = true
+        enableTestProviders([.codex, .ibmbob], settings: settings)
+        let store = fixture.makeUsageStore(settings: settings)
+        store._test_providerRefreshOverride = { _ in }
+        let controller = StatusItemController(
+            store: store,
+            settings: settings,
+            account: AccountInfo(email: nil, plan: nil),
+            updater: DisabledUpdaterController(),
+            preferencesSelection: PreferencesSelection(),
+            statusBar: RecordingStatusBar(),
+            menuCardRenderingEnabled: false,
+            menuRefreshEnabled: false,
+            observeProviderConfigNotifications: false)
+        defer { controller.prepareForAppShutdown() }
+
+        #expect(!store.isEnabled(.ibmbob))
+        #expect(controller.includesOverviewTab(enabledProviders: store.enabledFirstPartyProvidersForDisplay()))
+        #expect(controller.shouldRefreshCodexOverviewAccounts(isGlobalRefresh: true))
+        #expect(!controller.shouldRefreshCodexOverviewAccounts(isGlobalRefresh: false))
+        let providers = store.enabledProvidersForDisplay()
+        settings.setMergedOverviewProviderSelection(provider: .codex, isSelected: false, activeProviders: providers)
+        #expect(!controller.shouldRefreshCodexOverviewAccounts(isGlobalRefresh: true))
+        settings.setMergedOverviewProviderSelection(provider: .codex, isSelected: true, activeProviders: providers)
+        settings.mergeIcons = false
+        #expect(!controller.shouldRefreshCodexOverviewAccounts(isGlobalRefresh: true))
+        settings.mergeIcons = true
+        settings.mergedOverviewAllAccounts = false
+        #expect(!controller.shouldRefreshCodexOverviewAccounts(isGlobalRefresh: true))
+    }
+}
+
+@MainActor
 @Suite(.serialized)
 struct StatusItemControllerShutdownTests {
     @Test(arguments: [false, true])
