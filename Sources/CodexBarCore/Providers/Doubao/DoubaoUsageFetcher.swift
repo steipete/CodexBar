@@ -573,6 +573,7 @@ public struct DoubaoUsageFetcher: Sendable {
         }
 
         var commandEnvironment = environment
+        commandEnvironment["ARKCLI_NO_UPDATE_NOTIFIER"] = "1"
         commandEnvironment["PATH"] = PathBuilder.effectivePATH(
             purposes: [.tty, .nodeTooling],
             env: environment,
@@ -596,10 +597,11 @@ public struct DoubaoUsageFetcher: Sendable {
         } catch SubprocessRunnerError.outputTooLarge {
             throw DoubaoUsageError.arkcliOutputTooLarge
         } catch let SubprocessRunnerError.nonZeroExit(code, stderr) {
-            let message = Self.compactText(stderr)
-            if Self.isArkcliAuthenticationError(message) {
+            let fullMessage = Self.extractArkcliErrorMessage(from: stderr)
+            if Self.isArkcliAuthenticationError(fullMessage) {
                 throw DoubaoUsageError.arkcliAuthenticationRequired
             }
+            let message = Self.compactText(fullMessage)
             throw DoubaoUsageError.arkcliFailed(code, message.isEmpty ? "unknown error" : message)
         } catch is CancellationError {
             throw CancellationError()
@@ -608,6 +610,31 @@ public struct DoubaoUsageFetcher: Sendable {
         } catch {
             throw DoubaoUsageError.networkError("Failed to launch arkcli: \(error.localizedDescription)")
         }
+    }
+
+    private static func extractArkcliErrorMessage(from stderr: String) -> String {
+        let trimmed = stderr.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty,
+              let data = trimmed.data(using: .utf8),
+              let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
+        else {
+            return trimmed
+        }
+        if let error = root["error"] as? [String: Any],
+           let message = error["message"] as? String
+        {
+            let cleaned = message.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !cleaned.isEmpty {
+                return cleaned
+            }
+        }
+        if let message = root["message"] as? String {
+            let cleaned = message.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !cleaned.isEmpty {
+                return cleaned
+            }
+        }
+        return trimmed
     }
 
     private static func isArkcliAuthenticationError(_ message: String) -> Bool {
@@ -619,6 +646,9 @@ public struct DoubaoUsageFetcher: Sendable {
             "login required",
             "please login",
             "please log in",
+            "arkcli auth login",
+            "credentialinvalid",
+            "requires volcengine ark sso sts",
         ].contains(where: normalized.contains)
     }
 

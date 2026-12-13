@@ -842,6 +842,70 @@ struct DoubaoUsageFetcherTests {
     }
 
     @Test
+    func `arkcli broker JSON STS expiration surfaces authentication guidance without truncation`() async throws {
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent("codexbar-arkcli-sts-\(UUID().uuidString)", isDirectory: true)
+        let executable = root.appendingPathComponent("arkcli")
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let jsonStderr = """
+        {
+          "ok": false,
+          "error": {
+            "type": "error",
+            "message": "auto-discover subscriptions: trade.list_subscribe: ark: ListSubscribeTrade: \
+        ark: ListSubscribeTrade requires Volcengine Ark SSO STS, please run 'arkcli auth login volc-sso': \
+        broker ExchangeSTS failed with code \\"CredentialInvalid\\" (HTTP 401)"
+          }
+        }
+        """
+        try """
+        #!/bin/sh
+        cat <<'EOF' >&2
+        \(jsonStderr)
+        EOF
+        exit 1
+        """.write(to: executable, atomically: true, encoding: .utf8)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: executable.path)
+
+        await #expect {
+            _ = try await DoubaoUsageFetcher.fetchCodingPlanUsage(
+                environment: ["ARKCLI_PATH": executable.path])
+        } throws: { error in
+            guard case DoubaoUsageError.arkcliAuthenticationRequired = error else { return false }
+            return error.localizedDescription.contains("arkcli auth login")
+        }
+    }
+
+    @Test
+    func `arkcli nonzero JSON error extracts message and disables update notifier`() async throws {
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent("codexbar-arkcli-json-err-\(UUID().uuidString)", isDirectory: true)
+        let executable = root.appendingPathComponent("arkcli")
+        let envDump = root.appendingPathComponent("env.txt")
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        try """
+        #!/bin/sh
+        printf '%s' "$ARKCLI_NO_UPDATE_NOTIFIER" > '\(envDump.path)'
+        printf '%s\\n' '{"ok":false,"error":{"type":"error","message":"temporary upstream failure"}}' >&2
+        exit 1
+        """.write(to: executable, atomically: true, encoding: .utf8)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: executable.path)
+
+        await #expect {
+            _ = try await DoubaoUsageFetcher.fetchCodingPlanUsage(
+                environment: ["ARKCLI_PATH": executable.path])
+        } throws: { error in
+            guard case let DoubaoUsageError.arkcliFailed(code, message) = error else { return false }
+            return code == 1 && message == "temporary upstream failure"
+        }
+
+        let notifierFlag = try String(contentsOf: envDump, encoding: .utf8)
+        #expect(notifierFlag == "1")
+    }
+
+    @Test
     func `arkcli oversized stdout fails closed before JSON parsing`() async throws {
         let root = FileManager.default.temporaryDirectory
             .appendingPathComponent("codexbar-arkcli-output-\(UUID().uuidString)", isDirectory: true)
