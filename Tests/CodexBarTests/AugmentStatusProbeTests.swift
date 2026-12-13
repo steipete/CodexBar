@@ -107,3 +107,52 @@ final class AugmentStatusProbeTests: XCTestCase {
         XCTAssertEqual(response.creditsLimit, 25)
     }
 }
+
+extension AugmentStatusProbeTests {
+    func test_creditsRemainRequiredAndSubscriptionIsBestEffort() async throws {
+        URLProtocol.registerClass(AugmentFixtureProtocol.self)
+        defer { URLProtocol.unregisterClass(AugmentFixtureProtocol.self) }
+
+        for mode in ["complete", "missing", "denied"] {
+            let url = try XCTUnwrap(URL(string: "https://augment-fixture.invalid/\(mode)"))
+            let probe = AugmentStatusProbe(baseURL: url)
+            do {
+                let snapshot = try await probe.fetch(cookieHeaderOverride: "session=fixture")
+                XCTAssertNotEqual(mode, "denied")
+                XCTAssertEqual(snapshot.toUsageSnapshot().primary?.usedPercent, 40)
+                XCTAssertEqual(snapshot.accountEmail, mode == "complete" ? "test@example.com" : nil)
+                XCTAssertEqual(snapshot.accountPlan, mode == "complete" ? "Pro" : nil)
+                XCTAssertEqual(snapshot.billingCycleEnd != nil, mode == "complete")
+                XCTAssertEqual(snapshot.rawJSON?.contains("Subscription API:"), mode == "complete")
+            } catch let AugmentStatusProbeError.networkError(message) {
+                XCTAssertEqual(mode, "denied")
+                XCTAssertEqual(message, "HTTP 403: denied")
+            }
+        }
+    }
+}
+
+private final class AugmentFixtureProtocol: URLProtocol {
+    override static func canInit(with request: URLRequest) -> Bool {
+        request.url?.host == "augment-fixture.invalid"
+    }
+
+    override static func canonicalRequest(for request: URLRequest) -> URLRequest {
+        request
+    }
+
+    override func startLoading() {
+        let url = self.request.url!
+        let credits = url.lastPathComponent == "credits"
+        let denied = url.path.hasPrefix(credits ? "/denied/" : "/missing/")
+        let json = credits
+            ? #"{"usageUnitsRemaining":15,"usageUnitsConsumedThisBillingCycle":10}"#
+            : #"{"planName":"Pro","email":"test@example.com","billingPeriodEnd":"2026-06-01T08:00:00Z"}"#
+        let response = HTTPURLResponse(url: url, statusCode: denied ? 403 : 200, httpVersion: nil, headerFields: nil)!
+        self.client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+        self.client?.urlProtocol(self, didLoad: Data((denied ? "denied" : json).utf8))
+        self.client?.urlProtocolDidFinishLoading(self)
+    }
+
+    override func stopLoading() {}
+}
