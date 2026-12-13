@@ -159,32 +159,14 @@ struct ProviderQuotaWarningSettingsView: View {
                 let currentMode = self.overrideMode(for: window)
                 guard mode != currentMode else { return }
 
-                switch mode {
-                case .custom:
-                    self.settings.setQuotaWarningOverride(
-                        provider: self.provider,
-                        window: window,
-                        thresholds: self.settings.explicitQuotaWarningThresholds(
-                            provider: self.provider,
-                            window: window),
-                        enabled: true)
-                case .off:
-                    self.settings.setQuotaWarningOverride(
-                        provider: self.provider,
-                        window: window,
-                        thresholds: currentMode == .custom
-                            ? self.settings.explicitQuotaWarningThresholds(
-                                provider: self.provider,
-                                window: window)
-                            : nil,
-                        enabled: false)
-                case .global:
-                    self.settings.setQuotaWarningOverride(
-                        provider: self.provider,
-                        window: window,
-                        thresholds: nil,
-                        enabled: nil)
-                }
+                let keepThresholds = mode == .custom || (mode == .off && currentMode == .custom)
+                self.settings.setQuotaWarningOverride(
+                    provider: self.provider,
+                    window: window,
+                    thresholds: keepThresholds
+                        ? self.settings.explicitQuotaWarningThresholds(provider: self.provider, window: window)
+                        : nil,
+                    enabled: mode == .global ? nil : mode == .custom)
             })
     }
 
@@ -196,8 +178,7 @@ struct ProviderQuotaWarningSettingsView: View {
     }
 
     func shouldCommitThresholdEditorOnDisappear(for window: QuotaWarningWindow) -> Bool {
-        let mode = self.overrideMode(for: window)
-        return mode == .custom || mode == .off
+        self.overrideMode(for: window) != .global
     }
 
     static func thresholdText(_ thresholds: [Int], enabled: Bool) -> String {
@@ -284,7 +265,7 @@ private struct QuotaWarningWindowThresholdRows: View {
 private struct QuotaWarningThresholdField: View {
     private static let defaultFieldWidth: CGFloat = 44
 
-    var accessibilityContext: String = ""
+    let accessibilityContext: String
     var shouldCommitOnDisappear: () -> Bool = { true }
     let thresholds: () -> [Int]
     let setThresholds: ([Int]) -> Void
@@ -299,16 +280,14 @@ private struct QuotaWarningThresholdField: View {
             self.thresholdInput(
                 label: L("quota_warning_warning"),
                 placeholder: "50",
-                text: self.thresholdTextBinding(.upper),
                 field: .upper)
             self.thresholdInput(
                 label: L("quota_warning_critical"),
                 placeholder: "20",
-                text: self.thresholdTextBinding(.lower),
                 field: .lower)
         }
         .fixedSize(horizontal: true, vertical: false)
-        .onAppear { self.updateText(from: self.thresholds()) }
+        .onAppear { self.draft.update(from: self.thresholds()) }
         .onChange(of: self.focusedField) { previous, current in
             if previous != nil, current == nil {
                 self.commit()
@@ -316,7 +295,7 @@ private struct QuotaWarningThresholdField: View {
         }
         .onChange(of: self.thresholds()) { _, value in
             if self.focusedField == nil {
-                self.updateText(from: value)
+                self.draft.update(from: value)
             }
         }
         .onDisappear {
@@ -330,15 +309,15 @@ private struct QuotaWarningThresholdField: View {
     private func thresholdInput(
         label: String,
         placeholder: String,
-        text: Binding<String>,
         field: QuotaWarningThresholdEditorText.Field) -> some View
     {
-        HStack(alignment: .firstTextBaseline, spacing: 5) {
+        let accessibilityLabel = self.accessibilityContext.isEmpty ? label : "\(self.accessibilityContext), \(label)"
+        return HStack(alignment: .firstTextBaseline, spacing: 5) {
             Text(label)
                 .font(self.controlFont)
                 .foregroundStyle(.secondary)
 
-            TextField(label, text: text, prompt: Text(verbatim: placeholder))
+            TextField(label, text: self.thresholdTextBinding(field), prompt: Text(verbatim: placeholder))
                 .labelsHidden()
                 .textFieldStyle(.roundedBorder)
                 .font(self.controlFont)
@@ -349,7 +328,7 @@ private struct QuotaWarningThresholdField: View {
                     self.commit()
                     self.focusedField = nil
                 }
-                .accessibilityLabel(Text(self.accessibilityLabel(for: label)))
+                .accessibilityLabel(Text(accessibilityLabel))
 
             Text(verbatim: "%")
                 .font(self.controlFont)
@@ -366,19 +345,8 @@ private struct QuotaWarningThresholdField: View {
     private func commit() {
         guard let sanitized = self.draft.takeResolvedThresholds() else { return }
         self.setThresholds(sanitized)
-        self.updateText(from: sanitized)
     }
 
-    private func updateText(from thresholds: [Int]) {
-        self.draft.update(from: thresholds)
-    }
-
-    private func accessibilityLabel(for label: String) -> String {
-        guard !self.accessibilityContext.isEmpty else { return label }
-        return "\(self.accessibilityContext), \(label)"
-    }
-
-    @ViewBuilder
     private var focusMonitor: some View {
         #if os(macOS)
         QuotaWarningFocusMonitor(isActive: self.focusedField != nil) {
@@ -460,12 +428,10 @@ private final class QuotaWarningFocusMonitorView: NSView {
     }
 
     private func handle(_ event: NSEvent) {
-        guard self.isActive else { return }
-        guard let window = self.window, event.window === window else { return }
+        guard self.isActive, let window = self.window, event.window === window else { return }
 
         let location = self.convert(event.locationInWindow, from: nil)
-        guard !self.bounds.contains(location) else { return }
-        guard !Self.eventHitsTextInput(event) else { return }
+        guard !self.bounds.contains(location), !Self.eventHitsTextInput(event) else { return }
 
         DispatchQueue.main.async { [weak self] in
             self?.onOutsideClick?()
@@ -557,16 +523,11 @@ enum QuotaWarningThresholdEditorText {
 
     static func resolvedThresholds(upperText: String, lowerText: String) -> [Int] {
         QuotaWarningThresholds.resolved(
-            upper: self.integer(from: upperText),
-            lower: self.integer(from: lowerText))
+            upper: Int(upperText),
+            lower: Int(lowerText))
     }
 
     static func filteredIntegerText(_ text: String) -> String {
         String(text.filter(\.isNumber).prefix(2))
-    }
-
-    private static func integer(from text: String) -> Int? {
-        guard !text.isEmpty else { return nil }
-        return Int(text)
     }
 }

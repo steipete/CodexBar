@@ -54,11 +54,7 @@ struct SettingsRowLabel: View {
 /// at body size, which reads badly for long captions; this pins it leading at footnote
 /// size in secondary color, matching System Settings captions.
 struct SettingsSectionFooter<Content: View>: View {
-    private let content: Content
-
-    init(@ViewBuilder content: () -> Content) {
-        self.content = content()
-    }
+    @ViewBuilder let content: Content
 
     var body: some View {
         self.content
@@ -201,18 +197,15 @@ struct PreferenceToggleRow: View {
 struct SettingsSection<Content: View>: View {
     let title: String?
     let caption: String?
-    let contentSpacing: CGFloat
     private let content: () -> Content
 
     init(
         title: String? = nil,
         caption: String? = nil,
-        contentSpacing: CGFloat = 14,
         @ViewBuilder content: @escaping () -> Content)
     {
         self.title = title
         self.caption = caption
-        self.contentSpacing = contentSpacing
         self.content = content
     }
 
@@ -228,11 +221,18 @@ struct SettingsSection<Content: View>: View {
                     .foregroundStyle(.tertiary)
                     .fixedSize(horizontal: false, vertical: true)
             }
-            VStack(alignment: .leading, spacing: self.contentSpacing) {
+            VStack(alignment: .leading, spacing: 14) {
                 self.content()
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
+}
+
+@MainActor
+func copySettingsText(_ text: String) {
+    let pasteboard = NSPasteboard.general
+    pasteboard.clearContents()
+    pasteboard.setString(text, forType: .string)
 }

@@ -532,10 +532,7 @@ extension SettingsStore {
         if let cookieSource = codex.cookieSource {
             return cookieSource.isEnabled
         }
-        if codex.sanitizedCookieHeader != nil {
-            return true
-        }
-        return hadExistingConfig
+        return codex.sanitizedCookieHeader != nil || hadExistingConfig
     }
 
     // swiftlint:disable:next function_body_length
@@ -561,7 +558,8 @@ extension SettingsStore {
         let menuBarLayoutOverridesRaw = Self.loadMenuBarLayoutOverrides(userDefaults: userDefaults)
         let rawVerticalAdjustment = userDefaults.object(forKey: "menuBarLayoutVerticalAdjustment") as? Int
         let menuBarLayoutVerticalAdjustment = max(-20, min(20, rawVerticalAdjustment ?? 0))
-        let copilotIconSecondaryWindowIDRaw = Self.loadCopilotIconSecondaryWindowIDRaw(userDefaults: userDefaults)
+        let copilotIconSecondaryWindowIDRaw = userDefaults.string(forKey: "copilotIconSecondaryWindowID")
+            ?? CopilotIconSecondaryWindowSelection.chat
         let costUsageEnabled = userDefaults.object(forKey: "tokenCostUsageEnabled") as? Bool ?? false
         let costReportingPeriod = CostReportingPeriod.migrated(
             rawValue: userDefaults.string(forKey: CostReportingPeriod.defaultsKey),
@@ -839,8 +837,7 @@ extension SettingsStore {
     private static func loadClaudeOAuthKeychainReadStrategyRaw(userDefaults: UserDefaults) -> String? {
         let key = "claudeOAuthKeychainReadStrategy"
         guard let raw = userDefaults.string(forKey: key) else { return nil }
-        guard let strategy = ClaudeOAuthKeychainReadStrategy(rawValue: raw) else { return raw }
-        guard strategy == .securityCLIExperimental else { return raw }
+        guard ClaudeOAuthKeychainReadStrategy(rawValue: raw) == .securityCLIExperimental else { return raw }
 
         let migrated = ClaudeOAuthKeychainReadStrategy.securityFramework.rawValue
         userDefaults.set(migrated, forKey: key)
@@ -977,10 +974,6 @@ extension SettingsStore {
         return legacyShowAll ? MultiAccountMenuLayout.stacked.rawValue : MultiAccountMenuLayout.segmented.rawValue
     }
 
-    private static func loadCopilotIconSecondaryWindowIDRaw(userDefaults: UserDefaults) -> String {
-        userDefaults.string(forKey: "copilotIconSecondaryWindowID") ?? CopilotIconSecondaryWindowSelection.chat
-    }
-
     static func loadDebugDisableKeychainAccess(userDefaults: UserDefaults) -> Bool {
         self.loadDebugDisableKeychainAccess(
             userDefaults: userDefaults,
@@ -1021,27 +1014,21 @@ extension SettingsStore {
 
     private static func loadQuotaWarningDefaults(userDefaults: UserDefaults) -> LoadedQuotaWarningDefaults {
         let notificationsEnabled = userDefaults.object(forKey: "quotaWarningNotificationsEnabled") as? Bool ?? false
-        let rawThresholds = userDefaults.array(forKey: "quotaWarningThresholds") as? [Int]
-        let thresholdsRaw = QuotaWarningThresholds.sanitized(rawThresholds ?? QuotaWarningThresholds.defaults)
-        if Self.isRunningTests, rawThresholds != thresholdsRaw {
-            userDefaults.set(thresholdsRaw, forKey: "quotaWarningThresholds")
-        }
-        let rawSessionThresholds = userDefaults.array(forKey: "quotaWarningSessionThresholds") as? [Int]
-        let sessionThresholdsRaw = QuotaWarningThresholds.sanitized(rawSessionThresholds ?? thresholdsRaw)
-        if Self.isRunningTests, rawSessionThresholds != sessionThresholdsRaw {
-            userDefaults.set(sessionThresholdsRaw, forKey: "quotaWarningSessionThresholds")
-        }
-        let rawWeeklyThresholds = userDefaults.array(forKey: "quotaWarningWeeklyThresholds") as? [Int]
-        let weeklyThresholdsRaw = QuotaWarningThresholds.sanitized(rawWeeklyThresholds ?? thresholdsRaw)
-        if Self.isRunningTests, rawWeeklyThresholds != weeklyThresholdsRaw {
-            userDefaults.set(weeklyThresholdsRaw, forKey: "quotaWarningWeeklyThresholds")
+        func loadThresholds(_ key: String, fallback: [Int]) -> [Int] {
+            let stored = userDefaults.array(forKey: key) as? [Int]
+            let thresholds = QuotaWarningThresholds.sanitized(stored ?? fallback)
+            if Self.isRunningTests, stored != thresholds {
+                userDefaults.set(thresholds, forKey: key)
+            }
+            return thresholds
         }
 
+        let thresholdsRaw = loadThresholds("quotaWarningThresholds", fallback: QuotaWarningThresholds.defaults)
         return LoadedQuotaWarningDefaults(
             notificationsEnabled: notificationsEnabled,
             thresholdsRaw: thresholdsRaw,
-            sessionThresholdsRaw: sessionThresholdsRaw,
-            weeklyThresholdsRaw: weeklyThresholdsRaw,
+            sessionThresholdsRaw: loadThresholds("quotaWarningSessionThresholds", fallback: thresholdsRaw),
+            weeklyThresholdsRaw: loadThresholds("quotaWarningWeeklyThresholds", fallback: thresholdsRaw),
             sessionEnabled: Self.loadBoolDefault("quotaWarningSessionEnabled", fallback: true, from: userDefaults),
             weeklyEnabled: Self.loadBoolDefault("quotaWarningWeeklyEnabled", fallback: true, from: userDefaults),
             soundEnabled: Self.loadBoolDefault("quotaWarningSoundEnabled", fallback: true, from: userDefaults),
@@ -1062,8 +1049,7 @@ extension SettingsStore {
         if let undo = self.providerOrderUndo, config.providers.map(\.id) != undo.after {
             self.clearProviderOrderUndo()
         }
-        let rawOrder = config.providers.map(\.id.rawValue)
-        self.providerOrder = Self.effectiveProviderOrder(raw: rawOrder)
+        self.providerOrder = Self.effectiveProviderOrder(config.providers.map(\.id))
         let metadata = ProviderDescriptorRegistry.metadata
         let defaults = UsageProvider.allCases.map { provider in
             (id: provider.instanceID, enabled: metadata[provider]?.defaultEnabled ?? false)
@@ -1147,9 +1133,8 @@ extension SettingsStore {
         return self.providerEnablement[provider.instanceID] ?? defaultEnabled
     }
 
-    func enabledProvidersOrdered(metadataByProvider: [UsageProvider: ProviderMetadata]) -> [ProviderInstanceID] {
-        _ = metadataByProvider
-        return self.orderedProviders().filter { self.providerEnablement[$0] ?? false }
+    func enabledProvidersOrdered(metadataByProvider _: [UsageProvider: ProviderMetadata]) -> [ProviderInstanceID] {
+        self.orderedProviders().filter { self.providerEnablement[$0] ?? false }
     }
 
     func setProviderEnabled(provider: UsageProvider, metadata _: ProviderMetadata, enabled: Bool) {
@@ -1193,18 +1178,13 @@ extension SettingsStore {
 }
 
 extension SettingsStore {
-    private static func effectiveProviderOrder(raw: [String]) -> [ProviderInstanceID] {
+    private static func effectiveProviderOrder(_ providers: [ProviderInstanceID]) -> [ProviderInstanceID] {
         var seen: Set<ProviderInstanceID> = []
         var ordered: [ProviderInstanceID] = []
 
-        for rawValue in raw {
-            guard let instanceID = ProviderInstanceID(rawValue: rawValue),
-                  instanceID.firstPartyProvider != nil || UserProviderPluginRegistry.plugin(for: instanceID) != nil
-            else {
-                continue
-            }
-            guard !seen.contains(instanceID) else { continue }
-            seen.insert(instanceID)
+        for instanceID in providers {
+            guard instanceID.firstPartyProvider != nil || UserProviderPluginRegistry.plugin(for: instanceID) != nil,
+                  seen.insert(instanceID).inserted else { continue }
             ordered.append(instanceID)
         }
 

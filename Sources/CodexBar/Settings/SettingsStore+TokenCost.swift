@@ -31,8 +31,7 @@ extension SettingsStore {
                     env: environment,
                     processContexts: processContexts)
             }.value
-            guard hasSources else { return }
-            guard UserDefaults.standard.object(forKey: "tokenCostUsageEnabled") == nil else { return }
+            guard hasSources, UserDefaults.standard.object(forKey: "tokenCostUsageEnabled") == nil else { return }
             self.costUsageEnabled = true
         }
     }
@@ -48,8 +47,7 @@ extension SettingsStore {
         let home = homeDirectory ?? fileManager.homeDirectoryForCurrentUser
 
         func hasAnyJsonl(in root: URL) -> Bool {
-            guard fileManager.fileExists(atPath: root.path) else { return false }
-            guard let enumerator = fileManager.enumerator(
+            guard fileManager.fileExists(atPath: root.path), let enumerator = fileManager.enumerator(
                 at: root.resolvingSymlinksInPath(),
                 includingPropertiesForKeys: [.isRegularFileKey],
                 options: [.skipsHiddenFiles, .skipsPackageDescendants])
@@ -61,27 +59,11 @@ extension SettingsStore {
             return false
         }
 
-        let codexRoot: URL = {
-            let raw = env["CODEX_HOME"]?.trimmingCharacters(in: .whitespacesAndNewlines)
-            if let raw, !raw.isEmpty {
-                return URL(fileURLWithPath: raw).appendingPathComponent("sessions", isDirectory: true)
-            }
-            return home
-                .appendingPathComponent(".codex", isDirectory: true)
-                .appendingPathComponent("sessions", isDirectory: true)
-        }()
-
-        let archivedCodexRoot: URL? = {
-            guard codexRoot.lastPathComponent == "sessions" else { return nil }
-            return codexRoot
-                .deletingLastPathComponent()
-                .appendingPathComponent("archived_sessions", isDirectory: true)
-        }()
-
-        if hasAnyJsonl(in: codexRoot) {
-            return true
-        }
-        if let archivedCodexRoot, hasAnyJsonl(in: archivedCodexRoot) {
+        let codexHome = Self.normalizedConfigField(env["CODEX_HOME"]).map { URL(fileURLWithPath: $0) }
+            ?? home.appendingPathComponent(".codex", isDirectory: true)
+        if hasAnyJsonl(in: codexHome.appendingPathComponent("sessions", isDirectory: true))
+            || hasAnyJsonl(in: codexHome.appendingPathComponent("archived_sessions", isDirectory: true))
+        {
             return true
         }
 

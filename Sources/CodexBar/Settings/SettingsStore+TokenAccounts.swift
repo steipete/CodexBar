@@ -5,7 +5,7 @@ import Foundation
 extension SettingsStore {
     func tokenAccountsData(for provider: UsageProvider) -> ProviderTokenAccountData? {
         guard TokenAccountSupportCatalog.support(for: provider) != nil else { return nil }
-        return self.configSnapshot.providerConfig(for: provider.instanceID)?.tokenAccounts
+        return self.providerConfig(for: provider)?.tokenAccounts
     }
 
     func tokenAccounts(for provider: UsageProvider) -> [ProviderTokenAccount] {
@@ -70,13 +70,11 @@ extension SettingsStore {
         workspaceID: String? = nil,
         claudeConfigDirectory: String? = nil)
     {
-        guard TokenAccountSupportCatalog.support(for: provider) != nil else { return }
-        let trimmedToken = token.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmedToken.isEmpty else { return }
-        let trimmedLabel = label.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard TokenAccountSupportCatalog.support(for: provider) != nil,
+              let trimmedToken = Self.normalizedConfigField(token) else { return }
         let existing = self.tokenAccountsData(for: provider)
         let accounts = existing?.accounts ?? []
-        let fallbackLabel = trimmedLabel.isEmpty ? "Account \(accounts.count + 1)" : trimmedLabel
+        let fallbackLabel = Self.normalizedConfigField(label) ?? "Account \(accounts.count + 1)"
         let account = ProviderTokenAccount(
             id: UUID(),
             label: fallbackLabel,
@@ -92,12 +90,7 @@ extension SettingsStore {
             version: existing?.version ?? 1,
             accounts: accounts + [account],
             activeIndex: accounts.count)
-        self.updateProviderConfig(provider: provider) { entry in
-            entry.tokenAccounts = updated
-            if TokenAccountSupportCatalog.support(for: provider)?.clearsAPIKeyOnMutation == true {
-                entry.apiKey = nil
-            }
-        }
+        self.storeTokenAccounts(updated, for: provider)
         self.applyTokenAccountCookieSourceIfNeeded(provider: provider)
         CodexBarLog.logger(LogCategories.tokenAccounts).info(
             "Token account added",
@@ -119,10 +112,8 @@ extension SettingsStore {
         claudeConfigDirectory: String?? = nil,
         seatCreditEntitlement: String?? = nil)
     {
-        guard let data = self.tokenAccountsData(for: provider), !data.accounts.isEmpty else { return }
-        guard let index = data.accounts.firstIndex(where: { $0.id == accountID }) else { return }
-
-        let trimmedLabel = label?.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let data = self.tokenAccountsData(for: provider),
+              let index = data.accounts.firstIndex(where: { $0.id == accountID }) else { return }
         let trimmedToken = token?.trimmingCharacters(in: .whitespacesAndNewlines)
         if let trimmedToken, trimmedToken.isEmpty {
             return
@@ -132,7 +123,7 @@ extension SettingsStore {
         let updatesEffectiveAccount = self.effectiveSelectedTokenAccount(for: provider)?.id == accountID
         let updatedAccount = ProviderTokenAccount(
             id: existing.id,
-            label: (trimmedLabel?.isEmpty == false) ? trimmedLabel! : existing.label,
+            label: Self.normalizedConfigField(label) ?? existing.label,
             token: trimmedToken ?? existing.token,
             addedAt: existing.addedAt,
             lastUsed: existing.lastUsed,
@@ -152,12 +143,7 @@ extension SettingsStore {
             version: data.version,
             accounts: accounts,
             activeIndex: data.clampedActiveIndex())
-        self.updateProviderConfig(provider: provider) { entry in
-            entry.tokenAccounts = updated
-            if TokenAccountSupportCatalog.support(for: provider)?.clearsAPIKeyOnMutation == true {
-                entry.apiKey = nil
-            }
-        }
+        self.storeTokenAccounts(updated, for: provider)
         // Editing a dormant saved account must not switch the provider away from its live source.
         if updatesEffectiveAccount {
             self.applyTokenAccountCookieSourceIfNeeded(provider: provider)
@@ -186,36 +172,30 @@ extension SettingsStore {
     }
 
     func removeTokenAccount(provider: UsageProvider, accountID: UUID) {
-        guard let data = self.tokenAccountsData(for: provider), !data.accounts.isEmpty else { return }
-        let activeAccountID = data.accounts[data.clampedActiveIndex()].id
-        guard let removedIndex = data.accounts.firstIndex(where: { $0.id == accountID }) else { return }
+        guard let data = self.tokenAccountsData(for: provider),
+              let removedIndex = data.accounts.firstIndex(where: { $0.id == accountID }) else { return }
+        let activeID = data.accounts[data.clampedActiveIndex()].id
         let filtered = data.accounts.filter { $0.id != accountID }
-        self.updateProviderConfig(provider: provider) { entry in
-            if filtered.isEmpty {
-                entry.tokenAccounts = nil
-            } else {
-                let nextActiveIndex = if activeAccountID != accountID,
-                                         let preservedIndex = filtered.firstIndex(where: { $0.id == activeAccountID })
-                {
-                    preservedIndex
-                } else {
-                    min(removedIndex, filtered.count - 1)
-                }
-                entry.tokenAccounts = ProviderTokenAccountData(
-                    version: data.version,
-                    accounts: filtered,
-                    activeIndex: nextActiveIndex)
-            }
-            if TokenAccountSupportCatalog.support(for: provider)?.clearsAPIKeyOnMutation == true {
-                entry.apiKey = nil
-            }
-        }
+        let updated = filtered.isEmpty ? nil : ProviderTokenAccountData(
+            version: data.version,
+            accounts: filtered,
+            activeIndex: filtered.firstIndex { $0.id == activeID } ?? min(removedIndex, filtered.count - 1))
+        self.storeTokenAccounts(updated, for: provider)
         CodexBarLog.logger(LogCategories.tokenAccounts).info(
             "Token account removed",
             metadata: [
                 "provider": provider.rawValue,
                 "count": "\(filtered.count)",
             ])
+    }
+
+    private func storeTokenAccounts(_ updated: ProviderTokenAccountData?, for provider: UsageProvider) {
+        self.updateProviderConfig(provider: provider) { entry in
+            entry.tokenAccounts = updated
+            if TokenAccountSupportCatalog.support(for: provider)?.clearsAPIKeyOnMutation == true {
+                entry.apiKey = nil
+            }
+        }
     }
 
     func reloadTokenAccounts() {

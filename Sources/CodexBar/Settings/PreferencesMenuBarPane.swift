@@ -24,6 +24,7 @@ struct MenuBarPane: View {
     }
 
     var body: some View {
+        let layoutEnabled = Self.layoutEditorEnabled(for: self.settings.menuBarIconStyle)
         let paceColorSubtitle = L(
             "Green pace indicator when behind pace, red when ahead of pace (risk of running out early)")
             + "\n" + L("menu_bar_layout_title") + ": " + [
@@ -49,14 +50,14 @@ struct MenuBarPane: View {
                         subtitle: "\(MenuBarIconStyle.iconAndPercent.label): "
                             + L("menu_bar_inactive_display_contrast_subtitle"))
                 }
-                .disabled(!Self.layoutEditorEnabled(for: self.settings.menuBarIconStyle))
+                .disabled(!layoutEnabled)
 
                 Toggle(isOn: self.$settings.menuBarColorPace) {
                     SettingsRowLabel(
                         L("Color Pace Indicator"),
                         subtitle: paceColorSubtitle)
                 }
-                .disabled(self.settings.menuBarIconStyle != .iconAndPercent)
+                .disabled(!layoutEnabled)
 
                 SettingsMenuPicker(
                     selection: self.$settings.menuBarPaceReservePositive,
@@ -65,7 +66,7 @@ struct MenuBarPane: View {
                     optionLabel: { reservePositive in
                         Text(reservePositive ? L("Reserve is +") : L("Ahead of pace is +"))
                     })
-                    .disabled(self.settings.menuBarIconStyle != .iconAndPercent)
+                    .disabled(!layoutEnabled)
 
                 Toggle(isOn: self.$settings.menuBarColorByProvider) {
                     Text(L("Color by provider"))
@@ -76,7 +77,7 @@ struct MenuBarPane: View {
 
             Section {
                 MenuBarLayoutEditor(settings: self.settings, store: self.store)
-                    .disabled(!Self.layoutEditorEnabled(for: self.settings.menuBarIconStyle))
+                    .disabled(!layoutEnabled)
             } header: {
                 Text(L("menu_bar_layout_title"))
             } footer: {
@@ -84,6 +85,7 @@ struct MenuBarPane: View {
             }
 
             Section {
+                let presentation = self.mergedIconPresentation
                 Toggle(isOn: self.$settings.mergeIcons) {
                     SettingsRowLabel(L("merge_icons_title"), subtitle: L("merge_icons_subtitle"))
                 }
@@ -99,24 +101,22 @@ struct MenuBarPane: View {
                     optionLabel: { style in
                         Text(style.label)
                     })
-                    .disabled(!self.mergedIconPresentation.canStack)
+                    .disabled(!presentation.canStack)
 
-                if self.mergedIconPresentation.effectiveStyle == .stacked,
-                   let pair = self.mergedIconPresentation.stackedProviders
-                {
+                if presentation.effectiveStyle == .stacked, let pair = presentation.stackedProviders {
                     self.stackedRowProviderPicker(
                         title: L("merge_icon_stacked_top_provider_title"),
                         selection: Binding(
                             get: { self.mergedIconPresentation.topSelection },
                             set: { self.settings.mergeIconStackedTopProvider = $0 }),
-                        excluding: self.mergedIconPresentation.bottomSelection,
+                        options: presentation.eligibleProviders.filter { $0 != presentation.bottomSelection },
                         automaticProvider: pair.top)
                     self.stackedRowProviderPicker(
                         title: L("merge_icon_stacked_bottom_provider_title"),
                         selection: Binding(
                             get: { self.mergedIconPresentation.bottomSelection },
                             set: { self.settings.mergeIconStackedBottomProvider = $0 }),
-                        excluding: self.mergedIconPresentation.topSelection,
+                        options: presentation.eligibleProviders.filter { $0 != presentation.topSelection },
                         automaticProvider: pair.bottom)
                 }
 
@@ -130,7 +130,7 @@ struct MenuBarPane: View {
                     .disabled(!self.settings.mergeIcons)
 
                 UnifiedIconSourcePicker(selection: self.$settings.unifiedIconSource)
-                    .disabled(!self.settings.mergeIcons || self.mergedIconPresentation.effectiveStyle != .switcher)
+                    .disabled(!self.settings.mergeIcons || presentation.effectiveStyle != .switcher)
 
                 self.overviewProviderRow
                     .disabled(!self.settings.mergeIcons)
@@ -211,20 +211,22 @@ struct MenuBarPane: View {
 
             ScrollView(.vertical, showsIndicators: true) {
                 VStack(alignment: .leading, spacing: 6) {
+                    let selected = self.overviewSelectedProviders
                     ForEach(self.activeProvidersInOrder, id: \.self) { provider in
                         Toggle(
                             isOn: Binding(
                                 get: { self.overviewSelectedProviders.contains(provider) },
                                 set: { shouldSelect in
-                                    self.setOverviewProviderSelection(provider: provider, isSelected: shouldSelect)
+                                    self.settings.setMergedOverviewProviderSelection(
+                                        provider: provider,
+                                        isSelected: shouldSelect,
+                                        activeProviders: self.activeProvidersInOrder)
                                 })) {
                             Text(self.providerDisplayName(provider))
                                 .font(.body)
                         }
                         .toggleStyle(.checkbox)
-                        .disabled(
-                            !self.overviewSelectedProviders.contains(provider) &&
-                                self.overviewSelectedProviders.count >= Self.maxOverviewProviders)
+                        .disabled(!selected.contains(provider) && selected.count >= Self.maxOverviewProviders)
                     }
                 }
             }
@@ -245,12 +247,12 @@ struct MenuBarPane: View {
     private func stackedRowProviderPicker(
         title: String,
         selection: Binding<UsageProvider?>,
-        excluding: UsageProvider?,
+        options: [UsageProvider],
         automaticProvider: UsageProvider) -> some View
     {
         SettingsMenuPicker(
             selection: selection,
-            options: [nil] + self.mergedIconPresentation.eligibleProviders.filter { $0 != excluding },
+            options: [nil] + options,
             label: { Text(title) },
             optionLabel: { provider in
                 Text(provider.map(self.providerDisplayName)
@@ -259,9 +261,7 @@ struct MenuBarPane: View {
     }
 
     private var overviewSelectedProviders: [ProviderInstanceID] {
-        self.settings.resolvedMergedOverviewProviders(
-            activeProviders: self.activeProvidersInOrder,
-            maxVisibleProviders: Self.maxOverviewProviders)
+        self.settings.resolvedMergedOverviewProviders(activeProviders: self.activeProvidersInOrder)
     }
 
     private var overviewProviderSelectionSummary: String {
@@ -279,17 +279,7 @@ struct MenuBarPane: View {
         ProviderDescriptorRegistry.descriptor(for: provider).metadata.displayName
     }
 
-    private func setOverviewProviderSelection(provider: ProviderInstanceID, isSelected: Bool) {
-        _ = self.settings.setMergedOverviewProviderSelection(
-            provider: provider,
-            isSelected: isSelected,
-            activeProviders: self.activeProvidersInOrder,
-            maxVisibleProviders: Self.maxOverviewProviders)
-    }
-
     private func reconcileOverviewSelection() {
-        _ = self.settings.reconcileMergedOverviewSelectedProviders(
-            activeProviders: self.activeProvidersInOrder,
-            maxVisibleProviders: Self.maxOverviewProviders)
+        self.settings.reconcileMergedOverviewSelectedProviders(activeProviders: self.activeProvidersInOrder)
     }
 }
