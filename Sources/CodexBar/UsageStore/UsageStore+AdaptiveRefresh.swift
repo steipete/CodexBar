@@ -51,8 +51,7 @@ extension UsageStore {
         self.advanceAdaptiveTimerIfEarlier(at: now)
     }
 
-    func advanceAdaptiveTimerIfEarlier(at date: Date) {
-        guard self.settings.refreshFrequency.usesAdaptivePolicy else { return }
+    private func adaptiveSchedule(at date: Date) -> (decision: AdaptiveRefreshPolicy.Decision, interval: TimeInterval) {
         let decision = Self.adaptiveRefreshDecision(
             now: date,
             lastMenuOpenAt: self.lastMenuOpenAt,
@@ -63,7 +62,12 @@ extension UsageStore {
         let effectiveDelay = Self.effectiveAutomaticRefreshInterval(
             requestedDelay,
             lowPowerModeEnabled: self.settings.backgroundWorkLowPowerModeEnabled) ?? requestedDelay
-        let candidate = date.addingTimeInterval(effectiveDelay)
+        return (decision, effectiveDelay)
+    }
+
+    func advanceAdaptiveTimerIfEarlier(at date: Date) {
+        guard self.settings.refreshFrequency.usesAdaptivePolicy else { return }
+        let candidate = date.addingTimeInterval(self.adaptiveSchedule(at: date).interval)
         guard Self.shouldAdvanceAdaptiveTimer(
             scheduledAt: self.adaptiveRefreshScheduledAt,
             candidate: candidate)
@@ -128,18 +132,7 @@ extension UsageStore {
     static func nextAdaptiveTimerSleepDuration(for store: UsageStore?) async -> Duration? {
         guard let store else { return nil }
         let now = Date()
-        let decision = Self.adaptiveRefreshDecision(
-            now: now,
-            lastMenuOpenAt: store.lastMenuOpenAt,
-            lastCodingActivityAt: store.settings.adaptiveActivityScanningEnabled
-                ? store.lastCodingActivityAt
-                : nil,
-            lowPowerModeEnabled: ProcessInfo.processInfo.isLowPowerModeEnabled,
-            thermalState: ProcessInfo.processInfo.thermalState)
-        let requestedDelay = TimeInterval(decision.delay.components.seconds)
-        let effectiveDelay = Self.effectiveAutomaticRefreshInterval(
-            requestedDelay,
-            lowPowerModeEnabled: store.settings.backgroundWorkLowPowerModeEnabled) ?? requestedDelay
+        let (decision, effectiveDelay) = store.adaptiveSchedule(at: now)
         #if DEBUG
         store.adaptiveRefreshComputedIntervalForTesting = effectiveDelay
         #endif
@@ -156,23 +149,12 @@ extension UsageStore {
     /// resolves to what `AdaptiveRefreshPolicy` would decide right now from live signals, so those
     /// heuristics stay active and roughly proportionate instead of silently behaving like manual.
     func normalRefreshIntervalForHeuristics() -> TimeInterval? {
-        let requested: TimeInterval? = switch self.settings.refreshFrequency {
-        case .manual:
-            nil
-        case .adaptive, .adaptiveAgentAware:
-            TimeInterval(Self.adaptiveRefreshDecision(
-                now: Date(),
-                lastMenuOpenAt: self.lastMenuOpenAt,
-                lastCodingActivityAt: self.settings.adaptiveActivityScanningEnabled
-                    ? self.lastCodingActivityAt
-                    : nil,
-                lowPowerModeEnabled: ProcessInfo.processInfo.isLowPowerModeEnabled,
-                thermalState: ProcessInfo.processInfo.thermalState).delay.components.seconds)
-        default:
-            self.settings.refreshFrequency.seconds
+        let frequency = self.settings.refreshFrequency
+        if frequency.usesAdaptivePolicy {
+            return self.adaptiveSchedule(at: Date()).interval
         }
         return Self.effectiveAutomaticRefreshInterval(
-            requested,
+            frequency.seconds,
             lowPowerModeEnabled: self.settings.backgroundWorkLowPowerModeEnabled)
     }
 }
