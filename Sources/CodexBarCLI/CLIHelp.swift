@@ -153,8 +153,7 @@ extension CodexBarCLI {
 
         Description:
           Print local token cost usage from Claude/Codex native logs plus supported pi and OMP sessions.
-          Antigravity token history is read locally, with API-price estimates for known models; Muse Code remains
-          token-only.
+          Antigravity and Muse Code read local token history and estimate spend for models with known rates.
           Local readers need no web or provider CLI access; Cursor uses its authenticated dashboard API.
           Use --refresh to bypass cached scan results.
           Use --breakdown with Claude text output to show daily and model details.

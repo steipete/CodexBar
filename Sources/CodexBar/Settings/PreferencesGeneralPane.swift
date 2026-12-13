@@ -89,6 +89,7 @@ struct GeneralPane: View {
 
     var body: some View {
         Form {
+            ProxySettingsSection(proxy: self.$settings.networkProxy)
             Section {
                 SettingsMenuPicker(
                     selection: self.$settings.appLanguage,

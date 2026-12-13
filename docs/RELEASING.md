@@ -38,8 +38,11 @@ Local read-only helpers remain: `Scripts/check-release-assets.sh`, `Scripts/veri
 The app and dSYM are universal arm64/x86_64. The release also contains both architectures of the macOS CLI, Linux glibc CLI, Linux musl CLI, and Linux desktop. Homebrew receives both the app cask and CLI formula updates.
 
 All macOS release jobs use Apple Silicon `xcode-27` runners and Xcode 27 while
-retaining the macOS 14 deployment target. The x86_64 CLI is cross-built and
-executed under Rosetta. Signed app verification launches both architectures.
+retaining the macOS 14 deployment target. After app verification, the macOS job
+extracts each architecture of the signed, notarized helper with `lipo -thin` for
+the standalone CLI archives. It checks Developer ID and notarization for each
+slice and tests version, configuration and resource loading (Intel via Rosetta).
+The separate CLI workflow builds Linux only.
 
 Sparkle 2.10 requires macOS 12 or later, below the app's macOS 14 minimum. CI builds
 the appcast directly with an explicit Markdown format and minimum system version;
