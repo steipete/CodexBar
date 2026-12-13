@@ -140,7 +140,7 @@ def write_cache(windows, sessions_scanned, last_activity):
         "sessions_scanned": sessions_scanned,
         "windows": windows,
         "source": "local-jsonl-scan",
-        "note": "Local token accounting from cc-mimo session jsonl. Not a quota; mimo platform.xiaomimimo.com SSO cookie required for real quota.",
+        "note": "Local token accounting from cc-mimo session jsonl. For quota, use the MiMo console or a Token Plan API key.",
     }
     tmp = CACHE_PATH.with_name(f".{CACHE_PATH.name}.{uuid.uuid4().hex}.tmp")
     try:
