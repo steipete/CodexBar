@@ -254,28 +254,6 @@ struct OpenAIDashboardBrowserCookieImporterTests {
     }
 
     @Test(.timeLimit(.minutes(1))) @MainActor
-    func `slow callback times out before completion`() async throws {
-        let timeoutProbe = CookieCallbackFlag()
-        let callback = CookieCallbackHarness()
-        defer { callback.finish() }
-
-        do {
-            try await OpenAIDashboardBrowserCookieImporter.runBoundedCallback(
-                deadline: Date().addingTimeInterval(0.05),
-                timeoutObserver: timeoutProbe.set)
-            { completion in
-                callback.capture(completion)
-            }
-            Issue.record("Expected callback timeout")
-        } catch let error as URLError {
-            #expect(error.code == .timedOut)
-        } catch {
-            Issue.record("Unexpected error: \(error)")
-        }
-        #expect(timeoutProbe.value)
-    }
-
-    @Test(.timeLimit(.minutes(1))) @MainActor
     func `slow value callback times out before completion`() async throws {
         let timeoutProbe = CookieCallbackFlag()
         let callback = CookieCallbackHarness()

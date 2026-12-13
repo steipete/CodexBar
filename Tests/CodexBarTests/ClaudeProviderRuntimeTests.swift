@@ -1,4 +1,5 @@
 import CodexBarCore
+import Darwin
 import Foundation
 import Testing
 @testable import CodexBar
@@ -43,10 +44,7 @@ struct ClaudeProviderRuntimeTests {
     func `late adapter result is rejected after executable path changes`() async throws {
         let (settings, store) = self.makeStore()
         let executable = try self.makeFakeExecutable()
-        let metadata = try #require(ProviderRegistry.shared.metadata[.claude])
-        settings.setProviderEnabled(provider: .claude, metadata: metadata, enabled: true)
-        settings.claudeSwapExecutablePath = executable
-        settings.claudeSwapEnabled = true
+        try self.enableAdapter(settings, executable: executable)
 
         let refresh = Task { @MainActor in
             await store.refreshClaudeSwapAccounts()
@@ -63,10 +61,8 @@ struct ClaudeProviderRuntimeTests {
     func `failed version probe retries on the next adapter refresh`() async throws {
         let (settings, store) = self.makeStore()
         let fixture = try self.makeVersionRecoveryExecutable(delayFirstProbe: false)
-        let metadata = try #require(ProviderRegistry.shared.metadata[.claude])
-        settings.setProviderEnabled(provider: .claude, metadata: metadata, enabled: true)
-        settings.claudeSwapExecutablePath = fixture.executablePath
-        settings.claudeSwapEnabled = true
+        defer { fixture.cleanup() }
+        try self.enableAdapter(settings, executable: fixture.executablePath)
 
         await store.refreshClaudeSwapAccounts()
 
@@ -81,35 +77,29 @@ struct ClaudeProviderRuntimeTests {
         #expect(try String(contentsOf: fixture.countURL, encoding: .utf8) == "2\n")
     }
 
-    @Test
+    @Test(.timeLimit(.minutes(3)))
     func `replacement refresh cannot publish a cancelled older version probe`() async throws {
         let (settings, store) = self.makeStore()
         let fixture = try self.makeVersionRecoveryExecutable(delayFirstProbe: true)
-        let metadata = try #require(ProviderRegistry.shared.metadata[.claude])
-        settings.setProviderEnabled(provider: .claude, metadata: metadata, enabled: true)
-        settings.claudeSwapExecutablePath = fixture.executablePath
-        settings.claudeSwapEnabled = true
+        defer { fixture.cleanup() }
+        try self.enableAdapter(settings, executable: fixture.executablePath)
 
         store.scheduleClaudeSwapAccountRefresh()
         let first = try #require(store.claudeSwapRefreshTask)
-        do {
-            let deadline = ContinuousClock.now.advanced(by: .seconds(5))
-            while (try? String(contentsOf: fixture.countURL, encoding: .utf8)) != "1\n",
-                  ContinuousClock.now < deadline
-            {
-                try await Task.sleep(for: .milliseconds(10))
-            }
-            try #require(try String(contentsOf: fixture.countURL, encoding: .utf8) == "1\n")
-        } catch {
-            first.cancel()
+        defer { first.cancel() }
+        let completion = Task {
             await first.value
-            throw error
+            fixture.finishSignal()
         }
+        let started = await fixture.started.first(where: { @Sendable _ in true })
+        try #require(started != nil)
+        #expect(try String(contentsOf: fixture.countURL, encoding: .utf8) == "1\n")
 
         store.scheduleClaudeSwapAccountRefresh()
         let replacement = try #require(store.claudeSwapRefreshTask)
         await replacement.value
         await first.value
+        await completion.value
 
         #expect(store.claudeSwapDetectedVersion == "0.25.0")
         #expect(store.claudeSwapTransientState.versionProbedPath == fixture.executablePath)
@@ -123,20 +113,9 @@ struct ClaudeProviderRuntimeTests {
         let marker = FileManager.default.temporaryDirectory
             .appendingPathComponent("claude-swap-switch-args-\(UUID().uuidString)")
         let executable = try self.makeSwitchExecutable(marker: marker)
-        let metadata = try #require(ProviderRegistry.shared.metadata[.claude])
-        settings.setProviderEnabled(provider: .claude, metadata: metadata, enabled: true)
-        settings.claudeSwapExecutablePath = executable
-        settings.claudeSwapEnabled = true
+        try self.enableAdapter(settings, executable: executable)
         let accountID = ProviderAccountIdentity(source: ClaudeSwapAccountProjection.sourceName, opaqueID: "2")
-        store.claudeSwapAccountSnapshots = [ProviderAccountUsageSnapshot(
-            id: accountID,
-            provider: .claude,
-            displayLabel: "switch@example.com",
-            isActive: false,
-            canActivate: true,
-            snapshot: nil,
-            error: nil,
-            sourceLabel: ClaudeSwapAccountProjection.sourceLabel)]
+        store.claudeSwapAccountSnapshots = [self.switchableAccount(accountID)]
         var refreshedProviders: [UsageProvider] = []
         store._test_providerRefreshOverride = { refreshedProviders.append($0) }
         defer { store._test_providerRefreshOverride = nil }
@@ -157,10 +136,7 @@ struct ClaudeProviderRuntimeTests {
     @Test
     func `non actionable account cannot start credential transaction`() throws {
         let (settings, store) = self.makeStore()
-        let metadata = try #require(ProviderRegistry.shared.metadata[.claude])
-        settings.setProviderEnabled(provider: .claude, metadata: metadata, enabled: true)
-        settings.claudeSwapExecutablePath = "/path/to/cswap"
-        settings.claudeSwapEnabled = true
+        try self.enableAdapter(settings, executable: "/path/to/cswap")
         let accountID = ProviderAccountIdentity(source: ClaudeSwapAccountProjection.sourceName, opaqueID: "2")
         store.claudeSwapAccountSnapshots = [ProviderAccountUsageSnapshot(
             id: accountID,
@@ -181,20 +157,9 @@ struct ClaudeProviderRuntimeTests {
     func `failed activation stays scoped to its requested account`() async throws {
         let (settings, store) = self.makeStore()
         let executable = try self.makeFailedSwitchExecutable()
-        let metadata = try #require(ProviderRegistry.shared.metadata[.claude])
-        settings.setProviderEnabled(provider: .claude, metadata: metadata, enabled: true)
-        settings.claudeSwapExecutablePath = executable
-        settings.claudeSwapEnabled = true
+        try self.enableAdapter(settings, executable: executable)
         let accountID = ProviderAccountIdentity(source: ClaudeSwapAccountProjection.sourceName, opaqueID: "2")
-        store.claudeSwapAccountSnapshots = [ProviderAccountUsageSnapshot(
-            id: accountID,
-            provider: .claude,
-            displayLabel: "switch@example.com",
-            isActive: false,
-            canActivate: true,
-            snapshot: nil,
-            error: nil,
-            sourceLabel: ClaudeSwapAccountProjection.sourceLabel)]
+        store.claudeSwapAccountSnapshots = [self.switchableAccount(accountID)]
         store._test_providerRefreshOverride = { _ in }
         defer { store._test_providerRefreshOverride = nil }
 
@@ -210,20 +175,9 @@ struct ClaudeProviderRuntimeTests {
     func `configuration change during provider refresh discards switch result`() async throws {
         let (settings, store) = self.makeStore()
         let executable = try self.makeFailedSwitchExecutable()
-        let metadata = try #require(ProviderRegistry.shared.metadata[.claude])
-        settings.setProviderEnabled(provider: .claude, metadata: metadata, enabled: true)
-        settings.claudeSwapExecutablePath = executable
-        settings.claudeSwapEnabled = true
+        try self.enableAdapter(settings, executable: executable)
         let accountID = ProviderAccountIdentity(source: ClaudeSwapAccountProjection.sourceName, opaqueID: "2")
-        store.claudeSwapAccountSnapshots = [ProviderAccountUsageSnapshot(
-            id: accountID,
-            provider: .claude,
-            displayLabel: "switch@example.com",
-            isActive: false,
-            canActivate: true,
-            snapshot: nil,
-            error: nil,
-            sourceLabel: ClaudeSwapAccountProjection.sourceLabel)]
+        store.claudeSwapAccountSnapshots = [self.switchableAccount(accountID)]
         store._test_providerRefreshOverride = { _ in
             settings.claudeSwapExecutablePath = "/new/path/to/cswap"
         }
@@ -243,10 +197,7 @@ struct ClaudeProviderRuntimeTests {
     func `unavailable refresh retains previous at limit snapshot`() async throws {
         let (settings, store) = self.makeStore()
         let executable = try self.makeUnavailableListExecutable()
-        let metadata = try #require(ProviderRegistry.shared.metadata[.claude])
-        settings.setProviderEnabled(provider: .claude, metadata: metadata, enabled: true)
-        settings.claudeSwapExecutablePath = executable
-        settings.claudeSwapEnabled = true
+        try self.enableAdapter(settings, executable: executable)
         let now = Date()
         let previous = ClaudeSwapAccountProjection.accountSnapshots(
             from: ClaudeSwapAccountList(
@@ -281,19 +232,35 @@ struct ClaudeProviderRuntimeTests {
         #expect(store.claudeSwapLastError == nil)
     }
 
+    private func enableAdapter(_ settings: SettingsStore, executable: String) throws {
+        let metadata = try #require(ProviderRegistry.shared.metadata[.claude])
+        settings.setProviderEnabled(provider: .claude, metadata: metadata, enabled: true)
+        settings.claudeSwapExecutablePath = executable
+        settings.claudeSwapEnabled = true
+    }
+
+    private func switchableAccount(_ id: ProviderAccountIdentity) -> ProviderAccountUsageSnapshot {
+        ProviderAccountUsageSnapshot(
+            id: id,
+            provider: .claude,
+            displayLabel: "switch@example.com",
+            isActive: false,
+            canActivate: true,
+            snapshot: nil,
+            error: nil,
+            sourceLabel: ClaudeSwapAccountProjection.sourceLabel)
+    }
+
     private func makeStore() -> (SettingsStore, UsageStore) {
-        let suite = "ClaudeProviderRuntimeTests-\(UUID().uuidString)"
-        let defaults = UserDefaults(suiteName: suite)!
-        defaults.removePersistentDomain(forName: suite)
-        let settings = SettingsStore(
-            userDefaults: defaults,
-            configStore: testConfigStore(suiteName: suite),
-            zaiTokenStore: NoopZaiTokenStore(),
-            syntheticTokenStore: NoopSyntheticTokenStore())
+        let settings = testSettingsStore(
+            suiteName: "ClaudeProviderRuntimeTests",
+            userDefaults: InMemoryUserDefaults())
         let store = UsageStore(
-            fetcher: UsageFetcher(),
+            fetcher: UsageFetcher(environment: [:]),
             browserDetection: BrowserDetection(cacheTTL: 0),
-            settings: settings)
+            settings: settings,
+            startupBehavior: .testing,
+            environmentBase: [:])
         return (settings, store)
     }
 
@@ -331,16 +298,34 @@ struct ClaudeProviderRuntimeTests {
         return url.path
     }
 
-    private func makeVersionRecoveryExecutable(delayFirstProbe: Bool) throws -> (
-        executablePath: String,
-        countURL: URL)
-    {
+    private struct VersionRecoveryExecutable: Sendable {
+        let executablePath: String
+        let countURL: URL
+        let started: AsyncStream<Void>
+        let finishSignal: @Sendable () -> Void
+        let cleanup: @Sendable () -> Void
+    }
+
+    private func makeVersionRecoveryExecutable(delayFirstProbe: Bool) throws -> VersionRecoveryExecutable {
         let directory = FileManager.default.temporaryDirectory
             .appendingPathComponent("claude-swap-version-recovery-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         let executable = directory.appendingPathComponent("cswap")
         let countURL = directory.appendingPathComponent("version-count.txt")
-        let firstProbeAction = delayFirstProbe ? "/bin/sleep 30" : "exit 9"
+        let readyPath = directory.appendingPathComponent("ready").path
+        let releasePath = directory.appendingPathComponent("release").path
+        try #require(mkfifo(readyPath, 0o600) == 0)
+        try #require(mkfifo(releasePath, 0o600) == 0)
+        let descriptor = open(readyPath, O_RDWR | O_NONBLOCK | O_CLOEXEC)
+        try #require(descriptor >= 0)
+        let ready = FileHandle(fileDescriptor: descriptor, closeOnDealloc: true)
+        let signal = AsyncStream<Void>.makeStream()
+        ready.readabilityHandler = { handle in
+            if !handle.availableData.isEmpty { signal.continuation.yield(()) }
+            signal.continuation.finish()
+        }
+        signal.continuation.onTermination = { _ in ready.readabilityHandler = nil }
+        let firstProbeAction = delayFirstProbe ? "read -r release < '\(releasePath)'" : "exit 9"
         let script = """
         #!/bin/sh
         if [ "$1" = "--version" ]; then
@@ -348,7 +333,10 @@ struct ClaudeProviderRuntimeTests {
           if [ -f '\(countURL.path)' ]; then count=$(/bin/cat '\(countURL.path)'); fi
           count=$((count + 1))
           printf '%s\\n' "$count" > '\(countURL.path)'
-          if [ "$count" -eq 1 ]; then \(firstProbeAction); fi
+          if [ "$count" -eq 1 ]; then
+            printf 'ready\\n' > '\(readyPath)'
+            \(firstProbeAction)
+          fi
           printf '%s\\n' 'cswap 0.25.0'
           exit 0
         fi
@@ -358,7 +346,16 @@ struct ClaudeProviderRuntimeTests {
         """
         try script.write(to: executable, atomically: true, encoding: .utf8)
         try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: executable.path)
-        return (executable.path, countURL)
+        return VersionRecoveryExecutable(
+            executablePath: executable.path,
+            countURL: countURL,
+            started: signal.stream,
+            finishSignal: { signal.continuation.finish() },
+            cleanup: {
+                signal.continuation.finish()
+                try? ready.close()
+                try? FileManager.default.removeItem(at: directory)
+            })
     }
 
     private func makeSwitchExecutable(marker: URL) throws -> String {

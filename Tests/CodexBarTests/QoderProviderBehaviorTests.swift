@@ -35,20 +35,6 @@ struct QoderProviderBehaviorTests {
         }
     }
 
-    private struct StubClaudeFetcher: ClaudeUsageFetching {
-        func loadLatestUsage(model _: String) async throws -> ClaudeUsageSnapshot {
-            throw ClaudeUsageError.parseFailed("stub")
-        }
-
-        func debugRawProbe(model _: String) async -> String {
-            "stub"
-        }
-
-        func detectVersion() -> String? {
-            nil
-        }
-    }
-
     @Test
     func `token account selection forces manual cookie source in CLI settings snapshot`() throws {
         let accounts = ProviderTokenAccountData(
@@ -134,60 +120,6 @@ struct QoderProviderBehaviorTests {
         let primary = try #require(model.metrics.first)
         #expect(primary.resetText != nil)
         #expect(primary.detailText == "125 / 500 credits")
-    }
-
-    @MainActor
-    @Test
-    func `standard menu shows credit total as detail instead of reset line`() throws {
-        let suite = "QoderProviderBehaviorTests-menu-detail"
-        let defaults = try #require(UserDefaults(suiteName: suite))
-        defaults.removePersistentDomain(forName: suite)
-
-        let settings = SettingsStore(
-            userDefaults: defaults,
-            configStore: testConfigStore(suiteName: suite),
-            zaiTokenStore: NoopZaiTokenStore(),
-            syntheticTokenStore: NoopSyntheticTokenStore())
-        settings.statusChecksEnabled = false
-        settings.usageBarsShowUsed = false
-
-        let store = UsageStore(
-            fetcher: UsageFetcher(environment: [:]),
-            browserDetection: BrowserDetection(cacheTTL: 0),
-            settings: settings)
-        let snapshot = UsageSnapshot(
-            primary: RateWindow(
-                usedPercent: 25,
-                windowMinutes: nil,
-                resetsAt: nil,
-                resetDescription: "125 / 500 credits"),
-            secondary: nil,
-            tertiary: nil,
-            updatedAt: Date(),
-            identity: ProviderIdentitySnapshot(
-                providerID: .qoder,
-                accountEmail: nil,
-                accountOrganization: nil,
-                loginMethod: nil))
-        store._setSnapshotForTesting(snapshot, provider: .qoder)
-
-        let descriptor = MenuDescriptor.build(
-            provider: .qoder,
-            store: store,
-            settings: settings,
-            account: AccountInfo(email: nil, plan: nil),
-            updateReady: false,
-            includeContextualActions: false)
-
-        let textLines = descriptor.sections
-            .flatMap(\.entries)
-            .compactMap { entry -> String? in
-                guard case let .text(text, _) = entry else { return nil }
-                return text
-            }
-
-        #expect(textLines.contains("125 / 500 credits"))
-        #expect(!textLines.contains(where: { $0.contains("Resets 125 / 500 credits") }))
     }
 }
 
@@ -610,18 +542,11 @@ extension QoderProviderBehaviorTests {
 
     private func makeContext(settings: ProviderSettingsSnapshot?) -> ProviderFetchContext {
         let env: [String: String] = [:]
-        return ProviderFetchContext(
+        return ProviderFetchTestFixture.make(
             runtime: .app,
             sourceMode: .auto,
-            includeCredits: false,
-            webTimeout: 1,
-            webDebugDumpHTML: false,
-            verbose: false,
             env: env,
-            settings: settings,
-            fetcher: UsageFetcher(environment: env),
-            claudeFetcher: StubClaudeFetcher(),
-            browserDetection: BrowserDetection(cacheTTL: 0))
+            settings: settings)
     }
 
     #if os(macOS)

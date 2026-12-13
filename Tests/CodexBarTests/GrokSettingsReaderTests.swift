@@ -5,11 +5,11 @@ import Testing
 struct GrokSettingsReaderTests {
     @Test
     func `normalizes a pasted SuperGrok bearer and rejects cookies`() {
-        #expect(GrokSettingsReader.normalizedOAuthToken("  Bearer abc.def.ghi  ") == "abc.def.ghi")
-        #expect(GrokSettingsReader.normalizedOAuthToken("Cookie: sso=abc") == nil)
-        #expect(GrokSettingsReader.normalizedOAuthToken("sso=abc; sso-rw=def") == nil)
-        #expect(GrokSettingsReader.normalizedOAuthToken("xai-mgmt-key") == nil)
-        #expect(GrokSettingsReader.normalizedOAuthToken("   ") == nil)
+        #expect(GrokCredentialRouting.normalizedOAuthToken("  Bearer abc.def.ghi  ") == "abc.def.ghi")
+        #expect(GrokCredentialRouting.normalizedOAuthToken("Cookie: sso=abc") == nil)
+        #expect(GrokCredentialRouting.normalizedOAuthToken("sso=abc; sso-rw=def") == nil)
+        #expect(GrokCredentialRouting.normalizedOAuthToken("xai-mgmt-key") == nil)
+        #expect(GrokCredentialRouting.normalizedOAuthToken("   ") == nil)
     }
 
     @Test
@@ -164,15 +164,9 @@ struct GrokSettingsReaderTests {
     func `auto tries SuperGrok OAuth before cookies and after the CLI`() async {
         let browserDetection = BrowserDetection(cacheTTL: 0)
         func makeContext(sourceMode: ProviderSourceMode) -> ProviderFetchContext {
-            ProviderFetchContext(
+            ProviderFetchTestFixture.make(
                 runtime: .app,
                 sourceMode: sourceMode,
-                includeCredits: false,
-                webTimeout: 1,
-                webDebugDumpHTML: false,
-                verbose: false,
-                env: [:],
-                settings: nil,
                 fetcher: UsageFetcher(),
                 claudeFetcher: ClaudeUsageFetcher(browserDetection: browserDetection),
                 browserDetection: browserDetection)
@@ -181,7 +175,9 @@ struct GrokSettingsReaderTests {
         let web = makeContext(sourceMode: .web)
         let strategies = await GrokProviderDescriptor.descriptor.fetchPlan.pipeline
             .resolveStrategies(auto)
-        #expect(strategies.map(\.id) == ["grok.cli", "grok.oauth", "grok.web", "grok.oauth-grpc"])
+        #expect(strategies.map(\.id) == [
+            "grok.cli", "grok.oauth", "grok.web", "grok.oauth-grpc", "grok.cli-recovery",
+        ])
         #expect(
             GrokWebFetchStrategy().shouldFallback(
                 on: GrokWebBillingError.missingCredentials,
@@ -190,5 +186,14 @@ struct GrokSettingsReaderTests {
             !GrokWebFetchStrategy().shouldFallback(
                 on: GrokWebBillingError.missingCredentials,
                 context: web))
+    }
+
+    @Test
+    func `CLI recovery failure preserves the prior billing diagnostic`() {
+        let missing = GrokRPCError.requestFailed("Method not found", code: -32601)
+        let prior = GrokWebBillingError.missingCredentials
+        #expect(GrokProviderDescriptor.resolveFallbackError(prior, missing) is GrokWebBillingError)
+        #expect(GrokProviderDescriptor.resolveFallbackError(nil, missing) is GrokRPCError)
+        #expect(GrokProviderDescriptor.resolveFallbackError(missing, prior) is GrokWebBillingError)
     }
 }

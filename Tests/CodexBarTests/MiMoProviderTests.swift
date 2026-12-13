@@ -9,20 +9,6 @@ import SweetCookieKit
 
 @Suite(.serialized)
 struct MiMoProviderTests {
-    private struct StubClaudeFetcher: ClaudeUsageFetching {
-        func loadLatestUsage(model _: String) async throws -> ClaudeUsageSnapshot {
-            throw ClaudeUsageError.parseFailed("stub")
-        }
-
-        func debugRawProbe(model _: String) async -> String {
-            "stub"
-        }
-
-        func detectVersion() -> String? {
-            nil
-        }
-    }
-
     @Test
     func `cookie header normalizer keeps required mimo cookies`() {
         let raw = """
@@ -643,53 +629,6 @@ extension MiMoProviderTests {
             #expect(tokenPlan?.label == "Plan")
             #expect(tokenPlan?.value == "Standard")
         }
-    }
-
-    @Test
-    @MainActor
-    func `menu descriptor renders mimo token detail without reset date`() throws {
-        let suite = "MiMoProviderTests-menu-token-detail"
-        let defaults = try #require(UserDefaults(suiteName: suite))
-        defaults.removePersistentDomain(forName: suite)
-
-        let settings = SettingsStore(
-            userDefaults: defaults,
-            configStore: testConfigStore(suiteName: suite),
-            zaiTokenStore: NoopZaiTokenStore(),
-            syntheticTokenStore: NoopSyntheticTokenStore())
-        settings.statusChecksEnabled = false
-
-        let store = UsageStore(
-            fetcher: UsageFetcher(environment: [:]),
-            browserDetection: BrowserDetection(cacheTTL: 0),
-            settings: settings)
-        let snapshot = MiMoUsageSnapshot(
-            balance: 25.51,
-            currency: "USD",
-            planCode: "standard",
-            tokenUsed: 10,
-            tokenLimit: 100,
-            tokenPercent: 0.1,
-            updatedAt: Date(timeIntervalSince1970: 1_742_771_200))
-            .toUsageSnapshot()
-        store._setSnapshotForTesting(snapshot, provider: .mimo)
-
-        let descriptor = MenuDescriptor.build(
-            provider: .mimo,
-            store: store,
-            settings: settings,
-            account: AccountInfo(email: nil, plan: nil),
-            updateReady: false,
-            includeContextualActions: false)
-        let lines = descriptor.sections
-            .flatMap(\.entries)
-            .compactMap { entry -> String? in
-                guard case let .text(text, _) = entry else { return nil }
-                return text
-            }
-
-        #expect(lines.contains("10 / 100 Credits"))
-        #expect(!lines.contains("Resets 10 / 100 Credits"))
     }
 
     @Test
@@ -1550,17 +1489,12 @@ extension MiMoProviderTests {
         environment: [String: String] = [:]) -> ProviderFetchContext
     {
         let browserDetection = BrowserDetection(cacheTTL: 0)
-        return ProviderFetchContext(
+        return ProviderFetchTestFixture.make(
             runtime: .app,
             sourceMode: sourceMode,
-            includeCredits: false,
-            webTimeout: 1,
-            webDebugDumpHTML: false,
-            verbose: false,
             env: environment,
             settings: settings,
             fetcher: UsageFetcher(environment: [:]),
-            claudeFetcher: StubClaudeFetcher(),
             browserDetection: browserDetection)
     }
 

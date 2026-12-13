@@ -6,7 +6,6 @@ struct UsageCommandContext {
     let format: OutputFormat
     let includeCredits: Bool
     var sourceModeOverride: ProviderSourceMode?
-    let antigravityPlanDebug: Bool
     let augmentDebug: Bool
     let webDebugDumpHTML: Bool
     let webTimeout: TimeInterval
@@ -21,11 +20,6 @@ struct UsageCommandContext {
     let browserDetection: BrowserDetection
     /// A verifier-only route that invokes the same app provider pipeline while retaining CLI JSON output.
     var providerRuntime: ProviderRuntime = .cli
-    /// True for long-lived hosts (`codexbar serve`) that keep warm provider
-    /// helper sessions (such as the managed Antigravity `agy` process) alive
-    /// between fetches instead of resetting after each one-shot fetch.
-    var persistCLISessions: Bool = false
-    var persistentCLISessionIdleWindow: TimeInterval?
     var cardsLayout: Bool = false
     var sourceLabelSuffix = ""
     /// Serves the menu bar app's cached usage after a locked-keychain fetch failure (SSH sessions, opt-in).
@@ -56,7 +50,6 @@ private struct UsageSuccessRenderInput {
     let status: ProviderStatusPayload?
     let usage: UsageSnapshot
     let credits: CreditsSnapshot?
-    let antigravityPlanInfo: AntigravityPlanInfoSummary?
     let dashboard: OpenAIDashboardSnapshot?
     let effectiveSourceMode: ProviderSourceMode
     let command: UsageCommandContext
@@ -202,7 +195,6 @@ extension CodexBarCLI {
                         status: status,
                         usage: usage,
                         credits: nil,
-                        antigravityPlanInfo: nil,
                         dashboard: nil,
                         effectiveSourceMode: .auto,
                         command: command,
@@ -408,7 +400,7 @@ extension CodexBarCLI {
                 status: input.status,
                 usage: input.usage,
                 credits: input.credits,
-                antigravityPlanInfo: input.antigravityPlanInfo,
+                antigravityPlanInfo: nil,
                 openaiDashboard: input.dashboard,
                 error: nil,
                 diagnostic: input.diagnostic,
@@ -470,8 +462,6 @@ extension CodexBarCLI {
             tokenAccountTokenUpdater: tokenContext.tokenUpdater(for: account),
             providerManualTokenUpdater: tokenContext.manualTokenUpdater(),
             settingsWriter: Self.pluginSettingsWriter(provider: provider, config: tokenContext.config),
-            persistsCLISessions: Self.persistsCLISessions(provider: provider, command: command),
-            persistentCLISessionIdleWindow: command.persistentCLISessionIdleWindow,
             resolvedCLIVersion: resolvedCLIVersion)
         #if !os(macOS)
         if await Self.sourceModeRequiresWebSupport(provider: provider, context: fetchContext) {
@@ -494,9 +484,6 @@ extension CodexBarCLI {
 
         switch outcome.result {
         case let .success(result):
-            let antigravityPlanInfo = await Self.fetchAntigravityPlanInfoIfNeeded(
-                provider: provider,
-                command: command)
             await Self.emitAugmentDebugIfNeeded(provider: provider, command: command)
 
             var usage = result.usage.scoped(to: provider)
@@ -538,7 +525,6 @@ extension CodexBarCLI {
                     status: status,
                     usage: usage,
                     credits: result.credits,
-                    antigravityPlanInfo: antigravityPlanInfo,
                     dashboard: dashboard,
                     effectiveSourceMode: effectiveSourceMode,
                     command: command,
@@ -566,7 +552,6 @@ extension CodexBarCLI {
                         status: status,
                         usage: usage,
                         credits: nil,
-                        antigravityPlanInfo: nil,
                         dashboard: nil,
                         effectiveSourceMode: effectiveSourceMode,
                         command: command,
@@ -616,7 +601,7 @@ extension CodexBarCLI {
             }
         }
 
-        return await Self.finishUsageOutput(output, provider: provider, command: command)
+        return output
     }
 
     static func shouldDetectVersion(provider: UsageProvider, result: ProviderFetchResult) -> Bool {
@@ -625,66 +610,6 @@ extension CodexBarCLI {
         guard result.strategyKind != .webDashboard else { return false }
         // Provider-specific by design: Claude OAuth is in-process and has no CLI version to report.
         return !(provider == .claude && result.strategyKind == .oauth)
-    }
-
-    private static func holdsAntigravitySession(
-        provider: UsageProvider,
-        command: UsageCommandContext) -> Bool
-    {
-        self.holdsAntigravityCLISessionForPlanDebug(
-            provider: provider,
-            planDebugEnabled: command.antigravityPlanDebug,
-            jsonOnly: command.jsonOnly,
-            persistsCLISessions: command.persistCLISessions)
-    }
-
-    private static func persistsCLISessions(
-        provider: UsageProvider,
-        command: UsageCommandContext) -> Bool
-    {
-        command.persistCLISessions || self.holdsAntigravitySession(provider: provider, command: command)
-    }
-
-    static func holdsAntigravityCLISessionForPlanDebug(
-        provider: UsageProvider,
-        planDebugEnabled: Bool,
-        jsonOnly: Bool,
-        persistsCLISessions: Bool) -> Bool
-    {
-        // Provider-specific by design: --antigravity-plan-debug interrogates its persistent helper session.
-        provider == .antigravity
-            && planDebugEnabled
-            && !jsonOnly
-            && !persistsCLISessions
-    }
-
-    private static func finishUsageOutput(
-        _ output: UsageCommandOutput,
-        provider: UsageProvider,
-        command: UsageCommandContext) async -> UsageCommandOutput
-    {
-        if self.holdsAntigravitySession(provider: provider, command: command) {
-            await ProviderCLISessionLifecycle.shutdownPersistentSessions()
-        }
-        return output
-    }
-
-    private static func fetchAntigravityPlanInfoIfNeeded(
-        provider: UsageProvider,
-        command: UsageCommandContext) async -> AntigravityPlanInfoSummary?
-    {
-        // Provider-specific by design: --antigravity-plan-debug requests its plan-only diagnostic.
-        guard command.antigravityPlanDebug,
-              provider == .antigravity,
-              !command.jsonOnly
-        else {
-            return nil
-        }
-        let info = try? await AntigravityStatusProbe().fetchPlanInfoSummary()
-        if command.format == .text, let info {
-            Self.printAntigravityPlanInfo(info)
-        }
-        return info
     }
 
     private static func emitAugmentDebugIfNeeded(

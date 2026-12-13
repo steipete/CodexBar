@@ -6,62 +6,49 @@ import Testing
 @Suite(.serialized)
 struct ClaudeVersionRecoveryTests {
     @Test
-    func `user initiated CLI success refreshes missing Claude version`() async throws {
+    func `version probe fixture does not intercept an unrelated task`() async throws {
         try await self.withMissingCredentialsFile {
             let probe = ProbeState()
             self.configureVersionProbe(probe)
             defer { ProviderVersionDetector.resetHooksAndCache() }
 
-            let fixture = try await MainActor.run {
-                try self.makeFixture(strategyKind: .cli)
-            }
-            await ProviderInteractionContext.$current.withValue(.userInitiated) {
-                await fixture.store.refreshProvider(.claude)
-            }
-            await fixture.store.claudeVersionRefreshTask?.value
+            let version = await Task.detached {
+                ProviderInteractionContext.$current.withValue(.userInitiated) {
+                    ProviderVersionDetector.claudeVersion(environment: ["CLAUDE_CLI_PATH": "/usr/bin/true"])
+                }
+            }.value
 
-            #expect(await fixture.store.version(for: .claude) == "2.1.229 (Claude Code)")
-            #expect(probe.callCount == 1)
-        }
-    }
-
-    @Test
-    func `background CLI success leaves version probe untouched`() async throws {
-        try await self.withMissingCredentialsFile {
-            let probe = ProbeState()
-            self.configureVersionProbe(probe)
-            defer { ProviderVersionDetector.resetHooksAndCache() }
-
-            let fixture = try await MainActor.run {
-                try self.makeFixture(strategyKind: .cli)
-            }
-            await ProviderInteractionContext.$current.withValue(.background) {
-                await fixture.store.refreshProvider(.claude)
-            }
-
-            #expect(await fixture.store.claudeVersionRefreshTask == nil)
-            #expect(await fixture.store.version(for: .claude) == nil)
+            #expect(version == nil)
             #expect(probe.callCount == 0)
         }
     }
 
-    @Test
-    func `user initiated OAuth success does not trigger the CLI version probe`() async throws {
+    @Test(arguments: [
+        (ProviderInteraction.userInitiated, ProviderFetchKind.cli, true),
+        (.background, .cli, false),
+        (.userInitiated, .oauth, false),
+    ])
+    func `only user initiated CLI success refreshes a missing version`(
+        interaction: ProviderInteraction,
+        strategy: ProviderFetchKind,
+        expectsProbe: Bool) async throws
+    {
         try await self.withMissingCredentialsFile {
             let probe = ProbeState()
             self.configureVersionProbe(probe)
             defer { ProviderVersionDetector.resetHooksAndCache() }
 
-            let fixture = try await MainActor.run {
-                try self.makeFixture(strategyKind: .oauth)
-            }
-            await ProviderInteractionContext.$current.withValue(.userInitiated) {
+            let fixture = try await self.makeFixture(strategyKind: strategy)
+            await ProviderInteractionContext.$current.withValue(interaction) {
                 await fixture.store.refreshProvider(.claude)
             }
-
-            #expect(await fixture.store.claudeVersionRefreshTask == nil)
-            #expect(await fixture.store.version(for: .claude) == nil)
-            #expect(probe.callCount == 0)
+            if expectsProbe {
+                await fixture.store.claudeVersionRefreshTask?.value
+            } else {
+                #expect(await fixture.store.claudeVersionRefreshTask == nil)
+            }
+            #expect(await fixture.store.version(for: .claude) == (expectsProbe ? "2.1.229 (Claude Code)" : nil))
+            #expect(probe.callCount == (expectsProbe ? 1 : 0))
         }
     }
 
@@ -74,9 +61,7 @@ struct ClaudeVersionRecoveryTests {
                 self.configureVersionProbe(recoveryProbe, binaryPath: binaryPath)
                 defer { ProviderVersionDetector.resetHooksAndCache() }
 
-                let fixture = try await MainActor.run {
-                    try self.makeFixture(strategyKind: .cli)
-                }
+                let fixture = try await self.makeFixture(strategyKind: .cli)
                 await ProviderInteractionContext.$current.withValue(.userInitiated) {
                     await fixture.store.refreshProvider(.claude)
                 }
@@ -105,9 +90,7 @@ struct ClaudeVersionRecoveryTests {
                 self.configureVersionProbe(recoveryProbe)
                 defer { ProviderVersionDetector.resetHooksAndCache() }
 
-                let fixture = try await MainActor.run {
-                    try self.makeFixture(strategyKind: .cli)
-                }
+                let fixture = try await self.makeFixture(strategyKind: .cli)
                 await ProviderInteractionContext.$current.withValue(.userInitiated) {
                     await fixture.store.refreshProvider(.claude)
                 }
@@ -115,7 +98,7 @@ struct ClaudeVersionRecoveryTests {
                 #expect(await fixture.store.version(for: .claude) == "2.1.229 (Claude Code)")
 
                 ProviderVersionDetector.resetHooksAndCache()
-                ProviderVersionDetector.whichHook = { _ in nil }
+                ProviderVersionDetector.claudeState.whichHook = { _ in nil }
                 await ProviderInteractionContext.$current.withValue(.background) {
                     await fixture.store.detectVersions()
                     await fixture.store.versionDetectionTask?.value
@@ -129,30 +112,29 @@ struct ClaudeVersionRecoveryTests {
     private func withMissingCredentialsFile<T>(
         _ operation: () async throws -> T) async throws -> T
     {
-        try await ClaudeOAuthCredentialsStore.withIsolatedCredentialsFileTrackingForTesting {
-            let missingURL = FileManager.default.temporaryDirectory
-                .appendingPathComponent(UUID().uuidString, isDirectory: true)
-                .appendingPathComponent("missing-credentials.json")
-            return try await ClaudeOAuthCredentialsStore.withCredentialsURLOverrideForTesting(missingURL) {
-                try await operation()
+        try await ProviderVersionDetector.$claudeState.withValue(.init()) {
+            try await ClaudeOAuthCredentialsStore.withIsolatedCredentialsFileTrackingForTesting {
+                let missingURL = FileManager.default.temporaryDirectory
+                    .appendingPathComponent(UUID().uuidString, isDirectory: true)
+                    .appendingPathComponent("missing-credentials.json")
+                return try await ClaudeOAuthCredentialsStore.withCredentialsURLOverrideForTesting(missingURL) {
+                    try await operation()
+                }
             }
         }
     }
 
     @MainActor
     private func makeFixture(strategyKind: ProviderFetchKind) throws -> ClaudeVersionRecoveryFixture {
-        let settings = testSettingsStore(suiteName: "ClaudeVersionRecoveryTests")
+        let settings = testSettingsStore(
+            suiteName: "ClaudeVersionRecoveryTests",
+            userDefaults: InMemoryUserDefaults(),
+            config: CodexBarConfig(providers: UsageProvider.allCases.map {
+                ProviderConfig(id: $0.instanceID, enabled: $0 == .claude)
+            }))
         settings.claudeUsageDataSource = .cli
         settings.refreshFrequency = .manual
         settings.statusChecksEnabled = false
-        let metadata = ProviderRegistry.shared.metadata
-        for provider in UsageProvider.allCases {
-            try settings.setProviderEnabled(
-                provider: provider,
-                metadata: #require(metadata[provider]),
-                enabled: provider == .claude)
-        }
-
         let store = UsageStore(
             fetcher: UsageFetcher(environment: [:]),
             browserDetection: BrowserDetection(cacheTTL: 0),
@@ -199,15 +181,15 @@ struct ClaudeVersionRecoveryTests {
         binaryPath: String = "/mock/bin/claude")
     {
         ProviderVersionDetector.resetHooksAndCache()
-        ProviderVersionDetector.whichHook = { _ in binaryPath }
-        ProviderVersionDetector.attributesHook = { _ in
+        ProviderVersionDetector.claudeState.whichHook = { _ in binaryPath }
+        ProviderVersionDetector.claudeState.attributesHook = { _ in
             [
                 .modificationDate: Date(timeIntervalSince1970: 1000),
                 .size: NSNumber(value: 5000),
                 .systemFileNumber: NSNumber(value: 99),
             ]
         }
-        ProviderVersionDetector.runClaudeVersionHook = { _ in
+        ProviderVersionDetector.claudeState.runClaudeVersionHook = { _ in
             probe.recordCall()
             return TTYCommandRunner.Result(
                 text: "2.1.229 (Claude Code)",

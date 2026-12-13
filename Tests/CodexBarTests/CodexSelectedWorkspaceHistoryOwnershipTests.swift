@@ -18,16 +18,13 @@ extension CodexAccountScopedRefreshTests {
             email: "shared@example.com",
             plan: "pro",
             accountId: "auth-default")
-        let selectedAccount = ManagedCodexAccount(
+        let selectedAccount = CodexAccountTestFixtures.managed(
             id: accountID,
             email: "shared@example.com",
             providerAccountID: "selected-workspace",
             workspaceLabel: "Selected Team",
             workspaceAccountID: "selected-workspace",
-            managedHomePath: managedHome.path,
-            createdAt: 1,
-            updatedAt: 2,
-            lastAuthenticatedAt: 2)
+            managedHomePath: managedHome.path)
         let storeURL = try self.makeManagedAccountStoreURL(accounts: [selectedAccount])
         defer {
             settings._test_managedCodexAccountStoreURL = nil
@@ -73,16 +70,13 @@ extension CodexAccountScopedRefreshTests {
             email: "shared@example.com",
             plan: "pro",
             accountId: "auth-default")
-        let selectedAccount = ManagedCodexAccount(
+        let selectedAccount = CodexAccountTestFixtures.managed(
             id: accountID,
             email: "shared@example.com",
             providerAccountID: "selected-workspace",
             workspaceLabel: "Selected Team",
             workspaceAccountID: "selected-workspace",
-            managedHomePath: managedHome.path,
-            createdAt: 1,
-            updatedAt: 2,
-            lastAuthenticatedAt: 2)
+            managedHomePath: managedHome.path)
         let storeURL = try self.makeManagedAccountStoreURL(accounts: [selectedAccount])
         defer {
             settings._test_managedCodexAccountStoreURL = nil

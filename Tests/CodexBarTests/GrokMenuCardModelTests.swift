@@ -26,7 +26,6 @@ struct GrokMenuCardModelTests {
             webBilling: proxy,
             credentials: nil,
             localSummary: nil,
-            cliVersion: nil,
             updatedAt: now).toUsageSnapshot()
         let window = try #require(snapshot.primary)
         let model = try Self.model(now: now, window: window)
@@ -59,7 +58,6 @@ struct GrokMenuCardModelTests {
             webBilling: proxy,
             credentials: nil,
             localSummary: nil,
-            cliVersion: nil,
             updatedAt: now).toUsageSnapshot()
         let window = try #require(snapshot.primary)
         let model = try Self.model(now: now, window: window)
@@ -213,7 +211,6 @@ struct GrokMenuCardModelTests {
             webBilling: billing,
             credentials: nil,
             localSummary: nil,
-            cliVersion: nil,
             updatedAt: now).toUsageSnapshot()
         let window = try #require(usage.primary)
         let withoutProducts = try Self.model(now: now, window: window)
@@ -320,54 +317,6 @@ struct GrokMenuCardModelTests {
 
         #expect(model.limitResetCredits == nil)
         #expect(model.providerDetails.isEmpty)
-    }
-
-    @Test
-    func `weekly web quota near reset keeps its label in the detail menu`() throws {
-        let suite = "GrokMenuCardModelTests-detail-menu"
-        let defaults = try #require(UserDefaults(suiteName: suite))
-        defaults.removePersistentDomain(forName: suite)
-        defer { defaults.removePersistentDomain(forName: suite) }
-        let settings = SettingsStore(
-            userDefaults: defaults,
-            configStore: testConfigStore(suiteName: suite),
-            zaiTokenStore: NoopZaiTokenStore(),
-            syntheticTokenStore: NoopSyntheticTokenStore())
-        settings.statusChecksEnabled = false
-        let store = UsageStore(
-            fetcher: UsageFetcher(environment: [:]),
-            browserDetection: BrowserDetection(cacheTTL: 0),
-            settings: settings)
-        let now = Date()
-        store._setSnapshotForTesting(
-            UsageSnapshot(
-                primary: RateWindow(
-                    usedPercent: 50,
-                    windowMinutes: nil,
-                    resetsAt: now.addingTimeInterval(2 * 3600),
-                    resetDescription: nil),
-                secondary: nil,
-                tertiary: nil,
-                updatedAt: now,
-                identity: nil),
-            provider: .grok)
-
-        let descriptor = MenuDescriptor.build(
-            provider: .grok,
-            store: store,
-            settings: settings,
-            account: AccountInfo(email: nil, plan: nil),
-            updateReady: false,
-            includeContextualActions: false)
-        let lines = descriptor.sections
-            .flatMap(\.entries)
-            .compactMap { entry -> String? in
-                guard case let .text(text, _) = entry else { return nil }
-                return text
-            }
-
-        #expect(lines.contains(where: { $0.hasPrefix("Weekly:") }))
-        #expect(!lines.contains(where: { $0.hasPrefix("Credits:") }))
     }
 
     private static func model(

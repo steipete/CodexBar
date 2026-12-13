@@ -47,13 +47,4 @@ public enum VeniceUsageError: LocalizedError, Sendable, Equatable {
             false
         }
     }
-
-    public var isAuthRelated: Bool {
-        switch self {
-        case .missingCredentials, .invalidCredentials, .anonymousSession, .expiredSession:
-            true
-        default:
-            false
-        }
-    }
 }

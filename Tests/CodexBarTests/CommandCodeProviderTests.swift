@@ -24,15 +24,11 @@ struct CommandCodeProviderTests {
     @Test
     func `explicit API source selects the configured key without cookie discovery`() async throws {
         let detection = BrowserDetection(cacheTTL: 0)
-        let context = ProviderFetchContext(
+        let context = ProviderFetchTestFixture.make(
             runtime: .cli,
             sourceMode: .api,
             includeCredits: true,
-            webTimeout: 1,
-            webDebugDumpHTML: false,
-            verbose: false,
             env: ["COMMAND_CODE_API_KEY": "fixture-command-key"],
-            settings: nil,
             fetcher: UsageFetcher(),
             claudeFetcher: ClaudeUsageFetcher(browserDetection: detection),
             browserDetection: detection)
@@ -63,15 +59,11 @@ struct CommandCodeProviderTests {
     @Test(arguments: [false, true])
     func `automatic source prefers a configured key and otherwise uses cookies`(hasKey: Bool) async {
         let detection = BrowserDetection(cacheTTL: 0)
-        let context = ProviderFetchContext(
+        let context = ProviderFetchTestFixture.make(
             runtime: .cli,
             sourceMode: .auto,
             includeCredits: true,
-            webTimeout: 1,
-            webDebugDumpHTML: false,
-            verbose: false,
             env: hasKey ? ["COMMAND_CODE_API_KEY": "fixture-command-key"] : [:],
-            settings: nil,
             fetcher: UsageFetcher(),
             claudeFetcher: ClaudeUsageFetcher(browserDetection: detection),
             browserDetection: detection)
@@ -416,13 +408,10 @@ struct CommandCodeProviderTests {
         let browserDetection = BrowserDetection(cacheTTL: 0)
         let settings = ProviderSettingsSnapshot.make(
             commandcode: .init(cookieSource: cookieSource, manualCookieHeader: manualCookieHeader))
-        return ProviderFetchContext(
+        return ProviderFetchTestFixture.make(
             runtime: .cli,
             sourceMode: .web,
             includeCredits: true,
-            webTimeout: 1,
-            webDebugDumpHTML: false,
-            verbose: false,
             env: environment,
             settings: settings,
             fetcher: UsageFetcher(),

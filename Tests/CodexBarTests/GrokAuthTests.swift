@@ -28,13 +28,11 @@ struct GrokAuthTests {
         let creds = try GrokCredentialsStore.parse(data: data)
 
         #expect(creds.accessToken == "secret-access-token-123")
-        #expect(creds.refreshToken == "refresh-secret")
         #expect(creds.email == "user@example.com")
         #expect(creds.teamId == "team-uuid")
         #expect(creds.principalType == "Team")
         #expect(creds.isTeamPrincipal)
         #expect(creds.authMode == "oidc")
-        #expect(creds.displayName == "Ada Lovelace")
         #expect(creds.loginMethod == "SuperGrok")
         #expect(creds.expiresAt != nil)
     }
@@ -186,14 +184,6 @@ struct GrokAuthTests {
     }
 
     @Test
-    func `remote auth failures surface even with fresh local credentials`() {
-        #expect(GrokStatusProbe.shouldSurfaceRemoteAuthError(GrokWebBillingError.requestFailed(401, "unauthorized")))
-        #expect(GrokStatusProbe.shouldSurfaceRemoteAuthError(GrokWebBillingError.requestFailed(403, "forbidden")))
-        #expect(GrokStatusProbe.shouldSurfaceRemoteAuthError(GrokWebBillingError.rpcFailed(16, "token expired")))
-        #expect(!GrokStatusProbe.shouldSurfaceRemoteAuthError(GrokWebBillingError.parseFailed))
-    }
-
-    @Test
     func `team method unavailable is classified without broadening other rpc failures`() {
         #expect(GrokStatusProbe.isBillingMethodUnavailable(
             GrokRPCError.requestFailed("Method not found", code: -32601)))
@@ -247,7 +237,6 @@ struct GrokAuthTests {
         let snapshot = GrokStatusProbe.identityOnlySnapshot(
             credentials: credentials,
             localSummary: nil,
-            cliVersion: "0.1.210",
             updatedAt: Date(timeIntervalSince1970: 1_800_000_000))
 
         let usage = snapshot.toUsageSnapshot()

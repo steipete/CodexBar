@@ -28,7 +28,6 @@ struct MenuDescriptorVisibleSectionsTests {
         let descriptor = MenuDescriptor.build(
             provider: .synthetic,
             store: store,
-            settings: settings,
             account: AccountInfo(email: nil, plan: nil),
             updateReady: false,
             versionText: "",
