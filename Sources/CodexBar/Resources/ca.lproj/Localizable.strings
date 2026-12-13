@@ -164,6 +164,11 @@
 "Gateway region" = "Regió de la passarel·la";
 "Gemini CLI not found" = "No s'ha trobat la CLI de Gemini";
 "General" = "General";
+
+"Network proxy" = "Proxy de xarxa";
+"Proxy (optional)" = "Proxy (opcional)";
+"Leave empty to use the system proxy. Restart CodexBar to apply changes." = "Deixa-ho buit per utilitzar el proxy del sistema. Reinicia CodexBar per aplicar els canvis.";
+"HTTP, HTTPS or SOCKS5 host:port. No proxy authentication. Remote requests fail if the proxy is unavailable. Localhost, loopback, link-local and .local destinations connect directly." = "HTTP, HTTPS o SOCKS5 host:port. Sense autenticació del proxy. Les peticions remotes fallen si el proxy no està disponible. Les destinacions localhost, loopback, link-local i .local es connecten directament.";
 "GitHub" = "GitHub";
 "GitHub Copilot Login" = "Inici de sessió de GitHub Copilot";
 "GitHub Login" = "Inici de sessió de GitHub";
@@ -2651,6 +2656,12 @@
 "Morse is rate limiting requests. Try again later." = "Morse limita la freqüència de les sol·licituds. Torna-ho a provar més tard.";
 "Morse request failed. Try refreshing later." = "La sol·licitud a Morse ha fallat. Torna a actualitzar més tard.";
 "Morse returned an unrecognized response. Update CodexBar and try again." = "Morse ha retornat una resposta desconeguda. Actualitza CodexBar i torna-ho a provar.";
+"Higgsfield" = "Higgsfield";
+"Show Higgsfield usage" = "Mostra l’ús de Higgsfield";
+"Run higgsfield auth login and select a workspace with higgsfield workspace set <id>." = "Executa higgsfield auth login i selecciona un espai de treball amb higgsfield workspace set <id>.";
+"Higgsfield is rate limiting requests. Try again later." = "Higgsfield limita la freqüència de les sol·licituds. Torna-ho a provar més tard.";
+"Higgsfield request failed. Try refreshing later." = "La sol·licitud a Higgsfield ha fallat. Torna a actualitzar més tard.";
+"Higgsfield returned an unrecognized response. Update CodexBar and try again." = "Higgsfield ha retornat una resposta desconeguda. Actualitza CodexBar i torna-ho a provar.";
 "cache_savings_title" = "Estalvi de memòria cau a preus de catàleg de l’API";
 "cache_savings_help" = "Estimació dels mateixos prompts facturats com a entrada normal a preus de catàleg de l’API, separada de la subscripció. Si es desconeix la durada d’escriptura, s’aplica la tarifa d’una hora. Se n’exclouen les sol·licituds sense preu o sense preu d’API.";
 "cache_savings_ratio" = "Estalvi / cost API de les mateixes sol·licituds: %@×.";

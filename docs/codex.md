@@ -147,6 +147,9 @@ Usage source picker:
   without changing the followed account or promoting credentials to System. The provider header keeps its existing
   account-scoped refresh, including credits and OpenAI web extras. Zero or one account, and ambient PAT mode, keep
   the single-account presentation. Local token/cost usage appears once, with its current-profile or **This Mac** scope.
+- When Overview is available and includes Codex with all accounts, its **Refresh** action and the **Refresh when the menu
+  opens** setting visit every visible Codex account in the same batches, independently of the account-tab layout.
+  The followed account stays unchanged. Periodic refresh, ordinary retries, and provider-header refresh keep their scope.
 - Reusing OpenCode OAuth enables remote account quota, not OpenCode session token/cost ingestion. See
   [OpenCode with Codex or OpenAI](opencode.md#using-opencode-with-codex-or-openai) for the current history boundary.
 
@@ -387,6 +390,9 @@ Managed and profile homes retain their separate history scopes; a home already r
 is not added again as a local source. This does not read the CLI's keyring credentials.
 
 Each Codex home keeps its scan progress, discovery, coverage, and daily totals in the existing shared SQLite store.
+Catch-up passes reuse validated decoded rows after saves, avoiding repeated full-history reads. External writes
+invalidate this state. The Linux server releases idle decoded rows during heap maintenance while preserving active
+scan receipts; the next scan reloads from SQLite.
 If the cache directory is deleted during a scan, the failed save is rolled back and the next access recreates the store without restarting CodexBar.
 Switching homes does not reset another home's completed history or pending work, and retention only prunes the
 selected home's rows. Existing singleton state is migrated in place to its recorded home (or the default home when
@@ -546,7 +552,7 @@ Every participating CLI must support schema 2. This opt-in mode does not change 
   - Home-scoped SQLite ledger reads use indexed row order and retry-existence probes without temporary sorts.
     Existing stores upgrade the home/path index in place, retaining saved rows and scan checkpoints.
   - Changed native scans update only affected day/model buckets within the existing save transaction, leaving untouched buckets alone. Cache formats and checkpoint policy stay unchanged.
-  - Scan loads retain decoded baselines for up to four recently used cache roots. Transaction-validated freshness and priority-cursor updates share one metadata write and keep the decoded history warm. Content changes, external commits, failed operations, schema changes, and database replacement invalidate reuse. Each load still issues a fresh save receipt and rechecks transcript identity.
+  - Scan loads retain decoded baselines for up to four recently used cache roots. Transaction-validated freshness and priority-cursor updates share one metadata write and keep the decoded history warm. Successful native content saves update that baseline without decoding the full ledger again, and unchanged discovery/lookback state is not rewritten. Changed saves with custom SQL triggers or imported OpenCode history, and saves that evict rows, require a fresh read. External commits, failed operations, schema changes, and database replacement invalidate reuse. Each load still issues a fresh save receipt and rechecks transcript identity; deferred raw token histories are not retained by changed saves.
   - Unchanged native cost scans commit their freshness and priority cursor updates without forcing a WAL checkpoint each cycle. Changed native history saves and page reclamation retain their forced checkpoints; cache byte budgets include pages still held in WAL and keep counting the physical database size while a reader blocks truncation. Readers and reopened stores see the committed updates. The WAL is shared with imported history, so this also defers incidental synchronization of other committed frames to SQLite's normal checkpoint policy. Power-loss synchronization timing can therefore differ when SQLite uses `synchronous=NORMAL`.
   - Up to four recently used cache roots retain validated reader connections and decoded status/activity data.
     External writes invalidate cached data; database replacement or incompatible metadata reopens the reader through
@@ -677,8 +683,14 @@ Every participating CLI must support schema 2. This opt-in mode does not change 
   Stale pending path associations are reconciled in the existing cache. Once bounded discovery confirms a parent is
   missing, fully read forks stop keeping catch-up pending, including descendants of an orphaned fork. Their unresolved
   usage remains buffered and unmetered; a changed parent dependency retries accounting when the parent returns.
-  Reporting windows overlapping the fork's observed event span remain incomplete, while independent dates can publish
-  normally. A session's start date alone cannot establish that independence. Existing caches retain stored rows,
+  Reporting windows overlapping the fork's observed event span remain incomplete, but measured spend and tokens stay
+  visible as lower bounds once discovery finishes, including project subtotals. Explicit unmetered-only rows stay
+  unknown; dates without measured rows retain zero as a lower bound, not a claim of zero actual activity. Cached hydration and bounded refreshes preserve the
+  unmetered fork markers and lower-bound status, including when optional source history is merged. The daily ledger
+  keeps reported request counts as lower bounds only after the native scan has settled; truncated scans keep daily
+  request counts unknown. Supplemental source history must cover the same window before a retained report is treated
+  as settled. Independent dates can publish normally. A session's start date alone cannot establish
+  that independence. Existing caches retain stored rows,
   replay buffers, and scan checkpoints during this update, including the 0.70.0 parser fingerprint
   `04a6361469a4ff77`. The change settles scheduling and checks coverage from existing metadata; it does not change
   parsed token rows or replay checkpoints, so compatible predecessor caches do not need a rebuild.

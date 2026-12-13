@@ -4,12 +4,6 @@ import Testing
 
 struct ClaudeCLISessionTests {
     @Test
-    func `Claude session reuse requires explicit request and account scoped ownership`() {
-        #expect(!ClaudeStatusProbe.shouldKeepCLISessionAlive(requested: false))
-        #expect(ClaudeStatusProbe.shouldKeepCLISessionAlive(requested: true))
-    }
-
-    @Test
     func `Claude session scope changes with account and config root and fails closed without identity`() throws {
         let root = FileManager.default.temporaryDirectory
             .appendingPathComponent("codexbar-claude-scope-\(UUID().uuidString)", isDirectory: true)

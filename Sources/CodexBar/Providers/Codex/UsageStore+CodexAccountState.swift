@@ -342,43 +342,34 @@ extension UsageStore {
     }
 
     func shouldApplyCodexScopedNonUsageFailure(expectedGuard: CodexAccountScopedRefreshGuard) -> Bool {
-        let currentGuard = self.freshCodexAccountScopedRefreshGuard()
-        guard currentGuard.source == expectedGuard.source else { return false }
-        guard Self.codexGuardAuthFingerprintMatches(currentGuard, expectedGuard) else { return false }
-        guard expectedGuard.identity != .unresolved else { return false }
-        return Self.codexGuardIdentityAndEmailMatch(currentGuard, expectedGuard)
+        self.shouldApplyCodexScopedFailure(expectedGuard: expectedGuard) && expectedGuard.identity != .unresolved
     }
 
     func shouldApplyOpenAIDashboardRefreshGuard(
         expectedGuard: CodexAccountScopedRefreshGuard,
         routingTargetEmail: String?) -> Bool
     {
-        let normalizedRoutingTargetEmail = CodexIdentityResolver.normalizeEmail(routingTargetEmail)
         let currentGuard = self.freshCodexOpenAIWebRefreshGuard()
         guard currentGuard.source == expectedGuard.source else { return false }
         guard Self.codexGuardAuthFingerprintAllowsUsageApply(currentGuard, expectedGuard) else { return false }
-
-        if expectedGuard.identity != .unresolved {
-            return Self.codexGuardIdentityAndEmailMatch(currentGuard, expectedGuard)
-        }
-
-        guard case .liveSystem = expectedGuard.source else { return false }
-        guard currentGuard.identity == .unresolved else { return false }
-        return CodexIdentityResolver.normalizeEmail(
-            self.currentCodexOpenAIWebTargetEmail(
-                allowCurrentSnapshotFallback: true,
-                allowLastKnownLiveFallback: false)) == normalizedRoutingTargetEmail
+        return self.matchesOpenAIWebTarget(currentGuard, expectedGuard, routingTargetEmail: routingTargetEmail)
     }
 
     func shouldApplyOpenAIWebNonSuccessResult(
         expectedGuard: CodexAccountScopedRefreshGuard,
         routingTargetEmail: String?) -> Bool
     {
-        let normalizedRoutingTargetEmail = CodexIdentityResolver.normalizeEmail(routingTargetEmail)
         let currentGuard = self.freshCodexOpenAIWebRefreshGuard()
         guard currentGuard.source == expectedGuard.source else { return false }
         guard Self.codexGuardAuthFingerprintMatches(currentGuard, expectedGuard) else { return false }
+        return self.matchesOpenAIWebTarget(currentGuard, expectedGuard, routingTargetEmail: routingTargetEmail)
+    }
 
+    private func matchesOpenAIWebTarget(
+        _ currentGuard: CodexAccountScopedRefreshGuard,
+        _ expectedGuard: CodexAccountScopedRefreshGuard,
+        routingTargetEmail: String?) -> Bool
+    {
         if expectedGuard.identity != .unresolved {
             return Self.codexGuardIdentityAndEmailMatch(currentGuard, expectedGuard)
         }
@@ -388,14 +379,13 @@ extension UsageStore {
         return CodexIdentityResolver.normalizeEmail(
             self.currentCodexOpenAIWebTargetEmail(
                 allowCurrentSnapshotFallback: true,
-                allowLastKnownLiveFallback: false)) == normalizedRoutingTargetEmail
+                allowLastKnownLiveFallback: false)) == CodexIdentityResolver.normalizeEmail(routingTargetEmail)
     }
 
     func shouldApplyOpenAIDashboardPolicyResult(
         expectedGuard: CodexAccountScopedRefreshGuard,
         routingTargetEmail: String?) -> Bool
     {
-        let normalizedRoutingTargetEmail = CodexIdentityResolver.normalizeEmail(routingTargetEmail)
         let currentGuard = self.freshCodexOpenAIWebRefreshGuard()
         guard currentGuard.source == expectedGuard.source else { return false }
 
@@ -406,13 +396,8 @@ extension UsageStore {
             return Self.codexGuardAuthFingerprintAllowsProviderTransitionCleanup(currentGuard, expectedGuard)
         }
 
-        guard case .liveSystem = expectedGuard.source else { return false }
-        guard currentGuard.identity == .unresolved else { return false }
         guard Self.codexGuardAuthFingerprintMatches(currentGuard, expectedGuard) else { return false }
-        return CodexIdentityResolver.normalizeEmail(
-            self.currentCodexOpenAIWebTargetEmail(
-                allowCurrentSnapshotFallback: true,
-                allowLastKnownLiveFallback: false)) == normalizedRoutingTargetEmail
+        return self.matchesOpenAIWebTarget(currentGuard, expectedGuard, routingTargetEmail: routingTargetEmail)
     }
 
     func codexDashboardKnownOwnerCandidates() -> [CodexDashboardKnownOwnerCandidate] {

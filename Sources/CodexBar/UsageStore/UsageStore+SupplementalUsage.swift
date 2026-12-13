@@ -23,10 +23,9 @@ extension UsageStore {
         generation: UInt64?)
     {
         for result in results where result.account.id != selectedAccountID {
-            guard case let .success(fetchResult) = result.outcome.result else { continue }
             self.scheduleSupplementalUsageUpdate(
                 provider: provider,
-                result: fetchResult,
+                outcome: result.outcome,
                 generation: generation,
                 accountID: result.account.id)
         }

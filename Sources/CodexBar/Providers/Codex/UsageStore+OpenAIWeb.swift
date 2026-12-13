@@ -141,25 +141,34 @@ extension UsageStore {
         return authority.decision.disposition == .attach
     }
 
+    private func prepareOpenAIDashboardFailure(
+        expectedGuard: CodexAccountScopedRefreshGuard?,
+        refreshTaskToken: UUID?,
+        routingTargetEmail: String?) -> Bool
+    {
+        guard self.shouldApplyOpenAIDashboardRefreshTask(token: refreshTaskToken) else { return false }
+        if let expectedGuard,
+           !self.shouldApplyOpenAIWebNonSuccessResult(
+               expectedGuard: expectedGuard,
+               routingTargetEmail: routingTargetEmail)
+        {
+            return false
+        }
+        guard !self.failClosedOpenAIWebTargetIfNeeded(importingCookies: false) else { return false }
+        OpenAIDashboardFetcher.evictAllCachedWebViews()
+        return true
+    }
+
     func applyOpenAIDashboardFailure(
         message: String,
         expectedGuard: CodexAccountScopedRefreshGuard? = nil,
         refreshTaskToken: UUID? = nil,
         routingTargetEmail: String? = nil) async
     {
-        guard self.shouldApplyOpenAIDashboardRefreshTask(token: refreshTaskToken) else { return }
-        if let expectedGuard,
-           !self.shouldApplyOpenAIWebNonSuccessResult(
-               expectedGuard: expectedGuard,
-               routingTargetEmail: routingTargetEmail)
-        {
-            return
-        }
-        if self.failClosedOpenAIWebTargetIfNeeded(importingCookies: false) {
-            return
-        }
-
-        OpenAIDashboardFetcher.evictAllCachedWebViews()
+        guard self.prepareOpenAIDashboardFailure(
+            expectedGuard: expectedGuard,
+            refreshTaskToken: refreshTaskToken,
+            routingTargetEmail: routingTargetEmail) else { return }
         await MainActor.run {
             if let cached = self.lastOpenAIDashboardSnapshot {
                 self.openAIDashboard = cached
@@ -180,19 +189,10 @@ extension UsageStore {
         refreshTaskToken: UUID? = nil,
         routingTargetEmail: String? = nil) async
     {
-        guard self.shouldApplyOpenAIDashboardRefreshTask(token: refreshTaskToken) else { return }
-        if let expectedGuard,
-           !self.shouldApplyOpenAIWebNonSuccessResult(
-               expectedGuard: expectedGuard,
-               routingTargetEmail: routingTargetEmail)
-        {
-            return
-        }
-        if self.failClosedOpenAIWebTargetIfNeeded(importingCookies: false) {
-            return
-        }
-
-        OpenAIDashboardFetcher.evictAllCachedWebViews()
+        guard self.prepareOpenAIDashboardFailure(
+            expectedGuard: expectedGuard,
+            refreshTaskToken: refreshTaskToken,
+            routingTargetEmail: routingTargetEmail) else { return }
         await MainActor.run {
             self.lastOpenAIDashboardError = [
                 "OpenAI web access requires a signed-in chatgpt.com session.",
@@ -775,34 +775,13 @@ extension UsageStore {
     {
         switch self.settings.codexResolvedActiveSource {
         case .liveSystem:
-            let liveSystem = self.settings.codexAccountReconciliationSnapshot.liveSystemAccount?.email
-                .trimmingCharacters(in: .whitespacesAndNewlines)
-            if let liveSystem, !liveSystem.isEmpty {
-                self.lastKnownLiveSystemCodexEmail = liveSystem
-                return liveSystem
-            }
-
-            if allowCurrentSnapshotFallback,
-               // Provider-specific by design: OpenAI web attachment falls back to the current Codex owner email.
-               let snapshotEmail = self.snapshots[.codex]?.accountEmail(for: .codex)?
-                   .trimmingCharacters(in: .whitespacesAndNewlines),
-                   !snapshotEmail.isEmpty
-            {
-                self.lastKnownLiveSystemCodexEmail = snapshotEmail
-                return snapshotEmail
-            }
-
-            if allowLastKnownLiveFallback {
-                let lastKnown = self.lastKnownLiveSystemCodexEmail?.trimmingCharacters(in: .whitespacesAndNewlines)
-                if let lastKnown, !lastKnown.isEmpty {
-                    return lastKnown
-                }
-            }
-            return nil
+            self.liveOpenAIDashboardEmail(
+                allowCurrentSnapshotFallback: allowCurrentSnapshotFallback,
+                allowLastKnownLiveFallback: allowLastKnownLiveFallback)
         case .managedAccount:
-            return self.codexAccountEmailForOpenAIDashboard()
+            self.codexAccountEmailForOpenAIDashboard()
         case let .profileHome(path):
-            return self.currentProfileCodexRuntimeEmail(path: path)
+            self.currentProfileCodexRuntimeEmail(path: path)
         }
     }
 
@@ -1242,40 +1221,41 @@ extension UsageStore {
         return snapshot.storedAccounts.first { $0.id == id }
     }
 
+    private static func trimmedDashboardEmail(_ email: String?) -> String? {
+        guard let trimmed = email?.trimmingCharacters(in: .whitespacesAndNewlines), !trimmed.isEmpty else { return nil }
+        return trimmed
+    }
+
+    private func liveOpenAIDashboardEmail(
+        allowCurrentSnapshotFallback: Bool,
+        allowLastKnownLiveFallback: Bool) -> String?
+    {
+        let liveEmail = self.settings.codexAccountReconciliationSnapshot.liveSystemAccount?.email
+        if let email = Self.trimmedDashboardEmail(liveEmail) {
+            self.lastKnownLiveSystemCodexEmail = email
+            return email
+        }
+        if allowCurrentSnapshotFallback,
+           // Provider-specific by design: OpenAI web attachment falls back to the current Codex owner email.
+           let email = Self.trimmedDashboardEmail(self.snapshots[.codex]?.accountEmail(for: .codex))
+        {
+            self.lastKnownLiveSystemCodexEmail = email
+            return email
+        }
+        return allowLastKnownLiveFallback ? Self.trimmedDashboardEmail(self.lastKnownLiveSystemCodexEmail) : nil
+    }
+
     func codexAccountEmailForOpenAIDashboard(allowLastKnownLiveFallback: Bool = true) -> String? {
         switch self.settings.codexResolvedActiveSource {
         case .liveSystem:
-            let liveSystem = self.settings.codexAccountReconciliationSnapshot.liveSystemAccount?.email
-                .trimmingCharacters(in: .whitespacesAndNewlines)
-            if let liveSystem, !liveSystem.isEmpty {
-                self.lastKnownLiveSystemCodexEmail = liveSystem
-                return liveSystem
-            }
-
-            guard allowLastKnownLiveFallback else { return nil }
-            let lastKnown = self.lastKnownLiveSystemCodexEmail?.trimmingCharacters(in: .whitespacesAndNewlines)
-            if let lastKnown, !lastKnown.isEmpty {
-                return lastKnown
-            }
-            return nil
+            return self.liveOpenAIDashboardEmail(
+                allowCurrentSnapshotFallback: false,
+                allowLastKnownLiveFallback: allowLastKnownLiveFallback)
         case .managedAccount:
-            if self.openAIWebManagedTargetStoreIsUnreadable() {
-                return nil
-            }
-
-            let managed = self.currentManagedCodexRuntimeEmail()?
-                .trimmingCharacters(in: .whitespacesAndNewlines)
-            if let managed, !managed.isEmpty {
-                return managed
-            }
-            return nil
+            guard !self.openAIWebManagedTargetStoreIsUnreadable() else { return nil }
+            return Self.trimmedDashboardEmail(self.currentManagedCodexRuntimeEmail())
         case let .profileHome(path):
-            let profile = self.currentProfileCodexRuntimeEmail(path: path)?
-                .trimmingCharacters(in: .whitespacesAndNewlines)
-            if let profile, !profile.isEmpty {
-                return profile
-            }
-            return nil
+            return Self.trimmedDashboardEmail(self.currentProfileCodexRuntimeEmail(path: path))
         }
     }
 

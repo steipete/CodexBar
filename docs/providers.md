@@ -8,7 +8,7 @@ read_when:
 
 # Providers
 
-CodexBar currently registers 117 provider IDs. Some companies expose multiple surfaces, such as Codex vs OpenAI API or
+CodexBar currently registers 118 provider IDs. Some companies expose multiple surfaces, such as Codex vs OpenAI API or
 OpenCode vs OpenCode Go, because the auth source and quota shape differ.
 
 ## Fetch strategies (current)
@@ -200,6 +200,7 @@ Additional providers, generated from each provider's documentation:
 | [TrustedRouter](trustedrouter.md) | API key for the key's remaining limit and daily, weekly, monthly, and total spend. |
 | [Morse](morse.md) | API key for the account's credit balance, or a limited key's remaining spend and limit. |
 | [Meshy](meshy.md) | API key for available account or shared team credits from the official balance endpoint. |
+| [Higgsfield](higgsfield.md) | Higgsfield CLI session for the selected workspace’s remaining credits and plan. |
 
 <!-- End generated provider additions -->
 

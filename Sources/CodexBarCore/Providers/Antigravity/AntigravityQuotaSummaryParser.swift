@@ -51,21 +51,15 @@ extension AntigravityStatusProbe {
         return snapshot
     }
 
-    fileprivate static func quotaSummarySnapshot(
-        _ payload: QuotaSummaryPayload,
-        accountEmail: String? = nil,
-        accountPlan: String? = nil,
-        source: AntigravityModelQuotaSource = .local) throws -> AntigravityStatusSnapshot
-    {
+    fileprivate static func quotaSummarySnapshot(_ payload: QuotaSummaryPayload) throws -> AntigravityStatusSnapshot {
         let groups = (payload.groups ?? []).compactMap(self.quotaSummaryGroup(from:))
         guard !groups.isEmpty else {
             throw AntigravityStatusProbeError.parseFailed("Missing quota groups")
         }
         return AntigravityStatusSnapshot(
             quotaSummary: AntigravityQuotaSummary(description: payload.description, groups: groups),
-            accountEmail: accountEmail,
-            accountPlan: accountPlan,
-            source: source)
+            accountEmail: nil,
+            accountPlan: nil)
     }
 
     private static func quotaSummaryGroup(from payload: QuotaSummaryGroupPayload) -> AntigravityQuotaSummaryGroup? {
@@ -116,11 +110,7 @@ struct AntigravityQuotaSummaryResponse: Decodable {
     private let description: String?
     private let groups: [QuotaSummaryGroupPayload]?
 
-    func snapshot(
-        accountEmail: String? = nil,
-        accountPlan: String? = nil,
-        source: AntigravityModelQuotaSource = .local) throws -> AntigravityStatusSnapshot
-    {
+    func snapshot() throws -> AntigravityStatusSnapshot {
         if let invalid = AntigravityStatusProbe.invalidCode(self.code) {
             throw AntigravityStatusProbeError.apiError(invalid)
         }
@@ -128,8 +118,7 @@ struct AntigravityQuotaSummaryResponse: Decodable {
         guard let payload = self.response ?? self.summary ?? root else {
             throw AntigravityStatusProbeError.parseFailed("Missing quota summary")
         }
-        return try AntigravityStatusProbe.quotaSummarySnapshot(
-            payload, accountEmail: accountEmail, accountPlan: accountPlan, source: source)
+        return try AntigravityStatusProbe.quotaSummarySnapshot(payload)
     }
 }
 

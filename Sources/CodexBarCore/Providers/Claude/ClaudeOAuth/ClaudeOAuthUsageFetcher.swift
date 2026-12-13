@@ -285,11 +285,11 @@ struct OAuthUsageResponse: Decodable {
 
     init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: DynamicCodingKey.self)
-        self.fiveHour = Self.decodeWindow(in: container, keys: ["five_hour"])
-        self.sevenDay = Self.decodeWindow(in: container, keys: ["seven_day"])
-        self.sevenDayOAuthApps = Self.decodeWindow(in: container, keys: ["seven_day_oauth_apps"])
-        self.sevenDayOpus = Self.decodeWindow(in: container, keys: ["seven_day_opus"])
-        self.sevenDaySonnet = Self.decodeWindow(in: container, keys: ["seven_day_sonnet"])
+        self.fiveHour = Self.decodeValue(in: container, keys: ["five_hour"])
+        self.sevenDay = Self.decodeValue(in: container, keys: ["seven_day"])
+        self.sevenDayOAuthApps = Self.decodeValue(in: container, keys: ["seven_day_oauth_apps"])
+        self.sevenDayOpus = Self.decodeValue(in: container, keys: ["seven_day_opus"])
+        self.sevenDaySonnet = Self.decodeValue(in: container, keys: ["seven_day_sonnet"])
         let routines = Self.decodeWindowWithSource(in: container, keys: [
             "seven_day_routines",
             "seven_day_claude_routines",
@@ -307,20 +307,12 @@ struct OAuthUsageResponse: Decodable {
         self.resetStatus = Self.decodeValue(in: container, keys: ["cedar_ember"])
     }
 
-    private static func decodeWindow(
-        in container: KeyedDecodingContainer<DynamicCodingKey>,
-        keys: [String]) -> OAuthUsageWindow?
-    {
-        self.decodeValue(in: container, keys: keys)
-    }
-
     private static func decodeWindowWithSource(
         in container: KeyedDecodingContainer<DynamicCodingKey>,
         keys: [String]) -> (window: OAuthUsageWindow?, sourceKey: String?)
     {
         for keyName in keys {
-            guard let key = DynamicCodingKey(stringValue: keyName) else { continue }
-            guard container.contains(key) else { continue }
+            guard let key = DynamicCodingKey(stringValue: keyName), container.contains(key) else { continue }
             if let value = try? container.decodeIfPresent(OAuthUsageWindow.self, forKey: key) {
                 return (value, keyName)
             }

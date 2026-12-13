@@ -176,6 +176,11 @@
 "Gateway region" = "Gateway-Region";
 "Gemini CLI not found" = "Gemini-CLI nicht gefunden";
 "General" = "Allgemein";
+
+"Network proxy" = "Netzwerkproxy";
+"Proxy (optional)" = "Proxy (optional)";
+"Leave empty to use the system proxy. Restart CodexBar to apply changes." = "Leer lassen, um den Systemproxy zu verwenden. CodexBar neu starten, um Änderungen anzuwenden.";
+"HTTP, HTTPS or SOCKS5 host:port. No proxy authentication. Remote requests fail if the proxy is unavailable. Localhost, loopback, link-local and .local destinations connect directly." = "HTTP, HTTPS oder SOCKS5 host:port. Keine Proxy-Authentifizierung. Remote-Anfragen schlagen fehl, wenn der Proxy nicht verfügbar ist. Localhost-, Loopback-, Link-Local- und .local-Ziele werden direkt verbunden.";
 "GitHub" = "GitHub";
 "GitHub Copilot Login" = "GitHub Copilot-Anmeldung";
 "GitHub Login" = "GitHub-Anmeldung";
@@ -2647,6 +2652,12 @@
 "Morse is rate limiting requests. Try again later." = "Morse begrenzt die Anzahl der Anfragen. Versuche es später erneut.";
 "Morse request failed. Try refreshing later." = "Die Anfrage an Morse ist fehlgeschlagen. Versuche es später erneut.";
 "Morse returned an unrecognized response. Update CodexBar and try again." = "Morse hat eine unbekannte Antwort zurückgegeben. Aktualisiere CodexBar und versuche es erneut.";
+"Higgsfield" = "Higgsfield";
+"Show Higgsfield usage" = "Nutzung von Higgsfield anzeigen";
+"Run higgsfield auth login and select a workspace with higgsfield workspace set <id>." = "Führe higgsfield auth login aus und wähle mit higgsfield workspace set <id> einen Arbeitsbereich aus.";
+"Higgsfield is rate limiting requests. Try again later." = "Higgsfield begrenzt die Anzahl der Anfragen. Versuche es später erneut.";
+"Higgsfield request failed. Try refreshing later." = "Die Anfrage an Higgsfield ist fehlgeschlagen. Versuche es später erneut.";
+"Higgsfield returned an unrecognized response. Update CodexBar and try again." = "Higgsfield hat eine unbekannte Antwort zurückgegeben. Aktualisiere CodexBar und versuche es erneut.";
 "cache_savings_title" = "Cache-Ersparnis zu API-Listenpreisen";
 "cache_savings_help" = "Schätzung für dieselben Prompts als normale Eingabe zu API-Listenpreisen, unabhängig von Abogebühren. Bei unbekannter Cache-Schreibdauer gilt der Stundentarif. Anfragen ohne Preis oder API-Bepreisung sind ausgeschlossen.";
 "cache_savings_ratio" = "Ersparnis / Kosten derselben API-bepreisten Anfragen: %@×.";

@@ -77,22 +77,18 @@ struct SpendDashboardPublication: Sendable {
         hideNativeCodexWhenOpenCodexPresent: Bool = false) -> Int
     {
         providerScope.reduce(into: 0) { count, provider in
-            let rosterSources = self.subscriptionRosterSources(for: provider)
             let coverageSources = self.coverageSources(
                 for: provider,
                 hiddenSourceIDs: hiddenSourceIDs,
                 hideNativeCodexWhenOpenCodexPresent: hideNativeCodexWhenOpenCodexPresent)
-            if rosterSources.isEmpty, coverageSources.isEmpty {
-                let hasVisibleLocalHistory = self.sources.contains {
-                    $0.provider == provider.instanceID &&
-                        $0.role == .localHistory &&
-                        !hiddenSourceIDs.contains($0.id)
-                }
-                if !hasVisibleLocalHistory {
-                    count += hiddenSourceIDs.contains(provider.rawValue) ? 0 : 1
-                }
-            } else {
-                count += coverageSources.count
+            count += coverageSources.count
+            if coverageSources.isEmpty, !hiddenSourceIDs.contains(provider.rawValue),
+               !self.sources.contains(where: {
+                   $0.provider == provider.instanceID &&
+                       ($0.role == .subscription || ($0.role == .localHistory && !hiddenSourceIDs.contains($0.id)))
+               })
+            {
+                count += 1
             }
         }
     }
@@ -103,7 +99,7 @@ struct SpendDashboardPublication: Sendable {
         hiddenSourceIDs: Set<String> = [],
         hideNativeCodexWhenOpenCodexPresent: Bool = false) -> Int
     {
-        let knownInputIDs = Set(model.groups.flatMap(\.providers).compactMap { row in
+        let knownInputIDs = Set(model.groups.lazy.flatMap(\.providers).compactMap { row in
             row.totalCost == nil ? nil : row.id
         })
         return self.knownSubscriptionCount(
@@ -119,7 +115,7 @@ struct SpendDashboardPublication: Sendable {
         hiddenSourceIDs: Set<String> = [],
         hideNativeCodexWhenOpenCodexPresent: Bool = false) -> Int
     {
-        let knownInputIDs = Set(model.groups.flatMap(\.providers).compactMap { row in
+        let knownInputIDs = Set(model.groups.lazy.flatMap(\.providers).compactMap { row in
             row.totalTokens == nil ? nil : row.id
         })
         return self.knownSubscriptionCount(
@@ -147,17 +143,13 @@ struct SpendDashboardPublication: Sendable {
         }
     }
 
-    private func subscriptionRosterSources(for provider: UsageProvider) -> [SpendSourcePublication] {
-        self.sources.filter { $0.provider == provider.instanceID && $0.role == .subscription }
-    }
-
     private func coverageSources(
         for provider: UsageProvider,
         hiddenSourceIDs: Set<String>,
         hideNativeCodexWhenOpenCodexPresent: Bool) -> [SpendSourcePublication]
     {
-        let rosterSources = self.subscriptionRosterSources(for: provider)
-            .filter { !hiddenSourceIDs.contains($0.id) }
+        let subscriptions = self.sources.filter { $0.provider == provider.instanceID && $0.role == .subscription }
+        let rosterSources = subscriptions.filter { !hiddenSourceIDs.contains($0.id) }
         // Provider-specific by design: OpenCodex replaces Codex coverage only with a canonical Codex payload.
         guard provider == .codex else { return rosterSources }
         let visibleOpenCodexInputIDs: Set<String> = Set(self.inputs.compactMap { input -> String? in
@@ -185,7 +177,7 @@ struct SpendDashboardPublication: Sendable {
             return inputBackedEnrichmentSources
         }
         // Provider-specific by design: only canonical Codex enrichment can replace Codex subscription coverage.
-        guard self.subscriptionRosterSources(for: provider).isEmpty,
+        guard subscriptions.isEmpty,
               !hiddenSourceIDs.contains(SpendDashboardModel.openCodexSourceID),
               let openCodexObservation = self.sources.first(where: {
                   $0.id == SpendDashboardModel.openCodexSourceID &&
@@ -193,13 +185,6 @@ struct SpendDashboardPublication: Sendable {
                       $0.role == .enrichment
               })
         else { return rosterSources }
-        let hasCodexReplacementInput = self.inputs.contains {
-            $0.id == SpendDashboardModel.openCodexSourceID &&
-                $0.provider == .codex &&
-                $0.sourceKind == .openCodex
-        }
-        return hasCodexReplacementInput || openCodexObservation.state == .confirmedEmpty
-            ? [openCodexObservation]
-            : rosterSources
+        return openCodexObservation.state == .confirmedEmpty ? [openCodexObservation] : rosterSources
     }
 }

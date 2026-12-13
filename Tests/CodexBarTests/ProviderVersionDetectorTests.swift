@@ -161,60 +161,6 @@ final class ProviderVersionDetectorTests: XCTestCase {
         XCTAssertEqual(state.callCount, 0)
     }
 
-    func test_claudeVersion_cachesSuccessfulResult() {
-        let state = MockDetectorState()
-        ProviderVersionDetector.claudeState.whichHook = { _ in "/mock/bin/claude" }
-        ProviderVersionDetector.claudeState.attributesHook = { _ in
-            [
-                .modificationDate: Date(timeIntervalSince1970: 1000),
-                .size: NSNumber(value: 5000),
-                .systemFileNumber: NSNumber(value: 99),
-            ]
-        }
-        ProviderVersionDetector.claudeState.runClaudeVersionHook = { _ in
-            state.increment()
-        }
-
-        let first = Self.userInitiatedClaudeVersion()
-        XCTAssertEqual(first, "claude-code 2.1.70")
-        XCTAssertEqual(state.callCount, 1)
-
-        let second = Self.userInitiatedClaudeVersion()
-        XCTAssertEqual(second, "claude-code 2.1.70")
-        XCTAssertEqual(state.callCount, 1)
-    }
-
-    func test_claudeVersion_productionPathProof() {
-        let state = MockDetectorState()
-        var size = 5000
-        ProviderVersionDetector.claudeState.whichHook = { _ in "/mock/bin/claude" }
-        ProviderVersionDetector.claudeState.attributesHook = { _ in
-            [
-                .modificationDate: Date(timeIntervalSince1970: 1000),
-                .size: NSNumber(value: size),
-                .systemFileNumber: NSNumber(value: 99),
-            ]
-        }
-        ProviderVersionDetector.claudeState.runClaudeVersionHook = { _ in
-            state.increment()
-        }
-
-        let cold = Self.userInitiatedClaudeVersion()
-        let warm = Self.userInitiatedClaudeVersion()
-        size = 6000
-        let afterFingerprintChange = Self.userInitiatedClaudeVersion()
-
-        print(
-            "ProviderVersionDetector proof: cold=\(cold ?? "nil") "
-                + "warm=\(warm ?? "nil") "
-                + "afterFingerprintChange=\(afterFingerprintChange ?? "nil") "
-                + "productionProbeCount=\(state.callCount)")
-        XCTAssertEqual(cold, "claude-code 2.1.70")
-        XCTAssertEqual(warm, "claude-code 2.1.70")
-        XCTAssertEqual(afterFingerprintChange, "claude-code 2.1.70")
-        XCTAssertEqual(state.callCount, 2)
-    }
-
     func test_claudeVersion_backgroundColdDetectionSkipsChildAndUsesFallback() async {
         let state = MockDetectorState()
         self.configureClaudeVersionHooks(state: state)
@@ -311,21 +257,17 @@ final class ProviderVersionDetectorTests: XCTestCase {
         XCTAssertEqual(state.callCount, 1)
     }
 
-    func test_claudeVersion_realExecutableProof() throws {
-        guard ProcessInfo.processInfo.environment["LIVE_CLAUDE_TTY"] == "1" else {
-            throw XCTSkip("Set LIVE_CLAUDE_TTY=1 to probe the installed Claude executable")
-        }
-        guard let path = TTYCommandRunner.which("claude") else {
-            throw XCTSkip("claude executable is not installed in PATH")
-        }
+    func test_claudeVersion_matchesDirectExecutableOutput() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let executable = root.appendingPathComponent("claude")
+        try FakeExecutable.install(#"[ "$1" = "--version" ] && echo 'claude-code 2.1.70'"#, at: executable)
+        ProviderVersionDetector.claudeState.whichHook = { _ in executable.path }
 
-        let direct = try XCTUnwrap(ProviderVersionDetector.run(path: path, args: ["--version"]))
+        let direct = try XCTUnwrap(ProviderVersionDetector.run(path: executable.path, args: ["--version"]))
         let cold = try XCTUnwrap(Self.userInitiatedClaudeVersion())
         let warm = try XCTUnwrap(Self.userInitiatedClaudeVersion())
-
-        print(
-            "Claude real executable proof: path=\(URL(fileURLWithPath: path).lastPathComponent) "
-                + "direct=\(direct) cold=\(cold) warm=\(warm)")
         XCTAssertEqual(cold, direct)
         XCTAssertEqual(warm, direct)
     }
@@ -343,17 +285,7 @@ final class ProviderVersionDetectorTests: XCTestCase {
             if waiting == totalThreads - 1 { release.signal() }
             lock.unlock()
         }
-        ProviderVersionDetector.claudeState.whichHook = { _ in "/mock/bin/claude" }
-        ProviderVersionDetector.claudeState.attributesHook = { _ in
-            [
-                .modificationDate: Date(timeIntervalSince1970: 1000),
-                .size: NSNumber(value: 5000),
-                .systemFileNumber: NSNumber(value: 99),
-            ]
-        }
-        ProviderVersionDetector.claudeState.runClaudeVersionHook = { _ in
-            state.increment()
-        }
+        self.configureClaudeVersionHooks(state: state)
 
         let semaphore = DispatchSemaphore(value: 0)
 
@@ -421,6 +353,9 @@ final class ProviderVersionDetectorTests: XCTestCase {
         XCTAssertEqual(Self.userInitiatedClaudeVersion(), "claude-code 2.1.70")
         XCTAssertEqual(state.callCount, 1)
 
+        XCTAssertEqual(Self.userInitiatedClaudeVersion(), "claude-code 2.1.70")
+        XCTAssertEqual(state.callCount, 1)
+
         size = 6000
         XCTAssertEqual(Self.userInitiatedClaudeVersion(), "claude-code 2.1.70")
         XCTAssertEqual(state.callCount, 2)
@@ -437,17 +372,7 @@ final class ProviderVersionDetectorTests: XCTestCase {
     func test_claudeVersion_doesNotCacheFailurePermanently() {
         let state = MockDetectorState()
         state.runnerResult = nil
-        ProviderVersionDetector.claudeState.whichHook = { _ in "/mock/bin/claude" }
-        ProviderVersionDetector.claudeState.attributesHook = { _ in
-            [
-                .modificationDate: Date(timeIntervalSince1970: 1000),
-                .size: NSNumber(value: 5000),
-                .systemFileNumber: NSNumber(value: 99),
-            ]
-        }
-        ProviderVersionDetector.claudeState.runClaudeVersionHook = { _ in
-            state.increment()
-        }
+        self.configureClaudeVersionHooks(state: state)
 
         XCTAssertNil(Self.userInitiatedClaudeVersion())
         XCTAssertEqual(state.callCount, 1)
@@ -467,17 +392,7 @@ final class ProviderVersionDetectorTests: XCTestCase {
     func test_claudeVersion_doesNotCacheEmptyOutput() {
         let state = MockDetectorState()
         state.setResult(text: "  ")
-        ProviderVersionDetector.claudeState.whichHook = { _ in "/mock/bin/claude" }
-        ProviderVersionDetector.claudeState.attributesHook = { _ in
-            [
-                .modificationDate: Date(timeIntervalSince1970: 1000),
-                .size: NSNumber(value: 5000),
-                .systemFileNumber: NSNumber(value: 99),
-            ]
-        }
-        ProviderVersionDetector.claudeState.runClaudeVersionHook = { _ in
-            state.increment()
-        }
+        self.configureClaudeVersionHooks(state: state)
 
         XCTAssertNil(Self.userInitiatedClaudeVersion())
         XCTAssertEqual(state.callCount, 1)
@@ -491,15 +406,7 @@ final class ProviderVersionDetectorTests: XCTestCase {
         state.setResult(
             text: "claude-code 2.1.70 failed to load",
             completion: .processExited(status: 1))
-        ProviderVersionDetector.claudeState.whichHook = { _ in "/mock/bin/claude" }
-        ProviderVersionDetector.claudeState.attributesHook = { _ in
-            [
-                .modificationDate: Date(timeIntervalSince1970: 1000),
-                .size: NSNumber(value: 5000),
-                .systemFileNumber: NSNumber(value: 99),
-            ]
-        }
-        ProviderVersionDetector.claudeState.runClaudeVersionHook = { _ in state.increment() }
+        self.configureClaudeVersionHooks(state: state)
 
         XCTAssertNil(Self.userInitiatedClaudeVersion())
         XCTAssertEqual(state.callCount, 1)
@@ -514,15 +421,7 @@ final class ProviderVersionDetectorTests: XCTestCase {
     func test_claudeVersion_doesNotCacheDeadlineOutput() {
         let state = MockDetectorState()
         state.setResult(text: "claude-code 2.1.70", completion: .deadlineExceeded)
-        ProviderVersionDetector.claudeState.whichHook = { _ in "/mock/bin/claude" }
-        ProviderVersionDetector.claudeState.attributesHook = { _ in
-            [
-                .modificationDate: Date(timeIntervalSince1970: 1000),
-                .size: NSNumber(value: 5000),
-                .systemFileNumber: NSNumber(value: 99),
-            ]
-        }
-        ProviderVersionDetector.claudeState.runClaudeVersionHook = { _ in state.increment() }
+        self.configureClaudeVersionHooks(state: state)
 
         XCTAssertNil(Self.userInitiatedClaudeVersion())
         XCTAssertEqual(state.callCount, 1)
@@ -536,15 +435,7 @@ final class ProviderVersionDetectorTests: XCTestCase {
         let state = MockDetectorState()
         var now = Date(timeIntervalSince1970: 10000)
         ProviderVersionDetector.claudeState.nowHook = { now }
-        ProviderVersionDetector.claudeState.whichHook = { _ in "/mock/bin/claude" }
-        ProviderVersionDetector.claudeState.attributesHook = { _ in
-            [
-                .modificationDate: Date(timeIntervalSince1970: 1000),
-                .size: NSNumber(value: 5000),
-                .systemFileNumber: NSNumber(value: 99),
-            ]
-        }
-        ProviderVersionDetector.claudeState.runClaudeVersionHook = { _ in state.increment() }
+        self.configureClaudeVersionHooks(state: state)
 
         XCTAssertEqual(Self.userInitiatedClaudeVersion(), "claude-code 2.1.70")
         XCTAssertEqual(state.callCount, 1)
@@ -563,15 +454,7 @@ final class ProviderVersionDetectorTests: XCTestCase {
         let state = MockDetectorState()
         var now = Date(timeIntervalSince1970: 10000)
         ProviderVersionDetector.claudeState.nowHook = { now }
-        ProviderVersionDetector.claudeState.whichHook = { _ in "/mock/bin/claude" }
-        ProviderVersionDetector.claudeState.attributesHook = { _ in
-            [
-                .modificationDate: Date(timeIntervalSince1970: 1000),
-                .size: NSNumber(value: 5000),
-                .systemFileNumber: NSNumber(value: 99),
-            ]
-        }
-        ProviderVersionDetector.claudeState.runClaudeVersionHook = { _ in state.increment() }
+        self.configureClaudeVersionHooks(state: state)
 
         XCTAssertEqual(Self.userInitiatedClaudeVersion(), "claude-code 2.1.70")
         XCTAssertEqual(state.callCount, 1)
@@ -584,17 +467,7 @@ final class ProviderVersionDetectorTests: XCTestCase {
 
     func test_claudeVersion_benchmark1000SequentialCalls() {
         let state = MockDetectorState()
-        ProviderVersionDetector.claudeState.whichHook = { _ in "/mock/bin/claude" }
-        ProviderVersionDetector.claudeState.attributesHook = { _ in
-            [
-                .modificationDate: Date(timeIntervalSince1970: 1000),
-                .size: NSNumber(value: 5000),
-                .systemFileNumber: NSNumber(value: 99),
-            ]
-        }
-        ProviderVersionDetector.claudeState.runClaudeVersionHook = { _ in
-            state.increment()
-        }
+        self.configureClaudeVersionHooks(state: state)
 
         for _ in 0..<1000 {
             _ = Self.userInitiatedClaudeVersion()

@@ -23,7 +23,7 @@ App settings writes are coalesced. Normal quit finishes any pending configuratio
 - `~/.codexbar/config.json` for existing legacy installs when no XDG config exists.
 - The directory is created if missing.
 - Writes on macOS and Linux create a `0600` file inside a private `0700` staging directory beside the destination before writing any bytes, then sync and atomically replace the destination. Failed writes preserve the previous file and remove staging.
-- Current app and CLI writers coordinate through a persistent, empty `config.json.lock` beside the config. CLI token refresh compares the saved credential and publishes its replacement under this lock, skipping the update if another writer holds it. Older versions and external editors do not participate in this advisory lock.
+- Current app and CLI writers coordinate through a persistent, empty `config.json.lock` beside the config. CLI token refresh compares the saved credential and publishes its replacement under this lock, skipping the update if another writer holds it. Plugin secret commands also compare the original config file bytes under the lock and reject intervening edits with `config changed, retry`. The app rejects stale pending snapshots and reloads external changes instead of restoring an old secret. Older versions and external editors do not participate in this advisory lock.
 
 A missing, zero-byte, or JSON-whitespace-only file (spaces, tabs, carriage returns, and line feeds) means no
 configuration. Reads use defaults without creating or rewriting the file; the next settings save writes valid JSON.
@@ -338,6 +338,37 @@ Never synced, by design: `hooks` (sync payloads structurally cannot create or mo
 - Keep the file private; it contains secrets.
 - Validate the file with `codexbar config validate` (JSON output available with `--format json`).
 
+## Network proxy
+
+**Settings → General → Network proxy** optionally routes CodexBar's own HTTP requests through one proxy.
+It is off by default. Enter `http://host:port`, `https://host:port`, or `socks5://host:port` (bare `host:port`
+means HTTP) and save. Restart CodexBar to apply changes. Clearing the field and restarting restores system proxy behavior.
+There is no proxy authentication or per-provider override. This preference stays on this Mac and is not
+part of iCloud or portable-preferences exports.
+
+The shared session factory covers provider requests, including isolated Codex OAuth/reset-credit and
+plugin cookie sessions, plus WebKit dashboard and credit-purchase windows. It preserves redirect, cookie and account isolation.
+HTTP and HTTPS proxies must support CONNECT. For remote destinations, an invalid, unreachable, or refusing
+proxy fails with a clear proxy error and never retries directly. Proxy TLS and proxied origins use normal
+certificate verification. Proxied WebKit views disable WebRTC, WebTransport, and WebAuthn because their direct
+sockets or OS services can bypass the data-store proxy. Passkey sign-in is unavailable in these embedded views.
+DNS resolution, including speculative lookups on some WebKit versions, remains managed by macOS.
+
+Local destinations connect directly by design: `localhost`, `127.0.0.0/8`, `::1`, link-local addresses
+(`169.254.0.0/16` and `fe80::/10`), and `*.local`. This keeps local IDE endpoints working, including their
+existing localhost certificate policy. On macOS, URLSession redirects that would change the selected
+proxy or direct route are refused instead of reusing the wrong route.
+
+The CLI uses proxy environment variables instead of the app preference; see [HTTP proxies](cli.md#http-proxies).
+Its optional WebKit dashboard source requires matching HTTP and HTTPS proxy routes; use `ALL_PROXY` or matching
+scheme-specific variables. Host-specific `NO_PROXY` exclusions require an explicit matching proxy route too;
+`NO_PROXY` alone is rejected before navigation because WebKit cannot apply it over system proxy settings.
+Incompatible routes and `NO_PROXY=*` fail before loading the dashboard; WebKit has no supported match-all direct
+override. URLSession requests still honor the global bypass.
+Linux FoundationNetworking uses the installed libcurl's native proxy handling. CodexBar does not rewrite
+the environment. Provider subprocesses (including Claude, Codex, and agy) inherit the caller's environment;
+the app setting does not configure those CLIs. External browsers and Sparkle keep their own networking settings.
+
 ## Portable UI preferences
 
 On macOS, **Settings → General → Portable preferences** exports or imports a versioned `preferences.json`
@@ -401,7 +432,9 @@ current account source stays in use: claude-swap/tcr, managed Codex accounts, or
 independently of the provider tab’s stacked/segmented layout. The six-provider cap, provider order, and
 Overview selection still apply to providers before expansion; account rows do not use extra provider
 slots. Rows keep each account’s cached usage and errors; missing usage stays unavailable instead of
-borrowing another account’s quota. The setting adds no fetches and does not change refresh limits.
+borrowing another account’s quota. When Codex is included in Overview, explicit global refresh and **Refresh when the
+menu opens** visit every visible Codex account in batches of up to six. Periodic refresh and ordinary retries keep the
+existing account-tab/widget scope.
 Clicking a row opens its provider tab without selecting another credential. The local additive defaults
 key is `mergedOverviewAllAccounts`; older versions ignore it.
 

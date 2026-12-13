@@ -1,49 +1,24 @@
 import Foundation
 
 public enum CodeRabbitProviderDescriptor {
-    public static let descriptor: ProviderDescriptor = Self.makeDescriptor()
+    public static let descriptor = Self.spec.makeDescriptor(
+        fetchPlan: ProviderFetchPlan(
+            sourceModes: [.auto, .cli],
+            pipeline: ProviderFetchPipeline(resolveStrategies: Self.resolveStrategies)))
 
-    static func makeDescriptor() -> ProviderDescriptor {
-        ProviderDescriptor(
-            id: .coderabbit,
-            menuBarMetrics: ProviderMenuBarMetricCapabilities(supported: [.automatic]),
-            metadata: ProviderMetadata(
-                id: .coderabbit,
-                displayName: "CodeRabbit",
-                sessionLabel: "Reviews",
-                weeklyLabel: "Billing",
-                opusLabel: nil,
-                supportsOpus: false,
-                supportsCredits: false,
-                creditsHint: "Review count and billing period from CodeRabbit.",
-                toggleTitle: "Show CodeRabbit usage",
-                cliName: "coderabbit",
-                defaultEnabled: false,
-                widgetSelectable: false,
-                isPrimaryProvider: false,
-                usesAccountFallback: false,
-                dashboardURL: "https://app.coderabbit.ai",
-                statusPageURL: nil,
-                statusLinkURL: "https://status.coderabbit.ai"),
-            branding: ProviderBranding(
-                iconStyle: .init(provider: .coderabbit),
-                iconResourceName: "ProviderIcon-coderabbit",
-                color: ProviderColor(red: 255 / 255, green: 92 / 255, blue: 53 / 255),
-                confettiPalette: [
-                    ProviderColor(hex: 0xFF5C35),
-                    ProviderColor(hex: 0xFFA07A),
-                    ProviderColor(hex: 0x1A1A24),
-                ]),
-            tokenCost: ProviderTokenCostConfig(
-                supportsTokenCost: false,
-                noDataMessage: { "CodeRabbit cost summary is not supported." }),
-            fetchPlan: ProviderFetchPlan(
-                sourceModes: [.auto, .cli],
-                pipeline: ProviderFetchPipeline(resolveStrategies: self.resolveStrategies)),
-            cli: ProviderCLIConfig(
-                name: "coderabbit",
-                versionDetector: nil))
-    }
+    private static let displayName = "CodeRabbit"
+    private static let spec = PluginProviderSpec(
+        id: .coderabbit,
+        displayName: Self.displayName,
+        sessionLabel: "Reviews",
+        weeklyLabel: "Billing",
+        creditsHint: "Review count and billing period from CodeRabbit.",
+        dashboardURL: "https://app.coderabbit.ai",
+        statusLinkURL: "https://status.coderabbit.ai",
+        color: ProviderColor(hex: 0xFF5C35),
+        confetti: [0xFF5C35, 0xFFA07A, 0x1A1A24],
+        noDataMessage: "\(Self.displayName) cost summary is not supported.",
+        menuBarMetrics: .automaticOnly)
 
     private static func resolveStrategies(context: ProviderFetchContext) async -> [any ProviderFetchStrategy] {
         switch context.sourceMode {

@@ -190,6 +190,11 @@ public struct CostUsageTokenSnapshot: Sendable, Equatable {
     /// exhausted scan budget, or rows that failed to decode. The rows present are usable, but every
     /// total derived from them is a lower bound, so no surface may present them as complete.
     public let historyScanIsPartial: Bool
+    /// Set by the Codex fetcher when the only gap in an otherwise finished read is a fork whose
+    /// parent is confirmed missing (and any merged supplemental history is complete). The scan window is
+    /// covered; totals stay lower bounds because the fork carries no measured usage. Retained reports
+    /// keep this coverage while staleness gates a pending scan. Copies made through `init` start `false`.
+    package var hasSettledMissingParentGap = false
     public var historyLabel: String?
     public var reportingPeriod: CostReportingPeriod?
     /// Provider-metered spend over the same window as `last30DaysCostUSD` — what the plan
@@ -198,6 +203,8 @@ public struct CostUsageTokenSnapshot: Sendable, Equatable {
     public let meteredCostUSD: Double?
     /// Cursor only: the Grok Bot slice of `meteredCostUSD` (already included in it), from the same events.
     public let cursorGrokBot: CursorGrokBotSpend?
+    /// Records where the history was read, independently of how its costs were priced.
+    package internal(set) var isFromTokscaleCache = false
     /// How this snapshot's costs were produced. Never infer this solely from whether a
     /// cost figure exists — Bedrock and OpenAI Admin costs are vendor-reported.
     public let costProvenance: CostProvenance
