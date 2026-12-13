@@ -71,7 +71,7 @@ struct CodexDashboardWorkedExampleParityTests {
                 usedPercent: 35)
 
             do {
-                _ = try CodexWebDashboardStrategy.makeAuthorizedDashboardResultForTesting(
+                _ = try CodexWebDashboardStrategy.makeAuthorizedDashboardResult(
                     dashboard: wrongEmailDashboard,
                     context: cliContext,
                     routingTargetEmail: "work@company.com")
@@ -168,7 +168,7 @@ struct CodexDashboardWorkedExampleParityTests {
                     routingTargetEmail: "work@company.com"))
 
             do {
-                _ = try CodexWebDashboardStrategy.makeAuthorizedDashboardResultForTesting(
+                _ = try CodexWebDashboardStrategy.makeAuthorizedDashboardResult(
                     dashboard: dashboard,
                     context: cliContext,
                     routingTargetEmail: "work@company.com")

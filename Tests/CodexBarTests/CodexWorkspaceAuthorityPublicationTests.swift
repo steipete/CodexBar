@@ -120,7 +120,7 @@ enum CodexWorkspaceAuthorityProof {
         ]
         let context = try self.cliContext(root: root, id: selectedID, email: email)
         do {
-            _ = try CodexWebDashboardStrategy.makeAuthorizedDashboardResultForTesting(
+            _ = try CodexWebDashboardStrategy.makeAuthorizedDashboardResult(
                 dashboard: dashboard, context: context, routingTargetEmail: email)
             receipt["cliLiveAttached"] = true
         } catch is OpenAIWebCodexError {
