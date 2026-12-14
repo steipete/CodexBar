@@ -32,7 +32,7 @@ struct SpendDashboardMetricTextTests {
 
     @Test
     func `provider metric marks partial aggregates without hiding known values`() {
-        let text = spendDashboardBreakdownMetricText(
+        let text = spendDashboardMetricText(
             cost: 2.5,
             tokens: 1200,
             currencyCode: "USD",
@@ -44,10 +44,10 @@ struct SpendDashboardMetricTextTests {
 
     @Test
     func `provider metrics preserve incomplete warnings even when no amount is known`() {
-        let missing = spendDashboardBreakdownMetricText(
+        let missing = spendDashboardMetricText(
             cost: nil, tokens: nil, currencyCode: "USD", incompleteRequestCount: 2)
         #expect(missing == "—" + UsageFormatter.incompleteUsageSuffix(2))
-        let subtotal = spendDashboardBreakdownMetricText(
+        let subtotal = spendDashboardMetricText(
             cost: 4,
             tokens: 40,
             currencyCode: "USD",

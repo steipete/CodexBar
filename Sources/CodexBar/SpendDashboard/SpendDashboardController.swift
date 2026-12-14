@@ -120,8 +120,8 @@ struct CodexSpendSnapshotLoadContext: Sendable {
     let now: Date
     let force: Bool
     let historyDays: Int
-    let refreshPricingInBackground: Bool
-    let includePiSessions: Bool
+    let refreshPricingInBackground = false
+    let includePiSessions = false
     let calendar: Calendar
 }
 
@@ -134,7 +134,7 @@ enum SpendDashboardSource {
         -> CostUsageTokenSnapshot?
     typealias CodexCacheRootResolver = @Sendable (CodexSpendScanRequest) -> URL
 
-    static let activityDays = 365
+    static let activityDays = SpendDashboardModel.tokenActivityDayCount
     /// Scan available logs once; display periods and the activity heatmap project this history.
     static var scanDays: Int {
         CostReportingPeriod.allTime.days(now: Date())
@@ -305,13 +305,10 @@ enum SpendDashboardSource {
                 unavailableSourceIDs.insert(provider.rawValue)
                 continue
             }
-            let shouldRefresh = baseline.shouldRefresh
             let current = self.capturedTokenPublication(store: store, provider: provider)
-            guard let currentPublication = current.publication, !currentPublication.isUnavailable else {
-                unavailableSourceIDs.insert(provider.rawValue)
-                continue
-            }
-            if shouldRefresh, baseline.publicationRevision == current.revision {
+            guard let currentPublication = current.publication, !currentPublication.isUnavailable,
+                  !baseline.shouldRefresh || baseline.publicationRevision != current.revision
+            else {
                 unavailableSourceIDs.insert(provider.rawValue)
                 continue
             }
@@ -362,13 +359,8 @@ enum SpendDashboardSource {
     static func load(_ request: SpendDashboardLoadRequest) async -> SpendDashboardLoadResult {
         await self.load(
             request,
-            cacheRootResolver: { self.codexCacheRoot(for: $0) },
-            codexSnapshotLoader: { context in try await self.loadCodexSnapshot(context) },
-            codexActivityLoader: { context in await self.loadCodexActivity(context) })
-    }
-
-    static func loadCached(_ request: SpendDashboardLoadRequest) async -> SpendDashboardLoadResult {
-        await self.loadCached(request, cacheRootResolver: { self.codexCacheRoot(for: $0) })
+            cacheRootResolver: self.codexCacheRoot,
+            codexSnapshotLoader: self.loadCodexSnapshot)
     }
 
     static func loadCached(
@@ -388,7 +380,7 @@ enum SpendDashboardSource {
         var inputs = request.capturedInputs
         for account in request.codexRequests {
             guard !Task.isCancelled,
-                  self.currentAuthFingerprint(for: account) == account.authFingerprint
+                  self.codexAuthFingerprintMatches(account)
             else { continue }
             let snapshot = await cachedCodexSnapshotLoader(self.snapshotContext(
                 account: account,
@@ -398,7 +390,7 @@ enum SpendDashboardSource {
                 historyDays: Self.scanDays))
             guard !Task.isCancelled,
                   let snapshot,
-                  self.currentAuthFingerprint(for: account) == account.authFingerprint
+                  self.codexAuthFingerprintMatches(account)
             else { continue }
             inputs.append(SpendDashboardModel.ProviderInput(
                 id: "codex:\(account.id)",
@@ -421,7 +413,7 @@ enum SpendDashboardSource {
     {
         await self.load(
             request,
-            cacheRootResolver: { self.codexCacheRoot(for: $0) },
+            cacheRootResolver: self.codexCacheRoot,
             codexSnapshotLoader: codexSnapshotLoader,
             codexActivityLoader: codexActivityLoader)
     }
@@ -452,14 +444,11 @@ enum SpendDashboardSource {
                     try await withThrowingTaskGroup(of: (Int, String, SpendDashboardModel.ProviderInput?)
                         .self)
                     { group in
-                        var pendingCount = 0
                         var results: [(Int, String, SpendDashboardModel.ProviderInput?)] = []
                         for (index, account) in pendingAccounts.enumerated() {
-                            if pendingCount >= 3 {
-                                if let result = try await group.next() {
-                                    results.append(result)
-                                }
-                                pendingCount -= 1
+                            // After the first three accounts, drain one result before starting another.
+                            if index >= 3, let result = try await group.next() {
+                                results.append(result)
                             }
                             group.addTask {
                                 let sourceID = "codex:\(account.id)"
@@ -493,10 +482,9 @@ enum SpendDashboardSource {
                                         tokenActivityCache: tokenActivityCache)
                                     return (index, sourceID, input)
                                 } catch is CancellationError { throw CancellationError() } catch {
-                                    return (index, "codex:\(account.id)", nil)
+                                    return (index, sourceID, nil)
                                 }
                             }
-                            pendingCount += 1
                         }
                         for try await result in group {
                             results.append(result)
@@ -552,8 +540,6 @@ enum SpendDashboardSource {
             now: request.now,
             force: force,
             historyDays: historyDays,
-            refreshPricingInBackground: false,
-            includePiSessions: false,
             calendar: request.configuration.bucketCalendar)
     }
 
@@ -965,16 +951,8 @@ private struct SpendDashboardSnapshotRevisionEncoder {
     }
 
     mutating func append(_ value: Int?) {
-        guard let value else {
-            self.appendPresence(false)
-            return
-        }
-        self.appendPresence(true)
-        self.append(value)
-    }
-
-    mutating func append(_ value: Bool) {
-        self.appendPresence(value)
+        self.append(value != nil)
+        if let value { self.append(value) }
     }
 
     mutating func append(_ value: Double) {
@@ -982,30 +960,21 @@ private struct SpendDashboardSnapshotRevisionEncoder {
     }
 
     mutating func append(_ value: Double?) {
-        guard let value else {
-            self.appendPresence(false)
-            return
-        }
-        self.appendPresence(true)
-        self.append(value)
+        self.append(value != nil)
+        if let value { self.append(value) }
     }
 
     mutating func finalize() -> String {
         self.hasher.finalize().map { String(format: "%02x", $0) }.joined()
     }
 
-    private mutating func appendPresence(_ isPresent: Bool) {
-        var byte: UInt8 = isPresent ? 1 : 0
-        withUnsafeBytes(of: &byte) { bytes in
-            self.hasher.update(data: Data(bytes))
-        }
+    mutating func append(_ value: Bool) {
+        self.hasher.update(data: Data([value ? 1 : 0]))
     }
 
     private mutating func append(_ value: UInt64) {
         var value = value.bigEndian
-        withUnsafeBytes(of: &value) { bytes in
-            self.hasher.update(data: Data(bytes))
-        }
+        withUnsafeBytes(of: &value) { self.hasher.update(bufferPointer: $0) }
     }
 }
 
@@ -1015,7 +984,6 @@ final class SpendDashboardController {
     typealias RequestBuilder = @MainActor @Sendable (SpendDashboardRequestBuildMode) async
         -> SpendDashboardLoadRequest
     typealias Loader = @Sendable (SpendDashboardLoadRequest) async -> SpendDashboardLoadResult
-    typealias CachedLoader = @Sendable (SpendDashboardLoadRequest) async -> SpendDashboardLoadResult
     typealias PublicationHandler = @MainActor @Sendable (SpendDashboardPublication) -> Void
 
     private enum ReconciliationObservation: Sendable {
@@ -1078,11 +1046,6 @@ final class SpendDashboardController {
         }
     }
 
-    private struct ReconciledOutcome: Sendable {
-        let result: SpendDashboardLoadResult
-        let confirmedEmptySourceIDs: Set<String>
-    }
-
     private enum LoadPhase: Sendable {
         case ordinary
         case forcing
@@ -1142,7 +1105,7 @@ final class SpendDashboardController {
     private static let periodDefaultsKey = "settingsSpendDashboardPeriod"
     private let userDefaults: UserDefaults
     private let requestBuilder: RequestBuilder
-    private let cachedLoader: CachedLoader?
+    private let cachedLoader: Loader?
     private let loader: Loader
     private let nowProvider: @Sendable () -> Date
     private let publicationHandler: PublicationHandler?
@@ -1161,7 +1124,7 @@ final class SpendDashboardController {
     init(
         userDefaults: UserDefaults = .standard,
         requestBuilder: @escaping RequestBuilder,
-        cachedLoader: CachedLoader? = nil,
+        cachedLoader: Loader? = nil,
         loader: @escaping Loader = SpendDashboardSource.load,
         nowProvider: @escaping @Sendable () -> Date = { Date() },
         publicationHandler: PublicationHandler? = nil)
@@ -1191,33 +1154,19 @@ final class SpendDashboardController {
             configuration.sourcePublicationRevisions != self.configuration?.sourcePublicationRevisions
         guard configuration != self.configuration || hasRecoveryPublication else { return }
         let previousConfiguration = self.configuration
-        // Fast-path: display-only changes (filter, currency, hide flag) require
-        // only a model rebuild — no Codex scan or token capture.
-        if !hasRecoveryPublication, let previousConfiguration,
-           Self.isDisplayOnlyConfigurationChange(from: previousConfiguration, to: configuration)
+        let displayOnly = !hasRecoveryPublication &&
+            previousConfiguration?.hasSameSourceInputs(as: configuration) == true &&
+            previousConfiguration?.sourceRevisions == configuration.sourceRevisions
+        self.configuration = configuration
+        if let selectedDay, displayOnly ||
+            previousConfiguration?.bucketTimeZoneIdentifier != configuration.bucketTimeZoneIdentifier
         {
-            self.configuration = configuration
-            // Provider-specific by design: bucket calendar change renormalizes selected day atomically with new config.
-            if let selectedDay = self.selectedDay {
-                let newCalendar = CostUsageBucketTimeZone.calendar(identifier: configuration.bucketTimeZoneIdentifier)
-                let normalized = newCalendar.startOfDay(for: selectedDay)
-                if normalized != selectedDay {
-                    self.selectedDay = normalized
-                }
-            }
+            let normalized = configuration.bucketCalendar.startOfDay(for: selectedDay)
+            if normalized != selectedDay { self.selectedDay = normalized }
+        }
+        if displayOnly {
             self.invalidateModel()
             return
-        }
-        self.configuration = configuration
-        // Normalize selected day when bucket timezone changes, atomically with new configuration.
-        if let selectedDay = self.selectedDay,
-           previousConfiguration?.bucketTimeZoneIdentifier != configuration.bucketTimeZoneIdentifier
-        {
-            let newCalendar = CostUsageBucketTimeZone.calendar(identifier: configuration.bucketTimeZoneIdentifier)
-            let normalized = newCalendar.startOfDay(for: selectedDay)
-            if normalized != selectedDay {
-                self.selectedDay = normalized
-            }
         }
         if self.isRefreshing || self.phase.manualRefreshOutstanding,
            let previousConfiguration,
@@ -1388,47 +1337,50 @@ final class SpendDashboardController {
             return
         }
 
-        let phase: LoadPhase = if case let .reconciling(outcome) = phase,
-                                  request.configuration.hasSameSourceOwnership(as: targetConfiguration)
-        {
-            .reconciling(outcome.incorporating(capture: request))
-        } else {
-            phase
+        let sameOwner = request.configuration.hasSameSourceOwnership(as: targetConfiguration)
+        var phase = phase
+        if case let .reconciling(outcome) = phase, sameOwner {
+            phase = .reconciling(outcome.incorporating(capture: request))
         }
-
         if request.configuration != targetConfiguration {
-            if case .forcing = phase,
-               request.configuration.hasSameSourceOwnership(as: targetConfiguration)
-            {
-                // Same-owner revision churn does not justify another provider force. The forced
-                // loader executes once; its mandatory capture barrier reconciles the latest token.
-                if targetConfiguration == startConfiguration {
-                    self.configuration = request.configuration
-                }
-            } else if targetConfiguration == startConfiguration,
-                      targetConfiguration.hasSameSourceOwnership(as: request.configuration)
-            {
-                // The request owns an atomic newer same-owner capture. Adopt it even when the
-                // external observation callback has not delivered that revision yet.
-                self.configuration = request.configuration
-            } else {
-                let nextConfiguration = targetConfiguration == startConfiguration
-                    ? request.configuration
-                    : targetConfiguration
-                self.restartAfterBuildMismatch(nextConfiguration, phase: phase)
+            let unchanged = targetConfiguration == startConfiguration
+            // A force already reconciles newer same-owner publications at its capture barrier.
+            guard sameOwner, unchanged || phase.buildMode == .forceRefresh else {
+                self.restartAfterBuildMismatch(unchanged ? request.configuration : targetConfiguration, phase: phase)
                 return
             }
+            if unchanged { self.configuration = request.configuration }
         }
 
         switch phase {
-        case .ordinary:
+        case let .reconciling(outcome):
+            let emptyIDs = outcome.confirmedEmptySourceIDs
+            self.apply(
+                request: request,
+                result: Self.merge(outcome: outcome, capture: request, emptyIDs: emptyIDs),
+                invalidatedSourceIDs: outcome.invalidatedSourceIDs,
+                confirmedEmptySourceIDs: emptyIDs)
+        case .ordinary, .forcing:
             let result = await self.loader(request)
-            guard !Task.isCancelled,
-                  generation == self.generation,
-                  let latestConfiguration = self.configuration
-            else { return }
-            guard request.configuration == latestConfiguration else {
-                self.startLoad(configuration: latestConfiguration, phase: .ordinary)
+            guard !Task.isCancelled, generation == self.generation,
+                  let latest = self.configuration else { return }
+            if case .forcing = phase {
+                guard request.configuration.hasSameSourceOwnership(as: latest) else {
+                    self.startLoad(configuration: latest, phase: .forcing)
+                    return
+                }
+                let outcome = ForcedOutcome(
+                    request: request,
+                    result: result,
+                    invalidatedSourceIDs: invalidatedSourceIDs,
+                    observations: Dictionary(uniqueKeysWithValues: request.confirmedEmptySourceIDs.map {
+                        ($0, ReconciliationObservation.confirmedEmpty)
+                    }))
+                self.startLoad(configuration: latest, phase: .reconciling(outcome))
+                return
+            }
+            guard request.configuration == latest else {
+                self.startLoad(configuration: latest, phase: .ordinary)
                 return
             }
             self.apply(
@@ -1436,34 +1388,6 @@ final class SpendDashboardController {
                 result: result,
                 invalidatedSourceIDs: invalidatedSourceIDs,
                 confirmedEmptySourceIDs: request.confirmedEmptySourceIDs)
-
-        case .forcing:
-            let result = await self.loader(request)
-            guard !Task.isCancelled,
-                  generation == self.generation,
-                  let latestConfiguration = self.configuration
-            else { return }
-            guard request.configuration.hasSameSourceOwnership(as: latestConfiguration) else {
-                self.startLoad(configuration: latestConfiguration, phase: .forcing)
-                return
-            }
-            let outcome = ForcedOutcome(
-                request: request,
-                result: result,
-                invalidatedSourceIDs: invalidatedSourceIDs,
-                observations: Dictionary(uniqueKeysWithValues: request.confirmedEmptySourceIDs.map {
-                    ($0, ReconciliationObservation.confirmedEmpty)
-                }))
-            self.startLoad(configuration: latestConfiguration, phase: .reconciling(outcome))
-            return
-
-        case let .reconciling(outcome):
-            let reconciled = Self.merge(outcome: outcome, capture: request)
-            self.apply(
-                request: request,
-                result: reconciled.result,
-                invalidatedSourceIDs: outcome.invalidatedSourceIDs,
-                confirmedEmptySourceIDs: reconciled.confirmedEmptySourceIDs)
         }
         // Configuration is captured after suspended scans. A newer regular publication in that
         // capture still needs one ordinary follow-up; it was not incorporated by the completed scan.
@@ -1477,15 +1401,13 @@ final class SpendDashboardController {
         phase: LoadPhase)
     {
         self.configuration = configuration
-        let nextPhase: LoadPhase = switch phase {
-        case .ordinary: .ordinary
-        case .forcing: .forcing
-        case let .reconciling(outcome):
-            outcome.request.configuration.hasSameSourceOwnership(as: configuration)
-                ? .reconciling(outcome)
-                : .forcing
+        if case let .reconciling(outcome) = phase,
+           !outcome.request.configuration.hasSameSourceOwnership(as: configuration)
+        {
+            self.startLoad(configuration: configuration, phase: .forcing)
+        } else {
+            self.startLoad(configuration: configuration, phase: phase)
         }
-        self.startLoad(configuration: configuration, phase: nextPhase)
     }
 
     private func apply(
@@ -1538,7 +1460,8 @@ final class SpendDashboardController {
 
     private static func merge(
         outcome: ForcedOutcome,
-        capture: SpendDashboardLoadRequest) -> ReconciledOutcome
+        capture: SpendDashboardLoadRequest,
+        emptyIDs: Set<String>) -> SpendDashboardLoadResult
     {
         let forceFailed = outcome.result.failedSourceIDs
         let barrierFailed = capture.unavailableSourceIDs
@@ -1550,7 +1473,7 @@ final class SpendDashboardController {
         var inputs = capture.capturedInputs.filter {
             (!forceFailed.contains($0.id) || confirmedNonemptyIDs.contains($0.id)) &&
                 !invalidated.contains($0.id) &&
-                !outcome.confirmedEmptySourceIDs.contains($0.id)
+                !emptyIDs.contains($0.id)
         }
         var capturedIDs = Set(inputs.map(\.id))
         for input in confirmedNonemptyInputs
@@ -1563,7 +1486,7 @@ final class SpendDashboardController {
             where !capturedIDs.contains(input.id) &&
             !forceFailed.contains(input.id) &&
             !invalidated.contains(input.id) &&
-            !outcome.confirmedEmptySourceIDs.contains(input.id) &&
+            !emptyIDs.contains(input.id) &&
             (forcedCodexIDs.contains(input.id) || barrierFailed.contains(input.id))
         {
             inputs.append(input)
@@ -1573,15 +1496,13 @@ final class SpendDashboardController {
             inputs,
             request: outcome.request)
         // A later plugin publication supersedes the forced request's failure.
-        let recoveredPluginIDs = Set(inputs.map(\.id)).union(outcome.confirmedEmptySourceIDs)
+        let recoveredPluginIDs = capturedIDs.union(emptyIDs)
             .filter { $0.hasPrefix("plugin/") }
-        return ReconciledOutcome(
-            result: SpendDashboardLoadResult(
-                inputs: openCodex.inputs,
-                failedSourceIDs: forceFailed.subtracting(recoveredPluginIDs).union(barrierFailed),
-                invalidatedSourceIDs: invalidated,
-                openCodexObservation: openCodex.observation),
-            confirmedEmptySourceIDs: outcome.confirmedEmptySourceIDs)
+        return SpendDashboardLoadResult(
+            inputs: openCodex.inputs,
+            failedSourceIDs: forceFailed.subtracting(recoveredPluginIDs).union(barrierFailed),
+            invalidatedSourceIDs: invalidated,
+            openCodexObservation: openCodex.observation)
     }
 
     func refresh() {
@@ -1815,20 +1736,6 @@ final class SpendDashboardController {
         var relabeled = input
         relabeled.displayName = displayName
         return relabeled
-    }
-
-    private static func isDisplayOnlyConfigurationChange(
-        from lhs: SpendDashboardConfiguration,
-        to rhs: SpendDashboardConfiguration) -> Bool
-    {
-        // Only presentation-layer fields changed; no provider scan or token capture needed.
-        guard lhs.hasSameSourceInputs(as: rhs), lhs.sourceRevisions == rhs.sourceRevisions
-        else { return false }
-        return lhs.hiddenSourceIDs != rhs.hiddenSourceIDs ||
-            lhs.preferredCurrencyCode != rhs.preferredCurrencyCode ||
-            lhs.hideNativeCodexCostWhenOpenCodexPresent != rhs.hideNativeCodexCostWhenOpenCodexPresent ||
-            lhs.menuOwnershipFingerprint != rhs.menuOwnershipFingerprint ||
-            lhs.codexAccountDisplayNames != rhs.codexAccountDisplayNames
     }
 
     private static func invalidatedSourceIDs(
