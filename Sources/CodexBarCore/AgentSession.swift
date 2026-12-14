@@ -132,8 +132,7 @@ struct DirectoryMetadataScanBudget {
         fileManager: FileManager = .default,
         clock: () -> Date = Date.init) -> [URL]
     {
-        self.entries(in: directory, fileManager: fileManager, clock: clock)
-            .compactMap { entry in entry.isDirectory ? nil : entry.url }
+        self.entries(in: directory, directories: false, fileManager: fileManager, clock: clock)
     }
 
     mutating func childDirectories(
@@ -141,8 +140,7 @@ struct DirectoryMetadataScanBudget {
         fileManager: FileManager = .default,
         clock: () -> Date = Date.init) -> [URL]
     {
-        self.entries(in: directory, fileManager: fileManager, clock: clock)
-            .compactMap { entry in entry.isDirectory ? entry.url : nil }
+        self.entries(in: directory, directories: true, fileManager: fileManager, clock: clock)
     }
 
     func hasTimeRemaining(clock: () -> Date = Date.init) -> Bool {
@@ -167,8 +165,9 @@ struct DirectoryMetadataScanBudget {
 
     private mutating func entries(
         in directory: URL,
+        directories: Bool,
         fileManager: FileManager,
-        clock: () -> Date) -> [(url: URL, isDirectory: Bool)]
+        clock: () -> Date) -> [URL]
     {
         guard self.maxDepth > 0,
               self.remainingEntryCount > 0,
@@ -179,14 +178,14 @@ struct DirectoryMetadataScanBudget {
                   options: [.skipsHiddenFiles, .skipsSubdirectoryDescendants])
         else { return [] }
 
-        var entries: [(url: URL, isDirectory: Bool)] = []
+        var entries: [URL] = []
         while self.remainingEntryCount > 0, clock() < self.deadline {
             guard let url = enumerator.nextObject() as? URL else { break }
             self.remainingEntryCount -= 1
             self.didVisitEntry?()
             guard self.hasTimeRemaining(clock: clock) else { break }
             let isDirectory = (try? url.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true
-            entries.append((url, isDirectory))
+            if isDirectory == directories { entries.append(url) }
         }
         return entries
     }
@@ -255,13 +254,16 @@ public struct AgentProcessRecord: Equatable, Sendable {
     @TaskLocal static var observeBasenameForTesting: (@Sendable () -> Void)?
     #endif
 
+    fileprivate var executableToken: String {
+        self.arguments?.first ?? self.command.split(maxSplits: 1, whereSeparator: \.isWhitespace)
+            .first.map(String.init) ?? ""
+    }
+
     public var executableBasename: String {
         #if DEBUG
         Self.observeBasenameForTesting?()
         #endif
-        let firstToken = self.arguments?.first ?? self.command.split(whereSeparator: \ .isWhitespace).first
-            .map(String.init) ?? ""
-        let firstBasename = AgentProcessPath.basename(firstToken)
+        let firstBasename = AgentProcessPath.basename(self.executableToken)
         let executable = self.arguments?.first ?? self.command
         if firstBasename != "disclaimer", executable.contains("Application Support/Claude/claude-code/claude") {
             return AgentSession.Provider.claude.rawValue
@@ -314,14 +316,14 @@ public enum AgentPSOutputParser {
             return basename == "disclaimer" && record.command.contains(AgentSession.Provider.claude.rawValue)
         }
 
-        let recordsByPID = Dictionary(uniqueKeysWithValues: candidates.map { ($0.pid, $0) })
+        let candidatePIDs = Set(candidates.map(\.pid))
         return candidates.filter { record in
             guard record.executableBasename.lowercased() == "disclaimer" else { return true }
             return !candidates.contains { child in
                 child.ppid == record.pid &&
                     child.executableBasename.lowercased() == AgentSession.Provider.claude.rawValue &&
                     self.normalizedClaudeArguments(child.command) == self.normalizedClaudeArguments(record.command)
-            } && recordsByPID[record.ppid] == nil
+            } && !candidatePIDs.contains(record.ppid)
         }
     }
 
@@ -391,15 +393,14 @@ public enum AgentPSOutputParser {
         validator: (AgentProcessRecord) -> Bool) -> Bool
     {
         records.contains { record in
-            let executable = record.arguments?.first ?? record.command.split(whereSeparator: \ .isWhitespace)
-                .first.map(String.init) ?? ""
-            return self.chatGPTCodexExecutablePaths.contains(executable) &&
+            self.chatGPTCodexExecutablePaths.contains(record.executableToken) &&
                 self.arguments(record).contains("app-server") && validator(record)
         }
     }
 
     private static func arguments(_ record: AgentProcessRecord) -> [String] {
-        Array((record.arguments ?? record.command.split(whereSeparator: \ .isWhitespace).map(String.init)).dropFirst())
+        if let arguments = record.arguments { return Array(arguments.dropFirst()) }
+        return record.command.split(whereSeparator: \.isWhitespace).dropFirst().map(String.init)
     }
 
     private static func normalizedClaudeArguments(_ command: String) -> [String] {
@@ -419,7 +420,7 @@ public enum AgentPSOutputParser {
     private static func isCodexAgentExecutable(_ command: String) -> Bool {
         let lowercased = command.lowercased()
         guard lowercased.contains(".app/") else { return true }
-        let executable = lowercased.split(whereSeparator: \ .isWhitespace).first.map(String.init)
+        let executable = lowercased.split(maxSplits: 1, whereSeparator: \.isWhitespace).first
         return executable == "/applications/codex.app/contents/resources/codex" ||
             executable == "/applications/chatgpt.app/contents/resources/codex"
     }
@@ -442,9 +443,8 @@ public enum LSOFCWDOutputParser {
     public static func parse(_ output: String) -> [Int32: String] {
         var result: [Int32: String] = [:]
         var currentPID: Int32?
-        for line in output.split(whereSeparator: \ .isNewline).map(String.init) {
-            guard let prefix = line.first else { continue }
-            switch prefix {
+        for line in output.split(whereSeparator: \.isNewline) {
+            switch line.first {
             case "p":
                 currentPID = Int32(line.dropFirst())
             case "n":
@@ -488,10 +488,11 @@ public enum ClaudeSessionProjectMapper {
         let standardRoot = homeDirectory
             .appendingPathComponent(".claude", isDirectory: true)
             .appendingPathComponent("projects", isDirectory: true)
+        let project = self.escapedCWD(cwd)
         return ([standardRoot] + ClaudeDesktopProjectsLocator.roots(
             homeDirectory: homeDirectory,
             fileManager: fileManager))
-            .map { $0.appendingPathComponent(self.escapedCWD(cwd), isDirectory: true) }
+            .map { $0.appendingPathComponent(project, isDirectory: true) }
     }
 
     public static func newestTranscript(
@@ -533,22 +534,19 @@ public enum ClaudeSessionProjectMapper {
         clampModificationDate: (URL, Date, Date) -> Date = { _, modifiedAt, now in min(modifiedAt, now) })
         -> [Transcript]
     {
-        let transcripts = self.projectDirectories(
+        let files = self.projectDirectories(
             cwd: cwd,
             homeDirectory: homeDirectory,
             fileManager: fileManager,
             budget: &budget)
             .flatMap { directory in budget.files(in: directory, fileManager: fileManager) }
-            .compactMap { file -> (URL, Date)? in
-                guard budget.hasTimeRemaining(),
-                      file.pathExtension == "jsonl",
-                      let modifiedAt = try? file.resourceValues(
-                          forKeys: [.contentModificationDateKey]).contentModificationDate
-                else { return nil }
-                return (file, clampModificationDate(file, modifiedAt, now))
-            }
-            .sorted { $0.1 > $1.1 }
-            .map { Transcript(url: $0.0, modifiedAt: $0.1) }
+        let transcripts = budget.compactMapWhileTimeRemains(files) { file -> Transcript? in
+            guard file.pathExtension == "jsonl",
+                  let modifiedAt = try? file.resourceValues(forKeys: [.contentModificationDateKey])
+                      .contentModificationDate
+            else { return nil }
+            return Transcript(url: file, modifiedAt: clampModificationDate(file, modifiedAt, now))
+        }.sorted { $0.modifiedAt > $1.modifiedAt }
         guard let limit else { return transcripts }
         return Array(transcripts.prefix(max(0, limit)))
     }
@@ -562,11 +560,12 @@ public enum ClaudeSessionProjectMapper {
         let standardRoot = homeDirectory
             .appendingPathComponent(".claude", isDirectory: true)
             .appendingPathComponent("projects", isDirectory: true)
+        let project = self.escapedCWD(cwd)
         return ([standardRoot] + ClaudeDesktopProjectsLocator.roots(
             homeDirectory: homeDirectory,
             fileManager: fileManager,
             budget: &budget))
-            .map { $0.appendingPathComponent(self.escapedCWD(cwd), isDirectory: true) }
+            .map { $0.appendingPathComponent(project, isDirectory: true) }
     }
 }
 
@@ -575,10 +574,7 @@ public enum AgentSessionCorrelation {
         processes.sorted { lhs, rhs in
             let lhsDate = lhs.startedAt ?? .distantPast
             let rhsDate = rhs.startedAt ?? .distantPast
-            if lhsDate != rhsDate {
-                return lhsDate > rhsDate
-            }
-            return lhs.pid > rhs.pid
+            return lhsDate == rhsDate ? lhs.pid > rhs.pid : lhsDate > rhsDate
         }
     }
 
@@ -670,23 +666,16 @@ public struct CodexRolloutMetadata: Equatable, Sendable {
         if value.contains("ide") || value.contains("vscode") || value.contains("cursor") || value.contains("zed") {
             return .ide
         }
-        if value.contains("codex_exec") || value.contains("exec") || value.contains("cli") {
+        if value.contains("exec") || value.contains("cli") {
             return .cli
         }
         return .unknown
     }
 
     public func descriptiveName(threadMetadata: CodexThreadMetadata?) -> String? {
-        let taskName: String? = if self.isGuardian {
-            "Approval review"
-        } else if let agentPath = threadMetadata?.agentPath ?? self.agentPath {
-            AgentSessionNameFormatter.agentPath(agentPath)
-        } else {
-            nil
-        }
-        return AgentSessionNameFormatter.sessionName(
-            title: threadMetadata?.title,
-            taskName: taskName)
+        let agentPath = threadMetadata?.agentPath ?? self.agentPath
+        let taskName = self.isGuardian ? "Approval review" : agentPath.flatMap(AgentSessionNameFormatter.agentPath)
+        return AgentSessionNameFormatter.sessionName(title: threadMetadata?.title, taskName: taskName)
     }
 }
 
@@ -718,7 +707,7 @@ private enum AgentSessionNameFormatter {
             previous = character
         }
 
-        let words = normalized.split(whereSeparator: \ .isWhitespace).map(String.init)
+        let words = normalized.split(whereSeparator: \.isWhitespace)
         guard !words.isEmpty else { return nil }
         return words.enumerated().map { index, word in
             let lowercase = word.lowercased()
@@ -729,7 +718,7 @@ private enum AgentSessionNameFormatter {
         }.joined(separator: " ")
     }
 
-    static func title(_ title: String, maximumLength: Int = 64) -> String? {
+    private static func title(_ title: String) -> String? {
         let lines = title
             .split(whereSeparator: \ .isNewline)
             .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
@@ -739,13 +728,12 @@ private enum AgentSessionNameFormatter {
             return command
         }
 
-        let compact = line.split(whereSeparator: \ .isWhitespace).joined(separator: " ")
-        return self.truncated(compact, maximumLength: maximumLength)
+        return line.split(whereSeparator: \.isWhitespace).joined(separator: " ")
     }
 
-    static func sessionName(title: String?, taskName: String?, maximumLength: Int = 64) -> String? {
-        let chatName = title.flatMap { self.title($0, maximumLength: .max) }
-        guard let chatName else {
+    static func sessionName(title: String?, taskName: String?) -> String? {
+        let maximumLength = 64
+        guard let chatName = title.flatMap(self.title) else {
             return taskName.map { self.truncated($0, maximumLength: maximumLength) }
         }
         guard let taskName,
@@ -778,8 +766,7 @@ private enum AgentSessionNameFormatter {
 
 public enum CodexRolloutFirstLineParser {
     public static func parse(_ line: String) -> CodexRolloutMetadata? {
-        guard let data = line.data(using: .utf8),
-              let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+        guard let object = try? JSONSerialization.jsonObject(with: Data(line.utf8)) as? [String: Any],
               object["type"] as? String == "session_meta",
               let payload = object["payload"] as? [String: Any],
               let sessionID = (payload["session_id"] as? String) ?? (payload["id"] as? String)

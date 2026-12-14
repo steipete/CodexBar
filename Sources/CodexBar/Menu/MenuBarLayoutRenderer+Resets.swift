@@ -20,7 +20,7 @@ extension MenuBarLayoutRenderer {
         for token: MenuBarLayoutToken,
         data: MenuBarLayoutRenderData) -> MenuBarLayoutRenderWindow?
     {
-        if case let .extraResetCountdown(id) = token {
+        if let id = token.extraResetID {
             guard let window = data.extraWindow(id)?.window, window.resetsAt != nil else { return nil }
             return window
         }
