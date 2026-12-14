@@ -270,7 +270,7 @@ struct UsageStoreDisabledProviderCleanupTests {
             }
         }
 
-        store.scheduleTokenRefreshForTesting()
+        store.scheduleTokenRefresh()
         let originalSequence = try #require(store.tokenRefreshSequenceTask)
         await codexGate.waitUntilStarted()
         try Self.setProvider(.codex, enabled: false, settings: settings)
@@ -279,7 +279,7 @@ struct UsageStoreDisabledProviderCleanupTests {
 
         await claudeGate.waitUntilStarted()
         try Self.setProvider(.codex, enabled: true, settings: settings)
-        store.scheduleTokenRefreshForTesting()
+        store.scheduleTokenRefresh()
         await claudeGate.resume()
         await originalSequence.value
         await store.tokenRefreshSequenceTask?.value
