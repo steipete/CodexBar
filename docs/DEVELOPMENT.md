@@ -482,6 +482,12 @@ semantics remain unchanged. Published `494eee446bb2e5f9` is a tested compatible 
 predecessors and store receipt logic remain intact. Pi/OMP pricing keys include this hash and therefore
 reparse once under the existing invalidation contract, also tested with and without a catalog.
 
+Claude and Vertex rows keep token counts inline when every count fits in `Int32`. A single larger count
+keeps all six at full width. The cache still encodes the original integers, including absent versus zero
+cache durations. Moving the row out of the shared scanner changes the parser hash once. Native Codex
+stores from `fdcd97c9a8fb5f9d` retain their rows, checkpoints and reports. Pi/OMP follows the same
+one-time reparse rule described above.
+
 Claude project and session attribution lives only in `*Claude*` scanner files: the parser records each
 session's first `cwd` per transcript in `CostUsageClaudeCache.sourceProjectPaths`, and
 `CostUsageScanner+ClaudeProjects.swift` projects the reconciled rows by session and project. Those files are

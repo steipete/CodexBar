@@ -2170,27 +2170,6 @@ enum CostUsageScanner {
         case subagent
     }
 
-    struct ClaudeUsageRow: Codable, Equatable {
-        let dayKey: String
-        let model: String
-        let sessionId: String?
-        let messageId: String?
-        let requestId: String?
-        let timestampUnixMs: Int64?
-        let isSidechain: Bool
-        let pathRole: ClaudePathRole
-        let input: Int
-        let cacheRead: Int
-        let cacheCreate: Int
-        let cacheCreate1h: Int?
-        let output: Int
-        let costNanos: Int
-        let costPriced: Bool?
-        var isIncomplete: Bool?
-        var cacheCreateUnknown: Int?
-        var isVertexAI: Bool?
-    }
-
     static func loadDailyReport(
         provider: UsageProvider,
         since: Date,

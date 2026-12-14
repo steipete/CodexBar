@@ -7,9 +7,7 @@ import Testing
 struct CostUsageClaudeReconciliationMemoryTests {
     @Test
     func `winner payload contains only two indexes`() {
-        let priorStride = MemoryLayout<(path: String, row: CostUsageScanner.ClaudeUsageRow)>.stride
         #expect(CostUsageScanner.claudeWinnerPayloadStride == 2 * MemoryLayout<Int>.stride)
-        #expect(CostUsageScanner.claudeWinnerPayloadStride * 10 < priorStride)
     }
 
     /// Golden bytes captured from the row-copy implementation, including both temporal projections.

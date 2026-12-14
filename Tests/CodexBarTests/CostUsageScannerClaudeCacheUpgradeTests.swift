@@ -272,8 +272,12 @@ struct CostUsageScannerClaudeCacheUpgradeTests {
         var cache = CostUsageClaudeCacheIO.load(provider: provider, cacheRoot: env.cacheRoot)
         let path = try #require(cache.usage.files.keys.first)
         cache.usage.version = schema
-        cache.usage.files[path]?.claudeRows?[0].cacheCreateUnknown = nil
-        if schema == 6 { cache.usage.files[path]?.claudeRows?[0].isVertexAI = nil }
+        let original = try #require(cache.usage.files[path]?.claudeRows?.first)
+        var oldRow = try #require(JSONSerialization.jsonObject(with: JSONEncoder().encode(original)) as? [String: Any])
+        oldRow.removeValue(forKey: "cu")
+        if schema == 6 { oldRow.removeValue(forKey: "v") }
+        cache.usage.files[path]?.claudeRows = try [JSONDecoder().decode(
+            CostUsageScanner.ClaudeUsageRow.self, from: JSONSerialization.data(withJSONObject: oldRow))]
         try JSONEncoder().encode(cache).write(to: cacheURL)
         var memo = try self.readMemo(at: memoURL)
         memo.reportSemanticsVersion = 12

@@ -122,6 +122,7 @@ actor CostUsageStore {
         parserHash: CodexParserHash.value)
     static let cacheGeneration = "sqlite:\(CostUsageStore.schemaVersion)"
     static let compatiblePredecessorParserHashes: Set<String> = [
+        "fdcd97c9a8fb5f9d", // Moving Claude rows out of the shared scanner preserves Codex rows and reports.
         "75836f2d20628d25", // Missing-parent coverage preserves revision 16 native rows and retained reports.
         "e64dded73fdd3d8f", // 0.87.0: proxy routing preserves parser output and retained report totals.
         "08c0f6e34497a122", // Retain native history while revision 16 reparses bare usage.
@@ -215,7 +216,9 @@ actor CostUsageStore {
     ]
     /// Keep corrected report totals; earlier predecessors still need Fast repricing.
     static let incompatibleRetainedReportPredecessorParserHashes = CostUsageStore.compatiblePredecessorParserHashes
-        .subtracting(["75836f2d20628d25", "e64dded73fdd3d8f", "822b2792490a7205", "8d78f6fd21825c2c"])
+        .subtracting([
+            "fdcd97c9a8fb5f9d", "75836f2d20628d25", "e64dded73fdd3d8f", "822b2792490a7205", "8d78f6fd21825c2c",
+        ])
 
     /// Connections to one canonical database share a serial queue, preserving the single-writer
     /// contract without letting a busy database stall independent account stores.

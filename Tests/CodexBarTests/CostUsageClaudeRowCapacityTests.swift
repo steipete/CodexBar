@@ -11,7 +11,24 @@ struct CostUsageClaudeRowCapacityTests {
         reserved.reserveCapacity(rows.count)
         // Array exposes allocator rounding even when requesting exactly count elements.
         #expect(rows.capacity == reserved.capacity)
-        #expect(MemoryLayout<Row>.stride == 176)
+        #expect(MemoryLayout<Row>.stride <= 136)
+    }
+
+    @Test
+    func `compact and full width counters preserve exact cache bytes`() throws {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys]
+        for count in [Int(Int32.max), Int(Int32.max) + 1, Int.max] {
+            let json = """
+            {"b":false,"c":0,"cc":\(count),"ch":0,"cr":2,"cu":\(count),"d":"2026-10-04",\
+            "in":3,"m":"synthetic-model","out":4,"p":"parent"}
+            """
+            let bytes = Data(json.utf8)
+            let row = try JSONDecoder().decode(Row.self, from: bytes)
+            #expect(row.cacheCreateUnknown == count)
+            #expect(row.cacheCreate1h == 0)
+            #expect(try encoder.encode(row) == bytes)
+        }
     }
 
     @Test(arguments: [0, 1, 8, 100, 5000, 10000])
