@@ -11,11 +11,6 @@ enum SettingsApplicationMenu {
         case missingApplicationMenu
     }
 
-    static func candidateCount(in mainMenu: NSMenu, localizedTitle: String) -> Int {
-        guard let applicationMenu = mainMenu.items.first?.submenu else { return 0 }
-        return self.candidates(in: applicationMenu, localizedTitle: localizedTitle).count
-    }
-
     static func ensureSingleItem(
         in mainMenu: NSMenu,
         localizedTitle: String,
@@ -27,13 +22,15 @@ enum SettingsApplicationMenu {
         guard let applicationMenu = mainMenu.items.first?.submenu else {
             return .missingApplicationMenu
         }
-        let candidates = self.candidates(in: applicationMenu, localizedTitle: localizedTitle)
+        let candidates = applicationMenu.items.enumerated().filter { _, item in
+            item.title == localizedTitle || item.keyEquivalent == ","
+        }
         if candidates.count == 1,
            let candidate = candidates.first,
-           candidate.item.title == localizedTitle,
-           candidate.item.action != nil
+           candidate.element.title == localizedTitle,
+           candidate.element.action != nil
         {
-            return .unchanged(isFallback: candidate.item.identifier == self.fallbackItemIdentifier)
+            return .unchanged(isFallback: candidate.element.identifier == self.fallbackItemIdentifier)
         }
         if candidates.isEmpty, !allowMissingItemRepair {
             return .retryNeeded
@@ -42,24 +39,22 @@ enum SettingsApplicationMenu {
         let previousCount = candidates.count
         if candidates.count > 1,
            let nativeCandidate = candidates.first(where: {
-               $0.item.identifier != self.fallbackItemIdentifier
-                   && $0.item.title == localizedTitle
-                   && $0.item.action != nil
+               $0.element.identifier != self.fallbackItemIdentifier
+                   && $0.element.title == localizedTitle
+                   && $0.element.action != nil
            })
         {
-            for candidate in candidates.reversed() where candidate.item !== nativeCandidate.item {
-                candidate.menu.removeItem(candidate.item)
+            for candidate in candidates.reversed() where candidate.element !== nativeCandidate.element {
+                applicationMenu.removeItem(candidate.element)
             }
             return .repaired(previousCount: previousCount, installedFallback: false)
         }
 
-        let preferredIndex = candidates
-            .first?
-            .index
+        let preferredIndex = candidates.first?.offset
             ?? applicationMenu.items.firstIndex(where: \.isSeparatorItem).map { $0 + 1 }
             ?? applicationMenu.items.count
         for candidate in candidates.reversed() {
-            candidate.menu.removeItem(candidate.item)
+            applicationMenu.removeItem(candidate.element)
         }
 
         let item = NSMenuItem(title: localizedTitle, action: action, keyEquivalent: ",")
@@ -68,14 +63,5 @@ enum SettingsApplicationMenu {
         item.target = target
         applicationMenu.insertItem(item, at: min(preferredIndex, applicationMenu.items.count))
         return .repaired(previousCount: previousCount, installedFallback: true)
-    }
-
-    private static func candidates(in applicationMenu: NSMenu, localizedTitle: String)
-        -> [(menu: NSMenu, index: Int, item: NSMenuItem)]
-    {
-        applicationMenu.items.enumerated().compactMap { index, item in
-            guard item.title == localizedTitle || item.keyEquivalent == "," else { return nil }
-            return (menu: applicationMenu, index: index, item: item)
-        }
     }
 }

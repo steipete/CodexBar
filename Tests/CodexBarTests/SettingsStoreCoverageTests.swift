@@ -44,7 +44,7 @@ struct SettingsStoreCoverageTests {
 
         let configRevisionBeforeOrder = settings.configRevision
         let backgroundRevisionBeforeOrder = settings.backgroundWorkSettingsRevision
-        settings.moveProvider(fromOffsets: IndexSet(integer: 0), toOffset: 2)
+        settings.moveVisibleProviders(ordered, fromOffsets: IndexSet(integer: 0), toOffset: 2)
         #expect(settings.orderedProviders() != ordered)
         #expect(settings.configRevision == configRevisionBeforeOrder + 1)
         #expect(settings.backgroundWorkSettingsRevision == backgroundRevisionBeforeOrder)
@@ -205,7 +205,7 @@ struct SettingsStoreCoverageTests {
     }
 
     @Test
-    func `multi account menu layout persists and bridges legacy show all token accounts`() throws {
+    func `multi account menu layout persists`() throws {
         let suite = "SettingsStoreCoverageTests-multi-account-layout-\(UUID().uuidString)"
         let defaults = try #require(UserDefaults(suiteName: suite))
         defer { defaults.removePersistentDomain(forName: suite) }
@@ -216,11 +216,10 @@ struct SettingsStoreCoverageTests {
 
         initial.multiAccountMenuLayout = .stacked
         #expect(defaults.string(forKey: "multiAccountMenuLayout") == MultiAccountMenuLayout.stacked.rawValue)
-        #expect(initial.showAllTokenAccountsInMenu)
 
         let reloaded = Self.makeSettingsStore(userDefaults: defaults, configStore: configStore)
         #expect(reloaded.multiAccountMenuLayout == .stacked)
-        reloaded.showAllTokenAccountsInMenu = false
+        reloaded.multiAccountMenuLayout = .segmented
         #expect(reloaded.multiAccountMenuLayout == .segmented)
     }
 

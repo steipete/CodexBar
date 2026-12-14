@@ -41,12 +41,12 @@ extension SettingsStore {
         guard force || !self.providerDetectionCompleted else { return }
         LoginShellPathCache.shared.captureOnce { [weak self] _ in
             Task { @MainActor in
-                await self?.applyProviderDetection()
+                self?.applyProviderDetection()
             }
         }
     }
 
-    func applyProviderDetection() async {
+    private func applyProviderDetection() {
         guard !self.providerDetectionCompleted else { return }
         // Provider-specific by design: detection reads each provider's installed app, CLI, or credential artifact.
         let codexCLIInstalled = BinaryLocator.resolveCodexBinary() != nil
@@ -87,17 +87,9 @@ extension SettingsStore {
                 "antigravity": enabledProviders.contains(.antigravity) ? "1" : "0",
             ])
 
-        self.updateProviderConfig(provider: .codex) { entry in
-            entry.enabled = enabledProviders.contains(.codex)
-        }
-        self.updateProviderConfig(provider: .claude) { entry in
-            entry.enabled = enabledProviders.contains(.claude)
-        }
-        self.updateProviderConfig(provider: .gemini) { entry in
-            entry.enabled = enabledProviders.contains(.gemini)
-        }
-        self.updateProviderConfig(provider: .antigravity) { entry in
-            entry.enabled = enabledProviders.contains(.antigravity)
+        // Provider-specific by design: apply the four detection results in their original order.
+        for provider: UsageProvider in [.codex, .claude, .gemini, .antigravity] {
+            self.updateProviderConfig(provider: provider) { $0.enabled = enabledProviders.contains(provider) }
         }
         self.providerDetectionCompleted = true
         logger.info("Provider detection completed")

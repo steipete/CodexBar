@@ -1,11 +1,6 @@
 import CodexBarCore
 import SwiftUI
 
-enum ProviderMetricInlinePresentation: Equatable {
-    case progress
-    case status(String)
-}
-
 @MainActor
 struct ProviderDetailView<SupplementaryContent: View>: View {
     private struct ModelLimitsIdentity: Hashable {
@@ -31,14 +26,8 @@ struct ProviderDetailView<SupplementaryContent: View>: View {
     var settingsOrganizations: ProviderSettingsOrganizationsDescriptor?
     let errorDisplay: ProviderErrorDisplay?
     @Binding var isErrorExpanded: Bool
-    let onCopyError: (String) -> Void
     let onRefresh: () -> Void
-    let showsSupplementarySettingsContent: Bool
     @ViewBuilder let supplementarySettingsContent: SupplementaryContent
-
-    static func metricTitle(provider: UsageProvider, metric: UsageMenuCardView.Model.Metric) -> String {
-        L(UsageMenuCardView.popupMetricTitle(provider: provider, metric: metric))
-    }
 
     static func versionText(provider: UsageProvider, store: UsageStore) -> String? {
         let context = ProviderPresentationContext(
@@ -50,15 +39,6 @@ struct ProviderDetailView<SupplementaryContent: View>: View {
             ?? ProviderPresentation(detailLine: ProviderPresentation.standardDetailLine)
         guard presentation.showsVersionInSettings else { return nil }
         return store.version(for: provider) ?? L("not detected")
-    }
-
-    static func metricInlinePresentation(
-        _ metric: UsageMenuCardView.Model.Metric) -> ProviderMetricInlinePresentation
-    {
-        if let statusText = metric.statusText {
-            return .status(statusText)
-        }
-        return .progress
     }
 
     static func planRow(provider: UsageProvider, planText: String?) -> (label: String, value: String)? {
@@ -160,7 +140,7 @@ struct ProviderDetailView<SupplementaryContent: View>: View {
                             self.store.metadata(for: self.provider).displayName),
                         display: errorDisplay,
                         isExpanded: self.$isErrorExpanded,
-                        onCopy: { self.onCopyError(errorDisplay.full) })
+                        onCopy: { copySettingsText(errorDisplay.full) })
                 }
             }
 
@@ -215,9 +195,7 @@ struct ProviderDetailView<SupplementaryContent: View>: View {
                 ProviderSettingsOrganizationsRowView(descriptor: organizations)
             }
 
-            if self.showsSupplementarySettingsContent {
-                self.supplementarySettingsContent
-            }
+            self.supplementarySettingsContent
 
             ProviderAccentColorSettingsView(provider: self.provider, settings: self.store.settings)
 
@@ -304,9 +282,7 @@ struct ProviderDetailHeaderRow: View {
 
             Spacer(minLength: 12)
 
-            Button {
-                self.onRefresh()
-            } label: {
+            Button(action: self.onRefresh) {
                 Image(systemName: "arrow.clockwise")
             }
             .buttonStyle(.borderless)
@@ -480,7 +456,7 @@ struct ProviderMetricsInlineView: View {
             ForEach(self.model.metrics, id: \.id) { metric in
                 ProviderMetricInlineRow(
                     metric: metric,
-                    title: ProviderDetailView<EmptyView>.metricTitle(provider: self.provider, metric: metric),
+                    title: L(UsageMenuCardView.popupMetricTitle(provider: self.provider, metric: metric)),
                     progressColor: self.model.progressColor)
             }
 
@@ -566,8 +542,7 @@ private struct ProviderMetricInlineRow: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
-            switch ProviderDetailView<EmptyView>.metricInlinePresentation(self.metric) {
-            case let .status(statusText):
+            if let statusText = self.metric.statusText {
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
                     Text(self.title)
                         .font(.subheadline.weight(.semibold))
@@ -577,7 +552,7 @@ private struct ProviderMetricInlineRow: View {
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                 }
-            case .progress:
+            } else {
                 let presentation = self.metric.linePresentation(title: self.title)
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
                     Text(presentation.titleText)
