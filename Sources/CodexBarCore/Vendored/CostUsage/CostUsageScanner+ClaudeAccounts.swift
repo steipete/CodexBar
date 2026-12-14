@@ -18,28 +18,36 @@ extension CostUsageScanner {
         let available = declarations.map { declaration in
             (key: declaration.accountKey, roots: declaration.scannedProjectsRoots(in: scannedRoots))
         }
-        var ownership: [ClaudeRowKey: String] = [:]
-        for (path, file) in cache.files {
+        let filesByOwner = Dictionary(grouping: cache.files.keys) { path in
             let url = URL(fileURLWithPath: path).standardizedFileURL.resolvingSymlinksInPath()
             let owners = Set(available.filter { declaration in
                 declaration.roots.contains { ClaudeCostDeclaration.contains($0, url) }
             }.map(\.key))
-            let owner = owners.count > 1 ? ClaudeCostDeclaration.shared
+            return owners.count > 1 ? ClaudeCostDeclaration.shared
                 : owners.first ?? ClaudeCostDeclaration.unassigned
-            for row in file.claudeRows ?? [] {
-                guard let key = Self.claudeCanonicalRowKey(row) else { continue }
-                if let previous = ownership[key], previous != owner {
-                    ownership[key] = ClaudeCostDeclaration.shared
-                } else {
-                    ownership[key] = owner
+        }
+        // Copies can disagree only when their files have different owners.
+        let commonOwner = filesByOwner.count == 1 ? filesByOwner.keys.first : nil
+        var ownership: [ClaudeRowKey: String] = [:]
+        for (owner, paths) in filesByOwner where commonOwner == nil {
+            for path in paths {
+                for row in cache.files[path]?.claudeRows ?? [] {
+                    guard let key = Self.claudeCanonicalRowKey(row) else { continue }
+                    if let previous = ownership.updateValue(owner, forKey: key), previous != owner {
+                        ownership[key] = ClaudeCostDeclaration.shared
+                    }
                 }
             }
         }
-        let grouped = Dictionary(grouping: rows) { row in
+        #if DEBUG
+        Self.recordClaudeScanWork(.accountOwnershipKeys(ownership.count))
+        #endif
+        let grouped = Dictionary(grouping: rows.indices) { index in
+            let row = rows[index]
             guard Self.claudeTrimmedNonEmpty(row.messageId) != nil,
                   let key = Self.claudeCanonicalRowKey(row)
             else { return ClaudeCostDeclaration.unassigned }
-            return ownership[key] ?? ClaudeCostDeclaration.unassigned
+            return commonOwner ?? ownership[key] ?? ClaudeCostDeclaration.unassigned
         }
         let unresolved = Set(daily.data.flatMap { entry in
             (entry.modelBreakdowns ?? []).filter { $0.costUSD == nil }.map {
@@ -47,10 +55,10 @@ extension CostUsageScanner {
             }
         })
         var buckets: [String: [String: CostUsageDailyReport.Entry]] = [:]
-        for (key, bucketRows) in grouped {
+        for (key, indexes) in grouped {
             let report = Self.buildClaudeReportFromCache(
                 cache: cache,
-                rows: bucketRows,
+                rows: indexes.lazy.map { rows[$0] },
                 range: range,
                 pricingResolver: pricingResolver,
                 hasCompleteRows: true,

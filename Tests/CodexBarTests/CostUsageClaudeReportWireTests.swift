@@ -16,12 +16,16 @@ struct CostUsageClaudeReportWireTests {
         var hasWindowScopedRows: Bool? = true
     }
 
-    @Test(arguments: [0, 1, 4096])
+    @Test(arguments: [0, 1, 4096, 8193])
     func `memo bytes and decoded values match the whole-array envelope`(count: Int) throws {
         let fixture = try Fixture(count: count)
         defer { fixture.cleanup() }
         let expected = try fixture.encoded()
-        fixture.store()
+        let work = CostUsageScanner.ClaudeScanWorkRecorder()
+        CostUsageScanner.withClaudeScanWorkRecorderForTesting(work) {
+            fixture.store()
+        }
+        #expect(work.snapshot().largestQuotaEncodingBatch == min(count, 4096))
         let manifest = try #require(JSONSerialization
             .jsonObject(with: Data(contentsOf: fixture.memoURL)) as? [String: Any])
         let encoded = try #require(manifest["header"] as? String)
