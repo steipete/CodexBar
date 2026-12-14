@@ -1,4 +1,4 @@
-import CodexBarCore
+@testable import CodexBarCore
 import Foundation
 #if canImport(FoundationNetworking)
 import FoundationNetworking
@@ -9,6 +9,17 @@ import Testing
 /// Fixtures below were captured verbatim from a locally running Wayfinder gateway
 /// (`wayfinder-router serve`, two-tier priced config) after routing real traffic.
 struct WayfinderProviderLinuxTests {
+    @Test
+    func `long route names are bounded only in detail rows`() throws {
+        let name = String(repeating: "a", count: ProviderDetailSection.maximumStringLength + 1)
+        let payload = String(decoding: Self.savings30d, as: UTF8.self).replacingOccurrences(of: "local", with: name)
+        let snapshot = try Self.makeSnapshot(savingsData: Data(payload.utf8))
+        #expect(snapshot.displayLines.contains("Routed: \(name): 10 · cloud: 4"))
+        let rows = try #require(snapshot.toUsageSnapshot().details.first?.rows)
+        let routed = try #require(rows.first { $0.label == "Routed" })
+        #expect(routed.value.count == ProviderDetailSection.maximumStringLength)
+    }
+
     @Test
     func `assembles a snapshot from live gateway payloads`() throws {
         let snapshot = try Self.makeSnapshot()
@@ -88,15 +99,15 @@ struct WayfinderProviderLinuxTests {
 
     @Test
     func `metrics parsing is best effort`() throws {
-        #expect(WayfinderUsageFetcher._averageDecisionMillisecondsForTesting("") == nil)
-        #expect(WayfinderUsageFetcher._averageDecisionMillisecondsForTesting("garbage\nlines\n") == nil)
-        #expect(WayfinderUsageFetcher._averageDecisionMillisecondsForTesting(
+        #expect(WayfinderUsageFetcher.averageDecisionMilliseconds("") == nil)
+        #expect(WayfinderUsageFetcher.averageDecisionMilliseconds("garbage\nlines\n") == nil)
+        #expect(WayfinderUsageFetcher.averageDecisionMilliseconds(
             "wayfinder_router_decision_latency_seconds_sum 1.5\n") == nil)
-        #expect(WayfinderUsageFetcher._averageDecisionMillisecondsForTesting(
+        #expect(WayfinderUsageFetcher.averageDecisionMilliseconds(
             "wayfinder_router_decision_latency_seconds_sum 1.5\n" +
                 "wayfinder_router_decision_latency_seconds_count 0\n") == nil)
 
-        let labeled = WayfinderUsageFetcher._averageDecisionMillisecondsForTesting(
+        let labeled = WayfinderUsageFetcher.averageDecisionMilliseconds(
             "wayfinder_router_decision_latency_seconds_sum{route=\"all\"} 2.0\n" +
                 "wayfinder_router_decision_latency_seconds_count{route=\"all\"} 4\n")
         #expect(labeled == 500)
@@ -109,7 +120,7 @@ struct WayfinderProviderLinuxTests {
     @Test
     func `endpoint URLs preserve prefixes and trailing slashes`() throws {
         func endpoint(_ base: String, _ path: String) throws -> String {
-            try WayfinderUsageFetcher._endpointURLForTesting(
+            try WayfinderUsageFetcher.endpointURL(
                 baseURL: #require(URL(string: base)),
                 path: path).absoluteString
         }
@@ -362,7 +373,7 @@ struct WayfinderProviderLinuxTests {
         savingsData: Data = Self.savings30d,
         metricsText: String? = Self.metricsText) throws -> WayfinderUsageSnapshot
     {
-        try WayfinderUsageFetcher._makeSnapshotForTesting(
+        try WayfinderUsageFetcher.makeSnapshot(
             healthData: healthData,
             modelsData: modelsData,
             savingsData: savingsData,

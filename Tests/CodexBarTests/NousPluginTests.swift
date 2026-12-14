@@ -24,7 +24,7 @@ struct NousPluginTests {
         let snapshot = try await Self.fetch(Self.account, engine: engine)
         #expect(snapshot.primary?.usedPercent == 75)
         #expect(snapshot.primary?.windowMinutes == nil)
-        #expect(snapshot.primary?.resetsAt == NousSettingsReader.parseISODate("2026-10-12T04:29:00.000Z"))
+        #expect(snapshot.primary?.resetsAt == ISO8601DateParser.parse("2026-10-12T04:29:00.000Z"))
         #expect(snapshot.subscriptionRenewsAt == snapshot.primary?.resetsAt)
         #expect(snapshot.identity?.providerID == .nous)
         #expect(snapshot.identity?.accountEmail == "dev@example.com")
@@ -69,7 +69,7 @@ struct NousPluginTests {
             Date(timeIntervalSince1970: TimeInterval($0) / 1000)
         })
         #expect(snapshot.extraRateWindows == nil)
-        #expect(snapshot.subscriptionRenewsAt == NousSettingsReader.parseISODate("2026-12-31T23:57:39.000Z"))
+        #expect(snapshot.subscriptionRenewsAt == ISO8601DateParser.parse("2026-12-31T23:57:39.000Z"))
         #expect(snapshot.identity?.loginMethod == "Ultra")
         // The zero legacy grant is not shown as "$0.00 left"; top-up credits stay separate.
         #expect(snapshot.details.map(\.title) == ["Subscription", "Credits"])

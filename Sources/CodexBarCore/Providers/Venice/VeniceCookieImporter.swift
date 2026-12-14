@@ -17,41 +17,27 @@ public enum VeniceCookieImporter {
             -> [BrowserCookieStoreRecords] = { try cookieClient.codexBarRecords(matching: $1, in: $0, logger: $2) })
         throws -> AnySequence<VeniceResolvedSession>
     {
-        try BrowserCookieImportSupport.collectSessions(
+        let log: (String) -> Void = { message in
+            logger?("[venice-cookie] \(message)")
+            self.log.debug("\(message)")
+        }
+        return try BrowserCookieImportSupport.collectSessions(
             from: self.cookieImportOrder.lazyCookieImportCandidates(using: browserDetection),
             missingError: VeniceUsageError.missingCredentials,
-            logger: { self.emit($0, logger: logger) },
-            load: { try self.sessions(from: $0, logger: logger, loadRecords: loadRecords) })
-    }
-
-    private static func sessions(
-        from browserSource: Browser,
-        logger: ((String) -> Void)?,
-        loadRecords: (Browser, BrowserCookieQuery, ((String) -> Void)?) throws -> [BrowserCookieStoreRecords])
-        throws -> [VeniceResolvedSession]
-    {
-        let query = BrowserCookieQuery(domains: self.cookieDomains, domainMatch: .exact)
-        let log: (String) -> Void = { msg in self.emit(msg, logger: logger) }
-        let sources = try loadRecords(browserSource, query, log)
-
-        var sessions: [VeniceResolvedSession] = []
-        for profile in BrowserCookieProfiles.merge(sources) {
-            let label = profile.label
-            let mergedRecords = profile.records
-            let sessionRecords = mergedRecords.filter { VeniceCookieHeader.isSessionCookieName($0.name) }
-            guard !sessionRecords.isEmpty else { continue }
-            let httpCookies = BrowserCookieClient.makeHTTPCookies(sessionRecords, origin: query.origin)
-            guard let cookieHeader = VeniceCookieHeader.header(from: httpCookies) else { continue }
-            let names = Set(httpCookies.map(\.name)).sorted().joined(separator: ", ")
-            log("Found Venice session cookie (\(names)) in \(label)")
-            sessions.append(VeniceResolvedSession(cookieHeader: cookieHeader, sourceLabel: label))
-        }
-        return sessions
-    }
-
-    private static func emit(_ message: String, logger: ((String) -> Void)?) {
-        logger?("[venice-cookie] \(message)")
-        self.log.debug("\(message)")
+            logger: log,
+            load: { browser in
+                let query = BrowserCookieQuery(domains: self.cookieDomains, domainMatch: .exact)
+                let sources = try loadRecords(browser, query, log)
+                return BrowserCookieProfiles.merge(sources).compactMap { profile in
+                    let records = profile.records.filter { VeniceCookieHeader.isSessionCookieName($0.name) }
+                    guard !records.isEmpty else { return nil }
+                    let cookies = BrowserCookieClient.makeHTTPCookies(records, origin: query.origin)
+                    guard let header = VeniceCookieHeader.header(from: cookies) else { return nil }
+                    let names = Set(cookies.map(\.name)).sorted().joined(separator: ", ")
+                    log("Found Venice session cookie (\(names)) in \(profile.label)")
+                    return VeniceResolvedSession(cookieHeader: header, sourceLabel: profile.label)
+                }
+            })
     }
 }
 #endif

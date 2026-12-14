@@ -1,7 +1,5 @@
-import AppKit
 import CodexBarCore
 import Foundation
-import SwiftUI
 
 struct NousProviderImplementation: ProviderImplementation {
     let id: UsageProvider = .nous
@@ -27,14 +25,10 @@ struct NousProviderImplementation: ProviderImplementation {
                 subtitle: status + " CodexBar never refreshes the token; run `hermes` to renew it. "
                     + "Set NOUS_PORTAL_ACCESS_TOKEN or HERMES_HOME to override.",
                 actions: [
-                    ProviderSettingsActionDescriptor(
+                    .openURL(
                         id: "nous-open-portal",
                         title: "Open Nous Portal",
-                        style: .link,
-                        isVisible: nil,
-                        perform: {
-                            NSWorkspace.shared.open(NousSettingsReader.defaultPortalBaseURL)
-                        }),
+                        url: NousSettingsReader.defaultPortalBaseURL),
                 ],
                 isVisible: nil),
         ]

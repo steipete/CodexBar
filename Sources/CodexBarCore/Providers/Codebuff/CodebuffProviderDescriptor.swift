@@ -72,8 +72,7 @@ public enum CodebuffSettingsError: LocalizedError, Sendable, Equatable {
     public var errorDescription: String? {
         switch self {
         case .missingToken:
-            "Codebuff API token not configured. Set CODEBUFF_API_KEY or run `codebuff login` to " +
-                "populate ~/.config/manicode/credentials.json."
+            CodebuffUsageError.missingCredentials.errorDescription
         case let .invalidEndpointOverride(key):
             "Codebuff endpoint override \(key) must use HTTPS or a bare host."
         }

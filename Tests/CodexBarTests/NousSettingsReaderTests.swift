@@ -63,7 +63,7 @@ struct NousSettingsReaderTests {
         #expect(credential.token == "file-token")
         #expect(credential.source == .authFile(path.path))
         #expect(credential.portalBaseURL == NousSettingsReader.defaultPortalBaseURL)
-        #expect(credential.expiresAt == NousSettingsReader.parseISODate("2999-01-01T00:00:00+00:00"))
+        #expect(credential.expiresAt == ISO8601DateParser.parse("2999-01-01T00:00:00+00:00"))
     }
 
     @Test

@@ -25,7 +25,11 @@ public struct AzureOpenAIUsageSnapshot: Codable, Sendable, Equatable {
     }
 
     public func toUsageSnapshot() -> UsageSnapshot {
-        let detail = Self.detailText(deploymentName: self.deploymentName, model: self.model)
+        let deployment = "Deployment: \(self.deploymentName)"
+        var detail = deployment
+        if let model = self.model?.trimmingCharacters(in: .whitespacesAndNewlines), !model.isEmpty {
+            detail += " · Model: \(model)"
+        }
         return UsageSnapshot(
             primary: RateWindow(
                 usedPercent: 0,
@@ -33,21 +37,12 @@ public struct AzureOpenAIUsageSnapshot: Codable, Sendable, Equatable {
                 resetsAt: nil,
                 resetDescription: detail),
             secondary: nil,
-            tertiary: nil,
             updatedAt: self.updatedAt,
             identity: ProviderIdentitySnapshot(
                 providerID: .azureopenai,
                 accountEmail: nil,
                 accountOrganization: self.endpointHost,
-                loginMethod: "Deployment: \(self.deploymentName)"))
-    }
-
-    private static func detailText(deploymentName: String, model: String?) -> String {
-        let cleanedModel = model?.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard let cleanedModel, !cleanedModel.isEmpty else {
-            return "Deployment: \(deploymentName)"
-        }
-        return "Deployment: \(deploymentName) · Model: \(cleanedModel)"
+                loginMethod: deployment))
     }
 }
 
@@ -155,15 +150,7 @@ public enum AzureOpenAIUsageFetcher {
             updatedAt: updatedAt)
     }
 
-    public static func _chatCompletionsURLForTesting(
-        endpoint: URL,
-        deploymentName: String,
-        apiVersion: String) throws -> URL
-    {
-        try self.chatCompletionsURL(endpoint: endpoint, deploymentName: deploymentName, apiVersion: apiVersion)
-    }
-
-    private static func chatCompletionsURL(
+    static func chatCompletionsURL(
         endpoint: URL,
         deploymentName: String,
         apiVersion: String) throws -> URL
@@ -195,14 +182,9 @@ public enum AzureOpenAIUsageFetcher {
         let existingComponents = endpoint.pathComponents
             .filter { $0 != "/" }
             .map { $0.lowercased() }
-        let expectedComponents = expectedComponents.map { $0.lowercased() }
-        let sharedCount = stride(
-            from: min(existingComponents.count, expectedComponents.count),
-            through: 0,
-            by: -1)
-            .first { count in
-                count == 0 || Array(existingComponents.suffix(count)) == Array(expectedComponents.prefix(count))
-            } ?? 0
+        let sharedCount = (0...expectedComponents.count).reversed().first { count in
+            existingComponents.suffix(count).elementsEqual(expectedComponents.prefix(count))
+        } ?? 0
         return expectedComponents.dropFirst(sharedCount).reduce(endpoint) { url, component in
             url.appendingPathComponent(component)
         }

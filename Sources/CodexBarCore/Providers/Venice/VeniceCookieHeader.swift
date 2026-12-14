@@ -14,8 +14,7 @@ public enum VeniceCookieHeader {
             return true
         }
         let prefix = self.sessionCookieName + "."
-        guard name.hasPrefix(prefix) else { return false }
-        guard let index = Int(name.dropFirst(prefix.count)) else { return false }
+        guard name.hasPrefix(prefix), let index = Int(name.dropFirst(prefix.count)) else { return false }
         return index >= 0
     }
 
@@ -32,41 +31,34 @@ public enum VeniceCookieHeader {
     }
 
     public static func header(from pairs: [(name: String, value: String)]) -> String? {
-        var exact: (name: String, value: String)?
-        var clerk: (name: String, value: String)?
-        var chunks: [Int: (name: String, value: String)] = [:]
+        var exact: String?
+        var clerk: String?
+        var chunks: [Int: String] = [:]
 
         for pair in pairs {
             let name = pair.name.trimmingCharacters(in: .whitespacesAndNewlines)
             let value = pair.value.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !name.isEmpty, !value.isEmpty, self.isSessionCookieName(name) else { continue }
             if name == "__session" || name.hasPrefix("__session_") {
-                if clerk == nil || name == "__session" { clerk = (name, value) }
+                if clerk == nil || name == "__session" { clerk = "\(name)=\(value)" }
                 continue
             }
             if name == self.sessionCookieName {
-                exact = (name, value)
+                exact = value
                 continue
             }
             let prefix = self.sessionCookieName + "."
             guard let index = Int(name.dropFirst(prefix.count)) else { continue }
-            chunks[index] = (name, value)
+            chunks[index] = value
         }
 
-        if let exact {
-            return "\(exact.name)=\(exact.value)"
-        }
-        return self.reassembledChunkHeader(chunks) ?? clerk.map { "\($0.name)=\($0.value)" }
-    }
-
-    private static func reassembledChunkHeader(_ chunks: [Int: (name: String, value: String)]) -> String? {
-        guard !chunks.isEmpty else { return nil }
-        var parts: [String] = []
-        parts.reserveCapacity(chunks.count)
+        if let exact { return "\(self.sessionCookieName)=\(exact)" }
+        guard !chunks.isEmpty else { return clerk }
+        var token = ""
         for index in 0..<chunks.count {
-            guard let chunk = chunks[index] else { return nil }
-            parts.append(chunk.value)
+            guard let chunk = chunks[index] else { return clerk }
+            token += chunk
         }
-        return "\(self.sessionCookieName)=\(parts.joined())"
+        return "\(self.sessionCookieName)=\(token)"
     }
 }

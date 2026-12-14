@@ -1,5 +1,4 @@
 import Foundation
-import SweetCookieKit
 
 public enum ZedProviderDescriptor {
     public static let descriptor = Self.spec.makeDescriptor(fetchPlan: Self.fetchPlan())
@@ -25,10 +24,10 @@ public enum ZedProviderDescriptor {
                 ZedProviderSettingsKey.self,
                 cookieSettings: { $0 },
                 credentialSettings: { context in
-                    CookieProviderSettings(
-                        cookieSource: context.config?.cookieSource
-                            ?? (context.config?.sanitizedCookieHeader == nil ? .off : .manual),
-                        manualCookieHeader: context.config?.sanitizedCookieHeader)
+                    let header = context.config?.sanitizedCookieHeader
+                    return CookieProviderSettings(
+                        cookieSource: context.config?.cookieSource ?? (header == nil ? .off : .manual),
+                        manualCookieHeader: header)
                 }),
             browserCookieOrder: ProviderBrowserCookieDefaults.defaultImportOrder,
             mode: .sessionOrAPI,
@@ -53,9 +52,8 @@ public enum ZedProviderDescriptor {
                     sourceLabel: "web",
                     kind: .web,
                     resolveValues: { context in
-                        guard context.settings?[ZedProviderSettingsKey.self]?.cookieSource != nil,
-                              context.settings?[ZedProviderSettingsKey.self]?.cookieSource != .off
-                        else { return nil }
+                        let source = context.settings?[ZedProviderSettingsKey.self]?.cookieSource ?? .off
+                        guard source != .off else { return nil }
                         return .init(settings: ["SOURCE": "web"])
                     },
                     isEnabled: { _ in true })]
