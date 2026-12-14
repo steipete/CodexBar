@@ -43,9 +43,6 @@ private let ampCookieImportOrder: BrowserCookieImportOrder =
 public enum AmpCookieImporter {
     private static let cookieClient = BrowserCookieClient()
     private static let cookieDomains = ["ampcode.com", "www.ampcode.com"]
-    private static let sessionCookieNames: Set<String> = [
-        "session",
-    ]
 
     public typealias SessionInfo = BrowserCookieImportSupport.SessionInfo<AmpCookieImporter>
 
@@ -68,13 +65,13 @@ public enum AmpCookieImporter {
                     guard !cookies.isEmpty else { continue }
                     let names = cookies.map(\.name).joined(separator: ", ")
                     log("\(source.label) cookies: \(names)")
-                    let sessionCookies = cookies.filter { Self.sessionCookieNames.contains($0.name) }
+                    let sessionCookies = cookies.filter { $0.name == "session" }
                     if !sessionCookies.isEmpty {
                         log("Found Amp session cookie in \(source.label)")
                         return SessionInfo(cookies: sessionCookies, sourceLabel: source.label)
                     }
                     log("\(source.label) cookies found, but no Amp session cookie present")
-                    log("Expected one of: \(Self.sessionCookieNames.joined(separator: ", "))")
+                    log("Expected one of: session")
                 }
             } catch {
                 BrowserCookieAccessGate.recordIfNeeded(error)
@@ -105,32 +102,29 @@ public struct AmpUsageFetcher: Sendable {
         now: Date = Date()) async throws -> AmpUsageSnapshot
     {
         let log: (String) -> Void = { msg in logger?("[amp] \(msg)") }
-        let cookieHeader = try await self.resolveCookieHeader(override: cookieHeaderOverride, logger: log)
+        let cookieHeader = try self.resolveCookieHeader(override: cookieHeaderOverride, logger: log)
 
         if let logger {
             let names = self.cookieNames(from: cookieHeader)
             if !names.isEmpty {
                 logger("[amp] Cookie names: \(names.joined(separator: ", "))")
             }
-            let diagnostics = RedirectDiagnostics(cookieHeader: cookieHeader, logger: logger)
-            do {
-                let (html, responseInfo) = try await self.fetchLegacyHTMLWithDiagnostics(
-                    cookieHeader: cookieHeader,
-                    diagnostics: diagnostics)
-                self.logDiagnostics(responseInfo: responseInfo, diagnostics: diagnostics, logger: logger)
-                return try AmpUsageParser.parse(html: html, now: now)
-            } catch {
-                self.logDiagnostics(responseInfo: nil, diagnostics: diagnostics, logger: logger)
-                logger("[amp] Fetch failed: \(error.localizedDescription)")
-                throw error
-            }
         }
 
-        let diagnostics = RedirectDiagnostics(cookieHeader: cookieHeader, logger: nil)
-        let (html, _) = try await self.fetchLegacyHTMLWithDiagnostics(
-            cookieHeader: cookieHeader,
-            diagnostics: diagnostics)
-        return try AmpUsageParser.parse(html: html, now: now)
+        let diagnostics = RedirectDiagnostics(cookieHeader: cookieHeader, logger: logger)
+        do {
+            let (html, responseInfo) = try await self.fetchLegacyHTMLWithDiagnostics(
+                cookieHeader: cookieHeader,
+                diagnostics: diagnostics)
+            if let logger { self.logDiagnostics(responseInfo: responseInfo, diagnostics: diagnostics, logger: logger) }
+            return try AmpUsageParser.parse(html: html, now: now)
+        } catch {
+            if let logger {
+                self.logDiagnostics(responseInfo: nil, diagnostics: diagnostics, logger: logger)
+                logger("[amp] Fetch failed: \(error.localizedDescription)")
+            }
+            throw error
+        }
     }
 
     public func fetch(
@@ -146,7 +140,7 @@ public struct AmpUsageFetcher: Sendable {
         let httpResponse = try await self.sessionFactory.response(for: request, delegate: diagnostics)
         logger?("[amp] API response: \(httpResponse.statusCode) " +
             "\(httpResponse.response.url?.absoluteString ?? "unknown")")
-        try Self.validateAPIResponse(httpResponse)
+        try Self.validate(httpResponse, authError: .invalidAPIToken)
         return try Self.parseUsageAPIResponse(httpResponse.data, now: now)
     }
 
@@ -157,7 +151,7 @@ public struct AmpUsageFetcher: Sendable {
         lines.append("")
 
         do {
-            let cookieHeader = try await self.resolveCookieHeader(
+            let cookieHeader = try self.resolveCookieHeader(
                 override: cookieHeaderOverride,
                 logger: { msg in lines.append("[cookie] \(msg)") })
             let diagnostics = RedirectDiagnostics(cookieHeader: cookieHeader, logger: nil)
@@ -191,17 +185,13 @@ public struct AmpUsageFetcher: Sendable {
             for workspace in snapshot.workspaceBalances {
                 lines.append("  workspace[\(workspace.name)]=\(workspace.remaining)")
             }
-
-            let output = lines.joined(separator: "\n")
-            Task { @MainActor in Self.recordDump(output) }
-            return output
         } catch {
             lines.append("")
             lines.append("Probe Failed: \(error.localizedDescription)")
-            let output = lines.joined(separator: "\n")
-            Task { @MainActor in Self.recordDump(output) }
-            return output
         }
+        let output = lines.joined(separator: "\n")
+        Task { @MainActor in Self.recordDump(output) }
+        return output
     }
 
     public static func latestDumps() async -> String {
@@ -213,10 +203,10 @@ public struct AmpUsageFetcher: Sendable {
 
     private func resolveCookieHeader(
         override: String?,
-        logger: ((String) -> Void)?) async throws -> String
+        logger: ((String) -> Void)?) throws -> String
     {
         if let override = CookieHeaderNormalizer.normalize(override) {
-            if let sessionHeader = self.sessionCookieHeader(from: override) {
+            if let sessionHeader = CookieHeaderNormalizer.filteredHeader(from: override, allowedNames: ["session"]) {
                 logger?("[amp] Using manual session cookie")
                 return sessionHeader
             }
@@ -260,7 +250,10 @@ public struct AmpUsageFetcher: Sendable {
         let responseInfo = ResponseInfo(
             statusCode: httpResponse.statusCode,
             url: httpResponse.response.url?.absoluteString ?? "unknown")
-        try Self.validateBrowserResponse(response: httpResponse, diagnostics: diagnostics)
+        try Self.validate(
+            httpResponse,
+            authError: .invalidCredentials,
+            loginRedirect: diagnostics.detectedLoginRedirect)
 
         let html = String(data: httpResponse.data, encoding: .utf8) ?? ""
         return (html, responseInfo)
@@ -296,25 +289,14 @@ public struct AmpUsageFetcher: Sendable {
         request.setValue(self.settingsURL.absoluteString, forHTTPHeaderField: "referer")
     }
 
-    private static func validateBrowserResponse(
-        response: ProviderHTTPResponse,
-        diagnostics: RedirectDiagnostics) throws
+    private static func validate(
+        _ response: ProviderHTTPResponse,
+        authError: AmpUsageError,
+        loginRedirect: Bool = false) throws
     {
-        guard response.statusCode == 200 else {
-            if response.statusCode == 401 || response.statusCode == 403 || diagnostics.detectedLoginRedirect {
-                throw AmpUsageError.invalidCredentials
-            }
-            throw AmpUsageError.networkError("HTTP \(response.statusCode)")
-        }
-    }
-
-    private static func validateAPIResponse(_ response: ProviderHTTPResponse) throws {
-        guard response.statusCode == 200 else {
-            if response.statusCode == 401 || response.statusCode == 403 {
-                throw AmpUsageError.invalidAPIToken
-            }
-            throw AmpUsageError.networkError("HTTP \(response.statusCode)")
-        }
+        guard response.statusCode != 200 else { return }
+        if response.statusCode == 401 || response.statusCode == 403 || loginRedirect { throw authError }
+        throw AmpUsageError.networkError("HTTP \(response.statusCode)")
     }
 
     @MainActor private static func recordDump(_ text: String) {
@@ -347,9 +329,7 @@ public struct AmpUsageFetcher: Sendable {
             self.redirects.append("\(response.statusCode) \(from) -> \(to)")
 
             if let toURL = request.url, AmpUsageFetcher.isLoginRedirect(toURL) {
-                if let logger {
-                    logger("[amp] Detected login redirect, aborting (invalid session)")
-                }
+                self.logger?("[amp] Detected login redirect, aborting (invalid session)")
                 self.detectedLoginRedirect = true
                 completionHandler(nil)
                 return
@@ -368,9 +348,7 @@ public struct AmpUsageFetcher: Sendable {
             if let referer = response.url?.absoluteString {
                 updated.setValue(referer, forHTTPHeaderField: "referer")
             }
-            if let logger {
-                logger("[amp] Redirect \(response.statusCode) \(from) -> \(to)")
-            }
+            self.logger?("[amp] Redirect \(response.statusCode) \(from) -> \(to)")
             completionHandler(updated)
         }
     }
@@ -442,13 +420,6 @@ public struct AmpUsageFetcher: Sendable {
         }
     }
 
-    private func sessionCookieHeader(from header: String) -> String? {
-        let pairs = CookieHeaderNormalizer.pairs(from: header)
-        let sessionPairs = pairs.filter { $0.name == "session" }
-        guard !sessionPairs.isEmpty else { return nil }
-        return sessionPairs.map { "\($0.name)=\($0.value)" }.joined(separator: "; ")
-    }
-
     static func shouldAttachCookie(to url: URL?) -> Bool {
         guard url?.scheme?.lowercased() == "https" else { return false }
         return self.isAmpHost(url)
@@ -456,10 +427,7 @@ public struct AmpUsageFetcher: Sendable {
 
     private static func isAmpHost(_ url: URL?) -> Bool {
         guard let host = url?.host?.lowercased() else { return false }
-        if host == "ampcode.com" || host == "www.ampcode.com" {
-            return true
-        }
-        return host.hasSuffix(".ampcode.com")
+        return host == "ampcode.com" || host.hasSuffix(".ampcode.com")
     }
 
     static func isLoginRedirect(_ url: URL) -> Bool {
@@ -468,33 +436,11 @@ public struct AmpUsageFetcher: Sendable {
             return true
         }
 
-        let path = url.path.lowercased()
-        let components = path.split(separator: "/").map(String.init)
-        if components.contains("login") {
-            return true
-        }
-        if components.contains("signin") {
-            return true
-        }
-        if components.contains("sign-in") {
-            return true
-        }
+        let components = url.path.lowercased().split(separator: "/")
+        if components.contains(where: { $0 == "login" || $0 == "signin" || $0 == "sign-in" }) { return true }
 
-        // Amp currently redirects to /auth/sign-in?returnTo=... when session is invalid. Keep this slightly broader
-        // than one exact path so we keep working if Amp changes auth routes.
-        if components.contains("auth") {
-            let query = url.query?.lowercased() ?? ""
-            if query.contains("returnto=") {
-                return true
-            }
-            if query.contains("redirect=") {
-                return true
-            }
-            if query.contains("redirectto=") {
-                return true
-            }
-        }
-
-        return false
+        guard components.contains("auth") else { return false }
+        let query = url.query?.lowercased() ?? ""
+        return query.contains("returnto=") || query.contains("redirect=") || query.contains("redirectto=")
     }
 }

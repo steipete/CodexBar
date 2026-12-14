@@ -38,10 +38,7 @@ public enum MuseCredentials {
     }
 
     static func accessToken(fromKeychainPayload data: Data) throws -> String {
-        let payload: KeychainPayload
-        do {
-            payload = try JSONDecoder().decode(KeychainPayload.self, from: data)
-        } catch {
+        guard let payload = try? JSONDecoder().decode(KeychainPayload.self, from: data) else {
             throw MuseUsageError.parseFailed("Muse Keychain payload is not valid JSON")
         }
         return try self.requireAccessToken(payload.accessToken)
@@ -155,9 +152,7 @@ public enum MuseCredentials {
             throw MuseUsageError.keychainUnavailable
         }
     }
-    #endif
 
-    #if os(macOS)
     private static func readKeychainItem(allowPrompt: Bool) -> (OSStatus, Data?) {
         var query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
