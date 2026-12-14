@@ -12,18 +12,10 @@ public struct StepFunFlexibleNumber: Decodable, Sendable {
 
     public init(from decoder: Decoder) throws {
         let container = try decoder.singleValueContainer()
-        if let intVal = try? container.decode(Int.self) {
-            self.value = Double(intVal)
-        } else if let doubleVal = try? container.decode(Double.self) {
-            self.value = doubleVal
-        } else if let strVal = try? container.decode(String.self),
-                  let parsed = Double(strVal)
-        {
-            // The API returns some numeric fields as JSON strings (e.g. "400000000").
-            self.value = parsed
-        } else {
-            self.value = 0
-        }
+        self.value = (try? container.decode(Int.self)).map(Double.init)
+            ?? (try? container.decode(Double.self))
+            ?? (try? container.decode(String.self)).flatMap(Double.init)
+            ?? 0
     }
 
     public init(_ value: Double) {
@@ -38,13 +30,9 @@ public struct StepFunFlexibleTimestamp: Decodable, Sendable {
 
     public init(from decoder: Decoder) throws {
         let container = try decoder.singleValueContainer()
-        if let strVal = try? container.decode(String.self), let parsed = Int64(strVal) {
-            self.value = parsed
-        } else if let intVal = try? container.decode(Int64.self) {
-            self.value = intVal
-        } else {
-            self.value = 0
-        }
+        self.value = (try? container.decode(String.self)).flatMap { Int64($0) }
+            ?? (try? container.decode(Int64.self))
+            ?? 0
     }
 
     public init(_ value: Int64) {
@@ -81,31 +69,15 @@ public struct StepFunRateLimitResponse: Decodable, Sendable {
         self.status == 1
     }
 
-    /// StepFun runs two Step Plan billing models side by side after the 2026-06-18
-    /// upgrade (docs/zh/step-plan/upgrade-notice): the grandfathered **Coding Plan**
-    /// meters rolling **5-hour / weekly** windows, while the current **Token Plan**
-    /// meters a monthly **Credit** pool via `plan_credit_rate_limit` (its rate windows
-    /// come back as 0 with `reset_time` `"0"` — "no window configured", not "used up").
-    ///
-    /// Classify by the shape the payload actually carries rather than trusting
-    /// `plan_family` alone: a live rolling window means Coding Plan; no window plus a
-    /// Credit pool means Token Plan. `plan_family` (2 == the Credit family) is only a
-    /// tie-breaker for an ambiguous payload (e.g. a brand-new plan with neither a live
-    /// window nor credit yet), so a future family-id change can't silently flip a
-    /// windowed plan onto the credit renderer or vice versa.
+    /// A live rolling window wins over credit metadata. Only ambiguous plans need the family ID.
     var isCreditPlan: Bool {
-        let hasLiveWindow = (self.fiveHourUsageResetTime?.value ?? 0) > 0
-            || (self.weeklyUsageResetTime?.value ?? 0) > 0
-        if hasLiveWindow {
+        if (self.fiveHourUsageResetTime?.value ?? 0) > 0 || (self.weeklyUsageResetTime?.value ?? 0) > 0 {
             return false
         }
-        let hasCreditPool = self.planCreditRateLimit?.subscriptionCreditLeftRate != nil
+        return self.planCreditRateLimit?.subscriptionCreditLeftRate != nil
             || self.planCreditRateLimit?.topupCreditLeftRate != nil
-            || !(self.planCreditRateLimit?.creditBuckets?.isEmpty ?? true)
-        if hasCreditPool {
-            return true
-        }
-        return (self.planFamily?.value).map { $0 == 2 } ?? false
+            || self.planCreditRateLimit?.creditBuckets?.isEmpty == false
+            || self.planFamily?.value == 2
     }
 }
 
@@ -125,31 +97,19 @@ public struct StepFunPlanCreditRateLimit: Decodable, Sendable {
 
     /// Combined remaining fraction across subscription + top-up credits.
     var totalCreditLeftRate: Double? {
-        // Subscription and top-up rates are independent fractions, so adding them
-        // does not produce a combined rate. Prefer the absolute bucket balances.
-        if let buckets = creditBuckets, !buckets.isEmpty {
-            let balances = buckets.compactMap { bucket -> (total: Double, residual: Double)? in
-                guard let total = bucket.creditTotal?.value,
-                      let residual = bucket.creditResidual?.value,
-                      total.isFinite,
-                      residual.isFinite,
-                      total > 0,
-                      residual >= 0,
-                      residual <= total
-                else { return nil }
-                return (total, residual)
-            }
-            if balances.count == buckets.count {
-                let total = balances.reduce(0.0) { $0 + $1.total }
-                let residual = balances.reduce(0.0) { $0 + $1.residual }
-                return residual / total
-            }
+        // Independent rates cannot be added. Weight only when every bucket has a usable balance.
+        let fallback = self.subscriptionCreditLeftRate?.value ?? self.topupCreditLeftRate?.value
+        guard let buckets = self.creditBuckets, !buckets.isEmpty else { return fallback }
+        var total = 0.0
+        var residual = 0.0
+        for bucket in buckets {
+            guard let size = bucket.creditTotal?.value, size.isFinite, size > 0,
+                  let left = bucket.creditResidual?.value, left.isFinite, left >= 0, left <= size
+            else { return fallback }
+            total += size
+            residual += left
         }
-
-        // Without bucket sizes there is no sound way to weight both rates. The
-        // subscription balance is the primary plan allowance; use top-up only
-        // when no subscription rate is present.
-        return self.subscriptionCreditLeftRate?.value ?? self.topupCreditLeftRate?.value
+        return residual / total
     }
 }
 
@@ -192,22 +152,12 @@ struct StepFunSubscription: Decodable {
 
 // MARK: - Auth response types
 
-struct StepFunRegisterDeviceResponse: Decodable {
+private struct StepFunTokenResponse: Decodable {
     let accessToken: StepFunTokenPair?
     let refreshToken: StepFunTokenPair?
 }
 
-struct StepFunLoginResponse: Decodable {
-    let accessToken: StepFunTokenPair?
-    let refreshToken: StepFunTokenPair?
-}
-
-struct StepFunRefreshTokenResponse: Decodable {
-    let accessToken: StepFunTokenPair?
-    let refreshToken: StepFunTokenPair?
-}
-
-struct StepFunTokenPair: Decodable {
+private struct StepFunTokenPair: Decodable {
     let raw: String
 }
 
@@ -218,7 +168,7 @@ public struct StepFunUsageSnapshot: Sendable {
     public let weeklyUsageLeftRate: Double
     public let fiveHourUsageResetTime: Date
     public let weeklyUsageResetTime: Date
-    public let planName: String?
+    public fileprivate(set) var planName: String?
     public let updatedAt: Date
     public let creditLeftRate: Double?
     public let creditResetTime: Date?
@@ -256,50 +206,28 @@ public struct StepFunUsageSnapshot: Sendable {
             accountOrganization: nil,
             loginMethod: loginMethod)
 
-        // Credit plans have no rolling windows, even before a credit balance is available.
-        if self.isCreditPlan {
-            let creditWindow = self.creditLeftRate.map { creditRate in
-                // Only a real monthly reset can feed plan-utilization history and pace.
-                RateWindow(
-                    usedPercent: max(0, min(100, (1.0 - creditRate) * 100)),
-                    windowMinutes: self.creditResetTime.map { _ in
-                        ProviderPaceCapability.monthlyWindowSentinelMinutes
-                    },
-                    resetsAt: self.creditResetTime,
-                    resetDescription: self.creditResetTime.map { UsageFormatter.resetDescription(from: $0) })
-            }
-
-            return UsageSnapshot(
-                primary: creditWindow,
-                secondary: nil,
-                tertiary: nil,
-                updatedAt: self.updatedAt,
-                identity: identity)
+        func window(left: Double, minutes: Int?, reset: Date?) -> RateWindow {
+            RateWindow(
+                usedPercent: max(0, min(100, (1 - left) * 100)),
+                windowMinutes: minutes,
+                resetsAt: reset,
+                resetDescription: reset.map { UsageFormatter.resetDescription(from: $0) })
         }
 
-        // Rate-window plans: five-hour window as primary, weekly as secondary.
-        // Five-hour window: primary
-        let fiveHourUsedPercent = max(0, min(100, (1.0 - self.fiveHourUsageLeftRate) * 100))
-        let fiveHourResetDescription = UsageFormatter.resetDescription(from: self.fiveHourUsageResetTime)
-        let fiveHourWindow = RateWindow(
-            usedPercent: fiveHourUsedPercent,
-            windowMinutes: 300,
-            resetsAt: self.fiveHourUsageResetTime,
-            resetDescription: fiveHourResetDescription)
-
-        // Weekly window: secondary
-        let weeklyUsedPercent = max(0, min(100, (1.0 - self.weeklyUsageLeftRate) * 100))
-        let weeklyResetDescription = UsageFormatter.resetDescription(from: self.weeklyUsageResetTime)
-        let weeklyWindow = RateWindow(
-            usedPercent: weeklyUsedPercent,
-            windowMinutes: 10080,
-            resetsAt: self.weeklyUsageResetTime,
-            resetDescription: weeklyResetDescription)
-
+        let primary: RateWindow?
+        let secondary: RateWindow?
+        if self.isCreditPlan {
+            // No rolling windows, and only a real reset can feed monthly pace.
+            let minutes = self.creditResetTime.map { _ in ProviderPaceCapability.monthlyWindowSentinelMinutes }
+            primary = self.creditLeftRate.map { window(left: $0, minutes: minutes, reset: self.creditResetTime) }
+            secondary = nil
+        } else {
+            primary = window(left: self.fiveHourUsageLeftRate, minutes: 300, reset: self.fiveHourUsageResetTime)
+            secondary = window(left: self.weeklyUsageLeftRate, minutes: 10080, reset: self.weeklyUsageResetTime)
+        }
         return UsageSnapshot(
-            primary: fiveHourWindow,
-            secondary: weeklyWindow,
-            tertiary: nil,
+            primary: primary,
+            secondary: secondary,
             updatedAt: self.updatedAt,
             identity: identity)
     }
@@ -356,14 +284,12 @@ public struct StepFunUsageFetcher: Sendable {
         URL(string: "https://platform.stepfun.com/passport/proto.api.passport.v1.PassportService/RefreshToken")!
     private static let timeoutSeconds: TimeInterval = 15
 
-    /// Fallback webid used only for the initial device-registration / login flow,
-    /// before we have a token to derive the real device_id from.
+    /// Used before registration and when neither token carries a device ID.
     private static let defaultWebID = "c8a1002d2c457e758785a9979832217c7c0b884c"
-    private static let appID = "10300"
 
     private static let baseHeaders: [String: String] = [
         "content-type": "application/json",
-        "oasis-appid": appID,
+        "oasis-appid": "10300",
         "oasis-platform": "web",
         "oasis-webid": defaultWebID,
         "user-agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) " +
@@ -377,13 +303,12 @@ public struct StepFunUsageFetcher: Sendable {
     private static func webID(forToken token: String) -> String {
         // The token is either a bare JWT or an "access...refresh" pair.
         // The device_id lives in the refresh half; fall back to the access half.
-        let halves = token.components(separatedBy: "...")
-        for half in halves.reversed() {
-            if let webid = Self.extractDeviceID(from: half), !webid.isEmpty {
+        for half in token.components(separatedBy: "...").reversed() {
+            if let webid = extractDeviceID(from: half), !webid.isEmpty {
                 return webid
             }
         }
-        return Self.defaultWebID
+        return self.defaultWebID
     }
 
     /// Decode the JWT payload (without signature verification) and return `device_id`.
@@ -405,15 +330,28 @@ public struct StepFunUsageFetcher: Sendable {
 
     // MARK: - Public API
 
-    /// Perform the full login flow (username + password → Oasis-Token) and return the token.
-    /// Does NOT fetch usage — the caller should cache the token and then call `fetchUsage(token:)`.
     public static func login(username: String, password: String) async throws -> String {
-        try await self.fullLogin(username: username, password: password)
+        let ingress = try await self.getIngressCookie()
+        let registration = self.request(self.registerDeviceURL, ingress: ingress)
+        let anonymous = try await self.token(
+            for: registration,
+            responseName: "RegisterDevice",
+            failure: StepFunUsageError.deviceRegistrationFailed)
+
+        var login = self.request(self.loginURL, token: anonymous, ingress: ingress)
+        login.httpBody = try? JSONSerialization.data(withJSONObject: ["username": username, "password": password])
+        return try await self.token(for: login, responseName: "login", failure: StepFunUsageError.loginFailed)
     }
 
-    /// Refresh an existing Oasis-Token and return a fresh access + refresh token pair.
     public static func refreshToken(token: String) async throws -> String {
-        try await self.refreshOasisToken(token: token)
+        let normalized = StepFunTokenNormalizer.normalize(token)
+        guard !normalized.isEmpty else { throw StepFunUsageError.missingToken }
+        var request = self.request(self.refreshTokenURL, token: normalized)
+        request.setValue(normalized, forHTTPHeaderField: "Oasis-Token")
+        return try await self.token(
+            for: request,
+            responseName: "refresh",
+            failure: StepFunUsageError.tokenRefreshFailed)
     }
 
     /// Fetch usage data using an existing Oasis-Token (from env var or cached).
@@ -426,206 +364,81 @@ public struct StepFunUsageFetcher: Sendable {
 
     /// Full login flow: username + password → token, then fetch usage.
     public static func fetchUsage(username: String, password: String) async throws -> StepFunUsageSnapshot {
-        let token = try await self.fullLogin(username: username, password: password)
+        let token = try await self.login(username: username, password: password)
         return try await self.queryUsage(token: token)
     }
 
-    // MARK: - Login
-
-    private static func fullLogin(username: String, password: String) async throws -> String {
-        // Step 1: Get INGRESSCOOKIE by visiting the platform homepage
-        let (ingressCookie, _) = try await self.getIngressCookie()
-
-        // Step 2: RegisterDevice → get anonymous token
-        let anonToken = try await self.registerDevice(ingressCookie: ingressCookie)
-
-        // Step 3: SignInByPassword → get authenticated token
-        return try await self.signInByPassword(
-            username: username,
-            password: password,
-            ingressCookie: ingressCookie,
-            anonToken: anonToken)
-    }
-
-    private static func getIngressCookie() async throws -> (String, HTTPURLResponse) {
-        var request = URLRequest(url: self.platformURL)
-        request.httpMethod = "GET"
+    private static func request(_ url: URL, token: String? = nil, ingress: String? = nil) -> URLRequest {
+        var request = URLRequest(url: url, timeoutInterval: self.timeoutSeconds)
         for (key, value) in self.baseHeaders {
             request.setValue(value, forHTTPHeaderField: key)
         }
-        request.timeoutInterval = self.timeoutSeconds
+        request.httpMethod = "POST"
+        request.httpBody = Data("{}".utf8)
+        var cookies: [String] = []
+        if let token {
+            let webID = self.webID(forToken: token)
+            request.setValue(webID, forHTTPHeaderField: "oasis-webid")
+            cookies.append("Oasis-Token=\(token); Oasis-Webid=\(webID)")
+        }
+        if let ingress { cookies.append("INGRESSCOOKIE=\(ingress)") }
+        request.setValue(cookies.joined(separator: "; "), forHTTPHeaderField: "Cookie")
+        return request
+    }
 
+    private static func getIngressCookie() async throws -> String {
+        var request = URLRequest(url: self.platformURL, timeoutInterval: self.timeoutSeconds)
+        for (key, value) in self.baseHeaders {
+            request.setValue(value, forHTTPHeaderField: key)
+        }
         let response = try await ProviderHTTPClient.shared.response(for: request)
-        let httpResponse = response.response
-
-        // Extract INGRESSCOOKIE from Set-Cookie headers
-        let setCookieHeaders = httpResponse.allHeaderFields.filter { ($0.key as? String)?.lowercased() == "set-cookie" }
         var ingressCookie = ""
-        for (_, value) in setCookieHeaders {
-            let cookieString = "\(value)"
-            if cookieString.contains("INGRESSCOOKIE=") {
-                let parts = cookieString.components(separatedBy: "INGRESSCOOKIE=")
-                if parts.count > 1 {
-                    let valuePart = parts[1].components(separatedBy: ";").first ?? ""
-                    ingressCookie = valuePart.trimmingCharacters(in: .whitespaces)
-                }
+        for (key, value) in response.response.allHeaderFields where (key as? String)?.lowercased() == "set-cookie" {
+            let parts = "\(value)".components(separatedBy: "INGRESSCOOKIE=")
+            if parts.count > 1 {
+                ingressCookie = parts[1].components(separatedBy: ";")[0].trimmingCharacters(in: .whitespaces)
             }
         }
-
-        // Also check cookies from the URLSession cookie store
         if ingressCookie.isEmpty {
-            let cookies = HTTPCookieStorage.shared.cookies(for: self.platformURL) ?? []
-            for cookie in cookies where cookie.name == "INGRESSCOOKIE" {
-                ingressCookie = cookie.value
-                break
-            }
+            ingressCookie = HTTPCookieStorage.shared.cookies(for: self.platformURL)?
+                .first { $0.name == "INGRESSCOOKIE" }?.value ?? ""
         }
-
         guard !ingressCookie.isEmpty else {
             throw StepFunUsageError.loginFailed("Could not obtain INGRESSCOOKIE")
         }
-
-        return (ingressCookie, httpResponse)
+        return ingressCookie
     }
 
-    private static func registerDevice(ingressCookie: String) async throws -> String {
-        var request = URLRequest(url: self.registerDeviceURL)
-        request.httpMethod = "POST"
-        request.httpBody = Data("{}".utf8)
-        for (key, value) in self.baseHeaders {
-            request.setValue(value, forHTTPHeaderField: key)
-        }
-        request.setValue("INGRESSCOOKIE=\(ingressCookie)", forHTTPHeaderField: "Cookie")
-        request.timeoutInterval = self.timeoutSeconds
-
-        let response = try await ProviderHTTPClient.shared.response(for: request)
-        let data = response.data
-        guard response.statusCode == 200 else {
-            let body = String(data: data, encoding: .utf8) ?? ""
-            Self.log.error("StepFun RegisterDevice returned \(response.statusCode): \(body)")
-            throw StepFunUsageError.deviceRegistrationFailed("HTTP \(response.statusCode)")
-        }
-
-        let decoded: StepFunRegisterDeviceResponse
-        do {
-            decoded = try JSONDecoder().decode(StepFunRegisterDeviceResponse.self, from: data)
-        } catch {
-            throw StepFunUsageError.parseFailed("RegisterDevice response: \(error.localizedDescription)")
-        }
-
-        guard let accessToken = decoded.accessToken?.raw, !accessToken.isEmpty else {
-            throw StepFunUsageError.deviceRegistrationFailed("No access token in RegisterDevice response")
-        }
-
-        return self.combinedToken(accessToken: accessToken, refreshToken: decoded.refreshToken?.raw)
-    }
-
-    private static func signInByPassword(
-        username: String,
-        password: String,
-        ingressCookie: String,
-        anonToken: String) async throws -> String
+    private static func token(
+        for request: URLRequest,
+        responseName: String,
+        failure: (String) -> StepFunUsageError) async throws -> String
     {
-        var request = URLRequest(url: self.loginURL)
-        request.httpMethod = "POST"
-        let body: [String: String] = ["username": username, "password": password]
-        request.httpBody = try? JSONSerialization.data(withJSONObject: body)
-        for (key, value) in self.baseHeaders {
-            request.setValue(value, forHTTPHeaderField: key)
-        }
-        let webid = Self.webID(forToken: anonToken)
-        request.setValue(webid, forHTTPHeaderField: "oasis-webid")
-        request.setValue(
-            "Oasis-Token=\(anonToken); Oasis-Webid=\(webid); INGRESSCOOKIE=\(ingressCookie)",
-            forHTTPHeaderField: "Cookie")
-        request.timeoutInterval = self.timeoutSeconds
-
+        let operation = request.url?.lastPathComponent ?? responseName
         let response = try await ProviderHTTPClient.shared.response(for: request)
-        let data = response.data
         guard response.statusCode == 200 else {
-            let body = String(data: data, encoding: .utf8) ?? ""
-            Self.log.error("StepFun SignInByPassword returned \(response.statusCode): \(body)")
-            throw StepFunUsageError.loginFailed("HTTP \(response.statusCode)")
+            let body = String(data: response.data, encoding: .utf8) ?? ""
+            Self.log.error("StepFun \(operation) returned \(response.statusCode): \(body)")
+            throw failure("HTTP \(response.statusCode)")
         }
 
-        let decoded: StepFunLoginResponse
+        let decoded: StepFunTokenResponse
         do {
-            decoded = try JSONDecoder().decode(StepFunLoginResponse.self, from: data)
+            decoded = try JSONDecoder().decode(StepFunTokenResponse.self, from: response.data)
         } catch {
-            throw StepFunUsageError.parseFailed("SignInByPassword response: \(error.localizedDescription)")
+            throw StepFunUsageError.parseFailed("\(operation) response: \(error.localizedDescription)")
         }
-
-        guard let accessToken = decoded.accessToken?.raw, !accessToken.isEmpty else {
-            throw StepFunUsageError.loginFailed("No access token in login response")
+        guard let access = decoded.accessToken?.raw, !access.isEmpty else {
+            throw failure("No access token in \(responseName) response")
         }
-
-        return self.combinedToken(accessToken: accessToken, refreshToken: decoded.refreshToken?.raw)
-    }
-
-    private static func refreshOasisToken(token: String) async throws -> String {
-        let normalized = StepFunTokenNormalizer.normalize(token)
-        guard !normalized.isEmpty else {
-            throw StepFunUsageError.missingToken
-        }
-        let webid = Self.webID(forToken: normalized)
-
-        var request = URLRequest(url: self.refreshTokenURL)
-        request.httpMethod = "POST"
-        request.httpBody = Data("{}".utf8)
-        for (key, value) in self.baseHeaders {
-            request.setValue(value, forHTTPHeaderField: key)
-        }
-        request.setValue(webid, forHTTPHeaderField: "oasis-webid")
-        request.setValue(normalized, forHTTPHeaderField: "Oasis-Token")
-        request.setValue(
-            "Oasis-Token=\(normalized); Oasis-Webid=\(webid)",
-            forHTTPHeaderField: "Cookie")
-        request.timeoutInterval = self.timeoutSeconds
-
-        let response = try await ProviderHTTPClient.shared.response(for: request)
-        let data = response.data
-        guard response.statusCode == 200 else {
-            let body = String(data: data, encoding: .utf8) ?? ""
-            Self.log.error("StepFun RefreshToken returned \(response.statusCode): \(body)")
-            throw StepFunUsageError.tokenRefreshFailed("HTTP \(response.statusCode)")
-        }
-
-        let decoded: StepFunRefreshTokenResponse
-        do {
-            decoded = try JSONDecoder().decode(StepFunRefreshTokenResponse.self, from: data)
-        } catch {
-            throw StepFunUsageError.parseFailed("RefreshToken response: \(error.localizedDescription)")
-        }
-
-        guard let accessToken = decoded.accessToken?.raw, !accessToken.isEmpty else {
-            throw StepFunUsageError.tokenRefreshFailed("No access token in refresh response")
-        }
-
-        return self.combinedToken(accessToken: accessToken, refreshToken: decoded.refreshToken?.raw)
-    }
-
-    private static func combinedToken(accessToken: String, refreshToken: String?) -> String {
-        guard let refreshToken, !refreshToken.isEmpty else {
-            return accessToken
-        }
-        return "\(accessToken)...\(refreshToken)"
+        guard let refresh = decoded.refreshToken?.raw, !refresh.isEmpty else { return access }
+        return "\(access)...\(refresh)"
     }
 
     // MARK: - Query usage
 
     private static func queryUsage(token: String) async throws -> StepFunUsageSnapshot {
-        let webid = Self.webID(forToken: token)
-        var request = URLRequest(url: self.apiURL)
-        request.httpMethod = "POST"
-        request.httpBody = Data("{}".utf8)
-        for (key, value) in self.baseHeaders {
-            request.setValue(value, forHTTPHeaderField: key)
-        }
-        // Override the header webid with the one matching this token's device_id.
-        request.setValue(webid, forHTTPHeaderField: "oasis-webid")
-        request.setValue("Oasis-Token=\(token); Oasis-Webid=\(webid)", forHTTPHeaderField: "Cookie")
-        request.timeoutInterval = self.timeoutSeconds
-
+        let request = self.request(self.apiURL, token: token)
         let response = try await ProviderHTTPClient.shared.response(for: request)
         let data = response.data
         guard response.statusCode == 200 else {
@@ -638,40 +451,13 @@ public struct StepFunUsageFetcher: Sendable {
             Self.log.debug("StepFun API response: \(jsonString)")
         }
 
-        var snapshot = try self.parseSnapshot(data: data)
-
-        // Fetch plan name in parallel is not needed — just do it sequentially.
-        // If plan status fails, we still return usage data without plan name.
-        if let planName = try? await self.queryPlanStatus(token: token) {
-            snapshot = StepFunUsageSnapshot(
-                fiveHourUsageLeftRate: snapshot.fiveHourUsageLeftRate,
-                weeklyUsageLeftRate: snapshot.weeklyUsageLeftRate,
-                fiveHourUsageResetTime: snapshot.fiveHourUsageResetTime,
-                weeklyUsageResetTime: snapshot.weeklyUsageResetTime,
-                planName: planName,
-                updatedAt: snapshot.updatedAt,
-                creditLeftRate: snapshot.creditLeftRate,
-                creditResetTime: snapshot.creditResetTime,
-                isCreditPlan: snapshot.isCreditPlan)
-        }
-
+        var snapshot = try self.parseSnapshot(data)
+        snapshot.planName = try? await self.queryPlanStatus(token: token)
         return snapshot
     }
 
-    // MARK: - Plan Status
-
     private static func queryPlanStatus(token: String) async throws -> String? {
-        let webid = Self.webID(forToken: token)
-        var request = URLRequest(url: self.planStatusURL)
-        request.httpMethod = "POST"
-        request.httpBody = Data("{}".utf8)
-        for (key, value) in self.baseHeaders {
-            request.setValue(value, forHTTPHeaderField: key)
-        }
-        request.setValue(webid, forHTTPHeaderField: "oasis-webid")
-        request.setValue("Oasis-Token=\(token); Oasis-Webid=\(webid)", forHTTPHeaderField: "Cookie")
-        request.timeoutInterval = self.timeoutSeconds
-
+        let request = self.request(self.planStatusURL, token: token)
         let response = try await ProviderHTTPClient.shared.response(for: request)
         guard response.statusCode == 200 else {
             Self.log.debug("StepFun plan status request failed, skipping plan name")
@@ -689,11 +475,7 @@ public struct StepFunUsageFetcher: Sendable {
         return decoded.planName
     }
 
-    public static func _parseSnapshotForTesting(_ data: Data) throws -> StepFunUsageSnapshot {
-        try self.parseSnapshot(data: data)
-    }
-
-    private static func parseSnapshot(data: Data) throws -> StepFunUsageSnapshot {
+    static func parseSnapshot(_ data: Data) throws -> StepFunUsageSnapshot {
         let decoded: StepFunRateLimitResponse
         do {
             decoded = try JSONDecoder().decode(StepFunRateLimitResponse.self, from: data)
@@ -708,36 +490,25 @@ public struct StepFunUsageFetcher: Sendable {
             throw StepFunUsageError.apiError(msg)
         }
 
-        // Credit-based plans (plan_family=2) don't populate the rate-window fields
-        // meaningfully, so don't require them. Fall back to 0/epoch if absent.
-        let fiveHourRate = decoded.fiveHourUsageLeftRate?.value ?? 0
-        let weeklyRate = decoded.weeklyUsageLeftRate?.value ?? 0
-        let fiveHourReset = decoded.fiveHourUsageResetTime?.value ?? 0
-        let weeklyReset = decoded.weeklyUsageResetTime?.value ?? 0
-
-        // For non-credit plans, require the rate fields to be present.
-        if !decoded.isCreditPlan {
-            guard decoded.fiveHourUsageLeftRate != nil,
-                  decoded.weeklyUsageLeftRate != nil,
-                  decoded.fiveHourUsageResetTime != nil,
-                  decoded.weeklyUsageResetTime != nil
-            else {
-                throw StepFunUsageError.parseFailed("Missing usage rate or reset time fields")
-            }
-        }
+        let isCreditPlan = decoded.isCreditPlan
+        guard isCreditPlan || (decoded.fiveHourUsageLeftRate != nil && decoded.weeklyUsageLeftRate != nil
+            && decoded.fiveHourUsageResetTime != nil && decoded.weeklyUsageResetTime != nil)
+        else { throw StepFunUsageError.parseFailed("Missing usage rate or reset time fields") }
 
         let creditLeftRate = decoded.planCreditRateLimit?.totalCreditLeftRate
         let creditResetTime = decoded.planCreditRateLimit?.subscriptionCreditResetTime
             .flatMap { $0.value > 0 ? Date(timeIntervalSince1970: TimeInterval($0.value)) : nil }
 
+        let fiveHourReset = decoded.fiveHourUsageResetTime?.value ?? 0
+        let weeklyReset = decoded.weeklyUsageResetTime?.value ?? 0
         return StepFunUsageSnapshot(
-            fiveHourUsageLeftRate: fiveHourRate,
-            weeklyUsageLeftRate: weeklyRate,
+            fiveHourUsageLeftRate: decoded.fiveHourUsageLeftRate?.value ?? 0,
+            weeklyUsageLeftRate: decoded.weeklyUsageLeftRate?.value ?? 0,
             fiveHourUsageResetTime: Date(timeIntervalSince1970: TimeInterval(fiveHourReset)),
             weeklyUsageResetTime: Date(timeIntervalSince1970: TimeInterval(weeklyReset)),
             updatedAt: Date(),
             creditLeftRate: creditLeftRate,
             creditResetTime: creditResetTime,
-            isCreditPlan: decoded.isCreditPlan)
+            isCreditPlan: isCreditPlan)
     }
 }
