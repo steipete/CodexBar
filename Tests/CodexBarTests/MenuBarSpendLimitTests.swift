@@ -159,15 +159,17 @@ struct MenuBarSpendLimitTests {
             cost: self.monthlyBudget(used: 100, limit: 200, currencyCode: "GBP", resetsAt: nil))
 
         #expect(sterling.currencySymbol == "£")
-        #expect(sterling.amountText(preferredCurrency: "auto") == "£100")
-        #expect(sterling.budgetText(preferredCurrency: "auto") == "£100 / £200")
+        let automatic = sterling.displayAmounts(preferredCurrency: "auto")
+        #expect(automatic?.amount == "£100")
+        #expect(automatic?.budget == "£100 / £200")
 
         let usedUSD = try #require(CurrencyExchange.shared.convert(amount: 100, from: "GBP", to: "USD"))
         let limitUSD = try #require(CurrencyExchange.shared.convert(amount: 200, from: "GBP", to: "USD"))
         let expectedUsed = UsageFormatter.compactCurrencyString(usedUSD, currencyCode: "USD")
         let expectedLimit = UsageFormatter.compactCurrencyString(limitUSD, currencyCode: "USD")
-        #expect(sterling.amountText(preferredCurrency: "USD") == expectedUsed)
-        #expect(sterling.budgetText(preferredCurrency: "USD") == "\(expectedUsed) / \(expectedLimit)")
+        let dollars = sterling.displayAmounts(preferredCurrency: "USD")
+        #expect(dollars?.amount == expectedUsed)
+        #expect(dollars?.budget == "\(expectedUsed) / \(expectedLimit)")
 
         // Predicate thresholds are USD, and a currency with no exchange rate yields no datum.
         #expect(sterling.usedUSD == usedUSD)

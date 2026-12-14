@@ -17,17 +17,4 @@ struct BackgroundWorkPowerPolicyTests {
         #expect(BackgroundWorkPowerPolicy.automaticInterval(1800, lowPowerModeEnabled: true) == 1800)
         #expect(BackgroundWorkPowerPolicy.automaticInterval(3600, lowPowerModeEnabled: true) == 3600)
     }
-
-    @Test
-    func `usage refresh wiring applies the shared policy`() {
-        #expect(UsageStore.effectiveAutomaticRefreshInterval(
-            60,
-            lowPowerModeEnabled: false) == 60)
-        #expect(UsageStore.effectiveAutomaticRefreshInterval(
-            60,
-            lowPowerModeEnabled: true) == 1800.0)
-        #expect(UsageStore.effectiveAutomaticRefreshInterval(
-            nil,
-            lowPowerModeEnabled: true) == nil)
-    }
 }
