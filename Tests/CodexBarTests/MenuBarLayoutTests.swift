@@ -1042,7 +1042,7 @@ struct MenuBarLayoutTests {
         settings.setMenuBarMetricPreference(.automatic, for: .openrouter)
         let migrated = settings.menuBarLayout(for: .openrouter)
 
-        #expect(!settings.hasStoredMenuBarLayout)
+        #expect(settings.defaultsState.storedMenuBarLayout == nil)
         #expect(migrated == MenuBarLayout(lines: [[.icon, .balance]]))
 
         MenuBarLayoutEditorPersistence.setGap(
@@ -1115,7 +1115,7 @@ struct MenuBarLayoutTests {
         let override = MenuBarLayout(lines: [[.percent(window: .weekly)]])
         settings.setMenuBarLayout(override, for: .claude)
 
-        #expect(!settings.hasStoredMenuBarLayout)
+        #expect(settings.defaultsState.storedMenuBarLayout == nil)
         let initial = settings.menuBarLayoutForGlobalEditing(representativeProvider: .claude)
         #expect(initial == override)
         let edited = MenuBarLayoutEditorMutations.append(.providerName, to: initial)
@@ -1133,7 +1133,7 @@ struct MenuBarLayoutTests {
         settings.setMenuBarMetricPreference(.primary, for: .kimi)
         let expected = MenuBarLayout(lines: [[.icon, .percent(window: .weekly)]])
 
-        #expect(!settings.hasStoredMenuBarLayout)
+        #expect(settings.defaultsState.storedMenuBarLayout == nil)
         #expect(settings.menuBarLayoutForGlobalEditing(representativeProvider: .kimi) == expected)
 
         let stored = try #require(MenuBarLayoutPreset.iconOnly.layout)
@@ -1153,7 +1153,7 @@ struct MenuBarLayoutTests {
             settings: globalSettings)
 
         #expect(globalSettings.menuBarLayoutSize == .small)
-        #expect(globalSettings.hasStoredMenuBarLayout)
+        #expect(globalSettings.defaultsState.storedMenuBarLayout != nil)
         #expect(globalSettings.menuBarLayout == globalLayout)
 
         let providerSettings = testSettingsStore(suiteName: "MenuBarLayoutTests-gap-activation")
