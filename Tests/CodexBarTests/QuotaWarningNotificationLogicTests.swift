@@ -1,8 +1,43 @@
 import Testing
+@preconcurrency import UserNotifications
 @testable import CodexBar
 
 @Suite(.serialized)
 struct QuotaWarningNotificationLogicTests {
+    @MainActor
+    @Test(arguments: [true, false])
+    func `quota and pace warnings forward the sound preference to macOS`(soundEnabled: Bool) {
+        let notifier = SessionQuotaNotifier()
+        var sounds: [Bool] = []
+        notifier.warningPoster = { _, _, _, sound in sounds.append(sound) }
+
+        notifier.postQuotaWarning(
+            event: .init(window: .weekly, threshold: 50, currentRemaining: 49),
+            provider: .codex,
+            soundEnabled: soundEnabled)
+        #expect(sounds == [soundEnabled])
+
+        notifier.postPredictivePaceWarning(
+            event: .init(window: .session, etaSeconds: 600, accountDisplayName: nil),
+            provider: .codex,
+            soundEnabled: soundEnabled)
+        #expect(sounds == [soundEnabled, soundEnabled])
+    }
+
+    @Test(arguments: [true, false])
+    func `only audible warning content requests foreground sound`(soundEnabled: Bool) {
+        let content = AppNotifications.makeNotificationContent(
+            title: "Weekly quota warning",
+            body: "49% remaining",
+            soundEnabled: soundEnabled,
+            categoryIdentifier: AppNotifications.quotaWarningCategoryIdentifier)
+        #expect(content.sound == (soundEnabled ? UNNotificationSound.default : nil))
+        let options = AppNotifications.presentationOptions(
+            categoryIdentifier: content.categoryIdentifier,
+            hasSound: content.sound != nil)
+        #expect(options == (soundEnabled ? [.sound] : []))
+    }
+
     @Test
     func `quota warning copy includes current remaining and threshold`() {
         Self.withAppLanguage("en") {

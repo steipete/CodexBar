@@ -5,7 +5,8 @@ public enum FireworksProviderDescriptor {
         credentials: Self.credentials,
         fetchPlan: ProviderFetchPlan(
             sourceModes: [.auto, .api],
-            pipeline: ProviderFetchPipeline(resolveStrategies: { _ in [Self.scriptStrategy()] })))
+            pipeline: ProviderFetchPipeline(resolveStrategies: { _ in [Self.strategy] })))
+    private static let strategy = Self.scriptStrategy(transport: ProviderHTTPClient.shared)
     private static let credentials = ProviderCredentialAdapter.apiKey(
         environmentKey: FireworksSettingsReader.configAPIKeyEnvironmentKey,
         additionalProjections: [
@@ -33,17 +34,12 @@ public enum FireworksProviderDescriptor {
         }]),
         presentation: ProviderUsagePresentation(
             costPresenter: { snapshot in
-                let style: ProviderCostMenuCardStyle = (snapshot.providerCost?.limit ?? 1) <= 0
-                    ? .apiSpend
-                    : .generic
-                return ProviderCostPresentation(menuCardStyle: style)
+                .init(menuCardStyle: (snapshot.providerCost?.limit ?? 1) <= 0 ? .apiSpend : .generic)
             },
             menuCard: ProviderMenuCardPresentation(providerCostIsRequiredUsage: true)),
         aliases: ["fw"])
 
-    static func scriptStrategy(transport: any ProviderHTTPTransport = ProviderHTTPClient
-        .shared) -> ScriptFetchStrategy
-    {
+    static func scriptStrategy(transport: any ProviderHTTPTransport) -> ScriptFetchStrategy {
         ScriptFetchStrategy(
             id: "fireworks.js",
             provider: .fireworks,

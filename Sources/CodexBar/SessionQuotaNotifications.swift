@@ -1,7 +1,5 @@
-import AppKit
 import CodexBarCore
 import Foundation
-@preconcurrency import UserNotifications
 
 enum SessionQuotaTransition: Equatable {
     case none
@@ -549,7 +547,15 @@ final class SessionQuotaNotifier: SessionQuotaNotifying {
     private let logger = CodexBarLog.logger(LogCategories.sessionQuotaNotifications)
     private lazy var alertOverlay = QuotaWarningAlertOverlayController()
 
-    init() {}
+    /// Let macOS apply the notification sound setting and route the chime to the alerts output.
+    var warningPoster: (String, String, String, Bool) -> Void = { prefix, title, body, soundEnabled in
+        AppNotifications.shared.post(
+            idPrefix: prefix,
+            title: title,
+            body: body,
+            soundEnabled: soundEnabled,
+            categoryIdentifier: AppNotifications.quotaWarningCategoryIdentifier)
+    }
 
     func post(transition: SessionQuotaTransition, provider: UsageProvider, badge: NSNumber? = nil) {
         guard transition != .none else { return }
@@ -584,9 +590,6 @@ final class SessionQuotaNotifier: SessionQuotaNotifying {
             windowDisplayLabel: event.windowDisplayLabel)
         let idPrefix = QuotaWarningNotificationLogic.notificationIDPrefix(provider: provider, event: event)
         self.logger.info("enqueuing", metadata: ["prefix": idPrefix])
-        if soundEnabled {
-            (NSSound(named: "Glass") ?? NSSound(named: "Ping"))?.play()
-        }
         if onScreenAlertEnabled {
             self.alertOverlay.show(title: copy.title, message: copy.body)
         }
@@ -597,7 +600,7 @@ final class SessionQuotaNotifier: SessionQuotaNotifying {
                 window: event.window,
                 threshold: threshold,
                 postedAt: Date()))
-        AppNotifications.shared.post(idPrefix: idPrefix, title: copy.title, body: copy.body, soundEnabled: false)
+        self.warningPoster(idPrefix, copy.title, copy.body, soundEnabled)
     }
 
     func postPredictivePaceWarning(
@@ -614,13 +617,10 @@ final class SessionQuotaNotifier: SessionQuotaNotifying {
             now: now)
         let idPrefix = PredictivePaceWarningNotificationLogic.notificationIDPrefix(provider: provider, event: event)
         self.logger.info("enqueuing", metadata: ["prefix": idPrefix])
-        if soundEnabled {
-            (NSSound(named: "Glass") ?? NSSound(named: "Ping"))?.play()
-        }
         if onScreenAlertEnabled {
             self.alertOverlay.show(title: copy.title, message: copy.body)
         }
-        AppNotifications.shared.post(idPrefix: idPrefix, title: copy.title, body: copy.body, soundEnabled: false)
+        self.warningPoster(idPrefix, copy.title, copy.body, soundEnabled)
     }
 
     func postLimitReset(

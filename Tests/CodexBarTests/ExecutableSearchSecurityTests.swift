@@ -128,7 +128,7 @@ struct ExecutableSearchSecurityTests {
         try FakeExecutable.install("printf planted", at: planted)
         let relative = String(repeating: "../", count: URL(fileURLWithPath: FileManager.default
                 .currentDirectoryPath).pathComponents.count - 1) + planted.path.dropFirst()
-        let shell = try #require(ShellCommandLocator.test_runShellCommand(
+        let shell = try #require(ShellCommandLocator.runShellCommand(
             shell: relative, arguments: [], timeout: 5))
         #expect(String(data: shell, encoding: .utf8) == "planted")
         #expect(TTYCommandRunner.which(relative) == planted.standardizedFileURL.path)

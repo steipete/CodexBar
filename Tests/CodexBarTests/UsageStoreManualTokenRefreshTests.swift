@@ -213,7 +213,7 @@ struct UsageStoreManualTokenRefreshTests {
 
         // Do not yield between installing the scheduled slot and starting the scoped refresh. This
         // exercises the window before the scheduled task receives its first MainActor turn.
-        store.scheduleTokenRefreshForTesting()
+        store.scheduleTokenRefresh()
         await store.refreshTokenUsageNow(for: .claude, force: true)
 
         let recordedBothRefreshes = await recorder.waitForCallCount(2)
@@ -275,7 +275,7 @@ struct UsageStoreManualTokenRefreshTests {
             }
         }
 
-        store.scheduleTokenRefreshForTesting()
+        store.scheduleTokenRefresh()
         await gate.waitForStart()
 
         // Re-entry while the scheduled sequence is blocked must not preempt it, and the two
@@ -375,7 +375,7 @@ struct UsageStoreManualTokenRefreshTests {
         #expect(didRecord)
         await store.tokenRefreshSequenceTask?.value
 
-        store.scheduleTokenRefreshForTesting()
+        store.scheduleTokenRefresh()
         await gate.waitForStart()
 
         // The scheduled sequence is in flight, but the floor drops the request before it can queue.

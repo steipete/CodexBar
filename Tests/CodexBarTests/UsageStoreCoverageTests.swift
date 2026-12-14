@@ -63,7 +63,7 @@ struct UsageStoreCoverageTests {
         #expect(store.iconStyle == store.style(for: .codex))
 
         store._setErrorForTesting("error", provider: .codex)
-        #expect(store.isStale)
+        #expect(store.isStale(provider: .codex))
     }
 
     @Test
@@ -555,8 +555,6 @@ struct UsageStoreCoverageTests {
             UsageSnapshot(primary: nil, secondary: nil, updatedAt: Date(), identity: identity),
             provider: .claude)
         #expect(store.isClaudeSubscription())
-        #expect(UsageStore.isSubscriptionPlan("Team"))
-        #expect(!UsageStore.isSubscriptionPlan("api"))
     }
 
     @Test
@@ -734,6 +732,33 @@ extension UsageStoreCoverageTests {
         }
         store.scheduleStorageFootprintRefresh(for: [.codex])
         #expect(!changed.get())
+    }
+
+    @Test
+    func `snapshot backed token refresh only publishes actual changes`() async {
+        let settings = Self.makeSettingsStore(suite: "UsageStoreCoverageTests-token-observation")
+        let store = Self.makeUsageStore(settings: settings)
+        store._test_widgetSnapshotSaveOverride = { _ in }
+        store.tokenErrors[.mistral] = "offline"
+        await store.refreshTokenUsage(.mistral, force: false)
+        #expect(store.tokenErrors[.mistral] == nil)
+
+        for hasPublication in [false, true] {
+            if hasPublication {
+                store.installCachedTokenSnapshot(nil, for: .mistral, isUnavailable: true)
+            }
+            let changed = ObservationFlag()
+            withObservationTracking {
+                _ = store.tokenErrors
+                _ = store.tokenSnapshotPublications
+            } onChange: {
+                changed.set()
+            }
+            await store.refreshTokenUsage(.mistral, force: false)
+            #expect(!changed.get())
+            #expect((store.tokenSnapshotPublications[.mistral] != nil) == hasPublication)
+        }
+        await store.widgetSnapshotPersistTask?.value
     }
 
     @Test

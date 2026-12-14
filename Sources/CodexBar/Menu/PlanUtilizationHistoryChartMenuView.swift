@@ -14,7 +14,7 @@ struct PlanUtilizationHistoryChartMenuView: View {
         static let barWidth: CGFloat = 6
     }
 
-    struct SeriesSelection: Hashable {
+    struct SeriesSelection: Hashable, Identifiable {
         let name: PlanUtilizationSeriesName
         let windowMinutes: Int
 
@@ -66,7 +66,7 @@ struct PlanUtilizationHistoryChartMenuView: View {
     private let emptyModel: Model
     private let width: CGFloat
 
-    @State private var selectedSeriesID: String?
+    @State private var tab: PlanUsageChartTab
     @State private var selectedPointID: Date?
 
     init(
@@ -74,8 +74,10 @@ struct PlanUtilizationHistoryChartMenuView: View {
         histories: [PlanUtilizationSeriesHistory],
         snapshot: UsageSnapshot? = nil,
         width: CGFloat,
-        referenceDate: Date = Date())
+        referenceDate: Date = Date(),
+        tab: PlanUsageChartTab = .init())
     {
+        self._tab = State(initialValue: tab)
         let visibleSeries = Self.visibleSeries(
             histories: histories,
             provider: provider,
@@ -89,14 +91,13 @@ struct PlanUtilizationHistoryChartMenuView: View {
     }
 
     var body: some View {
-        let effectiveSelectedSeries = self.visibleSeries.first(where: { $0.id == self.selectedSeriesID })
-            ?? self.visibleSeries.first
+        let effectiveSelectedSeries = self.tab.selected(in: self.visibleSeries)
         let model = effectiveSelectedSeries.flatMap { self.modelsBySeriesID[$0.id] } ?? self.emptyModel
 
         let picker = Picker(selection: Binding(
             get: { effectiveSelectedSeries?.id ?? "" },
             set: { newValue in
-                self.selectedSeriesID = newValue
+                self.tab.select(newValue)
                 self.selectedPointID = nil
             })) {
                 ForEach(self.visibleSeries) { series in
@@ -174,12 +175,6 @@ struct PlanUtilizationHistoryChartMenuView: View {
         .padding(.horizontal, 16)
         .padding(.vertical, 10)
         .frame(minWidth: self.width, maxWidth: .infinity, alignment: .topLeading)
-        .task(id: self.visibleSeries.map(\.id).joined(separator: ",")) {
-            guard let firstVisibleSeries = self.visibleSeries.first,
-                  !self.visibleSeries.contains(where: { $0.id == self.selectedSeriesID }) else { return }
-            self.selectedSeriesID = firstVisibleSeries.id
-            self.selectedPointID = nil
-        }
         .codexBarLocalized()
     }
 
