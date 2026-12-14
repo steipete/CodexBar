@@ -22,7 +22,7 @@
 - Performance: resolve each running process's executable name once when scanning for agent sessions and Pi history (#5519).
 - Performance: cut background cost-refresh work by skipping timestamp parsing for daily cost keys, reusing one Pi/OMP process scan per refresh, and only removing plan-history files that exist (#5559, #5562, #5563).
 - Performance: background cost refreshes skip writing unchanged token state, so the menu bar is no longer re-evaluated when a refresh has nothing new to report (#5572).
-- Performance: large Claude cost-history refreshes peak about a third lower in memory by encoding quota events in batches and grouping rows by index (#5575).
+- Performance: large Claude cost-history refreshes peak almost 40% lower in memory and use less CPU, by encoding quota events in batches, grouping rows by index, and resolving winners and account ownership in one pass (#5575, #5581).
 
 ### Fixed
 
