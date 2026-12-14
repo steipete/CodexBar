@@ -54,57 +54,32 @@ struct SessionUsageBrowser: View {
         self._selectedSessionID = State(initialValue: selectedSessionID)
     }
 
-    private var sessions: [CostUsageSessionBreakdown] {
-        SessionUsagePresentation.sessions(
+    var body: some View {
+        let sessions = SessionUsagePresentation.sessions(
             self.context.sessions,
             matching: self.query,
             hidePersonalInfo: self.hidePersonalInfo,
             sort: self.sort,
             ascending: self.ascending)
-    }
-
-    private var selectedSession: CostUsageSessionBreakdown? {
-        guard let session = self.sessions.first(where: { $0.sessionID == self.selectedSessionID }) ?? self.sessions
-            .first
-        else { return nil }
-        guard let details = self.requestDetails, details.key == self.detailKey(for: session)
-        else { return session }
-        return session.withRequestDetails(details.turns)
-    }
-
-    private var detailKey: DetailKey {
-        self.detailKey(for: self.selectedSession)
-    }
-
-    private func detailKey(for session: CostUsageSessionBreakdown?) -> DetailKey {
-        DetailKey(
-            source: session?.requestDetailSource,
-            sessionID: session?.sessionID,
-            lastActivity: session?.lastActivity,
-            costUSD: session?.costUSD,
-            range: self.context.activityRange,
-            timeZone: self.context.timeZone.identifier)
-    }
-
-    var body: some View {
+        let selected = sessions.first { $0.sessionID == self.selectedSessionID } ?? sessions.first
         GeometryReader { geometry in
             if geometry.size.width < 600 {
                 VStack(spacing: 0) {
-                    self.sessionList.frame(height: 190)
+                    self.sessionList(sessions).frame(height: 190)
                     Divider()
-                    self.detailPane
+                    self.detailPane(selected)
                 }
             } else {
                 HSplitView {
-                    self.sessionList.frame(minWidth: 180, idealWidth: 220, maxWidth: 300)
-                    self.detailPane.frame(minWidth: 320)
+                    self.sessionList(sessions).frame(minWidth: 180, idealWidth: 220, maxWidth: 300)
+                    self.detailPane(selected).frame(minWidth: 320)
                 }
             }
         }
         .onAppear {
-            if self.selectedSessionID == nil { self.selectedSessionID = self.sessions.first?.sessionID }
+            if self.selectedSessionID == nil { self.selectedSessionID = sessions.first?.sessionID }
         }
-        .onChange(of: self.sessions.map(\.sessionID)) { _, ids in
+        .onChange(of: sessions.map(\.sessionID)) { _, ids in
             if !ids.contains(self.selectedSessionID ?? "") { self.selectedSessionID = ids.first }
         }
         .onChange(of: self.hidePersonalInfo) { _, _ in
@@ -113,7 +88,7 @@ struct SessionUsageBrowser: View {
         .environment(\.timeZone, self.context.timeZone)
     }
 
-    private var sessionList: some View {
+    private func sessionList(_ sessions: [CostUsageSessionBreakdown]) -> some View {
         VStack(spacing: 0) {
             TextField(L("Search sessions"), text: self.$query)
                 .textFieldStyle(.roundedBorder)
@@ -136,65 +111,71 @@ struct SessionUsageBrowser: View {
             .padding(.horizontal, 12)
             .padding(.bottom, 8)
             List(selection: self.$selectedSessionID) {
-                ForEach(self.sessions) { session in
+                ForEach(sessions) { session in
                     self.sessionRow(session)
                         .tag(session.sessionID)
                 }
             }
             .overlay {
-                if self.sessions.isEmpty {
+                if sessions.isEmpty {
                     ContentUnavailableView(L("No matching sessions"), systemImage: "magnifyingglass")
                 }
             }
         }
     }
 
-    private var detailPane: some View {
-        Group {
-            if let session = self.selectedSession {
-                self.details(session)
+    private func detailPane(_ session: CostUsageSessionBreakdown?) -> some View {
+        let key = DetailKey(
+            source: session?.requestDetailSource,
+            sessionID: session?.sessionID,
+            lastActivity: session?.lastActivity,
+            costUSD: session?.costUSD,
+            range: self.context.activityRange,
+            timeZone: self.context.timeZone.identifier)
+        return Group {
+            if let session {
+                let turns = self.requestDetails.flatMap { $0.key == key ? $0.turns : nil }
+                self.details(turns.map(session.withRequestDetails) ?? session)
             } else {
                 ContentUnavailableView(L("Select a session"), systemImage: "text.bubble")
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .task(id: self.detailKey) { await self.loadSelectedDetails() }
+        .task(id: key) { await self.loadSelectedDetails(key) }
         .onDisappear { self.requestDetails = nil }
     }
 
-    private func loadSelectedDetails() async {
+    private func loadSelectedDetails(_ key: DetailKey) async {
         guard !Task.isCancelled else { return }
         self.requestDetails = nil
         self.detailError = nil
         self.loadingDetails = false
-        guard let session = self.selectedSession, let source = session.requestDetailSource,
-              let range = self.context.activityRange else { return }
-        let key = self.detailKey(for: session)
+        guard let source = key.source, let lastActivity = key.lastActivity, let range = key.range else { return }
         self.loadingDetails = true
         do {
             let details = try await CostUsageSessionDetailLoader.load(
                 source: source,
-                lastActivity: session.lastActivity,
+                lastActivity: lastActivity,
                 range: range,
                 timeZone: self.context.timeZone)
             try Task.checkCancellation()
             self.requestDetails = (key, details)
-            self.loadingDetails = false
         } catch is CancellationError {
-            // Selection changes cancel queued/in-flight work and release the previous result.
+            return
         } catch {
             guard !Task.isCancelled else { return }
             self.detailError = error as? CostUsageSessionDetailError ?? .unavailable
-            self.loadingDetails = false
         }
+        self.loadingDetails = false
     }
 
     private func sessionRow(_ session: CostUsageSessionBreakdown) -> some View {
-        VStack(alignment: .leading, spacing: 5) {
-            Text(self.identity(session).name)
+        let name = self.identity(session).name
+        return VStack(alignment: .leading, spacing: 5) {
+            Text(name)
                 .fontWeight(.medium)
                 .lineLimit(1)
-                .help(self.identity(session).name)
+                .help(name)
             HStack {
                 Text(self.tokenText(session.totalTokens))
                 Spacer(minLength: 6)
@@ -302,11 +283,10 @@ struct SessionUsageBrowser: View {
                         HStack(alignment: .top) {
                             VStack(alignment: .leading, spacing: 4) {
                                 Text(UsageFormatter.modelDisplayName(model.modelName))
-                                Text(L(
-                                    "Input %@ · cached %@ · output %@",
-                                    self.tokenText(model.inputTokens),
-                                    self.tokenText(model.cacheReadTokens),
-                                    self.tokenText(model.outputTokens)))
+                                self.tokenSummary(
+                                    input: model.inputTokens,
+                                    cached: model.cacheReadTokens,
+                                    output: model.outputTokens)
                                     .font(.caption)
                                     .foregroundStyle(.secondary)
                             }
@@ -392,11 +372,10 @@ struct SessionUsageBrowser: View {
                 Spacer(minLength: 8)
                 Text(self.costText(request.costUSD)).monospacedDigit()
             }
-            Text(L(
-                "Input %@ · cached %@ · output %@",
-                self.tokenText(request.inputTokens),
-                self.tokenText(request.cachedInputTokens),
-                self.tokenText(request.outputTokens)))
+            self.tokenSummary(
+                input: request.inputTokens,
+                cached: request.cachedInputTokens,
+                output: request.outputTokens)
                 .foregroundStyle(.secondary)
             HStack {
                 if let date = request.timestamp { Text(self.dateText(date, seconds: true)) }
@@ -407,6 +386,14 @@ struct SessionUsageBrowser: View {
         }
         .font(.caption)
         .textSelection(.enabled)
+    }
+
+    private func tokenSummary(input: Int?, cached: Int?, output: Int?) -> Text {
+        Text(L(
+            "Input %@ · cached %@ · output %@",
+            self.tokenText(input),
+            self.tokenText(cached),
+            self.tokenText(output)))
     }
 
     private func metric(_ title: String, value: String) -> some View {

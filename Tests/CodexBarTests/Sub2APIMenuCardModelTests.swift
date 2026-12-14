@@ -24,24 +24,12 @@ struct Sub2APIMenuCardModelTests {
         let snapshot = try await Self.snapshot(json, now: now)
         let metadata = try #require(ProviderDefaults.metadata[.sub2api])
 
-        let model = UsageMenuCardView.Model.make(.init(
+        let model = ProviderMenuCardTestFixture.make(
             provider: .sub2api,
             metadata: metadata,
             snapshot: snapshot,
-            credits: nil,
-            creditsError: nil,
-            dashboardError: nil,
-            tokenSnapshot: nil,
-            tokenError: nil,
-            account: AccountInfo(email: nil, plan: nil),
-            isRefreshing: false,
-            lastError: nil,
-            usageBarsShowUsed: false,
-            resetTimeDisplayStyle: .countdown,
-            tokenCostUsageEnabled: false,
-            showOptionalCreditsAndExtraUsage: true,
             hidePersonalInfo: false,
-            now: now))
+            now: now)
 
         let primary = try #require(model.metrics.first { $0.id == "primary" })
         let secondary = try #require(model.metrics.first { $0.id == "secondary" })
@@ -74,24 +62,12 @@ struct Sub2APIMenuCardModelTests {
         let snapshot = try await Self.snapshot(json, now: now)
         let metadata = try #require(ProviderDefaults.metadata[.sub2api])
 
-        let model = UsageMenuCardView.Model.make(.init(
+        let model = ProviderMenuCardTestFixture.make(
             provider: .sub2api,
             metadata: metadata,
             snapshot: snapshot,
-            credits: nil,
-            creditsError: nil,
-            dashboardError: nil,
-            tokenSnapshot: nil,
-            tokenError: nil,
-            account: AccountInfo(email: nil, plan: nil),
-            isRefreshing: false,
-            lastError: nil,
-            usageBarsShowUsed: false,
-            resetTimeDisplayStyle: .countdown,
-            tokenCostUsageEnabled: false,
-            showOptionalCreditsAndExtraUsage: true,
             hidePersonalInfo: false,
-            now: now))
+            now: now)
 
         #expect(model.planText == "Enterprise")
         #expect(model.usageNotes.isEmpty)
@@ -128,24 +104,12 @@ struct Sub2APIMenuCardModelTests {
         let metadata = try #require(ProviderDefaults.metadata[.sub2api])
 
         let model = CodexBarLocalizationOverride.$appLanguage.withValue("zh-Hans") {
-            UsageMenuCardView.Model.make(.init(
+            ProviderMenuCardTestFixture.make(
                 provider: .sub2api,
                 metadata: metadata,
                 snapshot: snapshot,
-                credits: nil,
-                creditsError: nil,
-                dashboardError: nil,
-                tokenSnapshot: nil,
-                tokenError: nil,
-                account: AccountInfo(email: nil, plan: nil),
-                isRefreshing: false,
-                lastError: nil,
-                usageBarsShowUsed: false,
-                resetTimeDisplayStyle: .countdown,
-                tokenCostUsageEnabled: false,
-                showOptionalCreditsAndExtraUsage: true,
                 hidePersonalInfo: false,
-                now: now))
+                now: now)
         }
 
         #expect(model.metrics.map(\.title) == ["每日配额", "每周", "每月"])
@@ -175,24 +139,12 @@ struct Sub2APIMenuCardModelTests {
         let snapshot = try await Self.snapshot(json, now: now)
         let metadata = try #require(ProviderDefaults.metadata[.sub2api])
 
-        let model = UsageMenuCardView.Model.make(.init(
+        let model = ProviderMenuCardTestFixture.make(
             provider: .sub2api,
             metadata: metadata,
             snapshot: snapshot,
-            credits: nil,
-            creditsError: nil,
-            dashboardError: nil,
-            tokenSnapshot: nil,
-            tokenError: nil,
-            account: AccountInfo(email: nil, plan: nil),
-            isRefreshing: false,
-            lastError: nil,
-            usageBarsShowUsed: false,
-            resetTimeDisplayStyle: .countdown,
-            tokenCostUsageEnabled: false,
-            showOptionalCreditsAndExtraUsage: true,
             hidePersonalInfo: false,
-            now: now))
+            now: now)
 
         let weekly = try #require(model.metrics.first { $0.id == "7d" })
         #expect(weekly.resetText == nil)

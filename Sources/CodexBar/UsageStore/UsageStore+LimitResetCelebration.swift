@@ -17,87 +17,23 @@ extension UsageStore {
         static let currentCodexWeeklyEvidenceVersion = 2
 
         let wasAboveThreshold: Bool
-        let wasAboveCodexWeeklyCandidateThreshold: Bool
+        var wasAboveCodexWeeklyCandidateThreshold = false
         let lastObservedAt: Date
         let sourceRawValue: String?
         var resetBoundary: Date?
         var recoveryAboveThresholdCount: Int?
         /// Identity-less Claude CLI samples share one detector key and can be transient.
         /// Require a second low sample before celebrating an apparent reset from that key.
-        var pendingLowConfirmation: Bool
+        var pendingLowConfirmation = false
         var pendingLowObservedAt: Date?
         var lastPostedResetBoundary: Date?
         var notificationReceipt: LimitResetNotificationReceipt?
         var lastNotifiedResetBoundary: Date?
         var planRawValue: String?
         /// Distinguishes states that carry the Codex plan/dedup evidence added with delayed reset confirmation.
-        var codexWeeklyEvidenceVersion: Int?
+        var codexWeeklyEvidenceVersion: Int? = Self.currentCodexWeeklyEvidenceVersion
         /// Legacy Grok states may contain phantom posts; only guarded resets establish a trusted period.
         var grokWeeklyBoundaryConfirmed: Bool?
-
-        init(
-            wasAboveThreshold: Bool,
-            wasAboveCodexWeeklyCandidateThreshold: Bool = false,
-            lastObservedAt: Date,
-            sourceRawValue: String?,
-            resetBoundary: Date? = nil,
-            recoveryAboveThresholdCount: Int? = nil,
-            pendingLowConfirmation: Bool = false,
-            pendingLowObservedAt: Date? = nil,
-            lastPostedResetBoundary: Date? = nil,
-            notificationReceipt: LimitResetNotificationReceipt? = nil,
-            lastNotifiedResetBoundary: Date? = nil,
-            planRawValue: String? = nil,
-            codexWeeklyEvidenceVersion: Int? = Self.currentCodexWeeklyEvidenceVersion,
-            grokWeeklyBoundaryConfirmed: Bool? = nil)
-        {
-            self.wasAboveThreshold = wasAboveThreshold
-            self.wasAboveCodexWeeklyCandidateThreshold = wasAboveCodexWeeklyCandidateThreshold
-            self.lastObservedAt = lastObservedAt
-            self.sourceRawValue = sourceRawValue
-            self.resetBoundary = resetBoundary
-            self.recoveryAboveThresholdCount = recoveryAboveThresholdCount
-            self.pendingLowConfirmation = pendingLowConfirmation
-            self.pendingLowObservedAt = pendingLowObservedAt
-            self.lastPostedResetBoundary = lastPostedResetBoundary
-            self.notificationReceipt = notificationReceipt
-            self.lastNotifiedResetBoundary = lastNotifiedResetBoundary
-            self.planRawValue = planRawValue
-            self.codexWeeklyEvidenceVersion = codexWeeklyEvidenceVersion
-            self.grokWeeklyBoundaryConfirmed = grokWeeklyBoundaryConfirmed
-        }
-
-        init(from decoder: Decoder) throws {
-            let container = try decoder.container(keyedBy: CodingKeys.self)
-            self.wasAboveThreshold = try container.decode(Bool.self, forKey: .wasAboveThreshold)
-            self.wasAboveCodexWeeklyCandidateThreshold = try container.decodeIfPresent(
-                Bool.self,
-                forKey: .wasAboveCodexWeeklyCandidateThreshold) ?? false
-            self.lastObservedAt = try container.decode(Date.self, forKey: .lastObservedAt)
-            self.sourceRawValue = try container.decodeIfPresent(String.self, forKey: .sourceRawValue)
-            self.resetBoundary = try container.decodeIfPresent(Date.self, forKey: .resetBoundary)
-            self.recoveryAboveThresholdCount = try container.decodeIfPresent(
-                Int.self,
-                forKey: .recoveryAboveThresholdCount)
-            self.pendingLowConfirmation = try container.decodeIfPresent(
-                Bool.self,
-                forKey: .pendingLowConfirmation) ?? false
-            self.pendingLowObservedAt = try container.decodeIfPresent(Date.self, forKey: .pendingLowObservedAt)
-            self.lastPostedResetBoundary = try container.decodeIfPresent(
-                Date.self,
-                forKey: .lastPostedResetBoundary)
-            self.notificationReceipt = try container.decodeIfPresent(
-                LimitResetNotificationReceipt.self, forKey: .notificationReceipt)
-            self.lastNotifiedResetBoundary = try container.decodeIfPresent(
-                Date.self,
-                forKey: .lastNotifiedResetBoundary)
-            self.planRawValue = try container.decodeIfPresent(String.self, forKey: .planRawValue)
-            self.codexWeeklyEvidenceVersion = try container.decodeIfPresent(
-                Int.self,
-                forKey: .codexWeeklyEvidenceVersion)
-            self.grokWeeklyBoundaryConfirmed = try container.decodeIfPresent(
-                Bool.self, forKey: .grokWeeklyBoundaryConfirmed)
-        }
     }
 
     struct LimitResetDetectionContext {
@@ -115,12 +51,6 @@ extension UsageStore {
         let observedAt: Date
         let resetBoundary: Date?
         let source: SessionQuotaWindowSource?
-    }
-
-    struct LimitResetDetectionDescriptor {
-        let seriesName: PlanUtilizationSeriesName
-        let defaultsKey: String
-        let resetKind: String
     }
 
     struct LimitResetDetectorTransitionInput {
@@ -155,10 +85,10 @@ extension UsageStore {
     func postLimitResetCelebrationIfNeeded(
         states: inout [String: LimitResetDetectorState],
         context: LimitResetDetectionContext,
-        descriptor: LimitResetDetectionDescriptor,
+        window: QuotaWarningWindow,
         observation: LimitResetObservation?)
     {
-        let restored = descriptor.seriesName == .session && context.sessionRestoredNotificationPending
+        let restored = window == .session && context.sessionRestoredNotificationPending
         guard let observation, let accountIdentifier = self.limitResetAccountIdentifier(
             provider: context.provider,
             account: context.account,
@@ -176,18 +106,13 @@ extension UsageStore {
             && accountIdentifier == context.provider.rawValue
         let currentUsed = observation.usedPercent
         let currentObservedAt = observation.observedAt
-        if let existingState = states[detectorKey],
-           currentObservedAt <= existingState.lastObservedAt
-        {
-            return
-        }
-
         let previousState = states[detectorKey]
+        if let previousState, currentObservedAt <= previousState.lastObservedAt { return }
         let transition = Self.limitResetDetectorTransition(
             input: LimitResetDetectorTransitionInput(
                 provider: context.provider.instanceID,
                 snapshot: context.snapshot,
-                seriesName: descriptor.seriesName,
+                seriesName: window == .session ? .session : .weekly,
                 observation: observation,
                 previousState: previousState,
                 requiresLowConfirmation: requiresLowConfirmation))
@@ -201,8 +126,9 @@ extension UsageStore {
         states[detectorKey] = state
         self.persistPlanUtilizationStates(
             states,
-            defaultsKey: descriptor.defaultsKey,
-            logName: descriptor.resetKind)
+            defaultsKey: window == .session
+                ? Self.sessionLimitResetDetectorDefaultsKey : Self.weeklyLimitResetDetectorDefaultsKey,
+            logName: window.rawValue)
         if let notice {
             switch notice {
             case .restored:
@@ -210,7 +136,7 @@ extension UsageStore {
             case .reset:
                 self.postLimitResetNotificationIfNeeded(
                     provider: context.provider,
-                    window: descriptor.seriesName == .session ? .session : .weekly,
+                    window: window,
                     accountLabel: self.limitResetAccountLabel(
                         provider: context.provider, account: context.account, snapshot: context.snapshot))
             }
@@ -233,22 +159,22 @@ extension UsageStore {
             snapshot: context.snapshot)
 
         CodexBarLog.logger(LogCategories.confetti).info(
-            "\(descriptor.resetKind.capitalized) limit reset",
+            "\(window.rawValue.capitalized) limit reset",
             metadata: [
                 "provider": context.provider.rawValue,
                 "accountIdentifier": accountIdentifier,
                 "accountLabel": accountLabel ?? "",
-                "resetKind": descriptor.resetKind,
+                "resetKind": window.rawValue,
                 "usedPercent": String(format: "%.2f", currentUsed),
                 "observedAt": String(format: "%.0f", currentObservedAt.timeIntervalSince1970),
             ])
-        switch descriptor.seriesName {
+        self.emitQuotaResetHook(
+            provider: context.provider.instanceID,
+            window: window,
+            usedPercent: currentUsed,
+            accountLabel: accountLabel)
+        switch window {
         case .session:
-            self.emitQuotaResetHook(
-                provider: context.provider.instanceID,
-                window: .session,
-                usedPercent: currentUsed,
-                accountLabel: accountLabel)
             let event = SessionLimitResetEvent(
                 provider: context.provider,
                 accountIdentifier: accountIdentifier,
@@ -256,19 +182,12 @@ extension UsageStore {
                 usedPercent: currentUsed)
             NotificationCenter.default.post(name: .codexbarSessionLimitReset, object: event)
         case .weekly:
-            self.emitQuotaResetHook(
-                provider: context.provider.instanceID,
-                window: .weekly,
-                usedPercent: currentUsed,
-                accountLabel: accountLabel)
             let event = WeeklyLimitResetEvent(
                 provider: context.provider,
                 accountIdentifier: accountIdentifier,
                 accountLabel: accountLabel,
                 usedPercent: currentUsed)
             NotificationCenter.default.post(name: .codexbarWeeklyLimitReset, object: event)
-        default:
-            return
         }
     }
 
@@ -499,5 +418,39 @@ extension UsageStore {
     {
         guard let lhs, let rhs else { return false }
         return abs(lhs.timeIntervalSince(rhs)) < self.codexWeeklyResetCandidateBoundaryToleranceSeconds
+    }
+}
+
+extension UsageStore.LimitResetDetectorState {
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        self.wasAboveThreshold = try container.decode(Bool.self, forKey: .wasAboveThreshold)
+        self.wasAboveCodexWeeklyCandidateThreshold = try container.decodeIfPresent(
+            Bool.self,
+            forKey: .wasAboveCodexWeeklyCandidateThreshold) ?? false
+        self.lastObservedAt = try container.decode(Date.self, forKey: .lastObservedAt)
+        self.sourceRawValue = try container.decodeIfPresent(String.self, forKey: .sourceRawValue)
+        self.resetBoundary = try container.decodeIfPresent(Date.self, forKey: .resetBoundary)
+        self.recoveryAboveThresholdCount = try container.decodeIfPresent(
+            Int.self,
+            forKey: .recoveryAboveThresholdCount)
+        self.pendingLowConfirmation = try container.decodeIfPresent(
+            Bool.self,
+            forKey: .pendingLowConfirmation) ?? false
+        self.pendingLowObservedAt = try container.decodeIfPresent(Date.self, forKey: .pendingLowObservedAt)
+        self.lastPostedResetBoundary = try container.decodeIfPresent(
+            Date.self,
+            forKey: .lastPostedResetBoundary)
+        self.notificationReceipt = try container.decodeIfPresent(
+            UsageStore.LimitResetNotificationReceipt.self, forKey: .notificationReceipt)
+        self.lastNotifiedResetBoundary = try container.decodeIfPresent(
+            Date.self,
+            forKey: .lastNotifiedResetBoundary)
+        self.planRawValue = try container.decodeIfPresent(String.self, forKey: .planRawValue)
+        self.codexWeeklyEvidenceVersion = try container.decodeIfPresent(
+            Int.self,
+            forKey: .codexWeeklyEvidenceVersion)
+        self.grokWeeklyBoundaryConfirmed = try container.decodeIfPresent(
+            Bool.self, forKey: .grokWeeklyBoundaryConfirmed)
     }
 }

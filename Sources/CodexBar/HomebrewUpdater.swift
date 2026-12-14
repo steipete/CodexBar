@@ -148,7 +148,7 @@ final class HomebrewUpdaterController: UpdaterProviding {
         self.activeCheck?.cancel()
     }
 
-    func checkForUpdates(_ sender: Any?) {
+    func checkForUpdates(_: Any?) {
         self.startCheck(source: .manual)
     }
 
@@ -176,13 +176,9 @@ final class HomebrewUpdaterController: UpdaterProviding {
             guard let latest = HomebrewCaskVersion.parse(caskSource: caskSource) else {
                 throw HomebrewUpdateError.invalidCaskResponse
             }
-            if HomebrewCaskVersion.isNewer(latest, than: self.dependencies.installedVersion()) {
-                self.updateStatus.availableVersion = latest
-                self.phase = .available(latest)
-            } else {
-                self.updateStatus.availableVersion = nil
-                self.phase = .upToDate
-            }
+            let newer = HomebrewCaskVersion.isNewer(latest, than: self.dependencies.installedVersion())
+            self.updateStatus.availableVersion = newer ? latest : nil
+            self.phase = newer ? .available(latest) : .upToDate
             self.notifier?.update(
                 availableVersion: self.updateStatus.availableVersion,
                 notify: source == .automatic && self.automaticallyChecksForUpdates)
@@ -239,8 +235,8 @@ extension HomebrewUpdaterController.Dependencies {
         return Self(
             installedVersion: { Self.bundleShortVersion(at: bundleURL) ?? AppVersion.shortVersion },
             fetchCaskSource: {
-                var request = try URLRequest(url: cask().sourceURL, timeoutInterval: 20)
-                request.cachePolicy = .reloadIgnoringLocalCacheData
+                let request = try URLRequest(
+                    url: cask().sourceURL, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 20)
                 let (data, response) = try await URLSession.shared.proxyData(for: request)
                 guard (response as? HTTPURLResponse)?.statusCode == 200,
                       let source = String(data: data, encoding: .utf8)
@@ -323,8 +319,7 @@ extension HomebrewUpdaterController.Dependencies {
 
     static func bundleShortVersion(at bundleURL: URL) -> String? {
         let plistURL = bundleURL.appendingPathComponent("Contents/Info.plist")
-        guard let info = NSDictionary(contentsOf: plistURL) else { return nil }
-        return info["CFBundleShortVersionString"] as? String
+        return NSDictionary(contentsOf: plistURL)?["CFBundleShortVersionString"] as? String
     }
 
     static func brewEnvironment(

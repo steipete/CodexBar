@@ -71,7 +71,6 @@ struct DeepgramProviderTests {
 
     @Test
     nonisolated func `fetch uses normalized override and token authorization`() async throws {
-        let recorder = DeepgramRequestRecorder()
         let body = #"""
         {
           "start": "2025-01-16",
@@ -80,14 +79,14 @@ struct DeepgramProviderTests {
           "results": [{ "hours": 1.5, "total_hours": 2, "requests": 7 }]
         }
         """#
-        let transport = Self.transport(recorder: recorder) { _ in body }
+        let transport = Self.transport { _ in body }
 
         let usage = try await Self.fetch(
             projectID: "project-123",
             apiURL: "https://deepgram.test/v1",
             transport: transport)
 
-        let request = try #require(await recorder.requests.first)
+        let request = try #require(await transport.requests().first)
         #expect(request.url?.path == "/v1/projects/project-123/usage/breakdown")
         #expect(request.value(forHTTPHeaderField: "Authorization") == "Token dg-test")
         #expect(request.value(forHTTPHeaderField: "Accept") == "application/json")
@@ -98,8 +97,7 @@ struct DeepgramProviderTests {
 
     @Test
     nonisolated func `project discovery aggregates every project`() async throws {
-        let recorder = DeepgramRequestRecorder()
-        let transport = Self.transport(recorder: recorder) { request in
+        let transport = Self.transport { request in
             switch request.url?.path {
             case "/v1/projects":
                 #"{"projects":[{"project_id":"project-a","name":"Alpha"},{"project_id":"project-b","name":"Beta"}]}"#
@@ -119,7 +117,7 @@ struct DeepgramProviderTests {
         #expect(usage.detailRow(label: "Audio")?.secondaryValue == "7 billable hours")
         #expect(usage.detailRow(label: "Period")?.value == "2025-01-16 to 2025-01-24")
         #expect(usage.loginMethod(for: .deepgram) == "2 projects")
-        #expect(await recorder.requests.map { $0.url?.path } == [
+        #expect(await transport.requests().map { $0.url?.path } == [
             "/v1/projects",
             "/v1/projects/project-a/usage/breakdown",
             "/v1/projects/project-b/usage/breakdown",
@@ -175,7 +173,7 @@ struct DeepgramProviderTests {
     private nonisolated static func fetch(
         projectID: String? = nil,
         apiURL: String = "https://api.deepgram.com/v1",
-        transport: ProviderHTTPTransportHandler,
+        transport: any ProviderHTTPTransport,
         now: Date = Date()) async throws -> UsageSnapshot
     {
         var settings = [DeepgramSettingsReader.apiURLEnvironmentKey: apiURL]
@@ -190,13 +188,9 @@ struct DeepgramProviderTests {
     }
 
     private nonisolated static func transport(
-        recorder: DeepgramRequestRecorder? = nil,
-        body: @escaping @Sendable (URLRequest) throws -> String) -> ProviderHTTPTransportHandler
+        body: @escaping @Sendable (URLRequest) throws -> String) -> ProviderHTTPTransportStub
     {
-        ProviderHTTPTransportHandler { request in
-            if let recorder {
-                await recorder.append(request)
-            }
+        ProviderHTTPTransportStub { request in
             let response = try #require(HTTPURLResponse(
                 url: request.url!,
                 statusCode: 200,
@@ -204,14 +198,6 @@ struct DeepgramProviderTests {
                 headerFields: ["Content-Type": "application/json"]))
             return try (Data(body(request).utf8), response)
         }
-    }
-}
-
-private actor DeepgramRequestRecorder {
-    private(set) var requests: [URLRequest] = []
-
-    func append(_ request: URLRequest) {
-        self.requests.append(request)
     }
 }
 #endif

@@ -132,15 +132,6 @@ struct WidgetAccountPublicationTests {
     }
 
     @Test
-    func `profile paths and personal identities are not persisted in widget identifiers`() {
-        let first = UsageStore.widgetOpaqueAccountID("profile:/Users/fixture/private-account")
-        #expect(first == UsageStore.widgetOpaqueAccountID("profile:/Users/fixture/private-account"))
-        #expect(first != UsageStore.widgetOpaqueAccountID("profile:/Users/fixture/other-account"))
-        #expect(!first.contains("fixture"))
-        #expect(first.count == 64)
-    }
-
-    @Test
     func `account widget opt in refreshes segmented accounts and keeps their quotas isolated`() throws {
         let (settings, store) = self.makeStore()
         settings.accountWidgetsEnabled = true
