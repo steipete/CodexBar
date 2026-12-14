@@ -25,11 +25,17 @@ struct QuotaWarningNotificationLogicTests {
     }
 
     @Test(arguments: [true, false])
-    func `foreground warnings only request sound when enabled`(hasSound: Bool) {
+    func `only audible warning content requests foreground sound`(soundEnabled: Bool) {
+        let content = AppNotifications.makeNotificationContent(
+            title: "Weekly quota warning",
+            body: "49% remaining",
+            soundEnabled: soundEnabled,
+            categoryIdentifier: AppNotifications.quotaWarningCategoryIdentifier)
+        #expect(content.sound == (soundEnabled ? UNNotificationSound.default : nil))
         let options = AppNotifications.presentationOptions(
-            categoryIdentifier: AppNotifications.quotaWarningCategoryIdentifier,
-            hasSound: hasSound)
-        #expect(options == (hasSound ? [.sound] : []))
+            categoryIdentifier: content.categoryIdentifier,
+            hasSound: content.sound != nil)
+        #expect(options == (soundEnabled ? [.sound] : []))
     }
 
     @Test

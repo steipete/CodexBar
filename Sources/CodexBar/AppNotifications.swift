@@ -41,6 +41,22 @@ final class AppNotifications: NSObject, UNUserNotificationCenterDelegate {
         }
     }
 
+    nonisolated static func makeNotificationContent(
+        title: String,
+        body: String,
+        badge: NSNumber? = nil,
+        soundEnabled: Bool,
+        categoryIdentifier: String) -> UNMutableNotificationContent
+    {
+        let content = UNMutableNotificationContent()
+        content.title = title
+        content.body = body
+        content.sound = soundEnabled ? .default : nil
+        content.badge = badge
+        content.categoryIdentifier = categoryIdentifier
+        return content
+    }
+
     nonisolated func userNotificationCenter(
         _ center: UNUserNotificationCenter,
         willPresent notification: UNNotification) async -> UNNotificationPresentationOptions
@@ -79,12 +95,12 @@ final class AppNotifications: NSObject, UNUserNotificationCenterDelegate {
         let logger = self.logger
 
         Task { @MainActor in
-            let content = UNMutableNotificationContent()
-            content.title = title
-            content.body = body
-            content.sound = soundEnabled ? .default : nil
-            content.badge = badge
-            content.categoryIdentifier = categoryIdentifier
+            let content = Self.makeNotificationContent(
+                title: title,
+                body: body,
+                badge: badge,
+                soundEnabled: soundEnabled,
+                categoryIdentifier: categoryIdentifier)
 
             let request = UNNotificationRequest(
                 identifier: identifier ?? "codexbar-\(idPrefix)-\(UUID().uuidString)",
