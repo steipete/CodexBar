@@ -62,7 +62,8 @@ extension MenuBarLayoutRendererTests {
         let snapshot = try self.namedResetSnapshot(statusLine: false)
         let output = MenuBarLayoutRenderer().render(
             layout: previous, data: self.namedResetData(snapshot), icon: nil, options: self.options(showUsed: false))
-        #expect(output.attributedTitle.string == "G W 91%\u{2009}in 7d")
+        // A single drawn family omits its tag (#5558).
+        #expect(output.attributedTitle.string == "W 91%\u{2009}in 7d")
 
         let clock = MenuBarLayoutToken.extraResetAbsolute(id: id)
         let layout = MenuBarLayout(lines: [[.extraPercent(id: id), clock]])
