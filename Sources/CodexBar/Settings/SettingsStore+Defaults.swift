@@ -33,6 +33,19 @@ extension SettingsStore {
         if changed { self.costUsageSettingsRevision &+= 1 }
     }
 
+    private func setBackgroundFlag(
+        _ path: WritableKeyPath<SettingsDefaultsState, Bool>,
+        _ enabled: Bool,
+        key: String,
+        log: String? = nil)
+    {
+        self.setDefault(path, enabled, key: key)
+        if let log {
+            CodexBarLog.logger(LogCategories.settings).info(log, metadata: ["enabled": enabled ? "1" : "0"])
+        }
+        self.noteBackgroundWorkSettingsChanged()
+    }
+
     func noteBackgroundWorkSettingsChanged() {
         self.backgroundWorkSettingsRevision &+= 1
     }
@@ -97,9 +110,7 @@ extension SettingsStore {
         get { self.defaultsState.debugDisableKeychainAccess }
         set {
             self.setDefault(\.debugDisableKeychainAccess, newValue, key: "debugDisableKeychainAccess")
-            if Self.shouldBridgeSharedDefaults(for: self.userDefaults) {
-                Self.sharedDefaults?.set(newValue, forKey: "debugDisableKeychainAccess")
-            }
+            Self.sharedDefaults?.set(newValue, forKey: "debugDisableKeychainAccess")
             self.keychainAccessPolicy.setDisabled(newValue)
             self.noteBackgroundWorkSettingsChanged()
         }
@@ -126,10 +137,7 @@ extension SettingsStore {
 
     var debugKeepCLISessionsAlive: Bool {
         get { self.defaultsState.debugKeepCLISessionsAlive }
-        set {
-            self.setDefault(\.debugKeepCLISessionsAlive, newValue, key: "debugKeepCLISessionsAlive")
-            self.noteBackgroundWorkSettingsChanged()
-        }
+        set { self.setBackgroundFlag(\.debugKeepCLISessionsAlive, newValue, key: "debugKeepCLISessionsAlive") }
     }
 
     var isVerboseLoggingEnabled: Bool {
@@ -138,10 +146,7 @@ extension SettingsStore {
 
     var statusChecksEnabled: Bool {
         get { self.defaultsState.statusChecksEnabled }
-        set {
-            self.setDefault(\.statusChecksEnabled, newValue, key: "statusChecksEnabled")
-            self.noteBackgroundWorkSettingsChanged()
-        }
+        set { self.setBackgroundFlag(\.statusChecksEnabled, newValue, key: "statusChecksEnabled") }
     }
 
     var stayAwakeEnabled: Bool {
@@ -160,16 +165,16 @@ extension SettingsStore {
     var sessionQuotaNotificationsEnabled: Bool {
         get { self.defaultsState.sessionQuotaNotificationsEnabled }
         set {
-            self.setDefault(\.sessionQuotaNotificationsEnabled, newValue, key: "sessionQuotaNotificationsEnabled")
-            self.noteBackgroundWorkSettingsChanged()
+            self.setBackgroundFlag(
+                \.sessionQuotaNotificationsEnabled, newValue, key: "sessionQuotaNotificationsEnabled")
         }
     }
 
     var quotaWarningNotificationsEnabled: Bool {
         get { self.defaultsState.quotaWarningNotificationsEnabled }
         set {
-            self.setDefault(\.quotaWarningNotificationsEnabled, newValue, key: "quotaWarningNotificationsEnabled")
-            self.noteBackgroundWorkSettingsChanged()
+            self.setBackgroundFlag(
+                \.quotaWarningNotificationsEnabled, newValue, key: "quotaWarningNotificationsEnabled")
         }
     }
 
@@ -262,10 +267,7 @@ extension SettingsStore {
 
     var quotaWarningSoundEnabled: Bool {
         get { self.defaultsState.quotaWarningSoundEnabled }
-        set {
-            self.setDefault(\.quotaWarningSoundEnabled, newValue, key: "quotaWarningSoundEnabled")
-            self.noteBackgroundWorkSettingsChanged()
-        }
+        set { self.setBackgroundFlag(\.quotaWarningSoundEnabled, newValue, key: "quotaWarningSoundEnabled") }
     }
 
     var quotaWarningOnScreenAlertEnabled: Bool {
@@ -376,17 +378,9 @@ extension SettingsStore {
         }
     }
 
-    var showAllTokenAccountsInMenu: Bool {
-        get { self.multiAccountMenuLayout == .stacked }
-        set { self.multiAccountMenuLayout = newValue ? .stacked : .segmented }
-    }
-
     var historicalTrackingEnabled: Bool {
         get { self.defaultsState.historicalTrackingEnabled }
-        set {
-            self.setDefault(\.historicalTrackingEnabled, newValue, key: "historicalTrackingEnabled")
-            self.noteBackgroundWorkSettingsChanged()
-        }
+        set { self.setBackgroundFlag(\.historicalTrackingEnabled, newValue, key: "historicalTrackingEnabled") }
     }
 
     var menuBarMetricPreferencesRaw: [String: String] {
@@ -427,10 +421,6 @@ extension SettingsStore {
             self.defaultsState.menuBarLayoutOverridesRaw[key] = stripped
         }
         self.persistMenuBarLayoutOverrides()
-    }
-
-    var hasStoredMenuBarLayout: Bool {
-        self.defaultsState.storedMenuBarLayout != nil
     }
 
     var menuBarLayoutOverrides: [UsageProvider: MenuBarLayout] {
@@ -581,8 +571,8 @@ extension SettingsStore {
     var codexLocalSessionCostLedgerEnabled: Bool {
         get { self.defaultsState.codexLocalSessionCostLedgerEnabled }
         set {
-            self.setDefault(\.codexLocalSessionCostLedgerEnabled, newValue, key: "codexLocalSessionCostLedgerEnabled")
-            self.noteBackgroundWorkSettingsChanged()
+            self.setBackgroundFlag(
+                \.codexLocalSessionCostLedgerEnabled, newValue, key: "codexLocalSessionCostLedgerEnabled")
         }
     }
 
@@ -784,11 +774,11 @@ extension SettingsStore {
     var copilotBudgetExtrasEnabled: Bool {
         get { self.defaultsState.copilotBudgetExtrasEnabled }
         set {
-            self.setDefault(\.copilotBudgetExtrasEnabled, newValue, key: "copilotBudgetExtrasEnabled")
-            CodexBarLog.logger(LogCategories.settings).info(
-                "Copilot budget extras updated",
-                metadata: ["enabled": newValue ? "1" : "0"])
-            self.noteBackgroundWorkSettingsChanged()
+            self.setBackgroundFlag(
+                \.copilotBudgetExtrasEnabled,
+                newValue,
+                key: "copilotBudgetExtrasEnabled",
+                log: "Copilot budget extras updated")
         }
     }
 
@@ -803,11 +793,11 @@ extension SettingsStore {
     var claudeWebExtrasEnabled: Bool {
         get { self.defaultsState.claudeWebExtrasEnabledRaw }
         set {
-            self.setDefault(\.claudeWebExtrasEnabledRaw, newValue, key: "claudeWebExtrasEnabled")
-            CodexBarLog.logger(LogCategories.settings).info(
-                "Claude web extras updated",
-                metadata: ["enabled": newValue ? "1" : "0"])
-            self.noteBackgroundWorkSettingsChanged()
+            self.setBackgroundFlag(
+                \.claudeWebExtrasEnabledRaw,
+                newValue,
+                key: "claudeWebExtrasEnabled",
+                log: "Claude web extras updated")
         }
     }
 
@@ -841,30 +831,30 @@ extension SettingsStore {
     var codexExternalOAuthSourcesAllowed: Bool {
         get { self.defaultsState.codexExternalOAuthSourcesAllowed }
         set {
-            self.setDefault(\.codexExternalOAuthSourcesAllowed, newValue, key: "codexExternalOAuthSourcesAllowed")
-            self.noteBackgroundWorkSettingsChanged()
+            self.setBackgroundFlag(
+                \.codexExternalOAuthSourcesAllowed, newValue, key: "codexExternalOAuthSourcesAllowed")
         }
     }
 
     var openAIWebAccessEnabled: Bool {
         get { self.defaultsState.openAIWebAccessEnabled }
         set {
-            self.setDefault(\.openAIWebAccessEnabled, newValue, key: "openAIWebAccessEnabled")
-            CodexBarLog.logger(LogCategories.settings).info(
-                "OpenAI web access updated",
-                metadata: ["enabled": newValue ? "1" : "0"])
-            self.noteBackgroundWorkSettingsChanged()
+            self.setBackgroundFlag(
+                \.openAIWebAccessEnabled,
+                newValue,
+                key: "openAIWebAccessEnabled",
+                log: "OpenAI web access updated")
         }
     }
 
     var openAIWebBatterySaverEnabled: Bool {
         get { self.defaultsState.openAIWebBatterySaverEnabled }
         set {
-            self.setDefault(\.openAIWebBatterySaverEnabled, newValue, key: "openAIWebBatterySaverEnabled")
-            CodexBarLog.logger(LogCategories.settings).info(
-                "OpenAI web battery saver updated",
-                metadata: ["enabled": newValue ? "1" : "0"])
-            self.noteBackgroundWorkSettingsChanged()
+            self.setBackgroundFlag(
+                \.openAIWebBatterySaverEnabled,
+                newValue,
+                key: "openAIWebBatterySaverEnabled",
+                log: "OpenAI web battery saver updated")
         }
     }
 
@@ -897,11 +887,11 @@ extension SettingsStore {
     var providerStorageFootprintsEnabled: Bool {
         get { self.defaultsState.providerStorageFootprintsEnabled }
         set {
-            self.setDefault(\.providerStorageFootprintsEnabled, newValue, key: "providerStorageFootprintsEnabled")
-            CodexBarLog.logger(LogCategories.settings).info(
-                "Provider storage footprints updated",
-                metadata: ["enabled": newValue ? "1" : "0"])
-            self.noteBackgroundWorkSettingsChanged()
+            self.setBackgroundFlag(
+                \.providerStorageFootprintsEnabled,
+                newValue,
+                key: "providerStorageFootprintsEnabled",
+                log: "Provider storage footprints updated")
         }
     }
 
@@ -951,11 +941,6 @@ extension SettingsStore {
         }
     }
 
-    private var mergedOverviewSelectedProvidersRaw: [String] {
-        get { self.defaultsState.mergedOverviewSelectedProvidersRaw }
-        set { self.setDefault(\.mergedOverviewSelectedProvidersRaw, newValue, key: "mergedOverviewSelectedProviders") }
-    }
-
     var selectedMenuProvider: ProviderInstanceID? {
         get { self.selectedMenuProviderRawStorage.flatMap(ProviderInstanceID.init(rawValue:)) }
         set {
@@ -971,45 +956,39 @@ extension SettingsStore {
     var mergedOverviewSelectedProviders: [ProviderInstanceID] {
         get {
             Self.normalizeProviders(
-                self.mergedOverviewSelectedProvidersRaw.compactMap(ProviderInstanceID.init(rawValue:)),
+                self.defaultsState.mergedOverviewSelectedProvidersRaw.compactMap(ProviderInstanceID.init(rawValue:)),
                 maxCount: Self.mergedOverviewProviderLimit)
         }
         set {
             let normalized = Self.normalizeProviders(newValue, maxCount: Self.mergedOverviewProviderLimit)
-            self.mergedOverviewSelectedProvidersRaw = normalized.map(\.rawValue)
-        }
-    }
-
-    private var hasMergedOverviewSelectionPreference: Bool {
-        self.userDefaults.object(forKey: "mergedOverviewSelectedProviders") != nil
-    }
-
-    private var mergedOverviewSelectionEditedActiveProvidersRaw: [String]? {
-        get {
-            self.userDefaults.array(forKey: Self.mergedOverviewSelectionEditedActiveProvidersKey) as? [String]
-        }
-        set {
-            if let newValue {
-                self.userDefaults.set(newValue, forKey: Self.mergedOverviewSelectionEditedActiveProvidersKey)
-            } else {
-                self.userDefaults.removeObject(forKey: Self.mergedOverviewSelectionEditedActiveProvidersKey)
-            }
+            self.setDefault(
+                \.mergedOverviewSelectedProvidersRaw,
+                normalized.map(\.rawValue),
+                key: "mergedOverviewSelectedProviders")
         }
     }
 
     private func mergedOverviewSelectionApplies(to activeProviders: [ProviderInstanceID]) -> Bool {
-        guard let editedRaw = self.mergedOverviewSelectionEditedActiveProvidersRaw else { return false }
-        return Set(editedRaw) == Set(activeProviders.map(\.rawValue))
-    }
-
-    private func markMergedOverviewSelectionEdited(for activeProviders: [ProviderInstanceID]) {
-        self.mergedOverviewSelectionEditedActiveProvidersRaw = Set(activeProviders.map(\.rawValue)).sorted()
+        guard let edited = self.userDefaults.array(
+            forKey: Self.mergedOverviewSelectionEditedActiveProvidersKey) as? [String] else { return false }
+        return Set(edited) == Set(activeProviders.map(\.rawValue))
     }
 
     private func clearMergedOverviewSelectionPreference() {
         self.defaultsState.mergedOverviewSelectedProvidersRaw = []
         self.userDefaults.removeObject(forKey: "mergedOverviewSelectedProviders")
-        self.mergedOverviewSelectionEditedActiveProvidersRaw = nil
+        self.userDefaults.removeObject(forKey: Self.mergedOverviewSelectionEditedActiveProvidersKey)
+    }
+
+    private func savedOverviewSelection(
+        among active: [ProviderInstanceID], limit: Int) -> [ProviderInstanceID]?
+    {
+        guard self.userDefaults.object(forKey: "mergedOverviewSelectedProviders") != nil,
+              active.count > limit || self.mergedOverviewSelectionApplies(to: active)
+        else { return nil }
+
+        let selected = Set(self.mergedOverviewSelectedProviders)
+        return Array(active.filter(selected.contains).prefix(limit))
     }
 
     func resolvedMergedOverviewProviders(
@@ -1017,18 +996,9 @@ extension SettingsStore {
         maxVisibleProviders: Int = SettingsStore.mergedOverviewProviderLimit) -> [ProviderInstanceID]
     {
         guard maxVisibleProviders > 0 else { return [] }
-        let normalizedActive = Self.normalizeProviders(activeProviders)
-        guard self.hasMergedOverviewSelectionPreference else {
-            return Array(normalizedActive.prefix(maxVisibleProviders))
-        }
-        if normalizedActive.count <= maxVisibleProviders,
-           !self.mergedOverviewSelectionApplies(to: normalizedActive)
-        {
-            return normalizedActive
-        }
-
-        let selectedSet = Set(self.mergedOverviewSelectedProviders)
-        return Array(normalizedActive.filter { selectedSet.contains($0) }.prefix(maxVisibleProviders))
+        let active = Self.normalizeProviders(activeProviders)
+        return self.savedOverviewSelection(among: active, limit: maxVisibleProviders)
+            ?? Array(active.prefix(maxVisibleProviders))
     }
 
     @discardableResult
@@ -1040,24 +1010,14 @@ extension SettingsStore {
             self.clearMergedOverviewSelectionPreference()
             return []
         }
-        let normalizedActive = Self.normalizeProviders(activeProviders)
-        let shouldPersistResolvedSelection = normalizedActive.count > maxVisibleProviders ||
-            self.mergedOverviewSelectionApplies(to: normalizedActive)
-
-        if self.hasMergedOverviewSelectionPreference, shouldPersistResolvedSelection {
-            let selectedSet = Set(self.mergedOverviewSelectedProviders)
-            let sanitizedSelection = Array(
-                normalizedActive
-                    .filter { selectedSet.contains($0) }
-                    .prefix(maxVisibleProviders))
-            if sanitizedSelection != self.mergedOverviewSelectedProviders {
-                self.mergedOverviewSelectedProviders = sanitizedSelection
-            }
+        let active = Self.normalizeProviders(activeProviders)
+        guard let saved = self.savedOverviewSelection(among: active, limit: maxVisibleProviders) else {
+            return Array(active.prefix(maxVisibleProviders))
         }
-
-        return self.resolvedMergedOverviewProviders(
-            activeProviders: normalizedActive,
-            maxVisibleProviders: maxVisibleProviders)
+        if saved != self.mergedOverviewSelectedProviders {
+            self.mergedOverviewSelectedProviders = saved
+        }
+        return saved
     }
 
     @discardableResult
@@ -1073,9 +1033,8 @@ extension SettingsStore {
         }
 
         let normalizedActive = Self.normalizeProviders(activeProviders)
-        let currentSelection = self.resolvedMergedOverviewProviders(
-            activeProviders: normalizedActive,
-            maxVisibleProviders: maxVisibleProviders)
+        let currentSelection = self.savedOverviewSelection(among: normalizedActive, limit: maxVisibleProviders)
+            ?? Array(normalizedActive.prefix(maxVisibleProviders))
         guard normalizedActive.contains(provider) else { return currentSelection }
         var updatedSet = Set(currentSelection)
 
@@ -1088,12 +1047,11 @@ extension SettingsStore {
             updatedSet.remove(provider)
         }
 
-        let updatedSelection = Array(
-            normalizedActive
-                .filter { updatedSet.contains($0) }
-                .prefix(maxVisibleProviders))
+        let updatedSelection = normalizedActive.filter(updatedSet.contains)
         self.mergedOverviewSelectedProviders = updatedSelection
-        self.markMergedOverviewSelectionEdited(for: normalizedActive)
+        self.userDefaults.set(
+            Set(normalizedActive.map(\.rawValue)).sorted(),
+            forKey: Self.mergedOverviewSelectionEditedActiveProvidersKey)
         return updatedSelection
     }
 
