@@ -1092,11 +1092,11 @@ extension MenuBarLayoutToken {
         if case let .extraPace(id) = self, let title = MenuBarLayoutNamedExtra.title(id: id) {
             return L("%@ %@", L(title), L("display_mode_pace").lowercased())
         }
-        if case let .extraResetCountdown(id) = self,
+        if let id = self.extraResetID,
            let title = MenuBarLayoutNamedExtra.title(id: id)
            ?? MenuBarLayoutNamedExtra.dynamicTitle(id: id, provider: provider, snapshot: snapshot)
         {
-            return L("%@: %@", L(title), L("menu_bar_layout_token_resets_in"))
+            return L("%@: %@", L(title), self.defaultEditorLabel)
         }
         return self.providerEditorLabel(provider: provider, snapshot: snapshot) ?? self.defaultEditorLabel
     }
@@ -1151,7 +1151,7 @@ extension MenuBarLayoutToken {
         case let .progressBar(window):
             L("%@ %@", Self.resetWindowLabel(window), L("menu_bar_layout_token_bar"))
         case .resetCountdown, .extraResetCountdown: L("menu_bar_layout_token_resets_in")
-        case .resetAbsolute: L("menu_bar_layout_token_reset_at")
+        case .resetAbsolute, .extraResetAbsolute: L("menu_bar_layout_token_reset_at")
         case let .windowResetCountdown(window):
             L("%@: %@", Self.resetWindowLabel(window), L("menu_bar_layout_token_resets_in"))
         case let .windowResetAbsolute(window):
@@ -1202,7 +1202,7 @@ extension MenuBarLayoutToken {
         case .pace, .extraPace: "speedometer"
         case .usageBar, .progressBar: "chart.bar.fill"
         case .resetCountdown, .windowResetCountdown, .extraResetCountdown: "timer"
-        case .resetAbsolute, .windowResetAbsolute: "clock"
+        case .resetAbsolute, .windowResetAbsolute, .extraResetAbsolute: "clock"
         case .runsOut, .runsOutCompact: "hourglass.bottomhalf.filled"
         case .balance: "creditcard"
         case .tokensPerMinute: "speedometer"

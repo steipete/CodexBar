@@ -128,7 +128,7 @@ extension CostUsageScanner {
               rows.count == fileIndexes.count
         else { return ClaudeReportBreakdowns(projects: [], sessions: []) }
 
-        // Group row indexes, not row copies; each group's rows exist only while its report is built.
+        // Keep only indexes into the reconciled rows, even for a project spanning every session.
         var fallbackKeys: [String?] = Array(repeating: nil, count: filePaths.count)
         var rowIndexesBySession: [String: [Int32]] = [:]
         var latestFileMsBySession: [String: Int64] = [:]
@@ -159,7 +159,7 @@ extension CostUsageScanner {
         func groupReport(_ indexes: [Int32]) -> CostUsageDailyReport {
             Self.buildClaudeReportFromCache(
                 cache: cache,
-                rows: indexes.map { rows[Int($0)] },
+                rows: indexes.lazy.map { rows[Int($0)] },
                 range: range,
                 pricingResolver: pricingResolver,
                 hasCompleteRows: true,

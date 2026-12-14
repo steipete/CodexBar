@@ -141,17 +141,6 @@ struct ShareStatsTests {
     }
 
     @Test
-    func `subscription label uses first plan bearing snapshot`() {
-        let unidentified = UsageSnapshot(primary: nil, secondary: nil, updatedAt: Self.date)
-        let fallback = Self.snapshot(provider: .codex, rawName: "pro")
-
-        let name = ShareStatsSubscriptionName.first(
-            from: [unidentified, fallback],
-            provider: .codex)
-        #expect(name?.displayName == "Pro")
-    }
-
-    @Test
     @MainActor
     func `account scoped history never borrows the ambient account plan`() throws {
         let settings = testSettingsStore(

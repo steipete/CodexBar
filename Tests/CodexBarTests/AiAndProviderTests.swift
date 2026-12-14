@@ -40,22 +40,19 @@ struct AiAndProviderTests {
             "fixture-key",
             transport: transport,
             now: now)
-        let snapshot = usage
 
         // "7.02344000" + "1.10000000"; the null-cost row is skipped.
         #expect(usage.providerCost?.used == 8.12344)
+        #expect(usage.primary == nil)
+        #expect(usage.secondary == nil)
+        #expect(usage.tertiary == nil)
+        #expect(usage.extraRateWindows == nil)
+        #expect(usage.providerCost?.limit == 0)
         #expect(usage.providerCost?.currencyCode == "JPY")
+        #expect(usage.providerCost?.period == "Last 30 days")
+        #expect(usage.identity == nil)
         #expect(usage.dataConfidence == .exact)
-        #expect(snapshot.primary == nil)
-        #expect(snapshot.secondary == nil)
-        #expect(snapshot.tertiary == nil)
-        #expect(snapshot.extraRateWindows == nil)
-        #expect(snapshot.providerCost?.limit == 0)
-        #expect(snapshot.providerCost?.currencyCode == "JPY")
-        #expect(snapshot.providerCost?.period == "Last 30 days")
-        #expect(snapshot.identity == nil)
-        #expect(snapshot.dataConfidence == .exact)
-        #expect(snapshot.updatedAt == now)
+        #expect(usage.updatedAt == now)
     }
 
     @Test(arguments: BundledPluginTestSupport.engines)
@@ -98,14 +95,12 @@ struct AiAndProviderTests {
             "fixture-key",
             transport: transport,
             now: now)
-        let snapshot = usage
 
         let requests = await transport.requests()
         #expect(requests.count == 10)
-        #expect(usage.dataConfidence == .estimated)
         #expect(usage.providerCost?.used == 125.0)
-        #expect(snapshot.providerCost?.period == "Last 30 days (partial)")
-        #expect(snapshot.dataConfidence == .estimated)
+        #expect(usage.providerCost?.period == "Last 30 days (partial)")
+        #expect(usage.dataConfidence == .estimated)
     }
 
     @Test(arguments: BundledPluginTestSupport.engines)
@@ -123,12 +118,10 @@ struct AiAndProviderTests {
         }
 
         let usage = try await Self.fetch(engine: engine, "fixture-key", transport: transport)
-        let snapshot = usage
 
         #expect(await transport.requests().count == 1)
+        #expect(usage.providerCost?.period == "Last 30 days (partial)")
         #expect(usage.dataConfidence == .estimated)
-        #expect(snapshot.providerCost?.period == "Last 30 days (partial)")
-        #expect(snapshot.dataConfidence == .estimated)
     }
 
     @Test(arguments: BundledPluginTestSupport.engines)
@@ -157,13 +150,11 @@ struct AiAndProviderTests {
         }
 
         let usage = try await Self.fetch(engine: engine, "fixture-key", transport: transport)
-        let snapshot = usage
 
         // The billing currency is only observable from log rows; with none, report
         // no cost at all rather than a zero in a guessed currency.
         #expect(usage.providerCost == nil)
         #expect(usage.dataConfidence == .exact)
-        #expect(snapshot.providerCost == nil)
     }
 
     @Test(arguments: BundledPluginTestSupport.engines)
@@ -177,7 +168,6 @@ struct AiAndProviderTests {
 
         let usage = try await Self.fetch(engine: engine, "fixture-key", transport: transport)
 
-        #expect(usage.providerCost == nil)
         #expect(usage.providerCost == nil)
     }
 
@@ -317,25 +307,14 @@ struct AiAndProviderTests {
             "fixture-key",
             transport: transport,
             now: now)
-        let model = UsageMenuCardView.Model.make(.init(
+        let model = ProviderMenuCardTestFixture.make(
             provider: .aiand,
             metadata: AiAndProviderDescriptor.descriptor.metadata,
             snapshot: usage,
-            credits: nil,
-            creditsError: nil,
-            dashboardError: nil,
-            tokenSnapshot: nil,
-            tokenError: nil,
-            account: AccountInfo(email: nil, plan: nil),
-            isRefreshing: false,
-            lastError: nil,
             usageBarsShowUsed: true,
-            resetTimeDisplayStyle: .countdown,
-            tokenCostUsageEnabled: false,
             costSummaryInlineEnabled: true,
-            showOptionalCreditsAndExtraUsage: true,
             hidePersonalInfo: false,
-            now: now))
+            now: now)
 
         #expect(model.metrics.isEmpty)
         #expect(model.creditsText == nil)
@@ -532,7 +511,7 @@ struct AiAndProviderTests {
     func `missing credentials fail before transport`() async {
         let context = Self.context(environment: [:])
         let transport = ProviderHTTPTransportStub { _ in throw ProviderPluginError.script("unexpected request") }
-        let strategy = AiAndProviderDescriptor.scriptStrategy(transport: transport)
+        let strategy = AiAndProviderDescriptor.spec.makeStrategy(transport: transport)
         #expect(await strategy.isAvailable(context) == false)
         await #expect {
             _ = try await strategy.fetch(context)
@@ -541,14 +520,7 @@ struct AiAndProviderTests {
     }
 
     private static func context(environment: [String: String]) -> ProviderFetchContext {
-        let browser = BrowserDetection(cacheTTL: 0)
-        return ProviderFetchTestFixture.make(
-            runtime: .app,
-            sourceMode: .api,
-            env: environment,
-            fetcher: UsageFetcher(environment: [:]),
-            claudeFetcher: ClaudeUsageFetcher(browserDetection: browser, environment: [:]),
-            browserDetection: browser)
+        ProviderFetchTestFixture.make(runtime: .app, sourceMode: .api, env: environment)
     }
 
     private static func fetch(

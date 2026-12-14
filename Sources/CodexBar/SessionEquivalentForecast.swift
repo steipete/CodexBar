@@ -13,28 +13,17 @@ struct SessionEquivalentForecast: Equatable, Sendable {
 
     let estimatedWindowsToExhaustWeekly: Double
     let windowsUntilReset: Int
-    let availableWindowsUntilReset: Double
     let sampleCount: Int
     let weeklyResetsAt: Date
     let weeklyUsedPercent: Double
-    let weeklyWindowID: String?
+    private(set) var weeklyWindowID: String?
 
-    init(
-        estimatedWindowsToExhaustWeekly: Double,
-        windowsUntilReset: Int,
-        availableWindowsUntilReset: Double? = nil,
-        sampleCount: Int,
-        weeklyResetsAt: Date,
-        weeklyUsedPercent: Double,
-        weeklyWindowID: String? = nil)
-    {
-        self.estimatedWindowsToExhaustWeekly = estimatedWindowsToExhaustWeekly
-        self.windowsUntilReset = windowsUntilReset
-        self.availableWindowsUntilReset = availableWindowsUntilReset ?? Double(windowsUntilReset)
-        self.sampleCount = sampleCount
-        self.weeklyResetsAt = weeklyResetsAt
-        self.weeklyUsedPercent = weeklyUsedPercent
-        self.weeklyWindowID = weeklyWindowID
+    fileprivate static let sessionSeconds = TimeInterval(sessionWindowMinutes * 60)
+    fileprivate static let weeklySeconds = TimeInterval(weeklyWindowMinutes * 60)
+
+    fileprivate static func validReset(_ reset: Date, now: Date, duration: TimeInterval) -> Bool {
+        let remaining = reset.timeIntervalSince(now)
+        return remaining > 0 && remaining <= duration + self.resetTolerance
     }
 
     static func make(
@@ -52,53 +41,25 @@ struct SessionEquivalentForecast: Equatable, Sendable {
               weeklyWindow.windowMinutes.map({ PlanUtilizationSeriesName.weekly.canonicalWindowMinutes($0) })
               == self.weeklyWindowMinutes,
               let weeklyResetsAt = weeklyWindow.resetsAt,
-              weeklyWindow.usedPercent.isFinite,
-              (0...100).contains(weeklyWindow.usedPercent),
+              (0..<100).contains(weeklyWindow.usedPercent),
               burnEstimate.medianWeeklyPercentPerWindow.isFinite,
               burnEstimate.medianWeeklyPercentPerWindow > 0,
-              burnEstimate.sampleCount >= SessionEquivalentBurnEstimator.minimumSampleCount
-        else {
-            return nil
-        }
+              burnEstimate.sampleCount >= SessionEquivalentBurnEstimator.minimumSampleCount,
+              sessionWindow.resetsAt.map({ self.validReset($0, now: now, duration: self.sessionSeconds) }) ?? true,
+              self.validReset(weeklyResetsAt, now: now, duration: self.weeklySeconds)
+        else { return nil }
 
-        let sessionSeconds = TimeInterval(Self.sessionWindowMinutes * 60)
-        let weeklySeconds = TimeInterval(Self.weeklyWindowMinutes * 60)
-        if let sessionResetsAt = sessionWindow.resetsAt {
-            let sessionRemaining = sessionResetsAt.timeIntervalSince(now)
-            guard sessionRemaining.isFinite,
-                  sessionRemaining > 0,
-                  sessionRemaining <= sessionSeconds + Self.resetTolerance
-            else {
-                return nil
-            }
-        }
-
-        let weeklyRemaining = weeklyResetsAt.timeIntervalSince(now)
-        guard weeklyRemaining.isFinite,
-              weeklyRemaining > 0,
-              weeklyRemaining <= weeklySeconds + Self.resetTolerance
-        else {
-            return nil
-        }
-
-        let remainingWeeklyPercent = (100 - weeklyWindow.usedPercent).clamped(to: 0...100)
-        guard remainingWeeklyPercent > 0 else { return nil }
-        let estimatedWindows = remainingWeeklyPercent / burnEstimate.medianWeeklyPercentPerWindow
-        guard estimatedWindows.isFinite, estimatedWindows >= 0 else { return nil }
+        let estimatedWindows = (100 - weeklyWindow.usedPercent) / burnEstimate.medianWeeklyPercentPerWindow
+        guard estimatedWindows.isFinite else { return nil }
 
         let remainingSeconds = Self.effectiveRemainingSeconds(
             from: now,
             to: weeklyResetsAt,
             workDays: workDays,
             calendar: calendar)
-        guard remainingSeconds >= 0 else { return nil }
-        let availableWindowsUntilReset = remainingSeconds / sessionSeconds
-        let windowsUntilReset = Int(floor(availableWindowsUntilReset))
-
         return Self(
             estimatedWindowsToExhaustWeekly: estimatedWindows,
-            windowsUntilReset: windowsUntilReset,
-            availableWindowsUntilReset: availableWindowsUntilReset,
+            windowsUntilReset: Int(floor(remainingSeconds / self.sessionSeconds)),
             sampleCount: burnEstimate.sampleCount,
             weeklyResetsAt: weeklyResetsAt,
             weeklyUsedPercent: weeklyWindow.usedPercent,
@@ -113,7 +74,7 @@ struct SessionEquivalentForecast: Equatable, Sendable {
             return false
         }
         return self.weeklyWindowID == windowID
-            && abs(resetsAt.timeIntervalSince(self.weeklyResetsAt)) < 2 * 60
+            && abs(resetsAt.timeIntervalSince(self.weeklyResetsAt)) < Self.resetTolerance
             && abs(weeklyWindow.usedPercent - self.weeklyUsedPercent) < 0.001
     }
 
@@ -123,7 +84,7 @@ struct SessionEquivalentForecast: Equatable, Sendable {
         workDays: Int?,
         calendar: Calendar) -> TimeInterval
     {
-        let wallClockSeconds = max(0, resetsAt.timeIntervalSince(now))
+        let wallClockSeconds = resetsAt.timeIntervalSince(now)
         guard let workDays, workDays >= 2, workDays < 7 else { return wallClockSeconds }
 
         var workSeconds: TimeInterval = 0
@@ -154,7 +115,7 @@ struct SessionEquivalentForecast: Equatable, Sendable {
 }
 
 enum SessionEquivalentBurnEstimator {
-    static let defaultSampleLimit = 7
+    private static let sampleLimit = 7
     static let minimumSampleCount = 3
     private static let resetEquivalenceTolerance = SessionEquivalentForecast.resetTolerance
 
@@ -167,59 +128,43 @@ enum SessionEquivalentBurnEstimator {
     private struct BurnObservation {
         let sessionUsedPercent: Double
         let weeklyEntry: PlanUtilizationHistoryEntry
+
+        func precedes(_ other: Self) -> Bool {
+            (self.weeklyEntry.capturedAt, self.sessionUsedPercent) < (
+                other.weeklyEntry.capturedAt,
+                other.sessionUsedPercent)
+        }
     }
 
     static func estimate(
         histories: [PlanUtilizationSeriesHistory],
         currentSessionResetsAt: Date?,
-        now: Date,
-        sampleLimit: Int = Self.defaultSampleLimit) -> SessionEquivalentBurnEstimate?
+        now: Date) -> SessionEquivalentBurnEstimate?
     {
-        guard sampleLimit > 0,
-              let sessionHistory = histories.first(where: {
-                  $0.name == .session
-                      && $0.name.canonicalWindowMinutes($0.windowMinutes)
-                      == SessionEquivalentForecast.sessionWindowMinutes
-              }),
-              let weeklyHistory = histories.first(where: {
-                  $0.name == .weekly
-                      && $0.name.canonicalWindowMinutes($0.windowMinutes)
-                      == SessionEquivalentForecast.weeklyWindowMinutes
-              })
-        else {
+        func entries(for name: PlanUtilizationSeriesName, minutes: Int) -> [PlanUtilizationHistoryEntry]? {
+            guard let series = histories.first(where: {
+                $0.name == name && name.canonicalWindowMinutes($0.windowMinutes) == minutes
+            }), series.entries.allSatisfy(\.capturedAt.timeIntervalSinceReferenceDate.isFinite) else { return nil }
+            return series.entries
+        }
+
+        guard let session = entries(for: .session, minutes: SessionEquivalentForecast.sessionWindowMinutes),
+              let weekly = entries(for: .weekly, minutes: SessionEquivalentForecast.weeklyWindowMinutes)
+        else { return nil }
+        let sessionDuration = SessionEquivalentForecast.sessionSeconds
+        if let currentSessionResetsAt,
+           !SessionEquivalentForecast.validReset(currentSessionResetsAt, now: now, duration: sessionDuration)
+        {
             return nil
         }
 
-        let sessionDuration = TimeInterval(SessionEquivalentForecast.sessionWindowMinutes * 60)
-        let weeklyDuration = TimeInterval(SessionEquivalentForecast.weeklyWindowMinutes * 60)
-        guard Self.isChronologicallyOrdered(sessionHistory.entries),
-              Self.isChronologicallyOrdered(weeklyHistory.entries)
-        else {
-            return nil
-        }
-        if let currentSessionResetsAt {
-            let currentSessionRemaining = currentSessionResetsAt.timeIntervalSince(now)
-            guard currentSessionRemaining.isFinite,
-                  currentSessionRemaining > 0,
-                  currentSessionRemaining <= sessionDuration + Self.resetEquivalenceTolerance
-            else {
-                return nil
-            }
-        }
+        let weeklyEntries = weekly
+            .filter { self.validReset(for: $0, duration: SessionEquivalentForecast.weeklySeconds) != nil }
+        guard !weeklyEntries.isEmpty else { return nil }
 
         var groups: [SessionGroup] = []
-        groups.reserveCapacity(sessionHistory.entries.count)
-        for entry in sessionHistory.entries {
-            guard entry.usedPercent.isFinite,
-                  (0...100).contains(entry.usedPercent),
-                  let resetsAt = entry.resetsAt,
-                  Self.isPlausibleReset(
-                      resetsAt,
-                      capturedAt: entry.capturedAt,
-                      duration: sessionDuration)
-            else {
-                continue
-            }
+        for entry in session {
+            guard let resetsAt = self.validReset(for: entry, duration: sessionDuration) else { continue }
             if let lastIndex = groups.indices.last,
                abs(groups[lastIndex].resetsAt.timeIntervalSince(resetsAt)) <= Self.resetEquivalenceTolerance
             {
@@ -237,38 +182,13 @@ enum SessionEquivalentBurnEstimator {
             }
         }
 
-        let completedActiveGroups = groups.reversed().compactMap { group -> SessionGroup? in
-            let precedesCurrentSession = currentSessionResetsAt.map {
-                group.resetsAt < $0.addingTimeInterval(-Self.resetEquivalenceTolerance)
-            } ?? true
-            guard precedesCurrentSession,
-                  group.resetsAt <= now,
-                  group.maximumUsedPercent > 0
-            else {
-                return nil
-            }
-            return group
+        let cutoff = currentSessionResetsAt?.addingTimeInterval(-Self.resetEquivalenceTolerance)
+        let candidates = groups.reversed().lazy.filter { group in
+            group.maximumUsedPercent > 0 && group.resetsAt <= now && (cutoff.map { group.resetsAt < $0 } ?? true)
         }
-
-        let weeklyEntries = weeklyHistory.entries.filter { entry in
-            entry.usedPercent.isFinite
-                && (0...100).contains(entry.usedPercent)
-                && entry.resetsAt.map {
-                    Self.isPlausibleReset($0, capturedAt: entry.capturedAt, duration: weeklyDuration)
-                } == true
-        }
-        guard !weeklyEntries.isEmpty else { return nil }
-
-        var burns: [Double] = []
-        let candidateGroups = completedActiveGroups.prefix(sampleLimit)
-        burns.reserveCapacity(candidateGroups.count)
-        for group in candidateGroups {
-            guard let fullAllowanceBurn = Self.normalizedBurn(
-                for: group,
-                weeklyEntries: weeklyEntries,
-                sessionDuration: sessionDuration)
-            else { continue }
-            burns.append(fullAllowanceBurn)
+        // An unmeasurable recent session still counts toward the sample limit.
+        var burns: [Double] = candidates.prefix(self.sampleLimit).compactMap {
+            self.normalizedBurn(for: $0, weeklyEntries: weeklyEntries)
         }
 
         guard burns.count >= Self.minimumSampleCount else { return nil }
@@ -285,59 +205,37 @@ enum SessionEquivalentBurnEstimator {
 
     private static func normalizedBurn(
         for group: SessionGroup,
-        weeklyEntries: [PlanUtilizationHistoryEntry],
-        sessionDuration: TimeInterval) -> Double?
+        weeklyEntries: [PlanUtilizationHistoryEntry]) -> Double?
     {
-        guard let firstSessionEntry = group.entries.first,
-              let lastSessionEntry = group.entries.last
-        else {
-            return nil
+        guard let first = group.entries.first, let last = group.entries.last else { return nil }
+
+        // Tied captures need explicit usage ordering even when invalid samples were filtered out.
+        var start: BurnObservation?
+        var end: BurnObservation?
+        for entry in group.entries {
+            guard let weekly = self.weeklyEntry(at: entry.capturedAt, in: weeklyEntries) else { continue }
+            let observation = BurnObservation(sessionUsedPercent: entry.usedPercent, weeklyEntry: weekly)
+            if start.map({ observation.precedes($0) }) ?? true { start = observation }
+            if end.map({ $0.precedes(observation) }) ?? true { end = observation }
         }
 
-        var observations: [BurnObservation] = []
-        let windowStart = group.resetsAt.addingTimeInterval(-sessionDuration)
-        if let weeklyStart = Self.nearestEntry(
-            to: windowStart,
-            entries: weeklyEntries,
-            tolerance: Self.resetEquivalenceTolerance,
-            requireNotAfterTarget: true),
-            weeklyStart.capturedAt < firstSessionEntry.capturedAt
+        let windowStart = group.resetsAt.addingTimeInterval(-SessionEquivalentForecast.sessionSeconds)
+        if let weekly = self.weeklyEntry(at: windowStart, in: weeklyEntries, tolerance: self.resetEquivalenceTolerance),
+           weekly.capturedAt < first.capturedAt
         {
-            observations.append(BurnObservation(sessionUsedPercent: 0, weeklyEntry: weeklyStart))
+            start = BurnObservation(sessionUsedPercent: 0, weeklyEntry: weekly)
         }
-
-        for sessionEntry in group.entries {
-            guard let weeklyEntry = Self.nearestEntry(
-                to: sessionEntry.capturedAt,
-                entries: weeklyEntries,
-                tolerance: 0)
-            else {
-                continue
-            }
-            observations.append(BurnObservation(
-                sessionUsedPercent: sessionEntry.usedPercent,
-                weeklyEntry: weeklyEntry))
-        }
-
         if group.maximumUsedPercent >= 100,
-           let weeklyEnd = Self.nearestEntry(
-               to: group.resetsAt,
-               entries: weeklyEntries,
-               tolerance: Self.resetEquivalenceTolerance,
-               requireNotAfterTarget: true),
-           lastSessionEntry.capturedAt < weeklyEnd.capturedAt
+           let weekly = self.weeklyEntry(
+               at: group.resetsAt,
+               in: weeklyEntries,
+               tolerance: self.resetEquivalenceTolerance),
+           last.capturedAt < weekly.capturedAt
         {
-            observations.append(BurnObservation(sessionUsedPercent: 100, weeklyEntry: weeklyEnd))
+            end = BurnObservation(sessionUsedPercent: 100, weeklyEntry: weekly)
         }
 
-        observations.sort { lhs, rhs in
-            if lhs.weeklyEntry.capturedAt != rhs.weeklyEntry.capturedAt {
-                return lhs.weeklyEntry.capturedAt < rhs.weeklyEntry.capturedAt
-            }
-            return lhs.sessionUsedPercent < rhs.sessionUsedPercent
-        }
-        guard let start = observations.first,
-              let end = observations.last,
+        guard let start, let end,
               start.weeklyEntry.capturedAt < end.weeklyEntry.capturedAt,
               let startReset = start.weeklyEntry.resetsAt,
               let endReset = end.weeklyEntry.resetsAt,
@@ -348,23 +246,16 @@ enum SessionEquivalentBurnEstimator {
 
         let sessionConsumption = end.sessionUsedPercent - start.sessionUsedPercent
         let weeklyBurn = end.weeklyEntry.usedPercent - start.weeklyEntry.usedPercent
-        guard sessionConsumption.isFinite,
-              sessionConsumption > 0,
-              weeklyBurn.isFinite,
-              weeklyBurn > 0
-        else {
-            return nil
-        }
+        guard sessionConsumption > 0, weeklyBurn > 0 else { return nil }
         let fullAllowanceBurn = 100 * weeklyBurn / sessionConsumption
         guard fullAllowanceBurn.isFinite, fullAllowanceBurn > 0 else { return nil }
         return fullAllowanceBurn
     }
 
-    private static func nearestEntry(
-        to target: Date,
-        entries: [PlanUtilizationHistoryEntry],
-        tolerance: TimeInterval,
-        requireNotAfterTarget: Bool = false) -> PlanUtilizationHistoryEntry?
+    private static func weeklyEntry(
+        at target: Date,
+        in entries: [PlanUtilizationHistoryEntry],
+        tolerance: TimeInterval = 0) -> PlanUtilizationHistoryEntry?
     {
         var lower = 0
         var upper = entries.count
@@ -377,37 +268,19 @@ enum SessionEquivalentBurnEstimator {
             }
         }
 
-        var candidates: [PlanUtilizationHistoryEntry] = []
-        if lower < entries.count {
-            candidates.append(entries[lower])
-        }
-        if lower > 0 {
-            candidates.append(entries[lower - 1])
-        }
-        return candidates
-            .filter { !requireNotAfterTarget || $0.capturedAt <= target }
-            .filter { abs($0.capturedAt.timeIntervalSince(target)) <= tolerance }
-            .min { lhs, rhs in
-                abs(lhs.capturedAt.timeIntervalSince(target)) < abs(rhs.capturedAt.timeIntervalSince(target))
-            }
+        // Prefer the first exact match. Only boundaries allow an earlier sample, never a later one.
+        if lower < entries.count, entries[lower].capturedAt == target { return entries[lower] }
+        guard lower > 0, target.timeIntervalSince(entries[lower - 1].capturedAt) <= tolerance else { return nil }
+        return entries[lower - 1]
     }
 
-    private static func isChronologicallyOrdered(_ entries: [PlanUtilizationHistoryEntry]) -> Bool {
-        guard entries.allSatisfy(\.capturedAt.timeIntervalSinceReferenceDate.isFinite) else { return false }
-        return zip(entries, entries.dropFirst()).allSatisfy { pair in
-            pair.0.capturedAt <= pair.1.capturedAt
-        }
-    }
-
-    private static func isPlausibleReset(
-        _ resetsAt: Date,
-        capturedAt: Date,
-        duration: TimeInterval) -> Bool
-    {
-        let remaining = resetsAt.timeIntervalSince(capturedAt)
-        return remaining.isFinite
-            && remaining >= -Self.resetEquivalenceTolerance
-            && remaining <= duration + Self.resetEquivalenceTolerance
+    private static func validReset(for entry: PlanUtilizationHistoryEntry, duration: TimeInterval) -> Date? {
+        guard entry.usedPercent.isFinite, (0...100).contains(entry.usedPercent),
+              let reset = entry.resetsAt else { return nil }
+        let remaining = reset.timeIntervalSince(entry.capturedAt)
+        guard remaining >= -self.resetEquivalenceTolerance, remaining <= duration + self.resetEquivalenceTolerance
+        else { return nil }
+        return reset
     }
 }
 
@@ -487,10 +360,4 @@ extension UsageStore {
             now: now,
             workDays: self.settings.weeklyProgressWorkDays)
     }
-
-    #if DEBUG
-    var _sessionEquivalentHistoryScanCountForTesting: Int {
-        self.sessionEquivalentHistoryScanCount
-    }
-    #endif
 }

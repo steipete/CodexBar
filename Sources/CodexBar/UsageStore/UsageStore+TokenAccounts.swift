@@ -490,14 +490,11 @@ extension UsageStore {
         self.pruneTokenAccountSnapshots(provider: provider, accounts: accounts)
         self.activateCachedTokenAccountSnapshot(provider: provider, accountID: selectedAccount.id)
         let priorSnapshots = self.accountSnapshots[provider.instanceID] ?? []
-        let priorByAccountID = Dictionary(
-            uniqueKeysWithValues: priorSnapshots.map { ($0.account.id, $0) })
+        let priorByAccountID = Dictionary(uniqueKeysWithValues: priorSnapshots.map { ($0.account.id, $0) })
 
         var snapshots: [TokenAccountUsageSnapshot] = []
         var historySamples: [(account: ProviderTokenAccount, snapshot: UsageSnapshot)] = []
-        var selectedOutcome: ProviderFetchOutcome?
-        var resolvedSelectedAccount: ProviderTokenAccount?
-        var selectedAccountSnapshot: TokenAccountUsageSnapshot?
+        var selected: (account: ProviderTokenAccount, outcome: ProviderFetchOutcome, row: TokenAccountUsageSnapshot?)?
         var sawAnyNonCancellationOutcome = false
 
         let results = await self.fetchTokenAccountOutcomes(
@@ -507,8 +504,9 @@ extension UsageStore {
             guard let account = self.uniqueTokenAccount(provider: provider, accountID: result.account.id)
             else { continue }
             let outcome = result.outcome
+            let prior = priorByAccountID[account.id]
             let isCancellation: Bool = if case let .failure(error) = outcome.result {
-                Self.shouldSuppressProviderCancellation(error, priorSnapshot: priorByAccountID[account.id]?.snapshot)
+                Self.shouldSuppressProviderCancellation(error, priorSnapshot: prior?.snapshot)
             } else {
                 false
             }
@@ -519,7 +517,7 @@ extension UsageStore {
                 outcome,
                 provider: provider,
                 account: account,
-                priorSnapshot: priorByAccountID[account.id])
+                priorSnapshot: prior)
             if let resolved {
                 snapshots.append(resolved)
             }
@@ -527,9 +525,7 @@ extension UsageStore {
                 historySamples.append((account: account, snapshot: usage))
             }
             if account.id == selectedAccount.id {
-                selectedOutcome = outcome
-                resolvedSelectedAccount = account
-                selectedAccountSnapshot = resolved
+                selected = (account, outcome, resolved)
             }
         }
 
@@ -548,13 +544,13 @@ extension UsageStore {
             selectedAccountID: selectedAccount.id,
             generation: generation)
 
-        if let selectedOutcome, let resolvedSelectedAccount {
+        if let selected {
             await self.applySelectedOutcome(
-                selectedOutcome,
+                selected.outcome,
                 provider: provider,
-                account: resolvedSelectedAccount,
-                fallbackSnapshot: selectedAccountSnapshot?.snapshot,
-                fallbackAccountSnapshot: selectedAccountSnapshot,
+                account: selected.account,
+                fallbackSnapshot: selected.row?.snapshot,
+                fallbackAccountSnapshot: selected.row,
                 generation: generation)
         }
 
@@ -587,20 +583,14 @@ extension UsageStore {
         return scoped
     }
 
-    func limitedTokenAccounts(
-        _ accounts: [ProviderTokenAccount],
-        selected: ProviderTokenAccount?) -> [ProviderTokenAccount]
-    {
+    func limitedTokenAccounts<Account: Identifiable>(_ accounts: [Account], selected: Account?) -> [Account] {
         let limit = Self.tokenAccountMenuSnapshotLimit
-        if accounts.count <= limit {
-            return accounts
+        guard accounts.count > limit else { return accounts }
+        var rows = Array(accounts.prefix(limit))
+        if let selected, !rows.contains(where: { $0.id == selected.id }) {
+            rows[limit - 1] = selected
         }
-        var limited = Array(accounts.prefix(limit))
-        if let selected, !limited.contains(where: { $0.id == selected.id }) {
-            limited.removeLast()
-            limited.append(selected)
-        }
-        return limited
+        return rows
     }
 
     func limitedCodexVisibleAccounts(
@@ -612,19 +602,8 @@ extension UsageStore {
             accounts,
             snapshots: snapshots,
             activeVisibleAccountID: activeVisibleAccountID)
-        let limit = Self.tokenAccountMenuSnapshotLimit
-        if accounts.count <= limit {
-            return accounts
-        }
-        var limited = Array(accounts.prefix(limit))
-        if let activeVisibleAccountID,
-           let active = accounts.first(where: { $0.id == activeVisibleAccountID }),
-           !limited.contains(where: { $0.id == activeVisibleAccountID })
-        {
-            limited.removeLast()
-            limited.append(active)
-        }
-        return limited
+        let active = activeVisibleAccountID.flatMap { id in accounts.first { $0.id == id } }
+        return self.limitedTokenAccounts(accounts, selected: active)
     }
 
     private func fetchTokenAccountOutcomes(
@@ -636,16 +615,17 @@ extension UsageStore {
             self.providerSpecs[provider]?.descriptor
                 ?? ProviderDescriptorRegistry
                 .descriptor(for: provider)
-        let requests:
-            [(
-                index: Int,
-                account: ProviderTokenAccount,
-                context: ProviderFetchContext)] =
-            accounts.enumerated().map { index, account in
-                let override = TokenAccountOverride(provider: provider, account: account)
-                let context = self.makeFetchContext(provider: provider, override: override)
-                return (index, account, context)
-            }
+        typealias Request = (index: Int, account: ProviderTokenAccount, context: ProviderFetchContext)
+        let requests: [Request] = accounts.enumerated().map { index, account in
+            let override = TokenAccountOverride(provider: provider, account: account)
+            let context = self.makeFetchContext(provider: provider, override: override)
+            return (index, account, context)
+        }
+
+        @Sendable func fetch(_ request: Request) async -> TokenAccountFetchResult {
+            let outcome = await descriptor.fetchOutcome(context: request.context)
+            return TokenAccountFetchResult(index: request.index, account: request.account, outcome: outcome)
+        }
 
         if let delay = TokenAccountSupportCatalog.support(for: provider)?
             .minimumDelayBetweenAccountRefreshes
@@ -669,12 +649,8 @@ extension UsageStore {
                         return results
                     }
                 }
-                let outcome = await descriptor.fetchOutcome(context: request.context)
-                results.append(
-                    TokenAccountFetchResult(
-                        index: request.index,
-                        account: request.account,
-                        outcome: outcome))
+                let result = await fetch(request)
+                results.append(result)
             }
             return results
         }
@@ -684,13 +660,7 @@ extension UsageStore {
             returning: [TokenAccountFetchResult].self)
         { group in
             for request in requests {
-                group.addTask {
-                    let outcome = await descriptor.fetchOutcome(context: request.context)
-                    return TokenAccountFetchResult(
-                        index: request.index,
-                        account: request.account,
-                        outcome: outcome)
-                }
+                group.addTask { await fetch(request) }
             }
 
             var results: [TokenAccountFetchResult] = []

@@ -31,19 +31,7 @@ struct ShareStatsCurrencyPayload: Sendable, Equatable, Identifiable {
     let currencyCode: String
     let estimatedCost: Double?
     let coveredDayCount: Int
-    let isPartial: Bool
-
-    init(
-        currencyCode: String,
-        estimatedCost: Double?,
-        coveredDayCount: Int,
-        isPartial: Bool = false)
-    {
-        self.currencyCode = currencyCode
-        self.estimatedCost = estimatedCost
-        self.coveredDayCount = coveredDayCount
-        self.isPartial = isPartial
-    }
+    private(set) var isPartial = false
 
     var id: String {
         self.currencyCode
@@ -88,7 +76,7 @@ struct ShareStatsPayload: Sendable, Equatable {
     }
 
     var hasShareableData: Bool {
-        !self.providers.isEmpty && self.providers.contains { provider in
+        self.providers.contains { provider in
             provider.totalTokens != nil || provider.estimatedCost != nil
         }
     }
@@ -114,10 +102,6 @@ struct ShareStatsSubscriptionName: Sendable, Equatable {
         return Self(displayName: displayName)
     }
 
-    static func first(from snapshots: [UsageSnapshot?], provider: UsageProvider) -> Self? {
-        snapshots.lazy.compactMap { Self.from(snapshot: $0, provider: provider) }.first
-    }
-
     private static func matchesAccountIdentity(_ rawName: String, identity: ProviderIdentitySnapshot) -> Bool {
         let candidate = rawName.trimmingCharacters(in: .whitespacesAndNewlines)
         return [identity.accountEmail, identity.accountOrganization]
@@ -127,17 +111,17 @@ struct ShareStatsSubscriptionName: Sendable, Equatable {
 }
 
 enum ShareStatsSanitizer {
-    static func providerName(_ rawValue: String) -> String? {
-        guard !rawValue.contains("/"), !rawValue.contains("\\"), !rawValue.contains(":") else { return nil }
-        return self.safeLabel(rawValue, maximumLength: 72, maximumWords: 8, requireModelShape: false)
+    static func providerName(_ rawValue: String, for provider: ProviderInstanceID) -> String {
+        guard provider.firstPartyProvider == nil else { return rawValue }
+        guard !rawValue.contains("/"), !rawValue.contains("\\"), !rawValue.contains(":") else {
+            return provider.rawValue
+        }
+        return self.safeLabel(rawValue, maximumWords: 8) ?? provider.rawValue
     }
 
     static func modelName(_ rawValue: String) -> String? {
-        guard let value = self.safeLabel(
-            rawValue,
-            maximumLength: 72,
-            maximumWords: 3,
-            requireModelShape: true)
+        guard let value = self.safeLabel(rawValue, maximumWords: 3),
+              value.contains(where: { "-_/+.".contains($0) || $0.isNumber })
         else { return nil }
 
         let normalized = value.lowercased()
@@ -186,15 +170,10 @@ enum ShareStatsSanitizer {
         }?.label
     }
 
-    private static func safeLabel(
-        _ rawValue: String,
-        maximumLength: Int,
-        maximumWords: Int,
-        requireModelShape: Bool) -> String?
-    {
+    private static func safeLabel(_ rawValue: String, maximumWords: Int) -> String? {
         let value = rawValue.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !value.isEmpty,
-              value.count <= maximumLength,
+              value.count <= 72,
               !value.contains("@"),
               !value.contains(where: { $0.isNewline || $0.isASCII && $0.asciiValue.map { $0 < 0x20 } == true }),
               value.split(whereSeparator: { $0.isWhitespace }).count <= maximumWords,
@@ -209,10 +188,6 @@ enum ShareStatsSanitizer {
                   value.range(of: #"^[\p{L}\p{N}][\p{L}\p{N} ._+:/()\-]*$"#, options: .regularExpression) != nil
         else { return nil }
 
-        if requireModelShape {
-            let hasModelPunctuation = value.contains { "-_/+.".contains($0) }
-            guard hasModelPunctuation || value.contains(where: \Character.isNumber) else { return nil }
-        }
         return value
     }
 }
@@ -226,8 +201,7 @@ enum ShareStatsBuilder {
             group.providers.map { row in
                 ShareStatsProviderPayload(
                     provider: row.provider,
-                    providerName: row.provider.firstPartyProvider == nil
-                        ? ShareStatsSanitizer.providerName(row.displayName) ?? row.provider.rawValue : row.displayName,
+                    providerName: ShareStatsSanitizer.providerName(row.displayName, for: row.provider),
                     subscriptionName: subscriptionNames[row.id]?.displayName,
                     currencyCode: group.currencyCode,
                     totalTokens: row.totalTokens,
@@ -249,7 +223,6 @@ enum ShareStatsBuilder {
                 return []
             }
             return group.models.compactMap { row -> ShareStatsModelPayload? in
-                let estimatedCost = self.finiteCost(row.totalCost)
                 guard !incompleteProviders.contains(row.provider), row.incompleteRequestCount == 0,
                       let modelName = ShareStatsSanitizer.modelName(row.modelName),
                       row.totalTokens != nil
@@ -259,13 +232,11 @@ enum ShareStatsBuilder {
                 }
                 return ShareStatsModelPayload(
                     provider: row.provider,
-                    providerName: row.provider.firstPartyProvider == nil
-                        ? ShareStatsSanitizer.providerName(row.providerName) ?? row.provider.rawValue : row
-                        .providerName,
+                    providerName: ShareStatsSanitizer.providerName(row.providerName, for: row.provider),
                     modelName: modelName,
                     currencyCode: group.currencyCode,
                     totalTokens: row.totalTokens,
-                    estimatedCost: estimatedCost)
+                    estimatedCost: self.finiteCost(row.totalCost))
             }
         }
         let modelFamilies = Dictionary(grouping: sanitizedModels) { row in
@@ -347,36 +318,21 @@ enum ShareStatsBuilder {
 @MainActor
 enum ShareStatsPayloadFactory {
     static func make(model: SpendDashboardModel, store: UsageStore) -> ShareStatsPayload? {
-        ShareStatsBuilder.make(
-            model: model,
-            subscriptionNames: self.subscriptionNames(model: model, store: store))
-    }
-
-    private static func subscriptionNames(
-        model: SpendDashboardModel,
-        store: UsageStore) -> [String: ShareStatsSubscriptionName]
-    {
         var names: [String: ShareStatsSubscriptionName] = [:]
         for group in model.groups {
             for row in group.providers {
                 guard let nativeProvider = row.provider.firstPartyProvider else { continue }
-                let snapshots: [UsageSnapshot?] = if row.provider == .codex,
-                                                     row.id.hasPrefix("codex:")
-                {
-                    [
-                        store.codexAccountSnapshots.first {
-                            row.id == "codex:\($0.id)"
-                        }?.snapshot,
-                    ]
+                let snapshot: UsageSnapshot? = if row.provider == .codex, row.id.hasPrefix("codex:") {
+                    store.codexAccountSnapshots.first { row.id == "codex:\($0.id)" }?.snapshot
                 } else {
-                    [store.snapshot(for: row.provider)]
+                    store.snapshot(for: row.provider)
                 }
-                if let name = ShareStatsSubscriptionName.first(from: snapshots, provider: nativeProvider) {
+                if let name = ShareStatsSubscriptionName.from(snapshot: snapshot, provider: nativeProvider) {
                     names[row.id] = name
                 }
             }
         }
-        return names
+        return ShareStatsBuilder.make(model: model, subscriptionNames: names)
     }
 }
 
@@ -452,16 +408,13 @@ enum ShareStatsFormatting {
             return L("%@: %@ · coverage %@", currency.currencyCode, spend, coverage)
         })
         lines.append(contentsOf: payload.providers.map { provider in
-            var metrics: [String] = []
-            if let tokens = provider.totalTokens {
-                metrics.append(L("%@ tokens", self.compactCount(tokens)))
-            }
-            if let cost = provider.estimatedCost {
-                metrics.append(L("~%@ est", self.currency(cost, code: provider.currencyCode)))
-            } else {
+            var metrics = self.metrics(
+                tokens: provider.totalTokens,
+                cost: provider.estimatedCost,
+                code: provider.currencyCode)
+            if provider.estimatedCost == nil {
                 metrics.append(L("Spend unavailable"))
-            }
-            if provider.estimatedCost != nil, provider.coveredDayCount < payload.days {
+            } else if provider.coveredDayCount < payload.days {
                 metrics.append(self.coverageFraction(covered: provider.coveredDayCount, payload: payload))
             }
             let subscription = provider.subscriptionName.map { " · \($0)" } ?? ""
@@ -470,17 +423,21 @@ enum ShareStatsFormatting {
         if !payload.topModels.isEmpty {
             lines.append(payload.hasPartialModels ? L("Top models (partial):") : L("Top models:"))
             lines.append(contentsOf: payload.topModels.prefix(5).map { model in
-                var metrics: [String] = []
-                if let tokens = model.totalTokens {
-                    metrics.append(L("%@ tokens", self.compactCount(tokens)))
-                }
-                if let cost = model.estimatedCost {
-                    metrics.append(L("~%@ est", self.currency(cost, code: model.currencyCode)))
-                }
+                let metrics = self.metrics(
+                    tokens: model.totalTokens,
+                    cost: model.estimatedCost,
+                    code: model.currencyCode)
                 return "\(model.modelName) (\(model.providerName)): \(metrics.joined(separator: " · "))"
             })
         }
         lines.append(L("Generated locally by CodexBar · Data through %@", self.dataThrough(payload)))
         return lines.joined(separator: "\n")
+    }
+
+    private static func metrics(tokens: Int?, cost: Double?, code: String) -> [String] {
+        var metrics: [String] = []
+        if let tokens { metrics.append(L("%@ tokens", self.compactCount(tokens))) }
+        if let cost { metrics.append(L("~%@ est", self.currency(cost, code: code))) }
+        return metrics
     }
 }

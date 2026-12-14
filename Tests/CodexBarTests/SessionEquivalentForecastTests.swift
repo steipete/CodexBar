@@ -33,6 +33,33 @@ struct SessionEquivalentForecastTests {
     }
 
     @Test
+    func `tied captures use the lowest starting and highest ending usage after filtering invalid values`() throws {
+        let base = Self.weeklyReset.addingTimeInterval(-24 * 3600)
+        var sessions: [PlanUtilizationHistoryEntry] = []
+        var weekly: [PlanUtilizationHistoryEntry] = []
+        for index in 0..<3 {
+            let start = base.addingTimeInterval(Double(index) * 6 * 3600)
+            let end = start.addingTimeInterval(5 * 3600)
+            for value in [20.0, .nan, 0] {
+                sessions.append(planEntry(at: start, usedPercent: value, resetsAt: end))
+            }
+            for value in [100.0, .nan, 80] {
+                sessions.append(planEntry(at: end, usedPercent: value, resetsAt: end))
+            }
+            weekly.append(planEntry(at: start, usedPercent: Double(index) * 10, resetsAt: Self.weeklyReset))
+            weekly.append(planEntry(at: end, usedPercent: Double(index + 1) * 10, resetsAt: Self.weeklyReset))
+        }
+        let estimate = try #require(SessionEquivalentBurnEstimator.estimate(
+            histories: [
+                planSeries(name: .session, windowMinutes: 300, entries: sessions),
+                planSeries(name: .weekly, windowMinutes: 10080, entries: weekly),
+            ],
+            currentSessionResetsAt: nil,
+            now: Self.weeklyReset))
+        #expect(estimate.medianWeeklyPercentPerWindow == 10)
+    }
+
+    @Test
     func `rejects partial sessions whose weekly burn cannot be aligned`() {
         let fixture = Self.historyFixture(samples: [
             (sessionUsedPercent: 20, weeklyBurnPercent: 2),
@@ -271,7 +298,6 @@ struct SessionEquivalentForecastTests {
         let detail = UsagePaceText.sessionEquivalentDetail(forecast: SessionEquivalentForecast(
             estimatedWindowsToExhaustWeekly: 0.3,
             windowsUntilReset: 1,
-            availableWindowsUntilReset: 1.8,
             sampleCount: 7,
             weeklyResetsAt: Self.weeklyReset,
             weeklyUsedPercent: 95))
@@ -527,7 +553,7 @@ struct SessionEquivalentForecastTests {
             sessionWindow: session,
             weeklyWindow: weekly,
             now: now) != nil)
-        #expect(store._sessionEquivalentHistoryScanCountForTesting == 1)
+        #expect(store.sessionEquivalentHistoryScanCount == 1)
 
         store.planUtilizationHistoryRevision = 2
         #expect(store.sessionEquivalentForecast(
@@ -535,7 +561,7 @@ struct SessionEquivalentForecastTests {
             sessionWindow: session,
             weeklyWindow: weekly,
             now: now) != nil)
-        #expect(store._sessionEquivalentHistoryScanCountForTesting == 2)
+        #expect(store.sessionEquivalentHistoryScanCount == 2)
     }
 
     @MainActor
@@ -745,6 +771,15 @@ extension SessionEquivalentForecastTests {
     @Test
     func `generic pair identity parser rejects overflowing component lengths`() {
         #expect(UsageStore.sessionEquivalentPairComponents(from: "\(Int.max)#x1#y") == nil)
+    }
+
+    @Test
+    func `pair lengths count UTF8 bytes and require exactly two complete components`() {
+        let pair = UsageStore.sessionEquivalentPairComponents(from: "2#é3#x#y")
+        #expect(pair?.session == "é")
+        #expect(pair?.weekly == "x#y")
+        #expect(UsageStore.sessionEquivalentPairComponents(from: "1#é3#x#y") == nil)
+        #expect(UsageStore.sessionEquivalentPairComponents(from: "2#é3#x#y!") == nil)
     }
 
     @MainActor
