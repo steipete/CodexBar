@@ -14,8 +14,7 @@ public enum AiAndProviderDescriptor {
         noDataMessage: "ai& spend is summed from the request logs API.",
         environmentKey: "AIAND_API_KEY",
         presentation: ProviderUsagePresentation(costPresenter: { snapshot in
-            let style: ProviderCostMenuCardStyle = (snapshot.providerCost?.limit ?? 1) <= 0 ? .apiSpend : .generic
-            return ProviderCostPresentation(menuCardStyle: style)
+            .init(menuCardStyle: (snapshot.providerCost?.limit ?? 1) <= 0 ? .apiSpend : .generic)
         }),
         aliases: ["ai&", "ai-and"],
         validateContext: { context in
@@ -33,10 +32,4 @@ public enum AiAndProviderDescriptor {
             action: ("aiand-open-console", "Open ai& Console", "https://console.aiand.com")),
         showsAPIDetail: true,
         availability: .configuredKey)
-
-    static func scriptStrategy(
-        transport: any ProviderHTTPTransport = ProviderHTTPClient.shared) -> ScriptFetchStrategy
-    {
-        self.spec.makeStrategy(transport: transport)
-    }
 }

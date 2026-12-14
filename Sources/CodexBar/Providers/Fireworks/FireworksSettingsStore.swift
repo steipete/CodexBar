@@ -8,22 +8,11 @@ extension SettingsStore {
     }
 
     var fireworksAccountSlug: String {
-        get { self.configSnapshot.providerConfig(for: .fireworks)?.sanitizedAccountSlug ?? "" }
+        get { self.providerConfig(for: .fireworks)?.sanitizedAccountSlug ?? "" }
         set {
             self.updateProviderConfig(provider: .fireworks) { entry in
                 entry.accountSlug = self.normalizedConfigValue(newValue)
             }
         }
-    }
-
-    var hasFireworksCredentials: Bool {
-        guard let config = self.configSnapshot.providerConfig(for: .fireworks) else { return false }
-        return config.sanitizedAPIKey != nil
-    }
-}
-
-extension SettingsStore {
-    func fireworksSettingsSnapshot() -> ProviderSettingsSnapshot.FireworksProviderSettings {
-        ProviderSettingsSnapshot.FireworksProviderSettings(accountSlug: self.fireworksAccountSlug)
     }
 }
