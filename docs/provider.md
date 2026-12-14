@@ -52,7 +52,9 @@ Plugin permission errors retain recovery advice for each blocked browser. A decr
 denial only for that same browser; Safari points to Full Disk Access while Chromium profile denials point to
 Files & Folders. A working session from another browser still wins over these permission errors.
 Safari needs filesystem access (potentially Full Disk Access), while Firefox and Zen read unencrypted cookie stores;
-none of those browsers needs a Safe Storage Keychain grant. A denied or unavailable store remains skippable.
+none of those browsers needs a Safe Storage Keychain grant. Firefox and Zen detection checks visible folders
+under `Profiles/` for `cookies.sqlite`, including custom profile names, without opening the database.
+A denied or unavailable store remains skippable.
 Restrict a provider to a browser subset only with a documented technical reason next to the code. WorkBuddy retains
 Chrome because its sessions bind to the Chrome User-Agent supplied by the host; Devin reads Chromium local storage
 rather than cookies. Preserve explicit browser/profile pickers and full-catalog preferred orderings.
