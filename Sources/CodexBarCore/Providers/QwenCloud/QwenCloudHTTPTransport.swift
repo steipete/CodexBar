@@ -7,7 +7,7 @@ import FoundationNetworking
 ///
 /// Redirect behavior stays provider-local: the shared provider client blocks
 /// cross-origin redirects, while Qwen may follow credential-free login navigation.
-struct QwenCloudHTTPTransport: ProviderHTTPTransport, @unchecked Sendable {
+struct QwenCloudHTTPTransport: ProviderHTTPTransport {
     private static let sharedSession: URLSession = {
         let configuration = ProviderHTTPClient.defaultConfiguration()
         configuration.httpCookieStorage = nil
@@ -16,20 +16,14 @@ struct QwenCloudHTTPTransport: ProviderHTTPTransport, @unchecked Sendable {
         return URLSession(configuration: configuration)
     }()
 
-    private let session: URLSession
-    private let routing: OneConsoleCookieRouting
-
-    init(session: URLSession? = nil, routing: OneConsoleCookieRouting) {
-        self.session = session ?? Self.sharedSession
-        self.routing = routing
-    }
+    let routing: OneConsoleCookieRouting
 
     func data(for request: URLRequest) async throws -> (Data, URLResponse) {
         let delegate = RedirectDelegate(routing: self.routing)
-        return try await self.session.proxyData(for: request, delegate: delegate)
+        return try await Self.sharedSession.proxyData(for: request, delegate: delegate)
     }
 
-    private final class RedirectDelegate: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
+    private final class RedirectDelegate: NSObject, URLSessionTaskDelegate {
         private let routing: OneConsoleCookieRouting
 
         init(routing: OneConsoleCookieRouting) {

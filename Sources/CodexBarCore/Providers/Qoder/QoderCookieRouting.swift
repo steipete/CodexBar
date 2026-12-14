@@ -5,124 +5,82 @@ public enum QoderWebSite: CaseIterable, Sendable {
     case china
 
     public var dashboardURL: URL {
-        switch self {
-        case .international:
-            URL(string: "https://qoder.com/account/usage")!
-        case .china:
-            URL(string: "https://qoder.com.cn/account/usage")!
-        }
+        URL(string: "\(self.webOrigin)/account/usage")!
     }
 
     var webOrigin: String {
         switch self {
-        case .international:
-            "https://qoder.com"
-        case .china:
-            "https://qoder.com.cn"
+        case .international: "https://qoder.com"
+        case .china: "https://qoder.com.cn"
         }
     }
 }
 
 enum QoderCookieRouting {
-    static func site(forManualCookieHeader rawHeader: String?) -> QoderWebSite? {
-        guard case let .site(site) = self.manualCookieRoute(rawHeader) else { return nil }
-        return site
-    }
-
+    /// Only unrecognized input may fall through to the next capture format.
     private enum ManualCookieRoute {
         case site(QoderWebSite)
         case invalid
     }
 
-    private enum CurlHeaderHostInspection {
-        case ignored
-        case site(QoderWebSite)
-        case invalid
-    }
-
-    private static func manualCookieRoute(_ rawHeader: String?) -> ManualCookieRoute {
-        guard let rawHeader else { return .site(.international) }
-        if let curlRoute = self.curlRequestRoute(rawHeader) {
-            return curlRoute
+    static func site(forManualCookieHeader rawHeader: String?) -> QoderWebSite? {
+        guard let rawHeader else { return .international }
+        if let route = self.curlRequestRoute(rawHeader) ?? self.httpRequestRoute(rawHeader) {
+            guard case let .site(site) = route else { return nil }
+            return site
         }
-        if let httpRoute = self.httpRequestRoute(rawHeader) {
-            return httpRoute
-        }
-        return self.plainCookieRoute(rawHeader)
-    }
 
-    private static func plainCookieRoute(_ rawHeader: String) -> ManualCookieRoute {
         var routedSite: QoderWebSite?
         for part in rawHeader.split(separator: ";") {
             let pieces = part.split(separator: "=", maxSplits: 1)
-            guard pieces.count == 2 else { continue }
-            let name = pieces[0].trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-            guard name == "domain" else { continue }
+            guard pieces.count == 2,
+                  pieces[0].trimmingCharacters(in: .whitespacesAndNewlines).lowercased() == "domain"
+            else { continue }
             let value = pieces[1]
                 .trimmingCharacters(in: .whitespacesAndNewlines)
                 .trimmingCharacters(in: CharacterSet(charactersIn: "\"'"))
-            guard let site = self.site(forHost: value) else {
-                return .invalid
-            }
-            if let routedSite, routedSite != site {
-                return .invalid
-            }
+            guard let site = self.site(forHost: value), routedSite == nil || routedSite == site else { return nil }
             routedSite = site
         }
-        return .site(routedSite ?? .international)
+        return routedSite ?? .international
     }
 
     private static func httpRequestRoute(_ rawHeader: String) -> ManualCookieRoute? {
-        let supportedMethods = ["get", "post", "put", "patch", "delete", "head", "options"]
-        let unsupportedKnownMethods = ["trace", "connect"]
+        let lines = rawHeader.split(whereSeparator: \.isNewline)
         var requestSite: QoderWebSite?
         var sawRequestLine = false
-
-        for line in rawHeader.split(whereSeparator: \.isNewline) {
+        for line in lines {
             let trimmed = line.trimmingCharacters(in: .whitespacesAndNewlines)
             let parts = trimmed.split(whereSeparator: { $0 == " " || $0 == "\t" })
-            guard parts.count >= 2 else {
-                continue
-            }
-            let method = String(parts[0]).lowercased()
-            let isHTTPVersionedLine = parts.count >= 3 && parts[2].lowercased().hasPrefix("http/")
-            if unsupportedKnownMethods.contains(method) ||
-                (isHTTPVersionedLine && self.isHTTPRequestMethodToken(String(parts[0])))
-            {
-                guard supportedMethods.contains(method) else { return .invalid }
-            } else if !supportedMethods.contains(method) {
+            guard parts.count >= 2 else { continue }
+
+            let method = parts[0].lowercased()
+            guard ["get", "post", "put", "patch", "delete", "head", "options"].contains(method) else {
+                if method == "trace" || method == "connect" { return .invalid }
+                if parts.count >= 3, parts[2].lowercased().hasPrefix("http/"),
+                   parts[0].allSatisfy({ $0.isASCII && $0.isLetter }) { return .invalid }
                 continue
             }
 
             guard !sawRequestLine else { return .invalid }
             sawRequestLine = true
-
-            let target = String(parts[1])
-            if target.hasPrefix("/") {
-                requestSite = nil
-            } else if let site = self.site(forURLText: target) {
+            if !parts[1].hasPrefix("/") {
+                guard let site = self.site(forURLText: String(parts[1])) else { return .invalid }
                 requestSite = site
-            } else {
-                return .invalid
             }
         }
 
         guard sawRequestLine else { return nil }
-        let hostHeaderSites = self.hostHeaderSites(rawHeader)
-        guard hostHeaderSites.allSatisfy({ $0 != nil }) else { return .invalid }
-        let concreteHostSites = hostHeaderSites.compactMap(\.self)
-        guard concreteHostSites.dropFirst().allSatisfy({ $0 == concreteHostSites.first }) else {
-            return .invalid
+        for line in lines {
+            let pieces = line.split(separator: ":", maxSplits: 1)
+            guard pieces.count == 2,
+                  pieces[0].trimmingCharacters(in: .whitespacesAndNewlines).lowercased() == "host"
+            else { continue }
+            guard let site = self.site(forHost: String(pieces[1])),
+                  requestSite == nil || requestSite == site else { return .invalid }
+            requestSite = site
         }
-
-        if let requestSite {
-            if let hostSite = concreteHostSites.first, hostSite != requestSite {
-                return .invalid
-            }
-            return .site(requestSite)
-        }
-        guard let hostSite = concreteHostSites.first else { return .invalid }
-        return .site(hostSite)
+        return requestSite.map(ManualCookieRoute.site) ?? .invalid
     }
 
     private static func curlRequestRoute(_ rawHeader: String) -> ManualCookieRoute? {
@@ -131,55 +89,82 @@ enum QoderCookieRouting {
         }
 
         let tokens = self.shellTokens(preprocessedHeader)
-        guard let curlIndex = self.curlCommandIndex(tokens) else {
-            if tokens.contains(where: self.isCurlExecutableToken) {
-                return .invalid
-            }
-            return nil
-        }
-        guard tokens.allSatisfy(self.isCurlTokenTextSafe) else { return .invalid }
-
-        guard let explicitTargets = self.explicitCurlURLTargets(tokens, after: curlIndex),
-              let urlTargets = self.urlTokenTargets(tokens, after: curlIndex)
-        else {
-            return .invalid
+        let command = tokens.drop(while: self.isShellAssignment)
+        guard let executable = command.first, self.isCurlExecutableToken(executable) else {
+            return tokens.contains(where: self.isCurlExecutableToken) ? .invalid : nil
         }
 
-        let targetIndices = Set(explicitTargets.map(\.index)).union(urlTargets.map(\.index))
-        guard targetIndices.count == 1,
-              let targetIndex = targetIndices.first
-        else {
+        let arguments = command.dropFirst()
+        guard let site = self.curlTarget(arguments), self.curlHeadersMatch(arguments, site: site) else {
             return .invalid
         }
-        let trustedIndex = tokens.index(after: curlIndex)
-
-        let targetSite: QoderWebSite
-        if let explicitTarget = explicitTargets.first(where: { $0.index == targetIndex }) {
-            targetSite = explicitTarget.site
-        } else if targetIndex == trustedIndex,
-                  let trustedTarget = urlTargets.first(where: { $0.index == trustedIndex })
-        {
-            targetSite = trustedTarget.site
-        } else {
-            return .invalid
-        }
-
-        guard let headerSites = self.curlHeaderHostSites(tokens, after: curlIndex),
-              headerSites.allSatisfy({ $0 == targetSite })
-        else {
-            return .invalid
-        }
-        return .site(targetSite)
+        return .site(site)
     }
 
-    private static func curlCommandIndex(_ tokens: [String]) -> Array<String>.Index? {
-        var index = tokens.startIndex
-        while index < tokens.endIndex, self.isShellAssignment(tokens[index]) {
-            index = tokens.index(after: index)
+    /// Accept one URL, either immediately after curl or explicitly supplied with --url.
+    /// Inspect all tokens, including option values, for ambiguous additional targets.
+    private static func curlTarget(_ arguments: ArraySlice<String>) -> QoderWebSite? {
+        var target: QoderWebSite?
+        var tokens = arguments.indices.makeIterator()
+        while let index = tokens.next() {
+            let token = arguments[index]
+            let option = token.lowercased()
+            let site: QoderWebSite?
+            if option == "--url" {
+                guard let value = tokens.next() else { return nil }
+                site = self.site(forURLText: arguments[value])
+            } else if option.hasPrefix("--url=") {
+                site = self.site(forURLText: String(token.dropFirst("--url=".count)))
+            } else if let host = self.host(forURLText: token) {
+                guard index == arguments.startIndex else { return nil }
+                site = self.site(forHost: host)
+            } else {
+                continue
+            }
+            guard target == nil, let site else { return nil }
+            target = site
         }
-        guard index < tokens.endIndex else { return nil }
-        guard self.isCurlExecutableToken(tokens[index]) else { return nil }
-        return index
+        return target
+    }
+
+    private static func curlHeadersMatch(_ arguments: ArraySlice<String>, site: QoderWebSite) -> Bool {
+        var tokens = arguments.makeIterator()
+        while let token = tokens.next() {
+            let option = token.lowercased()
+            let header: String?
+            if option == "--config" || option.hasPrefix("--config=") ||
+                option.hasPrefix("--expand-") || option == "--location-trusted"
+            {
+                return false
+            } else if option == "--header" {
+                header = tokens.next()
+            } else if option.hasPrefix("--header=") {
+                header = String(token.dropFirst("--header=".count))
+            } else if token.hasPrefix("-"), !token.hasPrefix("--") {
+                let flags = token.dropFirst()
+                guard !flags.contains("K") else { return false }
+                guard let index = flags.firstIndex(of: "H") else { continue }
+                guard flags[..<index].allSatisfy({ "fsSL".contains($0) }) else { return false }
+                let attached = flags[flags.index(after: index)...]
+                header = attached.isEmpty ? tokens.next() : String(attached)
+            } else {
+                continue
+            }
+            guard let header, self.curlHeaderMatches(header, site: site) else { return false }
+        }
+        return true
+    }
+
+    private static func curlHeaderMatches(_ header: String, site: QoderWebSite) -> Bool {
+        let trimmed = header.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, !trimmed.hasPrefix("@") else { return false }
+        let pieces = trimmed.split(separator: ":", maxSplits: 1, omittingEmptySubsequences: false)
+        guard pieces.count == 2 else {
+            let name = trimmed.lowercased()
+            return name != "host" && !name.hasPrefix("host ") && !name.hasPrefix("host\t") && !name.hasPrefix("host;")
+        }
+        let name = pieces[0].trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        return name != "host" || self.site(forHost: String(pieces[1])) == site
     }
 
     private static func isCurlExecutableToken(_ token: String) -> Bool {
@@ -201,8 +186,8 @@ enum QoderCookieRouting {
     }
 
     private static func isShellAssignment(_ token: String) -> Bool {
-        guard !token.contains(";") else { return false }
-        guard let equals = token.firstIndex(of: "="),
+        guard !token.contains(";"),
+              let equals = token.firstIndex(of: "="),
               equals != token.startIndex
         else {
             return false
@@ -218,189 +203,11 @@ enum QoderCookieRouting {
         }
     }
 
-    private static func isHTTPRequestMethodToken(_ token: String) -> Bool {
-        guard !token.isEmpty else { return false }
-        return token.allSatisfy { character in
-            character.isASCII && character.isLetter
-        }
-    }
-
-    private static func explicitCurlURLTargets(
-        _ tokens: [String],
-        after curlIndex: Array<String>.Index) -> [(index: Array<String>.Index, site: QoderWebSite)]?
-    {
-        var targets: [(index: Array<String>.Index, site: QoderWebSite)] = []
-        var index = tokens.index(after: curlIndex)
-        while index < tokens.endIndex {
-            let token = tokens[index]
-            let lowercased = token.lowercased()
-            if lowercased == "--url" {
-                let valueIndex = tokens.index(after: index)
-                guard valueIndex < tokens.endIndex,
-                      let site = self.site(forURLText: tokens[valueIndex])
-                else {
-                    return nil
-                }
-                targets.append((valueIndex, site))
-                index = tokens.index(after: valueIndex)
-                continue
-            }
-            if lowercased.hasPrefix("--url=") {
-                guard let site = self.site(forURLText: String(token.dropFirst("--url=".count))) else {
-                    return nil
-                }
-                targets.append((index, site))
-            }
-            index = tokens.index(after: index)
-        }
-        return targets
-    }
-
-    private static func urlTokenTargets(
-        _ tokens: [String],
-        after curlIndex: Array<String>.Index) -> [(index: Array<String>.Index, site: QoderWebSite)]?
-    {
-        var targets: [(index: Array<String>.Index, site: QoderWebSite)] = []
-        var index = tokens.index(after: curlIndex)
-        while index < tokens.endIndex {
-            if let site = self.site(forURLText: tokens[index]) {
-                targets.append((index, site))
-            } else if self.host(forURLText: tokens[index]) != nil {
-                return nil
-            }
-            index = tokens.index(after: index)
-        }
-        return targets
-    }
-
-    private static func curlHeaderHostSites(
-        _ tokens: [String],
-        after curlIndex: Array<String>.Index) -> [QoderWebSite]?
-    {
-        var sites: [QoderWebSite] = []
-        var index = tokens.index(after: curlIndex)
-        while index < tokens.endIndex {
-            let token = tokens[index]
-            let lowercased = token.lowercased()
-            let headerValue: String?
-            if lowercased == "--config" || lowercased.hasPrefix("--config=") ||
-                lowercased.hasPrefix("--expand-") ||
-                lowercased == "--location-trusted" ||
-                self.shortCurlOptions(token, contain: "K")
-            {
-                return nil
-            }
-            if lowercased == "--header" {
-                let valueIndex = tokens.index(after: index)
-                guard valueIndex < tokens.endIndex else { return nil }
-                headerValue = tokens[valueIndex]
-                index = tokens.index(after: valueIndex)
-            } else if lowercased.hasPrefix("--header=") {
-                headerValue = String(token.dropFirst("--header=".count))
-                index = tokens.index(after: index)
-            } else if let shortHeaderValue = self.shortCurlHeaderValue(token) {
-                switch shortHeaderValue {
-                case let .attached(value):
-                    headerValue = value
-                    index = tokens.index(after: index)
-                case .nextToken:
-                    let valueIndex = tokens.index(after: index)
-                    guard valueIndex < tokens.endIndex else { return nil }
-                    headerValue = tokens[valueIndex]
-                    index = tokens.index(after: valueIndex)
-                case .invalid:
-                    return nil
-                }
-            } else {
-                index = tokens.index(after: index)
-                continue
-            }
-
-            guard let headerValue else { continue }
-            switch self.inspectCurlHeaderHost(headerValue) {
-            case .ignored:
-                continue
-            case let .site(site):
-                sites.append(site)
-            case .invalid:
-                return nil
-            }
-        }
-        return sites
-    }
-
-    private enum ShortCurlHeaderValue {
-        case attached(String)
-        case nextToken
-        case invalid
-    }
-
-    private static func shortCurlOptions(_ token: String, contain option: Character) -> Bool {
-        guard token.hasPrefix("-"),
-              !token.hasPrefix("--")
-        else {
-            return false
-        }
-        return token.dropFirst().contains(option)
-    }
-
-    private static func shortCurlHeaderValue(_ token: String) -> ShortCurlHeaderValue? {
-        guard token.hasPrefix("-"),
-              !token.hasPrefix("--")
-        else {
-            return nil
-        }
-
-        let options = String(token.dropFirst())
-        guard let headerOption = options.firstIndex(of: "H") else {
-            return nil
-        }
-
-        let safeBundledFlags = Set("fsSL")
-        let bundledFlags = options[..<headerOption]
-        guard bundledFlags.allSatisfy({ safeBundledFlags.contains($0) }) else {
-            return .invalid
-        }
-
-        let attached = String(options[options.index(after: headerOption)...])
-        return attached.isEmpty ? .nextToken : .attached(attached)
-    }
-
-    private static func inspectCurlHeaderHost(_ headerValue: String) -> CurlHeaderHostInspection {
-        let trimmed = headerValue.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty,
-              !trimmed.hasPrefix("@")
-        else {
-            return .invalid
-        }
-
-        let pieces = trimmed.split(separator: ":", maxSplits: 1, omittingEmptySubsequences: false)
-        guard pieces.count == 2 else {
-            let lowercased = trimmed.lowercased()
-            if lowercased == "host" || lowercased.hasPrefix("host ") || lowercased.hasPrefix("host\t") ||
-                lowercased == "host;" || lowercased.hasPrefix("host;")
-            {
-                return .invalid
-            }
-            return .ignored
-        }
-
-        let name = pieces[0].trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        guard name == "host" else { return .ignored }
-        guard let site = self.site(forHost: String(pieces[1])) else { return .invalid }
-        return .site(site)
-    }
-
-    private enum ShellQuote: Equatable {
-        case single
-        case double
-    }
-
     private static func preprocessedCurlShellText(_ text: String) -> String? {
         let scalars = Array(text.unicodeScalars)
         var output = String.UnicodeScalarView()
         var index = scalars.startIndex
-        var quote: ShellQuote?
+        var quote: UnicodeScalar?
 
         while index < scalars.endIndex {
             let scalar = scalars[index]
@@ -420,65 +227,35 @@ enum QoderCookieRouting {
                         }
                     }
                 }
-                if quote != .single,
+                if quote != "'",
                    nextIndex < scalars.endIndex,
-                   self.isSupportedEscapedShellLiteral(scalars[nextIndex])
+                   "'\"\\".unicodeScalars.contains(scalars[nextIndex])
                 {
                     output.append(scalar)
                     output.append(scalars[nextIndex])
                     index = scalars.index(after: nextIndex)
                     continue
                 }
-                if quote == .double {
+                if quote == "\"" {
                     return nil
                 }
             }
 
-            guard self.isShellScalarTextSafe(scalar) else { return nil }
-
-            switch quote {
-            case .single:
-                if scalar == "'" {
-                    quote = nil
-                }
-            case .double:
-                if scalar == "\"" {
-                    quote = nil
-                } else if scalar == "`" || self.isUnsupportedShellDollarExpansion(in: scalars, at: index) {
-                    return nil
-                }
-            case nil:
-                if self.isUnsupportedShellControlOperator(scalar) {
-                    return nil
-                } else if scalar == "'" {
-                    quote = .single
-                } else if scalar == "\"" {
-                    quote = .double
-                } else if scalar == "`" ||
-                    self.isUnsupportedShellDollarExpansion(in: scalars, at: index) ||
-                    self.isProcessSubstitution(in: scalars, at: index)
-                {
-                    return nil
-                }
+            guard scalar.value >= 0x20, scalar.value != 0x7F else { return nil }
+            if quote == scalar {
+                quote = nil
+            } else if quote == nil, scalar == "'" || scalar == "\"" {
+                quote = scalar
+            } else if quote == nil, ";|&<>".unicodeScalars.contains(scalar) {
+                return nil
+            } else if quote != "'", scalar == "`" || self.isUnsupportedShellDollarExpansion(in: scalars, at: index) {
+                return nil
             }
 
             output.append(scalar)
             index = nextIndex
         }
-
         return quote == nil ? String(output) : nil
-    }
-
-    private static func isUnsupportedShellControlOperator(_ scalar: UnicodeScalar) -> Bool {
-        ";|&<>".unicodeScalars.contains(scalar)
-    }
-
-    private static func isSupportedEscapedShellLiteral(_ scalar: UnicodeScalar) -> Bool {
-        scalar == "'" || scalar == "\"" || scalar == "\\"
-    }
-
-    private static func isShellScalarTextSafe(_ scalar: UnicodeScalar) -> Bool {
-        scalar.value >= 0x20 && scalar.value != 0x7F
     }
 
     private static func isUnsupportedShellDollarExpansion(in scalars: [UnicodeScalar], at index: Int) -> Bool {
@@ -494,30 +271,6 @@ enum QoderCookieRouting {
             return true
         }
         return "*@#?$!-".unicodeScalars.contains(next)
-    }
-
-    private static func isProcessSubstitution(in scalars: [UnicodeScalar], at index: Int) -> Bool {
-        guard scalars[index] == "<" || scalars[index] == ">" else { return false }
-        let nextIndex = scalars.index(after: index)
-        return nextIndex < scalars.endIndex && scalars[nextIndex] == "("
-    }
-
-    private static func isCurlTokenTextSafe(_ token: String) -> Bool {
-        token.unicodeScalars.allSatisfy { scalar in
-            scalar.value >= 0x20 && scalar.value != 0x7F
-        }
-    }
-
-    private static func hostHeaderSites(_ rawHeader: String) -> [QoderWebSite?] {
-        var sites: [QoderWebSite?] = []
-        for line in rawHeader.split(whereSeparator: \.isNewline) {
-            let pieces = line.split(separator: ":", maxSplits: 1)
-            guard pieces.count == 2 else { continue }
-            let name = pieces[0].trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-            guard name == "host" else { continue }
-            sites.append(self.site(forHost: String(pieces[1])))
-        }
-        return sites
     }
 
     private static func host(forURLText text: String) -> String? {
@@ -611,12 +364,6 @@ enum QoderCookieRouting {
     }
 
     static func site(for sourceLabel: String) -> QoderWebSite {
-        if sourceLabel == "qoder.com.cn" || sourceLabel.hasSuffix(" / qoder.com.cn") {
-            return .china
-        }
-        if sourceLabel == "qoder.com" || sourceLabel.hasSuffix(" / qoder.com") {
-            return .international
-        }
-        return .international
+        sourceLabel == "qoder.com.cn" || sourceLabel.hasSuffix(" / qoder.com.cn") ? .china : .international
     }
 }

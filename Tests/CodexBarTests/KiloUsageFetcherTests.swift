@@ -18,7 +18,8 @@ struct KiloUsageFetcherTests {
     @Test
     func `batch URL uses authenticated TRPC batch format`() throws {
         let baseURL = try #require(URL(string: "https://kilo.example/trpc"))
-        let url = try KiloUsageFetcher._buildBatchURLForTesting(baseURL: baseURL)
+        let request = try KiloUsageFetcher.makeRequest(baseURL: baseURL, apiKey: "test-token", scope: .personal)
+        let url = try #require(request.url)
 
         #expect(url.path.contains("user.getCreditBlocks,kiloPass.getState,user.getAutoTopUpPaymentMethod"))
 
@@ -85,11 +86,16 @@ struct KiloUsageFetcherTests {
         ]
         """
 
-        let parsed = try KiloUsageFetcher._parseSnapshotForTesting(Data(json.utf8))
+        let parsed = try KiloUsageFetcher.parseSnapshot(Data(json.utf8))
         let snapshot = parsed.toUsageSnapshot()
 
         #expect(snapshot.primary?.usedPercent == 25)
         #expect(snapshot.identity?.providerID == .kilo)
+        #expect(snapshot.identity?.accountOrganization == nil)
+        #expect(parsed.toUsageSnapshot(scope: .personal).identity?.accountOrganization == "Personal")
+        let org = parsed.toUsageSnapshot(scope: .organization(id: "org_42", name: "Acme"))
+        #expect(org.identity?.accountOrganization == "Acme")
+        #expect(org.identity?.providerID == .kilo)
         #expect(snapshot.loginMethod(for: .kilo)?.contains("Kilo Pass Pro") == true)
         #expect(snapshot.loginMethod(for: .kilo)?.contains("Auto top-up") == true)
     }
@@ -141,7 +147,7 @@ struct KiloUsageFetcherTests {
         ]
         """
 
-        let parsed = try KiloUsageFetcher._parseSnapshotForTesting(Data(json.utf8))
+        let parsed = try KiloUsageFetcher.parseSnapshot(Data(json.utf8))
         let snapshot = parsed.toUsageSnapshot()
 
         #expect(snapshot.primary?.usedPercent == 0)
@@ -160,7 +166,7 @@ struct KiloUsageFetcherTests {
           { "result": { "data": { "enabled": false, "paymentMethod": null } } }
         ]
         """
-        let proTierSnapshot = try KiloUsageFetcher._parseSnapshotForTesting(Data(proTierJSON.utf8)).toUsageSnapshot()
+        let proTierSnapshot = try KiloUsageFetcher.parseSnapshot(Data(proTierJSON.utf8)).toUsageSnapshot()
         #expect(proTierSnapshot.loginMethod(for: .kilo) == "Pro · Auto top-up: off")
 
         let noTierJSON = """
@@ -173,7 +179,7 @@ struct KiloUsageFetcherTests {
           { "result": { "data": { "enabled": false, "paymentMethod": null } } }
         ]
         """
-        let noTierSnapshot = try KiloUsageFetcher._parseSnapshotForTesting(Data(noTierJSON.utf8)).toUsageSnapshot()
+        let noTierSnapshot = try KiloUsageFetcher.parseSnapshot(Data(noTierJSON.utf8)).toUsageSnapshot()
         #expect(noTierSnapshot.loginMethod(for: .kilo) == "Kilo Pass · Auto top-up: off")
     }
 
@@ -187,7 +193,7 @@ struct KiloUsageFetcherTests {
         ]
         """
 
-        let snapshot = try KiloUsageFetcher._parseSnapshotForTesting(Data(json.utf8)).toUsageSnapshot()
+        let snapshot = try KiloUsageFetcher.parseSnapshot(Data(json.utf8)).toUsageSnapshot()
         #expect(snapshot.loginMethod(for: .kilo) == "Auto top-up: $50")
     }
 
@@ -236,9 +242,33 @@ struct KiloUsageFetcherTests {
         ]
         """
 
-        let snapshot = try KiloUsageFetcher._parseSnapshotForTesting(Data(json.utf8)).toUsageSnapshot()
+        let snapshot = try KiloUsageFetcher.parseSnapshot(Data(json.utf8)).toUsageSnapshot()
         #expect(snapshot.secondary?.resetDescription == "$3.50 / $19.00 (+ $9.50 bonus)")
         #expect(snapshot.loginMethod(for: .kilo) == "Starter · Auto top-up: off")
+    }
+
+    @Test
+    func `credit blocks and pass amounts retain distinct key and unit precedence`() throws {
+        let json = """
+        [
+          {"result":{"data":{"creditsUsed":10,"total":50,"autoTopUpEnabled":true,
+            "blocks":[{"consumed":3,"creditsUsed":7,"remaining":8}]}}},
+          {"result":{"data":{"amount":90,"total_mUsd":30000000,"plan":{"name":" Pass ","limitCents":1250},
+            "remainingAmount":5,"bonusAmount_mUsd":500000,"renewAt":"1780560000000"}}},
+          {"result":{"data":{"status":"inactive","amountCents":225}}}
+        ]
+        """
+        let parsed = try KiloUsageFetcher.parseSnapshot(Data(json.utf8))
+        #expect(parsed.creditsUsed == 3)
+        #expect(parsed.creditsTotal == 50)
+        #expect(parsed.creditsRemaining == 8)
+        #expect(parsed.passUsed == 7.5)
+        #expect(parsed.passTotal == 12.5)
+        #expect(parsed.passRemaining == 5)
+        #expect(parsed.passBonus == 0.5)
+        #expect(parsed.passResetsAt == Date(timeIntervalSince1970: 1_780_560_000))
+        #expect(parsed.autoTopUpMethod == "$2.25")
+        #expect(parsed.toUsageSnapshot().loginMethod(for: .kilo) == "Pass · Auto top-up: off")
     }
 
     @Test
@@ -278,7 +308,7 @@ struct KiloUsageFetcherTests {
         ]
         """
 
-        let parsed = try KiloUsageFetcher._parseSnapshotForTesting(Data(json.utf8))
+        let parsed = try KiloUsageFetcher.parseSnapshot(Data(json.utf8))
         let snapshot = parsed.toUsageSnapshot()
 
         #expect(snapshot.primary == nil)
@@ -314,7 +344,7 @@ struct KiloUsageFetcherTests {
         }
         """
 
-        let parsed = try KiloUsageFetcher._parseSnapshotForTesting(Data(json.utf8))
+        let parsed = try KiloUsageFetcher.parseSnapshot(Data(json.utf8))
         let snapshot = parsed.toUsageSnapshot()
 
         #expect(snapshot.primary?.usedPercent == 10)
@@ -338,7 +368,7 @@ struct KiloUsageFetcherTests {
         ]
         """
 
-        let parsed = try KiloUsageFetcher._parseSnapshotForTesting(Data(json.utf8))
+        let parsed = try KiloUsageFetcher.parseSnapshot(Data(json.utf8))
         let snapshot = parsed.toUsageSnapshot()
 
         #expect(snapshot.primary?.usedPercent == 40)
@@ -381,7 +411,7 @@ struct KiloUsageFetcherTests {
         ]
         """
 
-        let parsed = try KiloUsageFetcher._parseSnapshotForTesting(Data(json.utf8))
+        let parsed = try KiloUsageFetcher.parseSnapshot(Data(json.utf8))
         let snapshot = parsed.toUsageSnapshot()
 
         #expect(snapshot.primary?.remainingPercent == 0)
@@ -423,7 +453,7 @@ struct KiloUsageFetcherTests {
         ]
         """
 
-        let parsed = try KiloUsageFetcher._parseSnapshotForTesting(Data(json.utf8))
+        let parsed = try KiloUsageFetcher.parseSnapshot(Data(json.utf8))
         let snapshot = parsed.toUsageSnapshot()
 
         #expect(snapshot.primary?.usedPercent == 100)
@@ -468,7 +498,7 @@ struct KiloUsageFetcherTests {
         ]
         """
 
-        let parsed = try KiloUsageFetcher._parseSnapshotForTesting(Data(json.utf8))
+        let parsed = try KiloUsageFetcher.parseSnapshot(Data(json.utf8))
         let snapshot = parsed.toUsageSnapshot()
 
         #expect(snapshot.primary?.usedPercent == 10)
@@ -503,7 +533,7 @@ struct KiloUsageFetcherTests {
         """
 
         #expect {
-            _ = try KiloUsageFetcher._parseSnapshotForTesting(Data(json.utf8))
+            _ = try KiloUsageFetcher.parseSnapshot(Data(json.utf8))
         } throws: { error in
             guard let kiloError = error as? KiloUsageError, case .unauthorized = kiloError else { return false }
             return true
@@ -528,7 +558,7 @@ struct KiloUsageFetcherTests {
         """
 
         #expect {
-            _ = try KiloUsageFetcher._parseSnapshotForTesting(Data(json.utf8))
+            _ = try KiloUsageFetcher.parseSnapshot(Data(json.utf8))
         } throws: { error in
             guard let kiloError = error as? KiloUsageError, case .unauthorized = kiloError else { return false }
             return true
@@ -538,7 +568,7 @@ struct KiloUsageFetcherTests {
     @Test
     func `parse snapshot maps invalid JSON to parse error`() {
         #expect {
-            _ = try KiloUsageFetcher._parseSnapshotForTesting(Data("not-json".utf8))
+            _ = try KiloUsageFetcher.parseSnapshot(Data("not-json".utf8))
         } throws: { error in
             guard let kiloError = error as? KiloUsageError, case .parseFailed = kiloError else { return false }
             return true
@@ -547,11 +577,11 @@ struct KiloUsageFetcherTests {
 
     @Test
     func `status error mapping covers auth and server failures`() {
-        #expect(KiloUsageFetcher._statusErrorForTesting(401) == .unauthorized)
-        #expect(KiloUsageFetcher._statusErrorForTesting(403) == .unauthorized)
-        #expect(KiloUsageFetcher._statusErrorForTesting(404) == .endpointNotFound)
+        #expect(KiloUsageFetcher.statusError(for: 401) == .unauthorized)
+        #expect(KiloUsageFetcher.statusError(for: 403) == .unauthorized)
+        #expect(KiloUsageFetcher.statusError(for: 404) == .endpointNotFound)
 
-        guard let serviceError = KiloUsageFetcher._statusErrorForTesting(503),
+        guard let serviceError = KiloUsageFetcher.statusError(for: 503),
               case let .serviceUnavailable(statusCode) = serviceError
         else {
             Issue.record("Expected service unavailable mapping")
@@ -691,7 +721,7 @@ struct KiloUsageFetcherTests {
     @Test
     func `request builder adds org header for organization scope`() throws {
         let baseURL = try #require(URL(string: "https://kilo.example/trpc"))
-        let request = try KiloUsageFetcher._buildRequestForTesting(
+        let request = try KiloUsageFetcher.makeRequest(
             baseURL: baseURL,
             apiKey: "test-token",
             scope: .organization(id: "org_42", name: "Acme"))
@@ -702,7 +732,7 @@ struct KiloUsageFetcherTests {
     @Test
     func `request builder omits org header for personal scope`() throws {
         let baseURL = try #require(URL(string: "https://kilo.example/trpc"))
-        let request = try KiloUsageFetcher._buildRequestForTesting(
+        let request = try KiloUsageFetcher.makeRequest(
             baseURL: baseURL,
             apiKey: "test-token",
             scope: .personal)
@@ -726,7 +756,7 @@ struct KiloUsageFetcherTests {
           }
         ]
         """#
-        let orgs = try KiloUsageFetcher._parseOrganizationsForTesting(Data(json.utf8))
+        let orgs = try KiloUsageFetcher.parseOrganizations(Data(json.utf8))
         #expect(orgs.count == 2)
         #expect(orgs[0].id == "org_1")
         #expect(orgs[0].name == "Alpha")
@@ -745,7 +775,7 @@ struct KiloUsageFetcherTests {
           ]
         }
         """#
-        let orgs = try KiloUsageFetcher._parseOrganizationsForTesting(Data(json.utf8))
+        let orgs = try KiloUsageFetcher.parseOrganizations(Data(json.utf8))
         #expect(orgs.count == 1)
         #expect(orgs[0].id == "org_42")
         #expect(orgs[0].role == nil)
@@ -756,7 +786,7 @@ struct KiloUsageFetcherTests {
         let json = #"""
         { "user": { "email": "x@y" }, "organizations": [] }
         """#
-        let orgs = try KiloUsageFetcher._parseOrganizationsForTesting(Data(json.utf8))
+        let orgs = try KiloUsageFetcher.parseOrganizations(Data(json.utf8))
         #expect(orgs.isEmpty)
     }
 

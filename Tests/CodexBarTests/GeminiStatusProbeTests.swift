@@ -3,6 +3,18 @@ import Foundation
 import Testing
 
 struct GeminiStatusProbeTests {
+    @Test
+    func `table keeps the first match per line and the first reset on a tie`() throws {
+        let text = """
+        GEMINI-test-pro │ - │ 12.5 % ( first ) gemini-test-flash 1 5% (ignored)
+        gemini-other-pro 3 12.5% (later)
+        """
+        let snapshot = try GeminiStatusProbe.parse(text: text)
+        #expect(snapshot.modelQuotas.map(\.modelId) == ["GEMINI-test-pro", "gemini-other-pro"])
+        #expect(snapshot.resetDescription == "first")
+        #expect(snapshot.toUsageSnapshot().primary?.resetDescription == "first")
+    }
+
     /// Sample /stats output from Gemini CLI (actual format with box-drawing chars)
     static let sampleStatsOutput = """
     │  Model Usage                            Reqs                  Usage left  │

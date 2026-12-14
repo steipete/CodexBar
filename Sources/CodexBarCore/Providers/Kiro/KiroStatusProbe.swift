@@ -15,22 +15,22 @@ public struct KiroUsageSnapshot: Sendable {
     public let displayPlanName: String
     public let accountEmail: String?
     public let authMethod: String?
-    public let creditsUsed: Double
-    public let creditsTotal: Double
-    public let creditsPercent: Double
+    public private(set) var creditsUsed: Double
+    public private(set) var creditsTotal: Double
+    public private(set) var creditsPercent: Double
     /// False when the CLI reports a plan but withholds its credit metrics.
-    public let hasUsageMetrics: Bool
+    public private(set) var hasUsageMetrics: Bool
     public let bonusCreditsUsed: Double?
     public let bonusCreditsTotal: Double?
     public let bonusExpiryDays: Int?
-    public let overagesStatus: String?
-    public let overageCreditsUsed: Double?
-    public let estimatedOverageCostUSD: Double?
+    public private(set) var overagesStatus: String?
+    public private(set) var overageCreditsUsed: Double?
+    public private(set) var estimatedOverageCostUSD: Double?
     public let manageURL: String?
     public let contextUsage: KiroContextUsageSnapshot?
     /// Plan and overage ceilings from `GetUsageLimits`, which the CLI report cannot express.
-    public let usageLimits: KiroUsageLimits?
-    public let resetsAt: Date?
+    public private(set) var usageLimits: KiroUsageLimits?
+    public private(set) var resetsAt: Date?
     public let updatedAt: Date
 
     public init(
@@ -78,31 +78,22 @@ public struct KiroUsageSnapshot: Sendable {
     /// Returns a copy carrying the API's plan/overage ceilings.
     func withUsageLimits(_ usageLimits: KiroUsageLimits?) -> Self {
         guard let usageLimits else { return self }
-        let hasPlanMetrics = !usageLimits.hasUnseparatedBonus && usageLimits.planLimit > 0
-        return Self(
-            planName: self.planName,
-            displayPlanName: self.displayPlanName,
-            accountEmail: self.accountEmail,
-            authMethod: self.authMethod,
-            creditsUsed: hasPlanMetrics ? usageLimits.planUsed : self.creditsUsed,
-            creditsTotal: hasPlanMetrics ? usageLimits.planLimit : self.creditsTotal,
-            creditsPercent: hasPlanMetrics ? (usageLimits.planUsed / usageLimits.planLimit) * 100.0 : self
-                .creditsPercent,
-            hasUsageMetrics: self.hasUsageMetrics || hasPlanMetrics,
-            bonusCreditsUsed: self.bonusCreditsUsed,
-            bonusCreditsTotal: self.bonusCreditsTotal,
-            bonusExpiryDays: self.bonusExpiryDays,
-            overagesStatus: usageLimits.overageEnabled == false
-                ? "Disabled"
-                : (usageLimits.overageEnabled == true ? self.overagesStatus ?? "Enabled" : self.overagesStatus),
-            overageCreditsUsed: usageLimits.overageUsed,
-            estimatedOverageCostUSD: usageLimits.overageCharges
-                ?? (usageLimits.currencyCode.uppercased() == "USD" ? self.estimatedOverageCostUSD : nil),
-            manageURL: self.manageURL,
-            contextUsage: self.contextUsage,
-            usageLimits: usageLimits,
-            resetsAt: usageLimits.resetsAt,
-            updatedAt: self.updatedAt)
+        var snapshot = self
+        snapshot.usageLimits = usageLimits
+        snapshot.resetsAt = usageLimits.resetsAt
+        if usageLimits.hasPlanMetrics {
+            snapshot.creditsUsed = usageLimits.planUsed
+            snapshot.creditsTotal = usageLimits.planLimit
+            snapshot.creditsPercent = (usageLimits.planUsed / usageLimits.planLimit) * 100
+            snapshot.hasUsageMetrics = true
+        }
+        if let enabled = usageLimits.overageEnabled {
+            snapshot.overagesStatus = enabled ? self.overagesStatus ?? "Enabled" : "Disabled"
+        }
+        snapshot.overageCreditsUsed = usageLimits.overageUsed
+        snapshot.estimatedOverageCostUSD = usageLimits.overageCharges
+            ?? (usageLimits.currencyCode.uppercased() == "USD" ? self.estimatedOverageCostUSD : nil)
+        return snapshot
     }
 
     private func bonusPresentation() -> (window: RateWindow?, rows: [ProviderDetailSection.Row]) {
@@ -238,16 +229,16 @@ public struct KiroUsageSnapshot: Sendable {
 
         // Overage is spendable headroom above the plan with its own ceiling, so it is a window of
         // its own rather than part of the plan gauge — `creditsUsed` already excludes it.
-        var extraRateWindows: [NamedRateWindow] = []
+        var extraRateWindows: [NamedRateWindow]?
         if let limits = self.usageLimits, let overageCap = limits.overageCap, overageCap > 0 {
-            extraRateWindows.append(NamedRateWindow(
+            extraRateWindows = [NamedRateWindow(
                 id: "kiro-overage",
                 title: "Overage",
                 window: RateWindow(
                     usedPercent: min(100, (limits.overageUsed / overageCap) * 100.0),
                     windowMinutes: nil,
                     resetsAt: limits.resetsAt,
-                    resetDescription: nil)))
+                    resetDescription: nil))]
         }
 
         let providerCost: ProviderCostSnapshot? = self.usageLimits.flatMap { limits in
@@ -265,8 +256,7 @@ public struct KiroUsageSnapshot: Sendable {
         return UsageSnapshot(
             primary: primary,
             secondary: bonus.window,
-            tertiary: nil,
-            extraRateWindows: extraRateWindows.isEmpty ? nil : extraRateWindows,
+            extraRateWindows: extraRateWindows,
             providerCost: providerCost,
             details: [.makeSection(title: "Usage", rows: detailRows)],
             updatedAt: self.updatedAt,
@@ -497,35 +487,14 @@ public struct KiroStatusProbe: Sendable {
 
     private final class KiroPipeActivityState: @unchecked Sendable {
         private let lock = NSLock()
-        private var lastActivity = ContinuousClock.now
-        private var receivedOutput = false
+        private var lastActivity: ContinuousClock.Instant?
 
-        var lastActivityAt: ContinuousClock.Instant {
+        var lastActivityAt: ContinuousClock.Instant? {
             self.lock.withLock { self.lastActivity }
         }
 
-        var hasReceivedOutput: Bool {
-            self.lock.withLock { self.receivedOutput }
-        }
-
         func markActivity() {
-            self.lock.withLock {
-                self.lastActivity = .now
-                self.receivedOutput = true
-            }
-        }
-    }
-
-    private final class KiroTransportCancellationState: @unchecked Sendable {
-        private let lock = NSLock()
-        private var cancelled = false
-
-        var isCancelled: Bool {
-            self.lock.withLock { self.cancelled }
-        }
-
-        func cancel() {
-            self.lock.withLock { self.cancelled = true }
+            self.lock.withLock { self.lastActivity = .now }
         }
     }
 
@@ -754,8 +723,8 @@ public struct KiroStatusProbe: Sendable {
                     stoppedAfterOutput = true
                     break
                 }
-                if state.hasReceivedOutput,
-                   state.lastActivityAt.duration(to: now) >= .seconds(max(0, idleTimeout))
+                if let lastActivity = state.lastActivityAt,
+                   lastActivity.duration(to: now) >= .seconds(max(0, idleTimeout))
                 {
                     stoppedAfterOutput = true
                     break
@@ -772,7 +741,7 @@ public struct KiroStatusProbe: Sendable {
 
         if process.isRunning {
             await process.terminate()
-            guard !process.isRunning, state.hasReceivedOutput else {
+            guard !process.isRunning, state.lastActivityAt != nil else {
                 stdoutCapture.stop()
                 stderrCapture.stop()
                 throw KiroStatusProbeError.timeout
@@ -813,8 +782,7 @@ public struct KiroStatusProbe: Sendable {
     private func runViaPTY(
         arguments: [String],
         timeout: TimeInterval,
-        idleTimeout: TimeInterval,
-        cancellationState: KiroTransportCancellationState) throws -> KiroCLIResult
+        idleTimeout: TimeInterval) throws -> KiroCLIResult
     {
         guard let binary = self.cliBinaryResolver() else {
             throw KiroStatusProbeError.cliNotFound
@@ -829,10 +797,7 @@ public struct KiroStatusProbe: Sendable {
                     timeout: timeout,
                     idleTimeout: idleTimeout,
                     extraArgs: arguments,
-                    returnOnEmptyProcessExit: true,
-                    cancellationCheck: {
-                        cancellationState.isCancelled || Task<Never, Never>.isCancelled
-                    }))
+                    returnOnEmptyProcessExit: true))
             switch result.completion {
             case let .processExited(status):
                 return KiroCLIResult(
@@ -861,30 +826,28 @@ public struct KiroStatusProbe: Sendable {
     private func runViaPTYAsync(
         arguments: [String],
         timeout: TimeInterval,
-        idleTimeout: TimeInterval,
-        cancellationState: KiroTransportCancellationState) async throws -> KiroCLIResult
+        idleTimeout: TimeInterval) async throws -> KiroCLIResult
     {
         let task = Task.detached(priority: .userInitiated) {
             try self.runViaPTY(
                 arguments: arguments,
                 timeout: timeout,
-                idleTimeout: idleTimeout,
-                cancellationState: cancellationState)
+                idleTimeout: idleTimeout)
         }
         return try await withTaskCancellationHandler {
             try await task.value
         } onCancel: {
-            cancellationState.cancel()
+            task.cancel()
         }
     }
 
     private static func validateCommandCompletion(
         _ result: KiroCLIResult,
         command: String,
-        allowIdleOutput: Bool) throws
+        allowIdleOutput: @autoclosure () -> Bool) throws
     {
         if result.stoppedAfterOutput {
-            guard allowIdleOutput else { throw KiroStatusProbeError.timeout }
+            guard allowIdleOutput() else { throw KiroStatusProbeError.timeout }
             return
         }
         guard result.terminationStatus == 0 else {
@@ -904,8 +867,7 @@ public struct KiroStatusProbe: Sendable {
     {
         let stripped = Self.stripANSI(output)
 
-        let trimmed = stripped.trimmingCharacters(in: .whitespacesAndNewlines)
-        if trimmed.isEmpty {
+        if stripped.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             throw KiroStatusProbeError.parseError("Empty output from kiro-cli.")
         }
 
@@ -919,11 +881,8 @@ public struct KiroStatusProbe: Sendable {
         }
 
         let parsedPlan = Self.parsePlanName(from: stripped)
-        // Check if this is a managed plan with no usage data
         let isManagedPlan = lowered.contains("managed by admin")
             || lowered.contains("managed by organization")
-
-        let resetsAt = Self.parseResetDate(in: stripped)
 
         let percentage = Self.firstCapture(in: stripped, pattern: #"█+\s*(\d+)%"#)
         var creditsPercent = percentage.flatMap(Double.init) ?? 0
@@ -945,6 +904,12 @@ public struct KiroStatusProbe: Sendable {
             creditsPercent = (creditsUsed / creditsTotal) * 100.0
         }
 
+        let hasUsageMetrics = percentage != nil || matchedCredits
+        // A managed report or explicit breakdown summary can withhold metrics.
+        guard hasUsageMetrics || parsedPlan.isSummary || (parsedPlan.matchedNewFormat && isManagedPlan) else {
+            throw KiroStatusProbeError.parseError(
+                "No recognizable usage patterns found. Kiro CLI output format may have changed.")
+        }
         let bonusCredits = Self.parseBonusCredits(in: stripped)
 
         let overagesStatus = Self.firstCapture(
@@ -962,14 +927,7 @@ public struct KiroStatusProbe: Sendable {
             .flatMap(Double.init)
         let manageURL = Self.firstCapture(
             in: stripped,
-            pattern: #"https://app\.kiro\.dev/account/usage"#)
-
-        let hasUsageMetrics = percentage != nil || matchedCredits
-        // A managed report or explicit breakdown summary can withhold metrics without being a format error.
-        guard hasUsageMetrics || (parsedPlan.matchedNewFormat && (isManagedPlan || parsedPlan.isSummary)) else {
-            throw KiroStatusProbeError.parseError(
-                "No recognizable usage patterns found. Kiro CLI output format may have changed.")
-        }
+            pattern: #"(https://app\.kiro\.dev/account/usage)"#)
 
         return KiroUsageSnapshot(
             planName: parsedPlan.name,
@@ -987,7 +945,7 @@ public struct KiroStatusProbe: Sendable {
             estimatedOverageCostUSD: estimatedOverageCostUSD,
             manageURL: manageURL,
             contextUsage: contextUsage,
-            resetsAt: hasUsageMetrics ? resetsAt : nil,
+            resetsAt: hasUsageMetrics ? Self.parseResetDate(in: stripped) : nil,
             updatedAt: Date())
     }
 
@@ -1008,14 +966,11 @@ public struct KiroStatusProbe: Sendable {
             promptsPercent: Self.percent(after: "Your prompts", in: stripped))
     }
 
+    private static let ansi = try? NSRegularExpression(pattern: #"\x1B\[[0-9;?]*[A-Za-z]|\x1B\].*?\x07"#)
+
     private static func stripANSI(_ text: String) -> String {
-        // Remove ANSI escape sequences
-        let pattern = #"\x1B\[[0-9;?]*[A-Za-z]|\x1B\].*?\x07"#
-        guard let regex = try? NSRegularExpression(pattern: pattern, options: []) else {
-            return text
-        }
-        let range = NSRange(text.startIndex..., in: text)
-        return regex.stringByReplacingMatches(in: text, options: [], range: range, withTemplate: "")
+        guard text.contains("\u{1B}"), let ansi else { return text }
+        return ansi.stringByReplacingMatches(in: text, range: NSRange(text.startIndex..., in: text), withTemplate: "")
     }
 
     private static func parsePlanName(from text: String) -> (name: String, matchedNewFormat: Bool, isSummary: Bool) {
@@ -1026,45 +981,16 @@ public struct KiroStatusProbe: Sendable {
         {
             return (name, true, true)
         }
-        var planName = "Kiro"
-        var matchedNewFormat = false
-
-        // Parse plan name from "| KIRO FREE" or similar (legacy format)
-        // Horizontal whitespace only ([ \t]) so the match cannot bridge a newline into the next line.
-        if let planMatch = text.range(of: #"\|[ \t]*(KIRO[ \t]+[\w+]+)"#, options: .regularExpression) {
-            let raw = String(text[planMatch]).replacingOccurrences(of: "|", with: "")
-            planName = raw.trimmingCharacters(in: .whitespaces)
+        // Horizontal whitespace keeps an empty label from consuming the next line.
+        if let match = text.range(of: #"Plan:[ \t]*(.+)"#, options: .regularExpression) {
+            let name = text[match].replacingOccurrences(of: "Plan:", with: "").trimmingCharacters(in: .whitespaces)
+            if !name.isEmpty { return (name, true, false) }
         }
-
-        // Parse plan name from "Estimated Usage | resets on 2026-06-01 | KIRO FREE" (kiro-cli 2.x)
-        if let estimatedMatch = text.range(
-            of: #"Estimated Usage[ \t]*\|[^\n|]*\|[ \t]*([A-Z][A-Z0-9 +]+)"#,
-            options: .regularExpression)
-        {
-            let line = String(text[estimatedMatch])
-            if let plan = line.split(separator: "|").last?.trimmingCharacters(in: .whitespacesAndNewlines),
-               !plan.isEmpty
-            {
-                planName = plan
-            }
-        }
-
-        // Parse plan name from "Plan: Q Developer Pro" (new format, kiro-cli 1.24+)
-        if let newPlanMatch = text.range(of: #"Plan:[ \t]*(.+)"#, options: .regularExpression) {
-            let line = String(text[newPlanMatch])
-            let planLine = line.replacingOccurrences(of: "Plan:", with: "").trimmingCharacters(in: .whitespaces)
-            if let firstLine = planLine.split(separator: "\n").first {
-                planName = String(firstLine).trimmingCharacters(in: .whitespaces)
-                matchedNewFormat = true
-            }
-        }
-
-        return (planName, matchedNewFormat, false)
-    }
-
-    private static func parseResetDate(in text: String) -> Date? {
-        self.firstCapture(in: text, pattern: #"resets on (\d{4}-\d{2}-\d{2}|\d{2}/\d{2})"#)
-            .flatMap { Self.parseResetDate($0) }
+        let name = self.firstCapture(
+            in: text,
+            pattern: #"Estimated Usage[ \t]*\|[^\n|]*\|[ \t]*([A-Z][A-Z0-9 +]+)"#)
+            ?? self.firstCapture(in: text, pattern: #"\|[ \t]*(KIRO[ \t]+[\w+]+)"#)
+        return (name ?? "Kiro", false, false)
     }
 
     private static func parseBonusCredits(in text: String) -> (used: Double?, total: Double?, expiryDays: Int?) {
@@ -1115,7 +1041,9 @@ public struct KiroStatusProbe: Sendable {
         return foundGrant ? (used, total, expiryDays) : (nil, nil, nil)
     }
 
-    private static func parseResetDate(_ dateStr: String) -> Date? {
+    private static func parseResetDate(in text: String) -> Date? {
+        guard let dateStr = self.firstCapture(in: text, pattern: #"resets on (\d{4}-\d{2}-\d{2}|\d{2}/\d{2})"#)
+        else { return nil }
         if dateStr.contains("-") {
             let formatter = DateFormatter()
             formatter.locale = Locale(identifier: "en_US_POSIX")
@@ -1135,11 +1063,7 @@ public struct KiroStatusProbe: Sendable {
         let now = Date()
         let currentYear = calendar.component(.year, from: now)
 
-        var components = DateComponents()
-        components.month = month
-        components.day = day
-        components.year = currentYear
-
+        var components = DateComponents(year: currentYear, month: month, day: day)
         if let date = calendar.date(from: components), date > now {
             return date
         }
@@ -1176,12 +1100,7 @@ public struct KiroStatusProbe: Sendable {
     }
 
     private static func firstCapture(in text: String, pattern: String) -> String? {
-        guard let regex = try? NSRegularExpression(pattern: pattern, options: []) else { return nil }
-        let nsRange = NSRange(text.startIndex..<text.endIndex, in: text)
-        guard let match = regex.firstMatch(in: text, options: [], range: nsRange) else { return nil }
-        let captureIndex = match.numberOfRanges > 1 ? 1 : 0
-        guard let range = Range(match.range(at: captureIndex), in: text) else { return nil }
-        return String(text[range]).trimmingCharacters(in: .whitespacesAndNewlines)
+        TextParsing.firstCapture(pattern: pattern, text: text)?.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
     private static func cleanInlineValue(_ text: String) -> String {
@@ -1204,13 +1123,9 @@ extension KiroStatusProbe {
         let deadline = clock.now.advanced(by: .seconds(max(0, timeout)))
         let fallbackDelay = min(max(0, self.pipeTimeoutCap), max(0, timeout / 2))
         let pipeActivity = KiroPipeActivityState()
-        let cancellationState = KiroTransportCancellationState()
 
         return try await withThrowingTaskGroup(of: KiroTransportEvent.self) { group in
-            defer {
-                cancellationState.cancel()
-                group.cancelAll()
-            }
+            defer { group.cancelAll() }
             group.addTask {
                 await .pipe(Self.transportOutcome {
                     try await self.runViaPipe(
@@ -1232,7 +1147,7 @@ extension KiroStatusProbe {
                 try Task.checkCancellation()
                 switch event {
                 case .fallbackReady:
-                    guard !ptyStarted, !pipeActivity.hasReceivedOutput else { continue }
+                    guard !ptyStarted, pipeActivity.lastActivityAt == nil else { continue }
                 case let .pipe(.result(result)):
                     let now = clock.now
                     if self.shouldAcceptPipeResult(result, for: kind) {
@@ -1280,8 +1195,7 @@ extension KiroStatusProbe {
                         try await self.runViaPTYAsync(
                             arguments: arguments,
                             timeout: remaining,
-                            idleTimeout: min(idleTimeout, remaining),
-                            cancellationState: cancellationState)
+                            idleTimeout: min(idleTimeout, remaining))
                     })
                 }
             }
@@ -1328,16 +1242,15 @@ extension KiroStatusProbe {
         deadline: ContinuousClock.Instant,
         now: ContinuousClock.Instant) throws
     {
-        if !self.isLoginRequired(output), now > deadline {
+        if now > deadline, !self.isLoginRequired(output) {
             throw KiroStatusProbeError.timeout
         }
     }
 
     private func shouldAcceptPTYResult(_ result: KiroCLIResult, for kind: KiroCommandKind) -> Bool {
-        if Self.isLoginRequired(result.output) {
-            return true
-        }
-        return result.terminationStatus == 0 && self.shouldAcceptPipeResult(result, for: kind)
+        result.terminationStatus == 0
+            ? self.shouldAcceptPipeResult(result, for: kind)
+            : Self.isLoginRequired(result.output)
     }
 
     fileprivate static func timeInterval(from duration: Duration) -> TimeInterval {
@@ -1360,7 +1273,7 @@ extension KiroStatusProbe {
         _ limits: KiroUsageLimits?,
         account: KiroAccountInfo?) -> KiroUsageSnapshot?
     {
-        guard let limits, !limits.hasUnseparatedBonus, limits.planLimit > 0 else { return nil }
+        guard let limits, limits.hasPlanMetrics else { return nil }
         return KiroUsageSnapshot(
             planName: "Kiro",
             accountEmail: account?.email?.nilIfEmpty,

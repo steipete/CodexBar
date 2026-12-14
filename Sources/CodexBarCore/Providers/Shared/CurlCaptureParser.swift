@@ -11,47 +11,23 @@ public enum CurlCaptureParser {
         let pattern =
             #"(?s)(?:^|\s)curl\s+"# +
             #"(?:\$'((?:\\.|[^'])*)'|'([^']*)'|\"((?:\\.|[^\"])*)\"|([^\s\\]+))"#
-        guard let regex = try? NSRegularExpression(pattern: pattern, options: []) else { return nil }
-        let range = NSRange(raw.startIndex..<raw.endIndex, in: raw)
-        guard let match = regex.firstMatch(in: raw, options: [], range: range) else { return nil }
-
-        let value: String? = if let ansi = self.capture(1, in: match, raw: raw) {
-            self.unescapeShellSegment(ansi, ansi: true)
-        } else if let single = self.capture(2, in: match, raw: raw) {
-            single
-        } else if let double = self.capture(3, in: match, raw: raw) {
-            self.unescapeShellSegment(double, ansi: false)
-        } else if let bare = self.capture(4, in: match, raw: raw) {
-            self.unescapeShellSegment(bare, ansi: false)
-        } else {
-            nil
-        }
-        guard let value, !value.isEmpty else { return nil }
-        guard let url = URL(string: value), url.scheme != nil, url.host != nil else { return nil }
+        guard let regex = try? NSRegularExpression(pattern: pattern),
+              let match = regex.firstMatch(in: raw, range: NSRange(raw.startIndex..., in: raw)),
+              let value = self.argument(in: match, raw: raw),
+              let url = URL(string: value), url.scheme != nil, url.host != nil else { return nil }
         return url
     }
 
     /// Splits a raw cURL capture into the raw `-H "Name: Value"` / `--header 'Name: Value'` header
     /// field strings it contains, unescaping shell quoting (including ANSI-C `$'...'` strings).
     public static func headerFields(from raw: String) -> [String] {
-        var fields: [String] = []
         let pattern =
             #"(?s)(?:^|\s)(?:-H|--header)(?:\s+|=|(?=['"$]))"# +
             #"(?:\$'((?:\\.|[^'])*)'|'([^']*)'|"((?:\\.|[^"])*)"|(\S+))"#
-        guard let regex = try? NSRegularExpression(pattern: pattern, options: []) else { return fields }
-        let range = NSRange(raw.startIndex..<raw.endIndex, in: raw)
-        for match in regex.matches(in: raw, options: [], range: range) {
-            if let ansi = self.capture(1, in: match, raw: raw) {
-                fields.append(self.unescapeShellSegment(ansi, ansi: true))
-            } else if let single = self.capture(2, in: match, raw: raw) {
-                fields.append(single)
-            } else if let double = self.capture(3, in: match, raw: raw) {
-                fields.append(self.unescapeShellSegment(double, ansi: false))
-            } else if let bare = self.capture(4, in: match, raw: raw) {
-                fields.append(self.unescapeShellSegment(bare, ansi: false))
-            }
+        guard let regex = try? NSRegularExpression(pattern: pattern) else { return [] }
+        return regex.matches(in: raw, range: NSRange(raw.startIndex..., in: raw)).compactMap {
+            self.argument(in: $0, raw: raw)
         }
-        return fields
     }
 
     /// Returns the value of the first header field whose name matches `name` (case-insensitive).
@@ -74,46 +50,38 @@ public enum CurlCaptureParser {
             guard let colon = field.firstIndex(of: ":") else { continue }
             let rawName = field[..<colon].trimmingCharacters(in: .whitespacesAndNewlines)
             let value = field[field.index(after: colon)...].trimmingCharacters(in: .whitespacesAndNewlines)
-            guard !rawName.isEmpty, !value.isEmpty else { continue }
-            guard let canonical = allowlist[rawName.lowercased()] else { continue }
+            guard !rawName.isEmpty, !value.isEmpty, let canonical = allowlist[rawName.lowercased()] else { continue }
             headers[canonical] = value
         }
         return headers
     }
 
-    private static func capture(_ index: Int, in match: NSTextCheckingResult, raw: String) -> String? {
-        guard match.numberOfRanges > index,
-              let range = Range(match.range(at: index), in: raw)
-        else {
-            return nil
+    private static func argument(in match: NSTextCheckingResult, raw: String) -> String? {
+        // Both patterns capture ANSI-C, single-quoted, double-quoted and bare arguments in this order.
+        for index in 1..<match.numberOfRanges {
+            guard let range = Range(match.range(at: index), in: raw) else { continue }
+            let value = String(raw[range])
+            return index == 2 ? value : self.unescapeShellSegment(value, ansi: index == 1)
         }
-        return String(raw[range])
+        return nil
     }
 
     private static func unescapeShellSegment(_ raw: String, ansi: Bool) -> String {
         var output = ""
-        var index = raw.startIndex
-        while index < raw.endIndex {
-            guard raw[index] == "\\" else {
-                output.append(raw[index])
-                index = raw.index(after: index)
+        var characters = raw.makeIterator()
+        while let character = characters.next() {
+            guard character == "\\" else {
+                output.append(character)
                 continue
             }
-            let next = raw.index(after: index)
-            guard next < raw.endIndex else { return output }
-            switch raw[next] {
-            case "n" where ansi:
-                output.append("\n")
-            case "r" where ansi:
-                output.append("\r")
-            case "t" where ansi:
-                output.append("\t")
-            case "\n":
-                break
-            default:
-                output.append(raw[next])
+            guard let next = characters.next() else { break }
+            switch next {
+            case "n" where ansi: output.append("\n")
+            case "r" where ansi: output.append("\r")
+            case "t" where ansi: output.append("\t")
+            case "\n": break
+            default: output.append(next)
             }
-            index = raw.index(after: next)
         }
         return output
     }

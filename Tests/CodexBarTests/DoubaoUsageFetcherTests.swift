@@ -4,6 +4,21 @@ import Testing
 
 struct DoubaoUsageSnapshotTests {
     @Test
+    func `mixed aliases use the first quota within each plan`() {
+        let usage = DoubaoCodingPlanUsage(status: nil, updateTime: nil, quotas: [
+            .init(level: "FIVE_HOUR", percent: 11, resetTime: nil),
+            .init(level: "session", percent: 12, resetTime: nil),
+            .init(level: "Agent_Team_Month", percent: 21, resetTime: nil),
+            .init(level: "agent_team_monthly", percent: 22, resetTime: nil),
+            .init(level: "agent_week", percent: 31, resetTime: nil),
+        ]).toUsageSnapshot(updatedAt: Date(timeIntervalSince1970: 0))
+
+        #expect(usage.primary?.usedPercent == 11)
+        #expect(usage.extraRateWindows?.map(\.id) == ["doubao-agent-weekly", "doubao-agent-team-monthly"])
+        #expect(usage.extraRateWindows?.map(\.window.usedPercent) == [31, 21])
+    }
+
+    @Test
     func `normal usage with both headers present and non-empty reports correct percent`() {
         let snapshot = DoubaoUsageSnapshot(
             remainingRequests: 750,

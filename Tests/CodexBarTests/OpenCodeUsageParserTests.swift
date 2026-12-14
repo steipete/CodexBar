@@ -4,6 +4,22 @@ import Testing
 
 struct OpenCodeUsageParserTests {
     @Test
+    func `candidate ties prefer higher usage and never reuse a window`() throws {
+        let text = """
+        {"week":{"rolling":[{"percent":12,"resetInSec":30},{"percent":42,"resetInSec":30}]},
+         "month":[{"percent":65,"resetInSec":10}]}
+        """
+        let now = Date(timeIntervalSince1970: 0)
+        let base = try OpenCodeUsageFetcher.parseSubscription(text: text, now: now)
+        let go = try OpenCodeGoUsageFetcher.parseSubscription(text: text, now: now)
+        #expect(base.rollingUsagePercent == 42)
+        #expect(base.weeklyUsagePercent == 12)
+        #expect(go.rollingUsagePercent == 42)
+        #expect(go.weeklyUsagePercent == 12)
+        #expect(go.monthlyUsagePercent == 65)
+    }
+
+    @Test
     func `legacy base parser still requires two windows while Go permits rolling only`() throws {
         let now = Date(timeIntervalSince1970: 1_700_000_000)
         let text = #"{"rollingUsage":{"usagePercent":17,"resetInSec":600}}"#

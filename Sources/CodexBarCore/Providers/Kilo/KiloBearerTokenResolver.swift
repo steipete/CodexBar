@@ -22,34 +22,13 @@ public enum KiloBearerTokenResolver {
         apiKey: String?,
         environment: [String: String] = ProcessInfo.processInfo.environment) throws -> KiloResolvedBearerToken
     {
-        switch source {
-        case .api:
-            return try self.resolveAPI(apiKey: apiKey, environment: environment)
-        case .cli:
-            return try self.resolveCLI(environment: environment)
-        case .auto:
-            if let resolved = try? self.resolveAPI(apiKey: apiKey, environment: environment) {
-                return resolved
+        if source != .cli {
+            if let token = SettingsValue.cleaned(apiKey) ?? KiloSettingsReader.apiKey(environment: environment) {
+                return KiloResolvedBearerToken(token: token, sourceLabel: "api")
             }
-            return try self.resolveCLI(environment: environment)
+            if source == .api { throw KiloUsageError.missingCredentials }
         }
-    }
 
-    private static func resolveAPI(
-        apiKey: String?,
-        environment: [String: String]) throws -> KiloResolvedBearerToken
-    {
-        let direct = SettingsValue.cleaned(apiKey)
-        let envValue = SettingsValue.cleaned(environment[KiloSettingsReader.apiTokenKey])
-        if let token = direct ?? envValue {
-            return KiloResolvedBearerToken(token: token, sourceLabel: "api")
-        }
-        throw KiloUsageError.missingCredentials
-    }
-
-    private static func resolveCLI(
-        environment: [String: String]) throws -> KiloResolvedBearerToken
-    {
         let url = self.authFileURL(environment: environment)
         guard FileManager.default.fileExists(atPath: url.path) else {
             throw KiloUsageError.cliSessionMissing(url.path)

@@ -33,80 +33,57 @@ protocol OneConsoleTokenPlanSnapshot {
 
 extension OneConsoleTokenPlanSnapshot {
     func usageSnapshot(for provider: UsageProvider) -> UsageSnapshot {
-        let personalPrimary = self.fiveHourUsedPercent.map {
-            RateWindow(
-                usedPercent: $0,
-                windowMinutes: 5 * 60,
-                resetsAt: self.fiveHourResetsAt,
-                resetDescription: Self.quotaDetail(usedPercent: $0, total: self.fiveHourTotalQuota))
-        }
-        let teamPrimary: RateWindow? = Self.usedPercent(
-            used: self.usedQuota,
-            total: self.totalQuota,
-            remaining: self.remainingQuota).map {
-            RateWindow(
-                usedPercent: $0,
-                windowMinutes: 30 * 24 * 60,
-                resetsAt: self.resetsAt,
-                resetDescription: Self.quotaDetail(
-                    used: self.usedQuota,
-                    total: self.totalQuota,
-                    remaining: self.remainingQuota))
-        }
-        let primary = personalPrimary ?? teamPrimary
-        let secondary = self.weeklyUsedPercent.map {
-            RateWindow(
-                usedPercent: $0,
-                windowMinutes: 7 * 24 * 60,
-                resetsAt: self.weeklyResetsAt,
-                resetDescription: Self.quotaDetail(usedPercent: $0, total: self.weeklyTotalQuota))
-        }
-
-        let planName = self.planName?.trimmingCharacters(in: .whitespacesAndNewlines)
-        let loginMethod = (planName?.isEmpty ?? true) ? nil : planName
+        let primary = Self.personalWindow(
+            percent: self.fiveHourUsedPercent,
+            total: self.fiveHourTotalQuota,
+            minutes: 5 * 60,
+            reset: self.fiveHourResetsAt) ?? self.teamWindow
+        let secondary = Self.personalWindow(
+            percent: self.weeklyUsedPercent,
+            total: self.weeklyTotalQuota,
+            minutes: 7 * 24 * 60,
+            reset: self.weeklyResetsAt)
         let monthlyIsPrimary = primary == nil && secondary == nil
-        let identity = ProviderIdentitySnapshot(
-            providerID: provider.instanceID,
-            accountEmail: nil,
-            accountOrganization: nil,
-            loginMethod: loginMethod)
-
         return UsageSnapshot(
-            primary: primary ?? (monthlyIsPrimary ? self.monthlyWindow : nil),
+            primary: monthlyIsPrimary ? self.monthlyWindow : primary,
             secondary: secondary,
-            tertiary: nil,
             extraRateWindows: monthlyIsPrimary ? nil : self.monthlyWindow.map {
                 [NamedRateWindow(id: "monthly", title: "Monthly", window: $0)]
             },
-            providerCost: nil,
             updatedAt: self.updatedAt,
-            identity: identity)
+            identity: ProviderIdentitySnapshot(
+                providerID: provider.instanceID,
+                accountEmail: nil,
+                accountOrganization: nil,
+                loginMethod: OneConsoleJSON.string(self.planName)))
     }
 
-    private static func usedPercent(used: Double?, total: Double?, remaining: Double?) -> Double? {
-        guard let total, total > 0 else { return nil }
-        guard let usedValue = used ?? remaining.map({ total - $0 }) else { return nil }
-        let normalizedUsed = max(0, min(usedValue, total))
-        return normalizedUsed / total * 100
+    private var teamWindow: RateWindow? {
+        guard let total = self.totalQuota, total > 0, let amount = self.usedQuota ?? self.remainingQuota else {
+            return nil
+        }
+        let used = self.usedQuota ?? (total - amount)
+        let detail = Self.detail(amount, total: total, label: self.usedQuota == nil ? "left" : "used")
+        return RateWindow(
+            usedPercent: max(0, min(used, total)) / total * 100,
+            windowMinutes: 30 * 24 * 60,
+            resetsAt: self.resetsAt,
+            resetDescription: detail)
     }
 
-    private static func quotaDetail(used: Double?, total: Double?, remaining: Double?) -> String? {
-        if let used, let total, total > 0 {
-            return "\(self.format(used)) / \(self.format(total)) credits used"
-        }
-        if let remaining, let total, total > 0 {
-            return "\(Self.format(remaining)) / \(Self.format(total)) credits left"
-        }
-        if let remaining {
-            return "\(Self.format(remaining)) credits left"
-        }
-        return nil
+    private static func personalWindow(
+        percent: Double?,
+        total: Double?,
+        minutes: Int,
+        reset: @autoclosure () -> Date?) -> RateWindow?
+    {
+        guard let percent else { return nil }
+        let detail = total.flatMap { $0 > 0 ? self.detail($0 * percent / 100, total: $0, label: "used") : nil }
+        return RateWindow(usedPercent: percent, windowMinutes: minutes, resetsAt: reset(), resetDescription: detail)
     }
 
-    private static func quotaDetail(usedPercent: Double, total: Double?) -> String? {
-        guard let total, total > 0 else { return nil }
-        let used = total * usedPercent / 100
-        return "\(Self.format(used)) / \(Self.format(total)) credits used"
+    private static func detail(_ amount: Double, total: Double, label: String) -> String {
+        "\(self.format(amount)) / \(self.format(total)) credits \(label)"
     }
 
     private static func format(_ value: Double) -> String {
@@ -166,31 +143,20 @@ extension OneConsoleTokenPlanSnapshot {
             weeklyUsedPercent: weeklyPercent,
             weeklyTotalQuota: quota?.weekly,
             weeklyResetsAt: reset("per1WeekResetTime", percent: weeklyPercent),
-            monthlyWindow: monthlyPercent.map {
-                RateWindow(
-                    usedPercent: $0,
-                    windowMinutes: 30 * 24 * 60,
-                    resetsAt: resetDate(usage["per1MonthResetTime"]),
-                    resetDescription: Self.quotaDetail(usedPercent: $0, total: quota?.monthly))
-            },
+            monthlyWindow: self.personalWindow(
+                percent: monthlyPercent,
+                total: quota?.monthly,
+                minutes: 30 * 24 * 60,
+                reset: resetDate(usage["per1MonthResetTime"])),
             updatedAt: now)
     }
 
     private static func planCode(from data: Data) -> String? {
         guard let raw = try? JSONSerialization.jsonObject(with: data) else { return nil }
         let expanded = OneConsoleJSON.expandEmbeddedJSON(raw)
-        guard let plan = OneConsoleJSON.findObject(
-            containingAnyOf: ["specCode", "spec_code", "planName", "plan_name"],
-            in: expanded)
-        else {
-            return nil
-        }
-        for key in ["specCode", "spec_code", "planName", "plan_name"] {
-            if let value = OneConsoleJSON.string(plan[key])?.lowercased(), !value.isEmpty {
-                return value
-            }
-        }
-        return nil
+        let keys = ["specCode", "spec_code", "planName", "plan_name"]
+        guard let plan = OneConsoleJSON.findObject(containingAnyOf: Set(keys), in: expanded) else { return nil }
+        return OneConsoleJSON.firstValue(forKeys: keys, in: plan, transform: OneConsoleJSON.string)?.lowercased()
     }
 
     private static func displayPlanName(_ planCode: String) -> String {
@@ -212,10 +178,9 @@ extension OneConsoleTokenPlanSnapshot {
         else {
             return nil
         }
-        let fiveHour = OneConsoleJSON.number(quota["five_hour"] ?? quota["fiveHour"])
-        let weekly = OneConsoleJSON.number(quota["weekly"])
-        let monthly = OneConsoleJSON.number(quota["monthly"])
-        guard fiveHour != nil || weekly != nil || monthly != nil else { return nil }
-        return (fiveHour, weekly, monthly)
+        return (
+            OneConsoleJSON.number(quota["five_hour"] ?? quota["fiveHour"]),
+            OneConsoleJSON.number(quota["weekly"]),
+            OneConsoleJSON.number(quota["monthly"]))
     }
 }

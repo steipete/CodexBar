@@ -34,7 +34,7 @@ private func hasRecognizedOllamaSessionCookie(in header: String) -> Bool {
     }
 }
 
-func normalizedOllamaTokenAccountHeader(_ token: String, defaultCookieName: String) -> String {
+func normalizedOllamaTokenAccountHeader(_ token: String) -> String {
     let trimmed = token.trimmingCharacters(in: .whitespacesAndNewlines)
     guard !trimmed.isEmpty else { return "" }
     guard trimmed.rangeOfCharacter(from: .newlines) == nil else { return "" }
@@ -45,7 +45,9 @@ func normalizedOllamaTokenAccountHeader(_ token: String, defaultCookieName: Stri
         guard let normalized = CookieHeaderNormalizer.normalize(trimmed) else { return "" }
         headerValue = normalized
     } else if lowercased.hasPrefix("curl ") {
-        if let unquoted = extractUnquotedOllamaCookieHeader(from: trimmed) {
+        if let unquoted = CookieHeaderNormalizer.extractHeader(
+            from: trimmed, patterns: [#"(?i)(?:^|\s)-H\s*Cookie:\s*([^\s]+)"#])
+        {
             headerValue = unquoted
         } else {
             guard let normalized = CookieHeaderNormalizer.normalize(trimmed), normalized != trimmed else { return "" }
@@ -56,48 +58,28 @@ func normalizedOllamaTokenAccountHeader(_ token: String, defaultCookieName: Stri
     }
 
     let pairs = ollamaCookiePairs(from: headerValue)
-    if pairs.contains(where: { $0.name.caseInsensitiveCompare(defaultCookieName) == .orderedSame }) {
+    if pairs.contains(where: { $0.name.caseInsensitiveCompare(ollamaDefaultSessionCookieName) == .orderedSame }) {
         return pairs.map { pair in
-            let name = pair.name.caseInsensitiveCompare(defaultCookieName) == .orderedSame
-                ? defaultCookieName
+            let name = pair.name.caseInsensitiveCompare(ollamaDefaultSessionCookieName) == .orderedSame
+                ? ollamaDefaultSessionCookieName
                 : pair.name
             return "\(name)=\(pair.value)"
         }.joined(separator: "; ")
     }
-    if pairs.contains(where: { isRecognizedOllamaSessionCookieName($0.name) }) {
+    if headerValue.contains(";") || pairs.contains(where: { isRecognizedOllamaSessionCookieName($0.name) }) {
         return headerValue
     }
-    if headerValue.contains(";") {
-        return headerValue
-    }
-    return "\(defaultCookieName)=\(headerValue)"
+    return "\(ollamaDefaultSessionCookieName)=\(headerValue)"
 }
 
-private func extractUnquotedOllamaCookieHeader(from raw: String) -> String? {
-    let pattern = #"(?i)(?:^|\s)-H\s*Cookie:\s*([^\s]+)"#
-    guard let regex = try? NSRegularExpression(pattern: pattern),
-          let match = regex.firstMatch(in: raw, range: NSRange(raw.startIndex..<raw.endIndex, in: raw)),
-          let captureRange = Range(match.range(at: 1), in: raw)
-    else {
-        return nil
-    }
-    let value = raw[captureRange].trimmingCharacters(in: .whitespacesAndNewlines)
-    return value.isEmpty ? nil : String(value)
-}
-
+/// Split already-resolved headers literally. A session value can itself contain "Cookie:".
 private func ollamaCookiePairs(from header: String) -> [(name: String, value: String)] {
     header.split(separator: ";").compactMap { part in
-        let trimmed = part.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty,
-              let equalsIndex = trimmed.firstIndex(of: "=")
-        else {
-            return nil
-        }
-        let name = trimmed[..<equalsIndex].trimmingCharacters(in: .whitespacesAndNewlines)
-        let value = trimmed[trimmed.index(after: equalsIndex)...]
-            .trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let separator = part.firstIndex(of: "=") else { return nil }
+        let name = part[..<separator].trimmingCharacters(in: .whitespacesAndNewlines)
         guard !name.isEmpty else { return nil }
-        return (name: String(name), value: String(value))
+        let value = part[part.index(after: separator)...].trimmingCharacters(in: .whitespacesAndNewlines)
+        return (name, value)
     }
 }
 
@@ -114,6 +96,13 @@ public enum OllamaUsageError: LocalizedError, Sendable {
     case safariCookieAccessDenied
     case browserCookieDecryptionDenied(String)
     case browserCookieDecryptionDisabled(String)
+
+    static func isAuthenticationFailure(_ error: Error) -> Bool {
+        switch error {
+        case OllamaUsageError.invalidCredentials, OllamaUsageError.notLoggedIn: true
+        default: false
+        }
+    }
 
     public var errorDescription: String? {
         switch self {
@@ -205,43 +194,38 @@ public enum OllamaCookieImporter {
     {
         let log: (String) -> Void = { msg in logger?("[ollama-cookie] \(msg)") }
         var accessError = initialAccessError
-        let preferredImport = self.collectSessionInfo(
-            from: preferredSources,
-            logger: log,
-            accessError: &accessError,
-            loadSessions: loadSessions)
-        var successfullyReadBrowsers = preferredImport.successfullyReadBrowsers
-        do {
-            return try self.selectSessionInfos(from: preferredImport.candidates, logger: log)
-        } catch OllamaUsageError.noSessionCookie {
-            guard allowFallbackBrowsers else {
-                throw self.surfacedAccessError(
-                    accessError,
-                    successfullyReadBrowsers: successfullyReadBrowsers) ?? OllamaUsageError.noSessionCookie
+        var readNonSafari = false
+
+        func collect(_ browsers: [Browser], fallback: Bool) -> [SessionInfo]? {
+            var candidates: [SessionInfo] = []
+            for browser in browsers {
+                do {
+                    try candidates.append(contentsOf: loadSessions(browser, log))
+                    if browser != .safari { readNonSafari = true }
+                } catch {
+                    BrowserCookieAccessGate.recordIfNeeded(error)
+                    log("\(browser.displayName) cookie import failed: \(error.localizedDescription)")
+                    let failure = self.accessError(from: error)
+                    if fallback, case .safariCookieAccessDenied = failure { continue }
+                    accessError = accessError ?? failure
+                }
             }
+            return try? self.selectSessionInfos(from: candidates, logger: log)
         }
 
-        var fallbackAccessError: OllamaUsageError?
-        let fallbackSources = loadFallbackSources(&fallbackAccessError)
-        fallbackAccessError = self.surfacedFallbackAccessError(fallbackAccessError)
-        if !fallbackSources.isEmpty {
-            log("No recognized Ollama session in preferred browsers; trying fallback import order")
+        if let sessions = collect(preferredSources, fallback: false) { return sessions }
+        if allowFallbackBrowsers {
+            var fallbackError: OllamaUsageError?
+            let sources = loadFallbackSources(&fallbackError)
+            if case .safariCookieAccessDenied = fallbackError { fallbackError = nil }
+            accessError = accessError ?? fallbackError
+            if !sources.isEmpty {
+                log("No recognized Ollama session in preferred browsers; trying fallback import order")
+                if let sessions = collect(sources, fallback: true) { return sessions }
+            }
         }
-        let fallbackImport = self.collectSessionInfo(
-            from: fallbackSources,
-            logger: log,
-            accessError: &fallbackAccessError,
-            suppressSafariAccessErrors: true,
-            loadSessions: loadSessions)
-        successfullyReadBrowsers.append(contentsOf: fallbackImport.successfullyReadBrowsers)
-        accessError = accessError ?? self.surfacedFallbackAccessError(fallbackAccessError)
-        do {
-            return try self.selectSessionInfos(from: fallbackImport.candidates, logger: log)
-        } catch OllamaUsageError.noSessionCookie {
-            throw self.surfacedAccessError(
-                accessError,
-                successfullyReadBrowsers: successfullyReadBrowsers) ?? OllamaUsageError.noSessionCookie
-        }
+        if readNonSafari, case .safariCookieAccessDenied = accessError { accessError = nil }
+        throw accessError ?? OllamaUsageError.noSessionCookie
     }
 
     static func selectSessionInfos(
@@ -252,7 +236,7 @@ public enum OllamaCookieImporter {
         for candidate in candidates {
             let names = candidate.cookies.map(\.name).joined(separator: ", ")
             logger?("\(candidate.sourceLabel) cookies: \(names)")
-            if self.containsRecognizedSessionCookie(in: candidate.cookies) {
+            if candidate.cookies.contains(where: { isRecognizedOllamaSessionCookieName($0.name) }) {
                 logger?("Found Ollama session cookie in \(candidate.sourceLabel)")
                 recognized.append(candidate)
             } else {
@@ -272,20 +256,6 @@ public enum OllamaCookieImporter {
         }
         guard browser.usesKeychainForCookieDecryption else { return nil }
         return .browserCookieDecryptionDenied(browser.displayName)
-    }
-
-    static func surfacedAccessError(
-        _ error: OllamaUsageError?,
-        successfullyReadBrowsers: [Browser]) -> OllamaUsageError?
-    {
-        guard case .safariCookieAccessDenied = error else { return error }
-        guard successfullyReadBrowsers.contains(where: { $0 != .safari }) else { return error }
-        return nil
-    }
-
-    static func surfacedFallbackAccessError(_ error: OllamaUsageError?) -> OllamaUsageError? {
-        guard case .safariCookieAccessDenied = error else { return error }
-        return nil
     }
 
     static func suppressedAccessError(for browser: Browser, now: Date = Date()) -> OllamaUsageError? {
@@ -322,33 +292,6 @@ public enum OllamaCookieImporter {
         return true
     }
 
-    private static func collectSessionInfo(
-        from browserSources: [Browser],
-        logger: @escaping (String) -> Void,
-        accessError: inout OllamaUsageError?,
-        suppressSafariAccessErrors: Bool = false,
-        loadSessions: (Browser, @escaping (String) -> Void) throws -> [SessionInfo])
-        -> (candidates: [SessionInfo], successfullyReadBrowsers: [Browser])
-    {
-        var candidates: [SessionInfo] = []
-        var successfullyReadBrowsers: [Browser] = []
-        for browserSource in browserSources {
-            do {
-                let sessions = try loadSessions(browserSource, logger)
-                successfullyReadBrowsers.append(browserSource)
-                candidates.append(contentsOf: sessions)
-            } catch {
-                BrowserCookieAccessGate.recordIfNeeded(error)
-                let importedAccessError = self.accessError(from: error)
-                accessError = accessError ?? (suppressSafariAccessErrors
-                    ? self.surfacedFallbackAccessError(importedAccessError)
-                    : importedAccessError)
-                logger("\(browserSource.displayName) cookie import failed: \(error.localizedDescription)")
-            }
-        }
-        return (candidates, successfullyReadBrowsers)
-    }
-
     private static func loadSessions(
         from browserSource: Browser,
         logger: @escaping (String) -> Void) throws -> [SessionInfo]
@@ -363,12 +306,6 @@ public enum OllamaCookieImporter {
             let cookies = BrowserCookieClient.makeHTTPCookies(source.records, origin: query.origin)
             guard !cookies.isEmpty else { return nil }
             return SessionInfo(cookies: cookies, sourceLabel: source.label)
-        }
-    }
-
-    private static func containsRecognizedSessionCookie(in cookies: [HTTPCookie]) -> Bool {
-        cookies.contains { cookie in
-            isRecognizedOllamaSessionCookieName(cookie.name)
         }
     }
 }
@@ -387,10 +324,6 @@ public struct OllamaUsageFetcher: Sendable {
         let snapshot: OllamaUsageSnapshot
         let cookieHeader: String
         let sourceLabel: String
-    }
-
-    enum RetryableParseFailure: Error {
-        case missingUsageData
     }
 
     public let browserDetection: BrowserDetection
@@ -420,47 +353,23 @@ public struct OllamaUsageFetcher: Sendable {
         logger: ((String) -> Void)? = nil,
         now: Date = Date()) async throws -> ResolvedCookieFetch
     {
-        let cookieCandidates = try await self.resolveCookieCandidates(
+        let candidates = try self.resolveCookieCandidates(
             override: cookieHeaderOverride,
             overrideSourceLabel: cookieHeaderOverrideSourceLabel,
             manualCookieMode: manualCookieMode,
             logger: logger)
-        return try await self.fetchUsingCookieCandidates(
-            cookieCandidates,
-            logger: logger,
-            now: now)
-    }
-
-    static func shouldRetryWithNextCookieCandidate(after error: Error) -> Bool {
-        switch error {
-        case OllamaUsageError.invalidCredentials, OllamaUsageError.notLoggedIn:
-            true
-        case RetryableParseFailure.missingUsageData:
-            true
-        default:
-            false
-        }
-    }
-
-    private func fetchUsingCookieCandidates(
-        _ candidates: [CookieCandidate],
-        logger: ((String) -> Void)?,
-        now: Date) async throws -> ResolvedCookieFetch
-    {
         do {
             return try await ProviderCandidateRetryRunner.run(
                 candidates,
-                shouldRetry: { error in
-                    Self.shouldRetryWithNextCookieCandidate(after: error)
-                },
+                shouldRetry: Self.shouldRetryWithNextCookieCandidate,
                 onRetry: { candidate, _ in
                     logger?("[ollama] Auth failed for \(candidate.sourceLabel); trying next cookie candidate")
                 },
                 attempt: { candidate in
                     logger?("[ollama] Using cookies from \(candidate.sourceLabel)")
-                    let names = ollamaCookiePairs(from: candidate.cookieHeader).map(\.name)
-                    if !names.isEmpty {
-                        logger?("[ollama] Cookie names: \(names.joined(separator: ", "))")
+                    if let logger {
+                        let names = ollamaCookiePairs(from: candidate.cookieHeader).map(\.name)
+                        if !names.isEmpty { logger("[ollama] Cookie names: \(names.joined(separator: ", "))") }
                     }
 
                     let diagnostics = RedirectDiagnostics(cookieHeader: candidate.cookieHeader, logger: logger)
@@ -471,18 +380,18 @@ public struct OllamaUsageFetcher: Sendable {
                         if let logger {
                             self.logDiagnostics(responseInfo: responseInfo, diagnostics: diagnostics, logger: logger)
                         }
-                        do {
-                            return try ResolvedCookieFetch(
-                                snapshot: Self.parseSnapshotForRetry(html: html, now: now),
+                        switch OllamaUsageParser.parseClassified(html: html, now: now) {
+                        case let .success(snapshot):
+                            return ResolvedCookieFetch(
+                                snapshot: snapshot,
                                 cookieHeader: candidate.cookieHeader,
                                 sourceLabel: candidate.sourceLabel)
-                        } catch {
-                            let surfacedError = Self.surfacedError(from: error)
+                        case let .failure(failure):
                             if let logger {
-                                logger("[ollama] Parse failed: \(surfacedError.localizedDescription)")
+                                logger("[ollama] Parse failed: \(failure.usageError.localizedDescription)")
                                 self.logHTMLHints(html: html, logger: logger)
                             }
-                            throw error
+                            throw failure
                         }
                     } catch {
                         if let logger {
@@ -493,36 +402,20 @@ public struct OllamaUsageFetcher: Sendable {
                 })
         } catch ProviderCandidateRetryRunnerError.noCandidates {
             throw OllamaUsageError.noSessionCookie
-        } catch {
-            throw Self.surfacedError(from: error)
+        } catch let failure as OllamaUsageParser.ParseFailure {
+            throw failure.usageError
         }
     }
 
-    private static func parseSnapshotForRetry(html: String, now: Date) throws -> OllamaUsageSnapshot {
-        switch OllamaUsageParser.parseClassified(html: html, now: now) {
-        case let .success(snapshot):
-            return snapshot
-        case .failure(.notLoggedIn):
-            throw OllamaUsageError.notLoggedIn
-        case .failure(.missingUsageData):
-            throw RetryableParseFailure.missingUsageData
-        }
-    }
-
-    private static func surfacedError(from error: Error) -> Error {
-        switch error {
-        case RetryableParseFailure.missingUsageData:
-            OllamaUsageError.parseFailed("Missing Ollama usage data.")
-        default:
-            error
-        }
+    static func shouldRetryWithNextCookieCandidate(after error: Error) -> Bool {
+        error is OllamaUsageParser.ParseFailure || OllamaUsageError.isAuthenticationFailure(error)
     }
 
     private func resolveCookieCandidates(
         override: String?,
         overrideSourceLabel: String? = nil,
         manualCookieMode: Bool,
-        logger: ((String) -> Void)?) async throws -> [CookieCandidate]
+        logger: ((String) -> Void)?) throws -> [CookieCandidate]
     {
         if let manualHeader = try Self.resolveManualCookieHeader(
             override: override,
@@ -557,7 +450,7 @@ public struct OllamaUsageFetcher: Sendable {
         lines.append("")
 
         do {
-            guard let candidate = try await self.resolveCookieCandidates(
+            guard let candidate = try self.resolveCookieCandidates(
                 override: cookieHeaderOverride,
                 manualCookieMode: manualCookieMode,
                 logger: { msg in lines.append("[cookie] \(msg)") }).first
@@ -597,16 +490,13 @@ public struct OllamaUsageFetcher: Sendable {
             lines.append("Session resetsAt: \(snapshot.sessionResetsAt?.description ?? "nil")")
             lines.append("Weekly resetsAt: \(snapshot.weeklyResetsAt?.description ?? "nil")")
 
-            let output = lines.joined(separator: "\n")
-            Task { @MainActor in Self.recordDump(output) }
-            return output
         } catch {
             lines.append("")
             lines.append("Probe Failed: \(error.localizedDescription)")
-            let output = lines.joined(separator: "\n")
-            Task { @MainActor in Self.recordDump(output) }
-            return output
         }
+        let output = lines.joined(separator: "\n")
+        Task { @MainActor in Self.recordDump(output) }
+        return output
     }
 
     public static func latestDumps() async -> String {
@@ -754,21 +644,22 @@ public struct OllamaUsageFetcher: Sendable {
 
     private func logHTMLHints(html: String, logger: (String) -> Void) {
         logger("[ollama] HTML length: \(html.utf8.count) bytes")
-        logger("[ollama] Contains Included usage: \(html.contains("Included usage"))")
-        logger("[ollama] Contains Monthly usage: \(html.contains("Monthly usage"))")
-        logger("[ollama] Contains Cloud Usage: \(html.contains("Cloud Usage"))")
-        logger("[ollama] Contains Session usage: \(html.contains("Session usage"))")
-        logger("[ollama] Contains Hourly usage: \(html.contains("Hourly usage"))")
-        logger("[ollama] Contains Weekly usage: \(html.contains("Weekly usage"))")
+        for heading in [
+            "Included usage",
+            "Monthly usage",
+            "Cloud Usage",
+            "Session usage",
+            "Hourly usage",
+            "Weekly usage",
+        ] {
+            logger("[ollama] Contains \(heading): \(html.contains(heading))")
+        }
     }
 
     static func shouldAttachCookie(to url: URL?) -> Bool {
         guard url?.scheme?.lowercased() == "https" else { return false }
         guard let host = url?.host?.lowercased() else { return false }
-        if host == "ollama.com" || host == "www.ollama.com" {
-            return true
-        }
-        return host.hasSuffix(".ollama.com")
+        return host == "ollama.com" || host.hasSuffix(".ollama.com")
     }
 
     static func isSignInRedirect(_ url: URL?) -> Bool {
@@ -800,10 +691,6 @@ public struct OllamaAPISettingsReader: Sendable {
     public static func apiKey(
         environment: [String: String] = ProcessInfo.processInfo.environment) -> String?
     {
-        for key in self.apiKeyEnvironmentKeys {
-            guard let value = SettingsValue.cleaned(environment[key]) else { continue }
-            return value
-        }
-        return nil
+        SettingsValue.first(in: environment, keys: self.apiKeyEnvironmentKeys)
     }
 }

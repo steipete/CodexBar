@@ -540,15 +540,6 @@ extension QoderProviderBehaviorTests {
         #expect(notifier.quotaWarningPosts.isEmpty)
     }
 
-    private func makeContext(settings: ProviderSettingsSnapshot?) -> ProviderFetchContext {
-        let env: [String: String] = [:]
-        return ProviderFetchTestFixture.make(
-            runtime: .app,
-            sourceMode: .auto,
-            env: env,
-            settings: settings)
-    }
-
     #if os(macOS)
     private static func cookieRecord(domain: String, name: String, value: String) -> BrowserCookieRecord {
         BrowserCookieRecord(

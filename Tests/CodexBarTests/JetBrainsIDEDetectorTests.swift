@@ -5,7 +5,7 @@ import Testing
 struct JetBrainsIDEDetectorTests {
     @Test
     func `parses IDE directory case insensitive`() {
-        let info = JetBrainsIDEDetector._parseIDEDirectoryForTesting(
+        let info = JetBrainsIDEDetector.parseIDEDirectory(
             dirname: "Webstorm2024.1",
             basePath: "/test")
 

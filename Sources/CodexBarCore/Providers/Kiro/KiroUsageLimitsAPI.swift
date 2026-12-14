@@ -69,6 +69,10 @@ public struct KiroUsageLimits: Equatable, Sendable {
         self.bonuses = bonuses
     }
 
+    var hasPlanMetrics: Bool {
+        !self.hasUnseparatedBonus && self.planLimit > 0
+    }
+
     /// The overage budget in currency terms, used as the denominator for accrued charges.
     public var overageChargeLimit: Double? {
         guard let overageCap, let overageRate, overageCap > 0, overageRate > 0 else { return nil }
@@ -101,8 +105,6 @@ public enum KiroUsageLimitsAPI: Sendable {
     private static let target = "AmazonCodeWhispererService.GetUsageLimits"
     private static let contentType = "application/x-amz-json-1.0"
     private static let creditResource = "CREDIT"
-    private static let overageEnabled = "ENABLED"
-    private static let overageDisabled = "DISABLED"
     private static let requestTimeout: TimeInterval = 10
     /// Plausible Unix seconds for a billing reset: 2001-09-09 through 2100-01-01. A value outside
     /// this range is a unit change, not a date — milliseconds would land far beyond any real reset.
@@ -246,8 +248,9 @@ public enum KiroUsageLimitsAPI: Sendable {
             throw KiroUsageLimitsError.parseError("overage exceeds total usage")
         }
         let planUsed = totalUsed - overageUsed
-        let hasUnseparatedBonus = !(credit.bonuses ?? []).isEmpty
-        let bonuses = (credit.bonuses ?? []).compactMap { bonus -> KiroBonusGrant? in
+        let entries = credit.bonuses ?? []
+        let hasUnseparatedBonus = !entries.isEmpty
+        let bonuses = entries.compactMap { bonus -> KiroBonusGrant? in
             guard let used = bonus.currentUsageWithPrecision ?? bonus.currentUsage,
                   let total = bonus.usageLimitWithPrecision ?? bonus.usageLimit,
                   used.isFinite, used >= 0, total.isFinite, total > 0
@@ -258,20 +261,21 @@ public enum KiroUsageLimitsAPI: Sendable {
             return KiroBonusGrant(source: source, used: used, total: total, expiresAt: self.resetDate(bonus.expiresAt))
         }
         // Bonus spend is folded into currentUsage, so planUsed can exceed the plan ceiling.
-        if !hasUnseparatedBonus {
-            guard planUsed <= planLimit else {
-                throw KiroUsageLimitsError.parseError("plan usage exceeds plan limit")
-            }
+        guard hasUnseparatedBonus || planUsed <= planLimit else {
+            throw KiroUsageLimitsError.parseError("plan usage exceeds plan limit")
         }
 
-        let overageAvailability = self.overageAvailability(response.overageConfiguration?.overageStatus)
-        let overageCap: Double? = if overageAvailability == true, let cap = credit.overageCapWithPrecision {
-            try self.usableCredits(cap, field: "overage cap")
+        // ENABLED without a cap is incomplete, so keep CLI overage rows visible.
+        let status = response.overageConfiguration?.overageStatus.uppercased()
+        let overageCap: Double?
+        let overageEnabled: Bool?
+        if status == "ENABLED", let cap = credit.overageCapWithPrecision {
+            overageCap = try self.usableCredits(cap, field: "overage cap")
+            overageEnabled = true
         } else {
-            nil
+            overageCap = nil
+            overageEnabled = status == "DISABLED" ? false : nil
         }
-        // ENABLED without a cap is incomplete, not disabled — keep CLI overage rows visible.
-        let overageEnabled: Bool? = overageAvailability == true && overageCap == nil ? nil : overageAvailability
         guard let resetsAt = self.resetDate(credit.nextDateReset ?? response.nextDateReset) else {
             throw KiroUsageLimitsError.parseError("no plausible reset date reported")
         }
@@ -288,18 +292,6 @@ public enum KiroUsageLimitsAPI: Sendable {
             resetsAt: resetsAt,
             hasUnseparatedBonus: hasUnseparatedBonus,
             bonuses: bonuses)
-    }
-
-    private static func overageAvailability(_ status: String?) -> Bool? {
-        guard let status, !status.isEmpty else { return nil }
-        switch status.uppercased() {
-        case self.overageEnabled:
-            return true
-        case self.overageDisabled:
-            return false
-        default:
-            return nil
-        }
     }
 
     private static func usableCredits(_ value: Double, field: String) throws -> Double {
@@ -393,14 +385,15 @@ public enum KiroUsageLimitsAPI: Sendable {
         defer { sqlite3_close(db) }
         sqlite3_busy_timeout(db, 250)
 
-        let tokenJSON = try self.queryOptionalValue(
+        guard let tokenJSON = try self.queryOptionalValue(
             db: db,
             sql: "SELECT value FROM auth_kv WHERE key = 'kirocli:odic:token'",
             what: "token")
-            ?? self.queryValue(
+            ?? self.queryOptionalValue(
                 db: db,
                 sql: "SELECT value FROM auth_kv WHERE key = 'kirocli:social:token'",
                 what: "token")
+        else { throw KiroUsageLimitsError.credentialsUnavailable("token not found in Kiro CLI state") }
         guard let accessToken = self.jsonString(in: tokenJSON, key: "access_token") else {
             throw KiroUsageLimitsError.credentialsUnavailable("token has no access_token")
         }
@@ -408,14 +401,11 @@ public enum KiroUsageLimitsAPI: Sendable {
             db: db,
             sql: "SELECT value FROM state WHERE key = 'api.codewhisperer.profile'",
             what: "profile")
-        let profileARN: String?
-        if let profileJSON {
-            guard let arn = self.jsonString(in: profileJSON, key: "arn") else {
+        let profileARN = try profileJSON.map { json in
+            guard let arn = self.jsonString(in: json, key: "arn") else {
                 throw KiroUsageLimitsError.credentialsUnavailable("profile has no arn")
             }
-            profileARN = arn
-        } else {
-            profileARN = nil
+            return arn
         }
         return KiroCLIIdentity(accessToken: accessToken, profileARN: profileARN)
         #else
@@ -424,13 +414,6 @@ public enum KiroUsageLimitsAPI: Sendable {
     }
 
     #if canImport(SQLite3) || canImport(CSQLite3)
-    private static func queryValue(db: OpaquePointer?, sql: String, what: String) throws -> String {
-        guard let value = try self.queryOptionalValue(db: db, sql: sql, what: what) else {
-            throw KiroUsageLimitsError.credentialsUnavailable("\(what) not found in Kiro CLI state")
-        }
-        return value
-    }
-
     private static func queryOptionalValue(db: OpaquePointer?, sql: String, what: String) throws -> String? {
         var statement: OpaquePointer?
         guard sqlite3_prepare_v2(db, sql, -1, &statement, nil) == SQLITE_OK else {
@@ -448,8 +431,7 @@ public enum KiroUsageLimitsAPI: Sendable {
     #endif
 
     private static func jsonString(in json: String, key: String) -> String? {
-        guard let data = json.data(using: .utf8),
-              let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+        guard let object = try? JSONSerialization.jsonObject(with: Data(json.utf8)) as? [String: Any],
               let value = object[key] as? String,
               !value.isEmpty
         else { return nil }

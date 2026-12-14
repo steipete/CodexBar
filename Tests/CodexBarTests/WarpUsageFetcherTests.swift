@@ -4,6 +4,36 @@ import Testing
 
 struct WarpUsageFetcherTests {
     @Test
+    func `bonus expiry groups the earliest second across user and workspace grants`() throws {
+        let json = """
+        {"data":{"user":{"user":{
+          "requestLimitInfo":{"isUnlimited":" YES "},
+          "bonusGrants":[
+            {"requestCreditsRemaining":2,"expiration":"2026-03-01T10:00:00.900Z"},
+            {"requestCreditsRemaining":0,"expiration":"2026-02-01T00:00:00Z"}
+          ],
+          "workspaces":[{"bonusGrantsInfo":{"grants":[
+            {"requestCreditsRemaining":3,"expiration":"2026-03-01T10:00:00.100Z"},
+            {"requestCreditsRemaining":4,"expiration":"2026-03-01T10:00:01Z"}
+          ]}}]
+        }}}}
+        """
+        let snapshot = try WarpUsageFetcher.parseResponse(data: Data(json.utf8))
+        #expect(snapshot.isUnlimited)
+        #expect(snapshot.bonusCreditsRemaining == 9)
+        #expect(snapshot.bonusNextExpiration == ISO8601DateParser.parse("2026-03-01T10:00:00.100Z"))
+        #expect(snapshot.bonusNextExpirationRemaining == 5)
+        #expect(snapshot.toUsageSnapshot().secondary?.usedPercent == 0)
+    }
+
+    @Test
+    func `HTTP errors prefer the first three nonempty GraphQL messages`() {
+        let json = #"{"errors":[{}, " ", " a ", {"message":"b\nc"}, "d", "e"], "error":"ignored"}"#
+        let summary = WarpUsageFetcher.apiErrorSummary(statusCode: 403, data: Data(json.utf8))
+        #expect(summary == "a | b c | d")
+    }
+
+    @Test
     func `parses snapshot and aggregates bonus credits`() throws {
         let json = """
         {
@@ -43,7 +73,7 @@ struct WarpUsageFetcherTests {
         }
         """
 
-        let snapshot = try WarpUsageFetcher._parseResponseForTesting(Data(json.utf8))
+        let snapshot = try WarpUsageFetcher.parseResponse(data: Data(json.utf8))
         let formatter = ISO8601DateFormatter()
         formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
         let expectedRefresh = formatter.date(from: "2026-02-28T19:16:33.462988Z")
@@ -75,7 +105,7 @@ struct WarpUsageFetcherTests {
         """
 
         #expect {
-            _ = try WarpUsageFetcher._parseResponseForTesting(Data(json.utf8))
+            _ = try WarpUsageFetcher.parseResponse(data: Data(json.utf8))
         } throws: { error in
             guard case let WarpUsageError.apiError(code, message) = error else { return false }
             return code == 200 && message.contains("Unauthorized")
@@ -102,7 +132,7 @@ struct WarpUsageFetcherTests {
         }
         """
 
-        let snapshot = try WarpUsageFetcher._parseResponseForTesting(Data(json.utf8))
+        let snapshot = try WarpUsageFetcher.parseResponse(data: Data(json.utf8))
 
         #expect(snapshot.isUnlimited == false)
         #expect(snapshot.requestLimit == 1500)
@@ -123,7 +153,7 @@ struct WarpUsageFetcherTests {
         """
 
         #expect {
-            _ = try WarpUsageFetcher._parseResponseForTesting(Data(json.utf8))
+            _ = try WarpUsageFetcher.parseResponse(data: Data(json.utf8))
         } throws: { error in
             guard case let WarpUsageError.parseFailed(message) = error else { return false }
             return message.contains("Unexpected user type")
@@ -144,7 +174,7 @@ struct WarpUsageFetcherTests {
         """
 
         #expect {
-            _ = try WarpUsageFetcher._parseResponseForTesting(Data(json.utf8))
+            _ = try WarpUsageFetcher.parseResponse(data: Data(json.utf8))
         } throws: { error in
             guard case let WarpUsageError.parseFailed(message) = error else { return false }
             return message.contains("requestLimitInfo")
@@ -158,7 +188,7 @@ struct WarpUsageFetcherTests {
         """
 
         #expect {
-            _ = try WarpUsageFetcher._parseResponseForTesting(Data(json.utf8))
+            _ = try WarpUsageFetcher.parseResponse(data: Data(json.utf8))
         } throws: { error in
             guard case let WarpUsageError.parseFailed(message) = error else { return false }
             return message == "Root JSON is not an object."
@@ -222,7 +252,7 @@ struct WarpUsageFetcherTests {
     @Test
     func `api error summary includes plain text bodies`() {
         // Regression: Warp edge returns 429 with a non-JSON body ("Rate exceeded.") when User-Agent is missing/wrong.
-        let summary = WarpUsageFetcher._apiErrorSummaryForTesting(
+        let summary = WarpUsageFetcher.apiErrorSummary(
             statusCode: 429,
             data: Data("Rate exceeded.".utf8))
         #expect(summary.contains("Rate exceeded."))

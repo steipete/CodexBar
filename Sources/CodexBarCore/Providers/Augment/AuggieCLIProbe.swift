@@ -9,14 +9,6 @@ public struct AuggieCLIProbe: Sendable {
     public init() {}
 
     public func fetch() async throws -> AugmentStatusSnapshot {
-        let output = try await self.runAuggieAccountStatus()
-        return try self.parse(output)
-    }
-
-    /// Timeout for the `auggie account status` command.
-    private static let commandTimeout: TimeInterval = 15
-
-    private func runAuggieAccountStatus() async throws -> String {
         let env = ProcessInfo.processInfo.environment
         let loginPATH = LoginShellPathCache.shared.current
         let executable = BinaryLocator.resolveAuggieBinary(env: env, loginPATH: loginPATH) ?? "auggie"
@@ -31,15 +23,14 @@ public struct AuggieCLIProbe: Sendable {
             binary: executable,
             arguments: ["account", "status"],
             environment: pathEnv,
-            timeout: Self.commandTimeout,
+            timeout: 15,
             label: "auggie-account-status")
 
         let output = result.stdout
-        let errorOutput = result.stderr
 
         guard !output.isEmpty else {
-            if !errorOutput.isEmpty {
-                Self.log.error("Auggie stderr: \(errorOutput)")
+            if !result.stderr.isEmpty {
+                Self.log.error("Auggie stderr: \(result.stderr)")
             }
             throw AuggieCLIError.noOutput
         }
@@ -49,7 +40,7 @@ public struct AuggieCLIProbe: Sendable {
             throw AuggieCLIError.notAuthenticated
         }
 
-        return output
+        return try self.parse(output)
     }
 
     func parse(_ output: String) throws -> AugmentStatusSnapshot {
@@ -78,7 +69,7 @@ public struct AuggieCLIProbe: Sendable {
                         .replacingOccurrences(of: " credits", with: "")
                         .replacingOccurrences(of: " / month", with: "")
                     maxCredits = Int(numberStr)
-                    total = total ?? Int(numberStr)
+                    total = total ?? maxCredits
                 }
             } else if trimmed.contains("Max Plan"), trimmed.contains("credits"), !trimmed.contains("remaining") {
                 if let match = trimmed.range(of: #"([\d,]+)\s+credits"#, options: .regularExpression) {
@@ -137,13 +128,7 @@ public struct AuggieCLIProbe: Sendable {
             }
         }
 
-        guard let finalRemaining = remaining else {
-            Self.log.error("Failed to parse auggie output: \(output)")
-            throw AuggieCLIError.parseError("Could not extract credits from output")
-        }
-
-        let finalTotal = total ?? maxCredits
-        guard let finalTotal else {
+        guard let finalRemaining = remaining, let finalTotal = total ?? maxCredits else {
             Self.log.error("Failed to parse auggie output: \(output)")
             throw AuggieCLIError.parseError("Could not extract credits from output")
         }

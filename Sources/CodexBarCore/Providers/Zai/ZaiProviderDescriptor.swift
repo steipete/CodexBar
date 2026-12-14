@@ -20,7 +20,7 @@ public enum ZaiProviderDescriptor {
                 isValid: { ZaiAPIRegion(rawValue: $0) != nil })(config)
             if let accounts = config.tokenAccounts?.accounts,
                accounts.contains(where: {
-                   $0.sanitizedUsageScope?.lowercased() == ZaiUsageScope.team.rawValue &&
+                   ZaiUsageScope(account: $0) == .team &&
                        ($0.sanitizedOrganizationID == nil || $0.sanitizedWorkspaceID == nil)
                })
             {
@@ -35,17 +35,9 @@ public enum ZaiProviderDescriptor {
         },
         missingCredentialMessage: { _ in ZaiSettingsError.missingToken.errorDescription },
         accountEnvironmentOverride: { environment, account in
-            let rawScope = account.sanitizedUsageScope?.lowercased()
-            let scope = rawScope.flatMap(ZaiUsageScope.init(rawValue:)) ?? .personal
-            environment.removeValue(forKey: ZaiSettingsReader.bigModelOrganizationKey)
-            environment.removeValue(forKey: ZaiSettingsReader.bigModelProjectKey)
-            guard scope == .team else { return }
-            if let organizationID = account.sanitizedOrganizationID {
-                environment[ZaiSettingsReader.bigModelOrganizationKey] = organizationID
-            }
-            if let projectID = account.sanitizedWorkspaceID {
-                environment[ZaiSettingsReader.bigModelProjectKey] = projectID
-            }
+            let team = ZaiUsageScope(account: account) == .team
+            environment[ZaiSettingsReader.bigModelOrganizationKey] = team ? account.sanitizedOrganizationID : nil
+            environment[ZaiSettingsReader.bigModelProjectKey] = team ? account.sanitizedWorkspaceID : nil
         })
 
     static func makeDescriptor() -> ProviderDescriptor {
@@ -53,14 +45,7 @@ public enum ZaiProviderDescriptor {
             id: .zai,
             settingsSection: .init(ZaiProviderSettingsKey.self, credentialSettings: { context in
                 let region = context.config?.sanitizedRegion.flatMap(ZaiAPIRegion.init(rawValue:)) ?? .global
-                let rawScope = context.account?.sanitizedUsageScope?.lowercased()
-                let scope = rawScope.flatMap(ZaiUsageScope.init(rawValue:)) ?? .personal
-                let teamContext: ZaiBigModelTeamContext? = scope == .team
-                    ? ZaiBigModelTeamContext(
-                        organizationID: context.account?.sanitizedOrganizationID,
-                        projectID: context.account?.sanitizedWorkspaceID)
-                    : nil
-                return ZaiProviderSettings(apiRegion: region, usageScope: scope, teamContext: teamContext)
+                return ZaiProviderSettings(apiRegion: region, account: context.account)
             }),
             credentials: self.credentials,
             metadata: ProviderMetadata(
@@ -75,8 +60,6 @@ public enum ZaiProviderDescriptor {
                 toggleTitle: "Show z.ai / GLM usage",
                 cliName: "zai",
                 defaultEnabled: false,
-                isPrimaryProvider: false,
-                usesAccountFallback: false,
                 sharePlanLabels: ["free": "Free", "pro": "Pro", "max": "Max", "team": "Team"],
                 dashboardURL: ZaiAPIRegion.global.dashboardURL.absoluteString,
                 statusPageURL: nil),
@@ -96,9 +79,7 @@ public enum ZaiProviderDescriptor {
                 resetWindowPace: .custom { window, _ in
                     Self.isMonthlyMCPWindow(window)
                 },
-                inferredMonthlyDuration: .custom { window in
-                    Self.isMonthlyMCPWindow(window)
-                },
+                inferredMonthlyDuration: .custom(self.isMonthlyMCPWindow),
                 primary: .exact(kind: .session, minutes: 5 * 60),
                 secondary: .exact(kind: .weekly, minutes: 7 * 24 * 60),
                 sessionPaceWindowRule: .windowDuration(minutes: 5 * 60)),
@@ -144,8 +125,7 @@ public enum ZaiProviderDescriptor {
                         let settings = context.settings?.zai
                         let region = settings?.apiRegion ?? .global
                         try ZaiSettingsReader.validateEndpointOverrides(region: region, environment: context.env)
-                        let scope = settings?.usageScope ?? .personal
-                        if scope == .team,
+                        if settings?.usageScope == .team,
                            settings?.teamContext == nil,
                            ZaiBigModelTeamContext(environment: context.env) == nil
                         {
@@ -159,10 +139,9 @@ public enum ZaiProviderDescriptor {
                             for: region,
                             environment: context.env)
                         else { return nil }
-                        let scope = settings?.usageScope ?? .personal
                         var plainValues = [
                             "Z_AI_REGION": region.rawValue,
-                            "Z_AI_USAGE_SCOPE": scope.rawValue,
+                            "Z_AI_USAGE_SCOPE": (settings?.usageScope ?? .personal).rawValue,
                             "Z_AI_QUOTA_ENDPOINT": ZaiEndpointRouter.resolveQuotaURL(
                                 region: region,
                                 environment: context.env).absoluteString,
@@ -170,12 +149,8 @@ public enum ZaiProviderDescriptor {
                                 region: region,
                                 environment: context.env).absoluteString,
                         ]
-                        if let balanceURL = ZaiEndpointRouter.resolveBalanceURL(
-                            region: region,
-                            environment: context.env)
-                        {
-                            plainValues["Z_AI_BALANCE_ENDPOINT"] = balanceURL.absoluteString
-                        }
+                        plainValues["Z_AI_BALANCE_ENDPOINT"] = ZaiEndpointRouter.resolveBalanceURL(
+                            region: region, environment: context.env)?.absoluteString
                         if let team = settings?.teamContext ?? ZaiBigModelTeamContext(environment: context.env) {
                             plainValues["Z_AI_ORGANIZATION"] = team.organizationID
                             plainValues["Z_AI_PROJECT"] = team.projectID
