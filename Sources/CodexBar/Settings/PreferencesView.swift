@@ -256,7 +256,7 @@ struct PreferencesView: View {
         case .menu:
             MenuPane(settings: self.settings, store: self.store)
         case .advanced:
-            AdvancedPane(settings: self.settings, store: self.store)
+            AdvancedPane(settings: self.settings)
         case .hooks:
             HooksPane(settings: self.settings)
         case .plugins:

@@ -44,28 +44,20 @@ public struct ClaudeDuetCreditSnapshot: Decodable, Equatable, Sendable {
     }
 
     static func parse(_ value: Any?) -> Self? {
-        guard let object = value as? [String: Any],
-              JSONSerialization.isValidJSONObject(object),
-              let data = try? JSONSerialization.data(withJSONObject: object)
-        else { return nil }
+        guard let data = ClaudeWebAPIFetcher.usageBlockData(value) else { return nil }
         return try? JSONDecoder().decode(Self.self, from: data)
     }
 
     func detailSection(now: Date) -> ProviderDetailSection? {
         let deadline = self.deadline
         guard deadline > now else { return nil }
-        let remaining = UsageFormatter.currencyString(self.remainingDollars, currencyCode: "USD")
-        let limit = UsageFormatter.currencyString(self.limitDollars, currencyCode: "USD")
         let timing = self.resetsAt < self.endsAt ? "Resets" : "Expires"
-        return .makeSection(title: Self.detailTitle, rows: [
-            .makeRow(
-                id: Self.detailRowID,
-                label: Self.detailTitle,
-                value: "\(remaining) of \(limit) remaining",
-                secondaryValue: "\(timing) \(deadline.ISO8601Format())",
-                progress: .makeProgress(used: self.limitDollars - self.remainingDollars, total: self.limitDollars),
-                usageValue: self.remainingDollars),
-        ])
+        return .claudeCredit(
+            id: Self.detailRowID,
+            title: Self.detailTitle,
+            remaining: self.remainingDollars,
+            limit: self.limitDollars,
+            timing: "\(timing) \(deadline.ISO8601Format())")
     }
 
     /// The generic detail row stores the deadline as an absolute timestamp for CLI output and caches.

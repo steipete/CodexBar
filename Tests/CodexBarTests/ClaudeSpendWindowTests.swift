@@ -11,7 +11,7 @@ struct ClaudeSpendWindowTests {
          "extra_usage":{"is_enabled":true,"monthly_limit":10000,"used_credits":2500}}
         """#.utf8)
         let usage = try ClaudeUsageFetcher._mapOAuthUsageForTesting(data)
-        let snapshot = ClaudeOAuthFetchStrategy._snapshotForTesting(from: usage)
+        let snapshot = ClaudeOAuthFetchStrategy.snapshot(from: usage)
         let windows = IconRemainingResolver.resolvedWindows(snapshot: snapshot, style: .claude)
         #expect(windows.primary?.usedPercent == 25)
         let window = try #require(MenuBarMetricWindowResolver.claudeSpendLimitWindow(snapshot: snapshot))

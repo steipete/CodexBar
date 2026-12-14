@@ -149,11 +149,11 @@ struct ClaudeOAuthDirectKeychainReadConsentTests {
             accountOrganization: nil,
             loginMethod: nil,
             rawText: nil)
-        let degraded = ClaudeOAuthFetchStrategy._snapshotForTesting(from: usage, dataConfidence: .percentOnly)
+        let degraded = ClaudeOAuthFetchStrategy.snapshot(from: usage, dataConfidence: .percentOnly)
         #expect(degraded.dataConfidence == .percentOnly)
         let card = ClaudeUsageDetailTestSupport.model(snapshot: degraded)
         #expect(card.usageNotes == [L("claude_limited_usage_detail")])
-        let oauth = ClaudeOAuthFetchStrategy._snapshotForTesting(from: usage)
+        let oauth = ClaudeOAuthFetchStrategy.snapshot(from: usage)
         #expect(oauth.dataConfidence == .unknown)
         #expect(ClaudeUsageDetailTestSupport.model(snapshot: oauth).usageNotes.isEmpty)
     }

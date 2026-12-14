@@ -66,27 +66,20 @@ public struct ClaudeFetchPlan: Equatable, Sendable {
     }
 
     public var isNoSourceAvailable: Bool {
-        self.availableSteps.isEmpty
+        !self.orderedSteps.contains(where: \.isPlausiblyAvailable)
     }
 
     public var preferredStep: ClaudeFetchPlanStep? {
-        switch self.input.selectedDataSource {
-        case .auto:
-            self.availableSteps.first
-        case .oauth where self.input.runtime == .app:
-            self.availableSteps.first
-        case .api, .oauth, .web, .cli:
-            self.orderedSteps.first
+        if self.input.selectedDataSource == .auto ||
+            (self.input.selectedDataSource == .oauth && self.input.runtime == .app)
+        {
+            return self.orderedSteps.first(where: \.isPlausiblyAvailable)
         }
+        return self.orderedSteps.first
     }
 
     public var executionSteps: [ClaudeFetchPlanStep] {
-        switch self.input.selectedDataSource {
-        case .auto:
-            self.availableSteps
-        case .api, .oauth, .web, .cli:
-            self.orderedSteps
-        }
+        self.input.selectedDataSource == .auto ? self.availableSteps : self.orderedSteps
     }
 
     public var compatibilityStrategy: ClaudeUsageStrategy? {
@@ -169,70 +162,34 @@ public enum ClaudeCLIResolver {
 
 public enum ClaudeSourcePlanner {
     public static func resolve(input: ClaudeSourcePlanningInput) -> ClaudeFetchPlan {
-        ClaudeFetchPlan(input: input, orderedSteps: self.makeSteps(input: input))
-    }
-
-    private static func makeSteps(input: ClaudeSourcePlanningInput) -> [ClaudeFetchPlanStep] {
-        switch input.selectedDataSource {
-        case .auto:
-            switch input.runtime {
-            case .app:
-                [
-                    self.step(.oauth, reason: .appAutoPreferredOAuth, input: input),
-                    self.step(.cli, reason: .appAutoFallbackCLI, input: input),
-                    self.step(.web, reason: .appAutoFallbackWeb, input: input),
-                ]
-            case .cli:
-                // OAuth is only planned where CLI Auto attempts it (Linux); macOS keeps web → cli.
-                [self.step(.web, reason: .cliAutoPreferredWeb, input: input)]
-                    + (input.hasOAuthCredentials
-                        ? [self.step(.oauth, reason: .cliAutoFallbackOAuth, input: input)]
-                        : [])
-                    + [self.step(.cli, reason: .cliAutoFallbackCLI, input: input)]
+        func step(_ source: ClaudeUsageDataSource, _ reason: ClaudeSourcePlanReason) -> ClaudeFetchPlanStep {
+            let available = switch source {
+            case .auto, .api: false
+            case .oauth: input.hasOAuthCredentials
+            case .web: input.hasWebSession
+            case .cli: input.hasCLI
             }
-        case .api:
-            [self.step(.api, reason: .explicitSourceSelection, input: input)]
-        case .oauth:
-            switch input.runtime {
-            case .app:
-                [
-                    self.step(.oauth, reason: .explicitSourceSelection, input: input),
-                    self.step(.cli, reason: .explicitOAuthOwnerCLIFallback, input: input),
-                ]
-            case .cli:
-                [self.step(.oauth, reason: .explicitSourceSelection, input: input)]
-            }
-        case .web:
-            [self.step(.web, reason: .explicitSourceSelection, input: input)]
-        case .cli:
-            [self.step(.cli, reason: .explicitSourceSelection, input: input)]
+            return ClaudeFetchPlanStep(dataSource: source, inclusionReason: reason, isPlausiblyAvailable: available)
         }
-    }
 
-    private static func step(
-        _ dataSource: ClaudeUsageDataSource,
-        reason: ClaudeSourcePlanReason,
-        input: ClaudeSourcePlanningInput) -> ClaudeFetchPlanStep
-    {
-        ClaudeFetchPlanStep(
-            dataSource: dataSource,
-            inclusionReason: reason,
-            isPlausiblyAvailable: self.isPlausiblyAvailable(dataSource, input: input))
-    }
-
-    private static func isPlausiblyAvailable(
-        _ dataSource: ClaudeUsageDataSource,
-        input: ClaudeSourcePlanningInput) -> Bool
-    {
-        switch dataSource {
-        case .auto, .api:
-            false
-        case .oauth:
-            input.hasOAuthCredentials
-        case .web:
-            input.hasWebSession
-        case .cli:
-            input.hasCLI
+        var steps: [ClaudeFetchPlanStep]
+        switch (input.selectedDataSource, input.runtime) {
+        case (.auto, .app):
+            steps = [
+                step(.oauth, .appAutoPreferredOAuth),
+                step(.cli, .appAutoFallbackCLI),
+                step(.web, .appAutoFallbackWeb),
+            ]
+        case (.auto, .cli):
+            steps = [step(.web, .cliAutoPreferredWeb)]
+            // Only Linux CLI Auto plans an OAuth attempt.
+            if input.hasOAuthCredentials { steps.append(step(.oauth, .cliAutoFallbackOAuth)) }
+            steps.append(step(.cli, .cliAutoFallbackCLI))
+        case (.oauth, .app):
+            steps = [step(.oauth, .explicitSourceSelection), step(.cli, .explicitOAuthOwnerCLIFallback)]
+        case (.api, _), (.web, _), (.cli, _), (.oauth, .cli):
+            steps = [step(input.selectedDataSource, .explicitSourceSelection)]
         }
+        return ClaudeFetchPlan(input: input, orderedSteps: steps)
     }
 }

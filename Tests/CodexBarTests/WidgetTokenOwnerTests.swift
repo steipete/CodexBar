@@ -172,7 +172,7 @@ struct WidgetTokenOwnerTests {
             loginMethod: "Pro",
             rawText: nil)
         let snapshots = [original, original.withAccountIdentity("verified-owner"), original].map {
-            ClaudeOAuthFetchStrategy._snapshotForTesting(from: $0).withAccountLabel(account.label, for: .claude)
+            ClaudeOAuthFetchStrategy.snapshot(from: $0).withAccountLabel(account.label, for: .claude)
         }
         var cloudNames: [[String]] = []
         var hookIDs: [String?] = []

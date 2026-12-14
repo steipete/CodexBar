@@ -15,7 +15,7 @@ struct ClaudeCloudCreditsPublicationTests {
     @Test
     func `OAuth publishes cloud dollars separately from quota and spend`() throws {
         let usage = try ClaudeUsageFetcher._mapOAuthUsageForTesting(Self.payload)
-        let snapshot = ClaudeOAuthFetchStrategy._snapshotForTesting(from: usage)
+        let snapshot = ClaudeOAuthFetchStrategy.snapshot(from: usage)
         #expect(snapshot.primary?.usedPercent == 12)
         #expect(snapshot.secondary?.usedPercent == 34)
         #expect(snapshot.providerCost?.used == 5)
@@ -31,7 +31,7 @@ struct ClaudeCloudCreditsPublicationTests {
     @Test
     func `menu exposes cloud credits as an independently visible balance`() throws {
         let usage = try ClaudeUsageFetcher._mapOAuthUsageForTesting(Self.payload)
-        let model = try Self.menuModel(ClaudeOAuthFetchStrategy._snapshotForTesting(from: usage))
+        let model = try Self.menuModel(ClaudeOAuthFetchStrategy.snapshot(from: usage))
         #expect(model.usageItemDescriptors.contains {
             $0.id == .detailSection("Cloud credits") && $0.title == "Cloud credits"
         })
@@ -46,7 +46,7 @@ struct ClaudeCloudCreditsPublicationTests {
         for _ in 0..<2 {
             let data = try JSONSerialization.data(withJSONObject: object)
             let usage = try ClaudeUsageFetcher._mapOAuthUsageForTesting(data)
-            snapshots.append(ClaudeOAuthFetchStrategy._snapshotForTesting(from: usage))
+            snapshots.append(ClaudeOAuthFetchStrategy.snapshot(from: usage))
             object.removeValue(forKey: "iguana_necktie")
         }
         let encoder = JSONEncoder()
