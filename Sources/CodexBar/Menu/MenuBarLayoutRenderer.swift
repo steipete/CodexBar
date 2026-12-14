@@ -483,6 +483,7 @@ final class MenuBarLayoutRenderer {
             iconHeight: Self.iconHeight(size: options.size, isStacked: isStacked),
             attributes: attributes)
         let automaticLabel = Self.automaticWindowLabel(data: data)
+        let showsExtraFamilyTags = Self.showsExtraFamilyTags(tokens: renderedLines.joined(), data: data)
         for (lineIndex, renderedLine) in renderedLines.enumerated() {
             if lineIndex > 0 {
                 result.append(NSAttributedString(string: "\n", attributes: attributes))
@@ -504,7 +505,8 @@ final class MenuBarLayoutRenderer {
                     data: data,
                     icon: renderedIcon,
                     style: style,
-                    options: options)
+                    options: options,
+                    showsExtraFamilyTags: showsExtraFamilyTags)
                 switch token {
                 case .percent(window: .automatic), .pace(window: .automatic), .resetCountdown, .resetAbsolute,
                      .windowResetCountdown(window: .automatic), .windowResetAbsolute(window: .automatic):
@@ -744,12 +746,37 @@ final class MenuBarLayoutRenderer {
         return (short, title)
     }
 
+    private static func showsExtraFamilyTags(
+        tokens: some Sequence<MenuBarLayoutToken>,
+        data: MenuBarLayoutRenderData) -> Bool
+    {
+        let tags = data.descriptor?.menuBarMetrics.namedExtraFamilyTags ?? [:]
+        let families = Set(tokens.compactMap { token -> String? in
+            guard case let .extraPercent(id) = token else { return nil }
+            return tags[id]
+        })
+        return families.count > 1
+    }
+
+    private static func namedExtraShortLabel(
+        _ id: String,
+        data: MenuBarLayoutRenderData,
+        showsFamilyTag: Bool) -> String?
+    {
+        let metrics = data.descriptor?.menuBarMetrics
+        guard let label = metrics?.namedExtraShortLabels[id].map(L) else { return nil }
+        guard !showsFamilyTag, let tag = metrics?.namedExtraFamilyTags[id] else { return label }
+        return label.hasPrefix("\(tag) ") ? String(label.dropFirst(tag.count + 1)) : label
+    }
+
+    // swiftlint:disable:next function_parameter_count
     private static func renderItem(
         _ item: MenuBarLayoutToken,
         data: MenuBarLayoutRenderData,
         icon: NSImage?,
         style: TokenStyle,
-        options: MenuBarLayoutRenderOptions)
+        options: MenuBarLayoutRenderOptions,
+        showsExtraFamilyTags: Bool)
         -> (value: NSAttributedString, accessibilityText: String?)
     {
         switch item {
@@ -855,7 +882,12 @@ final class MenuBarLayoutRenderer {
                 attributes: style.attributes)
         case .providerName, .accountLabel, .lanePercent, .extraPercent, .tokensPerMinute, .tokensSparkline,
              .spendAmount, .spendBudget:
-            return self.renderProviderTextItem(item, data: data, style: style, options: options)
+            return self.renderProviderTextItem(
+                item,
+                data: data,
+                style: style,
+                options: options,
+                showsExtraFamilyTags: showsExtraFamilyTags)
         case .usageBar:
             guard let window = data.automatic else {
                 return self.textToken(
@@ -990,7 +1022,8 @@ final class MenuBarLayoutRenderer {
         _ item: MenuBarLayoutToken,
         data: MenuBarLayoutRenderData,
         style: TokenStyle,
-        options: MenuBarLayoutRenderOptions)
+        options: MenuBarLayoutRenderOptions,
+        showsExtraFamilyTags: Bool)
         -> (value: NSAttributedString, accessibilityText: String?)
     {
         let attributes = style.attributes
@@ -1022,7 +1055,7 @@ final class MenuBarLayoutRenderer {
         case let .extraPercent(id):
             let title = data.extraTitle(id) ?? L("Usage")
             let value = percent(data.extraWindow(id)?.window, title: title)
-            let short = data.descriptor?.menuBarMetrics.namedExtraShortLabels[id].map(L)
+            let short = Self.namedExtraShortLabel(id, data: data, showsFamilyTag: showsExtraFamilyTags)
             return self.textToken(
                 L("%@ %@", short ?? title, value.text),
                 accessibilityText: value.accessibility,

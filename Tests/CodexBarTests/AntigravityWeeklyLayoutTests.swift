@@ -150,6 +150,27 @@ struct AntigravityWeeklyLayoutTests {
     }
 
     @Test
+    func `family tags show only when both families share the menu bar`() throws {
+        let fixture = MenuBarLayoutRendererTests()
+        let extras = try (self.snapshot().extraRateWindows ?? []).map(MenuBarLayoutRenderExtra.init)
+        func render(_ tokens: [MenuBarLayoutToken]) -> MenuBarLayoutRenderedTitle {
+            MenuBarLayoutRenderer().render(
+                layout: MenuBarLayout(lines: [tokens]),
+                data: fixture.data(provider: .antigravity, extraRateWindows: extras),
+                icon: nil,
+                options: fixture.options(showUsed: false))
+        }
+        let gemini = render(Array(self.tokens.prefix(2)) + [.extraPace(id: "antigravity-quota-summary-3p-weekly")])
+        #expect(gemini.attributedTitle.string.hasPrefix("5h 10%\u{2009}W 80%\u{2009}"))
+        #expect(gemini.accessibilityLabel.hasPrefix("Gemini 5-hour 10%, Gemini weekly 80%"))
+        #expect(render(Array(self.tokens.suffix(2))).attributedTitle.string == "5h 20%\u{2009}W 40%")
+        #expect(render([self.tokens[0], self.tokens[3]]).attributedTitle.string == "G 5h 10%\u{2009}C/G W 40%")
+        CodexBarLocalizationOverride.$appLanguage.withValue("it") {
+            #expect(render(Array(self.tokens.prefix(2))).attributedTitle.string == "5h 10%\u{2009}S 80%")
+        }
+    }
+
+    @Test
     func `named allowance labels follow the selected language`() throws {
         try CodexBarLocalizationOverride.$appLanguage.withValue("it") {
             let fixture = MenuBarLayoutRendererTests()
