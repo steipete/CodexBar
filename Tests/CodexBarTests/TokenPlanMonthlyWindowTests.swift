@@ -116,7 +116,7 @@ struct TokenPlanMonthlyWindowTests {
                 "success": true,
             ],
         ])
-        let usage = try QwenCloudUsageParser.parseUsageSnapshot(
+        let usage = try QwenCloudUsageFetcher.parseUsageSnapshot(
             from: payload,
             now: Self.now).toUsageSnapshot()
         #expect(abs((usage.primary?.usedPercent ?? 0) - 8.690073333333334e-5) < 1e-10)
@@ -151,7 +151,7 @@ struct TokenPlanMonthlyWindowTests {
             "Missing token plan data (topKeys=code,data,httpStatusCode,requestId,successResponse"
                 + " dataKeys=DataV2,api,errorCode,errorMsg,httpStatus,success)")
         #expect(throws: expectedError) {
-            try QwenCloudUsageParser.parseUsageSnapshot(from: payload, now: Self.now)
+            try QwenCloudUsageFetcher.parseUsageSnapshot(from: payload, now: Self.now)
         }
     }
 
@@ -162,7 +162,7 @@ struct TokenPlanMonthlyWindowTests {
             ? #"{"per5HourPercentage":0.1,"per1WeekPercentage":0.2,"per1MonthPercentage":0.3}"#
             : Self.monthly
         let result = Result {
-            try QwenCloudUsageParser.parseUsageSnapshot(from: Data(payload.utf8), now: Self.now).toUsageSnapshot()
+            try QwenCloudUsageFetcher.parseUsageSnapshot(from: Data(payload.utf8), now: Self.now).toUsageSnapshot()
         }
         let error: String? = if case let .failure(error) = result {
             error.localizedDescription
