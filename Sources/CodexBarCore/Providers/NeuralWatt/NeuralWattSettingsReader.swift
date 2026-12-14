@@ -8,31 +8,23 @@ public enum NeuralWattSettingsReader {
     public static let apiURLEnvironmentKey = "NEURALWATT_API_URL"
 
     public static func apiKey(environment: [String: String] = ProcessInfo.processInfo.environment) -> String? {
-        for key in self.apiKeyEnvironmentKeys {
-            guard let token = SettingsValue.cleaned(environment[key]) else { continue }
-            return token
-        }
-        return nil
+        SettingsValue.first(in: environment, keys: self.apiKeyEnvironmentKeys)
     }
 
     public static func apiURL(environment: [String: String] = ProcessInfo.processInfo.environment) -> URL {
-        if let override = self.validAPIURL(environment: environment) {
-            return override
-        }
-        return URL(string: "https://api.neuralwatt.com")!
+        SettingsValue.cleaned(environment[self.apiURLEnvironmentKey])
+            .flatMap(ProviderEndpointOverrideValidator.normalizedHTTPSURL)
+            ?? URL(string: "https://api.neuralwatt.com")!
     }
 
     public static func validateEndpointOverrides(
         environment: [String: String] = ProcessInfo.processInfo.environment) throws
     {
-        guard let raw = SettingsValue.cleaned(environment[self.apiURLEnvironmentKey]) else { return }
-        guard ProviderEndpointOverrideValidator.normalizedHTTPSURL(from: raw) == nil else { return }
-        throw NeuralWattSettingsError.invalidEndpointOverride(self.apiURLEnvironmentKey)
-    }
-
-    private static func validAPIURL(environment: [String: String]) -> URL? {
-        guard let raw = SettingsValue.cleaned(environment[self.apiURLEnvironmentKey]) else { return nil }
-        return ProviderEndpointOverrideValidator.normalizedHTTPSURL(from: raw)
+        if let raw = SettingsValue.cleaned(environment[self.apiURLEnvironmentKey]),
+           ProviderEndpointOverrideValidator.normalizedHTTPSURL(from: raw) == nil
+        {
+            throw NeuralWattSettingsError.invalidEndpointOverride(self.apiURLEnvironmentKey)
+        }
     }
 }
 

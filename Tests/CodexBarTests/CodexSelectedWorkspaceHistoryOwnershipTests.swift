@@ -51,7 +51,7 @@ extension CodexAccountScopedRefreshTests {
             emailHistoryKey: [session],
         ])
 
-        let histories = store.codexPlanUtilizationHistories(forVisibleAccount: visibleAccount)
+        let histories = store.codexPlanUtilizationHistorySelection(forVisibleAccount: visibleAccount).histories
 
         #expect(histories.isEmpty)
         #expect(store.planUtilizationHistory[.codex]?.accounts[selectedHistoryKey] == nil)

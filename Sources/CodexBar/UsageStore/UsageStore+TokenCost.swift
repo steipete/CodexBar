@@ -1,12 +1,6 @@
 import CodexBarCore
 import Foundation
 
-struct CurrentProviderConfigTokenSnapshot: Sendable, Equatable {
-    let snapshot: CostUsageTokenSnapshot
-    let publicationRevision: UInt64
-    let accounting: PiSnapshotAccounting?
-}
-
 struct CurrentProviderConfigTokenPublication: Sendable, Equatable {
     let snapshot: CostUsageTokenSnapshot?
     let publicationRevision: UInt64
@@ -21,6 +15,14 @@ struct TokenSnapshotPublication: Sendable, Equatable {
     let scopeSignature: String
     let accounting: PiSnapshotAccounting?
     var isUnavailable = false
+
+    var currentConfigPublication: CurrentProviderConfigTokenPublication {
+        CurrentProviderConfigTokenPublication(
+            snapshot: self.snapshot,
+            publicationRevision: self.publicationRevision,
+            accounting: self.accounting,
+            isUnavailable: self.isUnavailable)
+    }
 }
 
 extension UsageStore {
@@ -240,15 +242,12 @@ extension UsageStore {
     }
 
     func tokenSnapshotForCurrentProviderConfig(
-        for provider: UsageProvider) -> CurrentProviderConfigTokenSnapshot?
+        for provider: UsageProvider) -> CostUsageTokenResult?
     {
         guard let publication = self.tokenSnapshotPublicationForCurrentProviderConfig(for: provider),
               let snapshot = publication.snapshot
         else { return nil }
-        return CurrentProviderConfigTokenSnapshot(
-            snapshot: snapshot,
-            publicationRevision: publication.publicationRevision,
-            accounting: publication.accounting)
+        return CostUsageTokenResult(snapshot: snapshot, accounting: publication.accounting)
     }
 
     func tokenSnapshotPublicationForCurrentProviderConfig(
@@ -258,11 +257,7 @@ extension UsageStore {
               publication.providerConfigRevision == self.settings.providerConfigRevision(for: provider),
               publication.scopeSignature == self.tokenSnapshotScopeSignature(for: provider)
         else { return nil }
-        return CurrentProviderConfigTokenPublication(
-            snapshot: publication.snapshot,
-            publicationRevision: publication.publicationRevision,
-            accounting: publication.accounting,
-            isUnavailable: publication.isUnavailable)
+        return publication.currentConfigPublication
     }
 
     func tokenSnapshotPublicationRevision(for provider: UsageProvider) -> UInt64 {
@@ -336,37 +331,35 @@ extension UsageStore {
 
     func clearTokenSnapshots() {
         self.tokenSnapshotPublications.removeAll()
-        self.spendDashboardTokenPublications.removeAll()
-        self.spendDashboardTokenPublicationRevisions.removeAll()
-        self.spendDashboardTokenIncorporatedTriggers.removeAll()
-        self.spendDashboardTokenFailedTriggers.removeAll()
+        self.clearSpendDashboardTokenPublications()
     }
 
     func installProviderDerivedTokenSnapshot(from snapshot: UsageSnapshot, for provider: UsageProvider) {
-        guard Self.tokenCostRequiresProviderSnapshot(provider) else { return }
-        // A timed-out local scan is not evidence of empty history.
-        guard provider != .opencodego || snapshot.opencodegoUsage?.localHistoryPending != true else { return }
-        if let tokenSnapshot = self.tokenSnapshot(fromProviderSnapshot: snapshot, provider: provider) {
-            self.installCachedTokenSnapshot(tokenSnapshot, for: provider)
-        } else if ProviderDescriptorRegistry.descriptor(for: provider).tokenCost.isUsageUnavailable(snapshot) {
-            self.installCachedTokenSnapshot(nil, for: provider, isUnavailable: true)
-        } else {
-            self.clearTokenSnapshot(for: provider)
-        }
-        self.tokenErrors[provider.instanceID] = nil
-        self.tokenFailureGates[provider.instanceID]?.recordSuccess()
+        self.updateProviderDerivedTokenSnapshot(from: snapshot, for: provider, publish: false)
     }
 
     func publishProviderDerivedTokenSnapshot(from snapshot: UsageSnapshot, for provider: UsageProvider) {
+        self.updateProviderDerivedTokenSnapshot(from: snapshot, for: provider, publish: true)
+    }
+
+    private func updateProviderDerivedTokenSnapshot(
+        from snapshot: UsageSnapshot,
+        for provider: UsageProvider,
+        publish: Bool)
+    {
         guard Self.tokenCostRequiresProviderSnapshot(provider) else { return }
         // A timed-out local scan is not evidence of empty history.
         guard provider != .opencodego || snapshot.opencodegoUsage?.localHistoryPending != true else { return }
         let tokenSnapshot = self.tokenSnapshot(fromProviderSnapshot: snapshot, provider: provider)
-        self.publishTokenSnapshot(
-            tokenSnapshot,
-            for: provider,
-            isUnavailable: tokenSnapshot == nil && ProviderDescriptorRegistry.descriptor(for: provider)
-                .tokenCost.isUsageUnavailable(snapshot))
+        let unavailable = tokenSnapshot == nil && ProviderDescriptorRegistry.descriptor(for: provider)
+            .tokenCost.isUsageUnavailable(snapshot)
+        if publish {
+            self.publishTokenSnapshot(tokenSnapshot, for: provider, isUnavailable: unavailable)
+        } else if tokenSnapshot != nil || unavailable {
+            self.installCachedTokenSnapshot(tokenSnapshot, for: provider, isUnavailable: unavailable)
+        } else {
+            self.clearTokenSnapshot(for: provider)
+        }
         self.tokenErrors[provider.instanceID] = nil
         self.tokenFailureGates[provider.instanceID]?.recordSuccess()
     }
@@ -440,10 +433,7 @@ extension UsageStore {
                             accounting: $0.accounting)
                     }
             }
-            guard let result
-            else {
-                return
-            }
+            guard let result else { return }
             // Provider-specific by design: cache hydration publishes only after all fixed Codex scope checks pass.
             guard await self.refreshPiHistoryScope(for: .codex),
                   self.providerPublicationRevisionIsCurrent(publicationRevision, for: .codex),
@@ -481,7 +471,7 @@ extension UsageStore {
     }
 
     func tokenCostRefreshIsActive(for provider: UsageProvider) -> Bool {
-        if self.tokenRefreshInFlight.contains(provider.instanceID) {
+        if self.isTokenRefreshInFlight(for: provider) {
             return true
         }
         return provider == .codex && self.codexCostCatchUpActivity?.phase == .indexing

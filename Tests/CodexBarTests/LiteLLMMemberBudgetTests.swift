@@ -48,19 +48,6 @@ struct LiteLLMMemberBudgetTests {
         """
     }
 
-    private final class Requests: @unchecked Sendable {
-        private let lock = NSLock()
-        private var paths: [String] = []
-
-        func record(_ path: String) {
-            self.lock.withLock { self.paths.append(path) }
-        }
-
-        var all: [String] {
-            self.lock.withLock { self.paths }
-        }
-    }
-
     private static func fetch(
         user: String,
         team: String? = nil,
@@ -68,10 +55,8 @@ struct LiteLLMMemberBudgetTests {
         key: String = LiteLLMMemberBudgetTests.key,
         engine: ProviderPluginEngineKind) async throws -> (UsageSnapshot, [String])
     {
-        let requests = Requests()
-        let transport = ProviderHTTPTransportHandler { request in
+        let transport = ProviderHTTPTransportStub { request in
             let path = try #require(request.url?.path)
-            requests.record(path)
             let body: String
             var status = 200
             switch path {
@@ -90,7 +75,7 @@ struct LiteLLMMemberBudgetTests {
                 settings: ["LITELLM_BASE_URL": "https://proxy.example.com"],
                 secrets: ["LITELLM_API_KEY": "fixture-key"],
                 now: Date(timeIntervalSince1970: 1))
-        return (snapshot, requests.all)
+        return await (snapshot, transport.requests().compactMap { $0.url?.path })
     }
 
     @Test(arguments: BundledPluginTestSupport.engines)
