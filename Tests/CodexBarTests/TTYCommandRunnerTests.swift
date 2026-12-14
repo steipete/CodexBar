@@ -36,10 +36,7 @@ struct TTYCommandRunnerEnvTests {
     @Test
     func `shutdown fence drains tracked TTY processes`() {
         TTYCommandRunner.withIsolatedActiveProcessRegistryForTesting {
-            TTYCommandRunner._test_resetTrackedProcesses()
-            defer { TTYCommandRunner._test_resetTrackedProcesses() }
-
-            #expect(TTYCommandRunner._test_registerTrackedProcess(pid: 1001, binary: "codex"))
+            #expect(TTYCommandRunner.registerActiveProcessForAppShutdown(pid: 1001, binary: "codex"))
             #expect(TTYCommandRunner._test_trackedProcessCount() == 1)
 
             let drained = TTYCommandRunner._test_drainTrackedProcessesForShutdown()
@@ -52,9 +49,6 @@ struct TTYCommandRunnerEnvTests {
     @Test
     func `cached CLI sessions share shutdown tracking`() {
         TTYCommandRunner.withIsolatedActiveProcessRegistryForTesting {
-            TTYCommandRunner._test_resetTrackedProcesses()
-            defer { TTYCommandRunner._test_resetTrackedProcesses() }
-
             #expect(TTYCommandRunner.registerActiveProcessForAppShutdown(pid: 3001, binary: "codex"))
             TTYCommandRunner.updateActiveProcessGroupForAppShutdown(pid: 3001, processGroup: 3001)
             #expect(TTYCommandRunner._test_trackedProcessCount() == 1)
@@ -67,10 +61,7 @@ struct TTYCommandRunnerEnvTests {
     @Test
     func `tracked process helpers ignore invalid PID`() {
         TTYCommandRunner.withIsolatedActiveProcessRegistryForTesting {
-            TTYCommandRunner._test_resetTrackedProcesses()
-            defer { TTYCommandRunner._test_resetTrackedProcesses() }
-
-            TTYCommandRunner._test_trackProcess(pid: 0, binary: "codex", processGroup: nil)
+            #expect(!TTYCommandRunner.registerActiveProcessForAppShutdown(pid: 0, binary: "codex"))
             #expect(TTYCommandRunner._test_trackedProcessCount() == 0)
         }
     }
@@ -78,14 +69,11 @@ struct TTYCommandRunnerEnvTests {
     @Test
     func `shutdown fence rejects new registrations`() {
         TTYCommandRunner.withIsolatedActiveProcessRegistryForTesting {
-            TTYCommandRunner._test_resetTrackedProcesses()
-            defer { TTYCommandRunner._test_resetTrackedProcesses() }
-
-            #expect(TTYCommandRunner._test_registerTrackedProcess(pid: 2001, binary: "codex"))
+            #expect(TTYCommandRunner.registerActiveProcessForAppShutdown(pid: 2001, binary: "codex"))
             let drained = TTYCommandRunner._test_drainTrackedProcessesForShutdown()
             #expect(drained.count == 1)
 
-            #expect(TTYCommandRunner._test_registerTrackedProcess(pid: 2002, binary: "codex") == false)
+            #expect(TTYCommandRunner.registerActiveProcessForAppShutdown(pid: 2002, binary: "codex") == false)
             #expect(TTYCommandRunner._test_trackedProcessCount() == 0)
         }
     }
@@ -93,10 +81,7 @@ struct TTYCommandRunnerEnvTests {
     @Test
     func `shutdown waits for launch cleanup before draining`() {
         TTYCommandRunner.withIsolatedActiveProcessRegistryForTesting {
-            TTYCommandRunner._test_resetTrackedProcesses()
-            defer { TTYCommandRunner._test_resetTrackedProcesses() }
-
-            #expect(TTYCommandRunner._test_beginTrackedProcessLaunch())
+            #expect(TTYCommandRunner.beginActiveProcessLaunchForAppShutdown())
             let fenceSet = DispatchSemaphore(value: 0)
             let completed = DispatchSemaphore(value: 0)
             let drain = TTYCommandRunner._test_makeDrainTrackedProcessesForShutdownOperation {
@@ -109,8 +94,8 @@ struct TTYCommandRunnerEnvTests {
 
             #expect(fenceSet.wait(timeout: .now() + 1) == .success)
             #expect(completed.wait(timeout: .now() + 0.05) == .timedOut)
-            #expect(!TTYCommandRunner._test_registerTrackedProcess(pid: 2002, binary: "codex"))
-            TTYCommandRunner._test_endTrackedProcessLaunch()
+            #expect(!TTYCommandRunner.registerActiveProcessForAppShutdown(pid: 2002, binary: "codex"))
+            TTYCommandRunner.endActiveProcessLaunchForAppShutdown()
             #expect(completed.wait(timeout: .now() + 1) == .success)
         }
     }
@@ -124,7 +109,7 @@ struct TTYCommandRunnerEnvTests {
             (pid: 102, binary: "codex", processGroup: 7777),
         ]
 
-        let resolved = TTYCommandRunner._test_resolveShutdownTargets(
+        let resolved = TTYCommandRunner.resolveShutdownTargets(
             targets,
             hostProcessGroup: hostGroup,
             groupResolver: { pid in
@@ -470,6 +455,32 @@ struct TTYCommandRunnerEnvTests {
         let clean = result.text.replacingOccurrences(of: "\r", with: "")
 
         #expect(clean.contains("deep-link-disabled"))
+    }
+
+    @Test
+    func `status mode skips an update once and collects the retried command`() throws {
+        let script = #"""
+        read -r first
+        printf 'Update available!\n'
+        read -r choice
+        read -r confirm
+        read -r retry
+        read -r repeated
+        if [ "$first" = /status ] && [ "$choice" = "$(printf '\033[B')" ] &&
+           [ -z "$confirm" ] && [ "$retry" = /status ] && [ "$repeated" = /status ]; then
+            printf 'Update available!\nCredits: fixture\n'
+        fi
+        """#
+        let result = try TTYCommandRunner().run(
+            binary: "/bin/sh",
+            send: "/status",
+            options: .init(
+                timeout: Self.harnessPTYTimeout,
+                extraArgs: ["-c", script],
+                baseEnvironment: [:],
+                forceCodexStatusMode: true))
+        #expect(result.text.contains("Credits: fixture"))
+        #expect(result.completion == .processExited(status: 0))
     }
 
     @Test

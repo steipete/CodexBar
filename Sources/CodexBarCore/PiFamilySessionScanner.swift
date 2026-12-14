@@ -28,29 +28,13 @@ enum PiFamilySessionFileParser {
         modifiedAt: Date,
         now: Date) -> PiFamilySessionRecord?
     {
-        guard let data = readPrefix(from: url),
-              let lines = completeLines(in: data)
-        else { return nil }
+        guard let data = readPrefix(from: url) else { return nil }
+        let lines = data.split(separator: 0x0A)
+        guard let firstLine = lines.first, let first = Self.jsonObject(from: firstLine) else { return nil }
 
-        var nonEmptyLines = lines.filter { !$0.isEmpty }
-        guard !nonEmptyLines.isEmpty else { return nil }
-
-        var titleSlotWasPresent = false
-        var titleSlot: String?
-        if dialect == .omp,
-           let first = Self.jsonObject(from: nonEmptyLines[0]),
-           first["type"] as? String == "title"
-        {
-            titleSlotWasPresent = true
-            titleSlot = first["title"] as? String
-            nonEmptyLines.removeFirst()
-        }
-
-        guard let headerData = nonEmptyLines.first,
-              let header = Self.jsonObject(from: headerData),
-              header["type"] as? String == "session",
-              let id = header["id"] as? String
-        else { return nil }
+        let hasTitle = dialect == .omp && first["type"] as? String == "title"
+        let header = hasTitle ? lines.dropFirst().first.flatMap(Self.jsonObject) : first
+        guard let header, header["type"] as? String == "session", let id = header["id"] as? String else { return nil }
         // Provider-specific by design: Pi session files require the upstream v3 header contract.
         if dialect == .pi, header["version"] as? Int != 3 {
             return nil
@@ -58,9 +42,9 @@ enum PiFamilySessionFileParser {
 
         let rawTitle = switch dialect {
         case .pi:
-            Self.latestPiSessionName(in: url, prefixLines: nonEmptyLines)
+            Self.latestPiSessionName(in: url, prefixLines: lines)
         case .omp:
-            titleSlotWasPresent ? titleSlot : header["title"] as? String
+            (hasTitle ? first : header)["title"] as? String
         }
         let sessionName = rawTitle.flatMap(Self.sanitizedTitle)
         let startedAt = ISO8601DateParser.parse(header["timestamp"] as? String)
@@ -75,7 +59,7 @@ enum PiFamilySessionFileParser {
     }
 
     private static func latestPiSessionName(in url: URL, prefixLines: [Data]) -> String? {
-        var latest = Self.latestPiSessionName(in: prefixLines)
+        let latest = Self.latestPiSessionName(in: prefixLines[...])
         guard let handle = try? FileHandle(forReadingFrom: url) else { return latest }
         defer { try? handle.close() }
         guard let size = try? handle.seekToEnd(), size > UInt64(Self.maximumReadSize) else { return latest }
@@ -84,59 +68,38 @@ enum PiFamilySessionFileParser {
         let offset = size > UInt64(tailReadSize) ? size - UInt64(tailReadSize) : 0
         do {
             try handle.seek(toOffset: offset)
-            guard let tail = try handle.read(upToCount: tailReadSize), !tail.isEmpty else { return latest }
-            var lines: [Data] = []
-            for line in [UInt8](tail).split(separator: 0x0A, omittingEmptySubsequences: true) {
-                lines.append(Data(line))
-            }
-            if offset > 0, !lines.isEmpty {
-                lines.removeFirst()
-            }
-            latest = Self.latestPiSessionName(in: lines) ?? latest
+            guard let tail = try handle.read(upToCount: tailReadSize) else { return latest }
+            let lines = tail.split(separator: 0x0A).dropFirst(offset > 0 ? 1 : 0)
+            return Self.latestPiSessionName(in: lines) ?? latest
         } catch {
             return latest
         }
-        return latest
     }
 
-    private static func latestPiSessionName(in lines: [Data]) -> String? {
-        lines.reversed().compactMap { line -> String? in
-            guard let entry = Self.jsonObject(from: line),
-                  entry["type"] as? String == "session_info"
-            else { return nil }
-            return entry["name"] as? String
-        }.first
+    private static func latestPiSessionName(in lines: ArraySlice<Data>) -> String? {
+        for line in lines.reversed() {
+            if let entry = jsonObject(from: line),
+               entry["type"] as? String == "session_info",
+               let name = entry["name"] as? String
+            {
+                return name
+            }
+        }
+        return nil
     }
 
     private static func readPrefix(from url: URL) -> Data? {
         guard let handle = try? FileHandle(forReadingFrom: url) else { return nil }
         defer { try? handle.close() }
-        return try? handle.read(upToCount: Self.maximumReadSize)
-    }
-
-    private static func completeLines(in data: Data) -> [Data]? {
-        var lines: [Data] = []
-        var lineStart = data.startIndex
-
-        for index in data.indices where data[index] == 0x0A {
-            lines.append(data.subdata(in: lineStart..<index))
-            lineStart = data.index(after: index)
-        }
-
-        // A line without its terminating newline is either a partial bounded
-        // read or a truncated record. Do not attempt to parse it at the limit.
-        if lineStart < data.endIndex, data.count < Self.maximumReadSize {
-            lines.append(data.subdata(in: lineStart..<data.endIndex))
-        }
-        guard lineStart == data.endIndex || !lines.isEmpty else { return nil }
-        return lines
+        guard let data = try? handle.read(upToCount: Self.maximumReadSize) else { return nil }
+        // At the read limit the final unterminated line may be a partial record.
+        guard data.count == Self.maximumReadSize else { return data }
+        guard let newline = data.lastIndex(of: 0x0A) else { return nil }
+        return data[..<newline]
     }
 
     private static func jsonObject(from data: Data) -> [String: Any]? {
-        guard let object = try? JSONSerialization.jsonObject(with: data, options: []),
-              let dictionary = object as? [String: Any]
-        else { return nil }
-        return dictionary
+        try? JSONSerialization.jsonObject(with: data) as? [String: Any]
     }
 
     static func sanitizedTitle(_ value: String) -> String? {
@@ -166,27 +129,19 @@ struct PiFamilySessionScanner: Sendable {
     private struct SessionRoot: Hashable, Sendable {
         let url: URL
         let layout: PiFamilySessionRootLayout
-        let missingIsKnownEmpty: Bool
-        let preserveAfterProcessExit: Bool
+        var missingIsKnownEmpty = false
+        var preserveAfterProcessExit = false
         /// Identifies a durable selector that can replace an older retained root.
-        let retentionKey: String?
-
-        init(
-            url: URL,
-            layout: PiFamilySessionRootLayout,
-            missingIsKnownEmpty: Bool = false,
-            preserveAfterProcessExit: Bool = false,
-            retentionKey: String? = nil)
-        {
-            self.url = url
-            self.layout = layout
-            self.missingIsKnownEmpty = missingIsKnownEmpty
-            self.preserveAfterProcessExit = preserveAfterProcessExit
-            self.retentionKey = retentionKey
-        }
+        var retentionKey: String?
     }
 
     private struct SessionRootResolution {
+        static let incomplete = Self(roots: [], isComplete: false)
+
+        static func resolved(_ root: SessionRoot) -> Self {
+            Self(roots: [root], isComplete: true)
+        }
+
         let roots: [SessionRoot]
         let isComplete: Bool
     }
@@ -224,40 +179,24 @@ struct PiFamilySessionScanner: Sendable {
         input: ScanInput,
         directoryBudget: inout DirectoryMetadataScanBudget) -> [AgentSession]
     {
-        let processes = input.processes
-        let cwdByPID = input.cwdByPID
         let now = input.now
-        let host = input.host
         let config = input.config
         // Provider-specific by design: Pi-family sessions are correlated only with Pi provider processes.
         let liveProcesses = Array(AgentSessionCorrelation.newestProcessesFirst(
-            processes.filter { AgentPSOutputParser.provider(for: $0) == .pi })
+            input.processes.filter { AgentPSOutputParser.provider(for: $0) == .pi })
             .prefix(max(0, config.maxProcessCount)))
-        guard !liveProcesses.isEmpty else {
-            // Pi-family sessions are process-backed in the local scanner. Never
-            // turn an old session file into a file-only AgentSession.
-            return []
-        }
-
         var recordsByRoot: [String: [PiFamilySessionRecord]] = [:]
         var usedRecordURLs = Set<String>()
         var sessions: [AgentSession] = []
 
         for process in liveProcesses {
-            guard let dialect = AgentPSOutputParser.piDialect(for: process) else { continue }
-            let processCWD = cwdByPID[process.pid]
-            let processStandardizedCWD = processCWD
-                .flatMap { $0.isEmpty ? nil : Self.standardizedPath($0) }
-
+            let selectors = ProcessSelectors(process)
+            guard let dialect = selectors.dialect else { continue }
+            let cwd = input.cwdByPID[process.pid]
             var record: PiFamilySessionRecord?
-            if let processStartedAt = process.startedAt,
-               let processStandardizedCWD,
-               let processCWD
-            {
-                let roots = Self.sessionRoots(
-                    for: process,
-                    dialect: dialect,
-                    cwd: processCWD)
+            if let processStartedAt = process.startedAt, let cwd, !cwd.isEmpty {
+                let processStandardizedCWD = Self.standardizedPath(cwd)
+                let roots = Self.sessionRoots(for: selectors, dialect: dialect, cwd: cwd)
                 for root in roots {
                     guard directoryBudget.hasTimeRemaining() else { break }
                     let canonicalRoot = OMPSessionRootResolver.canonicalURL(root.url)
@@ -291,13 +230,9 @@ struct PiFamilySessionScanner: Sendable {
                 }
             }
 
-            let cwd = processCWD ?? record?.cwd
-            let id = record?.id ?? "pid:\(process.pid)"
-            let startedAt = record?.startedAt ?? process.startedAt
-
             // Provider-specific by design: this branch emits a Pi-family AgentSession with its fixed provider identity.
             sessions.append(AgentSession(
-                id: id,
+                id: record?.id ?? "pid:\(process.pid)",
                 provider: .pi,
                 dialect: dialect,
                 source: .cli,
@@ -309,10 +244,10 @@ struct PiFamilySessionScanner: Sendable {
                 cwd: cwd,
                 projectName: Self.projectName(cwd),
                 sessionName: record?.sessionName,
-                startedAt: startedAt,
+                startedAt: record?.startedAt ?? process.startedAt,
                 lastActivityAt: record?.modifiedAt,
                 transcriptPath: record?.url.path,
-                host: host))
+                host: input.host))
         }
 
         var seen = Set<String>()
@@ -331,47 +266,53 @@ struct PiFamilySessionScanner: Sendable {
             .filter { seen.insert("\($0.host):\($0.id)").inserted }
     }
 
+    private struct ProcessSelectors {
+        let dialect: AgentSession.Dialect?
+        let sessionDirectory: String?
+        let profile: String?
+        @ProcessEnvironment private(set) var environment: [String: String]?
+
+        init(_ context: PiSessionProcessContext) {
+            self.init(AgentProcessRecord(
+                pid: 0,
+                ppid: 0,
+                startedAt: nil,
+                command: context.command,
+                arguments: context.arguments,
+                piSelectorEnvironment: context.selectorEnvironment))
+        }
+
+        init(_ process: AgentProcessRecord) {
+            self.dialect = AgentPSOutputParser.piDialect(for: process)
+            let tokens = process.arguments ?? process.command.split(whereSeparator: \.isWhitespace).map(String.init)
+            self.sessionDirectory = PiFamilySessionScanner.commandLineValue("--session-dir", in: tokens)
+            self.profile = PiFamilySessionScanner.commandLineValue("--profile", in: tokens)
+            if var environment = process.piSelectorEnvironment {
+                // Relative HOME cannot be resolved against the scanner's own working directory.
+                if let home = environment["HOME"], !home.hasPrefix("/") {
+                    environment.removeValue(forKey: "HOME")
+                }
+                self.environment = environment
+            } else {
+                self.environment = self.sessionDirectory?.trimmingCharacters(in: .whitespacesAndNewlines)
+                    .hasPrefix("/") == true ? [:] : nil
+            }
+        }
+    }
+
     private static func sessionRoots(
-        for process: AgentProcessRecord,
+        for selectors: ProcessSelectors,
         dialect: AgentSession.Dialect,
         cwd: String) -> [SessionRoot]
     {
-        guard let environment = processSelectorEnvironment(for: process) else { return [] }
+        guard let environment = selectors.environment else { return [] }
         // Provider-specific by design: Pi and OMP use different on-disk session-root contracts.
         return switch dialect {
         case .pi:
-            self.piSessionRootResolution(
-                process: process,
-                cwd: cwd,
-                environment: environment).roots
+            self.piSessionRootResolution(selectors: selectors, cwd: cwd, environment: environment).roots
         case .omp:
-            self.ompSessionRootResolution(process: process, cwd: cwd, environment: environment).roots
+            self.ompSessionRootResolution(selectors: selectors, cwd: cwd, environment: environment).roots
         }
-    }
-
-    private static func processWorkingDirectory(
-        _ context: PiSessionProcessContext,
-        process: AgentProcessRecord,
-        environment: [String: String]) -> String?
-    {
-        if let workingDirectory = context.workingDirectory { return workingDirectory.path }
-        // Only selectors independent of CWD may resolve after working-directory discovery fails.
-        return Self.hasCWDIndependentRootSelection(in: process, environment: environment) ? "/" : nil
-    }
-
-    private static func processSelectorEnvironment(for process: AgentProcessRecord) -> [String: String]? {
-        if var environment = process.piSelectorEnvironment {
-            // Relative HOME cannot be resolved against the scanner's own working directory.
-            if let home = environment["HOME"], !home.hasPrefix("/") {
-                environment.removeValue(forKey: "HOME")
-            }
-            return environment
-        }
-        guard let selector = Self.commandLineValue(
-            "--session-dir", in: process.command, arguments: process.arguments),
-            selector.trimmingCharacters(in: .whitespacesAndNewlines).hasPrefix("/")
-        else { return nil }
-        return [:]
     }
 
     /// Resolves the same Pi-family roots used by live-session discovery for historical cost scans.
@@ -395,23 +336,21 @@ struct PiFamilySessionScanner: Sendable {
         logger: CodexBarLogger = CodexBarLog.logger(LogCategories.tokenCost)) -> [CostSessionRoot]
     {
         var configuredCWDs = baseDirectories ?? []
-        if !processContexts.isEmpty {
+        if configuredCWDs.isEmpty || !processContexts.isEmpty {
             // Live process roots augment the scanner's normal working directory so default and project history
             // remain visible after a process starts or exits.
             configuredCWDs.insert(
                 URL(fileURLWithPath: FileManager.default.currentDirectoryPath, isDirectory: true),
                 at: 0)
         }
-        let cwdURLs = (configuredCWDs.isEmpty ? [URL(
-            fileURLWithPath: FileManager.default.currentDirectoryPath,
-            isDirectory: true)] : configuredCWDs)
-            .map(OMPSessionRootResolver.canonicalURL)
-        let uniqueCWDs = cwdURLs.reduce(into: [URL]()) { result, url in
-            guard !result.contains(where: { $0.path == url.path }) else { return }
-            result.append(url)
+        var seenCWDs = Set<String>()
+        let uniqueCWDs = configuredCWDs.map(OMPSessionRootResolver.canonicalURL)
+            .filter { seenCWDs.insert($0.path).inserted }
+        let processes = processContexts.map { (ProcessSelectors($0), $0.workingDirectory) }
+        let hasExplicitProcessProfile = processes.contains { selectors, _ in
+            selectors.dialect == .omp && (selectors.profile != nil ||
+                selectors.environment?["OMP_PROFILE"] != nil || selectors.environment?["PI_PROFILE"] != nil)
         }
-        let defaultProcess = AgentProcessRecord(pid: 0, ppid: 0, startedAt: nil, command: "")
-        let hasExplicitProcessProfile = Self.hasExplicitProcessProfile(in: processContexts)
         // Provider-specific by design: historical cost scans must resolve both Pi dialects through the shared root
         // resolver.
         let dialects: [AgentSession.Dialect] = [.pi, .omp]
@@ -447,29 +386,22 @@ struct PiFamilySessionScanner: Sendable {
         for dialect in dialects {
             var roots: [SessionRoot] = []
             var rootResolutionIsComplete = true
-            for context in processContexts {
-                let process = AgentProcessRecord(
-                    pid: 0,
-                    ppid: 0,
-                    startedAt: nil,
-                    command: context.command,
-                    arguments: context.arguments,
-                    piSelectorEnvironment: context.selectorEnvironment)
-                guard AgentPSOutputParser.piDialect(for: process) == dialect else { continue }
-                let hasExplicitProcessSelection = Self.hasExplicitProcessRootSelection(
-                    dialect: dialect,
-                    processContexts: [context])
+            var hasExplicitSelection = Self.hasExplicitCostRootSelection(dialect: dialect, environment: environment)
+            for (selectors, workingDirectory) in processes where selectors.dialect == dialect {
+                let explicit = Self.hasExplicitProcessRootSelection(dialect: dialect, selectors: selectors)
+                hasExplicitSelection = hasExplicitSelection || explicit
                 // Unreadable discovery alone must not block otherwise readable history.
-                guard let processEnvironment = Self.processSelectorEnvironment(for: process) else {
-                    if hasExplicitProcessSelection {
+                guard let processEnvironment = selectors.environment else {
+                    if explicit {
                         rootResolutionIsComplete = false
                     } else {
                         skippedContexts += 1
                     }
                     continue
                 }
-                guard let contextCWD = Self.processWorkingDirectory(
-                    context, process: process, environment: processEnvironment)
+                // Only selectors independent of CWD may resolve after working-directory discovery fails.
+                guard let contextCWD = workingDirectory?.path ??
+                    (Self.hasCWDIndependentRootSelection(in: selectors, environment: processEnvironment) ? "/" : nil)
                 else {
                     rootResolutionIsComplete = false
                     continue
@@ -478,47 +410,35 @@ struct PiFamilySessionScanner: Sendable {
                 // Provider-specific by design: this branch resolves the Pi dialect's session roots.
                 case .pi:
                     Self.piSessionRootResolution(
-                        process: process,
+                        selectors: selectors,
                         cwd: contextCWD,
                         environment: processEnvironment,
-                        preserveSettingsRoot: context.workingDirectory != nil)
+                        preserveSettingsRoot: workingDirectory != nil)
                 case .omp:
                     Self.ompSessionRootResolution(
-                        process: process,
+                        selectors: selectors,
                         cwd: contextCWD,
                         environment: processEnvironment,
                         suppressProfileDiscovery: hasExplicitProcessProfile)
                 }
-                // A process-selected root is safe to retain after exit because the
-                // selector is explicit. Roots reached only through the process's
-                // working directory or inherited environment must be re-resolved on
-                // the next scan, otherwise a stale project can remain attributed.
-                roots.append(contentsOf: resolution.roots.map { root in
-                    SessionRoot(
-                        url: root.url,
-                        layout: root.layout,
-                        missingIsKnownEmpty: root.missingIsKnownEmpty,
-                        preserveAfterProcessExit: root.preserveAfterProcessExit || hasExplicitProcessSelection,
-                        retentionKey: root.retentionKey ?? Self.processRetentionKey(
-                            dialect: dialect,
-                            process: process,
-                            cwd: contextCWD,
-                            environment: processEnvironment))
-                })
+                // Only explicit selectors and settings survive process exit. Inherited roots must be re-resolved.
+                for var root in resolution.roots {
+                    if explicit {
+                        root.preserveAfterProcessExit = true
+                        root.retentionKey = root.retentionKey ?? Self.processRetentionKey(
+                            dialect: dialect, selectors: selectors, cwd: contextCWD, environment: processEnvironment)
+                    }
+                    roots.append(root)
+                }
                 rootResolutionIsComplete = rootResolutionIsComplete && resolution.isComplete
             }
             for cwdURL in uniqueCWDs {
                 let resolution: SessionRootResolution = switch dialect {
                 // Provider-specific by design: this branch resolves the Pi dialect's session roots.
                 case .pi:
-                    Self.piSessionRootResolution(
-                        process: defaultProcess,
-                        cwd: cwdURL.path,
-                        environment: environment,
-                        preserveSettingsRoot: false)
+                    Self.piSessionRootResolution(cwd: cwdURL.path, environment: environment)
                 case .omp:
                     Self.ompSessionRootResolution(
-                        process: defaultProcess,
                         cwd: cwdURL.path,
                         environment: environment,
                         suppressProfileDiscovery: hasExplicitProcessProfile)
@@ -526,11 +446,6 @@ struct PiFamilySessionScanner: Sendable {
                 roots.append(contentsOf: resolution.roots)
                 rootResolutionIsComplete = rootResolutionIsComplete && resolution.isComplete
             }
-            let hasExplicitSelection = Self.hasExplicitCostRootSelection(
-                dialect: dialect,
-                environment: environment) || Self.hasExplicitProcessRootSelection(
-                dialect: dialect,
-                processContexts: processContexts)
             for root in roots {
                 appendCostRoot(CostSessionRoot(
                     url: root.url,
@@ -555,43 +470,11 @@ struct PiFamilySessionScanner: Sendable {
         return output
     }
 
-    private static func hasExplicitProcessProfile(in contexts: [PiSessionProcessContext]) -> Bool {
-        contexts.contains { context in
-            let process = AgentProcessRecord(
-                pid: 0,
-                ppid: 0,
-                startedAt: nil,
-                command: context.command,
-                arguments: context.arguments)
-            return AgentPSOutputParser.piDialect(for: process) == .omp &&
-                (Self.commandLineValue(
-                    "--profile",
-                    in: process.command,
-                    arguments: process.arguments) != nil ||
-                    context.selectorEnvironment?["OMP_PROFILE"] != nil ||
-                    context.selectorEnvironment?["PI_PROFILE"] != nil)
-        }
-    }
-
     private static func unresolvedCostSessionRoot(for dialect: AgentSession.Dialect) -> URL {
         // Keep an unresolved selection visible to the cost scanner without ever enumerating a
         // real directory. The completion flag is the source of truth; this path is only a stable
         // cache-key component and a defensive placeholder.
         URL(fileURLWithPath: "/.codexbar-unresolved-\(dialect.rawValue)", isDirectory: true)
-    }
-
-    private static func defaultCostSessionRoot(
-        for dialect: AgentSession.Dialect,
-        environment: [String: String]) -> URL?
-    {
-        guard let home = homeURL(environment) else { return nil }
-        // Provider-specific by design: Pi and OMP keep their default histories under distinct home directories.
-        let directory = dialect == .pi ? ".pi" : ".omp"
-        return OMPSessionRootResolver.canonicalURL(
-            home
-                .appendingPathComponent(directory, isDirectory: true)
-                .appendingPathComponent("agent", isDirectory: true)
-                .appendingPathComponent("sessions", isDirectory: true))
     }
 
     private static func hasExplicitCostRootSelection(
@@ -612,72 +495,39 @@ struct PiFamilySessionScanner: Sendable {
                 "PI_PROFILE",
             ]
         }
-        return keys.contains { key in
-            guard let value = environment[key] else { return false }
-            return !value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-        }
+        return keys.contains { Self.nonEmpty(environment[$0]) != nil }
+    }
+
+    private static func nonEmpty(_ value: String?) -> String? {
+        guard let value, !value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
+        return value
     }
 
     private static func hasExplicitProcessRootSelection(
         dialect: AgentSession.Dialect,
-        processContexts: [PiSessionProcessContext]) -> Bool
+        selectors: ProcessSelectors) -> Bool
     {
-        processContexts.contains { context in
-            let process = AgentProcessRecord(
-                pid: 0,
-                ppid: 0,
-                startedAt: nil,
-                command: context.command,
-                arguments: context.arguments)
-            guard AgentPSOutputParser.piDialect(for: process) == dialect else { return false }
-            return switch dialect {
-            // Provider-specific by design: this branch checks selectors for the Pi dialect.
-            case .pi:
-                Self.commandLineValue(
-                    "--session-dir",
-                    in: context.command,
-                    arguments: context.arguments) != nil
-            case .omp:
-                Self.commandLineValue(
-                    "--session-dir",
-                    in: context.command,
-                    arguments: context.arguments) != nil ||
-                    Self.commandLineValue(
-                        "--profile",
-                        in: context.command,
-                        arguments: context.arguments) != nil
-            }
+        switch dialect {
+        case .pi:
+            selectors.sessionDirectory != nil
+        case .omp:
+            selectors.sessionDirectory != nil || selectors.profile != nil
         }
     }
 
-    /// Returns whether a process can resolve its session store without a working directory.
-    /// Absolute (or home-relative) session directories and validated named OMP profiles have
-    /// enough information to resolve from HOME alone.
-    static func hasCWDIndependentRootSelection(
-        in process: AgentProcessRecord,
+    private static func hasCWDIndependentRootSelection(
+        in selectors: ProcessSelectors,
         environment: [String: String]) -> Bool
     {
-        if let selector = commandLineValue(
-            "--session-dir", in: process.command, arguments: process.arguments)
-        {
+        if let selector = selectors.sessionDirectory ?? self.nonEmpty(environment["PI_CODING_AGENT_SESSION_DIR"]) {
             return self.isCWDIndependentPath(selector, environment: environment)
         }
-        if let selector = environment["PI_CODING_AGENT_SESSION_DIR"],
-           !selector.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-        {
+        // Provider-specific by design: only Pi resolves an agent directory without a profile here.
+        if selectors.dialect == .pi, let selector = self.nonEmpty(environment["PI_CODING_AGENT_DIR"]) {
             return self.isCWDIndependentPath(selector, environment: environment)
         }
-        if AgentPSOutputParser.piDialect(for: process) == .pi,
-           let selector = environment["PI_CODING_AGENT_DIR"],
-           !selector.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-        {
-            return self.isCWDIndependentPath(selector, environment: environment)
-        }
-        guard AgentPSOutputParser.piDialect(for: process) == .omp,
-              let profile = commandLineValue(
-                  "--profile",
-                  in: process.command,
-                  arguments: process.arguments) ?? environment["OMP_PROFILE"] ?? environment["PI_PROFILE"]
+        guard selectors.dialect == .omp,
+              let profile = selectors.profile ?? environment["OMP_PROFILE"] ?? environment["PI_PROFILE"]
         else { return false }
         return OMPSessionRootResolver.canResolveNamedProfileWithoutWorkingDirectory(
             profile,
@@ -685,24 +535,22 @@ struct PiFamilySessionScanner: Sendable {
     }
 
     private static func isCWDIndependentPath(_ value: String, environment: [String: String]) -> Bool {
+        self.isAbsoluteOrHomeRelative(value) && self.pathURL(value, cwd: "/", home: environment["HOME"]) != nil
+    }
+
+    private static func isAbsoluteOrHomeRelative(_ value: String) -> Bool {
         let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard trimmed.hasPrefix("/") || trimmed == "~" || trimmed.hasPrefix("~/") else { return false }
-        return Self.pathURL(value, cwd: "/", home: environment["HOME"]) != nil
+        return trimmed.hasPrefix("/") || trimmed == "~" || trimmed.hasPrefix("~/")
     }
 
     static func processRootSelectorKey(_ context: PiSessionProcessContext) -> String {
-        let process = AgentProcessRecord(
-            pid: 0, ppid: 0, startedAt: nil, command: context.command, arguments: context.arguments)
-        let dialect = AgentPSOutputParser.piDialect(for: process)?.rawValue ?? "unknown"
+        let selectors = ProcessSelectors(context)
         // Model, prompt and presentation arguments do not select another history store.
-        let sessionDirectory = Self.commandLineValue(
-            "--session-dir", in: context.command, arguments: context.arguments)
-        let profile = Self.commandLineValue("--profile", in: context.command, arguments: context.arguments)
         let components = [
-            dialect,
+            selectors.dialect?.rawValue ?? "unknown",
             context.workingDirectory?.standardizedFileURL.path ?? "<unresolved-cwd>",
-            sessionDirectory ?? "<default-session-dir>",
-            profile ?? "<default-profile>",
+            selectors.sessionDirectory ?? "<default-session-dir>",
+            selectors.profile ?? "<default-profile>",
             PiProcessEnvironment.scopeKey(context.selectorEnvironment),
         ]
         return components.map { "\($0.utf8.count):\($0)" }.joined()
@@ -710,24 +558,16 @@ struct PiFamilySessionScanner: Sendable {
 
     private static func processRetentionKey(
         dialect: AgentSession.Dialect,
-        process: AgentProcessRecord,
+        selectors: ProcessSelectors,
         cwd: String,
         environment: [String: String]) -> String?
     {
-        if let selector = commandLineValue(
-            "--session-dir",
-            in: process.command,
-            arguments: process.arguments),
-            let url = pathURL(selector, cwd: cwd, home: environment["HOME"])
+        if let selector = selectors.sessionDirectory,
+           let url = pathURL(selector, cwd: cwd, home: environment["HOME"])
         {
             return "process:" + dialect.rawValue + ":session-dir:" + url.path
         }
-        if dialect == .omp,
-           let profile = Self.commandLineValue(
-               "--profile",
-               in: process.command,
-               arguments: process.arguments)
-        {
+        if dialect == .omp, let profile = selectors.profile {
             return "process:omp:profile:" + profile
         }
         return nil
@@ -739,11 +579,7 @@ struct PiFamilySessionScanner: Sendable {
         resolvingDirectory: String,
         home: String?) -> String
     {
-        let trimmed = sessionDirectory.trimmingCharacters(in: .whitespacesAndNewlines)
-        let selectorIsCWDIndependent = trimmed.hasPrefix("/") ||
-            trimmed == "~" ||
-            trimmed.hasPrefix("~/")
-        let base = if selectorIsCWDIndependent {
+        let base = if self.isAbsoluteOrHomeRelative(sessionDirectory) {
             ""
         } else {
             ":base=" + OMPSessionRootResolver.canonicalURL(
@@ -811,12 +647,8 @@ struct PiFamilySessionScanner: Sendable {
         case .unavailable:
             return .unavailable
         case let .configured(sessionDirectory):
-            let trimmed = sessionDirectory.trimmingCharacters(in: .whitespacesAndNewlines)
-            let selectorIsCWDIndependent = trimmed.hasPrefix("/") ||
-                trimmed == "~" ||
-                trimmed.hasPrefix("~/")
             guard let resolvingDirectory = resolvingDirectory ??
-                (selectorIsCWDIndependent ? "/" : nil)
+                (self.isAbsoluteOrHomeRelative(sessionDirectory) ? "/" : nil)
             else {
                 // A legacy global relative selector had no project provenance. Retain its old root
                 // as unresolved rather than guessing which process directory originally resolved it.
@@ -851,39 +683,19 @@ struct PiFamilySessionScanner: Sendable {
     }
 
     private static func ompSessionRootResolution(
-        process: AgentProcessRecord,
+        selectors: ProcessSelectors? = nil,
         cwd: String,
         environment: [String: String],
         suppressProfileDiscovery: Bool = false) -> SessionRootResolution
     {
-        let processHasExplicitSelection = Self.commandLineValue(
-            "--session-dir",
-            in: process.command,
-            arguments: process.arguments) != nil || Self.commandLineValue(
-            "--profile",
-            in: process.command,
-            arguments: process.arguments) != nil
-        if let explicit = commandLineValue(
-            "--session-dir",
-            in: process.command,
-            arguments: process.arguments),
-            let url = pathURL(explicit, cwd: cwd, home: environment["HOME"])
-        {
-            return SessionRootResolution(
-                roots: [SessionRoot(url: url, layout: .direct)],
-                isComplete: true)
-        }
-        if let configured = environment["PI_CODING_AGENT_SESSION_DIR"],
-           let url = pathURL(configured, cwd: cwd, home: environment["HOME"])
-        {
-            return SessionRootResolution(
-                roots: [SessionRoot(url: url, layout: .direct)],
-                isComplete: true)
+        // OMP falls back to the environment if an explicit path cannot be expanded.
+        for case let path? in [selectors?.sessionDirectory, environment["PI_CODING_AGENT_SESSION_DIR"]] {
+            if let url = self.pathURL(path, cwd: cwd, home: environment["HOME"]) {
+                return .resolved(SessionRoot(url: url, layout: .direct))
+            }
         }
 
-        guard let home = homeURL(environment) else {
-            return SessionRootResolution(roots: [], isComplete: false)
-        }
+        guard let home = homeURL(environment) else { return .incomplete }
         var safeEnvironment = ["HOME": home.path]
         for key in [
             "PI_CONFIG_DIR",
@@ -902,26 +714,22 @@ struct PiFamilySessionScanner: Sendable {
             // but do not broaden it to unrelated profiles discovered on disk.
             safeEnvironment["OMP_PROFILE"] = "default"
         }
-        if let profile = Self.commandLineValue(
-            "--profile",
-            in: process.command,
-            arguments: process.arguments)
-        {
+        if let profile = selectors?.profile {
             safeEnvironment["OMP_PROFILE"] = profile
         }
 
+        let usesDefaultRoot = selectors?.sessionDirectory == nil && selectors?.profile == nil &&
+            !Self.hasExplicitCostRootSelection(dialect: .omp, environment: environment)
         let baseDirectory = URL(fileURLWithPath: cwd, isDirectory: true)
         var resolvedRoots = OMPSessionRootResolver.resolvedSessionRoots(
             environment: safeEnvironment,
             baseDirectory: baseDirectory).map { root in
             let canonical = OMPSessionRootResolver.canonicalURL(root.url)
-            let defaultRootIsKnownEmpty = !processHasExplicitSelection &&
-                !Self.hasExplicitCostRootSelection(dialect: .omp, environment: environment) &&
-                Self.defaultCostSessionRoot(for: .omp, environment: environment) == canonical
             return SessionRoot(
                 url: canonical,
                 layout: root.layout,
-                missingIsKnownEmpty: defaultRootIsKnownEmpty)
+                missingIsKnownEmpty: usesDefaultRoot && OMPSessionRootResolver.canonicalURL(
+                    home.appendingPathComponent(".omp/agent/sessions", isDirectory: true)) == canonical)
         }
         var profileDiscoveryIsComplete = true
 
@@ -955,110 +763,49 @@ struct PiFamilySessionScanner: Sendable {
     }
 
     private static func piSessionRootResolution(
-        process: AgentProcessRecord,
+        selectors: ProcessSelectors? = nil,
         cwd: String,
         environment: [String: String],
         preserveSettingsRoot: Bool = false) -> SessionRootResolution
     {
-        if let explicit = commandLineValue(
-            "--session-dir",
-            in: process.command,
-            arguments: process.arguments)
-        {
-            guard let url = pathURL(explicit, cwd: cwd, home: environment["HOME"]) else {
-                return SessionRootResolution(roots: [], isComplete: false)
-            }
-            return SessionRootResolution(
-                roots: [SessionRoot(url: url, layout: .direct)],
-                isComplete: true)
+        if let path = selectors?.sessionDirectory ?? nonEmpty(environment["PI_CODING_AGENT_SESSION_DIR"]) {
+            guard let url = pathURL(path, cwd: cwd, home: environment["HOME"]) else { return .incomplete }
+            return .resolved(SessionRoot(url: url, layout: .direct))
         }
-        if let configured = environment["PI_CODING_AGENT_SESSION_DIR"],
-           !configured.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-        {
-            guard let url = pathURL(configured, cwd: cwd, home: environment["HOME"]) else {
-                return SessionRootResolution(roots: [], isComplete: false)
-            }
-            return SessionRootResolution(
-                roots: [SessionRoot(url: url, layout: .direct)],
-                isComplete: true)
-        }
-        if let agentDirectory = environment["PI_CODING_AGENT_DIR"],
-           !agentDirectory.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-        {
-            guard let agentRoot = pathURL(agentDirectory, cwd: cwd, home: environment["HOME"]) else {
-                return SessionRootResolution(roots: [], isComplete: false)
-            }
-            return SessionRootResolution(
-                roots: [SessionRoot(
-                    url: agentRoot.appendingPathComponent("sessions", isDirectory: true),
-                    layout: .projectDirectories)],
-                isComplete: true)
+        if let agentDirectory = Self.nonEmpty(environment["PI_CODING_AGENT_DIR"]) {
+            guard let agentRoot = pathURL(agentDirectory, cwd: cwd, home: environment["HOME"])
+            else { return .incomplete }
+            return .resolved(SessionRoot(
+                url: agentRoot.appendingPathComponent("sessions", isDirectory: true),
+                layout: .projectDirectories))
         }
 
-        guard let home = Self.homeURL(environment) else {
-            return SessionRootResolution(roots: [], isComplete: false)
-        }
+        guard let home = Self.homeURL(environment) else { return .incomplete }
         // Provider-specific by design: Pi's settings paths are distinct from OMP's profile roots.
-        let globalSettings = home
-            .appendingPathComponent(".pi", isDirectory: true)
-            .appendingPathComponent("agent", isDirectory: true)
-            .appendingPathComponent("settings.json")
-        let projectSettings = URL(fileURLWithPath: cwd, isDirectory: true)
-            .appendingPathComponent(".pi", isDirectory: true)
-            .appendingPathComponent("settings.json")
-
-        let configured: (value: String, retentionKey: String)?
-        switch Self.sessionDirectoryResolution(in: projectSettings) {
-        case let .configured(value):
-            configured = (
-                value,
-                Self.settingsRetentionKey(
-                    projectSettings,
-                    sessionDirectory: value,
-                    resolvingDirectory: cwd,
-                    home: home.path))
-        case .unavailable:
-            return SessionRootResolution(roots: [], isComplete: false)
-        case .missing, .noSessionDirectory:
-            switch Self.sessionDirectoryResolution(in: globalSettings) {
+        let agent = home.appendingPathComponent(".pi/agent", isDirectory: true)
+        let project = URL(fileURLWithPath: cwd, isDirectory: true).appendingPathComponent(".pi", isDirectory: true)
+        for directory in [project, agent] {
+            let settings = directory.appendingPathComponent("settings.json")
+            switch Self.sessionDirectoryResolution(in: settings) {
             case let .configured(value):
-                configured = (
-                    value,
-                    Self.settingsRetentionKey(
-                        globalSettings,
-                        sessionDirectory: value,
-                        resolvingDirectory: cwd,
-                        home: home.path))
-            case .unavailable:
-                return SessionRootResolution(roots: [], isComplete: false)
-            case .missing, .noSessionDirectory:
-                configured = nil
-            }
-        }
-
-        if let configured {
-            guard let url = Self.pathURL(configured.value, cwd: cwd, home: home.path) else {
-                return SessionRootResolution(roots: [], isComplete: false)
-            }
-            return SessionRootResolution(
-                roots: [SessionRoot(
+                guard let url = Self.pathURL(value, cwd: cwd, home: home.path) else { return .incomplete }
+                return .resolved(SessionRoot(
                     url: url,
                     layout: .direct,
                     preserveAfterProcessExit: preserveSettingsRoot,
-                    retentionKey: configured.retentionKey)],
-                isComplete: true)
+                    retentionKey: Self.settingsRetentionKey(
+                        settings, sessionDirectory: value, resolvingDirectory: cwd, home: home.path)))
+            case .unavailable:
+                return .incomplete
+            case .missing, .noSessionDirectory:
+                continue
+            }
         }
 
-        // Provider-specific by design: this path is Pi's default project session directory.
-        return SessionRootResolution(
-            roots: [SessionRoot(
-                url: home
-                    .appendingPathComponent(".pi", isDirectory: true)
-                    .appendingPathComponent("agent", isDirectory: true)
-                    .appendingPathComponent("sessions", isDirectory: true),
-                layout: .projectDirectories,
-                missingIsKnownEmpty: true)],
-            isComplete: true)
+        return .resolved(SessionRoot(
+            url: agent.appendingPathComponent("sessions", isDirectory: true),
+            layout: .projectDirectories,
+            missingIsKnownEmpty: true))
     }
 
     private enum ProfileDirectoryInspection {
@@ -1086,7 +833,7 @@ struct PiFamilySessionScanner: Sendable {
         case .missing:
             return SessionRootResolution(roots: [], isComplete: true)
         case .notDirectory, .unavailable:
-            return SessionRootResolution(roots: [], isComplete: false)
+            return .incomplete
         case .readableDirectory:
             break
         }
@@ -1098,7 +845,7 @@ struct PiFamilySessionScanner: Sendable {
                 includingPropertiesForKeys: [.isDirectoryKey],
                 options: [.skipsHiddenFiles])
         } catch {
-            return SessionRootResolution(roots: [], isComplete: false)
+            return .incomplete
         }
 
         var roots: [SessionRoot] = []
@@ -1123,25 +870,20 @@ struct PiFamilySessionScanner: Sendable {
             case .readableDirectory:
                 break
             }
-            let xdgLayout = canonicalProfile.appendingPathComponent("sessions", isDirectory: true)
-            switch Self.profileDirectoryInspection(xdgLayout) {
-            case .readableDirectory:
-                roots.append(SessionRoot(url: xdgLayout, layout: .direct))
-            case .unavailable:
-                isComplete = false
-            case .missing, .notDirectory:
-                break
-            }
-            let agentLayout = canonicalProfile
-                .appendingPathComponent("agent", isDirectory: true)
-                .appendingPathComponent("sessions", isDirectory: true)
-            switch Self.profileDirectoryInspection(agentLayout) {
-            case .readableDirectory:
-                roots.append(SessionRoot(url: agentLayout, layout: .projectDirectories))
-            case .unavailable:
-                isComplete = false
-            case .missing, .notDirectory:
-                break
+            let layouts: [(String, PiFamilySessionRootLayout)] = [
+                ("sessions", .direct),
+                ("agent/sessions", .projectDirectories),
+            ]
+            for (path, layout) in layouts {
+                let sessions = canonicalProfile.appendingPathComponent(path, isDirectory: true)
+                switch Self.profileDirectoryInspection(sessions) {
+                case .readableDirectory:
+                    roots.append(SessionRoot(url: sessions, layout: layout))
+                case .unavailable:
+                    isComplete = false
+                case .missing, .notDirectory:
+                    break
+                }
             }
         }
         return SessionRootResolution(
@@ -1180,18 +922,13 @@ struct PiFamilySessionScanner: Sendable {
         return .configured(sessionDir)
     }
 
-    private static func commandLineValue(
-        _ flag: String,
-        in command: String,
-        arguments: [String]? = nil) -> String?
-    {
-        let tokens = arguments ?? command.split(whereSeparator: \ .isWhitespace).map(String.init)
+    private static func commandLineValue(_ flag: String, in tokens: [String]) -> String? {
+        let prefix = flag + "="
         for index in tokens.indices {
             if tokens[index] == flag, index + 1 < tokens.count {
                 let value = tokens[index + 1]
                 return value.hasPrefix("-") ? nil : value
             }
-            let prefix = flag + "="
             if tokens[index].hasPrefix(prefix) {
                 let value = String(tokens[index].dropFirst(prefix.count))
                 return value.isEmpty ? nil : value
@@ -1224,11 +961,6 @@ struct PiFamilySessionScanner: Sendable {
     private static func homeURL(_ environment: [String: String]) -> URL? {
         guard let home = environment["HOME"], !home.isEmpty else { return nil }
         return URL(fileURLWithPath: home, isDirectory: true).standardizedFileURL
-    }
-
-    private static func isDirectory(_ url: URL) -> Bool {
-        var isDirectory: ObjCBool = false
-        return FileManager.default.fileExists(atPath: url.path, isDirectory: &isDirectory) && isDirectory.boolValue
     }
 
     private static func records(
