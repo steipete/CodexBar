@@ -6,6 +6,7 @@ import Foundation
 final class AppNotifications: NSObject, UNUserNotificationCenterDelegate {
     static let shared = AppNotifications()
     nonisolated static let updateCategoryIdentifier = "codexbar-update-available"
+    nonisolated static let quotaWarningCategoryIdentifier = "codexbar-quota-warning"
 
     private let centerProvider: @Sendable () -> UNUserNotificationCenter
     private let logger = CodexBarLog.logger(LogCategories.notifications)
@@ -29,15 +30,23 @@ final class AppNotifications: NSObject, UNUserNotificationCenterDelegate {
         self.openUpdateSettings?()
     }
 
-    nonisolated static func presentationOptions(categoryIdentifier: String) -> UNNotificationPresentationOptions {
-        categoryIdentifier == self.updateCategoryIdentifier ? [.banner, .list] : []
+    nonisolated static func presentationOptions(
+        categoryIdentifier: String,
+        hasSound: Bool) -> UNNotificationPresentationOptions
+    {
+        switch categoryIdentifier {
+        case self.updateCategoryIdentifier: [.banner, .list]
+        case self.quotaWarningCategoryIdentifier where hasSound: [.sound]
+        default: []
+        }
     }
 
     nonisolated func userNotificationCenter(
         _ center: UNUserNotificationCenter,
         willPresent notification: UNNotification) async -> UNNotificationPresentationOptions
     {
-        Self.presentationOptions(categoryIdentifier: notification.request.content.categoryIdentifier)
+        let content = notification.request.content
+        return Self.presentationOptions(categoryIdentifier: content.categoryIdentifier, hasSound: content.sound != nil)
     }
 
     nonisolated func userNotificationCenter(
