@@ -39,12 +39,7 @@ enum CursorLocalJSONReader {
         else { return .unavailable }
         let rows = document.rows.compactMap(\.value)
         let isComplete = rows.count == document.rows.count
-        let events = Self.deduplicated(rows).compactMap { row -> CursorUsageEvent? in
-            let event = row.event
-            guard let timestamp = event.validTimestampMS else { return nil }
-            let date = Date(timeIntervalSince1970: Double(timestamp) / 1000)
-            return date >= since && date <= until ? event : nil
-        }
+        let events = Self.events(from: rows, since: since, until: until)
         return .report(Report(
             daily: CursorUsageEventsFetcher.makeDailyReport(
                 from: events, calendar: calendar, modelsDevCatalog: modelsDevCatalog),
@@ -53,7 +48,7 @@ enum CursorLocalJSONReader {
             isComplete: isComplete))
     }
 
-    private static func deduplicated(_ rows: [Row]) -> [Row] {
+    private static func events(from rows: [Row], since: Date, until: Date) -> [CursorUsageEvent] {
         var identified: [Row.Identity: String] = [:]
         for row in rows {
             guard let id = row.id else { continue }
@@ -65,19 +60,20 @@ enum CursorLocalJSONReader {
             guard let id = row.id ?? identified[row.identity] else { continue }
             if let previous = winners[id] {
                 let old = rows[previous]
-                let tokens = row.event.tokenUsage?.totalTokens ?? 0
-                let oldTokens = old.event.tokenUsage?.totalTokens ?? 0
-                if tokens > oldTokens || (tokens == oldTokens && row.rankCost > old.rankCost) {
-                    keep[previous] = false
-                    winners[id] = index
-                } else {
+                guard row.rank > old.rank else {
                     keep[index] = false
+                    continue
                 }
-            } else {
-                winners[id] = index
+                keep[previous] = false
             }
+            winners[id] = index
         }
-        return rows.enumerated().compactMap { keep[$0.offset] ? $0.element : nil }
+        // Choose winners before filtering. An older duplicate must not reappear in a narrower window.
+        return rows.enumerated().compactMap { index, row in
+            guard keep[index] else { return nil }
+            let date = Date(timeIntervalSince1970: Double(row.identity.timestamp) / 1000)
+            return date >= since && date <= until ? row.event : nil
+        }
     }
 
     private enum InvalidCache: Error {
@@ -151,8 +147,8 @@ enum CursorLocalJSONReader {
         let identity: Identity
         let event: CursorUsageEvent
 
-        var rankCost: Double {
-            self.event.tokenUsage?.totalCents ?? self.event.chargedCents ?? 0
+        var rank: (Int, Double) {
+            (self.event.tokenUsage?.totalTokens ?? 0, self.event.tokenUsage?.totalCents ?? self.event.chargedCents ?? 0)
         }
 
         enum CodingKeys: String, CodingKey {
@@ -176,8 +172,8 @@ enum CursorLocalJSONReader {
                 var container = try decoder.unkeyedContainer()
                 self.id = nil
                 conversation = try Self.nonempty(container.decodeIfPresent(String.self))
-                timestamp = container.isAtEnd ? nil : try container.decodeIfPresent(Timestamp.self)
-                model = try Self.nonempty(container.isAtEnd ? nil : container.decodeIfPresent(String.self))
+                timestamp = try container.decode(Timestamp.self)
+                model = try Self.nonempty(container.decode(String.self))
                 charged = container.isAtEnd ? nil : try container.decodeIfPresent(Amount.self)
                 usage = container.isAtEnd ? nil : try container.decodeIfPresent(Tokens.self)
                 guard container.isAtEnd else { throw InvalidCache.row }

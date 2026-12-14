@@ -227,11 +227,12 @@ public enum KiroUsageLimitsAPI: Sendable {
             throw KiroUsageLimitsError.parseError(error.localizedDescription)
         }
 
-        let credits = response.usageBreakdownList.filter { $0.resourceType == self.creditResource }
-        guard let credit = credits.first else {
+        var credits = response.usageBreakdownList.lazy
+            .filter { $0.resourceType == self.creditResource }.makeIterator()
+        guard let credit = credits.next() else {
             throw KiroUsageLimitsError.parseError("no credit balance reported")
         }
-        guard credits.count == 1 else {
+        guard credits.next() == nil else {
             throw KiroUsageLimitsError.parseError("several credit balances reported")
         }
 
@@ -302,7 +303,7 @@ public enum KiroUsageLimitsAPI: Sendable {
     }
 
     private static func resetDate(_ value: Double?) -> Date? {
-        guard let value, value.isFinite, self.resetRange.contains(value) else { return nil }
+        guard let value, self.resetRange.contains(value) else { return nil }
         return Date(timeIntervalSince1970: value)
     }
 

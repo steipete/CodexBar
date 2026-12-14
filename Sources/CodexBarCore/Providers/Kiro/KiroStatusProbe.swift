@@ -885,26 +885,21 @@ public struct KiroStatusProbe: Sendable {
             || lowered.contains("managed by organization")
 
         let percentage = Self.firstCapture(in: stripped, pattern: #"█+\s*(\d+)%"#)
-        var creditsPercent = percentage.flatMap(Double.init) ?? 0
-        var matchedCredits = false
-        // Parse credits used/total from "(X.XX of Y covered in plan)"
-        var creditsUsed: Double = 0
-        var creditsTotal: Double = 50 // default free tier
+        // Keep the CLI's percentage authoritative, even when the credit ratio differs.
         let creditsPattern = #"\((\d+\.?\d*)\s+of\s+(\d+)\s+covered"#
-        if let creditsMatch = stripped.range(of: creditsPattern, options: .regularExpression) {
-            let creditsStr = String(stripped[creditsMatch])
-            let numbers = creditsStr.matches(of: /(\d+\.?\d*)/)
-            if numbers.count >= 2 {
-                creditsUsed = Double(String(numbers[0].output.1)) ?? 0
-                creditsTotal = Double(String(numbers[1].output.1)) ?? 50
-                matchedCredits = true
-            }
+        let creditRange = stripped.range(of: creditsPattern, options: .regularExpression)
+        let credits = creditRange.flatMap { range -> (Double, Double)? in
+            let numbers = stripped[range].matches(of: /(\d+\.?\d*)/)
+            guard numbers.count >= 2 else { return nil }
+            return (Double(numbers[0].output.1) ?? 0, Double(numbers[1].output.1) ?? 50)
         }
-        if percentage == nil, matchedCredits, creditsTotal > 0 {
-            creditsPercent = (creditsUsed / creditsTotal) * 100.0
+        let (creditsUsed, creditsTotal) = credits ?? (0, 50)
+        let creditsPercent = if let percentage {
+            Double(percentage) ?? 0
+        } else {
+            creditsTotal > 0 ? (creditsUsed / creditsTotal) * 100 : 0
         }
-
-        let hasUsageMetrics = percentage != nil || matchedCredits
+        let hasUsageMetrics = percentage != nil || credits != nil
         // A managed report or explicit breakdown summary can withhold metrics.
         guard hasUsageMetrics || parsedPlan.isSummary || (parsedPlan.matchedNewFormat && isManagedPlan) else {
             throw KiroStatusProbeError.parseError(
@@ -951,13 +946,8 @@ public struct KiroStatusProbe: Sendable {
 
     func parseContextUsage(output: String) -> KiroContextUsageSnapshot? {
         let stripped = Self.stripANSI(output)
-        guard let total = Self.firstCapture(
-            in: stripped,
-            pattern: #"(?i)Context window:\s*(\d+\.?\d*)%\s+used"#)
-            .flatMap(Double.init)
-        else {
-            return nil
-        }
+        guard let total = Self.firstCapture(in: stripped, pattern: #"(?i)Context window:\s*(\d+\.?\d*)%\s+used"#)
+            .flatMap(Double.init) else { return nil }
         return KiroContextUsageSnapshot(
             totalPercentUsed: total,
             contextFilesPercent: Self.percent(after: "Context files", in: stripped),
@@ -1000,9 +990,8 @@ public struct KiroStatusProbe: Sendable {
             (\d+(?:,\d{3})*(?:\.\d*)?)/(\d+(?:,\d{3})*(?:\.\d*)?)
         (\h+credits\h+used)?(?:,?\h+expires\h+in\h+(\d+)\h+days?)?
         /#
-        let lines = text.split(whereSeparator: \.isNewline).map {
-            $0.trimmingCharacters(in: .whitespaces.union(CharacterSet(charactersIn: "┃│|")))
-        }
+        let border = CharacterSet.whitespaces.union(CharacterSet(charactersIn: "┃│|"))
+        let lines = text.split(whereSeparator: \.isNewline).map { $0.trimmingCharacters(in: border) }
         let unwrapped = lines.joined(separator: "\n").replacingOccurrences(
             of: #"\h*\R\h*(expires in \d+ days?)\h*(?=\R|$)"#,
             with: " $1",
@@ -1053,24 +1042,15 @@ public struct KiroStatusProbe: Sendable {
         }
 
         // Format: MM/DD - assume current or next year
-        let parts = dateStr.split(separator: "/")
-        guard parts.count == 2,
-              let month = Int(parts[0]),
-              let day = Int(parts[1])
-        else { return nil }
+        guard let month = Int(dateStr.prefix(2)), let day = Int(dateStr.suffix(2)) else { return nil }
 
         let calendar = Calendar.current
         let now = Date()
-        let currentYear = calendar.component(.year, from: now)
-
-        var components = DateComponents(year: currentYear, month: month, day: day)
-        if let date = calendar.date(from: components), date > now {
+        let year = calendar.component(.year, from: now)
+        if let date = calendar.date(from: DateComponents(year: year, month: month, day: day)), date > now {
             return date
         }
-
-        // If the date is in the past, it's next year
-        components.year = currentYear + 1
-        return calendar.date(from: components)
+        return calendar.date(from: DateComponents(year: year + 1, month: month, day: day))
     }
 
     public static func displayPlanName(_ planName: String) -> String {
@@ -1092,11 +1072,7 @@ public struct KiroStatusProbe: Sendable {
     }
 
     private static func percent(after label: String, in text: String) -> Double? {
-        let escaped = NSRegularExpression.escapedPattern(for: label)
-        return self.firstCapture(
-            in: text,
-            pattern: #"(?i)"# + escaped + #"\s+(\d+\.?\d*)%"#)
-            .flatMap(Double.init)
+        self.firstCapture(in: text, pattern: #"(?i)\#(label)\s+(\d+\.?\d*)%"#).flatMap(Double.init)
     }
 
     private static func firstCapture(in text: String, pattern: String) -> String? {

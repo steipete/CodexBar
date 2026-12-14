@@ -150,13 +150,9 @@ public struct OpenAIAPIUsageSnapshot: Codable, Equatable, Sendable {
     }
 
     public func summary(forLocalDayContaining date: Date, calendar _: Calendar = .current) -> Summary {
-        let selected = self.daily.filter { bucket in
-            CostUsageBucketInterval.contains(
-                date,
-                startTime: bucket.startTime,
-                endTime: bucket.endTime)
-        }
-        return Self.summary(of: selected)
+        Self.summary(of: self.daily.filter {
+            CostUsageBucketInterval.contains(date, startTime: $0.startTime, endTime: $0.endTime)
+        })
     }
 
     public func summary(days: Int) -> Summary {
@@ -194,10 +190,8 @@ public struct OpenAIAPIUsageSnapshot: Codable, Equatable, Sendable {
 
     public var topLineItems: [LineItemBreakdown] {
         var totals: [String: Double] = [:]
-        for day in self.daily {
-            for item in day.lineItems {
-                totals[item.name, default: 0] += item.costUSD
-            }
+        for item in self.daily.lazy.flatMap(\.lineItems) {
+            totals[item.name, default: 0] += item.costUSD
         }
         return totals
             .map { LineItemBreakdown(name: $0.key, costUSD: $0.value) }
@@ -249,7 +243,7 @@ public struct OpenAIAPIUsageSnapshot: Codable, Equatable, Sendable {
                 modelBreakdowns: modelBreakdowns.isEmpty ? nil : modelBreakdowns)
         }
         let today = self.currentDay
-        let total = self.last30Days
+        let total = self.historyDays == 1 ? today : self.last30Days
         return CostUsageTokenSnapshot(
             sessionTokens: today.totalTokens,
             sessionCostUSD: today.costUSD,
