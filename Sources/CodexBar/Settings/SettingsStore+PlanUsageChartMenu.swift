@@ -1,57 +1,36 @@
 import CodexBarCore
 import Foundation
 
+struct PlanUsageChartTab {
+    var id: String?
+    var onSelect: ((String) -> Void)?
+
+    func selected<Series: Identifiable>(in series: [Series]) -> Series? where Series.ID == String {
+        series.first { $0.id == self.id } ?? series.first
+    }
+
+    mutating func select(_ id: String) {
+        guard self.id != id else { return }
+        self.id = id
+        self.onSelect?(id)
+    }
+}
+
 extension SettingsStore {
-    private static let quotaBurndownSelectedSeriesKey = "quotaBurndownSelectedSeriesByProvider"
-    private static let planUtilizationSelectedSeriesKey = "planUtilizationSelectedSeriesByProvider"
-
-    /// Local presentation state remembering the last selected burndown tab per provider.
-    func selectedQuotaBurndownSeriesID(for provider: UsageProvider) -> String? {
-        self.persistedPlanUsageSeriesID(for: provider, key: Self.quotaBurndownSelectedSeriesKey)
-    }
-
-    func setSelectedQuotaBurndownSeriesID(_ seriesID: String?, for provider: UsageProvider) {
-        self.setPersistedPlanUsageSeriesID(seriesID, for: provider, key: Self.quotaBurndownSelectedSeriesKey)
-    }
-
-    /// Local presentation state remembering the last selected plan utilization history tab per provider.
-    func selectedPlanUtilizationSeriesID(for provider: UsageProvider) -> String? {
-        self.persistedPlanUsageSeriesID(for: provider, key: Self.planUtilizationSelectedSeriesKey)
-    }
-
-    func setSelectedPlanUtilizationSeriesID(_ seriesID: String?, for provider: UsageProvider) {
-        self.setPersistedPlanUsageSeriesID(seriesID, for: provider, key: Self.planUtilizationSelectedSeriesKey)
-    }
-
-    private func persistedPlanUsageSeriesID(for provider: UsageProvider, key: String) -> String? {
-        guard let stored = self.userDefaults.dictionary(forKey: key),
-              let raw = stored[provider.rawValue] as? String
-        else { return nil }
-        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-        return trimmed.isEmpty ? nil : trimmed
-    }
-
-    private func setPersistedPlanUsageSeriesID(_ seriesID: String?, for provider: UsageProvider, key: String) {
-        var stored: [String: String] = [:]
-        if let existing = self.userDefaults.dictionary(forKey: key) {
-            for (existingKey, value) in existing {
-                guard let stringValue = value as? String else { continue }
-                let trimmed = stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
-                if !trimmed.isEmpty {
-                    stored[existingKey] = trimmed
-                }
+    func planUsageChartTabs(
+        for provider: UsageProvider,
+        onChange: @escaping () -> Void = {}) -> (burndown: PlanUsageChartTab, utilization: PlanUsageChartTab)
+    {
+        let key = "planUsageChartTabs.\(provider.rawValue)"
+        let defaults = self.userDefaults
+        var tabs = defaults.dictionary(forKey: key)?.compactMapValues { $0 as? String } ?? [:]
+        func tab(_ chart: String) -> PlanUsageChartTab {
+            PlanUsageChartTab(id: tabs[chart]) { id in
+                tabs[chart] = id
+                defaults.set(tabs, forKey: key)
+                onChange()
             }
         }
-        let normalized = seriesID?.trimmingCharacters(in: .whitespacesAndNewlines)
-        if let normalized, !normalized.isEmpty {
-            stored[provider.rawValue] = normalized
-        } else {
-            stored.removeValue(forKey: provider.rawValue)
-        }
-        if stored.isEmpty {
-            self.userDefaults.removeObject(forKey: key)
-        } else {
-            self.userDefaults.set(stored, forKey: key)
-        }
+        return (tab("burndown"), tab("utilization"))
     }
 }
