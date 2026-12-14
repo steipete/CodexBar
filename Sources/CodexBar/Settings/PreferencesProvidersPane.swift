@@ -73,10 +73,10 @@ struct ProvidersPane: View {
                 for: self.provider, context: .settings, optionalUsageOverride: true))
         let previewItems = visibilityModel.usageItemDescriptors(
             includingHidden: hiddenItems, hidePersonalInfo: self.settings.hidePersonalInfo)
-        let usageItems = overview.map { overview in
-            var seen = Set<ProviderUsageItemID>()
-            return (overview.usageItems + previewItems).filter { seen.insert($0.id).inserted }
-        } ?? previewItems
+        let usageItems = ((overview?.usageItems ?? []) + previewItems)
+            .reduce(into: [ProviderUsageItemDescriptor]()) { items, item in
+                if !items.contains(where: { $0.id == item.id }) { items.append(item) }
+            }
         let accounts = self.codexAccountsSectionState(for: self.provider)
         ProviderDetailView(
             provider: self.provider,
