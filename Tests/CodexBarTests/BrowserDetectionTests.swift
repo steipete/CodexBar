@@ -830,26 +830,6 @@ struct BrowserDetectionTests {
     }
 
     @Test
-    func `firefox detects custom named profile dir with cookies sqlite`() throws {
-        let temp = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        try FileManager.default.createDirectory(at: temp, withIntermediateDirectories: true)
-        defer { try? FileManager.default.removeItem(at: temp) }
-
-        let profile = temp
-            .appendingPathComponent("Library")
-            .appendingPathComponent("Application Support")
-            .appendingPathComponent("Firefox")
-            .appendingPathComponent("Profiles")
-            .appendingPathComponent("xyz.work")
-        try FileManager.default.createDirectory(at: profile, withIntermediateDirectories: true)
-        FileManager.default.createFile(atPath: profile.appendingPathComponent("cookies.sqlite").path, contents: Data())
-
-        let detection = self.detection(homeDirectory: temp.path, installedBrowsers: [.firefox])
-        #expect(detection.isCookieSourceAvailable(.firefox) == true)
-        #expect(detection.hasUsableProfileData(.firefox) == true)
-    }
-
-    @Test
     func `firefox developer edition unlocks the shared Firefox cookie store`() {
         let home = "/tmp/codexbar-firefox-developer-edition"
         let profiles = "\(home)/Library/Application Support/Firefox/Profiles"
@@ -950,6 +930,28 @@ struct BrowserDetectionTests {
         for order in orders {
             #expect(order.cookieImportCandidates(using: detection).contains(channel))
         }
+    }
+}
+
+extension BrowserDetectionTests {
+    @Test
+    func `firefox detects custom named profile dir with cookies sqlite`() throws {
+        let temp = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: temp, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: temp) }
+
+        let profile = temp
+            .appendingPathComponent("Library")
+            .appendingPathComponent("Application Support")
+            .appendingPathComponent("Firefox")
+            .appendingPathComponent("Profiles")
+            .appendingPathComponent("xyz.work")
+        try FileManager.default.createDirectory(at: profile, withIntermediateDirectories: true)
+        FileManager.default.createFile(atPath: profile.appendingPathComponent("cookies.sqlite").path, contents: Data())
+
+        let detection = self.detection(homeDirectory: temp.path, installedBrowsers: [.firefox])
+        #expect(detection.isCookieSourceAvailable(.firefox) == true)
+        #expect(detection.hasUsableProfileData(.firefox) == true)
     }
 }
 
