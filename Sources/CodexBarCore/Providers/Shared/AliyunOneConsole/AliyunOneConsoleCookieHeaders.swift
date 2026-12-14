@@ -21,8 +21,7 @@ public struct OneConsoleCookieHeaders: Sendable {
 
     public init?(singleHeader raw: String?) {
         guard let normalized = CookieHeaderNormalizer.normalize(raw) else { return nil }
-        self.apiCookieHeader = normalized
-        self.dashboardCookieHeader = normalized
+        self.init(apiCookieHeader: normalized, dashboardCookieHeader: normalized)
     }
 
     public init?(cachedHeader raw: String?, cacheNamespace: String) {
@@ -30,18 +29,16 @@ public struct OneConsoleCookieHeaders: Sendable {
         for pair in CookieHeaderNormalizer.pairs(from: raw ?? "") {
             valuesByName[pair.name] = pair.value
         }
-        if let encodedAPI = valuesByName["__codexbar_\(cacheNamespace)_api"],
-           let encodedDashboard = valuesByName["__codexbar_\(cacheNamespace)_dashboard"],
-           let apiHeader = Self.decodeCachedHeader(encodedAPI),
-           let dashboardHeader = Self.decodeCachedHeader(encodedDashboard),
-           let normalizedAPI = CookieHeaderNormalizer.normalize(apiHeader),
-           let normalizedDashboard = CookieHeaderNormalizer.normalize(dashboardHeader)
-        {
-            self.init(apiCookieHeader: normalizedAPI, dashboardCookieHeader: normalizedDashboard)
-            return
+        func decode(_ key: String) -> String? {
+            guard let encoded = valuesByName["__codexbar_\(cacheNamespace)_\(key)"],
+                  let data = Data(base64Encoded: encoded) else { return nil }
+            return CookieHeaderNormalizer.normalize(String(data: data, encoding: .utf8))
         }
-
-        self.init(singleHeader: raw)
+        if let api = decode("api"), let dashboard = decode("dashboard") {
+            self.init(apiCookieHeader: api, dashboardCookieHeader: dashboard)
+        } else {
+            self.init(singleHeader: raw)
+        }
     }
 
     public func cacheCookieHeader(namespace: String) -> String {
@@ -60,24 +57,17 @@ public struct OneConsoleCookieHeaders: Sendable {
     }
 
     public func hasCookie(named name: String) -> Bool {
-        Self.cookieNames(from: self.apiCookieHeader).contains(name) ||
-            Self.cookieNames(from: self.dashboardCookieHeader).contains(name)
+        [self.apiCookieHeader, self.dashboardCookieHeader].contains { header in
+            CookieHeaderNormalizer.pairs(from: header).contains { $0.name == name }
+        }
     }
 
     private static func cookieNames(from header: String) -> [String] {
-        CookieHeaderNormalizer.pairs(from: header)
-            .map(\.name)
-            .filter { !$0.isEmpty }
-            .uniquedSorted()
+        CookieHeaderNormalizer.pairs(from: header).map(\.name).uniquedSorted()
     }
 
     private static func encodeCachedHeader(_ header: String) -> String {
         Data(header.utf8).base64EncodedString()
-    }
-
-    private static func decodeCachedHeader(_ encoded: String) -> String? {
-        guard let data = Data(base64Encoded: encoded) else { return nil }
-        return String(data: data, encoding: .utf8)
     }
 }
 
@@ -90,53 +80,31 @@ public enum OneConsoleCookieHeaderBuilder {
     public static func header(from cookies: [HTTPCookie], targetURL: URL) -> String? {
         var byName: [String: HTTPCookie] = [:]
         for cookie in cookies {
-            guard !cookie.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { continue }
-            guard !cookie.value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { continue }
+            guard !cookie.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+                  !cookie.value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { continue }
             if let expiry = cookie.expiresDate, expiry < Date() { continue }
             guard Self.matchesRequestURL(cookie: cookie, url: targetURL) else { continue }
 
-            if let existing = byName[cookie.name] {
-                if Self.cookieSortKey(for: cookie) >= Self.cookieSortKey(for: existing) {
-                    byName[cookie.name] = cookie
-                }
-            } else {
-                byName[cookie.name] = cookie
+            if let existing = byName[cookie.name], Self.cookieSortKey(for: cookie) < Self.cookieSortKey(for: existing) {
+                continue
             }
+            byName[cookie.name] = cookie
         }
 
         guard !byName.isEmpty else { return nil }
-        return byName.keys.sorted().compactMap { name in
-            guard let cookie = byName[name] else { return nil }
-            return "\(cookie.name)=\(cookie.value)"
-        }.joined(separator: "; ")
+        return byName.values.sorted { $0.name < $1.name }.map { "\($0.name)=\($0.value)" }.joined(separator: "; ")
     }
 
     static func matchesRequestURL(cookie: HTTPCookie, url: URL) -> Bool {
         guard let host = url.host?.lowercased() else { return false }
         let normalizedDomain = cookie.domain.lowercased().trimmingCharacters(in: CharacterSet(charactersIn: "."))
-        guard !normalizedDomain.isEmpty else { return false }
-        guard host == normalizedDomain || host.hasSuffix(".\(normalizedDomain)") else { return false }
+        guard !normalizedDomain.isEmpty,
+              host == normalizedDomain || host.hasSuffix(".\(normalizedDomain)") else { return false }
 
         let cookiePath = cookie.path.isEmpty ? "/" : cookie.path
         let requestPath = url.path.isEmpty ? "/" : url.path
-        if requestPath == cookiePath {
-            return true
-        }
-        guard requestPath.hasPrefix(cookiePath) else { return false }
-        guard cookiePath != "/" else { return true }
-        if cookiePath.hasSuffix("/") {
-            return true
-        }
-        guard
-            let boundaryIndex = requestPath.index(
-                requestPath.startIndex,
-                offsetBy: cookiePath.count,
-                limitedBy: requestPath.endIndex),
-            boundaryIndex < requestPath.endIndex
-        else {
-            return true
-        }
-        return requestPath[boundaryIndex] == "/"
+        let directory = cookiePath.hasSuffix("/") ? cookiePath : cookiePath + "/"
+        return requestPath == cookiePath || requestPath.hasPrefix(directory)
     }
 
     private static func cookieSortKey(for cookie: HTTPCookie) -> (Int, Int, Date) {

@@ -25,6 +25,10 @@ enum OpenCodeWebParsing {
         "resetIn",
         "resetSec",
     ]
+    static let renewAtKeys = [
+        "renewAt",
+        "renew_at",
+    ]
     static let resetAtKeys = [
         "resetAt",
         "resetsAt",
@@ -32,15 +36,10 @@ enum OpenCodeWebParsing {
         "resets_at",
         "nextReset",
         "next_reset",
-        "renewAt",
-        "renew_at",
-    ]
-    static let renewAtKeys = [
-        "renewAt",
-        "renew_at",
-    ]
-    static func doubleValue(from value: Any?) -> Double? {
-        let number: Double? = switch value {
+    ] + renewAtKeys
+
+    private static func number(from value: Any?) -> Double? {
+        switch value {
         case let number as Double:
             number
         case let number as NSNumber:
@@ -50,7 +49,10 @@ enum OpenCodeWebParsing {
         default:
             nil
         }
-        guard let number, number.isFinite else { return nil }
+    }
+
+    static func doubleValue(from value: Any?) -> Double? {
+        guard let number = self.number(from: value), number.isFinite else { return nil }
         return number
     }
 
@@ -77,9 +79,7 @@ enum OpenCodeWebParsing {
     }
 
     static func extractServerErrorMessage(from text: String) -> String? {
-        guard let data = text.data(using: .utf8),
-              let object = try? JSONSerialization.jsonObject(with: data, options: [])
-        else {
+        guard let object = try? JSONSerialization.jsonObject(with: Data(text.utf8)) else {
             if let match = text.range(of: #"(?i)<title>([^<]+)</title>"#, options: .regularExpression) {
                 return String(text[match].dropFirst(7).dropLast(8)).trimmingCharacters(in: .whitespacesAndNewlines)
             }
@@ -87,56 +87,28 @@ enum OpenCodeWebParsing {
         }
 
         guard let dict = object as? [String: Any] else { return nil }
-        if let message = dict["message"] as? String, !message.isEmpty {
-            return message
-        }
-        if let error = dict["error"] as? String, !error.isEmpty {
-            return error
-        }
-        if let detail = dict["detail"] as? String, !detail.isEmpty {
-            return detail
+        for key in ["message", "error", "detail"] {
+            if let message = dict[key] as? String, !message.isEmpty { return message }
         }
         return nil
     }
 
     static func doubleValue(from dict: [String: Any], keys: [String]) -> Double? {
-        for key in keys {
-            if let value = self.doubleValue(from: dict[key]) {
-                return value
-            }
-        }
-        return nil
+        keys.lazy.compactMap { self.doubleValue(from: dict[$0]) }.first
     }
 
     static func intValue(from dict: [String: Any], keys: [String]) -> Int? {
-        for key in keys {
-            if let value = self.intValue(from: dict[key]) {
-                return value
-            }
-        }
-        return nil
+        keys.lazy.compactMap { self.intValue(from: dict[$0]) }.first
     }
 
     static func dateValue(from value: Any?) -> Date? {
-        guard let value else { return nil }
-        if let number = self.doubleValue(from: value) {
-            if number > 1_000_000_000_000 {
-                return Date(timeIntervalSince1970: number / 1000)
-            }
-            if number > 1_000_000_000 {
-                return Date(timeIntervalSince1970: number)
-            }
+        if let number = self.number(from: value) {
+            guard number.isFinite, number > 1_000_000_000 else { return nil }
+            return Date(timeIntervalSince1970: number > 1_000_000_000_000 ? number / 1000 : number)
         }
-        if let string = value as? String {
-            if let number = Double(string.trimmingCharacters(in: .whitespacesAndNewlines)) {
-                return self.dateValue(from: number)
-            }
-            return ISO8601DateParser.parse(string)
-        }
-        return nil
+        guard let string = value as? String else { return nil }
+        return ISO8601DateParser.parse(string)
     }
-
-    typealias WindowParser = ([String: Any]) -> (percent: Double, resetInSec: Int)?
 
     static func normalizeWorkspaceID(_ raw: String?) -> String? {
         guard let raw else { return nil }
@@ -144,16 +116,11 @@ enum OpenCodeWebParsing {
         if trimmed.hasPrefix("wrk_"), trimmed.count > 4 {
             return trimmed
         }
-        if let url = URL(string: trimmed) {
-            let parts = url.pathComponents
-            if let index = parts.firstIndex(of: "workspace"),
-               parts.count > index + 1
-            {
-                let candidate = parts[index + 1]
-                if candidate.hasPrefix("wrk_"), candidate.count > 4 {
-                    return candidate
-                }
-            }
+        if let parts = URL(string: trimmed)?.pathComponents,
+           let index = parts.firstIndex(of: "workspace"), parts.count > index + 1
+        {
+            let candidate = parts[index + 1]
+            if candidate.hasPrefix("wrk_"), candidate.count > 4 { return candidate }
         }
         if let match = trimmed.range(of: #"wrk_[A-Za-z0-9]+"#, options: .regularExpression) {
             return String(trimmed[match])
@@ -172,35 +139,19 @@ enum OpenCodeWebParsing {
     }
 
     static func parseWorkspaceIDsFromJSON(text: String) -> [String] {
-        guard let data = text.data(using: .utf8),
-              let object = try? JSONSerialization.jsonObject(with: data, options: [])
-        else {
-            return []
-        }
+        guard let object = try? JSONSerialization.jsonObject(with: Data(text.utf8)) else { return [] }
         var results: [String] = []
-        self.collectWorkspaceIDs(object: object, out: &results)
+        func collect(_ value: Any) {
+            if let dict = value as? [String: Any] {
+                dict.values.forEach(collect)
+            } else if let array = value as? [Any] {
+                array.forEach(collect)
+            } else if let id = value as? String, id.hasPrefix("wrk_"), !results.contains(id) {
+                results.append(id)
+            }
+        }
+        collect(object)
         return results
-    }
-
-    private static func collectWorkspaceIDs(object: Any, out: inout [String]) {
-        if let dict = object as? [String: Any] {
-            for (_, value) in dict {
-                self.collectWorkspaceIDs(object: value, out: &out)
-            }
-            return
-        }
-        if let array = object as? [Any] {
-            for value in array {
-                self.collectWorkspaceIDs(object: value, out: &out)
-            }
-            return
-        }
-        if let string = object as? String,
-           string.hasPrefix("wrk_"),
-           !out.contains(string)
-        {
-            out.append(string)
-        }
     }
 
     static func extractDouble(pattern: String, text: String) -> Double? {
@@ -212,12 +163,7 @@ enum OpenCodeWebParsing {
     }
 
     static func value(from dict: [String: Any], keys: [String]) -> Any? {
-        for key in keys {
-            if let value = dict[key] {
-                return value
-            }
-        }
-        return nil
+        keys.lazy.compactMap { dict[$0] }.first
     }
 
     static func resetInterval(from resetAt: Date, now: Date) -> Int? {
@@ -226,77 +172,5 @@ enum OpenCodeWebParsing {
         if interval <= 0 { return 0 }
         guard interval < Double(Int.max) else { return nil }
         return Int(interval)
-    }
-
-    struct WindowCandidate {
-        let id: UUID
-        let percent: Double
-        let resetInSec: Int
-        let pathLower: String
-    }
-
-    static func collectWindowCandidates(object: Any, parseWindow: WindowParser) -> [WindowCandidate] {
-        var candidates: [WindowCandidate] = []
-        self.collectWindowCandidates(object: object, parseWindow: parseWindow, path: [], out: &candidates)
-        return candidates
-    }
-
-    static func collectWindowCandidates(
-        object: Any,
-        parseWindow: WindowParser,
-        path: [String],
-        out: inout [WindowCandidate])
-    {
-        if let dict = object as? [String: Any] {
-            if let window = parseWindow(dict) {
-                let pathLower = path.joined(separator: ".").lowercased()
-                out.append(WindowCandidate(
-                    id: UUID(),
-                    percent: window.percent,
-                    resetInSec: window.resetInSec,
-                    pathLower: pathLower))
-            }
-            for (key, value) in dict {
-                self.collectWindowCandidates(object: value, parseWindow: parseWindow, path: path + [key], out: &out)
-            }
-            return
-        }
-
-        if let array = object as? [Any] {
-            for (index, value) in array.enumerated() {
-                self.collectWindowCandidates(
-                    object: value,
-                    parseWindow: parseWindow,
-                    path: path + ["[\(index)]"],
-                    out: &out)
-            }
-        }
-    }
-
-    static func pickCandidate(
-        preferred: [WindowCandidate],
-        fallback: [WindowCandidate],
-        pickShorter: Bool,
-        excluding excluded: UUID? = nil) -> WindowCandidate?
-    {
-        let filteredPreferred = preferred.filter { $0.id != excluded }
-        if let picked = self.pickCandidate(from: filteredPreferred, pickShorter: pickShorter) {
-            return picked
-        }
-        let filteredFallback = fallback.filter { $0.id != excluded }
-        return self.pickCandidate(from: filteredFallback, pickShorter: pickShorter)
-    }
-
-    static func pickCandidate(from candidates: [WindowCandidate], pickShorter: Bool) -> WindowCandidate? {
-        guard !candidates.isEmpty else { return nil }
-        let comparator: (WindowCandidate, WindowCandidate) -> Bool = { lhs, rhs in
-            if pickShorter {
-                if lhs.resetInSec == rhs.resetInSec { return lhs.percent > rhs.percent }
-                return lhs.resetInSec < rhs.resetInSec
-            }
-            if lhs.resetInSec == rhs.resetInSec { return lhs.percent > rhs.percent }
-            return lhs.resetInSec > rhs.resetInSec
-        }
-        return candidates.min(by: comparator)
     }
 }

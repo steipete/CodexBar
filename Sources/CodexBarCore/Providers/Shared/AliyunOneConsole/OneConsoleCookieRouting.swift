@@ -33,42 +33,18 @@ public struct OneConsoleCookieRouting: Sendable {
         response: HTTPURLResponse,
         to redirected: URLRequest) -> URLRequest?
     {
-        guard Self.redirectStatusCodes.contains(response.statusCode) else { return nil }
-        guard let originalURL = original.url,
-              originalURL.scheme?.caseInsensitiveCompare("https") == .orderedSame,
-              originalURL.user == nil,
-              originalURL.password == nil
-        else {
-            return nil
-        }
+        guard Self.redirectStatusCodes.contains(response.statusCode),
+              let originalURL = original.url, Self.isHTTPSWithoutUserInfo(originalURL),
+              let redirectedURL = redirected.url, Self.isHTTPSWithoutUserInfo(redirectedURL), redirectedURL.host != nil
+        else { return nil }
+
         let sourceURL = response.url ?? originalURL
-        guard sourceURL.scheme?.caseInsensitiveCompare("https") == .orderedSame,
-              sourceURL.user == nil,
-              sourceURL.password == nil
-        else {
-            return nil
-        }
-        guard let redirectedURL = redirected.url,
-              redirectedURL.scheme?.caseInsensitiveCompare("https") == .orderedSame,
-              redirectedURL.host != nil,
-              redirectedURL.user == nil,
-              redirectedURL.password == nil
-        else {
-            return nil
-        }
-
-        let isCrossOrigin = !Self.isSameOrigin(sourceURL, redirectedURL)
-        if isCrossOrigin, !Self.isCredentialFreeNavigation(redirected) {
-            return nil
-        }
-
+        guard Self.isHTTPSWithoutUserInfo(sourceURL) else { return nil }
         let acceptsHTML = original.value(forHTTPHeaderField: "Accept")?.contains("text/html") == true
-        var routed: URLRequest
-        if isCrossOrigin {
+        var routed = redirected
+        if !Self.isSameOrigin(sourceURL, redirectedURL) {
             guard let sanitized = Self.sanitizedNavigation(from: redirected) else { return nil }
             routed = sanitized
-        } else {
-            routed = redirected
         }
         if Self.isSameOrigin(redirectedURL, self.apiURL),
            redirectedURL.path == self.apiURL.path,
@@ -85,19 +61,19 @@ public struct OneConsoleCookieRouting: Sendable {
         return Self.sanitizedNavigation(from: routed)
     }
 
-    private static func isCredentialFreeNavigation(_ request: URLRequest) -> Bool {
-        let method = request.httpMethod?.uppercased() ?? "GET"
-        guard method == "GET" || method == "HEAD" else { return false }
-        return request.httpBody == nil && request.httpBodyStream == nil
+    private static func isHTTPSWithoutUserInfo(_ url: URL) -> Bool {
+        url.scheme?.caseInsensitiveCompare("https") == .orderedSame && url.user == nil && url.password == nil
     }
 
     private static func sanitizedNavigation(from request: URLRequest) -> URLRequest? {
-        guard let url = request.url, self.isCredentialFreeNavigation(request) else { return nil }
+        let method = request.httpMethod?.uppercased() ?? "GET"
+        guard let url = request.url, method == "GET" || method == "HEAD",
+              request.httpBody == nil, request.httpBodyStream == nil else { return nil }
         var sanitized = URLRequest(
             url: url,
             cachePolicy: request.cachePolicy,
             timeoutInterval: request.timeoutInterval)
-        sanitized.httpMethod = request.httpMethod?.uppercased() ?? "GET"
+        sanitized.httpMethod = method
         for header in ["Accept", "Accept-Language", "User-Agent"] {
             if let value = request.value(forHTTPHeaderField: header) {
                 sanitized.setValue(value, forHTTPHeaderField: header)
@@ -107,17 +83,9 @@ public struct OneConsoleCookieRouting: Sendable {
     }
 
     private static func isSameOrigin(_ lhs: URL, _ rhs: URL) -> Bool {
-        lhs.scheme?.lowercased() == rhs.scheme?.lowercased() &&
-            lhs.host?.lowercased() == rhs.host?.lowercased() &&
-            self.normalizedPort(lhs) == self.normalizedPort(rhs)
-    }
-
-    private static func normalizedPort(_ url: URL) -> Int? {
-        if let port = url.port { return port }
-        switch url.scheme?.lowercased() {
-        case "http": return 80
-        case "https": return 443
-        default: return nil
-        }
+        // Both URLs must be HTTPS to match, so a missing port means 443.
+        lhs.scheme?.lowercased() == rhs.scheme?.lowercased()
+            && lhs.host?.lowercased() == rhs.host?.lowercased()
+            && (lhs.port ?? 443) == (rhs.port ?? 443)
     }
 }
