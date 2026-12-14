@@ -31,12 +31,15 @@ public enum CostUsageError: LocalizedError, Sendable {
 public struct CostUsageFetcher: Sendable {
     private static let codexAutomaticScanDurationPerRefresh: TimeInterval = 2
 
-    package static func piRootScope(environment: [String: String]) async throws -> String {
-        let contexts = await LocalAgentSessionScanner().piSessionProcessContexts(environment: environment)
-        return try await CostUsageScanExecutor.run { checkCancellation in
+    package func piRootScope(
+        environment: [String: String],
+        contexts: [PiSessionProcessContext]) async throws -> String
+    {
+        try await CostUsageScanExecutor.run { checkCancellation in
             try checkCancellation()
             return PiSessionCostScanner.scopeFingerprint(
                 options: PiSessionCostScanner.Options(
+                    cacheRoot: self.scannerOptions?.cacheRoot,
                     environment: environment,
                     processContexts: contexts))
         }
