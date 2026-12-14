@@ -16,14 +16,13 @@ public enum XAISettingsReader {
         SettingsValue.cleaned(environment[self.teamIDEnvironmentKey])
     }
 
-    static func validatedTeamID(environment: [String: String]) throws -> String {
+    static func validateTeamID(environment: [String: String]) throws {
         guard let teamID = self.teamID(environment: environment) else {
             throw XAISettingsError.missingTeamID
         }
         guard !teamID.contains("/"), teamID != ".", teamID != ".." else {
             throw XAISettingsError.invalidTeamID
         }
-        return teamID
     }
 }
 

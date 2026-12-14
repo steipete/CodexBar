@@ -15,8 +15,8 @@ public enum XAIProviderDescriptor {
         noDataMessage: "xAI daily spend requires a Management API key and team ID. "
             + "Prepaid balance is not treated as spend.",
         supportsTokenCost: true,
-        chartCalendar: CostUsageBucketTimeZone.calendar(identifier: "UTC"),
-        isCostUsageUnavailable: { XAICostUsageMapping.isAnalyticsUnavailable($0) },
+        chartCalendar: XAICostUsageMapping.calendar,
+        isCostUsageUnavailable: XAICostUsageMapping.isAnalyticsUnavailable,
         environmentKey: XAISettingsReader.apiKeyEnvironmentKey,
         config: ProviderConfigCapabilities(workspaceIDValidationOrder: 6),
         presentation: ProviderUsagePresentation(
@@ -34,7 +34,7 @@ public enum XAIProviderDescriptor {
             },
             optionalDetails: ProviderOptionalDetailsPresentation(costSummaryTitles: ["Billing summary"])),
         validateContext: { context in
-            _ = try XAISettingsReader.validatedTeamID(environment: context.env)
+            try XAISettingsReader.validateTeamID(environment: context.env)
         },
         apiKeyField: .init(
             id: "xai-management-api-key",
