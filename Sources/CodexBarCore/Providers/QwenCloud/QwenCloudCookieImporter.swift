@@ -49,12 +49,7 @@ public enum QwenCloudCookieImport {
     }
 
     static func isAuthenticatedSession(cookies: [HTTPCookie]) -> Bool {
-        // Qwen Cloud uses its own login ticket for direct accounts and the
-        // alibabacloud passport ticket for legacy/federated accounts. Accept SSO
-        // tickets too so SAML/SSO logins work. Never accept locale/account-id
-        // cookies on their own — logged-out profiles carry them as well.
-        let names = Set(cookies.map(\.name))
-        return !names.isDisjoint(with: self.authTicketCookies)
+        cookies.contains { self.authTicketCookies.contains($0.name) }
     }
 }
 #endif

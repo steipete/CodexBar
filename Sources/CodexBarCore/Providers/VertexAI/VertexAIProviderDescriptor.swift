@@ -20,8 +20,6 @@ public enum VertexAIProviderDescriptor {
                 cliName: "vertexai",
                 defaultEnabled: false,
                 widgetSelectable: false,
-                isPrimaryProvider: false,
-                usesAccountFallback: false,
                 debugLogUnavailableMessage: "Vertex AI debug log not yet implemented",
                 dashboardURL: "https://console.cloud.google.com/vertex-ai",
                 statusPageURL: nil,
@@ -63,50 +61,16 @@ struct VertexAIOAuthFetchStrategy: ProviderFetchStrategy {
     func fetch(_ context: ProviderFetchContext) async throws -> ProviderFetchResult {
         var credentials = try await VertexAIOAuthCredentialsStore.loadForFetch(environment: context.env)
 
-        // Refresh token if expired
         if credentials.needsRefresh {
             credentials = try await VertexAITokenRefresher.refresh(credentials)
-            try VertexAIOAuthCredentialsStore.save(credentials)
         }
 
-        // Fetch quota usage from Cloud Monitoring. If no data is found (e.g., no recent
-        // Vertex AI requests), return an empty snapshot so token costs can still display.
-        let usage: VertexAIUsageResponse?
+        // Monitoring errors still matter, but an empty project can show local token costs.
         do {
-            usage = try await VertexAIUsageFetcher.fetchUsage(
+            _ = try await VertexAIUsageFetcher.fetchUsage(
                 accessToken: credentials.accessToken,
                 projectId: credentials.projectId)
-        } catch VertexAIFetchError.noData {
-            // No quota data is fine - token costs from local logs can still be shown.
-            usage = nil
-        }
-
-        return self.makeResult(
-            usage: Self.mapUsage(usage, credentials: credentials),
-            sourceLabel: "oauth")
-    }
-
-    func shouldFallback(on error: Error, context _: ProviderFetchContext) -> Bool {
-        if error is VertexAIOAuthCredentialsError {
-            return true
-        }
-        if let fetchError = error as? VertexAIFetchError {
-            switch fetchError {
-            case .unauthorized, .forbidden:
-                return true
-            default:
-                return false
-            }
-        }
-        return false
-    }
-
-    private static func mapUsage(
-        _ response: VertexAIUsageResponse?,
-        credentials: VertexAIOAuthCredentials) -> UsageSnapshot
-    {
-        // Token cost is fetched separately via CostUsageScanner from local Claude logs.
-        // Quota usage from Cloud Monitoring is optional - we still show token costs if unavailable.
+        } catch VertexAIFetchError.noData {}
 
         let identity = ProviderIdentitySnapshot(
             providerID: .vertexai,
@@ -114,11 +78,16 @@ struct VertexAIOAuthFetchStrategy: ProviderFetchStrategy {
             accountOrganization: credentials.projectId,
             loginMethod: "gcloud")
 
-        return UsageSnapshot(
-            primary: nil,
-            secondary: nil,
-            providerCost: nil,
-            updatedAt: Date(),
-            identity: identity)
+        let usage = UsageSnapshot(primary: nil, secondary: nil, updatedAt: Date(), identity: identity)
+        return self.makeResult(usage: usage, sourceLabel: "oauth")
+    }
+
+    func shouldFallback(on error: Error, context _: ProviderFetchContext) -> Bool {
+        switch error {
+        case is VertexAIOAuthCredentialsError, VertexAIFetchError.unauthorized, VertexAIFetchError.forbidden:
+            true
+        default:
+            false
+        }
     }
 }
