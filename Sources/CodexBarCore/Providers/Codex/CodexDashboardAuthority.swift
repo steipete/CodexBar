@@ -43,21 +43,6 @@ public struct CodexDashboardKnownOwnerCandidate: Equatable, Hashable, Sendable {
         self.normalizedEmail = normalizedEmail
         self.sourceIsolationIdentifier = sourceIsolationIdentifier
     }
-
-    public func hash(into hasher: inout Hasher) {
-        switch self.identity {
-        case let .providerAccount(id):
-            hasher.combine("providerAccount")
-            hasher.combine(id)
-        case let .emailOnly(normalizedEmail):
-            hasher.combine("emailOnly")
-            hasher.combine(normalizedEmail)
-        case .unresolved:
-            hasher.combine("unresolved")
-        }
-        hasher.combine(self.normalizedEmail)
-        hasher.combine(self.sourceIsolationIdentifier)
-    }
 }
 
 public struct CodexDashboardOwnershipProofContext: Equatable, Sendable {
@@ -169,167 +154,73 @@ public enum CodexDashboardAuthority {
     /// `.cachedDashboardReuse` in `allowedEffects`.
     public static func evaluate(_ input: CodexDashboardAuthorityInput) -> CodexDashboardAuthorityDecision {
         let proof = input.proof
-        let currentIdentity = Self.normalizeIdentity(proof.currentIdentity)
-        let expectedScopedEmail = CodexIdentityResolver.normalizeEmail(proof.expectedScopedEmail)
-        let trustedCurrentUsageEmail = CodexIdentityResolver.normalizeEmail(proof.trustedCurrentUsageEmail)
-        let dashboardSignedInEmail = CodexIdentityResolver.normalizeEmail(proof.dashboardSignedInEmail)
-        let knownOwners = Self.normalizeKnownOwners(proof.knownOwners)
-
-        // Routing hints are intentionally excluded from ownership proof. They may help fetch or route
-        // dashboard requests, but they must never influence attach/display/fail-closed policy.
-
-        guard let dashboardSignedInEmail else {
-            return Self.makeDecision(
-                disposition: .failClosed,
-                reason: .missingDashboardSignedInEmail,
-                sourceKind: input.sourceKind)
+        func decision(_ disposition: CodexDashboardDisposition, _ reason: CodexDashboardDecisionReason)
+            -> CodexDashboardAuthorityDecision
+        {
+            CodexDashboardAuthorityDecision(
+                disposition: disposition,
+                reason: reason,
+                allowedEffects: Self.allowedEffects(disposition: disposition, sourceKind: input.sourceKind),
+                cleanup: disposition == .attach ? [] : Set(CodexDashboardCleanup.allCases))
         }
 
-        if let expectedScopedEmail, dashboardSignedInEmail != expectedScopedEmail {
-            return Self.makeDecision(
-                disposition: .failClosed,
-                reason: .wrongEmail(expected: expectedScopedEmail, actual: dashboardSignedInEmail),
-                sourceKind: input.sourceKind)
+        // Routing hints may select a request target, but never establish ownership.
+        guard let signedIn = CodexIdentityResolver.normalizeEmail(proof.dashboardSignedInEmail) else {
+            return decision(.failClosed, .missingDashboardSignedInEmail)
         }
-
-        // Workspace balances require response identity at the final publication/cache boundary.
-        // Personal-credit dashboards retain their existing email-based authority contract.
+        let expected = CodexIdentityResolver.normalizeEmail(proof.expectedScopedEmail)
+        if let expected, signedIn != expected {
+            return decision(.failClosed, .wrongEmail(expected: expected, actual: signedIn))
+        }
+        let identity = CodexIdentityMatcher.normalized(proof.currentIdentity, fallbackEmail: "")
+        // Workspace balances require response identity even when the email matches.
         if proof.requiresWorkspaceBalanceScope {
-            guard case let .providerAccount(id) = currentIdentity,
+            guard case let .providerAccount(id) = identity,
                   ManagedCodexAccount.normalizeWorkspaceAccountID(proof.dashboardAccountID) == id
-            else {
-                return Self.makeDecision(
-                    disposition: .failClosed,
-                    reason: .providerAccountLacksExactOwnershipProof,
-                    sourceKind: input.sourceKind)
-            }
+            else { return decision(.failClosed, .providerAccountLacksExactOwnershipProof) }
         }
 
-        switch currentIdentity {
-        case let .providerAccount(id):
-            guard expectedScopedEmail != nil else {
-                return Self.makeDecision(
-                    disposition: .failClosed,
-                    reason: .providerAccountMissingScopedEmail,
-                    sourceKind: input.sourceKind)
-            }
-            if Self.knownOwnerCount(for: dashboardSignedInEmail, in: knownOwners) > 1 {
-                return Self.makeDecision(
-                    disposition: .displayOnly,
-                    reason: .sameEmailAmbiguity(email: dashboardSignedInEmail),
-                    sourceKind: input.sourceKind)
-            }
-            let exactMatch = knownOwners.contains { candidate in
-                candidate.identity == .providerAccount(id: id) && candidate.normalizedEmail == dashboardSignedInEmail
-            }
-            if exactMatch {
-                return Self.makeDecision(
-                    disposition: .attach,
-                    reason: .exactProviderAccountMatch,
-                    sourceKind: input.sourceKind)
-            }
-            return Self.makeDecision(
-                disposition: .failClosed,
-                reason: .providerAccountLacksExactOwnershipProof,
-                sourceKind: input.sourceKind)
-
-        case let .emailOnly(normalizedEmail):
-            guard dashboardSignedInEmail == normalizedEmail else {
-                return Self.makeDecision(
-                    disposition: .failClosed,
-                    reason: .wrongEmail(expected: normalizedEmail, actual: dashboardSignedInEmail),
-                    sourceKind: input.sourceKind)
-            }
-            if Self.knownOwnerCount(for: normalizedEmail, in: knownOwners) > 1 {
-                return Self.makeDecision(
-                    disposition: .displayOnly,
-                    reason: .sameEmailAmbiguity(email: normalizedEmail),
-                    sourceKind: input.sourceKind)
-            }
-            return Self.makeDecision(
-                disposition: .attach,
-                reason: .trustedEmailMatchNoCompetingOwner,
-                sourceKind: input.sourceKind)
-
-        case .unresolved:
-            guard let trustedCurrentUsageEmail else {
-                return Self.makeDecision(
-                    disposition: .failClosed,
-                    reason: .unresolvedWithoutTrustedEvidence,
-                    sourceKind: input.sourceKind)
-            }
-            guard dashboardSignedInEmail == trustedCurrentUsageEmail else {
-                return Self.makeDecision(
-                    disposition: .failClosed,
-                    reason: .wrongEmail(expected: trustedCurrentUsageEmail, actual: dashboardSignedInEmail),
-                    sourceKind: input.sourceKind)
-            }
-            if Self.knownOwnerCount(for: trustedCurrentUsageEmail, in: knownOwners) > 1 {
-                return Self.makeDecision(
-                    disposition: .displayOnly,
-                    reason: .sameEmailAmbiguity(email: trustedCurrentUsageEmail),
-                    sourceKind: input.sourceKind)
-            }
-            return Self.makeDecision(
-                disposition: .attach,
-                reason: .trustedContinuityNoCompetingOwner,
-                sourceKind: input.sourceKind)
-        }
-    }
-
-    private static func normalizeIdentity(_ identity: CodexIdentity) -> CodexIdentity {
+        let email: String
+        let reason: CodexDashboardDecisionReason
         switch identity {
-        case let .providerAccount(id):
-            if let normalizedID = ManagedCodexAccount.normalizeWorkspaceAccountID(id) {
-                return .providerAccount(id: normalizedID)
-            }
-            return .unresolved
+        case .providerAccount:
+            guard expected != nil else { return decision(.failClosed, .providerAccountMissingScopedEmail) }
+            email = signedIn
+            reason = .exactProviderAccountMatch
         case let .emailOnly(normalizedEmail):
-            if let normalizedEmail = CodexIdentityResolver.normalizeEmail(normalizedEmail) {
-                return .emailOnly(normalizedEmail: normalizedEmail)
-            }
-            return .unresolved
+            email = normalizedEmail
+            reason = .trustedEmailMatchNoCompetingOwner
         case .unresolved:
-            return .unresolved
+            guard let trusted = CodexIdentityResolver.normalizeEmail(proof.trustedCurrentUsageEmail) else {
+                return decision(.failClosed, .unresolvedWithoutTrustedEvidence)
+            }
+            email = trusted
+            reason = .trustedContinuityNoCompetingOwner
         }
-    }
+        guard signedIn == email else {
+            return decision(.failClosed, .wrongEmail(expected: email, actual: signedIn))
+        }
 
-    private static func normalizeKnownOwners(
-        _ candidates: [CodexDashboardKnownOwnerCandidate])
-        -> Set<CodexDashboardKnownOwnerCandidate>
-    {
-        Set(candidates.map { candidate in
-            let identity = self.normalizeIdentity(candidate.identity)
-            let sourceIsolationIdentifier: String? = switch identity {
-            case .providerAccount:
+        var owners = Set<CodexDashboardKnownOwnerCandidate>()
+        for candidate in proof.knownOwners
+            where CodexIdentityResolver.normalizeEmail(candidate.normalizedEmail) == email
+        {
+            let owner = CodexIdentityMatcher.normalized(candidate.identity, fallbackEmail: "")
+            // Only a provider ID can establish that two profile homes share an owner.
+            let scope: String? = if case .providerAccount = owner {
                 nil
-            case .emailOnly, .unresolved:
+            } else {
                 candidate.sourceIsolationIdentifier
             }
-            return CodexDashboardKnownOwnerCandidate(
-                identity: identity,
-                normalizedEmail: CodexIdentityResolver.normalizeEmail(candidate.normalizedEmail),
-                sourceIsolationIdentifier: sourceIsolationIdentifier)
-        })
-    }
-
-    private static func knownOwnerCount(
-        for email: String,
-        in candidates: Set<CodexDashboardKnownOwnerCandidate>) -> Int
-    {
-        candidates.count { $0.normalizedEmail == email }
-    }
-
-    private static func makeDecision(
-        disposition: CodexDashboardDisposition,
-        reason: CodexDashboardDecisionReason,
-        sourceKind: CodexDashboardSourceKind) -> CodexDashboardAuthorityDecision
-    {
-        CodexDashboardAuthorityDecision(
-            disposition: disposition,
-            reason: reason,
-            allowedEffects: self.allowedEffects(disposition: disposition, sourceKind: sourceKind),
-            cleanup: disposition == .attach ? [] : Set(CodexDashboardCleanup.allCases))
+            owners.insert(.init(identity: owner, normalizedEmail: email, sourceIsolationIdentifier: scope))
+            if owners.count > 1 {
+                return decision(.displayOnly, .sameEmailAmbiguity(email: email))
+            }
+        }
+        if case .providerAccount = identity, owners.first?.identity != identity {
+            return decision(.failClosed, .providerAccountLacksExactOwnershipProof)
+        }
+        return decision(.attach, reason)
     }
 
     private static func allowedEffects(

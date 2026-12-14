@@ -65,7 +65,7 @@ struct DeepSeekTransportOwnershipTests {
         } else {
             successful
         }
-        let snapshot = try await DeepSeekProviderDescriptor._loadUsageForTesting(
+        let snapshot = try await DeepSeekProviderDescriptor.loadUsage(
             apiKey: "synthetic-api-key",
             context: Fixture.context(includeOptionalUsage: true),
             optionalResolutionJoinGrace: .seconds(1),
@@ -239,7 +239,7 @@ struct DeepSeekTransportOwnershipTests {
             candidate: Fixture.candidateA,
             cache: .init()))
         let error = await ProviderTransportRegressionSupport.captureFailure {
-            _ = try await DeepSeekProviderDescriptor._loadPlatformUsageForTesting(
+            _ = try await DeepSeekProviderDescriptor.loadPlatformUsage(
                 context: Fixture.context(),
                 resolutionJoinGrace: .zero,
                 operations: .init(

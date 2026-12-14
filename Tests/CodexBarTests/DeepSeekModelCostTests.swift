@@ -30,7 +30,7 @@ struct DeepSeekModelCostTests {
             return try DeepSeekUsageCostParser.parseByAPIKey(
                 amountData: amount, costData: cost, now: self.now, calendar: calendar)
         }
-        return try DeepSeekUsageFetcher._parseUsageSummaryForTesting(
+        return try DeepSeekUsageCostParser.parse(
             amountData: amount, costData: cost, now: self.now, calendar: calendar)
     }
 
@@ -111,7 +111,7 @@ struct DeepSeekModelCostTests {
             {"type":"RESPONSE_TOKEN","amount":"3"},{"type":"REQUEST","amount":"100"}]}
         ]}]}}
         """#.utf8)
-        let summary = try DeepSeekUsageFetcher._parseUsageSummaryForTesting(
+        let summary = try DeepSeekUsageCostParser.parse(
             amountData: amount, costData: cost, now: self.now)
         #expect(summary.modelCosts == [DeepSeekModelCost(model: "example-known", cost: 3)])
     }

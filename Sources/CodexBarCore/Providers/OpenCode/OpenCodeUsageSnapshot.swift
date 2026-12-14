@@ -98,43 +98,38 @@ public struct OpenCodeUsageSnapshot: Sendable {
             updatedAt: updatedAt)
     }
 
+    var rollingWindow: RateWindow {
+        self.window(used: self.rollingUsagePercent, minutes: 5 * 60, reset: self.rollingReset)
+    }
+
+    var weeklyWindow: RateWindow? {
+        guard self.hasWeeklyUsage else { return nil }
+        return self.window(used: self.weeklyUsagePercent, minutes: 7 * 24 * 60, reset: self.weeklyReset)
+    }
+
+    func window(used: Double, minutes: Int, reset: Int?) -> RateWindow {
+        RateWindow(
+            usedPercent: used,
+            windowMinutes: minutes,
+            resetsAt: reset.map { self.updatedAt.addingTimeInterval(TimeInterval($0)) },
+            resetDescription: nil)
+    }
+
+    var renewalWindows: [NamedRateWindow]? {
+        guard let renewsAt = self.renewsAt else { return nil }
+        let window = RateWindow(usedPercent: 0, windowMinutes: nil, resetsAt: renewsAt, resetDescription: nil)
+        return [NamedRateWindow(id: "renewal", title: "Renews", window: window)]
+    }
+
     public func toUsageSnapshot() -> UsageSnapshot {
         if let payAsYouGo = self.payAsYouGo {
             return self.payAsYouGoUsageSnapshot(payAsYouGo)
         }
 
-        let rollingReset = self.rollingReset.map { self.updatedAt.addingTimeInterval(TimeInterval($0)) }
-        let primary = RateWindow(
-            usedPercent: self.rollingUsagePercent,
-            windowMinutes: 5 * 60,
-            resetsAt: rollingReset,
-            resetDescription: nil)
-        let secondary: RateWindow?
-        if self.hasWeeklyUsage {
-            let weeklyReset = self.weeklyReset.map { self.updatedAt.addingTimeInterval(TimeInterval($0)) }
-            secondary = RateWindow(
-                usedPercent: self.weeklyUsagePercent,
-                windowMinutes: 7 * 24 * 60,
-                resetsAt: weeklyReset,
-                resetDescription: nil)
-        } else {
-            secondary = nil
-        }
-
-        var extraWindows: [NamedRateWindow]?
-        if let renewsAt = self.renewsAt {
-            let renewalWindow = RateWindow(
-                usedPercent: 0,
-                windowMinutes: nil,
-                resetsAt: renewsAt,
-                resetDescription: nil)
-            extraWindows = [NamedRateWindow(id: "renewal", title: "Renews", window: renewalWindow)]
-        }
-
         return UsageSnapshot(
-            primary: primary,
-            secondary: secondary,
-            extraRateWindows: extraWindows,
+            primary: self.rollingWindow,
+            secondary: self.weeklyWindow,
+            extraRateWindows: self.renewalWindows,
             updatedAt: self.updatedAt,
             identity: nil)
     }

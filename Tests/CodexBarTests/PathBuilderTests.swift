@@ -246,11 +246,11 @@ struct PathBuilderTests {
     }
 
     @Test
-    func `Codex CLI strategy availability uses filtered binary resolution`() {
+    func `Codex binary resolution filters unavailable executables`() {
         let commandV: (String, String?, TimeInterval, FileManager) -> String? = { _, _, _, _ in nil }
         let aliasResolver: (String, String?, TimeInterval, FileManager, String) -> String? = { _, _, _, _, _ in nil }
 
-        let unavailable = CodexCLIUsageStrategy.resolvedBinary(
+        let unavailable = BinaryLocator.resolveCodexBinary(
             env: ["PATH": "/missing/bin", "SHELL": "/bin/sh"],
             loginPATH: nil,
             commandV: commandV,
@@ -259,7 +259,7 @@ struct PathBuilderTests {
             home: "/home/test")
         #expect(unavailable == nil)
 
-        let available = CodexCLIUsageStrategy.resolvedBinary(
+        let available = BinaryLocator.resolveCodexBinary(
             env: ["PATH": "/tools/bin", "SHELL": "/bin/sh"],
             loginPATH: nil,
             commandV: commandV,

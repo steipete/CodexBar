@@ -20,15 +20,6 @@ public enum CodexUsageDataSource: String, CaseIterable, Identifiable, Sendable {
     }
 
     public var sourceLabel: String {
-        switch self {
-        case .auto:
-            "auto"
-        case .pat:
-            "pat"
-        case .oauth:
-            "oauth"
-        case .cli:
-            "cli"
-        }
+        self.rawValue
     }
 }

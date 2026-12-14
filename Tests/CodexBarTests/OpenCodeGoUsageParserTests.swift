@@ -40,7 +40,7 @@ struct OpenCodeGoUsageParserTests {
         </main>
         """
 
-        #expect(OpenCodeGoUsageFetcher.parseZenBalance(text: text) == 1234.56)
+        #expect(OpenCodeGoZenBalanceParser.parse(text: text) == 1234.56)
     }
 
     @Test
@@ -56,7 +56,7 @@ struct OpenCodeGoUsageParserTests {
         let data = try JSONSerialization.data(withJSONObject: payload)
         let text = String(data: data, encoding: .utf8) ?? ""
 
-        #expect(OpenCodeGoUsageFetcher.parseZenBalance(text: text) == 1042.75)
+        #expect(OpenCodeGoZenBalanceParser.parse(text: text) == 1042.75)
     }
 
     @Test
@@ -97,7 +97,7 @@ struct OpenCodeGoUsageParserTests {
         let data = try JSONSerialization.data(withJSONObject: payload)
         let text = String(data: data, encoding: .utf8) ?? ""
 
-        #expect(OpenCodeGoUsageFetcher.parseZenBalance(text: text) == 42.50)
+        #expect(OpenCodeGoZenBalanceParser.parse(text: text) == 42.50)
     }
 
     @Test
@@ -317,7 +317,7 @@ struct OpenCodeGoUsageParserTests {
         let data = try JSONSerialization.data(withJSONObject: payload)
         let text = String(data: data, encoding: .utf8) ?? ""
 
-        #expect(OpenCodeGoUsageFetcher.parseZenBalance(text: text) == nil)
+        #expect(OpenCodeGoZenBalanceParser.parse(text: text) == nil)
     }
 
     @Test

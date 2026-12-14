@@ -444,8 +444,8 @@ struct OpenCodeGoUsageFetchStrategy: ProviderFetchStrategy {
     func fetch(_ context: ProviderFetchContext) async throws -> ProviderFetchResult {
         let workspaceOverride = OpenCodeGoSettingsReader.workspaceID(context: context)
         let cookieSource = context.settings?.opencodego?.cookieSource ?? .auto
-        do {
-            let cookieHeader = try Self.resolveCookieHeader(context: context, allowCached: true)
+        func fetch(allowCached: Bool) async throws -> ProviderFetchResult {
+            let cookieHeader = try Self.resolveCookieHeader(context: context, allowCached: allowCached)
             let snapshot = try await OpenCodeGoUsageFetcher.fetchUsage(
                 cookieHeader: cookieHeader,
                 timeout: context.webTimeout,
@@ -455,19 +455,13 @@ struct OpenCodeGoUsageFetchStrategy: ProviderFetchStrategy {
             return self.makeResult(
                 usage: snapshot.toUsageSnapshot(),
                 sourceLabel: "web")
+        }
+        do {
+            return try await fetch(allowCached: true)
         } catch OpenCodeGoUsageError.invalidCredentials where cookieSource != .manual {
             #if os(macOS)
             CookieHeaderCache.clear(provider: .opencodego)
-            let cookieHeader = try Self.resolveCookieHeader(context: context, allowCached: false)
-            let snapshot = try await OpenCodeGoUsageFetcher.fetchUsage(
-                cookieHeader: cookieHeader,
-                timeout: context.webTimeout,
-                workspaceIDOverride: workspaceOverride,
-                includeZenBalance: context.includeOptionalUsage,
-                waitForZenBalance: Self.shouldWaitForZenBalance(context: context))
-            return self.makeResult(
-                usage: snapshot.toUsageSnapshot(),
-                sourceLabel: "web")
+            return try await fetch(allowCached: false)
             #else
             throw OpenCodeGoUsageError.invalidCredentials
             #endif
