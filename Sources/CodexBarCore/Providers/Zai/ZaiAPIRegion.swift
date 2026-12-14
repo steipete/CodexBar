@@ -4,8 +4,13 @@ public enum ZaiAPIRegion: String, CaseIterable, Sendable {
     case global
     case bigmodelCN = "bigmodel-cn"
 
-    private static let quotaPath = "api/monitor/usage/quota/limit"
-    private static let modelUsagePath = "api/monitor/usage/model-usage"
+    fileprivate static let quotaPath = "api/monitor/usage/quota/limit"
+    fileprivate static let modelUsagePath = "api/monitor/usage/model-usage"
+
+    static func matching(_ url: URL) -> Self? {
+        let host = url.host?.lowercased()
+        return Self.allCases.first { $0.quotaLimitURL.host?.lowercased() == host }
+    }
 
     public var displayName: String {
         switch self {
@@ -58,54 +63,35 @@ public enum ZaiAPIRegion: String, CaseIterable, Sendable {
     public var balanceURL: URL? {
         switch self {
         case .global: nil
-        case .bigmodelCN: URL(string: "https://www.bigmodel.cn/api/biz/account/query-customer-account-report")!
+        case .bigmodelCN: URL(string: "https://www.bigmodel.cn/\(ZaiEndpointRouter.balancePath)")!
         }
     }
 }
 
 public enum ZaiEndpointRouter {
-    private static let quotaPath = "api/monitor/usage/quota/limit"
-    private static let modelUsagePath = "api/monitor/usage/model-usage"
     public static let balancePath = "api/biz/account/query-customer-account-report"
 
     public static func resolveQuotaURL(
         region: ZaiAPIRegion,
         environment: [String: String] = ProcessInfo.processInfo.environment) -> URL
     {
-        if let override = ZaiSettingsReader.quotaURL(environment: environment) {
-            return override
-        }
-        if let host = ZaiSettingsReader.apiHost(environment: environment),
-           let url = self.endpointURL(baseURLString: host, path: self.quotaPath)
-        {
-            return url
-        }
-        return region.quotaLimitURL
+        ZaiSettingsReader.quotaURL(environment: environment)
+            ?? self.endpointURL(environment: environment, path: ZaiAPIRegion.quotaPath)
+            ?? region.quotaLimitURL
     }
 
     public static func resolveModelUsageURL(
         region: ZaiAPIRegion,
         environment: [String: String] = ProcessInfo.processInfo.environment) -> URL
     {
-        if let host = ZaiSettingsReader.apiHost(environment: environment),
-           let url = self.endpointURL(baseURLString: host, path: self.modelUsagePath)
-        {
-            return url
-        }
-        return region.modelUsageURL
+        self.endpointURL(environment: environment, path: ZaiAPIRegion.modelUsagePath) ?? region.modelUsageURL
     }
 
-    /// Balance is a BigModel CN-only feature; returns nil for the global region so the
-    /// plugin skips the extra request entirely.
     public static func resolveBalanceURL(
         region: ZaiAPIRegion,
         environment: [String: String] = ProcessInfo.processInfo.environment) -> URL?
     {
-        if let override = ZaiSettingsReader.balanceURL(environment: environment) {
-            return override
-        }
-        guard region == .bigmodelCN else { return nil }
-        return region.balanceURL
+        ZaiSettingsReader.balanceURL(environment: environment) ?? region.balanceURL
     }
 
     public static func resolveDashboardURL(
@@ -113,18 +99,13 @@ public enum ZaiEndpointRouter {
         environment: [String: String] = ProcessInfo.processInfo.environment,
         usageScope: ZaiUsageScope = .personal) -> URL
     {
-        let quotaHost = self.resolveQuotaURL(region: region, environment: environment).host?.lowercased()
-        if quotaHost == ZaiAPIRegion.global.quotaLimitURL.host?.lowercased() {
-            return usageScope == .team ? ZaiAPIRegion.global.teamDashboardURL : ZaiAPIRegion.global.dashboardURL
-        }
-        if quotaHost == ZaiAPIRegion.bigmodelCN.quotaLimitURL.host?.lowercased() {
-            return usageScope == .team ? ZaiAPIRegion.bigmodelCN.teamDashboardURL : ZaiAPIRegion.bigmodelCN.dashboardURL
-        }
-        return usageScope == .team ? region.teamDashboardURL : region.dashboardURL
+        let url = self.resolveQuotaURL(region: region, environment: environment)
+        let dashboardRegion = ZaiAPIRegion.matching(url) ?? region
+        return usageScope == .team ? dashboardRegion.teamDashboardURL : dashboardRegion.dashboardURL
     }
 
-    private static func endpointURL(baseURLString: String, path: String) -> URL? {
-        guard let cleaned = SettingsValue.cleaned(baseURLString),
+    private static func endpointURL(environment: [String: String], path: String) -> URL? {
+        guard let cleaned = SettingsValue.cleaned(ZaiSettingsReader.apiHost(environment: environment)),
               let url = ProviderEndpointOverrideValidator.normalizedHTTPSURL(from: cleaned)
         else { return nil }
         if url.path.isEmpty || url.path == "/" {

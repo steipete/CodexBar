@@ -13,8 +13,8 @@ struct JetBrainsProviderImplementation: ProviderImplementation {
 
     @MainActor
     func settingsSnapshot(context: ProviderSettingsSnapshotContext) -> ProviderSettingsSnapshotContribution? {
-        _ = context
-        return .jetbrains(context.settings.jetbrainsSettingsSnapshot())
+        let path = context.settings.jetbrainsIDEBasePath
+        return .jetbrains(.init(ideBasePath: path.isEmpty ? nil : path))
     }
 
     @MainActor
@@ -22,11 +22,8 @@ struct JetBrainsProviderImplementation: ProviderImplementation {
         let detectedIDEs = JetBrainsIDEDetector.detectInstalledIDEs(includeMissingQuota: true)
         guard !detectedIDEs.isEmpty else { return [] }
 
-        var options: [ProviderSettingsPickerOption] = [
-            ProviderSettingsPickerOption(id: "", title: "Auto-detect"),
-        ]
-        for ide in detectedIDEs {
-            options.append(ProviderSettingsPickerOption(id: ide.basePath, title: ide.displayName))
+        let options = [ProviderSettingsPickerOption(id: "", title: "Auto-detect")] + detectedIDEs.map {
+            ProviderSettingsPickerOption(id: $0.basePath, title: $0.displayName)
         }
 
         return [
@@ -39,12 +36,8 @@ struct JetBrainsProviderImplementation: ProviderImplementation {
                 isVisible: nil,
                 onChange: nil,
                 trailingText: {
-                    if context.settings.jetbrainsIDEBasePath.isEmpty {
-                        if let latest = JetBrainsIDEDetector.detectLatestIDE() {
-                            return latest.displayName
-                        }
-                    }
-                    return nil
+                    guard context.settings.jetbrainsIDEBasePath.isEmpty else { return nil }
+                    return JetBrainsIDEDetector.detectLatestIDE()?.displayName
                 }),
         ]
     }
