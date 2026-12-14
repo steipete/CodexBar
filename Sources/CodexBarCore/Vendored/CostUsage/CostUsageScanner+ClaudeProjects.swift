@@ -115,25 +115,23 @@ extension CostUsageScanner {
     /// Partitions the reconciled rows, so sessions and projects each sum to the native daily report.
     static func buildClaudeReportBreakdowns(
         artifact: CostUsageClaudeCache,
-        reconciled: (rows: [ClaudeUsageRow], fileIndexes: [Int32], filePaths: [String]),
+        rows: ReconciledClaudeRows,
         daily: CostUsageDailyReport,
         range: CostUsageDayRange,
         pricingResolver: CostUsagePricing.ClaudeResolver) -> ClaudeReportBreakdowns
     {
         let cache = artifact.usage
-        let (rows, fileIndexes, filePaths) = reconciled
         // Row-less legacy caches keep only day totals, which cannot be attributed.
         guard !cache.files.isEmpty,
-              cache.files.values.allSatisfy({ $0.claudeRows != nil }),
-              rows.count == fileIndexes.count
+              cache.files.values.allSatisfy({ $0.claudeRows != nil })
         else { return ClaudeReportBreakdowns(projects: [], sessions: []) }
 
         // Keep only indexes into the reconciled rows, even for a project spanning every session.
-        var fallbackKeys: [String?] = Array(repeating: nil, count: filePaths.count)
+        var fallbackKeys: [String?] = Array(repeating: nil, count: rows.files.count)
         var rowIndexesBySession: [String: [Int32]] = [:]
         var latestFileMsBySession: [String: Int64] = [:]
-        for (rowIndex, fileIndex) in fileIndexes.enumerated() {
-            let file = Int(fileIndex)
+        for (rowIndex, reference) in rows.references.enumerated() {
+            let file = reference.file
             let row = rows[rowIndex]
             let sessionKey: String
             if let key = Self.claudeTrimmedNonEmpty(row.sessionId) {
@@ -141,11 +139,11 @@ extension CostUsageScanner {
             } else if let key = fallbackKeys[file] {
                 sessionKey = key
             } else {
-                sessionKey = Self.claudeFallbackSessionKey(filePath: filePaths[file])
+                sessionKey = Self.claudeFallbackSessionKey(filePath: rows.files[file].path)
                 fallbackKeys[file] = sessionKey
             }
             rowIndexesBySession[sessionKey, default: []].append(Int32(rowIndex))
-            if row.timestampUnixMs == nil, let mtime = cache.files[filePaths[file]]?.mtimeUnixMs {
+            if row.timestampUnixMs == nil, let mtime = cache.files[rows.files[file].path]?.mtimeUnixMs {
                 latestFileMsBySession[sessionKey] = max(latestFileMsBySession[sessionKey] ?? mtime, mtime)
             }
         }

@@ -363,13 +363,13 @@ struct CostUsageClaudeSessionProjectTests {
         let day = Date(timeIntervalSince1970: 1_773_144_000)
         let range = CostUsageScanner.CostUsageDayRange(since: day, until: day, calendar: calendar)
         let resolver = CostUsagePricing.ClaudeResolver(now: day, cacheRoot: env.cacheRoot)
-        let reconciled = CostUsageScanner.reconciledClaudeRowsWithFiles(cache: cache)
+        let rows = CostUsageScanner.reconciledClaudeRows(cache: cache)
         let daily = CostUsageScanner.buildClaudeReportFromCache(
-            cache: cache, rows: reconciled.rows, range: range, pricingResolver: resolver)
+            cache: cache, rows: rows, range: range, pricingResolver: resolver)
         var artifact = CostUsageClaudeCache()
         artifact.usage = cache
         let breakdowns = CostUsageScanner.buildClaudeReportBreakdowns(
-            artifact: artifact, reconciled: reconciled, daily: daily, range: range, pricingResolver: resolver)
+            artifact: artifact, rows: rows, daily: daily, range: range, pricingResolver: resolver)
 
         let projections = ClaudeReportProjections(daily: daily, breakdowns: breakdowns)
         let nativeModels = try #require(daily.data.first?.modelBreakdowns)

@@ -400,79 +400,95 @@ extension CostUsageScanner {
         return lhs.path < rhs.path
     }
 
-    private typealias ClaudeRowReference = (file: Int, row: Int)
+    typealias ClaudeRowReference = (file: Int, row: Int)
 
-    #if DEBUG
-    static var claudeWinnerPayloadStride: Int {
-        MemoryLayout<ClaudeRowReference>.stride
+    /// Project winners directly from the transcript buffers that the cache still needs to save.
+    struct ReconciledClaudeRows: RandomAccessCollection {
+        typealias File = (path: String, rows: [ClaudeUsageRow], owner: String?)
+
+        let files: [File]
+        var references: [ClaudeRowReference] = []
+        var indexesByAccount: [String: [Int]]
+
+        var startIndex: Int {
+            self.references.startIndex
+        }
+
+        var endIndex: Int {
+            self.references.endIndex
+        }
+
+        subscript(index: Int) -> ClaudeUsageRow {
+            let reference = self.references[index]
+            return self.files[reference.file].rows[reference.row]
+        }
     }
-    #endif
 
     static func reconciledClaudeRows(
         cache: CostUsageCache,
-        providerFilter: ClaudeLogProviderFilter = .all) -> [ClaudeUsageRow]
-    {
-        self.reconcileClaudeRows(cache: cache, providerFilter: providerFilter, collectFileIndexes: false).rows
-    }
-
-    /// Same winners and order as `reconciledClaudeRows`, plus each row's source file for session attribution.
-    static func reconciledClaudeRowsWithFiles(
-        cache: CostUsageCache,
-        providerFilter: ClaudeLogProviderFilter = .all)
-        -> (rows: [ClaudeUsageRow], fileIndexes: [Int32], filePaths: [String])
-    {
-        self.reconcileClaudeRows(cache: cache, providerFilter: providerFilter, collectFileIndexes: true)
-    }
-
-    private static func reconcileClaudeRows(
-        cache: CostUsageCache,
         providerFilter: ClaudeLogProviderFilter = .all,
-        collectFileIndexes: Bool) -> (rows: [ClaudeUsageRow], fileIndexes: [Int32], filePaths: [String])
+        declarations: [ClaudeCostDeclaration] = [],
+        scannedRoots: [URL] = []) -> ReconciledClaudeRows
     {
         #if DEBUG
         recordClaudeScanWork(.reconcile)
         #endif
-        var rows: [ClaudeUsageRow] = []
-        var fileIndexes: [Int32] = []
-        var winners: [ClaudeRowKey: ClaudeRowReference] = [:]
-        // These immutable array references keep winner indexes stable without copying their row buffers.
-        let files: [(path: String, rows: [ClaudeUsageRow])] = cache.files.keys.sorted().compactMap { path in
-            guard let fileRows = cache.files[path]?.claudeRows else { return nil }
-            return (path, fileRows)
+        let accounts = ClaudeAccountRoots(cache: cache, declarations: declarations, scannedRoots: scannedRoots)
+        let files: [ReconciledClaudeRows.File] = cache.files.keys.sorted().compactMap { path in
+            guard let rows = cache.files[path]?.claudeRows else { return nil }
+            return (path, rows, accounts?.owner(of: path))
+        }
+        var result = ReconciledClaudeRows(files: files, indexesByAccount: accounts?.emptyGroups ?? [:])
+        func append(_ reference: ClaudeRowReference, owner: String?) {
+            let row = files[reference.file].rows[reference.row]
+            guard Self.matchesClaudeProviderFilter(row, providerFilter: providerFilter) else { return }
+            if accounts != nil {
+                let bucket = Self.claudeTrimmedNonEmpty(row.messageId) == nil ? nil : owner
+                result.indexesByAccount[bucket ?? ClaudeCostDeclaration.unassigned, default: []].append(result.count)
+            }
+            result.references.append(reference)
         }
 
+        var keyed: [(key: ClaudeRowKey, reference: ClaudeRowReference)] = []
+        keyed.reserveCapacity(files.reduce(0) { $0 + $1.rows.count })
         for (fileIndex, file) in files.enumerated() {
             for (rowIndex, row) in file.rows.enumerated() {
-                guard let canonicalKey = Self.claudeCanonicalRowKey(row) else {
-                    guard Self.matchesClaudeProviderFilter(row, providerFilter: providerFilter) else { continue }
-                    rows.append(row)
-                    if collectFileIndexes { fileIndexes.append(Int32(fileIndex)) }
-                    continue
+                let reference = (fileIndex, rowIndex)
+                if let key = Self.claudeCanonicalRowKey(row) {
+                    keyed.append((key, reference))
+                } else {
+                    append(reference, owner: nil)
                 }
-                if let existing = winners[canonicalKey],
-                   !Self.claudeRowWins(
-                       lhs: (path: file.path, row: row),
-                       rhs: (path: files[existing.file].path, row: files[existing.file].rows[existing.row]))
-                {
-                    continue
-                }
-                winners[canonicalKey] = (fileIndex, rowIndex)
             }
         }
 
-        rows.reserveCapacity(rows.count + winners.count)
-        if collectFileIndexes { fileIndexes.reserveCapacity(rows.count + winners.count) }
-        for key in winners.keys.sorted() {
-            guard let winner = winners[key] else { continue }
-            let row = files[winner.file].rows[winner.row]
-            guard Self.matchesClaudeProviderFilter(row, providerFilter: providerFilter) else { continue }
-            rows.append(row)
-            if collectFileIndexes { fileIndexes.append(Int32(winner.file)) }
+        // Stable sort preserves path and row order for exact ties. Unkeyed rows stay first.
+        keyed.sort { $0.key < $1.key }
+        result.references.reserveCapacity(result.count + keyed.count)
+        var index = 0
+        while index < keyed.count {
+            let (key, first) = keyed[index]
+            var winner = first
+            var owner = files[first.file].owner
+            index += 1
+            while index < keyed.count, keyed[index].key == key {
+                let candidate = keyed[index].reference
+                // Losing copies still contribute to ownership, even across providers.
+                if owner != files[candidate.file].owner { owner = ClaudeCostDeclaration.shared }
+                if Self.claudeRowWins(
+                    lhs: (files[candidate.file].path, files[candidate.file].rows[candidate.row]),
+                    rhs: (files[winner.file].path, files[winner.file].rows[winner.row]))
+                {
+                    winner = candidate
+                }
+                index += 1
+            }
+            append(winner, owner: owner)
         }
-        return (rows, fileIndexes, collectFileIndexes ? files.map(\.path) : [])
+        return result
     }
 
-    static func rebuildClaudeDays(cache: inout CostUsageCache, rows: [ClaudeUsageRow]) {
+    static func rebuildClaudeDays(cache: inout CostUsageCache, rows: ReconciledClaudeRows) {
         var days: [String: [String: [Int]]] = [:]
         var overflowed: Set<ClaudeDayModelKey> = []
 
@@ -974,13 +990,12 @@ extension CostUsageScanner {
         }
 
         // Keep the same winner and summation order for both projections of this cache snapshot.
-        let reconciled = buildsBreakdowns
-            ? Self.reconciledClaudeRowsWithFiles(cache: cache, providerFilter: options.claudeLogProviderFilter)
-            : (
-                rows: Self.reconciledClaudeRows(cache: cache, providerFilter: options.claudeLogProviderFilter),
-                fileIndexes: [],
-                filePaths: [])
-        let rows = reconciled.rows
+        let rows = Self.reconciledClaudeRows(
+            cache: cache,
+            providerFilter: options.claudeLogProviderFilter,
+            // Provider-specific by design: only native Claude rows carry the account-directory partition.
+            declarations: provider == .claude ? options.claudeCostDeclarations : [],
+            scannedRoots: roots)
         if shouldMutateCache {
             Self.rebuildClaudeDays(cache: &cache, rows: rows)
             Self.pruneDays(cache: &cache, sinceKey: range.scanSinceKey, untilKey: range.scanUntilKey)
@@ -999,20 +1014,15 @@ extension CostUsageScanner {
             pricingResolver: pricingResolver)
         try checkCancellation?()
         artifact.usage = cache
-        // Provider-specific by design: only native Claude rows carry the explicit account-directory partition.
-        if provider == .claude {
-            report = Self.claudeAccountReport(
-                cache: cache,
-                rows: rows,
-                daily: report,
-                declarations: options.claudeCostDeclarations,
-                scannedRoots: roots,
-                range: range,
-                pricingResolver: pricingResolver)
-        }
+        report = Self.claudeAccountReport(
+            cache: cache,
+            rows: rows,
+            daily: report,
+            range: range,
+            pricingResolver: pricingResolver)
         let breakdowns = buildsBreakdowns ? Self.buildClaudeReportBreakdowns(
             artifact: artifact,
-            reconciled: reconciled,
+            rows: rows,
             daily: report,
             range: range,
             pricingResolver: pricingResolver) : nil

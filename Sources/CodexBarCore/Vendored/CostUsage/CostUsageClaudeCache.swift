@@ -466,7 +466,6 @@ extension CostUsageScanner {
         case reprice
         case quotaEncodingBatch(Int)
         case groupedRowCopies(Int)
-        case accountOwnershipKeys(Int)
         case normalizationCacheMiss
         case identifierTrim
         case vertexMetadataWalk

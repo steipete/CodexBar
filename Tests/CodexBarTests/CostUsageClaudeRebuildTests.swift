@@ -16,7 +16,7 @@ struct CostUsageClaudeRebuildTests {
             cache: cache, range: Self.range, now: Self.now, modelsDevCacheRoot: env.cacheRoot)
         #expect(report.data.contains { $0.cacheSavings != nil })
         let digests = try [
-            Self.digest(rows), Self.digest(cache.days), Self.digest(Self.withoutCacheSavings(report)),
+            Self.digest(Array(rows)), Self.digest(cache.days), Self.digest(Self.withoutCacheSavings(report)),
             Self.digest(report.hourly.map(CostUsageCodexPreviousReport.HourlyEntry.init)),
             Self.digest(report.quotaSlices.map(CostUsageCodexPreviousReport.QuotaSlice.init)),
         ]

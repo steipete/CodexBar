@@ -14,7 +14,6 @@ extension CostUsageScanner {
         var repricedRows = 0
         var largestQuotaEncodingBatch = 0
         var groupedRowCopies = 0
-        var accountOwnershipKeys = 0
         var normalizationCacheMisses = 0
         var identifierTrims = 0
         var vertexMetadataWalks = 0
@@ -49,7 +48,6 @@ extension CostUsageScanner {
             case let .quotaEncodingBatch(count):
                 self.metrics.largestQuotaEncodingBatch = max(count, self.metrics.largestQuotaEncodingBatch)
             case let .groupedRowCopies(count): self.metrics.groupedRowCopies += count
-            case let .accountOwnershipKeys(count): self.metrics.accountOwnershipKeys += count
             case .normalizationCacheMiss: self.metrics.normalizationCacheMisses += 1
             case .identifierTrim: self.metrics.identifierTrims += 1
             case .vertexMetadataWalk: self.metrics.vertexMetadataWalks += 1
