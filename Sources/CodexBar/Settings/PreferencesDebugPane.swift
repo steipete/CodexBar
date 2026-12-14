@@ -141,7 +141,7 @@ struct DebugPane: View {
                     }
 
                     Button {
-                        self.settings.rerunProviderDetection()
+                        self.settings.runInitialProviderDetectionIfNeeded(force: true)
                         self.loadLog(self.currentLogProvider)
                     } label: {
                         Label(L("rerun_provider_autodetect"), systemImage: "dot.radiowaves.left.and.right")
@@ -406,14 +406,10 @@ struct DebugPane: View {
     }
 
     private func replaySelectedAnimation() {
-        var userInfo: [AnyHashable: Any] = [:]
-        if let pattern = self.settings.debugLoadingPattern {
-            userInfo["pattern"] = pattern.rawValue
-        }
         NotificationCenter.default.post(
             name: .codexbarDebugReplayAllAnimations,
             object: nil,
-            userInfo: userInfo.isEmpty ? nil : userInfo)
+            userInfo: self.settings.debugLoadingPattern.map { ["pattern": $0.rawValue] })
         self.store.replayLoadingAnimation(duration: 4)
     }
 

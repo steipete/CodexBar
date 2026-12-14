@@ -35,7 +35,7 @@ struct ClaudeCredentialQuotaWarningTests {
             var payload: [String: Any] = ["seven_day": ["utilization": weeklyOnly ? 95 : 20]]
             payload["five_hour"] = used.map { ["utilization": $0] }
             let usage = try ClaudeUsageFetcher._mapOAuthUsageForTesting(JSONSerialization.data(withJSONObject: payload))
-            let snapshot = ClaudeOAuthFetchStrategy._snapshotForTesting(from: usage)
+            let snapshot = ClaudeOAuthFetchStrategy.snapshot(from: usage)
             // No `five_hour` window means no session lane; the weekly window stays in the weekly slot.
             #expect(snapshot.primary?.windowMinutes == used.map { _ in 300 })
             #expect(snapshot.secondary?.windowMinutes == 10080)
@@ -134,7 +134,7 @@ struct ClaudeCredentialQuotaWarningTests {
             let usage = try ClaudeUsageFetcher._mapOAuthUsageForTesting(JSONSerialization.data(withJSONObject: [
                 "five_hour": ["utilization": 100 - remaining],
             ]))
-            let snapshot = ClaudeOAuthFetchStrategy._snapshotForTesting(from: usage)
+            let snapshot = ClaudeOAuthFetchStrategy.snapshot(from: usage)
             let discriminator = store.warningClaudeAccountDiscriminators(
                 strategyKind: kind, observation: observation, oauthHistoryOwnerIdentifier: owner).quota
             if let discriminator {

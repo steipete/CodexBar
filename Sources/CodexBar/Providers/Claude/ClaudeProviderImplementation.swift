@@ -65,13 +65,7 @@ struct ClaudeProviderImplementation: ProviderImplementation {
 
     @MainActor
     func sourceMode(context: ProviderSourceModeContext) -> ProviderSourceMode {
-        switch context.settings.claudeUsageDataSource {
-        case .auto: .auto
-        case .api: .api
-        case .oauth: .oauth
-        case .web: .web
-        case .cli: .cli
-        }
+        context.settings.claudeUsageDataSource.sourceMode
     }
 
     @MainActor
@@ -141,8 +135,6 @@ struct ClaudeProviderImplementation: ProviderImplementation {
                 context.settings.claudeOAuthPromptFreeCredentialsEnabled = enabled
             })
 
-        let claudeSwapBinding = context.binding(\.claudeSwapEnabled)
-        let claudeSwapShowSingleAccountBinding = context.binding(\.claudeSwapShowSingleAccount)
         let claudeSwapSetup = ClaudeSwapSetupText(source: context.settings.claudeSwapSource)
         let claudeSwapExecutableField = ProviderSettingsFieldDescriptor(
             id: "claude-swap-executable-path",
@@ -165,44 +157,46 @@ struct ClaudeProviderImplementation: ProviderImplementation {
             isVisible: { context.settings.claudeSwapEnabled },
             onChange: nil)
 
-        return [
+        func toggle(
+            id: String,
+            title: String,
+            subtitle: String,
+            binding: Binding<Bool>,
+            isVisible: (() -> Bool)? = nil,
+            isEnabled: (() -> Bool)? = nil) -> ProviderSettingsToggleDescriptor
+        {
             ProviderSettingsToggleDescriptor(
+                id: id,
+                title: title,
+                subtitle: subtitle,
+                binding: binding,
+                statusText: nil,
+                actions: [],
+                isVisible: isVisible,
+                isEnabled: isEnabled,
+                onChange: nil,
+                onAppDidBecomeActive: nil,
+                onAppearWhenEnabled: nil)
+        }
+
+        return [
+            toggle(
                 id: "claude-desktop-cookies",
                 title: "Use Claude desktop app cookies",
                 subtitle: "For Web usage, follow the account signed into Claude.app instead of a browser.",
                 binding: context.binding(\.claudeDesktopCookiesEnabled),
-                statusText: nil,
-                actions: [],
-                isVisible: { context.settings.claudeCookieSource == .auto },
-                isEnabled: nil,
-                onChange: nil,
-                onAppDidBecomeActive: nil,
-                onAppearWhenEnabled: nil),
-            ProviderSettingsToggleDescriptor(
+                isVisible: { context.settings.claudeCookieSource == .auto }),
+            toggle(
                 id: "claude-workspace-spend",
                 title: "Show workspace spend",
                 subtitle: "Break down Admin API spend by workspace over the last 30 days.",
-                binding: context.binding(\.claudeWorkspaceSpendEnabled),
-                statusText: nil,
-                actions: [],
-                isVisible: nil,
-                isEnabled: nil,
-                onChange: nil,
-                onAppDidBecomeActive: nil,
-                onAppearWhenEnabled: nil),
-            ProviderSettingsToggleDescriptor(
+                binding: context.binding(\.claudeWorkspaceSpendEnabled)),
+            toggle(
                 id: "claude-model-scoped-weekly-usage-visible",
                 title: "Show model-specific weekly usage in widgets",
                 subtitle: "Shows model-specific Claude quotas, such as Fable, in desktop widgets.",
-                binding: context.binding(\.claudeModelScopedWeeklyUsageVisible),
-                statusText: nil,
-                actions: [],
-                isVisible: nil,
-                isEnabled: nil,
-                onChange: nil,
-                onAppDidBecomeActive: nil,
-                onAppearWhenEnabled: nil),
-            ProviderSettingsToggleDescriptor(
+                binding: context.binding(\.claudeModelScopedWeeklyUsageVisible)),
+            toggle(
                 id: "claude-oauth-direct-keychain-read",
                 title: "Allow reading Claude Code's credentials",
                 subtitle: [
@@ -210,30 +204,18 @@ struct ClaudeProviderImplementation: ProviderImplementation {
                     "Off: CodexBar never touches Claude Code's credentials and uses the Claude CLI instead.",
                 ].joined(separator: " "),
                 binding: context.binding(\.claudeOAuthDirectKeychainReadAllowed),
-                statusText: nil,
-                actions: [],
-                isVisible: nil,
-                isEnabled: { !context.settings.debugDisableKeychainAccess },
-                onChange: nil,
-                onAppDidBecomeActive: nil,
-                onAppearWhenEnabled: nil),
-            ProviderSettingsToggleDescriptor(
+                isEnabled: { !context.settings.debugDisableKeychainAccess }),
+            toggle(
                 id: "claude-oauth-prompt-free-credentials",
                 title: "Avoid Keychain prompts",
                 subtitle: subtitle,
                 binding: promptFreeBinding,
-                statusText: nil,
-                actions: [],
-                isVisible: nil,
-                isEnabled: { !context.settings.debugDisableKeychainAccess },
-                onChange: nil,
-                onAppDidBecomeActive: nil,
-                onAppearWhenEnabled: nil),
+                isEnabled: { !context.settings.debugDisableKeychainAccess }),
             ProviderSettingsToggleDescriptor(
                 id: "claude-swap-accounts",
                 title: "Read accounts from claude-swap",
                 subtitle: claudeSwapSetup.toggleSubtitle,
-                binding: claudeSwapBinding,
+                binding: context.binding(\.claudeSwapEnabled),
                 statusText: { Self.claudeSwapStatusText(store: context.store, settings: context.settings) },
                 actions: [],
                 inlineFields: [claudeSwapExecutableField],
@@ -243,18 +225,12 @@ struct ClaudeProviderImplementation: ProviderImplementation {
                 onChange: nil,
                 onAppDidBecomeActive: nil,
                 onAppearWhenEnabled: nil),
-            ProviderSettingsToggleDescriptor(
+            toggle(
                 id: "claude-swap-show-single-account",
                 title: "Show account card when only one account is available",
                 subtitle: "Prefer claude-swap over the ambient Claude account presentation.",
-                binding: claudeSwapShowSingleAccountBinding,
-                statusText: nil,
-                actions: [],
-                isVisible: { context.settings.claudeSwapEnabled },
-                isEnabled: nil,
-                onChange: nil,
-                onAppDidBecomeActive: nil,
-                onAppearWhenEnabled: nil),
+                binding: context.binding(\.claudeSwapShowSingleAccount),
+                isVisible: { context.settings.claudeSwapEnabled }),
         ]
     }
 
@@ -474,15 +450,9 @@ struct ClaudeProviderImplementation: ProviderImplementation {
 
     @MainActor
     private func shouldOpenTerminalForOAuthError(store: UsageStore) -> Bool {
-        guard store.error(for: .claude) != nil else { return false }
-        let attempts = store.fetchAttempts(for: .claude)
-        if attempts.contains(where: { $0.kind == .oauth && ($0.errorDescription?.isEmpty == false) }) {
-            return true
-        }
-        if let error = store.error(for: .claude)?.lowercased(), error.contains("oauth") {
-            return true
-        }
-        return false
+        guard let error = store.error(for: .claude) else { return false }
+        return store.fetchAttempts(for: .claude).contains { $0.kind == .oauth && $0.errorDescription?.isEmpty == false }
+            || error.lowercased().contains("oauth")
     }
 }
 

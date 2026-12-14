@@ -15,9 +15,7 @@ struct SettingsApplicationMenuTests {
             action: #selector(MenuTarget.openSettings(_:)))
 
         #expect(result == .unchanged(isFallback: false))
-        #expect(SettingsApplicationMenu.candidateCount(
-            in: fixture.mainMenu,
-            localizedTitle: "Settings...") == 1)
+        #expect(self.settingsItemCount(in: fixture.applicationMenu) == 1)
     }
 
     @Test
@@ -48,9 +46,7 @@ struct SettingsApplicationMenuTests {
         let item = try #require(fixture.applicationMenu.items.first { $0.title == "Settings..." })
 
         #expect(result == .repaired(previousCount: 2, installedFallback: false))
-        #expect(SettingsApplicationMenu.candidateCount(
-            in: fixture.mainMenu,
-            localizedTitle: "Settings...") == 1)
+        #expect(self.settingsItemCount(in: fixture.applicationMenu) == 1)
         #expect(item.target === fixture.target)
         #expect(item.action == #selector(MenuTarget.openSettings(_:)))
         #expect(item.keyEquivalent == ",")
@@ -91,9 +87,7 @@ struct SettingsApplicationMenuTests {
 
         #expect(result == .unchanged(isFallback: false))
         #expect(fileMenu.items.contains { $0 === nestedItem })
-        #expect(SettingsApplicationMenu.candidateCount(
-            in: fixture.mainMenu,
-            localizedTitle: "Settings...") == 1)
+        #expect(self.settingsItemCount(in: fixture.applicationMenu) == 1)
     }
 
     @Test
@@ -107,9 +101,7 @@ struct SettingsApplicationMenuTests {
             action: #selector(MenuTarget.openSettings(_:)))
 
         #expect(result == .retryNeeded)
-        #expect(SettingsApplicationMenu.candidateCount(
-            in: fixture.mainMenu,
-            localizedTitle: "Settings...") == 0)
+        #expect(self.settingsItemCount(in: fixture.applicationMenu) == 0)
     }
 
     @Test
@@ -130,9 +122,7 @@ struct SettingsApplicationMenuTests {
 
         #expect(firstResult == .retryNeeded)
         #expect(retryResult == .unchanged(isFallback: false))
-        #expect(SettingsApplicationMenu.candidateCount(
-            in: fixture.mainMenu,
-            localizedTitle: "Settings...") == 1)
+        #expect(self.settingsItemCount(in: fixture.applicationMenu) == 1)
     }
 
     @Test
@@ -201,11 +191,13 @@ struct SettingsApplicationMenuTests {
 
         #expect(result == .repaired(previousCount: 2, installedFallback: false))
         #expect(fixture.applicationMenu.items.contains { $0 === nativeItem })
-        #expect(SettingsApplicationMenu.candidateCount(
-            in: fixture.mainMenu,
-            localizedTitle: "Settings...") == 1)
+        #expect(self.settingsItemCount(in: fixture.applicationMenu) == 1)
         let remainingItem = try #require(fixture.applicationMenu.items.first { $0.keyEquivalent == "," })
         #expect(remainingItem.identifier != SettingsApplicationMenu.fallbackItemIdentifier)
+    }
+
+    private func settingsItemCount(in menu: NSMenu) -> Int {
+        menu.items.count { $0.title == "Settings..." || $0.keyEquivalent == "," }
     }
 
     private func makeMenu(settingsItemCount: Int, configuresActions: Bool = true)

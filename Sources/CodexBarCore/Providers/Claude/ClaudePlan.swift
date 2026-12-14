@@ -20,27 +20,11 @@ public enum ClaudePlan: String, CaseIterable, Sendable {
     }
 
     public var compactLoginMethod: String {
-        switch self {
-        case .max:
-            "Max"
-        case .pro:
-            "Pro"
-        case .team:
-            "Team"
-        case .enterprise:
-            "Enterprise"
-        case .ultra:
-            "Ultra"
-        }
+        self.rawValue.capitalized
     }
 
     public var countsAsSubscription: Bool {
-        switch self {
-        case .max, .pro, .team, .ultra:
-            true
-        case .enterprise:
-            false
-        }
+        self != .enterprise
     }
 
     public static func fromOAuthRateLimitTier(_ rateLimitTier: String?) -> Self? {
