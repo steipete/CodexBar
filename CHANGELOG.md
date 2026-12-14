@@ -11,6 +11,7 @@
 - Muse Code: estimate local token spend at Meta's published API rates, honor shared custom-pricing overrides, and mark partial histories (#5477). Thanks @zichenzheng!
 - Higgsfield: new opt-in provider showing the selected workspace's remaining plan credits from your existing Higgsfield CLI login (#5475). Thanks @Perafan18!
 - Google AI Ultra: new opt-in provider showing the shared monthly coding-agent allowance and reset by running Hermes Agent's `hermes usage` command (#5514). Thanks @trendelkamp!
+- Plan Usage: remember each provider's selected burndown and utilization chart tabs across menu reopens, refreshes, Overview switches and restarts (#5561, #5560). Thanks @dennech!
 
 ### Changed
 
@@ -19,6 +20,7 @@
 - Spend dashboard: reuse the overview trend projection and group model rows once per provider when viewing provider details (#5492).
 - Performance: reuse decoded plugin approvals while the approvals file is unchanged, cutting approval-check CPU during plugin refreshes (#5518).
 - Performance: resolve each running process's executable name once when scanning for agent sessions and Pi history (#5519).
+- Performance: cut background cost-refresh work by skipping timestamp parsing for daily cost keys, reusing one Pi/OMP process scan per refresh, and only removing plan-history files that exist (#5559, #5562, #5563).
 
 ### Fixed
 
@@ -43,8 +45,10 @@
 - Alibaba Token Plan: show the regional Bailian login command when a Personal/Solo CLI session expires (#5506, #5505). Thanks @LeoLin990405!
 - Alibaba Coding Plan: keep mainland China and International browser sessions separate and ignore lookalike cookie domains (#5513, #5512). Thanks @LeoLin990405!
 - Menu bar: fix provider-switching shortcuts sometimes needing several presses while the menu is open (#5524, #5219). Thanks @Zihao-Qi!
-- Antigravity: label the five-hour menu-bar chips "G 5h" and "C/G 5h" so Gemini and Claude/GPT five-hour quotas are distinguishable, matching the weekly chips (#5540). Thanks @ViaxCo!
+- Antigravity: label the five-hour menu-bar chips "G 5h" and "C/G 5h" so Gemini and Claude/GPT five-hour quotas are distinguishable, matching the weekly chips, and drop the family tag when only one family is shown (#5540, #5558). Thanks @ViaxCo!
 - Codex: show credits used this month with "No cap" on uncapped accounts, even when no balance or rate limits are available (#5550, #5111). Thanks @andretavare5!
+- Notifications: quota and predictive pace warnings leave their sound to macOS, so the per-app notification sound switch and the alerts output device apply, and turning off either sound setting silences them (#5556, #5555). Thanks @tristdrum and @LeoLin990405!
+- Browser cookies: detect Firefox and Zen profiles with custom folder names that hold a cookie store, not only "default" profiles (#5551). Thanks @ker2xu!
 
 ## 0.87.0 — 2026-12-12
 

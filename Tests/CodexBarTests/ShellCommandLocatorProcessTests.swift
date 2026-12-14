@@ -9,7 +9,7 @@ import XCTest
 
 final class ShellCommandLocatorProcessTests: XCTestCase {
     func test_shellProbePipeDescriptorsCloseAcrossUnrelatedExecs() throws {
-        let fds = try XCTUnwrap(ShellCommandLocator.test_makeCloseOnExecPipe())
+        let fds = try XCTUnwrap(ShellCommandLocator.makeCloseOnExecPipe())
         defer {
             close(fds.read)
             close(fds.write)
@@ -23,7 +23,7 @@ final class ShellCommandLocatorProcessTests: XCTestCase {
     }
 
     func test_shellRunnerReturnsOutputBeforeDeadline() {
-        let data = ShellCommandLocator.test_runShellCommand(
+        let data = ShellCommandLocator.runShellCommand(
             shell: "/bin/sh",
             arguments: ["-c", "printf 'fixture output'"],
             timeout: 5,
@@ -74,7 +74,7 @@ final class ShellCommandLocatorProcessTests: XCTestCase {
         let start = Date(timeIntervalSince1970: 1000)
         var clock = start
         var polls = 0
-        let data = ShellCommandLocator.test_runShellCommand(
+        let data = ShellCommandLocator.runShellCommand(
             shell: "/usr/bin/python3",
             arguments: ["-c", script, pidFile],
             timeout: 5.0,
